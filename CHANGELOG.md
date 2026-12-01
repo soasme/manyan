@@ -1,3 +1,29 @@
+2026-12-02 0.20.3:
+
+Fixes from tlaplus/model-checker-hardening (manyan-015 through manyan-019),
+formatter padding, and empty -metadir.
+
+- An operator application that ignores an operator argument has constant
+  level even when given a state-level operator or LAMBDA, and a LET in a
+  temporal property unwraps before level bounding, as SANY and TLC
+  (tlaplus/model-checker-hardening#428)
+- Temporal property evaluation during search mirrors TLC's OrderOfSolution
+  (short-circuiting checkAction and checkState) so a failing predicate in
+  WF or a folded box does not mask an invariant violation
+  (tlaplus/model-checker-hardening#429)
+- Tableau consistency checks literals in formula order so `[]P ~> Q` and
+  `[]P => Q` do not evaluate `Q` when `[]P` never holds, while checking
+  all tableau nodes across states as TLC does
+  (tlaplus/model-checker-hardening#430)
+- Lazy functions and filters created under a prime or `\cdot` keep the
+  shifted state and level, fixing primed selections such as
+  `<<[t \in {1} |-> x]>>[1]` (tlaplus/model-checker-hardening#431)
+- A standard-module error inside a function constructor in Next exits 75
+  as TLC's FingerprintException rather than 255
+  (tlaplus/model-checker-hardening#432)
+- `-fmt` sizes its padding chunk from its string literal (#44) and
+  `-metadir ""` is rejected before walking parent directories (#45)
+
 2026-12-01 0.20.2:
 
 Passes tlaplus/ValidationTestSuite in TLC's place, and -symbolic's
