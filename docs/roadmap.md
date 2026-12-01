@@ -16,7 +16,10 @@ from TLC.
   against TLC (`make full-bench`) and publish how many give identical
   output ([full benchmark](fullbench.md)). Each spec that differs becomes
   a test in `tests/spec`, then a fix. The goal is all of them.
-- Pass [tlaplus/model-checker-hardening](https://github.com/tlaplus/model-checker-hardening).
+- Keep passing [tlaplus/model-checker-hardening](https://github.com/tlaplus/model-checker-hardening):
+  since 0.18.0 Manyan agrees with TLC on all 2000 entries of its pbt
+  campaign. A campaign on a local build is a regular check before each
+  release, and each entry that differs becomes a test, then a fix.
 - Check and pass [tlaplus/ValidationTestSuite](https://github.com/tlaplus/ValidationTestSuite),
   TLC's qualification suite for ISO 26262 and other safety-critical use:
   tests made from pairwise combinations of over 100 features of a subset
