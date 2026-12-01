@@ -555,6 +555,8 @@ enum LazyKind {
     L_CUP, L_CAP, L_DIFF
 };
 
+typedef struct { Value **cur, **next; int64_t level; } MadeIn;
+
 struct ManyanValue {
     unsigned char kind;
     union {
@@ -577,10 +579,10 @@ struct ManyanValue {
            fails, until the state holding it is stored */
         /* hash: the sum of the elements' or pairs' hashes, once known; else 0 */
         struct { int64_t lo, hi; } range;            /* V_INTERVAL */
-        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; Def *binder; Value ***made_in; } l;
+        struct { Value *a, *b; union { Value **names; Value *set; }; Expr *expr; Env *env; Inst *inst; Def *binder; MadeIn *made_in; } l;
         /* set: an L_CUP, L_CAP or L_DIFF's elements, once enumerated */
         /* V_LAMBDA: [x \in a |-> expr] in env, with b for @, then n EXCEPT pairs (key, value);
-           made_in: in a simulation, the current and next state it was made in */
+           made_in: in a simulation or under a shifted state, the current and next state it was made in */
         struct { Def *def; Env *env; Inst *inst; Expr *lambda; Value *table; } op;
         /* table: TLC's OpRcdValue, a constant operator the configuration
            defines by its values, as tuples <<arg, ..., value>> in order */
@@ -7158,7 +7160,7 @@ static int max_level(Expr **args, int n) {
 static Def *param_probe;
 static int level_params(Expr *e) {
     if (!e) return 0;
-    if ((e->kind == K_BOUND || e->kind == K_PARAMCALL) && e->def == param_probe) return 1;
+    if ((e->kind == K_BOUND || e->kind == K_PARAMCALL || e->kind == X_OPREF) && e->def == param_probe) return 1;
     switch (e->kind) {
     case K_DECL: return 1;
     case K_PARAMCALL: if (e->def->kind == D_CONST) return 1; break;
@@ -7190,8 +7192,15 @@ static int level_params(Expr *e) {
     return 0;
 }
 
+/* Whether e is an operator passed as an argument (SANY's OpArgNode). */
+static int is_oparg(Expr *e) {
+    return e->kind == X_LAMBDA || e->kind == X_OPREF ||
+           ((e->kind == K_CALL || e->kind == K_PARAMCALL || e->kind == K_INSTCALL) && !e->n && def_arity(e->def) > 0);
+}
+
 static int expr_level(Expr *e) {
-    if ((e->kind == K_BOUND || e->kind == K_PARAMCALL) && level_probe && e->def == level_probe) return 4;
+    if ((e->kind == K_BOUND || e->kind == K_PARAMCALL || e->kind == X_OPREF) && level_probe && e->def == level_probe) return 4;
+    if (every_argument && is_oparg(e)) return 0;
     int l = e->kind == K_CALL || e->kind == K_INSTCALL ? args_level(e->def, e->args, e->n) : max_level(e->args, e->n);
     for (int i = 0; i < e->nb; i++) if (e->bounds[i].set) { int b = expr_level(e->bounds[i].set); if (b > l) l = b; }
     switch (e->kind) {
@@ -7352,13 +7361,15 @@ static Value **snapshot(Value **st) {
     return st ? memcpy(NEWN(Value *, nvars), st, sizeof(Value *) * (size_t)nvars) : NULL;
 }
 
-/* Copies: the states being generated change as generation goes on. */
-static Value ***made_in(void) {
-    if (!simulating) return NULL;
-    Value ***s = NEWN(Value **, 2);
-    s[0] = snapshot(cur_state);
-    s[1] = snapshot(next_state);
-    return s;
+/* Copies: the states being generated change as generation goes on, and
+   under a prime or \cdot cur_state is restored when evaluation returns. */
+static MadeIn *made_in(void) {
+    if (!simulating && !shifted) return NULL;
+    MadeIn *m = NEW(MadeIn);
+    m->cur = snapshot(cur_state);
+    m->next = snapshot(next_state);
+    m->level = cur_level;
+    return m;
 }
 
 /* A function kept as its definition: [x \in S |-> e] (expr) or a
@@ -7389,11 +7400,14 @@ static Value *lambda_apply(Value *f, Value *a) {
         if (veq(f->u.l.names[2 * i], a)) return f->u.l.names[2 * i + 1];
     if (!f->u.l.made_in) return lambda_body(f, a);
     Value **cur = cur_state, **next = next_state;
-    cur_state = f->u.l.made_in[0];
-    next_state = f->u.l.made_in[1];
+    int64_t level = cur_level;
+    cur_state = f->u.l.made_in->cur;
+    next_state = f->u.l.made_in->next;
+    cur_level = f->u.l.made_in->level;
     shifted++;
     Value *v = lambda_body(f, a);
     shifted--;
+    cur_level = level;
     cur_state = cur;
     next_state = next;
     return v;
@@ -7485,13 +7499,31 @@ static int applied_level(Expr *op, Ctx oc, Expr **args, int n, Ctx c) {
    a temporal formula in the context it expands it in (§10.5). */
 static int level_in(Expr *e, Ctx c) {
     if (e->kind == K_ENABLED) return 1;
+    if (every_argument && is_oparg(e)) return 0;
     int l = expr_level(e);
     if (l >= 3 || !c.env) return l;
     if ((e->kind == K_BOUND || e->kind == K_PARAMCALL) && env_find(c.env, e->def)) {
         int a = applied_level(e, c, e->args, e->n, c);
         return a > l ? a : l;
     }
-    for (int i = 0; i < e->n; i++) if (e->args[i]) { int a = level_in(e->args[i], c); if (a > l) l = a; }
+    if (e->kind == X_LAMBDA) {
+        int a = level_in(e->def->body, c);
+        return a > l ? a : l;
+    }
+    if (is_oparg(e) && e->def && e->def->local == 2 && e->def->body) {
+        int a = level_in(e->def->body, c);
+        return a > l ? a : l;
+    }
+    if (e->kind == K_CALL || e->kind == K_INSTCALL) {
+        Def *d = e->def;
+        for (int i = 0; i < e->n; i++)
+            if (e->args[i] && (every_argument || !d->body || i >= 31 || d->level_mask >> (i + 1) & 1)) {
+                int a = level_in(e->args[i], c);
+                if (a > l) l = a;
+            }
+    } else {
+        for (int i = 0; i < e->n; i++) if (e->args[i]) { int a = level_in(e->args[i], c); if (a > l) l = a; }
+    }
     for (int i = 0; i < e->nb; i++) if (e->bounds[i].set) { int a = level_in(e->bounds[i].set, c); if (a > l) l = a; }
     return l;
 }
@@ -7857,13 +7889,15 @@ static Value *filter_member_test(Value *s, Value *v) {
     }
     Ctx c = {env, s->u.l.inst};
     Value **cur = cur_state, **next = next_state;
-    if (s->u.l.made_in) cur_state = s->u.l.made_in[0], next_state = s->u.l.made_in[1], shifted++;
+    int64_t level = cur_level;
+    if (s->u.l.made_in) cur_state = s->u.l.made_in->cur, next_state = s->u.l.made_in->next, cur_level = s->u.l.made_in->level, shifted++;
     Region *r = region_open();
     Value *holds = eval(e->args[0], c);
     if (holds->kind != V_BOOL)
         fail_at(e->args[0], "Attempted to evaluate an expression of form {x \\in S : P(x)} when P was %s.", kind_string(holds));
     region_close(r);
     if (s->u.l.made_in) shifted--;
+    cur_level = level;
     cur_state = cur;
     next_state = next;
     return holds;
@@ -8546,7 +8580,7 @@ static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     l->u.l.expr = e;
     l->u.l.env = c.env;
     l->u.l.inst = c.inst;
-    l->u.l.made_in = made_in();
+    l->u.l.made_in = reducible(s) ? NULL : made_in();
     /* As in TLC, a filter of a set of its elements or an interval is
        computed at once; another is lazy, membership evaluating the
        predicate on that element only. */
@@ -15170,9 +15204,9 @@ static int search(void) {
     if (sigsetjmp(here, 0)) {
         handler = NULL;
         keep_lazy = 0;
-        int status = eval_failure_status();
-        int over = stackless;
         int nfp = fp_depth < 64 ? fp_depth : 64;
+        int status = nfp ? MANYAN_FAILURE_EVAL : eval_failure_status();
+        int over = stackless;
         Expr *fps[64];
         memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
         fp_depth = 0;
@@ -15241,7 +15275,7 @@ static int search(void) {
             }
             if (!over) print_unfingerprinted(fps, nfp);
             print_counts(outside ? nstates - expanded : 0);
-            return error_module == 1 ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
+            return error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
         if (checking(action_props, naction_props)) {
             /* With -continue TLC reports the error again as an error of the
@@ -15255,7 +15289,7 @@ static int search(void) {
             }
             print_unfingerprinted(fps, nfp);
             print_counts(nstates - expanded - violation_fresh);
-            return failed ? failed : error_module == 1 ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
+            return failed ? failed : error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
         if (checking_invariant()) {
             /* An invariant of a new state failed to evaluate: as TLC, an
@@ -15303,7 +15337,7 @@ static int search(void) {
         } else xfree(first.msg.s);
         print_unfingerprinted(fps, nfp);
         print_counts(nstates - expanded);
-        if (status == MANYAN_FAILURE_EVAL && (error_module == 1 || (!keep_going && live_fails(1)))) status = MANYAN_ERROR;
+        if (status == MANYAN_FAILURE_EVAL && ((error_module == 1 && !nfp) || (!keep_going && live_fails(1)))) status = MANYAN_ERROR;
         return status;
     }
     gen_target = succ;
@@ -16414,7 +16448,7 @@ static int level_bound(Expr *e) {
 }
 
 static Value *constant_value(Expr *e) {
-    if (level_bound(e)) return NULL;
+    if (expr_level(e) || level_bound(e)) return NULL;
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
@@ -17600,6 +17634,7 @@ static Value *stateless_value(Expr *e, Ctx c) {
 
 /* The formula e (negated when neg) in negation normal form. */
 static TF *to_tf(Expr *e, Ctx c, int neg) {
+    if (e->kind == X_LET) return to_tf(e->args[0], let_env(e, c), neg);
     int level = level_in(e, c);
     if (level <= 2) {
         if (level == 0) level = level_in_bound(e, c);
@@ -17708,8 +17743,6 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         eval_restore(es);
         return d.acc ? d.acc : tf_new(d.op == TF_AND ? TF_TRUE : TF_FALSE, NULL, NULL);
     }
-    case X_LET:
-        return to_tf(e->args[0], let_env(e, c), neg);
     default: break;
     }
     cannot_handle(e, NULL);
@@ -18162,11 +18195,19 @@ static void regenerate(int s) {
 }
 
 static int tnode_admits(int n, int s) {
-    for (int i = tnodes[n].nlits - 1; i >= 0; i--) {
+    for (int i = 0; i < tnodes[n].nlits; i++) {
         TF *t = tnodes[n].lits[i];
         if (!t->action && !atom_holds(t, s, s)) return 0;
     }
     return 1;
+}
+
+/* TLC tests every tableau node's consistency on every state. */
+static void tnodes_check_all(void) {
+    for (int t = 0; t < ntnodes; t++) tnode_expand(t);
+    for (int s = 0; s < nstates; s++)
+        for (int t = 0; t < ntnodes; t++)
+            tnode_admits(t, s);
 }
 
 /* Whether the step from s to `to`, the state graph's step e of s if e
@@ -19149,7 +19190,10 @@ static int check_property(TF *negated) {
         stop_workers();   /* to fork with this property's atoms */
         run_level(0, nstates, BATCH, 0, ATOMS);
     }
-    if (!sim_n) live_build(negated, 0, NULL);
+    if (!sim_n) {
+        live_build(negated, 0, NULL);
+        if (tf_tableau(negated)) tnodes_check_all();
+    }
     arena_reset(&search_arena);
     if (scc_search(r, n, 0) >= 0) {
         pem_search(r, n);
@@ -19324,48 +19368,6 @@ static void live_init(Value **st) {
    behavior to the state and the counts of that moment. */
 static int live_at;   /* the state live_eval is at; read after an error jumps back */
 
-static char *eval_on_state;   /* each atom: of a property without a tableau */
-
-/* The predicates TLC evaluates on state s itself. */
-static void live_eval_on(int s) {
-    for (int i = 0; i < natoms; i++)
-        if (atoms[i]->atom->kind == K_ENABLED) holds_in(atoms[i]->atom, atoms[i]->c, state_values(s), NULL);
-    for (int i = 0; i < nfairs; i++) holds_in(fairs[i].enabled, fairs[i].c, state_values(s), NULL);
-    for (int i = 0; i < natoms; i++)
-        if (!atoms[i]->action && atoms[i]->atom->kind != K_ENABLED && eval_on_state[i])
-            holds_in(atoms[i]->atom, atoms[i]->c, state_values(s), NULL);
-}
-
-/* TLC's evaluation on states lo to n, then on state n's own if own. */
-static void live_eval(int lo, int n, int own) {
-    tf_reset();
-    for (int p = 0; p < ntemporal_props; p++) {
-        int from = natoms;
-        int flat = !tf_tableau(to_tf(temporal_props[p].expr, temporal_props[p].ctx, 1));
-        eval_on_state = xrealloc(eval_on_state, (size_t)natoms + 1);
-        memset(eval_on_state + from, flat, (size_t)(natoms - from));
-    }
-    for (live_at = lo; live_at < n; live_at++) {
-        int s = live_at;
-        Edges *r = &state_edges[s];
-        for (int e = 0; e <= r->nedges; e++) {
-            int t = e < r->nedges ? r->edges[2 * e] : s;   /* the last, stuttering */
-            for (int i = 0; i < natoms; i++)
-                if (atoms[i]->action) holds_in(atoms[i]->atom, atoms[i]->c, state_values(s), state_values(t));
-            for (int i = 0; i < nfairs; i++) {   /* WF as TLC's action ~ENABLED A \/ A */
-                if (!fairs[i].strong) holds_in(fairs[i].enabled, fairs[i].c, state_values(s), NULL);
-                holds_in(fairs[i].step, fairs[i].c, state_values(s), state_values(t));
-            }
-        }
-        live_eval_on(s);
-        for (int e = 0; e <= r->nedges; e++)
-            for (int i = 0; i < natoms; i++)
-                if (!atoms[i]->action && atoms[i]->atom->kind != K_ENABLED && !eval_on_state[i])
-                    holds_in(atoms[i]->atom, atoms[i]->c, state_values(e < r->nedges ? r->edges[2 * e] : s), NULL);
-    }
-    if (own) live_eval_on(n);
-}
-
 /* TLC's report of the error live_eval met at live_at: of a value it
    cannot fingerprint (fp), only the behavior. */
 static void live_print(int fp) {
@@ -19401,7 +19403,10 @@ static int live_fails_from(int lo, int own) {
     Arena *saved = arena, search = scratch_arena;   /* the search's, which holds the state it reports */
     scratch_arena = (Arena){0};
     arena = &perm_arena;
-    collect_fairnesses();
+    TNode *saved_tnodes = tnodes;
+    int saved_ntnodes = ntnodes, saved_captnodes = captnodes, saved_quot = tnode_quotient;
+    int *saved_tnode_ht = tnode_ht, saved_tnode_ht_size = tnode_ht_size;
+    tnodes = NULL; ntnodes = captnodes = tnode_quotient = 0; tnode_ht = NULL; tnode_ht_size = 0;
     decoded_reset();
     sigjmp_buf here, *outer = handler;
     handler = &here;
@@ -19409,6 +19414,10 @@ static int live_fails_from(int lo, int own) {
     if (failed) failed += fp_depth > 0;
     else live_eval(lo, expanding, own);
     handler = outer;
+    xfree(tnodes);
+    xfree(tnode_ht);
+    tnodes = saved_tnodes; ntnodes = saved_ntnodes; captnodes = saved_captnodes; tnode_quotient = saved_quot;
+    tnode_ht = saved_tnode_ht; tnode_ht_size = saved_tnode_ht_size;
     arena_free(&scratch_arena);
     scratch_arena = search;
     arena = saved;
@@ -19631,6 +19640,101 @@ static int pem_of(TFList x, Pem *m) {
         else tfl_add(&m->tf, t);
     }
     return 1;
+}
+
+/* Evaluates a state/action TF formula (no temporal operators) with
+   short-circuiting, as TLC's LiveExprNode.eval does. */
+static int eval_live(TF *f, Value **s, Value **t) {
+    switch (f->op) {
+    case TF_TRUE: return 1;
+    case TF_FALSE: return 0;
+    case TF_AND: return eval_live(f->a, s, t) && eval_live(f->b, s, t);
+    case TF_OR: return eval_live(f->a, s, t) || eval_live(f->b, s, t);
+    default: return holds_in(f->atom, f->c, s, f->action ? t : NULL) != f->neg;
+    }
+}
+
+/* TLC's evaluation on states lo to n, then on state n's own if own: each
+   OrderOfSolution's checkAction (AEAction then EAAction), checkState
+   (AEState), and tableau nodes in forward literal order. */
+static void live_eval(int lo, int n, int own) {
+    tf_reset();
+    TF *f = NULL, *neg = NULL;
+    for (int i = 0; i < nfairness; i++) {
+        TF *t = to_tf(fairness[i], root_ctx, 0);
+        f = f ? tf_new(TF_AND, f, t) : t;
+    }
+    for (int p = 0; p < ntemporal_props; p++) {
+        TF *t = to_tf(temporal_props[p].expr, temporal_props[p].ctx, 1);
+        neg = neg ? tf_new(TF_OR, neg, t) : t;
+    }
+    f = f ? tf_new(TF_AND, f, neg) : neg;
+    if (!f || f->op == TF_FALSE) return;
+    Dnf d = tf_dnf(f);
+    if (d.n <= 0) return;
+    Pem *pems = NEWN(Pem, d.n + 1);
+    int npems = 0;
+    for (int i = 0; i < d.n; i++) if (pem_of(d.v[i], &pems[npems])) npems++;
+    typedef struct { TFList act, st; TFList *tab; int ntab; } LiveGroup;
+    LiveGroup *groups = NEWN(LiveGroup, npems + 1);
+    int ngroups = 0;
+    for (int i = 0; i < npems; i++) {
+        int k = 0;
+        while (k < i && !tfl_same(pems[k].tf.v, pems[k].tf.n, pems[i].tf.v, pems[i].tf.n)) k++;
+        if (k < i) continue;
+        LiveGroup *g = &groups[ngroups++];
+        *g = (LiveGroup){0};
+        for (int j = i; j < npems; j++) {
+            if (!tfl_same(pems[j].tf.v, pems[j].tf.n, pems[i].tf.v, pems[i].tf.n)) continue;
+            for (int m = 0; m < pems[j].aea.n; m++) tfl_add(&g->act, pems[j].aea.v[m]);
+            for (int m = 0; m < pems[j].aes.n; m++) tfl_add(&g->st, pems[j].aes.v[m]);
+            for (int m = 0; m < pems[j].ea.n; m++) tfl_add(&g->act, pems[j].ea.v[m]);
+        }
+        if (pems[i].tf.n) {
+            TF *tf = NULL;
+            for (int j = 0; j < pems[i].tf.n; j++) tf = tf ? tf_new(TF_AND, tf, pems[i].tf.v[j]) : pems[i].tf.v[j];
+            tnode_quotient = 0;
+            tnodes_reset();
+            int *init, ninit;
+            expand(&tf, 1, &init, &ninit);
+            xfree(init);
+            for (int t = 0; t < ntnodes; t++) tnode_expand(t);
+            g->ntab = ntnodes;
+            g->tab = NEWN(TFList, ntnodes + 1);
+            for (int t = 0; t < ntnodes; t++) g->tab[t] = (TFList){tnodes[t].lits, tnodes[t].nlits};
+        }
+    }
+    for (live_at = lo; live_at < n; live_at++) {
+        int s = live_at;
+        Edges *r = &state_edges[s];
+        for (int g = 0; g < ngroups; g++) {
+            for (int e = 0; e <= r->nedges; e++) {
+                int t = e < r->nedges ? r->edges[2 * e] : s;   /* the last, stuttering */
+                for (int i = 0; i < groups[g].act.n; i++)
+                    eval_live(groups[g].act.v[i], state_values(s), state_values(t));
+            }
+            for (int i = 0; i < groups[g].st.n; i++)
+                eval_live(groups[g].st.v[i], state_values(s), NULL);
+            for (int u = 0; u < groups[g].ntab; u++)
+                for (int e = 0; e <= r->nedges; e++) {
+                    int t = e < r->nedges ? r->edges[2 * e] : s;
+                    TFList l = groups[g].tab[u];
+                    for (int i = 0; i < l.n; i++)
+                        if (!l.v[i]->action && holds_in(l.v[i]->atom, l.v[i]->c, state_values(t), NULL) == l.v[i]->neg)
+                            break;
+                }
+        }
+    }
+    if (own) {
+        live_at = n;
+        for (int g = 0; g < ngroups; g++) {
+            for (int i = 0; i < groups[g].act.n; i++)
+                if (!tf_has(groups[g].act.v[i], 0))
+                    eval_live(groups[g].act.v[i], state_values(n), NULL);
+            for (int i = 0; i < groups[g].st.n; i++)
+                eval_live(groups[g].st.v[i], state_values(n), NULL);
+        }
+    }
 }
 
 /* f, of no temporal operator, on state s, or on its step e to `to`. */
@@ -20278,7 +20382,10 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
     tnodes_reset();
     product_reset();
     int *roots, nroots = live_roots(tf, &roots);
-    if (!sim_n) live_build(tf, 0, NULL);
+    if (!sim_n) {
+        live_build(tf, 0, NULL);
+        if (tf) tnodes_check_all();
+    }
     else if (tf) sim_product(roots, nroots);
     else for (int p = 0; p < npnodes; p++) pnode_successors(p);
     xfree(pem_in);
@@ -28334,7 +28441,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
-    Z(scom); Z(build_stack); Z(nbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at); Z(eval_on_state);
+    Z(scom); Z(build_stack); Z(nbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
     Z(nfollowed); Z(ngrown); Z(pem); Z(promises); Z(pem_in); Z(pem_job); Z(pem_njob); Z(pem_nroots);
     Z(pem_roots); Z(pem_models); Z(pem_found); Z(conds_s); Z(conds_e); Z(offers); Z(noffers); Z(pem_comp);
     Z(comp_nodes); Z(comp_at); Z(npem_evals); Z(pem_filled); Z(group_pems); Z(group_first); Z(group_npems);
