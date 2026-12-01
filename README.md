@@ -34,7 +34,8 @@ pip install manyan            # or uv tool install manyan
 
 `npm install @soasme/manyan` is Manyan compiled to WebAssembly, for a web page or
 Node.js; the [playground](https://manyan.julin.ai/playground/) checks a spec
-in your browser with it. To build it instead:
+in your browser with it. For Rust, `cargo add manyan` embeds Manyan in process
+(`crates/`). To build the executable instead:
 
 ```sh
 make                          # builds ./manyan; needs a C11 compiler
@@ -219,6 +220,7 @@ Java (they download tla2tools 1.8.0 and Apalache 0.63.0 themselves):
 ```
 manyan.c, manyan.h          the checker and its C API
 manyan-std.c, manyan-std.h  the operators TLC computes in Java, on that API
+crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 docs/standards/             the language standard Manyan conforms to
 docs/manual.md              how to use Manyan
 docs/std.md                 the standard modules, and writing an operator in C

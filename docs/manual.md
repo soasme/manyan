@@ -26,7 +26,9 @@ PATH; `python/wheel.py` packs it. `npm install @soasme/manyan` is Manyan compile
 to WebAssembly with Emscripten (`make wasm`), which runs in a browser or
 Node.js on files given in memory: one worker, as WebAssembly cannot fork,
 and no `IOExec` (javascript/README.md). The
-[playground](https://manyan.julin.ai/playground/) runs it, built from main.
+[playground](https://manyan.julin.ai/playground/) runs it, built from main. For
+Rust, `crates/` provides `manyan` and `manyan-sys` on crates.io, building
+`manyan.c` and `manyan-std.c` from source (`make test-rust`).
 
 ## Running
 

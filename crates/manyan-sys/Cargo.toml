@@ -1,0 +1,28 @@
+[package]
+name = "manyan-sys"
+description = "Raw bindings to Manyan, a TLA+ model checker in C11, built from its source."
+links = "manyan"
+build = "build.rs"
+readme = "README.md"
+categories = ["external-ffi-bindings", "development-tools::testing"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+include = [
+    "src/**",
+    "build.rs",
+    "README.md",
+    "manyan/manyan.c",
+    "manyan/manyan.h",
+    "manyan/manyan-std.c",
+    "manyan/manyan-std.h",
+    "manyan/LICENSE",
+]
+
+[build-dependencies]
+cc = { workspace = true }

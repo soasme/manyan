@@ -55,7 +55,7 @@ TLAPS_URL = https://github.com/tlaplus/tlapm/releases/download/1.6.0-pre/tlapm-1
 TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 
-.PHONY: all lib test test-spec test-again test-recover test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic bench full-bench full-bench-symbolic etcd-bench install clean
+.PHONY: all lib test test-spec test-again test-recover test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic bench full-bench full-bench-symbolic etcd-bench install clean
 
 all: manyan
 
@@ -355,6 +355,14 @@ javascript/manyan.mjs: $(SRC) $(HDR)
 test-javascript: javascript/manyan.mjs
 	python3 tests/spec_runner.py "node $(abspath javascript/cli.js)" --strict --no-exec
 	cd javascript && node test.mjs
+
+# The Rust crates (crates/): manyan-sys builds manyan.c and manyan-std.c
+# from source; manyan wraps it.
+test-rust:
+	cargo fmt --manifest-path crates/Cargo.toml --all --check
+	cargo clippy --manifest-path crates/Cargo.toml --workspace --all-targets -- -D warnings
+	cargo test --manifest-path crates/Cargo.toml --workspace
+	cargo package --manifest-path crates/Cargo.toml --workspace --allow-dirty
 
 # The site gh-pages serves at manyan.julin.ai: docs/ as HTML pages in
 # Temporal Typing's theme (scripts/build_docs.py, which needs

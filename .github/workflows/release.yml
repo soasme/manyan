@@ -1,7 +1,7 @@
 # Pushing a tag vX.Y.Z builds manyan on each platform, runs the conformance
 # suite with each build, and publishes them as the release X.Y.Z, as wheels
 # of the same executables, and of the library manyan.check loads, on PyPI,
-# and as the WebAssembly build on npm.
+# as the WebAssembly build on npm, and as Rust crates on crates.io.
 # Run by hand, it builds and tests without publishing.
 name: release
 
@@ -29,6 +29,10 @@ jobs:
           grep -q " $version:$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
           npm=$(node -p 'require("./javascript/package.json").version')
           [ "$npm" = "$version" ] || { echo "::error::javascript/package.json says $npm, but manyan.h says $version"; exit 1; }
+          crates=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\(.*\)"$/\1/p;}' crates/Cargo.toml)
+          [ "$crates" = "$version" ] || { echo "::error::crates/Cargo.toml says $crates, but manyan.h says $version"; exit 1; }
+          sys=$(sed -n 's/^manyan-sys = { version = "\([^"]*\)".*/\1/p' crates/Cargo.toml)
+          [ "$sys" = "$version" ] || { echo "::error::crates/Cargo.toml manyan-sys says $sys, but manyan.h says $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   macos:
@@ -300,4 +304,58 @@ jobs:
             echo "@soasme/manyan@$VERSION is already on npm"
           else
             npm publish --access public
+          fi
+
+  # The Rust crates (crates/): manyan-sys compiles manyan.c and manyan-std.c
+  # from source; manyan wraps it.
+  rust:
+    needs: version
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: make test-rust
+
+  # Trusted publishing too: crates.io trusts this workflow and the crates-io
+  # environment.
+  crates:
+    if: github.ref_type == 'tag'
+    needs: [version, rust, publish]
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          published() {
+            curl -fsS -A "manyan-release" "https://crates.io/api/v1/crates/$1/$VERSION" >/dev/null 2>&1
+          }
+          if published manyan-sys; then
+            echo "manyan-sys $VERSION is already on crates.io"
+          else
+            cargo publish --manifest-path crates/Cargo.toml -p manyan-sys
+            for _ in $(seq 1 30); do
+              if curl -fsS -A "manyan-release" "https://index.crates.io/ma/ny/manyan-sys" | grep -q "\"vers\":\"$VERSION\""; then
+                break
+              fi
+              sleep 5
+            done
+          fi
+          if published manyan; then
+            echo "manyan $VERSION is already on crates.io"
+          else
+            cargo publish --manifest-path crates/Cargo.toml -p manyan
           fi
