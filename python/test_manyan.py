@@ -208,6 +208,17 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
         row_cyc = check(["-typecheck", "RC"], {"RC.tla": "---- MODULE RC ----\n\\* @type: ({ a: Int, v }, { b: Bool, v }) => Bool;\nF(x, y) == x = y\n====\n"}, typecheck=1)
         self.assertEqual(row_cyc.status, 120)
 
+    def test_empty_metadir(self):
+        # Regression for #45: empty -metadir must fail before walking parents
+        files = spec("M", "VARIABLE x\nInit == x = 0\nNext == x' = x", "INIT Init\nNEXT Next\n")
+        for args, opts in (
+            (["-metadir", "", "M"], {"metadir": ""}),
+            (["-workers", "4", "-metadir", "", "M"], {"workers": 4, "metadir": ""}),
+        ):
+            r = check(args, files, **opts)
+            self.assertEqual(r.status, 255)
+            self.assertIn("manyan: -metadir requires a nonempty path", r.output)
+
 
 if __name__ == "__main__":
     unittest.main()
