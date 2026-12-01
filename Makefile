@@ -356,17 +356,16 @@ test-javascript: javascript/manyan.mjs
 	python3 tests/spec_runner.py "node $(abspath javascript/cli.js)" --strict --no-exec
 	cd javascript && node test.mjs
 
-# The site gh-pages serves: docs/ as HTML pages (docs/site.py, which needs
+# The site gh-pages serves at manyan.julin.ai: docs/ as HTML pages in
+# Temporal Typing's theme (scripts/build_docs.py, which needs
 # Python-Markdown), the playground's WebAssembly beside them, and DieHard
 # for it to start from.
 site: javascript/manyan.mjs
-	rm -rf $(OBJDIR)/site && mkdir -p $(OBJDIR)/site/manyan
-	python3 docs/site.py $(OBJDIR)/site
-	cp docs/logo.jpg examples/DieHard.tla examples/DieHard.cfg $(OBJDIR)/site/
+	python3 scripts/build_docs.py $(OBJDIR)/site
+	mkdir -p $(OBJDIR)/site/manyan
+	cp examples/DieHard.tla examples/DieHard.cfg $(OBJDIR)/site/
 	cp javascript/index.js javascript/engine.js javascript/worker.js javascript/manyan.mjs javascript/manyan.wasm $(OBJDIR)/site/manyan/
 	git rev-parse HEAD > $(OBJDIR)/site/commit.txt
-	touch $(OBJDIR)/site/.nojekyll
-	echo manyan.julin.ai > $(OBJDIR)/site/CNAME
 
 install: manyan
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/include
