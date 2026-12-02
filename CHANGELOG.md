@@ -8,6 +8,9 @@ Unreleased:
   where Manyan failed the parse.
 - `-workers`, `-depth`, `-seed`, `-aril` and `-fpbits` refuse what is not
   an integer, as TLC, where Manyan read it as 0 and checked the model.
+- `-suppressMessages CODES`, as TLC's: the warnings of these TLC or SANY
+  codes are not printed; `ManyanOptions` gains `suppress_messages`, after
+  `messages_as_errors`. Each binding follows.
 - `[D -> {}]` is empty for a `D` that is not, decided as TLC decides it
   without enumerating `D`: `[Nat -> {}]`, `[STRING -> {}]` and
   `[Seq(S) -> {}]` compare, count and enumerate where Manyan failed

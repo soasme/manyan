@@ -238,6 +238,19 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
                 self.assertEqual(r.status, 255, (option, value))
                 self.assertIn(f"manyan: {option} takes an integer, not {value}", r.output)
 
+    def test_suppress_messages_refused(self):
+        # As TLC, -suppressMessages refuses a SANY error, -nowarning beside,
+        # a code also made an error, and what is no code
+        for args, text in ((["-suppressMessages", "4200"], "code 4200 is an error and cannot be suppressed"),
+                           (["-nowarning", "-suppressMessages", "2144"], "-nowarning already suppresses all warnings"),
+                           (["-messagesAsErrors", "2144,2255", "-suppressMessages", "2255,2144"],
+                            "the codes 2144, 2255 were set to both"),
+                           (["-suppressMessages", "9999"], "takes TLC's or SANY's message codes, not 9999"),
+                           (["-suppressMessages", "x"], "takes TLC's or SANY's message codes, not x")):
+            r = manyan.run(args + ["M"])
+            self.assertEqual(r.status, 255, args)
+            self.assertIn(text, r.output)
+
 
 if __name__ == "__main__":
     unittest.main()

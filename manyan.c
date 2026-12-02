@@ -4988,6 +4988,9 @@ static void loc_line(Buf *b, Expr *e) {
 static Module *file_module(Module *m);
 static int print_warnings(Module *m);
 static void file_loc_text(Buf *b, Expr *e);
+typedef struct { int *v, n; } Codes;
+static Codes as_errors, suppressed;   /* -messagesAsErrors' codes, -suppressMessages' */
+static int has_code(Codes c, int code);
 static int as_error(int code);
 static Buf raised_warnings;
 static int nraised;
@@ -4995,6 +4998,7 @@ static int nraised;
 /* SANY's warning of code in the module of file: an error where
    -messagesAsErrors makes it one. */
 static void sany_warning(Module *file, int code, const char *fmt, ...) {
+    if (has_code(suppressed, code)) return;
     int raised = as_error(code);
     Buf *b = raised ? &raised_warnings : &file->warnings;
     if (raised) buf_puts(b, "Warning treated as error: ");
@@ -6603,7 +6607,7 @@ static void extended_set(Module *m, List *out) {
 }
 
 static void lint_records(Module *m) {
-    if (m->standard || !m->nrecords) return;
+    if (m->standard || !m->nrecords || has_code(suppressed, 4802)) return;
     List mods = {0};
     extended_set(m, &mods);
     for (int r = 0; r < m->nrecords; r++) {
@@ -8112,11 +8116,9 @@ static const int known_codes[][2] = {
     {3100, 3114}, {4000, 4005}, {4200, 4206}, {4220, 4224}, {4240, 4247}, {4260, 4262}, {4270, 4275},
     {4290, 4294}, {4310, 4315}, {4330, 4337}, {4350, 4357}, {4800, 4805}, {5001, 5007}, {7000, 7010},
     {20000, 20000}};
-static int *as_errors, nas_errors;   /* -messagesAsErrors' codes */
-
-/* Reads -messagesAsErrors' comma-separated codes, as TLC: each an integer
-   TLC or SANY knows, spaces around it. Returns whether they are such. */
-static int read_as_errors(const char *codes) {
+/* Reads an option's comma-separated codes, as TLC: each an integer TLC or
+   SANY knows, spaces around it. Returns whether they are such. */
+static int read_codes(Codes *to, const char *option, const char *codes) {
     for (const char *c = codes; ; c++) {
         char *end;
         errno = 0;
@@ -8126,19 +8128,49 @@ static int read_as_errors(const char *codes) {
         for (size_t i = 0; i < sizeof known_codes / sizeof *known_codes; i++)
             known |= code >= known_codes[i][0] && code <= known_codes[i][1];
         if (end == c || errno || (*end && *end != ',') || !known) {
-            fprintf(stderr, "manyan: -messagesAsErrors takes TLC's or SANY's message codes, not %s\n", codes);
+            fprintf(stderr, "manyan: %s takes TLC's or SANY's message codes, not %s\n", option, codes);
             return 0;
         }
-        as_errors = xrealloc(as_errors, sizeof(int) * (size_t)(nas_errors + 1));
-        as_errors[nas_errors++] = (int)code;
+        to->v = xrealloc(to->v, sizeof(int) * (size_t)(to->n + 1));
+        to->v[to->n++] = (int)code;
         if (!*(c = end)) return 1;
     }
 }
 
-/* Whether the warning of code is an error, as -messagesAsErrors makes it. */
-static int as_error(int code) {
-    for (int i = 0; i < nas_errors; i++) if (as_errors[i] == code) return 1;
+static int has_code(Codes c, int code) {
+    for (int i = 0; i < c.n; i++) if (c.v[i] == code) return 1;
     return 0;
+}
+
+/* Whether the warning of code is an error, as -messagesAsErrors makes it. */
+static int as_error(int code) { return has_code(as_errors, code); }
+
+/* Reads -messagesAsErrors and -suppressMessages, refused as TLC refuses
+   them: a code of a SANY error suppressed, -nowarning beside, or a code
+   in both. */
+static int read_messages(const char *errors, const char *suppress, int quiet) {
+    if (errors && !read_codes(&as_errors, "-messagesAsErrors", errors)) return 0;
+    if (!suppress) return 1;
+    if (!read_codes(&suppressed, "-suppressMessages", suppress)) return 0;
+    for (int i = 0; i < suppressed.n; i++)
+        if (suppressed.v[i] >= 4003 && suppressed.v[i] < 4800) {
+            fprintf(stderr, "manyan: -suppressMessages: code %d is an error and cannot be suppressed\n", suppressed.v[i]);
+            return 0;
+        }
+    if (quiet) {
+        fprintf(stderr, "manyan: -nowarning already suppresses all warnings, making -suppressMessages redundant\n");
+        return 0;
+    }
+    Buf both = {0};   /* in increasing order, as TLC prints them */
+    for (int last = INT_MIN, next; ; last = next) {
+        next = INT_MAX;
+        for (int i = 0; i < suppressed.n; i++)
+            if (suppressed.v[i] > last && suppressed.v[i] < next && as_error(suppressed.v[i])) next = suppressed.v[i];
+        if (next == INT_MAX) break;
+        buf_printf(&both, "%s%d", both.n ? ", " : "", next);
+    }
+    if (both.n) fprintf(stderr, "manyan: the codes %s were set to both -suppressMessages and -messagesAsErrors\n", both.s);
+    return !both.n;
 }
 
 /* Whether the warning of code is to be found: printed, or an error. */
@@ -8153,6 +8185,7 @@ static void warning(int code, const char *text) {
         stop(MANYAN_ERROR);
     }
     if (nowarning) return;
+    if (has_code(suppressed, code)) { warned++; return; }   /* as TLC, which keeps it among those printed */
     printf("Warning: %s\n", text);
     if (!warned++) printf("(Use the -nowarning option to disable this warning.)\n");
     fflush(stdout);
@@ -28684,7 +28717,7 @@ static void reset_check(void) {
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
-    Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(nas_errors);
+    Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
@@ -28791,7 +28824,7 @@ static int check_model(const ManyanOptions *o) {
     }
     fp_init(o->fp);
     allow_io = o->allow_io, nio_files = 0;
-    if (o->messages_as_errors && !read_as_errors(o->messages_as_errors)) return MANYAN_ERROR;
+    if (!read_messages(o->messages_as_errors, o->suppress_messages, o->nowarning)) return MANYAN_ERROR;
     printf("manyan version %s\n", MANYAN_VERSION);
     stack_limit = o->stack > 0 ? o->stack : 0;
     symbolic_mode = o->symbolic;
@@ -29244,6 +29277,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-recover") && i + 1 < argc) o.recover = argv[++i];
         else if (!strcmp(argv[i], "-gzip")) o.gzip = 1;
         else if (!strcmp(argv[i], "-messagesAsErrors") && i + 1 < argc) o.messages_as_errors = argv[++i];
+        else if (!strcmp(argv[i], "-suppressMessages") && i + 1 < argc) o.suppress_messages = argv[++i];
         else if (!strcmp(argv[i], "-allow-io")) o.allow_io = 1;
         else if (!strcmp(argv[i], "-cleanup")) {}
         else if (argv[i][0] == '-') { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }

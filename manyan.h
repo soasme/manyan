@@ -81,6 +81,7 @@ typedef struct {
     const char *recover;  /* a run's directory, to go on from its checkpoint, or NULL (-recover) */
     int gzip;             /* checkpoints are compressed by gzip (-gzip) */
     const char *messages_as_errors;  /* TLC's and SANY's message codes, comma-separated, whose warnings are errors, or NULL (-messagesAsErrors) */
+    const char *suppress_messages;   /* TLC's and SANY's message codes, comma-separated, whose warnings are not printed, or NULL (-suppressMessages) */
     int allow_io;         /* the spec may run programs, read the environment, and read and write files, as CommunityModules' IOUtils, Json and CSV do (-allow-io) */
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;

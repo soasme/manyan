@@ -86,6 +86,7 @@ pub struct ManyanOptions {
     pub recover: *const c_char,
     pub gzip: c_int,
     pub messages_as_errors: *const c_char,
+    pub suppress_messages: *const c_char,
     pub allow_io: c_int,
     pub result: *mut ManyanResult,
 }

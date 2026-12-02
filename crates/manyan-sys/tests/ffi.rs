@@ -88,7 +88,7 @@ fn options_layout_and_modes() {
     opts.typecheck = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // messages_as_errors (after it, allow_io, then result)
+    // messages_as_errors (after it, suppress_messages, allow_io, then result)
     let warn_spec = write_spec(
         dir.path(),
         "Warn",
@@ -99,6 +99,11 @@ fn options_layout_and_modes() {
     let mut opts = unsafe { base_options(&warn_spec) };
     opts.messages_as_errors = code_c.as_ptr();
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_FAILURE_EVAL);
+
+    // suppress_messages, after messages_as_errors: the warning is not printed
+    let mut opts = unsafe { base_options(&warn_spec) };
+    opts.suppress_messages = code_c.as_ptr();
+    assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 }
 
 unsafe extern "C" fn native_double(_call: *mut sys::ManyanCall, args: *mut *mut sys::ManyanValue) -> *mut sys::ManyanValue {
