@@ -230,6 +230,14 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
             self.assertEqual(r.status, 255)
             self.assertIn("manyan: -metadir requires a nonempty path", r.output)
 
+    def test_integer_options(self):
+        # As TLC, an integer option given what is not one is refused
+        for option in ("-aril", "-depth", "-fpbits", "-seed", "-workers"):
+            for value in ("", "x", "1x"):
+                r = manyan.run([option, value, "M"])
+                self.assertEqual(r.status, 255, (option, value))
+                self.assertIn(f"manyan: {option} takes an integer, not {value}", r.output)
+
 
 if __name__ == "__main__":
     unittest.main()

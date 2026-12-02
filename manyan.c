@@ -3136,10 +3136,20 @@ static Expr *parse_junction(Tok *bullet) {
     return list;
 }
 
+/* Whether the parenthesis next is closed by one another opens after:
+   the (x) of WF_v(x)(A). */
+static int args_before_paren(void) {
+    for (int k = 0, depth = 0; peek_at(k)->kind != T_EOF; k++)
+        if (is_op(peek_at(k), "(")) depth++;
+        else if (is_op(peek_at(k), ")") && !--depth) return is_op(peek_at(k + 1), "(");
+    return 0;
+}
+
 /* The v of WF_v(A), [A]_v and <<A>>_v: a name, I!v, or a tuple, set,
    bracketed or parenthesized expression, as SANY's ReducedExpression.
    Of [A]_v and <<A>>_v, applied, a name's segments may take arguments,
-   which SANY drops of the last one: [A]_I(1)!v(2) is [A]_I(1)!v. */
+   which SANY drops of the last one: [A]_I(1)!v(2) is [A]_I(1)!v. Of
+   WF_v(A), a name takes those before (A), as SANY: WF_Id(x)(A). */
 static Expr *parse_subscript(int applied) {
     Tok *t = peek();
     if (t->kind == T_IDENT) {
@@ -3151,11 +3161,11 @@ static Expr *parse_subscript(int applied) {
             *g = (Seg){.line = peek()->line, .col = peek()->col};
             g->name = expect_ident();
             finish(e);
-            if (applied && is_op(peek(), "(")) g->args = parse_args(&g->n);
+            if (is_op(peek(), "(") && (applied || args_before_paren())) g->args = parse_args(&g->n);
             if (n == 32 || !is_op(peek(), "!") || peek_at(1)->kind != T_IDENT) break;
             next();
         }
-        segs[n - 1].args = NULL, segs[n - 1].n = 0;
+        if (applied) segs[n - 1].args = NULL, segs[n - 1].n = 0;
         e->segs = NEWN(Seg, n);
         memcpy(e->segs, segs, sizeof(Seg) * (size_t)n);
         e->nseg = n;
@@ -28868,6 +28878,20 @@ static void write_result(void) {
     xfree(b.s);
 }
 
+/* The integer that follows option argv[*i], past which *i moves; as TLC,
+   one that is not an integer is refused. */
+static long long integer_arg(char **argv, int *i) {
+    const char *option = argv[*i], *n = argv[++*i];
+    char *end;
+    errno = 0;
+    long long v = strtoll(n, &end, 10);
+    if (!*n || *end || errno) {
+        fprintf(stderr, "manyan: %s takes an integer, not %s\n", option, n);
+        exit(MANYAN_ERROR);
+    }
+    return v;
+}
+
 int main(int argc, char **argv) {
     if (manyan_std_init()) { fprintf(stderr, "manyan: out of memory\n"); return MANYAN_ERROR; }
     ManyanOptions o = {.result = &main_result};
@@ -28895,21 +28919,21 @@ int main(int argc, char **argv) {
                     else { fprintf(stderr, "manyan: %s %s is not supported\n", o.generate ? "-generate" : "-simulate", arg); return MANYAN_ERROR; }
             }
         }
-        else if (strcmp(argv[i], "-depth") == 0 && i + 1 < argc) o.depth = atol(argv[++i]);
+        else if (strcmp(argv[i], "-depth") == 0 && i + 1 < argc) o.depth = (long)integer_arg(argv, &i);
         else if (strcmp(argv[i], "-symbolic") == 0) o.symbolic = 1;
         else if (strcmp(argv[i], "-typecheck") == 0) o.typecheck = 1;
         else if (strcmp(argv[i], "-lint") == 0) o.lint = 1;
         else if (strcmp(argv[i], "-fmt") == 0) o.fmt = 1;
-        else if (strcmp(argv[i], "-length") == 0 && i + 1 < argc) { o.length = atol(argv[++i]); o.length_given = 1; }
+        else if (strcmp(argv[i], "-length") == 0 && i + 1 < argc) { o.length = (long)integer_arg(argv, &i); o.length_given = 1; }
         else if (strcmp(argv[i], "-cinit") == 0 && i + 1 < argc) o.cinit = argv[++i];
-        else if (strcmp(argv[i], "-max-error") == 0 && i + 1 < argc) o.max_error = atol(argv[++i]);
+        else if (strcmp(argv[i], "-max-error") == 0 && i + 1 < argc) o.max_error = (long)integer_arg(argv, &i);
         else if (strcmp(argv[i], "-run-dir") == 0 && i + 1 < argc) o.run_dir = argv[++i];
-        else if (strcmp(argv[i], "-seed") == 0 && i + 1 < argc) { o.seed = atoll(argv[++i]); o.seed_given = 1; }
-        else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o.stack = atoi(argv[++i]);
-        else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o.aril = atoll(argv[++i]);
+        else if (strcmp(argv[i], "-seed") == 0 && i + 1 < argc) { o.seed = integer_arg(argv, &i); o.seed_given = 1; }
+        else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o.stack = (int)integer_arg(argv, &i);
+        else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o.aril = integer_arg(argv, &i);
         else if (strcmp(argv[i], "-workers") == 0 && i + 1 < argc) {
-            i++;
-            o.workers = strcmp(argv[i], "auto") == 0 ? (int)sysconf(_SC_NPROCESSORS_ONLN) : atoi(argv[i]);
+            if (strcmp(argv[i + 1], "auto") == 0) o.workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
+            else o.workers = (int)integer_arg(argv, &i);
         }
         else if (strcmp(argv[i], "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
@@ -28937,9 +28961,8 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = argv[++i];
         else if (strcmp(argv[i], "-invlevel") == 0 && i + 1 < argc) {
             /* as TLC: the invariant that the level is below N */
-            char *end, *n = argv[++i];
-            strtol(n, &end, 10);
-            if (!*n || *end) { fprintf(stderr, "manyan: -invlevel takes an integer, not %s\n", n); return MANYAN_ERROR; }
+            const char *n = argv[i + 1];
+            integer_arg(argv, &i);
             char *e = xmalloc(strlen(n) + 80);
             sprintf(e, "LET _T == INSTANCE TLC _N == INSTANCE Naturals IN _N!<(_T!TLCGet(\"level\"), %s)", n);
             invariants[ninvariants++] = e;
@@ -28970,8 +28993,8 @@ int main(int argc, char **argv) {
         }
         /* TLC's, for its fingerprint set's files, its trace spec and when it checks liveness:
            manyan writes no trace spec, and checks liveness once the states are found */
-        else if ((!strcmp(argv[i], "-fpbits") ||
-                  !strcmp(argv[i], "-teSpecOutDir") || !strcmp(argv[i], "-lncheck")) && i + 1 < argc) i++;
+        else if (!strcmp(argv[i], "-fpbits") && i + 1 < argc) integer_arg(argv, &i);
+        else if ((!strcmp(argv[i], "-teSpecOutDir") || !strcmp(argv[i], "-lncheck")) && i + 1 < argc) i++;
         else if (strcmp(argv[i], "-noGenerateSpecTE") == 0) o.no_te_spec = 1;
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
             char *end, *n = argv[++i];
