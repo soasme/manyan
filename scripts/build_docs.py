@@ -401,6 +401,8 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
 }
 .brand > span { overflow: hidden; text-overflow: ellipsis; }
 .brand-mark { flex-shrink: 0; }
+.home-logo { margin: 8px 0 16px; }
+.home-logo img { display: inline-block; }
 .brand:hover { color: var(--fg); text-decoration: none; }
 .version-tag {
   font-family: var(--font-mono);
@@ -970,6 +972,8 @@ def render_page(
         cls = ' class="toc-h3"' if tag == "h3" else ""
         toc_items.append(f'<li{cls}><a href="#{html.escape(hid)}">{html.escape(label)}</a></li>')
     wide = bool(p.get("wide"))
+    logo = (f'<p class="home-logo"><img src="{rel_root}assets/logo.png" width="160" height="160" '
+            'alt="Manyan logo: a dragon and a koi in a circle"></p>') if not slug else ""
     toc_html = (
         ""
         if wide
@@ -1109,6 +1113,7 @@ def render_page(
   <main class="content-col">
     <article class="content-inner">
       <div class="breadcrumbs">{html.escape(section)}</div>
+      {logo}
       <h1>{html.escape(title)}</h1>
       {body_html}
       <nav class="page-pager" aria-label="Page pagination">
