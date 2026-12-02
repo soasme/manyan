@@ -1452,11 +1452,26 @@ static Value *list_set(List *l) {
     return set_normalize(s);
 }
 
+/* Whether set s is empty, as TLC's isEmpty: by its parts for [S -> T] and
+   a product, never for SUBSET S, Nat, Int, STRING or Seq(S), otherwise by
+   its elements, enumerated. */
+static int tlc_empty(Value *s) {
+    if (s->kind != V_LAZY) return set_size(s) == 0;
+    if (user_set(s) || s->lazy == L_SUBSET) return 0;
+    if (s->lazy == L_FCNSET) return !tlc_empty(s->u.l.a) && tlc_empty(s->u.l.b);
+    if (s->lazy == L_RCDSET || s->lazy == L_TIMES) {
+        for (int i = 0; i < s->n; i++) if (tlc_empty(s->u.l.names[s->n + i])) return 1;
+        return 0;
+    }
+    return enumerate(s)->n == 0;
+}
+
 static int lazy_is_infinite(Value *s) {
     switch (s->lazy) {
     case L_NAT: case L_INT: case L_STRING: case L_SEQ: case L_ANY: return 1;
     case L_SUBSET: case L_FILTER: case L_UNION: return set_is_infinite(s->u.l.a);
-    case L_FCNSET:
+    case L_FCNSET:   /* as TLC's isFinite, finite when R is finite and empty */
+        if (!set_is_infinite(s->u.l.b) && set_size(s->u.l.b) == 0) return 0;
         if (set_is_infinite(s->u.l.a)) return 1;
         return set_size(s->u.l.a) != 0 && set_is_infinite(s->u.l.b);
     case L_CUP: return set_is_infinite(s->u.l.a) || set_is_infinite(s->u.l.b);
@@ -1753,6 +1768,7 @@ static Value *enumerate_lazy(Value *s) {
         return out;
     }
     case L_FCNSET: {
+        if (tlc_empty(s)) return mk_set(0);
         fp_enter(s->u.l.expr);
         Value *dom = fcnset_domain(s);
         Value *out = enumerate_functions(dom->u.set.elems, dom->n, s->u.l.b, s->u.l.a->kind == V_INTERVAL);
@@ -1924,6 +1940,8 @@ static int64_t set_size(Value *s) {
         return (int64_t)1 << k;
     }
     if (s->lazy == L_FCNSET) {
+        if (tlc_empty(s->u.l.a)) return 1;
+        if (tlc_empty(s->u.l.b)) return 0;
         if ((k = set_size(s->u.l.a)) < 0) return -1;
         if (k == 0) return 1;
         int64_t r = set_size(s->u.l.b);
@@ -17969,6 +17987,11 @@ static void tnode_ht_grow(void) {
     tnode_ht_size = size;
 }
 
+/* Whether f is a literal a tableau node checks of a state: an atom, TRUE
+   or FALSE, as TLC's TBGraphNode takes a particle's formulas of level 1
+   or less. */
+static int tf_literal(TF *f) { return f->op == TF_ATOM || f->op == TF_TRUE || f->op == TF_FALSE; }
+
 /* The node of a particle, the same for the same formulas. Its literals
    and the formulas it requires next keep the particle's order, as TLC
    checks and expands them. */
@@ -17976,7 +17999,7 @@ static int tnode_add(TFList par) {
     TF **key = NEWN(TF *, par.n + 1);
     int nkey = 0;
     for (int i = 0; i < par.n; i++)
-        if (!tnode_quotient || par.v[i]->op == TF_ATOM || par.v[i]->op == TF_NEXT) key[nkey++] = par.v[i];
+        if (!tnode_quotient || tf_literal(par.v[i]) || par.v[i]->op == TF_NEXT) key[nkey++] = par.v[i];
     tf_sort(key, nkey);
     uint64_t h = tnode_hash(key, nkey);
     if (tnode_ht_size) {
@@ -17998,7 +18021,7 @@ static int tnode_add(TFList par) {
     t->lits = NEWN(TF *, par.n + 1);
     t->next = NEWN(TF *, par.n + 1);
     for (int i = 0; i < par.n; i++) {
-        if (par.v[i]->op == TF_ATOM) t->lits[t->nlits++] = par.v[i];
+        if (tf_literal(par.v[i])) t->lits[t->nlits++] = par.v[i];
         if (par.v[i]->op == TF_NEXT) t->next[t->nnext++] = par.v[i]->a;
     }
     arena = saved;
@@ -18034,11 +18057,37 @@ static void tf_triples(TF *f, TFList *seen, TFList *alphas, TFList *betas) {
     if (f->a) tf_triples(f->a, seen, alphas, betas);
 }
 
-/* Whether a particle can hold of a state: no FALSE, no literal and its
-   negation. */
+/* The conjunction or disjunction of v, halved as TLC's makeBinary halves
+   it: the first n / 2 on the left. */
+static TF *tf_halves(int op, TF **v, int n) {
+    return n == 1 ? v[0] : tf_new(op, tf_halves(op, v, n / 2), tf_halves(op, v + n / 2, n - n / 2));
+}
+
+static TF *tf_binary(TF *f);
+
+static void tf_chain(TF *f, int op, TF ***v, int *n) {
+    if (f->op == op) tf_chain(f->a, op, v, n), tf_chain(f->b, op, v, n);
+    else PUSH(*v, *n, tf_binary(f));
+}
+
+/* f in the shape TLC gives its tableau's formula: each chain of /\, or of
+   \/, flattened, as TLC's LNConj and LNDisj keep them, then halved
+   (LiveExprNode.makeBinary). The shape orders a particle's literals,
+   which a tableau node checks in turn. */
+static TF *tf_binary(TF *f) {
+    if (f->op == TF_ALWAYS || f->op == TF_EVENTUALLY) return tf_new(f->op, tf_binary(f->a), NULL);
+    if (f->op != TF_AND && f->op != TF_OR) return f;
+    TF **v = NULL;
+    int n = 0;
+    tf_chain(f, f->op, &v, &n);
+    return tf_halves(f->op, v, n);
+}
+
+/* Whether a particle can hold of a state: no literal and its negation.
+   As TLC's TBPar.isLocallyConsistent, FALSE is kept, a literal its node
+   checks in its turn. */
 static int tfl_consistent(TFList l) {
     for (int i = 0; i < l.n; i++) {
-        if (l.v[i]->op == TF_FALSE) return 0;
         for (int j = i + 1; j < l.n && l.v[i]->op == TF_ATOM; j++)
             if (l.v[j]->op == TF_ATOM && l.v[j]->atom == l.v[i]->atom && l.v[j]->c.env == l.v[i]->c.env &&
                 l.v[j]->c.inst == l.v[i]->c.inst && l.v[j]->neg != l.v[i]->neg) return 0;
@@ -18129,12 +18178,17 @@ static void tnode_expand(int i) {
     xfree(succ);
 }
 
-/* The values of the atoms, 0 unknown, 1 false, 2 true: natoms for each
-   state, then from step_atoms[s] natoms for each step of the state graph
-   from s, its edges and s stuttering. Shared: workers fill it. */
-static signed char *atom_cache;
-static size_t atom_cache_size, *step_atoms;
-static int *atom_slot, nstate_slots, nstep_slots;   /* an atom's place among a state's, or a step's for an action */
+/* The values of the atoms, 0 unknown, 1 false, 2 true, kept for each
+   expression in its context while the state graph stays, so each check
+   takes what another evaluated: one on each state, or for an action from
+   step_atoms[s] on each step of the graph from s, its edges and s
+   stuttering. Atom_vals has them by the index of an atom of the formulas
+   checked. Shared: workers fill them. */
+typedef struct { Expr *e; Ctx c; signed char *v; } Known;
+static Known *known;
+static int nknown, known_states;
+static size_t *step_atoms, known_steps;
+static signed char **atom_vals;
 static Value ***decoded;
 static Arena decoded_arena;
 
@@ -18178,10 +18232,11 @@ static int atom_holds_on(TF *t, int s, Value **next);
 
 /* Whether e holds on the step from cur to next; what it evaluates is
    dropped after, unless the caller's arena is the scratch one. */
-/* As TLC's LNAction, [A]_v or <<A>>_v of a temporal formula tests its
-   subscript first: a step that leaves v unchanged decides it. */
+/* As TLC's LNAction, <<A>>_v of a temporal formula, or of WF_v(A) and
+   SF_v(A), tests its subscript first: a step that leaves v unchanged
+   decides it. [A]_v TLC evaluates as any action, A first. */
 static int stutters(Expr *e, Ctx c) {
-    if (e->kind != X_SQACT && e->kind != X_ANGLEACT) return 0;
+    if (e->kind != X_ANGLEACT) return 0;
     Value *now = eval(e->args[1], c);
     return veq(now, eval_primed(e->args[1], c));
 }
@@ -18194,7 +18249,7 @@ static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     next_state = next;
     shifted = 0;
     arena = &scratch_arena;
-    int v = next && stutters(e, c) ? e->kind == X_SQACT : eval_bool(e, c);
+    int v = next && stutters(e, c) ? 0 : eval_bool(e, c);
     cur_state = saved_cur;
     next_state = saved_next;
     shifted = saved_shifted;
@@ -18208,10 +18263,10 @@ static int atom_holds(TF *t, int s, int to) { return atom_holds_on(t, s, state_v
 static int following;   /* the search follows a product (live_follow), the graph growing: no cache */
 static signed char no_atom;
 static signed char *state_atom(TF *t, int s) {
-    return following ? (no_atom = 0, &no_atom) : &atom_cache[(size_t)s * (size_t)nstate_slots + (size_t)atom_slot[t->index]];
+    return following ? (no_atom = 0, &no_atom) : &atom_vals[t->index][s];
 }
 static signed char *step_atom(TF *t, int s, int e) {
-    return following ? (no_atom = 0, &no_atom) : &atom_cache[step_atoms[s] + (size_t)e * (size_t)nstep_slots + (size_t)atom_slot[t->index]];
+    return following ? (no_atom = 0, &no_atom) : &atom_vals[t->index][step_atoms[s] + (size_t)e];
 }
 
 /* t in state s, or on a step from it, with TLCGet's counts as TLC's when
@@ -18357,7 +18412,7 @@ static void regenerate(int s) {
 static int tnode_admits(int n, int s) {
     for (int i = 0; i < tnodes[n].nlits; i++) {
         TF *t = tnodes[n].lits[i];
-        if (!t->action && !atom_holds(t, s, s)) return 0;
+        if (t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && !atom_holds(t, s, s))) return 0;
     }
     return 1;
 }
@@ -19477,28 +19532,38 @@ static void add_init_lits(TF **v, int n) {
     init_lits[ninit_lits++] = l;
 }
 
+/* TLC's OrderOfSolutions: of the disjunctive normal form of the fairness
+   and the negated properties, the error models with one tableau formula,
+   each a group with their conditions, <>[]A and []<>A (act), []<>S (st),
+   and the literals of each node of its tableau (tab) and of each initial
+   node (init). */
+typedef struct { TFList act, st; TFList *tab, *init; int ntab, ninit; } LiveGroup;
+
+static int live_groups(LiveGroup **out);
+
 static void live_init_lits(void) {
-    for (int p = 0; p < ntemporal_props; p++) {
-        tf_reset();
-        tnodes_reset();
-        TF *neg = to_tf(temporal_props[p].expr, temporal_props[p].ctx, 1);
-        if (!tf_tableau(neg)) continue;
-        int *init, ninit;
-        expand(&neg, 1, &init, &ninit);
-        for (int i = 0; i < ninit; i++) {
-            TNode *n = &tnodes[init[i]];
-            add_init_lits(n->lits, n->nlits);
-        }
-        xfree(init);
-    }
+    LiveGroup *groups;
+    int ngroups = live_groups(&groups);
+    for (int g = 0; g < ngroups; g++)
+        for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].init[u].v, groups[g].init[u].n);
+}
+
+/* Whether a tableau node's literal t, not of an action, is false of the
+   state of values st: FALSE is. */
+static int lit_fails(TF *t, Value **st) {
+    return t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && holds_in(t->atom, t->c, st, NULL) == t->neg);
+}
+
+/* The same of state s of the state graph, its value known. */
+static int lit_fails_at(TF *t, int s) {
+    return t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && !atom_holds_on(t, s, NULL));
 }
 
 /* A node's literals are sorted by id (formula order), as TLC takes them. */
 static void eval_init_lits(Value **st) {
     for (int i = 0; i < ninit_lits; i++)
         for (int j = 0; j < init_lits[i].n; j++) {
-            TF *t = init_lits[i].v[j];
-            if (holds_in(t->atom, t->c, st, NULL) == t->neg) break;
+            if (lit_fails(init_lits[i].v[j], st)) break;
         }
 }
 
@@ -19637,21 +19702,40 @@ static void collect_fairnesses(void) {
     for (int i = 0; i < nfairness; i++) collect_fairness(fairness[i], root_ctx);
 }
 
-/* An empty cache for the natoms atoms on each state and step. */
+/* The known values of the natoms atoms, all of them dropped first if the
+   state graph is another. */
+static void atoms_keep(void) {
+    size_t steps = 0;
+    for (int s = 0; s < nstates; s++) steps += (size_t)state_edges[s].nedges + 1;
+    if (nstates != known_states || steps != known_steps) {
+        for (int i = 0; i < nknown; i++) unmap(known[i].v);
+        nknown = 0;
+        known_states = nstates, known_steps = steps;
+        xfree(step_atoms);
+        step_atoms = xmalloc(sizeof(size_t) * (size_t)(nstates + 1));
+        for (int s = 0, n = 0; s < nstates; n += state_edges[s].nedges + 1, s++) step_atoms[s] = (size_t)n;
+    }
+    atom_vals = xrealloc(atom_vals, sizeof(signed char *) * (size_t)(natoms + 1));
+    for (int i = 0; i < natoms; i++) {
+        TF *a = atoms[i];
+        if (a->index != i) continue;   /* ~A, A's */
+        int k = 0;
+        while (k < nknown && !(known[k].e == a->atom && known[k].c.env == a->c.env && known[k].c.inst == a->c.inst)) k++;
+        if (k == nknown) {
+            known = xrealloc(known, sizeof(Known) * (size_t)(nknown + 1));
+            known[nknown++] = (Known){a->atom, a->c, shared((a->action ? steps : (size_t)nstates) + 1)};
+        }
+        atom_vals[i] = known[k].v;
+    }
+}
+
+/* The successors generated again cleared, and the atoms' values. */
 static void atom_cache_reset(void) {
     for (int s = 0; s < nreal_succ; s++) xfree(real_succ[s].fp), xfree(real_succ[s].holds), xfree(real_succ[s].fair);
     xfree(real_succ);
     nreal_succ = nsymmetry || view_expr ? nstates : 0;   /* only they generate the successors again */
     real_succ = nreal_succ ? xcalloc((size_t)nstates + 1, sizeof(Successors)) : NULL;
-    atom_slot = xrealloc(atom_slot, sizeof(int) * (size_t)(natoms + 1));
-    nstate_slots = nstep_slots = 0;
-    for (int i = 0; i < natoms; i++) if (atoms[i]->index == i) atom_slot[i] = atoms[i]->action ? nstep_slots++ : nstate_slots++;
-    size_t n = (size_t)nstates * (size_t)nstate_slots;
-    xfree(step_atoms);
-    step_atoms = xmalloc(sizeof(size_t) * (size_t)(nstates + 1));
-    for (int s = 0; s < nstates; s++) { step_atoms[s] = n; n += (size_t)(state_edges[s].nedges + 1) * (size_t)nstep_slots; }
-    if (atom_cache) unmap(atom_cache);
-    atom_cache = shared(atom_cache_size = n + 1);
+    atoms_keep();
 }
 
 static TF *live_setup(int p) {
@@ -19660,6 +19744,7 @@ static TF *live_setup(int p) {
     product_reset();
     TF *neg = to_tf(temporal_props[p].expr, temporal_props[p].ctx, 1);
     for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf(fair_rest[i], fair_rest_c[i], 0), neg);
+    neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
     atom_cache_reset();
     return live_negated = neg;
@@ -19807,6 +19892,15 @@ static int pem_of(TFList x, Pem *m) {
     return 1;
 }
 
+/* The formula of an error model's tableau, its conjuncts as TLC's toTFS
+   and makeBinary join them; NULL for none. */
+static TF *pem_tableau(Pem *m) {
+    if (!m->tf.n) return NULL;
+    TF **v = NEWN(TF *, m->tf.n);
+    for (int j = 0; j < m->tf.n; j++) v[j] = tf_binary(m->tf.v[j]);
+    return tf_halves(TF_AND, v, m->tf.n);
+}
+
 /* Evaluates a state/action TF formula (no temporal operators) with
    short-circuiting, as TLC's LiveExprNode.eval does. */
 static int eval_live(TF *f, Value **s, Value **t) {
@@ -19819,10 +19913,9 @@ static int eval_live(TF *f, Value **s, Value **t) {
     }
 }
 
-/* TLC's evaluation on states lo to n, then on state n's own if own: each
-   OrderOfSolution's checkAction (AEAction then EAAction), checkState
-   (AEState), and tableau nodes in forward literal order. */
-static void live_eval(int lo, int n, int own) {
+/* TLC's OrderOfSolutions, as LiveGroup has them. */
+static int live_groups(LiveGroup **out) {
+    *out = NULL;
     tf_reset();
     TF *f = NULL, *neg = NULL;
     for (int i = 0; i < nfairness; i++) {
@@ -19834,13 +19927,12 @@ static void live_eval(int lo, int n, int own) {
         neg = neg ? tf_new(TF_OR, neg, t) : t;
     }
     f = f ? tf_new(TF_AND, f, neg) : neg;
-    if (!f || f->op == TF_FALSE) return;
+    if (!f || f->op == TF_FALSE) return 0;
     Dnf d = tf_dnf(f);
-    if (d.n <= 0) return;
+    if (d.n <= 0) return 0;
     Pem *pems = NEWN(Pem, d.n + 1);
     int npems = 0;
     for (int i = 0; i < d.n; i++) if (pem_of(d.v[i], &pems[npems])) npems++;
-    typedef struct { TFList act, st; TFList *tab; int ntab; } LiveGroup;
     LiveGroup *groups = NEWN(LiveGroup, npems + 1);
     int ngroups = 0;
     for (int i = 0; i < npems; i++) {
@@ -19856,37 +19948,68 @@ static void live_eval(int lo, int n, int own) {
             for (int m = 0; m < pems[j].ea.n; m++) tfl_add(&g->act, pems[j].ea.v[m]);
         }
         if (pems[i].tf.n) {
-            TF *tf = NULL;
-            for (int j = 0; j < pems[i].tf.n; j++) tf = tf ? tf_new(TF_AND, tf, pems[i].tf.v[j]) : pems[i].tf.v[j];
+            TF *tf = pem_tableau(&pems[i]);
             tnode_quotient = 0;
             tnodes_reset();
             int *init, ninit;
             expand(&tf, 1, &init, &ninit);
+            g->ninit = ninit;
+            g->init = NEWN(TFList, ninit + 1);
+            for (int u = 0; u < ninit; u++) g->init[u] = (TFList){tnodes[init[u]].lits, tnodes[init[u]].nlits};
             xfree(init);
-            for (int t = 0; t < ntnodes; t++) tnode_expand(t);
+            for (int u = 0; u < ntnodes; u++) tnode_expand(u);
             g->ntab = ntnodes;
             g->tab = NEWN(TFList, ntnodes + 1);
-            for (int t = 0; t < ntnodes; t++) g->tab[t] = (TFList){tnodes[t].lits, tnodes[t].nlits};
+            for (int u = 0; u < ntnodes; u++) g->tab[u] = (TFList){tnodes[u].lits, tnodes[u].nlits};
         }
     }
+    *out = groups;
+    return ngroups;
+}
+
+static int pem_holds(TF *f, int s, int e, int to);
+
+/* TLC's evaluation on states lo to n, then on state n's own if own: each
+   OrderOfSolution's checkAction (AEAction then EAAction), checkState
+   (AEState), and tableau nodes in forward literal order, each atom's value
+   kept for the check after. */
+static void live_eval(int lo, int n, int own) {
+    LiveGroup *groups;
+    int ngroups = live_groups(&groups);
+    /* What an earlier group evaluated evaluates the same again: only an
+       error tells, and it would have told there. */
+    TFList act = {0}, st = {0};
+    for (int g = 0; g < ngroups; g++) {
+        LiveGroup *x = &groups[g];
+        int na = 0, ns = 0, nt = 0;
+        for (int i = 0; i < x->act.n; i++)
+            if (!tfl_has(act, x->act.v[i])) tfl_add(&act, x->act.v[i]), x->act.v[na++] = x->act.v[i];
+        for (int i = 0; i < x->st.n; i++)
+            if (!tfl_has(st, x->st.v[i])) tfl_add(&st, x->st.v[i]), x->st.v[ns++] = x->st.v[i];
+        for (int u = 0; u < x->ntab; u++) {
+            int seen = 0;
+            for (int h = 0; h <= g && !seen; h++)
+                for (int w = 0; w < (h < g ? groups[h].ntab : nt) && !seen; w++)
+                    seen = tfl_same(groups[h].tab[w].v, groups[h].tab[w].n, x->tab[u].v, x->tab[u].n);
+            if (!seen) x->tab[nt++] = x->tab[u];
+        }
+        x->act.n = na, x->st.n = ns, x->ntab = nt;
+    }
+    atoms_keep();
     for (live_at = lo; live_at < n; live_at++) {
         int s = live_at;
         Edges *r = &state_edges[s];
         for (int g = 0; g < ngroups; g++) {
             for (int e = 0; e <= r->nedges; e++) {
                 int t = e < r->nedges ? r->edges[2 * e] : s;   /* the last, stuttering */
-                for (int i = 0; i < groups[g].act.n; i++)
-                    eval_live(groups[g].act.v[i], state_values(s), state_values(t));
+                for (int i = 0; i < groups[g].act.n; i++) pem_holds(groups[g].act.v[i], s, e, t);
             }
-            for (int i = 0; i < groups[g].st.n; i++)
-                eval_live(groups[g].st.v[i], state_values(s), NULL);
+            for (int i = 0; i < groups[g].st.n; i++) pem_holds(groups[g].st.v[i], s, 0, s);
             for (int u = 0; u < groups[g].ntab; u++)
                 for (int e = 0; e <= r->nedges; e++) {
                     int t = e < r->nedges ? r->edges[2 * e] : s;
                     TFList l = groups[g].tab[u];
-                    for (int i = 0; i < l.n; i++)
-                        if (!l.v[i]->action && holds_in(l.v[i]->atom, l.v[i]->c, state_values(t), NULL) == l.v[i]->neg)
-                            break;
+                    for (int i = 0; i < l.n && !lit_fails_at(l.v[i], t); i++) {}
                 }
         }
     }
@@ -20541,8 +20664,7 @@ static TFList pem_filled;   /* the <>[] actions evaluated on every edge */
 
 static int pem_group(Pem *pems, int n, int i, int prune) {
     int forks = nworkers > 1 && !in_worker;
-    TF *tf = NULL;
-    for (int j = 0; j < pems[i].tf.n; j++) tf = tf ? tf_new(TF_AND, tf, pems[i].tf.v[j]) : pems[i].tf.v[j];
+    TF *tf = pem_tableau(&pems[i]);
     promises = (TFList){0};
     tf_promises(tf);
     tnodes_reset();
@@ -28602,8 +28724,8 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(atom_cache); Z(atom_cache_size); Z(step_atoms); Z(atom_slot); Z(nstate_slots);
-    Z(nstep_slots); Z(decoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(decoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);
     Z(ntlc_fps); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);

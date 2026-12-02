@@ -468,8 +468,9 @@ Limitations below says why not. `make fuzz-live` checks a random
 temporal property of a random state graph under random weak and strong
 fairness, sometimes with an invariant, with Manyan and with TLC. Its
 properties pass formulas through operator parameters, prime functions
-kept in tuples and records, and now and then hold an expression that
-fails, which shows a check that evaluates what TLC does not.
+kept in tuples and records, take actions that hold on every step, and
+now and then hold an expression that fails, which shows a check that
+evaluates what TLC does not, or does not evaluate what TLC does.
 
 TLC can be wrong too, so two fuzzers check Manyan against the semantics
 of TLA⁺ instead. `make fuzz-prove` takes the value Manyan prints for a
@@ -608,8 +609,9 @@ Known gaps, not decisions, each to be closed:
 - With some `-fp` seeds, TLC closes a liveness counterexample whose cycle
   ends where it starts, in its state but not its tableau node, by
   printing that state again and `State N: Stuttering` with the cycle's
-  first number, where Manyan prints `Back to state N`. Both are behaviors
-  that violate the property.
+  first number, and, without fairness, its warning that the stuttering
+  may come of that, where Manyan prints `Back to state N`. Both are
+  behaviors that violate the property.
 - Four of tlaplus/Examples print other output than TLC, for the reasons
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in

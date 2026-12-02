@@ -259,6 +259,7 @@ class Gen:
             lambda: f"({r.choice(STRINGS)} = {r.choice(STRINGS)})",
             lambda: f"IsFiniteSet({self.lazy(d + 1)})",
             lambda: f"IsFiniteSet([{{}} -> {self.lazy(d + 1)}])",
+            lambda: f"IsFiniteSet([{self.lazy(d + 1)} -> {{}}])",
             lambda: f"IsFiniteSet({{}} \\X {self.lazy(d + 1)})",
             lambda: f"(AssertError(\"bad\", <<1>>[2]) /\\ {b()})",
         )
@@ -342,6 +343,7 @@ class Gen:
             lambda: f"({{}} \\X {self.lazy(d + 1)})",
             lambda: f"[{sm()} -> {sm()}]",
             lambda: f"[{{}} -> {self.lazy(d + 1)}]",
+            lambda: f"[{self.lazy(d + 1)} -> {{}}]",
             lambda: f"[a: {sm()}, b: BOOLEAN]",
             lambda: f"{{{self.seq(d + 1)}, {self.seq(d + 1)}}}",
             lambda: f"({{{self.fcn(d + 1)}}} \\cup {{{self.seq(d + 1)}}})",
@@ -1206,7 +1208,8 @@ def live_model(rng):
         ]), "Head(<<>>) = s")
 
     x, y = atom(), atom()
-    a = f"{rng.choice(['s', 'G[1]'])}' \\in {sets(some(0.4))}"   # G'[1] is s'
+    # G'[1] is s'; an action that holds on every step leaves a subscript unevaluated.
+    a = f"{rng.choice(['s', 'G[1]'])}' \\in {sets(some(rng.choice([0.4, 1])))}"
     psub = subscript()
     fair_prop = f"{rng.choice('WS')}F_{psub}({a})"
     nested_lt = f"((({atom()}) ~> ({atom()})) ~> ({atom()})) ~> ({atom()})"
@@ -1271,13 +1274,17 @@ def differs(ours, theirs):
 
 def back_into(tlc):
     """TLC's output with a lasso's cycle back into its first state, i, which
-    TLC prints as that state again, then stuttering numbered i + 1, as
-    Manyan prints it: `Back to state i`."""
+    TLC prints as that state again, then stuttering numbered i + 1, and so
+    warns of stuttering, as Manyan prints it: `Back to state i`."""
     m = re.search(r"^State (\d+): (<[^\n]*>)\n((?:[^\n]+\n)+)\nState (\d+): Stuttering\n", tlc, re.M)
     if not m or int(m.group(4)) >= int(m.group(1)):
         return tlc
     first = re.search(rf"^State ({int(m.group(4)) - 1}): [^\n]*\n" + re.escape(m.group(3)) + "\n", tlc[:m.start()], re.M)
-    return tlc[:m.start()] + f"Back to state {first.group(1)}: {m.group(2)}\n\n" + tlc[m.end():] if first else tlc
+    if not first:
+        return tlc
+    rest = re.sub(r"^Warning: The stuttering counterexample above [^\n]*\n(\(Use the -nowarning option [^\n]*\n)?", "",
+                  tlc[m.end():], count=1, flags=re.M)
+    return tlc[:m.start()] + f"Back to state {first.group(1)}: {m.group(2)}\n\n" + rest
 
 
 def live(engine, tlc, runs, seed):

@@ -8,14 +8,26 @@ Unreleased:
   where Manyan failed the parse.
 - `-workers`, `-depth`, `-seed`, `-aril` and `-fpbits` refuse what is not
   an integer, as TLC, where Manyan read it as 0 and checked the model.
+- `[D -> {}]` is empty for a `D` that is not, decided as TLC decides it
+  without enumerating `D`: `[Nat -> {}]`, `[STRING -> {}]` and
+  `[Seq(S) -> {}]` compare, count and enumerate where Manyan failed
+  (manyan-020).
+- `[A]_v` of a property, as in `<>[][A]_v`, evaluates `A` first and `v`
+  only where `A` is false, as TLC; Manyan evaluated `v` first, and failed
+  where it fails though `A` decides (manyan-021).
+- A property's tableau is built as TLC builds it, its conjunctions halved
+  and `FALSE` kept: `([]FALSE) => Q` evaluates `Q` on the initial states,
+  and an error there is TLC's error, where Manyan passed.
 - The fuzzers draw what tlaplus/model-checker-hardening and users found
   and they did not: `make fuzz-live` invariants beside properties,
   formulas through operator parameters, primes of functions kept in
   tuples and records, `[]P ~> Q`, and expressions that fail (on 0.20.2
   it finds manyan-015 through manyan-018); `make fuzz-oracle` errors
-  kept in the next state's value (manyan-019); `make fuzz-check` each
-  option TLC's `-help` lists, also given `""` and `x` (#42, #45); `make
-  fuzz-lint-oracle` subscripts that are calls.
+  kept in the next state's value (manyan-019), and `[D -> {}]` with `D`
+  infinite (manyan-020); `make fuzz-live` actions that hold on each step
+  (manyan-021); `make fuzz-check` each option TLC's `-help` lists, also
+  given `""` and `x` (#42, #45); `make fuzz-lint-oracle` subscripts that
+  are calls.
 
 2026-12-03 0.20.4:
 
