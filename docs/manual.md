@@ -21,6 +21,14 @@ plain `-O2` build. It needs python3 to run the suite and, with clang,
 Manyan is one C file with no dependencies beyond the C library and POSIX
 (`fork`, `mmap` for workers).
 
+On Windows it builds with Cygwin, as the releases do, or natively with
+MinGW-w64 GCC (`make` in an MSYS2 MINGW64 shell; the Rust crates for
+`x86_64-pc-windows-gnu`). Natively it cannot fork: a check has one worker,
+whatever `-workers` says; `-metadir` keeps the states in memory, as with
+Cygwin; and `CSVRead`'s delimiter is a regular expression of characters,
+`.`, `[...]` and escapes, each perhaps followed by `*`, `+` or `?`, with no
+groups, alternatives or counts.
+
 `pip install manyan` installs the executable a release ships, onto the
 PATH; `python/wheel.py` packs it. `npm install @soasme/manyan` is Manyan compiled
 to WebAssembly with Emscripten (`make wasm`), which runs in a browser or

@@ -1,5 +1,9 @@
 Unreleased:
 
+- Manyan builds and checks natively on Windows with MinGW-w64, without
+  Cygwin, and so do the Rust crates for `x86_64-pc-windows-gnu`. There a
+  check has one worker, and `CSVRead`'s delimiter has no groups,
+  alternatives or counts (docs/manual.md).
 - A fairness subscript may be a call, `WF_Id(x)(A)`, as SANY parses it,
   where Manyan failed the parse.
 - `-workers`, `-depth`, `-seed`, `-aril` and `-fpbits` refuse what is not

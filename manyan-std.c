@@ -3,20 +3,105 @@
    Java, error messages included (docs/std.md). */
 #define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
+#define __USE_MINGW_ANSI_STDIO 1
 #include "manyan-std.h"
 
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
-#include <poll.h>
-#include <regex.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <poll.h>
+#include <regex.h>
+#include <sys/wait.h>
+extern char **environ;
+#else
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <direct.h>
+#include <io.h>
+#define mkdir(path, mode) _mkdir(path)
+#define open(path, flags, mode) _open(path, (flags) | _O_BINARY, mode)
+#define O_DSYNC 0
+#define O_SYNC 0
+static FILE *fopen_posix(const char *path, const char *mode) {   /* "" names no file, as on POSIX */
+    if (!*path) return errno = ENOENT, NULL;
+    return fopen(path, mode);
+}
+#define fopen fopen_posix
+
+/* Windows has no POSIX regular expressions. These are those CSVRead
+   splits by, as Java matches them: characters, escapes, `.` and
+   `[...]`, each perhaps followed by *, + or ?, after ^ and before $. A
+   pattern with groups, alternatives or counts fails. */
+typedef struct { const char *re; } regex_t;
+typedef struct { ptrdiff_t rm_so, rm_eo; } regmatch_t;
+#define REG_EXTENDED 1
+#define REG_NOTBOL 1
+
+/* The end of the atom at re, or NULL if it has none. */
+static const char *atom_end(const char *re) {
+    if (*re == '\\') return re[1] ? re + 2 : NULL;
+    if (*re != '[') return re + 1;
+    const char *p = re + 1 + (re[1] == '^');
+    for (p += *p == ']'; *p && *p != ']'; p++) p += *p == '\\' && p[1];
+    return *p ? p + 1 : NULL;
+}
+
+static int atom_matches(const char *re, const char *end, char c) {
+    if (*re == '.') return c != '\n';
+    if (*re == '\\') return re[1] == c;
+    if (*re != '[') return *re == c;
+    int negated = re[1] == '^', in = 0;
+    for (const char *p = re + 1 + negated; p < end - 1;) {
+        char lo = *p == '\\' ? *++p : *p, hi = lo;
+        if (*++p == '-' && p + 1 < end - 1) hi = *++p == '\\' ? *++p : *p, p++;
+        in |= lo <= c && c <= hi;
+    }
+    return in != negated;
+}
+
+static int regcomp(regex_t *r, const char *re, int flags) {
+    (void)flags;
+    for (const char *p = re + (*re == '^'); *p && !(*p == '$' && !p[1]);) {
+        if (strchr("(){}|*+?^$", *p) || !(p = atom_end(p))) return 1;
+        p += *p && strchr("*+?", *p);
+    }
+    r->re = re;
+    return 0;
+}
+
+/* The end of the match of re at s, the first Java finds, or NULL;
+   bol is where ^ matches. */
+static const char *match_at(const char *re, const char *s, const char *bol) {
+    if (!*re) return s;
+    if (*re == '^') return s == bol ? match_at(re + 1, s, bol) : NULL;
+    if (*re == '$') return *s ? NULL : s;
+    const char *end = atom_end(re), *t = s;
+    if (!*end || !strchr("*+?", *end)) return *s && atom_matches(re, end, *s) ? match_at(end, s + 1, bol) : NULL;
+    while (*t && (*end != '?' || t == s) && atom_matches(re, end, *t)) t++;
+    for (;; t--) {
+        const char *m = t > s || *end != '+' ? match_at(end + 1, t, bol) : NULL;
+        if (m || t == s) return m;
+    }
+}
+
+static int regexec(const regex_t *r, const char *s, size_t n, regmatch_t *m, int flags) {
+    (void)n;
+    for (const char *p = s;; p++) {
+        const char *e = match_at(r->re, p, flags & REG_NOTBOL ? NULL : s);
+        if (e) return m->rm_so = p - s, m->rm_eo = e - s, 0;
+        if (!*p) return 1;
+    }
+}
+
+static void regfree(regex_t *r) { (void)r; }
+#endif
 
 #define J_V "tlc2.value.impl.Value"
 #define J_S "tlc2.value.impl.StringValue"
@@ -82,8 +167,6 @@ static const char *path_of(ManyanValue *v) { return manyan_kind(v) == MANYAN_STR
 
 /* ---------------------------------------------------------------- IOUtils */
 
-extern char **environ;
-
 static ManyanValue *io_env(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, NULL);
     (void)call, (void)a;
@@ -129,6 +212,7 @@ static ManyanValue *exec_record(int64_t code, const char *out, size_t nout, cons
     return manyan_record(3, keys, vals);
 }
 
+#ifndef _WIN32
 /* Runs argv with env's variables added, its standard input empty. */
 static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env) {
     manyan_io(call, NULL);
@@ -171,6 +255,88 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     free(text[0]), free(text[1]);
     return r;
 }
+#else
+/* A file a process writes, inherited, gone as it is closed. */
+static HANDLE temp_file(void) {
+    char dir[MAX_PATH], path[MAX_PATH];
+    SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+    if (!GetTempPathA(sizeof dir, dir) || !GetTempFileNameA(dir, "mny", 0, path)) return INVALID_HANDLE_VALUE;
+    return CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &sa,
+                       CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+}
+
+/* What was written to the file h, which is closed. */
+static char *written(HANDLE h, size_t *n) {
+    LARGE_INTEGER size = {0};
+    DWORD got = 0;
+    GetFileSizeEx(h, &size);
+    char *s = xmalloc((size_t)size.QuadPart + 1);
+    SetFilePointer(h, 0, NULL, FILE_BEGIN);
+    ReadFile(h, s, (DWORD)size.QuadPart, &got, NULL);
+    CloseHandle(h);
+    s[*n = got] = 0;
+    return s;
+}
+
+/* argv as one command line, quoted as a Windows program splits it. */
+static char *command_line(char **argv) {
+    size_t cap = 1;
+    for (char **a = argv; *a; a++) cap += 2 * strlen(*a) + 3;
+    char *s = xmalloc(cap), *t = s;
+    for (char **a = argv; *a; a++) {
+        int quoted = !**a || strpbrk(*a, " \t\"");
+        if (a != argv) *t++ = ' ';
+        if (quoted) *t++ = '"';
+        for (const char *p = *a;; p++) {
+            size_t slashes = 0;
+            while (*p == '\\') slashes++, p++;
+            if (*p == '"' || (!*p && quoted)) slashes = 2 * slashes + (*p == '"');   /* each doubled before a quote */
+            memset(t, '\\', slashes), t += slashes;
+            if (!*p) break;
+            *t++ = *p;
+        }
+        if (quoted) *t++ = '"';
+    }
+    *t = 0;
+    return s;
+}
+
+/* Runs argv with env's variables added, its standard input empty. */
+static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env) {
+    manyan_io(call, NULL);
+    fflush(stdout);
+    SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+    STARTUPINFOA si = {.cb = sizeof si, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = temp_file(), .hStdError = temp_file(),
+                       .hStdInput = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL)};
+    size_t nenv = env ? manyan_size(env) : 0;
+    char **was = xcalloc(nenv + 1, sizeof *was);
+    for (size_t i = 0; i < nenv; i++) {   /* set while it starts, as it inherits them */
+        const char *name = manyan_string_value(manyan_key(env, i), NULL);
+        ManyanValue *v = manyan_value(env, i);
+        DWORD n = GetEnvironmentVariableA(name, NULL, 0);
+        if (n) GetEnvironmentVariableA(name, was[i] = xmalloc(n), n);
+        SetEnvironmentVariableA(name, manyan_kind(v) == MANYAN_STRING ? manyan_string_value(v, NULL) : manyan_print(v));
+    }
+    char *line = command_line(argv);
+    PROCESS_INFORMATION pi;
+    DWORD code = 127;   /* as a POSIX shell's for a program not found */
+    if (si.hStdOutput != INVALID_HANDLE_VALUE && si.hStdError != INVALID_HANDLE_VALUE && si.hStdInput != INVALID_HANDLE_VALUE &&
+        CreateProcessA(NULL, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &code);
+        CloseHandle(pi.hProcess), CloseHandle(pi.hThread);
+    }
+    for (size_t i = 0; i < nenv; i++) SetEnvironmentVariableA(manyan_string_value(manyan_key(env, i), NULL), was[i]), free(was[i]);
+    free(was), free(line), free(argv);
+    CloseHandle(si.hStdInput);
+    size_t nout = 0, nerr = 0;
+    char *out = si.hStdOutput == INVALID_HANDLE_VALUE ? NULL : written(si.hStdOutput, &nout);
+    char *err = si.hStdError == INVALID_HANDLE_VALUE ? NULL : written(si.hStdError, &nerr);
+    ManyanValue *r = exec_record(code, out ? out : "", nout, err ? err : "");
+    free(out), free(err);
+    return r;
+}
+#endif
 
 static ManyanValue *io_exec(ManyanCall *call, ManyanValue **a) { return run_process(call, command_words(call, a[0], "IOExec"), NULL); }
 
@@ -721,7 +887,7 @@ static void json_write(ManyanCall *call, ManyanValue *path, Text *t) {
             *p = '/';
         }
     free(dir);
-    FILE *f = fopen(name, "w");
+    FILE *f = fopen(name, "wb");
     if (!f) manyan_throw(call, "%s (%s)", name, strerror(errno));
     fwrite(t->s ? t->s : "", 1, t->n, f);
     fclose(f);
@@ -896,7 +1062,7 @@ static ManyanValue *simple_path(ManyanCall *call, ManyanValue **a) {
 /* Appends text and a line to the file, as Files.write with CREATE and APPEND. */
 static void append_line(ManyanCall *call, ManyanValue *file, const char *text) {
     const char *path = manyan_string_value(file, NULL);
-    FILE *f = fopen(path, "a");
+    FILE *f = fopen(path, "ab");
     if (!f || fprintf(f, "%s\n", text) < 0) manyan_throw(call, "%s", path);
     fclose(f);
 }

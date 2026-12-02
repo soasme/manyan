@@ -12,6 +12,7 @@
    order, so the result is the same with any number of them. */
 #define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
+#define __USE_MINGW_ANSI_STDIO 1
 #include "manyan.h"
 
 #include <ctype.h>
@@ -19,8 +20,6 @@
 #include <limits.h>
 #include <fcntl.h>
 #include <math.h>
-#include <poll.h>
-#include <sched.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -32,10 +31,115 @@
 #include <strings.h>
 #include <time.h>
 #include <stdatomic.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <sched.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#define last_slash(path) strrchr(path, '/')
+#else
+/* Windows without Cygwin: POSIX's calls in its terms. It cannot fork, so a
+   check there has one worker (FORKS), and fork, waitpid and kill fail. */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <direct.h>
+#include <io.h>
+#include <process.h>
+typedef jmp_buf sigjmp_buf;
+#define sigsetjmp(env, savemask) _setjmp(env, NULL)   /* longjmp restores, as POSIX's, without unwinding */
+#define siglongjmp longjmp
+#define localtime_r(t, tm) (localtime_s(tm, t) ? NULL : (tm))
+#define mkdir(path, mode) _mkdir(path)
+#define sched_yield SwitchToThread
+#define pipe(fds) _pipe(fds, 4096, _O_BINARY)
+#undef popen
+#define popen(command, mode) _popen(command, *(mode) == 'w' ? "wb" : "rb")
+#define pclose _pclose
+#define rename(from, to) (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 0 : -1)
+#define SIGKILL 9
+#define PROT_READ 0
+#define PROT_WRITE 0
+#define MAP_ANON 0
+#define MAP_PRIVATE 0
+#define MAP_SHARED 0
+#define MAP_NORESERVE 0
+#define MAP_FAILED NULL
+#define _SC_NPROCESSORS_ONLN 0
+#define _SC_PHYS_PAGES 1
+#define _SC_PAGESIZE 2
+static int fork(void) { return -1; }
+static int waitpid(int pid, int *status, int options) { (void)pid; (void)status; (void)options; return -1; }
+static int kill(int pid, int sig) { (void)pid; (void)sig; return -1; }
+static void *mmap(void *at, size_t n, int prot, int flags, int fd, off_t off) {   /* anonymous, this process's */
+    (void)at; (void)prot; (void)flags; (void)fd; (void)off;
+    return VirtualAlloc(NULL, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+}
+static int munmap(void *p, size_t n) { (void)n; return VirtualFree(p, 0, MEM_RELEASE) ? 0 : -1; }
+#ifndef CLOCK_REALTIME
+#define CLOCK_REALTIME 0
+#define CLOCK_MONOTONIC 1
+#endif
+static int clock_now(int clock, struct timespec *t) {   /* FILETIME: 100 ns since 1601 */
+    FILETIME f;
+    (void)clock;
+    GetSystemTimeAsFileTime(&f);
+    uint64_t n = ((uint64_t)f.dwHighDateTime << 32 | f.dwLowDateTime) - 116444736000000000u;
+    t->tv_sec = (time_t)(n / 10000000), t->tv_nsec = (long)(n % 10000000 * 100);
+    return 0;
+}
+#define clock_gettime clock_now
+static long sysconf(int name) {
+    SYSTEM_INFO s;
+    MEMORYSTATUSEX m = {.dwLength = sizeof m};
+    GetSystemInfo(&s);
+    GlobalMemoryStatusEx(&m);
+    return name == _SC_NPROCESSORS_ONLN ? (long)s.dwNumberOfProcessors
+         : name == _SC_PHYS_PAGES ? (long)(m.ullTotalPhys / s.dwPageSize) : (long)s.dwPageSize;
+}
+static ssize_t getline(char **line, size_t *cap, FILE *f) {
+    size_t n = 0;
+    for (int c; (c = fgetc(f)) != EOF;) {
+        if (n + 2 > *cap) *line = realloc(*line, *cap = 2 * *cap + 64);
+        if (((*line)[n++] = (char)c) == '\n') break;
+    }
+    if (!n) return -1;
+    (*line)[n] = 0;
+    return (ssize_t)n;
+}
+/* Paths as POSIX names them: "" none, /dev/stdin the standard input. */
+static FILE *fopen_posix(const char *path, const char *mode) {
+    if (!*path) return errno = ENOENT, NULL;
+    return strcmp(path, "/dev/stdin") ? fopen(path, mode) : _fdopen(_dup(0), mode);
+}
+#define fopen fopen_posix
+static char *last_slash(const char *path) {   /* a path's last separator, / or \\ */
+    char *a = strrchr(path, '/'), *b = strrchr(path, '\\');
+    return !a || (b && b > a) ? b : a;
+}
+/* open_memstream: a temporary file, read back as it is closed. */
+static FILE *memstream;
+static char **memstream_text;
+static size_t *memstream_len;
+static FILE *open_memstream(char **text, size_t *len) {
+    char dir[MAX_PATH], path[MAX_PATH];
+    if (!GetTempPathA(sizeof dir, dir) || !GetTempFileNameA(dir, "mny", 0, path)) return NULL;
+    memstream_text = text, memstream_len = len;
+    return memstream = fopen(path, "w+bD");
+}
+static int fclose_memstream(FILE *f) {
+    if (f == memstream) {
+        size_t n = (size_t)ftell(f);
+        char *s = malloc(n + 1);
+        rewind(f);
+        s[*memstream_len = fread(s, 1, n, f)] = 0;
+        *memstream_text = s;
+        memstream = NULL;
+    }
+    return fclose(f);
+}
+#define fclose fclose_memstream
+#endif
 
 typedef struct ManyanValue Value;
 typedef struct Expr Expr;
@@ -4309,7 +4413,7 @@ static Module *parse_module(Module *outer) {
            a module it uses that is missing, or does not parse, first, and
            a file named otherwise. */
         if (!outer && !fmt_mode && P->file) {
-            const char *base = strrchr(P->file, '/') ? strrchr(P->file, '/') + 1 : P->file;
+            const char *base = last_slash(P->file) ? last_slash(P->file) + 1 : P->file;
             char *name = xstrndup(base, strlen(base) > 4 ? strlen(base) - 4 : strlen(base));
             check_file_name(m, name);
             xfree(name);
@@ -4799,7 +4903,7 @@ static Module *load_module(int name, Module *from) {
        standard modules; separated as Java's File.pathSeparator */
     int *dirs = prop("-DTLA-Library");
     for (const char *d = *dirs == intern("-DTLA-Library") ? "" : S(*dirs); !file && *d; ) {
-#ifdef __CYGWIN__
+#if defined(__CYGWIN__) || defined(_WIN32)
         size_t n = strcspn(d, ";");
 #else
         size_t n = strcspn(d, ":");
@@ -12230,11 +12334,18 @@ static void fp_put(FpSlot *table, int size, uint64_t fp, int idx) {
    has not the room to reserve the regions workers share or a mapping. */
 #define WIDE (SIZE_MAX > UINT32_MAX)
 
+/* Whether workers can be forked: not on WebAssembly or Windows without Cygwin. */
+#ifdef _WIN32
+#define FORKS 0
+#else
+#define FORKS WIDE
+#endif
+
 /* Memory of one process, zeroed, taken as it is touched and given back
    as it is unmapped, where malloc keeps a large block freed; NULL if
    there is none, or where a mapping takes all its memory at once. */
 static void *mapped(size_t bytes) {
-#if defined(__CYGWIN__) || !WIDE
+#if defined(__CYGWIN__) || defined(_WIN32) || !WIDE
     (void)bytes;
     return NULL;
 #else
@@ -12313,7 +12424,7 @@ static void *map_file(const char *path, size_t bytes) {
 }
 
 static void *backed(const char *name, size_t bytes) {
-#if defined(__CYGWIN__) || !WIDE
+#if defined(__CYGWIN__) || defined(_WIN32) || !WIDE
     (void)name, (void)bytes;
     return NULL;
 #else
@@ -15070,9 +15181,13 @@ typedef struct {
 static FILE *checkpoint_open(const char *path, int writing, int gzip) {
     if (!gzip) return fopen(path, writing ? "wb" : "rb");
     Buf cmd = {0};
+#ifdef _WIN32
+    buf_printf(&cmd, writing ? "gzip -c > \"%s\"" : "gzip -dc < \"%s\"", path);   /* no Windows path holds a quote */
+#else
     buf_puts(&cmd, writing ? "gzip -c > '" : "gzip -dc < '");
     for (const char *p = path; *p; p++) buf_puts(&cmd, *p == '\'' ? "'\\''" : (char[]){*p, 0});
     buf_puts(&cmd, "'");
+#endif
     FILE *f = popen(cmd.s, writing ? "w" : "r");
     xfree(cmd.s);
     return f;
@@ -15890,7 +16005,7 @@ static void sim_progress(void) {
 static void sim_write(const char *file, long t, States *trace) {
     Buf name = {0};
     buf_printf(&name, "%s_0_%ld", file, t);
-    FILE *f = fopen(name.s, "w");
+    FILE *f = fopen(name.s, "wb");
     if (!f) fail("Cannot write the behavior to %s.", name.s);
     fprintf(f, "---------------- MODULE %s -----------------\n", name.s);
     for (int i = 0; i < trace->n; i++) {
@@ -25673,7 +25788,7 @@ static const char *tc_source(Expr *e) {
 static const char *tc_where(Expr *e) {
     char *s = xmalloc(512);
     const char *path = e && e->mod && e->mod->path ? e->mod->path : "?";
-    const char *base = strrchr(path, '/');
+    const char *base = last_slash(path);
     snprintf(s, 512, "%s:%d:%d-%d:%d", base ? base + 1 : path, e ? e->l1 : 0, e ? e->c1 : 0, e ? e->l2 : 0, e ? e->c2 : 0);
     return s;
 }
@@ -27351,7 +27466,7 @@ static void itf_write(Value ***s, int n, int loop, int index) {
         char *path = xmalloc(strlen(sym_run_dir) + 64);
         if (i) sprintf(path, "%s/violation.itf.json", sym_run_dir);
         else sprintf(path, "%s/violation%d.itf.json", sym_run_dir, index);
-        FILE *f = fopen(path, "w");
+        FILE *f = fopen(path, "wb");
         if (!f) fail("Cannot write the counterexample to %s: %s.", path, strerror(errno));
         fwrite(b.s, 1, b.n, f);
         fclose(f);
@@ -28563,7 +28678,7 @@ static int check_model(const ManyanOptions *o) {
     char *path = xmalloc(len + 5);
     strcpy(path, o->spec);
     if (len < 4 || strcmp(path + len - 4, ".tla") != 0) strcat(path, ".tla");
-    char *slash = strrchr(path, '/');
+    char *slash = last_slash(path);
     spec_dir = xmalloc(strlen(path) + 1);
     if (slash) { memcpy(spec_dir, path, (size_t)(slash - path + 1)); spec_dir[slash - path + 1] = 0; }
     else spec_dir[0] = 0;
@@ -28603,7 +28718,7 @@ static int check_model(const ManyanOptions *o) {
     keep_going = o->keep_going;
     te_spec = !o->keep_going && !o->no_te_spec;
     metadir = o->metadir;
-#if WIDE && !defined(__CYGWIN__)
+#if WIDE && !defined(__CYGWIN__) && !defined(_WIN32)
     if (metadir) {
         double bytes = o->fpmem > 1 ? o->fpmem : (o->fpmem ? o->fpmem : 0.25) * (double)memory_size();
         /* a slot, and a fingerprint for every other */
@@ -28620,7 +28735,7 @@ static int check_model(const ManyanOptions *o) {
         *prop(key) = intern(*p + n + 1);
         xfree(key);
     }
-    if (o->user_file && !(user_file = fopen(o->user_file, "w"))) {
+    if (o->user_file && !(user_file = fopen(o->user_file, "wb"))) {
         fprintf(stderr, "manyan: cannot write %s\n", o->user_file);
         return MANYAN_ERROR;
     }
@@ -28740,7 +28855,7 @@ static int check_model(const ManyanOptions *o) {
         printf("Finished computing initial states: 0 distinct states generated.\n");
         printf("Model checking completed. No error has been found.\n");
         print_counts(0);
-        FILE *dump = o->dump && !o->dump_text ? fopen(o->dump, "a") : NULL;   /* the graph begun, empty */
+        FILE *dump = o->dump && !o->dump_text ? fopen(o->dump, "ab") : NULL;   /* the graph begun, empty */
         if (dump) fputs("}\n}", dump), fclose(dump);
         return MANYAN_OK;
     }
@@ -28759,14 +28874,14 @@ static int check_model(const ManyanOptions *o) {
     split_next();
     handler = NULL;
     if (o->dump && !o->simulate) {
-        if (!(dump_file = fopen(o->dump, "w+"))) { fprintf(stderr, "manyan: cannot write %s\n", o->dump); return MANYAN_ERROR; }
+        if (!(dump_file = fopen(o->dump, "w+b"))) { fprintf(stderr, "manyan: cannot write %s\n", o->dump); return MANYAN_ERROR; }
         dump_actions = o->dump_actions;
         dump_text = o->dump_text;
         if (!dump_text) fputs(DUMP_HEAD, dump_file);
     }
     /* A simulation is TLC's with one worker; -continue reports in the search's order.
        A 32-bit build has one worker, which prints what any number print. */
-    nworkers = o->workers > 1 && !o->simulate && !o->keep_going && WIDE ? o->workers : 1;
+    nworkers = o->workers > 1 && !o->simulate && !o->keep_going && FORKS ? o->workers : 1;
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
     sym_max_error = o->max_error > 0 ? o->max_error : 1;
@@ -28780,7 +28895,7 @@ static int check_model(const ManyanOptions *o) {
 
 int manyan_check(const ManyanOptions *o) {
     reset_check();
-    FILE *dump = o->dump ? fopen(o->dump, "w") : NULL;   /* as TLC makes it as it starts: a run failing before its states, or simulating, leaves it so */
+    FILE *dump = o->dump ? fopen(o->dump, "wb") : NULL;   /* as TLC makes it as it starts: a run failing before its states, or simulating, leaves it so */
     if (dump && !o->dump_text) fputs(DUMP_HEAD, dump);
     if (dump) fclose(dump);
     sigjmp_buf here;
@@ -28893,6 +29008,9 @@ static long long integer_arg(char **argv, int *i) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
+#endif
     if (manyan_std_init()) { fprintf(stderr, "manyan: out of memory\n"); return MANYAN_ERROR; }
     ManyanOptions o = {.result = &main_result};
     o.check_deadlock = 1;
@@ -28955,7 +29073,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "-result") == 0 && i + 1 < argc) {
             /* what the check found, in JSON, written as it ends however it ends */
             if (result_file) fclose(result_file);
-            if (!(result_file = fopen(argv[++i], "w"))) { fprintf(stderr, "manyan: cannot write %s\n", argv[i]); return MANYAN_ERROR; }
+            if (!(result_file = fopen(argv[++i], "wb"))) { fprintf(stderr, "manyan: cannot write %s\n", argv[i]); return MANYAN_ERROR; }
         }
         else if (!strncmp(argv[i], "-D", 2) && strchr(argv[i], '=')) properties[nproperties++] = argv[i] + 2;
         else if (strcmp(argv[i], "-inv") == 0 && i + 1 < argc) invariants[ninvariants++] = argv[++i];
