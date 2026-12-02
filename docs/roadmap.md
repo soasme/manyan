@@ -88,6 +88,16 @@ from TLC.
   and each spill rewrites the whole file, as TLC's does, so a table far
   smaller than the states costs time quadratic in them.
 - Checking should scale with cores, liveness checking included.
+- Open: since 6c39f84 liveness evaluates every condition of the
+  properties and fairness on every state and step after the search, as
+  TLC does as it expands each state, so an error there is TLC's. It runs
+  on one process, each atom's value kept for the check after, and costs
+  the liveness bench 0.17s to 0.22s with one worker and 0.07s to 0.13s
+  with eight. Evaluating it on the workers, as the check's own atoms are,
+  printed the wrong error on six `-workers 4` spec tests: an `ENABLED`
+  evaluated in a worker left the parent in a bad state. Fix that, or have
+  the search evaluate the conditions as it expands each state, as TLC
+  does.
 - Before any speedup is kept, `docs/benchmark.md` must show it and show no
   regression elsewhere.
 
