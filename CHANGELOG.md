@@ -8,6 +8,11 @@ Unreleased:
   where Manyan failed the parse.
 - `-workers`, `-depth`, `-seed`, `-aril` and `-fpbits` refuse what is not
   an integer, as TLC, where Manyan read it as 0 and checked the model.
+- The conditions of the properties and fairness are evaluated on every
+  state and step after the search, as TLC evaluates them as it expands
+  each state: an error there, as a failing `WF_v(A)` subscript with `A`
+  never enabled, is TLC's error where Manyan passed or reported a
+  violation.
 - `-suppressMessages CODES`, as TLC's: the warnings of these TLC or SANY
   codes are not printed; `ManyanOptions` gains `suppress_messages`, after
   `messages_as_errors`. Each binding follows.

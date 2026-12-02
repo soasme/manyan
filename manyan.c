@@ -14062,6 +14062,7 @@ static int continued_trace(const char *check, int name, Value **st) {
 
 static int live_fails(int own);
 static int live_fails_from(int lo, int own);
+static int live_report(int fp);
 static void live_print(int fp);
 static void live_watch(int n);
 static void live_first(void);
@@ -15588,6 +15589,11 @@ static int search(void) {
         live_watch(lo);
         checkpoint_due(lo);
     }
+    /* TLC evaluates the conditions of the properties on each state as it
+       expands it: an error there comes before what they find. */
+    expanding = nstates;
+    int failed = live_fails_from(live_clean, 0);
+    if (failed) return live_report(failed == 2);
     expanding = -1;
     if (ntemporal_props) {
         arena = &perm_arena;
