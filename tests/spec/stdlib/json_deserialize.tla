@@ -1,4 +1,5 @@
 ---- MODULE json_deserialize ----
+\* options: -allow-io
 \* CommunityModules' ndJsonDeserialize and JsonDeserialize, which TLC
 \* implements in Java: arrays are tuples, objects records, numbers Gson's
 \* getAsInt, and a key's last value is kept. Found by tlaplus/Examples'

@@ -1,4 +1,5 @@
 ---- MODULE json_nd_serialize_record ----
+\* options: -allow-io
 \* ndJsonSerialize takes a sequence.
 EXTENDS Json, TLC, Naturals
 ASSUME ndJsonSerialize("out.ndjson", [a |-> 1])

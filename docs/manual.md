@@ -45,6 +45,13 @@ Randomization, RealTime, Toolbox, TLCExt, Json) are built in. A module of
 CommunityModules beside the spec gets the operators TLC computes in Java
 for it; [std.md](std.md) lists them.
 
+A spec reaches the machine it is checked on only with `-allow-io`: without
+it, `IOExec`, `IOEnvExec` and `IOEnv`, and the operators of IOUtils, Json
+and CSV that read or write a file, fail (exit 75), so checking a spec you
+did not write cannot run a program or touch your files. TLC with
+CommunityModules on its class path always lets them; `-dumpTrace` writes
+its file without it.
+
 | option | meaning |
 |---|---|
 | `-config FILE` | the model configuration; `SPEC.cfg` by default |
@@ -65,6 +72,7 @@ for it; [std.md](std.md) lists them.
 | `-typecheck` | experimental: check the module's types as Apalache's `apalache-mc typecheck` does, without a configuration (see [Type checking](#type-checking-experimental)) |
 | `-lint` | check syntax, semantics, levels and warnings as SANY does, without a configuration or model checking (exits 0 on success, 150 on error) |
 | `-fmt` | format the module to standard output in one canonical layout, preserving comments, proofs and meaning (exits 0 on success, 150 on parse error) |
+| `-allow-io` | let the spec run programs, read the environment, and read and write files, through CommunityModules' IOUtils, Json and CSV, as TLC does with them on its class path |
 | `-version` | print the version and exit |
 | `-nowarning` | turn off TLC's warnings, such as that of an EXCEPT outside the domain |
 | `-messagesAsErrors CODES` | as TLC's: make the warnings of these message codes, comma-separated, errors, `-nowarning` or not. TLC stops as it starts, with `Error:` and the warning (exit 255); an EXCEPT outside the domain (2144) is an error where it is evaluated; the warnings after a stuttering counterexample (2257, 2259) are an exception (exit 1); SANY's, as 4800 of two extended modules' definitions alike, are printed as `Warning treated as error:`, and the parse fails (exit 150) |

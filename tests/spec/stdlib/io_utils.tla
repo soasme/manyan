@@ -1,4 +1,5 @@
 ---- MODULE io_utils ----
+\* options: -allow-io
 \* CommunityModules' IOUtils, whose operators TLC implements in Java:
 \* IOEnv is the environment, atoi reads a number, IOExec and IOEnvExec run
 \* a command. Found by tlaplus/Examples' TestGraphs.

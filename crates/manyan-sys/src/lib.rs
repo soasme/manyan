@@ -86,6 +86,7 @@ pub struct ManyanOptions {
     pub recover: *const c_char,
     pub gzip: c_int,
     pub messages_as_errors: *const c_char,
+    pub allow_io: c_int,
     pub result: *mut ManyanResult,
 }
 
@@ -133,6 +134,7 @@ unsafe extern "C" {
     pub fn manyan_format(call: *mut ManyanCall, fmt: *const c_char, n: usize, args: *const *const c_char) -> *mut ManyanValue;
     pub fn manyan_arg(call: *mut ManyanCall, i: c_int) -> *mut ManyanValue;
     pub fn manyan_effect(call: *mut ManyanCall);
+    pub fn manyan_io(call: *mut ManyanCall, path: *const c_char);
     pub fn manyan_apply(call: *mut ManyanCall, op: *mut ManyanValue, n: usize, args: *const *mut ManyanValue) -> *mut ManyanValue;
     pub fn manyan_fail(call: *mut ManyanCall, fmt: *const c_char, ...) -> !;
     pub fn manyan_throw(call: *mut ManyanCall, fmt: *const c_char, ...) -> !;

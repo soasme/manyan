@@ -276,9 +276,11 @@ def semantic(path):
 
 
 def place(command, options):
-    """command with options: TLC takes Java's -Dk=v before its class."""
+    """command with options: TLC takes Java's -Dk=v before its class, and
+    with CommunityModules does what Manyan does with -allow-io."""
     if "tlc2.TLC" not in command:
         return command + options
+    options = [o for o in options if o != "-allow-io"]
     at = command.index("tlc2.TLC")
     java = [o for o in options if o.startswith("-D")]
     return command[:at] + java + command[at:] + [o for o in options if o not in java]

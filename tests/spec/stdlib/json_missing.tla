@@ -1,4 +1,5 @@
 ---- MODULE json_missing ----
+\* options: -allow-io
 \* A file ndJsonDeserialize cannot read is an error of its Java.
 EXTENDS Json, TLC
 ASSUME PrintT(ndJsonDeserialize("missing.ndjson"))

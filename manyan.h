@@ -81,6 +81,7 @@ typedef struct {
     const char *recover;  /* a run's directory, to go on from its checkpoint, or NULL (-recover) */
     int gzip;             /* checkpoints are compressed by gzip (-gzip) */
     const char *messages_as_errors;  /* TLC's and SANY's message codes, comma-separated, whose warnings are errors, or NULL (-messagesAsErrors) */
+    int allow_io;         /* the spec may run programs, read the environment, and read and write files, as CommunityModules' IOUtils, Json and CSV do (-allow-io) */
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 
@@ -149,6 +150,11 @@ ManyanValue *manyan_arg(ManyanCall *, int i);       /* a MANYAN_LAZY native's ar
    anything, such as a file, calls this as it is called: Manyan then keeps
    nothing it computed with it, and computes it again where TLC would. */
 void manyan_effect(ManyanCall *);
+/* A native that runs a program, or reads or writes the environment or a
+   file, calls this as it is called, with the file's path or NULL: unless
+   ManyanOptions.allow_io, or the path is a file the options name to write,
+   it fails as an exception of its Java. It is an effect, as manyan_effect. */
+void manyan_io(ManyanCall *, const char *path);
 /* op, an operator argument (MANYAN_OTHER), applied to n values, as TLC's OpValue.eval. */
 ManyanValue *manyan_apply(ManyanCall *, ManyanValue *op, size_t n, ManyanValue *const *args);
 /* An error in the native: manyan_fail one TLC reports as its own, as an

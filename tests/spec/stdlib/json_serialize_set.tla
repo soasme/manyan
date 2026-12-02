@@ -1,4 +1,5 @@
 ---- MODULE json_serialize_set ----
+\* options: -allow-io
 \* JsonSerialize takes a sequence or a record.
 EXTENDS Json, TLC, Naturals
 ASSUME JsonSerialize("out.json", {1})

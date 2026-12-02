@@ -98,7 +98,7 @@ def main():
                 cache[name] = {"seconds": seconds, "output": output, "killed": killed}
                 cache_path.write_text(json.dumps(cache, indent=1))
             theirs = cache[name]
-            ours_seconds, ours, killed = examples.run([engine] + OPTIONS + meta, directory, args.timeout, args.memory)
+            ours_seconds, ours, killed = examples.run([engine, "-allow-io"] + OPTIONS + meta, directory, args.timeout, args.memory)
             if theirs["killed"]:
                 verdict = f"TLC {theirs['killed']}"
             elif killed:

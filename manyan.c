@@ -9280,6 +9280,17 @@ Value *manyan_format(ManyanCall *call, const char *fmt, size_t n, const char *co
 
 void manyan_effect(ManyanCall *call) { (void)call; effects++; }
 
+static int allow_io;              /* -allow-io */
+static const char *io_files[4];   /* the files -dumpTrace writes */
+static int nio_files;
+
+void manyan_io(ManyanCall *call, const char *path) {
+    int named = 0;
+    for (int i = 0; path && i < nio_files; i++) named |= !strcmp(path, io_files[i]);
+    if (!allow_io && !named) manyan_throw(call, "Manyan runs programs, and reads and writes the environment and files, only with -allow-io");
+    manyan_effect(call);
+}
+
 Value *manyan_arg(ManyanCall *call, int i) { return realize(call->args ? call->args[i] : eval(call->call->args[i], call->c)); }
 
 Value *manyan_apply(ManyanCall *call, Value *op, size_t n, Value *const *args) {
@@ -28470,6 +28481,7 @@ static void reset_check(void) {
     Z(call_insts); Z(ncall_insts); Z(tc_seen); Z(ntc_seen); Z(tc_quiet); Z(lib_parsed); Z(tc_decls);
     Z(tc_ndecls); Z(tc_alias_names); Z(tc_alias_types); Z(tc_naliases); Z(atom_fresh);
     Z(mono_repeat); Z(mono_fcnsets); Z(mono_string); Z(sym_open_gens); Z(typed_mark);
+    Z(allow_io); Z(io_files); Z(nio_files);
     sym_ovf_guard = L_TRUE;
 #undef Z
     arena = &perm_arena;
@@ -28509,6 +28521,7 @@ static int check_model(const ManyanOptions *o) {
         return MANYAN_ERROR;
     }
     fp_init(o->fp);
+    allow_io = o->allow_io, nio_files = 0;
     if (o->messages_as_errors && !read_as_errors(o->messages_as_errors)) return MANYAN_ERROR;
     printf("manyan version %s\n", MANYAN_VERSION);
     stack_limit = o->stack > 0 ? o->stack : 0;
@@ -28601,6 +28614,7 @@ static int check_model(const ManyanOptions *o) {
         }
         traces[ntraces++] = p[0], traces[ntraces++] = p[1];
     }
+    for (int k = 1; k < ntraces; k += 2) io_files[nio_files++] = traces[k];
     int extra = ntraces / 2;
     for (const char *const *p = o->postconditions; p && *p; p++) extra++;
     int *extends = NEWN(int, root->nextends + extra + 1);
@@ -28945,6 +28959,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-recover") && i + 1 < argc) o.recover = argv[++i];
         else if (!strcmp(argv[i], "-gzip")) o.gzip = 1;
         else if (!strcmp(argv[i], "-messagesAsErrors") && i + 1 < argc) o.messages_as_errors = argv[++i];
+        else if (!strcmp(argv[i], "-allow-io")) o.allow_io = 1;
         else if (!strcmp(argv[i], "-cleanup")) {}
         else if (argv[i][0] == '-') { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
         else o.spec = argv[i];

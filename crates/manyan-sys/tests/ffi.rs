@@ -88,7 +88,7 @@ fn options_layout_and_modes() {
     opts.typecheck = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // messages_as_errors (penultimate field right before result)
+    // messages_as_errors (after it, allow_io, then result)
     let warn_spec = write_spec(
         dir.path(),
         "Warn",

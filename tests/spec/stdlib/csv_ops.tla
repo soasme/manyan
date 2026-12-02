@@ -1,4 +1,5 @@
 ---- MODULE csv_ops ----
+\* options: -allow-io
 \* CommunityModules' CSV, which TLC implements in Java: CSVWrite puts the
 \* values, as TLC prints them, in a Java format and appends the line;
 \* CSVWriteRecord the record's fields, in its order; CSVRead splits each

@@ -1,4 +1,5 @@
 ---- MODULE io_utils_serialize ----
+\* options: -allow-io
 \* CommunityModules' Serialize, which TLC implements in Java: the format
 \* TXT writes the string to the file, with Java's open options; another
 \* format is left to the definition. Found by tlaplus/Examples'

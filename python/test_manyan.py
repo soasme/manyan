@@ -156,17 +156,28 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertEqual(run.status, 75)
         self.assertIn("TLCGet(1) was undefined", run.output)
 
+    def test_io_needs_allow_io(self):
+        # #11: a spec reaches the host only with -allow-io, even through a module of its own named IOUtils
+        files = {"M.tla": "---- MODULE M ----\nEXTENDS IOUtils\nVARIABLE x\n"
+                          "Init == x = IOExec(<<\"touch\", \"ran\">>).exitValue\nNext == x' = x\n====\n"
+                          "---- MODULE IOUtils ----\nIOExec(cmd) == [exitValue |-> 0, stdout |-> \"\", stderr |-> \"\"]\n====\n",
+                 "M.cfg": "INIT Init\nNEXT Next\n"}
+        run = check(["M"], files)
+        self.assertEqual(run.status, 75)
+        self.assertIn("only with -allow-io", run.output)
+        self.assertEqual(check(["-allow-io", "M"], files, allow_io=True).status, 0)
+
     def test_json_safety_cases(self):
         # Regression for #20: deep nesting, NUL bytes, and lone high surrogate in JsonDeserialize
         deep = "[" * 5000 + "1" + "]" * 5000
-        run = check(["J"], {**spec("J", 'EXTENDS Json\nVARIABLE x\nInit == x = JsonDeserialize("d.json")\nNext == x\' = x',
-                                   "INIT Init\nNEXT Next\n"), "d.json": deep})
+        run = check(["-allow-io", "J"], {**spec("J", 'EXTENDS Json\nVARIABLE x\nInit == x = JsonDeserialize("d.json")\nNext == x\' = x',
+                                   "INIT Init\nNEXT Next\n"), "d.json": deep}, allow_io=True)
         self.assertEqual(run.status, 75)
-        run2 = check(["J2"], {**spec("J2", 'EXTENDS Json\nVARIABLE x\nInit == x = JsonDeserialize("s.json")\nNext == x\' = x\nInv == x # "q"',
-                                     "INIT Init\nNEXT Next\nINVARIANT Inv\n"), "s.json": '"\\uD800\\u0041"'})
+        run2 = check(["-allow-io", "J2"], {**spec("J2", 'EXTENDS Json\nVARIABLE x\nInit == x = JsonDeserialize("s.json")\nNext == x\' = x\nInv == x # "q"',
+                                     "INIT Init\nNEXT Next\nINVARIANT Inv\n"), "s.json": '"\\uD800\\u0041"'}, allow_io=True)
         self.assertEqual(run2.status, 0)
-        run3 = check(["J3"], {**spec("J3", 'EXTENDS Json\nVARIABLE x\nInit == x = JsonDeserialize("n.json")\nNext == x\' = x',
-                                     "INIT Init\nNEXT Next\n"), "n.json": "\x001"})
+        run3 = check(["-allow-io", "J3"], {**spec("J3", 'EXTENDS Json\nVARIABLE x\nInit == x = JsonDeserialize("n.json")\nNext == x\' = x',
+                                     "INIT Init\nNEXT Next\n"), "n.json": "\x001"}, allow_io=True)
         self.assertEqual(run3.status, 75)
         run4 = check(["CS"], {**spec("CS", 'EXTENDS Statistics\nVARIABLE x\nInit == x = ChiSquare(<<1, 1>>, <<1, 1>>, "1e60")\nNext == x\' = x',
                                      "INIT Init\nNEXT Next\n"),

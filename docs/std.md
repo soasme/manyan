@@ -40,6 +40,10 @@ gives, error messages included.
 | SVG | `SVGElemToString`, `NodeOfRingNetwork` |
 | UndirectedGraphs | `ConnectedComponents` |
 
+Those that run a program, read the environment, or read or write a file
+work only with `-allow-io` (`ManyanOptions.allow_io`), as the
+[manual](manual.md#running) says.
+
 ## Writing one
 
 A native operator is a C function on the values of `manyan.h`. `manyan_define`
@@ -82,7 +86,10 @@ under the Java method that threw it, so memory a native needs across one
 comes from `manyan_alloc`, which lives as values do. `manyan_format` is Java's
 `String.format` on strings, `manyan_to_string` a value as TLC's
 `toString` writes it, on one line, and `manyan_apply` an operator passed as
-an argument, as the folds apply theirs.
+an argument, as the folds apply theirs. A native that runs a program, or
+reads or writes the environment or a file, calls `manyan_io` with the
+file's path first: it fails unless `-allow-io` lets it, or `-dumpTrace`
+names that file.
 
 Each new native gets a test in `tests/spec/stdlib`, its expected output
 from TLC with the CommunityModules jar (`make bless`), and a stub of the

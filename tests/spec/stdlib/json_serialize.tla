@@ -1,4 +1,5 @@
 ---- MODULE json_serialize ----
+\* options: -allow-io
 \* JsonSerialize writes a value's JSON, ndJsonSerialize a sequence's, one
 \* element a line; each makes the file's directories.
 EXTENDS Json, TLC, IOUtils
