@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-03 0.20.5:
 
 - Manyan builds and checks natively on Windows with MinGW-w64, without
   Cygwin, and so do the Rust crates for `x86_64-pc-windows-gnu`. There a
