@@ -219,6 +219,36 @@ jobs:
           python3 tests/spec_runner.py "$PWD/solo/manyan.exe" --strict --verbose
           python3 tests/spec_runner.py "$PWD/solo/manyan.exe -workers 4" --strict --verbose
 
+  # Windows without Cygwin, as MinGW-w64 builds it: the executable and
+  # the Rust crates (x86_64-pc-windows-gnu). It cannot fork, so a check
+  # has one worker; -workers 4 checks as one.
+  windows-native:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: make python gzip mingw-w64-x86_64-gcc
+      - run: make
+      - env:
+          MSYS2_ARG_CONV_EXCL: "*"   # manyan.exe gets its arguments as given: /dev/stdin stays so
+        run: |
+          python3 tests/spec_runner.py ./manyan.exe --strict --verbose
+          python3 tests/spec_runner.py "./manyan.exe -workers 4" --strict --verbose
+          python3 tests/recover_runner.py ./manyan.exe
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - run: cargo test --manifest-path crates/Cargo.toml --workspace --target x86_64-pc-windows-gnu
+
   publish:
     if: github.ref_type == 'tag'
     needs: [version, macos, linux, windows, windows-arm]
@@ -325,7 +355,7 @@ jobs:
   # environment.
   crates:
     if: github.ref_type == 'tag'
-    needs: [version, rust, publish]
+    needs: [version, rust, windows-native, publish]
     runs-on: ubuntu-latest
     environment: crates-io
     permissions:
