@@ -1072,6 +1072,7 @@ struct Env {
     Env *next;
     unsigned char perm;   /* allocated in the permanent arena */
     unsigned short stateful;   /* v was read from a state: 1 + the shifts to it */
+    Value **state;   /* that state's values, where it may change while b lives */
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
 };
 
@@ -7251,7 +7252,7 @@ static Value **gen_target;      /* the state being assigned */
 static int shifted;             /* cur_state is not the outer state: under ', in cdot, or in made_in */
 static int gen_init;            /* assigning unprimed variables: an initial predicate */
 static unsigned long state_reads;        /* incremented by each read of a variable */
-static unsigned long moving_reads;       /* by each read of one that may change: primed, or of the initial state being found */
+static unsigned long moving_reads;       /* by each read of a state shifted to: primed, in cdot, or in made_in */
 static Value *at_value;         /* @ in an EXCEPT */
 static int keep_lazy;           /* TLC's KeepLazy: evaluating a function to apply it (§6.6) */
 static int64_t cur_level;       /* TLCGet("level") */
@@ -7539,12 +7540,18 @@ static Env *mk_arg(Def *d, Expr *e, Ctx c, Env *next) {
 }
 
 /* Whether b's value holds where it is read: it read no state, or read
-   the state shifted to as many times as it is now (unprimed, for one). */
-static int holds(Env *b) { return b->v && !(b->stateful && shifted >= b->stateful); }
+   the state shifted to as many times as it is now (unprimed, for one),
+   with the values it read there. */
+static int holds(Env *b) {
+    if (!b->v || !b->stateful) return !!b->v;
+    if (shifted >= b->stateful) return 0;
+    return !b->state || (cur_state && !memcmp(b->state, cur_state, sizeof(Value *) * (size_t)nvars));
+}
 
 /* The value of a binding, evaluated once where that is safe: a value read
-   from no state at all, or from the current state by a binding that lives
-   no longer than one state's expansion, as the scratch arena does. */
+   from no state at all, or from the current state unshifted. A binding
+   that may outlive the state, or see it assigned as an initial state is
+   found, keeps the state's values with it. */
 static Value *force(Env *b) {
     if (holds(b)) return b->v;
     unsigned long reads = state_reads, moving = moving_reads;
@@ -7554,7 +7561,11 @@ static Value *force(Env *b) {
     if (b->perm == (arena == &perm_arena)) {
         held_by(b);
         if (reads == state_reads) { b->v = v; b->stateful = 0; }
-        else if (!b->perm && moving == moving_reads && !shifted) { b->v = v; b->stateful = 1; }
+        else if (moving == moving_reads && !shifted) {
+            b->v = v;
+            b->stateful = 1;
+            b->state = b->perm || gen_init ? memcpy(NEWN(Value *, nvars), cur_state, sizeof(Value *) * (size_t)nvars) : NULL;
+        }
     }
     arena = saved;
     return v;
@@ -7723,7 +7734,7 @@ static Value *decl_value(Def *d, Ctx c, Expr *where) {
     if (d->kind == D_VAR) {
         if (d->var_index < 0) fail_at(where, "The variable %s is not a variable of the specification.", S(d->name));
         state_reads++;
-        if (shifted || (gen_init && cur_state == gen_target)) moving_reads++;
+        if (shifted) moving_reads++;
         if (!cur_state || !cur_state[d->var_index])
             fail_runtime(where, MANYAN_ERROR_CONFIG, "In evaluation, the identifier %s is either undefined or not an operator.", S(d->name));
         return cur_state[d->var_index];
