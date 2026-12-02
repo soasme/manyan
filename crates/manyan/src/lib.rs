@@ -280,17 +280,18 @@ struct Capture {
 
 impl Capture {
     fn start() -> std::io::Result<Self> {
-        use std::os::fd::AsRawFd;
         let file = tempfile()?;
+        let fd = descriptor(&file)?;
         unsafe {
             libc::fflush(ptr::null_mut());
             let saved = libc::dup(1);
-            if saved < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            if libc::dup2(file.as_raw_fd(), 1) < 0 {
-                let err = std::io::Error::last_os_error();
-                libc::close(saved);
+            let moved = saved >= 0 && libc::dup2(fd, 1) >= 0;
+            let err = std::io::Error::last_os_error();
+            libc::close(fd);
+            if !moved {
+                if saved >= 0 {
+                    libc::close(saved);
+                }
                 return Err(err);
             }
             Ok(Self { saved, file })
@@ -309,6 +310,20 @@ impl Capture {
         self.file.read_to_string(&mut out)?;
         Ok(out)
     }
+}
+
+/// A C descriptor of file's own, to close.
+#[cfg(unix)]
+fn descriptor(file: &std::fs::File) -> std::io::Result<c_int> {
+    use std::os::fd::IntoRawFd;
+    Ok(file.try_clone()?.into_raw_fd())
+}
+
+#[cfg(windows)]
+fn descriptor(file: &std::fs::File) -> std::io::Result<c_int> {
+    use std::os::windows::io::IntoRawHandle;
+    let fd = unsafe { libc::open_osfhandle(file.try_clone()?.into_raw_handle() as libc::intptr_t, 0) };
+    if fd < 0 { Err(std::io::Error::last_os_error()) } else { Ok(fd) }
 }
 
 fn tempfile() -> std::io::Result<std::fs::File> {
