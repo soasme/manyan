@@ -1,3 +1,25 @@
+2026-12-03 0.20.4:
+
+A spec reaches the host only with -allow-io; liveness takes less memory;
+fixes for #43 and #46.
+
+- IOExec, IOEnvExec, IOEnv, and the IOUtils, Json and CSV operators that
+  read or write a file run only with `-allow-io` (`ManyanOptions.allow_io`),
+  so checking a spec one did not write, even a single .tla carrying its
+  own IOUtils, cannot run a program or touch the host's files (#11).
+  `-dumpTrace` writes its file without it. TLC with CommunityModules on
+  its class path always lets them; pass `-allow-io` to do as it does.
+- A LET definition or operator argument that read the state is evaluated
+  once while the state holds: a recursive operator past its 64th call
+  (#43) and a liveness counterexample through nested LETs (#46) no longer
+  take exponential time and memory.
+- Liveness drops its decoded states past 32 MB, grows a state's list of
+  product nodes from one, and keeps the successors it generates again
+  only under symmetry or a view: an 823K-state `[]<>P` under fairness
+  525 → 343 MB.
+- With workers, a lone error model's `<>[]` conditions on a large product
+  are evaluated in parallel (the same check 3.22 → 2.75 s with 4 workers).
+
 2026-12-02 0.20.3:
 
 Fixes from tlaplus/model-checker-hardening (manyan-015 through manyan-019),
