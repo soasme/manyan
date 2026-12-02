@@ -92,10 +92,12 @@ from TLC.
   properties and fairness on every state and step after the search, as
   TLC does as it expands each state, so an error there is TLC's. The
   workers evaluate it, each value kept for the check after, but it is
-  more than the check needs: on a 4-core Linux, the liveness bench at
-  N = 6 takes 6.4s with one worker where it took 5.9s, and 2.1s with four
-  where it took 1.8s. Having the search evaluate the conditions as it
-  expands each state, as TLC does, would read each state once.
+  more than the check needs, which evaluated only what its search
+  reached: on a 4-core Linux, AllocatorImplementation takes 2.4s with one
+  worker where it took 1.6s, and 0.94s with four where it took 0.64s;
+  the liveness bench at N = 6 1.9s with four where it took 1.7s.
+  Evaluating the conditions in the search, as each state is expanded,
+  would read each state once.
 - Before any speedup is kept, `docs/benchmark.md` must show it and show no
   regression elsewhere.
 

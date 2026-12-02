@@ -14560,7 +14560,7 @@ static int expand_state(int idx) {
 typedef struct { int action, seen; } Found;
 enum { CONSTRAINED = -2, CLAIM = -3 };
 typedef struct { int worker; size_t off; atomic_int done; } Batch;
-enum { EXPAND, INIT, ATOMS, GROUPS, OFFERS, STEPS, PEMS };   /* a batch's job: expand states, compute Init's slices, a property's atoms, check groups of error models, the offers' and the <>[] conditions on the product, search error models */
+enum { EXPAND, INIT, ATOMS, EVALS, GROUPS, OFFERS, STEPS, PEMS };   /* a batch's job: expand states, compute Init's slices, a property's atoms, the conditions TLC evaluates on states, check groups of error models, the offers' and the <>[] conditions on the product, search error models */
 typedef struct { _Atomic uint64_t key, owner; uint64_t loc; int len, merged; } Claim;
 enum { CLAIMED, SETTLED, FAILED, WRITING };    /* a claim's state: its invariants unchecked, held, or not, or being kept */
 
@@ -14812,6 +14812,7 @@ static void worker_expand(int idx) {
 }
 
 static void worker_atoms(int lo, int hi);
+static void worker_evals(int lo, int hi);
 static void worker_groups(int lo, int hi);
 static void worker_offers(int lo, int hi);
 static void worker_steps(int lo, int hi);
@@ -14860,6 +14861,7 @@ static int expand_batch(void) {
     int lo = control->lo + b * control->per, hi = lo + control->per < control->hi ? lo + control->per : control->hi;
     if (control->job == INIT) worker_init(lo, hi);
     else if (control->job == ATOMS) worker_atoms(lo, hi);
+    else if (control->job == EVALS) worker_evals(lo, hi);
     else if (control->job == GROUPS) worker_groups(lo, hi);
     else if (control->job == OFFERS) worker_offers(lo, hi);
     else if (control->job == STEPS) worker_steps(lo, hi);
@@ -15002,7 +15004,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
-    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
+    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
     atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
     char c;
     for (int i = 0; i < nforked; i++)
@@ -18239,8 +18241,42 @@ static void tnode_expand(int i) {
    takes what another evaluated: one on each state, or for an action from
    step_atoms[s] on each step of the graph from s, its edges and s
    stuttering. Atom_vals has them by the index of an atom of the formulas
-   checked. Shared: workers fill them. */
-typedef struct { Expr *e; Ctx c; signed char *v; } Known;
+   checked. Shared: workers fill them. A context is told by what it
+   binds, as each check binds \A x \in S anew, or else by itself. */
+typedef struct { Expr *e; Ctx c; uint64_t bound; signed char *v; } Known;
+
+/* A hash of a value made of atoms, tuples, functions and sets, or 0. */
+static uint64_t plain_hash(Value *v) {
+    if (v->kind <= V_MODEL) return elem_hash(v);
+    if (v->kind != V_TUPLE && v->kind != V_FCN && v->kind != V_SET) return 0;
+    uint64_t h = fmix((uint64_t)v->kind << 32 | (uint32_t)v->n);
+    for (int i = 0; i < v->n; i++) {
+        uint64_t k = v->kind == V_SET ? plain_hash(v->u.set.elems[i]) : plain_hash(fcn_key(v, i));
+        uint64_t x = v->kind == V_SET ? 1 : plain_hash(v->u.fcn.vals[i]);
+        if (!k || !x) return 0;
+        h = fmix(h ^ k) + x;
+    }
+    return fmix(h) | 1;
+}
+
+/* A hash of what env binds, or 0 if it binds what plain_hash does not
+   hash or what a state gave, or more bindings than *left (a LET's
+   definitions are in their own context). */
+static uint64_t bound_hash(Env *env, int *left) {
+    uint64_t h = 1;
+    for (; env; env = env->next) {
+        if (--*left < 0) return 0;
+        uint64_t x = 0;
+        if (env->e) {   /* an argument: its expression in its context */
+            uint64_t c = bound_hash(env->ctx_env, left);
+            if (c) x = fmix(c ^ (uintptr_t)env->e) + (uintptr_t)env->ctx_inst;
+        }
+        else if (env->v) x = plain_hash(env->v);
+        if (!x || env->stateful) return 0;
+        h = fmix(h ^ (uintptr_t)env->def) + x;
+    }
+    return fmix(h) | 1;
+}
 static Known *known;
 static int nknown, known_states;
 static size_t *step_atoms, known_steps;
@@ -18355,48 +18391,31 @@ static int atom_holds_on(TF *t, int s, Value **next) {
     return v != t->neg;
 }
 
-static int *atoms_missed;   /* shared: a worker left a value to the search */
-static void atom_fill(signed char *slot, TF *t, int s, Value **cur, Value **next) {
+static void atom_fill(signed char *slot, TF *t, Value **cur, Value **next) {
     if (*slot) return;
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
-    live_expanded = s;
     if (!sigsetjmp(here, 0)) *slot = (signed char)(holds_in(t->atom, t->c, cur, next) ? 2 : 1);
-    else *atoms_missed = 1;
     eval_restore(saved);
 }
 
-/* A worker fills the cache with the atoms of the states [lo, hi) and of the
-   steps from them; one that fails, prints or draws it leaves to the search. */
+/* A worker fills the cache with the action atoms of the steps from the states
+   [lo, hi); one that fails, prints or draws it leaves to the search. */
 static void worker_atoms(int lo, int hi) {
     Arena *saved = arena;
     arena = &scratch_arena;
     for (int s = lo; s < hi; s++) {
         Edges *r = &state_edges[s];
         Value **cur = decode_state(s);
-        for (int i = 0; i < natoms; i++)
-            if (!atoms[i]->action && atoms[i]->index == i) atom_fill(state_atom(atoms[i], s), atoms[i], s, cur, NULL);
         for (int e = 0; e <= r->nedges; e++) {
             Value **next = e < r->nedges ? decode_state(r->edges[2 * e]) : cur;
             for (int i = 0; i < natoms; i++)
-                if (atoms[i]->action && atoms[i]->index == i) atom_fill(step_atom(atoms[i], s, e), atoms[i], s, cur, next);
+                if (atoms[i]->action && atoms[i]->index == i) atom_fill(step_atom(atoms[i], s, e), atoms[i], cur, next);
         }
         arena_reset(&scratch_arena);
     }
     arena = saved;
-}
-
-/* The atoms' values filled by the workers, where they can: whether they
-   filled them all. A batch is many states, so that two workers do not
-   write a cache line of the values of a state atom. */
-static int atoms_prefill(int lo, int hi) {
-    if (nworkers < 2 || nsymmetry || view_expr || following || lo >= hi) return 0;
-    if (!atoms_missed) atoms_missed = shared(sizeof(int));
-    *atoms_missed = 0;
-    stop_workers();   /* to fork with these atoms */
-    run_level(lo, hi, 1024, 0, ATOMS);
-    return !*atoms_missed;
 }
 
 /* Fairness of the specification: WF_v(A) or SF_v(A), as an enabledness
@@ -19463,6 +19482,11 @@ static void pem_search(int *roots, int nroots) {
 
 static int sim_alone(TF *negated, int *roots, int nroots);
 
+static int has_actions(void) {
+    for (int i = 0; i < natoms; i++) if (atoms[i]->action) return 1;
+    return 0;
+}
+
 static int live_build(TF *negated, int cut, int *at);
 
 static int check_property(TF *negated) {
@@ -19472,7 +19496,10 @@ static int check_property(TF *negated) {
         sim_product(r, n);
         if (!nfairs && !nfair_rest && !tf_conditions(negated)) return sim_alone(negated, r, n);
     }
-    else atoms_prefill(0, nstates);
+    else if (nworkers > 1 && !nsymmetry && !view_expr && has_actions()) {
+        stop_workers();   /* to fork with this property's atoms */
+        run_level(0, nstates, BATCH, 0, ATOMS);
+    }
     if (!sim_n) {
         live_build(negated, 0, NULL);
         if (tf_tableau(negated)) tnodes_check_all();
@@ -19784,11 +19811,14 @@ static void atoms_keep(void) {
     for (int i = 0; i < natoms; i++) {
         TF *a = atoms[i];
         if (a->index != i) continue;   /* ~A, A's */
+        int left = 64;
+        uint64_t bound = bound_hash(a->c.env, &left);
         int k = 0;
-        while (k < nknown && !(known[k].e == a->atom && known[k].c.env == a->c.env && known[k].c.inst == a->c.inst)) k++;
+        while (k < nknown && !(known[k].e == a->atom && known[k].c.inst == a->c.inst &&
+                               (bound ? known[k].bound == bound : known[k].c.env == a->c.env))) k++;
         if (k == nknown) {
             known = xrealloc(known, sizeof(Known) * (size_t)(nknown + 1));
-            known[nknown++] = (Known){a->atom, a->c, shared((a->action ? steps : (size_t)nstates) + 1)};
+            known[nknown++] = (Known){a->atom, a->c, bound, shared((a->action ? steps : (size_t)nstates) + 1)};
         }
         atom_vals[i] = known[k].v;
     }
@@ -20038,6 +20068,58 @@ static int pem_holds(TF *f, int s, int e, int to);
    OrderOfSolution's checkAction (AEAction then EAAction), checkState
    (AEState), and tableau nodes in forward literal order, each atom's value
    kept for the check after. */
+/* The groups live_eval evaluates, and whether a worker left an evaluation
+   to the search (shared). */
+static LiveGroup *eval_groups;
+static int neval_groups, *evals_missed;
+
+/* What TLC evaluates as it expands state s: for each group its formulas
+   on each step from s and on s, then each tableau node's literals on
+   each successor, up to the first false. */
+static void live_eval_state(int s) {
+    Edges *r = &state_edges[s];
+    for (int g = 0; g < neval_groups; g++) {
+        LiveGroup *x = &eval_groups[g];
+        for (int e = 0; e <= r->nedges; e++) {
+            int t = e < r->nedges ? r->edges[2 * e] : s;   /* the last, stuttering */
+            for (int i = 0; i < x->act.n; i++) pem_holds(x->act.v[i], s, e, t);
+        }
+        for (int i = 0; i < x->st.n; i++) pem_holds(x->st.v[i], s, 0, s);
+        for (int u = 0; u < x->ntab; u++)
+            for (int e = 0; e <= r->nedges; e++) {
+                int t = e < r->nedges ? r->edges[2 * e] : s;
+                TFList l = x->tab[u];
+                for (int i = 0; i < l.n && !lit_fails_at(l.v[i], t); i++) {}
+            }
+    }
+}
+
+static void worker_eval(int s) {
+    EvalState saved = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    if (sigsetjmp(here, 0)) *evals_missed = 1;
+    else live_eval_state(s);
+    eval_restore(saved);
+}
+
+/* A worker evaluates the states [lo, hi) so; one that fails, prints or
+   draws it leaves to the search. */
+static void worker_evals(int lo, int hi) {
+    for (int s = lo; s < hi; s++) worker_eval(s), decoded_trim();
+}
+
+/* Whether the workers evaluated the states [lo, hi) without failing:
+   not for few states, as forking costs more. */
+static int evals_done(int lo, int hi) {
+    if (nworkers < 2 || nsymmetry || view_expr || sim_n || following || hi - lo < 4096) return 0;
+    if (!evals_missed) evals_missed = shared(sizeof(int));
+    *evals_missed = 0;
+    stop_workers();   /* to fork with the groups */
+    run_level(lo, hi, 1024, 0, EVALS);
+    return !*evals_missed;
+}
+
 static void live_eval(int lo, int n, int own) {
     LiveGroup *groups;
     int ngroups = live_groups(&groups);
@@ -20061,24 +20143,9 @@ static void live_eval(int lo, int n, int own) {
         x->act.n = na, x->st.n = ns, x->ntab = nt;
     }
     atoms_keep();
-    /* Each value known, none fails. */
-    for (live_at = atoms_prefill(lo, n) ? n : lo; live_at < n; live_at++) {
-        int s = live_at;
-        Edges *r = &state_edges[s];
-        for (int g = 0; g < ngroups; g++) {
-            for (int e = 0; e <= r->nedges; e++) {
-                int t = e < r->nedges ? r->edges[2 * e] : s;   /* the last, stuttering */
-                for (int i = 0; i < groups[g].act.n; i++) pem_holds(groups[g].act.v[i], s, e, t);
-            }
-            for (int i = 0; i < groups[g].st.n; i++) pem_holds(groups[g].st.v[i], s, 0, s);
-            for (int u = 0; u < groups[g].ntab; u++)
-                for (int e = 0; e <= r->nedges; e++) {
-                    int t = e < r->nedges ? r->edges[2 * e] : s;
-                    TFList l = groups[g].tab[u];
-                    for (int i = 0; i < l.n && !lit_fails_at(l.v[i], t); i++) {}
-                }
-        }
-    }
+    eval_groups = groups, neval_groups = ngroups;
+    /* Done without an error, else again in order, to the first. */
+    for (live_at = evals_done(lo, n) ? n : lo; live_at < n; live_at++) live_eval_state(live_at);
     if (own) {
         live_at = n;
         for (int g = 0; g < ngroups; g++) {
@@ -28790,7 +28857,7 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(atoms_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);

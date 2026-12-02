@@ -1,8 +1,10 @@
 Unreleased:
 
 - With workers, they evaluate the conditions of the properties and
-  fairness after the search, where one process did: the liveness bench at
-  N = 6 takes 2.1s with four workers, from 3.1s.
+  fairness after the search, where one process did, and the check after
+  takes each value evaluated there, where under `\A x \in S` it
+  evaluated it again: Examples' AllocatorImplementation takes 0.94s with
+  four workers, from 1.96s, and 2.4s with one, from 3.0s.
 
 2026-12-03 0.20.5:
 
