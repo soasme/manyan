@@ -25,6 +25,11 @@ LANGUAGE = "C"
 DOMAIN = "manyan.julin.ai"
 SITE_URL = f"https://{DOMAIN}"
 OG_IMAGE_URL = f"{SITE_URL}/assets/og.png"
+ECOSYSTEM = [
+    ("Temporal Typing", "https://temporal-typing.julin.ai/", False),
+    ("Tanny", "https://tanny.julin.ai/", False),
+    ("Manyan", "https://manyan.julin.ai/", True),
+]
 TABS = [
     ("get-started", "Get Started", "index.html"),
     ("manual", "Manual", "manual/building/index.html"),
@@ -411,6 +416,8 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
 .top-nav a { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .top-nav a:hover { color: var(--fg); text-decoration: none; }
 .top-nav a.active { color: var(--fg); font-weight: 600; }
+.top-nav .nav-sep { width: 1px; height: 14px; background: var(--line); }
+.top-nav a.eco-link { font-size: 13px; color: var(--muted); }
 .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .search-trigger {
   display: inline-flex;
@@ -933,6 +940,16 @@ def build_sidebar(pages: list[dict[str, object]], cur_slug: str, rel_root: str) 
             f'<div class="nav-group"><div class="nav-group-title">{html.escape(sec)}</div>'
             f'<ul class="nav-list">{"".join(links)}</ul></div>'
         )
+    eco_links = []
+    for ename, eurl, is_current in ECOSYSTEM:
+        if is_current:
+            eco_links.append(f'<li><a href="{rel_root}index.html" class="active">{html.escape(ename)}</a></li>')
+        else:
+            eco_links.append(f'<li><a href="{eurl}">{html.escape(ename)} &nearr;</a></li>')
+    parts.append(
+        '<div class="nav-group"><div class="nav-group-title">Ecosystem</div>'
+        f'<ul class="nav-list">{"".join(eco_links)}</ul></div>'
+    )
     return "\n".join(parts)
 
 
@@ -983,6 +1000,10 @@ def render_page(
     for tid, tlabel, thref in TABS:
         cls = ' class="active"' if tid == tab else ""
         nav_links.append(f'<a href="{rel_root}{thref}"{cls}>{tlabel}</a>')
+    nav_links.append('<span class="nav-sep" aria-hidden="true"></span>')
+    for ename, eurl, is_current in ECOSYSTEM:
+        if not is_current:
+            nav_links.append(f'<a class="eco-link" href="{eurl}">{html.escape(ename)} &nearr;</a>')
 
     page_title = f"{NAME} — A Fast Model Checker for TLA⁺" if not slug else f"{title} — {NAME}"
     canonical_url = f"{SITE_URL}/" if not slug else f"{SITE_URL}/{slug}/"
@@ -1232,7 +1253,15 @@ def build(out_dir: Path) -> None:
     )
 
     # llms.txt (LLM-friendly documentation index)
-    llms_lines = [f"# {NAME}", "", f"> {TAGLINE}", "", "## Documentation"]
+    llms_lines = [
+        f"# {NAME}",
+        "",
+        f"> {TAGLINE}",
+        "",
+        f"Full single-file reference: [{SITE_URL}/llms-full.txt]({SITE_URL}/llms-full.txt)",
+        "",
+        "## Documentation",
+    ]
     for page in pages:
         s = str(page["slug"])
         url = f"{SITE_URL}/" if not s else f"{SITE_URL}/{s}/"
@@ -1241,8 +1270,23 @@ def build(out_dir: Path) -> None:
     for md in sorted((ROOT / "docs").rglob("*.md")):
         rel = md.relative_to(ROOT / "docs").as_posix()
         llms_lines.append(f"- [{rel}]({SITE_URL}/{rel})")
-    llms_lines.append("")
+    llms_lines.extend(
+        [
+            "",
+            "## Ecosystem",
+            "- [Temporal Typing](https://temporal-typing.julin.ai/): Behavioural specifications for Python, written as type annotations.",
+            "- [Tanny](https://tanny.julin.ai/): Model-check Temporal Typing specifications with Manyan.",
+            "",
+        ]
+    )
     (out_dir / "llms.txt").write_text("\n".join(llms_lines), encoding="utf-8")
+
+    # llms-full.txt: the user-facing docs in one file
+    full_parts = [f"# {NAME} ({version})", "", f"> {TAGLINE}", "", f"Website: {SITE_URL}/", f"Repository: {REPO}", ""]
+    for rel in ["manual.md", "std.md", "apalache-gaps.md", "benchmark.md"]:
+        text = (ROOT / "docs" / rel).read_text(encoding="utf-8").strip()
+        full_parts.extend(["---", "", f"<!-- source: docs/{rel} -->", "", text, ""])
+    (out_dir / "llms-full.txt").write_text("\n".join(full_parts), encoding="utf-8")
 
     for old, new in REDIRECTS.items():
         to = "../" * old.count("/") + new
