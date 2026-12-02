@@ -44,7 +44,13 @@ from TLC.
   the properties as TLC does, by its possible error models, and builds
   TLC's tableau of particles. A simulation searches its behavior as
   TLC's `LiveCheck1` does, and prints the lasso it finds where TLC
-  prints the behavior's first states.
+  prints the behavior's first states. Open: since `live` draws
+  expressions that fail, it finds where Manyan evaluates otherwise than
+  TLC. A fairness subscript that fails, `WF_Head(<<>>)(A)`, is an error
+  in TLC where Manyan reports a violation or, with `A` never enabled,
+  no error; `([]FALSE) => Q` evaluates `Q` in TLC, not in Manyan; and
+  some errors in a property, as under `~SF_v(A)`, TLC throws as an
+  unexpected exception, exit 255, where Manyan exits 75.
 - Check Manyan against the semantics of TLA⁺, not only TLC: `make
   fuzz-prove` asks TLAPS to prove the value Manyan prints, `make
   fuzz-ref` compares it with `lean/`, a reference semantics in Lean 4,

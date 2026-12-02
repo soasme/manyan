@@ -41,12 +41,17 @@ sim: runs models of tests/spec as random simulations (-simulate or
 the engine and with TLC; they must print the same (but see live).
 
 check: checks models of tests/spec with random options (-deadlock,
--continue, -difftrace, -nowarning, -view), the engine with one or four
-workers, and with TLC; they must print the same (but see live).
+-continue, -difftrace, -nowarning, -view, -metadir of missing parents),
+the engine with one or four workers, and with TLC; they must print the
+same (but see live). Every option TLC's -help lists must be one the
+engine takes, or one docs/manual.md's Limitations name; given "" or "x",
+the engine must refuse it where TLC does, and only there.
 
 live: checks a random temporal property (including constants, ~, LET,
 nested WF/SF, keyword subscripts, level-0 overrides, higher-order
-actions, INSTANCE, and nested ~>) of a random state graph under random
+actions and properties, INSTANCE, nested ~>, the prime of a selected
+function of the variable, and now and then an expression that fails),
+sometimes with an invariant, of a random state graph under random
 fairness with the engine and with TLC, both with the same random
 fingerprint polynomial (-fp); they must print the same, but for a cycle
 back into its first state, which TLC prints stuttering and the engine
@@ -67,7 +72,8 @@ its functions recursive: where both have a value, it is one.
 
 diff: makes random constant expressions (including lazy functions in
 sets, out-of-domain EXCEPT, nested @, empty lazy sets, and AssertError
-recovery) and small CONSTANT/Init/Next/SYMMETRY models, checking them
+recovery) and small CONSTANT/Init/Next/SYMMETRY models (errors of the
+next state, applied at once or kept in its value), checking them
 with the engine and with TLC; they must print the same.
 """
 import argparse
@@ -979,15 +985,20 @@ def diff_model(rng):
     """Small state-machine specs covering action errors, CONSTANT errors, SYMMETRY+V_LAMBDA, and TLCSet."""
     kind_id = rng.randrange(5)
     if kind_id == 0:
-        # Action-level out-of-domain lambda application or EXCEPT (exit 75 vs 255)
+        # An action-level error, applied at once or kept in the next state's value (exit 75 vs 255)
         k = rng.choice([0, 1, 2, 3])
+        bad = rng.choice([f"<<1, 2>>[{k}]", "Head(<<>>)", "CHOOSE i \\in {} : TRUE", "1 \\div 0"])
         body = rng.choice([
             f"x' = [i \\in {{1, 2}} |-> (i + x) % 3][{k}]",
             f"x' = [[i \\in {{1, 2}} |-> i] EXCEPT ![{k}] = x][1]",
             f"x' = [i \\in {{1, 2}} |-> [j \\in {{1, 2}} |-> i + j]][{k}][1]",
+            f"x' = {bad}",
+            f"x' = [r \\in {{1}} |-> {bad}]",
+            f"x' = <<[r \\in {{1}} |-> {bad}]>>",
+            f"x' = [a |-> [r \\in {{1}} |-> {bad}]]",
         ])
         return (
-            f"---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == {body}\n====\n"
+            f"---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == {body}\n====\n"
             "INIT Init\nNEXT Next\n"
         )
     if kind_id == 1:
@@ -1096,15 +1107,53 @@ def sim(engine, tlc, runs, seed):
     return failed
 
 
+def options_differ(engine, tlc):
+    """How the engine takes TLC's options otherwise than TLC: an option TLC's
+    -help lists that the engine does not take, and docs/manual.md's
+    Limitations do not name; or one given "" or "x" that one checks a model
+    with and the other refuses."""
+    usage = re.sub(r"\x1b\[[0-9;]*m", "", subprocess.run(tlc.split() + ["-help"], capture_output=True, text=True).stdout)
+    manual = (ROOT / "docs/manual.md").read_text()
+    left_out = manual[manual.index("## Limitations"):]
+    found = []
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        (directory / "M.tla").write_text("---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====\n")
+        (directory / "M.cfg").write_text("INIT Init\nNEXT Next\n")
+
+        def checks(command):
+            _, out, _, _ = spec_runner.guarded(command + ["M"], directory, 60, MEMORY)
+            return "distinct state" in out
+
+        for o in sorted(set(re.findall(r"^\s+(-\w+)", usage, re.M))):
+            if f"`{o}`" in left_out:
+                continue
+            refused = subprocess.run(engine + [o, "1", "1", "1"], cwd=directory, capture_output=True, text=True).stderr
+            if f"unknown option {o}\n" in refused:
+                found.append(f"{o}: TLC takes it; the engine does not, and the manual's Limitations do not say why")
+                continue
+            if not re.search(rf"\[{o} \w+\]", usage):   # an option of one argument
+                continue
+            for value in ["", "x"]:
+                ours, theirs = checks(engine + [o, value]), checks(spec_runner.oracle_command(tlc) + [o, value])
+                if ours != theirs:
+                    found.append(f"{o} {value!r}: {'checked' if ours else 'refused'} by the engine, "
+                                 f"{'checked' if theirs else 'refused'} by TLC")
+    return found
+
+
 def check(engine, tlc, runs, seed):
     rng = random.Random(seed)
     models = spec_models()
+    unknown = options_differ(engine, tlc)
+    for o in unknown:
+        print(f"OPTION {o}")
     failed = 0
     for _ in range(runs):
         path = rng.choice(models)
         options = [o for o in ["-deadlock", "-continue", "-difftrace", "-nowarning", "-view"] if rng.random() < 0.4]
         options += ["-noGenerateSpecTE"] * (rng.random() < 0.2)
-        options += ["-metadir", "meta"] * (rng.random() < 0.3) + ["-gzip"] * (rng.random() < 0.2)
+        options += ["-metadir", rng.choice(["meta", "a/b/meta"])] * (rng.random() < 0.3) + ["-gzip"] * (rng.random() < 0.2)
         options += rng.choice([[], [], ["-dump", "states"], ["-dump", "dot", "states"], ["-fp", str(rng.randint(0, 130))],
                                ["-dumpTrace", "json", "trace.json"], ["-dumpTrace", "tla", "trace.tla"]])
         workers = rng.choice([[], ["-workers", "4"]])
@@ -1114,7 +1163,7 @@ def check(engine, tlc, runs, seed):
             failed += 1
             print(f"DIFF {path.relative_to(ROOT)} {' '.join(workers + options)}\n--- engine\n{ours}--- TLC\n{theirs}")
     print(f"{runs - failed}/{runs} checks printed what TLC prints")
-    return failed
+    return failed + len(unknown)
 
 
 def nested(rng, atom, depth):
@@ -1130,31 +1179,35 @@ def nested(rng, atom, depth):
 
 
 def live_model(rng):
-    """A random state graph under random fairness, with a rich temporal property."""
+    """A random state graph under random fairness, with a rich temporal property,
+    sometimes an invariant, and now and then an expression TLC cannot evaluate."""
     n = rng.randint(2, 5)
     sets = lambda xs: "{" + ", ".join(map(str, sorted(xs))) + "}"
     some = lambda p: {m for m in range(1, n + 1) if rng.random() < p}
     succ = [some(0.4) for _ in range(n)]
+    # Where a check evaluates what it need not, an error tells.
+    bad = lambda e, error="Head(<<>>)": error if rng.random() < 0.08 else e
+    subscript = lambda: bad(rng.choice(["s", "s", "G", "TRUE", "FALSE", "BOOLEAN", "STRING"]))
     sub = rng.choice(["s", "<<s>>"])   # any other lets s change as it likes
     actions, spec = "", f"Init /\\ [][Next]_{sub}"
     for i in range(rng.randint(0, 2)):
         steps = [{k for k in x if rng.random() < 0.5} for x in succ]
         actions += f"A{i} == s' \\in <<{', '.join(sets(x) for x in steps)}>>[s]\n"
-        fsub = rng.choice(["s", "s", "TRUE", "FALSE", "BOOLEAN", "STRING"])
-        spec += f" /\\ {rng.choice('WS')}F_{fsub}(A{i})"
+        spec += f" /\\ {rng.choice('WS')}F_{subscript()}(A{i})"
 
     def atom():
-        return rng.choice([
+        return bad(rng.choice([
             f"s \\in {sets(some(0.4))}",
             f"(s * 1) \\in {sets(some(0.4))}",
             f"(s + 0) \\in {sets(some(0.4))}",
+            f"G[1] \\in {sets(some(0.4))}",
             "TRUE",
             "FALSE",
-        ])
+        ]), "Head(<<>>) = s")
 
     x, y = atom(), atom()
-    a = f"s' \\in {sets(some(0.4))}"
-    psub = rng.choice(["s", "s", "TRUE", "FALSE", "BOOLEAN", "STRING"])
+    a = f"{rng.choice(['s', 'G[1]'])}' \\in {sets(some(0.4))}"   # G'[1] is s'
+    psub = subscript()
     fair_prop = f"{rng.choice('WS')}F_{psub}({a})"
     nested_lt = f"((({atom()}) ~> ({atom()})) ~> ({atom()})) ~> ({atom()})"
     ho_prop = f"[]<>(ENABLED Ap(Id, {a}))"
@@ -1163,6 +1216,7 @@ def live_model(rng):
         f"[]<>({x})",
         f"<>[]({x})",
         f"({x}) ~> ({y})",
+        f"([]({x})) {rng.choice(['~>', '=>'])} ({y})",
         f"[]({x})",
         f"[]<><<{a}>>_{psub}",
         f"<>[][{a}]_{psub}",
@@ -1172,11 +1226,16 @@ def live_model(rng):
         f"~({fair_prop})",
         f"LET P0 == {nested(rng, atom, 3)} IN P0",
         ho_prop,
+        f"Ign(L) ~> []<><<{a}>>_{psub}",
+        f"{rng.choice(['Ap(Id, ', 'Ap(LAMBDA q : q, '])}[][{a}]_{psub})",
         nested_lt,
         nested(rng, atom, rng.randint(3, 5)),
     ])
     extra_files = {}
-    extra_defs = "Id(v) == v\nAp(Op(_), v) == Op(v)\n"
+    # G is s, kept in a function built of s and selected so that G' must reach into the next state.
+    g = rng.choice(["[t \\in {1} |-> s]", "<<[t \\in {1} |-> s]>>[1]", '[f |-> [t \\in {1} |-> s]]["f"]',
+                    "[f |-> [t \\in {1} |-> s]].f", "Head(<<[t \\in {1} |-> s]>>)", "(LET q == [t \\in {1} |-> s] IN q)"])
+    extra_defs = f"Id(v) == v\nAp(Op(_), v) == Op(v)\nIgn(P(_)) == FALSE\nL(p) == s\nG == {g}\n"
     if rng.random() < 0.12:
         # INSTANCEs with identical literal names (catches c.inst bugs in tableau), one with a parameter
         extra_files["SubL.tla"] = "---- MODULE SubL ----\nVARIABLE v\nQ == v = 1\nR(w) == v = w\nP == <>Q\n====\n"
@@ -1184,13 +1243,14 @@ def live_model(rng):
                        "I3(k) == INSTANCE SubL WITH v <- (IF s = k THEN 1 ELSE 2)\n")
         prop = rng.choice(["I1!P /\\ I2!P", "I1!P ~> I2!P", "~(I1!P /\\ ~I2!P)",
                            "I3(1)!P /\\ I3(2)!P", "[](I3(s)!Q => <>I3(2)!R(1))", "<>[]~I3(3)!R(s)"])
+    inv = rng.random() < 0.3
     model = (
-        f"---- MODULE L ----\nEXTENDS Naturals\nVARIABLE s\n"
+        f"---- MODULE L ----\nEXTENDS Naturals, Sequences\nVARIABLE s\n"
         f"{extra_defs}"
         f"Succ == <<{', '.join(sets(x) for x in succ)}>>\n"
         f"Init == s \\in {sets(some(0.5) or {1})}\nNext == s' \\in Succ[s]\n{actions}"
-        f"Spec == {spec}\nP == {prop}\n====\n"
-        "SPECIFICATION Spec\nPROPERTY P\nCHECK_DEADLOCK FALSE\n"
+        f"Spec == {spec}\nP == {prop}\n" + (f"Inv == {atom()}\n" if inv else "") + "====\n"
+        "SPECIFICATION Spec\nPROPERTY P\n" + ("INVARIANT Inv\n" if inv else "") + "CHECK_DEADLOCK FALSE\n"
     )
     return model, extra_files
 
@@ -1210,13 +1270,13 @@ def differs(ours, theirs):
 
 
 def back_into(tlc):
-    """TLC's output with a lasso's cycle back into its first state, which
-    TLC prints as that state again, then stuttering numbered before it, as
+    """TLC's output with a lasso's cycle back into its first state, i, which
+    TLC prints as that state again, then stuttering numbered i + 1, as
     Manyan prints it: `Back to state i`."""
     m = re.search(r"^State (\d+): (<[^\n]*>)\n((?:[^\n]+\n)+)\nState (\d+): Stuttering\n", tlc, re.M)
     if not m or int(m.group(4)) >= int(m.group(1)):
         return tlc
-    first = re.search(r"^State (\d+): [^\n]*\n" + re.escape(m.group(3)) + "\n", tlc[:m.start()], re.M)
+    first = re.search(rf"^State ({int(m.group(4)) - 1}): [^\n]*\n" + re.escape(m.group(3)) + "\n", tlc[:m.start()], re.M)
     return tlc[:m.start()] + f"Back to state {first.group(1)}: {m.group(2)}\n\n" + tlc[m.end():] if first else tlc
 
 
@@ -1313,9 +1373,9 @@ def lint_case(rng):
     """Generate a tricky TLA+ module exercising SANY grammar, labels, subscripts, INSTANCE, and levels."""
     kind_id = rng.randrange(7)
     if kind_id == 0:
-        sub = rng.choice(["TRUE", "FALSE", "BOOLEAN", "STRING", "x", "<<x>>", "1", "{x}"])
+        sub = rng.choice(["TRUE", "FALSE", "BOOLEAN", "STRING", "x", "<<x>>", "1", "{x}", "Id(x)", "Id((x))", "x[1]"])
         form = rng.choice([f"[x' = x]_{sub}", f"<<x' = x>>_{sub}", f"WF_{sub}(x' = x)", f"SF_{sub}(x' = x)"])
-        return f"---- MODULE T ----\nVARIABLE x\nP == {form}\n====\n", {}
+        return f"---- MODULE T ----\nVARIABLE x\nId(v) == v\nP == {form}\n====\n", {}
     if kind_id == 1:
         q = rng.choice(["\\A", "\\E"])
         lbl = rng.choice(["l :: {2}", "l(a) :: {2}", "l(a, b) :: {2}"])

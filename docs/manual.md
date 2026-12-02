@@ -454,9 +454,14 @@ models with random seeds and depths, with Manyan and with TLC, one
 behavior of a model that prints, asks or counts `_POSSIBLE` predicates:
 TLC's worker goes on past an error until it is stopped. `make fuzz-check` checks random tests' models
 with random options (`-deadlock`, `-continue`, `-difftrace`,
-`-nowarning`, `-view`), Manyan with one or four workers. `make
-fuzz-live` checks a random temporal property of a random state graph
-under random weak and strong fairness, with Manyan and with TLC.
+`-nowarning`, `-view`), Manyan with one or four workers; it first
+checks that Manyan takes each option TLC's `-help` lists, or that
+Limitations below says why not. `make fuzz-live` checks a random
+temporal property of a random state graph under random weak and strong
+fairness, sometimes with an invariant, with Manyan and with TLC. Its
+properties pass formulas through operator parameters, prime functions
+kept in tuples and records, and now and then hold an expression that
+fails, which shows a check that evaluates what TLC does not.
 
 TLC can be wrong too, so two fuzzers check Manyan against the semantics
 of TLA⁺ instead. `make fuzz-prove` takes the value Manyan prints for a
@@ -500,6 +505,9 @@ Not supported, by decision, each for the reason given:
   shortest and checks the whole state space without a bound.
 - `-coverage` and `-tool`: their output is TLC's cost model and its
   Toolbox's message codes, made for the Toolbox's views.
+- `-debugger` and `-debug`: the first serves TLC's state to a debugger
+  front-end, as the TLA⁺ VSCode extension, over the Debug Adapter
+  Protocol; the second prints TLC's own internals.
 - `-generateSpecTE`, and the `_TTrace` module TLC writes at an error,
   which reads the trace from a `.bin` in Java's serialization; so too
   `-dumpTrace tlc` and `-loadTrace`. `-dumpTrace`'s formats other than

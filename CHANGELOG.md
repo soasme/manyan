@@ -1,3 +1,18 @@
+Unreleased:
+
+- A fairness subscript may be a call, `WF_Id(x)(A)`, as SANY parses it,
+  where Manyan failed the parse.
+- `-workers`, `-depth`, `-seed`, `-aril` and `-fpbits` refuse what is not
+  an integer, as TLC, where Manyan read it as 0 and checked the model.
+- The fuzzers draw what tlaplus/model-checker-hardening and users found
+  and they did not: `make fuzz-live` invariants beside properties,
+  formulas through operator parameters, primes of functions kept in
+  tuples and records, `[]P ~> Q`, and expressions that fail (on 0.20.2
+  it finds manyan-015 through manyan-018); `make fuzz-oracle` errors
+  kept in the next state's value (manyan-019); `make fuzz-check` each
+  option TLC's `-help` lists, also given `""` and `x` (#42, #45); `make
+  fuzz-lint-oracle` subscripts that are calls.
+
 2026-12-03 0.20.4:
 
 A spec reaches the host only with -allow-io; liveness takes less memory;
