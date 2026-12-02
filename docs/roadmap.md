@@ -72,12 +72,14 @@ from TLC.
   memory) is killed under 100 MB without it, and with it checks under
   100 MB in 55 s, as fast as uncapped, under 50 MB in 180 s and under
   30 MB in 984 s. Still in memory, in order of what to move next:
-  - A temporal property's check. Of 810K states, `[]<>P` under fairness
-    takes 300 MB more than the safety check's 33 MB and is killed under
-    200 MB: per state, its decoded value, its product with the tableau,
-    its successors' fingerprints and atoms, and the cache of atoms. TLC's
+  - A temporal property's check. Of 823K states, `[]<>P` under fairness
+    takes 290 MB more than the safety check's 52 MB (it took 470 MB
+    before 0.20.4 bounded the decoded states): per state, its product
+    with the tableau (40 bytes a node, 8 a successor), its steps (8 bytes
+    each), the lists of its nodes, and the cache of atoms. TLC's
     `DiskGraph` keeps the product in files, with an in-memory table from
-    fingerprint to file offset.
+    fingerprint to file offset; here the workers' searches write the
+    nodes' search fields, so those must move apart first.
   - Every state found, encoded, for traces and liveness. TLC keeps only
     the states still to expand (`DiskStateQueue`), and for a trace a
     file of each state's fingerprint and predecessor (`TLCTrace`), from
@@ -104,10 +106,12 @@ from TLC.
 `@'` is `(f[d])'`, in model checking and `-symbolic`, and `@` is of the
 level of the function it updates.
 
-1. **Liveness on every core.** A property of state atoms alone is
-   checked on one process, where forking the workers costs more than
-   they save ([optimizations](optimizations.md)). Make more workers
-   check it faster, its output unchanged.
+1. **Liveness on every core.** 0.20.4 has the workers evaluate a lone
+   error model's `<>[]` conditions on a large product. Left on one
+   process: building the product, about 40% of the check, and the
+   search of its components; and a property of state atoms alone, where
+   evaluating every one first costs more than the search asks for
+   ([optimizations](optimizations.md)).
 
 ## Considering
 

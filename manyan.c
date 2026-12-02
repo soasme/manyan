@@ -18013,6 +18013,12 @@ static int *atom_slot, nstate_slots, nstep_slots;   /* an atom's place among a s
 static Value ***decoded;
 static Arena decoded_arena;
 
+/* The decoded states past this many bytes are dropped where the checks
+   hold none of them, at decoded_trim. */
+#define DECODED_BUDGET ((size_t)32 << 20)
+static int decoded_full;
+static unsigned ndecodes;
+
 static Value **state_values(int s) {
     if (!decoded[s]) {
         Arena *saved = arena;
@@ -18021,18 +18027,25 @@ static Value **state_values(int s) {
         decoded[s] = decode_state(s);
         decoding_ids = 0;
         arena = saved;
+        if (!(++ndecodes & 1023)) decoded_full = arena_bytes(&decoded_arena) > DECODED_BUDGET;
     }
     return decoded[s];
 }
 
 /* None decoded: each check after the search decodes the states it needs again. */
 static void decoded_reset(void) {
+    decoded_full = 0;
     xfree(decoded);
     decoded = xcalloc((size_t)nstates, sizeof(Value **));
     arena_reset(&decoded_arena);
     if (decoded_ids) memset(decoded_ids, 0, sizeof(Value *) * ndecoded_ids);
     scratch_resets++;   /* a value's address may now be another's */
     ntlc_cache = 0;     /* kept by the state's address */
+}
+
+/* Where no decoded state is held: those decoded past the budget are dropped. */
+static void decoded_trim(void) {
+    if (decoded_full) decoded_reset();
 }
 
 /* t in state s, or on the step from s to the state next. */
@@ -18307,10 +18320,12 @@ static int pnode_find(int s, int t, int create) {
     PRefs *l = &pnodes_of[s];
     for (int i = 0; i < l->n; i++) if (l->v[i].tnode == t) return l->v[i].node;
     if (!create) return -1;
-    Arena *saved = arena;
-    arena = &product_arena;
-    PUSH(l->v, l->n, ((PRef){t, npnodes}));
-    arena = saved;
+    if (!(l->n & (l->n - 1))) {   /* full: most states have one node, so the list grows from one */
+        PRef *v = product_raw(sizeof(PRef) * (size_t)(l->n ? 2 * l->n : 1));
+        if (l->n) memcpy(v, l->v, sizeof(PRef) * (size_t)l->n);
+        l->v = v;
+    }
+    l->v[l->n++] = (PRef){t, npnodes};
     if (npnodes == cappnodes) {   /* mapped once, as many as a product can hold, or grown */
         if (pnodes_mapped) { fputs("manyan: too many nodes in the behavior graph\n", stderr); stop(MANYAN_ERROR); }
         if (!pnodes && (pnodes = mapped(sizeof(PNode) << 28))) cappnodes = 1 << 28, pnodes_mapped = 1;
@@ -18651,6 +18666,7 @@ static int scc_search(int *roots, int nroots, int mark) {
         stack[sp++] = root;
         pnodes[root].onstack = 1;
         while (cp > 0 && found < 0) {
+            decoded_trim();
             int v = cstack[cp - 1];
             if (!pnodes[v].succ) pnode_successors(v);
             grow_stacks(&stack, &cstack, &cedge, &cap);
@@ -19283,8 +19299,10 @@ static int live_build_at(int s0, int cut, int *at) {
 static int live_build(TF *negated, int cut, int *at) {
     int *roots;
     live_roots(negated, &roots);   /* the graph starts with them */
-    for (int s0 = 0; s0 < expanded; s0++)
+    for (int s0 = 0; s0 < expanded; s0++) {
+        decoded_trim();
         if (live_build_at(s0, cut, at)) return s0;
+    }
     return -1;
 }
 
@@ -19498,8 +19516,8 @@ static void collect_fairnesses(void) {
 static void atom_cache_reset(void) {
     for (int s = 0; s < nreal_succ; s++) xfree(real_succ[s].fp), xfree(real_succ[s].holds), xfree(real_succ[s].fair);
     xfree(real_succ);
-    real_succ = xcalloc((size_t)nstates + 1, sizeof(Successors));
-    nreal_succ = nstates;
+    nreal_succ = nsymmetry || view_expr ? nstates : 0;   /* only they generate the successors again */
+    real_succ = nreal_succ ? xcalloc((size_t)nstates + 1, sizeof(Successors)) : NULL;
     atom_slot = xrealloc(atom_slot, sizeof(int) * (size_t)(natoms + 1));
     nstate_slots = nstep_slots = 0;
     for (int i = 0; i < natoms; i++) if (atoms[i]->index == i) atom_slot[i] = atoms[i]->action ? nstep_slots++ : nstate_slots++;
@@ -20102,6 +20120,7 @@ static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)
         if (pnodes[queue[q]].index >= 0) continue;
         int cp = 0, w = queue[q];
         for (;;) {
+            decoded_trim();
             if (w >= 0) {   /* visit w */
                 pnodes[w].index = pnodes[w].low = index++;
                 stack[sp++] = w;
@@ -20445,13 +20464,16 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
     for (int k = 0; k < njob && !offered; k++)
         for (int j = 0; j < pems[pem_job[k]].ea.n; j++)
             if (tf_has(pems[pem_job[k]].ea.v[j], 0)) tfl_add(&pem_filled, pems[pem_job[k]].ea.v[j]);
+    size_t steps = 0;   /* the evaluations of the <>[] actions new to the cache, if the workers take them */
+    for (int p = 0; forks && pem_filled.n > nfilled && p < npnodes; p++) steps += (size_t)pnodes[p].nsucc * (size_t)(pem_filled.n - nfilled);
+    int fill = steps > (njob > 1 ? 0 : OFFER_FORK);   /* one error model's search takes them itself, unless they are many */
     signed char *found = NULL;
-    if (forks && njob > 1) {
-        pem_found = found = shared((size_t)njob);
+    if (forks && (njob > 1 || fill)) {
+        if (njob > 1) pem_found = found = shared((size_t)njob);
         pem_models = pems, pem_njob = njob, pem_roots = roots, pem_nroots = nroots;
         stop_workers();   /* to fork with this group's product */
-        if (pem_filled.n > nfilled) run_level(0, nstates, BATCH, 0, STEPS);
-        run_level(0, njob, 1, 0, PEMS);
+        if (fill) run_level(0, nstates, BATCH, 0, STEPS);
+        if (njob > 1) run_level(0, njob, 1, 0, PEMS);
     }
     int violated = 0;
     for (int k = 0; k < njob && !violated; k++) {
@@ -28481,7 +28503,7 @@ static void reset_check(void) {
     Z(call_insts); Z(ncall_insts); Z(tc_seen); Z(ntc_seen); Z(tc_quiet); Z(lib_parsed); Z(tc_decls);
     Z(tc_ndecls); Z(tc_alias_names); Z(tc_alias_types); Z(tc_naliases); Z(atom_fresh);
     Z(mono_repeat); Z(mono_fcnsets); Z(mono_string); Z(sym_open_gens); Z(typed_mark);
-    Z(allow_io); Z(io_files); Z(nio_files);
+    Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     sym_ovf_guard = L_TRUE;
 #undef Z
     arena = &perm_arena;
