@@ -1,3 +1,9 @@
+Unreleased:
+
+- With workers, they evaluate the conditions of the properties and
+  fairness after the search, where one process did: the liveness bench at
+  N = 6 takes 2.1s with four workers, from 3.1s.
+
 2026-12-03 0.20.5:
 
 - Manyan builds and checks natively on Windows with MinGW-w64, without

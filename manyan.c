@@ -17796,6 +17796,23 @@ static Expr *synth(int kind, Expr *at, int n, Expr *a, Expr *b) {
 
 static TF *to_tf(Expr *e, Ctx c, int neg);
 
+/* WF_v(A) or SF_v(A)'s <<A>>_v and ENABLED <<A>>_v, made once for each, so
+   that each check meets the same expressions, and the values one keeps
+   (Known) another takes. */
+typedef struct { Expr *fair, *angle, *enabled; } FairParts;
+static FairParts *fair_parts;
+static int nfair_parts;
+static FairParts fairness_parts(Expr *e) {
+    for (int i = 0; i < nfair_parts; i++) if (fair_parts[i].fair == e) return fair_parts[i];
+    Arena *saved = arena;
+    arena = &perm_arena;
+    Expr *angle = synth(X_ANGLEACT, e, 2, e->args[1], e->args[0]);
+    FairParts f = {e, angle, synth(K_ENABLED, e, 1, angle, NULL)};
+    arena = saved;
+    fair_parts = xrealloc(fair_parts, sizeof(FairParts) * (size_t)(nfair_parts + 1));
+    return fair_parts[nfair_parts++] = f;
+}
+
 /* TLC's error for a temporal formula it cannot handle, with why, if
    known: raised as it builds its tableau, without a stack. */
 static _Noreturn void cannot_handle(Expr *e, const char *why) {
@@ -17907,8 +17924,8 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
     case X_WF: case X_SF: {
         /* As TLC (Liveness.java): WF is []<>(~ENABLED <<A>>_v \/ <<A>>_v), so
            []WF simplifies to WF; SF is <>[]~ENABLED <<A>>_v \/ []<><<A>>_v. */
-        Expr *angle = synth(X_ANGLEACT, e, 2, e->args[1], e->args[0]);
-        Expr *en = synth(K_ENABLED, e, 1, angle, NULL);
+        FairParts parts = fairness_parts(e);
+        Expr *angle = parts.angle, *en = parts.enabled;
         if (e->kind == X_WF) {
             if (!neg)
                 return tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, tf_new(TF_OR, tf_atom(en, c, 1), tf_atom(angle, c, 0)), NULL), NULL);
@@ -18338,31 +18355,48 @@ static int atom_holds_on(TF *t, int s, Value **next) {
     return v != t->neg;
 }
 
-static void atom_fill(signed char *slot, TF *t, Value **cur, Value **next) {
+static int *atoms_missed;   /* shared: a worker left a value to the search */
+static void atom_fill(signed char *slot, TF *t, int s, Value **cur, Value **next) {
     if (*slot) return;
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
+    live_expanded = s;
     if (!sigsetjmp(here, 0)) *slot = (signed char)(holds_in(t->atom, t->c, cur, next) ? 2 : 1);
+    else *atoms_missed = 1;
     eval_restore(saved);
 }
 
-/* A worker fills the cache with the action atoms of the steps from the states
-   [lo, hi); one that fails, prints or draws it leaves to the search. */
+/* A worker fills the cache with the atoms of the states [lo, hi) and of the
+   steps from them; one that fails, prints or draws it leaves to the search. */
 static void worker_atoms(int lo, int hi) {
     Arena *saved = arena;
     arena = &scratch_arena;
     for (int s = lo; s < hi; s++) {
         Edges *r = &state_edges[s];
         Value **cur = decode_state(s);
+        for (int i = 0; i < natoms; i++)
+            if (!atoms[i]->action && atoms[i]->index == i) atom_fill(state_atom(atoms[i], s), atoms[i], s, cur, NULL);
         for (int e = 0; e <= r->nedges; e++) {
             Value **next = e < r->nedges ? decode_state(r->edges[2 * e]) : cur;
             for (int i = 0; i < natoms; i++)
-                if (atoms[i]->action && atoms[i]->index == i) atom_fill(step_atom(atoms[i], s, e), atoms[i], cur, next);
+                if (atoms[i]->action && atoms[i]->index == i) atom_fill(step_atom(atoms[i], s, e), atoms[i], s, cur, next);
         }
         arena_reset(&scratch_arena);
     }
     arena = saved;
+}
+
+/* The atoms' values filled by the workers, where they can: whether they
+   filled them all. A batch is many states, so that two workers do not
+   write a cache line of the values of a state atom. */
+static int atoms_prefill(int lo, int hi) {
+    if (nworkers < 2 || nsymmetry || view_expr || following || lo >= hi) return 0;
+    if (!atoms_missed) atoms_missed = shared(sizeof(int));
+    *atoms_missed = 0;
+    stop_workers();   /* to fork with these atoms */
+    run_level(lo, hi, 1024, 0, ATOMS);
+    return !*atoms_missed;
 }
 
 /* Fairness of the specification: WF_v(A) or SF_v(A), as an enabledness
@@ -18785,11 +18819,11 @@ static void collect_fairness(Expr *e, Ctx c) {
     if (e->kind == K_AND) { for (int i = 0; i < e->n; i++) collect_fairness(e->args[i], c); return; }
     if (e->kind == X_FORALL) { for_bindings(e->bounds, e->nb, c, fairness_bound_fn, e->args[0]); return; }
     if (e->kind == X_WF || e->kind == X_SF) {
-        Expr *angle = synth(X_ANGLEACT, e, 2, e->args[1], e->args[0]);
+        FairParts parts = fairness_parts(e);
         fairs = xrealloc(fairs, sizeof(Fair) * (size_t)(nfairs + 1));
         fairs[nfairs].strong = e->kind == X_SF;
-        fairs[nfairs].enabled = synth(K_ENABLED, e, 1, angle, NULL);
-        fairs[nfairs].step = angle;
+        fairs[nfairs].enabled = parts.enabled;
+        fairs[nfairs].step = parts.angle;
         fairs[nfairs].c = c;
         nfairs++;
         return;
@@ -19429,11 +19463,6 @@ static void pem_search(int *roots, int nroots) {
 
 static int sim_alone(TF *negated, int *roots, int nroots);
 
-static int has_actions(void) {
-    for (int i = 0; i < natoms; i++) if (atoms[i]->action) return 1;
-    return 0;
-}
-
 static int live_build(TF *negated, int cut, int *at);
 
 static int check_property(TF *negated) {
@@ -19443,10 +19472,7 @@ static int check_property(TF *negated) {
         sim_product(r, n);
         if (!nfairs && !nfair_rest && !tf_conditions(negated)) return sim_alone(negated, r, n);
     }
-    else if (nworkers > 1 && !nsymmetry && !view_expr && has_actions()) {
-        stop_workers();   /* to fork with this property's atoms */
-        run_level(0, nstates, BATCH, 0, ATOMS);
-    }
+    else atoms_prefill(0, nstates);
     if (!sim_n) {
         live_build(negated, 0, NULL);
         if (tf_tableau(negated)) tnodes_check_all();
@@ -20035,7 +20061,8 @@ static void live_eval(int lo, int n, int own) {
         x->act.n = na, x->st.n = ns, x->ntab = nt;
     }
     atoms_keep();
-    for (live_at = lo; live_at < n; live_at++) {
+    /* Each value known, none fails. */
+    for (live_at = atoms_prefill(lo, n) ? n : lo; live_at < n; live_at++) {
         int s = live_at;
         Edges *r = &state_edges[s];
         for (int g = 0; g < ngroups; g++) {
@@ -28763,7 +28790,7 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(atoms_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);
