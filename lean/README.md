@@ -186,7 +186,10 @@ with twins in its context:
 the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
 the names `ρ` binds their denotations):
 - of any kind: `LET x == d IN e`, and names defined as `x == d`, in a
-  module or a `LET`, where `d` is in the fragment;
+  module or a `LET`, where `d` is in the fragment; and operators with
+  arguments, as `f(x) == d`, applied to arguments passed as expressions
+  (not a `LAMBDA` nor an operator), where `d` is in the fragment with
+  the arguments bound;
 - atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
   `^` and the minus of integers where they have a value (not `\div` or
   `%` by a number not positive, nor a negative power or `0^0`), and
@@ -224,7 +227,7 @@ Not in the fragment:
 - sets of sets;
 - `CHOOSE`;
 - the `=` and `\in` of values of different kinds;
-- operators with arguments, as `f(x) == e`.
+- operators as arguments (`LAMBDA`, or an operator's name).
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and

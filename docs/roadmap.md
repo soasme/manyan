@@ -67,8 +67,9 @@ from TLC.
   induction for a fragment of sets of atoms however written: literals,
   `\cup`, `\cap`, `\`, set filter and map, `=`, `\in`, `\subseteq`,
   Boolean operators, `\A` and `\E`, integer arithmetic, `<`, `<=`, `>`,
-  `>=`, `a..b`, `LET` and definitions, functions from atoms to atoms
-  with `f[a]` and `DOMAIN`; `Frag.sound`, `Frag.twins`)
+  `>=`, `a..b`, `LET` and definitions with or without arguments,
+  functions from atoms to atoms with `f[a]` and `DOMAIN`; `Frag.sound`,
+  `Frag.twins`)
   (`make fuzz-ref` tests them with twins of each expression written
   otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and

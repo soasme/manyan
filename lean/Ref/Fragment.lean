@@ -6,7 +6,9 @@ import Ref.Canon
 
 The evaluator's answers for a fragment of the language, by induction
 over its expressions (`Frag`, by kind):
-- of any kind: `LET x == d IN e` and names defined, as `x == d`;
+- of any kind: `LET x == d IN e` and names defined, as `x == d`; and
+  operators with arguments, as `f(x) == d`, applied, their arguments
+  passed as expressions;
 - atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
   `^` and the minus of integers where they have a value, and `f[a]` for
   `a` in `DOMAIN f`;
@@ -23,7 +25,7 @@ A binder's body is in the fragment for each member of its set, with the
 name bound to it (a function's body also with `$self` bound, as the
 evaluator applies it). `den` gives each expression its denotation: an
 atom, a set of atoms, a proposition, or a function, from its names'
-denotations (`δ`).
+denotations, and its operators' as functions of their arguments' (`δ`).
 
 The theorem (`Frag.sound`): at any depth, an expression of the fragment
 is `unknown` or has a value as its denotation says (`Good`, `Holds`); it
@@ -158,8 +160,11 @@ theorem eqv_refl : ∀ d : D, d.eqv d
   | prop _ => Iff.rfl
   | fcn _ _ => fun _ => ⟨Iff.rfl, fun _ => rfl⟩
 
-/-- An operator of integers (`arith`) applied to two, false where it
-has no value. -/
+/-- The operators of two integers (`arith`). -/
+def intOps : List String := ["+", "-", "*", "\\div", "%", "^", "<", "<=", ">", ">=", ".."]
+
+/-- An operator of integers applied to two, false where it has no
+value. -/
 def arith (o : String) (m n : Int) : D :=
   match o with
   | "+" => atom (.int (m + n))
@@ -176,11 +181,25 @@ def arith (o : String) (m n : Int) : D :=
   | _ => prop False
 end D
 
-/-- The denotations of names. -/
-abbrev DEnv := String → D
+/-- The denotations of names, and of operators with arguments as
+functions of their arguments'. -/
+structure DEnv where
+  val : String → D
+  op : String → List D → D
 
 /-- `δ` with `x` denoting `d`. -/
-def DEnv.bind (δ : DEnv) (x : String) (d : D) : DEnv := fun y => if y = x then d else δ y
+def DEnv.bind (δ : DEnv) (x : String) (d : D) : DEnv :=
+  { δ with val := fun y => if y = x then d else δ.val y }
+
+/-- `δ` with each name of the list denoting its pair's, the first of a
+name where there are two. -/
+def DEnv.binds (δ : DEnv) : List (String × D) → DEnv
+  | [] => δ
+  | (x, d) :: l => (δ.binds l).bind x d
+
+/-- `δ` with the operator `f` denoting `F`. -/
+def DEnv.bindOp (δ : DEnv) (f : String) (F : List D → D) : DEnv :=
+  { δ with op := fun y => if y = f then F else δ.op y }
 
 /-! ## Denotations -/
 
@@ -190,7 +209,7 @@ def den (δ : DEnv) : Expr → D
   | .bool b => .atom (.bool b)
   | .int n => .atom (.int n)
   | .str s => .atom (.str s)
-  | .name x => δ x
+  | .name x => δ.val x
   | .op "{}" ts => .set fun v => .atom v ∈ dens δ ts
   | .op "\\cup" [a, b] => .set fun v => (den δ a).mem v ∨ (den δ b).mem v
   | .op "\\cap" [a, b] => .set fun v => (den δ a).mem v ∧ (den δ b).mem v
@@ -210,15 +229,20 @@ def den (δ : DEnv) : Expr → D
   | .op "app" [f, a] => match den δ f, den δ a with
     | .fcn _ G, .atom u => G u
     | _, _ => .prop False
-  | .op o [a, b] => match den δ a, den δ b with
-    | .atom (.int m), .atom (.int n) => D.arith o m n
-    | _, _ => .prop False
+  | .op o [a, b] =>
+    if o ∈ D.intOps then
+      match den δ a, den δ b with
+      | .atom (.int m), .atom (.int n) => D.arith o m n
+      | _, _ => .prop False
+    else δ.op o [den δ a, den δ b]
   | .bind .filter x s p => .set fun v => (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds
   | .bind .map x s e => .set fun v => ∃ u, (den δ s).mem u ∧ den (δ.bind x (.atom u)) e = .atom v
   | .bind .all x s p => .prop (∀ v, (den δ s).mem v → (den (δ.bind x (.atom v)) p).holds)
   | .bind .ex x s p => .prop (∃ v, (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds)
   | .bind .fcn x s e => .fcn (fun v => (den δ s).mem v) fun v => den (δ.bind x (.atom v)) e
   | .letIn x [] d body => den (δ.bind x (den δ d)) body
+  | .letIn f ps d body => den (δ.bindOp f fun ds => den (δ.binds (ps.zip ds)) d) body
+  | .op o args => δ.op o (dens δ args)
   | _ => .prop False
   termination_by structural e => e
 def dens (δ : DEnv) : List Expr → List D
@@ -801,14 +825,18 @@ def Builtin (w : World) (ρ : Env) (o : String) : Prop := ρ.lookup o = none ∧
 theorem Builtin.lookup {ρ o} (h : Builtin w ρ o) (k) : (tie (.classical χ) w k).lookup ρ o = none := by
   unfold Ctx.lookup; rw [tie_w, h.1, h.2]; rfl
 
+/-- An operator's argument the evaluator passes as an expression: not a
+`LAMBDA` nor the name of an operator with arguments. -/
+def Arg (w : World) (ρ : Env) (a : Expr) : Prop := ∀ c : Ctx, c.w = w → c.arg ρ a = .expr a ρ
+
 /-! ## The fragment -/
 
 /-- The kinds of the fragment's expressions. -/
 inductive Kind | atom | set | bool | fcn
 
 variable (χ w) in
-/-- The fragment, by kind: names defined, as `x == d`, and `LET x == d IN
-e`, of any kind; atoms, literal or bound to a name, `+`, `-`, `*`,
+/-- The fragment, by kind: names defined, as `x == d`, `LET x == d IN
+e`, and operators with arguments defined and applied, of any kind; atoms, literal or bound to a name, `+`, `-`, `*`,
 `\div`, `%`, `^` and the minus of integers where they have a value
 (their denotation an atom), and `f[a]` for `a` in `DOMAIN f`; sets of atoms bound to
 names, set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
@@ -819,16 +847,23 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
   | int {ρ δ} n : Frag ρ δ .atom (.int n)
   | str {ρ δ} s : Frag ρ δ .atom (.str s)
   | bool {ρ δ} b : Frag ρ δ .atom (.bool b)
-  | atom {ρ δ x v} : ρ.lookup x = some (.val v) → v.atom → δ x = .atom v →
+  | atom {ρ δ x v} : ρ.lookup x = some (.val v) → v.atom → δ.val x = .atom v →
       Frag ρ δ .atom (.name x)
-  | name {ρ δ x V P} : ρ.lookup x = some (.val V) → Atoms χ w V P → δ x = .set P →
+  | name {ρ δ x V P} : ρ.lookup x = some (.val V) → Atoms χ w V P → δ.val x = .set P →
       Frag ρ δ .set (.name x)
-  | fname {ρ δ x F P G} : ρ.lookup x = some (.val F) → AtomFcn χ w F P G → δ x = .fcn P G →
+  | fname {ρ δ x F P G} : ρ.lookup x = some (.val F) → AtomFcn χ w F P G → δ.val x = .fcn P G →
       Frag ρ δ .fcn (.name x)
   | defn {ρ δ x d ρ' δ' κ} : (ρ.lookup x <|> w.defs.lookup x) = some (.expr d ρ') →
-      Frag ρ' δ' κ d → δ x = den δ' d → Frag ρ δ κ (.name x)
+      Frag ρ' δ' κ d → δ.val x = den δ' d → Frag ρ δ κ (.name x)
   | letIn {ρ δ x d body κ} : Frag ((x, .expr d ρ) :: ρ) (δ.bind x (den δ d)) κ body →
       Frag ρ δ κ (.letIn x [] d body)
+  | call {ρ δ o args ps body ρ' δ' κ} : (ρ.lookup o <|> w.defs.lookup o) = some (.op ps body ρ') →
+      ps.length = args.length → (∀ a ∈ args, Arg w ρ a) →
+      Frag (ps.zip (args.map (.expr · ρ)) ++ ρ') δ' κ body → den δ (.op o args) = den δ' body →
+      Frag ρ δ κ (.op o args)
+  | letOp {ρ δ f ps d body κ} : ps ≠ [] →
+      Frag ((f, .op ps d ρ) :: ρ) (δ.bindOp f fun ds => den (δ.binds (ps.zip ds)) d) κ body →
+      Frag ρ δ κ (.letIn f ps d body)
   | lit {ρ δ ts} : Builtin w ρ "{}" → (∀ t ∈ ts, Frag ρ δ .atom t) → Frag ρ δ .set (.op "{}" ts)
   | cup {ρ δ a b} : Builtin w ρ "\\cup" → Frag ρ δ .set a → Frag ρ δ .set b →
       Frag ρ δ .set (.op "\\cup" [a, b])
@@ -975,16 +1010,20 @@ theorem strict_two (c : Ctx) {o A B} (h1 : o ≠ "{}") (h2 : o ≠ "<<>>") (h3 :
     c.strict o [A, B] = c.strict2 o A B := by
   unfold Ctx.strict; split <;> simp_all
 
-theorem strict2_arith (c : Ctx) {o f}
-    (ho : o ∈ ["+", "-", "*", "\\div", "%", "^", "<", "<=", ">", ">=", ".."])
+theorem strict2_arith (c : Ctx) {o f} (ho : o ∈ D.intOps)
     (hf : Ctx.arith o = some f) (m n : Int) : c.strict2 o (.int m) (.int n) = f m n := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+  simp only [D.intOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   · simp only [Ctx.arith, Option.some.injEq] at hf; subst hf; rfl
 
 theorem strict_one (c : Ctx) {o A} (h1 : o ≠ "{}") (h2 : o ≠ "<<>>") (h3 : o ≠ "\\X") :
     c.strict o [A] = c.strict1 o A := by
   unfold Ctx.strict; split <;> simp_all
+
+theorem op_call (c : Ctx) {σ ρ o args ps body ρ'} (hl : c.lookup ρ o = some (.op ps body ρ')) :
+    c.op σ ρ o args = if ps.length != args.length then undef s!"{o} applied to {args.length} arguments"
+      else c.ev σ (ps.zip (args.map (c.arg ρ)) ++ ρ') body := by
+  unfold Ctx.op; rw [hl]
 
 theorem op_eq_same (c : Ctx) {σ ρ a b} (hl : c.lookup ρ "=" = none) :
     c.op σ ρ "=" [a, b] = if a.same b then pure (.bool true) else Ctx.op.strictOp c σ ρ "=" [a, b] := by
@@ -1056,6 +1095,21 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     exact (ih n σ).imp fun R hR => (Holds.congr (by simp only [den, hd])).2 hR
   | letIn _ ih =>
     exact sem_good fun n σ => (ih n σ).imp fun R hR => (Holds.congr (by simp only [den])).2 hR
+  | @call ρ' _ o args ps body ρ'' _ _ hx hn ha _ hd ih =>
+    refine sem_good fun n σ => ?_
+    have hx : (tie (.classical χ) w n).lookup ρ' o = some (.op ps body ρ'') := by
+      unfold Ctx.lookup; rw [tie_w]; exact hx
+    have hargs : args.map ((tie (.classical χ) w n).arg ρ') = args.map (.expr · ρ') :=
+      List.map_congr_left fun a h => ha a h _ (tie_w ..)
+    show Good ((tie _ w n).op σ ρ' o args) _
+    rw [op_call _ hx]
+    simp only [hn, bne_self_eq_false, Bool.false_eq_true, ite_false, hargs]
+    exact (ih n σ).imp fun R hR => (Holds.congr hd).2 hR
+  | @letOp ρ' δ' f ps d body _ hp _ ih =>
+    refine sem_good fun n σ => ?_
+    have : ps.isEmpty = false := by cases ps <;> simp_all
+    simp only [Ctx.eval, this, Bool.false_eq_true, ite_false]
+    exact (ih n σ).imp fun R hR => (Holds.congr (by cases ps <;> simp_all [den])).2 hR
   | @lit ρ' δ' ts hl _ ih =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
@@ -1241,7 +1295,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
         fun A B ⟨_, dA⟩ ⟨_, dB⟩ => by
           rw [strict_two _ (by decide) (by decide) (by decide)]
           have dv' := dv
-          simp [den, dA, dB] at dv'
+          simp [den, dA, dB, D.intOps] at dv'
           cases A <;> cases B <;> simp at dv'
           rw [strict2_arith _ (by decide) rfl]
           simp only [D.arith] at dv'
@@ -1278,7 +1332,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
           rw [dj, D.atom.injEq] at dB
           subst dA dB
           rw [strict_two _ (by decide) (by decide) (by decide)]
-          exact Good.pure ⟨_, rfl, by simp [den, di, dj, D.arith, D.holds]⟩
+          exact Good.pure ⟨_, rfl, by simp [den, di, dj, D.arith, D.holds, D.intOps]⟩
   | range hl _ _ ha hb iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
@@ -1295,7 +1349,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
           else pure (Val.set ((List.range (j - i + 1).toNat).map fun (k : Nat) => .int (i + k)))) _
         split
         · exact Good.unknown
-        · refine Good.pure ⟨fun v => ∃ k, v = .int k ∧ i ≤ k ∧ k ≤ j, by simp [den, di, dj, D.arith],
+        · refine Good.pure ⟨fun v => ∃ k, v = .int k ∧ i ≤ k ∧ k ≤ j, by simp [den, di, dj, D.arith, D.intOps],
             atoms_set ?_ fun v => ?_⟩
           · rintro _ ⟨k, rfl, -⟩; rfl
           · simp only [List.mem_map, List.mem_range]
