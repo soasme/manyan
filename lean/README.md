@@ -220,7 +220,11 @@ the names `ρ` binds their denotations):
   `\cup`, `\cap` and `\` of two, `{x \in SS : p}` with `x` bound to
   each set, and `{e : x \in S}` with `e` a set of atoms and `S` not
   empty (`SetsOf`: enumerated, each element fits a set the denotation
-  holds, and each such set fits an element);
+  holds, and each such set fits an element); and `CHOOSE x \in SS : p`,
+  a set of atoms, where some set of `SS` satisfies `p` and each is
+  finite: χ's choice among enumerations of the sets that satisfy it
+  (`Enum`), as the reference takes it where it answers, the set
+  equal to that choice;
 - Booleans: `=` of two values of one kind (functions and sets of sets
   too), `\in` (of an atom in a set, or a set in a set of sets),
   `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`
@@ -258,7 +262,7 @@ Not in the fragment:
 - recursive functions to sets or functions;
 - sets of sets beyond one level, or of other values, sets of sets kept
   unevaluated (`SUBSET S`), and `{e : x \in SS}` over a set of sets;
-- `CHOOSE` of a set or a function, or over a set of sets;
+- `CHOOSE` over a set of functions or of sets of sets;
 - the `=` and `\in` of values of different kinds;
 - a denotation for operators themselves: `den` of a call is the
   operator's in `δ`, which the call's premise relates to its body's, so

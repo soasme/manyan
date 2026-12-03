@@ -24,7 +24,8 @@ over its expressions (`Frag`, by kind):
   atoms down functions, its `e` of the kind there for each `@`; and recursive functions `f[x \in S] == e` to atoms or
   Booleans, where a function solves `e` for `f` (`D.fix`);
 - sets of sets of atoms, one level: set literals of sets of atoms, `\cup`,
-  `\cap`, `\`, `{x \in SS : p}` and `{e : x \in S}` with `e` a set;
+  `\cap`, `\`, `{x \in SS : p}`, `{e : x \in S}` with `e` a set, and
+  `CHOOSE x \in SS : p`, a set of atoms;
 - Booleans: `=` of two values of one kind (functions and sets of sets
   too), `\in` (of an atom, or of a set in a set of sets), `\subseteq`,
   `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p` (over a set of
@@ -276,6 +277,9 @@ def arith (o : String) (m n : Int) : D :=
   | _ => prop False
 end D
 
+/-- `v` enumerates the atoms `P` holds of. -/
+def Enum (v : Val) (P : Val → Prop) : Prop := ∃ l, v = .set l ∧ (∀ a ∈ l, a.atom) ∧ ∀ a, a ∈ l ↔ P a
+
 /-- The denotations of names, of operators with arguments as functions
 of their arguments', and the choice function `CHOOSE` denotes by. -/
 structure DEnv where
@@ -358,7 +362,10 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .bind .ex x s p => .prop (match den δ s with
     | .sets Q => ∃ P, Q P ∧ (den (δ.bind x (.set P)) p).holds
     | d => ∃ v, d.mem v ∧ (den (δ.bind x (.atom v)) p).holds)
-  | .bind .choose x s p => .atom (δ.choose fun v => (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds)
+  | .bind .choose x s p => match den δ s with
+    | .sets Q => .set fun a => ∃ l,
+        δ.choose (fun v => ∃ P, Q P ∧ (den (δ.bind x (.set P)) p).holds ∧ Enum v P) = .set l ∧ a ∈ l
+    | d => .atom (δ.choose fun v => d.mem v ∧ (den (δ.bind x (.atom v)) p).holds)
   | .bind .fcn x s e => .fcn (fun v => (den δ s).mem v) fun v => den (δ.bind x (.atom v)) e
   | .bind .recfcn x s e => .fcn (fun v => (den δ s).mem v)
       (D.fix (fun v => (den δ s).mem v) fun F v => den ((δ.bind "$self" F).bind x (.atom v)) e)
@@ -1308,6 +1315,12 @@ inductive Frag : Nat → Env → DEnv → Kind → Expr → Prop
       (∀ v, (den δ s).mem v → Frag N ((x, .val v) :: ρ) (δ.bind x (.atom v)) .bool p) →
       (∃ v, (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds) →
       Frag N ρ δ .atom (.bind .choose x s p)
+  | chooseSets {N ρ δ x s p} : Chooses χ → δ.choose = χ → Frag N ρ δ .sets s →
+      (∀ P u, (den δ s).memSet P → Atoms χ w N u P →
+        Frag N ((x, .val u) :: ρ) (δ.bind x (.set P)) .bool p) →
+      (∃ P, (den δ s).memSet P ∧ (den (δ.bind x (.set P)) p).holds) →
+      (∀ P, (den δ s).memSet P → ∃ v, Enum v P) →
+      Frag N ρ δ .set (.bind .choose x s p)
   | litSets {N ρ δ ts} : Builtin w ρ "{}" → ts ≠ [] → (∀ t ∈ ts, Frag N ρ δ .set t) →
       Frag N ρ δ .sets (.op "{}" ts)
   | cupSets {N ρ δ a b} : Builtin w ρ "\\cup" → Frag N ρ δ .sets a → Frag N ρ δ .sets b →
@@ -1569,6 +1582,32 @@ theorem sets_filter (k) (hk : k ≤ N) {l Q} (hl : SetsOf χ w N l Q) {p : Val �
     rcases h2 u hu with h | h
     · exact ⟨u, h, hA⟩
     · exact absurd ((h P hA hq).2 hr) (by simp)
+
+/-- A value `=` to an enumeration of atoms: one with the same atoms. -/
+theorem feq_set_atoms {l' : List Val} (ha : ∀ a ∈ l', a.atom) (v : Val) :
+    v.feq (.set l') = true ↔ ∃ l, v = .set l ∧ ∀ a, a ∈ l ↔ a ∈ l' := by
+  cases v with
+  | set l =>
+    rw [show ((Val.set l).feq (.set l') = true) = Feq (.set l) (.set l') from rfl, feq_set]
+    constructor
+    · rintro ⟨h1, h2⟩
+      refine ⟨l, rfl, fun a => ⟨fun h => ?_, fun h => ?_⟩⟩
+      · obtain ⟨b, hb, e⟩ := h1 a h
+        rwa [(feq_atom_iff (ha b hb) a).1 e]
+      · obtain ⟨c, hc, e⟩ := h2 a h
+        rwa [← (feq_atom_iff (ha a h) c).1 e]
+    · rintro ⟨l0, e, h⟩
+      cases e
+      exact ⟨fun a h' => ⟨a, (h a).1 h', (feq_atom_iff (ha a ((h a).1 h')) a).2 rfl⟩,
+        fun b hb => ⟨b, (h b).2 hb, (feq_atom_iff (ha b hb) b).2 rfl⟩⟩
+  | _ => simp [Val.feq]
+
+/-- A set of atoms with nothing kept unevaluated is an enumeration. -/
+theorem Atoms.enum {N u P} (h : Atoms χ w N u P) (hg : u.ground) : Enum u P := by
+  cases u with
+  | set l => exact ⟨l, rfl, fun a ha => h.2.2.1 a ((h.2.2.2.1 l rfl a).1 ha), h.2.2.2.1 l rfl⟩
+  | lazy _ => simp [Val.ground] at hg
+  | _ => exact absurd h.isSet (by simp [Val.isSet])
 
 /-- `CHOOSE` among enumerated atoms, those `Q` holds of: the choice. -/
 theorem choose_some_good (hχ : Chooses χ) {l : List Val} (ha : ∀ u ∈ l, u.atom) (sat) {Q : Val → Prop}
@@ -2110,6 +2149,90 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w N ρ δ κ e) :
     · simp only [hS.isSet, ite_true]
       refine (choose_none_good (fun hd v => and_ok (hS.2.2.2.2 n hn v) (test v) (hd v)) hex).imp
         fun R e => e ▸ fits
+  | @chooseSets N ρ' δ' x s p hχ hδ _ _ hex hfin ihs ihp =>
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
+                  (tie _ w n).binder σ ρ' .choose x S p) _
+    refine ((ihs n hn σ).bind fun S hS => hS.force hn).bind fun S ⟨Q, dQ, l, e, hl⟩ => ?_
+    subst e
+    simp only [dQ, D.memSet] at hex hfin
+    -- What `den` takes: χ's choice of an enumeration of a set that satisfies `p`.
+    have dC : den δ' (.bind .choose x s p) = .set fun a => ∃ l, χ (fun v => ∃ P, Q P ∧
+        (den (δ'.bind x (.set P)) p).holds ∧ Enum v P) = .set l ∧ a ∈ l := by
+      simp only [den, dQ, hδ]
+    obtain ⟨P', q', h', l', e', -, hl'⟩ := hχ (fun v => ∃ P, Q P ∧ (den (δ'.bind x (.set P)) p).holds ∧ Enum v P)
+      (let ⟨P, q, h⟩ := hex; let ⟨v, hv⟩ := hfin P q; ⟨v, P, q, h, hv⟩)
+    have fits : ∀ u P, Atoms χ w N u P → (∀ a, P a ↔ P' a) → Fits χ w N .set (den δ' (.bind .choose x s p)) u :=
+      fun u P hA hP => ⟨_, dC, hA.congr fun a => by rw [hP, e', ← hl']; simp⟩
+    unfold Ctx.binder
+    simp only
+    rw [tie_O]
+    refine (filterM_split (Φ := fun u c => ∀ P, Atoms χ w N u P → Q P →
+        (c = true ↔ (den (δ'.bind x (.set P)) p).holds)) fun u hu => ?_).bind fun r ⟨h1, h2⟩ => ?_
+    · obtain ⟨P0, h0, q0⟩ := hl.1 u hu
+      have t := fun P hP hq => asBool_good (ihp P u (by rw [dQ]; exact hq) hP n hn σ)
+      exact fun kn => let ⟨c, e, _⟩ := t P0 h0 q0 kn; ⟨c, e, fun P hP hq => (t P hP hq).ok e⟩
+    -- The sets kept are those that satisfy `p`, `P'`'s among them.
+    have kept : ∀ u ∈ r, ∃ P0, Atoms χ w N u P0 ∧ Q P0 ∧ (den (δ'.bind x (.set P0)) p).holds := fun u hu =>
+      let ⟨hu, hΦ⟩ := h1 u hu; let ⟨P0, h0, q0⟩ := hl.1 u hu; ⟨P0, h0, q0, (hΦ P0 h0 q0).1 rfl⟩
+    have keeps : ∀ P u, Q P → (den (δ'.bind x (.set P)) p).holds → u ∈ l → Atoms χ w N u P → u ∈ r :=
+      fun P u q h hu hA => (h2 u hu).resolve_right fun hf => absurd ((hf P hA q).2 h) (by simp)
+    obtain ⟨u', hu', hA'⟩ := hl.2 P' q'
+    have hr' := keeps P' u' q' h' hu' hA'
+    cases r with
+    | nil => cases hr'
+    | cons z rest =>
+    simp only [Oracle.classical]
+    split
+    case isFalse => exact Good.unknown
+    rename_i hc
+    refine Good.pure ?_
+    by_cases hg : (z :: rest).all Val.ground = true
+    · have hg' : ∀ u ∈ z :: rest, u.ground := fun u hu => List.all_eq_true.1 hg u hu
+      -- With nothing kept unevaluated, χ chooses among enumerations as `den` does.
+      have ep : (fun v => ∃ u ∈ z :: rest, v.feq u = true) =
+          fun v => ∃ P, Q P ∧ (den (δ'.bind x (.set P)) p).holds ∧ Enum v P := by
+        funext v
+        apply propext
+        constructor
+        · rintro ⟨u, hu, e⟩
+          obtain ⟨P0, h0, q0, p0⟩ := kept u hu
+          obtain ⟨lu, rfl, hau, hlu⟩ := h0.enum (hg' u hu)
+          obtain ⟨lv, rfl, hv⟩ := (feq_set_atoms hau v).1 e
+          exact ⟨P0, q0, p0, lv, rfl, fun a ha => hau a ((hv a).1 ha), fun a => (hv a).trans (hlu a)⟩
+        · rintro ⟨P, q, hp, lv, rfl, hav, hlv⟩
+          obtain ⟨u, hu, hA⟩ := hl.2 P q
+          have hur := keeps P u q hp hu hA
+          obtain ⟨lu, rfl, hau, hlu⟩ := hA.enum (hg' _ hur)
+          exact ⟨_, hur, (feq_set_atoms hau _).2 ⟨lv, rfl, fun a => (hlv a).trans (hlu a).symm⟩⟩
+      rw [ep, e']
+      obtain ⟨lu', rfl, hau', hlu'⟩ := hA'.enum (hg' _ hr')
+      cases hfind : (z :: rest).find? (Val.feq (.set l')) with
+      | none =>
+        exact absurd ((feq_set_atoms hau' _).2 ⟨l', rfl, fun a => (hl' a).trans (hlu' a).symm⟩)
+          (by simpa using List.find?_eq_none.1 hfind _ hr')
+      | some u =>
+        have hu := List.mem_of_find?_eq_some hfind
+        obtain ⟨P0, h0, -, -⟩ := kept u hu
+        obtain ⟨lu, rfl, hau, hlu⟩ := h0.enum (hg' u hu)
+        obtain ⟨_, e1, hm⟩ := (feq_set_atoms hau _).1 (List.find?_some hfind)
+        cases e1
+        exact fits _ P0 h0 fun a => (hlu a).symm.trans ((hm a).symm.trans (hl' a))
+    · -- Else one set satisfies `p`: the one `P'` fits.
+      have hrest : rest = [] := by
+        cases rest with
+        | nil => rfl
+        | cons _ _ => simp [hg] at hc
+      subst hrest
+      have hz : u' = z := List.mem_singleton.1 hr'
+      subst hz
+      have : ((List.find? (Val.feq (χ fun v => ∃ u ∈ [u'], v.feq u = true)) [u']).getD u') = u' := by
+        cases h : List.find? (Val.feq (χ fun v => ∃ u ∈ [u'], v.feq u = true)) [u'] with
+        | none => rfl
+        | some u => exact List.mem_singleton.1 (List.mem_of_find?_eq_some h)
+      rw [this]
+      exact fits u' P' hA' fun _ => Iff.rfl
   | @litSets N ρ' δ' ts hl hne _ ih =>
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
