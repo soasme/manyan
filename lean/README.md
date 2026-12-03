@@ -132,7 +132,11 @@ unevaluated may be nested deeper than any depth, as `{} \cup {}` nested
 so written (`mem_twins`). Over such a family, `\A` and `\E` answer alike
 where `P` answers alike on each twin (`all_twins`), and `CHOOSE` takes
 `Ai` where the other takes `Bi` (`choose_twins`): with one `Bi` that
-satisfies `P`, else it has no value, so χ need not agree on twins.
+satisfies `P`, else it has no value, so χ need not agree on twins. A
+function enumerated with atoms as keys and `[x \in D |-> e]` kept
+unevaluated, with the same domain and mapping each key alike, are
+applied alike (`apply_twin`), and `h = f` answers alike for either, `h`
+enumerated with distinct atoms as keys (`equal_fcn_twin`).
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and

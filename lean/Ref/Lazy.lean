@@ -35,6 +35,11 @@ definition does not answer `v = B` for `B` kept unevaluated.
 Over `{A1, ..., Ak}` and `{B1, ..., Bk}`, where `P` answers alike on `Ai`
 and `Bi`, `\A` and `\E` answer alike (`all_twins`, `any_twins`), and
 `CHOOSE` takes `Ai` where the other takes `Bi` (`choose_twins`).
+A function `f` enumerated with atoms as keys and `F = [x \in D |-> e]`
+kept unevaluated, with the same domain and mapping each key alike, have
+`f[a]` alike (`apply_twin`), domains with the same members
+(`domain_twin`), and `h = f` and `h = F` answer alike for `h` enumerated
+with distinct atoms as keys (`equal_fcn_twin`).
 
 `e = e` is `TRUE` for any `e`, even one whose value TLA⁺ leaves open
 (`op_same`): `{x \in Nat : <<>>[x] = <<>>[x]}` is `Nat` (`mem_emptyAt`).
@@ -955,6 +960,163 @@ theorem choose_twins {χ} (c : Ctx) (hO : c.O = .classical χ) (hB : ∀ q, (B q
     · rw [← h1]; simp only [List.find?]; split <;> rfl
     · rw [← h2]; simp only [List.find?]; split <;> rfl
   | q :: r :: _ => simp [Oracle.classical, hB] at h2
+
+end
+
+/-! ## Functions from atoms, enumerated or kept unevaluated -/
+
+theorem strictAll_ok' : ∀ {l : List (M Bool)} {x}, strictAll l = .ok x →
+    (∀ m ∈ l, ∃ b, m = .ok b) ∧ (x = true ↔ ∀ m ∈ l, m = .ok true)
+  | [], x, h => by simp [strictAll, bind, Except.bind, pure, Except.pure] at h; simp [h]
+  | a :: l, x, h => by
+    rw [strictAll_cons] at h
+    cases ha : a with
+    | error => simp [ha, bind, Except.bind] at h
+    | ok b =>
+      cases hr : strictAll l with
+      | error => simp [ha, hr, bind, Except.bind] at h
+      | ok r =>
+        simp [ha, hr, bind, Except.bind, pure, Except.pure] at h
+        subst h
+        obtain ⟨hok, hiff⟩ := strictAll_ok' hr
+        refine ⟨fun m hm => ?_, ?_⟩
+        · rcases List.mem_cons.1 hm with rfl | hm
+          · exact ⟨b, rfl⟩
+          · exact hok m hm
+        · simp [hiff]
+
+theorem Pointwise.left {R} : ∀ {l1 l2 : List (M Bool)}, Pointwise R l1 l2 → ∀ m ∈ l1, ∃ m' ∈ l2, R m m'
+  | _, _, .nil, _, h => by cases h
+  | _, _, .cons hab t, m, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact ⟨_, .head _, hab⟩
+    · obtain ⟨m', hm', r⟩ := Pointwise.left t m h; exact ⟨m', .tail _ hm', r⟩
+
+theorem Pointwise.right {R} : ∀ {l1 l2 : List (M Bool)}, Pointwise R l1 l2 → ∀ m ∈ l2, ∃ m' ∈ l1, R m' m
+  | _, _, .nil, _, h => by cases h
+  | _, _, .cons hab t, m, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact ⟨_, .head _, hab⟩
+    · obtain ⟨m', hm', r⟩ := Pointwise.right t m h; exact ⟨m', .tail _ hm', r⟩
+
+/-- `allOf` and `strictAll` agree where their operands do. -/
+theorem allOf_strictAll {l1 l2 : List (M Bool)} (h : Pointwise Agree l1 l2) :
+    Agree (allOf l1) (strictAll l2) := by
+  intro b1 b2 h1 h2
+  obtain ⟨hok, hiff⟩ := strictAll_ok' h2
+  cases b1
+  · obtain ⟨m, hm, e⟩ := allOf_false h1
+    obtain ⟨m', hm', r⟩ := h.left m hm
+    obtain ⟨b, rfl⟩ := hok m' hm'
+    cases r false b e rfl
+    cases b2
+    · rfl
+    · cases (hiff.1 rfl) _ hm'
+  · have := allOf_true h1
+    refine (hiff.2 fun m' hm' => ?_).symm
+    obtain ⟨m, hm, r⟩ := h.right m' hm'
+    obtain ⟨b, rfl⟩ := hok m' hm'
+    cases r true b (this m hm) rfl
+    rfl
+
+theorem lookupIn_ok (c : Ctx) {a v} : ∀ {g : List (Val × Val)}, c.lookupIn a g = .ok v →
+    ∃ p ∈ g, c.eq a p.1 = .ok true ∧ v = p.2
+  | [], h => by cases h
+  | (k, u) :: g, h => by
+    unfold Ctx.lookupIn at h
+    cases e : c.eq a k with
+    | error => simp [e, bind, Except.bind] at h
+    | ok b =>
+      cases b
+      · obtain ⟨p, hp, r⟩ := lookupIn_ok c (by simpa [e, bind, Except.bind] using h)
+        exact ⟨p, .tail _ hp, r⟩
+      · simp [e, bind, Except.bind, pure, Except.pure] at h
+        exact ⟨(k, u), .head _, e, h.symm⟩
+
+theorem equal_atoms {χ} (c : Ctx) (hO : c.O = .classical χ) {u v : Val} (hu : u.atom) (hv : v.atom) :
+    c.equal v u = .ok true ∨ c.equal v u = .ok false := by
+  cases u <;> simp [Val.atom] at hu <;> cases v <;> simp [Val.atom] at hv <;>
+    simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure] <;> exact Classical.em _
+
+/-- `DOMAIN f` is the keys enumerated, `DOMAIN F` the domain `F` keeps. -/
+theorem domain_twin (c : Ctx) (g D y e ρ σ) : c.strict1 "DOMAIN" (.fcn g) = .ok (.set (g.map Prod.fst)) ∧
+    c.strict1 "DOMAIN" (.lazy (.fcn D y e ρ σ)) = .ok D := ⟨rfl, rfl⟩
+
+section
+variable {χ : (Val → Prop) → Val} {w : World} {n : Nat}
+
+/-- An enumerated function with distinct atoms as keys maps each key to its value. -/
+theorem lookupIn_mem : ∀ {h : List (Val × Val)}, (∀ p ∈ h, p.1.atom) → (h.map Prod.fst).Nodup →
+    ∀ p ∈ h, (tie (.classical χ) w (n + 1)).lookupIn p.1 h = .ok p.2
+  | [], _, _, _, hp => by cases hp
+  | (k, u) :: h, ha, hn, p, hp => by
+    unfold Ctx.lookupIn
+    have hO : (tie (.classical χ) w n).O.Apart := by rw [tie_O]; exact apart_classical χ
+    have hpk : p.1.atom := ha p hp
+    have hk : k.atom := ha _ (.head _)
+    rcases equal_atoms (tie (.classical χ) w n) (tie_O ..) hk hpk with e | e
+    · have : p.1 = k := (equal_atom _ hO hk _).1 e
+      rw [List.map_cons, List.nodup_cons] at hn
+      rcases List.mem_cons.1 hp with rfl | hp'
+      · simp [tie_eq, e, bind, Except.bind, pure, Except.pure]
+      · exact absurd (by rw [← this]; exact List.mem_map_of_mem (f := Prod.fst) (a := p) hp') hn.1
+    · rcases List.mem_cons.1 hp with rfl | hp'
+      · rw [(equal_atom _ hO hk _).2 rfl] at e; cases e
+      · simp only [tie_eq, e, bind, Except.bind]
+        rw [List.map_cons, List.nodup_cons] at hn
+        exact lookupIn_mem (fun q hq => ha q (.tail _ hq)) hn.2 p hp'
+
+variable {g : List (Val × Val)} {F : Val} (hk : ∀ p ∈ g, p.1.atom)
+  (happ : ∀ p ∈ g, (tie (.classical χ) w (n + 2)).apply F p.1 = .ok p.2)
+include hk happ
+
+/-- `f[a]`, for `f` enumerated with atoms as keys and `F` mapping each
+key as `f` does. -/
+theorem apply_twin (a) :
+    Agree ((tie (.classical χ) w (n + 2)).apply (.fcn g) a) ((tie (.classical χ) w (n + 2)).apply F a) := by
+  intro x y h1 h2
+  obtain ⟨p, hp, he, rfl⟩ := lookupIn_ok _ (show (tie (.classical χ) w (n + 2)).lookupIn a g = .ok x from h1)
+  have hO : (tie (.classical χ) w (n + 1)).O.Apart := by rw [tie_O]; exact apart_classical χ
+  have := (equal_atom _ hO (hk p hp) a).1 he
+  subst this
+  rw [happ p hp] at h2
+  cases h2; rfl
+
+
+/-- `v = f` and `v = F`, for `v` an enumerated function with distinct atoms
+as keys, `f` enumerated with atoms as keys, and `F` kept unevaluated with
+the same domain, mapping each key as `f` does. -/
+theorem equal_fcn_twin {h : List (Val × Val)} {D : Lazy} {y e ρ σ}
+    (hD : (Val.lazy D).isSet) (hi : D.infinite = false)
+    (hm : SameMembers (tie (.classical χ) w (n + 2)) (.set (g.map Prod.fst)) (.lazy D))
+    (hF : F = .lazy (.fcn (.lazy D) y e ρ σ))
+    (hh : ∀ p ∈ h, p.1.atom) (hn : (h.map Prod.fst).Nodup) :
+    Agree ((tie (.classical χ) w (n + 3)).equal (.fcn h) (.fcn g))
+      ((tie (.classical χ) w (n + 3)).equal (.fcn h) F) := by
+  subst hF
+  show Agree (do
+      if !(← (tie (.classical χ) w (n + 2)).equal (.set (h.map Prod.fst)) (.set (g.map Prod.fst))) then
+        return false
+      allOf (h.map fun (k, v) => do (tie (.classical χ) w (n + 2)).equal v (← (tie (.classical χ) w (n + 2)).apply (.fcn g) k)))
+    (do
+      if !(← (tie (.classical χ) w (n + 2)).equal (.set (h.map Prod.fst)) (.lazy D)) then return false
+      strictAll ((h.map Prod.fst).map fun k => do
+        (tie (.classical χ) w (n + 2)).equal (← (tie (.classical χ) w (n + 2)).apply (.fcn h) k)
+          (← (tie (.classical χ) w (n + 2)).apply (.lazy (.fcn (.lazy D) y e ρ σ)) k)))
+  refine Agree.bind (equal_twin (fun u hu => by
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact hk p hp) hD hi hm
+    (.inr (.inl ⟨_, rfl, fun u hu => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact hh p hp⟩))) fun b => ?_
+  cases b
+  · exact Agree.refl
+  · apply allOf_strictAll
+    rw [List.map_map]
+    apply Agree.rel.forall₂_map
+    rintro ⟨k, v⟩ hp
+    show Agree (_ >>= _) (_ >>= _)
+    rw [show (tie (.classical χ) w (n + 2)).apply (.fcn h) k = .ok v from lookupIn_mem hh hn _ hp]
+    show Agree (_ >>= _) ((tie (.classical χ) w (n + 2)).apply (.lazy (.fcn (.lazy D) y e ρ σ)) k >>=
+      fun b => (tie (.classical χ) w (n + 2)).equal v b)
+    exact Agree.bind (apply_twin hk happ k) fun _ => Agree.refl
 
 end
 

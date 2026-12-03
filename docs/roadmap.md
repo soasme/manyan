@@ -61,9 +61,9 @@ from TLC.
   change with depth. Next: `e = e'` for `e'` written otherwise, a
   definition that decides membership in sets of sets (`\A x \in SUBSET
   Nat : P`, which needs a recursion without end to be `undef`), and
-  a relation between values written differently beyond sets of sets
-  of atoms (done one level: `mem_twins`) and for functions kept
-  unevaluated (`make fuzz-ref` tests them with twins of
+  a relation between values written differently beyond one level of
+  nesting (done: sets of sets of atoms and functions from atoms,
+  `mem_twins`, `choose_twins`, `equal_fcn_twin`) (`make fuzz-ref` tests them with twins of
   each expression written otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and
   fuzz what the models cannot reach. The parallel search, the slicing of
