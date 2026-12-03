@@ -16,7 +16,8 @@ over its expressions (`Frag`, by kind):
   set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
   `{e : x \in S}`, `a..b` and `DOMAIN f`;
 - functions from atoms to atoms: names bound to them,
-  `[x \in S |-> e]`, and records and tuples of atoms (`r.f` is `r["f"]`);
+  `[x \in S |-> e]`, records and tuples of atoms (`r.f` is `r["f"]`),
+  and `[f EXCEPT ![a] = e]`, `e` an atom for each `@`;
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
   `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
   integers.
@@ -165,6 +166,13 @@ open Classical in
 noncomputable def tableG (l : List (Val × D)) (v : Val) : D :=
   if h : ∃ d, (v, d) ∈ l then h.choose else prop False
 
+open Classical in
+/-- `[f EXCEPT ![a] = e]`, `F` giving `e` from `@`. -/
+noncomputable def except (d a : D) (F : D → D) : D :=
+  match d, a with
+  | fcn P G, atom u => fcn P fun v => if v = u then F (G v) else G v
+  | _, _ => prop False
+
 /-- The function of its pairs, enumerated. -/
 noncomputable def table (l : List (Val × D)) : D := fcn (· ∈ l.map Prod.fst) (tableG l)
 
@@ -245,6 +253,7 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "{}" ts => .set fun v => .atom v ∈ dens δ ts
   | .op "<<>>" ts => D.table ((keys ts.length).zip (dens δ ts))
   | .record fields => D.table (denFields δ fields)
+  | .except f [([k], e)] => (den δ f).except (den δ k) fun old => den (δ.bind "@" old) e
   | .op "\\cup" [a, b] => .set fun v => (den δ a).mem v ∨ (den δ b).mem v
   | .op "\\cap" [a, b] => .set fun v => (den δ a).mem v ∧ (den δ b).mem v
   | .op "\\" [a, b] => .set fun v => (den δ a).mem v ∧ ¬ (den δ b).mem v
@@ -1007,6 +1016,9 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
   | tuple {ρ δ ts} : Builtin w ρ "<<>>" → (∀ t ∈ ts, Frag ρ δ .atom t) → Frag ρ δ .fcn (.op "<<>>" ts)
   | record {ρ δ fields} : (fields.map Prod.fst).Nodup → (∀ p ∈ fields, Frag ρ δ .atom p.2) →
       Frag ρ δ .fcn (.record fields)
+  | except {ρ δ f k e} : Frag ρ δ .fcn f → Frag ρ δ .atom k →
+      (∀ v, v.atom → Frag (("@", .val v) :: ρ) (δ.bind "@" (.atom v)) .atom e) →
+      Frag ρ δ .fcn (.except f [([k], e)])
   | arith {ρ δ o a b} : Builtin w ρ o → o ∈ ["+", "-", "*", "\\div", "%", "^"] →
       Frag ρ δ .atom a → Frag ρ δ .atom b → (∃ v, den δ (.op o [a, b]) = .atom v) →
       Frag ρ δ .atom (.op o [a, b])
@@ -1434,6 +1446,42 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
       obtain ⟨⟨k, u⟩, hb, h1, -⟩ := hz.left fe hfe
       simp only at h1
       exact ⟨u, h1 ▸ hb⟩
+  | @except ρ' δ' f k e _ _ _ ihf ihk ihe =>
+    refine sem_good fun n σ => ?_
+    simp only [Ctx.eval, List.foldlM_cons, List.foldlM_nil, List.mapM_cons, List.mapM_nil, bind_assoc]
+    refine (ihf n σ).bind fun F ⟨P, G, dF, hF⟩ => ?_
+    rw [hF.force]
+    refine (ihk n σ).bind fun K ⟨_, dK⟩ => ?_
+    simp only [pure_bind, bind_pure]
+    rcases hF.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, b, ρ0, σ0, rfl, -⟩
+    · simp only [Ctx.update]
+      refine (mapM_good (Φ := fun p q => q.1 = p.1 ∧ (p.1 = K → Holds χ w (δ'.bind "@" (.atom p.2)) .atom e q.2) ∧
+          (p.1 ≠ K → q.2 = p.2)) fun p hp => ?_).map fun g' hz => ⟨P, _, by simp only [den, dF, dK, D.except]; rfl, ?_⟩
+      · obtain ⟨k', v⟩ := p
+        obtain ⟨hP, hv, -⟩ := hg k' v hp
+        refine (eq_good n (hF.1 k' hP) K).bind fun c hc => ?_
+        cases c
+        · have hne : K ≠ k' := fun h => by simp_all
+          exact Good.pure ⟨rfl, fun h => absurd h.symm hne, fun _ => rfl⟩
+        · obtain rfl := hc.1 rfl
+          exact (ihe v hv n σ).bind fun R hR => Good.pure ⟨rfl, fun _ => hR, fun h => absurd rfl h⟩
+      · refine ⟨hF.1, .inl ⟨g', rfl, fun v u hvu => ?_, fun v hv => ?_⟩⟩
+        · obtain ⟨⟨k', v0⟩, hp, e1, h2, h3⟩ := hz.right _ hvu
+          simp only at e1 h2 h3
+          subst e1
+          obtain ⟨hP, hv0, hG⟩ := hg _ _ hp
+          by_cases hk : v = K
+          · obtain ⟨hu, d⟩ := h2 hk
+            subst hk
+            exact ⟨hP, hu, by simp [hG, d]⟩
+          · obtain rfl := h3 hk
+            exact ⟨hP, hv0, by simp [hk, hG]⟩
+        · obtain ⟨u, hu⟩ := hc v hv
+          obtain ⟨⟨k', u'⟩, hq, e1, -⟩ := hz.left _ hu
+          simp only at e1
+          exact ⟨u', e1 ▸ hq⟩
+    · simp only [Ctx.update]
+      exact Good.unknown
   | arith hl ho _ _ hv iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
