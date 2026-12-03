@@ -46,7 +46,7 @@ to a depth `N`, and the fragment is too (`Frag N`, its names' values
 claimed up to `N`): `Frag.sound`, by induction on the expression, gives
 an answer at each depth up to `N` as claimed up to `N`. A recursive
 function's body, below a depth, applies the function only below it: so
-by induction on the depth it is as claimed. So a Boolean of
+by induction on the depth it is as claimed (`exF_one`: an example). So a Boolean of
 the fragment answers, where it answers, its denotation, and two environments whose names denote alike (one `δ`
 for both), however their sets are written, give it the same answer
 (`Frag.twins`).
@@ -2186,6 +2186,87 @@ theorem Frag.twins {δ ρ₁ ρ₂ p} (h₁ : ∀ N, Frag χ w N ρ₁ δ .bool 
   obtain ⟨b₂, rfl, hb₂, -⟩ := ((h₂ n₂).sound n₂ (Nat.le_refl _) σ₂).ok e₂
   rw [← hb₂] at hb₁
   rw [Bool.eq_iff_iff.2 hb₁]
+
+/-! ## An example: a recursive function -/
+
+/-- `f[x \in {0, 1}] == IF x = 0 THEN 7 ELSE f[x - 1]`'s body, as the
+parser gives it. -/
+def exBody : Expr :=
+  .letIn "f" [] (.name "$self") (.op "IF" [.op "=" [.name "x", .int 0], .int 7,
+    .op "app" [.name "f", .op "-" [.name "x", .int 1]]])
+
+/-- `f[x \in {0, 1}] == IF x = 0 THEN 7 ELSE f[x - 1]`. -/
+def exF : Expr := .bind .recfcn "x" (.op "{}" [.int 0, .int 1]) exBody
+
+theorem den_exSet (δ : DEnv) :
+    den δ (.op "{}" [.int 0, .int 1]) = .set fun v => v = .int 0 ∨ v = .int 1 := by
+  simp only [den, dens]
+  rw [D.lit_atoms (by simp)]
+  simp
+
+/-- The body with `f` a function `G` on `P`, at `m`. -/
+theorem den_exBody (δ : DEnv) (P G) (m : Int) :
+    den ((δ.bind "$self" (.fcn P G)).bind "x" (.atom (.int m))) exBody =
+      if m = 0 then .atom (.int 7) else G (.int (m - 1)) := by
+  by_cases hm : m = 0 <;> simp [exBody, den, dens, DEnv.bind, D.eqv, D.holds, D.intOps, D.arith, hm]
+
+/-- The premise of `Frag.recfcn` holds: `7` at both solves the body. -/
+theorem exF_solved (δ : DEnv) : ∃ G : Val → D, ∀ v, (den δ (.op "{}" [.int 0, .int 1])).mem v →
+    G v = den ((δ.bind "$self" (.fcn (fun v => (den δ (.op "{}" [.int 0, .int 1])).mem v) G)).bind "x"
+      (.atom v)) exBody := by
+  refine ⟨fun _ => .atom (.int 7), fun v hv => ?_⟩
+  simp only [den_exSet, D.mem] at hv ⊢
+  rcases hv with rfl | rfl <;> rw [den_exBody] <;> simp
+
+/-- So its denotation is `7` at both. -/
+theorem den_exF_app (δ : DEnv) {m : Int} (hm : m = 0 ∨ m = 1) : den δ (.op "app" [exF, .int m]) = .atom (.int 7) := by
+  have hfix := D.fix_spec (P := fun v => (den δ (.op "{}" [.int 0, .int 1])).mem v)
+    (body := fun F v => den ((δ.bind "$self" F).bind "x" (.atom v)) exBody) (exF_solved δ)
+  simp only [den_exSet, D.mem] at hfix
+  have h0 := hfix (.int 0) (.inl rfl)
+  rw [den_exBody] at h0
+  simp only [ite_true] at h0
+  have h1 := hfix (.int 1) (.inr rfl)
+  rw [den_exBody] at h1
+  rw [if_neg (by decide), show (1 - 1 : Int) = 0 from rfl] at h1
+  simp only [den, exF, den_exSet]
+  rcases hm with rfl | rfl
+  · exact h0
+  · exact h1.trans h0
+
+/-- The names `exF` uses as builtins. -/
+def exBuiltins (w : World) : Prop := ∀ o ∈ ["{}", "=", "IF", "app", "-"], w.defs.lookup o = none
+
+/-- `exF` is in the fragment at every depth, from the empty environment. -/
+theorem exF_frag {δ} (hw : exBuiltins w) (N) : Frag χ w N [] δ (.fcn .atom) exF := by
+  have bi : ∀ {ρ : Env} {o}, o ∈ ["{}", "=", "IF", "app", "-"] → ρ.lookup o = none → Builtin w ρ o :=
+    fun ho hρ => ⟨hρ, hw _ ho⟩
+  refine .recfcn (.lit (bi (by simp) rfl) fun t ht => ?_) (.inl rfl) (exF_solved δ) fun M F v hF hv => ?_
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl <;> exact .int _
+  simp only [den_exSet, D.mem] at hv
+  have va : v.atom := by rcases hv with rfl | rfl <;> rfl
+  refine .letIn (.ite (bi (by simp) (by simp)) (.eq (κ := .atom) (bi (by simp) (by simp))
+    (.val (V := v) rfl ⟨va, by simp [DEnv.bind]⟩) (.int 0)) (fun _ => .int 7) fun hne => ?_)
+  have hv1 : v = .int 1 := hv.resolve_left fun h => hne (by subst h; simp [den, DEnv.bind, D.eqv, D.holds])
+  subst hv1
+  have hself : Frag χ w M [("x", .val (.int 1)), ("$self", .val F)]
+      ((δ.bind "$self" (den δ exF)).bind "x" (.atom (.int 1))) (.fcn .atom) (.name "$self") :=
+    .val (V := F) rfl hF
+  refine .app (bi (by simp) (by simp)) (.defn rfl hself (by simp only [DEnv.bind, if_pos]; rfl))
+    (.arith (bi (by simp) (by simp)) (by simp) (.val (V := .int 1) rfl ⟨rfl, by simp [DEnv.bind]⟩) (.int 1)
+      ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith]⟩)
+    ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith], ?_⟩
+  simp [den, DEnv.bind, den_exSet, D.mem]
+
+/-- So `f[1]` is never `undef`: at any depth it is `unknown` or `7`. -/
+theorem exF_one {δ : DEnv} (hw : exBuiltins w) (n σ) :
+    Good (sem (.classical χ) w n σ [] (.op "app" [exF, .int 1])) (· = .int 7) := by
+  refine (Frag.good (δ := δ) (fun N => .app ⟨rfl, hw _ (by simp)⟩ (exF_frag hw N) (.int 1)
+    ⟨.int 1, rfl, by simp [den, exF, den_exSet, D.mem]⟩) n σ).imp fun R hR => ?_
+  obtain ⟨-, d⟩ := hR 0
+  rw [den_exF_app δ (.inr rfl), D.atom.injEq] at d
+  exact d.symm
 
 end
 

@@ -237,7 +237,10 @@ up to `N`); `Frag.sound` proves them, by induction on the expression, at
 each depth up to `N`, and `Frag.good` at every depth. A recursive
 function's body applies the function one level down, so it is as
 claimed by induction on the depth, values of a kind that claims nothing
-of depth (atoms, Booleans) being as claimed at any. `Frag.twins`: over two environments whose names denote alike
+of depth (atoms, Booleans) being as claimed at any. For example, for
+`f[x \in {0, 1}] == IF x = 0 THEN 7 ELSE f[x - 1]` (`exF`), a function
+solves the body (`exF_solved`), so `exF` is in the fragment
+(`exF_frag`), and `f[1]` is `unknown` or `7` at any depth (`exF_one`). `Frag.twins`: over two environments whose names denote alike
 (one `δ` for both: the same atoms, and sets with the same members),
 however their sets are written, a Boolean of the fragment answers alike
 where both answer.
