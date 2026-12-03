@@ -28,8 +28,10 @@ equal to `{x \in Nat \ {"a"} : TRUE}`, and neither is `{}` or finite
 (`natNoA_eq_twin` … `isFiniteSet_twin`).
 
 One level up, `v \in {A1, ..., Ak}` answers alike when each `Ai`, a set of
-atoms, is written unevaluated, for `v` an atom, a set of atoms or a set
-kept unevaluated (`equal_twin`, `mem_twins`).
+atoms, is written unevaluated, for `v` an atom, a set of atoms, a set
+kept unevaluated (`equal_twin`, `mem_twins`), or a set with a set as a
+member: no depth decides membership in that (`not_decided`), so the
+definition does not answer `v = B` for `B` kept unevaluated.
 
 `e = e` is `TRUE` for any `e`, even one whose value TLA⁺ leaves open
 (`op_same`): `{x \in Nat : <<>>[x] = <<>>[x]}` is `Nat` (`mem_emptyAt`).
@@ -719,13 +721,92 @@ theorem mem_emptyAt (O n v) : (tie O {} (n + 3)).mem v
   rw [h]
   cases v <;> simp [tie_mem, Ctx.member, bind, Except.bind, pure, Except.pure, asBool] <;> split <;> simp <;> omega
 
+/-! ## Sets of sets: membership no depth decides -/
+
+/-- `{} \cup {}` nested `k` times: a set whose membership is `unknown` at
+depths up to `k`. -/
+def deep : Nat → Val
+  | 0 => .set []
+  | k + 1 => .lazy (.cup (deep k) (deep k))
+
+theorem deep_infinite : ∀ k, ∃ s, deep (k + 1) = .lazy s ∧ s.infinite = false
+  | 0 => ⟨_, rfl, rfl⟩
+  | k + 1 => by
+    obtain ⟨s, e, hs⟩ := deep_infinite k
+    exact ⟨_, rfl, by simp [deep] at e ⊢; rw [e]; simp [Lazy.infinite, hs]⟩
+
+theorem anyOf_unknown {a : M Bool} {why} (h : a = .error (.unknown why)) :
+    ∃ why', anyOf [a, a] = .error (.unknown why') := by
+  subst h; exact ⟨why, rfl⟩
+
+theorem mem_deep (O w u) : ∀ m k, m ≤ k → ∃ why, (tie O w m).mem u (deep (k + 1)) = .error (.unknown why)
+  | 0, _, _ => ⟨_, rfl⟩
+  | m + 1, k + 1, h => by
+    obtain ⟨why, e⟩ := mem_deep O w u m k (by omega)
+    exact anyOf_unknown e
+
+/-- A result `FALSE` or `unknown`. -/
+def Stuck (r : M Bool) : Prop := r = .ok false ∨ ∃ why, r = .error (.unknown why)
+
+theorem anyOf_stuck : ∀ {l : List (M Bool)}, (∀ m ∈ l, Stuck m) → Stuck (anyOf l)
+  | [], _ => .inl rfl
+  | a :: l, h => by
+    rw [anyOf_cons]
+    have ih := anyOf_stuck fun m hm => h m (.tail _ hm)
+    rcases h a (.head _) with rfl | ⟨_, rfl⟩
+    · exact ih
+    · rcases ih with e | ⟨_, e⟩ <;> rw [e] <;> simp [anyStep, Stuck]
+
+theorem anyOf_unknown_of {l : List (M Bool)} (h : ∀ m ∈ l, Stuck m) {a why} (ha : a ∈ l)
+    (e : a = .error (.unknown why)) : ¬ known (anyOf l) := by
+  induction l with
+  | nil => cases ha
+  | cons b l ih =>
+    rw [anyOf_cons]
+    have hl := anyOf_stuck fun m hm => h m (.tail _ hm)
+    rcases List.mem_cons.1 ha with rfl | hl'
+    · subst e
+      intro k
+      rcases hl with e | ⟨_, e⟩ <;> rw [e] at k <;> exact k _ rfl
+    · rcases h b (.head _) with rfl | ⟨_, rfl⟩
+      · exact ih (fun m hm => h m (.tail _ hm)) hl'
+      · intro k
+        rcases hl with e | ⟨_, e⟩ <;> rw [e] at k <;> exact k _ rfl
+
+/-- `deep (n + 1) = A`, for `A` a set: `unknown` at depth `n`. -/
+theorem equal_deep (χ w n) (A : Val) : Stuck ((tie (.classical χ) w n).equal (deep (n + 1)) A) ∧
+    (A.isSet → ∃ why, (tie (.classical χ) w n).equal (deep (n + 1)) A = .error (.unknown why)) := by
+  obtain ⟨s, e, hi⟩ := deep_infinite n
+  have hs : (Val.lazy s).isSet := by rw [← e]; rfl
+  have nd : ¬ decided fun v => (tie (.classical χ) w n).mem v (.lazy s) := fun d => by
+    obtain ⟨why, h⟩ := mem_deep (.classical χ) w (.int 0) n n (Nat.le_refl _)
+    rw [e] at h; exact d _ _ h
+  have hu : A.isSet → ∃ why, (tie (.classical χ) w n).equal (deep (n + 1)) A = .error (.unknown why) := by
+    intro hA
+    rw [e, equal_lazy A hs hi, hA, tie_O, classical_same]
+    simp [nd]
+  refine ⟨?_, hu⟩
+  cases hA : A.isSet
+  · rw [e, equal_lazy A hs hi, hA, tie_O]; exact .inl rfl
+  · exact .inr (hu hA)
+
+/-- Where a member is a set, membership is not decided at any depth. -/
+theorem not_decided (χ w n) {x : List Val} {a} (ha : a ∈ x) (hs : a.isSet) :
+    ¬ decided (fun v => (tie (.classical χ) w (n + 2)).mem v (.set x)) := fun d => by
+  obtain ⟨why, e⟩ := (equal_deep χ w n a).2 hs
+  exact anyOf_unknown_of (l := x.map ((tie (.classical χ) w n).equal (deep (n + 1))))
+    (fun m hm => by obtain ⟨b, -, rfl⟩ := List.mem_map.1 hm; exact (equal_deep χ w n b).1)
+    (List.mem_map_of_mem ha) e (d (deep (n + 1)))
+
 /-! ## One level of nesting: sets of sets of atoms -/
 
-/-- A value `=` compares with a set of atoms as with its members: an atom,
-an enumerated set of atoms, or a set kept unevaluated. -/
-def Flat (v : Val) : Prop :=
+/-- The values `v = A` is proved to answer alike for twins `A`: an atom, an
+enumerated set of atoms, a set kept unevaluated, or an enumerated set
+with a set as a member. -/
+def Probe (v : Val) : Prop :=
   v.atom ∨ (∃ x, v = .set x ∧ ∀ u ∈ x, u.atom) ∨
-    ∃ u, v = .lazy u ∧ (Val.lazy u).isSet ∧ u.infinite = false
+    (∃ u, v = .lazy u ∧ (Val.lazy u).isSet ∧ u.infinite = false) ∨
+    ∃ x, v = .set x ∧ ∃ a ∈ x, a.isSet
 
 section
 variable {χ : (Val → Prop) → Val} {w : World} {n : Nat} {y : List Val} {s : Lazy}
@@ -736,9 +817,9 @@ include hy hs hi hm
 open Classical in
 /-- `v = A` and `v = B`, for `A` a set of atoms and `B` the same set kept
 unevaluated. -/
-theorem equal_twin {v} (hv : Flat v) :
+theorem equal_twin {v} (hv : Probe v) :
     Agree ((tie (.classical χ) w (n + 2)).equal v (.set y)) ((tie (.classical χ) w (n + 2)).equal v (.lazy s)) := by
-  rcases hv with hv | ⟨x, rfl, hx⟩ | ⟨u, rfl, hu, hj⟩
+  rcases hv with hv | ⟨x, rfl, hx⟩ | ⟨u, rfl, hu, hj⟩ | ⟨x, rfl, a, ha, has⟩
   · cases v <;> simp [Val.atom] at hv <;> simp [Ctx.equal, Val.isFcn, Val.isSet] <;> exact Agree.refl
   · rw [equal_lazy_right _ hs hi, tie_O]
     simp only [Val.isSet, ite_true]
@@ -766,6 +847,11 @@ theorem equal_twin {v} (hv : Flat v) :
       · exact (mem_atoms _ _ _ (apart_classical χ) hy a).1 (h _ (List.mem_append_left _ (List.mem_map_of_mem ha)))
       · exact (mem_atoms _ _ _ (apart_classical χ) hx a).1 (h _ (List.mem_append_right _ (List.mem_map_of_mem ha)))
   · exact (equal_agree_lazy (tie_O ..) rfl hs hm hu hj).1
+  · -- The definition does not answer `v = B`.
+    rw [equal_lazy_right _ hs hi, tie_O]
+    simp only [Val.isSet, ite_true]
+    rw [classical_same, ite_eq_right fun h => not_decided χ w n ha has h.1]
+    exact Agree.err_right
 
 end
 
@@ -773,7 +859,7 @@ end
 atoms and `Bi` the same set kept unevaluated. -/
 theorem mem_twins {χ w n} (ps : List (List Val × Lazy))
     (h : ∀ p ∈ ps, (∀ u ∈ p.1, u.atom) ∧ (Val.lazy p.2).isSet ∧ p.2.infinite = false ∧
-      SameMembers (tie (.classical χ) w (n + 2)) (.set p.1) (.lazy p.2)) {v} (hv : Flat v) :
+      SameMembers (tie (.classical χ) w (n + 2)) (.set p.1) (.lazy p.2)) {v} (hv : Probe v) :
     Agree ((tie (.classical χ) w (n + 4)).mem v (.set (ps.map (.set ·.1))))
       ((tie (.classical χ) w (n + 4)).mem v (.set (ps.map (.lazy ·.2)))) := by
   show Agree (anyOf ((ps.map (.set ·.1)).map ((tie (.classical χ) w (n + 2)).equal v)))

@@ -125,10 +125,11 @@ contexts: a twin takes another branch (a set enumerated, or kept
 unevaluated), so each operator needs its own lemma. One level of
 nesting is proved: `v = A` and `v = B`, for `A` a set of atoms and `B`
 the same set kept unevaluated, answer alike for `v` an atom, a set of
-atoms or a set kept unevaluated (`equal_twin`), and so does `v \in {A1,
-..., Ak}` with each `Ai` so written (`mem_twins`). For `v` a set with
-sets or functions as members, and for functions kept unevaluated, it is
-not proved.
+atoms, a set kept unevaluated (`equal_twin`), or a set with a set as a
+member, as membership in that is `unknown` at every depth: a set kept
+unevaluated may be nested deeper than any depth, as `{} \cup {}` nested
+`k` times (`not_decided`). So does `v \in {A1, ..., Ak}` with each `Ai`
+so written (`mem_twins`).
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and
