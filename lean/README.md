@@ -202,8 +202,9 @@ the names `ρ` binds their denotations):
 - functions from atoms to values of one kind (atoms, sets of atoms,
   Booleans, or such functions): names `ρ` binds to them,
   `[x \in S |-> e]`, records and tuples (`r.f` is `r["f"]`, so in the
-  fragment where `"f"` is a field), and `[f EXCEPT ![a] = e]` with `e`
-  of the kind for each `@` (unknown for `f` kept unevaluated); and
+  fragment where `"f"` is a field), and `[f EXCEPT !p = e, ...]`, each
+  path `p` of atoms down functions, its `e` of the kind there for each
+  `@` (unknown for a function down the path kept unevaluated); and
   recursive functions `f[x \in S] == e` to atoms or Booleans, where some
   function solves `e` for `f` (its denotation is one, `D.fix`), and `e`
   is in the fragment with `f` bound to a function as claimed at any
@@ -236,8 +237,7 @@ however their sets are written, a Boolean of the fragment answers alike
 where both answer.
 
 Not in the fragment:
-- `EXCEPT` with more than one update or a path longer than one, and
-  recursive functions to sets or functions;
+- recursive functions to sets or functions;
 - sets of sets;
 - `CHOOSE`;
 - the `=` and `\in` of values of different kinds;

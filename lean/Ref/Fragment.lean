@@ -18,8 +18,8 @@ over its expressions (`Frag`, by kind):
   `{e : x \in S}`, `a..b` and `DOMAIN f`;
 - functions from atoms to values of one kind (any of these, functions
   too): names bound to them, `[x \in S |-> e]`, records and tuples
-  (`r.f` is `r["f"]`), and `[f EXCEPT ![a] = e]`, `e` of the kind for
-  each `@`; and recursive functions `f[x \in S] == e` to atoms or
+  (`r.f` is `r["f"]`), and `[f EXCEPT !p = e, ...]`, each path `p` of
+  atoms down functions, its `e` of the kind there for each `@`; and recursive functions `f[x \in S] == e` to atoms or
   Booleans, where a function solves `e` for `f` (`D.fix`);
 - Booleans: `=` of two values of one kind (functions too), `\in`,
   `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`, and
@@ -186,11 +186,12 @@ theorem fix_spec {P : Val → Prop} {body : D → Val → D} (h : ∃ G, ∀ v, 
   Classical.epsilon_spec h
 
 open Classical in
-/-- `[f EXCEPT ![a] = e]`, `F` giving `e` from `@`. -/
-noncomputable def except (d a : D) (F : D → D) : D :=
-  match d, a with
-  | fcn P G, atom u => fcn P fun v => if v = u then F (G v) else G v
-  | _, _ => prop False
+/-- `[d EXCEPT !ks = e]`: down the path of keys, the value there replaced
+by `F` of it, `F` giving `e` from `@`. -/
+noncomputable def update : D → List D → (D → D) → D
+  | d, [], F => F d
+  | fcn P G, atom u :: ks, F => fcn P fun v => if v = u then (G v).update ks F else G v
+  | _, _, _ => prop False
 
 /-- The function of its pairs, enumerated. -/
 noncomputable def table (l : List (Val × D)) : D := fcn (· ∈ l.map Prod.fst) (tableG l)
@@ -272,7 +273,7 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "{}" ts => .set fun v => .atom v ∈ dens δ ts
   | .op "<<>>" ts => D.table ((keys ts.length).zip (dens δ ts))
   | .record fields => D.table (denFields δ fields)
-  | .except f [([k], e)] => (den δ f).except (den δ k) fun old => den (δ.bind "@" old) e
+  | .except f us => denUpdates δ (den δ f) us
   | .op "\\cup" [a, b] => .set fun v => (den δ a).mem v ∨ (den δ b).mem v
   | .op "\\cap" [a, b] => .set fun v => (den δ a).mem v ∧ (den δ b).mem v
   | .op "\\" [a, b] => .set fun v => (den δ a).mem v ∧ ¬ (den δ b).mem v
@@ -318,6 +319,10 @@ noncomputable def denFields (δ : DEnv) : List (String × Expr) → List (Val ×
   | [] => []
   | (f, e) :: l => (.str f, den δ e) :: denFields δ l
   termination_by structural l => l
+noncomputable def denUpdates (δ : DEnv) (d : D) : List (List Expr × Expr) → D
+  | [] => d
+  | (path, e) :: us => denUpdates δ (d.update (dens δ path) fun old => den (δ.bind "@" old) e) us
+  termination_by structural us => us
 end
 
 
@@ -1020,6 +1025,19 @@ def Arg (w : World) (ρ : Env) (a : Expr) : Prop := ∀ c : Ctx, c.w = w → c.a
 /-- The kinds of the fragment's expressions. -/
 inductive Kind | atom | set | bool | fcn (κ : Kind)
 
+/-- The kind `n` functions down. -/
+def Kind.at : Kind → Nat → Kind
+  | .fcn κ, n + 1 => κ.at n
+  | κ, _ => κ
+
+theorem Kind.at_zero (κ : Kind) : κ.at 0 = κ := by cases κ <;> rfl
+
+/-- There are `n` functions down. -/
+def Kind.deep : Kind → Nat → Prop
+  | _, 0 => True
+  | .fcn κ, n + 1 => κ.deep n
+  | _, _ + 1 => False
+
 variable (χ w) in
 /-- A value as a denotation of a kind says: an atom, a set of atoms
 (`Atoms`), a Boolean, or a function from atoms to values of a kind. -/
@@ -1108,9 +1126,11 @@ inductive Frag : Nat → Env → DEnv → Kind → Expr → Prop
         Frag M ((x, .val v) :: ("$self", .val F) :: ρ)
           ((δ.bind "$self" (den δ (.bind .recfcn x s e))).bind x (.atom v)) κ e) →
       Frag N ρ δ (.fcn κ) (.bind .recfcn x s e)
-  | except {N ρ δ f k e κ} : Frag N ρ δ (.fcn κ) f → Frag N ρ δ .atom k →
-      (∀ v d, Fits χ w N κ d v → Frag N (("@", .val v) :: ρ) (δ.bind "@" d) κ e) →
-      Frag N ρ δ (.fcn κ) (.except f [([k], e)])
+  | except {N ρ δ f us κ} : Frag N ρ δ (.fcn κ) f → (∀ u ∈ us, ∀ k ∈ u.1, Frag N ρ δ .atom k) →
+      (∀ u ∈ us, (Kind.fcn κ).deep u.1.length) →
+      (∀ u ∈ us, ∀ v d, Fits χ w N ((Kind.fcn κ).at u.1.length) d v →
+        Frag N (("@", .val v) :: ρ) (δ.bind "@" d) ((Kind.fcn κ).at u.1.length) u.2) →
+      Frag N ρ δ (.fcn κ) (.except f us)
   | arith {N ρ δ o a b} : Builtin w ρ o → o ∈ ["+", "-", "*", "\\div", "%", "^"] →
       Frag N ρ δ .atom a → Frag N ρ δ .atom b → (∃ v, den δ (.op o [a, b]) = .atom v) →
       Frag N ρ δ .atom (.op o [a, b])
@@ -1312,6 +1332,55 @@ theorem Fits.eq_good : ∀ {κ} (k), k ≤ N → ∀ {d d' A B}, Fits χ w N κ 
           (at_ (fun v hv => hF.app (k := j) (by omega) hv) (fun v hv => hH.app (k := j) (by omega) hv) hPQ)
       | exact dom hSA hSB fun hPQ => all_good (N := N) j (by omega) hSA
           (at_ (fun v hv => hF.app (k := j) (by omega) hv) (fun v hv => hH.app (k := j) (by omega) hv) hPQ)
+
+/-- `[F EXCEPT !ks = e]` down a path of atoms, at a depth up to `N`, where
+it answers: the update `den` gives. -/
+theorem update_good {n σ ρ e} (hn : n ≤ N) {Fe : D → D} {κ'} :
+    ∀ {ks : List Val} {κ d F}, (∀ k ∈ ks, k.atom) → κ.deep ks.length → κ.at ks.length = κ' →
+    (∀ v d', Fits χ w N κ' d' v →
+      Good ((tie (.classical χ) w n).ev σ (("@", .val v) :: ρ) e) (Fits χ w N κ' (Fe d'))) →
+    Fits χ w N κ d F →
+    Good ((tie (.classical χ) w n).update σ ρ F ks e) (Fits χ w N κ (d.update (ks.map .atom) Fe))
+  | [], _, d, F, _, _, hκ', he, hF => by
+    rw [List.length_nil, Kind.at_zero] at hκ'
+    subst hκ'
+    simp only [Ctx.update, List.map_nil, D.update]
+    exact he F d hF
+  | K :: ks, .fcn κ, _, F, ha, hd, hκ', he, ⟨P, G, rfl, hF⟩ => by
+    rcases hF.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, b, ρ0, σ0, rfl, -⟩
+    · simp only [Ctx.update, List.map_cons]
+      refine (mapM_good (Φ := fun p q => q.1 = p.1 ∧
+          (p.1 = K → Fits χ w N κ ((G p.1).update (ks.map .atom) Fe) q.2) ∧ (p.1 ≠ K → q.2 = p.2))
+          fun p hp => ?_).map fun g' hz => ⟨P, _, by simp only [D.update]; rfl, ?_⟩
+      · obtain ⟨k', v⟩ := p
+        obtain ⟨hP, hv⟩ := hg k' v hp
+        refine (eq_good n (hF.1 k' hP) K).bind fun c hc => ?_
+        cases c
+        · have hne : K ≠ k' := fun h => by simp_all
+          exact Good.pure ⟨rfl, fun h => absurd h.symm hne, fun _ => rfl⟩
+        · obtain rfl := hc.1 rfl
+          exact (update_good hn (fun k hk => ha k (.tail _ hk)) hd hκ' he hv).bind fun R hR =>
+            Good.pure ⟨rfl, fun _ => hR, fun h => absurd rfl h⟩
+      · refine ⟨hF.1, .inl ⟨g', rfl, fun v u hvu => ?_, fun v hv => ?_⟩⟩
+        · obtain ⟨⟨k', v0⟩, hp, e1, h2, h3⟩ := hz.right _ hvu
+          simp only at e1 h2 h3
+          subst e1
+          obtain ⟨hP, hv0⟩ := hg _ _ hp
+          by_cases hk : v = K
+          · subst hk
+            refine ⟨hP, ?_⟩
+            simp only [ite_true]
+            exact h2 rfl
+          · obtain rfl := h3 hk
+            exact ⟨hP, by simpa [hk] using hv0⟩
+        · obtain ⟨u, hu⟩ := hc v hv
+          obtain ⟨⟨k', u'⟩, hq, e1, -⟩ := hz.left _ hu
+          simp only at e1
+          exact ⟨u', e1 ▸ hq⟩
+    · simp only [Ctx.update]
+      exact Good.unknown
+  | _ :: _, .atom, _, _, _, hd, _, _, _ | _ :: _, .set, _, _, _, hd, _, _, _
+  | _ :: _, .bool, _, _, _, hd, _, _, _ => hd.elim
 
 theorem Holds.force {δ κ e R k} (hk : k ≤ N) (h : Holds χ w N δ κ e R) :
     Good ((tie (.classical χ) w k).force R) (Holds χ w N δ κ e) := Fits.force hk h
@@ -1580,43 +1649,29 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w N ρ δ κ e) :
       obtain ⟨⟨k, u⟩, hb, h1, -⟩ := hz.left fe hfe
       simp only at h1
       exact ⟨u, h1 ▸ hb⟩
-  | @except N ρ' δ' f k e κ _ _ _ ihf ihk ihe =>
+  | @except N ρ' δ' f us κ _ _ hd _ ihf ihk ihe =>
     refine sem_good fun n hnN σ => ?_
-    simp only [Ctx.eval, List.foldlM_cons, List.foldlM_nil, List.mapM_cons, List.mapM_nil, bind_assoc]
-    refine (ihf n (Nat.le_of_lt hnN) σ).bind fun F ⟨P, G, dF, hF⟩ => ?_
-    refine (hF.force (Nat.le_of_lt hnN)).bind fun F hF => ?_
-    refine (ihk n (Nat.le_of_lt hnN) σ).bind fun K ⟨_, dK⟩ => ?_
-    simp only [pure_bind, bind_pure]
-    rcases hF.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, b, ρ0, σ0, rfl, -⟩
-    · simp only [Ctx.update]
-      refine (mapM_good (Φ := fun p q => q.1 = p.1 ∧ (p.1 = K → Holds χ w N (δ'.bind "@" (G p.1)) κ e q.2) ∧
-          (p.1 ≠ K → q.2 = p.2)) fun p hp => ?_).map fun g' hz => ⟨P, _, by simp only [den, dF, dK, D.except]; rfl, ?_⟩
-      · obtain ⟨k', v⟩ := p
-        obtain ⟨hP, hv⟩ := hg k' v hp
-        refine (eq_good n (hF.1 k' hP) K).bind fun c hc => ?_
-        cases c
-        · have hne : K ≠ k' := fun h => by simp_all
-          exact Good.pure ⟨rfl, fun h => absurd h.symm hne, fun _ => rfl⟩
-        · obtain rfl := hc.1 rfl
-          exact (ihe v _ hv n (Nat.le_of_lt hnN) σ).bind fun R hR => Good.pure ⟨rfl, fun _ => hR, fun h => absurd rfl h⟩
-      · refine ⟨hF.1, .inl ⟨g', rfl, fun v u hvu => ?_, fun v hv => ?_⟩⟩
-        · obtain ⟨⟨k', v0⟩, hp, e1, h2, h3⟩ := hz.right _ hvu
-          simp only at e1 h2 h3
-          subst e1
-          obtain ⟨hP, hv0⟩ := hg _ _ hp
-          by_cases hk : v = K
-          · subst hk
-            refine ⟨hP, ?_⟩
-            simp only [ite_true]
-            exact h2 rfl
-          · obtain rfl := h3 hk
-            exact ⟨hP, by simpa [hk] using hv0⟩
-        · obtain ⟨u, hu⟩ := hc v hv
-          obtain ⟨⟨k', u'⟩, hq, e1, -⟩ := hz.left _ hu
-          simp only at e1
-          exact ⟨u', e1 ▸ hq⟩
-    · simp only [Ctx.update]
-      exact Good.unknown
+    have hn := Nat.le_of_lt hnN
+    simp only [Ctx.eval]
+    -- The updates one by one, each as `den` gives it.
+    have fold : ∀ vs : List (List Expr × Expr), (∀ u ∈ vs, u ∈ us) → ∀ d F, Fits χ w N (.fcn κ) d F →
+        Good (vs.foldlM (fun v (u : List Expr × Expr) => do
+            (tie (.classical χ) w n).update σ ρ' v (← u.1.mapM ((tie (.classical χ) w n).ev σ ρ')) u.2) F)
+          (Fits χ w N (.fcn κ) (denUpdates δ' d vs)) := by
+      intro vs
+      induction vs with
+      | nil => exact fun _ d F hF => Good.pure hF
+      | cons u vs ih =>
+        intro hsub d F hF
+        have hu := hsub u (.head _)
+        simp only [List.foldlM_cons, denUpdates]
+        refine ((mapM_good (Φ := fun t K => Holds χ w N δ' .atom t K)
+          fun t ht => ihk u hu t ht n hn σ).bind fun ks hz => ?_).bind
+          fun F' hF' => ih (fun u hu => hsub u (.tail _ hu)) _ F' hF'
+        rw [dens_eq, ← hz.map fun _ _ h => h.2.symm]
+        exact update_good hn (fun k hk => let ⟨_, _, h⟩ := hz.right k hk; h.1) (hz.1 ▸ hd u hu)
+          (by rw [hz.1]) (fun v d' h => ihe u hu v d' h n hn σ) hF
+    exact ((ihf n hn σ).bind fun F hF => hF.force hn).bind fun F hF => fold us (fun _ h => h) _ F hF
   | @ite N ρ' δ' p a b κ hl _ _ _ ihp iha ihb =>
     refine sem_good fun n hnN σ => ?_
     show Good ((tie _ w n).op σ ρ' "IF" [p, a, b]) _
