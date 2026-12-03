@@ -56,7 +56,7 @@ Unreleased:
   nodes, and the values of its conditions; each node's search fields,
   which each worker writes, apart and in memory. The 823K-state check
   runs under a 90 MB limit with one worker, where it needed 200 MB, and
-  200 MB with four, where it needed 300 MB: the search of its components
+  225 MB with four, where it needed 300 MB: the search of its components
   queues each node once, and the decoded states take at most a sixteenth
   of the memory, shared by the workers, where they took 32 MB each.
 

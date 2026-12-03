@@ -5,6 +5,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py lint ENGINE [--sany "SANY CMD"] [--runs N] [--seed S]
        fuzz.py typecheck ENGINE [--runs N] [--seed S]
        fuzz.py sym ENGINE [--runs N] [--seed S]
+       fuzz.py workers ENGINE [--runs N] [--seed S]
        fuzz.py diff ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
        fuzz.py sim ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
        fuzz.py check ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
@@ -69,6 +70,11 @@ is a finding; an expression whose value TLA+ leaves unspecified, or the
 reference cannot compute, is left out. The reference also compares each
 expression with twins written otherwise, its sets kept unevaluated or
 its functions recursive: where both have a value, it is one.
+
+workers: checks random models of 10^4 to 3*10^5 states, past the
+thresholds where workers expand levels, compute fingerprints and
+evaluate temporal conditions, with one worker and with four, under
+random options; they must print the same.
 
 diff: makes random constant expressions (including lazy functions in
 sets, out-of-domain EXCEPT, nested @, empty lazy sets, and AssertError
@@ -1685,9 +1691,71 @@ def fuzz_sym(engine, runs, seed):
     return failed
 
 
+def workers_model(rng):
+    nv = rng.randint(2, 3)
+    m = rng.choice([12, 20, 30, 40, 60]) if nv == 3 else rng.choice([100, 200, 300, 500])
+    vs = ["x", "y", "z"][:nv]
+    acts = []
+    for i in range(rng.randint(2, 4)):
+        v = rng.choice(vs)
+        other = rng.choice(vs)
+        expr = rng.choice([f"({v} + {rng.randint(1, 3)}) % M", f"({v} + {other}) % M", f"({v} * 2 + 1) % M",
+                           f"IF {v} > {other} THEN {other} ELSE {v} + 1", f"({other} + {rng.randint(0, 5)}) % M"])
+        guard = rng.choice(["TRUE", f"{other} % {rng.randint(2, 5)} # 0", f"{v} < M - 1", f"{v} # {other}"])
+        rest = [w for w in vs if w != v]
+        acts.append(f"A{i} == {guard} /\\ {v}' = ({expr}) % M" + (f" /\\ UNCHANGED <<{', '.join(rest)}>>" if rest else ""))
+    nacts = len(acts)
+    vars_ = f"<<{', '.join(vs)}>>"
+    fs = [f"{rng.choice(['WF', 'SF'])}_vars(A{i})" for i in range(nacts) if rng.random() < 0.5] if rng.random() < 0.7 else []
+    fair = "".join(" /\\ " + f for f in fs)
+    a, b = rng.choice(vs), rng.choice(vs)
+    props = [f"[]<>({a} = 0)", f"({a} = 1) ~> ({b} = 2)", f"<>[]({a} # {rng.randint(0, 5)})",
+             f"[]<>(ENABLED A0)", f"\\A k \\in 0..2 : ({a} = k) ~> ({a} = k + 1)", f"[]({a} = M - 1 => <>({a} = 0))"]
+    p = rng.sample(props, rng.randint(0, 2))
+    cfg = "SPECIFICATION Spec\n"
+    if p:
+        cfg += "PROPERTY " + " ".join(f"P{i}" for i in range(len(p))) + "\n"
+    inv = ""
+    if rng.random() < 0.4:
+        inv = f"Inv == ~({a} = M - {rng.randint(1, 4)} /\\ {b} = {rng.randint(0, 9)})\n"
+        cfg += "INVARIANT Inv\n"
+    if rng.random() < 0.2:
+        inv += f"Con == {a} + {b} < {rng.randint(m // 2, 2 * m)}\n"
+        cfg += "CONSTRAINT Con\n"
+    if rng.random() < 0.5:
+        cfg += "CHECK_DEADLOCK FALSE\n"
+    text = ("---- MODULE W ----\nEXTENDS Naturals\n"
+            f"M == {m}\nVARIABLES {', '.join(vs)}\nvars == {vars_}\n"
+            f"Init == {' /\\ '.join(f'{v} = 0' for v in vs)}\n" + "\n".join(acts) + "\n"
+            f"Next == {' \\/ '.join(f'A{i}' for i in range(nacts))}\n"
+            f"Spec == Init /\\ [][Next]_vars{fair}\n"
+            + "".join(f"P{i} == {q}\n" for i, q in enumerate(p)) + inv + "====\n" + cfg)
+    return text
+
+
+def workers(engine, runs, seed):
+    """Random models past the workers' thresholds, with one worker and four."""
+    rng = random.Random(seed)
+    failed = 0
+    for i in range(runs):
+        text = workers_model(rng)
+        opts = ["-fp", str(rng.randrange(131))]
+        opts += rng.choice([[], [], ["-continue"], ["-difftrace"], ["-metadir", "meta", "-fpmem", "1"], ["-deadlock"]])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "W.tla"
+            path.write_text(text)
+            one = spec_runner.run(engine + opts, path, 1200)
+            four = spec_runner.run(engine + ["-workers", "4"] + opts, path, 1200)
+        if one != four:
+            failed += 1
+            print(f"DIFF {i} {' '.join(opts)}\n{text}--- 1\n{one}--- 4\n{four}", flush=True)
+    print(f"{runs - failed}/{runs} agreed with one worker and four")
+    return failed
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "diff", "sim", "check", "live", "prove", "ref", "model"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -1710,6 +1778,8 @@ def main():
         return 1 if fuzz_typecheck(engine, args.runs, args.seed) else 0
     if args.mode == "sym":
         return 1 if fuzz_sym(engine, args.runs, args.seed) else 0
+    if args.mode == "workers":
+        return 1 if workers(engine, args.runs, args.seed) else 0
     if args.mode == "prove":
         if not args.tlapm:
             parser.error("prove needs --tlapm")

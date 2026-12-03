@@ -407,6 +407,7 @@ make fuzz-oracle       # random expressions, printed by Manyan and by TLC
 make fuzz-sim          # random simulations of tests/spec models, by Manyan and by TLC
 make fuzz-check        # tests/spec models checked with random options, by Manyan and by TLC
 make fuzz-live         # random temporal properties under fairness, by Manyan and by TLC
+make fuzz-workers      # random models past the workers' thresholds, with one worker and four
 make fuzz-prove        # random expressions: TLAPS proves Manyan's value, or proves it wrong (downloads TLAPS)
 make fuzz-ref          # random expressions, Manyan's value against lean/'s semantics of TLA⁺ (needs Lean 4)
 make fuzz-model        # random models, Manyan's verdict, counts and traces against lean/'s
