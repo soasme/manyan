@@ -613,6 +613,12 @@ Known gaps, not decisions, each to be closed:
   first number, and, without fairness, its warning that the stuttering
   may come of that, where Manyan prints `Back to state N`. Both are
   behaviors that violate the property.
+- For an error in a temporal property's condition, TLC prints the
+  positions of the expressions it was evaluating, which Manyan leaves
+  out, printing a blank line in their place. TLC leaves them out too
+  when another `~>` is conjoined before the one that fails, as in
+  `(s = 3 ~> []TRUE) /\ (Head(<<>>) = s ~> FALSE)`, and then prints no
+  blank line; Manyan still does.
 - Four of tlaplus/Examples print other output than TLC, for the reasons
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in
