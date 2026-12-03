@@ -79,6 +79,7 @@ In the order they were made.
 | Symbolic: a word made by + or - keeps its sum of words; a sum's word is the first made for it, and one that cancels or merges is built from its sum, so (a + d) - (b + d) is a - b's literals. Each + and - still asserts it does not overflow | tests/symbolic MC_FoldExcept3 22.1 → 0.7 s; make test-symbolic 27.7 → 19.0 s. Rebuilding every sum, not only those that cancel, made MC_ERC20 18 → 38 s |
 | Symbolic: a learned clause minimized recursively, through reasons of reasons, as MiniSat | Paxos at length 7 378G → 203G instructions; MC_ERC20 at 5 +2.9% |
 | What TLC evaluates as it expands each state, evaluated after the search (6c39f84) by the workers, each a batch of 1024 states, past 4096 states; the search does it again in order only if one failed. An atom's kept values are found by a hash of what its context binds, not the context's address, so the check after takes them: each check binds `\A x \in S` anew | AllocatorImplementation 1.96 → 0.94 s with 4 workers, 2.97 → 2.37 s with 1 (its check evaluated 549K atoms again); the liveness bench at N = 6 2.86 → 1.93 s with 4 (4-core Linux) |
+| TLC's fingerprints of the states, which order a state's successors in the product, computed by the workers past 65536 states, in shared memory | the liveness bench with one property 7.36 → 6.88 s at N = 7, 0.85 → 0.82 s at N = 6, with 4 workers; both properties at N = 6 1.91 → 1.83 s (4-core Linux) |
 
 ## Tried and dropped
 

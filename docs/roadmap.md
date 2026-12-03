@@ -117,11 +117,13 @@ from TLC.
 level of the function it updates.
 
 1. **Liveness on every core.** 0.20.4 has the workers evaluate a lone
-   error model's `<>[]` conditions on a large product. Left on one
-   process: building the product, about 40% of the check, and the
-   search of its components; and a property of state atoms alone, where
-   evaluating every one first costs more than the search asks for
-   ([optimizations](optimizations.md)).
+   error model's `<>[]` conditions on a large product, and the workers
+   compute the states' TLC fingerprints. Left on one process: building
+   the product, and the search of a lone error model's components. At
+   N = 7 with one property, of 6.9s with four workers, building takes
+   1.4s on one process; the error models' searches 2.7s, where on one
+   process they take 6.9s. Since 6c39f84 every state atom is evaluated
+   first, as TLC does, by the workers ([optimizations](optimizations.md)).
 
 ## Considering
 

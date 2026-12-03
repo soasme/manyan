@@ -14560,7 +14560,7 @@ static int expand_state(int idx) {
 typedef struct { int action, seen; } Found;
 enum { CONSTRAINED = -2, CLAIM = -3 };
 typedef struct { int worker; size_t off; atomic_int done; } Batch;
-enum { EXPAND, INIT, ATOMS, EVALS, GROUPS, OFFERS, STEPS, PEMS };   /* a batch's job: expand states, compute Init's slices, a property's atoms, the conditions TLC evaluates on states, check groups of error models, the offers' and the <>[] conditions on the product, search error models */
+enum { EXPAND, INIT, ATOMS, EVALS, FPS, GROUPS, OFFERS, STEPS, PEMS };   /* a batch's job: expand states, compute Init's slices, a property's atoms, the conditions TLC evaluates on states, their TLC fingerprints, check groups of error models, the offers' and the <>[] conditions on the product, search error models */
 typedef struct { _Atomic uint64_t key, owner; uint64_t loc; int len, merged; } Claim;
 enum { CLAIMED, SETTLED, FAILED, WRITING };    /* a claim's state: its invariants unchecked, held, or not, or being kept */
 
@@ -14813,6 +14813,7 @@ static void worker_expand(int idx) {
 
 static void worker_atoms(int lo, int hi);
 static void worker_evals(int lo, int hi);
+static void worker_fps(int lo, int hi);
 static void worker_groups(int lo, int hi);
 static void worker_offers(int lo, int hi);
 static void worker_steps(int lo, int hi);
@@ -14862,6 +14863,7 @@ static int expand_batch(void) {
     if (control->job == INIT) worker_init(lo, hi);
     else if (control->job == ATOMS) worker_atoms(lo, hi);
     else if (control->job == EVALS) worker_evals(lo, hi);
+    else if (control->job == FPS) worker_fps(lo, hi);
     else if (control->job == GROUPS) worker_groups(lo, hi);
     else if (control->job == OFFERS) worker_offers(lo, hi);
     else if (control->job == STEPS) worker_steps(lo, hi);
@@ -15004,7 +15006,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
-    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
+    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
     atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
     char c;
     for (int i = 0; i < nforked; i++)
@@ -18635,13 +18637,12 @@ static int cmp_u64(const void *x, const void *y) { return (*(const uint64_t *)x 
 static uint64_t *tlc_fps;   /* the TLC fingerprints of the first ntlc_fps states */
 static int ntlc_fps;
 
-/* The fingerprints of the states up to nstates. Under symmetry or a view,
-   a state's is that of another, which is decoded; else none is. */
-static void tlc_fps_fill(void) {
-    tlc_fps = xrealloc(tlc_fps, sizeof(uint64_t) * (size_t)nstates);
+/* The fingerprints of the states [lo, hi). Under symmetry or a view, a
+   state's is that of another, which is decoded; else none is. */
+static void worker_fps(int lo, int hi) {
     Arena *saved = arena;
     arena = &scratch_arena;
-    for (int s = ntlc_fps; s < nstates; s++) {
+    for (int s = lo; s < hi; s++) {
         const char *at = store.s + state_off(s);
         uint64_t fp = fp_polys[fp_poly];
         if (nsymmetry || view_expr) fp = tlc_state_fp(decode_state(s)), arena_reset(&scratch_arena);
@@ -18649,7 +18650,26 @@ static void tlc_fps_fill(void) {
         tlc_fps[s] = fp;
     }
     arena = saved;
+}
+
+/* Those of the states up to nstates; with workers in shared memory, the
+   workers computing them if they are many. */
+static void tlc_fps_fill(void) {
+    int from = ntlc_fps;
+    if (from == nstates) return;
+    if (nworkers > 1) {
+        uint64_t *fps = shared(sizeof(uint64_t) * (size_t)nstates);
+        if (from) memcpy(fps, tlc_fps, sizeof(uint64_t) * (size_t)from);
+        unmap(tlc_fps);
+        tlc_fps = fps;
+    }
+    else tlc_fps = xrealloc(tlc_fps, sizeof(uint64_t) * (size_t)nstates);
     ntlc_fps = nstates;
+    if (nworkers > 1 && !in_worker && !nsymmetry && !view_expr && nstates - from >= 1 << 16) {
+        stop_workers();
+        run_level(from, nstates, 1024, 0, FPS);
+    }
+    else worker_fps(from, nstates);
 }
 
 static int *order_slot, order_cap, *order_used, *order_pend, order_ncap;   /* slot: all -1 between calls; used: the slots taken */
