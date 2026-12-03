@@ -118,11 +118,15 @@ level of the function it updates.
 
 1. **Liveness on every core.** 0.20.4 has the workers evaluate a lone
    error model's `<>[]` conditions on a large product, and the workers
-   compute the states' TLC fingerprints. Left on one process: building
-   the product, and the search of a lone error model's components. At
-   N = 7 with one property, of 6.9s with four workers, building takes
-   1.4s on one process; the error models' searches 2.7s, where on one
-   process they take 6.9s. Since 6c39f84 every state atom is evaluated
+   compute the states' TLC fingerprints and the order of their steps.
+   Left on one process: building the product, its nodes' search and
+   lookup, and the search of a lone error model's components. At N = 7
+   with `[]<>(token = 0)`, of 5.7s with four workers, building takes
+   about 1.2s, a third of it the kernel zeroing the product's new pages,
+   and the search 0.9s; both keep TLC's order, so moving them takes a
+   product whose nodes the workers can make, and a search that finds
+   whether a component is accepted without it, the one process then
+   searching again, as TLC, only for a counterexample. Since 6c39f84 every state atom is evaluated
    first, as TLC does, by the workers ([optimizations](optimizations.md)).
 
 ## Considering

@@ -5,10 +5,11 @@ Unreleased:
   takes each value evaluated there, where under `\A x \in S` it
   evaluated it again: Examples' AllocatorImplementation takes 0.94s with
   four workers, from 1.96s, and 2.4s with one, from 3.0s.
-- With workers, they compute TLC's fingerprints of the states, which
-  order each state's successors in the check of a property, where one
-  process did, past 65536 states: the liveness bench at N = 7 with one
-  property takes 6.9s with four workers, from 7.4s.
+- With workers, they compute TLC's fingerprints of the states, and from
+  them the order of each state's successors in the check of a property,
+  where one process did, and did again for each node of the state, past
+  65536 states: the liveness bench at N = 7 with one property takes 6.8s
+  with four workers, from 7.4s, and at N = 6 with both 1.75s, from 1.91s.
 
 2026-12-03 0.20.5:
 

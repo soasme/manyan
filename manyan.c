@@ -14560,7 +14560,7 @@ static int expand_state(int idx) {
 typedef struct { int action, seen; } Found;
 enum { CONSTRAINED = -2, CLAIM = -3 };
 typedef struct { int worker; size_t off; atomic_int done; } Batch;
-enum { EXPAND, INIT, ATOMS, EVALS, FPS, GROUPS, OFFERS, STEPS, PEMS };   /* a batch's job: expand states, compute Init's slices, a property's atoms, the conditions TLC evaluates on states, their TLC fingerprints, check groups of error models, the offers' and the <>[] conditions on the product, search error models */
+enum { EXPAND, INIT, ATOMS, EVALS, FPS, ORDERS, GROUPS, OFFERS, STEPS, PEMS };   /* a batch's job: expand states, compute Init's slices, a property's atoms, the conditions TLC evaluates on states, their TLC fingerprints, the order of their steps, check groups of error models, the offers' and the <>[] conditions on the product, search error models */
 typedef struct { _Atomic uint64_t key, owner; uint64_t loc; int len, merged; } Claim;
 enum { CLAIMED, SETTLED, FAILED, WRITING };    /* a claim's state: its invariants unchecked, held, or not, or being kept */
 
@@ -14814,6 +14814,7 @@ static void worker_expand(int idx) {
 static void worker_atoms(int lo, int hi);
 static void worker_evals(int lo, int hi);
 static void worker_fps(int lo, int hi);
+static void worker_orders(int lo, int hi);
 static void worker_groups(int lo, int hi);
 static void worker_offers(int lo, int hi);
 static void worker_steps(int lo, int hi);
@@ -14864,6 +14865,7 @@ static int expand_batch(void) {
     else if (control->job == ATOMS) worker_atoms(lo, hi);
     else if (control->job == EVALS) worker_evals(lo, hi);
     else if (control->job == FPS) worker_fps(lo, hi);
+    else if (control->job == ORDERS) worker_orders(lo, hi);
     else if (control->job == GROUPS) worker_groups(lo, hi);
     else if (control->job == OFFERS) worker_offers(lo, hi);
     else if (control->job == STEPS) worker_steps(lo, hi);
@@ -15006,7 +15008,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     w_id = nworkers - 1;
     w_n = w_budget = 0;
     intern_frozen = 1;
-    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
+    int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
     atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
     char c;
     for (int i = 0; i < nforked; i++)
@@ -18652,6 +18654,8 @@ static void worker_fps(int lo, int hi) {
     arena = saved;
 }
 
+static void orders_fill(void);
+
 /* Those of the states up to nstates; with workers in shared memory, the
    workers computing them if they are many. */
 static void tlc_fps_fill(void) {
@@ -18668,27 +18672,21 @@ static void tlc_fps_fill(void) {
     if (nworkers > 1 && !in_worker && !nsymmetry && !view_expr && nstates - from >= 1 << 16) {
         stop_workers();
         run_level(from, nstates, 1024, 0, FPS);
+        orders_fill();
     }
     else worker_fps(from, nstates);
 }
 
 static int *order_slot, order_cap, *order_used, *order_pend, order_ncap;   /* slot: all -1 between calls; used: the slots taken */
+static int *live_orders, nlive_orders;   /* with workers, the order of each expanded state's steps, its own from live_order_at[s] */
+static size_t *live_order_at;
 /* The steps e of state s, edge n its stuttering one if stutter is set, in
    the order TLC's table of them holds the successors: by its fingerprint's
    slot, probing linearly, after the successors, the state itself. A node
    TLC adds once its state is expanded takes the stuttering step first,
    then the others as the actions make them; its simulator's take them so
    with the stuttering step first unless an action makes it. */
-static void succ_order(int p, const int *edges, int n, int stutter, int *order) {
-    int s = pnodes[p].state;
-    if (pnodes[p].late || sim_n) {
-        int k = 0, self = n;
-        for (int e = 0; e < n && self == n && !sim_n; e++) if (edges[2 * e] == s) self = e;
-        if (self < n || stutter) order[k++] = self;
-        for (int e = 0; e < n; e++) if (e != self) order[k++] = e;
-        return;
-    }
-    if (ntlc_fps < nstates) tlc_fps_fill();
+static void tlc_order(int s, const int *edges, int n, int stutter, int *order) {
     int len = succ_table_size(s), count = 0;
     if (n + 1 > order_ncap) {
         order_ncap = n + 1;
@@ -18718,6 +18716,50 @@ static void succ_order(int p, const int *edges, int n, int stutter, int *order) 
     }
     qsort(order_used, (size_t)count, sizeof(int), cmp_int);
     for (int i = 0; i < count; i++) order[i] = order_slot[order_used[i]], order_slot[order_used[i]] = -1;
+}
+
+static void succ_order(int p, const int *edges, int n, int stutter, int *order) {
+    int s = pnodes[p].state;
+    if (pnodes[p].late || sim_n) {
+        int k = 0, self = n;
+        for (int e = 0; e < n && self == n && !sim_n; e++) if (edges[2 * e] == s) self = e;
+        if (self < n || stutter) order[k++] = self;
+        for (int e = 0; e < n; e++) if (e != self) order[k++] = e;
+        return;
+    }
+    if (s < nlive_orders && edges == state_edges[s].edges && live_order_at[s + 1] - live_order_at[s] == (size_t)(n + stutter)) {
+        memcpy(order, live_orders + live_order_at[s], sizeof(int) * (size_t)(n + stutter));
+        return;
+    }
+    if (ntlc_fps < nstates) tlc_fps_fill();
+    tlc_order(s, edges, n, stutter, order);
+}
+
+/* The steps of the states [lo, hi), and the stuttering step unless one is
+   to the state itself, in order, as pnode_successors takes them. */
+static void worker_orders(int lo, int hi) {
+    for (int s = lo; s < hi; s++) {
+        Edges *r = &state_edges[s];
+        int self = 0;
+        for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == s;
+        tlc_order(s, r->edges, r->nedges, !self, live_orders + live_order_at[s]);
+    }
+}
+
+/* The workers order the steps of every expanded state, which each node a
+   state's expansion meets would order again. */
+static void orders_fill(void) {
+    live_order_at = shared(sizeof(size_t) * ((size_t)expanded + 1));
+    for (int s = 0; s < expanded; s++) {
+        int self = 0;
+        for (int e = 0; e < state_edges[s].nedges; e++) self |= state_edges[s].edges[2 * e] == s;
+        live_order_at[s + 1] = live_order_at[s] + (size_t)(state_edges[s].nedges + !self);
+    }
+    live_orders = shared(sizeof(int) * (live_order_at[expanded] + 1));
+    if (expanded) succ_table_size(expanded - 1);   /* in the search's order */
+    stop_workers();
+    run_level(0, expanded, 1024, 0, ORDERS);
+    nlive_orders = expanded;
 }
 
 static int *steps_found, steps_cap, *steps_order, steps_ncap;   /* (successor, action, step) triples */
@@ -28881,7 +28923,7 @@ static void reset_check(void) {
     Z(decoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);
-    Z(ntlc_fps); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
+    Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
