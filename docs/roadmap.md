@@ -55,8 +55,10 @@ from TLC.
   that its evaluator respects `=` for values with nothing kept
   unevaluated, and for sets kept unevaluated in membership, `=`,
   `\subseteq`, quantifiers, `CHOOSE`, `IsFiniteSet` and `Cardinality`
-  between two such sets. Next: the rest, as a quantifier over a set and
-  over its enumeration, and functions kept unevaluated (`make fuzz-ref`
+  between two such sets, or one and the enumeration of its atoms. Next:
+  a reading of `undef` membership that is consistent across values (the
+  definition has `Nat \ {"a"}` empty, and `=` not transitive), then the
+  rest, as sets of sets and functions kept unevaluated (`make fuzz-ref`
   tests them with twins of each expression written otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and
   fuzz what the models cannot reach. The parallel search, the slicing of

@@ -94,18 +94,33 @@ their members: sets it has equal have the same members
 (`sameMembers_of_eq`), and then `v \in S`, `T \subseteq S` and `S = A`
 answer alike for them, and so do `\A`, `\E`, `S \subseteq T`, `S = C`,
 `CHOOSE`, `IsFiniteSet` and `Cardinality` when both are kept unevaluated
-(`mem_agree` … `cardinality_agree`). Not proved: the operators that
-take a set's elements one by one, as `\A x \in {0, 1} : P` against
-`\A x \in {x \in Nat : x < 2} : P`, which needs `P` to answer alike on
-equal values, nor the same of functions kept unevaluated and of values
-with such parts inside. A proof must follow every step of the evaluator
-with a relation between values written differently. `CHOOSE` from a set
-kept unevaluated and from its enumeration may also take different
-values: χ chooses among every way of writing the members of one and
-only among those with nothing kept unevaluated of the other. `make
-fuzz-ref` tests these instead: each random expression has twins, its sets
-kept unevaluated (`S \cup {u \in Nat : FALSE}`) or its functions
-recursive, and where the reference gives both a value, it is the same.
+(`mem_agree` … `cardinality_agree`). Between a set enumerated and one
+kept unevaluated, the same holds where the elements are atoms (Booleans,
+numbers, strings, model values), to which nothing else is equal: `\A`,
+`\E`, `CHOOSE` (χ a choice function), `IsFiniteSet` and `Cardinality`
+answer alike (`all_atoms` … `choose_atoms`), so `\A x \in {0, 1} : P`
+and `\A x \in {x \in Nat : x < 2} : P` do (`all_pair_lt2`).
+
+Where the elements are sets or functions, a set kept unevaluated also
+has their twins as members: `\A` needs `P` to answer alike on them, and
+`CHOOSE` may take different values, χ choosing among every way of
+writing the members of one and only among those with nothing kept
+unevaluated of the other. A proof that any expression answers alike
+when a part is replaced by a twin must follow every step of the
+evaluator with a relation between values written differently.
+
+And for some sets no such proof exists: a set marked infinite is not
+read as its members are. `k = "a"` is `undef` for a number `k`, so the
+definition reads every number as outside `Nat \ {"a"}`, which is then
+equal to `{x \in Nat \ {"a"} : TRUE}`, which is equal to `{}`, while
+`Nat \ {"a"}`, marked infinite, is not (`eq_not_transitive`), and
+`\A x \in Nat \ {"a"} : FALSE` holds (`all_natNoA`). Reading a value
+whose membership TLA⁺ leaves open as outside is an answer TLA⁺ allows
+for each value, not for all of them at once: at most one number is
+`"a"`. `make fuzz-ref` tests the rest instead: each random expression has
+twins, its sets kept unevaluated (`S \cup {u \in Nat : FALSE}`) or its
+functions recursive, and where the reference gives both a value, it is
+the same.
 
 ## What it decides
 
