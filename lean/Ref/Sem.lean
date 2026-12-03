@@ -70,6 +70,18 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹p ∈ x›; have := List.sizeOf_lt_of_mem ‹q ∈ y›
        cases p; cases q; simp at *; omega)
 
+/-- Whether nothing in a value is kept unevaluated. -/
+def Val.ground : Val → Bool
+  | .set l => l.attach.all fun ⟨a, _⟩ => a.ground
+  | .fcn g => g.attach.all fun ⟨p, _⟩ => p.1.ground && p.2.ground
+  | .lazy _ => false
+  | _ => true
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ l›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹p ∈ g›; cases p; simp at *; omega)
+
 /-- A total answer to a question: `ok` for every value, or `undef`. -/
 def total (f : Val → M Bool) : Prop := ∀ v, f v = .ok true ∨ f v = .ok false
 
@@ -93,11 +105,15 @@ noncomputable def Oracle.classical (χ : (Val → Prop) → Val) : Oracle where
       pure (Classical.choose h.2)
     else undef "the cardinality of an infinite set"
   -- From an enumerated set, the elements that satisfy P: χ's choice of
-  -- a value equal to one of them, as the enumeration has it.
+  -- a value equal to one of them, as the enumeration has it. A value kept
+  -- unevaluated is equal to none, so among several the choice would be
+  -- the enumeration's first, which depends on how the set is written.
   choose sat
     | some [] => undef "CHOOSE with no value that satisfies it"
-    | some l@(w :: _) =>
-      pure ((l.find? (Val.feq (χ fun v => ∃ u ∈ l, v.feq u = true))).getD w)
+    | some l@(w :: rest) =>
+      if rest.isEmpty || l.all Val.ground then
+        pure ((l.find? (Val.feq (χ fun v => ∃ u ∈ l, v.feq u = true))).getD w)
+      else unknown "CHOOSE among several values, one kept unevaluated"
     | none =>
       if total sat ∧ ∃ v, sat v = .ok true then pure (χ (fun v => sat v = .ok true))
       else undef "CHOOSE with no value that satisfies it"
@@ -132,18 +148,6 @@ def Val.seq? : Val → Option (List Val)
       -- A function's keys are distinct, so they are 1..n if each of 1..n is one.
       (g.find? fun (k, _) => match k with | .int j => j == i + 1 | _ => false).map Prod.snd
   | _ => none
-
-/-- Whether nothing in a value is kept unevaluated. -/
-def Val.ground : Val → Bool
-  | .set l => l.attach.all fun ⟨a, _⟩ => a.ground
-  | .fcn g => g.attach.all fun ⟨p, _⟩ => p.1.ground && p.2.ground
-  | .lazy _ => false
-  | _ => true
-decreasing_by
-  all_goals simp_wf
-  all_goals first
-    | (have := List.sizeOf_lt_of_mem ‹_ ∈ l›; omega)
-    | (have := List.sizeOf_lt_of_mem ‹p ∈ g›; cases p; simp at *; omega)
 
 /-- A code for a value with nothing kept unevaluated, which no other
 such value has, ordered as TLC orders them where it can: numbers by

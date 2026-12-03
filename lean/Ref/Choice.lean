@@ -316,6 +316,19 @@ theorem eqSound_tie (O w) : ∀ n, EqSound (tie O w n)
 
 /-! ## `CHOOSE` -/
 
+theorem ground_set (l : List Val) : (Val.set l).ground ↔ ∀ a ∈ l, a.ground := by
+  rw [Val.ground]; simp
+
+theorem ground_fcn (g : List (Val × Val)) :
+    (Val.fcn g).ground ↔ ∀ p ∈ g, p.1.ground ∧ p.2.ground := by
+  rw [Val.ground]; simp
+
+theorem ground_of_Ground {v : Val} (h : Ground v) : v.ground := by
+  induction h with
+  | bool | int | str | model => simp [Val.ground]
+  | set _ ih => exact (ground_set _).2 ih
+  | fcn _ _ _ ihk ihv => exact (ground_fcn _).2 fun p hp => ⟨ihk p hp, ihv p hp⟩
+
 /-- χ chooses: of a predicate some value satisfies, a value that does. -/
 def Chooses (χ : (Val → Prop) → Val) : Prop := ∀ P : Val → Prop, (∃ v, P v) → P (χ P)
 
@@ -344,7 +357,9 @@ theorem choose_same (χ) (hχ : Chooses χ) {l l' : List Val} (hl : ∀ u ∈ l,
   | [], _, h, _ => simp [Oracle.classical] at h
   | _, [], _, h' => simp [Oracle.classical] at h'
   | w :: l, w' :: l', h, h' =>
-    simp only [Oracle.classical, pure, Except.pure, Except.ok.injEq] at h h'
+    have g : (w :: l).all Val.ground := List.all_eq_true.2 fun u hu => ground_of_Ground (hl u hu)
+    have g' : (w' :: l').all Val.ground := List.all_eq_true.2 fun u hu => ground_of_Ground (hl' u hu)
+    simp only [Oracle.classical, g, g', Bool.or_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h h'
     subst h h'
     have e := pick_feq hχ hl
     have e' := pick_feq hχ hl'
@@ -361,5 +376,50 @@ theorem choose_eq (χ) (hχ : Chooses χ) (O w n) {l l' : List Val} (hl : ∀ u 
     (h : (Oracle.classical χ).choose s (some l) = .ok r)
     (h' : (Oracle.classical χ).choose s' (some l') = .ok r') : Feq r r' :=
   choose_same χ hχ hl hl' ((eqSound_tie O w n).eq _ _ _ (.set hl) (.set hl') heq).symm s s' h h'
+
+/-- With a value kept unevaluated among them, `CHOOSE` takes a value
+only where one satisfies it. -/
+theorem choose_one (χ) {l : List Val} (hl : l.all Val.ground = false) (s) {r}
+    (h : (Oracle.classical χ).choose s (some l) = .ok r) : l = [r] := by
+  match l, h with
+  | [], h => simp [Oracle.classical] at h
+  | [w], h =>
+    simp only [Oracle.classical, List.isEmpty_nil, Bool.true_or, ↓reduceIte, pure, Except.pure,
+      Except.ok.injEq, List.find?_cons, List.find?_nil] at h
+    split at h <;> simp_all
+  | w :: u :: l, h =>
+    simp only [Oracle.classical, List.isEmpty_cons, hl, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h
+    cases h
+
+/-- `CHOOSE` takes a value of the enumeration. -/
+theorem choose_mem (χ) {l : List Val} (s) {r} (h : (Oracle.classical χ).choose s (some l) = .ok r) :
+    r ∈ l := by
+  match l, h with
+  | [], h => simp [Oracle.classical] at h
+  | w :: l, h =>
+    simp only [Oracle.classical] at h
+    split at h
+    · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      cases hf : (w :: l).find? (Val.feq (χ fun v => ∃ u ∈ w :: l, Feq v u)) with
+      | none => exact .head _
+      | some u => exact List.mem_of_find?_eq_some hf
+    · cases h
+
+/-- So where the evaluator has two enumerated sets equal, one with a
+value kept unevaluated, `CHOOSE` takes from the other a value it has
+equal to the one it takes from the first. -/
+theorem choose_eq_lazy (χ O w n) {l l' : List Val} (hl : l.all Val.ground = false)
+    (heq : (tie O w (n + 2)).eq (.set l) (.set l') = .ok true) (s s' : Val → M Bool) {r r'}
+    (h : (Oracle.classical χ).choose s (some l) = .ok r)
+    (h' : (Oracle.classical χ).choose s' (some l') = .ok r') : (tie O w n).eq r' r = .ok true := by
+  obtain rfl := choose_one χ hl s h
+  rw [show (tie O w (n + 2)).eq = (tie O w (n + 1)).equal from rfl] at heq
+  unfold Ctx.equal at heq
+  have hm := allOf_true heq _ (List.mem_append_right _ (List.mem_map_of_mem (choose_mem χ s' h')))
+  rw [show (tie O w (n + 1)).mem = (tie O w n).member from rfl] at hm
+  unfold Ctx.member at hm
+  obtain ⟨m, hm, e⟩ := anyOf_true hm
+  simp only [List.map_cons, List.map_nil, List.mem_singleton] at hm
+  exact hm ▸ e
 
 end Ref

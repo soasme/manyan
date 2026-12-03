@@ -120,13 +120,6 @@ end
 
 /-! ## Codes -/
 
-theorem ground_set (l : List Val) : (Val.set l).ground ↔ ∀ a ∈ l, a.ground := by
-  rw [Val.ground]; simp
-
-theorem ground_fcn (g : List (Val × Val)) :
-    (Val.fcn g).ground ↔ ∀ p ∈ g, p.1.ground ∧ p.2.ground := by
-  rw [Val.ground]; simp
-
 theorem enc_cons (v : Val) (h : v.ground) : ∃ t r, v.enc = t :: r ∧ 0 ≤ t ∧ t < 6 := by
   cases v <;> rw [Val.enc] <;> first | exact ⟨_, _, rfl, by decide, by decide⟩ | simp [Val.ground] at h
 
@@ -269,12 +262,6 @@ theorem canon_canon : ∀ v : Val, Canon v.canon
     exact .fcn (fun q hq => (h q hq).1) (fun q hq => (h q hq).2) (pairwise_sortBy _ _)
 termination_by v => sizeOf v
 decreasing_by all_goals (simp_wf; first | omega | (cases p; simp at *; omega))
-
-theorem ground_of_Ground {v : Val} (h : Ground v) : v.ground := by
-  induction h with
-  | bool | int | str | model => simp [Val.ground]
-  | set _ ih => exact (ground_set _).2 ih
-  | fcn _ _ _ ihk ihv => exact (ground_fcn _).2 fun p hp => ⟨ihk p hp, ihv p hp⟩
 
 /-- `Val.canon` keeps what a value with nothing kept unevaluated is. -/
 theorem ground_canon : ∀ v : Val, v.ground → v.canon.ground
