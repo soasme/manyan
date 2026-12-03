@@ -1,5 +1,8 @@
 Unreleased:
 
+- With workers, `TLCSet("exit", TRUE)` in an initial predicate of 256
+  states or more stops the search before it expands any, as with one
+  worker and TLC, where the workers expanded the first level.
 - With workers, they evaluate the conditions of the properties and
   fairness after the search, where one process did, and the check after
   takes each value evaluated there, where under `\A x \in S` it
