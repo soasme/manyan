@@ -70,7 +70,8 @@ from TLC.
   `>=`, `a..b`, `IF`, `LET` and definitions with or without arguments,
   functions from atoms to values of one kind, records and tuples, with
   `f[a]`, `DOMAIN`, `EXCEPT` and `=`, recursive functions to atoms or
-  Booleans; `Frag.good`, by induction on the expression up to a depth,
+  Booleans, literals of sets of sets of atoms with `\in`, `=`, `\A` and
+  `\E` over them; `Frag.good`, by induction on the expression up to a depth,
   and `Frag.twins`)
   (`make fuzz-ref` tests them with twins of each expression written
   otherwise).

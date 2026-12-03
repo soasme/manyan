@@ -209,14 +209,20 @@ the names `ρ` binds their denotations):
   function solves `e` for `f` (its denotation is one, `D.fix`), and `e`
   is in the fragment with `f` bound to a function as claimed at any
   depth;
-- Booleans: `=` of two values of one kind (functions too), `\in`,
-  `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`, and
-  `<`, `<=`, `>`, `>=` of integers.
+- sets of sets of atoms, one level: set literals of sets of atoms
+  (`SetsOf`: enumerated, each element fits a set the denotation holds,
+  and each such set fits an element);
+- Booleans: `=` of two values of one kind (functions and sets of sets
+  too), `\in` (of an atom in a set, or a set in a set of sets),
+  `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`
+  (`S` a set of atoms or of sets of atoms), and `<`, `<=`, `>`, `>=` of
+  integers.
 
 A binder's body is in the fragment for each member of its set (a
 function's body also where `$self` is bound, as the evaluator applies
 it). `den` gives each expression its denotation: an atom, a set of
-atoms, a proposition, or a function. `Frag.good`: at any depth, such
+atoms, a proposition, a function, or a set of sets of atoms.
+`Frag.good`: at any depth, such
 an expression is `unknown` or has a value as `den` says; it is never
 `undef`. An atom is its denotation. A Boolean is the truth of its
 denotation. A set is `Atoms`: enumerated, its elements are the
@@ -238,7 +244,8 @@ where both answer.
 
 Not in the fragment:
 - recursive functions to sets or functions;
-- sets of sets;
+- sets of sets beyond one level, or of other values, and sets of sets
+  kept unevaluated (`SUBSET S`) or built otherwise than by a literal;
 - `CHOOSE`;
 - the `=` and `\in` of values of different kinds;
 - operators as arguments (`LAMBDA`, or an operator's name).
