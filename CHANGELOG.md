@@ -11,6 +11,10 @@ Unreleased:
   values of its conditions on that behavior, where it took those of the
   behavior before when the two had as many states and steps, and so
   missed a violation or reported one that was not.
+- With workers, an invariant violated in a level they expand, past 4096
+  states, with a temporal property, no longer hangs: the search checked
+  the properties before it with the workers, which were still at the
+  level, and then waited on them for ever.
 - A simulation evaluates the conditions of a temporal property, and of
   fairness, on each behavior's states and steps, as TLC does as it adds
   them, where it evaluated only those the check came to: an error in

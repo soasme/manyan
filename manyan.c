@@ -20234,9 +20234,10 @@ static void worker_evals(int lo, int hi) {
 }
 
 /* Whether the workers evaluated the states [lo, hi) without failing:
-   not for few states, as forking costs more. */
+   not for few states, as forking costs more, nor while they are at a
+   level the search reports an error in. */
 static int evals_done(int lo, int hi) {
-    if (nworkers < 2 || nsymmetry || view_expr || sim_n || following || hi - lo < 4096) return 0;
+    if (nworkers < 2 || nsymmetry || view_expr || sim_n || following || intern_frozen || hi - lo < 4096) return 0;
     if (!evals_missed) evals_missed = shared(sizeof(int));
     *evals_missed = 0;
     stop_workers();   /* to fork with the groups */
