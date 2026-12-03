@@ -198,8 +198,9 @@ the names `ρ` binds their denotations):
   unevaluated; set literals of atoms; `\cup`, `\cap` and `\`;
   `{x \in S : p}`; `{e : x \in S}` with `e` an atom; `a..b`; and
   `DOMAIN f`;
-- functions from atoms to atoms: names `ρ` binds to them, and
-  `[x \in S |-> e]` with `e` an atom;
+- functions from atoms to atoms: names `ρ` binds to them,
+  `[x \in S |-> e]` with `e` an atom, and records and tuples of atoms
+  (`r.f` is `r["f"]`, so in the fragment where `"f"` is a field);
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
   `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
   integers.
@@ -222,8 +223,8 @@ however their sets are written, a Boolean of the fragment answers alike
 where both answer.
 
 Not in the fragment:
-- functions to other than atoms, `=` of functions, records, tuples,
-  `EXCEPT`, and recursive functions;
+- functions to other than atoms, `=` of functions, `EXCEPT`, and
+  recursive functions;
 - sets of sets;
 - `CHOOSE`;
 - the `=` and `\in` of values of different kinds;
