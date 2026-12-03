@@ -65,6 +65,11 @@ Unreleased:
   sets but a systemd unit's `MemoryMax` or a nested cgroup does not. The
   823K-state check runs under 75 MB with one worker and 125 MB with
   four.
+- With `-metadir`, the liveness check keeps its arrays of an element for
+  each state, the TLC fingerprints, where each state's steps start, and
+  the sizes of TLC's tables of successors, in sparse files of the run.
+  The 823K-state check runs under 50 MB with one worker and 110 MB with
+  four.
 
 2026-12-03 0.20.5:
 

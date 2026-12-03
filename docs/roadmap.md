@@ -88,15 +88,15 @@ from TLC.
   30 MB and 250 s under 20 MB. Still in memory, in order of what to move
   next:
   - A temporal property's check. Its product with the tableau, the
-    lists of each state's nodes, and the cache of its conditions are in
-    files with `-metadir`, as the states and steps; the nodes' search
-    fields, which each worker writes, are apart in memory. Of 823K
-    states, `[]<>P` under fairness checks under a 75 MB limit with one
-    worker and 125 MB with four. Still in memory: per state, its TLC
-    fingerprint, where its steps start and the decoded states' table (8
-    bytes each); per node, its search fields (16 bytes) and the search's
-    stacks (12); the decoded states, up to a sixteenth of the memory; and
-    in each worker, the pages of the checker's heap it writes.
+    lists of each state's nodes, the cache of its conditions and its
+    arrays of an element per state are in files with `-metadir`, as the
+    states and steps; the nodes' search fields, which each worker
+    writes, are apart in memory. Of 823K states, `[]<>P` under fairness
+    checks under a 50 MB limit with one worker and 110 MB with four.
+    Still in memory: the decoded states' table (8 bytes a state); per
+    node, its search fields (16 bytes) and the search's stacks (12); the
+    decoded states, up to a sixteenth of the memory; and in each worker,
+    the pages of the checker's heap it writes.
   - Every state found, encoded, for traces and liveness. TLC keeps only
     the states still to expand (`DiskStateQueue`), and for a trace a
     file of each state's fingerprint and predecessor (`TLCTrace`), from

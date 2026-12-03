@@ -12499,6 +12499,11 @@ static void *backed(const char *name, size_t bytes) {
 #endif
 }
 
+/* With -metadir, an array of an element for each state there can be, in
+   a file of the run, which is sparse: its pages are written out and
+   dropped as memory fills. */
+static void *states_backed(const char *name, size_t elem) { return in_worker ? NULL : backed(name, (elem << 29) + elem); }
+
 /* Memory for name: its file in -metadir, or shared between the workers,
    or this process's mapping. */
 static void *shared(size_t bytes);
@@ -18317,6 +18322,7 @@ static Known *known;
 static int natom_files;
 static int nknown, known_states;
 static size_t *step_atoms, known_steps;
+static int step_atoms_backed;   /* step_atoms is a file's */
 static signed char **atom_vals;
 static Value ***decoded;
 static int capdecoded;
@@ -18696,10 +18702,12 @@ static int pnode_find(int s, int t, int create) {
    after each state whose successors outgrew it, in the order of the
    search. */
 static int *live_cap, nlive_cap, live_mult = 1;
+static int live_cap_backed;   /* live_cap is a file's: a worker writes in it what the checker would */
 
 static int succ_table_size(int s) {
+    if (!live_cap) live_cap_backed = (live_cap = states_backed("live_cap", sizeof(int))) != NULL;
     for (; nlive_cap <= s; nlive_cap++) {
-        if (nlive_cap % 1024 == 0) live_cap = xrealloc(live_cap, sizeof(int) * (size_t)(nlive_cap + 1024));
+        if (nlive_cap % 1024 == 0 && !live_cap_backed) live_cap = xrealloc(live_cap, sizeof(int) * (size_t)(nlive_cap + 1024));
         Edges *r = &state_edges[nlive_cap];
         int len = live_cap[nlive_cap] = 16 * live_mult, count = r->nedges + 1;   /* each put grows a full table, the state's own too */
         for (int i = 0; i < count; i++) if (i >= len / 2) len = 2 * len + 1;
@@ -18712,7 +18720,7 @@ static int cmp_int(const void *x, const void *y) { return (*(const int *)x > *(c
 static int cmp_u64(const void *x, const void *y) { return (*(const uint64_t *)x > *(const uint64_t *)y) - (*(const uint64_t *)x < *(const uint64_t *)y); }
 
 static uint64_t *tlc_fps;   /* the TLC fingerprints of the first ntlc_fps states */
-static int ntlc_fps;
+static int ntlc_fps, tlc_fps_backed;
 
 /* The fingerprints of the states [lo, hi). Under symmetry or a view, a
    state's is that of another, which is decoded; else none is. */
@@ -18736,7 +18744,9 @@ static void orders_fill(void);
 static void tlc_fps_fill(void) {
     int from = ntlc_fps;
     if (from == nstates) return;
-    if (nworkers > 1) {
+    if (!tlc_fps) tlc_fps_backed = (tlc_fps = states_backed("tlc_fps", sizeof(uint64_t))) != NULL;
+    if (tlc_fps_backed) {}   /* shared with the workers, as a file's */
+    else if (nworkers > 1) {
         uint64_t *fps = shared(sizeof(uint64_t) * (size_t)nstates);
         if (from) memcpy(fps, tlc_fps, sizeof(uint64_t) * (size_t)from);
         unmap(tlc_fps);
@@ -19946,8 +19956,11 @@ static void atoms_keep(void) {
         for (int i = 0; i < nknown; i++) unmap(known[i].v);
         nknown = 0;
         known_states = nstates, known_steps = steps;
-        xfree(step_atoms);
-        step_atoms = xmalloc(sizeof(size_t) * (size_t)(nstates + 1));
+        if (!step_atoms_backed || in_worker) {   /* a worker's own */
+            if (!step_atoms_backed) xfree(step_atoms);
+            step_atoms_backed = (step_atoms = states_backed("step_atoms", sizeof(size_t))) != NULL;
+            if (!step_atoms) step_atoms = xmalloc(sizeof(size_t) * (size_t)(nstates + 1));
+        }
         for (int s = 0, n = 0; s < nstates; n += state_edges[s].nedges + 1, s++) step_atoms[s] = (size_t)n;
     }
     atom_vals = xrealloc(atom_vals, sizeof(signed char *) * (size_t)(natoms + 1));
@@ -29015,7 +29028,7 @@ static void reset_check(void) {
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(decoded_list); Z(ndecoded_list); Z(capdecoded_list); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
-    Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);
+    Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
