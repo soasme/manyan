@@ -17733,7 +17733,9 @@ static TF *tf_new(int op, TF *a, TF *b) {
         if (b->op == unit) return a;
         if (a->op == TF_TRUE + TF_FALSE - unit) return a;
         if (b->op == TF_TRUE + TF_FALSE - unit) return b;
-        if (a == b) return a;
+        /* Not []A /\ []A, which TLC keeps, so that <> of it is for the
+           tableau, not <>[]A, nor <>A \/ <>A under []. */
+        if (a == b && a->op != TF_ALWAYS && a->op != TF_EVENTUALLY) return a;
     }
     if ((op == TF_ALWAYS || op == TF_EVENTUALLY) && a->op == op) return a;   /* as TLC simplifies [][]A and <><>A */
     if (!tf_no_intern && op != TF_ATOM && tf_ht_size) {
