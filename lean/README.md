@@ -183,18 +183,33 @@ with twins in its context:
   for one fragment, below.
 
 `Ref/Fragment.lean` proves the evaluator's answers by induction over
-the expressions of a fragment (`Frag ν ρ κ e`, by kind `κ`): atoms,
-literal or bound to a name; names `ρ` binds to sets of atoms, enumerated
-or kept unevaluated (`ν` their members); set literals of atoms; and
-`\cup`, `\cap` and `\` of sets. `den` gives each its denotation. Where
-such an expression has a value at any depth, the value is as `den` says
-(`Frag.sound`): an atom is it, and a set is `Atoms`, enumerated with the
-denotation's elements, or kept unevaluated with membership, where it
-answers, answering by the denotation. These are claims about answers
-only, so no depth is needed: an answer at one depth is the answer at
-every deeper one (`ok_le`). Not in the fragment: `{x \in S : P}`,
-`{e : x \in S}`, `\A`, `\E` and Boolean operators, whose bodies the
-induction would need too.
+the expressions of a fragment (`Frag ν ρ κ e`, by kind `κ`):
+- atoms: literals, and names bound to atoms;
+- sets of atoms: names `ρ` binds to them, enumerated or kept unevaluated
+  (`ν` their members); set literals of atoms; `\cup`, `\cap` and `\`;
+  `{x \in S : p}`; and `{e : x \in S}` with `e` an atom;
+- Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
+  `~`, `\A x \in S : p` and `\E x \in S : p`.
+
+A binder's body is in the fragment for each member of its set. `den`
+gives each expression its denotation: an atom, a set of atoms, or a
+proposition. `Frag.sound`: at any depth, such an expression is
+`unknown` or has a value as `den` says; it is never `undef`. An atom is
+its denotation. A Boolean is the truth of its denotation. A set is
+`Atoms`: enumerated, its elements are the denotation's; kept
+unevaluated, membership in it at any depth is `unknown` or answers by
+the denotation. These are claims about answers only, so no depth is
+needed. `Frag.twins`: over two environments whose names denote alike,
+however their sets are written, a Boolean of the fragment answers alike
+where both answer.
+
+Not in the fragment:
+- functions (`[x \in S |-> e]`, `f[a]`, `DOMAIN`);
+- sets of sets;
+- `CHOOSE`;
+- arithmetic;
+- the `=` and `\in` of values of different kinds;
+- definitions and `LET`.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and

@@ -64,9 +64,11 @@ from TLC.
   a relation between values written differently beyond one level of
   nesting (done: sets of sets of atoms and functions from atoms,
   `mem_twins`, `choose_twins`, `equal_fcn_twin`; the evaluator by
-  induction for a fragment: set literals, `\cup`, `\cap` and `\` over sets of
-  atoms however written, `Frag.sound`) (`make fuzz-ref`
-  tests them with twins of each expression written otherwise).
+  induction for a fragment of sets of atoms however written: literals,
+  `\cup`, `\cap`, `\`, set filter and map, `=`, `\in`, `\subseteq`,
+  Boolean operators, `\A` and `\E`; `Frag.sound`, `Frag.twins`)
+  (`make fuzz-ref` tests them with twins of each expression written
+  otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and
   fuzz what the models cannot reach. The parallel search, the slicing of
   Init, the search for a fair cycle, the tableau, level checking and
