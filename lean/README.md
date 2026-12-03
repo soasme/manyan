@@ -8,7 +8,7 @@ the definitions of the standard modules.
 
 ```sh
 lake build                       # .lake/build/bin/ref
-lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono  # checks the proofs below
+lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin  # checks the proofs below
 echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/ref
 {1, 3, 5}
 printf '<<>>[1]\n' | .lake/build/bin/ref
@@ -137,6 +137,37 @@ function enumerated with atoms as keys and `[x \in D |-> e]` kept
 unevaluated, with the same domain and mapping each key alike, are
 applied alike (`apply_twin`), and `h = f` answers alike for either, `h`
 enumerated with distinct atoms as keys (`equal_fcn_twin`).
+
+`Ref/Twin.lean` gathers these into one relation. `Lift E` relates two
+results as `E` relates values, where both are values (`Agree` is `Lift
+Eq`), and its `bind` takes related values to related continuations: the
+walk's `bind` for two values. `Twin` relates values written differently,
+recursive over nesting: a value and itself, a set of atoms and a set
+kept unevaluated with the same members, a function from atoms and one
+kept unevaluated with the same domain and values, and enumerated sets
+whose members are twins one by one. Proved by cases on it: `v = A` and
+`v = B` for twins one level deep and `v` an atom, a set of atoms, a set
+kept unevaluated, a set of sets or a function from distinct atoms
+(`equal_lift`); `v \in` a family of such twins (`mem_lift`); `\A`,
+`\E` and `CHOOSE` over a family at any nesting where `P` answers alike
+on its members (`all_lift`, `choose_twins`); `f[a]` and `DOMAIN`.
+
+Not yet proved, so not yet a theorem that any expression answers alike
+with twins in its context:
+- `=` with twins on both sides, or on the left, and with `v` other than
+  the above (a function kept unevaluated, a set of functions); `\in`
+  with a twin on the left; families nested two levels or more, whose
+  comparisons run at depths where `SameMembers` is not assumed.
+- Every other operator on twins: `\cup`, `\cap`, `\`, `SUBSET`,
+  `UNION`, `\X`, `->`, `Seq`, `Cardinality`, `IsFiniteSet` (proved only
+  for one set enumerated and one kept unevaluated), `\subseteq`,
+  `\subset`, `Len`, `Head`, `Tail`, `Append`, `\o`, `SubSeq`, `:>`,
+  `@@`, record and function constructors, `EXCEPT`, and the binders
+  building sets and functions (`{x \in S : P}`, `{e : x \in S}`,
+  `[x \in S |-> e]`). Each must take twins to twins, and for those
+  that build a value kept unevaluated, `Twin` must hold of the results.
+- The evaluator itself: `eval` and `op` by induction, an environment of
+  twins giving twin results, which needs each case above.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and
