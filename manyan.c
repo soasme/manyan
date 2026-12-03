@@ -19983,7 +19983,7 @@ static void grow_follow(void) {
     decoded = xrealloc(decoded, sizeof(Value **) * (size_t)(capdecoded = n));
     memset(decoded + ngrown, 0, sizeof(Value **) * (size_t)(n - ngrown));
     real_succ = xrealloc(real_succ, sizeof(Successors) * (size_t)n);
-    memset(real_succ + ngrown, 0, sizeof(Successors) * (size_t)(n - ngrown));
+    memset(real_succ + nreal_succ, 0, sizeof(Successors) * (size_t)(n - nreal_succ));   /* none, but with symmetry or a view */
     nreal_succ = ngrown = n;
 }
 
