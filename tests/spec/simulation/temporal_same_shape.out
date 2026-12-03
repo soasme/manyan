@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Small was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Init line 8, col 9 to line 8, col 22 of module temporal_same_shape>
+/\ x = 0
+/\ y = 0
+
+State 2: <Next line 9, col 12 to line 9, col 31 of module temporal_same_shape>
+/\ x = 1
+/\ y = 0
+
+State 3: <Next line 9, col 12 to line 9, col 31 of module temporal_same_shape>
+/\ x = 2
+/\ y = 0
+
+State 4: Stuttering
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+exit 13

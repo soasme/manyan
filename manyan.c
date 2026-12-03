@@ -15991,6 +15991,7 @@ static void sim_print_stopped(States *b, int counted) {
 
 /* A simulated behavior: its states and the actions into them. */
 static int *sim_order, *sim_acts, sim_n;
+static int known_states;   /* of the atoms' values kept */
 
 static void live_eval(int lo, int n, int own);
 
@@ -16004,6 +16005,7 @@ static int sim_violates(States *trace) {
     }
     edge_pool_used = 0;
     nstates = nlevels = 0;
+    known_states = -1;   /* the values kept are of the behavior before, even of its shape */
     store.n = 0;
     if (fp_size) memset(fp_table, 0, sizeof(FpSlot) * (size_t)fp_size);
     fp_spilled = 0;

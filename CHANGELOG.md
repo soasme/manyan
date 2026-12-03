@@ -7,6 +7,10 @@ Unreleased:
   TLC's table of them does where a step goes to the state itself: TLC
   puts the state in again for the stuttering step, and a full table
   grows there, where Manyan left it as it was and so took another cycle.
+- A simulation checks a temporal property on each behavior with the
+  values of its conditions on that behavior, where it took those of the
+  behavior before when the two had as many states and steps, and so
+  missed a violation or reported one that was not.
 - With workers, they evaluate the conditions of the properties and
   fairness after the search, where one process did, and the check after
   takes each value evaluated there, where under `\A x \in S` it
