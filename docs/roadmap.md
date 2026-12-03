@@ -51,10 +51,12 @@ from TLC.
   fuzz-prove` asks TLAPS to prove the value Manyan prints, `make
   fuzz-ref` compares it with `lean/`, a reference semantics in Lean 4,
   and `make fuzz-model` Manyan's verdicts, counts and traces; `lean/`
-  proves that its computable oracle agrees with the classical one. Next:
-  a proof that its evaluator respects `=` for values it keeps
-  unevaluated (it is proved for the rest; `make fuzz-ref` tests it with
-  twins of each expression written otherwise).
+  proves that its computable oracle agrees with the classical one, and
+  that its evaluator respects `=` for values with nothing kept
+  unevaluated and `CHOOSE` does for the rest. Next: the same for values
+  it keeps unevaluated, which first needs the definition to give a set
+  kept unevaluated an `=`; it answers no quantifier over one (`make
+  fuzz-ref` tests it with twins of each expression written otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and
   fuzz what the models cannot reach. The parallel search, the slicing of
   Init, the search for a fair cycle, the tableau, level checking and

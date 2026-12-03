@@ -8,7 +8,7 @@ the definitions of the standard modules.
 
 ```sh
 lake build                       # .lake/build/bin/ref
-lake build Ref.Sound Ref.Choice Ref.Canon  # checks the proofs below
+lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy  # checks the proofs below
 echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/ref
 {1, 3, 5}
 printf '<<>>[1]\n' | .lake/build/bin/ref
@@ -51,7 +51,7 @@ have answers no program computes, like whether `\A x \in Nat : P` holds,
 or which value `CHOOSE` picks. The oracle `O` answers them:
 
 - `Oracle.classical χ` answers each one as TLA⁺ does, with `χ` the
-  choice function. `sem (Oracle.classical χ)` is the definition, and it
+  choice function, but for sets kept unevaluated (below). `sem (Oracle.classical χ)` is the definition, and it
   is not computable.
 - `Oracle.exec` answers what it can compute and says `unknown` to the
   rest. `sem Oracle.exec` is the reference that runs, specialized to
@@ -70,7 +70,12 @@ on those elements as a set, not on how the enumeration lists them:
 `Val.feq` (the same elements, the same graph) is an equivalence, the
 evaluator's `=` is `Val.feq` wherever it answers, at every depth and
 with any oracle (`eqSound_tie`), and sets it has equal give equal
-choices (`choose_eq`).
+choices (`choose_eq`). A value kept unevaluated is `Val.feq` to none, so
+among several such values the choice was the enumeration's first:
+`{f1, f2} = {f2, f1}` for recursive functions `f1` and `f2`, yet `CHOOSE`
+took `f1` from one and `f2` from the other. There it now answers only
+for one value (`choose_one`), and from sets the evaluator has equal it
+takes values the evaluator has equal (`choose_eq_lazy`).
 
 That `P` answers alike on equal values follows from how the evaluator
 keeps them. Every value it computes has its sets and functions sorted by
@@ -80,8 +85,14 @@ values the evaluator computes are the same if they are equal
 (`computed_eq`, `computed_eq_eval`), so nothing it computes from them
 can differ, and sorting does not change what a value is (`canon_feq`).
 Not proved: the same of a value kept unevaluated, as `{x \in Nat : x <
-2}`, which equals `{0, 1}` though it is written otherwise. `make
-fuzz-ref` tests it instead: each random expression has twins, its sets
+2}`, which equals `{0, 1}` though it is written otherwise. It keeps an
+expression to evaluate later, so a proof must follow every step of the
+evaluator with a relation between values written differently. And the
+definition has no `=` for such sets yet: membership in one forces the
+value tested, and a recursive function whose body has no value has
+none, so it never answers for every value, and `Oracle.classical`
+answers no quantifier over the set, nor `{x \in Nat : x < 2} = {0, 1}`
+(`Ref/Lazy.lean`). `make fuzz-ref` tests it instead: each random expression has twins, its sets
 kept unevaluated (`S \cup {u \in Nat : FALSE}`) or its functions
 recursive, and where the reference gives both a value, it is the same.
 
