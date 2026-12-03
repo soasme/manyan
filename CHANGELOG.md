@@ -63,7 +63,7 @@ Unreleased:
   sixteenth, is the least limit of the cgroups the process is in, from
   its own up, where it was the limit of the root one, which a container
   sets but a systemd unit's `MemoryMax` or a nested cgroup does not. The
-  823K-state check runs under 75 MB with one worker and 150 MB with
+  823K-state check runs under 75 MB with one worker and 125 MB with
   four.
 
 2026-12-03 0.20.5:
