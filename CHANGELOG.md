@@ -10,6 +10,11 @@ Unreleased:
   where one process did, and did again for each node of the state, past
   65536 states: the liveness bench at N = 7 with one property takes 6.8s
   with four workers, from 7.4s, and at N = 6 with both 1.75s, from 1.91s.
+- `ENABLED <<A>>_v`, as of each `WF_v(A)` and `SF_v(A)`, makes its
+  condition that v changes once, where it made it at each evaluation:
+  Examples' AllocatorImplementation, of 122 a state, takes 5% fewer
+  cycles, 2.46s with one worker, from 2.58s, and 0.72s with four, from
+  0.76s.
 
 2026-12-03 0.20.5:
 

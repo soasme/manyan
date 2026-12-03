@@ -2450,7 +2450,7 @@ struct Expr {
     int pos, end, ppos, pend; /* byte offsets in source (for -fmt) */
     Value *value;         /* X_SETENUM of literals of one kind, or a fixed product: its value, once computed */
     Inst *inst;           /* K_INSTCALL from the root module through instances without parameters: its chain */
-    Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is */
+    Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is; X_ANGLEACT: ~UNCHANGED v, once made */
 };
 
 enum { D_OP, D_FCN, D_CONST, D_VAR, D_BOUND, D_PARAM, D_INST, D_RECURSIVE, D_THM };   /* D_THM: a theorem's or assumption's name */
@@ -7783,6 +7783,7 @@ static Value *apply_oper(Value *op, Value **args, int n, Expr *where);
 static Value *call_def(Def *d, Expr **args, int n, Ctx c, Expr *call);
 static Value *memo_call(Def *d, Expr *e, Ctx c);
 static int enabled(Expr *a, Ctx c);
+static Expr *synth(int kind, Expr *at, int n, Expr *a, Expr *b);
 
 /* The value of a constant or variable, through the substitutions of the
    instances the context is in (§4.3). */
@@ -11645,21 +11646,14 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         if (gen(e->args[0], c, k)) return 1;
         return gen_unchanged(e->args[1], c, k);
     }
-    case X_ANGLEACT: {
-        Expr *u = NEW(Expr);
-        *u = *e;
-        u->kind = K_UNCHANGED;
-        u->n = 1;
-        u->args = NEWN(Expr *, 1);
-        u->args[0] = e->args[1];
-        Expr *not = NEW(Expr);
-        *not = *e;
-        not->kind = K_NOT;
-        not->n = 1;
-        not->args = NEWN(Expr *, 1);
-        not->args[0] = u;
-        return gen(e->args[0], c, mk_cont(not, c, k));
-    }
+    case X_ANGLEACT:
+        if (!e->fcn) {
+            Arena *saved = arena;
+            arena = &perm_arena;
+            e->fcn = synth(K_NOT, e, 1, synth(K_UNCHANGED, e, 1, e->args[1], NULL), NULL);
+            arena = saved;
+        }
+        return gen(e->args[0], c, mk_cont(e->fcn, c, k));
     case K_NOT:
         /* The step of <<A>>_v changes v. */
         if (e->args[0]->kind != K_UNCHANGED) break;

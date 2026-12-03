@@ -88,16 +88,16 @@ from TLC.
   and each spill rewrites the whole file, as TLC's does, so a table far
   smaller than the states costs time quadratic in them.
 - Checking should scale with cores, liveness checking included.
-- Open: since 6c39f84 liveness evaluates every condition of the
-  properties and fairness on every state and step after the search, as
-  TLC does as it expands each state, so an error there is TLC's. The
-  workers evaluate it, each value kept for the check after, but it is
-  more than the check needs, which evaluated only what its search
-  reached: on a 4-core Linux, AllocatorImplementation takes 2.4s with one
-  worker where it took 1.6s, and 0.94s with four where it took 0.64s;
-  the liveness bench at N = 6 1.9s with four where it took 1.7s.
-  Evaluating the conditions in the search, as each state is expanded,
-  would read each state once.
+- Since 6c39f84 liveness evaluates every condition of the properties and
+  fairness on every state and step after the search, as TLC does as it
+  expands each state, so an error there is TLC's. It is more than the
+  check needs, which evaluated only what its search reached, and the
+  workers share it: on a 4-core Linux, AllocatorImplementation takes
+  2.5s with one worker where it took 1.7s. What it costs is the
+  evaluations, which TLC makes too: 122 ENABLED a state there, 108 of
+  them the fairness of each of 36 messages. Decoding the states again is
+  1% of it, so evaluating them in the search would not save it; making
+  each evaluation cheaper does.
 - Before any speedup is kept, `docs/benchmark.md` must show it and show no
   regression elsewhere.
 
