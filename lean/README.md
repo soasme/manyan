@@ -185,12 +185,13 @@ with twins in its context:
 `Ref/Fragment.lean` proves the evaluator's answers by induction over
 the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
 the names `ρ` binds their denotations):
-- atoms: literals, and names bound to atoms;
+- atoms: literals, names bound to atoms, and `+`, `-`, `*` of integers;
 - sets of atoms: names `ρ` binds to them, enumerated or kept
   unevaluated; set literals of atoms; `\cup`, `\cap` and `\`;
-  `{x \in S : p}`; and `{e : x \in S}` with `e` an atom;
+  `{x \in S : p}`; `{e : x \in S}` with `e` an atom; and `a..b`;
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
-  `~`, `\A x \in S : p` and `\E x \in S : p`.
+  `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
+  integers.
 
 A binder's body is in the fragment for each member of its set. `den`
 gives each expression its denotation: an atom, a set of atoms, or a
@@ -209,7 +210,7 @@ Not in the fragment:
 - functions (`[x \in S |-> e]`, `f[a]`, `DOMAIN`);
 - sets of sets;
 - `CHOOSE`;
-- arithmetic;
+- `\div`, `%`, `^` and a minus of one integer;
 - the `=` and `\in` of values of different kinds;
 - definitions and `LET`.
 

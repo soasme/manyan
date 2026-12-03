@@ -6,12 +6,13 @@ import Ref.Canon
 
 The evaluator's answers for a fragment of the language, by induction
 over its expressions (`Frag`, by kind):
-- atoms: literals, and names bound to atoms;
+- atoms: literals, names bound to atoms, and `+`, `-`, `*` of integers;
 - sets of atoms: names bound to them, enumerated or kept unevaluated,
-  set literals of atoms, `\cup`, `\cap`, `\`,
-  `{x \in S : p}` and `{e : x \in S}`;
+  set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
+  `{e : x \in S}` and `a..b`;
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
-  `~`, `\A x \in S : p` and `\E x \in S : p`.
+  `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
+  integers.
 
 A binder's body is in the fragment for each member of its set, with the
 name bound to it. `den` gives each expression its denotation: an atom,
@@ -143,6 +144,19 @@ theorem eqv_refl : ∀ d : D, d.eqv d
   | atom _ => rfl
   | set _ => fun _ => Iff.rfl
   | prop _ => Iff.rfl
+
+/-- An operator of integers (`arith`) applied to two. -/
+def arith (o : String) (m n : Int) : D :=
+  match o with
+  | "+" => atom (.int (m + n))
+  | "-" => atom (.int (m - n))
+  | "*" => atom (.int (m * n))
+  | "<" => prop (m < n)
+  | "<=" => prop (m ≤ n)
+  | ">" => prop (m > n)
+  | ">=" => prop (m ≥ n)
+  | ".." => set fun v => ∃ i, v = .int i ∧ m ≤ i ∧ i ≤ n
+  | _ => prop False
 end D
 
 /-- The denotations of names. -/
@@ -170,6 +184,9 @@ def den (δ : DEnv) : Expr → D
   | .op "/\\" [p, q] => .prop ((den δ p).holds ∧ (den δ q).holds)
   | .op "\\/" [p, q] => .prop ((den δ p).holds ∨ (den δ q).holds)
   | .op "~" [p] => .prop ¬ (den δ p).holds
+  | .op o [a, b] => match den δ a, den δ b with
+    | .atom (.int m), .atom (.int n) => D.arith o m n
+    | _, _ => .prop False
   | .bind .filter x s p => .set fun v => (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds
   | .bind .map x s e => .set fun v => ∃ u, (den δ s).mem u ∧ den (δ.bind x (.atom u)) e = .atom v
   | .bind .all x s p => .prop (∀ v, (den δ s).mem v → (den (δ.bind x (.atom v)) p).holds)
@@ -630,10 +647,11 @@ theorem Builtin.lookup {ρ o} (h : Builtin w ρ o) (k) : (tie (.classical χ) w 
 inductive Kind | atom | set | bool
 
 variable (χ w) in
-/-- The fragment, by kind: atoms, literal or bound to a name; sets of
-atoms bound to names, set literals of atoms, `\cup`,
-`\cap`, `\`, `{x \in S : p}` and `{e : x \in S}`; and `=`, `\in`,
-`\subseteq`, `/\`, `\/`, `~`, `\A` and `\E`. -/
+/-- The fragment, by kind: atoms, literal or bound to a name, and `+`,
+`-`, `*` of integers; sets of atoms bound to names, set literals of
+atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`, `{e : x \in S}` and `a..b`;
+and `=`, `\in`, `\subseteq`, `/\`, `\/`, `~`, `\A`, `\E`, and `<`, `<=`,
+`>`, `>=` of integers. -/
 inductive Frag : Env → DEnv → Kind → Expr → Prop
   | int {ρ δ} n : Frag ρ δ .atom (.int n)
   | str {ρ δ} s : Frag ρ δ .atom (.str s)
@@ -668,6 +686,12 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
   | or {ρ δ p q} : Builtin w ρ "\\/" → Frag ρ δ .bool p → Frag ρ δ .bool q →
       Frag ρ δ .bool (.op "\\/" [p, q])
   | not {ρ δ p} : Builtin w ρ "~" → Frag ρ δ .bool p → Frag ρ δ .bool (.op "~" [p])
+  | arith {ρ δ o a b} : Builtin w ρ o → o ∈ ["+", "-", "*"] → Frag ρ δ .atom a → Frag ρ δ .atom b →
+      (∃ m, den δ a = .atom (.int m)) → (∃ n, den δ b = .atom (.int n)) → Frag ρ δ .atom (.op o [a, b])
+  | less {ρ δ o a b} : Builtin w ρ o → o ∈ ["<", "<=", ">", ">="] → Frag ρ δ .atom a → Frag ρ δ .atom b →
+      (∃ m, den δ a = .atom (.int m)) → (∃ n, den δ b = .atom (.int n)) → Frag ρ δ .bool (.op o [a, b])
+  | range {ρ δ a b} : Builtin w ρ ".." → Frag ρ δ .atom a → Frag ρ δ .atom b →
+      (∃ m, den δ a = .atom (.int m)) → (∃ n, den δ b = .atom (.int n)) → Frag ρ δ .set (.op ".." [a, b])
   | all {ρ δ x s p} : Frag ρ δ .set s →
       (∀ v, (den δ s).mem v → Frag ((x, .val v) :: ρ) (δ.bind x (.atom v)) .bool p) →
       Frag ρ δ .bool (.bind .all x s p)
@@ -931,6 +955,59 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
           cases a
           · rfl
           · exact absurd (ha.1 rfl) h⟩⟩
+  | arith hl ho _ _ ha hb iha ihb =>
+    refine sem_good fun n σ => ?_
+    show Good ((tie _ w n).op σ _ _ _) _
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+    obtain ⟨i, di⟩ := ha
+    obtain ⟨j, dj⟩ := hb
+    rcases ho with rfl | rfl | rfl <;>
+    · rw [op_strict _ (hl.lookup n) (by simp [special])]
+      exact strictOp2_good (by decide) (iha n σ) (ihb n σ) (fun _ h => h.plain) (fun _ h => h.plain)
+        fun A B ⟨_, dA⟩ ⟨_, dB⟩ => by
+          rw [di, D.atom.injEq] at dA
+          rw [dj, D.atom.injEq] at dB
+          subst dA dB
+          rw [strict_two _ (by decide) (by decide) (by decide)]
+          exact Good.pure ⟨rfl, by simp [den, di, dj, D.arith]⟩
+  | less hl ho _ _ ha hb iha ihb =>
+    refine sem_good fun n σ => ?_
+    show Good ((tie _ w n).op σ _ _ _) _
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+    obtain ⟨i, di⟩ := ha
+    obtain ⟨j, dj⟩ := hb
+    rcases ho with rfl | rfl | rfl | rfl <;>
+    · rw [op_strict _ (hl.lookup n) (by simp [special])]
+      exact strictOp2_good (by decide) (iha n σ) (ihb n σ) (fun _ h => h.plain) (fun _ h => h.plain)
+        fun A B ⟨_, dA⟩ ⟨_, dB⟩ => by
+          rw [di, D.atom.injEq] at dA
+          rw [dj, D.atom.injEq] at dB
+          subst dA dB
+          rw [strict_two _ (by decide) (by decide) (by decide)]
+          exact Good.pure ⟨_, rfl, by simp [den, di, dj, D.arith, D.holds]⟩
+  | range hl _ _ ha hb iha ihb =>
+    refine sem_good fun n σ => ?_
+    show Good ((tie _ w n).op σ _ _ _) _
+    obtain ⟨i, di⟩ := ha
+    obtain ⟨j, dj⟩ := hb
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp2_good (by decide) (iha n σ) (ihb n σ) (fun _ h => h.plain) (fun _ h => h.plain)
+      fun A B ⟨_, dA⟩ ⟨_, dB⟩ => by
+        rw [di, D.atom.injEq] at dA
+        rw [dj, D.atom.injEq] at dB
+        subst dA dB
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        show Good (if j - i ≥ limit then (unknown "a range too large to enumerate" : M Val)
+          else pure (Val.set ((List.range (j - i + 1).toNat).map fun (k : Nat) => .int (i + k)))) _
+        split
+        · exact Good.unknown
+        · refine Good.pure ⟨fun v => ∃ k, v = .int k ∧ i ≤ k ∧ k ≤ j, by simp [den, di, dj, D.arith],
+            atoms_set ?_ fun v => ?_⟩
+          · rintro _ ⟨k, rfl, -⟩; rfl
+          · simp only [List.mem_map, List.mem_range]
+            constructor
+            · rintro ⟨k, hk, rfl⟩; exact ⟨_, rfl, by omega, by omega⟩
+            · rintro ⟨k, rfl, h1, h2⟩; exact ⟨(k - i).toNat, by omega, by simp; omega⟩
   | @filter ρ' δ' x s p _ _ ihs ihp =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
