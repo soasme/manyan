@@ -1,4 +1,4 @@
-import Ref.Sound
+import Ref.Choice
 
 /-!
 # `=` on sets kept unevaluated
@@ -16,7 +16,18 @@ Its answers depend on a set only through its members: `v \in S` and
 (`equal_agree_lazy`), and, between two sets kept unevaluated, `\A`, `\E`
 and `S \subseteq T` (`all_agree`), `S = C` (`equal_agree`), `CHOOSE`
 (`choose_agree`), `IsFiniteSet` and `Cardinality` (`isFiniteSet_agree`,
-`cardinality_agree`).
+`cardinality_agree`). Between an enumerated set of atoms and a set kept
+unevaluated with the same members, `\A`, `\E`, `CHOOSE`, `IsFiniteSet` and
+`Cardinality` answer alike (`all_atoms` … `choose_atoms`), as of `{0, 1}` and
+`{x \in Nat : x < 2}` (`all_pair_lt2`).
+
+Not of a set marked infinite: the definition has `Nat \ {"a"}` with no
+members, equal to `{x \in Nat \ {"a"} : TRUE}`, which is equal to `{}`,
+while `Nat \ {"a"}` is not (`eq_not_transitive`); `IsFiniteSet` answers
+otherwise of the two (`isFiniteSet_natNoA`, `isFiniteSet_twin`), and
+`\A x \in Nat \ {"a"} : FALSE` holds (`all_natNoA`). Reading a value
+whose membership TLA⁺ leaves open as outside is one answer TLA⁺ allows
+for each value, but not for all of them at once.
 -/
 namespace Ref
 
@@ -304,6 +315,341 @@ theorem equal_agree (C) : Agree (c.equal (.lazy s) C) (c.equal (.lazy t) C) := b
   split
   · exact classical_same_left hm
   · exact Agree.refl
+
+end
+
+/-! ## Sets of atoms, enumerated or kept unevaluated
+
+An enumerated set of atoms has its elements as members and no others,
+as nothing else is equal to an atom. A set kept unevaluated with the
+same members takes the same values in each, so `\A`, `\E`, `CHOOSE`,
+`IsFiniteSet` and `Cardinality` answer alike of the two. -/
+
+/-- A Boolean, number, string or model value: the only value equal to it is itself. -/
+def Val.atom : Val → Bool
+  | .bool _ | .int _ | .str _ | .model _ => true
+  | _ => false
+
+theorem equal_atom (c : Ctx) {u : Val} (hu : u.atom) (v) : c.equal v u = .ok true ↔ v = u := by
+  cases u <;> simp [Val.atom] at hu <;> cases v <;>
+    simp [Ctx.equal, Val.isFcn, Val.isSet, pure, Except.pure]
+
+theorem feq_atom_iff {u : Val} (hu : u.atom) (v) : v.feq u = true ↔ v = u := by
+  cases u <;> simp [Val.atom] at hu <;> cases v <;> simp [Val.feq]
+
+theorem anyOf_of_mem : ∀ {l : List (M Bool)}, .ok true ∈ l → anyOf l = .ok true
+  | a :: l, h => by
+    rw [Agree.anyOf_cons]
+    rcases List.mem_cons.1 h with rfl | h
+    · rfl
+    · have := anyOf_of_mem h
+      rcases a with _ | ⟨_ | _⟩ <;> simp [Agree.anyStep, this]
+
+theorem mem_atoms (O w n) {l : List Val} (hl : ∀ u ∈ l, u.atom) (v) :
+    (tie O w (n + 2)).mem v (.set l) = .ok true ↔ v ∈ l := by
+  rw [tie_mem]; unfold Ctx.member; rw [tie_eq]
+  constructor
+  · intro h
+    obtain ⟨m, hm, e⟩ := anyOf_true h
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
+    rw [equal_atom _ (hl u hu)] at e
+    exact e ▸ hu
+  · intro h
+    exact anyOf_of_mem (List.mem_map.2 ⟨v, h, (equal_atom _ (hl v h) v).2 rfl⟩)
+
+theorem strictAll_cons (a : M Bool) (l) : strictAll (a :: l) = (do let b ← a; let r ← strictAll l; pure (b && r)) := by
+  unfold strictAll
+  rcases a with _ | b <;> simp [List.mapM_cons, bind, Except.bind, pure, Except.pure]
+  cases List.mapM id l <;> rfl
+
+theorem strictAll_ok {p : Val → M Bool} : ∀ {l : List Val} {x}, strictAll (l.map p) = .ok x →
+    (x = true ↔ ∀ u ∈ l, p u = .ok true)
+  | [], x, h => by simp [strictAll, bind, Except.bind, pure, Except.pure] at h; simp [h]
+  | a :: l, x, h => by
+    rw [List.map_cons, strictAll_cons] at h
+    cases hp : p a with
+    | error => simp [hp, bind, Except.bind] at h
+    | ok b =>
+      cases hr : strictAll (l.map p) with
+      | error => simp [hp, hr, bind, Except.bind] at h
+      | ok r =>
+        simp [hp, hr, bind, Except.bind, pure, Except.pure] at h
+        subst h
+        simp [strictAll_ok hr, hp]
+
+theorem filterAuxM_ok {p : Val → M Bool} : ∀ {l acc r : List Val}, List.filterAuxM p l acc = .ok r →
+    ∀ v, v ∈ r ↔ v ∈ acc ∨ (v ∈ l ∧ p v = .ok true)
+  | [], acc, r, h, v => by
+    simp [List.filterAuxM, pure, Except.pure] at h; subst h; simp
+  | a :: l, acc, r, h, v => by
+    simp only [List.filterAuxM] at h
+    cases hp : p a with
+    | error => simp [hp, bind, Except.bind] at h
+    | ok b =>
+      simp only [hp, bind, Except.bind] at h
+      rw [filterAuxM_ok h v]
+      cases b <;> by_cases e : v = a <;> simp_all
+
+theorem filterM_ok {p : Val → M Bool} {l r : List Val} (h : l.filterM p = .ok r) (v) :
+    v ∈ r ↔ v ∈ l ∧ p v = .ok true := by
+  unfold List.filterM at h
+  cases ha : List.filterAuxM p l [] with
+  | error => simp [ha, bind, Except.bind] at h
+  | ok r' =>
+    simp [ha, bind, Except.bind, pure, Except.pure] at h
+    subst h
+    simp [filterAuxM_ok ha v]
+
+section
+variable {χ : (Val → Prop) → Val} {l : List Val}
+
+theorem classical_all_list {m p : Val → M Bool} (hm : ∀ v, m v = .ok true ↔ v ∈ l) :
+    Agree (strictAll (l.map p)) ((Oracle.classical χ).all m p) := by
+  intro x y h1 h2
+  simp only [Oracle.classical] at h2
+  split at h2
+  · simp only [pure, Except.pure, Except.ok.injEq] at h2
+    subst h2
+    apply bool_of_iff
+    rw [strictAll_ok h1]
+    simp only [decide_eq_true_eq, hm]
+  · cases h2
+
+open Classical in
+theorem classical_finite_list {eq : Val → Val → M Bool} {m : Val → M Bool} (hm : ∀ v, m v = .ok true ↔ v ∈ l)
+    (he : ∀ v ∈ l, eq v v = .ok true) : Agree (pure true) ((Oracle.classical χ).finite eq m) := by
+  intro x y h1 h2
+  simp only [Oracle.classical] at h2
+  split at h2
+  · simp only [pure, Except.pure, Except.ok.injEq] at h1 h2
+    subst h1 h2
+    exact (decide_eq_true ⟨l, fun v hv => ⟨v, (hm v).1 hv, he v ((hm v).1 hv)⟩⟩).symm
+  · cases h2
+
+/-- Lists of atoms without duplicates, with the same elements, are as long. -/
+theorem classical_card_list {eq : Val → Val → M Bool} {m : Val → M Bool} (hm : ∀ v, m v = .ok true ↔ v ∈ l)
+    (ha : ∀ u ∈ l, u.atom) (he : ∀ v u, u.atom → (eq v u = .ok true ↔ v = u)) (hn : l.Nodup) :
+    Agree (pure l.length) ((Oracle.classical χ).card eq m) := by
+  intro x y h1 h2
+  simp only [Oracle.classical] at h2
+  split at h2
+  case isFalse => cases h2
+  rename_i h
+  simp only [pure, Except.pure, Except.ok.injEq] at h1 h2
+  obtain ⟨l', hk, hin, hcover, hp⟩ := Classical.choose_spec h.2
+  have sub : l' ⊆ l := fun w hw => (hm w).1 (hin w hw)
+  have sup : l ⊆ l' := fun v hv => by
+    obtain ⟨w, hw, e⟩ := hcover v ((hm v).2 hv)
+    exact ((he v w (ha w (sub hw))).1 e) ▸ hw
+  have hn' : l'.Nodup := List.Pairwise.imp_of_mem
+    (fun ha' _ hab e => by subst e; rw [(he _ _ (ha _ (sub ha'))).2 rfl] at hab; cases hab) hp
+  rw [← h1, ← h2, ← hk]
+  exact Nat.le_antisymm (hn.length_le_of_subset sup) (hn'.length_le_of_subset sub)
+
+/-- `CHOOSE` among the atoms `l`, as enumerated and as kept unevaluated,
+for a choice function `χ`. -/
+theorem classical_choose_list (hχ : ∀ P : Val → Prop, (∃ v, P v) → P (χ P)) (ha : ∀ u ∈ l, u.atom)
+    {sat sat' : Val → M Bool} (hs : ∀ v, sat' v = .ok true ↔ v ∈ l) :
+    Agree ((Oracle.classical χ).choose sat (some l)) ((Oracle.classical χ).choose sat' none) := by
+  intro a b h1 h2
+  simp only [Oracle.classical] at h2
+  split at h2
+  case isFalse => cases h2
+  simp only [pure, Except.pure, Except.ok.injEq] at h2
+  subst h2
+  cases l with
+  | nil => cases h1
+  | cons z rest =>
+    simp only [Oracle.classical] at h1
+    split at h1
+    case isFalse => cases h1
+    simp only [pure, Except.pure, Except.ok.injEq] at h1
+    subst h1
+    -- χ chooses among the same values, one of them.
+    have e : (fun v => ∃ u ∈ z :: rest, v.feq u = true) = (fun v => sat' v = .ok true) := by
+      funext v
+      apply propext
+      rw [hs]
+      exact ⟨fun ⟨u, hu, h⟩ => (feq_atom_iff (ha u hu) v).1 h ▸ hu,
+        fun h => ⟨v, h, (feq_atom_iff (ha v h) v).2 rfl⟩⟩
+    rw [e]
+    have hc := (hs _).1 (hχ (fun v => sat' v = .ok true) ⟨z, (hs z).2 (.head _)⟩)
+    generalize χ (fun v => sat' v = .ok true) = c at hc ⊢
+    cases hfind : (z :: rest).find? c.feq with
+    | none => exact absurd ((feq_atom_iff (ha c hc) c).2 rfl) (List.find?_eq_none.1 hfind c hc)
+    | some u => exact ((feq_atom_iff (ha u (List.mem_of_find?_eq_some hfind)) c).1 (List.find?_some hfind)).symm
+
+end
+
+theorem binder_choose_set (c : Ctx) (σ ρ x l body) : c.binder σ ρ .choose x (.set l) body =
+    (do let sat ← l.filterM fun v => c.ev σ ((x, .val v) :: ρ) body >>= asBool
+        c.O.choose (fun v => do pure ((← c.mem v (.set l)) && (← c.ev σ ((x, .val v) :: ρ) body >>= asBool)))
+          (some sat)) := rfl
+
+section
+variable {χ : (Val → Prop) → Val} {w : World} {n : Nat} {l : List Val} {s : Lazy}
+  (hl : ∀ u ∈ l, u.atom) (hs : (Val.lazy s).isSet)
+  (hm : SameMembers (tie (.classical χ) w (n + 2)) (.set l) (.lazy s))
+include hl hm
+
+theorem mem_lazy_atoms (v) : (tie (.classical χ) w (n + 2)).mem v (.lazy s) = .ok true ↔ v ∈ l :=
+  (hm v).symm.trans (mem_atoms _ _ _ hl v)
+
+include hs
+
+/-- `\A x \in S : P`. -/
+theorem all_atoms (p) : Agree ((tie (.classical χ) w (n + 2)).all (.set l) p)
+    ((tie (.classical χ) w (n + 2)).all (.lazy s) p) := by
+  rw [all_lazy hs, tie_O]
+  exact classical_all_list (mem_lazy_atoms hl hm)
+
+/-- `\E x \in S : P`. -/
+theorem any_atoms (p) : Agree ((tie (.classical χ) w (n + 2)).any (.set l) p)
+    ((tie (.classical χ) w (n + 2)).any (.lazy s) p) :=
+  Agree.map _ (all_atoms hl hs hm _)
+
+/-- `IsFiniteSet(S)`, for `S` not marked infinite. -/
+theorem isFiniteSet_atoms (hi : s.infinite = false) :
+    Agree ((tie (.classical χ) w (n + 2)).strict1 "IsFiniteSet" (.set l))
+      ((tie (.classical χ) w (n + 2)).strict1 "IsFiniteSet" (.lazy s)) := by
+  rw [isFiniteSet_lazy hs hi, tie_O]
+  refine Agree.map Val.bool (classical_finite_list (mem_lazy_atoms hl hm) fun v hv => ?_)
+  rw [tie_eq]
+  exact (equal_atom _ (hl v hv) v).2 rfl
+
+/-- `Cardinality(S)`, for `S` not marked infinite and `l` without duplicates. -/
+theorem cardinality_atoms (hi : s.infinite = false) (hn : l.Nodup) :
+    Agree ((tie (.classical χ) w (n + 2)).strict1 "Cardinality" (.set l))
+      ((tie (.classical χ) w (n + 2)).strict1 "Cardinality" (.lazy s)) := by
+  rw [cardinality_lazy hs hi, tie_O, tie_eq]
+  exact Agree.map (fun k : Nat => Val.int k)
+    (classical_card_list (mem_lazy_atoms hl hm) hl (fun v _ hu => equal_atom _ hu v) hn)
+
+/-- `CHOOSE x \in S : P`, for a choice function `χ`. -/
+theorem choose_atoms (hχ : ∀ P : Val → Prop, (∃ v, P v) → P (χ P)) (σ ρ x body) :
+    Agree ((tie (.classical χ) w (n + 2)).binder σ ρ .choose x (.set l) body)
+      ((tie (.classical χ) w (n + 2)).binder σ ρ .choose x (.lazy s) body) := by
+  rw [binder_choose hs, binder_choose_set, tie_O]
+  intro a b h1 h2
+  cases hf : List.filterM (fun v => (tie (.classical χ) w (n + 2)).ev σ ((x, .val v) :: ρ) body >>= asBool) l with
+  | error => rw [hf] at h1; cases h1
+  | ok sat =>
+    rw [hf] at h1
+    refine classical_choose_list hχ (fun u hu => hl u ((filterM_ok hf u).1 hu).1) (fun v => ?_) _ _ h1 h2
+    rw [and_true_iff, mem_lazy_atoms hl hm, filterM_ok hf]
+end
+
+theorem pair_lt2 (χ n) : SameMembers (tie (.classical χ) {} (n + 4)) pair lt2 := by
+  intro v
+  rw [mem_pair, mem_lt2]
+  cases v <;> simp
+  omega
+
+/-- `\A x \in {0, 1} : P` and `\A x \in {x \in Nat : x < 2} : P`. -/
+theorem all_pair_lt2 (χ n p) :
+    Agree ((tie (.classical χ) {} (n + 4)).all pair p) ((tie (.classical χ) {} (n + 4)).all lt2 p) :=
+  all_atoms (by simp [Val.atom]) rfl (pair_lt2 χ n) p
+
+/-! ## A set marked infinite
+
+`Nat \ {"a"}` is marked infinite, so it is not `{}`. But `k = "a"` is
+`undef` for a number `k`, so the definition reads each `k` as outside
+it, and it has no members: its twin `{x \in Nat \ {"a"} : TRUE}` is
+equal both to it and to `{}`. TLA⁺ has at most one number equal to
+`"a"`, so the set is infinite, yet `\A x \in Nat \ {"a"} : FALSE` holds. -/
+
+/-- `Nat \ {"a"}`, which the evaluator marks infinite. -/
+def natNoA : Val := .lazy (.diff (.lazy .nat) (.set [.str "a"]))
+
+/-- `{x \in Nat \ {"a"} : TRUE}`, which it does not. -/
+def natNoA' : Val := .lazy (.filter natNoA "x" (.bool true) [] St.empty)
+
+/-- Read as outside a set: `FALSE`, or `undef`. -/
+def Outside (r : M Bool) : Prop := r = .ok false ∨ ∃ why, r = .error (.undef why)
+
+theorem equal_str (c : Ctx) (v t) : c.equal v (.str t) =
+    match v with | .str s => .ok (s == t) | _ => undef "= between values of different kinds" := by
+  cases v <;> simp [Ctx.equal, Val.isFcn, Val.isSet, pure, Except.pure]
+
+/-- Every natural number `k` is outside `Nat \ {"a"}`, since `k = "a"` is `undef`. -/
+theorem mem_natNoA (O w n v) : Outside ((tie O w (n + 3)).mem v natNoA) := by
+  show Outside (do pure ((← (tie O w (n + 1)).member v (.lazy .nat)) &&
+    !(← anyOf [(tie O w n).equal v (.str "a")])))
+  rw [equal_str]
+  cases v
+  case int k =>
+    show Outside (do pure ((← pure (decide (k ≥ 0))) && !(← anyOf [undef _])))
+    simp [Outside, anyOf, pure, Except.pure, bind, Except.bind]
+  case str t =>
+    show Outside (do pure ((← pure false) && !(← anyOf [.ok (t == "a")])))
+    cases t == "a" <;> simp [Outside, anyOf, pure, Except.pure, bind, Except.bind]
+  all_goals
+    show Outside (do pure ((← pure false) && !(← anyOf [undef _])))
+    simp [Outside, anyOf, pure, Except.pure, bind, Except.bind]
+
+theorem Outside.not_true {r : M Bool} (h : Outside r) : r ≠ .ok true := by
+  rcases h with h | ⟨_, h⟩ <;> rw [h] <;> simp
+
+theorem Outside.not_unknown {r : M Bool} (h : Outside r) (why) : r ≠ .error (.unknown why) := by
+  rcases h with h | ⟨_, h⟩ <;> rw [h] <;> simp
+
+theorem mem_natNoA' (O w n v) : Outside ((tie O w (n + 4)).mem v natNoA') := by
+  show Outside ((do
+    if !(← (tie O w (n + 3)).mem v natNoA) then return false
+    (tie O w (n + 3)).ev St.empty [("x", .val v)] (.bool true) >>= asBool) : M Bool)
+  rcases mem_natNoA O w n v with h | ⟨why, h⟩ <;> rw [h] <;>
+    simp [Outside, pure, Except.pure, bind, Except.bind]
+
+theorem decided_outside {m : Val → M Bool} (h : ∀ v, Outside (m v)) : decided m :=
+  fun v => (h v).not_unknown
+
+section
+variable (χ : (Val → Prop) → Val) (w : World) (n : Nat)
+
+/-- `Nat \ {"a"} = {x \in Nat \ {"a"} : TRUE}`. -/
+theorem natNoA_eq_twin : (tie (.classical χ) w (n + 5)).eq natNoA natNoA' = .ok true := by
+  show (tie (.classical χ) w (n + 4)).O.same (fun v => (tie (.classical χ) w (n + 4)).mem v natNoA)
+    (fun v => (tie (.classical χ) w (n + 4)).mem v natNoA') = _
+  rw [tie_O, classical_same, ite_eq_left ⟨decided_outside fun v => mem_natNoA _ _ (n + 1) v,
+    decided_outside fun v => mem_natNoA' _ _ n v⟩]
+  simp [pure, Except.pure, (mem_natNoA _ _ (n + 1) _).not_true, (mem_natNoA' _ _ n _).not_true]
+
+/-- `{x \in Nat \ {"a"} : TRUE} = {}`. -/
+theorem twin_eq_empty : (tie (.classical χ) w (n + 5)).eq natNoA' (.set []) = .ok true := by
+  show (tie (.classical χ) w (n + 4)).O.same (fun v => (tie (.classical χ) w (n + 4)).mem v natNoA')
+    (fun v => anyOf []) = _
+  rw [tie_O, classical_same, ite_eq_left ⟨decided_outside fun v => mem_natNoA' _ _ n v,
+    decided_outside fun v => .inl rfl⟩]
+  simp [pure, Except.pure, anyOf, (mem_natNoA' _ _ n _).not_true]
+
+/-- `Nat \ {"a"} = {}` is `FALSE`: the set is marked infinite. -/
+theorem natNoA_eq_empty : (tie (.classical χ) w (n + 1)).eq natNoA (.set []) = .ok false := rfl
+
+/-- `\A x \in Nat \ {"a"} : P` holds of every `P`. -/
+theorem all_natNoA (p) : (tie (.classical χ) w (n + 4)).all natNoA p = .ok true := by
+  show (tie (.classical χ) w (n + 4)).O.all (fun v => (tie (.classical χ) w (n + 4)).mem v natNoA) p = _
+  rw [tie_O]
+  simp only [Oracle.classical]
+  rw [ite_eq_left ⟨decided_outside fun v => mem_natNoA _ _ (n + 1) v,
+    fun v h => absurd h (mem_natNoA _ _ (n + 1) v).not_true⟩]
+  simp [pure, Except.pure, (mem_natNoA _ _ (n + 1) _).not_true]
+
+/-- So `=` is not transitive. -/
+theorem eq_not_transitive : (tie (.classical χ) w (n + 5)).eq natNoA natNoA' = .ok true ∧
+    (tie (.classical χ) w (n + 5)).eq natNoA' (.set []) = .ok true ∧
+    (tie (.classical χ) w (n + 5)).eq natNoA (.set []) = .ok false :=
+  ⟨natNoA_eq_twin χ w n, twin_eq_empty χ w n, natNoA_eq_empty χ w (n + 4)⟩
+
+/-- And `IsFiniteSet` answers otherwise of sets it has equal. -/
+theorem isFiniteSet_natNoA : (tie (.classical χ) w n).strict1 "IsFiniteSet" natNoA = .ok (.bool false) := rfl
+
+theorem isFiniteSet_twin : (tie (.classical χ) w (n + 4)).strict1 "IsFiniteSet" natNoA' = .ok (.bool true) := by
+  show Val.bool <$> (tie (.classical χ) w (n + 4)).O.finite (tie (.classical χ) w (n + 4)).eq
+    (fun v => (tie (.classical χ) w (n + 4)).mem v natNoA') = _
+  rw [tie_O]
+  simp only [Oracle.classical]
+  rw [ite_eq_left (decided_outside fun v => mem_natNoA' _ _ n v)]
+  simp [pure, Except.pure, Functor.map, Except.map, (mem_natNoA' _ _ n _).not_true]
 
 end
 
