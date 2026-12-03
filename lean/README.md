@@ -189,7 +189,8 @@ the names `ρ` binds their denotations):
   module or a `LET`, where `d` is in the fragment; and operators with
   arguments, as `f(x) == d`, applied to arguments passed as expressions
   (not a `LAMBDA` nor an operator), where `d` is in the fragment with
-  the arguments bound;
+  the arguments bound; and `IF p THEN a ELSE b`, where the branch taken
+  is in the fragment;
 - atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
   `^` and the minus of integers where they have a value (not `\div` or
   `%` by a number not positive, nor a negative power or `0^0`), and
@@ -202,7 +203,11 @@ the names `ρ` binds their denotations):
   Booleans, or such functions): names `ρ` binds to them,
   `[x \in S |-> e]`, records and tuples (`r.f` is `r["f"]`, so in the
   fragment where `"f"` is a field), and `[f EXCEPT ![a] = e]` with `e`
-  of the kind for each `@` (unknown for `f` kept unevaluated);
+  of the kind for each `@` (unknown for `f` kept unevaluated); and
+  recursive functions `f[x \in S] == e` to atoms or Booleans, where some
+  function solves `e` for `f` (its denotation is one, `D.fix`), and `e`
+  is in the fragment with `f` bound to a function as claimed at any
+  depth;
 - Booleans: `=` of two values of one kind (functions too), `\in`,
   `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`, and
   `<`, `<=`, `>`, `>=` of integers.
@@ -222,14 +227,17 @@ out, since it is `undef`. `Fits` says, by kind, when a value is as a
 denotation says. These are claims about answers only, made up to a
 depth `N`, as is the fragment (`Frag N`: its names' values are claimed
 up to `N`); `Frag.sound` proves them, by induction on the expression, at
-each depth up to `N`, and `Frag.good` at every depth. `Frag.twins`: over two environments whose names denote alike
+each depth up to `N`, and `Frag.good` at every depth. A recursive
+function's body applies the function one level down, so it is as
+claimed by induction on the depth, values of a kind that claims nothing
+of depth (atoms, Booleans) being as claimed at any. `Frag.twins`: over two environments whose names denote alike
 (one `δ` for both: the same atoms, and sets with the same members),
 however their sets are written, a Boolean of the fragment answers alike
 where both answer.
 
 Not in the fragment:
 - `EXCEPT` with more than one update or a path longer than one, and
-  recursive functions;
+  recursive functions to sets or functions;
 - sets of sets;
 - `CHOOSE`;
 - the `=` and `\in` of values of different kinds;
