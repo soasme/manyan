@@ -187,8 +187,10 @@ the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
 the names `ρ` binds their denotations):
 - of any kind: `LET x == d IN e`, and names defined as `x == d`, in a
   module or a `LET`, where `d` is in the fragment;
-- atoms: literals, names bound to atoms, `+`, `-`, `*` of integers,
-  and `f[a]` for `a` in `DOMAIN f`;
+- atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
+  `^` and the minus of integers where they have a value (not `\div` or
+  `%` by a number not positive, nor a negative power or `0^0`), and
+  `f[a]` for `a` in `DOMAIN f`;
 - sets of atoms: names `ρ` binds to them, enumerated or kept
   unevaluated; set literals of atoms; `\cup`, `\cap` and `\`;
   `{x \in S : p}`; `{e : x \in S}` with `e` an atom; `a..b`; and
@@ -221,7 +223,6 @@ Not in the fragment:
   `EXCEPT`, and recursive functions;
 - sets of sets;
 - `CHOOSE`;
-- `\div`, `%`, `^` and a minus of one integer;
 - the `=` and `\in` of values of different kinds;
 - operators with arguments, as `f(x) == e`.
 

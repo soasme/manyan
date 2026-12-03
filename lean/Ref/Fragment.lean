@@ -7,8 +7,9 @@ import Ref.Canon
 The evaluator's answers for a fragment of the language, by induction
 over its expressions (`Frag`, by kind):
 - of any kind: `LET x == d IN e` and names defined, as `x == d`;
-- atoms: literals, names bound to atoms, `+`, `-`, `*` of integers, and
-  `f[a]` for `a` in `DOMAIN f`;
+- atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
+  `^` and the minus of integers where they have a value, and `f[a]` for
+  `a` in `DOMAIN f`;
 - sets of atoms: names bound to them, enumerated or kept unevaluated,
   set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
   `{e : x \in S}`, `a..b` and `DOMAIN f`;
@@ -157,12 +158,16 @@ theorem eqv_refl : ∀ d : D, d.eqv d
   | prop _ => Iff.rfl
   | fcn _ _ => fun _ => ⟨Iff.rfl, fun _ => rfl⟩
 
-/-- An operator of integers (`arith`) applied to two. -/
+/-- An operator of integers (`arith`) applied to two, false where it
+has no value. -/
 def arith (o : String) (m n : Int) : D :=
   match o with
   | "+" => atom (.int (m + n))
   | "-" => atom (.int (m - n))
   | "*" => atom (.int (m * n))
+  | "\\div" => if 0 < n then atom (.int (m / n)) else prop False
+  | "%" => if 0 < n then atom (.int (m % n)) else prop False
+  | "^" => if 0 < n ∨ n = 0 ∧ m ≠ 0 then atom (.int (m ^ n.toNat)) else prop False
   | "<" => prop (m < n)
   | "<=" => prop (m ≤ n)
   | ">" => prop (m > n)
@@ -196,6 +201,9 @@ def den (δ : DEnv) : Expr → D
   | .op "/\\" [p, q] => .prop ((den δ p).holds ∧ (den δ q).holds)
   | .op "\\/" [p, q] => .prop ((den δ p).holds ∨ (den δ q).holds)
   | .op "~" [p] => .prop ¬ (den δ p).holds
+  | .op "-." [a] => match den δ a with
+    | .atom (.int m) => .atom (.int (-m))
+    | _ => .prop False
   | .op "DOMAIN" [f] => match den δ f with
     | .fcn P _ => .set P
     | _ => .prop False
@@ -800,8 +808,9 @@ inductive Kind | atom | set | bool | fcn
 
 variable (χ w) in
 /-- The fragment, by kind: names defined, as `x == d`, and `LET x == d IN
-e`, of any kind; atoms, literal or bound to a name, `+`, `-`, `*` of
-integers, and `f[a]` for `a` in `DOMAIN f`; sets of atoms bound to
+e`, of any kind; atoms, literal or bound to a name, `+`, `-`, `*`,
+`\div`, `%`, `^` and the minus of integers where they have a value
+(their denotation an atom), and `f[a]` for `a` in `DOMAIN f`; sets of atoms bound to
 names, set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
 `{e : x \in S}`, `a..b` and `DOMAIN f`; functions from atoms to atoms
 bound to names, and `[x \in S |-> e]`; and `=`, `\in`, `\subseteq`,
@@ -853,8 +862,11 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
   | app {ρ δ f a} : Builtin w ρ "app" → Frag ρ δ .fcn f → Frag ρ δ .atom a →
       (∃ u, den δ a = .atom u ∧ (den δ (.op "DOMAIN" [f])).mem u) → Frag ρ δ .atom (.op "app" [f, a])
   | domain {ρ δ f} : Builtin w ρ "DOMAIN" → Frag ρ δ .fcn f → Frag ρ δ .set (.op "DOMAIN" [f])
-  | arith {ρ δ o a b} : Builtin w ρ o → o ∈ ["+", "-", "*"] → Frag ρ δ .atom a → Frag ρ δ .atom b →
-      (∃ m, den δ a = .atom (.int m)) → (∃ n, den δ b = .atom (.int n)) → Frag ρ δ .atom (.op o [a, b])
+  | arith {ρ δ o a b} : Builtin w ρ o → o ∈ ["+", "-", "*", "\\div", "%", "^"] →
+      Frag ρ δ .atom a → Frag ρ δ .atom b → (∃ v, den δ (.op o [a, b]) = .atom v) →
+      Frag ρ δ .atom (.op o [a, b])
+  | neg {ρ δ a} : Builtin w ρ "-." → Frag ρ δ .atom a → (∃ v, den δ (.op "-." [a]) = .atom v) →
+      Frag ρ δ .atom (.op "-." [a])
   | less {ρ δ o a b} : Builtin w ρ o → o ∈ ["<", "<=", ">", ">="] → Frag ρ δ .atom a → Frag ρ δ .atom b →
       (∃ m, den δ a = .atom (.int m)) → (∃ n, den δ b = .atom (.int n)) → Frag ρ δ .bool (.op o [a, b])
   | range {ρ δ a b} : Builtin w ρ ".." → Frag ρ δ .atom a → Frag ρ δ .atom b →
@@ -962,6 +974,13 @@ theorem strictOp1_good {σ ρ o a n} (hap : o ≠ "app") {Φ Ψ : Val → Prop}
 theorem strict_two (c : Ctx) {o A B} (h1 : o ≠ "{}") (h2 : o ≠ "<<>>") (h3 : o ≠ "\\X") :
     c.strict o [A, B] = c.strict2 o A B := by
   unfold Ctx.strict; split <;> simp_all
+
+theorem strict2_arith (c : Ctx) {o f}
+    (ho : o ∈ ["+", "-", "*", "\\div", "%", "^", "<", "<=", ">", ">=", ".."])
+    (hf : Ctx.arith o = some f) (m n : Int) : c.strict2 o (.int m) (.int n) = f m n := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  · simp only [Ctx.arith, Option.some.injEq] at hf; subst hf; rfl
 
 theorem strict_one (c : Ctx) {o A} (h1 : o ≠ "{}") (h2 : o ≠ "<<>>") (h3 : o ≠ "\\X") :
     c.strict o [A] = c.strict1 o A := by
@@ -1211,21 +1230,40 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     exact strictOp1_good (by decide) (ihf n σ) (fun _ h => h.plain) fun F ⟨P, G, dF, hF⟩ => by
       rw [strict_one _ (by decide) (by decide) (by decide)]
       exact hF.domain.imp fun R hR => ⟨P, by simp [den, dF], hR⟩
-  | arith hl ho _ _ ha hb iha ihb =>
+  | arith hl ho _ _ hv iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
+    obtain ⟨v, dv⟩ := hv
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-    obtain ⟨i, di⟩ := ha
-    obtain ⟨j, dj⟩ := hb
-    rcases ho with rfl | rfl | rfl <;>
+    rcases ho with rfl | rfl | rfl | rfl | rfl | rfl <;>
     · rw [op_strict _ (hl.lookup n) (by simp [special])]
       exact strictOp2_good (by decide) (iha n σ) (ihb n σ) (fun _ h => h.plain) (fun _ h => h.plain)
         fun A B ⟨_, dA⟩ ⟨_, dB⟩ => by
-          rw [di, D.atom.injEq] at dA
-          rw [dj, D.atom.injEq] at dB
-          subst dA dB
           rw [strict_two _ (by decide) (by decide) (by decide)]
-          exact Good.pure ⟨rfl, by simp [den, di, dj, D.arith]⟩
+          have dv' := dv
+          simp [den, dA, dB] at dv'
+          cases A <;> cases B <;> simp at dv'
+          rw [strict2_arith _ (by decide) rfl]
+          simp only [D.arith] at dv'
+          first
+          | exact Good.pure ⟨rfl, by rw [dv, ← dv']⟩
+          | split <;> rename_i h <;> (try simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+              beq_iff_eq, bne_iff_ne, ne_eq] at h)
+            · rw [ite_eq_left (by omega)] at dv'
+              exact Good.pure ⟨rfl, by rw [dv, ← dv']⟩
+            · rw [ite_eq_right (by omega)] at dv'
+              cases dv'
+  | neg hl _ hv iha =>
+    refine sem_good fun n σ => ?_
+    show Good ((tie _ w n).op σ _ _ _) _
+    obtain ⟨v, dv⟩ := hv
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp1_good (by decide) (iha n σ) (fun _ h => h.plain) fun A ⟨_, dA⟩ => by
+      rw [strict_one _ (by decide) (by decide) (by decide)]
+      have dv' := dv
+      simp [den, dA] at dv'
+      cases A <;> simp at dv'
+      exact Good.pure ⟨rfl, by rw [dv, dv']⟩
   | less hl ho _ _ ha hb iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
