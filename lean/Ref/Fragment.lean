@@ -7,6 +7,7 @@ import Ref.Canon
 The evaluator's answers for a fragment of the language, by induction
 over its expressions (`Frag`, by kind):
 - atoms: literals, names bound to atoms, and `+`, `-`, `*` of integers;
+- of any kind: `LET x == d IN e` and names defined, as `x == d`;
 - sets of atoms: names bound to them, enumerated or kept unevaluated,
   set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
   `{e : x \in S}` and `a..b`;
@@ -191,6 +192,7 @@ def den (δ : DEnv) : Expr → D
   | .bind .map x s e => .set fun v => ∃ u, (den δ s).mem u ∧ den (δ.bind x (.atom u)) e = .atom v
   | .bind .all x s p => .prop (∀ v, (den δ s).mem v → (den (δ.bind x (.atom v)) p).holds)
   | .bind .ex x s p => .prop (∃ v, (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds)
+  | .letIn x [] d body => den (δ.bind x (den δ d)) body
   | _ => .prop False
   termination_by structural e => e
 def dens (δ : DEnv) : List Expr → List D
@@ -647,7 +649,8 @@ theorem Builtin.lookup {ρ o} (h : Builtin w ρ o) (k) : (tie (.classical χ) w 
 inductive Kind | atom | set | bool
 
 variable (χ w) in
-/-- The fragment, by kind: atoms, literal or bound to a name, and `+`,
+/-- The fragment, by kind: names defined, as `x == d`, and `LET x == d IN
+e`, of any kind; atoms, literal or bound to a name, and `+`,
 `-`, `*` of integers; sets of atoms bound to names, set literals of
 atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`, `{e : x \in S}` and `a..b`;
 and `=`, `\in`, `\subseteq`, `/\`, `\/`, `~`, `\A`, `\E`, and `<`, `<=`,
@@ -660,6 +663,10 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
       Frag ρ δ .atom (.name x)
   | name {ρ δ x V P} : ρ.lookup x = some (.val V) → Atoms χ w V P → δ x = .set P →
       Frag ρ δ .set (.name x)
+  | defn {ρ δ x d ρ' δ' κ} : (ρ.lookup x <|> w.defs.lookup x) = some (.expr d ρ') →
+      Frag ρ' δ' κ d → δ x = den δ' d → Frag ρ δ κ (.name x)
+  | letIn {ρ δ x d body κ} : Frag ((x, .expr d ρ) :: ρ) (δ.bind x (den δ d)) κ body →
+      Frag ρ δ κ (.letIn x [] d body)
   | lit {ρ δ ts} : Builtin w ρ "{}" → (∀ t ∈ ts, Frag ρ δ .atom t) → Frag ρ δ .set (.op "{}" ts)
   | cup {ρ δ a b} : Builtin w ρ "\\cup" → Frag ρ δ .set a → Frag ρ δ .set b →
       Frag ρ δ .set (.op "\\cup" [a, b])
@@ -705,6 +712,10 @@ def Holds (δ : DEnv) : Kind → Expr → Val → Prop
   | .atom, e, R => R.atom ∧ den δ e = .atom R
   | .set, e, R => ∃ P, den δ e = .set P ∧ Atoms χ w R P
   | .bool, e, R => ∃ b, R = .bool b ∧ (b = true ↔ (den δ e).holds)
+
+theorem Holds.congr {δ δ' κ e e' R} (h : den δ e = den δ' e') :
+    Holds χ w δ κ e R ↔ Holds χ w δ' κ e' R := by
+  cases κ <;> simp only [Holds, h]
 
 theorem Holds.canon {δ κ e R} (h : Holds χ w δ κ e R) : Holds χ w δ κ e R.canon := by
   cases κ with
@@ -834,6 +845,14 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     exact sem_good fun n σ => by
       simp only [Ctx.eval, Ctx.lookup, hx]
       exact Good.pure ⟨_, by simp [den, hd], hV⟩
+  | @defn ρ' _ x d ρ'' _ _ hx _ hd ih =>
+    refine sem_good fun n σ => ?_
+    have hx : (tie (.classical χ) w n).lookup ρ' x = some (.expr d ρ'') := by
+      unfold Ctx.lookup; rw [tie_w]; exact hx
+    simp only [Ctx.eval, hx]
+    exact (ih n σ).imp fun R hR => (Holds.congr (by simp only [den, hd])).2 hR
+  | letIn _ ih =>
+    exact sem_good fun n σ => (ih n σ).imp fun R hR => (Holds.congr (by simp only [den])).2 hR
   | @lit ρ' δ' ts hl _ ih =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _

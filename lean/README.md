@@ -185,6 +185,8 @@ with twins in its context:
 `Ref/Fragment.lean` proves the evaluator's answers by induction over
 the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
 the names `ρ` binds their denotations):
+- of any kind: `LET x == d IN e`, and names defined as `x == d`, in a
+  module or a `LET`, where `d` is in the fragment;
 - atoms: literals, names bound to atoms, and `+`, `-`, `*` of integers;
 - sets of atoms: names `ρ` binds to them, enumerated or kept
   unevaluated; set literals of atoms; `\cup`, `\cap` and `\`;
@@ -212,7 +214,7 @@ Not in the fragment:
 - `CHOOSE`;
 - `\div`, `%`, `^` and a minus of one integer;
 - the `=` and `\in` of values of different kinds;
-- definitions and `LET`.
+- operators with arguments, as `f(x) == e`.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and
