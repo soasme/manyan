@@ -59,6 +59,12 @@ Unreleased:
   225 MB with four, where it needed 300 MB: the search of its components
   queues each node once, and the decoded states take at most a sixteenth
   of the memory, shared by the workers, where they took 32 MB each.
+- The memory `-fpmem` takes its share of, and the decoded states their
+  sixteenth, is the least limit of the cgroups the process is in, from
+  its own up, where it was the limit of the root one, which a container
+  sets but a systemd unit's `MemoryMax` or a nested cgroup does not. The
+  823K-state check runs under 75 MB with one worker and 150 MB with
+  four.
 
 2026-12-03 0.20.5:
 

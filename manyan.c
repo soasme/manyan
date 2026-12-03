@@ -12447,13 +12447,26 @@ static char *run_file(const char *name) {
 
 /* The memory the run may take, as Java finds it: the machine's, or a
    Linux container's limit. */
+/* The memory, or the least limit of the cgroups (v2) the process is in,
+   from its own up. */
 static size_t memory_size(void) {
     size_t n = (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE);
-    unsigned long long limit;
-    FILE *f = fopen("/sys/fs/cgroup/memory.max", "r");
-    if (f && fscanf(f, "%llu", &limit) == 1 && limit < n) n = (size_t)limit;
+    char path[4096] = "/sys/fs/cgroup";
+    FILE *f = fopen("/proc/self/cgroup", "r");
+    if (f && fscanf(f, "0::%4000s", path + strlen(path)) != 1) path[strlen("/sys/fs/cgroup")] = 0;
     if (f) fclose(f);
-    return n;
+    for (;;) {
+        unsigned long long limit;
+        size_t len = strlen(path);
+        snprintf(path + len, sizeof path - len, "/memory.max");
+        if ((f = fopen(path, "r"))) {
+            if (fscanf(f, "%llu", &limit) == 1 && limit < n) n = (size_t)limit;
+            fclose(f);
+        }
+        path[len] = 0;
+        if (len <= strlen("/sys/fs/cgroup")) return n;
+        *strrchr(path, '/') = 0;
+    }
 }
 
 /* The file at path, emptied and mapped, bytes long. */
