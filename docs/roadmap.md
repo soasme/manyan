@@ -101,8 +101,9 @@ from TLC.
     states and steps, and with one worker the nodes' search fields and
     the search's stacks too. Of 823K states, `[]<>P` under fairness
     checks under a 45 MB limit with one worker in 17 s, as without a
-    limit, and under 30 MB in 364 s; under 110 MB with four. Still in
-    memory: the decoded states' table (8 bytes a state); with workers,
+    limit, and under 30 MB in 364 s; under 110 MB with four. Of 5.76M
+    states (8 processes), under 200 MB in 191 s, 127 s without a limit.
+    Still in memory: with workers,
     each worker's copy of the search fields (16 bytes a node) and stacks
     (12), and the pages of the checker's heap it writes; the decoded
     states, up to a sixteenth of the memory.

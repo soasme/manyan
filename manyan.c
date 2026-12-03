@@ -18324,9 +18324,11 @@ static int nknown, known_states;
 static size_t *step_atoms, known_steps;
 static int step_atoms_backed;   /* step_atoms is a file's */
 static signed char **atom_vals;
-static Value ***decoded;
-static int capdecoded;
-static int *decoded_list, ndecoded_list, capdecoded_list;   /* the states decoded, since none were */
+/* The decoded states, by open addressing on the state: as many as the
+   budget holds, whatever the states number. */
+typedef struct { int state; Value **values; } Decoded;
+static Decoded *decoded;
+static int capdecoded, ndecoded;
 static Arena decoded_arena;
 
 /* The decoded states past this many bytes are dropped where the checks
@@ -18339,30 +18341,39 @@ static size_t decoded_budget(void) {
 static int decoded_full;
 static unsigned ndecodes;
 
+static Decoded *decoded_slot(Decoded *table, int cap, int s) {
+    unsigned j = (unsigned)s & (unsigned)(cap - 1);   /* states decoded together are near: so are their slots */
+    while (table[j].values && table[j].state != s) j = (j + 1) & (unsigned)(cap - 1);
+    return &table[j];
+}
+
 static Value **state_values(int s) {
-    if (!decoded[s]) {
-        Arena *saved = arena;
-        arena = &decoded_arena;
-        decoding_ids = 1;
-        decoded[s] = decode_state(s);
-        decoding_ids = 0;
-        arena = saved;
-        if (ndecoded_list == capdecoded_list) decoded_list = xrealloc(decoded_list, sizeof(int) * (size_t)(capdecoded_list = capdecoded_list ? 2 * capdecoded_list : 1024));
-        decoded_list[ndecoded_list++] = s;
-        if (!(++ndecodes & 1023)) decoded_full = arena_bytes(&decoded_arena) > decoded_budget();
+    Decoded *d = capdecoded ? decoded_slot(decoded, capdecoded, s) : NULL;
+    if (d && d->values) return d->values;
+    if (2 * (ndecoded + 1) > capdecoded) {
+        int cap = capdecoded ? 2 * capdecoded : 1024;
+        Decoded *table = xcalloc((size_t)cap, sizeof *table);
+        for (int i = 0; i < capdecoded; i++) if (decoded[i].values) *decoded_slot(table, cap, decoded[i].state) = decoded[i];
+        xfree(decoded);
+        decoded = table, capdecoded = cap;
     }
-    return decoded[s];
+    Arena *saved = arena;
+    arena = &decoded_arena;
+    decoding_ids = 1;
+    Value **values = decode_state(s);
+    decoding_ids = 0;
+    arena = saved;
+    *decoded_slot(decoded, capdecoded, s) = (Decoded){s, values};
+    ndecoded++;
+    if (!(++ndecodes & 1023)) decoded_full = arena_bytes(&decoded_arena) > decoded_budget();
+    return values;
 }
 
 /* None decoded: each check after the search decodes the states it needs again. */
 static void decoded_reset(void) {
     decoded_full = 0;
-    if (capdecoded < nstates) {
-        xfree(decoded);
-        decoded = xcalloc((size_t)(capdecoded = nstates), sizeof(Value **));
-    }
-    else for (int i = 0; i < ndecoded_list; i++) decoded[decoded_list[i]] = NULL;   /* a worker writes only the pages it decoded to */
-    ndecoded_list = 0;
+    if (ndecoded) memset(decoded, 0, sizeof *decoded * (size_t)capdecoded);
+    ndecoded = 0;
     arena_reset(&decoded_arena);
     if (decoded_ids) memset(decoded_ids, 0, sizeof(Value *) * ndecoded_ids);
     scratch_resets++;   /* a value's address may now be another's */
@@ -20028,8 +20039,6 @@ static void grow_follow(void) {
     }
     else pnodes_of = xrealloc(pnodes_of, sizeof(PRefs) * (size_t)n);
     memset(pnodes_of + ngrown, 0, sizeof(PRefs) * (size_t)(n - ngrown));
-    decoded = xrealloc(decoded, sizeof(Value **) * (size_t)(capdecoded = n));
-    memset(decoded + ngrown, 0, sizeof(Value **) * (size_t)(n - ngrown));
     real_succ = xrealloc(real_succ, sizeof(Successors) * (size_t)n);
     memset(real_succ + nreal_succ, 0, sizeof(Successors) * (size_t)(n - nreal_succ));   /* none, but with symmetry or a view */
     nreal_succ = ngrown = n;
@@ -29034,7 +29043,7 @@ static void reset_check(void) {
     Z(spec_def); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
-    Z(decoded); Z(capdecoded); Z(decoded_list); Z(ndecoded_list); Z(capdecoded_list); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
+    Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);

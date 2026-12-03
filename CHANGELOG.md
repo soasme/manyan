@@ -72,6 +72,10 @@ Unreleased:
   stacks. The 823K-state check runs under 45 MB with one worker, as
   fast as without a limit, and under 30 MB at the disk's speed; under
   110 MB with four.
+- The decoded states are kept by a hash table of as many as the budget
+  holds, where a table had an entry for each state: 8 bytes a state
+  less, with or without `-metadir`. With one worker, the 823K-state
+  check under 40 MB takes 22 s, where it took 30 s.
 
 2026-12-03 0.20.5:
 
