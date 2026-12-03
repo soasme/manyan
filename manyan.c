@@ -9490,7 +9490,12 @@ NATIVE(n_lt) { UNUSED; int64_t x = int_arg(a[0], 1, "<"), y = int_arg(a[1], 2, "
 NATIVE(n_gt) { UNUSED; int64_t x = int_arg(a[0], 1, ">"), y = int_arg(a[1], 2, ">"); return BOOLV(x > y); }
 NATIVE(n_leq) { UNUSED; int64_t x = int_arg(a[0], 1, "<="), y = int_arg(a[1], 2, "<="); return BOOLV(x <= y); }
 NATIVE(n_geq) { UNUSED; int64_t x = int_arg(a[0], 1, ">="), y = int_arg(a[1], 2, ">="); return BOOLV(x >= y); }
-NATIVE(n_neg) { UNUSED; int64_t x = int_cast(a[0]); return mk_int(int_op(0, x, '-')); }
+NATIVE(n_neg) {
+    UNUSED;
+    int64_t x = int_cast(a[0]);
+    if (x == INT32_MIN && !symbolic_mode) fail_module("Overflow when computing -%lld", (long long)x);
+    return mk_int(int_op(0, x, '-'));
+}
 
 NATIVE(n_pow) {
     UNUSED;
