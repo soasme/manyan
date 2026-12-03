@@ -26,6 +26,9 @@ unevaluated with the same members, `\A`, `\E`, `CHOOSE`, `IsFiniteSet` and
 as members, as values of different kinds differ: the definition has it
 equal to `{x \in Nat \ {"a"} : TRUE}`, and neither is `{}` or finite
 (`natNoA_eq_twin` … `isFiniteSet_twin`).
+
+`e = e` is `TRUE` for any `e`, even one whose value TLA⁺ leaves open
+(`op_same`): `{x \in Nat : <<>>[x] = <<>>[x]}` is `Nat` (`mem_emptyAt`).
 -/
 namespace Ref
 
@@ -685,5 +688,31 @@ theorem isFiniteSet_twin : (tie (.classical χ) w (n + 5)).strict1 "IsFiniteSet"
   exact absurd (habove _ hu) (Int.lt_irrefl _)
 
 end
+
+
+/-! Every expression has a value, if one TLA⁺ leaves open, so `e = e`. -/
+
+/-- `e = e` is `TRUE`, and `e # e` `FALSE`, where `=` and `#` are TLA⁺'s. -/
+theorem op_same (c : Ctx) (σ ρ o e) (h : c.lookup ρ o = none) (ho : o = "=" ∨ o = "#") :
+    c.op σ ρ o [e, e] = pure (.bool (o == "=")) := by
+  unfold Ctx.op; rw [h]
+  rcases ho with rfl | rfl <;> simp [Expr.same_refl]
+
+/-- `<<>>[x]`, which has no value TLA⁺ says for any `x`. -/
+def emptyAt : Expr := .op "app" [.op "<<>>" [], .name "x"]
+
+/-- `{x \in Nat : <<>>[x] = <<>>[x]}` is `Nat`. -/
+theorem mem_emptyAt (O n v) : (tie O {} (n + 3)).mem v
+    (.lazy (.filter (.lazy .nat) "x" (.op "=" [emptyAt, emptyAt]) [] St.empty)) =
+      (tie O {} (n + 3)).mem v (.lazy .nat) := by
+  have h : (tie O {} (n + 2)).ev St.empty [("x", .val v)] (.op "=" [emptyAt, emptyAt]) = .ok (.bool true) := by
+    simp only [tie_ev, Ctx.eval]
+    rw [op_same _ _ _ _ _ (by simp [Ctx.lookup, tie_w]) (.inl rfl)]
+    simp [Val.canon]; rfl
+  show (do
+    if !(← (tie O {} (n + 2)).mem v (.lazy .nat)) then return false
+    (tie O {} (n + 2)).ev St.empty [("x", .val v)] (.op "=" [emptyAt, emptyAt]) >>= asBool : M Bool) = _
+  rw [h]
+  cases v <;> simp [tie_mem, Ctx.member, bind, Except.bind, pure, Except.pure, asBool] <;> split <;> simp <;> omega
 
 end Ref

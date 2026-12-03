@@ -57,9 +57,10 @@ from TLC.
   `\subseteq`, quantifiers, `CHOOSE`, `IsFiniteSet` and `Cardinality`
   between two such sets, or one and the enumeration of its atoms; the
   definition has values of different kinds apart, `=` transitive among
-  sets kept unevaluated, and answers that do not change with depth.
-  Next: `e = e` where `e` is `undef`, a definition that decides
-  membership for values of any depth (`\A x \in SUBSET Nat : P`), and
+  sets kept unevaluated, `e = e` for any `e`, and answers that do not
+  change with depth. Next: `e = e'` for `e'` written otherwise, a
+  definition that decides membership in sets of sets (`\A x \in SUBSET
+  Nat : P`, which needs a recursion without end to be `undef`), and
   a relation between values written differently for sets of sets and
   functions kept unevaluated (`make fuzz-ref` tests them with twins of
   each expression written otherwise).

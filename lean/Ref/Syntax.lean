@@ -39,6 +39,71 @@ inductive Expr where
   deriving Repr, Inhabited
 
 mutual
+/-- Whether two expressions are written alike. -/
+def Expr.same : Expr → Expr → Bool
+  | .bool a, .bool b => a == b
+  | .int a, .int b => a == b
+  | .str a, .str b => a == b
+  | .name a, .name b => a == b
+  | .op o as, .op p bs => o == p && Expr.sameList as bs
+  | .bind b x s e, .bind c y t f => b == c && x == y && s.same t && e.same f
+  | .lambda ps e, .lambda qs f => ps == qs && e.same f
+  | .record as, .record bs => Expr.sameFields as bs
+  | .recordSet as, .recordSet bs => Expr.sameFields as bs
+  | .except e as, .except f bs => e.same f && Expr.sameUpdates as bs
+  | .letIn x ps d e, .letIn y qs g f => x == y && ps == qs && d.same g && e.same f
+  | .case as (some e), .case bs (some f) => Expr.sameArms as bs && e.same f
+  | .case as none, .case bs none => Expr.sameArms as bs
+  | _, _ => false
+  termination_by structural a _ => a
+def Expr.sameList : List Expr → List Expr → Bool
+  | [], [] => true
+  | a :: as, b :: bs => a.same b && Expr.sameList as bs
+  | _, _ => false
+  termination_by structural a _ => a
+def Expr.sameFields : List (String × Expr) → List (String × Expr) → Bool
+  | [], [] => true
+  | (x, a) :: as, (y, b) :: bs => x == y && a.same b && Expr.sameFields as bs
+  | _, _ => false
+  termination_by structural a _ => a
+def Expr.sameUpdates : List (List Expr × Expr) → List (List Expr × Expr) → Bool
+  | [], [] => true
+  | (p, a) :: as, (q, b) :: bs => Expr.sameList p q && a.same b && Expr.sameUpdates as bs
+  | _, _ => false
+  termination_by structural a _ => a
+def Expr.sameArms : List (Expr × Expr) → List (Expr × Expr) → Bool
+  | [], [] => true
+  | (p, a) :: as, (q, b) :: bs => p.same q && a.same b && Expr.sameArms as bs
+  | _, _ => false
+  termination_by structural a _ => a
+end
+
+mutual
+theorem Expr.same_refl : ∀ e : Expr, e.same e = true
+  | .bool _ | .int _ | .str _ | .name _ => by simp [Expr.same]
+  | .op _ as => by simp [Expr.same, Expr.sameList_refl as]
+  | .bind b _ s e => by cases b <;> simp [Expr.same, Expr.same_refl s, Expr.same_refl e] <;> rfl
+  | .lambda _ e => by simp [Expr.same, Expr.same_refl e]
+  | .record as | .recordSet as => by simp [Expr.same, Expr.sameFields_refl as]
+  | .except e as => by simp [Expr.same, Expr.same_refl e, Expr.sameUpdates_refl as]
+  | .letIn _ _ d e => by simp [Expr.same, Expr.same_refl d, Expr.same_refl e]
+  | .case as (some e) => by simp [Expr.same, Expr.sameArms_refl as, Expr.same_refl e]
+  | .case as none => by simp [Expr.same, Expr.sameArms_refl as]
+theorem Expr.sameList_refl : ∀ l : List Expr, Expr.sameList l l = true
+  | [] => rfl
+  | a :: l => by simp [Expr.sameList, Expr.same_refl a, Expr.sameList_refl l]
+theorem Expr.sameFields_refl : ∀ l : List (String × Expr), Expr.sameFields l l = true
+  | [] => rfl
+  | (_, a) :: l => by simp [Expr.sameFields, Expr.same_refl a, Expr.sameFields_refl l]
+theorem Expr.sameUpdates_refl : ∀ l : List (List Expr × Expr), Expr.sameUpdates l l = true
+  | [] => rfl
+  | (p, a) :: l => by simp [Expr.sameUpdates, Expr.sameList_refl p, Expr.same_refl a, Expr.sameUpdates_refl l]
+theorem Expr.sameArms_refl : ∀ l : List (Expr × Expr), Expr.sameArms l l = true
+  | [] => rfl
+  | (p, a) :: l => by simp [Expr.sameArms, Expr.same_refl p, Expr.same_refl a, Expr.sameArms_refl l]
+end
+
+mutual
 inductive Val where
   | bool (b : Bool)
   | int (n : Int)

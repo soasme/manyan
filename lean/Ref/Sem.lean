@@ -579,6 +579,8 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     | "[]" | "<>" => unknown "a temporal formula where a value is needed"
     | _ => strictOp
   | none, [a, v] => match o with
+    -- Every expression has a value, if one TLA⁺ leaves open: `e = e`.
+    | "=" | "#" => if a.same v then pure (.bool (o == "=")) else strictOp
     | "[A]_" => do let x ← c.ev σ ρ a >>= asBool; let u ← c.unchanged σ ρ v; pure (.bool (x || u))
     | "<<A>>_" => do let x ← c.ev σ ρ a >>= asBool; let u ← c.unchanged σ ρ v; pure (.bool (x && !u))
     | "~>" | "WF_" | "SF_" => unknown "a temporal formula where a value is needed"

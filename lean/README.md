@@ -130,17 +130,25 @@ number at a time, the set would have no members: equal to its twin,
 which is equal to `{}`, while it is not. Each such reading is one TLA⁺
 allows, but not all at once.
 
-What the definition still reads one value at a time is an operator
-outside its domain, as `<<>>[1]`, `1 \div 0` or `~1`: TLA⁺ leaves the
-value open, and `undef` taken as outside is consistent for a value
-tested alone, but not under `e = e`, which TLA⁺ has `TRUE` for every
-`e`. So the definition has `{x \in Nat : <<>>[x] = <<>>[x]}` empty, and
-`Seq({f})`, marked infinite, has only `<<>>` as a member where `f = f` is
-`undef`, as for a function on `Nat` whose values are. And it answers a
-question about a set only where one depth decides membership for every
-value: where members are sets or functions, comparing them with a value
-nested deeper than that depth is `unknown`, so it gives no value to
-`\A x \in SUBSET Nat : P`. `make fuzz-ref` tests what is not proved
+TLA⁺ reads every expression as having a value, one it may leave open,
+as `<<>>[1]`, `1 \div 0` or `~1`: so `e = e` is `TRUE` for every `e`
+(Specifying Systems, on silly expressions). Both oracles have it so, for an expression
+written alike on both sides (`Expr.same`, `op_same`): the definition has
+`{x \in Nat : <<>>[x] = <<>>[x]}` equal to `Nat` (`mem_emptyAt`). Written
+otherwise, as `<<>>[1] = <<>>[2 - 1]`, it is still `undef`, though TLA⁺
+has it `TRUE`, and so is `f = f` for a value `f` whose equality it is,
+as a function on `Nat` whose values are: `Seq({f})`, marked infinite,
+then has only `<<>>` as a member. Both need a value for what TLA⁺ leaves
+open, the same wherever the expression is.
+
+And it answers a question about a set only where one depth decides
+membership for every value. That is never so for `SUBSET Nat`, nor in a
+limit over all depths: a set of numbers may be kept as an expression
+whose membership no depth decides, as `{y \in Nat : f[y]}` for
+`f[n \in Nat] == f[n + 1]`, so `\A x \in SUBSET Nat : P` has no value.
+It would need a recursion without end to be `undef`, a value TLA⁺ leaves
+open, which a depth cannot tell from one that ends deeper, or quantifiers
+over sets rather than over the expressions that denote them. `make fuzz-ref` tests what is not proved
 instead: each random expression has twins, its sets kept unevaluated
 (`S \cup {u \in Nat : FALSE}`) or its functions recursive, and where
 the reference gives both a value, it is the same.
