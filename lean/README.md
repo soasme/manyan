@@ -187,29 +187,38 @@ the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
 the names `ρ` binds their denotations):
 - of any kind: `LET x == d IN e`, and names defined as `x == d`, in a
   module or a `LET`, where `d` is in the fragment;
-- atoms: literals, names bound to atoms, and `+`, `-`, `*` of integers;
+- atoms: literals, names bound to atoms, `+`, `-`, `*` of integers,
+  and `f[a]` for `a` in `DOMAIN f`;
 - sets of atoms: names `ρ` binds to them, enumerated or kept
   unevaluated; set literals of atoms; `\cup`, `\cap` and `\`;
-  `{x \in S : p}`; `{e : x \in S}` with `e` an atom; and `a..b`;
+  `{x \in S : p}`; `{e : x \in S}` with `e` an atom; `a..b`; and
+  `DOMAIN f`;
+- functions from atoms to atoms: names `ρ` binds to them, and
+  `[x \in S |-> e]` with `e` an atom;
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
   `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
   integers.
 
-A binder's body is in the fragment for each member of its set. `den`
-gives each expression its denotation: an atom, a set of atoms, or a
-proposition. `Frag.sound`: at any depth, such an expression is
+A binder's body is in the fragment for each member of its set (a
+function's body also where `$self` is bound, as the evaluator applies
+it). `den` gives each expression its denotation: an atom, a set of
+atoms, a proposition, or a function. `Frag.sound`: at any depth, such an expression is
 `unknown` or has a value as `den` says; it is never `undef`. An atom is
 its denotation. A Boolean is the truth of its denotation. A set is
 `Atoms`: enumerated, its elements are the denotation's; kept
 unevaluated, membership in it at any depth is `unknown` or answers by
-the denotation. These are claims about answers only, so no depth is
+the denotation. A function is `AtomFcn`: enumerated, its pairs are the
+denotation's; kept unevaluated, its body at any depth is `unknown` or
+the denotation's atom; `force` keeps it, and `f[a]` outside `DOMAIN f`
+is left out, since it is `undef`. These are claims about answers only, so no depth is
 needed. `Frag.twins`: over two environments whose names denote alike
 (one `δ` for both: the same atoms, and sets with the same members),
 however their sets are written, a Boolean of the fragment answers alike
 where both answer.
 
 Not in the fragment:
-- functions (`[x \in S |-> e]`, `f[a]`, `DOMAIN`);
+- functions to other than atoms, `=` of functions, records, tuples,
+  `EXCEPT`, and recursive functions;
 - sets of sets;
 - `CHOOSE`;
 - `\div`, `%`, `^` and a minus of one integer;
