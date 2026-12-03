@@ -1,0 +1,26 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to enumerate a set of the form [D -> R],but the domain D:
+STRING
+cannot be enumerated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 8, column 9 to line 8, column 41 in cup_fcnset_infinite
+1. Line 8, column 16 to line 8, column 41 in cup_fcnset_infinite
+2. Line 8, column 16 to line 8, column 30 in cup_fcnset_infinite
+
+Reason:
+Attempted to enumerate a set of the form [D -> R],but the domain D:
+STRING
+cannot be enumerated.
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

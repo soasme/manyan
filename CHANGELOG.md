@@ -1,5 +1,9 @@
 Unreleased:
 
+- `S \cup T` fails as "not both enumerable" only where S or T is a set
+  TLC cannot enumerate at all, as `Nat`, `STRING` or `Seq(S)`; one it
+  can, as `[STRING -> {1}]`, it enumerates, and fails as that set does,
+  as TLC (model-checker-hardening manyan-020's last case, #437).
 - With workers, `TLCSet("exit", TRUE)` in an initial predicate of 256
   states or more stops the search before it expands any, as with one
   worker and TLC, where the workers expanded the first level.

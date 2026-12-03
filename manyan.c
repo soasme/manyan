@@ -1827,8 +1827,8 @@ static Value *enumerate_lazy(Value *s) {
         Arena *saved = keeping(s->perm);
         Value *a = s->u.l.a, *b = s->u.l.b, *set;
         fp_enter(s->u.l.expr);
-        if (s->lazy == L_CUP) {
-            if (!enumerable(a) || !enumerable(b))
+        if (s->lazy == L_CUP) {   /* as TLC, which enumerates a set of a kind it can enumerate, and fails there if it cannot */
+            if (!is_set(a) || user_set(a) || !is_set(b) || user_set(b))
                 fail("Attempted to enumerate S \\cup T when S:\n%s\nand T:\n%s\nare not both enumerable", pretty(a), pretty(b));
             Value *ea = enumerate(a), *eb = enumerate(b);
             if (kinds_differ(ea, eb) || record_mismatch(ea, eb)) sort_error(a, b);
