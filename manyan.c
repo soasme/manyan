@@ -17147,11 +17147,15 @@ static int check_assumption(Unit *u) {
     if (sigsetjmp(here, 0)) {
         handler = NULL;
         arena = saved;
-        printf("Error: Evaluating assumption %s failed.\n%s", loc_str(u->expr), error_message.s ? error_message.s : "");
-        if (error_expr && error_expr->mod) printf("\n%s", node_str(error_expr));
-        printf("\n");
+        if (stackless == 2)   /* TLC's Java stack overflows out of the assumption */
+            printf("Error: %s\n", stack_overflow);
+        else {
+            printf("Error: Evaluating assumption %s failed.\n%s", loc_str(u->expr), error_message.s ? error_message.s : "");
+            if (error_expr && error_expr->mod) printf("\n%s", node_str(error_expr));
+            printf("\n");
+        }
         arena_free(&made);
-        return MANYAN_VIOLATION_ASSUMPTION;
+        return stackless == 2 ? MANYAN_ERROR : MANYAN_VIOLATION_ASSUMPTION;
     }
     arena = &made;
     Value *v = eval(u->expr, root_ctx);
