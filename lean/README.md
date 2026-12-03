@@ -154,7 +154,8 @@ both sides (`equal_atomSets`); `v \in` a family of such twins
 (`mem_lift`), and a twin `\in` an enumerated set (`mem_lift_left`);
 `S \subseteq T`, `IsFiniteSet` and `Cardinality` of sets of atoms
 however written (`subseteq_atomSets`, `isFiniteSet_atomSet`,
-`cardinality_atomSet`); `\A`,
+`cardinality_atomSet`), and `A \cup B`, a set of their atoms one level
+deeper (`cup_atomSet`); `\A`,
 `\E` and `CHOOSE` over a family at any nesting where `P` answers alike
 on its members (`all_lift`, `choose_twins`); `f[a]` and `DOMAIN`.
 
@@ -165,7 +166,9 @@ with twins in its context:
   with a twin on the left of a set not enumerated; families nested two
   levels or more, whose comparisons run at depths where `SameMembers`
   is not assumed.
-- Every other operator on twins: `\cup`, `\cap`, `\`, `SUBSET`,
+- Every other operator on twins: `\cup` beyond sets of atoms, `\cap`
+  and `\` (a set kept unevaluated is `unknown` where a twin's membership
+  is, so these need membership decided, not only `SameMembers`), `SUBSET`,
   `UNION`, `\X`, `->`, `Seq`, `Cardinality` and `IsFiniteSet` beyond
   sets of atoms, `\subseteq` beyond sets of atoms, `\subset`, `Len`, `Head`, `Tail`, `Append`, `\o`, `SubSeq`, `:>`,
   `@@`, record and function constructors, `EXCEPT`, and the binders

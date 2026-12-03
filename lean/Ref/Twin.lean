@@ -176,6 +176,108 @@ theorem cardinality_atomSet {χ w n} {S : Val} {x : List Val} (hS : AtomSet (tie
   | _ => cases hSs
 
 section
+variable {χ : (Val → Prop) → Val} {w : World} {n : Nat}
+
+theorem equal_atom_ok (c : Ctx) (hO : c.O = .classical χ) {u : Val} (hu : u.atom) (v) :
+    ∃ b, c.equal v u = .ok b := by
+  cases u <;> simp [Val.atom] at hu <;> cases v <;>
+    simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
+
+theorem anyOf_atoms (v : Val) : ∀ {out : List Val}, (∀ u ∈ out, u.atom) →
+    ∃ b, anyOf (out.map ((tie (.classical χ) w (n + 1)).equal v)) = .ok b ∧ (b = true ↔ v ∈ out)
+  | [], _ => ⟨false, rfl, by simp⟩
+  | u :: out, h => by
+    obtain ⟨b, hb, hiff⟩ := anyOf_atoms v (out := out) fun u' hu' => h u' (.tail _ hu')
+    have hO : (tie (.classical χ) w n).O.Apart := by rw [tie_O]; exact apart_classical χ
+    have hu := h u (.head _)
+    obtain ⟨a, ha⟩ := equal_atom_ok (tie (.classical χ) w (n + 1)) (tie_O ..) hu v
+    have e := equal_atom (tie (.classical χ) w (n + 1)) (by rw [tie_O]; exact apart_classical χ) hu v
+    rw [List.map_cons, anyOf_cons, ha, hb]
+    cases a
+    · refine ⟨b, rfl, ?_⟩
+      rw [ha] at e
+      rw [hiff, List.mem_cons]
+      exact ⟨.inr, fun h => h.resolve_left fun h' => by cases e.2 h'⟩
+    · exact ⟨true, rfl, by simp [List.mem_cons, (e.1 (by rw [ha]))]⟩
+
+/-- A fold that adds atoms to a list of atoms, keeping its members. -/
+theorem foldlM_atoms {f : List Val → Val → M (List Val)}
+    (hf : ∀ out a r, (∀ u ∈ out, u.atom) → a.atom → f out a = .ok r →
+      (∀ u ∈ r, u.atom) ∧ ∀ v, v ∈ r ↔ v ∈ out ∨ v = a) :
+    ∀ (l out r : List Val), (∀ u ∈ out, u.atom) → (∀ u ∈ l, u.atom) → l.foldlM f out = .ok r →
+      (∀ u ∈ r, u.atom) ∧ ∀ v, v ∈ r ↔ v ∈ out ∨ v ∈ l
+  | [], out, r, ho, _, h => by simp [pure, Except.pure] at h; subst h; exact ⟨ho, by simp⟩
+  | a :: l, out, r, ho, hl, h => by
+    simp only [List.foldlM_cons] at h
+    cases e : f out a with
+    | error => rw [e] at h; cases h
+    | ok out' =>
+      rw [e] at h
+      obtain ⟨h1, h2⟩ := hf out a out' ho (hl a (.head _)) e
+      obtain ⟨hr, hm⟩ := foldlM_atoms hf l out' r h1 (fun u hu => hl u (.tail _ hu)) h
+      refine ⟨hr, fun v => ?_⟩
+      rw [hm, h2, List.mem_cons, or_assoc]
+
+/-- `mkSet` of atoms enumerates them. -/
+theorem mkSet_atoms {vs : List Val} (hv : ∀ u ∈ vs, u.atom) {R}
+    (h : (tie (.classical χ) w (n + 2)).mkSet vs = .ok R) :
+    ∃ z, R = .set z ∧ (∀ u ∈ z, u.atom) ∧ ∀ v, v ∈ z ↔ v ∈ vs := by
+  unfold Ctx.mkSet at h
+  split at h
+  · cases h
+  cases e : vs.foldlM (fun out v => do
+      pure (if ← anyOf (out.map ((tie (.classical χ) w (n + 2)).eq v)) then out else out ++ [v])) [] with
+  | error => rw [e] at h; cases h
+  | ok r =>
+    rw [e] at h; cases h
+    refine ⟨r, rfl, ?_⟩
+    have := foldlM_atoms (fun out a r ho ha hr => by
+        obtain ⟨b, hb, hiff⟩ := anyOf_atoms (χ := χ) (w := w) (n := n) a ho
+        have hb' : anyOf (out.map ((tie (.classical χ) w (n + 2)).eq a)) = .ok b := hb
+        simp only [hb', bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hr
+        subst hr
+        cases b
+        · simp only [Bool.false_eq_true, ite_false]
+          refine ⟨fun u hu => ?_, fun v => by simp⟩
+          rcases List.mem_append.1 hu with h | h
+          · exact ho u h
+          · rw [List.mem_singleton.1 h]; exact ha
+        · simp only [ite_true]
+          refine ⟨ho, fun v => ⟨.inl, fun h => h.elim id fun e => e ▸ hiff.1 rfl⟩⟩)
+      vs [] r (by simp) hv e
+    exact ⟨this.1, fun v => by simpa using this.2 v⟩
+
+
+theorem anyOf_pair {a b : M Bool} : anyOf [a, b] = .ok true ↔ a = .ok true ∨ b = .ok true := by
+  rcases a with (_ | _) | ⟨_ | _⟩ <;> rcases b with (_ | _) | ⟨_ | _⟩ <;> simp [anyOf, pure, Except.pure]
+
+/-- `A \cup B` of sets of atoms, however written, is a set of their atoms
+one level deeper. -/
+theorem cup_atomSet {A B : Val} {x y : List Val} (hA : AtomSet (tie (.classical χ) w (n + 2)) A x)
+    (hB : AtomSet (tie (.classical χ) w (n + 2)) B y) {R}
+    (h : (tie (.classical χ) w (n + 2)).strict2 "\\cup" A B = .ok R) :
+    ∃ z, AtomSet (tie (.classical χ) w (n + 3)) R z ∧ ∀ v, v ∈ z ↔ v ∈ x ∨ v ∈ y := by
+  obtain ⟨hx, hAs, hAi, hAx, hAm⟩ := hA
+  obtain ⟨hy, hBs, hBi, hBx, hBm⟩ := hB
+  have lazyCup : R = .lazy (.cup A B) →
+      ∃ z, AtomSet (tie (.classical χ) w (n + 3)) R z ∧ ∀ v, v ∈ z ↔ v ∈ x ∨ v ∈ y := by
+    rintro rfl
+    refine ⟨x ++ y, ⟨fun u hu => (List.mem_append.1 hu).elim (hx u) (hy u), rfl, ?_, (fun _ h => nomatch h),
+      fun v => ?_⟩, fun v => List.mem_append⟩
+    · rintro _ ⟨⟩
+      cases A <;> cases B <;> simp_all [Lazy.infinite, Val.isSet]
+    · show anyOf [_, _] = _ ↔ _
+      rw [anyOf_pair, hAm, hBm, List.mem_append]
+  cases A <;> cases B <;> simp_all [Ctx.strict2, Val.isSet]
+  all_goals first
+    | (obtain rfl := (Except.ok.inj h).symm; exact lazyCup rfl)
+    | skip
+  obtain ⟨z, rfl, hz, hm⟩ := mkSet_atoms (fun u hu => (List.mem_append.1 hu).elim (hx u) (hy u)) h
+  exact ⟨z, atomSet_set hz, fun v => by rw [hm, List.mem_append]⟩
+
+end
+
+section
 variable (χ : (Val → Prop) → Val) (w : World) (m : Nat)
 
 /-- Twins one level deep, as the definition at depth `m + 3` compares them:
