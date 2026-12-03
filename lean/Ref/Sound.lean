@@ -83,6 +83,7 @@ def anyStep (a r : M Bool) : M Bool :=
   | .ok false => r
   | .error e => match r with
     | .ok true => .ok true
+    | .error (.unknown why) => .error (.unknown why)
     | _ => .error e
 
 theorem anyOf_cons (a : M Bool) (l : List (M Bool)) : Ref.anyOf (a :: l) = anyStep a (Ref.anyOf l) := by
@@ -92,7 +93,7 @@ theorem anyStep_agree {a b r1 r2 : M Bool} (hab : Agree a b) (hr : Agree r1 r2) 
     Agree (anyStep a r1) (anyStep b r2) := by
   intro x y h1 h2
   rcases a with _ | ⟨_ | _⟩ <;> rcases b with _ | ⟨_ | _⟩ <;>
-    rcases r1 with _ | ⟨_ | _⟩ <;> rcases r2 with _ | ⟨_ | _⟩ <;>
+    rcases r1 with (_ | _) | ⟨_ | _⟩ <;> rcases r2 with (_ | _) | ⟨_ | _⟩ <;>
     simp_all [anyStep, Agree]
 
 theorem anyOf : ∀ {l1 l2 : List (M Bool)}, Pointwise l1 l2 → Agree (Ref.anyOf l1) (Ref.anyOf l2)
@@ -142,12 +143,14 @@ structure OAgree (O1 O2 : Oracle) : Prop where
   card : ∀ e1 e2 m1 m2, (∀ u v, Agree (e1 u v) (e2 u v)) → (∀ v, Agree (m1 v) (m2 v)) →
     Agree (O1.card e1 m1) (O2.card e2 m2)
   choose : ∀ s1 s2 h, (∀ v, Agree (s1 v) (s2 v)) → Agree (O1.choose s1 h) (O2.choose s2 h)
+  apart : ∀ why, Agree (O1.apart why) (O2.apart why)
 
 theorem exec_classical (χ) : OAgree Oracle.exec (Oracle.classical χ) where
   all _ _ _ _ _ _ := Agree.err_left
   same _ _ _ _ _ _ := Agree.err_left
   finite _ _ _ _ _ _ := Agree.err_left
   card _ _ _ _ _ _ := Agree.err_left
+  apart _ := Agree.err_left
   choose s1 s2 h _ := by
     intro x y h1 h2
     match h with
@@ -196,6 +199,7 @@ macro_rules | `(tactic| agree_step) => `(tactic| first | split | with_reducible 
   | apply Agree.pointwise_append
   | (apply Agree.forall₂_map; intro _ _)
   | (apply (‹CAgree _ _›).O.choose; intro _)
+  | exact (‹CAgree _ _›).O.apart _
   | (apply (‹CAgree _ _›).O.same <;> intro _)
   | exact (‹CAgree _ _›).O.card _ _ _ _ (fun _ _ => (‹CAgree _ _›).eq _ _) (fun _ => (‹CAgree _ _›).mem _ _)
   | exact (‹CAgree _ _›).O.finite _ _ _ _ (fun _ _ => (‹CAgree _ _›).eq _ _) (fun _ => (‹CAgree _ _›).mem _ _)

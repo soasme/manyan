@@ -137,7 +137,7 @@ theorem anyOf_true : ∀ {l : List (M Bool)}, anyOf l = .ok true → ∃ m ∈ l
     rcases a with e | ⟨_ | _⟩ <;> simp only [Agree.anyStep] at h
     · split at h
       · obtain ⟨m, hm, e⟩ := anyOf_true ‹_›; exact ⟨m, .tail _ hm, e⟩
-      · cases h
+      all_goals cases h
     · obtain ⟨m, hm, e⟩ := anyOf_true h; exact ⟨m, .tail _ hm, e⟩
     · exact ⟨_, .head _, rfl⟩
 
@@ -177,12 +177,21 @@ theorem allOf_false {l : List (M Bool)} (h : allOf l = .ok false) : ∃ m ∈ l,
     | error => simp [Functor.map, Except.map] at e
     | ok x => cases x <;> simp_all [Functor.map, Except.map]
 
+/-- An oracle that has values of different kinds apart, where it answers:
+both do. -/
+def Oracle.Apart (O : Oracle) : Prop := ∀ why r, O.apart why = .ok r → r = false
+
+theorem apart_exec : Oracle.exec.Apart := fun _ _ h => by cases h
+
+theorem apart_classical (χ) : (Oracle.classical χ).Apart := fun _ _ h => by cases h; rfl
+
 /-- A context whose `=`, membership in an enumerated set and application
 of an enumerated function are `Val.feq`'s, where they answer. -/
 structure EqSound (c : Ctx) : Prop where
   eq : ∀ a b r, Ground a → Ground b → c.eq a b = .ok r → r = a.feq b
   mem : ∀ v l r, Ground v → (∀ u ∈ l, Ground u) → c.mem v (.set l) = .ok r → r = l.any v.feq
   app : ∀ g a r, Ground (.fcn g) → Ground a → c.app (.fcn g) a = .ok r → ∃ p ∈ g, Feq a p.1 ∧ r = p.2
+  apart : c.O.Apart
 
 theorem Ground.elems {l} (h : Ground (.set l)) : ∀ a ∈ l, Ground a := by cases h; assumption
 
@@ -238,7 +247,7 @@ theorem feq_keys (x y : List (Val × Val)) : Feq (.set (x.map Prod.fst)) (.set (
 
 theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .ok r) : r = a.feq b := by
   cases ha <;> cases hb
-  all_goals try (unfold Ctx.equal at h; simp [Val.isFcn, Val.isSet] at h; done)
+  all_goals try (unfold Ctx.equal at h; simp [Val.isFcn, Val.isSet] at h; simp [Val.feq]; exact hc.apart _ _ h; done)
   all_goals try (unfold Ctx.equal at h; simp [pure, Except.pure] at h; subst h; rw [Val.feq]; done)
   · -- sets
     rename_i x hx y hy
@@ -305,14 +314,14 @@ theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .
 
 end Ctx
 
-/-- At every depth and with any oracle, the evaluator's `=` is `Val.feq`
-where it answers. -/
-theorem eqSound_tie (O w) : ∀ n, EqSound (tie O w n)
+/-- At every depth and with an oracle that has values of different kinds
+apart, the evaluator's `=` is `Val.feq` where it answers. -/
+theorem eqSound_tie (O w) (hO : O.Apart) : ∀ n, EqSound (tie O w n)
   | 0 => ⟨fun _ _ _ _ _ h => by simp [tie] at h, fun _ _ _ _ _ h => by simp [tie] at h,
-          fun _ _ _ _ _ h => by simp [tie] at h⟩
+          fun _ _ _ _ _ h => by simp [tie] at h, hO⟩
   | n + 1 =>
-    have hc := eqSound_tie O w n
-    ⟨Ctx.equal_sound hc, Ctx.member_sound hc, Ctx.apply_sound hc⟩
+    have hc := eqSound_tie O w hO n
+    ⟨Ctx.equal_sound hc, Ctx.member_sound hc, Ctx.apply_sound hc, hO⟩
 
 /-! ## `CHOOSE` -/
 
@@ -370,12 +379,12 @@ theorem choose_same (χ) (hχ : Chooses χ) {l l' : List Val} (hl : ∀ u ∈ l,
 
 /-- So where the evaluator has two enumerated sets equal, `CHOOSE` takes
 equal values from them. -/
-theorem choose_eq (χ) (hχ : Chooses χ) (O w n) {l l' : List Val} (hl : ∀ u ∈ l, Ground u)
+theorem choose_eq (χ) (hχ : Chooses χ) (O w n) (hO : O.Apart) {l l' : List Val} (hl : ∀ u ∈ l, Ground u)
     (hl' : ∀ u ∈ l', Ground u) (heq : (tie O w n).eq (.set l) (.set l') = .ok true)
     (s s' : Val → M Bool) {r r'}
     (h : (Oracle.classical χ).choose s (some l) = .ok r)
     (h' : (Oracle.classical χ).choose s' (some l') = .ok r') : Feq r r' :=
-  choose_same χ hχ hl hl' ((eqSound_tie O w n).eq _ _ _ (.set hl) (.set hl') heq).symm s s' h h'
+  choose_same χ hχ hl hl' ((eqSound_tie O w hO n).eq _ _ _ (.set hl) (.set hl') heq).symm s s' h h'
 
 /-- With a value kept unevaluated among them, `CHOOSE` takes a value
 only where one satisfies it. -/

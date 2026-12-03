@@ -459,11 +459,11 @@ theorem computed_eq {O w n σ ρ e a O' w' n' σ' ρ' e' b}
   canon_eq (sem_canon ha) (sem_canon hb) ga gb h
 
 /-- The same, with `=` as the evaluator computes it, at any depth and
-with any oracle. -/
-theorem computed_eq_eval {O w n σ ρ e a O' w' n' σ' ρ' e' b O'' w'' m}
+with an oracle that has values of different kinds apart. -/
+theorem computed_eq_eval {O w n σ ρ e a O' w' n' σ' ρ' e' b O'' w'' m} (hO : O''.Apart)
     (ha : sem O w n σ ρ e = .ok a) (hb : sem O' w' n' σ' ρ' e' = .ok b)
     (ga : a.ground) (gb : b.ground) (h : (tie O'' w'' m).eq a b = .ok true) : a = b :=
-  computed_eq ha hb ga gb ((eqSound_tie O'' w'' m).eq a b true
+  computed_eq ha hb ga gb ((eqSound_tie O'' w'' hO m).eq a b true
     (ground_of_canon a (sem_canon ha) ga) (ground_of_canon b (sem_canon hb) gb) h).symm
 
 end Ref

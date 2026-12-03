@@ -33,6 +33,8 @@ structure Oracle where
   card : (eq : Val → Val → M Bool) → (mem : Val → M Bool) → M Nat
   /-- `CHOOSE` among the values `sat` holds of: `some` of them, if enumerated. -/
   choose : (sat : Val → M Bool) → Option (List Val) → M Val
+  /-- `a = b` for values of different kinds, and `a \in b` for `b` not a set. -/
+  apart : (why : String) → M Bool
 
 def Oracle.exec : Oracle where
   all _ _ := unknown "a quantifier over a set not enumerated"
@@ -44,6 +46,7 @@ def Oracle.exec : Oracle where
     | some [] => undef "CHOOSE with no value that satisfies it"
     | some _ => unknown "CHOOSE among several values: that is the choice function's"
     | none => unknown "CHOOSE from a set not enumerated"
+  apart why := undef why
 
 /-- `=` between values with nothing kept unevaluated, as the evaluator
 computes it where it answers (`Ref/Choice.lean`): sets with the same
@@ -82,31 +85,54 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ l›; omega)
     | (have := List.sizeOf_lt_of_mem ‹p ∈ g›; cases p; simp at *; omega)
 
-/-- An answer for every value, if only `undef`: never `unknown`. The
-definition answers a question about a set whose membership is decided,
-a value whose membership TLA⁺ leaves open (as `"a" \in {1}`) counting as
-outside it, as one of the answers TLA⁺ allows. -/
-def decided (f : Val → M Bool) : Prop := ∀ v why, f v ≠ .error (.unknown why)
+/-- An answer, if only `undef`: not `unknown`, as for an expression
+nested too deep. -/
+def known {α} (r : M α) : Prop := ∀ why, r ≠ .error (.unknown why)
+
+/-- An answer for every value. The definition answers a question about a
+set whose membership is decided, a value whose membership TLA⁺ leaves
+open counting as outside it. -/
+def decided (f : Val → M Bool) : Prop := ∀ v, known (f v)
+
+/-- `=` answers between any two members. -/
+def decidedOn (eq : Val → Val → M Bool) (mem : Val → M Bool) : Prop :=
+  ∀ v w, mem v = .ok true → mem w = .ok true → known (eq v w)
 
 open Classical in
+/-- The definition. TLA⁺ leaves open whether values of different kinds
+are equal, as `1 = "a"`, and what the members of a value that is not a
+set are, as in `1 \in 2`. It allows, all at once, that each such value is
+a set of values no expression denotes, a different one for each: so values
+of different kinds differ, and no value is a member of one that is not a
+set. Taken value by value, as `undef` taken as outside, they would not
+agree: `Nat \ {"a"}` would have no members.
+
+It answers a question about a set where the answer cannot change with a
+deeper evaluation: `unknown` while membership or what it depends on is. -/
 noncomputable def Oracle.classical (χ : (Val → Prop) → Val) : Oracle where
   all mem p :=
-    if decided mem ∧ ∀ v, mem v = .ok true → p v = .ok true ∨ p v = .ok false then
-      pure (decide (∀ v, mem v = .ok true → p v = .ok true))
-    else undef "a quantifier whose set or body TLA⁺ leaves unspecified"
+    if decided mem ∧ ∀ v, mem v = .ok true → known (p v) then
+      if ∀ v, mem v = .ok true → p v = .ok true ∨ p v = .ok false then
+        pure (decide (∀ v, mem v = .ok true → p v = .ok true))
+      else undef "a quantifier whose body TLA⁺ leaves unspecified"
+    else unknown "a quantifier over a set nested too deep"
   same a b :=
     if decided a ∧ decided b then pure (decide (∀ v, a v = .ok true ↔ b v = .ok true))
-    else undef "the equality of a set TLA⁺ leaves unspecified"
+    else unknown "the equality of a set nested too deep"
   finite eq mem :=
-    if decided mem then pure (decide (∃ l : List Val, ∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true))
-    else undef "a set TLA⁺ leaves unspecified"
+    if decided mem ∧ decidedOn eq mem then
+      pure (decide (∃ l : List Val, (∀ w ∈ l, mem w = .ok true) ∧
+        ∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true))
+    else unknown "a set nested too deep"
   card eq mem :=
-    if h : decided mem ∧ ∃ k, ∃ l : List Val, l.length = k ∧ (∀ w ∈ l, mem w = .ok true) ∧
-        (∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true) ∧
-        l.Pairwise (fun a b => eq a b = .ok false) then
-      -- Every such list has the same length.
-      pure (Classical.choose h.2)
-    else undef "the cardinality of an infinite set"
+    if decided mem ∧ decidedOn eq mem then
+      if h : ∃ k, ∃ l : List Val, l.length = k ∧ (∀ w ∈ l, mem w = .ok true) ∧
+          (∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true) ∧
+          l.Pairwise (fun a b => eq a b = .ok false) then
+        -- Every such list has the same length.
+        pure (Classical.choose h)
+      else undef "the cardinality of an infinite set"
+    else unknown "a set nested too deep"
   -- From an enumerated set, the elements that satisfy P: χ's choice of
   -- a value equal to one of them, as the enumeration has it. A value kept
   -- unevaluated is equal to none, so among several the choice would be
@@ -118,8 +144,11 @@ noncomputable def Oracle.classical (χ : (Val → Prop) → Val) : Oracle where
         pure ((l.find? (Val.feq (χ fun v => ∃ u ∈ l, v.feq u = true))).getD w)
       else unknown "CHOOSE among several values, one kept unevaluated"
     | none =>
-      if decided sat ∧ ∃ v, sat v = .ok true then pure (χ (fun v => sat v = .ok true))
-      else undef "CHOOSE with no value that satisfies it"
+      if decided sat then
+        if ∃ v, sat v = .ok true then pure (χ (fun v => sat v = .ok true))
+        else undef "CHOOSE with no value that satisfies it"
+      else unknown "CHOOSE from a set nested too deep"
+  apart _ := pure false
 
 /-! ## Values -/
 
@@ -218,15 +247,16 @@ def asSet : Val → M (List Val)
                else unknown "a set not enumerated where its elements are needed"
   | _ => undef "a set operand that is not a set"
 
-/-- `TRUE` if one is, `FALSE` if all are, else the first that is neither:
-an unspecified Boolean (as `1 = "a"`) leaves `\/` unspecified only when
-nothing else is `TRUE`. -/
+/-- `TRUE` if one is, `FALSE` if all are, else `unknown` if one is, else
+the first that is neither: an unspecified Boolean (as `<<>>[1] = 1`)
+leaves `\/` unspecified only when nothing else is `TRUE`, or may be. -/
 def anyOf : List (M Bool) → M Bool
   | [] => pure false
   | .ok true :: _ => pure true
   | .ok false :: rest => anyOf rest
   | .error e :: rest => match anyOf rest with
     | .ok true => pure true
+    | .error (.unknown why) => .error (.unknown why)
     | _ => .error e
 
 def allOf (l : List (M Bool)) : M Bool :=
@@ -630,8 +660,8 @@ def member (v : Val) : Val → M Bool
         if !(← c.eq (.set (g.map Prod.fst)) (.set (fields.map (Val.str ·.1)))) then return false
         allOf (fields.map fun (f, S) => do c.mem (← c.app v (.str f)) S)
       | _ => notFinite v
-    | .fcn .. => undef "\\in a function"
-  | _ => undef "\\in a value that is not a set"
+    | .fcn .. => c.O.apart "\\in a function"
+  | _ => c.O.apart "\\in a value that is not a set"
 
 /-- `a = b`: extensional, and unspecified between values of different
 kinds, as a string and a set. -/
@@ -654,7 +684,7 @@ def equal (a b : Val) : M Bool :=
       | .lazy .nat, .lazy .nat | .lazy .int, .lazy .int | .lazy .string, .lazy .string => pure true
       | .lazy s, .set _ | .set _, .lazy s => if s.infinite then pure false else c.O.same (c.mem · a) (c.mem · b)
       | _, _ => c.O.same (c.mem · a) (c.mem · b)
-    else undef "= between values of different kinds"
+    else c.O.apart "= between values of different kinds"
 
 /-- The value a function's graph maps `a` to. -/
 def lookupIn (a : Val) : List (Val × Val) → M Val
