@@ -82,23 +82,26 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ l›; omega)
     | (have := List.sizeOf_lt_of_mem ‹p ∈ g›; cases p; simp at *; omega)
 
-/-- A total answer to a question: `ok` for every value, or `undef`. -/
-def total (f : Val → M Bool) : Prop := ∀ v, f v = .ok true ∨ f v = .ok false
+/-- An answer for every value, if only `undef`: never `unknown`. The
+definition answers a question about a set whose membership is decided,
+a value whose membership TLA⁺ leaves open (as `"a" \in {1}`) counting as
+outside it, as one of the answers TLA⁺ allows. -/
+def decided (f : Val → M Bool) : Prop := ∀ v why, f v ≠ .error (.unknown why)
 
 open Classical in
 noncomputable def Oracle.classical (χ : (Val → Prop) → Val) : Oracle where
   all mem p :=
-    if total mem ∧ ∀ v, mem v = .ok true → p v = .ok true ∨ p v = .ok false then
+    if decided mem ∧ ∀ v, mem v = .ok true → p v = .ok true ∨ p v = .ok false then
       pure (decide (∀ v, mem v = .ok true → p v = .ok true))
     else undef "a quantifier whose set or body TLA⁺ leaves unspecified"
   same a b :=
-    if total a ∧ total b then pure (decide (∀ v, a v = b v))
+    if decided a ∧ decided b then pure (decide (∀ v, a v = .ok true ↔ b v = .ok true))
     else undef "the equality of a set TLA⁺ leaves unspecified"
   finite eq mem :=
-    if total mem then pure (decide (∃ l : List Val, ∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true))
+    if decided mem then pure (decide (∃ l : List Val, ∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true))
     else undef "a set TLA⁺ leaves unspecified"
   card eq mem :=
-    if h : total mem ∧ ∃ k, ∃ l : List Val, l.length = k ∧ (∀ w ∈ l, mem w = .ok true) ∧
+    if h : decided mem ∧ ∃ k, ∃ l : List Val, l.length = k ∧ (∀ w ∈ l, mem w = .ok true) ∧
         (∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true) ∧
         l.Pairwise (fun a b => eq a b = .ok false) then
       -- Every such list has the same length.
@@ -115,7 +118,7 @@ noncomputable def Oracle.classical (χ : (Val → Prop) → Val) : Oracle where
         pure ((l.find? (Val.feq (χ fun v => ∃ u ∈ l, v.feq u = true))).getD w)
       else unknown "CHOOSE among several values, one kept unevaluated"
     | none =>
-      if total sat ∧ ∃ v, sat v = .ok true then pure (χ (fun v => sat v = .ok true))
+      if decided sat ∧ ∃ v, sat v = .ok true then pure (χ (fun v => sat v = .ok true))
       else undef "CHOOSE with no value that satisfies it"
 
 /-! ## Values -/
@@ -594,10 +597,7 @@ def notFinite : Val → M Bool
 /-- `v \in S`. -/
 def member (v : Val) : Val → M Bool
   | .set l => anyOf (l.map (c.eq v))
-  | .lazy s => do
-    -- A recursive function on an enumerated set is as its graph.
-    let v ← c.force v
-    match s with
+  | .lazy s => match s with
     | .nat => pure (match v with | .int n => n ≥ 0 | _ => false)
     | .int => pure (match v with | .int _ => true | _ => false)
     | .string => pure (match v with | .str _ => true | _ => false)
@@ -608,16 +608,24 @@ def member (v : Val) : Val → M Bool
     | .diff A B => do pure ((← c.mem v A) && !(← c.mem v B))
     | .union sets => anyOf (sets.map (c.mem v))
     | .subset S => if v.isSet then c.subseteq v S else pure false
-    | .product fs => match v.seq? with
+    -- A recursive function on an enumerated set is as its graph, which
+    -- these sets need: a value is forced only here.
+    | .product fs => do
+      let v ← c.force v
+      match v.seq? with
       | some l => if l.length == fs.length then allOf ((l.zip fs).map fun (x, F) => c.mem x F) else pure false
       | none => notFinite v
-    | .seq S => match v.seq? with
+    | .seq S => do
+      let v ← c.force v
+      match v.seq? with
       | some l => allOf (l.map (c.mem · S))
       | none => notFinite v
     | .funSet A B => if !v.isFcn then pure false else do
       if !(← c.eq (← domain v) A) then return false
       c.all A fun k => do c.mem (← c.app v k) B
-    | .recordSet fields => match v with
+    | .recordSet fields => do
+      let v ← c.force v
+      match v with
       | .fcn g => do
         if !(← c.eq (.set (g.map Prod.fst)) (.set (fields.map (Val.str ·.1)))) then return false
         allOf (fields.map fun (f, S) => do c.mem (← c.app v (.str f)) S)
