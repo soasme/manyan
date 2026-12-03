@@ -203,9 +203,9 @@ the names `ρ` binds their denotations):
   `[x \in S |-> e]`, records and tuples (`r.f` is `r["f"]`, so in the
   fragment where `"f"` is a field), and `[f EXCEPT ![a] = e]` with `e`
   of the kind for each `@` (unknown for `f` kept unevaluated);
-- Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
-  `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
-  integers.
+- Booleans: `=` of two values of one kind (functions too), `\in`,
+  `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`, and
+  `<`, `<=`, `>`, `>=` of integers.
 
 A binder's body is in the fragment for each member of its set (a
 function's body also where `$self` is bound, as the evaluator applies
@@ -226,8 +226,8 @@ however their sets are written, a Boolean of the fragment answers alike
 where both answer.
 
 Not in the fragment:
-- `=` of functions, `EXCEPT` with more than one update or a path longer
-  than one, and recursive functions;
+- `EXCEPT` with more than one update or a path longer than one, and
+  recursive functions;
 - sets of sets;
 - `CHOOSE`;
 - the `=` and `\in` of values of different kinds;

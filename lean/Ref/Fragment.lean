@@ -19,9 +19,9 @@ over its expressions (`Frag`, by kind):
   too): names bound to them, `[x \in S |-> e]`, records and tuples
   (`r.f` is `r["f"]`), and `[f EXCEPT ![a] = e]`, `e` of the kind for
   each `@`;
-- Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
-  `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
-  integers.
+- Booleans: `=` of two values of one kind (functions too), `\in`,
+  `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`, and
+  `<`, `<=`, `>`, `>=` of integers.
 
 A binder's body is in the fragment for each member of its set, with the
 name bound to it (a function's body also with `$self` bound, as the
@@ -154,14 +154,14 @@ def eqv : D → D → Prop
   | atom u, atom v => u = v
   | set P, set Q => ∀ v, P v ↔ Q v
   | prop p, prop q => p ↔ q
-  | fcn P G, fcn Q H => ∀ v, (P v ↔ Q v) ∧ (P v → G v = H v)
+  | fcn P G, fcn Q H => (∀ v, P v ↔ Q v) ∧ ∀ v, P v → (G v).eqv (H v)
   | _, _ => False
 
 theorem eqv_refl : ∀ d : D, d.eqv d
   | atom _ => rfl
   | set _ => fun _ => Iff.rfl
   | prop _ => Iff.rfl
-  | fcn _ _ => fun _ => ⟨Iff.rfl, fun _ => rfl⟩
+  | fcn _ G => ⟨fun _ => Iff.rfl, fun v _ => eqv_refl (G v)⟩
 
 open Classical in
 /-- What the pairs map `v` to, the first's where there are two. -/
@@ -866,11 +866,16 @@ theorem Fcn.force {V F P G} (h : Fcn χ w V F P G) (c : Ctx) : c.force F = pure 
   · rfl
   · cases S <;> first | exact absurd rfl (hS _) | rfl
 
+/-- An enumerated function's domain, the keys of its pairs. -/
+theorem Fcn.keys {V g P G} (h : Fcn χ w V (.fcn g) P G) : ∀ v, v ∈ g.map Prod.fst ↔ P v := by
+  rcases h.2 with ⟨_, e, hg, hc⟩ | ⟨_, _, _, _, _, e, -⟩ <;> cases e
+  refine fun v => ⟨fun hv => ?_, fun hv => ?_⟩
+  · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact (hg p.1 p.2 hp).1
+  · obtain ⟨u, hu⟩ := hc v hv; exact List.mem_map.2 ⟨_, hu, rfl⟩
+
 theorem Fcn.domain {V F P G} (h : Fcn χ w V F P G) : Good (Ctx.domain F) (Atoms χ w · P) := by
-  rcases h.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, e, ρ, σ, rfl, hS, -, -⟩
-  · refine Good.pure (atoms_set h.1 fun v => ⟨fun hv => ?_, fun hv => ?_⟩)
-    · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact (hg p.1 p.2 hp).1
-    · obtain ⟨u, hu⟩ := hc v hv; exact List.mem_map.2 ⟨_, hu, rfl⟩
+  rcases h.2 with ⟨g, rfl, -⟩ | ⟨S, x, e, ρ, σ, rfl, hS, -, -⟩
+  · exact Good.pure (atoms_set h.1 h.keys)
   · exact Good.pure hS
 
 /-- The evaluator puts a value in order: still the same function, where
@@ -936,6 +941,13 @@ theorem denFields_eq (δ) : ∀ fields : List (String × Expr),
   | [] => rfl
   | (f, e) :: l => by simp [denFields, denFields_eq δ l]
 
+/-- An operator of two integers, denoted. -/
+theorem den_int {δ o a b m n} (ho : o ∈ D.intOps) (ha : den δ a = .atom (.int m))
+    (hb : den δ b = .atom (.int n)) : den δ (.op o [a, b]) = D.arith o m n := by
+  simp only [D.intOps, List.mem_cons, List.not_mem_nil, or_false] at ho
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  simp [den, ha, hb, D.intOps]
+
 theorem keys_atom {n k} (h : k ∈ keys n) : k.atom := by
   obtain ⟨i, -, rfl⟩ := List.mem_map.1 h; rfl
 
@@ -967,7 +979,7 @@ variable (χ w) in
 def Fits : Kind → D → Val → Prop
   | .atom, d, R => R.atom ∧ d = .atom R
   | .set, d, R => ∃ P, d = .set P ∧ Atoms χ w R P
-  | .bool, d, R => ∃ b, R = .bool b ∧ (b = true ↔ d.holds)
+  | .bool, d, R => ∃ b, R = .bool b ∧ (b = true ↔ d.holds) ∧ ∃ p, d = .prop p
   | .fcn κ, d, R => ∃ P G, d = .fcn P G ∧ Fcn χ w (Fits κ) R P G
 
 theorem Fits.canon : ∀ {κ d R}, Fits χ w κ d R → Fits χ w κ d R.canon
@@ -1009,10 +1021,7 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
   | map {ρ δ x s e} : Frag ρ δ .set s →
       (∀ v, (den δ s).mem v → Frag ((x, .val v) :: ρ) (δ.bind x (.atom v)) .atom e) →
       Frag ρ δ .set (.bind .map x s e)
-  | eqAtom {ρ δ a b} : Builtin w ρ "=" → Frag ρ δ .atom a → Frag ρ δ .atom b →
-      Frag ρ δ .bool (.op "=" [a, b])
-  | eqSet {ρ δ a b} : Builtin w ρ "=" → Frag ρ δ .set a → Frag ρ δ .set b →
-      Frag ρ δ .bool (.op "=" [a, b])
+  | eq {ρ δ a b κ} : Builtin w ρ "=" → Frag ρ δ κ a → Frag ρ δ κ b → Frag ρ δ .bool (.op "=" [a, b])
   | mem {ρ δ a b} : Builtin w ρ "\\in" → Frag ρ δ .atom a → Frag ρ δ .set b →
       Frag ρ δ .bool (.op "\\in" [a, b])
   | sub {ρ δ a b} : Builtin w ρ "\\subseteq" → Frag ρ δ .set a → Frag ρ δ .set b →
@@ -1169,11 +1178,73 @@ theorem Fits.plain : ∀ {κ d R}, Fits χ w κ d R → Plain R
   | .bool, _, _, ⟨_, e, _⟩ => fun c => force_pure c (.inl (by rw [e]; rfl))
   | .fcn _, _, _, ⟨_, _, _, h⟩ => h.force
 
+/-- `=` of two values of a kind, at any depth, where it answers. -/
+theorem Fits.eq_good : ∀ {κ} (k) {d d' A B}, Fits χ w κ d A → Fits χ w κ d' B →
+    Good ((tie (.classical χ) w k).eq A B) (· = true ↔ d.eqv d')
+  | .atom, k, _, _, A, _, ⟨_, e⟩, ⟨hB, e'⟩ => by
+    subst e e'; exact (Ref.eq_good k hB A).imp fun b hb => by simpa [D.eqv] using hb
+  | .set, k, _, _, _, _, ⟨_, e, hA⟩, ⟨_, e', hB⟩ => by
+    subst e e'; exact eq_set_good k hA hB
+  | .bool, k, _, _, _, _, ⟨a, e, ha, p, hp⟩, ⟨b, e', hb, q, hq⟩ => by
+    subst e e' hp hq
+    cases k with
+    | zero => exact Good.unknown
+    | succ j =>
+      rw [tie_eq]
+      exact Good.pure (by simp only [D.eqv, D.holds] at ha hb ⊢; rw [← ha, ← hb]; cases a <;> cases b <;> simp)
+  | .fcn κ, k, _, _, F, H, ⟨P, G, e, hF⟩, ⟨Q, K, e', hH⟩ => by
+    subst e e'
+    cases k with
+    | zero => exact Good.unknown
+    | succ j =>
+    rw [tie_eq]
+    show Good _ (· = true ↔ (∀ v, P v ↔ Q v) ∧ ∀ v, P v → (G v).eqv (K v))
+    -- Each value against the other's at the same atom, once the domains agree.
+    have at_ : ∀ {A B : Val → M Val}, (∀ v, P v → Good (A v) (Fits χ w κ (G v))) →
+        (∀ v, Q v → Good (B v) (Fits χ w κ (K v))) → (∀ v, P v ↔ Q v) → ∀ v, P v →
+        Good (A v >>= fun a => B v >>= fun b => (tie _ w j).eq a b) (· = true ↔ (G v).eqv (K v)) :=
+      fun hA hB hPQ v hv => (hA v hv).bind fun _ ha => (hB v ((hPQ v).1 hv)).bind fun _ hb =>
+        Fits.eq_good j ha hb
+    -- Domains first: unequal, `false`; equal, the values decide.
+    have dom : ∀ {r : M Bool} {SA SB}, Atoms χ w SA P → Atoms χ w SB Q → ((∀ v, P v ↔ Q v) →
+          Good r (· = true ↔ ∀ v, P v → (G v).eqv (K v))) →
+        Good (do if !(← (tie _ w j).eq SA SB) then return false
+                 r)
+          (· = true ↔ (∀ v, P v ↔ Q v) ∧ ∀ v, P v → (G v).eqv (K v)) :=
+      fun hSA hSB hr => (eq_set_good j hSA hSB).bind fun b hb => by
+        cases b
+        · exact Good.pure (by simp only [Bool.false_eq_true, false_iff] at hb ⊢; exact fun h => hb h.1)
+        · exact (hr (hb.1 rfl)).imp fun c hc => hc.trans ⟨fun h => ⟨hb.1 rfl, h⟩, And.right⟩
+    rcases hF.2 with ⟨x, rfl, hx, -⟩ | ⟨SA, _, _, _, _, rfl, hSA, -⟩ <;>
+    rcases hH.2 with ⟨y, rfl, -⟩ | ⟨SB, _, _, _, _, rfl, hSB, -⟩
+    · simp only [Ctx.equal]
+      refine dom (atoms_set hF.1 hF.keys) (atoms_set hH.1 hH.keys) fun hPQ => ?_
+      have := allOf_good (x.map fun p => ((tie _ w j).app (.fcn y) p.1 >>= (tie _ w j).eq p.2,
+        (G p.1).eqv (K p.1))) fun q hq => by
+        obtain ⟨⟨v, u⟩, hp, rfl⟩ := List.mem_map.1 hq
+        obtain ⟨hv, hu⟩ := hx v u hp
+        exact (hH.app j ((hPQ v).1 hv)).bind fun _ hb => Fits.eq_good j hu hb
+      rw [List.map_map] at this
+      refine this.imp fun b hb => hb.trans ⟨fun h v hv => ?_, fun h q hq => ?_⟩
+      · obtain ⟨⟨_, u⟩, hp, rfl⟩ := List.mem_map.1 ((hF.keys v).2 hv)
+        exact h _ (List.mem_map.2 ⟨_, hp, rfl⟩)
+      · obtain ⟨⟨v, u⟩, hp, rfl⟩ := List.mem_map.1 hq
+        exact h v (hx v u hp).1
+    all_goals
+      simp only [Ctx.equal, Val.isFcn, Bool.and_self, ite_true, Ctx.domain, pure_bind]
+      first
+      | exact dom (atoms_set hF.1 hF.keys) hSB fun hPQ => all_good j (atoms_set hF.1 hF.keys)
+          (at_ (fun v hv => hF.app j hv) (fun v hv => hH.app j hv) hPQ)
+      | exact dom hSA (atoms_set hH.1 hH.keys) fun hPQ => all_good j hSA
+          (at_ (fun v hv => hF.app j hv) (fun v hv => hH.app j hv) hPQ)
+      | exact dom hSA hSB fun hPQ => all_good j hSA
+          (at_ (fun v hv => hF.app j hv) (fun v hv => hH.app j hv) hPQ)
+
 theorem Holds.plain {δ κ e R} (h : Holds χ w δ κ e R) : Plain R := Fits.plain h
 
 theorem asBool_good {δ e} {r : M Val} (h : Good r (Holds χ w δ .bool e)) :
     Good (r >>= asBool) (· = true ↔ (den δ e).holds) :=
-  h.bind fun _ ⟨b, e, hb⟩ => by rw [e]; exact Good.pure hb
+  h.bind fun _ ⟨b, e, hb, _⟩ => by rw [e]; exact Good.pure hb
 
 /-- The set a binder ranges over, in order. -/
 theorem set_arg_good {ρ δ s n σ} (h : Good (sem (.classical χ) w n σ ρ s) (Holds χ w δ .set s)) :
@@ -1276,32 +1347,19 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
       fun A B ⟨P, dP, hA⟩ ⟨Q, dQ, hB⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
         exact (strict2_diff n hA hB).imp fun R hR => ⟨_, by simp [den, dP, dQ, D.mem], hR⟩
-  | eqAtom hl _ _ iha ihb =>
+  | eq hl _ _ iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
     rw [op_eq_same _ (hl.lookup n)]
     split
     · rename_i hs
       cases Expr.eq_of_same _ hs
-      exact Good.pure ⟨true, rfl, by simp [den, D.holds, D.eqv_refl]⟩
+      exact Good.pure ⟨true, rfl, by simp [den, D.holds, D.eqv_refl], _, rfl⟩
     · exact strictOp2_good (by decide) (iha n σ) (ihb n σ) (fun _ h => h.plain) (fun _ h => h.plain)
-        fun A B ⟨_, dA⟩ ⟨hB, dB⟩ => by
+        fun A B hA hB => by
           rw [strict_two _ (by decide) (by decide) (by decide)]
           simp only [Ctx.strict2]
-          exact (eq_good n hB A).map fun b hb => ⟨b, rfl, by simp [den, dA, dB, D.holds, D.eqv]; exact hb⟩
-  | eqSet hl _ _ iha ihb =>
-    refine sem_good fun n σ => ?_
-    show Good ((tie _ w n).op σ _ _ _) _
-    rw [op_eq_same _ (hl.lookup n)]
-    split
-    · rename_i hs
-      cases Expr.eq_of_same _ hs
-      exact Good.pure ⟨true, rfl, by simp [den, D.holds, D.eqv_refl]⟩
-    · exact strictOp2_good (by decide) (iha n σ) (ihb n σ) (fun _ h => h.plain) (fun _ h => h.plain)
-        fun A B ⟨P, dP, hA⟩ ⟨Q, dQ, hB⟩ => by
-          rw [strict_two _ (by decide) (by decide) (by decide)]
-          simp only [Ctx.strict2]
-          exact (eq_set_good n hA hB).map fun b hb => ⟨b, rfl, by simp [den, dP, dQ, D.holds, D.eqv]; exact hb⟩
+          exact (Fits.eq_good n hA hB).map fun b hb => ⟨b, rfl, by simp only [den, D.holds]; exact hb, _, rfl⟩
   | mem hl _ _ iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
@@ -1310,7 +1368,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
       fun A B ⟨_, dA⟩ ⟨P, dP, hB⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
         simp only [Ctx.strict2]
-        exact (hB.mem n A).map fun b hb => ⟨b, rfl, by simp [den, dA, dP, D.holds, D.mem]; exact hb⟩
+        exact (hB.mem n A).map fun b hb => ⟨b, rfl, by simp [den, dA, dP, D.holds, D.mem]; exact hb, _, rfl⟩
   | sub hl _ _ iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
@@ -1320,32 +1378,32 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
         rw [strict_two _ (by decide) (by decide) (by decide)]
         simp only [Ctx.strict2, Ctx.subseteq]
         exact (all_good n hA fun v _ => hB.mem n v).map fun b hb =>
-          ⟨b, rfl, by simp [den, dP, dQ, D.holds, D.mem]; exact hb⟩
+          ⟨b, rfl, by simp [den, dP, dQ, D.holds, D.mem]; exact hb, _, rfl⟩
   | and hl _ _ ihp ihq =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
     rw [op_strict _ (hl.lookup n) (by simp [special])]
     exact strictOp2_good (by decide) (ihp n σ) (ihq n σ) (fun _ h => h.plain) (fun _ h => h.plain)
-      fun A B ⟨a, ea, ha⟩ ⟨b, eb, hb⟩ => by
+      fun A B ⟨a, ea, ha, _⟩ ⟨b, eb, hb, _⟩ => by
         subst ea eb
         rw [strict_two _ (by decide) (by decide) (by decide)]
         exact Good.pure ⟨a && b, by simp, by
-          simp only [den]; rw [Bool.and_eq_true]; exact and_congr ha hb⟩
+          simp only [den]; rw [Bool.and_eq_true]; exact and_congr ha hb, _, rfl⟩
   | or hl _ _ ihp ihq =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
     rw [op_strict _ (hl.lookup n) (by simp [special])]
     exact strictOp2_good (by decide) (ihp n σ) (ihq n σ) (fun _ h => h.plain) (fun _ h => h.plain)
-      fun A B ⟨a, ea, ha⟩ ⟨b, eb, hb⟩ => by
+      fun A B ⟨a, ea, ha, _⟩ ⟨b, eb, hb, _⟩ => by
         subst ea eb
         rw [strict_two _ (by decide) (by decide) (by decide)]
         exact Good.pure ⟨a || b, rfl, by
-          simp only [den]; rw [Bool.or_eq_true]; exact or_congr ha hb⟩
+          simp only [den]; rw [Bool.or_eq_true]; exact or_congr ha hb, _, rfl⟩
   | not hl _ ihp =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
     rw [op_strict _ (hl.lookup n) (by simp [special])]
-    exact strictOp1_good (by decide) (ihp n σ) (fun _ h => h.plain) fun A ⟨a, ea, ha⟩ => by
+    exact strictOp1_good (by decide) (ihp n σ) (fun _ h => h.plain) fun A ⟨a, ea, ha, _⟩ => by
       subst ea
       rw [strict_one _ (by decide) (by decide) (by decide)]
       exact Good.pure ⟨!a, rfl, by
@@ -1353,7 +1411,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
         exact ⟨fun h hp => by simp [ha.2 hp] at h, fun h => by
           cases a
           · rfl
-          · exact absurd (ha.1 rfl) h⟩⟩
+          · exact absurd (ha.1 rfl) h⟩, _, rfl⟩
   | @fcn ρ' δ' x s e κ _ _ ihs ihe =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
@@ -1518,12 +1576,13 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
       simp [den, dA] at dv'
       cases A <;> simp at dv'
       exact Good.pure ⟨rfl, by rw [dv, dv']⟩
-  | less hl ho _ _ ha hb iha ihb =>
+  | @less ρ' δ' o a b hl ho _ _ ha hb iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
     obtain ⟨i, di⟩ := ha
     obtain ⟨j, dj⟩ := hb
+    have hd := den_int (o := o) (by simp only [List.mem_cons, List.not_mem_nil, or_false] at ho; simp only [D.intOps]; rcases ho with h | h | h | h <;> simp [h]) di dj
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
     rcases ho with rfl | rfl | rfl | rfl <;>
     · rw [op_strict _ (hl.lookup n) (by simp [special])]
       exact strictOp2_good (by decide) (iha n σ) (ihb n σ) (fun _ h => h.plain) (fun _ h => h.plain)
@@ -1532,7 +1591,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
           rw [dj, D.atom.injEq] at dB
           subst dA dB
           rw [strict_two _ (by decide) (by decide) (by decide)]
-          exact Good.pure ⟨_, rfl, by simp [den, di, dj, D.arith, D.holds, D.intOps]⟩
+          exact Good.pure ⟨_, rfl, by simp [hd, D.arith, D.holds], _, hd⟩
   | range hl _ _ ha hb iha ihb =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
@@ -1610,7 +1669,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     unfold Ctx.binder
     simp only
     exact (all_good n hS fun v hv => asBool_good (ihp v (by rw [dP]; exact hv) n σ)).map
-      fun b hb => ⟨b, rfl, by simp only [den, dP, D.mem]; exact hb⟩
+      fun b hb => ⟨b, rfl, by simp only [den, dP, D.mem]; exact hb, _, rfl⟩
   | @ex ρ' δ' x s p _ _ ihs ihp =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
@@ -1623,7 +1682,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
       (asBool_good (ihp v (by rw [dP]; exact hv) n σ)).map
         (Ψ := fun c => c = true ↔ ¬ (den (δ'.bind x (.atom v)) p).holds) fun b hb => by cases b <;> simp_all
     refine (h.map (Ψ := fun b => b = true ↔ ∃ v, P v ∧ (den (δ'.bind x (.atom v)) p).holds)
-      fun b hb => ?_).map fun b hb => ⟨b, rfl, by simp only [den, dP, D.mem]; exact hb⟩
+      fun b hb => ?_).map fun b hb => ⟨b, rfl, by simp only [den, dP, D.mem]; exact hb, _, rfl⟩
     cases b
     · simp only [Bool.not_false, true_iff]
       exact Classical.byContradiction fun hn => by
@@ -1640,8 +1699,8 @@ theorem Frag.twins {δ ρ₁ ρ₂ p} (h₁ : Frag χ w ρ₁ δ .bool p) (h₂ 
     {n₁ n₂ σ₁ σ₂ R₁ R₂}
     (e₁ : sem (.classical χ) w n₁ σ₁ ρ₁ p = .ok R₁) (e₂ : sem (.classical χ) w n₂ σ₂ ρ₂ p = .ok R₂) :
     R₁ = R₂ := by
-  obtain ⟨b₁, rfl, hb₁⟩ := (h₁.sound n₁ σ₁).ok e₁
-  obtain ⟨b₂, rfl, hb₂⟩ := (h₂.sound n₂ σ₂).ok e₂
+  obtain ⟨b₁, rfl, hb₁, -⟩ := (h₁.sound n₁ σ₁).ok e₁
+  obtain ⟨b₂, rfl, hb₂, -⟩ := (h₂.sound n₂ σ₂).ok e₂
   rw [← hb₂] at hb₁
   rw [Bool.eq_iff_iff.2 hb₁]
 
