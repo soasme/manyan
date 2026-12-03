@@ -15,6 +15,8 @@ Unreleased:
   fairness, on each behavior's states and steps, as TLC does as it adds
   them, where it evaluated only those the check came to: an error in
   one, as `SF_Head(<<>>)(A)`, stops it as TLC's does.
+- A simulation whose initial predicate overflows TLC's Java stack prints
+  no counts, as TLC's simulator, which the error leaves at once.
 - With workers, they evaluate the conditions of the properties and
   fairness after the search, where one process did, and the check after
   takes each value evaluated there, where under `\A x \in S` it

@@ -16133,7 +16133,7 @@ static int sim_run(const ManyanOptions *o) {
         if (trace->n) {
             error_check = NULL;
             sim_print_stopped(sim_behavior(trace, NULL, 0), counted);
-        } else sim_summary();   /* for any, as TLC computes Init */
+        } else if (stackless != 2) sim_summary();   /* for any, as TLC computes Init, but where its Java stack overflows out of it */
         return status;
     }
     arena = &sim_init_arena;
