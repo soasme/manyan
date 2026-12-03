@@ -20,6 +20,7 @@ Unreleased:
 - A temporal property printing as it is checked no longer frees
   uninitialized memory: the successors generated again, kept only with
   symmetry or a view, were taken as zeroed past the states.
+- `-dump dot` with an ALIAS that fails no longer leaks the state's label.
 - With workers, they evaluate the conditions of the properties and
   fairness after the search, where one process did, and the check after
   takes each value evaluated there, where under `\A x \in S` it

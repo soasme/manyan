@@ -13813,18 +13813,20 @@ static void dump_write(Value **st) {
 static char *dot_label(Value **st, Value **prev, int level) {
     char *text = NULL;
     size_t len = 0;
-    FILE *f = open_memstream(&text, &len);
-    if (level) {
+    if (level) {   /* an ALIAS may fail: the text in no stream left open */
         Value *was_record = shown_record, **was_state = shown_state;
-        Buf b = {0};
-        if (prev) trace_state_text(&b, prev, NULL, level - 1, 0), b.n = 0;   /* shown before it */
-        trace_state_text(&b, st, NULL, level, prev != NULL);
-        fputs(b.s && b.n ? b.s : "", f);
-        xfree(b.s);
+        Buf a = {0};
+        if (prev) trace_state_text(&a, prev, NULL, level - 1, 0), a.n = 0;   /* shown before it */
+        trace_state_text(&a, st, NULL, level, prev != NULL);
+        buf_puts(&a, "");
         shown_record = was_record, shown_state = was_state;
-    } else if (prev) fprint_diff(f, prev, st);
-    else fprint_shown(f, st);
-    fclose(f);
+        text = a.s, len = a.n;
+    } else {
+        FILE *f = open_memstream(&text, &len);
+        if (prev) fprint_diff(f, prev, st);
+        else fprint_shown(f, st);
+        fclose(f);
+    }
     while (len && text[len - 1] == '\n') text[--len] = 0;
     Buf b = {0};
     buf_puts(&b, "");
@@ -13833,7 +13835,8 @@ static char *dot_label(Value **st, Value **prev, int level) {
         if (*c == '\\' || *c == '"') buf_add(&b, "\\", 1);
         buf_add(&b, c, 1);
     }
-    free(text);
+    if (level) xfree(text);
+    else free(text);
     return b.s;
 }
 
