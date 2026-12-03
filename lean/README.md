@@ -187,9 +187,11 @@ the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
 the names `ρ` binds their denotations):
 - of any kind: `LET x == d IN e`, and names defined as `x == d`, in a
   module or a `LET`, where `d` is in the fragment; and operators with
-  arguments, as `f(x) == d`, applied to arguments passed as expressions
-  (not a `LAMBDA` nor an operator), where `d` is in the fragment with
-  the arguments bound; and `IF p THEN a ELSE b`, where the branch taken
+  arguments, as `f(x) == d`, applied, where `d` is in the fragment with
+  each parameter bound as the evaluator binds it (`argDef`: an operator
+  for a `LAMBDA` or an operator's name, else the expression), so a
+  parameter applied, `F(x)`, is a call too (`exApply_three`:
+  `Apply(LAMBDA y : y + 1, 2)` is `unknown` or `3`); and `IF p THEN a ELSE b`, where the branch taken
   is in the fragment;
 - atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
   `^` and the minus of integers where they have a value (not `\div` or
@@ -258,7 +260,9 @@ Not in the fragment:
   unevaluated (`SUBSET S`), and `{e : x \in SS}` over a set of sets;
 - `CHOOSE` of a set or a function, or over a set of sets;
 - the `=` and `\in` of values of different kinds;
-- operators as arguments (`LAMBDA`, or an operator's name).
+- a denotation for operators themselves: `den` of a call is the
+  operator's in `δ`, which the call's premise relates to its body's, so
+  an operator taking operators is as `δ` says, not built from them.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and

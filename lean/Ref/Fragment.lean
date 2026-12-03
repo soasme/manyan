@@ -7,8 +7,9 @@ import Ref.Canon
 The evaluator's answers for a fragment of the language, by induction
 over its expressions (`Frag`, by kind):
 - of any kind: `LET x == d IN e` and names defined, as `x == d`; and
-  operators with arguments, as `f(x) == d`, applied, their arguments
-  passed as expressions; and `IF p THEN a ELSE b`, the branch taken in
+  operators with arguments, as `f(x) == d`, applied, each parameter
+  bound as the evaluator binds it (an operator for a `LAMBDA` or an
+  operator's name); and `IF p THEN a ELSE b`, the branch taken in
   the fragment;
 - atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
   `^` and the minus of integers where they have a value, `f[a]` for `a`
@@ -1127,9 +1128,17 @@ def Builtin (w : World) (ρ : Env) (o : String) : Prop := ρ.lookup o = none ∧
 theorem Builtin.lookup {ρ o} (h : Builtin w ρ o) (k) : (tie (.classical χ) w k).lookup ρ o = none := by
   unfold Ctx.lookup; rw [tie_w, h.1, h.2]; rfl
 
-/-- An operator's argument the evaluator passes as an expression: not a
-`LAMBDA` nor the name of an operator with arguments. -/
-def Arg (w : World) (ρ : Env) (a : Expr) : Prop := ∀ c : Ctx, c.w = w → c.arg ρ a = .expr a ρ
+/-- What the evaluator binds an operator's parameter to: an operator for
+`LAMBDA` or an operator's name, else the expression. -/
+def argDef (w : World) (ρ : Env) : Expr → Def
+  | .lambda ps e => .op ps e ρ
+  | e@(.name g) => match ρ.lookup g <|> w.defs.lookup g with
+    | some d@(.op (_ :: _) _ _) => d
+    | _ => .expr e ρ
+  | e => .expr e ρ
+
+theorem arg_eq (c : Ctx) {w} (hw : c.w = w) (ρ a) : c.arg ρ a = argDef w ρ a := by
+  subst hw; cases a <;> rfl
 
 /-! ## The fragment -/
 
@@ -1246,8 +1255,8 @@ inductive Frag : Nat → Env → DEnv → Kind → Expr → Prop
   | letIn {N ρ δ x d body κ} : Frag N ((x, .expr d ρ) :: ρ) (δ.bind x (den δ d)) κ body →
       Frag N ρ δ κ (.letIn x [] d body)
   | call {N ρ δ o args ps body ρ' δ' κ} : (ρ.lookup o <|> w.defs.lookup o) = some (.op ps body ρ') →
-      ps.length = args.length → (∀ a ∈ args, Arg w ρ a) →
-      Frag N (ps.zip (args.map (.expr · ρ)) ++ ρ') δ' κ body → den δ (.op o args) = den δ' body →
+      ps.length = args.length →
+      Frag N (ps.zip (args.map (argDef w ρ)) ++ ρ') δ' κ body → den δ (.op o args) = den δ' body →
       Frag N ρ δ κ (.op o args)
   | letOp {N ρ δ f ps d body κ} : ps ≠ [] →
       Frag N ((f, .op ps d ρ) :: ρ) (δ.bindOp f fun ds => den (δ.binds (ps.zip ds)) d) κ body →
@@ -1828,12 +1837,12 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w N ρ δ κ e) :
     exact (ih n (Nat.le_of_lt hnN) σ).imp fun R hR => (Holds.congr (by simp only [den, hd])).2 hR
   | letIn _ ih =>
     exact sem_good fun n hnN σ => (ih n (Nat.le_of_lt hnN) σ).imp fun R hR => (Holds.congr (by simp only [den])).2 hR
-  | @call N ρ' _ o args ps body ρ'' _ _ hx hn ha _ hd ih =>
+  | @call N ρ' _ o args ps body ρ'' _ _ hx hn _ hd ih =>
     refine sem_good fun n hnN σ => ?_
     have hx : (tie (.classical χ) w n).lookup ρ' o = some (.op ps body ρ'') := by
       unfold Ctx.lookup; rw [tie_w]; exact hx
-    have hargs : args.map ((tie (.classical χ) w n).arg ρ') = args.map (.expr · ρ') :=
-      List.map_congr_left fun a h => ha a h _ (tie_w ..)
+    have hargs : args.map ((tie (.classical χ) w n).arg ρ') = args.map (argDef w ρ') :=
+      List.map_congr_left fun a _ => arg_eq _ (tie_w ..) ρ' a
     show Good ((tie _ w n).op σ ρ' o args) _
     rw [op_call _ hx]
     simp only [hn, bne_self_eq_false, Bool.false_eq_true, ite_false, hargs]
@@ -2543,6 +2552,38 @@ theorem exF_one {δ : DEnv} (hw : exBuiltins w) (n σ) :
   obtain ⟨-, d⟩ := hR 0
   rw [den_exF_app δ (.inr rfl), D.atom.injEq] at d
   exact d.symm
+
+
+/-! ## An example: an operator as an argument -/
+
+/-- A module defining `Apply(F, x) == F(x)`. -/
+def applyW : World := { defs := [("Apply", .op ["F", "x"] (.op "F" [.name "x"]) [])] }
+
+/-- `Apply(LAMBDA y : y + 1, 2)`. -/
+def exApply : Expr := .op "Apply" [.lambda ["y"] (.op "+" [.name "y", .int 1]), .int 2]
+
+/-- Its names and operators as they denote: `x` and `y` are `2`, `F` and
+`Apply` give `3`. -/
+def applyδ : DEnv where
+  val x := if x = "x" ∨ x = "y" then .atom (.int 2) else .prop False
+  op o _ := if o = "F" ∨ o = "Apply" then .atom (.int 3) else .prop False
+  choose _ := .int 0
+
+/-- `exApply` is in the fragment: the `LAMBDA` passed for `F`, `F(x)` a call. -/
+theorem exApply_frag (N) : Frag χ applyW N [] applyδ .atom exApply := by
+  have hx : Frag χ applyW N [("F", .op ["y"] (.op "+" [.name "y", .int 1]) []), ("x", .expr (.int 2) [])]
+      applyδ .atom (.name "x") := .defn (δ' := applyδ) rfl (.int 2) rfl
+  refine .call (δ' := applyδ) rfl rfl (.call (δ' := applyδ) rfl rfl (.arith ⟨rfl, rfl⟩ (by simp) (.defn (δ' := applyδ) rfl hx rfl)
+    (.int 1) ⟨.int 3, rfl⟩) rfl) rfl
+
+/-- So `Apply(LAMBDA y : y + 1, 2)` is never `undef`: at any depth it is
+`unknown` or `3`. -/
+theorem exApply_three (n σ) : Good (sem (.classical χ) applyW n σ [] exApply) (· = .int 3) :=
+  (Frag.good (fun N => exApply_frag N) n σ).imp fun R hR => by
+    obtain ⟨-, d⟩ := hR 0
+    have : den applyδ exApply = .atom (.int 3) := rfl
+    rw [this, D.atom.injEq] at d
+    exact d.symm
 
 end
 
