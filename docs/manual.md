@@ -620,6 +620,12 @@ Known gaps, not decisions, each to be closed:
   when another `~>` is conjoined before the one that fails, as in
   `(s = 3 ~> []TRUE) /\ (Head(<<>>) = s ~> FALSE)`, and then prints no
   blank line; Manyan still does.
+- A set literal whose elements TLC cannot compare, as `{1..1, Nat}`,
+  fails as Manyan builds it; TLC fails only where it sorts the set,
+  which some operators do and others do not. So `{} \X UNION {1..1,
+  Nat}` fails in TLC, whose `UNION` sorts, and is `{}` in Manyan, and
+  `Cardinality({} \X {1..1, Nat})` is 0 in TLC, which stops at the empty
+  factor, and fails in Manyan.
 - Four of tlaplus/Examples print other output than TLC, for the reasons
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in
