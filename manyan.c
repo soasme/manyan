@@ -12406,7 +12406,7 @@ static void *mapped(size_t bytes) {
    A checkpoint is written there too. */
 static const char *metadir;   /* -metadir; else checkpoints go to TLC's states */
 static char *run_path;
-static char *run_files[8];
+static char **run_files;
 static int nrun_files;
 
 static const char *run_dir(void) {
@@ -12441,6 +12441,7 @@ static char *run_file(const char *name) {
     const char *dir = run_dir();
     char *path = xmalloc(strlen(dir) + strlen(name) + 2);
     sprintf(path, "%s/%s", dir, name);
+    run_files = xrealloc(run_files, sizeof(char *) * (size_t)(nrun_files + 1));
     return run_files[nrun_files++] = path;
 }
 
@@ -12492,6 +12493,8 @@ static void leave_run(void) {
         unlink(path);
         xfree(path);
     }
+    xfree(run_files);
+    run_files = NULL;
     if (run_path) rmdir(run_path);
     xfree(run_path);
     run_path = NULL;
@@ -18278,6 +18281,7 @@ static uint64_t bound_hash(Env *env, int *left) {
     return fmix(h) | 1;
 }
 static Known *known;
+static int natom_files;
 static int nknown, known_states;
 static size_t *step_atoms, known_steps;
 static signed char **atom_vals;
@@ -18546,7 +18550,10 @@ static int tnode_step(int n, int s, int e, int to) {
 /* succ: nsucc successors, then the step to each, its index among the
    state's edges (its number for stuttering), or in a simulation's
    product its action. */
-typedef struct { int state, tnode; int *succ; int nsucc; int index, low, onstack, mark; char late; } PNode;
+typedef struct { int state, tnode; int *succ; int nsucc; char late; } PNode;
+/* A node's fields in a search of the product, apart from it: each worker
+   searches its own copy, where the product itself may be a file's. */
+typedef struct { int index, low, mark; char onstack; } PSearch;
 
 static int product_acts;   /* the product is a simulation's */
 
@@ -18561,6 +18568,7 @@ static inline int pnode_act(PNode *p, int k) {
 }
 
 static PNode *pnodes;
+static PSearch *psearch;
 static int npnodes, cappnodes, pnodes_mapped;
 /* Each state's product nodes, as (tableau node, product node) pairs: a
    state has few, and the successors of a step share its target's. */
@@ -18570,20 +18578,41 @@ static PRefs *pnodes_of;
 /* What the product holds, its nodes' successors and pnodes_of's lists,
    dropped with it: each property builds its own. */
 static Arena product_arena;
-
-static void product_reset(void) {
-    npnodes = product_acts = 0;
-    xfree(pnodes_of);
-    pnodes_of = xcalloc((size_t)nstates, sizeof(PRefs));
-    arena_reset(&product_arena);
-}
+/* With -metadir, the process that checks builds the product in a file,
+   which the system writes out and drops as memory fills: its nodes, and
+   its successors and pnodes_of's lists as they come, from the start
+   again for each product. A worker builds its own in its memory. */
+static char *product_file;
+static size_t product_used, product_size;
+static int product_backed;   /* pnodes are the file's */
+static int pnodes_of_own;    /* pnodes_of is allocated, not the file's */
 
 static void *product_raw(size_t n) {
+    n = (n + 7) & ~(size_t)7;
+    if (product_file && !in_worker) {
+        if (product_used + n > product_size) { fputs("manyan: too many nodes in the behavior graph\n", stderr); stop(MANYAN_ERROR); }
+        product_used += n;
+        return product_file + product_used - n;
+    }
     Arena *saved = arena;
     arena = &product_arena;
     void *p = alloc_raw(n);
     arena = saved;
     return p;
+}
+
+static void product_reset(void) {
+    npnodes = product_acts = 0;
+    if (in_worker && product_backed) pnodes = NULL, psearch = NULL, cappnodes = pnodes_mapped = product_backed = 0;   /* the checker's: a worker's own */
+    if (!product_file && !in_worker && (product_file = backed("product", (size_t)1 << 36))) product_size = (size_t)1 << 36;
+    if (pnodes_of_own) xfree(pnodes_of);
+    pnodes_of_own = !product_file || in_worker;
+    if (pnodes_of_own) pnodes_of = xcalloc((size_t)nstates, sizeof(PRefs));
+    else {
+        product_used = 0;
+        pnodes_of = memset(product_raw(sizeof(PRefs) * (size_t)nstates), 0, sizeof(PRefs) * (size_t)nstates);
+    }
+    arena_reset(&product_arena);
 }
 
 static int live_step = -1;   /* the state TLC expands as live_build builds the product */
@@ -18600,12 +18629,18 @@ static int pnode_find(int s, int t, int create) {
     l->v[l->n++] = (PRef){t, npnodes};
     if (npnodes == cappnodes) {   /* mapped once, as many as a product can hold, or grown */
         if (pnodes_mapped) { fputs("manyan: too many nodes in the behavior graph\n", stderr); stop(MANYAN_ERROR); }
-        if (!pnodes && (pnodes = mapped(sizeof(PNode) << 28))) cappnodes = 1 << 28, pnodes_mapped = 1;
-        else pnodes = xrealloc(pnodes, sizeof(PNode) * (size_t)(cappnodes = cappnodes ? cappnodes * 2 : 1024));
+        if (!pnodes && !in_worker && (pnodes = backed("pnodes", sizeof(PNode) << 28))) product_backed = 1;
+        if (pnodes || (pnodes = mapped(sizeof(PNode) << 28))) psearch = mapped(sizeof(PSearch) << 28), cappnodes = 1 << 28, pnodes_mapped = 1;
+        else {
+            cappnodes = cappnodes ? cappnodes * 2 : 1024;
+            pnodes = xrealloc(pnodes, sizeof(PNode) * (size_t)cappnodes);
+            psearch = xrealloc(psearch, sizeof(PSearch) * (size_t)cappnodes);
+        }
     }
     PNode *p = &pnodes[npnodes];
     memset(p, 0, sizeof *p);
-    p->state = s; p->tnode = t; p->index = -1;
+    p->state = s; p->tnode = t;
+    psearch[npnodes] = (PSearch){-1, 0, 0, 0};
     p->late = live_step >= s;
     return npnodes++;
 }
@@ -18988,13 +19023,13 @@ static int scc_search(int *roots, int nroots, int mark) {
     int *stack = NULL, *cstack = NULL, *cedge = NULL;
     for (int r = 0; r < nroots && found < 0; r++) {
         int root = roots[r];
-        if (pnodes[root].index >= 0 || pnodes[root].mark != mark) continue;
+        if (psearch[root].index >= 0 || psearch[root].mark != mark) continue;
         grow_stacks(&stack, &cstack, &cedge, &cap);
         int cp = 0;
         cstack[cp] = root; cedge[cp] = 0; cp++;
-        pnodes[root].index = pnodes[root].low = index++;
+        psearch[root].index = psearch[root].low = index++;
         stack[sp++] = root;
-        pnodes[root].onstack = 1;
+        psearch[root].onstack = 1;
         while (cp > 0 && found < 0) {
             decoded_trim();
             int v = cstack[cp - 1];
@@ -19003,27 +19038,27 @@ static int scc_search(int *roots, int nroots, int mark) {
             int ns = pem_succs(v);
             if (cedge[cp - 1] < ns) {
                 int w = pnodes[v].succ[ns - 1 - cedge[cp - 1]++];   /* the last first, as TLC's stack */
-                if (pnodes[w].mark != mark) continue;
-                if (pnodes[w].index < 0) {
-                    pnodes[w].index = pnodes[w].low = index++;
+                if (psearch[w].mark != mark) continue;
+                if (psearch[w].index < 0) {
+                    psearch[w].index = psearch[w].low = index++;
                     stack[sp++] = w;
-                    pnodes[w].onstack = 1;
+                    psearch[w].onstack = 1;
                     cstack[cp] = w; cedge[cp] = 0; cp++;
-                } else if (pnodes[w].onstack && pnodes[w].index < pnodes[v].low) {
-                    pnodes[v].low = pnodes[w].index;
+                } else if (psearch[w].onstack && psearch[w].index < psearch[v].low) {
+                    psearch[v].low = psearch[w].index;
                 }
                 continue;
             }
             cp--;
             if (cp > 0) {
                 int u = cstack[cp - 1];
-                if (pnodes[v].low < pnodes[u].low) pnodes[u].low = pnodes[v].low;
+                if (psearch[v].low < psearch[u].low) psearch[u].low = psearch[v].low;
             }
-            if (pnodes[v].low == pnodes[v].index) {
+            if (psearch[v].low == psearch[v].index) {
                 int start = sp;
                 do start--; while (stack[start] != v);
                 int n = sp - start;
-                for (int i = start; i < sp; i++) pnodes[stack[i]].onstack = 0;
+                for (int i = start; i < sp; i++) psearch[stack[i]].onstack = 0;
                 sp = start;
                 found = accept_component(stack + start, n);   /* a nested search has its own stacks */
             }
@@ -19089,16 +19124,16 @@ static int accept_component(int *nodes, int n) {
         int *roots = search_ints(n, NULL, 0);
         int nroots = 0;
         for (int i = 0; i < n; i++)
-            if (!fair_enabled(fr, pnodes[nodes[i]].state)) { pnodes[nodes[i]].mark = mark; roots[nroots++] = nodes[i]; }
+            if (!fair_enabled(fr, pnodes[nodes[i]].state)) { psearch[nodes[i]].mark = mark; roots[nroots++] = nodes[i]; }
         int found = -1;
         if (nroots) {
             /* The outer search is done with these nodes; search them afresh. */
             int *saved = search_ints(nroots, NULL, 0);
-            for (int i = 0; i < nroots; i++) { saved[i] = pnodes[roots[i]].index; pnodes[roots[i]].index = -1; }
+            for (int i = 0; i < nroots; i++) { saved[i] = psearch[roots[i]].index; psearch[roots[i]].index = -1; }
             found = scc_search(roots, nroots, mark);
-            for (int i = 0; i < nroots; i++) pnodes[roots[i]].index = saved[i];
+            for (int i = 0; i < nroots; i++) psearch[roots[i]].index = saved[i];
         }
-        for (int i = 0; i < nroots; i++) pnodes[roots[i]].mark = 0;
+        for (int i = 0; i < nroots; i++) psearch[roots[i]].mark = 0;
         return found;
     }
     accepted = xmalloc(sizeof(int) * (size_t)n);
@@ -19527,7 +19562,7 @@ static void pem_search(int *roots, int nroots) {
     pem_off = xcalloc((size_t)nfairs, 1);
     for (int m = 0; m < 1 << k && found < 0; m++) {
         for (int i = 0; i < k; i++) pem_off[strong[i]] = !(m >> (k - 1 - i) & 1);
-        for (int p = 0; p < npnodes; p++) pnodes[p].index = -1, pnodes[p].onstack = 0;
+        for (int p = 0; p < npnodes; p++) psearch[p].index = -1, psearch[p].onstack = 0;
         npem_blocked = 0;
         arena_reset(&search_arena);
         found = scc_search(all, nall, 0);
@@ -19882,7 +19917,12 @@ static void atoms_keep(void) {
                                (bound ? known[k].bound == bound : known[k].c.env == a->c.env))) k++;
         if (k == nknown) {
             known = xrealloc(known, sizeof(Known) * (size_t)(nknown + 1));
-            known[nknown++] = (Known){a->atom, a->c, bound, shared((a->action ? steps : (size_t)nstates) + 1)};
+            size_t n = (a->action ? steps : (size_t)nstates) + 1;
+            char name[32];   /* with -metadir the checker's in a file of its own */
+            snprintf(name, sizeof name, "atoms.%d", natom_files++);
+            int files = nrun_files;
+            known[nknown++] = (Known){a->atom, a->c, bound, in_worker ? shared(n) : region(name, n, 1)};
+            if (nrun_files > files) unlink(run_files[--nrun_files]), xfree(run_files[nrun_files]);   /* gone as it is unmapped */
         }
         atom_vals[i] = known[k].v;
     }
@@ -19921,7 +19961,12 @@ static int nfollowed, ngrown;
 static void grow_follow(void) {
     if (ngrown >= nstates) return;
     int n = nstates + nstates / 2 + 16;
-    pnodes_of = xrealloc(pnodes_of, sizeof(PRefs) * (size_t)n);
+    if (!pnodes_of_own) {   /* the file's, as long as the states were */
+        PRefs *own = xmalloc(sizeof(PRefs) * (size_t)n);
+        pnodes_of = memcpy(own, pnodes_of, sizeof(PRefs) * (size_t)ngrown);
+        pnodes_of_own = 1;
+    }
+    else pnodes_of = xrealloc(pnodes_of, sizeof(PRefs) * (size_t)n);
     memset(pnodes_of + ngrown, 0, sizeof(PRefs) * (size_t)(n - ngrown));
     decoded = xrealloc(decoded, sizeof(Value **) * (size_t)n);
     memset(decoded + ngrown, 0, sizeof(Value **) * (size_t)(n - ngrown));
@@ -20558,22 +20603,22 @@ static int sim_alone(TF *negated, int *roots, int nroots) {
 static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)) {
     int nq = nroots, *queue = xmalloc(sizeof(int) * (size_t)(nroots + 1)), qcap = nroots + 1;
     if (nroots) memcpy(queue, roots, sizeof(int) * (size_t)nroots);
-    for (int p = 0; p < npnodes; p++) pnodes[p].index = -1, pnodes[p].onstack = 0;
+    for (int p = 0; p < npnodes; p++) psearch[p].index = -1, psearch[p].onstack = 0;
     int *stack = xmalloc(sizeof(int) * (size_t)npnodes), *cstack = xmalloc(sizeof(int) * (size_t)npnodes);
     int *cedge = xmalloc(sizeof(int) * (size_t)npnodes), index = 0, sp = 0, found = -1;
     for (int q = 0; q < nq && found < 0; q++) {
-        if (pnodes[queue[q]].index >= 0) continue;
+        if (psearch[queue[q]].index >= 0) continue;
         int cp = 0, w = queue[q];
         for (;;) {
             decoded_trim();
             if (w >= 0) {   /* visit w */
-                pnodes[w].index = pnodes[w].low = index++;
+                psearch[w].index = psearch[w].low = index++;
                 stack[sp++] = w;
-                pnodes[w].onstack = 1;
+                psearch[w].onstack = 1;
                 cstack[cp] = w, cedge[cp++] = 0;
                 for (int k = 0; k < pnodes[w].nsucc; k++) {
                     int x = pnodes[w].succ[k];
-                    if (pnodes[x].index >= 0 || pem_step(w, k, NULL)) continue;
+                    if (psearch[x].index >= 0 || pem_step(w, k, NULL)) continue;
                     if (nq == qcap) queue = xrealloc(queue, sizeof(int) * (size_t)(qcap *= 2));
                     queue[nq++] = x;
                 }
@@ -20584,15 +20629,15 @@ static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)
             if (cedge[cp - 1] < ns) {
                 int k = ns - 1 - cedge[cp - 1]++, x = pnodes[v].succ[k];
                 if (!pem_step(v, k, NULL)) continue;
-                if (pnodes[x].index < 0) w = x;
-                else if (pnodes[x].onstack && pnodes[x].index < pnodes[v].low) pnodes[v].low = pnodes[x].index;
+                if (psearch[x].index < 0) w = x;
+                else if (psearch[x].onstack && psearch[x].index < psearch[v].low) psearch[v].low = psearch[x].index;
                 continue;
             }
-            if (--cp > 0 && pnodes[v].low < pnodes[cstack[cp - 1]].low) pnodes[cstack[cp - 1]].low = pnodes[v].low;
-            if (pnodes[v].low != pnodes[v].index) continue;
+            if (--cp > 0 && psearch[v].low < psearch[cstack[cp - 1]].low) psearch[cstack[cp - 1]].low = psearch[v].low;
+            if (psearch[v].low != psearch[v].index) continue;
             int start = sp;
             do start--; while (stack[start] != v);
-            for (int i = start; i < sp; i++) pnodes[stack[i]].onstack = 0, pem_in[stack[i]] = 1;
+            for (int i = start; i < sp; i++) psearch[stack[i]].onstack = 0, pem_in[stack[i]] = 1;
             if (accept(stack + start, sp - start)) {
                 found = v;
                 for (int i = start; i < sp; i++) PUSH(com->v, com->n, stack[i]);
@@ -28924,7 +28969,7 @@ static void reset_check(void) {
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
-    Z(cappnodes); Z(pnodes_mapped); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);
+    Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);

@@ -77,14 +77,16 @@ from TLC.
   memory) is killed under 100 MB without it, and with it checks under
   100 MB in 55 s, as fast as uncapped, under 50 MB in 180 s and under
   30 MB in 984 s. Still in memory, in order of what to move next:
-  - A temporal property's check. Of 823K states, `[]<>P` under fairness
-    takes 290 MB more than the safety check's 52 MB (it took 470 MB
-    before 0.20.4 bounded the decoded states): per state, its product
-    with the tableau (40 bytes a node, 8 a successor), its steps (8 bytes
-    each), the lists of its nodes, and the cache of atoms. TLC's
-    `DiskGraph` keeps the product in files, with an in-memory table from
-    fingerprint to file offset; here the workers' searches write the
-    nodes' search fields, so those must move apart first.
+  - A temporal property's check. Its product with the tableau, the
+    lists of each state's nodes, and the cache of its conditions are in
+    files with `-metadir`, as the states and steps; the nodes' search
+    fields, which each worker writes, are apart in memory. Of 823K
+    states, `[]<>P` under fairness checks under a 125 MB limit with one
+    worker and 250 MB with four. Still in memory: per state, its TLC
+    fingerprint, where its steps start and the decoded states' table (8
+    bytes each); per node, its search fields (16 bytes) and the search's
+    stacks (12); the decoded states themselves, up to 32 MB in each
+    process.
   - Every state found, encoded, for traces and liveness. TLC keeps only
     the states still to expand (`DiskStateQueue`), and for a trace a
     file of each state's fingerprint and predecessor (`TLCTrace`), from

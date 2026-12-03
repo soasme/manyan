@@ -27,6 +27,12 @@ Unreleased:
   search kept them all, and building the product no longer takes memory
   for each state: an 823K-state `[]<>P` under fairness checks with
   `-metadir` under a 200 MB limit, where it needed 250 MB.
+- With `-metadir`, the liveness check keeps its product with the tableau
+  in files, as the states: its nodes, their successors, each state's
+  nodes, and the values of its conditions; each node's search fields,
+  which each worker writes, apart and in memory. The 823K-state check
+  runs under a 125 MB limit with one worker, where it needed 200 MB, and
+  250 MB with four, where it needed 300 MB.
 
 2026-12-03 0.20.5:
 
