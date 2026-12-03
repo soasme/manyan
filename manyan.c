@@ -6704,7 +6704,7 @@ static void resolve_module(Module *m) {
                     }
                 resolve_def(d, NULL);
                 check_outer(m, d);
-                add_sym(m, d->name, d, NULL, 0, u->local, d->where);
+                add_sym(m, d->name, d, NULL, 0, u->local && !d->recursive, d->where);   /* as SANY, RECURSIVE's is not LOCAL */
             } else {
                 resolve_def(d, NULL);
             }
@@ -6740,7 +6740,7 @@ static void resolve_module(Module *m) {
             }
             found->recursive = 2;
             pending_rec++;
-            add_sym(m, u->def->name, found, NULL, 0, found->local, found->where);
+            add_sym(m, u->def->name, found, NULL, 0, 0, found->where);
         } else if (u->kind == 1) {
             Def *d = u->def;
             resolve_def(d, NULL);
