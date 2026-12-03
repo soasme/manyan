@@ -888,7 +888,11 @@ static void json_write(ManyanCall *call, ManyanValue *path, Text *t) {
         }
     free(dir);
     FILE *f = fopen(name, "wb");
-    if (!f) manyan_throw(call, "%s (%s)", name, strerror(errno));
+    if (!f) {
+        int e = errno;
+        free(t->s);
+        manyan_throw(call, "%s (%s)", name, strerror(e));
+    }
     fwrite(t->s ? t->s : "", 1, t->n, f);
     fclose(f);
     free(t->s);
