@@ -183,19 +183,18 @@ with twins in its context:
   for one fragment, below.
 
 `Ref/Fragment.lean` proves the evaluator's answers by induction over
-the expressions of a fragment (`Den ρ e P`): names `ρ` binds to sets of
-atoms, enumerated or kept unevaluated, and `\cup`, `\cap` and `\` of the
-fragment, with `P` the members its denotation gives. Where such an
-expression has a value at any depth, the value is a set of atoms with
-membership decided from some depth on, those `P` holds of (`Den.atoms`):
-answers lift with depth (`ok_le`), so arguments decided each from its
-own depth are decided together deep enough. Where the evaluator answers,
-`v \in`, `\subseteq` and `=` of such values answer by `P`
-(`Atoms.mem`, `Atoms.subseteq`, `Atoms.equal`), so the expression over
-two environments of twins has values `=` to each other (`Den.twins`).
-Set literals, `{x \in S : P}`, `{e : x \in S}`, `\A` and `\E` are not in
-the fragment: their bodies are expressions of any kind, whose answers
-the induction would need too.
+the expressions of a fragment (`Frag ν ρ κ e`, by kind `κ`): atoms,
+literal or bound to a name; names `ρ` binds to sets of atoms, enumerated
+or kept unevaluated (`ν` their members); set literals of atoms; and
+`\cup`, `\cap` and `\` of sets. `den` gives each its denotation. Where
+such an expression has a value at any depth, the value is as `den` says
+(`Frag.sound`): an atom is it, and a set is `Atoms`, enumerated with the
+denotation's elements, or kept unevaluated with membership, where it
+answers, answering by the denotation. These are claims about answers
+only, so no depth is needed: an answer at one depth is the answer at
+every deeper one (`ok_le`). Not in the fragment: `{x \in S : P}`,
+`{e : x \in S}`, `\A`, `\E` and Boolean operators, whose bodies the
+induction would need too.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and
