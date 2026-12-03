@@ -22,6 +22,11 @@ Unreleased:
   where Manyan made them `[]A` and `<>A`: `<>([]TRUE /\ []TRUE)`, the
   negation of `[]TRUE ~> FALSE`, is checked with TLC's tableau, not as
   `<>[]TRUE`, and the counterexample is TLC's.
+- With one worker the liveness check keeps the states it decodes within
+  their 32 MB, as with more, where the conditions' evaluation after the
+  search kept them all, and building the product no longer takes memory
+  for each state: an 823K-state `[]<>P` under fairness checks with
+  `-metadir` under a 200 MB limit, where it needed 250 MB.
 
 2026-12-03 0.20.5:
 

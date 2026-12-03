@@ -19582,7 +19582,13 @@ static int tf_cycle_free(TF *f) {
 
 static void regenerate(int s);
 
-static int *build_stack, nbuild_stack;
+static int *build_stack, nbuild_stack, capbuild_stack;
+
+/* A node to build from, on a stack kept from state to state. */
+static void build_push(int p) {
+    if (nbuild_stack == capbuild_stack) build_stack = xrealloc(build_stack, sizeof(int) * (size_t)(capbuild_stack = capbuild_stack ? 2 * capbuild_stack : 64));
+    build_stack[nbuild_stack++] = p;
+}
 /* The product's edges as TLC adds them once it has expanded s0; whether
    the path to a node with nothing left to do ends there (*at), if cut is
    set: TLC meets it on a new node's own state, and returns from that node
@@ -19596,7 +19602,7 @@ static int live_build_at(int s0, int cut, int *at) {
         if (pnodes[pnodes_of[s0].v[i].node].succ) continue;
         live_step = s0;
         nbuild_stack = 0;
-        PUSH(build_stack, nbuild_stack, pnodes_of[s0].v[i].node);
+        build_push(pnodes_of[s0].v[i].node);
         while (nbuild_stack && (following || !found)) {
             int v = build_stack[--nbuild_stack];
             if (pnodes[v].succ) continue;
@@ -19611,7 +19617,7 @@ static int live_build_at(int s0, int cut, int *at) {
             if (v >= fresh && following && printed[pnodes[v].state]) regenerate(pnodes[v].state);
             for (int k = pnodes[v].nsucc - 1; k >= 0; k--) {
                 int w = pnodes[v].succ[k];
-                if (!pnodes[w].succ && pnodes[w].state <= s0) PUSH(build_stack, nbuild_stack, w);
+                if (!pnodes[w].succ && pnodes[w].state <= s0) build_push(w);
             }
         }
     }
@@ -20203,7 +20209,7 @@ static void live_eval(int lo, int n, int own) {
     atoms_keep();
     eval_groups = groups, neval_groups = ngroups;
     /* Done without an error, else again in order, to the first. */
-    for (live_at = evals_done(lo, n) ? n : lo; live_at < n; live_at++) live_eval_state(live_at);
+    for (live_at = evals_done(lo, n) ? n : lo; live_at < n; live_at++) live_eval_state(live_at), decoded_trim();
     if (own) {
         live_at = n;
         for (int g = 0; g < ngroups; g++) {
@@ -28923,7 +28929,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
-    Z(scom); Z(build_stack); Z(nbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
+    Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
     Z(nfollowed); Z(ngrown); Z(pem); Z(promises); Z(pem_in); Z(pem_job); Z(pem_njob); Z(pem_nroots);
     Z(pem_roots); Z(pem_models); Z(pem_found); Z(conds_s); Z(conds_e); Z(offers); Z(noffers); Z(pem_comp);
     Z(comp_nodes); Z(comp_at); Z(npem_evals); Z(pem_filled); Z(group_pems); Z(group_first); Z(group_npems);
