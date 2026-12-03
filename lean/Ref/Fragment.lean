@@ -11,8 +11,9 @@ over its expressions (`Frag`, by kind):
   passed as expressions; and `IF p THEN a ELSE b`, the branch taken in
   the fragment;
 - atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
-  `^` and the minus of integers where they have a value, and `f[a]` for
-  `a` in `DOMAIN f`;
+  `^` and the minus of integers where they have a value, `f[a]` for `a`
+  in `DOMAIN f`, and `CHOOSE x \in S : p` where a member satisfies `p`,
+  for χ a choice function (its choice among them, `δ.choose`);
 - sets of atoms: names bound to them, enumerated or kept unevaluated,
   set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
   `{e : x \in S}`, `a..b` and `DOMAIN f`;
@@ -257,11 +258,12 @@ def arith (o : String) (m n : Int) : D :=
   | _ => prop False
 end D
 
-/-- The denotations of names, and of operators with arguments as
-functions of their arguments'. -/
+/-- The denotations of names, of operators with arguments as functions
+of their arguments', and the choice function `CHOOSE` denotes by. -/
 structure DEnv where
   val : String → D
   op : String → List D → D
+  choose : (Val → Prop) → Val
 
 /-- `δ` with `x` denoting `d`. -/
 def DEnv.bind (δ : DEnv) (x : String) (d : D) : DEnv :=
@@ -330,6 +332,7 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .bind .ex x s p => .prop (match den δ s with
     | .sets Q => ∃ P, Q P ∧ (den (δ.bind x (.set P)) p).holds
     | d => ∃ v, d.mem v ∧ (den (δ.bind x (.atom v)) p).holds)
+  | .bind .choose x s p => .atom (δ.choose fun v => (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds)
   | .bind .fcn x s e => .fcn (fun v => (den δ s).mem v) fun v => den (δ.bind x (.atom v)) e
   | .bind .recfcn x s e => .fcn (fun v => (den δ s).mem v)
       (D.fix (fun v => (den δ s).mem v) fun F v => den ((δ.bind "$self" F).bind x (.atom v)) e)
@@ -451,6 +454,29 @@ theorem filterAuxM_good {p : Val → M Bool} {Q : Val → Prop} : ∀ (l acc : L
       fun r hr v => ?_
     rw [hr v]
     cases b <;> by_cases e : v = a <;> simp_all
+
+/-- `a && b`, each where it answers, where it answers. -/
+theorem and_ok {a b : M Bool} {A B : Prop} (ha : Good a (· = true ↔ A)) (hb : A → Good b (· = true ↔ B))
+    (hk : known (do pure ((← a) && (← b)) : M Bool)) : (do pure ((← a) && (← b)) : M Bool) = .ok true ↔ A ∧ B := by
+  have known_of : ∀ {e : Err}, (∀ why, (Except.error e : M Bool) ≠ .error (.unknown why)) → ∀ {Φ},
+      Good (Except.error e : M Bool) Φ → False := fun he _ h => by obtain ⟨_, h, _⟩ := h he; cases h
+  cases a with
+  | error e => exact (known_of (fun why h => hk why (by cases h; rfl)) ha).elim
+  | ok x =>
+    obtain ⟨_, h, hx⟩ := ha fun _ h => by cases h
+    cases h
+    cases x
+    · have nA : ¬ A := fun h => by simp at hx; exact hx h
+      refine ⟨fun h => ?_, fun h => absurd h.1 nA⟩
+      cases b <;> simp [bind, Except.bind, pure, Except.pure] at h
+    · have hA := hx.1 rfl
+      cases b with
+      | error e => exact (known_of (fun why h => hk why (by cases h; rfl)) (hb hA)).elim
+      | ok t =>
+        obtain ⟨_, h, ht⟩ := hb hA fun _ h => by cases h
+        cases h
+        simp only [bind, Except.bind, pure, Except.pure, Bool.true_and, Except.ok.injEq]
+        exact ht.trans ⟨fun h => ⟨hA, h⟩, fun h => h.2⟩
 
 theorem filterM_good {p : Val → M Bool} {Q : Val → Prop} {l : List Val}
     (h : ∀ v ∈ l, Good (p v) (· = true ↔ Q v)) :
@@ -1212,6 +1238,10 @@ inductive Frag : Nat → Env → DEnv → Kind → Expr → Prop
         Frag M ((x, .val v) :: ("$self", .val F) :: ρ)
           ((δ.bind "$self" (den δ (.bind .recfcn x s e))).bind x (.atom v)) κ e) →
       Frag N ρ δ (.fcn κ) (.bind .recfcn x s e)
+  | choose {N ρ δ x s p} : Chooses χ → δ.choose = χ → Frag N ρ δ .set s →
+      (∀ v, (den δ s).mem v → Frag N ((x, .val v) :: ρ) (δ.bind x (.atom v)) .bool p) →
+      (∃ v, (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds) →
+      Frag N ρ δ .atom (.bind .choose x s p)
   | litSets {N ρ δ ts} : Builtin w ρ "{}" → ts ≠ [] → (∀ t ∈ ts, Frag N ρ δ .set t) →
       Frag N ρ δ .sets (.op "{}" ts)
   | memSets {N ρ δ a b} : Builtin w ρ "\\in" → Frag N ρ δ .set a → Frag N ρ δ .sets b →
@@ -1429,6 +1459,44 @@ theorem mkSet_sets_good (k) (hk : k ≤ N) {vs : List Val} (hv : ∀ u ∈ vs, �
         · exact g3 v hv P hP
   exact (this vs [] hv (fun _ h => nomatch h)).map fun r hr =>
     ⟨r, rfl, fun u hu => (hr.1 u hu).resolve_left (fun h => nomatch h), hr.2.2⟩
+
+/-- `CHOOSE` among enumerated atoms, those `Q` holds of: the choice. -/
+theorem choose_some_good (hχ : Chooses χ) {l : List Val} (ha : ∀ u ∈ l, u.atom) (sat) {Q : Val → Prop}
+    (hQ : ∀ v, Q v ↔ v ∈ l) (hex : ∃ v, Q v) :
+    Good ((Oracle.classical χ).choose sat (some l)) (· = χ Q) := by
+  obtain ⟨v0, hv0⟩ := hex
+  cases l with
+  | nil => exact absurd ((hQ v0).1 hv0) List.not_mem_nil
+  | cons z rest =>
+    simp only [Oracle.classical]
+    split
+    case isFalse => exact Good.unknown
+    have e : (fun v => ∃ u ∈ z :: rest, v.feq u = true) = Q := by
+      funext v
+      apply propext
+      rw [hQ]
+      exact ⟨fun ⟨u, hu, h⟩ => (feq_atom_iff (ha u hu) v).1 h ▸ hu,
+        fun h => ⟨v, h, (feq_atom_iff (ha v h) v).2 rfl⟩⟩
+    rw [e]
+    have hc := (hQ _).1 (hχ Q ⟨v0, hv0⟩)
+    generalize χ Q = c at hc ⊢
+    refine Good.pure ?_
+    cases hfind : (z :: rest).find? c.feq with
+    | none => exact absurd ((feq_atom_iff (ha c hc) c).2 rfl) (List.find?_eq_none.1 hfind c hc)
+    | some u => exact ((feq_atom_iff (ha u (List.mem_of_find?_eq_some hfind)) c).1 (List.find?_some hfind)).symm
+
+/-- `CHOOSE` from a set kept unevaluated, those `Q` holds of, where
+`sat` is decided: the choice. -/
+theorem choose_none_good {sat : Val → M Bool} {Q : Val → Prop}
+    (hQ : decided sat → ∀ v, sat v = .ok true ↔ Q v) (hex : ∃ v, Q v) :
+    Good ((Oracle.classical χ).choose sat none) (· = χ Q) := by
+  simp only [Oracle.classical]
+  split
+  case isFalse => exact Good.unknown
+  rename_i hd
+  obtain ⟨v0, hv0⟩ := hex
+  rw [if_pos ⟨v0, (hQ hd v0).2 hv0⟩]
+  exact Good.pure (congrArg χ (funext fun v => propext (hQ hd v)))
 
 /-- `\A` over an enumerated set of sets, where it answers. -/
 theorem sets_all_good (k) {l Q} (hl : SetsOf χ w N l Q) {p : Val → M Bool} {R : (Val → Prop) → Prop}
@@ -1906,6 +1974,32 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w N ρ δ κ e) :
         exact update_good hn (fun k hk => let ⟨_, _, h⟩ := hz.right k hk; h.1) (hz.1 ▸ hd u hu)
           (by rw [hz.1]) (fun v d' h => ihe u hu v d' h n hn σ) hF
     exact ((ihf n hn σ).bind fun F hF => hF.force hn).bind fun F hF => fold us (fun _ h => h) _ F hF
+  | @choose N ρ' δ' x s p hχ hδ _ _ hex ihs ihp =>
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
+                  (tie _ w n).binder σ ρ' .choose x S p) _
+    refine (set_arg_good (ihs n hn σ)).bind fun S ⟨⟨P, dP, hS⟩, _hc⟩ => ?_
+    have test : ∀ v, P v → Good ((tie (.classical χ) w n).ev σ ((x, .val v) :: ρ') p >>= asBool)
+        (· = true ↔ (den (δ'.bind x (.atom v)) p).holds) := fun v hv =>
+      asBool_good (ihp v (by rw [dP]; exact hv) n hn σ)
+    simp only [dP, D.mem] at hex
+    -- What it takes: χ's choice, an atom of the set.
+    have fits : Fits χ w N .atom (den δ' (.bind .choose x s p))
+        (χ fun v => P v ∧ (den (δ'.bind x (.atom v)) p).holds) :=
+      ⟨hS.2.2.1 _ (hχ _ hex).1, by simp only [den, dP, D.mem, hδ]⟩
+    unfold Ctx.binder
+    simp only
+    rw [tie_O]
+    split
+    · rename_i l _
+      have hl := hS.2.2.2.1 l rfl
+      refine (filterM_good fun v hv => test v ((hl v).1 hv)).bind fun r hr => ?_
+      exact (choose_some_good hχ (fun u hu => hS.2.2.1 u ((hl u).1 ((hr u).1 hu).1)) _
+        (fun v => by rw [hr, hl]) hex).imp fun R e => e ▸ fits
+    · simp only [hS.isSet, ite_true]
+      refine (choose_none_good (fun hd v => and_ok (hS.2.2.2.2 n hn v) (test v) (hd v)) hex).imp
+        fun R e => e ▸ fits
   | @litSets N ρ' δ' ts hl hne _ ih =>
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
@@ -2208,7 +2302,7 @@ theorem den_exSet (δ : DEnv) :
 theorem den_exBody (δ : DEnv) (P G) (m : Int) :
     den ((δ.bind "$self" (.fcn P G)).bind "x" (.atom (.int m))) exBody =
       if m = 0 then .atom (.int 7) else G (.int (m - 1)) := by
-  by_cases hm : m = 0 <;> simp [exBody, den, dens, DEnv.bind, D.eqv, D.holds, D.intOps, D.arith, hm]
+  by_cases hm : m = 0 <;> simp [exBody, den, DEnv.bind, D.eqv, D.holds, D.intOps, D.arith, hm]
 
 /-- The premise of `Frag.recfcn` holds: `7` at both solves the body. -/
 theorem exF_solved (δ : DEnv) : ∃ G : Val → D, ∀ v, (den δ (.op "{}" [.int 0, .int 1])).mem v →

@@ -194,7 +194,12 @@ the names `ρ` binds their denotations):
 - atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
   `^` and the minus of integers where they have a value (not `\div` or
   `%` by a number not positive, nor a negative power or `0^0`), and
-  `f[a]` for `a` in `DOMAIN f`;
+  `f[a]` for `a` in `DOMAIN f`; and `CHOOSE x \in S : p`, some member
+  of `S` satisfying `p`, for χ a choice function: the reference takes
+  χ's choice among the members that satisfy `p` (as `den`, through
+  `δ.choose`), whether `S` is enumerated or kept unevaluated, not the
+  enumeration's first (TLC takes the least in its order: that is one
+  choice function);
 - sets of atoms: names `ρ` binds to them, enumerated or kept
   unevaluated; set literals of atoms; `\cup`, `\cap` and `\`;
   `{x \in S : p}`; `{e : x \in S}` with `e` an atom; `a..b`; and
@@ -249,7 +254,7 @@ Not in the fragment:
 - recursive functions to sets or functions;
 - sets of sets beyond one level, or of other values, and sets of sets
   kept unevaluated (`SUBSET S`) or built otherwise than by a literal;
-- `CHOOSE`;
+- `CHOOSE` of a set or a function, or over a set of sets;
 - the `=` and `\in` of values of different kinds;
 - operators as arguments (`LAMBDA`, or an operator's name).
 
