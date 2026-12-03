@@ -214,9 +214,11 @@ the names `ρ` binds their denotations):
   function solves `e` for `f` (its denotation is one, `D.fix`), and `e`
   is in the fragment with `f` bound to a function as claimed at any
   depth;
-- sets of sets of atoms, one level: set literals of sets of atoms
-  (`SetsOf`: enumerated, each element fits a set the denotation holds,
-  and each such set fits an element);
+- sets of sets of atoms, one level: set literals of sets of atoms,
+  `\cup`, `\cap` and `\` of two, `{x \in SS : p}` with `x` bound to
+  each set, and `{e : x \in S}` with `e` a set of atoms and `S` not
+  empty (`SetsOf`: enumerated, each element fits a set the denotation
+  holds, and each such set fits an element);
 - Booleans: `=` of two values of one kind (functions and sets of sets
   too), `\in` (of an atom in a set, or a set in a set of sets),
   `\subseteq`, `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p`
@@ -252,8 +254,8 @@ where both answer.
 
 Not in the fragment:
 - recursive functions to sets or functions;
-- sets of sets beyond one level, or of other values, and sets of sets
-  kept unevaluated (`SUBSET S`) or built otherwise than by a literal;
+- sets of sets beyond one level, or of other values, sets of sets kept
+  unevaluated (`SUBSET S`), and `{e : x \in SS}` over a set of sets;
 - `CHOOSE` of a set or a function, or over a set of sets;
 - the `=` and `\in` of values of different kinds;
 - operators as arguments (`LAMBDA`, or an operator's name).

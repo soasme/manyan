@@ -22,7 +22,8 @@ over its expressions (`Frag`, by kind):
   (`r.f` is `r["f"]`), and `[f EXCEPT !p = e, ...]`, each path `p` of
   atoms down functions, its `e` of the kind there for each `@`; and recursive functions `f[x \in S] == e` to atoms or
   Booleans, where a function solves `e` for `f` (`D.fix`);
-- sets of sets of atoms, one level: set literals of sets of atoms;
+- sets of sets of atoms, one level: set literals of sets of atoms, `\cup`,
+  `\cap`, `\`, `{x \in SS : p}` and `{e : x \in S}` with `e` a set;
 - Booleans: `=` of two values of one kind (functions and sets of sets
   too), `\in` (of an atom, or of a set in a set of sets), `\subseteq`,
   `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p` (over a set of
@@ -187,6 +188,22 @@ def lit : List D → D
   | ds@(set _ :: _) => sets fun P => set P ∈ ds
   | ds => set fun v => atom v ∈ ds
 
+open Classical in
+/-- `{e : x \in S}`, `F` giving `e` at each member: a set of sets where
+`e` is a set at some member; else of atoms. -/
+noncomputable def image (P : Val → Prop) (F : Val → D) : D :=
+  if ∃ u, P u ∧ ∃ Q, F u = set Q then sets fun Q => ∃ u, P u ∧ F u = set Q
+  else set fun v => ∃ u, P u ∧ F u = atom v
+
+theorem image_atoms {P F} (h : ∀ u, P u → ∃ v, F u = atom v) :
+    image P F = set fun v => ∃ u, P u ∧ F u = atom v := by
+  unfold image
+  rw [if_neg]
+  rintro ⟨u, hu, Q, e⟩
+  obtain ⟨v, e'⟩ := h u hu
+  rw [e] at e'
+  cases e'
+
 theorem lit_atoms : ∀ {ds : List D}, (∀ d ∈ ds, ∃ v, d = atom v) → lit ds = set fun v => atom v ∈ ds
   | [], _ => rfl
   | d :: ds, h => by obtain ⟨v, rfl⟩ := h d (.head _); rfl
@@ -297,9 +314,15 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "<<>>" ts => D.table ((keys ts.length).zip (dens δ ts))
   | .record fields => D.table (denFields δ fields)
   | .except f us => denUpdates δ (den δ f) us
-  | .op "\\cup" [a, b] => .set fun v => (den δ a).mem v ∨ (den δ b).mem v
-  | .op "\\cap" [a, b] => .set fun v => (den δ a).mem v ∧ (den δ b).mem v
-  | .op "\\" [a, b] => .set fun v => (den δ a).mem v ∧ ¬ (den δ b).mem v
+  | .op "\\cup" [a, b] => match den δ a, den δ b with
+    | .sets Q, .sets Q' => .sets fun P => Q P ∨ Q' P
+    | da, db => .set fun v => da.mem v ∨ db.mem v
+  | .op "\\cap" [a, b] => match den δ a, den δ b with
+    | .sets Q, .sets Q' => .sets fun P => Q P ∧ Q' P
+    | da, db => .set fun v => da.mem v ∧ db.mem v
+  | .op "\\" [a, b] => match den δ a, den δ b with
+    | .sets Q, .sets Q' => .sets fun P => Q P ∧ ¬ Q' P
+    | da, db => .set fun v => da.mem v ∧ ¬ db.mem v
   | .op "=" [a, b] => .prop ((den δ a).eqv (den δ b))
   | .op "\\in" [a, b] => .prop (match den δ a, den δ b with
     | .atom u, d => d.mem u
@@ -324,8 +347,10 @@ noncomputable def den (δ : DEnv) : Expr → D
       | .atom (.int m), .atom (.int n) => D.arith o m n
       | _, _ => .prop False
     else δ.op o [den δ a, den δ b]
-  | .bind .filter x s p => .set fun v => (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds
-  | .bind .map x s e => .set fun v => ∃ u, (den δ s).mem u ∧ den (δ.bind x (.atom u)) e = .atom v
+  | .bind .filter x s p => match den δ s with
+    | .sets Q => .sets fun P => Q P ∧ (den (δ.bind x (.set P)) p).holds
+    | d => .set fun v => d.mem v ∧ (den (δ.bind x (.atom v)) p).holds
+  | .bind .map x s e => D.image (fun u => (den δ s).mem u) fun u => den (δ.bind x (.atom u)) e
   | .bind .all x s p => .prop (match den δ s with
     | .sets Q => ∀ P, Q P → (den (δ.bind x (.set P)) p).holds
     | d => ∀ v, d.mem v → (den (δ.bind x (.atom v)) p).holds)
@@ -454,6 +479,38 @@ theorem filterAuxM_good {p : Val → M Bool} {Q : Val → Prop} : ∀ (l acc : L
       fun r hr v => ?_
     rw [hr v]
     cases b <;> by_cases e : v = a <;> simp_all
+
+/-- `filterM`, with what each element answered. -/
+theorem filterAuxM_split {p : Val → M Bool} {Φ : Val → Bool → Prop} : ∀ (l acc : List Val),
+    (∀ v ∈ l, Good (p v) (Φ v)) →
+    Good (List.filterAuxM p l acc) (fun r => (∀ v ∈ r, v ∈ acc ∨ (v ∈ l ∧ Φ v true)) ∧
+      (∀ v ∈ acc, v ∈ r) ∧ ∀ v ∈ l, v ∈ r ∨ Φ v false)
+  | [], acc, _ => Good.pure ⟨fun _ h => .inl h, fun _ h => h, fun _ h => nomatch h⟩
+  | a :: l, acc, h => by
+    simp only [List.filterAuxM]
+    refine (h a (.head _)).bind fun b hb => (filterAuxM_split l _ fun v hv => h v (.tail _ hv)).imp
+      fun r ⟨r1, r2, r3⟩ => ⟨fun v hv => ?_, fun v hv => r2 v (by cases b <;> simp [hv]), fun v hv => ?_⟩
+    · rcases r1 v hv with h' | ⟨hl, hΦ⟩
+      · cases b
+        · exact .inl (by simpa using h')
+        · simp only [cond_true, List.mem_cons] at h'
+          rcases h' with rfl | h'
+          · exact .inr ⟨.head _, hb⟩
+          · exact .inl h'
+      · exact .inr ⟨.tail _ hl, hΦ⟩
+    · rcases List.mem_cons.1 hv with rfl | hv
+      · cases b
+        · exact .inr hb
+        · exact .inl (r2 _ (by simp))
+      · exact r3 v hv
+
+theorem filterM_split {p : Val → M Bool} {Φ : Val → Bool → Prop} {l : List Val}
+    (h : ∀ v ∈ l, Good (p v) (Φ v)) :
+    Good (l.filterM p) (fun r => (∀ v ∈ r, v ∈ l ∧ Φ v true) ∧ ∀ v ∈ l, v ∈ r ∨ Φ v false) := by
+  unfold List.filterM
+  exact (filterAuxM_split l [] h).bind fun r ⟨r1, _, r3⟩ => Good.pure
+    ⟨fun v hv => (r1 v (List.mem_reverse.1 hv)).resolve_left List.not_mem_nil,
+     fun v hv => (r3 v hv).imp_left List.mem_reverse.2⟩
 
 /-- `a && b`, each where it answers, where it answers. -/
 theorem and_ok {a b : M Bool} {A B : Prop} (ha : Good a (· = true ↔ A)) (hb : A → Good b (· = true ↔ B))
@@ -1244,6 +1301,19 @@ inductive Frag : Nat → Env → DEnv → Kind → Expr → Prop
       Frag N ρ δ .atom (.bind .choose x s p)
   | litSets {N ρ δ ts} : Builtin w ρ "{}" → ts ≠ [] → (∀ t ∈ ts, Frag N ρ δ .set t) →
       Frag N ρ δ .sets (.op "{}" ts)
+  | cupSets {N ρ δ a b} : Builtin w ρ "\\cup" → Frag N ρ δ .sets a → Frag N ρ δ .sets b →
+      Frag N ρ δ .sets (.op "\\cup" [a, b])
+  | capSets {N ρ δ a b} : Builtin w ρ "\\cap" → Frag N ρ δ .sets a → Frag N ρ δ .sets b →
+      Frag N ρ δ .sets (.op "\\cap" [a, b])
+  | diffSets {N ρ δ a b} : Builtin w ρ "\\" → Frag N ρ δ .sets a → Frag N ρ δ .sets b →
+      Frag N ρ δ .sets (.op "\\" [a, b])
+  | filterSets {N ρ δ x s p} : Frag N ρ δ .sets s →
+      (∀ P u, (den δ s).memSet P → Atoms χ w N u P →
+        Frag N ((x, .val u) :: ρ) (δ.bind x (.set P)) .bool p) →
+      Frag N ρ δ .sets (.bind .filter x s p)
+  | mapSets {N ρ δ x s e} : Frag N ρ δ .set s → (∃ u, (den δ s).mem u) →
+      (∀ v, (den δ s).mem v → Frag N ((x, .val v) :: ρ) (δ.bind x (.atom v)) .set e) →
+      Frag N ρ δ .sets (.bind .map x s e)
   | memSets {N ρ δ a b} : Builtin w ρ "\\in" → Frag N ρ δ .set a → Frag N ρ δ .sets b →
       Frag N ρ δ .bool (.op "\\in" [a, b])
   | allSets {N ρ δ x s p} : Frag N ρ δ .sets s →
@@ -1459,6 +1529,37 @@ theorem mkSet_sets_good (k) (hk : k ≤ N) {vs : List Val} (hv : ∀ u ∈ vs, �
         · exact g3 v hv P hP
   exact (this vs [] hv (fun _ h => nomatch h)).map fun r hr =>
     ⟨r, rfl, fun u hu => (hr.1 u hu).resolve_left (fun h => nomatch h), hr.2.2⟩
+
+/-- Enumerating sets of atoms, as a set of sets. -/
+theorem sets_mkSet (k) (hk : k ≤ N) {vs Q} (h : SetsOf χ w N vs Q) :
+    Good ((tie (.classical χ) w k).mkSet vs) fun R => ∃ z, R = .set z ∧ SetsOf χ w N z Q :=
+  (mkSet_sets_good k hk fun u hu => let ⟨P, hA, _⟩ := h.1 u hu; ⟨P, hA⟩).imp fun _ ⟨z, e, h1, h2⟩ =>
+    ⟨z, e, fun u hu => h.1 u (h1 u hu), fun P hP => let ⟨v, hv, hA⟩ := h.2 P hP; h2 v hv P hA⟩
+
+theorem SetsOf.append {N x y Q Q'} (hx : SetsOf χ w N x Q) (hy : SetsOf χ w N y Q') :
+    SetsOf χ w N (x ++ y) fun P => Q P ∨ Q' P :=
+  ⟨fun u hu => (List.mem_append.1 hu).elim (fun h => let ⟨P, hA, q⟩ := hx.1 u h; ⟨P, hA, .inl q⟩)
+      fun h => let ⟨P, hA, q⟩ := hy.1 u h; ⟨P, hA, .inr q⟩,
+   fun P hP => hP.elim (fun q => let ⟨u, hu, hA⟩ := hx.2 P q; ⟨u, List.mem_append_left _ hu, hA⟩)
+      fun q => let ⟨u, hu, hA⟩ := hy.2 P q; ⟨u, List.mem_append_right _ hu, hA⟩⟩
+
+/-- The sets of an enumerated set of sets a test keeps, `R` of each. -/
+theorem sets_filter (k) (hk : k ≤ N) {l Q} (hl : SetsOf χ w N l Q) {p : Val → M Bool}
+    {R : (Val → Prop) → Prop} (hp : ∀ u P, Atoms χ w N u P → Q P → Good (p u) (· = true ↔ R P)) :
+    Good (l.filterM p >>= (tie (.classical χ) w k).mkSet)
+      fun S => ∃ z, S = .set z ∧ SetsOf χ w N z fun P => Q P ∧ R P := by
+  refine (filterM_split (Φ := fun u c => ∀ P, Atoms χ w N u P → Q P → (c = true ↔ R P))
+    fun u hu => ?_).bind fun r ⟨h1, h2⟩ => sets_mkSet k hk ⟨fun u hu => ?_, fun P ⟨hq, hr⟩ => ?_⟩
+  · obtain ⟨P0, h0, q0⟩ := hl.1 u hu
+    exact fun kn => let ⟨c, e, _⟩ := hp u P0 h0 q0 kn
+      ⟨c, e, fun P hP hq => (hp u P hP hq).ok e⟩
+  · obtain ⟨hu, hΦ⟩ := h1 u hu
+    obtain ⟨P0, h0, q0⟩ := hl.1 u hu
+    exact ⟨P0, h0, q0, (hΦ P0 h0 q0).1 rfl⟩
+  · obtain ⟨u, hu, hA⟩ := hl.2 P hq
+    rcases h2 u hu with h | h
+    · exact ⟨u, h, hA⟩
+    · exact absurd ((h P hA hq).2 hr) (by simp)
 
 /-- `CHOOSE` among enumerated atoms, those `Q` holds of: the choice. -/
 theorem choose_some_good (hχ : Chooses χ) {l : List Val} (ha : ∀ u ∈ l, u.atom) (sat) {Q : Val → Prop}
@@ -2010,17 +2111,95 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w N ρ δ κ e) :
     have dlit : den δ' (.op "{}" (t0 :: ts0)) = .sets fun P => D.set P ∈ dens δ' (t0 :: ts0) := by
       obtain ⟨u, -, P0, d0, -⟩ := hz.left t0 (.head _)
       simp only [den, dens, d0]; rfl
-    refine (mkSet_sets_good n hn fun v hv => ?_).imp fun R ⟨z, e, hz1, hz2⟩ => ⟨_, dlit, z, e, ?_, ?_⟩
-    · obtain ⟨t, -, P, -, hA⟩ := hz.right v hv; exact ⟨P, hA⟩
-    · intro u hu
-      obtain ⟨t, ht, P, d, hA⟩ := hz.right u (hz1 u hu)
+    refine (sets_mkSet n hn ⟨fun u hu => ?_, fun P hP => ?_⟩).imp fun R ⟨z, e, hz'⟩ => ⟨_, dlit, z, e, hz'⟩
+    · obtain ⟨t, ht, P, d, hA⟩ := hz.right u hu
       exact ⟨P, hA, by rw [dens_eq]; exact List.mem_map.2 ⟨t, ht, d⟩⟩
-    · intro P hP
-      rw [dens_eq] at hP
+    · rw [dens_eq] at hP
       obtain ⟨t, ht, d⟩ := List.mem_map.1 hP
       obtain ⟨u, hu, P', d', hA⟩ := hz.left t ht
       rw [d', D.set.injEq] at d
-      exact hz2 u hu P (d ▸ hA)
+      exact ⟨u, hu, d ▸ hA⟩
+  | @cupSets N ρ' δ' a b hl _ _ iha ihb =>
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn) (fun _ h => h.force hn)
+      fun A B ⟨Q, dQ, x, e1, hx⟩ ⟨Q', dQ', y, e2, hy⟩ => by
+        subst e1 e2
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        simp only [Ctx.strict2]
+        exact (sets_mkSet n hn (hx.append hy)).imp fun R ⟨z, e, hz⟩ => ⟨_, by simp only [den, dQ, dQ'], z, e, hz⟩
+  | @capSets N ρ' δ' a b hl _ _ iha ihb =>
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn) (fun _ h => h.force hn)
+      fun A B ⟨Q, dQ, x, e1, hx⟩ ⟨Q', dQ', y, e2, hy⟩ => by
+        subst e1 e2
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        simp only [Ctx.strict2]
+        exact (sets_filter n hn hx (R := Q') fun u P hA _ => sets_mem_good n hn hA hy).imp
+          fun R ⟨z, e, hz⟩ => ⟨_, by simp only [den, dQ, dQ'], z, e, hz⟩
+  | @diffSets N ρ' δ' a b hl _ _ iha ihb =>
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn) (fun _ h => h.force hn)
+      fun A B ⟨Q, dQ, x, e1, hx⟩ ⟨Q', dQ', y, e2, hy⟩ => by
+        subst e1 e2
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        simp only [Ctx.strict2, Val.isSet, Bool.not_true, Bool.false_eq_true, ite_false]
+        exact (sets_filter n hn hx (R := fun P => ¬ Q' P) fun u P hA _ =>
+          (sets_mem_good n hn hA hy).map fun c hc => by cases c <;> simp_all).imp
+          fun R ⟨z, e, hz⟩ => ⟨_, by simp only [den, dQ, dQ'], z, e, hz⟩
+  | @filterSets N ρ' δ' x s p _ _ ihs ihp =>
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
+                  (tie _ w n).binder σ ρ' .filter x S p) _
+    refine ((ihs n hn σ).bind fun S hS => hS.force hn).bind fun S ⟨Q, dQ, l, e, hl⟩ => ?_
+    subst e
+    unfold Ctx.binder
+    simp only
+    exact (sets_filter n hn hl fun u P hP hq => asBool_good (ihp P u (by rw [dQ]; exact hq) hP n hn σ)).imp
+      fun R ⟨z, e, hz⟩ => ⟨_, by simp only [den, dQ], z, e, hz⟩
+  | @mapSets N ρ' δ' x s e _ hne _ ihs ihe =>
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
+                  (tie _ w n).binder σ ρ' .map x S e) _
+    refine (set_arg_good (ihs n hn σ)).bind fun S ⟨⟨P, dP, hS⟩, _hc⟩ => ?_
+    unfold Ctx.binder
+    simp only
+    cases S with
+    | set l =>
+      have hl := hS.2.2.2.1 l rfl
+      simp only [asSet, pure_bind]
+      refine (mapM_good (Φ := fun u R => Holds χ w N (δ'.bind x (.atom u)) .set e R)
+        fun u hu => ihe u (by rw [dP]; exact (hl u).1 hu) n hn σ).bind fun vs hz => ?_
+      obtain ⟨u0, hu0⟩ := hne
+      simp only [dP, D.mem] at hu0
+      obtain ⟨_, -, P0, d0, -⟩ := hz.left u0 ((hl u0).2 hu0)
+      have dimg : den δ' (.bind .map x s e) =
+          .sets fun Q => ∃ u, P u ∧ den (δ'.bind x (.atom u)) e = .set Q := by
+        have : den δ' (.bind .map x s e) =
+            D.image (fun u => (den δ' s).mem u) fun u => den (δ'.bind x (.atom u)) e := by simp only [den]
+        rw [this, D.image, if_pos ⟨u0, by rw [dP]; exact hu0, P0, d0⟩]
+        simp only [dP, D.mem]
+      refine (sets_mkSet n hn ⟨fun R hR => ?_, fun Q ⟨u, hu, d⟩ => ?_⟩).imp
+        fun R ⟨z, e', hz'⟩ => ⟨_, dimg, z, e', hz'⟩
+      · obtain ⟨u, hu, Q, d, hA⟩ := hz.right R hR
+        exact ⟨Q, hA, u, (hl u).1 hu, d⟩
+      · obtain ⟨R, hR, Q', d', hA⟩ := hz.left u ((hl u).2 hu)
+        rw [d', D.set.injEq] at d
+        exact ⟨R, hR, d ▸ hA⟩
+    | lazy s' =>
+      simp only [asSet, hS.2.1 _ rfl, Bool.false_eq_true, ite_false]
+      exact Good.unknown
+    | _ => exact absurd hS.isSet (by simp [Val.isSet])
   | @memSets N ρ' δ' a b hl _ _ iha ihb =>
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
@@ -2222,8 +2401,11 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w N ρ δ κ e) :
           obtain ⟨b, hb, -, d'⟩ := h1 u ((hl u).2 hu)
           rw [d', D.atom.injEq] at d
           exact d ▸ hb⟩
+      have dimg : den δ' (.bind .map x s e) = .set fun v => ∃ u, P u ∧ den (δ'.bind x (.atom u)) e = .atom v := by
+        simp only [den, dP, D.mem]
+        exact D.image_atoms fun u hu => let ⟨b, _, _, d⟩ := h1 u ((hl u).2 hu); ⟨b, d⟩
       exact (atoms_mkSet (fun v h => by obtain ⟨u, -, a, -⟩ := h2 v ((key v).2 h); exact a)
-        fun v => key v).imp fun R hR => ⟨_, by simp only [den, dP, D.mem], hR⟩
+        fun v => key v).imp fun R hR => ⟨_, dimg, hR⟩
     | lazy s' =>
       simp only [asSet, hS.2.1 _ rfl, Bool.false_eq_true, ite_false]
       exact Good.unknown
