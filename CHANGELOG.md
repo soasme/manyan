@@ -11,6 +11,10 @@ Unreleased:
   values of its conditions on that behavior, where it took those of the
   behavior before when the two had as many states and steps, and so
   missed a violation or reported one that was not.
+- A simulation evaluates the conditions of a temporal property, and of
+  fairness, on each behavior's states and steps, as TLC does as it adds
+  them, where it evaluated only those the check came to: an error in
+  one, as `SF_Head(<<>>)(A)`, stops it as TLC's does.
 - With workers, they evaluate the conditions of the properties and
   fairness after the search, where one process did, and the check after
   takes each value evaluated there, where under `\A x \in S` it

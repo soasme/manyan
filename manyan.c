@@ -15994,6 +15994,7 @@ static int *sim_order, *sim_acts, sim_n;
 static int known_states;   /* of the atoms' values kept */
 
 static void live_eval(int lo, int n, int own);
+static void decoded_reset(void);
 
 /* Whether a temporal property fails on the behavior, as TLC checks one:
    without its finite stuttering, each state may stutter or take its
@@ -16033,6 +16034,8 @@ static int sim_violates(States *trace) {
         error_restore(&first);
         raise_error();
     }
+    decoded_reset();   /* TLC evaluates the conditions on each state and step as it adds them */
+    live_eval(0, nstates, 0);
     int violated = live_violated();
     handler = outer;
     sim_n = 0;

@@ -1,0 +1,29 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a tlc2.tool.EvalException
+: Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Init line 8, col 9 to line 8, col 13 of module fairness_subscript_error>
+s = 1
+
+State 2: <Next line 9, col 9 to line 9, col 24 of module fairness_subscript_error>
+s = 2
+
+State 3: <Next line 9, col 9 to line 9, col 24 of module fairness_subscript_error>
+s = 1
+
+State 4: <Next line 9, col 9 to line 9, col 24 of module fairness_subscript_error>
+s = 2
+
+State 5: <Next line 9, col 9 to line 9, col 24 of module fairness_subscript_error>
+s = 1
+
+State 6: <Next line 9, col 9 to line 9, col 24 of module fairness_subscript_error>
+s = 2
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+exit 255
