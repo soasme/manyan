@@ -68,8 +68,10 @@ Unreleased:
 - With `-metadir`, the liveness check keeps its arrays of an element for
   each state, the TLC fingerprints, where each state's steps start, and
   the sizes of TLC's tables of successors, in sparse files of the run.
-  The 823K-state check runs under 50 MB with one worker and 110 MB with
-  four.
+  With one worker, so are the nodes' search fields and the search's
+  stacks. The 823K-state check runs under 45 MB with one worker, as
+  fast as without a limit, and under 30 MB at the disk's speed; under
+  110 MB with four.
 
 2026-12-03 0.20.5:
 

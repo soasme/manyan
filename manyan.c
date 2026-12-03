@@ -18681,7 +18681,10 @@ static int pnode_find(int s, int t, int create) {
     if (npnodes == cappnodes) {   /* mapped once, as many as a product can hold, or grown */
         if (pnodes_mapped) { fputs("manyan: too many nodes in the behavior graph\n", stderr); stop(MANYAN_ERROR); }
         if (!pnodes && !in_worker && (pnodes = backed("pnodes", sizeof(PNode) << 28))) product_backed = 1;
-        if (pnodes || (pnodes = mapped(sizeof(PNode) << 28))) psearch = mapped(sizeof(PSearch) << 28), cappnodes = 1 << 28, pnodes_mapped = 1;
+        if (pnodes || (pnodes = mapped(sizeof(PNode) << 28))) {   /* the search's fields a file's too where no worker searches */
+            if (!product_backed || nworkers > 1 || !(psearch = backed("psearch", sizeof(PSearch) << 28))) psearch = mapped(sizeof(PSearch) << 28);
+            cappnodes = 1 << 28, pnodes_mapped = 1;
+        }
         else {
             cappnodes = cappnodes ? cappnodes * 2 : 1024;
             pnodes = xrealloc(pnodes, sizeof(PNode) * (size_t)cappnodes);
@@ -20658,12 +20661,16 @@ static int sim_alone(TF *negated, int *roots, int nroots) {
    hold the <>[] conditions, the last first; the target of another edge
    not yet seen is a root after them. Returns the root of the first
    accepted component, its nodes marked in pem_in and in *com. */
+static int *sccs_file;   /* with -metadir and one worker, the stacks of pem_sccs, a file's */
+
 static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)) {
+    if (!sccs_file && nworkers == 1) sccs_file = backed("sccs", sizeof(int) * 3 << 28);
     int nq = nroots, *queue = xmalloc(sizeof(int) * (size_t)(nroots + 1)), qcap = nroots + 1;
     if (nroots) memcpy(queue, roots, sizeof(int) * (size_t)nroots);
     for (int p = 0; p < npnodes; p++) psearch[p].index = -1, psearch[p].onstack = psearch[p].queued = 0;
-    int *stack = xmalloc(sizeof(int) * (size_t)npnodes), *cstack = xmalloc(sizeof(int) * (size_t)npnodes);
-    int *cedge = xmalloc(sizeof(int) * (size_t)npnodes), index = 0, sp = 0, found = -1;
+    int *stack = sccs_file ? sccs_file : xmalloc(sizeof(int) * (size_t)npnodes);
+    int *cstack = sccs_file ? sccs_file + (1 << 28) : xmalloc(sizeof(int) * (size_t)npnodes);
+    int *cedge = sccs_file ? sccs_file + (2 << 28) : xmalloc(sizeof(int) * (size_t)npnodes), index = 0, sp = 0, found = -1;
     for (int q = 0; q < nq && found < 0; q++) {
         if (psearch[queue[q]].index >= 0) continue;
         int cp = 0, w = queue[q];
@@ -20704,7 +20711,8 @@ static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)
             sp = start;
         }
     }
-    xfree(queue); xfree(stack); xfree(cstack); xfree(cedge);
+    xfree(queue);
+    if (!sccs_file) xfree(stack), xfree(cstack), xfree(cedge);
     return found;
 }
 
@@ -29028,7 +29036,7 @@ static void reset_check(void) {
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(decoded_list); Z(ndecoded_list); Z(capdecoded_list); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
-    Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
+    Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
