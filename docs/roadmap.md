@@ -53,10 +53,11 @@ from TLC.
   and `make fuzz-model` Manyan's verdicts, counts and traces; `lean/`
   proves that its computable oracle agrees with the classical one, and
   that its evaluator respects `=` for values with nothing kept
-  unevaluated and `CHOOSE` does for the rest. Next: the same for values
-  it keeps unevaluated, which first needs the definition to give a set
-  kept unevaluated an `=`; it answers no quantifier over one (`make
-  fuzz-ref` tests it with twins of each expression written otherwise).
+  unevaluated, and for sets kept unevaluated in membership, `=`,
+  `\subseteq`, quantifiers, `CHOOSE`, `IsFiniteSet` and `Cardinality`
+  between two such sets. Next: the rest, as a quantifier over a set and
+  over its enumeration, and functions kept unevaluated (`make fuzz-ref`
+  tests them with twins of each expression written otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and
   fuzz what the models cannot reach. The parallel search, the slicing of
   Init, the search for a fair cycle, the tableau, level checking and

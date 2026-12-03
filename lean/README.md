@@ -51,8 +51,11 @@ have answers no program computes, like whether `\A x \in Nat : P` holds,
 or which value `CHOOSE` picks. The oracle `O` answers them:
 
 - `Oracle.classical χ` answers each one as TLA⁺ does, with `χ` the
-  choice function, but for sets kept unevaluated (below). `sem (Oracle.classical χ)` is the definition, and it
-  is not computable.
+  choice function. A question about a set it answers where membership
+  in the set is never `unknown`, a value whose membership TLA⁺ leaves
+  open (as `"a" \in {1}`) counting as outside, one of the answers TLA⁺
+  allows. `sem (Oracle.classical χ)` is the definition, and it is not
+  computable.
 - `Oracle.exec` answers what it can compute and says `unknown` to the
   rest. `sem Oracle.exec` is the reference that runs, specialized to
   finite values the way TLC is.
@@ -84,15 +87,23 @@ unevaluated is written one way. `Ref/Canon.lean` proves it: two such
 values the evaluator computes are the same if they are equal
 (`computed_eq`, `computed_eq_eval`), so nothing it computes from them
 can differ, and sorting does not change what a value is (`canon_feq`).
-Not proved: the same of a value kept unevaluated, as `{x \in Nat : x <
-2}`, which equals `{0, 1}` though it is written otherwise. It keeps an
-expression to evaluate later, so a proof must follow every step of the
-evaluator with a relation between values written differently. And the
-definition has no `=` for such sets yet: membership in one forces the
-value tested, and a recursive function whose body has no value has
-none, so it never answers for every value, and `Oracle.classical`
-answers no quantifier over the set, nor `{x \in Nat : x < 2} = {0, 1}`
-(`Ref/Lazy.lean`). `make fuzz-ref` tests it instead: each random expression has twins, its sets
+A value kept unevaluated, as `{x \in Nat : x < 2}`, is not written one
+way: it equals `{0, 1}` (`lt2_eq_pair` in `Ref/Lazy.lean`). For sets,
+`Ref/Lazy.lean` proves that the definition's answers depend only on
+their members: sets it has equal have the same members
+(`sameMembers_of_eq`), and then `v \in S`, `T \subseteq S` and `S = A`
+answer alike for them, and so do `\A`, `\E`, `S \subseteq T`, `S = C`,
+`CHOOSE`, `IsFiniteSet` and `Cardinality` when both are kept unevaluated
+(`mem_agree` … `cardinality_agree`). Not proved: the operators that
+take a set's elements one by one, as `\A x \in {0, 1} : P` against
+`\A x \in {x \in Nat : x < 2} : P`, which needs `P` to answer alike on
+equal values, nor the same of functions kept unevaluated and of values
+with such parts inside. A proof must follow every step of the evaluator
+with a relation between values written differently. `CHOOSE` from a set
+kept unevaluated and from its enumeration may also take different
+values: χ chooses among every way of writing the members of one and
+only among those with nothing kept unevaluated of the other. `make
+fuzz-ref` tests these instead: each random expression has twins, its sets
 kept unevaluated (`S \cup {u \in Nat : FALSE}`) or its functions
 recursive, and where the reference gives both a value, it is the same.
 
