@@ -51,11 +51,15 @@ have answers no program computes, like whether `\A x \in Nat : P` holds,
 or which value `CHOOSE` picks. The oracle `O` answers them:
 
 - `Oracle.classical χ` answers each one as TLA⁺ does, with `χ` the
-  choice function. A question about a set it answers where membership
-  in the set is never `unknown`, a value whose membership TLA⁺ leaves
-  open (as `"a" \in {1}`) counting as outside, one of the answers TLA⁺
-  allows. `sem (Oracle.classical χ)` is the definition, and it is not
-  computable.
+  choice function, in one model TLA⁺ allows: a value that is not a set
+  is a set of values no expression denotes, a different one for each.
+  So values of different kinds differ (`1 = "a"` is `FALSE`) and nothing
+  is a member of a number (`1 \in 2` is `FALSE`). A question about a
+  set it answers where membership in the set is never `unknown`, a
+  value whose membership is `undef` counting as outside, and it says
+  `unknown`, not `undef`, while anything the answer depends on is
+  `unknown`. `sem (Oracle.classical χ)` is the definition, and it is
+  not computable.
 - `Oracle.exec` answers what it can compute and says `unknown` to the
   rest. `sem Oracle.exec` is the reference that runs, specialized to
   finite values the way TLC is.
@@ -66,13 +70,18 @@ value, `sem (Oracle.classical χ)` has no other, for every `χ`
 (`sem_agree`). The proof follows the evaluator one level at a time, as
 `exec` answers only where every choice function answers alike: `CHOOSE`
 among the elements of an enumerated set when exactly one satisfies it.
+`Ref/Mono.lean` proves that depth does not change an answer: where
+`sem O w n` has a value, so does `sem O w m` for every `m ≥ n`, the same
+one, and where it is `undef`, so is the deeper one (`sem_mono`,
+`sem_classical_mono`), for both oracles. So the definition is one: the
+answer of any depth that answers.
 
 `CHOOSE` in an enumerated set is χ's choice of a value equal to one of
 the elements that satisfy it. `Ref/Choice.lean` proves that this depends
 on those elements as a set, not on how the enumeration lists them:
 `Val.feq` (the same elements, the same graph) is an equivalence, the
 evaluator's `=` is `Val.feq` wherever it answers, at every depth and
-with any oracle (`eqSound_tie`), and sets it has equal give equal
+with either oracle (`eqSound_tie`), and sets it has equal give equal
 choices (`choose_eq`). A value kept unevaluated is `Val.feq` to none, so
 among several such values the choice was the enumeration's first:
 `{f1, f2} = {f2, f1}` for recursive functions `f1` and `f2`, yet `CHOOSE`
@@ -109,18 +118,29 @@ unevaluated of the other. A proof that any expression answers alike
 when a part is replaced by a twin must follow every step of the
 evaluator with a relation between values written differently.
 
-And for some sets no such proof exists: a set marked infinite is not
-read as its members are. `k = "a"` is `undef` for a number `k`, so the
-definition reads every number as outside `Nat \ {"a"}`, which is then
-equal to `{x \in Nat \ {"a"} : TRUE}`, which is equal to `{}`, while
-`Nat \ {"a"}`, marked infinite, is not (`eq_not_transitive`), and
-`\A x \in Nat \ {"a"} : FALSE` holds (`all_natNoA`). Reading a value
-whose membership TLA⁺ leaves open as outside is an answer TLA⁺ allows
-for each value, not for all of them at once: at most one number is
-`"a"`. `make fuzz-ref` tests the rest instead: each random expression has
-twins, its sets kept unevaluated (`S \cup {u \in Nat : FALSE}`) or its
-functions recursive, and where the reference gives both a value, it is
-the same.
+Sets it has equal are equal as `=` should be: `=` is transitive among
+sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and
+`Nat \ {"a"}`, marked infinite, has the numbers as members, equal to
+`{x \in Nat \ {"a"} : TRUE}`, neither `{}` nor finite (`natNoA_eq_twin`
+… `isFiniteSet_twin`). Were `k = "a"` `undef`, read as outside one
+number at a time, the set would have no members: equal to its twin,
+which is equal to `{}`, while it is not. Each such reading is one TLA⁺
+allows, but not all at once.
+
+What the definition still reads one value at a time is an operator
+outside its domain, as `<<>>[1]`, `1 \div 0` or `~1`: TLA⁺ leaves the
+value open, and `undef` taken as outside is consistent for a value
+tested alone, but not under `e = e`, which TLA⁺ has `TRUE` for every
+`e`. So the definition has `{x \in Nat : <<>>[x] = <<>>[x]}` empty, and
+`Seq({f})`, marked infinite, has only `<<>>` as a member where `f = f` is
+`undef`, as for a function on `Nat` whose values are. And it answers a
+question about a set only where one depth decides membership for every
+value: where members are sets or functions, comparing them with a value
+nested deeper than that depth is `unknown`, so it gives no value to
+`\A x \in SUBSET Nat : P`. `make fuzz-ref` tests what is not proved
+instead: each random expression has twins, its sets kept unevaluated
+(`S \cup {u \in Nat : FALSE}`) or its functions recursive, and where
+the reference gives both a value, it is the same.
 
 ## What it decides
 
@@ -128,7 +148,8 @@ the same.
   right. This covers `<<>>[1]`, `Tail(<<>>)`, `CHOOSE x \in {} : TRUE`,
   `0 ^ 0`, `1 \div 0`, a set or function TLA⁺ leaves unspecified, and
   `1 = "a"`. TLA⁺ does not say that values of different kinds differ:
-  a string might be a set. Applying a non-Boolean with logic is undefined
+  a string might be a set, so the reference that runs leaves it open,
+  though the definition takes them apart, one answer TLA⁺ allows. Applying a non-Boolean with logic is undefined
   too, as in `FALSE /\ <<>>[1]`, even though TLC answers `FALSE`.
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among

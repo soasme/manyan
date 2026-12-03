@@ -21,13 +21,11 @@ unevaluated with the same members, `\A`, `\E`, `CHOOSE`, `IsFiniteSet` and
 `Cardinality` answer alike (`all_atoms` … `choose_atoms`), as of `{0, 1}` and
 `{x \in Nat : x < 2}` (`all_pair_lt2`).
 
-Not of a set marked infinite: the definition has `Nat \ {"a"}` with no
-members, equal to `{x \in Nat \ {"a"} : TRUE}`, which is equal to `{}`,
-while `Nat \ {"a"}` is not (`eq_not_transitive`); `IsFiniteSet` answers
-otherwise of the two (`isFiniteSet_natNoA`, `isFiniteSet_twin`), and
-`\A x \in Nat \ {"a"} : FALSE` holds (`all_natNoA`). Reading a value
-whose membership TLA⁺ leaves open as outside is one answer TLA⁺ allows
-for each value, but not for all of them at once.
+`=` is transitive among sets kept unevaluated and not marked infinite
+(`eq_trans_lazy`). A set marked infinite, `Nat \ {"a"}`, has the numbers
+as members, as values of different kinds differ: the definition has it
+equal to `{x \in Nat \ {"a"} : TRUE}`, and neither is `{}` or finite
+(`natNoA_eq_twin` … `isFiniteSet_twin`).
 -/
 namespace Ref
 
@@ -352,6 +350,19 @@ theorem equal_agree (C) : Agree (c.equal (.lazy s) C) (c.equal (.lazy t) C) := b
   · exact Agree.refl
 
 end
+
+/-- `=` is transitive among sets kept unevaluated, not marked infinite:
+where the definition has `S = T` and `T = U`, it has `S = U`. -/
+theorem eq_trans_lazy (χ w n) {s t : Lazy} (hs : (Val.lazy s).isSet) (ht : (Val.lazy t).isSet)
+    (hi : s.infinite = false) (hj : t.infinite = false) {U}
+    (h1 : (tie (.classical χ) w (n + 1)).eq (.lazy s) (.lazy t) = .ok true)
+    (h2 : (tie (.classical χ) w (n + 1)).eq (.lazy t) U = .ok true) :
+    Agree ((tie (.classical χ) w (n + 1)).eq (.lazy s) U) (pure true) := by
+  have hm := sameMembers_of_eq χ w n hs ht (fun _ _ h => nomatch h) h1
+  rw [tie_eq] at h2 ⊢
+  intro x y hx hy
+  rw [equal_agree (tie_O ..) hs ht hm hi hj U x true hx h2]
+  exact Except.ok.inj hy
 
 /-! ## Sets of atoms, enumerated or kept unevaluated
 
