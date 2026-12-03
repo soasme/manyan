@@ -27642,7 +27642,7 @@ static int sym_types(void) {
         status = MANYAN_ERROR;
     }
     for (int i = 0; i < ngen_types && !sym_open_gens; i++) sym_open_gens = ty_open(ty_zonk(gen_types[i].t));
-    qsort(call_insts, (size_t)ncall_insts, sizeof *call_insts, call_inst_order);
+    if (ncall_insts) qsort(call_insts, (size_t)ncall_insts, sizeof *call_insts, call_inst_order);
     arena = saved;
     return status;
 }
