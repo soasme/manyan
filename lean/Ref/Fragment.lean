@@ -15,9 +15,10 @@ over its expressions (`Frag`, by kind):
 - sets of atoms: names bound to them, enumerated or kept unevaluated,
   set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
   `{e : x \in S}`, `a..b` and `DOMAIN f`;
-- functions from atoms to atoms: names bound to them,
-  `[x \in S |-> e]`, records and tuples of atoms (`r.f` is `r["f"]`),
-  and `[f EXCEPT ![a] = e]`, `e` an atom for each `@`;
+- functions from atoms to values of one kind (any of these, functions
+  too): names bound to them, `[x \in S |-> e]`, records and tuples
+  (`r.f` is `r["f"]`), and `[f EXCEPT ![a] = e]`, `e` of the kind for
+  each `@`;
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
   `~`, `\A x \in S : p`, `\E x \in S : p`, and `<`, `<=`, `>`, `>=` of
   integers.
@@ -32,10 +33,11 @@ The theorem (`Frag.sound`): at any depth, an expression of the fragment
 is `unknown` or has a value as its denotation says (`Good`, `Holds`); it
 is never `undef`. A set is `Atoms`: enumerated, its elements are the
 denotation's; and membership in it, at any depth, is `unknown` or
-answers by the denotation. A function is `AtomFcn`: enumerated, its
+answers by the denotation. A function is `Fcn`: enumerated, its
 pairs are the denotation's; kept unevaluated, its body at any depth is
-`unknown` or the denotation's atom; and `force` keeps it. These are claims about answers only, so no
-depth is needed. So a Boolean of the fragment answers, where it answers,
+`unknown` or a value as the denotation's; and `force` keeps it. `Fits`
+says, by kind, when a value is as a denotation says. These are claims
+about answers only, so no depth is needed. So a Boolean of the fragment answers, where it answers,
 its denotation, and two environments whose names denote alike (one `δ`
 for both), however their sets are written, give it the same answer
 (`Frag.twins`).
@@ -782,7 +784,7 @@ theorem force_pure (c : Ctx) {v : Val} (h : v.atom ∨ v.isSet) : c.force v = pu
   · rcases h with h | h <;> simp [Val.isSet, Val.atom] at h
   · rfl
 
-/-! ## Functions from atoms to atoms -/
+/-! ## Functions from atoms -/
 
 theorem lookupIn_good (k) {a : Val} : ∀ {g : List (Val × Val)}, (∀ p ∈ g, p.1.atom) →
     a ∈ g.map Prod.fst → Good ((tie (.classical χ) w k).lookupIn a g) fun R => (a, R) ∈ g
@@ -831,20 +833,19 @@ theorem mkFcn_good (k) {g : List (Val × Val)} (ha : ∀ p ∈ g, p.1.atom) (hn 
     · exact absurd (hb.1 rfl) hu
 
 variable (χ w) in
-/-- `F` is a function on the atoms `P` holds of, mapping each `a` to the
-atom `G a` denotes: enumerated, its pairs are they; or kept unevaluated
-over a set of atoms not enumerated, its body is, at any depth, `unknown`
-or that atom. -/
-def AtomFcn (F : Val) (P : Val → Prop) (G : Val → D) : Prop :=
+/-- `F` is a function on the atoms `P` holds of, mapping each `a` to a
+value `V` relates to `G a`: enumerated, its pairs are such; or kept
+unevaluated over a set of atoms not enumerated, its body is, at any
+depth, `unknown` or such a value. -/
+def Fcn (V : D → Val → Prop) (F : Val) (P : Val → Prop) (G : Val → D) : Prop :=
   (∀ v, P v → v.atom) ∧
-  ((∃ g, F = .fcn g ∧ (∀ v u, (v, u) ∈ g → P v ∧ u.atom ∧ G v = .atom u) ∧ ∀ v, P v → ∃ u, (v, u) ∈ g) ∨
+  ((∃ g, F = .fcn g ∧ (∀ v u, (v, u) ∈ g → P v ∧ V (G v) u) ∧ ∀ v, P v → ∃ u, (v, u) ∈ g) ∨
    (∃ S x e ρ σ, F = .lazy (.fcn S x e ρ σ) ∧ Atoms χ w S P ∧ (∀ l, S ≠ .set l) ∧
-     ∀ k a, P a → Good ((tie (.classical χ) w k).ev σ ((x, .val a) :: ("$self", .val F) :: ρ) e)
-       fun R => R.atom ∧ G a = .atom R))
+     ∀ k a, P a → Good ((tie (.classical χ) w k).ev σ ((x, .val a) :: ("$self", .val F) :: ρ) e) (V (G a))))
 
 /-- `f[a]`, at any depth, for `a` in its domain. -/
-theorem AtomFcn.app {F P G} (h : AtomFcn χ w F P G) (k) {a} (ha : P a) :
-    Good ((tie (.classical χ) w k).app F a) fun R => R.atom ∧ G a = .atom R := by
+theorem Fcn.app {V F P G} (h : Fcn χ w V F P G) (k) {a} (ha : P a) :
+    Good ((tie (.classical χ) w k).app F a) (V (G a)) := by
   cases k with
   | zero => exact Good.unknown
   | succ j =>
@@ -860,50 +861,55 @@ theorem AtomFcn.app {F P G} (h : AtomFcn χ w F P G) (k) {a} (ha : P a) :
       · exact absurd ha (by simpa using hb)
       · exact hbody j a ha
 
-theorem AtomFcn.force {F P G} (h : AtomFcn χ w F P G) (c : Ctx) : c.force F = pure F := by
+theorem Fcn.force {V F P G} (h : Fcn χ w V F P G) (c : Ctx) : c.force F = pure F := by
   rcases h.2 with ⟨g, rfl, -⟩ | ⟨S, x, e, ρ, σ, rfl, -, hS, -⟩
   · rfl
   · cases S <;> first | exact absurd rfl (hS _) | rfl
 
-theorem AtomFcn.domain {F P G} (h : AtomFcn χ w F P G) : Good (Ctx.domain F) (Atoms χ w · P) := by
+theorem Fcn.domain {V F P G} (h : Fcn χ w V F P G) : Good (Ctx.domain F) (Atoms χ w · P) := by
   rcases h.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, e, ρ, σ, rfl, hS, -, -⟩
   · refine Good.pure (atoms_set h.1 fun v => ⟨fun hv => ?_, fun hv => ?_⟩)
     · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact (hg p.1 p.2 hp).1
     · obtain ⟨u, hu⟩ := hc v hv; exact List.mem_map.2 ⟨_, hu, rfl⟩
   · exact Good.pure hS
 
-/-- The evaluator puts a value in order: still the same function. -/
-theorem AtomFcn.canon {F P G} (h : AtomFcn χ w F P G) : AtomFcn χ w F.canon P G := by
+/-- The evaluator puts a value in order: still the same function, where
+its values are so. -/
+theorem Fcn.canon {V F P G} (hV : ∀ d u, V d u → V d u.canon) (h : Fcn χ w V F P G) :
+    Fcn χ w V F.canon P G := by
   refine ⟨h.1, ?_⟩
   rcases h.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, e, ρ, σ, rfl, rest⟩
-  · have hm : ∀ p, p ∈ g.attach.map (fun ⟨p, _⟩ => (p.1.canon, p.2.canon)) ↔ p ∈ g := fun p => by
+  · have hm : ∀ q, q ∈ g.attach.map (fun ⟨p, _⟩ => (p.1.canon, p.2.canon)) ↔
+        ∃ p ∈ g, q = (p.1, p.2.canon) := fun q => by
       simp only [List.mem_map, List.mem_attach, true_and, Subtype.exists]
       constructor
-      · rintro ⟨q, hq, rfl⟩
-        obtain ⟨hP, hu, -⟩ := hg q.1 q.2 hq
-        rw [canon_atom (h.1 _ hP), canon_atom hu]; exact hq
-      · intro hp
-        obtain ⟨hP, hu, -⟩ := hg p.1 p.2 hp
-        exact ⟨p, hp, by rw [canon_atom (h.1 _ hP), canon_atom hu]⟩
-    refine .inl ⟨_, canon_fcn g, fun v u hvu => hg v u ((hm _).1 (mem_sortBy _ hvu)), fun v hv => ?_⟩
-    obtain ⟨u, hu⟩ := hc v hv
-    obtain ⟨b, hb, e⟩ := sortBy_complete (·.1.code) ((hm _).2 hu)
-    have hb' := (hm b).1 (mem_sortBy _ hb)
-    have := code_inj (ground_atom (h.1 _ (hg _ _ hb').1)) (ground_atom (h.1 v hv)) e
-    exact ⟨b.2, this ▸ hb⟩
+      · rintro ⟨p, hp, rfl⟩
+        exact ⟨p, hp, by rw [canon_atom (h.1 _ (hg p.1 p.2 hp).1)]⟩
+      · rintro ⟨p, hp, rfl⟩
+        exact ⟨p, hp, by rw [canon_atom (h.1 _ (hg p.1 p.2 hp).1)]⟩
+    refine .inl ⟨_, canon_fcn g, fun v u hvu => ?_, fun v hv => ?_⟩
+    · obtain ⟨p, hp, e⟩ := (hm _).1 (mem_sortBy _ hvu)
+      simp only [Prod.mk.injEq] at e
+      obtain ⟨rfl, rfl⟩ := e
+      exact ⟨(hg _ _ hp).1, hV _ _ (hg _ _ hp).2⟩
+    · obtain ⟨u, hu⟩ := hc v hv
+      obtain ⟨b, hb, e⟩ := sortBy_complete (·.1.code) ((hm (v, u.canon)).2 ⟨_, hu, rfl⟩)
+      obtain ⟨p, hp, rfl⟩ := (hm b).1 (mem_sortBy _ hb)
+      have := code_inj (ground_atom (h.1 _ (hg _ _ hp).1)) (ground_atom (h.1 v hv)) e
+      exact ⟨p.2.canon, this ▸ hb⟩
   · have e' : (Val.lazy (.fcn S x e ρ σ)).canon = .lazy (.fcn S x e ρ σ) := by unfold Val.canon; rfl
     rw [e']
     exact .inr ⟨S, x, e, ρ, σ, rfl, rest⟩
 
-/-- An enumerated function whose pairs are those of a table of atoms,
-each atom its denotation's. -/
-theorem atomFcn_table {l : List (Val × D)} {g : List (Val × Val)} (hn : (l.map Prod.fst).Nodup)
-    (hk : ∀ p ∈ l, p.1.atom) (hg : ∀ k u, (k, u) ∈ g → (k, D.atom u) ∈ l ∧ u.atom)
-    (hc : ∀ p ∈ l, ∃ u, (p.1, u) ∈ g) : AtomFcn χ w (.fcn g) (· ∈ l.map Prod.fst) (D.tableG l) := by
+/-- An enumerated function whose pairs are those of a table, each value
+as its denotation. -/
+theorem fcn_table {V} {l : List (Val × D)} {g : List (Val × Val)} (hn : (l.map Prod.fst).Nodup)
+    (hk : ∀ p ∈ l, p.1.atom) (hg : ∀ k u, (k, u) ∈ g → ∃ d, (k, d) ∈ l ∧ V d u)
+    (hc : ∀ p ∈ l, ∃ u, (p.1, u) ∈ g) : Fcn χ w V (.fcn g) (· ∈ l.map Prod.fst) (D.tableG l) := by
   refine ⟨fun v hv => ?_, .inl ⟨g, rfl, fun k u hku => ?_, fun v hv => ?_⟩⟩
   · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact hk p hp
-  · obtain ⟨h1, h2⟩ := hg k u hku
-    exact ⟨List.mem_map_of_mem (f := Prod.fst) h1, h2, D.tableG_eq hn h1⟩
+  · obtain ⟨d, h1, h2⟩ := hg k u hku
+    exact ⟨List.mem_map_of_mem (f := Prod.fst) h1, by rw [D.tableG_eq hn h1]; exact h2⟩
   · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact hc p hp
 
 /-- An enumerated set of atoms the evaluator gives lists each once. -/
@@ -953,22 +959,32 @@ def Arg (w : World) (ρ : Env) (a : Expr) : Prop := ∀ c : Ctx, c.w = w → c.a
 /-! ## The fragment -/
 
 /-- The kinds of the fragment's expressions. -/
-inductive Kind | atom | set | bool | fcn
+inductive Kind | atom | set | bool | fcn (κ : Kind)
+
+variable (χ w) in
+/-- A value as a denotation of a kind says: an atom, a set of atoms
+(`Atoms`), a Boolean, or a function from atoms to values of a kind. -/
+def Fits : Kind → D → Val → Prop
+  | .atom, d, R => R.atom ∧ d = .atom R
+  | .set, d, R => ∃ P, d = .set P ∧ Atoms χ w R P
+  | .bool, d, R => ∃ b, R = .bool b ∧ (b = true ↔ d.holds)
+  | .fcn κ, d, R => ∃ P G, d = .fcn P G ∧ Fcn χ w (Fits κ) R P G
+
+theorem Fits.canon : ∀ {κ d R}, Fits χ w κ d R → Fits χ w κ d R.canon
+  | .atom, _, _, h => by rw [canon_atom h.1]; exact h
+  | .set, _, _, ⟨P, d, hR⟩ => ⟨P, d, hR.canon⟩
+  | .bool, _, _, ⟨b, e, hb⟩ => ⟨b, by rw [e]; unfold Val.canon; rfl, hb⟩
+  | .fcn _, _, _, ⟨P, G, d, hR⟩ => ⟨P, G, d, hR.canon fun _ _ h => Fits.canon h⟩
 
 variable (χ w) in
 /-- The fragment, by kind (the module's docstring lists it): names
 defined, `LET` and operators applied, of any kind; atoms; sets of atoms;
-functions from atoms to atoms; and Booleans. -/
+functions from atoms; and Booleans. -/
 inductive Frag : Env → DEnv → Kind → Expr → Prop
   | int {ρ δ} n : Frag ρ δ .atom (.int n)
   | str {ρ δ} s : Frag ρ δ .atom (.str s)
   | bool {ρ δ} b : Frag ρ δ .atom (.bool b)
-  | atom {ρ δ x v} : ρ.lookup x = some (.val v) → v.atom → δ.val x = .atom v →
-      Frag ρ δ .atom (.name x)
-  | name {ρ δ x V P} : ρ.lookup x = some (.val V) → Atoms χ w V P → δ.val x = .set P →
-      Frag ρ δ .set (.name x)
-  | fname {ρ δ x F P G} : ρ.lookup x = some (.val F) → AtomFcn χ w F P G → δ.val x = .fcn P G →
-      Frag ρ δ .fcn (.name x)
+  | val {ρ δ x V κ} : ρ.lookup x = some (.val V) → Fits χ w κ (δ.val x) V → Frag ρ δ κ (.name x)
   | defn {ρ δ x d ρ' δ' κ} : (ρ.lookup x <|> w.defs.lookup x) = some (.expr d ρ') →
       Frag ρ' δ' κ d → δ.val x = den δ' d → Frag ρ δ κ (.name x)
   | letIn {ρ δ x d body κ} : Frag ((x, .expr d ρ) :: ρ) (δ.bind x (den δ d)) κ body →
@@ -1006,19 +1022,19 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
   | or {ρ δ p q} : Builtin w ρ "\\/" → Frag ρ δ .bool p → Frag ρ δ .bool q →
       Frag ρ δ .bool (.op "\\/" [p, q])
   | not {ρ δ p} : Builtin w ρ "~" → Frag ρ δ .bool p → Frag ρ δ .bool (.op "~" [p])
-  | fcn {ρ δ x s e} : Frag ρ δ .set s →
+  | fcn {ρ δ x s e κ} : Frag ρ δ .set s →
       (∀ v, (den δ s).mem v → ∀ ρ', (∀ y, y ≠ "$self" → ρ'.lookup y = ((x, .val v) :: ρ).lookup y) →
-        Frag ρ' (δ.bind x (.atom v)) .atom e) →
-      Frag ρ δ .fcn (.bind .fcn x s e)
-  | app {ρ δ f a} : Builtin w ρ "app" → Frag ρ δ .fcn f → Frag ρ δ .atom a →
-      (∃ u, den δ a = .atom u ∧ (den δ (.op "DOMAIN" [f])).mem u) → Frag ρ δ .atom (.op "app" [f, a])
-  | domain {ρ δ f} : Builtin w ρ "DOMAIN" → Frag ρ δ .fcn f → Frag ρ δ .set (.op "DOMAIN" [f])
-  | tuple {ρ δ ts} : Builtin w ρ "<<>>" → (∀ t ∈ ts, Frag ρ δ .atom t) → Frag ρ δ .fcn (.op "<<>>" ts)
-  | record {ρ δ fields} : (fields.map Prod.fst).Nodup → (∀ p ∈ fields, Frag ρ δ .atom p.2) →
-      Frag ρ δ .fcn (.record fields)
-  | except {ρ δ f k e} : Frag ρ δ .fcn f → Frag ρ δ .atom k →
-      (∀ v, v.atom → Frag (("@", .val v) :: ρ) (δ.bind "@" (.atom v)) .atom e) →
-      Frag ρ δ .fcn (.except f [([k], e)])
+        Frag ρ' (δ.bind x (.atom v)) κ e) →
+      Frag ρ δ (.fcn κ) (.bind .fcn x s e)
+  | app {ρ δ f a κ} : Builtin w ρ "app" → Frag ρ δ (.fcn κ) f → Frag ρ δ .atom a →
+      (∃ u, den δ a = .atom u ∧ (den δ (.op "DOMAIN" [f])).mem u) → Frag ρ δ κ (.op "app" [f, a])
+  | domain {ρ δ f κ} : Builtin w ρ "DOMAIN" → Frag ρ δ (.fcn κ) f → Frag ρ δ .set (.op "DOMAIN" [f])
+  | tuple {ρ δ ts κ} : Builtin w ρ "<<>>" → (∀ t ∈ ts, Frag ρ δ κ t) → Frag ρ δ (.fcn κ) (.op "<<>>" ts)
+  | record {ρ δ fields κ} : (fields.map Prod.fst).Nodup → (∀ p ∈ fields, Frag ρ δ κ p.2) →
+      Frag ρ δ (.fcn κ) (.record fields)
+  | except {ρ δ f k e κ} : Frag ρ δ (.fcn κ) f → Frag ρ δ .atom k →
+      (∀ v d, Fits χ w κ d v → Frag (("@", .val v) :: ρ) (δ.bind "@" d) κ e) →
+      Frag ρ δ (.fcn κ) (.except f [([k], e)])
   | arith {ρ δ o a b} : Builtin w ρ o → o ∈ ["+", "-", "*", "\\div", "%", "^"] →
       Frag ρ δ .atom a → Frag ρ δ .atom b → (∃ v, den δ (.op o [a, b]) = .atom v) →
       Frag ρ δ .atom (.op o [a, b])
@@ -1037,22 +1053,13 @@ inductive Frag : Env → DEnv → Kind → Expr → Prop
 
 variable (χ w) in
 /-- A value of an expression of the fragment, as its denotation says. -/
-def Holds (δ : DEnv) : Kind → Expr → Val → Prop
-  | .atom, e, R => R.atom ∧ den δ e = .atom R
-  | .set, e, R => ∃ P, den δ e = .set P ∧ Atoms χ w R P
-  | .bool, e, R => ∃ b, R = .bool b ∧ (b = true ↔ (den δ e).holds)
-  | .fcn, e, R => ∃ P G, den δ e = .fcn P G ∧ AtomFcn χ w R P G
+def Holds (δ : DEnv) (κ : Kind) (e : Expr) (R : Val) : Prop := Fits χ w κ (den δ e) R
 
 theorem Holds.congr {δ δ' κ e e' R} (h : den δ e = den δ' e') :
     Holds χ w δ κ e R ↔ Holds χ w δ' κ e' R := by
-  cases κ <;> simp only [Holds, h]
+  simp only [Holds, h]
 
-theorem Holds.canon {δ κ e R} (h : Holds χ w δ κ e R) : Holds χ w δ κ e R.canon := by
-  cases κ with
-  | atom => rw [canon_atom h.1]; exact h
-  | set => obtain ⟨P, d, hR⟩ := h; exact ⟨P, d, hR.canon⟩
-  | bool => obtain ⟨b, rfl, hb⟩ := h; exact ⟨b, by unfold Val.canon; rfl, hb⟩
-  | fcn => obtain ⟨P, G, d, hR⟩ := h; exact ⟨P, G, d, hR.canon⟩
+theorem Holds.canon {δ κ e R} (h : Holds χ w δ κ e R) : Holds χ w δ κ e R.canon := Fits.canon h
 
 /-- An evaluation one level down, as the evaluator's at each depth. -/
 theorem sem_good {ρ δ κ e}
@@ -1156,12 +1163,13 @@ theorem eq_set_good (k) {S T P Q} (hS : Atoms χ w S P) (hT : Atoms χ w T Q) :
   | zero => exact Good.unknown
   | succ i => rw [tie_eq]; exact equal_good i hS hT
 
-theorem Holds.plain {δ κ e R} (h : Holds χ w δ κ e R) : Plain R := by
-  cases κ with
-  | atom => exact fun c => force_pure c (.inl h.1)
-  | set => obtain ⟨_, _, h⟩ := h; exact fun c => force_pure c (.inr h.isSet)
-  | bool => obtain ⟨b, rfl, _⟩ := h; exact fun c => force_pure c (.inl rfl)
-  | fcn => obtain ⟨_, _, _, h⟩ := h; exact h.force
+theorem Fits.plain : ∀ {κ d R}, Fits χ w κ d R → Plain R
+  | .atom, _, _, h => fun c => force_pure c (.inl h.1)
+  | .set, _, _, ⟨_, _, h⟩ => fun c => force_pure c (.inr h.isSet)
+  | .bool, _, _, ⟨_, e, _⟩ => fun c => force_pure c (.inl (by rw [e]; rfl))
+  | .fcn _, _, _, ⟨_, _, _, h⟩ => h.force
+
+theorem Holds.plain {δ κ e R} (h : Holds χ w δ κ e R) : Plain R := Fits.plain h
 
 theorem asBool_good {δ e} {r : M Val} (h : Good r (Holds χ w δ .bool e)) :
     Good (r >>= asBool) (· = true ↔ (den δ e).holds) :=
@@ -1196,18 +1204,10 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
   induction h with
   | int k | str k | bool k =>
     exact sem_good fun n σ => Good.pure ⟨rfl, by simp [den]⟩
-  | atom hx hv hd =>
+  | val hx hV =>
     exact sem_good fun n σ => by
       simp only [Ctx.eval, Ctx.lookup, hx]
-      exact Good.pure ⟨hv, by simp [den, hd]⟩
-  | name hx hV hd =>
-    exact sem_good fun n σ => by
-      simp only [Ctx.eval, Ctx.lookup, hx]
-      exact Good.pure ⟨_, by simp [den, hd], hV⟩
-  | fname hx hF hd =>
-    exact sem_good fun n σ => by
-      simp only [Ctx.eval, Ctx.lookup, hx]
-      exact Good.pure ⟨_, _, by simp [den, hd], hF⟩
+      exact Good.pure hV
   | @defn ρ' _ x d ρ'' _ _ hx _ hd ih =>
     refine sem_good fun n σ => ?_
     have hx : (tie (.classical χ) w n).lookup ρ' x = some (.expr d ρ'') := by
@@ -1354,13 +1354,13 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
           cases a
           · rfl
           · exact absurd (ha.1 rfl) h⟩⟩
-  | @fcn ρ' δ' x s e _ _ ihs ihe =>
+  | @fcn ρ' δ' x s e κ _ _ ihs ihe =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .fcn x S e) _
     refine (set_arg_good (ihs n σ)).bind fun S ⟨⟨P, dP, hS⟩, hc⟩ => ?_
     have body : ∀ v, P v → ∀ ρ'', (∀ y, y ≠ "$self" → ρ''.lookup y = ((x, .val v) :: ρ').lookup y) →
-        ∀ k σ', Good (sem (.classical χ) w k σ' ρ'' e) (Holds χ w (δ'.bind x (.atom v)) .atom e) :=
+        ∀ k σ', Good (sem (.classical χ) w k σ' ρ'' e) (Holds χ w (δ'.bind x (.atom v)) κ e) :=
       fun v hv => ihe v (by rw [dP]; exact hv)
     have dF : den δ' (.bind .fcn x s e) = .fcn P fun v => den (δ'.bind x (.atom v)) e := by
       simp only [den, dP]; rfl
@@ -1370,7 +1370,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     · rename_i l _
       have hl := hS.2.2.2.1 l rfl
       have ha : ∀ u ∈ l, u.atom := fun u hu => hS.2.2.1 u ((hl u).1 hu)
-      refine (mapM_pairs (Φ := fun v R => Holds χ w (δ'.bind x (.atom v)) .atom e R)
+      refine (mapM_pairs (Φ := fun v R => Holds χ w (δ'.bind x (.atom v)) κ e R)
         fun v hv => body v ((hl v).1 hv) _ (fun _ _ => rfl) n σ).bind fun g ⟨eg, hg⟩ => ?_
       refine (mkFcn_good n (fun p hp => ha _ (eg ▸ List.mem_map_of_mem hp))
         (eg ▸ nodup_atoms hc ha)).imp fun R e' => ⟨_, _, dF, ?_⟩
@@ -1390,7 +1390,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
       · rfl
       · have : (y == "$self") = false := by simpa using hy
         simp [this]
-  | app hl _ _ hd ihf iha =>
+  | @app ρ' δ' f a κ hl _ _ hd ihf iha =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
     rw [op_strict _ (hl.lookup n) (by simp [special])]
@@ -1399,7 +1399,8 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
       rw [dA, D.atom.injEq] at du
       subst du
       have hP : P A := by simpa [den, dF, D.mem] using hu
-      exact (hF.app n hP).imp fun R hR => ⟨hR.1, by simp [den, dF, dA, hR.2]⟩
+      have e : den δ' (.op "app" [f, a]) = G A := by simp [den, dF, dA]
+      exact (hF.app n hP).imp fun R hR => show Fits χ w κ _ R by rw [e]; exact hR
   | domain hl _ ihf =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
@@ -1407,7 +1408,7 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     exact strictOp1_good (by decide) (ihf n σ) (fun _ h => h.plain) fun F ⟨P, G, dF, hF⟩ => by
       rw [strict_one _ (by decide) (by decide) (by decide)]
       exact hF.domain.imp fun R hR => ⟨P, by simp [den, dF], hR⟩
-  | @tuple ρ' δ' ts hl _ ih =>
+  | @tuple ρ' δ' ts κ hl _ ih =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
     rw [op_strict _ (hl.lookup n) (by simp [special])]
@@ -1416,18 +1417,17 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     have hlen : (dens δ' ts).length = ts.length := by simp [dens_eq]
     refine Good.pure ⟨_, _, by simp only [den]; rfl, ?_⟩
     rw [tuple_keys, hz.1]
-    refine atomFcn_table ?_ (fun p hp => keys_atom (List.of_mem_zip hp).1) (fun k u hku => ?_) fun p hp => ?_
+    refine fcn_table ?_ (fun p hp => keys_atom (List.of_mem_zip hp).1) (fun k u hku => ?_) fun p hp => ?_
     · rw [List.map_fst_zip (by simp [hlen, keys])]; exact keys_nodup _
     · obtain ⟨t, h1, h2⟩ := mem_zip3 (l₂ := ts) (by simp [keys]) hz.1 hku
-      obtain ⟨hu, d⟩ := hz.2 (t, u) h2
-      refine ⟨?_, hu⟩
+      refine ⟨den δ' t, ?_, hz.2 (t, u) h2⟩
       rw [dens_eq, List.zip_map_right]
-      exact List.mem_map.2 ⟨_, h1, by simp [d]⟩
+      exact List.mem_map.2 ⟨_, h1, rfl⟩
     · exact mem_zip_left (by simp [hz.1, keys]) (List.of_mem_zip hp).1
-  | @record ρ' δ' fields hn _ ih =>
+  | @record ρ' δ' fields κ hn _ ih =>
     refine sem_good fun n σ => ?_
     simp only [Ctx.eval]
-    refine (mapM_good (Φ := fun fe p => p.1 = .str fe.1 ∧ Holds χ w δ' .atom fe.2 p.2)
+    refine (mapM_good (Φ := fun fe p => p.1 = .str fe.1 ∧ Holds χ w δ' κ fe.2 p.2)
       fun fe hfe => ?_).bind fun g hz => ?_
     · exact (ih fe hfe n σ).bind fun R hR => Good.pure ⟨rfl, hR⟩
     have hkeys : (fields.map fun fe => Val.str fe.1).Nodup := by
@@ -1438,15 +1438,16 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     · obtain ⟨fe, -, h1, -⟩ := hz.right p hp; rw [h1]; rfl
     subst e'
     rw [denFields_eq]
-    refine atomFcn_table (by rw [List.map_map]; exact hkeys) (fun p hp => ?_) (fun k u hku => ?_) fun p hp => ?_
+    refine fcn_table (by rw [List.map_map]; exact hkeys) (fun p hp => ?_) (fun k u hku => ?_) fun p hp => ?_
     · obtain ⟨fe, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · obtain ⟨fe, hfe, h1, hu, d⟩ := hz.right _ hku
-      exact ⟨List.mem_map.2 ⟨fe, hfe, by simp only at h1; simp [h1, d]⟩, hu⟩
+    · obtain ⟨fe, hfe, h1, hu⟩ := hz.right _ hku
+      simp only at h1
+      exact ⟨_, List.mem_map.2 ⟨fe, hfe, by rw [h1]⟩, hu⟩
     · obtain ⟨fe, hfe, rfl⟩ := List.mem_map.1 hp
       obtain ⟨⟨k, u⟩, hb, h1, -⟩ := hz.left fe hfe
       simp only at h1
       exact ⟨u, h1 ▸ hb⟩
-  | @except ρ' δ' f k e _ _ _ ihf ihk ihe =>
+  | @except ρ' δ' f k e κ _ _ _ ihf ihk ihe =>
     refine sem_good fun n σ => ?_
     simp only [Ctx.eval, List.foldlM_cons, List.foldlM_nil, List.mapM_cons, List.mapM_nil, bind_assoc]
     refine (ihf n σ).bind fun F ⟨P, G, dF, hF⟩ => ?_
@@ -1455,27 +1456,28 @@ theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
     simp only [pure_bind, bind_pure]
     rcases hF.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, b, ρ0, σ0, rfl, -⟩
     · simp only [Ctx.update]
-      refine (mapM_good (Φ := fun p q => q.1 = p.1 ∧ (p.1 = K → Holds χ w (δ'.bind "@" (.atom p.2)) .atom e q.2) ∧
+      refine (mapM_good (Φ := fun p q => q.1 = p.1 ∧ (p.1 = K → Holds χ w (δ'.bind "@" (G p.1)) κ e q.2) ∧
           (p.1 ≠ K → q.2 = p.2)) fun p hp => ?_).map fun g' hz => ⟨P, _, by simp only [den, dF, dK, D.except]; rfl, ?_⟩
       · obtain ⟨k', v⟩ := p
-        obtain ⟨hP, hv, -⟩ := hg k' v hp
+        obtain ⟨hP, hv⟩ := hg k' v hp
         refine (eq_good n (hF.1 k' hP) K).bind fun c hc => ?_
         cases c
         · have hne : K ≠ k' := fun h => by simp_all
           exact Good.pure ⟨rfl, fun h => absurd h.symm hne, fun _ => rfl⟩
         · obtain rfl := hc.1 rfl
-          exact (ihe v hv n σ).bind fun R hR => Good.pure ⟨rfl, fun _ => hR, fun h => absurd rfl h⟩
+          exact (ihe v _ hv n σ).bind fun R hR => Good.pure ⟨rfl, fun _ => hR, fun h => absurd rfl h⟩
       · refine ⟨hF.1, .inl ⟨g', rfl, fun v u hvu => ?_, fun v hv => ?_⟩⟩
         · obtain ⟨⟨k', v0⟩, hp, e1, h2, h3⟩ := hz.right _ hvu
           simp only at e1 h2 h3
           subst e1
-          obtain ⟨hP, hv0, hG⟩ := hg _ _ hp
+          obtain ⟨hP, hv0⟩ := hg _ _ hp
           by_cases hk : v = K
-          · obtain ⟨hu, d⟩ := h2 hk
-            subst hk
-            exact ⟨hP, hu, by simp [hG, d]⟩
+          · subst hk
+            refine ⟨hP, ?_⟩
+            simp only [ite_true]
+            exact h2 rfl
           · obtain rfl := h3 hk
-            exact ⟨hP, hv0, by simp [hk, hG]⟩
+            exact ⟨hP, by simpa [hk] using hv0⟩
         · obtain ⟨u, hu⟩ := hc v hv
           obtain ⟨⟨k', u'⟩, hq, e1, -⟩ := hz.left _ hu
           simp only at e1
