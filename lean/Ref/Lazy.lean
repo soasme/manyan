@@ -27,6 +27,10 @@ as members, as values of different kinds differ: the definition has it
 equal to `{x \in Nat \ {"a"} : TRUE}`, and neither is `{}` or finite
 (`natNoA_eq_twin` … `isFiniteSet_twin`).
 
+One level up, `v \in {A1, ..., Ak}` answers alike when each `Ai`, a set of
+atoms, is written unevaluated, for `v` an atom, a set of atoms or a set
+kept unevaluated (`equal_twin`, `mem_twins`).
+
 `e = e` is `TRUE` for any `e`, even one whose value TLA⁺ leaves open
 (`op_same`): `{x \in Nat : <<>>[x] = <<>>[x]}` is `Nat` (`mem_emptyAt`).
 -/
@@ -714,5 +718,71 @@ theorem mem_emptyAt (O n v) : (tie O {} (n + 3)).mem v
     (tie O {} (n + 2)).ev St.empty [("x", .val v)] (.op "=" [emptyAt, emptyAt]) >>= asBool : M Bool) = _
   rw [h]
   cases v <;> simp [tie_mem, Ctx.member, bind, Except.bind, pure, Except.pure, asBool] <;> split <;> simp <;> omega
+
+/-! ## One level of nesting: sets of sets of atoms -/
+
+/-- A value `=` compares with a set of atoms as with its members: an atom,
+an enumerated set of atoms, or a set kept unevaluated. -/
+def Flat (v : Val) : Prop :=
+  v.atom ∨ (∃ x, v = .set x ∧ ∀ u ∈ x, u.atom) ∨
+    ∃ u, v = .lazy u ∧ (Val.lazy u).isSet ∧ u.infinite = false
+
+section
+variable {χ : (Val → Prop) → Val} {w : World} {n : Nat} {y : List Val} {s : Lazy}
+  (hy : ∀ u ∈ y, u.atom) (hs : (Val.lazy s).isSet) (hi : s.infinite = false)
+  (hm : SameMembers (tie (.classical χ) w (n + 2)) (.set y) (.lazy s))
+include hy hs hi hm
+
+open Classical in
+/-- `v = A` and `v = B`, for `A` a set of atoms and `B` the same set kept
+unevaluated. -/
+theorem equal_twin {v} (hv : Flat v) :
+    Agree ((tie (.classical χ) w (n + 2)).equal v (.set y)) ((tie (.classical χ) w (n + 2)).equal v (.lazy s)) := by
+  rcases hv with hv | ⟨x, rfl, hx⟩ | ⟨u, rfl, hu, hj⟩
+  · cases v <;> simp [Val.atom] at hv <;> simp [Ctx.equal, Val.isFcn, Val.isSet] <;> exact Agree.refl
+  · rw [equal_lazy_right _ hs hi, tie_O]
+    simp only [Val.isSet, ite_true]
+    intro b1 b2 h1 h2
+    rw [same_ok h2]
+    have ex v : (tie (.classical χ) w (n + 2)).mem v (.set x) = .ok true ↔ v ∈ x :=
+      mem_atoms _ _ _ (apart_classical χ) hx v
+    have ey v : (tie (.classical χ) w (n + 2)).mem v (.lazy s) = .ok true ↔ v ∈ y :=
+      mem_lazy_atoms hy hm v
+    have key : (∀ v, (tie (.classical χ) w (n + 2)).mem v (.set x) = .ok true ↔
+        (tie (.classical χ) w (n + 2)).mem v (.lazy s) = .ok true) ↔ ∀ v, v ∈ x ↔ v ∈ y :=
+      forall_congr' fun v => by rw [ex, ey]
+    rw [decide_eq_decide.2 key]
+    cases b1
+    · obtain ⟨m, hm', e⟩ := allOf_false h1
+      rcases List.mem_append.1 hm' with h | h <;> obtain ⟨a, ha, rfl⟩ := List.mem_map.1 h
+      · have : a ∉ y := fun h' => by
+          have := (mem_atoms _ w n (apart_classical χ) hy a).2 h'; rw [e] at this; cases this
+        exact (decide_eq_false fun h => this ((h a).1 ha)).symm
+      · have : a ∉ x := fun h' => by
+          have := (mem_atoms _ w n (apart_classical χ) hx a).2 h'; rw [e] at this; cases this
+        exact (decide_eq_false fun h => this ((h a).2 ha)).symm
+    · have h := allOf_true h1
+      refine (decide_eq_true fun a => ⟨fun ha => ?_, fun ha => ?_⟩).symm
+      · exact (mem_atoms _ _ _ (apart_classical χ) hy a).1 (h _ (List.mem_append_left _ (List.mem_map_of_mem ha)))
+      · exact (mem_atoms _ _ _ (apart_classical χ) hx a).1 (h _ (List.mem_append_right _ (List.mem_map_of_mem ha)))
+  · exact (equal_agree_lazy (tie_O ..) rfl hs hm hu hj).1
+
+end
+
+/-- `v \in {A1, ..., Ak}` and `v \in {B1, ..., Bk}`, each `Ai` a set of
+atoms and `Bi` the same set kept unevaluated. -/
+theorem mem_twins {χ w n} (ps : List (List Val × Lazy))
+    (h : ∀ p ∈ ps, (∀ u ∈ p.1, u.atom) ∧ (Val.lazy p.2).isSet ∧ p.2.infinite = false ∧
+      SameMembers (tie (.classical χ) w (n + 2)) (.set p.1) (.lazy p.2)) {v} (hv : Flat v) :
+    Agree ((tie (.classical χ) w (n + 4)).mem v (.set (ps.map (.set ·.1))))
+      ((tie (.classical χ) w (n + 4)).mem v (.set (ps.map (.lazy ·.2)))) := by
+  show Agree (anyOf ((ps.map (.set ·.1)).map ((tie (.classical χ) w (n + 2)).equal v)))
+    (anyOf ((ps.map (.lazy ·.2)).map ((tie (.classical χ) w (n + 2)).equal v)))
+  apply Agree.rel.anyOf
+  induction ps with
+  | nil => exact .nil
+  | cons p ps ih =>
+    obtain ⟨hy, hs, hi, hm⟩ := h p (.head _)
+    exact .cons (equal_twin hy hs hi hm hv) (ih fun q hq => h q (.tail _ hq))
 
 end Ref

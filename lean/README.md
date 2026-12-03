@@ -119,7 +119,16 @@ has their twins as members: `\A` needs `P` to answer alike on them, and
 writing the members of one and only among those with nothing kept
 unevaluated of the other. A proof that any expression answers alike
 when a part is replaced by a twin must follow every step of the
-evaluator with a relation between values written differently.
+evaluator with a relation between values written differently. That is
+not the walk of `Ref/Walk.lean`, which runs the same code over two
+contexts: a twin takes another branch (a set enumerated, or kept
+unevaluated), so each operator needs its own lemma. One level of
+nesting is proved: `v = A` and `v = B`, for `A` a set of atoms and `B`
+the same set kept unevaluated, answer alike for `v` an atom, a set of
+atoms or a set kept unevaluated (`equal_twin`), and so does `v \in {A1,
+..., Ak}` with each `Ai` so written (`mem_twins`). For `v` a set with
+sets or functions as members, and for functions kept unevaluated, it is
+not proved.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and
