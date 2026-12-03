@@ -287,7 +287,7 @@ theorem subseteq_right {χ} {c : Ctx} (hO : c.O = .classical χ) {A B} (hm : Sam
     Agree (c.subseteq C A) (c.subseteq C B) := by
   unfold Ctx.subseteq Ctx.all
   split
-  · exact Agree.strictAll (Agree.forall₂_map fun v _ => mem_agree hm v)
+  · exact Agree.rel.strictAll (Agree.rel.forall₂_map fun v _ => mem_agree hm v)
   all_goals first
     | exact Agree.refl
     | (rw [hO]; exact classical_all (fun _ => Iff.rfl) fun v => mem_agree hm v)
@@ -336,11 +336,11 @@ include hi hj
 
 theorem isFiniteSet_agree : Agree (c.strict1 "IsFiniteSet" (.lazy s)) (c.strict1 "IsFiniteSet" (.lazy t)) := by
   rw [isFiniteSet_lazy hs hi, isFiniteSet_lazy ht hj, hO]
-  exact Agree.map _ (classical_finite hm)
+  exact Agree.rel.map _ (classical_finite hm)
 
 theorem cardinality_agree : Agree (c.strict1 "Cardinality" (.lazy s)) (c.strict1 "Cardinality" (.lazy t)) := by
   rw [cardinality_lazy hs hi, cardinality_lazy ht hj, hO]
-  exact Agree.map _ (classical_card hm)
+  exact Agree.rel.map _ (classical_card hm)
 
 /-- `S = C`. -/
 theorem equal_agree (C) : Agree (c.equal (.lazy s) C) (c.equal (.lazy t) C) := by
@@ -386,11 +386,11 @@ theorem feq_atom_iff {u : Val} (hu : u.atom) (v) : v.feq u = true ↔ v = u := b
 
 theorem anyOf_of_mem : ∀ {l : List (M Bool)}, .ok true ∈ l → anyOf l = .ok true
   | a :: l, h => by
-    rw [Agree.anyOf_cons]
+    rw [anyOf_cons]
     rcases List.mem_cons.1 h with rfl | h
     · rfl
     · have := anyOf_of_mem h
-      rcases a with _ | ⟨_ | _⟩ <;> simp [Agree.anyStep, this]
+      rcases a with _ | ⟨_ | _⟩ <;> simp [anyStep, this]
 
 theorem mem_atoms (O w n) (hO : O.Apart) {l : List Val} (hl : ∀ u ∈ l, u.atom) (v) :
     (tie O w (n + 2)).mem v (.set l) = .ok true ↔ v ∈ l := by
@@ -540,14 +540,14 @@ theorem all_atoms (p) : Agree ((tie (.classical χ) w (n + 2)).all (.set l) p)
 /-- `\E x \in S : P`. -/
 theorem any_atoms (p) : Agree ((tie (.classical χ) w (n + 2)).any (.set l) p)
     ((tie (.classical χ) w (n + 2)).any (.lazy s) p) :=
-  Agree.map _ (all_atoms hl hs hm _)
+  Agree.rel.map _ (all_atoms hl hs hm _)
 
 /-- `IsFiniteSet(S)`, for `S` not marked infinite. -/
 theorem isFiniteSet_atoms (hi : s.infinite = false) :
     Agree ((tie (.classical χ) w (n + 2)).strict1 "IsFiniteSet" (.set l))
       ((tie (.classical χ) w (n + 2)).strict1 "IsFiniteSet" (.lazy s)) := by
   rw [isFiniteSet_lazy hs hi, tie_O]
-  refine Agree.map Val.bool (classical_finite_list (mem_lazy_atoms hl hm) fun v hv => ?_)
+  refine Agree.rel.map Val.bool (classical_finite_list (mem_lazy_atoms hl hm) fun v hv => ?_)
   rw [tie_eq]
   exact (equal_atom _ (apart_classical χ) (hl v hv) v).2 rfl
 
@@ -556,7 +556,7 @@ theorem cardinality_atoms (hi : s.infinite = false) (hn : l.Nodup) :
     Agree ((tie (.classical χ) w (n + 2)).strict1 "Cardinality" (.set l))
       ((tie (.classical χ) w (n + 2)).strict1 "Cardinality" (.lazy s)) := by
   rw [cardinality_lazy hs hi, tie_O, tie_eq]
-  exact Agree.map (fun k : Nat => Val.int k)
+  exact Agree.rel.map (fun k : Nat => Val.int k)
     (classical_card_list (mem_lazy_atoms hl hm) hl (fun v _ hu => equal_atom _ (apart_classical χ) hu v) hn)
 
 /-- `CHOOSE x \in S : P`, for a choice function `χ`. -/

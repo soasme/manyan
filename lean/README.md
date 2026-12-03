@@ -74,7 +74,10 @@ among the elements of an enumerated set when exactly one satisfies it.
 `sem O w n` has a value, so does `sem O w m` for every `m ≥ n`, the same
 one, and where it is `undef`, so is the deeper one (`sem_mono`,
 `sem_classical_mono`), for both oracles. So the definition is one: the
-answer of any depth that answers.
+answer of any depth that answers. Both proofs are one walk over the
+evaluator, `Ref/Walk.lean`: contexts whose answers are related give
+related answers, for any relation that holds of a result and itself and
+is kept by `>>=` and `anyOf` (`Rel`); `Agree` and `Refines` are two.
 
 `CHOOSE` in an enumerated set is χ's choice of a value equal to one of
 the elements that satisfy it. `Ref/Choice.lean` proves that this depends

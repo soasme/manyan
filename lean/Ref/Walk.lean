@@ -1,0 +1,308 @@
+import Ref.Sem
+
+/-!
+# The walk
+
+`Ref/Sound.lean` and `Ref/Mono.lean` both prove that the evaluator, run
+over two contexts whose answers are related, gives related answers: the
+reference and the definition agree, and a depth and a deeper one refine.
+The relation is all that differs, so the walk over the evaluator is
+here once, for any relation the evaluator's combinators keep (`Rel`): it
+holds of the same result twice, of `>>=` and of one step of `anyOf`.
+-/
+namespace Ref
+
+@[simp] theorem undef_eq {α} (why) : (undef why : M α) = .error (.undef why) := rfl
+@[simp] theorem unknown_eq {α} (why) : (unknown why : M α) = .error (.unknown why) := rfl
+
+/-- One step of `anyOf`: its head, then the rest's result. -/
+def anyStep (a r : M Bool) : M Bool :=
+  match a with
+  | .ok true => .ok true
+  | .ok false => r
+  | .error e => match r with
+    | .ok true => .ok true
+    | .error (.unknown why) => .error (.unknown why)
+    | _ => .error e
+
+theorem anyOf_cons (a : M Bool) (l : List (M Bool)) : anyOf (a :: l) = anyStep a (anyOf l) := by
+  rcases a with e | ⟨_ | _⟩ <;> rfl
+
+/-- Lists of results related one by one. -/
+inductive Pointwise (R : M Bool → M Bool → Prop) : List (M Bool) → List (M Bool) → Prop
+  | nil : Pointwise R [] []
+  | cons {a b l1 l2} : R a b → Pointwise R l1 l2 → Pointwise R (a :: l1) (b :: l2)
+
+/-- A relation between results that the evaluator's combinators keep. -/
+structure Rel where
+  R : ∀ {α : Type}, M α → M α → Prop
+  refl : ∀ {α} {a : M α}, R a a
+  bind : ∀ {α β} {a b : M α} {f g : α → M β}, R a b → (∀ x, R (f x) (g x)) → R (a >>= f) (b >>= g)
+  anyStep : ∀ {a b r1 r2 : M Bool}, R a b → R r1 r2 → R (anyStep a r1) (anyStep b r2)
+
+namespace Rel
+variable (r : Rel)
+
+theorem map {α β} {a b : M α} (f : α → β) (h : r.R a b) : r.R (f <$> a) (f <$> b) := by
+  have : ∀ (c : M α), f <$> c = c >>= fun x => pure (f x) := fun c => by cases c <;> rfl
+  rw [this, this]
+  exact r.bind h fun _ => r.refl
+
+theorem ite {α} {p : Prop} [Decidable p] {a b c d : M α} (h1 : r.R a b) (h2 : r.R c d) :
+    r.R (if p then a else c) (if p then b else d) := by
+  split <;> assumption
+
+theorem mapM {α β} {f g : α → M β} : ∀ {l : List α}, (∀ x ∈ l, r.R (f x) (g x)) →
+    r.R (l.mapM f) (l.mapM g)
+  | [], _ => r.refl
+  | x :: l, h => by
+    simp only [List.mapM_cons]
+    exact r.bind (h x (.head _)) fun _ => r.bind (mapM fun y hy => h y (.tail _ hy)) fun _ => r.refl
+
+theorem foldlM {α β} {f g : β → α → M β} : ∀ {l : List α} {init : β},
+    (∀ acc, ∀ x ∈ l, r.R (f acc x) (g acc x)) → r.R (l.foldlM f init) (l.foldlM g init)
+  | [], _, _ => r.refl
+  | x :: l, _, h => by
+    simp only [List.foldlM_cons]
+    exact r.bind (h _ x (.head _)) fun _ => foldlM fun acc y hy => h acc y (.tail _ hy)
+
+theorem filterAuxM {α} {p q : α → M Bool} : ∀ {l acc : List α}, (∀ x ∈ l, r.R (p x) (q x)) →
+    r.R (List.filterAuxM p l acc) (List.filterAuxM q l acc)
+  | [], _, _ => r.refl
+  | x :: l, _, h => by
+    simp only [List.filterAuxM]
+    exact r.bind (h x (.head _)) fun _ => filterAuxM fun y hy => h y (.tail _ hy)
+
+theorem filterM {α} {p q : α → M Bool} {l : List α} (h : ∀ x ∈ l, r.R (p x) (q x)) :
+    r.R (l.filterM p) (l.filterM q) := by
+  simp only [List.filterM]
+  exact r.bind (r.filterAuxM h) fun _ => r.refl
+
+theorem anyOf : ∀ {l1 l2 : List (M Bool)}, Pointwise r.R l1 l2 → r.R (Ref.anyOf l1) (Ref.anyOf l2)
+  | [], [], _ => r.refl
+  | _ :: _, _ :: _, .cons hab hl => by
+    rw [anyOf_cons, anyOf_cons]; exact r.anyStep hab (anyOf hl)
+
+theorem forall₂_map {α} {f g : α → M Bool} : ∀ {l : List α}, (∀ x ∈ l, r.R (f x) (g x)) →
+    Pointwise r.R (l.map f) (l.map g)
+  | [], _ => .nil
+  | x :: _, h => .cons (h x (.head _)) (forall₂_map fun y hy => h y (.tail _ hy))
+
+theorem pointwise_append : ∀ {a1 a2 b1 b2 : List (M Bool)}, Pointwise r.R a1 a2 →
+    Pointwise r.R b1 b2 → Pointwise r.R (a1 ++ b1) (a2 ++ b2)
+  | _, _, _, _, .nil, hb => hb
+  | _, _, _, _, .cons h t, hb => .cons h (pointwise_append t hb)
+
+theorem not {a b : M Bool} (h : r.R a b) : r.R ((! ·) <$> a) ((! ·) <$> b) := r.map _ h
+
+theorem allOf {l1 l2 : List (M Bool)} (h : Pointwise r.R l1 l2) : r.R (Ref.allOf l1) (Ref.allOf l2) := by
+  unfold Ref.allOf
+  apply r.not; apply r.anyOf
+  induction h with
+  | nil => exact .nil
+  | cons hab _ ih => exact .cons (r.not hab) ih
+
+theorem strictAll {l1 l2 : List (M Bool)} (h : Pointwise r.R l1 l2) :
+    r.R (Ref.strictAll l1) (Ref.strictAll l2) := by
+  unfold Ref.strictAll
+  refine r.bind ?_ fun _ => r.refl
+  induction h with
+  | nil => exact r.refl
+  | cons hab _ ih =>
+    simp only [List.mapM_cons]
+    exact r.bind hab fun _ => r.bind ih fun _ => r.refl
+
+end Rel
+
+/-- Two oracles whose answers are related where the questions' are. -/
+structure ORel (r : Rel) (O1 O2 : Oracle) : Prop where
+  all : ∀ m1 m2 p1 p2, (∀ v, r.R (m1 v) (m2 v)) → (∀ v, r.R (p1 v) (p2 v)) →
+    r.R (O1.all m1 p1) (O2.all m2 p2)
+  same : ∀ a1 a2 b1 b2, (∀ v, r.R (a1 v) (a2 v)) → (∀ v, r.R (b1 v) (b2 v)) →
+    r.R (O1.same a1 b1) (O2.same a2 b2)
+  finite : ∀ e1 e2 m1 m2, (∀ u v, r.R (e1 u v) (e2 u v)) → (∀ v, r.R (m1 v) (m2 v)) →
+    r.R (O1.finite e1 m1) (O2.finite e2 m2)
+  card : ∀ e1 e2 m1 m2, (∀ u v, r.R (e1 u v) (e2 u v)) → (∀ v, r.R (m1 v) (m2 v)) →
+    r.R (O1.card e1 m1) (O2.card e2 m2)
+  choose : ∀ s1 s2 h, (∀ v, r.R (s1 v) (s2 v)) → r.R (O1.choose s1 h) (O2.choose s2 h)
+  apart : ∀ why, r.R (O1.apart why) (O2.apart why)
+
+/-- Two contexts: the same world, related oracles, and related answers. -/
+structure CRel (r : Rel) (c1 c2 : Ctx) : Prop where
+  w : c1.w = c2.w
+  O : ORel r c1.O c2.O
+  ev : ∀ σ ρ e, r.R (c1.ev σ ρ e) (c2.ev σ ρ e)
+  mem : ∀ a b, r.R (c1.mem a b) (c2.mem a b)
+  eq : ∀ a b, r.R (c1.eq a b) (c2.eq a b)
+  app : ∀ a b, r.R (c1.app a b) (c2.app a b)
+
+/-- One step of the walk: the same code over related contexts. -/
+syntax "walk_step" : tactic
+syntax "walk" : tactic
+macro_rules | `(tactic| walk) => `(tactic| repeat' walk_step)
+macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible first
+  | exact (Rel.refl _)
+  | exact (‹CRel _ _ _›).ev _ _ _
+  | exact (‹CRel _ _ _›).mem _ _
+  | exact (‹CRel _ _ _›).eq _ _
+  | exact (‹CRel _ _ _›).app _ _
+  | (apply (Rel.bind _); intro _)
+  | (apply (Rel.bind _))
+  | apply (Rel.map _)
+  | apply (Rel.ite _)
+  | (apply (Rel.mapM _); intro _ _)
+  | (apply (Rel.filterM _); intro _ _)
+  | (apply (Rel.foldlM _); intro _ _ _)
+  | apply (Rel.anyOf _)
+  | apply (Rel.allOf _)
+  | apply (Rel.strictAll _)
+  | exact Pointwise.nil
+  | apply Pointwise.cons
+  | apply (Rel.pointwise_append _)
+  | (apply (Rel.forall₂_map _); intro _ _)
+  | (apply (‹CRel _ _ _›).O.choose; intro _)
+  | exact (‹CRel _ _ _›).O.apart _
+  | (apply (‹CRel _ _ _›).O.same <;> intro _)
+  | exact (‹CRel _ _ _›).O.card _ _ _ _ (fun _ _ => (‹CRel _ _ _›).eq _ _) (fun _ => (‹CRel _ _ _›).mem _ _)
+  | exact (‹CRel _ _ _›).O.finite _ _ _ _ (fun _ _ => (‹CRel _ _ _›).eq _ _) (fun _ => (‹CRel _ _ _›).mem _ _)
+  | (intro _; skip))
+
+namespace Ctx
+variable {r : Rel} {c1 c2 : Ctx} (h : CRel r c1 c2)
+include h
+
+theorem lookup_eq : c1.lookup = c2.lookup := by
+  funext ρ x; unfold Ctx.lookup; rw [h.w]
+
+theorem arg_eq : c1.arg = c2.arg := by
+  funext ρ e; unfold Ctx.arg; rw [h.w]
+
+theorem mkSet_rel (vs) : r.R (c1.mkSet vs) (c2.mkSet vs) := by
+  unfold Ctx.mkSet
+  apply r.ite r.refl
+  apply r.map; apply r.foldlM; intro out v _
+  apply r.bind (r.anyOf (r.forall₂_map fun y _ => h.eq v y)); intro _; exact r.refl
+
+theorem mkFcn_rel (g) : r.R (c1.mkFcn g) (c2.mkFcn g) := by
+  unfold Ctx.mkFcn
+  apply r.map; apply r.foldlM; intro out kv _
+  apply r.bind (r.anyOf (r.forall₂_map fun y _ => h.eq _ _)); intro _; exact r.refl
+
+theorem all_rel (S) {p1 p2 : Val → M Bool} (hp : ∀ v, r.R (p1 v) (p2 v)) :
+    r.R (c1.all S p1) (c2.all S p2) := by
+  unfold Ctx.all
+  split
+  · apply r.strictAll; apply r.forall₂_map; intro v _; exact hp v
+  all_goals first
+    | exact r.refl
+    | exact h.O.all _ _ _ _ (fun v => h.mem _ _) hp
+
+theorem any_rel (S) {p1 p2 : Val → M Bool} (hp : ∀ v, r.R (p1 v) (p2 v)) :
+    r.R (c1.any S p1) (c2.any S p2) :=
+  r.map _ (all_rel h S fun v => r.map _ (hp v))
+
+theorem subseteq_rel (A B) : r.R (c1.subseteq A B) (c2.subseteq A B) :=
+  all_rel h A fun v => h.mem v B
+
+theorem update_rel (σ ρ) : ∀ f path e, r.R (c1.update σ ρ f path e) (c2.update σ ρ f path e)
+  | f, [], e => by unfold Ctx.update; walk
+  | f, k :: path, e => by
+    unfold Ctx.update
+    split
+    · apply r.map; apply r.mapM; intro _ _
+      apply r.bind (h.eq _ _); intro b
+      apply r.ite
+      · exact r.bind (update_rel σ ρ _ path e) fun _ => r.refl
+      · exact r.refl
+    · exact r.refl
+
+end Ctx
+
+macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
+  | exact Ctx.mkSet_rel ‹CRel _ _ _› _
+  | exact Ctx.mkFcn_rel ‹CRel _ _ _› _
+  | exact Ctx.subseteq_rel ‹CRel _ _ _› _ _
+  | (apply Ctx.all_rel ‹CRel _ _ _›; intro _)
+  | (apply Ctx.any_rel ‹CRel _ _ _›; intro _))
+
+namespace Ctx
+variable {r : Rel} {c1 c2 : Ctx} (h : CRel r c1 c2)
+include h
+
+theorem binder_rel (σ ρ b x S body) :
+    r.R (c1.binder σ ρ b x S body) (c2.binder σ ρ b x S body) := by
+  unfold Ctx.binder
+  cases b <;> dsimp only
+  case select => cases S.seq? <;> dsimp only <;> walk
+  all_goals walk
+
+theorem strict1_rel (o S) : r.R (c1.strict1 o S) (c2.strict1 o S) := by
+  unfold Ctx.strict1; walk
+
+theorem strict2_rel (o A B) : r.R (c1.strict2 o A B) (c2.strict2 o A B) := by
+  unfold Ctx.strict2; walk
+
+theorem strict_rel (o vs) : r.R (c1.strict o vs) (c2.strict o vs) := by
+  unfold Ctx.strict
+  split
+  all_goals first
+    | exact mkSet_rel h _
+    | exact strict1_rel h _ _
+    | exact strict2_rel h _ _ _
+    | walk
+
+theorem unchanged_rel (σ ρ e) : r.R (c1.unchanged σ ρ e) (c2.unchanged σ ρ e) := by
+  unfold Ctx.unchanged; walk
+
+theorem force_rel (v) : r.R (c1.force v) (c2.force v) := by
+  unfold Ctx.force; walk
+
+theorem lookupIn_rel (a) : ∀ g, r.R (c1.lookupIn a g) (c2.lookupIn a g)
+  | [] => r.refl
+  | _ :: g => by unfold Ctx.lookupIn; apply r.bind (h.eq _ _); intro _; exact r.ite r.refl (lookupIn_rel a g)
+
+end Ctx
+
+macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
+  | exact Ctx.strict_rel ‹CRel _ _ _› _ _
+  | exact Ctx.binder_rel ‹CRel _ _ _› _ _ _ _ _ _
+  | exact Ctx.update_rel ‹CRel _ _ _› _ _ _ _ _
+  | exact Ctx.unchanged_rel ‹CRel _ _ _› _ _ _
+  | exact Ctx.force_rel ‹CRel _ _ _› _
+  | exact Ctx.lookupIn_rel ‹CRel _ _ _› _ _)
+
+namespace Ctx
+variable {r : Rel} {c1 c2 : Ctx} (h : CRel r c1 c2)
+include h
+
+theorem op_rel (σ ρ o args) : r.R (c1.op σ ρ o args) (c2.op σ ρ o args) := by
+  unfold Ctx.op Ctx.op.strictOp
+  rw [lookup_eq h, arg_eq h, h.w]
+  walk
+
+theorem eval_rel (σ ρ e) : r.R (c1.eval σ ρ e) (c2.eval σ ρ e) := by
+  unfold Ctx.eval
+  rw [lookup_eq h, h.w]
+  cases e <;> dsimp only
+  all_goals first
+    | exact op_rel h _ _ _ _
+    | walk
+
+theorem member_rel (v S) : r.R (c1.member v S) (c2.member v S) := by
+  unfold Ctx.member; walk
+
+theorem equal_rel (a b) : r.R (c1.equal a b) (c2.equal a b) := by
+  unfold Ctx.equal; walk
+
+theorem apply_rel (f a) : r.R (c1.apply f a) (c2.apply f a) := by
+  unfold Ctx.apply; walk
+
+end Ctx
+
+/-- Depths whose answers are related give related answers one level deeper. -/
+theorem CRel.succ {r : Rel} {O1 O2 w n1 n2} (h : CRel r (tie O1 w n1) (tie O2 w n2))
+    (hO : ORel r O1 O2) : CRel r (tie O1 w (n1 + 1)) (tie O2 w (n2 + 1)) :=
+  ⟨rfl, hO, fun σ ρ e => r.map _ (Ctx.eval_rel h σ ρ e), Ctx.member_rel h, Ctx.equal_rel h,
+   Ctx.apply_rel h⟩
+
+end Ref

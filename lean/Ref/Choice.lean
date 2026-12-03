@@ -133,8 +133,8 @@ theorem feq_refl {a : Val} (h : Ground a) : Feq a a := by
 theorem anyOf_true : ∀ {l : List (M Bool)}, anyOf l = .ok true → ∃ m ∈ l, m = .ok true
   | [], h => by simp [anyOf, pure, Except.pure] at h
   | a :: l, h => by
-    rw [Agree.anyOf_cons] at h
-    rcases a with e | ⟨_ | _⟩ <;> simp only [Agree.anyStep] at h
+    rw [anyOf_cons] at h
+    rcases a with e | ⟨_ | _⟩ <;> simp only [anyStep] at h
     · split at h
       · obtain ⟨m, hm, e⟩ := anyOf_true ‹_›; exact ⟨m, .tail _ hm, e⟩
       all_goals cases h
@@ -144,8 +144,8 @@ theorem anyOf_true : ∀ {l : List (M Bool)}, anyOf l = .ok true → ∃ m ∈ l
 theorem anyOf_false : ∀ {l : List (M Bool)}, anyOf l = .ok false → ∀ m ∈ l, m = .ok false
   | [], _ => by simp
   | a :: l, h => by
-    rw [Agree.anyOf_cons] at h
-    rcases a with e | ⟨_ | _⟩ <;> simp only [Agree.anyStep] at h
+    rw [anyOf_cons] at h
+    rcases a with e | ⟨_ | _⟩ <;> simp only [anyStep] at h
     · split at h <;> cases h
     · intro m hm; cases hm with
       | head => rfl
