@@ -183,11 +183,6 @@ theorem finite_ok {eq : Val → Val → M Bool} {m : Val → M Bool} {r} (h : (O
   · simp only [pure, Except.pure, Except.ok.injEq] at h; exact h.symm
   · cases h
 
-/-- The lists that `Cardinality` counts. -/
-def Counts (eq : Val → Val → M Bool) (m : Val → M Bool) (k : Nat) : Prop :=
-  ∃ l : List Val, l.length = k ∧ (∀ w ∈ l, m w = .ok true) ∧
-    (∀ v, m v = .ok true → ∃ w ∈ l, eq v w = .ok true) ∧ l.Pairwise (fun a b => eq a b = .ok false)
-
 theorem card_ok {eq : Val → Val → M Bool} {m : Val → M Bool} {r} (h : (Oracle.classical χ).card eq m = .ok r) :
     ∃ h : ∃ k, Counts eq m k, r = Classical.choose h := by
   simp only [Oracle.classical] at h

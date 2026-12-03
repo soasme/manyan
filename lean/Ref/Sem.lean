@@ -98,6 +98,12 @@ def decided (f : Val → M Bool) : Prop := ∀ v, known (f v)
 def decidedOn (eq : Val → Val → M Bool) (mem : Val → M Bool) : Prop :=
   ∀ v w, mem v = .ok true → mem w = .ok true → known (eq v w)
 
+/-- A list of `k` members, one equal to each member, none equal to another:
+the set has `k` members. -/
+def Counts (eq : Val → Val → M Bool) (mem : Val → M Bool) (k : Nat) : Prop :=
+  ∃ l : List Val, l.length = k ∧ (∀ w ∈ l, mem w = .ok true) ∧
+    (∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true) ∧ l.Pairwise (fun a b => eq a b = .ok false)
+
 open Classical in
 /-- The definition. TLA⁺ leaves open whether values of different kinds
 are equal, as `1 = "a"`, and what the members of a value that is not a
@@ -126,9 +132,7 @@ noncomputable def Oracle.classical (χ : (Val → Prop) → Val) : Oracle where
     else unknown "a set nested too deep"
   card eq mem :=
     if decided mem ∧ decidedOn eq mem then
-      if h : ∃ k, ∃ l : List Val, l.length = k ∧ (∀ w ∈ l, mem w = .ok true) ∧
-          (∀ v, mem v = .ok true → ∃ w ∈ l, eq v w = .ok true) ∧
-          l.Pairwise (fun a b => eq a b = .ok false) then
+      if h : ∃ k, Counts eq mem k then
         -- Every such list has the same length.
         pure (Classical.choose h)
       else undef "the cardinality of an infinite set"

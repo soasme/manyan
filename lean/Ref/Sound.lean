@@ -17,10 +17,10 @@ def Agree {α} (a b : M α) : Prop := ∀ x y, a = .ok x → b = .ok y → x = y
 @[simp] theorem undef_eq {α} (why) : (undef why : M α) = .error (.undef why) := _root_.rfl
 @[simp] theorem unknown_eq {α} (why) : (unknown why : M α) = .error (.unknown why) := _root_.rfl
 
-/-- Lists of results that agree, one by one. -/
-inductive Pointwise : List (M Bool) → List (M Bool) → Prop
-  | nil : Pointwise [] []
-  | cons {a b l1 l2} : Agree a b → Pointwise l1 l2 → Pointwise (a :: l1) (b :: l2)
+/-- Lists of results related one by one. -/
+inductive Pointwise (R : M Bool → M Bool → Prop) : List (M Bool) → List (M Bool) → Prop
+  | nil : Pointwise R [] []
+  | cons {a b l1 l2} : R a b → Pointwise R l1 l2 → Pointwise R (a :: l1) (b :: l2)
 
 namespace Agree
 
@@ -96,31 +96,31 @@ theorem anyStep_agree {a b r1 r2 : M Bool} (hab : Agree a b) (hr : Agree r1 r2) 
     rcases r1 with (_ | _) | ⟨_ | _⟩ <;> rcases r2 with (_ | _) | ⟨_ | _⟩ <;>
     simp_all [anyStep, Agree]
 
-theorem anyOf : ∀ {l1 l2 : List (M Bool)}, Pointwise l1 l2 → Agree (Ref.anyOf l1) (Ref.anyOf l2)
+theorem anyOf : ∀ {l1 l2 : List (M Bool)}, Pointwise Agree l1 l2 → Agree (Ref.anyOf l1) (Ref.anyOf l2)
   | [], [], _ => refl
   | a :: _, b :: _, .cons hab hl => by
     rw [anyOf_cons, anyOf_cons]; exact anyStep_agree hab (anyOf hl)
 
 theorem forall₂_map {α} {f g : α → M Bool} : ∀ {l : List α}, (∀ x ∈ l, Agree (f x) (g x)) →
-    Pointwise (l.map f) (l.map g)
+    Pointwise Agree (l.map f) (l.map g)
   | [], _ => .nil
   | x :: _, h => .cons (h x (.head _)) (forall₂_map fun y hy => h y (.tail _ hy))
 
-theorem pointwise_append : ∀ {a1 a2 b1 b2 : List (M Bool)}, Pointwise a1 a2 → Pointwise b1 b2 →
-    Pointwise (a1 ++ b1) (a2 ++ b2)
+theorem pointwise_append : ∀ {a1 a2 b1 b2 : List (M Bool)}, Pointwise Agree a1 a2 → Pointwise Agree b1 b2 →
+    Pointwise Agree (a1 ++ b1) (a2 ++ b2)
   | _, _, _, _, .nil, hb => hb
   | _, _, _, _, .cons h t, hb => .cons h (pointwise_append t hb)
 
 theorem not {a b : M Bool} (h : Agree a b) : Agree ((! ·) <$> a) ((! ·) <$> b) := map _ h
 
-theorem allOf {l1 l2 : List (M Bool)} (h : Pointwise l1 l2) : Agree (Ref.allOf l1) (Ref.allOf l2) := by
+theorem allOf {l1 l2 : List (M Bool)} (h : Pointwise Agree l1 l2) : Agree (Ref.allOf l1) (Ref.allOf l2) := by
   unfold Ref.allOf
   apply not; apply anyOf
   induction h with
   | nil => exact .nil
   | cons hab _ ih => exact .cons (not hab) ih
 
-theorem strictAll {l1 l2 : List (M Bool)} (h : Pointwise l1 l2) :
+theorem strictAll {l1 l2 : List (M Bool)} (h : Pointwise Agree l1 l2) :
     Agree (Ref.strictAll l1) (Ref.strictAll l2) := by
   unfold Ref.strictAll
   refine bind ?_ fun _ => refl
