@@ -18656,8 +18656,7 @@ static int succ_table_size(int s) {
     for (; nlive_cap <= s; nlive_cap++) {
         if (nlive_cap % 1024 == 0) live_cap = xrealloc(live_cap, sizeof(int) * (size_t)(nlive_cap + 1024));
         Edges *r = &state_edges[nlive_cap];
-        int len = live_cap[nlive_cap] = 16 * live_mult, count = r->nedges + 1;
-        for (int e = 0; e < r->nedges; e++) if (r->edges[2 * e] == nlive_cap) count--;
+        int len = live_cap[nlive_cap] = 16 * live_mult, count = r->nedges + 1;   /* each put grows a full table, the state's own too */
         for (int i = 0; i < count; i++) if (i >= len / 2) len = 2 * len + 1;
         if (len > 16 * live_mult) live_mult++;
     }
@@ -18724,7 +18723,7 @@ static void tlc_order(int s, const int *edges, int n, int stutter, int *order) {
         order_used = xrealloc(order_used, sizeof(int) * (size_t)order_ncap);
         order_pend = xrealloc(order_pend, sizeof(int) * (size_t)order_ncap);
     }
-    for (int e = 0; e < n + stutter; e++) {
+    for (int e = 0; e <= n; e++) {   /* the last put the state itself, already in if a step is to it */
         int npend = 0;
         if (count >= len / 2) {   /* TLC's grow: the old slots in order, put again */
             qsort(order_used, (size_t)count, sizeof(int), cmp_int);
@@ -18732,7 +18731,7 @@ static void tlc_order(int s, const int *edges, int n, int stutter, int *order) {
             len = 2 * len + 1;
             count = 0;
         }
-        order_pend[npend++] = e;
+        if (e < n || stutter) order_pend[npend++] = e;
         if (len > order_cap) {
             order_slot = xrealloc(order_slot, sizeof(int) * (size_t)len);
             for (int i = order_cap; i < len; i++) order_slot[i] = -1;

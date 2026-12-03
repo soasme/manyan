@@ -3,6 +3,10 @@ Unreleased:
 - With workers, `TLCSet("exit", TRUE)` in an initial predicate of 256
   states or more stops the search before it expands any, as with one
   worker and TLC, where the workers expanded the first level.
+- A temporal property's counterexample orders a state's successors as
+  TLC's table of them does where a step goes to the state itself: TLC
+  puts the state in again for the stuttering step, and a full table
+  grows there, where Manyan left it as it was and so took another cycle.
 - With workers, they evaluate the conditions of the properties and
   fairness after the search, where one process did, and the check after
   takes each value evaluated there, where under `\A x \in S` it
