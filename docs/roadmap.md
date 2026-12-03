@@ -37,10 +37,12 @@ from TLC.
   for their numbers).
 - Follow new TLC releases: re-pin the oracle and re-bless the tests that
   changed.
-- Give TLC's counterexample to a temporal property. Of 1500 random graphs
-  `tests/fuzz.py live` makes on five seeds, each checked with the same
-  random `-fp`, all print what TLC prints: Manyan orders a state's
-  successors as TLC's table of them does, by TLC's fingerprints, checks
+- Give TLC's counterexample to a temporal property. Of 1200 random graphs
+  `tests/fuzz.py live` makes on seeds 7, 11, 13 and 17, each checked with
+  the same random `-fp`, all but one print what TLC prints, that one by
+  a blank line before an error ([known gap](manual.md#limitations)).
+  Manyan orders a state's successors as TLC's table of them does, by
+  TLC's fingerprints, checks
   the properties as TLC does, by its possible error models, and builds
   TLC's tableau of particles. A simulation searches its behavior as
   TLC's `LiveCheck1` does, and prints the lasso it finds where TLC
@@ -98,8 +100,9 @@ from TLC.
   them the fairness of each of 36 messages. Decoding the states again is
   1% of it, so evaluating them in the search would not save it; making
   each evaluation cheaper does.
-- Before any speedup is kept, `docs/benchmark.md` must show it and show no
-  regression elsewhere.
+- A speedup is kept with its measure in its commit and the changelog,
+  and no regression in `bench/quick.sh`; `docs/benchmark.md` is measured
+  again at each release, and a regression there stops it.
 
 ## 3. Embeddable
 
@@ -117,17 +120,21 @@ from TLC.
 level of the function it updates.
 
 1. **Liveness on every core.** 0.20.4 has the workers evaluate a lone
-   error model's `<>[]` conditions on a large product, and the workers
-   compute the states' TLC fingerprints and the order of their steps.
+   error model's `<>[]` conditions on a large product; unreleased, they
+   also evaluate the conditions after the search, which since 6c39f84
+   are all that TLC evaluates, and compute the states' TLC fingerprints
+   and the order of their steps ([optimizations](optimizations.md)).
    Left on one process: building the product, its nodes' search and
    lookup, and the search of a lone error model's components. At N = 7
    with `[]<>(token = 0)`, of 5.7s with four workers, building takes
    about 1.2s, a third of it the kernel zeroing the product's new pages,
-   and the search 0.9s; both keep TLC's order, so moving them takes a
+   and the search 0.9s. Both keep TLC's order, so moving them takes a
    product whose nodes the workers can make, and a search that finds
    whether a component is accepted without it, the one process then
-   searching again, as TLC, only for a counterexample. Since 6c39f84 every state atom is evaluated
-   first, as TLC does, by the workers ([optimizations](optimizations.md)).
+   searching again, as TLC, only for a counterexample. Set aside until
+   a spec needs it: a redesign of the core for about a third of that
+   check, where Manyan is already over 20 times faster than TLC on the
+   liveness bench.
 
 ## Considering
 
