@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 35 of module is_prefix_null failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.SequencesExt.isPrefix(tlc2.value.impl.Value,tlc2.value.impl.Value),
+but it produced the following error:
+Cannot invoke "tlc2.value.impl.TupleValue.size()" because "<local3>" is null
+exit 10

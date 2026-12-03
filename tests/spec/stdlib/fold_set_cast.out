@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 51 of module fold_set_cast failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.FiniteSetsExt.foldSet(tlc2.value.impl.OpValue,tlc2.value.impl.Value,tlc2.value.impl.Enumerable),
+but it produced the following error:
+Cannot cast tlc2.value.impl.UserValue to tlc2.value.impl.Enumerable
+exit 10

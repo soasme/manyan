@@ -138,6 +138,7 @@ ManyanValue *manyan_field(ManyanValue *record, const char *name);   /* NULL when
 ManyanValue *manyan_elements(ManyanValue *set);   /* enumerated, as TLC's toSetEnum; NULL for a set it cannot enumerate, or another value */
 ManyanValue *manyan_element(ManyanValue *elements, size_t);
 int manyan_compare(ManyanValue *, ManyanValue *);   /* TLC's order of values: <0, 0 or >0 */
+int manyan_equal(ManyanValue *, ManyanValue *);     /* TLC's equals: 1 or 0, or its error for values it cannot compare */
 const char *manyan_print(ManyanValue *);         /* as TLC prints it */
 const char *manyan_to_string(ManyanValue *);     /* as TLC's toString gives it: on one line */
 const char *manyan_class(ManyanValue *);         /* the Java class TLC keeps it in, as "IntValue" */

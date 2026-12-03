@@ -418,7 +418,12 @@ static ManyanValue *apply_at(ManyanCall *call, ManyanValue *f, ManyanValue *x) {
         if (c < 0) lo = mid + 1;
         else hi = mid;
     }
-    manyan_fail(call, "Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
+    if (!strcmp(manyan_class(f), "TupleValue")) {
+        if (manyan_kind(x) != MANYAN_INT) manyan_throw(call, "Attempted to access tuple at a non integral index: %s", manyan_print(x));
+        manyan_throw(call, "Attempted to access index %lld of tuple\n%s\nwhich is out of bounds.", (long long)manyan_int_value(x),
+                     manyan_print(f));
+    }
+    manyan_throw(call, "Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
                 manyan_print(f), manyan_print(x));
 }
 
@@ -501,13 +506,275 @@ static ManyanValue *is_prefix(ManyanCall *call, ManyanValue **a) {
         return manyan_bool(m <= n && !memcmp(s, t, m));
     }
     ManyanValue *s = to_tuple(a[0]), *t = to_tuple(a[1]);
-    if (!s || !t) manyan_throw(call, "Cannot invoke \"tlc2.value.impl.TupleValue.size()\" because \"%s\" is null", !s ? "s" : "t");
+    if (!s || !t) manyan_throw(call, "Cannot invoke \"tlc2.value.impl.TupleValue.size()\" because \"<local%d>\" is null", !s ? 2 : 3);
     if (manyan_size(s) > manyan_size(t)) return manyan_bool(0);
     for (size_t i = 0; i < manyan_size(s); i++) {
-        ManyanValue *x = manyan_value(s, i), *y = manyan_value(t, i);
-        if (manyan_kind(x) != manyan_kind(y) || manyan_compare(x, y)) return manyan_bool(0);
+        if (!manyan_equal(manyan_value(s, i), manyan_value(t, i))) return manyan_bool(0);
     }
     return manyan_bool(1);
+}
+
+/* s as a sequence, or TLC's error that the argument of op (its pos one, if given) is not one. */
+static ManyanValue *seq_arg(ManyanCall *call, ManyanValue *s, const char *pos, const char *op) {
+    ManyanValue *t = to_tuple(s);
+    if (t) return t;
+    if (pos) manyan_fail(call, "The %s argument of %s should be a sequence, but instead it is:\n%s", pos, op, manyan_print(s));
+    manyan_fail(call, "The argument of %s should be a sequence, but instead it is:\n%s", op, manyan_print(s));
+}
+
+/* SetToSeqs(S): each ordering of S's elements. */
+static ManyanValue *set_to_seqs(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = manyan_elements(a[0]);
+    if (!s) manyan_fail(call, "Applying SetToSeqs to the following value,\nwhich is not a finite set:\n%s", manyan_print(a[0]));
+    size_t n = manyan_size(s);
+    size_t *at = manyan_alloc(sizeof *at * (n + 1));
+    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1));
+    Values out = {0};
+    for (size_t i = 0; i < n; i++) at[i] = i;
+    for (;;) {   /* the permutations in lexicographic order */
+        for (size_t i = 0; i < n; i++) elems[i] = manyan_element(s, at[i]);
+        add(&out, manyan_tuple(n, elems));
+        size_t i = n;
+        while (i > 1 && at[i - 2] > at[i - 1]) i--;
+        if (i <= 1) break;
+        size_t j = n - 1, t;
+        while (at[j] < at[i - 2]) j--;
+        t = at[i - 2], at[i - 2] = at[j], at[j] = t;
+        for (size_t l = i - 1, r = n - 1; l < r; l++, r--) t = at[l], at[l] = at[r], at[r] = t;
+    }
+    ManyanValue *r = manyan_set(out.n, out.v);
+    free(out.v);
+    return r;
+}
+
+/* Contains(s, e): e is an element of s, by TLC's equals. */
+static ManyanValue *contains(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = seq_arg(call, a[0], NULL, "Contains");
+    for (size_t i = 0; i < manyan_size(s); i++) if (manyan_equal(manyan_value(s, i), a[1])) return manyan_bool(1);
+    return manyan_bool(0);
+}
+
+/* LongestCommonPrefix(S), of strings or of sequences: of the first in
+   TLC's order, the shortest, with each other. */
+static ManyanValue *longest_common_prefix(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = manyan_elements(a[0]);
+    if (!s || !manyan_size(s))
+        manyan_fail(call, "The argument of LongestCommonPrefix should be a non-empty set, but instead it is:\n%s", manyan_print(a[0]));
+    ManyanValue *p = manyan_element(s, 0);
+    int strings = manyan_kind(p) == MANYAN_STRING;
+    const char *ps = NULL, *os = NULL;
+    size_t upper = 0, len = 0;
+    for (size_t i = 0; i < manyan_size(s); i++) {
+        ManyanValue *o = manyan_element(s, i);
+        if (strings ? manyan_kind(o) != MANYAN_STRING : !(o = to_tuple(o)))
+            manyan_fail(call, "The argument of LongestCommonPrefix should be a sequence, but instead it is:\n%s", manyan_print(a[0]));
+        if (strings) os = manyan_string_value(o, &len);
+        else len = manyan_size(o);
+        if (!i) {
+            p = o, ps = os, upper = len;
+            continue;
+        }
+        for (size_t k = 0; k < upper; k++)
+            if (k >= len || (strings ? ps[k] != os[k] : !manyan_equal(manyan_value(p, k), manyan_value(o, k)))) {
+                upper = k;
+                if (!upper) i = manyan_size(s);   /* nothing in common: TLC looks no further */
+            }
+    }
+    if (strings) return manyan_string(ps, upper);
+    ManyanValue **elems = manyan_alloc(sizeof *elems * (upper + 1));
+    for (size_t k = 0; k < upper; k++) elems[k] = manyan_value(p, k);
+    return manyan_tuple(upper, elems);
+}
+
+/* FoldLeft(op, base, s) and FoldLeftDomain: op(acc, x) for each element x
+   of s, or its index, from the first; FoldRight(op, s, base) and
+   FoldRightDomain: op(x, acc), from the last. */
+static ManyanValue *fold_seq(ManyanCall *call, ManyanValue **a, int right, int domain, const char *op) {
+    ManyanValue *s = seq_arg(call, a[right ? 1 : 2], right ? "second" : "third", op), *acc = a[right ? 2 : 1];
+    size_t n = manyan_size(s);
+    for (size_t i = 0; i < n; i++) {
+        size_t k = right ? n - 1 - i : i;
+        ManyanValue *x = domain ? manyan_int((int64_t)k + 1) : manyan_value(s, k);
+        ManyanValue *args[2] = {right ? x : acc, right ? acc : x};
+        acc = manyan_apply(call, a[0], 2, args);
+    }
+    return acc;
+}
+static ManyanValue *fold_left(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 0, 0, "FoldLeft"); }
+static ManyanValue *fold_right(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 1, 0, "FoldRight"); }
+static ManyanValue *fold_left_domain(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 0, 1, "FoldLeftDomain"); }
+static ManyanValue *fold_right_domain(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 1, 1, "FoldRightDomain"); }
+
+/* ReplaceFirstSubSeq(r, s, t) and ReplaceAllSubSeqs of strings: t with
+   its first s, or each from the left, replaced by r, as Java's
+   StringUtils; an empty s is r before t, or before each character of t.
+   Of other values, the definition's. */
+static ManyanValue *replace_sub_seq(ManyanCall *call, int all) {
+    ManyanValue *v[3];
+    for (int i = 0; i < 3; i++) v[i] = manyan_arg(call, i);
+    for (int i = 0; i < 3; i++) if (manyan_kind(v[i]) != MANYAN_STRING) return NULL;
+    size_t nr, ns, nt, i = 0;
+    const char *r = manyan_string_value(v[0], &nr), *s = manyan_string_value(v[1], &ns), *t = manyan_string_value(v[2], &nt);
+    char *out = manyan_alloc(nr * (nt + 1) + nt + 1), *o = out;
+    if (!ns) memcpy(o, r, nr), o += nr;
+    while (i < nt)
+        if (ns && i + ns <= nt && !memcmp(t + i, s, ns)) {
+            memcpy(o, r, nr), o += nr, i += ns;
+            if (!all) break;
+        } else {
+            if (!ns && all && i) memcpy(o, r, nr), o += nr;
+            *o++ = t[i++];
+        }
+    memcpy(o, t + i, nt - i), o += nt - i;
+    return manyan_string(out, (size_t)(o - out));
+}
+static ManyanValue *replace_first_sub_seq(ManyanCall *call, ManyanValue **a) { (void)a; return replace_sub_seq(call, 0); }
+static ManyanValue *replace_all_sub_seqs(ManyanCall *call, ManyanValue **a) { (void)a; return replace_sub_seq(call, 1); }
+
+/* RemoveFirst(s, e) and RemoveFirstMatch(s, Test): s without its first
+   element equal to e, or that Test holds for. */
+static ManyanValue *remove_first(ManyanCall *call, ManyanValue **a, int match) {
+    const char *op = match ? "RemoveFirstMatch" : "RemoveFirst";
+    ManyanValue *s = seq_arg(call, a[0], "first", op);
+    size_t n = manyan_size(s), k = 0;
+    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1));
+    int found = 0;
+    for (size_t i = 0; i < n; i++) {
+        ManyanValue *x = manyan_value(s, i), *b;
+        if (!found && match) {
+            if (manyan_kind(b = manyan_apply(call, a[1], 1, &x)) != MANYAN_BOOL)
+                manyan_fail(call, "The second argument of %s should be a boolean-valued function, but instead it is:\n%s", op,
+                            manyan_print(a[1]));
+            if ((found = manyan_is_true(b))) continue;
+        } else if (!found && (found = manyan_equal(x, a[1])))
+            continue;
+        elems[k++] = x;
+    }
+    return manyan_tuple(k, elems);
+}
+static ManyanValue *remove_first_elem(ManyanCall *call, ManyanValue **a) { return remove_first(call, a, 0); }
+static ManyanValue *remove_first_match(ManyanCall *call, ManyanValue **a) { return remove_first(call, a, 1); }
+
+/* Suffixes(s), <<>> among them. */
+static ManyanValue *suffixes(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = seq_arg(call, a[0], NULL, "Suffixes");
+    size_t n = manyan_size(s);
+    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1)), **out = manyan_alloc(sizeof *out * (n + 1));
+    for (size_t i = 0; i < n; i++) elems[i] = manyan_value(s, i);
+    for (size_t i = 0; i <= n; i++) out[i] = manyan_tuple(n - i, elems + i);
+    return manyan_set(n + 1, out);
+}
+
+/* AllSubSeqs(s): s's elements at each set of its indices, in order. */
+static ManyanValue *all_sub_seqs(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = seq_arg(call, a[0], NULL, "AllSubSeqs");
+    size_t n = manyan_size(s);
+    if (n > 30) manyan_throw(call, "Java heap space");   /* TLC's array of 2^n */
+    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1)), **out = manyan_alloc(sizeof *out << n);
+    for (size_t i = 0; i < (size_t)1 << n; i++) {
+        size_t k = 0;
+        for (size_t j = 0; j < n; j++) if (i >> j & 1) elems[k++] = manyan_value(s, j);
+        out[i] = manyan_tuple(k, elems);
+    }
+    return manyan_set((size_t)1 << n, out);
+}
+
+/* ---------------------------------------------------------------- FiniteSetsExt */
+
+/* FoldSet(op, base, S): op(x, acc) for each element x of S in TLC's order, from base. */
+static ManyanValue *fold_set(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = manyan_elements(a[2]), *acc = a[1];
+    if (!s) manyan_fail(call, "Attempted to enumerate a set that is not enumerable:\n%s", manyan_print(a[2]));
+    for (size_t i = 0; i < manyan_size(s); i++) {
+        ManyanValue *args[2] = {manyan_element(s, i), acc};
+        acc = manyan_apply(call, a[0], 2, args);
+    }
+    return acc;
+}
+
+/* Quantify(S, P): how many elements of S P holds for. */
+static ManyanValue *quantify(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = manyan_elements(a[0]);
+    if (!s) manyan_fail(call, "The first argument of Quantify should be a set, but instead it is:\n%s", manyan_print(a[0]));
+    int64_t n = 0;
+    for (size_t i = 0; i < manyan_size(s); i++) {
+        ManyanValue *x = manyan_element(s, i), *b = manyan_apply(call, a[1], 1, &x);
+        if (manyan_kind(b) != MANYAN_BOOL)
+            manyan_fail(call, "The second argument of Quantify should be a boolean-valued operator, but instead it is:\n%s",
+                        manyan_print(a[1]));
+        n += manyan_is_true(b);
+    }
+    return manyan_int(n);
+}
+
+/* ---------------------------------------------------------------- Functions */
+
+static int is_function(ManyanValue *f) { return manyan_kind(f) == MANYAN_TUPLE || manyan_kind(f) == MANYAN_FUNCTION; }
+
+/* IsInjective(f): no two of its values equal. */
+static ManyanValue *is_injective(ManyanCall *call, ManyanValue **a) {
+    if (!is_function(a[0]))
+        manyan_fail(call, "The argument of IsInjective should be a function, but instead it is:\n%s", manyan_print(a[0]));
+    for (size_t i = 0; i < manyan_size(a[0]); i++)
+        for (size_t j = i + 1; j < manyan_size(a[0]); j++)
+            if (manyan_equal(manyan_value(a[0], i), manyan_value(a[0], j))) return manyan_bool(0);
+    return manyan_bool(1);
+}
+
+typedef struct { ManyanValue *value; size_t key; } Entry;
+
+static int by_value(const void *x, const void *y) {   /* stable, as Java's sort of objects */
+    const Entry *e = x, *f = y;
+    int c = manyan_compare(e->value, f->value);
+    return c ? c : (e->key > f->key) - (e->key < f->key);
+}
+
+/* AntiFunction(f): each value of f to the first key, in TLC's order, f has it at. */
+static ManyanValue *anti_function(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *f = a[0];
+    if (!is_function(f))
+        manyan_fail(call, "The argument of AntiFunction should be a functions, but instead it is:\n%s", manyan_print(f));
+    size_t n = manyan_size(f), m = 0;
+    Entry *e = manyan_alloc(sizeof *e * (n + 1));
+    ManyanValue **keys = manyan_alloc(sizeof *keys * (n + 1)), **vals = manyan_alloc(sizeof *vals * (n + 1));
+    for (size_t i = 0; i < n; i++) e[i] = (Entry){manyan_value(f, i), i};
+    qsort(e, n, sizeof *e, by_value);
+    for (size_t i = 0; i < n; i++)
+        if (!m || !manyan_equal(e[i].value, keys[m - 1])) keys[m] = e[i].value, vals[m++] = manyan_key(f, e[i].key);
+    return manyan_function(m, keys, vals);
+}
+
+/* ---------------------------------------------------------------- Combinatorics */
+
+/* choose(n, k): n choose k, 0 for k > n. */
+static ManyanValue *choose(ManyanCall *call, ManyanValue **a) {
+    for (int i = 0; i < 2; i++)
+        if (manyan_kind(a[i]) != MANYAN_INT || manyan_int_value(a[i]) < 0)
+            manyan_fail(call, "The %s argument of choose should be a natural number, but instead it is:\n%s", i ? "second" : "first",
+                        manyan_print(a[i]));
+    int64_t n = manyan_int_value(a[0]), k = manyan_int_value(a[1]), r = 1;
+    if (k > n) return manyan_int(0);
+    for (int64_t i = 0; i < (k < n - k ? k : n - k); i++)   /* C(n, i + 1), at most the last */
+        if ((r = r * (n - i) / (i + 1)) > 2147483647)
+            manyan_fail(call, "Overflow when computing %lldchoose%lld", (long long)n, (long long)k);
+    return manyan_int(r);
+}
+
+/* ---------------------------------------------------------------- Bitwise */
+
+/* And(x, y, n, m), Or and Xor of x and y, as Java's ints; Not(x) of the
+   bits up to x's highest; shiftR(n, pos) shifting zeros in. */
+static uint32_t bits(ManyanValue *v) { return (uint32_t)manyan_int_value(v); }
+static ManyanValue *int32(uint32_t x) { return manyan_int((int32_t)x); }
+static ManyanValue *bit_and(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) & bits(a[1])); }
+static ManyanValue *bit_or(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) | bits(a[1])); }
+static ManyanValue *bit_xor(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) ^ bits(a[1])); }
+static ManyanValue *shift_r(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) >> (bits(a[1]) & 31)); }
+static ManyanValue *bit_not(ManyanCall *call, ManyanValue **a) {
+    (void)call;
+    uint32_t x = bits(a[0]), width = 0;
+    while (width < 32 && x >> width) width++;
+    return int32(width == 32 ? 0 : ~x & ((1u << width) - 1));   /* a negative x: none */
 }
 
 /* ---------------------------------------------------------------- SVG */
@@ -1374,6 +1641,7 @@ static const char apalache_internal[] =
 /* ---------------------------------------------------------------- the table */
 
 #define OVERRIDE(module, method) "public static " J_V " tlc2.overrides." module "." method
+#define BITWISE(method) "public static " J_I " tlc2.overrides.Bitwise." method
 
 int manyan_std_init(void) {
     static int done;
@@ -1396,6 +1664,30 @@ int manyan_std_init(void) {
         {"SequencesExt", "SelectLastInSubSeq", 4, select_last_in_sub_seq,
          OVERRIDE("SequencesExt", "SelectLastInSubSeq(" J_V "," J_V "," J_V "," J_OP ")")},
         {"SequencesExt", "IsPrefix", 2, is_prefix, OVERRIDE("SequencesExt", "isPrefix(" J_V "," J_V ")")},
+        {"SequencesExt", "SetToSeqs", 1, set_to_seqs, OVERRIDE("SequencesExt", "SetToSeqs(" J_V ")")},
+        {"SequencesExt", "Contains", 2, contains, OVERRIDE("SequencesExt", "Contains(" J_V "," J_V ")")},
+        {"SequencesExt", "LongestCommonPrefix", 1, longest_common_prefix, OVERRIDE("SequencesExt", "longestCommonPrefix(" J_V ")")},
+        {"SequencesExt", "FoldLeft", 3, fold_left, OVERRIDE("SequencesExt", "foldLeft(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "FoldRight", 3, fold_right, OVERRIDE("SequencesExt", "foldRight(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "FoldLeftDomain", 3, fold_left_domain, OVERRIDE("SequencesExt", "foldLeftDomain(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "FoldRightDomain", 3, fold_right_domain, OVERRIDE("SequencesExt", "foldRightDomain(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "ReplaceFirstSubSeq", MANYAN_LAZY, replace_first_sub_seq, OVERRIDE("SequencesExt", "replaceFirstSubSeq(" J_EVAL ")")},
+        {"SequencesExt", "ReplaceAllSubSeqs", MANYAN_LAZY, replace_all_sub_seqs, OVERRIDE("SequencesExt", "replaceAllSubSeq(" J_EVAL ")")},
+        {"SequencesExt", "RemoveFirst", 2, remove_first_elem, OVERRIDE("SequencesExt", "removeFirst(" J_V "," J_V ")")},
+        {"SequencesExt", "RemoveFirstMatch", 2, remove_first_match, OVERRIDE("SequencesExt", "removeFirstMatch(" J_V "," J_OP ")")},
+        {"SequencesExt", "Suffixes", 1, suffixes, OVERRIDE("SequencesExt", "Suffixes(" J_V ")")},
+        {"SequencesExt", "AllSubSeqs", 1, all_sub_seqs, OVERRIDE("SequencesExt", "AllSubSeqs(" J_V ")")},
+        {"FiniteSetsExt", "FoldSet", 3, fold_set, OVERRIDE("FiniteSetsExt", "foldSet(" J_OP "," J_V ",tlc2.value.impl.Enumerable)")},
+        {"FiniteSetsExt", "Quantify", 2, quantify, OVERRIDE("FiniteSetsExt", "quantify(" J_V "," J_OP ")")},
+        {"Functions", "IsInjective", 1, is_injective,
+         "public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(" J_V ")"},
+        {"Functions", "AntiFunction", 1, anti_function, OVERRIDE("Functions", "antiFunction(" J_V ")")},
+        {"Combinatorics", "choose", 2, choose, OVERRIDE("Combinatorics", "chse(" J_V "," J_V ")")},
+        {"Bitwise", "And", 4, bit_and, BITWISE("And(" J_I "," J_I "," J_I "," J_I ")")},
+        {"Bitwise", "Or", 4, bit_or, BITWISE("Or(" J_I "," J_I "," J_I "," J_I ")")},
+        {"Bitwise", "Xor", 4, bit_xor, BITWISE("Xor(" J_I "," J_I "," J_I "," J_I ")")},
+        {"Bitwise", "Not", 1, bit_not, BITWISE("NotR(" J_I ")")},
+        {"Bitwise", "shiftR", 2, shift_r, BITWISE("shiftR(" J_I "," J_I ")")},
         {"BagsExt", "FoldBag", 3, fold_bag, OVERRIDE("BagsExt", "foldBag(" J_OP "," J_V "," J_V ")")},
         {"Functions", "FoldFunction", 3, fold_function, OVERRIDE("Functions", "foldFunction(" J_OP "," J_V "," J_V ")")},
         {"Functions", "FoldFunctionOnSet", 4, fold_function_on_set,

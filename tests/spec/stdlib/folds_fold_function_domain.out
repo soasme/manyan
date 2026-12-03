@@ -1,0 +1,8 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 77 of module folds_fold_function_domain failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.Functions.foldFunctionOnSet(tlc2.value.impl.OpValue,tlc2.value.impl.Value,tlc2.value.impl.Value,tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to access index 4 of tuple
+<<1, 4, 9>>
+which is out of bounds.
+exit 10

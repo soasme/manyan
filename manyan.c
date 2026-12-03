@@ -9260,7 +9260,8 @@ static const char *java_class(Value *v);
 
 /* Each argument cast to its parameter's class, as Java invokes TLC's
    method: a StringValue parameter takes only a string; a Value, anything;
-   an OpValue, any operator. */
+   an OpValue, any operator; an Enumerable, any set but those TLC keeps
+   as a UserValue. */
 static void java_cast(const char *java, Value **args, int n) {
     const char *p = strchr(java, '(');
     for (int i = 0; p && i < n; i++, p = strchr(p, ',')) {
@@ -9268,6 +9269,7 @@ static void java_cast(const char *java, Value **args, int n) {
         if (strncmp(t, "tlc2.value.impl.", 16) || (end - t == 21 && !strncmp(t + 16, "Value", 5))) continue;
         if (end - t == 23 && !strncmp(t + 16, "OpValue", 7) && args[i]->kind == V_OPER) continue;
         const char *cls = java_class(args[i]);
+        if (end - t == 26 && !strncmp(t + 16, "Enumerable", 10) && is_set(args[i]) && strcmp(cls, "UserValue")) continue;
         if ((size_t)(end - t - 16) != strlen(cls) || strncmp(t + 16, cls, strlen(cls)))
             fail("Cannot cast tlc2.value.impl.%s to %.*s", cls, (int)(end - t), t);
     }
@@ -9351,6 +9353,7 @@ Value *manyan_field(Value *r, const char *name) {
 Value *manyan_elements(Value *s) { return is_set(s) && enumerable(s) ? enumerate(s) : NULL; }
 Value *manyan_element(Value *s, size_t i) { return realize(s->u.set.elems[i]); }
 int manyan_compare(Value *a, Value *b) { return vcmp(a, b); }
+int manyan_equal(Value *a, Value *b) { return veq(a, b); }
 void *manyan_alloc(size_t n) { return alloc(n); }
 
 static char format_msg[64];

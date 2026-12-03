@@ -30,12 +30,15 @@ gives, error messages included.
 | module | operators |
 |---|---|
 | BagsExt | `FoldBag` |
+| Bitwise | `And`, `Or`, `Xor`, `Not`, `shiftR`, on Java's 32-bit ints |
+| Combinatorics | `choose` |
 | CSV | `CSVWrite`, `CSVWriteRecord`, `CSVRead`, `CSVRecords` (a line too short for `CSVRead`'s columns fails in `CSVRead`, where TLC fails when the record is used) |
-| Functions | `FoldFunction`, `FoldFunctionOnSet` |
+| FiniteSetsExt | `FoldSet`, `Quantify` (not `kSubset`, a set TLC's Java keeps unevaluated: Manyan's is the definition's) |
+| Functions | `FoldFunction`, `FoldFunctionOnSet`, `IsInjective`, `AntiFunction` |
 | Graphs | `SimplePath`, `AreConnectedIn`, `IsStronglyConnected` |
 | IOUtils | `IOEnv`, `atoi`, `IOExec`, `IOEnvExec`, `Serialize` (format `TXT`; another format is the definition's) |
 | Json | `ToJson`, `ToJsonArray`, `ToJsonObject`, `JsonSerialize`, `ndJsonSerialize`, `JsonDeserialize`, `ndJsonDeserialize` (a record literal in an `ASSUME` is written in TLC's order, where TLC writes it as written) |
-| SequencesExt | `SetToSeq`, `FoldSeq`, `SelectInSeq`, `SelectInSubSeq`, `SelectLastInSeq`, `SelectLastInSubSeq`, `IsPrefix` |
+| SequencesExt | `SetToSeq`, `SetToSeqs`, `Contains`, `LongestCommonPrefix`, `FoldSeq`, `FoldLeft`, `FoldRight`, `FoldLeftDomain`, `FoldRightDomain`, `ReplaceFirstSubSeq` and `ReplaceAllSubSeqs` (of strings; of other values the definitions'), `SelectInSeq`, `SelectInSubSeq`, `SelectLastInSeq`, `SelectLastInSubSeq`, `RemoveFirst`, `RemoveFirstMatch`, `Suffixes`, `AllSubSeqs`, `IsPrefix` |
 | Statistics | `ChiSquare` |
 | SVG | `SVGElemToString`, `NodeOfRingNetwork` |
 | UndirectedGraphs | `ConnectedComponents` |
