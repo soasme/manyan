@@ -7,15 +7,15 @@ import Ref.Canon
 The evaluator's answers for a fragment of the language, by induction
 over its expressions (`Frag`, by kind):
 - atoms: literals, and names bound to atoms;
-- sets of atoms: names bound to them, enumerated or kept unevaluated
-  (`ν` gives their members), set literals of atoms, `\cup`, `\cap`, `\`,
+- sets of atoms: names bound to them, enumerated or kept unevaluated,
+  set literals of atoms, `\cup`, `\cap`, `\`,
   `{x \in S : p}` and `{e : x \in S}`;
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
   `~`, `\A x \in S : p` and `\E x \in S : p`.
 
 A binder's body is in the fragment for each member of its set, with the
 name bound to it. `den` gives each expression its denotation: an atom,
-a set of atoms, or a proposition.
+a set of atoms, or a proposition, from its names' denotations (`δ`).
 
 The theorem (`Frag.sound`): at any depth, an expression of the fragment
 is `unknown` or has a value as its denotation says (`Good`, `Holds`); it
@@ -23,8 +23,9 @@ is never `undef`. A set is `Atoms`: enumerated, its elements are the
 denotation's; and membership in it, at any depth, is `unknown` or
 answers by the denotation. These are claims about answers only, so no
 depth is needed. So a Boolean of the fragment answers, where it answers,
-its denotation, and two environments whose names denote alike, however
-their sets are written, give it the same answer (`Frag.twins`).
+its denotation, and two environments whose names denote alike (one `δ`
+for both), however their sets are written, give it the same answer
+(`Frag.twins`).
 -/
 namespace Ref
 
@@ -144,37 +145,40 @@ theorem eqv_refl : ∀ d : D, d.eqv d
   | prop _ => Iff.rfl
 end D
 
+/-- The denotations of names. -/
+abbrev DEnv := String → D
+
+/-- `δ` with `x` denoting `d`. -/
+def DEnv.bind (δ : DEnv) (x : String) (d : D) : DEnv := fun y => if y = x then d else δ y
+
 /-! ## Denotations -/
 
 mutual
-/-- The denotation of an expression, `ν` giving the names bound to sets
-theirs. -/
-def den (ν : String → Val → Prop) (ρ : Env) : Expr → D
+/-- The denotation of an expression, `δ` giving the names theirs. -/
+def den (δ : DEnv) : Expr → D
   | .bool b => .atom (.bool b)
   | .int n => .atom (.int n)
   | .str s => .atom (.str s)
-  | .name x => match ρ.lookup x with
-    | some (.val v) => if v.atom then .atom v else .set (ν x)
-    | _ => .set (ν x)
-  | .op "{}" ts => .set fun v => .atom v ∈ dens ν ρ ts
-  | .op "\\cup" [a, b] => .set fun v => (den ν ρ a).mem v ∨ (den ν ρ b).mem v
-  | .op "\\cap" [a, b] => .set fun v => (den ν ρ a).mem v ∧ (den ν ρ b).mem v
-  | .op "\\" [a, b] => .set fun v => (den ν ρ a).mem v ∧ ¬ (den ν ρ b).mem v
-  | .op "=" [a, b] => .prop ((den ν ρ a).eqv (den ν ρ b))
-  | .op "\\in" [a, b] => .prop (match den ν ρ a with | .atom u => (den ν ρ b).mem u | _ => False)
-  | .op "\\subseteq" [a, b] => .prop (∀ v, (den ν ρ a).mem v → (den ν ρ b).mem v)
-  | .op "/\\" [p, q] => .prop ((den ν ρ p).holds ∧ (den ν ρ q).holds)
-  | .op "\\/" [p, q] => .prop ((den ν ρ p).holds ∨ (den ν ρ q).holds)
-  | .op "~" [p] => .prop ¬ (den ν ρ p).holds
-  | .bind .filter x s p => .set fun v => (den ν ρ s).mem v ∧ (den ν ((x, .val v) :: ρ) p).holds
-  | .bind .map x s e => .set fun v => ∃ u, (den ν ρ s).mem u ∧ den ν ((x, .val u) :: ρ) e = .atom v
-  | .bind .all x s p => .prop (∀ v, (den ν ρ s).mem v → (den ν ((x, .val v) :: ρ) p).holds)
-  | .bind .ex x s p => .prop (∃ v, (den ν ρ s).mem v ∧ (den ν ((x, .val v) :: ρ) p).holds)
+  | .name x => δ x
+  | .op "{}" ts => .set fun v => .atom v ∈ dens δ ts
+  | .op "\\cup" [a, b] => .set fun v => (den δ a).mem v ∨ (den δ b).mem v
+  | .op "\\cap" [a, b] => .set fun v => (den δ a).mem v ∧ (den δ b).mem v
+  | .op "\\" [a, b] => .set fun v => (den δ a).mem v ∧ ¬ (den δ b).mem v
+  | .op "=" [a, b] => .prop ((den δ a).eqv (den δ b))
+  | .op "\\in" [a, b] => .prop (match den δ a with | .atom u => (den δ b).mem u | _ => False)
+  | .op "\\subseteq" [a, b] => .prop (∀ v, (den δ a).mem v → (den δ b).mem v)
+  | .op "/\\" [p, q] => .prop ((den δ p).holds ∧ (den δ q).holds)
+  | .op "\\/" [p, q] => .prop ((den δ p).holds ∨ (den δ q).holds)
+  | .op "~" [p] => .prop ¬ (den δ p).holds
+  | .bind .filter x s p => .set fun v => (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds
+  | .bind .map x s e => .set fun v => ∃ u, (den δ s).mem u ∧ den (δ.bind x (.atom u)) e = .atom v
+  | .bind .all x s p => .prop (∀ v, (den δ s).mem v → (den (δ.bind x (.atom v)) p).holds)
+  | .bind .ex x s p => .prop (∃ v, (den δ s).mem v ∧ (den (δ.bind x (.atom v)) p).holds)
   | _ => .prop False
   termination_by structural e => e
-def dens (ν : String → Val → Prop) (ρ : Env) : List Expr → List D
+def dens (δ : DEnv) : List Expr → List D
   | [] => []
-  | e :: es => den ν ρ e :: dens ν ρ es
+  | e :: es => den δ e :: dens δ es
   termination_by structural es => es
 end
 
@@ -610,12 +614,9 @@ theorem force_pure (c : Ctx) {v : Val} (h : v.atom ∨ v.isSet) : c.force v = pu
   · rcases h with h | h <;> simp [Val.isSet, Val.atom] at h
   · rfl
 
-theorem isSet_not_atom {v : Val} (h : v.isSet) : v.atom = false := by
-  cases v <;> simp_all [Val.isSet, Val.atom]
-
-theorem dens_eq (ν ρ) : ∀ ts : List Expr, dens ν ρ ts = ts.map (den ν ρ)
+theorem dens_eq (δ) : ∀ ts : List Expr, dens δ ts = ts.map (den δ)
   | [] => by simp [dens]
-  | t :: ts => by simp [dens, dens_eq ν ρ ts]
+  | t :: ts => by simp [dens, dens_eq δ ts]
 
 /-- `o` is TLA⁺'s, not a definition's. -/
 def Builtin (w : World) (ρ : Env) (o : String) : Prop := ρ.lookup o = none ∧ w.defs.lookup o = none
@@ -630,61 +631,67 @@ inductive Kind | atom | set | bool
 
 variable (χ w) in
 /-- The fragment, by kind: atoms, literal or bound to a name; sets of
-atoms bound to names (`ν` their members), set literals of atoms, `\cup`,
+atoms bound to names, set literals of atoms, `\cup`,
 `\cap`, `\`, `{x \in S : p}` and `{e : x \in S}`; and `=`, `\in`,
 `\subseteq`, `/\`, `\/`, `~`, `\A` and `\E`. -/
-inductive Frag (ν : String → Val → Prop) : Env → Kind → Expr → Prop
-  | int {ρ} n : Frag ν ρ .atom (.int n)
-  | str {ρ} s : Frag ν ρ .atom (.str s)
-  | bool {ρ} b : Frag ν ρ .atom (.bool b)
-  | atom {ρ x v} : ρ.lookup x = some (.val v) → v.atom → Frag ν ρ .atom (.name x)
-  | name {ρ x V} : ρ.lookup x = some (.val V) → Atoms χ w V (ν x) → Frag ν ρ .set (.name x)
-  | lit {ρ ts} : Builtin w ρ "{}" → (∀ t ∈ ts, Frag ν ρ .atom t) → Frag ν ρ .set (.op "{}" ts)
-  | cup {ρ a b} : Builtin w ρ "\\cup" → Frag ν ρ .set a → Frag ν ρ .set b →
-      Frag ν ρ .set (.op "\\cup" [a, b])
-  | cap {ρ a b} : Builtin w ρ "\\cap" → Frag ν ρ .set a → Frag ν ρ .set b →
-      Frag ν ρ .set (.op "\\cap" [a, b])
-  | diff {ρ a b} : Builtin w ρ "\\" → Frag ν ρ .set a → Frag ν ρ .set b →
-      Frag ν ρ .set (.op "\\" [a, b])
-  | filter {ρ x s p} : Frag ν ρ .set s → (∀ v, (den ν ρ s).mem v → Frag ν ((x, .val v) :: ρ) .bool p) →
-      Frag ν ρ .set (.bind .filter x s p)
-  | map {ρ x s e} : Frag ν ρ .set s → (∀ v, (den ν ρ s).mem v → Frag ν ((x, .val v) :: ρ) .atom e) →
-      Frag ν ρ .set (.bind .map x s e)
-  | eqAtom {ρ a b} : Builtin w ρ "=" → Frag ν ρ .atom a → Frag ν ρ .atom b →
-      Frag ν ρ .bool (.op "=" [a, b])
-  | eqSet {ρ a b} : Builtin w ρ "=" → Frag ν ρ .set a → Frag ν ρ .set b →
-      Frag ν ρ .bool (.op "=" [a, b])
-  | mem {ρ a b} : Builtin w ρ "\\in" → Frag ν ρ .atom a → Frag ν ρ .set b →
-      Frag ν ρ .bool (.op "\\in" [a, b])
-  | sub {ρ a b} : Builtin w ρ "\\subseteq" → Frag ν ρ .set a → Frag ν ρ .set b →
-      Frag ν ρ .bool (.op "\\subseteq" [a, b])
-  | and {ρ p q} : Builtin w ρ "/\\" → Frag ν ρ .bool p → Frag ν ρ .bool q →
-      Frag ν ρ .bool (.op "/\\" [p, q])
-  | or {ρ p q} : Builtin w ρ "\\/" → Frag ν ρ .bool p → Frag ν ρ .bool q →
-      Frag ν ρ .bool (.op "\\/" [p, q])
-  | not {ρ p} : Builtin w ρ "~" → Frag ν ρ .bool p → Frag ν ρ .bool (.op "~" [p])
-  | all {ρ x s p} : Frag ν ρ .set s → (∀ v, (den ν ρ s).mem v → Frag ν ((x, .val v) :: ρ) .bool p) →
-      Frag ν ρ .bool (.bind .all x s p)
-  | ex {ρ x s p} : Frag ν ρ .set s → (∀ v, (den ν ρ s).mem v → Frag ν ((x, .val v) :: ρ) .bool p) →
-      Frag ν ρ .bool (.bind .ex x s p)
+inductive Frag : Env → DEnv → Kind → Expr → Prop
+  | int {ρ δ} n : Frag ρ δ .atom (.int n)
+  | str {ρ δ} s : Frag ρ δ .atom (.str s)
+  | bool {ρ δ} b : Frag ρ δ .atom (.bool b)
+  | atom {ρ δ x v} : ρ.lookup x = some (.val v) → v.atom → δ x = .atom v →
+      Frag ρ δ .atom (.name x)
+  | name {ρ δ x V P} : ρ.lookup x = some (.val V) → Atoms χ w V P → δ x = .set P →
+      Frag ρ δ .set (.name x)
+  | lit {ρ δ ts} : Builtin w ρ "{}" → (∀ t ∈ ts, Frag ρ δ .atom t) → Frag ρ δ .set (.op "{}" ts)
+  | cup {ρ δ a b} : Builtin w ρ "\\cup" → Frag ρ δ .set a → Frag ρ δ .set b →
+      Frag ρ δ .set (.op "\\cup" [a, b])
+  | cap {ρ δ a b} : Builtin w ρ "\\cap" → Frag ρ δ .set a → Frag ρ δ .set b →
+      Frag ρ δ .set (.op "\\cap" [a, b])
+  | diff {ρ δ a b} : Builtin w ρ "\\" → Frag ρ δ .set a → Frag ρ δ .set b →
+      Frag ρ δ .set (.op "\\" [a, b])
+  | filter {ρ δ x s p} : Frag ρ δ .set s →
+      (∀ v, (den δ s).mem v → Frag ((x, .val v) :: ρ) (δ.bind x (.atom v)) .bool p) →
+      Frag ρ δ .set (.bind .filter x s p)
+  | map {ρ δ x s e} : Frag ρ δ .set s →
+      (∀ v, (den δ s).mem v → Frag ((x, .val v) :: ρ) (δ.bind x (.atom v)) .atom e) →
+      Frag ρ δ .set (.bind .map x s e)
+  | eqAtom {ρ δ a b} : Builtin w ρ "=" → Frag ρ δ .atom a → Frag ρ δ .atom b →
+      Frag ρ δ .bool (.op "=" [a, b])
+  | eqSet {ρ δ a b} : Builtin w ρ "=" → Frag ρ δ .set a → Frag ρ δ .set b →
+      Frag ρ δ .bool (.op "=" [a, b])
+  | mem {ρ δ a b} : Builtin w ρ "\\in" → Frag ρ δ .atom a → Frag ρ δ .set b →
+      Frag ρ δ .bool (.op "\\in" [a, b])
+  | sub {ρ δ a b} : Builtin w ρ "\\subseteq" → Frag ρ δ .set a → Frag ρ δ .set b →
+      Frag ρ δ .bool (.op "\\subseteq" [a, b])
+  | and {ρ δ p q} : Builtin w ρ "/\\" → Frag ρ δ .bool p → Frag ρ δ .bool q →
+      Frag ρ δ .bool (.op "/\\" [p, q])
+  | or {ρ δ p q} : Builtin w ρ "\\/" → Frag ρ δ .bool p → Frag ρ δ .bool q →
+      Frag ρ δ .bool (.op "\\/" [p, q])
+  | not {ρ δ p} : Builtin w ρ "~" → Frag ρ δ .bool p → Frag ρ δ .bool (.op "~" [p])
+  | all {ρ δ x s p} : Frag ρ δ .set s →
+      (∀ v, (den δ s).mem v → Frag ((x, .val v) :: ρ) (δ.bind x (.atom v)) .bool p) →
+      Frag ρ δ .bool (.bind .all x s p)
+  | ex {ρ δ x s p} : Frag ρ δ .set s →
+      (∀ v, (den δ s).mem v → Frag ((x, .val v) :: ρ) (δ.bind x (.atom v)) .bool p) →
+      Frag ρ δ .bool (.bind .ex x s p)
 
 variable (χ w) in
 /-- A value of an expression of the fragment, as its denotation says. -/
-def Holds (ν : String → Val → Prop) (ρ : Env) : Kind → Expr → Val → Prop
-  | .atom, e, R => R.atom ∧ den ν ρ e = .atom R
-  | .set, e, R => ∃ P, den ν ρ e = .set P ∧ Atoms χ w R P
-  | .bool, e, R => ∃ b, R = .bool b ∧ (b = true ↔ (den ν ρ e).holds)
+def Holds (δ : DEnv) : Kind → Expr → Val → Prop
+  | .atom, e, R => R.atom ∧ den δ e = .atom R
+  | .set, e, R => ∃ P, den δ e = .set P ∧ Atoms χ w R P
+  | .bool, e, R => ∃ b, R = .bool b ∧ (b = true ↔ (den δ e).holds)
 
-theorem Holds.canon {ν ρ κ e R} (h : Holds χ w ν ρ κ e R) : Holds χ w ν ρ κ e R.canon := by
+theorem Holds.canon {δ κ e R} (h : Holds χ w δ κ e R) : Holds χ w δ κ e R.canon := by
   cases κ with
   | atom => rw [canon_atom h.1]; exact h
   | set => obtain ⟨P, d, hR⟩ := h; exact ⟨P, d, hR.canon⟩
   | bool => obtain ⟨b, rfl, hb⟩ := h; exact ⟨b, by unfold Val.canon; rfl, hb⟩
 
 /-- An evaluation one level down, as the evaluator's at each depth. -/
-theorem sem_good {ν ρ κ e}
-    (h : ∀ n σ, Good ((tie (.classical χ) w n).eval σ ρ e) (Holds χ w ν ρ κ e)) :
-    ∀ n σ, Good (sem (.classical χ) w n σ ρ e) (Holds χ w ν ρ κ e)
+theorem sem_good {ρ δ κ e}
+    (h : ∀ n σ, Good ((tie (.classical χ) w n).eval σ ρ e) (Holds χ w δ κ e)) :
+    ∀ n σ, Good (sem (.classical χ) w n σ ρ e) (Holds χ w δ κ e)
   | 0, _ => Good.unknown
   | n + 1, σ => (h n σ).map fun _ hR => hR.canon
 
@@ -773,45 +780,45 @@ theorem eq_set_good (k) {S T P Q} (hS : Atoms χ w S P) (hT : Atoms χ w T Q) :
   | zero => exact Good.unknown
   | succ i => rw [tie_eq]; exact equal_good i hS hT
 
-theorem Holds.plain {ν ρ κ e R} (h : Holds χ w ν ρ κ e R) : Plain R := by
+theorem Holds.plain {δ κ e R} (h : Holds χ w δ κ e R) : Plain R := by
   cases κ with
   | atom => exact .inl h.1
   | set => obtain ⟨_, _, h⟩ := h; exact .inr h.isSet
   | bool => obtain ⟨b, rfl, _⟩ := h; exact .inl rfl
 
-theorem asBool_good {ν ρ e} {r : M Val} (h : Good r (Holds χ w ν ρ .bool e)) :
-    Good (r >>= asBool) (· = true ↔ (den ν ρ e).holds) :=
+theorem asBool_good {δ e} {r : M Val} (h : Good r (Holds χ w δ .bool e)) :
+    Good (r >>= asBool) (· = true ↔ (den δ e).holds) :=
   h.bind fun _ ⟨b, e, hb⟩ => by rw [e]; exact Good.pure hb
 
 /-- The set a binder ranges over. -/
-theorem set_arg_good {ν ρ s n σ} (h : Good (sem (.classical χ) w n σ ρ s) (Holds χ w ν ρ .set s)) :
-    Good ((tie (.classical χ) w n).ev σ ρ s >>= (tie (.classical χ) w n).force) (Holds χ w ν ρ .set s) :=
+theorem set_arg_good {ρ δ s n σ} (h : Good (sem (.classical χ) w n σ ρ s) (Holds χ w δ .set s)) :
+    Good ((tie (.classical χ) w n).ev σ ρ s >>= (tie (.classical χ) w n).force) (Holds χ w δ .set s) :=
   h.bind fun _ hS => by rw [force_pure _ hS.plain]; exact Good.pure hS
 
 /-- The fragment's theorem: an expression of the fragment, at any depth,
 is `unknown` or has a value as its denotation says. -/
-theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
-    ∀ n σ, Good (sem (.classical χ) w n σ ρ e) (Holds χ w ν ρ κ e) := by
+theorem Frag.sound {ρ δ κ e} (h : Frag χ w ρ δ κ e) :
+    ∀ n σ, Good (sem (.classical χ) w n σ ρ e) (Holds χ w δ κ e) := by
   induction h with
   | int k | str k | bool k =>
     exact sem_good fun n σ => Good.pure ⟨rfl, by simp [den]⟩
-  | atom hx hv =>
+  | atom hx hv hd =>
     exact sem_good fun n σ => by
       simp only [Ctx.eval, Ctx.lookup, hx]
-      exact Good.pure ⟨hv, by simp [den, hx, hv]⟩
-  | name hx hV =>
+      exact Good.pure ⟨hv, by simp [den, hd]⟩
+  | name hx hV hd =>
     exact sem_good fun n σ => by
       simp only [Ctx.eval, Ctx.lookup, hx]
-      exact Good.pure ⟨_, by simp [den, hx, isSet_not_atom hV.isSet], hV⟩
-  | @lit ρ' ts hl _ ih =>
+      exact Good.pure ⟨_, by simp [den, hd], hV⟩
+  | @lit ρ' δ' ts hl _ ih =>
     refine sem_good fun n σ => ?_
     show Good ((tie _ w n).op σ _ _ _) _
     rw [op_strict _ (hl.lookup n) (by simp [special])]
     refine strictOp_good (by decide) (fun t ht => ih t ht n σ) (fun t _ _ h => h.plain) fun vs h1 h2 => ?_
-    have hva : ∀ v ∈ vs, v.atom ∧ ∃ t ∈ ts, den ν _ t = .atom v := fun v hv => by
+    have hva : ∀ v ∈ vs, v.atom ∧ ∃ t ∈ ts, den _ t = .atom v := fun v hv => by
       obtain ⟨t, ht, a, d⟩ := h2 v hv
       exact ⟨a, t, ht, d⟩
-    have hP : ∀ v, D.atom v ∈ dens ν _ ts ↔ v ∈ vs := fun v => by
+    have hP : ∀ v, D.atom v ∈ dens _ ts ↔ v ∈ vs := fun v => by
       rw [dens_eq]
       refine ⟨fun hv => ?_, fun hv => ?_⟩
       · obtain ⟨t, ht, d⟩ := List.mem_map.1 hv
@@ -820,7 +827,7 @@ theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
         exact d ▸ hu
       · obtain ⟨t, ht, d⟩ := (hva v hv).2
         exact List.mem_map.2 ⟨t, ht, d⟩
-    exact (atoms_mkSet (P := fun v => D.atom v ∈ dens ν _ ts) (fun v h => (hva v ((hP v).1 h)).1)
+    exact (atoms_mkSet (P := fun v => D.atom v ∈ dens _ ts) (fun v h => (hva v ((hP v).1 h)).1)
       fun v => (hP v).symm).imp fun R hR => ⟨_, by simp only [den], hR⟩
   | cup hl _ _ iha ihb =>
     refine sem_good fun n σ => ?_
@@ -924,13 +931,13 @@ theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
           cases a
           · rfl
           · exact absurd (ha.1 rfl) h⟩⟩
-  | @filter ρ' x s p _ _ ihs ihp =>
+  | @filter ρ' δ' x s p _ _ ihs ihp =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .filter x S p) _
     refine (set_arg_good (ihs n σ)).bind fun S ⟨P, dP, hS⟩ => ?_
     have test : ∀ v, P v → ∀ k σ', Good ((tie (.classical χ) w k).ev σ' ((x, .val v) :: ρ') p >>= asBool)
-        (· = true ↔ (den ν ((x, .val v) :: ρ') p).holds) := fun v hv k σ' =>
+        (· = true ↔ (den (δ'.bind x (.atom v)) p).holds) := fun v hv k σ' =>
       asBool_good (ihp v (by rw [dP]; exact hv) k σ')
     unfold Ctx.binder
     simp only
@@ -938,12 +945,12 @@ theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
     · rename_i l _
       have hl := hS.2.2.2.1 l rfl
       refine (filterM_good fun v hv => test v ((hl v).1 hv) n σ).bind fun r hr => ?_
-      exact (atoms_mkSet (P := fun v => P v ∧ (den ν ((x, .val v) :: ρ') p).holds)
+      exact (atoms_mkSet (P := fun v => P v ∧ (den (δ'.bind x (.atom v)) p).holds)
         (fun v h => hS.2.2.1 v h.1) fun v => by rw [hr, hl]).imp
         fun R hR => ⟨_, by simp only [den, dP, D.mem], hR⟩
     · simp only [hS.isSet, ite_true]
       exact Good.pure ⟨_, by simp only [den, dP, D.mem], atoms_filter hS fun v hv k => test v hv k σ⟩
-  | @map ρ' x s e _ _ ihs ihe =>
+  | @map ρ' δ' x s e _ _ ihs ihe =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .map x S e) _
@@ -954,9 +961,9 @@ theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
     | set l =>
       have hl := hS.2.2.2.1 l rfl
       simp only [asSet, pure_bind]
-      refine (mapM_good (Φ := fun u R => Holds χ w ν ((x, .val u) :: ρ') .atom e R)
+      refine (mapM_good (Φ := fun u R => Holds χ w (δ'.bind x (.atom u)) .atom e R)
         fun u hu => ihe u (by rw [dP]; exact (hl u).1 hu) n σ).bind fun vs ⟨h1, h2⟩ => ?_
-      have key : ∀ v, v ∈ vs ↔ ∃ u, P u ∧ den ν ((x, .val u) :: ρ') e = .atom v := fun v =>
+      have key : ∀ v, v ∈ vs ↔ ∃ u, P u ∧ den (δ'.bind x (.atom u)) e = .atom v := fun v =>
         ⟨fun hv => by obtain ⟨u, hu, -, d⟩ := h2 v hv; exact ⟨u, (hl u).1 hu, d⟩,
          fun ⟨u, hu, d⟩ => by
           obtain ⟨b, hb, -, d'⟩ := h1 u ((hl u).2 hu)
@@ -968,7 +975,7 @@ theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
       simp only [asSet, hS.2.1 _ rfl, Bool.false_eq_true, ite_false]
       exact Good.unknown
     | _ => exact absurd hS.isSet (by simp [Val.isSet])
-  | @all ρ' x s p _ _ ihs ihp =>
+  | @all ρ' δ' x s p _ _ ihs ihp =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .all x S p) _
@@ -977,18 +984,18 @@ theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
     simp only
     exact (all_good n hS fun v hv => asBool_good (ihp v (by rw [dP]; exact hv) n σ)).map
       fun b hb => ⟨b, rfl, by simp only [den, dP, D.mem]; exact hb⟩
-  | @ex ρ' x s p _ _ ihs ihp =>
+  | @ex ρ' δ' x s p _ _ ihs ihp =>
     refine sem_good fun n σ => ?_
     show Good (do let S ← (tie _ w n).ev σ ρ' s >>= (tie _ w n).force
                   (tie _ w n).binder σ ρ' .ex x S p) _
     refine (set_arg_good (ihs n σ)).bind fun S ⟨P, dP, hS⟩ => ?_
     unfold Ctx.binder Ctx.any
     simp only
-    have h := all_good n hS (Q := fun v => ¬ (den ν ((x, .val v) :: ρ') p).holds)
+    have h := all_good n hS (Q := fun v => ¬ (den (δ'.bind x (.atom v)) p).holds)
       (p := fun v => (! ·) <$> (sem (.classical χ) w n σ ((x, .val v) :: ρ') p >>= asBool)) fun v hv =>
       (asBool_good (ihp v (by rw [dP]; exact hv) n σ)).map
-        (Ψ := fun c => c = true ↔ ¬ (den ν ((x, .val v) :: ρ') p).holds) fun b hb => by cases b <;> simp_all
-    refine (h.map (Ψ := fun b => b = true ↔ ∃ v, P v ∧ (den ν ((x, .val v) :: ρ') p).holds)
+        (Ψ := fun c => c = true ↔ ¬ (den (δ'.bind x (.atom v)) p).holds) fun b hb => by cases b <;> simp_all
+    refine (h.map (Ψ := fun b => b = true ↔ ∃ v, P v ∧ (den (δ'.bind x (.atom v)) p).holds)
       fun b hb => ?_).map fun b hb => ⟨b, rfl, by simp only [den, dP, D.mem]; exact hb⟩
     cases b
     · simp only [Bool.not_false, true_iff]
@@ -999,15 +1006,16 @@ theorem Frag.sound {ν ρ κ e} (h : Frag χ w ν ρ κ e) :
       exact hb.1 rfl
 
 /-- Where it answers, a Boolean of the fragment answers its denotation:
-so over two environments whose names it uses denote alike, however the
-sets they are bound to are written, it answers alike. -/
-theorem Frag.twins {ν ρ₁ ρ₂ p} (h₁ : Frag χ w ν ρ₁ .bool p) (h₂ : Frag χ w ν ρ₂ .bool p)
-    (hd : den ν ρ₁ p = den ν ρ₂ p) {n₁ n₂ σ₁ σ₂ R₁ R₂}
+so over two environments whose names denote alike (one `δ`), the same
+atoms and sets with the same members however they are written, it
+answers alike. -/
+theorem Frag.twins {δ ρ₁ ρ₂ p} (h₁ : Frag χ w ρ₁ δ .bool p) (h₂ : Frag χ w ρ₂ δ .bool p)
+    {n₁ n₂ σ₁ σ₂ R₁ R₂}
     (e₁ : sem (.classical χ) w n₁ σ₁ ρ₁ p = .ok R₁) (e₂ : sem (.classical χ) w n₂ σ₂ ρ₂ p = .ok R₂) :
     R₁ = R₂ := by
   obtain ⟨b₁, rfl, hb₁⟩ := (h₁.sound n₁ σ₁).ok e₁
   obtain ⟨b₂, rfl, hb₂⟩ := (h₂.sound n₂ σ₂).ok e₂
-  rw [hd, ← hb₂] at hb₁
+  rw [← hb₂] at hb₁
   rw [Bool.eq_iff_iff.2 hb₁]
 
 end

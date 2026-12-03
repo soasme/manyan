@@ -183,10 +183,11 @@ with twins in its context:
   for one fragment, below.
 
 `Ref/Fragment.lean` proves the evaluator's answers by induction over
-the expressions of a fragment (`Frag ν ρ κ e`, by kind `κ`):
+the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
+the names `ρ` binds their denotations):
 - atoms: literals, and names bound to atoms;
-- sets of atoms: names `ρ` binds to them, enumerated or kept unevaluated
-  (`ν` their members); set literals of atoms; `\cup`, `\cap` and `\`;
+- sets of atoms: names `ρ` binds to them, enumerated or kept
+  unevaluated; set literals of atoms; `\cup`, `\cap` and `\`;
   `{x \in S : p}`; and `{e : x \in S}` with `e` an atom;
 - Booleans: `=` of atoms or of sets, `\in`, `\subseteq`, `/\`, `\/`,
   `~`, `\A x \in S : p` and `\E x \in S : p`.
@@ -199,7 +200,8 @@ its denotation. A Boolean is the truth of its denotation. A set is
 `Atoms`: enumerated, its elements are the denotation's; kept
 unevaluated, membership in it at any depth is `unknown` or answers by
 the denotation. These are claims about answers only, so no depth is
-needed. `Frag.twins`: over two environments whose names denote alike,
+needed. `Frag.twins`: over two environments whose names denote alike
+(one `δ` for both: the same atoms, and sets with the same members),
 however their sets are written, a Boolean of the fragment answers alike
 where both answer.
 
