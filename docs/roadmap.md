@@ -79,11 +79,12 @@ from TLC.
   larger than RAM should check at disk speed. `-metadir` maps the
   states, their records and liveness's steps from files, and keeps the
   fingerprint set as TLC's `DiskFPSet` does: the latest fingerprints in
-  `-fpmem`'s share of the memory, the older ones in a sorted file. In a
-  Linux container without swap, PaxosCommit (1.32M states, 149 MB in
-  memory) is killed under 100 MB without it, and with it checks under
-  100 MB in 55 s, as fast as uncapped, under 50 MB in 180 s and under
-  30 MB in 984 s. Still in memory, in order of what to move next:
+  `-fpmem`'s share of the memory, the older ones in a sorted file. Under
+  a Linux cgroup's limit without swap, PaxosCommit (1.32M states, 164 MB
+  in memory) is killed under 100 MB without it; with it, on a 4-core
+  Linux, it checks in 68 s uncapped, 74 s under 50 MB, 109 s under
+  30 MB and 250 s under 20 MB. Still in memory, in order of what to move
+  next:
   - A temporal property's check. Its product with the tableau, the
     lists of each state's nodes, and the cache of its conditions are in
     files with `-metadir`, as the states and steps; the nodes' search
