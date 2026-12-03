@@ -8,7 +8,7 @@ the definitions of the standard modules.
 
 ```sh
 lake build                       # .lake/build/bin/ref
-lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin  # checks the proofs below
+lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment  # checks the proofs below
 echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/ref
 {1, 3, 5}
 printf '<<>>[1]\n' | .lake/build/bin/ref
@@ -158,8 +158,8 @@ however written (`subseteq_atomSets`, `isFiniteSet_atomSet`,
 deeper (`cup_atomSet`). With membership decided as well (`DAtomSet`:
 a value not among the atoms is not a member), which holds at every
 deeper depth once at one (`DAtomSet.succ`, by `sem_mono`), so do
-`A \ B` and `A \cap B` (`diff_dAtomSet`, `cap_dAtomSet`), and `A
-\subset B` is one value (`subset_dAtomSet`); `\A`,
+`A \cup B`, `A \ B` and `A \cap B` (`cup_dAtomSet`, `diff_dAtomSet`,
+`cap_dAtomSet`), and `A \subset B` is one value (`subset_dAtomSet`); `\A`,
 `\E` and `CHOOSE` over a family at any nesting where `P` answers alike
 on its members (`all_lift`, `choose_twins`); `f[a]` and `DOMAIN`.
 
@@ -179,7 +179,23 @@ with twins in its context:
   twins, and for those that build a value kept unevaluated, `Twin` must
   hold of the results.
 - The evaluator itself: `eval` and `op` by induction, an environment of
-  twins giving twin results, which needs each case above.
+  twins giving twin results, which needs each case above. It is proved
+  for one fragment, below.
+
+`Ref/Fragment.lean` proves the evaluator's answers by induction over
+the expressions of a fragment (`Den ρ e P`): names `ρ` binds to sets of
+atoms, enumerated or kept unevaluated, and `\cup`, `\cap` and `\` of the
+fragment, with `P` the members its denotation gives. Where such an
+expression has a value at any depth, the value is a set of atoms with
+membership decided from some depth on, those `P` holds of (`Den.atoms`):
+answers lift with depth (`ok_le`), so arguments decided each from its
+own depth are decided together deep enough. Where the evaluator answers,
+`v \in`, `\subseteq` and `=` of such values answer by `P`
+(`Atoms.mem`, `Atoms.subseteq`, `Atoms.equal`), so the expression over
+two environments of twins has values `=` to each other (`Den.twins`).
+Set literals, `{x \in S : P}`, `{e : x \in S}`, `\A` and `\E` are not in
+the fragment: their bodies are expressions of any kind, whose answers
+the induction would need too.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and

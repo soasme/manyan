@@ -63,8 +63,10 @@ from TLC.
   Nat : P`, which needs a recursion without end to be `undef`), and
   a relation between values written differently beyond one level of
   nesting (done: sets of sets of atoms and functions from atoms,
-  `mem_twins`, `choose_twins`, `equal_fcn_twin`) (`make fuzz-ref` tests them with twins of
-  each expression written otherwise).
+  `mem_twins`, `choose_twins`, `equal_fcn_twin`; the evaluator by
+  induction for the fragment of `\cup`, `\cap` and `\` over sets of
+  atoms however written, `Den.atoms`, `Den.twins`) (`make fuzz-ref`
+  tests them with twins of each expression written otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and
   fuzz what the models cannot reach. The parallel search, the slicing of
   Init, the search for a fair cycle, the tableau, level checking and

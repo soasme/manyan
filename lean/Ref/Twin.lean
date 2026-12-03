@@ -313,6 +313,45 @@ theorem dAtomSet_set {n x} (hx : ∀ u ∈ x, u.atom) : DAtomSet (tie (.classica
   · exact hb
   · exact absurd (hiff.1 rfl) hv
 
+/-- `A \cup B` of sets of atoms, however written, with membership decided. -/
+theorem cup_dAtomSet {n A B x y} (hA : DAtomSet (tie (.classical χ) w (n + 2)) A x)
+    (hB : DAtomSet (tie (.classical χ) w (n + 2)) B y) {R}
+    (h : (tie (.classical χ) w (n + 2)).strict2 "\\cup" A B = .ok R) :
+    ∃ z, DAtomSet (tie (.classical χ) w (n + 3)) R z ∧ ∀ v, v ∈ z ↔ v ∈ x ∨ v ∈ y := by
+  have hAm := hA.mem
+  have hBm := hB.mem
+  obtain ⟨z, hz, hm⟩ := cup_atomSet hA.1 hB.1 h
+  refine ⟨z, ⟨hz, fun v hv => ?_⟩, hm⟩
+  obtain ⟨hx, hy⟩ := not_or.1 ((not_congr (hm v)).1 hv)
+  cases R with
+  | set r => cases hz.2.2.2.1 r rfl; exact (dAtomSet_set (n := n + 1) hz.1).2 v hv
+  | lazy s =>
+    obtain ⟨a, ha, hia⟩ := hAm v
+    obtain ⟨b, hb, hib⟩ := hBm v
+    obtain rfl : a = false := by cases a; rfl; exact absurd (hia.1 rfl) hx
+    obtain rfl : b = false := by cases b; rfl; exact absurd (hib.1 rfl) hy
+    obtain ⟨⟨hxa, hAs, -, hAx, -⟩, -⟩ := hA
+    obtain ⟨⟨hya, hBs, -, hBx, -⟩, -⟩ := hB
+    have hs : s = .cup A B := by
+      simp only [Ctx.strict2] at h
+      split at h
+      · cases hAx _ rfl; cases hBx _ rfl
+        obtain ⟨_, e, -⟩ := mkSet_atoms (fun u hu => (List.mem_append.1 hu).elim (hxa u) (hya u)) h
+        cases e
+      · split at h
+        · cases h; rfl
+        · cases h
+    subst hs
+    show anyOf [_, _] = _
+    rw [ha, hb]; rfl
+  | _ => cases hz.2.1
+
+theorem DAtomSet.le {j k S x} (hjk : j ≤ k) (h : DAtomSet (tie (.classical χ) w j) S x) :
+    DAtomSet (tie (.classical χ) w k) S x := by
+  induction hjk with
+  | refl => exact h
+  | step _ ih => exact ih.succ
+
 /-- Filtering atoms and enumerating the rest. -/
 theorem filter_mkSet {n} {l : List Val} (hl : ∀ u ∈ l, u.atom) {p : Val → M Bool} {Q : Val → Prop}
     (hp : ∀ v ∈ l, ∃ b, p v = .ok b ∧ (b = true ↔ Q v)) {R}
