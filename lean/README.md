@@ -148,16 +148,20 @@ kept unevaluated with the same domain and values, and enumerated sets
 whose members are twins one by one. Proved by cases on it: `v = A` and
 `v = B` for twins one level deep and `v` an atom, a set of atoms, a set
 kept unevaluated, a set of sets or a function from distinct atoms
-(`equal_lift`); `v \in` a family of such twins (`mem_lift`); `\A`,
+(`equal_lift`), and with the twins on the left (`equal_lift_left`);
+`S = T` for sets of atoms however each is written, so with twins on
+both sides (`equal_atomSets`); `v \in` a family of such twins
+(`mem_lift`), and a twin `\in` an enumerated set (`mem_lift_left`); `\A`,
 `\E` and `CHOOSE` over a family at any nesting where `P` answers alike
 on its members (`all_lift`, `choose_twins`); `f[a]` and `DOMAIN`.
 
 Not yet proved, so not yet a theorem that any expression answers alike
 with twins in its context:
-- `=` with twins on both sides, or on the left, and with `v` other than
-  the above (a function kept unevaluated, a set of functions); `\in`
-  with a twin on the left; families nested two levels or more, whose
-  comparisons run at depths where `SameMembers` is not assumed.
+- `=` with `v` other than the above (a function kept unevaluated, a
+  set of functions), and between twins that are both functions; `\in`
+  with a twin on the left of a set not enumerated; families nested two
+  levels or more, whose comparisons run at depths where `SameMembers`
+  is not assumed.
 - Every other operator on twins: `\cup`, `\cap`, `\`, `SUBSET`,
   `UNION`, `\X`, `->`, `Seq`, `Cardinality`, `IsFiniteSet` (proved only
   for one set enumerated and one kept unevaluated), `\subseteq`,

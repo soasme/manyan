@@ -15,7 +15,9 @@ set of atoms and a set kept unevaluated with the same members; a
 function from atoms and one kept unevaluated with the same domain and
 values; and enumerated sets whose members are twins one by one. The
 evaluator's answers are related operator by operator: `=` with a twin
-on the right (`equal_lift`), `\in` a family of twins (`mem_lift`), `\A`,
+on either side (`equal_lift`, `equal_lift_left`) or, for sets of atoms,
+both (`equal_atomSets`), `\in` a family of twins and a twin `\in` a set
+(`mem_lift`, `mem_lift_left`), `\A`,
 `\E` and `CHOOSE` over one (`all_twins` … `choose_twins`), and `f[a]`
 (`apply_twin`). What remains is listed in `lean/README.md`.
 -/
@@ -47,19 +49,83 @@ theorem map {a b : M α} {f g : α → β} (h : Lift E a b) (hf : ∀ x y, E x y
 
 end Lift
 
+/-! ## Sets of atoms, however written -/
+
+/-- `S` is a set whose members, as `c` has them, are the atoms of `x`. -/
+def AtomSet (c : Ctx) (S : Val) (x : List Val) : Prop :=
+  (∀ u ∈ x, u.atom) ∧ S.isSet ∧ (∀ s, S = .lazy s → s.infinite = false) ∧
+    (∀ x', S = .set x' → x' = x) ∧ ∀ v, c.mem v S = .ok true ↔ v ∈ x
+
+theorem atomSet_set {χ w n} {x : List Val} (hx : ∀ u ∈ x, u.atom) :
+    AtomSet (tie (.classical χ) w (n + 2)) (.set x) x :=
+  ⟨hx, rfl, (fun _ h => nomatch h), (fun _ h => by cases h; rfl), mem_atoms _ _ _ (apart_classical χ) hx⟩
+
+theorem atomSet_lazy {χ w n} {y : List Val} {s : Lazy} (hy : ∀ u ∈ y, u.atom) (hs : (Val.lazy s).isSet)
+    (hi : s.infinite = false) (hm : SameMembers (tie (.classical χ) w (n + 2)) (.set y) (.lazy s)) :
+    AtomSet (tie (.classical χ) w (n + 2)) (.lazy s) y :=
+  ⟨hy, hs, (fun _ h => by cases h; exact hi), (fun _ h => nomatch h), mem_lazy_atoms hy hm⟩
+
+open Classical in
+/-- `S = T` for sets of atoms, enumerated or kept unevaluated: where the
+definition answers, it answers whether they have the same atoms. -/
+theorem equal_atomSet {χ w n} {S T : Val} {x y : List Val}
+    (hS : AtomSet (tie (.classical χ) w n) S x) (hT : AtomSet (tie (.classical χ) w n) T y) {b}
+    (h : (tie (.classical χ) w n).equal S T = .ok b) : b = decide (∀ v, v ∈ x ↔ v ∈ y) := by
+  obtain ⟨hx, hSs, hSi, hSx, hSm⟩ := hS
+  obtain ⟨hy, hTs, hTi, hTx, hTm⟩ := hT
+  have viaSame : (tie (.classical χ) w n).equal S T =
+      (Oracle.classical χ).same ((tie (.classical χ) w n).mem · S) ((tie (.classical χ) w n).mem · T) →
+      b = decide (∀ v, v ∈ x ↔ v ∈ y) := fun e => by
+    rw [e] at h
+    rw [same_ok h]
+    exact decide_eq_decide.2 (forall_congr' fun v => by rw [hSm, hTm])
+  cases S with
+  | lazy s =>
+    apply viaSame
+    rw [equal_lazy T hSs (hSi s rfl), hTs, tie_O]; rfl
+  | set x' =>
+    cases T with
+    | lazy t =>
+      apply viaSame
+      rw [equal_lazy_right _ hTs (hTi t rfl), hSs, tie_O]; rfl
+    | set y' =>
+      cases hSx x' rfl; cases hTx y' rfl
+      change allOf ((x.map ((tie (.classical χ) w n).mem · (.set y))) ++
+        (y.map ((tie (.classical χ) w n).mem · (.set x)))) = .ok b at h
+      cases b
+      · obtain ⟨m', hm', e⟩ := allOf_false h
+        refine (decide_eq_false fun hxy => ?_).symm
+        rcases List.mem_append.1 hm' with h' | h' <;> obtain ⟨a, ha, rfl⟩ := List.mem_map.1 h'
+        · have := (hTm a).2 ((hxy a).1 ha); rw [e] at this; cases this
+        · have := (hSm a).2 ((hxy a).2 ha); rw [e] at this; cases this
+      · have h' := allOf_true h
+        refine (decide_eq_true fun a => ⟨fun ha => ?_, fun ha => ?_⟩).symm
+        · exact (hTm a).1 (h' _ (List.mem_append_left _ (List.mem_map_of_mem ha)))
+        · exact (hSm a).1 (h' _ (List.mem_append_right _ (List.mem_map_of_mem ha)))
+    | _ => cases hTs
+  | _ => cases hSs
+
+/-- So `S = T` answers alike for any ways of writing two sets of atoms. -/
+theorem equal_atomSets {χ w n} {S S' T T' : Val} {x y : List Val}
+    (hS : AtomSet (tie (.classical χ) w n) S x) (hS' : AtomSet (tie (.classical χ) w n) S' x)
+    (hT : AtomSet (tie (.classical χ) w n) T y) (hT' : AtomSet (tie (.classical χ) w n) T' y) :
+    Agree ((tie (.classical χ) w n).equal S T) ((tie (.classical χ) w n).equal S' T') :=
+  fun _ _ h1 h2 => (equal_atomSet hS hT h1).trans (equal_atomSet hS' hT' h2).symm
+
 section
 variable (χ : (Val → Prop) → Val) (w : World) (m : Nat)
 
 /-- Twins one level deep, as the definition at depth `m + 3` compares them:
 a value and itself, a set of atoms and a set kept unevaluated with the
 same members, a function from atoms and one kept unevaluated with the
-same domain mapping each key alike. -/
+same domain, at the two depths `=` looks it up, mapping each key alike. -/
 inductive Twin0 : Val → Val → Prop
   | same (v) : Twin0 v v
   | set {y s} : (∀ u ∈ y, u.atom) → (Val.lazy s).isSet → s.infinite = false →
       SameMembers (tie (.classical χ) w (m + 3)) (.set y) (.lazy s) → Twin0 (.set y) (.lazy s)
   | fcn {g D x e ρ σ} : (∀ p ∈ g, p.1.atom) → (Val.lazy D).isSet → D.infinite = false →
       SameMembers (tie (.classical χ) w (m + 2)) (.set (g.map Prod.fst)) (.lazy D) →
+      SameMembers (tie (.classical χ) w (m + 3)) (.set (g.map Prod.fst)) (.lazy D) →
       (∀ p ∈ g, (tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) p.1 = .ok p.2) →
       Twin0 (.fcn g) (.lazy (.fcn (.lazy D) x e ρ σ))
 
@@ -95,7 +161,7 @@ theorem equal_lift {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
     · exact equal_twin (n := m + 1) hy hs hi hm hv
     · rw [(equal_apart _ rfl rfl rfl).2, (equal_apart _ (isFcn_of_isSet hs) rfl rfl).2]
       exact Agree.refl
-  | fcn hk hD hi hm happ =>
+  | fcn hk hD hi hm _ happ =>
     rcases hv with hv | ⟨h, rfl, hh, hn⟩
     · have hvf : v.isFcn = false := by
         rcases hv with hv | ⟨x, rfl, -⟩ | ⟨u, rfl, hu, -⟩ | ⟨x, rfl, -⟩
@@ -124,6 +190,95 @@ theorem all_lift (c : Ctx) {ps : List (Val × Val)} {p : Val → M Bool}
     (hp : ∀ q ∈ ps, Agree (p q.1) (p q.2)) :
     Agree (c.all (.set (ps.map (·.1))) p) (c.all (.set (ps.map (·.2))) p) :=
   all_twins _ _ c hp
+
+
+open Classical in
+/-- `f = h` and `F = h`, for `f` enumerated with atoms as keys, `F` kept
+unevaluated with the same domain at two depths and mapping each key
+alike, and `h` enumerated with atoms as keys. -/
+theorem equal_fcn_twin_left {g h : List (Val × Val)} {D : Lazy} {x e ρ σ}
+    (hk : ∀ p ∈ g, p.1.atom) (hD : (Val.lazy D).isSet) (hi : D.infinite = false)
+    (hm : SameMembers (tie (.classical χ) w (m + 2)) (.set (g.map Prod.fst)) (.lazy D))
+    (hm3 : SameMembers (tie (.classical χ) w (m + 3)) (.set (g.map Prod.fst)) (.lazy D))
+    (happ : ∀ p ∈ g, (tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) p.1 = .ok p.2)
+    (hh : ∀ p ∈ h, p.1.atom) :
+    Agree ((tie (.classical χ) w (m + 3)).equal (.fcn g) (.fcn h))
+      ((tie (.classical χ) w (m + 3)).equal (.lazy (.fcn (.lazy D) x e ρ σ)) (.fcn h)) := by
+  have gk : ∀ u ∈ g.map Prod.fst, u.atom := fun u hu => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact hk p hp
+  have hk' : ∀ u ∈ h.map Prod.fst, u.atom := fun u hu => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact hh p hp
+  show Agree (do
+      if !(← (tie (.classical χ) w (m + 2)).equal (.set (g.map Prod.fst)) (.set (h.map Prod.fst))) then
+        return false
+      allOf (g.map fun (k, u) => do (tie (.classical χ) w (m + 2)).equal u (← (tie (.classical χ) w (m + 2)).apply (.fcn h) k)))
+    (do
+      if !(← (tie (.classical χ) w (m + 2)).equal (.lazy D) (.set (h.map Prod.fst))) then return false
+      (tie (.classical χ) w (m + 3)).all (.lazy D) fun k => do
+        (tie (.classical χ) w (m + 2)).equal (← (tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) k)
+          (← (tie (.classical χ) w (m + 2)).apply (.fcn h) k))
+  refine Agree.bind (equal_atomSets (atomSet_set gk) (atomSet_lazy gk hD hi hm)
+    (atomSet_set hk') (atomSet_set hk')) fun b => ?_
+  cases b
+  · exact Agree.refl
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  rw [all_lazy hD, tie_O]
+  intro b1 b2 h1 h2
+  obtain ⟨-, rfl⟩ := all_ok h2
+  have mem3 v : (tie (.classical χ) w (m + 3)).mem v (.lazy D) = .ok true ↔ v ∈ g.map Prod.fst :=
+    mem_lazy_atoms (n := m + 1) gk hm3 v
+  have hp : ∀ p ∈ g, ((tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) p.1 >>= fun a =>
+      (tie (.classical χ) w (m + 2)).apply (.fcn h) p.1 >>= fun b => (tie (.classical χ) w (m + 2)).equal a b) =
+      ((tie (.classical χ) w (m + 2)).apply (.fcn h) p.1 >>= fun b => (tie (.classical χ) w (m + 2)).equal p.2 b) :=
+    fun p hp => by rw [happ p hp]; rfl
+  cases b1
+  · obtain ⟨r, hr, e⟩ := allOf_false h1
+    obtain ⟨⟨k, u⟩, hku, rfl⟩ := List.mem_map.1 hr
+    refine (decide_eq_false fun hall => ?_).symm
+    have := hall k ((mem3 k).2 (List.mem_map_of_mem (f := Prod.fst) hku))
+    rw [hp _ hku] at this
+    rw [this] at e; cases e
+  · have h' := allOf_true h1
+    refine (decide_eq_true fun v hv => ?_).symm
+    obtain ⟨⟨k, u⟩, hku, rfl⟩ := List.mem_map.1 ((mem3 v).1 hv)
+    rw [hp _ hku]
+    exact h' _ (List.mem_map_of_mem hku)
+
+/-- `A = v` and `B = v`, for twins `A` and `B` one level deep. -/
+theorem equal_lift_left {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
+    Agree ((tie (.classical χ) w (m + 3)).equal A v) ((tie (.classical χ) w (m + 3)).equal B v) := by
+  cases h with
+  | same => exact Agree.refl
+  | set hy hs hi hm =>
+    rcases hv with (hv | ⟨x, rfl, hx⟩ | ⟨u, rfl, hu, hj⟩ | ⟨x, rfl, a, ha, has⟩) | ⟨h, rfl, -⟩
+    · cases v <;> simp [Val.atom] at hv <;> simp [Ctx.equal, Val.isFcn, Val.isSet] <;>
+        exact Agree.refl
+    · exact equal_atomSets (n := m + 3) (atomSet_set (n := m + 1) hy) (atomSet_lazy hy hs hi hm)
+        (atomSet_set hx) (atomSet_set hx)
+    · exact (equal_agree_lazy (tie_O ..) rfl hs hm hu hj).2
+    · rw [equal_lazy _ hs hi, tie_O]
+      simp only [Val.isSet, ite_true]
+      rw [classical_same, ite_eq_right fun h => not_decided χ w (m + 1) ha has h.2]
+      exact Agree.err_right
+    · rw [(equal_apart _ rfl rfl rfl).1, (equal_apart _ (isFcn_of_isSet hs) rfl rfl).1]
+      exact Agree.refl
+  | fcn hk hD hi hm hm3 happ =>
+    rcases hv with hv | ⟨h, rfl, hh, -⟩
+    · have hvf : v.isFcn = false := by
+        rcases hv with hv | ⟨x, rfl, -⟩ | ⟨u, rfl, hu, -⟩ | ⟨x, rfl, -⟩
+        · cases v <;> simp_all [Val.atom, Val.isFcn]
+        · rfl
+        · exact isFcn_of_isSet hu
+        · rfl
+      rw [(equal_apart _ hvf rfl rfl).2, (equal_apart _ hvf rfl rfl).2]
+      exact Agree.refl
+    · exact equal_fcn_twin_left hk hD hi hm hm3 happ hh
+
+/-- `A \in S` and `B \in S`, for twins `A` and `B` one level deep and `S`
+enumerated, its members of `Probe'`. -/
+theorem mem_lift_left {A B : Val} (h : Twin0 χ w m A B) {l : List Val} (hl : ∀ v ∈ l, Probe' v) :
+    Agree ((tie (.classical χ) w (m + 5)).mem A (.set l)) ((tie (.classical χ) w (m + 5)).mem B (.set l)) :=
+  Agree.rel.anyOf (Agree.rel.forall₂_map fun v hv => equal_lift_left h (hl v hv))
 
 end
 
