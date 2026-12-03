@@ -129,7 +129,10 @@ atoms, a set kept unevaluated (`equal_twin`), or a set with a set as a
 member, as membership in that is `unknown` at every depth: a set kept
 unevaluated may be nested deeper than any depth, as `{} \cup {}` nested
 `k` times (`not_decided`). So does `v \in {A1, ..., Ak}` with each `Ai`
-so written (`mem_twins`).
+so written (`mem_twins`). Over such a family, `\A` and `\E` answer alike
+where `P` answers alike on each twin (`all_twins`), and `CHOOSE` takes
+`Ai` where the other takes `Bi` (`choose_twins`): with one `Bi` that
+satisfies `P`, else it has no value, so χ need not agree on twins.
 
 Sets it has equal are equal as `=` should be: `=` is transitive among
 sets kept unevaluated and not marked infinite (`eq_trans_lazy`), and

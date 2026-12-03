@@ -32,6 +32,9 @@ atoms, is written unevaluated, for `v` an atom, a set of atoms, a set
 kept unevaluated (`equal_twin`, `mem_twins`), or a set with a set as a
 member: no depth decides membership in that (`not_decided`), so the
 definition does not answer `v = B` for `B` kept unevaluated.
+Over `{A1, ..., Ak}` and `{B1, ..., Bk}`, where `P` answers alike on `Ai`
+and `Bi`, `\A` and `\E` answer alike (`all_twins`, `any_twins`), and
+`CHOOSE` takes `Ai` where the other takes `Bi` (`choose_twins`).
 
 `e = e` is `TRUE` for any `e`, even one whose value TLA⁺ leaves open
 (`op_same`): `{x \in Nat : <<>>[x] = <<>>[x]}` is `Nat` (`mem_emptyAt`).
@@ -870,5 +873,89 @@ theorem mem_twins {χ w n} (ps : List (List Val × Lazy))
   | cons p ps ih =>
     obtain ⟨hy, hs, hi, hm⟩ := h p (.head _)
     exact .cons (equal_twin hy hs hi hm hv) (ih fun q hq => h q (.tail _ hq))
+
+/-! ## Quantifiers and `CHOOSE` over a family of twins -/
+
+section
+variable {α : Type} (A B : α → Val)
+
+/-- `\A x \in {A1, ..., Ak} : P` and `\A x \in {B1, ..., Bk} : P`, where
+`P` answers alike on `Ai` and `Bi`. -/
+theorem all_twins (c : Ctx) {ps : List α} {p : Val → M Bool}
+    (hp : ∀ q ∈ ps, Agree (p (A q)) (p (B q))) :
+    Agree (c.all (.set (ps.map A)) p) (c.all (.set (ps.map B)) p) := by
+  apply Agree.rel.strictAll
+  simp only [List.map_map]
+  exact Agree.rel.forall₂_map fun q hq => hp q hq
+
+theorem any_twins (c : Ctx) {ps : List α} {p : Val → M Bool}
+    (hp : ∀ q ∈ ps, Agree (p (A q)) (p (B q))) :
+    Agree (c.any (.set (ps.map A)) p) (c.any (.set (ps.map B)) p) :=
+  Agree.rel.map _ (all_twins A B c fun q hq => Agree.rel.map _ (hp q hq))
+
+theorem filterAuxM_twins {f g : Val → M Bool} :
+    ∀ {ps : List α} {qs : List α} {l1 l2 : List Val}, (∀ q ∈ ps, Agree (f (A q)) (g (B q))) →
+      List.filterAuxM f (ps.map A) (qs.map A) = .ok l1 → List.filterAuxM g (ps.map B) (qs.map B) = .ok l2 →
+      ∃ rs : List α, l1 = rs.map A ∧ l2 = rs.map B
+  | [], qs, _, _, _, h1, h2 => by
+    simp [List.filterAuxM, pure, Except.pure] at h1 h2; exact ⟨qs, h1.symm, h2.symm⟩
+  | q :: ps, qs, _, _, hp, h1, h2 => by
+    simp only [List.map_cons, List.filterAuxM] at h1 h2
+    cases e1 : f (A q) with
+    | error => simp [e1, bind, Except.bind] at h1
+    | ok b1 =>
+    cases e2 : g (B q) with
+    | error => simp [e2, bind, Except.bind] at h2
+    | ok b2 =>
+    simp only [e1, e2, bind, Except.bind] at h1 h2
+    cases hp q (.head _) b1 b2 e1 e2
+    have hp' := fun r hr => hp r (List.mem_cons_of_mem _ hr)
+    cases b1
+    · exact filterAuxM_twins hp' h1 h2
+    · exact filterAuxM_twins (qs := q :: qs) hp' h1 h2
+
+theorem filterM_twins {f g : Val → M Bool} {ps : List α} {l1 l2 : List Val}
+    (hp : ∀ q ∈ ps, Agree (f (A q)) (g (B q))) (h1 : (ps.map A).filterM f = .ok l1)
+    (h2 : (ps.map B).filterM g = .ok l2) : ∃ rs : List α, l1 = rs.map A ∧ l2 = rs.map B := by
+  simp only [List.filterM, bind, Except.bind] at h1 h2
+  cases e1 : List.filterAuxM f (ps.map A) [] <;> cases e2 : List.filterAuxM g (ps.map B) [] <;>
+    simp only [e1, e2] at h1 h2
+  · cases h1
+  · cases h1
+  · cases h2
+  · obtain ⟨rs, rfl, rfl⟩ := filterAuxM_twins A B (qs := []) hp e1 e2
+    simp only [pure, Except.pure, Except.ok.injEq] at h1 h2
+    exact ⟨rs.reverse, by simp [← h1], by simp [← h2]⟩
+
+/-- `CHOOSE x \in {A1, ..., Ak} : P` is `Ai` where `CHOOSE x \in {B1, ...,
+Bk} : P` is `Bi`, for `Bi` kept unevaluated and `P` answering alike on
+`Ai` and `Bi`: one satisfies `P`, else the second has no value. -/
+theorem choose_twins {χ} (c : Ctx) (hO : c.O = .classical χ) (hB : ∀ q, (B q).ground = false)
+    {ps : List α} {σ ρ x body} (hp : ∀ q ∈ ps, Agree (c.ev σ ((x, .val (A q)) :: ρ) body >>= asBool)
+      (c.ev σ ((x, .val (B q)) :: ρ) body >>= asBool)) {a b}
+    (h1 : c.binder σ ρ .choose x (.set (ps.map A)) body = .ok a)
+    (h2 : c.binder σ ρ .choose x (.set (ps.map B)) body = .ok b) : ∃ q, a = A q ∧ b = B q := by
+  rw [binder_choose_set] at h1 h2
+  cases e1 : (ps.map A).filterM (fun v => c.ev σ ((x, .val v) :: ρ) body >>= asBool) with
+  | error => rw [e1] at h1; cases h1
+  | ok l1 =>
+  cases e2 : (ps.map B).filterM (fun v => c.ev σ ((x, .val v) :: ρ) body >>= asBool) with
+  | error => rw [e2] at h2; cases h2
+  | ok l2 =>
+  rw [e1] at h1; rw [e2] at h2
+  simp only [bind, Except.bind] at h1 h2
+  obtain ⟨rs, rfl, rfl⟩ := filterM_twins A B hp e1 e2
+  rw [hO] at h1 h2
+  match rs with
+  | [] => simp [Oracle.classical] at h1
+  | [q] =>
+    simp only [Oracle.classical, List.map, List.isEmpty, Bool.true_or, ite_true, pure, Except.pure,
+      Except.ok.injEq] at h1 h2
+    refine ⟨q, ?_, ?_⟩
+    · rw [← h1]; simp only [List.find?]; split <;> rfl
+    · rw [← h2]; simp only [List.find?]; split <;> rfl
+  | q :: r :: _ => simp [Oracle.classical, hB] at h2
+
+end
 
 end Ref
