@@ -81,12 +81,12 @@ from TLC.
     lists of each state's nodes, and the cache of its conditions are in
     files with `-metadir`, as the states and steps; the nodes' search
     fields, which each worker writes, are apart in memory. Of 823K
-    states, `[]<>P` under fairness checks under a 125 MB limit with one
-    worker and 250 MB with four. Still in memory: per state, its TLC
+    states, `[]<>P` under fairness checks under a 90 MB limit with one
+    worker and 200 MB with four. Still in memory: per state, its TLC
     fingerprint, where its steps start and the decoded states' table (8
     bytes each); per node, its search fields (16 bytes) and the search's
-    stacks (12); the decoded states themselves, up to 32 MB in each
-    process.
+    stacks (12); the decoded states, up to a sixteenth of the memory; and
+    in each worker, the pages of the checker's heap it writes.
   - Every state found, encoded, for traces and liveness. TLC keeps only
     the states still to expand (`DiskStateQueue`), and for a trace a
     file of each state's fingerprint and predecessor (`TLCTrace`), from

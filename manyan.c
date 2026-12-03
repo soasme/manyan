@@ -18288,11 +18288,16 @@ static int nknown, known_states;
 static size_t *step_atoms, known_steps;
 static signed char **atom_vals;
 static Value ***decoded;
+static int capdecoded;
 static Arena decoded_arena;
 
 /* The decoded states past this many bytes are dropped where the checks
-   hold none of them, at decoded_trim. */
-#define DECODED_BUDGET ((size_t)32 << 20)
+   hold none of them, at decoded_trim: 32 MB, or a sixteenth of the
+   memory, shared by the workers, if that is less. */
+static size_t decoded_budget(void) {
+    size_t budget = memory_size() / 16 / (size_t)(nworkers > 1 ? nworkers : 1);
+    return budget > (size_t)32 << 20 ? (size_t)32 << 20 : budget < (size_t)1 << 20 ? (size_t)1 << 20 : budget;
+}
 static int decoded_full;
 static unsigned ndecodes;
 
@@ -18304,7 +18309,7 @@ static Value **state_values(int s) {
         decoded[s] = decode_state(s);
         decoding_ids = 0;
         arena = saved;
-        if (!(++ndecodes & 1023)) decoded_full = arena_bytes(&decoded_arena) > DECODED_BUDGET;
+        if (!(++ndecodes & 1023)) decoded_full = arena_bytes(&decoded_arena) > decoded_budget();
     }
     return decoded[s];
 }
@@ -18312,8 +18317,11 @@ static Value **state_values(int s) {
 /* None decoded: each check after the search decodes the states it needs again. */
 static void decoded_reset(void) {
     decoded_full = 0;
-    xfree(decoded);
-    decoded = xcalloc((size_t)nstates, sizeof(Value **));
+    if (capdecoded < nstates) {   /* else the same table, emptied: a worker's copy stays one */
+        xfree(decoded);
+        decoded = xcalloc((size_t)(capdecoded = nstates), sizeof(Value **));
+    }
+    else memset(decoded, 0, sizeof(Value **) * (size_t)capdecoded);
     arena_reset(&decoded_arena);
     if (decoded_ids) memset(decoded_ids, 0, sizeof(Value *) * ndecoded_ids);
     scratch_resets++;   /* a value's address may now be another's */
@@ -18555,7 +18563,7 @@ static int tnode_step(int n, int s, int e, int to) {
 typedef struct { int state, tnode; int *succ; int nsucc; char late; } PNode;
 /* A node's fields in a search of the product, apart from it: each worker
    searches its own copy, where the product itself may be a file's. */
-typedef struct { int index, low, mark; char onstack; } PSearch;
+typedef struct { int index, low, mark; char onstack, queued; } PSearch;
 
 static int product_acts;   /* the product is a simulation's */
 
@@ -18642,7 +18650,7 @@ static int pnode_find(int s, int t, int create) {
     PNode *p = &pnodes[npnodes];
     memset(p, 0, sizeof *p);
     p->state = s; p->tnode = t;
-    psearch[npnodes] = (PSearch){-1, 0, 0, 0};
+    psearch[npnodes] = (PSearch){-1, 0, 0, 0, 0};
     p->late = live_step >= s;
     return npnodes++;
 }
@@ -19969,7 +19977,7 @@ static void grow_follow(void) {
     }
     else pnodes_of = xrealloc(pnodes_of, sizeof(PRefs) * (size_t)n);
     memset(pnodes_of + ngrown, 0, sizeof(PRefs) * (size_t)(n - ngrown));
-    decoded = xrealloc(decoded, sizeof(Value **) * (size_t)n);
+    decoded = xrealloc(decoded, sizeof(Value **) * (size_t)(capdecoded = n));
     memset(decoded + ngrown, 0, sizeof(Value **) * (size_t)(n - ngrown));
     real_succ = xrealloc(real_succ, sizeof(Successors) * (size_t)n);
     memset(real_succ + ngrown, 0, sizeof(Successors) * (size_t)(n - ngrown));
@@ -20604,7 +20612,7 @@ static int sim_alone(TF *negated, int *roots, int nroots) {
 static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)) {
     int nq = nroots, *queue = xmalloc(sizeof(int) * (size_t)(nroots + 1)), qcap = nroots + 1;
     if (nroots) memcpy(queue, roots, sizeof(int) * (size_t)nroots);
-    for (int p = 0; p < npnodes; p++) psearch[p].index = -1, psearch[p].onstack = 0;
+    for (int p = 0; p < npnodes; p++) psearch[p].index = -1, psearch[p].onstack = psearch[p].queued = 0;
     int *stack = xmalloc(sizeof(int) * (size_t)npnodes), *cstack = xmalloc(sizeof(int) * (size_t)npnodes);
     int *cedge = xmalloc(sizeof(int) * (size_t)npnodes), index = 0, sp = 0, found = -1;
     for (int q = 0; q < nq && found < 0; q++) {
@@ -20619,9 +20627,10 @@ static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)
                 cstack[cp] = w, cedge[cp++] = 0;
                 for (int k = 0; k < pnodes[w].nsucc; k++) {
                     int x = pnodes[w].succ[k];
-                    if (psearch[x].index >= 0 || pem_step(w, k, NULL)) continue;
+                    if (psearch[x].index >= 0 || pem_step(w, k, NULL) || psearch[x].queued) continue;
                     if (nq == qcap) queue = xrealloc(queue, sizeof(int) * (size_t)(qcap *= 2));
-                    queue[nq++] = x;
+                    queue[nq++] = x;   /* once: a root again would be seen already */
+                    psearch[x].queued = 1;
                 }
                 w = -1;
             }
@@ -28968,7 +28977,7 @@ static void reset_check(void) {
     Z(spec_def); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
-    Z(decoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
+    Z(decoded); Z(capdecoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(live_cap); Z(nlive_cap); Z(tlc_fps);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
