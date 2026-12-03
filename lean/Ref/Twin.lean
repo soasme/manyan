@@ -112,6 +112,69 @@ theorem equal_atomSets {χ w n} {S S' T T' : Val} {x y : List Val}
     Agree ((tie (.classical χ) w n).equal S T) ((tie (.classical χ) w n).equal S' T') :=
   fun _ _ h1 h2 => (equal_atomSet hS hT h1).trans (equal_atomSet hS' hT' h2).symm
 
+open Classical in
+/-- `S \subseteq T` for sets of atoms, however written: whether the atoms
+of `x` are among those of `y`. -/
+theorem subseteq_atomSet {χ w n} {S T : Val} {x y : List Val}
+    (hS : AtomSet (tie (.classical χ) w n) S x) (hT : AtomSet (tie (.classical χ) w n) T y) {b}
+    (h : (tie (.classical χ) w n).subseteq S T = .ok b) : b = decide (∀ v ∈ x, v ∈ y) := by
+  obtain ⟨-, hSs, -, hSx, hSm⟩ := hS
+  obtain ⟨-, -, -, -, hTm⟩ := hT
+  unfold Ctx.subseteq at h
+  cases S with
+  | set x' =>
+    cases hSx x' rfl
+    apply bool_of_iff
+    rw [strictAll_ok h]
+    simp only [decide_eq_true_eq, hTm]
+  | lazy s =>
+    rw [all_lazy hSs, tie_O] at h
+    rw [(all_ok h).2]
+    exact decide_eq_decide.2 ⟨fun h v hv => (hTm v).1 (h v ((hSm v).2 hv)),
+      fun h v hv => (hTm v).2 (h v ((hSm v).1 hv))⟩
+  | _ => cases hSs
+
+theorem subseteq_atomSets {χ w n} {S S' T T' : Val} {x y : List Val}
+    (hS : AtomSet (tie (.classical χ) w n) S x) (hS' : AtomSet (tie (.classical χ) w n) S' x)
+    (hT : AtomSet (tie (.classical χ) w n) T y) (hT' : AtomSet (tie (.classical χ) w n) T' y) :
+    Agree ((tie (.classical χ) w n).subseteq S T) ((tie (.classical χ) w n).subseteq S' T') :=
+  fun _ _ h1 h2 => (subseteq_atomSet hS hT h1).trans (subseteq_atomSet hS' hT' h2).symm
+
+/-- `IsFiniteSet(S)` is `TRUE` of a set of atoms, however written. -/
+theorem isFiniteSet_atomSet {χ w n} {S : Val} {x : List Val} (hS : AtomSet (tie (.classical χ) w (n + 1)) S x)
+    {v} (h : (tie (.classical χ) w (n + 1)).strict1 "IsFiniteSet" S = .ok v) : v = .bool true := by
+  obtain ⟨hx, hSs, hSi, -, hSm⟩ := hS
+  cases S with
+  | set _ => cases h; rfl
+  | lazy s =>
+    rw [isFiniteSet_lazy hSs (hSi s rfl), tie_O] at h
+    have hO : (tie (.classical χ) w n).O.Apart := by rw [tie_O]; exact apart_classical χ
+    cases e : (Oracle.classical χ).finite (tie (.classical χ) w (n + 1)).eq
+        ((tie (.classical χ) w (n + 1)).mem · (.lazy s)) with
+    | error => rw [e] at h; cases h
+    | ok b =>
+      rw [e] at h; cases h
+      rw [classical_finite_list hSm (fun v hv => (equal_atom _ hO (hx v hv) v).2 rfl) true b rfl e]
+  | _ => cases hSs
+
+/-- `Cardinality(S)` of a set of atoms, however written, is how many atoms. -/
+theorem cardinality_atomSet {χ w n} {S : Val} {x : List Val} (hS : AtomSet (tie (.classical χ) w (n + 1)) S x)
+    (hn : x.Nodup) {v} (h : (tie (.classical χ) w (n + 1)).strict1 "Cardinality" S = .ok v) :
+    v = .int x.length := by
+  obtain ⟨hx, hSs, hSi, hSx, hSm⟩ := hS
+  cases S with
+  | set x' => cases hSx x' rfl; cases h; rfl
+  | lazy s =>
+    rw [cardinality_lazy hSs (hSi s rfl), tie_O] at h
+    have hO : (tie (.classical χ) w n).O.Apart := by rw [tie_O]; exact apart_classical χ
+    cases e : (Oracle.classical χ).card (tie (.classical χ) w (n + 1)).eq
+        ((tie (.classical χ) w (n + 1)).mem · (.lazy s)) with
+    | error => rw [e] at h; cases h
+    | ok k =>
+      rw [e] at h; cases h
+      rw [classical_card_list hSm hx (fun v u hu => equal_atom _ hO hu v) hn _ k rfl e]
+  | _ => cases hSs
+
 section
 variable (χ : (Val → Prop) → Val) (w : World) (m : Nat)
 

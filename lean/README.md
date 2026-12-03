@@ -151,7 +151,10 @@ kept unevaluated, a set of sets or a function from distinct atoms
 (`equal_lift`), and with the twins on the left (`equal_lift_left`);
 `S = T` for sets of atoms however each is written, so with twins on
 both sides (`equal_atomSets`); `v \in` a family of such twins
-(`mem_lift`), and a twin `\in` an enumerated set (`mem_lift_left`); `\A`,
+(`mem_lift`), and a twin `\in` an enumerated set (`mem_lift_left`);
+`S \subseteq T`, `IsFiniteSet` and `Cardinality` of sets of atoms
+however written (`subseteq_atomSets`, `isFiniteSet_atomSet`,
+`cardinality_atomSet`); `\A`,
 `\E` and `CHOOSE` over a family at any nesting where `P` answers alike
 on its members (`all_lift`, `choose_twins`); `f[a]` and `DOMAIN`.
 
@@ -163,9 +166,8 @@ with twins in its context:
   levels or more, whose comparisons run at depths where `SameMembers`
   is not assumed.
 - Every other operator on twins: `\cup`, `\cap`, `\`, `SUBSET`,
-  `UNION`, `\X`, `->`, `Seq`, `Cardinality`, `IsFiniteSet` (proved only
-  for one set enumerated and one kept unevaluated), `\subseteq`,
-  `\subset`, `Len`, `Head`, `Tail`, `Append`, `\o`, `SubSeq`, `:>`,
+  `UNION`, `\X`, `->`, `Seq`, `Cardinality` and `IsFiniteSet` beyond
+  sets of atoms, `\subseteq` beyond sets of atoms, `\subset`, `Len`, `Head`, `Tail`, `Append`, `\o`, `SubSeq`, `:>`,
   `@@`, record and function constructors, `EXCEPT`, and the binders
   building sets and functions (`{x \in S : P}`, `{e : x \in S}`,
   `[x \in S |-> e]`). Each must take twins to twins, and for those
