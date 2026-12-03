@@ -155,7 +155,11 @@ both sides (`equal_atomSets`); `v \in` a family of such twins
 `S \subseteq T`, `IsFiniteSet` and `Cardinality` of sets of atoms
 however written (`subseteq_atomSets`, `isFiniteSet_atomSet`,
 `cardinality_atomSet`), and `A \cup B`, a set of their atoms one level
-deeper (`cup_atomSet`); `\A`,
+deeper (`cup_atomSet`). With membership decided as well (`DAtomSet`:
+a value not among the atoms is not a member), which holds at every
+deeper depth once at one (`DAtomSet.succ`, by `sem_mono`), so do
+`A \ B` and `A \cap B` (`diff_dAtomSet`, `cap_dAtomSet`), and `A
+\subset B` is one value (`subset_dAtomSet`); `\A`,
 `\E` and `CHOOSE` over a family at any nesting where `P` answers alike
 on its members (`all_lift`, `choose_twins`); `f[a]` and `DOMAIN`.
 
@@ -166,15 +170,14 @@ with twins in its context:
   with a twin on the left of a set not enumerated; families nested two
   levels or more, whose comparisons run at depths where `SameMembers`
   is not assumed.
-- Every other operator on twins: `\cup` beyond sets of atoms, `\cap`
-  and `\` (a set kept unevaluated is `unknown` where a twin's membership
-  is, so these need membership decided, not only `SameMembers`), `SUBSET`,
-  `UNION`, `\X`, `->`, `Seq`, `Cardinality` and `IsFiniteSet` beyond
-  sets of atoms, `\subseteq` beyond sets of atoms, `\subset`, `Len`, `Head`, `Tail`, `Append`, `\o`, `SubSeq`, `:>`,
-  `@@`, record and function constructors, `EXCEPT`, and the binders
-  building sets and functions (`{x \in S : P}`, `{e : x \in S}`,
-  `[x \in S |-> e]`). Each must take twins to twins, and for those
-  that build a value kept unevaluated, `Twin` must hold of the results.
+- Every other operator on twins: `\cup`, `\cap`, `\`, `\subset`,
+  `\subseteq`, `Cardinality` and `IsFiniteSet` beyond sets of atoms;
+  `SUBSET`, `UNION`, `\X`, `->`, `Seq`, `Len`, `Head`, `Tail`, `Append`,
+  `\o`, `SubSeq`, `:>`, `@@`, record and function constructors,
+  `EXCEPT`, and the binders building sets and functions (`{x \in S :
+  P}`, `{e : x \in S}`, `[x \in S |-> e]`). Each must take twins to
+  twins, and for those that build a value kept unevaluated, `Twin` must
+  hold of the results.
 - The evaluator itself: `eval` and `op` by induction, an environment of
   twins giving twin results, which needs each case above.
 

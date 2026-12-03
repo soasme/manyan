@@ -1,4 +1,5 @@
 import Ref.Lazy
+import Ref.Mono
 
 /-!
 # Values written differently
@@ -184,14 +185,13 @@ theorem equal_atom_ok (c : Ctx) (hO : c.O = .classical χ) {u : Val} (hu : u.ato
     simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
 
 theorem anyOf_atoms (v : Val) : ∀ {out : List Val}, (∀ u ∈ out, u.atom) →
-    ∃ b, anyOf (out.map ((tie (.classical χ) w (n + 1)).equal v)) = .ok b ∧ (b = true ↔ v ∈ out)
+    ∃ b, anyOf (out.map ((tie (.classical χ) w n).equal v)) = .ok b ∧ (b = true ↔ v ∈ out)
   | [], _ => ⟨false, rfl, by simp⟩
   | u :: out, h => by
     obtain ⟨b, hb, hiff⟩ := anyOf_atoms v (out := out) fun u' hu' => h u' (.tail _ hu')
-    have hO : (tie (.classical χ) w n).O.Apart := by rw [tie_O]; exact apart_classical χ
     have hu := h u (.head _)
-    obtain ⟨a, ha⟩ := equal_atom_ok (tie (.classical χ) w (n + 1)) (tie_O ..) hu v
-    have e := equal_atom (tie (.classical χ) w (n + 1)) (by rw [tie_O]; exact apart_classical χ) hu v
+    obtain ⟨a, ha⟩ := equal_atom_ok (tie (.classical χ) w n) (tie_O ..) hu v
+    have e := equal_atom (tie (.classical χ) w n) (by rw [tie_O]; exact apart_classical χ) hu v
     rw [List.map_cons, anyOf_cons, ha, hb]
     cases a
     · refine ⟨b, rfl, ?_⟩
@@ -232,7 +232,7 @@ theorem mkSet_atoms {vs : List Val} (hv : ∀ u ∈ vs, u.atom) {R}
     rw [e] at h; cases h
     refine ⟨r, rfl, ?_⟩
     have := foldlM_atoms (fun out a r ho ha hr => by
-        obtain ⟨b, hb, hiff⟩ := anyOf_atoms (χ := χ) (w := w) (n := n) a ho
+        obtain ⟨b, hb, hiff⟩ := anyOf_atoms (χ := χ) (w := w) (n := n + 1) a ho
         have hb' : anyOf (out.map ((tie (.classical χ) w (n + 2)).eq a)) = .ok b := hb
         simp only [hb', bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hr
         subst hr
@@ -274,6 +274,175 @@ theorem cup_atomSet {A B : Val} {x y : List Val} (hA : AtomSet (tie (.classical 
     | skip
   obtain ⟨z, rfl, hz, hm⟩ := mkSet_atoms (fun u hu => (List.mem_append.1 hu).elim (hx u) (hy u)) h
   exact ⟨z, atomSet_set hz, fun v => by rw [hm, List.mem_append]⟩
+
+end
+
+/-! ## Sets of atoms with membership decided -/
+
+/-- A set of atoms whose membership is decided: a value not among them is
+not a member. Unlike `SameMembers` alone, this holds at every deeper
+depth too (`DAtomSet.succ`). -/
+def DAtomSet (c : Ctx) (S : Val) (x : List Val) : Prop :=
+  AtomSet c S x ∧ ∀ v, v ∉ x → c.mem v S = .ok false
+
+section
+variable {χ : (Val → Prop) → Val} {w : World}
+
+theorem mem_succ {k v S b} (h : (tie (.classical χ) w k).mem v S = .ok b) :
+    (tie (.classical χ) w (k + 1)).mem v S = .ok b := by
+  have := (tie_mono (.classical χ) w (mono_classical χ) k).mem v S
+  rw [h] at this; exact this
+
+theorem DAtomSet.mem {c S x} (h : DAtomSet c S x) (v) : ∃ b, c.mem v S = .ok b ∧ (b = true ↔ v ∈ x) := by
+  by_cases hv : v ∈ x
+  · exact ⟨true, (h.1.2.2.2.2 v).2 hv, by simp [hv]⟩
+  · exact ⟨false, h.2 v hv, by simp [hv]⟩
+
+theorem DAtomSet.succ {k S x} (h : DAtomSet (tie (.classical χ) w k) S x) :
+    DAtomSet (tie (.classical χ) w (k + 1)) S x := by
+  have hm := h.mem
+  obtain ⟨⟨hx, hs, hi, hsx, _⟩, hf⟩ := h
+  refine ⟨⟨hx, hs, hi, hsx, fun v => ?_⟩, fun v hv => mem_succ (hf v hv)⟩
+  obtain ⟨b, hb, hiff⟩ := hm v
+  rw [mem_succ hb, Except.ok.injEq, hiff]
+
+theorem dAtomSet_set {n x} (hx : ∀ u ∈ x, u.atom) : DAtomSet (tie (.classical χ) w (n + 2)) (.set x) x := by
+  refine ⟨atomSet_set hx, fun v hv => ?_⟩
+  obtain ⟨b, hb, hiff⟩ := anyOf_atoms (χ := χ) (w := w) (n := n) v hx
+  cases b
+  · exact hb
+  · exact absurd (hiff.1 rfl) hv
+
+/-- Filtering atoms and enumerating the rest. -/
+theorem filter_mkSet {n} {l : List Val} (hl : ∀ u ∈ l, u.atom) {p : Val → M Bool} {Q : Val → Prop}
+    (hp : ∀ v ∈ l, ∃ b, p v = .ok b ∧ (b = true ↔ Q v)) {R}
+    (h : (do let r ← l.filterM p; (tie (.classical χ) w (n + 2)).mkSet r) = .ok R) :
+    ∃ z, R = .set z ∧ (∀ u ∈ z, u.atom) ∧ ∀ v, v ∈ z ↔ v ∈ l ∧ Q v := by
+  cases e : l.filterM p with
+  | error => rw [e] at h; cases h
+  | ok r =>
+    rw [e] at h
+    have hr := filterM_ok e
+    obtain ⟨z, rfl, hz, hm⟩ := mkSet_atoms (fun u hu => hl u ((hr u).1 hu).1) h
+    refine ⟨z, rfl, hz, fun v => ?_⟩
+    rw [hm, hr]
+    constructor
+    · rintro ⟨hv, e⟩
+      obtain ⟨b, hb, hiff⟩ := hp v hv
+      rw [hb] at e; cases e
+      exact ⟨hv, hiff.1 rfl⟩
+    · rintro ⟨hv, q⟩
+      obtain ⟨b, hb, hiff⟩ := hp v hv
+      rw [hb, hiff.2 q]
+      exact ⟨hv, rfl⟩
+
+open Classical in
+/-- `A \ B` of sets of atoms, however written, with membership decided. -/
+theorem diff_dAtomSet {n A B x y} (hA : DAtomSet (tie (.classical χ) w (n + 2)) A x)
+    (hB : DAtomSet (tie (.classical χ) w (n + 2)) B y) {R}
+    (h : (tie (.classical χ) w (n + 2)).strict2 "\\" A B = .ok R) :
+    ∃ z, DAtomSet (tie (.classical χ) w (n + 3)) R z ∧ ∀ v, v ∈ z ↔ v ∈ x ∧ v ∉ y := by
+  have hAm := hA.mem
+  have hBm := hB.mem
+  obtain ⟨⟨hx, hAs, hAi, hAx, -⟩, -⟩ := hA
+  obtain ⟨⟨hy, hBs, hBi, hBx, -⟩, -⟩ := hB
+  cases A with
+  | set a =>
+    cases hAx a rfl
+    simp [Ctx.strict2, hBs] at h
+    obtain ⟨z, rfl, hz, hm⟩ := filter_mkSet hx (Q := fun v => v ∉ y) (fun v _ => by
+      obtain ⟨b, hb, hiff⟩ := hBm v
+      refine ⟨!b, by rw [hb]; rfl, ?_⟩
+      cases b <;> simp_all) h
+    exact ⟨z, dAtomSet_set (n := n + 1) hz, hm⟩
+  | lazy s =>
+    have hR : R = .lazy (.diff (.lazy s) B) := by
+      simp [Ctx.strict2, hBs, hAs] at h; exact (Except.ok.inj h).symm
+    subst hR
+    refine ⟨x.filter fun v => decide (v ∉ y), ⟨⟨fun u hu => hx u (List.mem_filter.1 hu).1, rfl, ?_,
+      (fun _ h => nomatch h), fun v => ?_⟩, fun v hv => ?_⟩, fun v => by simp [List.mem_filter]⟩
+    · rintro _ ⟨⟩
+      have := hAi s rfl
+      cases B <;> simp_all [Lazy.infinite]
+    · obtain ⟨a, ha, hia⟩ := hAm v
+      obtain ⟨b, hb, hib⟩ := hBm v
+      show (do pure ((← (tie (.classical χ) w (n + 2)).mem v (.lazy s)) &&
+        !(← (tie (.classical χ) w (n + 2)).mem v B)) : M Bool) = _ ↔ _
+      rw [ha, hb]
+      cases a <;> cases b <;> simp_all [List.mem_filter, pure, Except.pure, bind, Except.bind]
+    · obtain ⟨a, ha, hia⟩ := hAm v
+      obtain ⟨b, hb, hib⟩ := hBm v
+      show (do pure ((← (tie (.classical χ) w (n + 2)).mem v (.lazy s)) &&
+        !(← (tie (.classical χ) w (n + 2)).mem v B)) : M Bool) = _
+      rw [ha, hb]
+      cases a <;> cases b <;> simp_all [List.mem_filter, pure, Except.pure, bind, Except.bind]
+  | _ => cases hAs
+
+open Classical in
+/-- `A \cap B` of sets of atoms, however written, with membership decided
+one level below. -/
+theorem cap_dAtomSet {n A B x y} (hA : DAtomSet (tie (.classical χ) w (n + 1)) A x)
+    (hB : DAtomSet (tie (.classical χ) w (n + 1)) B y) {R}
+    (h : (tie (.classical χ) w (n + 2)).strict2 "\\cap" A B = .ok R) :
+    ∃ z, DAtomSet (tie (.classical χ) w (n + 3)) R z ∧ ∀ v, v ∈ z ↔ v ∈ x ∧ v ∈ y := by
+  have hA1 := hA.mem
+  have hB1 := hB.mem
+  have hA2 := hA.succ.mem
+  have hB2 := hB.succ.mem
+  obtain ⟨⟨hx, hAs, hAi, hAx, -⟩, -⟩ := hA
+  obtain ⟨⟨hy, hBs, hBi, hBx, -⟩, -⟩ := hB
+  cases A with
+  | set a =>
+    cases hAx a rfl
+    simp [Ctx.strict2] at h
+    obtain ⟨z, rfl, hz, hm⟩ := filter_mkSet hx (Q := fun v => v ∈ y) (fun v _ => hB2 v) h
+    exact ⟨z, dAtomSet_set (n := n + 1) hz, hm⟩
+  | lazy s =>
+    cases B with
+    | set b =>
+      cases hBx b rfl
+      simp [Ctx.strict2] at h
+      obtain ⟨z, rfl, hz, hm⟩ := filter_mkSet hy (Q := fun v => v ∈ x) (fun v _ => hA2 v) h
+      exact ⟨z, dAtomSet_set (n := n + 1) hz, fun v => by rw [hm, and_comm]⟩
+    | lazy t =>
+      have hR : R = .lazy (.diff (.lazy s) (.lazy (.diff (.lazy s) (.lazy t)))) := by
+        simp [Ctx.strict2, hBs, hAs] at h; exact (Except.ok.inj h).symm
+      subst hR
+      have key v : (tie (.classical χ) w (n + 3)).mem v (.lazy (.diff (.lazy s) (.lazy (.diff (.lazy s) (.lazy t))))) =
+          .ok (decide (v ∈ x ∧ v ∈ y)) := by
+        obtain ⟨a1, ha1, hia1⟩ := hA1 v
+        obtain ⟨b1, hb1, hib1⟩ := hB1 v
+        obtain ⟨a2, ha2, hia2⟩ := hA2 v
+        show (do pure ((← (tie (.classical χ) w (n + 2)).mem v (.lazy s)) &&
+          !(← (do pure ((← (tie (.classical χ) w (n + 1)).mem v (.lazy s)) &&
+            !(← (tie (.classical χ) w (n + 1)).mem v (.lazy t))) : M Bool))) : M Bool) = _
+        rw [ha2, ha1, hb1]
+        cases a1 <;> cases a2 <;> cases b1 <;> simp_all [pure, Except.pure, bind, Except.bind]
+      refine ⟨x.filter fun v => decide (v ∈ y), ⟨⟨fun u hu => hx u (List.mem_filter.1 hu).1, rfl,
+        (fun _ h => by cases h; rfl), (fun _ h => nomatch h), fun v => ?_⟩, fun v hv => ?_⟩,
+        fun v => by simp [List.mem_filter]⟩
+      · rw [key]; simp [List.mem_filter]
+      · rw [key]; simp_all [List.mem_filter]
+    | _ => cases hBs
+  | _ => cases hAs
+
+open Classical in
+/-- `A \subset B` of sets of atoms, however written. -/
+theorem subset_dAtomSet {n A B x y} (hA : DAtomSet (tie (.classical χ) w (n + 2)) A x)
+    (hB : DAtomSet (tie (.classical χ) w (n + 2)) B y) {b}
+    (h : (tie (.classical χ) w (n + 3)).strict2 "\\subset" A B = .ok b) :
+    b = .bool (decide (∀ v ∈ x, v ∈ y) && !decide (∀ v, v ∈ x ↔ v ∈ y)) := by
+  change (do pure (.bool ((← (tie (.classical χ) w (n + 3)).subseteq A B) &&
+    !(← (tie (.classical χ) w (n + 2)).equal A B))) : M Val) = _ at h
+  cases e1 : (tie (.classical χ) w (n + 3)).subseteq A B with
+  | error => rw [e1] at h; cases h
+  | ok b1 =>
+    cases e2 : (tie (.classical χ) w (n + 2)).equal A B with
+    | error => rw [e1, e2] at h; cases h
+    | ok b2 =>
+      rw [e1, e2] at h
+      cases h
+      rw [subseteq_atomSet hA.succ.1 hB.succ.1 e1, equal_atomSet hA.1 hB.1 e2]
 
 end
 
