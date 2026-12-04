@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing — Manyan</title>
+<meta name="description" content="How Manyan is tested against TLC and Apalache: conformance suites, fuzzing, and reference semantics.">
+<link rel="canonical" href="https://manyan.julin.ai/manual/testing/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Testing — Manyan">
+<meta property="og:description" content="How Manyan is tested against TLC and Apalache: conformance suites, fuzzing, and reference semantics.">
+<meta property="og:url" content="https://manyan.julin.ai/manual/testing/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Testing — Manyan">
+<meta name="twitter:description" content="How Manyan is tested against TLC and Apalache: conformance suites, fuzzing, and reference semantics.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Testing", "description": "How Manyan is tested against TLC and Apalache: conformance suites, fuzzing, and reference semantics.", "url": "https://manyan.julin.ai/manual/testing/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Manual"}, {"@type": "ListItem", "position": 3, "name": "Testing", "item": "https://manyan.julin.ai/manual/testing/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.21.0</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html" class="active">Manual</a><a href="../../reference/standard/index.html">Reference</a><a href="../../benchmarks/index.html">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html" class="active">Testing</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Manual</div>
+      
+      <h1>Testing</h1>
+      <div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>make test              <span class="tok-cmt"># tests/spec with 1 and with 4 workers, also checking each result against its report and each second check in a process against a first; the Python package</span>
+make test-javascript   <span class="tok-cmt"># tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)</span>
+make site              <span class="tok-cmt"># docs/ as the site&#x27;s HTML pages, with the playground, in .obj/site (needs Python-Markdown)</span>
+make test-spec-oracle  <span class="tok-cmt"># also runs TLC on every test (downloads tla2tools 1.8.0)</span>
+make bless ONLY=name   <span class="tok-cmt"># writes a test&#x27;s expected output from TLC</span>
+make sanitize          <span class="tok-cmt"># tests/spec, tests/lint and tests/fmt under UBSan (and Guard Malloc on macOS)</span>
+make fuzz              <span class="tok-cmt"># mutated tests/spec models under the sanitizer build</span>
+make fuzz-fmt          <span class="tok-cmt"># mutated modules formatted under the sanitizer build (idempotence + comments)</span>
+make fuzz-lint         <span class="tok-cmt"># mutated modules linted under the sanitizer build</span>
+make fuzz-oracle       <span class="tok-cmt"># random expressions, printed by Manyan and by TLC</span>
+make fuzz-sim          <span class="tok-cmt"># random simulations of tests/spec models, by Manyan and by TLC</span>
+make fuzz-check        <span class="tok-cmt"># tests/spec models checked with random options, by Manyan and by TLC</span>
+make fuzz-live         <span class="tok-cmt"># random temporal properties under fairness, by Manyan and by TLC</span>
+make fuzz-workers      <span class="tok-cmt"># random models past the workers&#x27; thresholds, with one worker and four</span>
+make fuzz-prove        <span class="tok-cmt"># random expressions: TLAPS proves Manyan&#x27;s value, or proves it wrong (downloads TLAPS)</span>
+make fuzz-ref          <span class="tok-cmt"># random expressions, Manyan&#x27;s value against lean/&#x27;s semantics of TLA⁺ (needs Lean 4)</span>
+make fuzz-model        <span class="tok-cmt"># random models, Manyan&#x27;s verdict, counts and traces against lean/&#x27;s</span>
+make fuzz-model-simulate  <span class="tok-cmt"># the same with -simulate: each error found is one, by a behavior of the spec</span>
+make fuzz-model-symbolic  <span class="tok-cmt"># the same, typed for Apalache, with -symbolic and a random -length</span>
+make bench             <span class="tok-cmt"># times Manyan against TLC; writes docs/benchmark.md</span>
+make test-symbolic     <span class="tok-cmt"># tests/symbolic with -symbolic</span>
+make test-symbolic-oracle  <span class="tok-cmt"># also runs Apalache 0.63.0 on every test (downloads it)</span>
+make bless-symbolic ONLY=name  <span class="tok-cmt"># writes a test&#x27;s expected outcome from Apalache</span>
+make full-bench-symbolic  <span class="tok-cmt"># tlaplus/Examples&#x27; Apalache models; writes docs/symbolic-bench.md</span>
+make test-typecheck    <span class="tok-cmt"># tests/typecheck with -typecheck</span>
+make test-typecheck-oracle  <span class="tok-cmt"># also runs Apalache 0.63.0 on every test</span>
+make bless-typecheck ONLY=name  <span class="tok-cmt"># writes a test&#x27;s expected outcome from Apalache</span>
+make test-lint         <span class="tok-cmt"># tests/lint with -lint</span>
+make test-lint-oracle  <span class="tok-cmt"># also runs SANY on every test</span>
+make bless-lint ONLY=name  <span class="tok-cmt"># writes a test&#x27;s expected outcome from SANY</span>
+make test-fmt          <span class="tok-cmt"># tests/fmt with -fmt (layout and idempotence)</span>
+make test-fmt-oracle   <span class="tok-cmt"># also validates formatted modules with SANY</span>
+</code></pre></div>
+<p><code>tests/lint/sany</code> is ported from SANY's own tests in tlaplus/tlaplus by
+<code>tests/sany_port.py</code>: its syntax corpus, its semantic corpora, the
+modules its Java tests build, and TLC's test models, each with SANY's
+outcome.</p>
+<p>A test in <code>tests/symbolic</code> is a module and its configuration, as in
+<code>tests/spec</code>, with an <code>options:</code> line for <code>-length</code>, <code>-deadlock</code> and
+<code>-cinit</code>; <code>NAME.out</code> is Apalache's outcome (no error, the invariant
+violated or a deadlock, with the length of the counterexample) and exit
+status. With <code>NAME.itf.json</code>, <code>-run-dir</code> must write that counterexample. <code>tests/symbolic/apalache</code> is ported from Apalache's own
+integration tests by <code>tests/apalache_port.py</code>. <code>tests/symbolic/validation</code> holds
+the models tlaplus/ValidationTestSuite checks TLC against with Apalache,
+ported by <code>tests/validation_port.py</code> as <code>tests/spec/validation</code> is. Each run is killed past
+<code>--memory</code> MB resident (1000, 3000 with an oracle), and only as many run
+at once as keep to half the machine's memory.</p>
+<p>A test in <code>tests/typecheck</code> is <code>NAME.tla</code> with the modules it uses in
+<code>NAME.files</code>; <code>NAME.out</code> is Apalache's outcome: <code>Type checker [OK]</code>,
+<code>Type checker [FAILED]</code> with the definitions it could not type, or its
+typing input error, then the exit status.</p>
+<p>A test in <code>tests/spec</code> is <code>NAME.tla</code>: a module, then its configuration
+after the line that ends the module. <code>NAME.out</code> is TLC's normalized
+output and exit status. <code>tests/spec/tlc</code> holds models imported from TLC's
+own test suite. <code>tests/spec/validation</code> is ported from
+tlaplus/ValidationTestSuite by <code>tests/validation_port.py</code>: the models
+that reach code the rest of <code>tests/spec</code> does not, and one for each of
+its features.</p>
+<p><code>make fuzz</code> swaps, drops or repeats one to three tokens of a random test's
+model (most mutants still parse) and runs the sanitizer build on it, half
+the time as a random simulation; it
+must end with one of Manyan's exit statuses, without a signal or a sanitizer
+report. A model that fails is kept as <code>.obj/crash-SEED-RUN.tla</code>.
+<code>make fuzz-oracle</code> writes random constant expressions as <code>ASSUME
+PrintT(e)</code> and checks that Manyan prints what TLC prints, narrowing a
+difference to one expression. <code>make fuzz-sim</code> simulates random tests'
+models with random seeds and depths, with Manyan and with TLC, one
+behavior of a model that prints, asks or counts <code>_POSSIBLE</code> predicates:
+TLC's worker goes on past an error until it is stopped. <code>make fuzz-check</code> checks random tests' models
+with random options (<code>-deadlock</code>, <code>-continue</code>, <code>-difftrace</code>,
+<code>-nowarning</code>, <code>-view</code>), Manyan with one or four workers; it first
+checks that Manyan takes each option TLC's <code>-help</code> lists, or that
+Limitations below says why not. <code>make fuzz-live</code> checks a random
+temporal property of a random state graph under random weak and strong
+fairness, sometimes with an invariant, with Manyan and with TLC. Its
+properties pass formulas through operator parameters, prime functions
+kept in tuples and records, take actions that hold on every step, and
+now and then hold an expression that fails, which shows a check that
+evaluates what TLC does not, or does not evaluate what TLC does.</p>
+<p>TLC can be wrong too, so two fuzzers check Manyan against the semantics
+of TLA⁺ instead. <code>make fuzz-prove</code> takes the value Manyan prints for a
+random expression <code>e</code>, <code>v</code>, and asks TLAPS to prove <code>e = v</code>, and
+otherwise <code>e # v</code>: a proof of that is a value TLA⁺ says is wrong.
+What TLAPS proves neither way is left out. <code>make fuzz-ref</code> asks
+<code>lean/</code>, a reference semantics in Lean 4, whether <code>e</code> equals <code>v</code>; it
+leaves out what TLA⁺ leaves unspecified, as <code>&lt;&lt;&gt;&gt;[1]</code> or <code>1 = "a"</code>, and
+what it cannot compute, as a quantifier over <code>Nat</code>. Where the semantics
+and TLC disagree on a verdict, the semantics wins; what Manyan prints
+stays TLC's. <code>make fuzz-model</code> checks random models, each with a
+universe (a set of records of its variables that its behaviors stay
+in), with Manyan and with <code>lean/</code>: their verdicts, their distinct
+states and depth, and that each trace Manyan prints is a behavior of
+the specification that shows the error. <code>make fuzz-model-symbolic</code> does
+the same with <code>-symbolic -length L</code>: an invariant violated, or (where
+the verdict is TLC's) a deadlock, within L steps of an initial state
+must be found, by a shortest behavior. A model <code>-symbolic</code> takes over
+30 seconds on is counted as too slow, not failed. <code>make fuzz-model-simulate</code> checks that each
+error <code>-simulate</code> reports is one: a behavior of the specification at
+least as long as the shortest that shows it. <code>--keep DIR</code> keeps each
+failing model.</p>
+<p>All ten take <code>RUNS=</code> (1000) and <code>SEED=</code> (1); a run with a seed is
+repeatable. A case any of them finds becomes a test in <code>tests/spec</code>.
+A test where TLC's verdict is wrong has a line <code>\* semantics: WHY</code>; its
+expected output is Manyan's, and the oracle does not run it.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/library/index.html">&larr; C Library</a>
+        <a class="pager-link" href="../../manual/limitations/index.html">Limitations &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col"></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>
