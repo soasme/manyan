@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 14, col 3 to line 14, col 16 of module infix_operator_declaration_as_parameter
+Symbol \intersect is a built-in operator, and cannot be redefined.

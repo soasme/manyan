@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 5, col 3 to line 6, col 8 of module E4313_ConjList_Test
+Conjunction list has both temporal formula and action as arguments.

@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 11 to line 4, col 11 of module recursive_declaration_without_parameters
+Symbol f declared in RECURSIVE statement but not defined.

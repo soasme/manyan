@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 25 to line 4, col 26 of module lexically_conflicting_nonfix_operators
+Unknown operator: `\o'.

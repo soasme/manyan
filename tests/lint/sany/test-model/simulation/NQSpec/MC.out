@@ -1,0 +1,16 @@
+line 24, col 9 to line 24, col 14 of module NQSpecImpliesQSpec
+
+The field name "EndEnq" in the record constructor is identical to the existing definition or declaration
+named EndEnq, located at line 62, col 1 to line 65, col 40 of module NQSpec.
+The field in the record will not take the value of the EndEnq definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [EndEnq |-> ...] = {"EndEnq"} holds true.
+
+line 24, col 26 to line 24, col 31 of module NQSpecImpliesQSpec
+
+The field name "EndDeq" in the record constructor is identical to the existing definition or declaration
+named EndDeq, located at line 72, col 1 to line 76, col 41 of module NQSpec.
+The field in the record will not take the value of the EndDeq definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [EndDeq |-> ...] = {"EndDeq"} holds true.
+OK

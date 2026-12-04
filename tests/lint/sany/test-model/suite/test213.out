@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 13, col 1 to line 13, col 52 of module test213
+Level error in instantiating module 'test213b':
+The level of the expression or operator substituted for 'C'
+must be at most 2.

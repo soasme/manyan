@@ -1,0 +1,112 @@
+line 25, col 41 to line 25, col 41 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 25, col 56 to line 25, col 56 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 25, col 70 to line 25, col 70 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 25, col 85 to line 25, col 85 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 28, col 42 to line 28, col 42 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 36, col 42 to line 36, col 42 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 37, col 42 to line 37, col 42 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 45, col 42 to line 45, col 42 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 46, col 42 to line 46, col 42 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 54, col 42 to line 54, col 42 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 56, col 39 to line 56, col 39 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 57, col 39 to line 57, col 39 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 58, col 39 to line 58, col 39 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 59, col 39 to line 59, col 39 of module Github710a
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 3, col 10 to line 3, col 10 of module Github710a.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+OK

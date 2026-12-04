@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 10, col 11 to line 10, col 14 of module test214
+The only expression allowed as a fact in a HIDE is
+the name of a theorem, assumption, or step.

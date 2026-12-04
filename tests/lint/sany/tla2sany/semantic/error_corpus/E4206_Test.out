@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 4, col 1 to line 4, col 8 of module E4206_Test
+Level error: assumptions must be level 0 (Constant),
+but this one has level 1.

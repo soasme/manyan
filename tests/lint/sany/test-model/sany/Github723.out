@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 14, col 1 to line 14, col 14 of module Github723
+An operator must be substituted for symbol 'C', and it must have arity 1.

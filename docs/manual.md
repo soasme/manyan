@@ -428,6 +428,11 @@ make test-fmt          # tests/fmt with -fmt (layout and idempotence)
 make test-fmt-oracle   # also validates formatted modules with SANY
 ```
 
+`tests/lint/sany` is ported from SANY's own tests in tlaplus/tlaplus by
+`tests/sany_port.py`: its syntax corpus, its semantic corpora, the
+modules its Java tests build, and TLC's test models, each with SANY's
+outcome.
+
 A test in `tests/symbolic` is a module and its configuration, as in
 `tests/spec`, with an `options:` line for `-length`, `-deadlock` and
 `-cinit`; `NAME.out` is Apalache's outcome (no error, the invariant
@@ -578,6 +583,10 @@ SANY reads `{y \in E}`, with no colon, with all of `E` as the right side
 of `\in`, unchecked for precedence: `{y \in S /\ P}` is `{y \in (S /\
 P)}` to TLC, and `{y \in S = T}` parses. Manyan follows TLA⁺'s
 precedence: the first is `{(y \in S) /\ P}`, the second a conflict.
+SANY also parses `\A <<>> \in S : P`, a tuple of no names, and a label
+named with an instance's prefix, `A!B!l(x) :: e`
+([tlaplus#888](https://github.com/tlaplus/tlaplus/issues/888),
+[#885](https://github.com/tlaplus/tlaplus/issues/885)); Manyan rejects both.
 
 Known gaps, not decisions, each to be closed:
 
@@ -630,3 +639,16 @@ Known gaps, not decisions, each to be closed:
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in
   [Apalache gaps](apalache-gaps.md).
+- `-lint` does not check a module's PlusCal translation. SANY translates
+  the algorithm again and reports a translation older than its algorithm
+  (4803, 4804, 4805), labels it would add, or symbols it would rename.
+- `-lint` does not check the levels of proof steps and of ASSUME/PROVE:
+  SANY rejects a non-constant `TAKE`, `WITNESS`, `HAVE` or `CASE` for a
+  temporal goal, a non-constant bound of a temporal `PICK`, and a
+  temporal bound of a `NEW`.
+- A submodule named as a module its module extends is no error to
+  `-lint`; SANY reports two modules of that name.
+- Of a proof with two errors, `-lint` may report another first than
+  SANY: in `<1>a QED BY <1>a, <1>b`, the QED step used as a fact before
+  the unknown `<1>b`, and in `<1>a!<<!>>!(x)`, the unknown `x` before
+  the operand `<<` that does not exist.

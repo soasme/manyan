@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 6, col 18 to line 6, col 25 of module E4336_Test
+Duplicate label `lbl'.

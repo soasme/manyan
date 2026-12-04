@@ -2496,6 +2496,7 @@ struct Def {
     unsigned char memo;   /* 0 unknown, 1 its calls are memoized, 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
     int local;
+    int builtin;          /* D_PARAM: an operator named as one of SANY's built-in operators, as \in in _ \in _ */
     int scoped;           /* D_OP: a subexpression of a LET definition, evaluated in its call's scope */
     Expr *local_at;       /* a LOCAL definition's LOCAL, where SANY's location of it begins */
     int thm;              /* D_OP: a theorem's or assumption's name */
@@ -2585,6 +2586,22 @@ static const char *symbols[] = {
     "(", ")", "[", "]", "{", "}", ",", ":", ".", "!", "@", "'", "=", "#", "<", ">", "+", "-", "*",
     "/", "%", "^", "&", "|", "$", "?", "~", "_", "\\", NULL};
 
+/* SANY's Unicode symbols, each with the ASCII one it stands for; ⟩_ before ⟩. */
+static const char *unicode_symbols[][2] = {
+    {"≜", "=="}, {"∷", "::"}, {"⟨", "<<"}, {"⟩_", ">>_"}, {"⟩", ">>"}, {"→", "->"}, {"←", "<-"}, {"↦", "|->"},
+    {"⁺", "^+"}, {"¬", "~"}, {"□", "[]"}, {"◇", "<>"}, {"∧", "/\\"}, {"∨", "\\/"}, {"∈", "\\in"},
+    {"∀", "\\A"}, {"∃", "\\E"}, {"≈", "\\approx"}, {"≔", ":="}, {"≍", "\\asymp"}, {"◯", "\\bigcirc"},
+    {"⩴", "::="}, {"●", "\\bullet"}, {"∩", "\\cap"}, {"⋅", "\\cdot"}, {"∘", "\\circ"}, {"≅", "\\cong"},
+    {"∪", "\\cup"}, {"÷", "\\div"}, {"≐", "\\doteq"}, {"‥", ".."}, {"…", "..."}, {"≡", "\\equiv"},
+    {"‼", "!!"}, {"≥", ">="}, {"≫", "\\gg"}, {"⇔", "<=>"}, {"⇒", "=>"}, {"⫤", "=|"}, {"↝", "~>"}, {"≤", "=<"},
+    {"≪", "\\ll"}, {"⊣", "-|"}, {"≠", "/="}, {"∉", "\\notin"}, {"⊙", "(.)"}, {"⊖", "(-)"}, {"⊕", "(+)"},
+    {"⊘", "(/)"}, {"⊗", "(\\X)"}, {"⇸", "-+->"}, {"≺", "\\prec"}, {"⪯", "\\preceq"}, {"∝", "\\propto"},
+    {"⁇", "??"}, {"⊨", "|="}, {"⊢", "|-"}, {"∼", "\\sim"}, {"≃", "\\simeq"}, {"⊓", "\\sqcap"},
+    {"⊔", "\\sqcup"}, {"⊏", "\\sqsubset"}, {"⊑", "\\sqsubseteq"}, {"⊐", "\\sqsupset"},
+    {"⊒", "\\sqsupseteq"}, {"⋆", "\\star"}, {"⊂", "\\subset"}, {"⊆", "\\subseteq"}, {"≻", "\\succ"},
+    {"⪰", "\\succeq"}, {"⊃", "\\supset"}, {"⊇", "\\supseteq"}, {"×", "\\X"}, {"⊎", "\\uplus"},
+    {"‖", "||"}, {"≀", "\\wr"}, {NULL, NULL}};
+
 static int backslash_op(const char *s, int n);
 static int is_keyword(const char *s, int len) {
     for (int i = 0; keywords[i]; i++)
@@ -2594,15 +2611,23 @@ static int is_keyword(const char *s, int len) {
 
 static int id_char(int c) { return isalnum(c) || c == '_'; }
 
+/* The columns text takes in SANY's lines: a UTF-16 unit each. */
+static int width(const char *text) {
+    int n = 0;
+    for (const unsigned char *c = (const unsigned char *)text; *c; c++) n += (*c & 0xC0) == 0x80 ? 0 : *c >= 0xF0 ? 2 : 1;
+    return n;
+}
+
 typedef struct { const char *src; const char *file; int pos, line, col; } Lexer;
 
 static _Noreturn void parse_error(const char *file, int line, int col, const char *fmt, ...);
 
 static void lex_advance(Lexer *L, int n) {
     while (n--) {
-        if (L->src[L->pos] == '\n') { L->line++; L->col = 1; }
-        else if (L->src[L->pos] == '\t') L->col = ((L->col - 1) / 8 + 1) * 8 + 1;   /* SANY's tab stops */
-        else L->col++;
+        unsigned char c = (unsigned char)L->src[L->pos];
+        if (c == '\n') { L->line++; L->col = 1; }
+        else if (c == '\t') L->col = ((L->col - 1) / 8 + 1) * 8 + 1;   /* SANY's tab stops */
+        else if ((c & 0xC0) != 0x80) L->col += c >= 0xF0 ? 2 : 1;   /* a column a UTF-16 unit, as SANY's */
         L->pos++;
     }
 }
@@ -2770,6 +2795,17 @@ static Tok *lex(const char *src, const char *file, int *count) {
         } else if ((len = proof_step(s))) {
             t->kind = T_STEP;
             t->id = intern_n(s, len);
+        } else if (!strncmp(s, "ℕ", 3) || !strncmp(s, "ℤ", 3) || !strncmp(s, "ℝ", 3)) {   /* SANY's identifiers */
+            len = 3;
+            t->kind = T_IDENT;
+            t->id = intern_n(s, len);
+        } else if ((unsigned char)s[0] >= 0x80) {
+            for (int i = 0; unicode_symbols[i][0]; i++) {
+                int l = (int)strlen(unicode_symbols[i][0]);
+                if (strncmp(s, unicode_symbols[i][0], (size_t)l) == 0) { len = l; t->id = intern(unicode_symbols[i][1]); break; }
+            }
+            if (!len) parse_error(file, t->line, t->col, "Unexpected character '%.*s'", (int)strcspn(s, " \t\n"), s);
+            t->kind = T_OP;
         } else {
             for (int i = 0; symbols[i]; i++) {
                 int l = (int)strlen(symbols[i]);
@@ -2781,9 +2817,11 @@ static Tok *lex(const char *src, const char *file, int *count) {
             t->kind = T_OP;
             t->id = intern_n(s, len);
         }
-        lex_advance(&L, len - 1);
+        int last = len - 1;
+        while (last > 0 && ((unsigned char)s[last] & 0xC0) == 0x80) last--;   /* its last character's first byte */
+        lex_advance(&L, last);
         t->eline = L.line; t->ecol = L.col;
-        lex_advance(&L, 1);
+        lex_advance(&L, len - last);
         t->end = L.pos;
         prev_line = t->eline;
         n++;
@@ -3027,22 +3065,20 @@ static int is_junction(Tok *t) { return is_op(t, "/\\") || is_op(t, "\\/") || is
 /* LAMBDA x, y : e, where an operator argument may be. */
 static Expr *parse_lambda(void) {
     Expr *l = mk_expr(X_LAMBDA, next());
-    Def *params[16];
+    Def **params = NULL;
     int np = 0;
     do {
-        if (np == 16) syntax_error("too many parameters");
         Def *d = NEW(Def);
         d->kind = D_PARAM;
         d->name = expect_ident();
-        params[np++] = d;
+        PUSH(params, np, d);
     } while (is_op(peek(), ",") && next());
     expect_op(":");
     Def *op = NEW(Def);
     op->kind = D_OP;
     op->name = intern("LAMBDA");
     op->nparams = np;
-    op->params = NEWN(Def *, np);
-    memcpy(op->params, params, sizeof(Def *) * (size_t)np);
+    op->params = params;
     op->body = parse_expr();
     op->mod = P->mod;
     op->level = -1;
@@ -3067,6 +3103,7 @@ static Expr **parse_args(int *count) {
                    (is_op(peek_at(1), ",") || is_op(peek_at(1), ")"))) {
             Expr *r = mk_expr(X_OPREF, t);
             r->op = canonical(t->id);
+            if (r->op == intern("\\X") && t->ecol > t->col) syntax_error("\\X is not an operator");   /* as SANY: a product's, but for × */
             next();
             PUSH(args, n, r);
         } else {
@@ -3738,7 +3775,7 @@ static Expr *parse_postfix_on(Expr *e) {
 static Expr *parse_postfix(void) { return parse_postfix_on(parse_primary()); }
 
 /* An operand; *prefix is its prefix operator, if it is an application of one. */
-/* lab :: or lab(x, y) :: ahead. */
+/* lab :: or lab(x, y) :: ahead: the index of the token after ::, else 0. */
 static int label_ahead(void) {
     if (peek()->kind != T_IDENT) return 0;
     int k = 1;
@@ -3747,29 +3784,39 @@ static int label_ahead(void) {
         while (is_op(peek_at(++k), ","));
         if (!is_op(peek_at(k++), ")")) return 0;
     }
-    return is_op(peek_at(k), "::");
+    return is_op(peek_at(k), "::") ? k + 1 : 0;
 }
 
-static Expr *parse_unary(const OpInfo **prefix) {
+/* lab :: or lab(x, y) :: */
+static Label *parse_label(void) {
+    Label *l = NEW(Label);
+    l->line = peek()->line, l->col = peek()->col;
+    l->name = next()->id;
+    int names[32];
+    Expr *at[32];
+    if (is_op(peek(), "(")) {
+        next();
+        do at[l->n] = mk_expr(X_NAME, peek()), names[l->n++] = expect_ident(); while (is_op(peek(), ",") && next() && l->n < 32);
+        expect_op(")");
+    }
+    l->names = NEWN(int, l->n);
+    memcpy(l->names, names, sizeof(int) * (size_t)l->n);
+    l->at = NEWN(Expr *, l->n);
+    memcpy(l->at, at, sizeof(Expr *) * (size_t)l->n);
+    expect_op("::");
+    return l;
+}
+
+static Expr *parse_binary(int bound);
+/* An operand of an expression whose operators bind tighter than `bound`. */
+static Expr *parse_unary(int bound, const OpInfo **prefix) {
     Tok *t = peek();
     *prefix = NULL;
     if (label_ahead()) {
-        Label *l = NEW(Label);
-        l->line = t->line, l->col = t->col;
-        l->name = next()->id;
-        int names[32];
-        Expr *at[32];
-        if (is_op(peek(), "(")) {
-            next();
-            do at[l->n] = mk_expr(X_NAME, peek()), names[l->n++] = expect_ident(); while (is_op(peek(), ",") && next() && l->n < 32);
-            expect_op(")");
-        }
-        l->names = NEWN(int, l->n);
-        memcpy(l->names, names, sizeof(int) * (size_t)l->n);
-        l->at = NEWN(Expr *, l->n);
-        memcpy(l->at, at, sizeof(Expr *) * (size_t)l->n);
-        expect_op("::");
-        Expr *e = parse_expr();
+        Label *l = parse_label();
+        Expr *e = parse_binary(bound);
+        if (bound && op_info(peek(), INFIX))   /* as SANY: a * l :: b + c */
+            parse_error(P->file, peek()->line, peek()->col, "Precedence conflict between a label's expression and %s", S(peek()->id));
         e->label = l;
         e->pos = t->pos;
         return e;
@@ -3805,6 +3852,7 @@ static Expr *parse_unary(const OpInfo **prefix) {
             if (a->kind == X_OP) break;
         }
         Expr *e = mk_op(t, intern(info->name), 1, &arg);
+        e->named = is_op(t, "-.") && arg->pl1;   /* -.(e) names its operator */
         span_to(e, arg);
         return e;
     }
@@ -3819,7 +3867,7 @@ static Expr *parse_binary(int bound) {
         stop(MANYAN_ERROR);
     }
     const OpInfo *last;   /* the operator before the next one, as on SANY's stack */
-    Expr *left = parse_unary(&last);
+    Expr *left = parse_unary(bound, &last);
     for (;;) {
         Tok *t = peek();
         const OpInfo *post = op_info(t, POSTFIX);
@@ -3887,6 +3935,7 @@ static Def *new_def(int kind, int name, Tok *where) {
 }
 
 /* An operator parameter or constant: x, F(_, _), _ + _, -. _, or _ ^+. */
+static int is_core_op(int name);
 static Def *parse_param(int kind) {
     Tok *t = peek();
     if (is_op(t, "_")) {
@@ -3894,9 +3943,11 @@ static Def *parse_param(int kind) {
         Tok *op = peek();
         if (!op_info(op, INFIX) && !op_info(op, POSTFIX)) syntax_error("expected an operator");
         next();
-        Def *d = new_def(kind, canonical(op->id), op);
+        Def *d = new_def(kind, canonical(op->id), t);
         if (is_op(peek(), "_")) { next(); d->arity = 2; }
         else d->arity = 1;
+        d->builtin = is_core_op(d->name);
+        finish(d->where);
         return d;
     }
     if (op_info(t, PREFIX) && !is_op(t, "-") && is_op(peek_at(1), "_")) {   /* as SANY, a prefix - declared is -. */
@@ -3905,6 +3956,9 @@ static Def *parse_param(int kind) {
         int name = canonical(t->id);
         Def *d = new_def(kind, name, t);
         d->arity = 1;
+        /* SANY takes the name as written here: ~, \neg and □ are not \lnot and [] */
+        d->builtin = is_core_op(name) && !strcmp(sany_name(name), S(t->id)) && t->end - t->pos == (int)strlen(S(t->id));
+        finish(d->where);
         return d;
     }
     Def *d = new_def(kind, expect_ident(), t);
@@ -3924,7 +3978,7 @@ static Def *parse_definition(int local) {
     Tok *t = peek();
     const char *notes = t->notes;
     Def *d;
-    Def *params[64];
+    Def **params = NULL;
     int np = 0;
     if (is_name(t) && is_op(peek_at(1), "==")) {
         d = new_def(D_OP, t->id, t);
@@ -3934,8 +3988,7 @@ static Def *parse_definition(int local) {
         next();
         next();
         do {
-            if (np == 64) syntax_error("too many parameters");
-            params[np++] = parse_param(D_PARAM);
+            PUSH(params, np, parse_param(D_PARAM));
         } while (is_op(peek(), ",") && next());
         expect_op(")");
     } else if (is_name(t) && is_op(peek_at(1), "[")) {
@@ -3952,21 +4005,21 @@ static Def *parse_definition(int local) {
                is_name(peek_at(2)) && is_op(peek_at(3), "==")) {
         Tok *op = peek_at(1);
         d = new_def(D_OP, canonical(op->id), op);
-        params[np++] = new_def(D_PARAM, t->id, t);
+        PUSH(params, np, new_def(D_PARAM, t->id, t));
         next();
         next();
-        params[np++] = new_def(D_PARAM, peek()->id, peek());
+        PUSH(params, np, new_def(D_PARAM, peek()->id, peek()));
         next();
     } else if (op_info(t, PREFIX) && !is_op(t, "-") && is_name(peek_at(1)) && is_op(peek_at(2), "==")) {   /* and defined */
         int name = canonical(t->id);
         d = new_def(D_OP, name, t);
         next();
-        params[np++] = new_def(D_PARAM, peek()->id, peek());
+        PUSH(params, np, new_def(D_PARAM, peek()->id, peek()));
         next();
     } else if (is_name(t) && op_info(peek_at(1), POSTFIX) && is_op(peek_at(2), "==")) {
         Tok *op = peek_at(1);
         d = new_def(D_OP, canonical(op->id), op);
-        params[np++] = new_def(D_PARAM, t->id, t);
+        PUSH(params, np, new_def(D_PARAM, t->id, t));
         next();
         next();
     } else {
@@ -3976,8 +4029,7 @@ static Def *parse_definition(int local) {
     d->local = local;
     d->notes = notes;
     d->nparams = np;
-    d->params = NEWN(Def *, np);
-    memcpy(d->params, params, sizeof(Def *) * (size_t)np);
+    d->params = params;
     if (is_kw(peek(), "INSTANCE")) {
         Tok *start = peek();
         next();
@@ -4065,10 +4117,10 @@ static int at_unit_start(void) {
     return t->kind == T_EOF || t->kind == T_END || t->kind == T_SEP || t->col == 1;
 }
 
-/* The level of step t: its number, or star's for <*> and plus's for <+>. */
-static int step_level(Tok *t, int star, int plus) {
+/* The level of step t: its number, or -1 for <*> and -2 for <+>, as SANY. */
+static int step_level(Tok *t) {
     const char *s = S(t->id);
-    return s[1] == '*' ? star : s[1] == '+' ? plus : atoi(s + 1);
+    return s[1] == '*' ? -1 : s[1] == '+' ? -2 : atoi(s + 1);
 }
 
 /* Whether a definition begins here: F ==, F(x) ==, f[x \in S] ==, or an
@@ -4202,16 +4254,19 @@ static Expr *parse_step(int level) {
     return e;
 }
 
-/* Whether a proof begins here, of a step of level `level`: a terminal
-   one, or steps of a deeper level. */
+/* Whether a proof begins here, of a step of level `level` (-1 of a
+   theorem): a terminal one, <+>, a deeper step, or a theorem's <*>, as SANY. */
 static int proof_ahead(int level) {
     Tok *t = peek();
     if (is_kw(t, "PROOF") || is_kw(t, "BY") || is_kw(t, "OBVIOUS") || is_kw(t, "OMITTED")) return 1;
-    return t->kind == T_STEP && step_level(t, level ? level : 1, level + 1) > level;
+    int n = t->kind == T_STEP ? step_level(t) : -3;
+    return n == -2 || (n == -1 && level < 0) || n > level;
 }
 
-/* A proof of a theorem (level 0) or of a step of level `level`: BY facts,
-   OBVIOUS, OMITTED, or steps of one deeper level, up to its QED. */
+/* A proof of a theorem (level -1) or of a step of level `level`: BY facts,
+   OBVIOUS, OMITTED, or steps of a deeper level, up to its QED. The first
+   step sets the level: its number, or one deeper for <*> and <+>; <+> only
+   begins a proof, as SANY. */
 static Expr *parse_proof(int level) {
     if (is_kw(peek(), "PROOF")) next();
     Tok *t = peek();
@@ -4226,17 +4281,21 @@ static Expr *parse_proof(int level) {
         next();
     } else {
         if (t->kind != T_STEP) syntax_error("expected a proof");
-        int own = step_level(t, level + 1, level + 1), saved = P->in_proof;
+        int own = step_level(t) < 0 ? level + 1 : step_level(t), saved = P->in_proof;
+        if (own <= level) syntax_error("expected a deeper step");
         P->in_proof = own + 1;
-        for (;;) {
+        for (int first = 1;; first = 0) {
             Tok *s = peek();
-            if (s->kind != T_STEP || step_level(s, own, own) != own) syntax_error("expected a step");
+            int n = s->kind == T_STEP ? step_level(s) : -3;
+            if (n != own && n != -1 && !(n == -2 && first)) syntax_error("expected a step");
             next();
             int qed = is_kw(peek(), "QED");
             Expr *step = parse_step(own);
             if (step_numbered(s)) {   /* <1>2. is <1>2, of the expression it asserts, if one */
                 const char *n = S(s->id);
-                step->def = thm_name(intern_n(n, (int)strlen(n) - (n[strlen(n) - 1] == '.')), s);
+                int len = (int)strlen(n);
+                while (n[len - 1] == '.') len--;   /* <1>2.... too */
+                step->def = thm_name(intern_n(n, len), s);
                 step->def->body = step_body(step, s);
             }
             PUSH(e->args, e->n, step);
@@ -4255,9 +4314,13 @@ static Expr *parse_assume_prove(Tok *t) {
     Expr *e = mk_expr(X_ASSUMEPROVE, t);
     do {
         Tok *s = peek();
-        if (is_kw(s, "ASSUME")) {
-            next();
-            PUSH(e->args, e->n, parse_assume_prove(s));
+        int lab = label_ahead();
+        if (is_kw(s, "ASSUME") || (lab && is_kw(peek_at(lab), "ASSUME"))) {   /* lab :: ASSUME ... too */
+            Label *l = lab ? parse_label() : NULL;
+            Expr *x = parse_assume_prove(next());
+            x->label = l;
+            x->pos = s->pos;
+            PUSH(e->args, e->n, x);
             continue;
         }
         int decl = is_kw(s, "NEW"), kind = D_CONST, constant = 1;
@@ -4379,7 +4442,7 @@ static Module *parse_module(Module *outer) {
             if (!at_unit_start() && p->kind != T_STEP && !is_kw(p, "PROOF") && !is_kw(p, "BY") && !is_kw(p, "OBVIOUS") && !is_kw(p, "OMITTED"))
                 syntax_error("expected a proof or a definition");
             int after = P->pos;
-            Expr *proof = p->kind == T_STEP || proof_ahead(0) ? parse_proof(0) : NULL;   /* a theorem's steps may be <0> */
+            Expr *proof = proof_ahead(-1) ? parse_proof(-1) : NULL;
             Unit *u = add_unit(m, 6, d, body, NULL, 0);
             u->assume = assume;
             u->proof = proof;
@@ -4752,6 +4815,46 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "        /\\ PrintT(\"CounterExample written: \" \\o _JsonTraceFile)\n"
      "\n"
      "====\n"},
+    {"_Possible",   /* TLC's, for the _POSSIBLE predicates */
+     "------------------------------ MODULE _Possible ------------------------------\n"
+     "LOCAL INSTANCE TLC\n"
+     "LOCAL INSTANCE TLCExt\n"
+     "LOCAL INSTANCE Naturals\n"
+     "LOCAL INSTANCE Sequences\n"
+     "\n"
+     "LOCAL _Update(Op(_,_), val) ==\n"
+     "    TLCSet(\"s:_possible\", Op(TLCGetOrDefault(\"s:_possible\", <<>>), val))\n"
+     "\n"
+     "_Track(expr, name) ==\n"
+     "    _Update(LAMBDA old, b:\n"
+     "        IF b\n"
+     "        THEN\n"
+     "            IF name \\in DOMAIN old\n"
+     "            THEN [old EXCEPT ![name] = @ + 1]\n"
+     "            ELSE old @@ (name :> 1)\n"
+     "        ELSE old @@ (name :> 0), expr)\n"
+     "\n"
+     "LOCAL _Merge(a, b) ==\n"
+     "    [name \\in (DOMAIN a) \\cup (DOMAIN b) |->\n"
+     "        (IF name \\in DOMAIN a THEN a[name] ELSE 0) +\n"
+     "        (IF name \\in DOMAIN b THEN b[name] ELSE 0)]\n"
+     "\n"
+     "_Counts ==\n"
+     "    LET workers == TLCGet(\"all:named\")[\"s:_possible\"]\n"
+     "        n == Len(workers)\n"
+     "        Fold[i \\in 0..n] ==\n"
+     "            IF i = 0 THEN <<>>\n"
+     "            ELSE _Merge(Fold[i-1], workers[i])\n"
+     "    IN Fold[n]\n"
+     "\n"
+     "_CheckName(name) ==\n"
+     "    LET counts == _Counts\n"
+     "    IN (name \\notin DOMAIN counts \\/ counts[name] = 0)\n"
+     "       => (PrintT(counts) /\\ FALSE)\n"
+     "\n"
+     "_PrintCounts == PrintT(_Counts)\n"
+     "\n"
+     "====\n"},
     {"_TLAPlusCounterExample",   /* TLC's -dumpTrace tla, its Serialize native and its file's module name here, not of CommunityModules */
      "----------------------- MODULE _TLAPlusCounterExample ------------------------\n"
      "LOCAL INSTANCE TLC\n"
@@ -5097,6 +5200,8 @@ static void redefined(Def *old, Def *d, Expr *where) { redefined_at(old, d, wher
 static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
     int defined = sany_kind(d) == D_OP && d->kind != D_RECURSIVE, spanned = defined || d->thm;
     Expr here = spanned ? def_span(d) : *where, there = at ? *at : sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
+    if (defined && (old->kind == D_RECURSIVE || old->recursive == 2))   /* declared RECURSIVE, not yet defined */
+        semantic_error(&here, "Recursive %s %s defined at wrong LET/IN level.", d->kind == D_FCN ? "function" : "operator", S(d->name));
     Buf h = {0}, t = {0};
     file_loc_text(&h, &here);
     file_loc_text(&t, &there);
@@ -5127,8 +5232,8 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
 
 /* A new name in scope, which must not hide one (§5.6). */
 static Scope *bind(Scope *sc, int name, Def *d) {
-    if (builtin_name(name) && d->where && d->kind != D_OP && d->kind != D_FCN)
-        semantic_error(d->where, "Symbol %s is a built-in operator, and cannot be redefined.", S(name));
+    if ((builtin_name(name) && d->where && d->kind != D_OP && d->kind != D_FCN) || d->builtin)
+        semantic_error(d->where, "Symbol %s is a built-in operator, and cannot be redefined.", sany_name(name));
     Def *old = scope_lookup(sc, name);
     Sym *sym = old || !cur_module ? NULL : module_lookup(cur_module, name);
     if (old && old != d) redefined(old, d, d->where);
@@ -5564,6 +5669,7 @@ static int lets_to(Expr *x, Expr *y, Expr **lets, int n) {
    around it, or that NEW is in scope sc. */
 static int declared_in_scope(Expr *x, Expr *y, Scope *sc) {
     Expr *lets[64];
+    if (x == y) return 1;   /* a labeled ASSUME ... PROVE itself */
     for (int i = 0; x->kind == X_ASSUMEPROVE && i < x->n; i++) {
         if (lets_to(x->args[i], y, lets, 0) >= 0) return declared_in_scope(x->args[i], y, sc);
         if (x->args[i]->kind == X_NEW && scope_lookup(sc, x->args[i]->def->name) != x->args[i]->def) return 0;
@@ -5754,13 +5860,13 @@ static _Noreturn void unknown_path(Expr *e) {
     const char *first = S(e->segs[0].name);
     if (!strcmp(first, "TRUE") || !strcmp(first, "FALSE") || !strcmp(first, "BOOLEAN") || !strcmp(first, "STRING")) {
         Expr at = *e;
-        at.l2 = at.l1, at.c2 = at.c1 + (int)strlen(first) - 1;
+        at.l2 = at.l1, at.c2 = at.c1 + width(first) - 1;
         semantic_error(&at, "Cannot take subexpression of `%s'.", first);
     }
     Buf name = {0};
     int last = 0;
     for (int k = 0; k < e->nseg && !e->segs[k].sel; last = k++)
-        buf_printf(&name, "%s%s", k ? "!" : "", S(e->segs[k].name));
+        buf_printf(&name, "%s%s", k ? "!" : "", sany_name(e->segs[k].name));
     Expr at = *e;
     Tok *t = e->mod->toks;
     while (t->line < e->segs[last].line || (t->line == e->segs[last].line && t->col < e->segs[last].col)) t++;
@@ -5862,6 +5968,16 @@ static void step_used(Expr *e, Def *d) {
     semantic_error(e, "%s proof step selected instead of expression.", kinds[d->body->op]);
 }
 
+/* Instance d named alone, e: an error, as SANY, of its arguments' number first. */
+static _Noreturn void instance_named(Expr *e, Def *d, Seg *s) {
+    if (s->n && s->n != def_arity(d)) {
+        Expr args = *e;   /* from its ( */
+        args.c1 += width(S(d->name));
+        semantic_error(&args, "The operator %s requires %d arguments.", S(d->name), def_arity(d));
+    }
+    semantic_error(e, "Operator name %s is incomplete.", S(d->name));
+}
+
 static void resolve_name(Expr *e, Scope *sc, int want_arity) {
     if (e->nseg > 1) { resolve_path(e, sc, want_arity); return; }
     Seg *s = &e->segs[0];
@@ -5869,7 +5985,7 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
     e->n = s->n;
     Def *d = scope_lookup(sc, s->name);
     if (d) {
-        if (d->kind == D_INST) semantic_error(e, "Operator name %s is incomplete.", S(d->name));
+        if (d->kind == D_INST) instance_named(e, d, s);
         if (is_assume_prove(d) && e != fact_now) semantic_error(e, "ASSUME/PROVE used where an expression is required.");
         if (d->kind == D_THM) step_used(e, d);
         int da = def_arity(d);
@@ -5898,11 +6014,11 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
     if (!sym) {   /* located, as SANY, at the name */
         Expr name = *e;
         name.l2 = name.l1;
-        name.c2 = name.c1 + (int)strlen(S(s->name)) - 1;
+        name.c2 = name.c1 + width(S(s->name)) - 1;
         semantic_error(&name, "Unknown operator: `%s'.", S(s->name));
     }
     d = sym->def;
-    if (d->kind == D_INST) semantic_error(e, "Operator name %s is incomplete.", S(d->name));
+    if (d->kind == D_INST) instance_named(e, d, s);
     if (is_assume_prove(d) && e != fact_now) semantic_error(e, "ASSUME/PROVE used where an expression is required.");
     int da = def_arity(d);
     if (want_arity > 0) {
@@ -6044,6 +6160,10 @@ static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_na
     }
     if (a->kind == X_NAME) {
         resolve_name(a, sc, want);
+        /* As SANY, a definition taking an operator is not one to pass. */
+        for (int j = 0; op && op->kind == D_OP && a->def && a->def->kind == D_OP && j < a->def->nparams; j++)
+            if (def_arity(a->def->params[j]))
+                semantic_error(call ? call : a, "Argument number %d to operator '%s' \nshould be a %d-parameter operator.", idx + 1, op_name, want);
         return;
     }
 }
@@ -6264,7 +6384,8 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             for (int j = 0; d->recursive == 2 && j < i; j++)   /* as SANY, where the definition is */
                 if (e->defs[j]->kind == D_RECURSIVE && e->defs[j]->name == d->name && def_arity(d) != e->defs[j]->arity) {
                     Expr span = def_span(d);
-                    semantic_error(&span, "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
+                    semantic_error(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
+                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                 }
             if (is_core_op(d->name) || builtin_name(d->name)) {
                 Expr span = def_span(d);
@@ -6276,8 +6397,8 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             e->defs[nreal++] = d;
         }
         e->ndefs = nreal;
-        resolve_args(e->args, e->n, inner);
         if (undefined) semantic_error(undefined->where, "Symbol %s declared in RECURSIVE statement but not defined.", S(undefined->name));
+        resolve_args(e->args, e->n, inner);
         return;
     }
     case X_EXCEPT:
@@ -6520,6 +6641,11 @@ static void resolve_def(Def *d, Scope *sc) {
                     semantic_error(d->where, "Substitution missing for symbol %s declared at %s \nand instantiated in module %s.",
                                    S(decl->name), at.s, S(cur_module->name));
                 }
+                Sym *sm = module_lookup(cur_module, decl->name);
+                Def *same = scope_lookup(inner, decl->name);
+                if (!same && sm) same = sm->def;
+                if (decl->arity && same && def_arity(same) != decl->arity)   /* as SANY, of an implicit one */
+                    semantic_error(ref, "An operator must be substituted for symbol '%s', and it must have arity %d.", S(decl->name), decl->arity);
                 exprs[i] = ref;
             }
             if (decl->arity > 0 && !operator_shaped(exprs[i]))
@@ -6644,7 +6770,7 @@ static void lint_records(Module *m) {
                        "The field in the record will not take the value of the %s definition or declaration.\n"
                        "In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.\n"
                        "Therefore, DOMAIN [%s |-> ...] = {\"%s\"} holds true.\n\n\n",
-                       field->line, field->col, field->line, field->col + (int)strlen(n) - 1, S(m->name), n, n, there.s, n, n, n);
+                       field->line, field->col, field->line, field->col + width(n) - 1, S(m->name), n, n, there.s, n, n, n);
             if (as_error(4802)) buf_puts(&lint, "\n"), nraised++;
             xfree(there.s);
         }
@@ -6700,7 +6826,8 @@ static void resolve_module(Module *m) {
                     if (m->units[k].kind == 4 && m->units[k].def->kind == D_RECURSIVE && m->units[k].def->name == d->name
                         && def_arity(d) != m->units[k].def->arity) {
                         Expr span = def_span(d);
-                        semantic_error(&span, "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
+                        semantic_error(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
+                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                     }
                 resolve_def(d, NULL);
                 check_outer(m, d);
@@ -6757,7 +6884,9 @@ static void resolve_module(Module *m) {
             }
         } else if (u->kind == 2 || u->kind == 6) {
             Expr at = text_span(m, u->pos, u->end);
-            if (pending_rec) semantic_error(&at, "A%s may not appear within a recursive definition section.", u->kind == 2 ? "n ASSUME" : " THEOREM");
+            if (pending_rec)
+                semantic_error(&at, "A%s may not appear within a recursive definition section.",
+                               u->kind == 2 ? "n ASSUME" : u->proof && u->proof->kind == X_STEP ? " USE or HIDE" : " THEOREM");
             if (!u->def && u->expr) {   /* a named one is resolved with its name */
                 int saved_in_def = in_def_body;
                 Scope *saved_lb = label_bounds;
@@ -7115,7 +7244,7 @@ static void check_levels_of(Expr *e, int max) {
             Bound *b = &e->bounds[i];
             check_levels(b->set, inner);
             if (op && b->set && expr_level(b->set) > 2) {
-                Expr at = {.mod = e->mod, .l1 = b->line, .c1 = b->col, .l2 = b->line, .c2 = b->col + (int)strlen(S(b->names[0])) - 1};
+                Expr at = {.mod = e->mod, .l1 = b->line, .c1 = b->col, .l2 = b->line, .c2 = b->col + width(S(b->names[0])) - 1};
                 semantic_error(e, "Level error in applying operator %s:\nThe level of the range for the bounded variable %s \nexceeds the maximum level allowed by the operator.", op, loc_str(&at));
             }
         }
@@ -7133,6 +7262,7 @@ static void check_levels_of(Expr *e, int max) {
         if (conn) {
             int temporal = 0, action = 0;
             for (int i = 0; i < e->n; i++) { int l = expr_level(e->args[i]); temporal |= l == 3; action |= l == 2; }
+            if (e->bullet) conn = e->kind == K_AND ? "Conjunction list" : "Disjunction list";
             if (temporal && action) semantic_error(e, "%s has both temporal formula and action as arguments.", conn);
         }
         return;

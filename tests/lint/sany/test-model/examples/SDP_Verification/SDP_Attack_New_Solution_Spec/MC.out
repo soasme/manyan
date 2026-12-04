@@ -1,0 +1,8 @@
+line 36, col 15 to line 36, col 17 of module MC
+
+The field name "Key" in the record constructor is identical to the existing definition or declaration
+named Key, located at line 75, col 10 to line 75, col 12 of module SPA_Attack_New.
+The field in the record will not take the value of the Key definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [Key |-> ...] = {"Key"} holds true.
+OK

@@ -1,0 +1,7 @@
+*** Warnings: 1
+
+line 15, col 1 to line 15, col 19 of module Naturals
+
+Warning: the definition of '+' conflicts with
+its definition at line 4, col 1 to line 4, col 10 of module W4800_Extended.
+OK

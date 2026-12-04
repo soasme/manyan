@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 8, col 26 to line 8, col 27 of module E4243_1_Required_2_Provided_Test
+Expected arity 1 but found operator of arity 2.

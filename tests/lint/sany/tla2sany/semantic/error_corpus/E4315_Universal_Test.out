@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 25 of module E4315_Universal_Test
+Level error in applying operator $BoundedForall:
+The level of the range for the bounded variable line 4, col 10 to line 4, col 10 of module E4315_Universal_Test
+exceeds the maximum level allowed by the operator.

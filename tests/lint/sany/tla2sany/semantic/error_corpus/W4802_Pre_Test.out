@@ -1,0 +1,8 @@
+line 6, col 16 to line 6, col 18 of module W4802_Pre_Test
+
+The field name "Foo" in the record constructor is identical to the existing definition or declaration
+named Foo, located at line 5, col 1 to line 5, col 11 of module W4802_Pre_Test.
+The field in the record will not take the value of the Foo definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [Foo |-> ...] = {"Foo"} holds true.
+OK

@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 23 to line 4, col 25 of module bounded_quantification_with_tuples
+Unknown operator: `Nat'.

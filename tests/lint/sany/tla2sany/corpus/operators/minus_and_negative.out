@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 8 of module minus_and_negative
+Unknown operator: `-.'.

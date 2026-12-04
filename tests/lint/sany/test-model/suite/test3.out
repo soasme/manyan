@@ -1,0 +1,24 @@
+line 22, col 9 to line 22, col 9 of module test3
+
+The field name "a" in the record constructor is identical to the existing definition or declaration
+named a, located at line 8, col 10 to line 8, col 10 of module test3.
+The field in the record will not take the value of the a definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [a |-> ...] = {"a"} holds true.
+
+line 22, col 18 to line 22, col 18 of module test3
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 8, col 13 to line 8, col 13 of module test3.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 22, col 28 to line 22, col 28 of module test3
+
+The field name "c" in the record constructor is identical to the existing definition or declaration
+named c, located at line 8, col 16 to line 8, col 16 of module test3.
+The field in the record will not take the value of the c definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [c |-> ...] = {"c"} holds true.
+OK

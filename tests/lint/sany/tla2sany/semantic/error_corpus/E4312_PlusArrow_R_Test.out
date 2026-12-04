@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 5, col 7 to line 5, col 17 of module E4312_PlusArrow_R_Test
+Action used where only temporal formula or state predicate allowed.

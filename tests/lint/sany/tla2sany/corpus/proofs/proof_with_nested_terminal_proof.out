@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 9, col 14 to line 9, col 14 of module proof_with_nested_terminal_proof
+Unknown operator: `P'.

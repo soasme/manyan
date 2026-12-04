@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 7 of module tuple_literal
+Unknown operator: `a'.

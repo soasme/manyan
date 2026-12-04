@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 21 to line 4, col 23 of module set_map
+Unknown operator: `Nat'.

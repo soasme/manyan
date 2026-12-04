@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 7 of module single_nested_record_update_with_dot_syntax
+Unknown operator: `a'.

@@ -1,0 +1,288 @@
+line 42, col 18 to line 42, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 50, col 18 to line 50, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 51, col 18 to line 51, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 59, col 18 to line 59, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 60, col 18 to line 60, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 68, col 18 to line 68, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 69, col 18 to line 69, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 77, col 18 to line 77, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 78, col 18 to line 78, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 86, col 18 to line 86, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 87, col 18 to line 87, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 95, col 18 to line 95, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 96, col 18 to line 96, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 104, col 18 to line 104, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 105, col 18 to line 105, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 113, col 18 to line 113, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 114, col 18 to line 114, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 122, col 19 to line 122, col 20 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 123, col 19 to line 123, col 20 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 131, col 19 to line 131, col 20 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 132, col 19 to line 132, col 20 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 140, col 19 to line 140, col 20 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 141, col 19 to line 141, col 20 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 149, col 18 to line 149, col 19 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 151, col 15 to line 151, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 152, col 15 to line 152, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 153, col 15 to line 153, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 154, col 15 to line 154, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 155, col 15 to line 155, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 156, col 15 to line 156, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 157, col 15 to line 157, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 158, col 15 to line 158, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 159, col 15 to line 159, col 16 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 160, col 16 to line 160, col 17 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 161, col 16 to line 161, col 17 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+
+line 162, col 16 to line 162, col 17 of module LiveHourClock
+
+The field name "hr" in the record constructor is identical to the existing definition or declaration
+named hr, located at line 3, col 10 to line 3, col 11 of module HourClock.
+The field in the record will not take the value of the hr definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [hr |-> ...] = {"hr"} holds true.
+OK

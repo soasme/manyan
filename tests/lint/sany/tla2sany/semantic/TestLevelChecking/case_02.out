@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 5, col 7 to line 5, col 15 of module case_02
+Level error in applying operator $RcdSelect:
+The level of argument 1 exceeds the maximum level allowed by the operator.

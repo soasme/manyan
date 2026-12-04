@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 27, col 1 to line 27, col 62 of module test212
+Error in instantiating module 'test212a':
+ A non-Leibniz operator substituted for 'Op2'.

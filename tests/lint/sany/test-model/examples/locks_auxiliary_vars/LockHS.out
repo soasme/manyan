@@ -1,0 +1,8 @@
+line 68, col 9 to line 68, col 11 of module Stuttering
+
+The field name "top" in the record constructor is identical to the existing definition or declaration
+named top, located at line 68, col 1 to line 68, col 22 of module Stuttering.
+The field in the record will not take the value of the top definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [top |-> ...] = {"top"} holds true.
+OK

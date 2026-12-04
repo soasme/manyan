@@ -1,0 +1,512 @@
+line 20, col 47 to line 20, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 20, col 56 to line 20, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 21, col 47 to line 21, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 21, col 56 to line 21, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 22, col 47 to line 22, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 22, col 56 to line 22, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 23, col 47 to line 23, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 23, col 56 to line 23, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 24, col 47 to line 24, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 24, col 56 to line 24, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 25, col 47 to line 25, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 25, col 56 to line 25, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 26, col 47 to line 26, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 26, col 56 to line 26, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 27, col 47 to line 27, col 47 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 27, col 56 to line 27, col 56 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 29, col 50 to line 29, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 29, col 59 to line 29, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 37, col 50 to line 37, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 37, col 59 to line 37, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 38, col 50 to line 38, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 38, col 59 to line 38, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 46, col 50 to line 46, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 46, col 59 to line 46, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 47, col 50 to line 47, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 47, col 59 to line 47, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 55, col 50 to line 55, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 55, col 59 to line 55, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 56, col 50 to line 56, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 56, col 59 to line 56, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 64, col 50 to line 64, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 64, col 59 to line 64, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 65, col 50 to line 65, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 65, col 59 to line 65, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 73, col 50 to line 73, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 73, col 59 to line 73, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 74, col 50 to line 74, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 74, col 59 to line 74, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 82, col 50 to line 82, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 82, col 59 to line 82, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 83, col 50 to line 83, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 83, col 59 to line 83, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 91, col 50 to line 91, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 91, col 59 to line 91, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 92, col 50 to line 92, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 92, col 59 to line 92, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 100, col 50 to line 100, col 50 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 100, col 59 to line 100, col 59 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 102, col 35 to line 102, col 35 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 102, col 44 to line 102, col 44 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 103, col 45 to line 103, col 45 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 103, col 54 to line 103, col 54 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 104, col 45 to line 104, col 45 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 104, col 54 to line 104, col 54 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 105, col 45 to line 105, col 45 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 105, col 54 to line 105, col 54 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 106, col 45 to line 106, col 45 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 106, col 54 to line 106, col 54 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 107, col 45 to line 107, col 45 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 107, col 54 to line 107, col 54 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 108, col 45 to line 108, col 45 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 108, col 54 to line 108, col 54 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+
+line 109, col 45 to line 109, col 45 of module MCa
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 4, col 11 to line 4, col 11 of module CodeplexBug8.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 109, col 54 to line 109, col 54 of module MCa
+
+The field name "b" in the record constructor is identical to the existing definition or declaration
+named b, located at line 4, col 14 to line 4, col 14 of module CodeplexBug8.
+The field in the record will not take the value of the b definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [b |-> ...] = {"b"} holds true.
+OK

@@ -1,0 +1,864 @@
+line 166, col 17 to line 166, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 167, col 17 to line 167, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 168, col 17 to line 168, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 169, col 17 to line 169, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 170, col 17 to line 170, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 171, col 17 to line 171, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 180, col 17 to line 180, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 181, col 17 to line 181, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 182, col 17 to line 182, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 183, col 17 to line 183, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 184, col 17 to line 184, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 185, col 17 to line 185, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 187, col 17 to line 187, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 188, col 17 to line 188, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 189, col 17 to line 189, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 190, col 17 to line 190, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 191, col 17 to line 191, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 192, col 17 to line 192, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 201, col 17 to line 201, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 202, col 17 to line 202, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 203, col 17 to line 203, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 204, col 17 to line 204, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 205, col 17 to line 205, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 206, col 17 to line 206, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 208, col 17 to line 208, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 209, col 17 to line 209, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 210, col 17 to line 210, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 211, col 17 to line 211, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 212, col 17 to line 212, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 213, col 17 to line 213, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 222, col 17 to line 222, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 223, col 17 to line 223, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 224, col 17 to line 224, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 225, col 17 to line 225, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 226, col 17 to line 226, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 227, col 17 to line 227, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 229, col 17 to line 229, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 230, col 17 to line 230, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 231, col 17 to line 231, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 232, col 17 to line 232, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 233, col 17 to line 233, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 234, col 17 to line 234, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 243, col 17 to line 243, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 244, col 17 to line 244, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 245, col 17 to line 245, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 246, col 17 to line 246, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 247, col 17 to line 247, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 248, col 17 to line 248, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 250, col 17 to line 250, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 251, col 17 to line 251, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 252, col 17 to line 252, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 253, col 17 to line 253, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 254, col 17 to line 254, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 255, col 17 to line 255, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 264, col 17 to line 264, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 265, col 17 to line 265, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 266, col 17 to line 266, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 267, col 17 to line 267, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 268, col 17 to line 268, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 269, col 17 to line 269, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 271, col 17 to line 271, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 272, col 17 to line 272, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 273, col 17 to line 273, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 274, col 17 to line 274, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 275, col 17 to line 275, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 276, col 17 to line 276, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 285, col 17 to line 285, col 21 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 286, col 17 to line 286, col 21 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 287, col 17 to line 287, col 22 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 288, col 17 to line 288, col 22 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 289, col 17 to line 289, col 20 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 290, col 17 to line 290, col 18 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 293, col 14 to line 293, col 18 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 294, col 14 to line 294, col 18 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 295, col 14 to line 295, col 19 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 296, col 14 to line 296, col 19 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 297, col 14 to line 297, col 17 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 298, col 14 to line 298, col 15 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 300, col 14 to line 300, col 18 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 301, col 14 to line 301, col 18 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 302, col 14 to line 302, col 19 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 303, col 14 to line 303, col 19 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 304, col 14 to line 304, col 17 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 305, col 14 to line 305, col 15 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 307, col 14 to line 307, col 18 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 308, col 14 to line 308, col 18 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 309, col 14 to line 309, col 19 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 310, col 14 to line 310, col 19 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 311, col 14 to line 311, col 17 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 312, col 14 to line 312, col 15 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 314, col 14 to line 314, col 18 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 315, col 14 to line 315, col 18 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 316, col 14 to line 316, col 19 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 317, col 14 to line 317, col 19 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 318, col 14 to line 318, col 17 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 319, col 14 to line 319, col 15 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 321, col 14 to line 321, col 18 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 322, col 14 to line 322, col 18 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 323, col 14 to line 323, col 19 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 324, col 14 to line 324, col 19 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 325, col 14 to line 325, col 17 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 326, col 14 to line 326, col 15 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 328, col 14 to line 328, col 18 of module aba_asyn_byz
+
+The field name "nSntE" in the record constructor is identical to the existing definition or declaration
+named nSntE, located at line 18, col 11 to line 18, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntE |-> ...] = {"nSntE"} holds true.
+
+line 329, col 14 to line 329, col 18 of module aba_asyn_byz
+
+The field name "nSntR" in the record constructor is identical to the existing definition or declaration
+named nSntR, located at line 19, col 11 to line 19, col 15 of module aba_asyn_byz.
+The field in the record will not take the value of the nSntR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nSntR |-> ...] = {"nSntR"} holds true.
+
+line 330, col 14 to line 330, col 19 of module aba_asyn_byz
+
+The field name "nRcvdE" in the record constructor is identical to the existing definition or declaration
+named nRcvdE, located at line 20, col 11 to line 20, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdE |-> ...] = {"nRcvdE"} holds true.
+
+line 331, col 14 to line 331, col 19 of module aba_asyn_byz
+
+The field name "nRcvdR" in the record constructor is identical to the existing definition or declaration
+named nRcvdR, located at line 21, col 11 to line 21, col 16 of module aba_asyn_byz.
+The field in the record will not take the value of the nRcvdR definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nRcvdR |-> ...] = {"nRcvdR"} holds true.
+
+line 332, col 14 to line 332, col 17 of module aba_asyn_byz
+
+The field name "nByz" in the record constructor is identical to the existing definition or declaration
+named nByz, located at line 22, col 11 to line 22, col 14 of module aba_asyn_byz.
+The field in the record will not take the value of the nByz definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [nByz |-> ...] = {"nByz"} holds true.
+
+line 333, col 14 to line 333, col 15 of module aba_asyn_byz
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 23, col 11 to line 23, col 12 of module aba_asyn_byz.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+OK

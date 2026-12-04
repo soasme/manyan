@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 5, col 1 to line 5, col 7 of module E4292_1_Expected_0_Provided_Test
+Definition of op has different arity than its RECURSIVE declaration.

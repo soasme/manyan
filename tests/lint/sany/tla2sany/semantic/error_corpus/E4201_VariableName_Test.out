@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 5, col 10 to line 5, col 12 of module E4201_VariableName_Test
+Multiply-defined symbol 'def': this definition or declaration conflicts
+with the one at line 4, col 1 to line 4, col 11 of module E4201_VariableName_Test.

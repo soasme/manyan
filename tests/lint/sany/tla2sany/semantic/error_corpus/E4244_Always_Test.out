@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 14, col 1 to line 14, col 27 of module E4244_Always_Test
+Error in instantiating module 'Inner':
+ A non-Leibniz operator substituted for 'F'.

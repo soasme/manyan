@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 9, col 7 to line 9, col 17 of module E4334_Test
+Label not allowed within scope of declaration in nested ASSUME/PROVE.

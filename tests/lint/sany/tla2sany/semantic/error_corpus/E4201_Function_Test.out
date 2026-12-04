@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 1 to line 4, col 16 of module E4201_Function_Test
+Function name `f' already defined or declared.

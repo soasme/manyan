@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 15 of module E4313_LOr_Test
+\lor has both temporal formula and action as arguments.

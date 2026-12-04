@@ -1,0 +1,7 @@
+*** Warnings: 1
+
+line 14, col 1 to line 14, col 16 of module Naturals
+
+Multiple declarations or definitions for symbol Nat.
+This duplicates the one at line 5, col 1 to line 5, col 11 of module W4801_Test.
+OK

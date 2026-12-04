@@ -1,0 +1,240 @@
+line 374, col 42 to line 374, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 374, col 51 to line 374, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 382, col 42 to line 382, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 382, col 51 to line 382, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 383, col 42 to line 383, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 383, col 51 to line 383, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 391, col 42 to line 391, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 391, col 51 to line 391, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 392, col 42 to line 392, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 392, col 51 to line 392, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 400, col 42 to line 400, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 400, col 51 to line 400, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 401, col 42 to line 401, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 401, col 51 to line 401, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 409, col 42 to line 409, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 409, col 51 to line 409, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 411, col 39 to line 411, col 39 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 411, col 48 to line 411, col 48 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 412, col 39 to line 412, col 39 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 412, col 48 to line 412, col 48 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 413, col 39 to line 413, col 39 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 413, col 48 to line 413, col 48 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 414, col 39 to line 414, col 39 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 414, col 48 to line 414, col 48 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 421, col 42 to line 421, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 421, col 51 to line 421, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 429, col 42 to line 429, col 42 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 429, col 51 to line 429, col 51 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+
+line 431, col 39 to line 431, col 39 of module Alias
+
+The field name "x" in the record constructor is identical to the existing definition or declaration
+named x, located at line 11, col 11 to line 11, col 11 of module Alias.
+The field in the record will not take the value of the x definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [x |-> ...] = {"x"} holds true.
+
+line 431, col 48 to line 431, col 48 of module Alias
+
+The field name "y" in the record constructor is identical to the existing definition or declaration
+named y, located at line 11, col 14 to line 11, col 14 of module Alias.
+The field in the record will not take the value of the y definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [y |-> ...] = {"y"} holds true.
+OK

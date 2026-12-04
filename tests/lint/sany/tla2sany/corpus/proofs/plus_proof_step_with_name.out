@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 6, col 3 to line 6, col 8 of module plus_proof_step_with_name
+<*> and <+> cannot be used for a named step.

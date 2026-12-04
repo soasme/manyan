@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 11 to line 4, col 14 of module basic_strong_fairness
+Unknown operator: `vars'.

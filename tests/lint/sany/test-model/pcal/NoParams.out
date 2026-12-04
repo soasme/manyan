@@ -1,0 +1,16 @@
+line 39, col 24 to line 39, col 25 of module NoParams
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 21, col 11 to line 21, col 12 of module NoParams.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+
+line 46, col 24 to line 46, col 25 of module NoParams
+
+The field name "pc" in the record constructor is identical to the existing definition or declaration
+named pc, located at line 21, col 11 to line 21, col 12 of module NoParams.
+The field in the record will not take the value of the pc definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [pc |-> ...] = {"pc"} holds true.
+OK

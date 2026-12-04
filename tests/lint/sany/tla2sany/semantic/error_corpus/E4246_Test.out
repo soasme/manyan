@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 17, col 1 to line 17, col 26 of module E4246_Test
+Level error in instantiating module 'Inner':
+The level of the expression or operator substituted for 'F'
+must be at most 0.

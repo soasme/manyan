@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 2, col 1 to line 4, col 4 of module NestedModuleLetInstance
+Multiply-defined module 'LetInner': this definition or declaration conflicts
+with the one at line 1, col 1 to line 3, col 4 of module LetInner.

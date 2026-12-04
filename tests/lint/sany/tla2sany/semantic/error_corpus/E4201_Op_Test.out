@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 1 to line 4, col 7 of module E4201_Op_Test
+Operator op already defined or declared.

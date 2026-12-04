@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 13 of module basic_submodule_reference
+Unknown operator: `M!X!Y!Z'.

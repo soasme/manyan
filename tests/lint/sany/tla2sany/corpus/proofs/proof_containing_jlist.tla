@@ -1,0 +1,24 @@
+\* SANY: test/tla2sany/corpus/proofs.txt, "Proof Containing Jlist"
+
+---- MODULE proof_containing_jlist ----
+THEOREM TRUE
+<*>
+  /\ 1
+  /\ \/ 2
+   <+> WITNESS
+     \/ 3
+     \/ /\ 4,
+     /\ \/ 5
+     /\ 6
+   <*> QED BY
+     /\ 7
+     /\ \/ 8,
+     \/ /\ 9
+     \/ 10
+<*> QED BY
+  \/ 11
+  \/ /\ 12,
+  /\ \/ 13
+  /\ 14
+====
+

@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 10 to line 4, col 20 of module E4332_Op_Test
+Label lbl declares extra parameter(s)  x

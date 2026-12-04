@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 7 of module infix_minus_as_parameter
+Unknown operator: `f'.

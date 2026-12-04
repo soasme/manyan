@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 8, col 6 to line 8, col 14 of module test215
+Action used where only temporal formula or state predicate allowed.

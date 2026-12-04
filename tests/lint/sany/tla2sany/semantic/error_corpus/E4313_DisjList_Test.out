@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 5, col 3 to line 6, col 7 of module E4313_DisjList_Test
+Disjunction list has both temporal formula and action as arguments.

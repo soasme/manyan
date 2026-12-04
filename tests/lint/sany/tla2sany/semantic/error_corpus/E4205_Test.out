@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 6, col 7 to line 6, col 9 of module E4205_Test
+Level error in applying operator ':
+The level of argument 1 exceeds the maximum level allowed by the operator.

@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 7, col 1 to line 7, col 14 of module E4240_Test
+Substitution missing for symbol c declared at line 5, col 10 to line 5, col 10 of module E4240_Test
+and instantiated in module E4240_Test.

@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 19 to line 4, col 21 of module label_with_parameters
+Unknown operator: `Nat'.

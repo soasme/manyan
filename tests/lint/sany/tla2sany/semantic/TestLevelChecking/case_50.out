@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 5, col 7 to line 5, col 18 of module case_50
+Level error in applying operator $BoundedExists:
+The level of the range for the bounded variable line 5, col 9 to line 5, col 9 of module case_50
+exceeds the maximum level allowed by the operator.

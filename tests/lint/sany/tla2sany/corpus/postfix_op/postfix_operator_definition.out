@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 8, col 1 to line 8, col 7 of module postfix_operator_definition
+Operator ' already defined or declared.

@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 1 to line 4, col 56 of module RecursiveDefDeclMismatch
+Definition of CountDown has different arity than its RECURSIVE declaration.

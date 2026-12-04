@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 11, col 1 to line 11, col 37 of module E4245_Constant_Sub_Test
+Level error in instantiating module 'Inner':
+The level of the expression or operator substituted for 'c'
+must be at most 0.

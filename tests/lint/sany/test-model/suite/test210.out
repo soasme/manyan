@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 33, col 16 to line 33, col 19 of module test210
+Accessing subexpression labeled `laby' of ASSUME/PROVE clause within the scope of a declaration
+ from outside that declaration's scope.

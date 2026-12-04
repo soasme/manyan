@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 3, col 7 to line 3, col 7 of module E4201_OpParameter_Twice_Test
+Multiply-defined symbol 'x': this definition or declaration conflicts
+with the one at line 3, col 4 to line 3, col 4 of module E4201_OpParameter_Twice_Test.

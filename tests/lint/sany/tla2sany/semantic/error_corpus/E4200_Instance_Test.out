@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 6, col 7 to line 6, col 25 of module E4200_Instance_Test
+Unknown operator: `import!DoesNotExist'.

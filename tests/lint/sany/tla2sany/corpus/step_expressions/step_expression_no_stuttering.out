@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 9 to line 4, col 9 of module step_expression_no_stuttering
+Unknown operator: `A'.

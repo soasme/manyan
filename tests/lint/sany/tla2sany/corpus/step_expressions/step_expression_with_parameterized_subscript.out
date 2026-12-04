@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 8 to line 4, col 8 of module step_expression_with_parameterized_subscript
+Unknown operator: `A'.

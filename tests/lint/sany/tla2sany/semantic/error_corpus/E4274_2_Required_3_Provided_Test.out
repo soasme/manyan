@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 5, col 8 to line 5, col 9 of module E4274_2_Required_3_Provided_Test
+Lambda expression with arity 3 used as argument 1 of operator `op',
+but an operator of arity 2 is required.

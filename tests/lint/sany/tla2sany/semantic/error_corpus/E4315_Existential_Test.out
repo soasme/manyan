@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 4, col 7 to line 4, col 25 of module E4315_Existential_Test
+Level error in applying operator $BoundedExists:
+The level of the range for the bounded variable line 4, col 10 to line 4, col 10 of module E4315_Existential_Test
+exceeds the maximum level allowed by the operator.

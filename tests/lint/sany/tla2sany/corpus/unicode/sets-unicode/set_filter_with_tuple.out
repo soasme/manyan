@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 4, col 19 to line 4, col 19 of module set_filter_with_tuple
+Unknown operator: `ℕ'.

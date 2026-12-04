@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 10, col 11 to line 10, col 14 of module proof_with_variety_of_step_types
+Step number of non-expression step used as an expression.

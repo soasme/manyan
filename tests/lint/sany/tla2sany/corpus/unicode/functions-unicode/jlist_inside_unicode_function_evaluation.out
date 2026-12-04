@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 6, col 7 to line 6, col 7 of module jlist_inside_unicode_function_evaluation
+Unknown operator: `f'.
