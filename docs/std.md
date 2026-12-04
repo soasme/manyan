@@ -33,7 +33,7 @@ gives, error messages included.
 | Bitwise | `And`, `Or`, `Xor`, `Not`, `shiftR`, on Java's 32-bit ints |
 | Combinatorics | `choose` |
 | CSV | `CSVWrite`, `CSVWriteRecord`, `CSVRead`, `CSVRecords` (a line too short for `CSVRead`'s columns fails in `CSVRead`, where TLC fails when the record is used) |
-| FiniteSetsExt | `FoldSet`, `Quantify` (not `kSubset`, a set TLC's Java keeps unevaluated: Manyan's is the definition's) |
+| FiniteSetsExt | `FoldSet`, `Quantify` (not `kSubset`, a set TLC's Java keeps unevaluated: Manyan's is the definition's, the same set, but its errors are the definition's, for a first argument not a number, a second not a set, a non-set tested for membership, and a set of an infinite one printed) |
 | Functions | `FoldFunction`, `FoldFunctionOnSet`, `IsInjective`, `AntiFunction` |
 | Graphs | `SimplePath`, `AreConnectedIn`, `IsStronglyConnected` |
 | IOUtils | `IOEnv`, `atoi`, `IOExec`, `IOEnvExec`, `Serialize` (format `TXT`; another format is the definition's) |
