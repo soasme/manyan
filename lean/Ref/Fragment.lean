@@ -21,8 +21,9 @@ over its expressions (`Frag`, by kind):
 - functions from atoms to values of one kind (any of these, functions
   too): names bound to them, `[x \in S |-> e]`, records and tuples
   (`r.f` is `r["f"]`), and `[f EXCEPT !p = e, ...]`, each path `p` of
-  atoms down functions, its `e` of the kind there for each `@`; and recursive functions `f[x \in S] == e` to atoms or
-  Booleans, where a function solves `e` for `f` (`D.fix`);
+  atoms down functions, its `e` of the kind there for each `@`; and recursive functions
+  `f[x \in S] == e` to atoms, Booleans, sets of atoms or sets of sets,
+  where a function solves `e` for `f` (`D.fix`);
 - sets of sets of atoms, one level: set literals of sets of atoms, `\cup`,
   `\cap`, `\`, `{x \in SS : p}`, `{e : x \in S}` with `e` a set, and
   `CHOOSE x \in SS : p`, a set of atoms;
@@ -45,15 +46,20 @@ denotation's; and membership in it is `unknown` or answers by the
 denotation. A function is `Fcn`: enumerated, its pairs are the
 denotation's; kept unevaluated, its body is `unknown` or a value as the
 denotation's; and `force` keeps it. `Fits` says, by kind, when a value
-is as a denotation says. These are claims about answers only, made up
-to a depth `N`, and the fragment is too (`Frag N`, its names' values
-claimed up to `N`): `Frag.sound`, by induction on the expression, gives
-an answer at each depth up to `N` as claimed up to `N`. A recursive
-function's body, below a depth, applies the function only below it: so
-by induction on the depth it is as claimed (`exF_one`: an example). So a Boolean of
-the fragment answers, where it answers, its denotation, and two environments whose names denote alike (one `δ`
-for both), however their sets are written, give it the same answer
-(`Frag.twins`).
+is as a denotation says. These are claims about answers only, made at a
+level `j` and a depth `k` (`Fits j k`): valid at level `j` for what an
+evaluation of depth up to `k` observes, and at level `j - 1` for the
+rest. The fragment is claimed so too (`Frag j k`), and holds at each
+`(j', k')` below (`Below`, `Frag.mono`). `Frag.sound`, by induction on
+the level, then the depth, then the expression, gives an answer at each
+depth up to `k` as claimed at `(j, k)`: a value kept unevaluated answers
+at level `j` by the theorem one level down. A recursive function's body,
+below a depth, applies the function only below it: so by induction on
+the level and the depth it is as claimed (`recfcn_fits`; `exF_one`,
+`exG_one`: examples). So a Boolean of the fragment answers, where it
+answers, its denotation, and two environments whose names denote alike
+(one `δ` for both), however their sets are written, give it the same
+answer (`Frag.twins`).
 -/
 namespace Ref
 

@@ -69,11 +69,12 @@ from TLC.
   Boolean operators, `\A` and `\E`, integer arithmetic, `<`, `<=`, `>`,
   `>=`, `a..b`, `IF`, `LET` and definitions with or without arguments,
   functions from atoms to values of one kind, records and tuples, with
-  `f[a]`, `DOMAIN`, `EXCEPT` and `=`, recursive functions to atoms or
-  Booleans, `CHOOSE` among atoms, sets of sets of atoms (literals, `\cup`, `\cap`, `\`, filters and
+  `f[a]`, `DOMAIN`, `EXCEPT` and `=`, recursive functions to atoms,
+  Booleans, sets of atoms or sets of sets (not yet to functions),
+  `CHOOSE` among atoms, sets of sets of atoms (literals, `\cup`, `\cap`, `\`, filters and
   maps) with `\in`, `=`, `\A` and
-  `\E` over them; `Frag.good`, by induction on the expression up to a depth,
-  and `Frag.twins`)
+  `\E` over them; `Frag.good`, by induction on a level, a depth and
+  the expression, and `Frag.twins`)
   (`make fuzz-ref` tests them with twins of each expression written
   otherwise).
 - Model more of Manyan's algorithms in `tests/tla`, such as symmetry, and

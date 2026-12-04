@@ -212,10 +212,10 @@ the names `ρ` binds their denotations):
   fragment where `"f"` is a field), and `[f EXCEPT !p = e, ...]`, each
   path `p` of atoms down functions, its `e` of the kind there for each
   `@` (unknown for a function down the path kept unevaluated); and
-  recursive functions `f[x \in S] == e` to atoms or Booleans, where some
-  function solves `e` for `f` (its denotation is one, `D.fix`), and `e`
-  is in the fragment with `f` bound to a function as claimed at any
-  depth;
+  recursive functions `f[x \in S] == e` to atoms, Booleans, sets of
+  atoms or sets of sets, where some function solves `e` for `f` (its
+  denotation is one, `D.fix`), and `e` is in the fragment with `f`
+  bound to a function as claimed at each level and depth below;
 - sets of sets of atoms, one level: set literals of sets of atoms,
   `\cup`, `\cap` and `\` of two, `{x \in SS : p}` with `x` bound to
   each set, and `{e : x \in S}` with `e` a set of atoms and `S` not
@@ -244,22 +244,42 @@ by the denotation. A function is `Fcn`: enumerated, its pairs are the
 denotation's; kept unevaluated, its body is `unknown` or a value as the
 denotation's; `force` keeps it, and `f[a]` outside `DOMAIN f` is left
 out, since it is `undef`. `Fits` says, by kind, when a value is as a
-denotation says. These are claims about answers only, made up to a
-depth `N`, as is the fragment (`Frag N`: its names' values are claimed
-up to `N`); `Frag.sound` proves them, by induction on the expression, at
-each depth up to `N`, and `Frag.good` at every depth. A recursive
-function's body applies the function one level down, so it is as
-claimed by induction on the depth, values of a kind that claims nothing
-of depth (atoms, Booleans) being as claimed at any. For example, for
-`f[x \in {0, 1}] == IF x = 0 THEN 7 ELSE f[x - 1]` (`exF`), a function
-solves the body (`exF_solved`), so `exF` is in the fragment
-(`exF_frag`), and `f[1]` is `unknown` or `7` at any depth (`exF_one`). `Frag.twins`: over two environments whose names denote alike
+denotation says. These are claims about answers only, made at a level
+`j` and a depth `k` (`Fits j k`): a set answers membership at each level
+up to `j`; a function kept unevaluated has its body as claimed at
+`(j, k)` below the depth `k`, and as claimed at `(j - 1, j - 1)` below
+`j - 1`. The fragment is claimed so too (`Frag j k`: its names' values
+claimed at `(j, k)`), and a binder that binds a value claimed (a member
+of a set of sets, `EXCEPT`'s `@`, a recursive function's `$self`) has
+its body at each `(j', k')` below (`Below`: the same level no deeper, or
+a lower level no deeper than it), so the fragment holds at each lower
+level and depth (`Frag.mono`). `Frag.sound` proves the claims at each
+depth up to `k`, for `k ≤ j`, by induction on the level, then the depth,
+then the expression: a set or function kept unevaluated, made from names
+claimed at `(j, k)`, answers at level `j` by the theorem one level down.
+`Frag.good` holds at every depth for the fragment at every level
+(`Frag N N`, claims `Fits N N`). A recursive function's body applies the
+function one level down, so it is as claimed (`recfcn_fits`): at each
+lower level by induction, and at its own below the depth `k`, its body
+at a lesser depth with the function as claimed there, values of a kind
+whose claims do not depend on the depth (atoms, Booleans, sets, sets of
+sets: `Kind.plain`) being as claimed at any depth. No claim by depth
+alone would do: `f[a]` at depth `n + 1` returns the body's value from
+depth `n - 1`. For example, for `f[x \in {0, 1}] == IF x = 0 THEN 7 ELSE
+f[x - 1]` (`exF`), a function solves the body (`exF_solved`), so `exF`
+is in the fragment (`exF_frag`), and `f[1]` is `unknown` or `7` at any
+depth (`exF_one`); for `f[x \in {0, 1}] == IF x = 0 THEN {} ELSE f[x - 1]
+\cup {x}` (`exG`), `f[1]` is `unknown` or a set whose only member is
+`1`, membership in it answering so at every depth (`exG_one`). `Frag.twins`: over two environments whose names denote alike
 (one `δ` for both: the same atoms, and sets with the same members),
 however their sets are written, a Boolean of the fragment answers alike
 where both answer.
 
 Not in the fragment:
-- recursive functions to sets or functions;
+- recursive functions to functions: a function the body returns
+  captures `f`, and its own body, at any depth up to `k`, applies `f`
+  deeper than the depth the body was claimed at, so `recfcn_fits`'s
+  induction on the depth does not reach it;
 - sets of sets beyond one level, or of other values, sets of sets kept
   unevaluated (`SUBSET S`), and `{e : x \in SS}` over a set of sets;
 - `CHOOSE` over a set of functions or of sets of sets;
