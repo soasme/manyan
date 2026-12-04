@@ -2562,6 +2562,7 @@ struct Module {
     int constant;         /* SANY's: 1 a constant module, 2 not, 0 unknown */
     int standard;         /* read from the text of a standard module */
     int instantiated;     /* the target of an INSTANCE */
+    int sany_seen;        /* the search for the next module to read has been through it */
     Expr *odd[3];         /* its first decimal or too big integer: in a definition, an assumption, a theorem */
     int pos, end, end_pos, hdr_end, line, hdr_eline, eline, ext_pos, ext_line, ext_eline;   /* source positions (for -fmt) */
 };
@@ -4797,6 +4798,48 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\nTLCEvalDefinition(definitionName) ==\n"
      "\n\n\n\n  TRUE\n"
      "\n====\n"},
+    {"_TLCTrace",   /* the module TLC extends every spec with: read only for the names it interns */
+     "---- MODULE _TLCTrace ----\n"
+     "LOCAL INSTANCE TLC\n"
+     "LOCAL INSTANCE TLCExt\n"
+     "LOCAL INSTANCE Sequences\n"
+     "LOCAL INSTANCE Naturals\n"
+     "LOCAL _TLCTraceDeserialize(absoluteFilename) == TRUE\n"
+     "LOCAL _TLCTraceSerialize(val, absoluteFilename) == TRUE\n"
+     "CONSTANT _TLCTraceFile\n"
+     "LOCAL _TLCTrace0(verbose) ==\n"
+     "    IF CounterExample.state = {} \\/ (\"console\" \\in DOMAIN CounterExample /\\ CounterExample[\"console\"] = FALSE) THEN TRUE ELSE\n"
+     "        /\\ LET trace == ToTrace(CounterExample)\n"
+     "               vars  == UNION { DOMAIN trace[i] : i \\in DOMAIN trace }\n"
+     "           IN _TLCTraceSerialize([counterexample |-> CounterExample, vars |-> vars], _TLCTraceFile)\n"
+     "        /\\ IF verbose THEN PrintT(\"CounterExample written: \" \\o _TLCTraceFile) ELSE TRUE\n"
+     "LOCAL _TLCTraceSilent == _TLCTrace0(FALSE)\n"
+     "_TLCTrace == _TLCTrace0(TRUE)\n"
+     "CONSTANT _TLCTraceInputFile\n"
+     "LOCAL _TLCTraceFileDeserialized == _TLCTraceDeserialize(_TLCTraceInputFile)\n"
+     "LOCAL _TLCState(level) == Trace[level]\n"
+     "LOCAL _TLCTraceLassoTarget ==\n"
+     "    LET actions == _TLCTraceFileDeserialized[\"counterexample\"][\"action\"]\n"
+     "    IN IF \\E e \\in actions : e[3][1] <= e[1][1]\n"
+     "       THEN (CHOOSE e \\in actions : e[3][1] <= e[1][1])[3][1]\n"
+     "       ELSE 0\n"
+     "LOCAL _TLCTraceConstraint ==\n"
+     "    LET level == TLCGet(\"level\")\n"
+     "        dump  == _TLCTraceFileDeserialized\n"
+     "        trace == dump[\"counterexample\"][\"state\"]\n"
+     "        vars  == dump[\"vars\"]\n"
+     "    IN \\A pair \\in trace:\n"
+     "            pair[1] = level =>\n"
+     "                \\A v \\in vars \\cap DOMAIN _TLCState(level):\n"
+     "                        _TLCState(level)[v] = pair[2][v]\n"
+     "LOCAL _TLCTraceView ==\n"
+     "    LET level       == TLCGet(\"level\")\n"
+     "        trace       == _TLCTraceFileDeserialized[\"counterexample\"][\"state\"]\n"
+     "        lassoTarget == _TLCTraceLassoTarget\n"
+     "    IN IF \\E pair \\in trace : pair[1] = level\n"
+     "       THEN << level, _TLCState(level) >>\n"
+     "       ELSE << lassoTarget, _TLCState(level) >>\n"
+     "====\n"},
     {"_JsonTrace",   /* TLC's -dumpTrace json, without what -loadTrace reads */
      "------------------------------- MODULE _JsonTrace -------------------------------\n"
      "LOCAL INSTANCE TLC\n"
@@ -4955,6 +4998,59 @@ static Module *find_module(int name) {
     return NULL;
 }
 
+/* The modules read before they are loaded, by the names they were read as. */
+static struct Ahead { int name; Module *m; } *ahead;
+static int nahead;
+
+static Module *module_seen(int name, Module *from);
+static Module *read_module(int name, Module *from);
+
+/* SANY's next module to read from m (§7.5): the first m extends that is
+   not read, else, through those read, depth first, the next of those m
+   extends, instantiates and nests; with ext 0, the first m instantiates.
+   Its name, and in *from the module using it; or -1. */
+static int sany_stamp;
+static int sany_next(Module *m, int ext, Module **from) {
+    if (!m || m->sany_seen == sany_stamp) return -1;
+    m->sany_seen = sany_stamp;
+    for (int i = 0; ext && i < m->nextends; i++)
+        if (!module_seen(m->extends[i], m)) return *from = m, m->extends[i];
+    for (int i = 0; !ext && i < m->nunits; i++) {
+        Unit *u = &m->units[i];
+        int t = u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST) ? (int)(intptr_t)u->def->target : -1;
+        if (t >= 0 && !module_seen(t, m)) return *from = m, t;
+    }
+    for (int i = 0; !ext && i < m->nlet_targets; i++)
+        if (!module_seen(m->let_targets[i], m)) return *from = m, m->let_targets[i];
+    int r = -1;
+    for (int i = 0; r < 0 && i < m->nextends; i++) r = sany_next(module_seen(m->extends[i], m), ext, from);
+    for (int i = 0; r < 0 && i < m->nunits; i++) {
+        Unit *u = &m->units[i];
+        if (u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST)) r = sany_next(module_seen((int)(intptr_t)u->def->target, m), ext, from);
+    }
+    for (int i = 0; r < 0 && i < m->nlet_targets; i++) r = sany_next(module_seen(m->let_targets[i], m), ext, from);
+    for (int i = 0; r < 0 && i < m->nunits; i++) if (m->units[i].kind == 3) r = sany_next(m->units[i].module, ext, from);
+    return r;
+}
+
+/* Reads the modules the root uses in the order SANY reads them, which
+   interns their names and strings, and so orders them, as TLC does: each
+   time the next one extended, else the next one instantiated. TLC extends
+   the root with _TLCTrace last when it sets up a trace spec. */
+static void read_in_sany_order(Module *root, int trace) {
+    if (trace) root->extends[root->nextends++] = intern("_TLCTrace");   /* room was left for it */
+    for (;;) {
+        Module *from = NULL;
+        int name = -1;
+        for (int ext = 1; ext >= 0 && name < 0; ext--) sany_stamp++, name = sany_next(root, ext, &from);
+        if (name < 0) break;
+        Module *m = read_module(name, from);
+        ahead = xrealloc(ahead, sizeof *ahead * (size_t)(nahead + 1));
+        ahead[nahead++] = (struct Ahead){name, m};
+    }
+    root->nextends -= trace;
+}
+
 static Module *parse_text(const char *text, const char *path) {
     int n;
     Tok *toks = lex(text, path, &n);
@@ -5011,11 +5107,10 @@ static char *monolith_module(const char *name) {
 }
 
 static int *prop(const char *key);
-static Module *load_module(int name, Module *from) {
-    for (Module *o = from; o; o = o->outer)
-        for (int i = 0; i < o->nnested; i++) if (o->nested[i]->name == name) return o->nested[i];
-    Module *m = find_module(name);
-    if (m) return m;
+
+/* The module named name, from its file beside the spec, of -DTLA-Library,
+   or a standard module's text, parsed: its names are interned. */
+static Module *read_module(int name, Module *from) {
     const char *text = NULL;
     char *path = xmalloc(strlen(spec_dir) + strlen(S(name)) + 8);
     sprintf(path, "%s%s.tla", spec_dir, S(name));
@@ -5048,9 +5143,25 @@ static Module *load_module(int name, Module *from) {
         printf("Error: Parsing or semantic analysis failed.\n");
         stop(MANYAN_ERROR_PARSE);
     }
-    m = parse_text(text, path);
+    Module *m = parse_text(text, path);
     xfree(file);
     m->standard = standard;
+    return m;
+}
+
+/* The module name as from sees it: one nested where it is, or one read. */
+static Module *module_seen(int name, Module *from) {
+    for (Module *o = from; o; o = o->outer)
+        for (int i = 0; i < o->nnested; i++) if (o->nested[i]->name == name) return o->nested[i];
+    Module *m = find_module(name);
+    for (int i = 0; !m && i < nahead; i++) if (ahead[i].name == name) m = ahead[i].m;
+    return m;
+}
+
+static Module *load_module(int name, Module *from) {
+    Module *m = module_seen(name, from);
+    if (m && (m->outer || find_module(name) == m)) return m;
+    if (!m) m = read_module(name, from);
     check_file_name(m, S(name));
     modules = xrealloc(modules, sizeof(Module *) * (size_t)(nmodules + 1));
     modules[nmodules++] = m;
@@ -29128,7 +29239,7 @@ static void reset_check(void) {
     Z(java_frames); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(breakpoint);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(sym_cinit_name); Z(modules);
-    Z(nmodules); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
+    Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
@@ -29349,6 +29460,7 @@ static int check_model(const ManyanOptions *o) {
         if (!strcmp(traces[k], "tla")) intern("parameters");
     for (int k = 0; k < ntraces; k += 2) root->extends[root->nextends++] = intern(trace_module(traces[k])), json_traced |= !strcmp(traces[k], "json");
     first_trace = ntraces ? traces[0] : NULL;
+    read_in_sany_order(root, te_spec);
     load_references(root);
     finish_module(root);
     resolve_module(root);
