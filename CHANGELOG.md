@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-05 0.21.0:
 
 - `Trace` is TLC's where no state is complete yet: `<<[]>>` in an
   assumption of a spec without variables; with variables, and in Init
