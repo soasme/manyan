@@ -5,60 +5,63 @@ import Ref.Canon
 # A fragment of the language, by induction
 
 The evaluator's answers for a fragment of the language, by induction
-over its expressions (`Frag`, by kind):
+over its expressions (`Frag`, by kind). A kind (`Kind`) is atoms,
+Booleans, functions from atoms to a kind, or sets of a kind; so sets of
+sets, sets of functions and functions to sets are kinds, at any depth.
+The fragment:
 - of any kind: `LET x == d IN e` and names defined, as `x == d`; and
   operators with arguments, as `f(x) == d`, applied, each parameter
   bound as the evaluator binds it (an operator for a `LAMBDA` or an
-  operator's name); and `IF p THEN a ELSE b`, the branch taken in
-  the fragment;
-- atoms: literals, names bound to atoms, `+`, `-`, `*`, `\div`, `%`,
-  `^` and the minus of integers where they have a value, `f[a]` for `a`
-  in `DOMAIN f`, and `CHOOSE x \in S : p` where a member satisfies `p`,
-  for χ a choice function (its choice among them, `δ.choose`);
-- sets of atoms: names bound to them, enumerated or kept unevaluated,
-  set literals of atoms, `\cup`, `\cap`, `\`, `{x \in S : p}`,
-  `{e : x \in S}`, `a..b` and `DOMAIN f`;
-- functions from atoms to values of one kind (any of these, functions
-  too): names bound to them, `[x \in S |-> e]`, records and tuples
-  (`r.f` is `r["f"]`), and `[f EXCEPT !p = e, ...]`, each path `p` of
-  atoms down functions, its `e` of the kind there for each `@`; and recursive functions
-  `f[x \in S] == e` to atoms, Booleans, sets of atoms or sets of sets,
-  where a function solves `e` for `f` (`D.fix`);
-- sets of sets of atoms, one level: set literals of sets of atoms, `\cup`,
-  `\cap`, `\`, `{x \in SS : p}`, `{e : x \in S}` with `e` a set, and
-  `CHOOSE x \in SS : p`, a set of atoms;
-- Booleans: `=` of two values of one kind (functions and sets of sets
-  too), `\in` (of an atom, or of a set in a set of sets), `\subseteq`,
-  `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p` (over a set of
-  atoms or of sets of atoms), and `<`, `<=`, `>`, `>=` of integers.
+  operator's name); `IF p THEN a ELSE b`, the branch taken in the
+  fragment; names bound to values of the kind; `f[a]` for `a` in
+  `DOMAIN f`; and `CHOOSE x \in S : p` where a member satisfies `p`
+  and each member is a value's (`Den.Rep`), for χ a choice function
+  (its choice among them, `δ.choose`);
+- atoms: literals, and `+`, `-`, `*`, `\div`, `%`, `^` and the minus of
+  integers where they have a value;
+- sets of any kind: set literals, `\cup`, `\cap`, `\`, `{x \in S : p}`
+  and `{e : x \in S}`; and of atoms, `a..b` and `DOMAIN f`;
+- functions from atoms: `[x \in S |-> e]`, records and tuples (`r.f` is
+  `r["f"]`), and `[f EXCEPT !p = e, ...]`, each path `p` of atoms down
+  functions, its `e` of the kind there for each `@`; and recursive
+  functions `f[x \in S] == e` to a plain kind (atoms, Booleans, and
+  sets of a plain kind), where a function solves `e` for `f` (`D.fix`);
+- Booleans: `=` and `\in` of any kind, `\subseteq` of sets of atoms,
+  `/\`, `\/`, `~`, `\A x \in S : p` and `\E x \in S : p` over a set of
+  any kind, and `<`, `<=`, `>`, `>=` of integers.
 
-A binder's body is in the fragment for each member of its set, with the
-name bound to it (a function's body also with `$self` bound, as the
-evaluator applies it). `den` gives each expression its denotation: an
-atom, a set of atoms, a proposition, a function, or a set of sets of
-atoms (`SetsOf`), from its names'
-denotations, and its operators' as functions of their arguments' (`δ`).
+A binder's body is in the fragment for each member of its set and each
+value as the member, with the name bound to it (a function's body also
+with `$self` bound, as the evaluator applies it). `den` gives each
+expression its denotation, of its kind (`Den`, `D`): an atom, a
+proposition, a function (its domain and values) or a set (a predicate,
+its members those `=` to one it holds of: `Den.eqv`, `Den.mem`), from
+its names' denotations, its operators' as functions of their
+arguments', and the kinds of its literals and binders (`δ`).
 
 The theorem (`Frag.good`): at any depth, an expression of the fragment
-is `unknown` or has a value as its denotation says (`Good`, `Fits`); it
-is never `undef`. A set is `Atoms`: enumerated, its elements are the
-denotation's; and membership in it is `unknown` or answers by the
-denotation. A function is `Fcn`: enumerated, its pairs are the
-denotation's; kept unevaluated, its body is `unknown` or a value as the
-denotation's; and `force` keeps it. `Fits` says, by kind, when a value
-is as a denotation says. These are claims about answers only, made at a
-level `j` and a depth `k` (`Fits j k`): valid at level `j` for what an
-evaluation of depth up to `k` observes, and at level `j - 1` for the
-rest. The fragment is claimed so too (`Frag j k`), and holds at each
-`(j', k')` below (`Below`, `Frag.mono`). `Frag.sound`, by induction on
-the level, then the depth, then the expression, gives an answer at each
-depth up to `k` as claimed at `(j, k)`: a value kept unevaluated answers
-at level `j` by the theorem one level down. A recursive function's body,
+is `unknown` or has a value as its denotation says (`Good`, `FitsD`);
+it is never `undef`. `Fits` says, by recursion on the kind, when a value
+is as a denotation says. A set of atoms is `Atoms`: enumerated or kept
+unevaluated, membership in it is `unknown` or answers by the
+denotation. A set of another kind is enumerated, its elements as its
+members say (`Elems`). A function is `Fcn`: enumerated, its pairs are
+the denotation's; kept unevaluated, its body is `unknown` or a value as
+the denotation's; and `force` keeps it. Equality answers by the
+denotations (`Fits.eq_good`, by induction on the kind), and so does
+membership. These are claims about answers only, made at a level `j`
+and a depth `k` (`Fits j k`): valid at level `j` for what an evaluation
+of depth up to `k` observes, and at level `j - 1` for the rest. The
+fragment is claimed so too (`Frag j k`), and holds at each `(j', k')`
+below (`Below`, `Frag.mono`). `Frag.sound`, by induction on the level,
+then the depth, then the expression, gives an answer at each depth up
+to `k` as claimed at `(j, k)`: a value kept unevaluated answers at
+level `j` by the theorem one level down. A recursive function's body,
 below a depth, applies the function only below it: so by induction on
 the level and the depth it is as claimed (`recfcn_fits`; `exF_one`,
 `exG_one`: examples). So a Boolean of the fragment answers, where it
 answers, its denotation, and two environments whose names denote alike
-(one `δ` for both), however their sets are written, give it the same
+(one `δ` for both), however their values are written, give it the same
 answer (`Frag.twins`).
 -/
 namespace Ref
@@ -227,10 +230,6 @@ theorem mem_congr {κ} {S : Den (.set κ)} {d d'} (h : mem κ S d) (e : eqv κ d
 /-- `=` of sets: the same members. -/
 theorem eqv_set {κ} {S T : Den (.set κ)} : eqv (.set κ) S T ↔ ∀ d, mem κ S d ↔ mem κ T d := by
   simp only [eqv, mem_iff]
-
-/-- A predicate closed under `=` holds of its members. -/
-theorem mem_closed {κ} {M : Den κ → Prop} (h : ∀ d d', eqv κ d d' → M d → M d') {d} : mem κ M d ↔ M d :=
-  mem_iff.trans ⟨fun ⟨_, hd, e⟩ => h _ _ (eqv_symm e) hd, fun hd => ⟨d, hd, eqv_refl κ d⟩⟩
 
 /-- A function's pairs, a set's elements: none, of other values. -/
 def _root_.Ref.Val.pairs : Val → List (Val × Val)
@@ -1522,12 +1521,6 @@ def FitsD (j k : Nat) (κ : Kind) (x : D) (R : Val) : Prop := ∃ d, x = ⟨κ, 
 
 theorem FitsD.get {j k κ x R} (h : FitsD χ w j k κ x R) : Fits χ w j k κ (x.get κ) R := by
   obtain ⟨d, rfl, h⟩ := h; simpa using h
-
-theorem FitsD.of_get {j k κ x R} (e : x.κ = κ) (h : Fits χ w j k κ (x.get κ) R) : FitsD χ w j k κ x R := by
-  obtain ⟨κ', d⟩ := x
-  simp only at e
-  subst e
-  exact ⟨d, rfl, by simpa using h⟩
 
 /-- An enumerated set, its elements as its members say. -/
 theorem Fits.of_elems {j k κ S l} (h : Elems (Fits χ w j k κ) l (Den.mem κ S)) :
