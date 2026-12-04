@@ -1287,11 +1287,6 @@ theorem Fits.plain {κ j k k' d R} (hκ : κ.plain) (h : Fits χ w j k κ d R) :
   | fcn _ => exact hκ.elim
   | _ => exact h
 
-/-- An atom or a Boolean is so at every level. -/
-theorem Fits.flat {κ j k j' k' d R} (hκ : κ = .atom ∨ κ = .bool) (h : Fits χ w j k κ d R) :
-    Fits χ w j' k' κ d R := by
-  rcases hκ with rfl | rfl <;> exact h
-
 variable (χ w) in
 /-- The fragment, by kind (the module's docstring lists it): names
 defined, `LET` and operators applied, of any kind; atoms; sets of atoms;
