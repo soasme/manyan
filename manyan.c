@@ -18938,8 +18938,11 @@ static int pnode_find(int s, int t, int create) {
     l->v[l->n++] = (PRef){t, npnodes};
     if (npnodes == cappnodes) {   /* mapped once, as many as a product can hold, or grown */
         if (pnodes_mapped) { fputs("manyan: too many nodes in the behavior graph\n", stderr); stop(MANYAN_ERROR); }
-        if (!pnodes && !in_worker && (pnodes = backed("pnodes", sizeof(PNode) << 28))) product_backed = 1;
-        if (pnodes || (pnodes = mapped(sizeof(PNode) << 28))) {   /* the search's fields a file's too where no worker searches */
+        PNode *whole = NULL;   /* none where memory cannot be mapped: then grown */
+        if (!pnodes && !in_worker) product_backed = (whole = backed("pnodes", sizeof(PNode) << 28)) != NULL;
+        if (!pnodes && !whole) whole = mapped(sizeof(PNode) << 28);
+        if (whole) {   /* the search's fields a file's too where no worker searches */
+            pnodes = whole;
             if (!product_backed || nworkers > 1 || !(psearch = backed("psearch", sizeof(PSearch) << 28))) psearch = mapped(sizeof(PSearch) << 28);
             cappnodes = 1 << 28, pnodes_mapped = 1;
         }
