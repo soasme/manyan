@@ -2883,6 +2883,95 @@ theorem exF_one {δ : DEnv} (hw : exBuiltins w) (n σ) :
   exact d.symm
 
 
+/-! ## An example: a recursive function to sets -/
+
+/-- `f[x \in {0, 1}] == IF x = 0 THEN {} ELSE f[x - 1] \cup {x}`'s body,
+as the parser gives it. -/
+def exGBody : Expr :=
+  .letIn "f" [] (.name "$self") (.op "IF" [.op "=" [.name "x", .int 0], .op "{}" [],
+    .op "\\cup" [.op "app" [.name "f", .op "-" [.name "x", .int 1]], .op "{}" [.name "x"]]])
+
+/-- `f[x \in {0, 1}] == IF x = 0 THEN {} ELSE f[x - 1] \cup {x}`. -/
+def exG : Expr := .bind .recfcn "x" (.op "{}" [.int 0, .int 1]) exGBody
+
+/-- The body at `0`: the empty set. -/
+theorem den_exGBody_zero (δ : DEnv) (P G) :
+    den ((δ.bind "$self" (.fcn P G)).bind "x" (.atom (.int 0))) exGBody = .set fun _ => False := by
+  simp [exGBody, den, dens, DEnv.bind, D.eqv, D.holds, D.lit]
+
+/-- The body at `m ≠ 0`, `f` a function `G` on `P` with a set at `m - 1`. -/
+theorem den_exGBody_succ (δ : DEnv) (P G) {m : Int} (hm : m ≠ 0) {Q} (hQ : G (.int (m - 1)) = .set Q) :
+    den ((δ.bind "$self" (.fcn P G)).bind "x" (.atom (.int m))) exGBody = .set fun v => Q v ∨ v = .int m := by
+  simp [exGBody, den, dens, DEnv.bind, D.eqv, D.holds, D.intOps, D.arith, hm, hQ, D.lit, D.mem]
+
+open Classical in
+/-- The premise of `Frag.recfcn` holds: `{}` at `0` and `{1}` at `1` solve
+the body. -/
+theorem exG_solved (δ : DEnv) : ∃ G : Val → D, ∀ v, (den δ (.op "{}" [.int 0, .int 1])).mem v →
+    G v = den ((δ.bind "$self" (.fcn (fun v => (den δ (.op "{}" [.int 0, .int 1])).mem v) G)).bind "x"
+      (.atom v)) exGBody := by
+  refine ⟨fun v => if v = .int 0 then .set fun _ => False else .set fun u => u = .int 1, fun v hv => ?_⟩
+  simp only [den_exSet, D.mem] at hv
+  rcases hv with rfl | rfl
+  · rw [den_exGBody_zero]; simp
+  · rw [den_exGBody_succ _ _ _ (by decide) (Q := fun _ => False) (by simp)]
+    simp
+
+/-- So its denotation at `1` is `{1}`. -/
+theorem den_exG_app (δ : DEnv) : den δ (.op "app" [exG, .int 1]) = .set fun v => False ∨ v = .int 1 := by
+  have hfix := D.fix_spec (P := fun v => (den δ (.op "{}" [.int 0, .int 1])).mem v)
+    (body := fun F v => den ((δ.bind "$self" F).bind "x" (.atom v)) exGBody) (exG_solved δ)
+  simp only [den_exSet, D.mem] at hfix
+  have h0 := hfix (.int 0) (.inl rfl)
+  rw [den_exGBody_zero] at h0
+  have h1 := hfix (.int 1) (.inr rfl)
+  rw [den_exGBody_succ _ _ _ (by decide) (show D.fix _ _ (.int (1 - 1)) = D.set fun _ => False from h0)] at h1
+  simp only [den, exG, den_exSet]
+  exact h1
+
+/-- The names `exG` uses as builtins. -/
+def exGBuiltins (w : World) : Prop := ∀ o ∈ ["{}", "=", "IF", "app", "-", "\\cup"], w.defs.lookup o = none
+
+/-- `exG` is in the fragment at every level and depth, from the empty
+environment. -/
+theorem exG_frag {δ} (hw : exGBuiltins w) (j k) : Frag χ w j k [] δ (.fcn .set) exG := by
+  have bi : ∀ {ρ : Env} {o}, o ∈ ["{}", "=", "IF", "app", "-", "\\cup"] → ρ.lookup o = none → Builtin w ρ o :=
+    fun ho hρ => ⟨hρ, hw _ ho⟩
+  refine .recfcn (.lit (bi (by simp) rfl) fun t ht => ?_) trivial (exG_solved δ) fun j' k' _ F v hF hv => ?_
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl <;> exact .int _
+  simp only [den_exSet, D.mem] at hv
+  have va : v.atom := by rcases hv with rfl | rfl <;> rfl
+  refine .letIn (.ite (bi (by simp) (by simp)) (.eq (κ := .atom) (bi (by simp) (by simp))
+    (.val (V := v) rfl ⟨va, by simp [DEnv.bind]⟩) (.int 0)) (fun _ => .lit (bi (by simp) (by simp))
+      fun t ht => by cases ht) fun hne => ?_)
+  have hv1 : v = .int 1 := hv.resolve_left fun h => hne (by subst h; simp [den, DEnv.bind, D.eqv, D.holds])
+  subst hv1
+  have hself : Frag χ w j' k' [("x", .val (.int 1)), ("$self", .val F)]
+      ((δ.bind "$self" (den δ exG)).bind "x" (.atom (.int 1))) (.fcn .set) (.name "$self") :=
+    .val (V := F) rfl hF
+  refine .cup (bi (by simp) (by simp))
+    (.app (bi (by simp) (by simp)) (.defn rfl hself (by simp only [DEnv.bind, if_pos]; rfl))
+      (.arith (bi (by simp) (by simp)) (by simp) (.val (V := .int 1) rfl ⟨rfl, by simp [DEnv.bind]⟩) (.int 1)
+        ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith]⟩)
+      ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith], ?_⟩)
+    (.lit (bi (by simp) (by simp)) fun t ht => ?_)
+  · simp [den, DEnv.bind, den_exSet, D.mem]
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    subst ht
+    exact .val (V := .int 1) rfl ⟨rfl, by simp [DEnv.bind]⟩
+
+/-- So `f[1]` is never `undef`: at any depth it is `unknown` or a set
+whose only member is `1`, membership in it answering so at every depth. -/
+theorem exG_one {δ : DEnv} (hw : exGBuiltins w) (n σ) :
+    Good (sem (.classical χ) w n σ [] (.op "app" [exG, .int 1])) fun R => ∀ N, Atoms χ w N R (· = .int 1) := by
+  refine (Frag.good (δ := δ) (fun N => .app ⟨rfl, hw _ (by simp)⟩ (exG_frag hw N N) (.int 1)
+    ⟨.int 1, rfl, by simp [den, exG, den_exSet, D.mem]⟩) n σ).imp fun R hR N => ?_
+  obtain ⟨P, d, hA⟩ := hR N
+  rw [den_exG_app δ, D.set.injEq] at d
+  subst d
+  exact hA.congr fun v => by simp
+
 /-! ## An example: an operator as an argument -/
 
 /-- A module defining `Apply(F, x) == F(x)`. -/
