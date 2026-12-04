@@ -10957,7 +10957,7 @@ static const struct { const char *module, *name; Native fn; const char *ret, *me
     {"TLCExt", "TLCCache", n_tlccache, J_V, "tlcEval2(" J_EVAL ")"},
     {"TLCExt", "TLCModelValue", n_tlcmodelvalue, "synchronized " J_V, "tlcModelValue(" J_V ")"},
     {"TLCExt", "TLCGetOrDefault", n_tlcgetordefault, J_V, "tlcGetOrDefault(" J_V "," J_V ")"},
-    {"TLCExt", "Trace", n_trace, J_V, "getTrace(" J_EVAL ")"},
+    {"TLCExt", "Trace", n_trace, "tlc2.value.impl.TupleValue", "getTrace(" J_EVAL ") throws java.io.IOException"},
     {"TLCExt", "CounterExample", n_counterexample, J_V, "error(" J_EVAL ")"},
     {"TLCExt", "ToTrace", n_totrace, J_V, "lassoOrdinal(" J_V ")"},
     {"TLCExt", "TLCDefer", n_tlcdefer, J_V, "tlcDefer(" J_EVAL ")"},
@@ -16058,6 +16058,7 @@ static Value *trace_value(void) {
     List l = {0};
     if (trace_path) {
         for (int i = 0; i < ntrace_path; i++) list_add(&l, (Value *)trace_path[i]);
+        if (cur_state && (!l.n || l.v[l.n - 1] != (Value *)cur_state)) list_add(&l, (Value *)cur_state);
     } else if (simulating) {
         for (int i = 0; i < sim_trace.n; i++) list_add(&l, (Value *)sim_trace.a[i]);
         if (cur_state && (!l.n || l.v[l.n - 1] != (Value *)cur_state)) list_add(&l, (Value *)cur_state);
@@ -16070,6 +16071,11 @@ static Value *trace_value(void) {
         for (int i = 1; i + 1 < l.n; i++) { ntrace_path = i; replay(st[i - 1], st[i], i); st[i] = replay_match; }
         trace_path = NULL;
     }
+    /* As TLC, the last state must be complete; in an ASSUME it is a state of no variables. */
+    if (!l.n) list_add(&l, (Value *)NEWN(Value *, nvars + 1));
+    for (int i = 0; i < nvars; i++)
+        if (!((Value **)l.v[l.n - 1])[i])
+            fail("In evaluating TLCExt!Trace, the state is not completely specified yet (variable %s undefined).", S(vars[i]->name));
     Value *t = mk_tuple(l.n);
     for (int i = 0; i < l.n; i++) t->u.fcn.vals[i] = state_record((Value **)l.v[i]);
     return t;

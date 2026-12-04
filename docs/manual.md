@@ -634,7 +634,11 @@ Known gaps, not decisions, each to be closed:
   which some operators do and others do not. So `{} \X UNION {1..1,
   Nat}` fails in TLC, whose `UNION` sorts, and is `{}` in Manyan, and
   `Cardinality({} \X {1..1, Nat})` is 0 in TLC, which stops at the empty
-  factor, and fails in Manyan.
+  factor, and fails in Manyan. For the same reason `1 \in {"a", "b"}`
+  fails in TLC comparing each element in the order written with 1
+  ("Attempted to check equality of string "a" with non-string"), and in
+  Manyan as TLC fails on a sorted set ("Attempted to compare integer 1
+  with non-integer").
 - Four of tlaplus/Examples print other output than TLC, for the reasons
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in

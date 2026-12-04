@@ -1,0 +1,8 @@
+Error: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException,
+but it produced the following error:
+In evaluating TLCExt!Trace, the state is not completely specified yet (variable y undefined).
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75

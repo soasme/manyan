@@ -1,5 +1,10 @@
 Unreleased:
 
+- `Trace` is TLC's where no state is complete yet: `<<[]>>` in an
+  assumption of a spec without variables; with variables, and in Init
+  before each is set, it fails naming the first unset; and where Init is
+  evaluated again to print a behavior, it is the state being built, not
+  `<<>>`.
 - `S \cup T` fails as "not both enumerable" only where S or T is a set
   TLC cannot enumerate at all, as `Nat`, `STRING` or `Seq(S)`; one it
   can, as `[STRING -> {1}]`, it enumerates, and fails as that set does,
