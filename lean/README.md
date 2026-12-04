@@ -278,7 +278,16 @@ Not in the fragment:
 - recursive functions to functions: a function the body returns
   captures `f`, and its own body, at any depth up to `k`, applies `f`
   deeper than the depth the body was claimed at, so `recfcn_fits`'s
-  induction on the depth does not reach it;
+  induction on the depth does not reach it. Claiming a function a body
+  returns at depth `i` only for applications up to `c(i)` does not
+  help: `g[z \in {0}] == f[1]` returns at depth `i` what `f`'s body
+  returned at `i - 1`, so `c(i - 1) >= c(i)`, while `g[0][y]` at depth
+  `i + 1` needs `c(i) >= i + 1`. What does decrease is the depth of the
+  last body in a chain of applications (`f[a]`'s body at `i`, then the
+  function it returned at `m`): a function returned by `f` and applied
+  at `m` calls `f` at `m - 1` or below. A claim on `$self` that follows
+  that order is not one depth per value, so `Frag.sound` would need
+  claims of that shape;
 - sets of other kinds than atoms kept unevaluated (`SUBSET S`);
 - the `=` and `\in` of values of different kinds;
 - a denotation for operators themselves: `den` of a call is the
