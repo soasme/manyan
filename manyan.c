@@ -29357,6 +29357,8 @@ static int check_model(const ManyanOptions *o) {
     fp_init(o->fp);
     allow_io = o->allow_io, nio_files = 0;
     if (!read_messages(o->messages_as_errors, o->suppress_messages, o->nowarning)) return MANYAN_ERROR;
+    if (o->fpmem > 1)
+        printf("Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n");
     printf("manyan version %s\n", MANYAN_VERSION);
     stack_limit = o->stack > 0 ? o->stack : 0;
     symbolic_mode = o->symbolic;
@@ -29739,7 +29741,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o.aril = integer_arg(argv, &i);
         else if (strcmp(argv[i], "-workers") == 0 && i + 1 < argc) {
             if (strcmp(argv[i + 1], "auto") == 0) o.workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else o.workers = (int)integer_arg(argv, &i);
+            else if ((o.workers = (int)integer_arg(argv, &i)) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
         else if (strcmp(argv[i], "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
@@ -29799,7 +29801,10 @@ int main(int argc, char **argv) {
         }
         /* TLC's, for its fingerprint set's files, its trace spec and when it checks liveness:
            manyan writes no trace spec, and checks liveness once the states are found */
-        else if (!strcmp(argv[i], "-fpbits") && i + 1 < argc) integer_arg(argv, &i);
+        else if (!strcmp(argv[i], "-fpbits") && i + 1 < argc) {
+            long long bits = integer_arg(argv, &i);
+            if (bits < 0 || bits > 30) { fprintf(stderr, "manyan: -fpbits takes an integer from 0 to 30\n"); return MANYAN_ERROR; }
+        }
         else if ((!strcmp(argv[i], "-teSpecOutDir") || !strcmp(argv[i], "-lncheck")) && i + 1 < argc) i++;
         else if (strcmp(argv[i], "-noGenerateSpecTE") == 0) o.no_te_spec = 1;
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
