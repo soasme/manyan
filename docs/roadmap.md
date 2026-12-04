@@ -2,8 +2,8 @@
 
 Manyan aims to be the TLC people run every day. It should give the same answers
 and the same output, start instantly, need nothing installed, and be easy to
-embed. It is not a new model checker with its own semantics, a proof checker
-(TLAPS) or a symbolic one (Apalache).
+embed. Past that, it can check what TLC cannot: TLA⁺ that TLC leaves out,
+and properties that are not TLA⁺-shaped, opt-in, on the same core.
 
 The goals come in order. A later goal never costs an earlier one.
 
@@ -141,7 +141,58 @@ from TLC.
 - Done in 0.14.0: the executable on PyPI, a WebAssembly build on npm, and
   a browser playground that checks a pasted spec with nothing installed.
 
-## Next: 0.21.0
+## 4. Beyond TLC
+
+Everything here is opt-in, by an option or a module of Manyan's own, and
+never changes what a spec TLC can check prints. Each needs an oracle as
+TLC is for goal 1: another tool, a proof, or a spec TLC checks that means
+the same.
+
+TLA⁺ that TLC does not check:
+
+- **Unbounded models.** A variable over `Nat` with no constraint, a
+  quantifier over an infinite set that is only tested for membership. The
+  symbolic engine bounds the steps; past it, k-induction or IC3 over the
+  same encoding can prove an invariant of every reachable state, and
+  report a counterexample of any length.
+- **Reals.** The Reals module's operators, exactly: rationals for `+`,
+  `-`, `*` and `/`, and real arithmetic in the symbolic engine's solver.
+- **`\EE` and `\AA`.** Temporal quantification hides a variable. On a
+  finite model `\EE x : F` is the projection of F's automaton, so a
+  property with a hidden variable is checked without a refinement mapping
+  to write.
+- **`-+->`.** An assumption/guarantee spec: M holds one step longer than
+  E has. Its safety parts check on prefixes, as invariants of the product
+  with E's automaton.
+- **Temporal formulas past TLC's fragment,** as `<><<A>>_v` and any nesting
+  of `[]`, `<>` and actions: a tableau for the whole of TLA's temporal
+  logic, with TLC's output where TLC checks the formula.
+
+Properties that are not TLA⁺-shaped, in spec languages that make them
+first-class, on the state graph the search already builds:
+
+- **Reachability.** "From every reachable state a reset can still be
+  reached": branching-time operators, as CTL's `AG EF`, which TLA⁺, a
+  linear-time logic, cannot state. Checked in time linear in the graph,
+  with a path as the witness.
+- **Probability.** Actions that choose with weights make a Markov chain
+  or decision process: the probability of reaching a state, the expected
+  steps to it, exactly, in rationals. Oracle: PRISM or Storm.
+- **Hypersafety.** Properties of pairs of behaviors, as noninterference
+  or determinism: the product of the graph with itself, and HyperLTL's
+  fragment for which that is enough.
+- **Graph primitives.** Graphs as values, with paths, reachability,
+  components and cuts computed in C, where the Graphs module defines
+  them by set comprehension.
+- **Real-time actions.** Clocks, guards and deadlines with dense time,
+  checked by zones as timed automata are, where TLA⁺'s `now` must be
+  made finite for TLC. Oracle: UPPAAL.
+
+The core's API (goal 3) is where they meet: a language compiles to states,
+actions and the properties the core checks, as tanny's models of Rust and
+TypeScript code already do through `manyan.h`.
+
+## Next: 0.22.0
 
 0.20 followed TLC 1.8.0 to 40a7882 and read `@` as TLA⁺ and SANY do:
 `@'` is `(f[d])'`, in model checking and `-symbolic`, and `@` is of the
