@@ -1,0 +1,21 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant _inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ seen = (a :> {})
+/\ x = 0
+/\ log = <<>>
+
+State 2: <_next line 36, col 5 to line 44, col 33 of module trace_spec_TTrace_1>
+/\ seen = (a :> {0})
+/\ x = 1
+/\ log = <<[who |-> a, at |-> 0, kind |-> "inc"]>>
+
+State 3: <_next line 36, col 5 to line 44, col 33 of module trace_spec_TTrace_1>
+/\ seen = (a :> {0, 1})
+/\ x = 2
+/\ log = <<[who |-> a, at |-> 0, kind |-> "inc"], [who |-> a, at |-> 1, kind |-> "inc"]>>
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12

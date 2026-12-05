@@ -97,14 +97,19 @@ its file without it.
 | `-dumpTrace json FILE` | write the counterexample to FILE in TLC's JSON: its states, the actions between them and the variables, as `CounterExample` of TLCExt gives them |
 | `-dumpTrace tla FILE` | write the counterexample to FILE as a module named after it, defining `CounterExample` as TLCExt gives it, as TLC does; each format may be given once, and they are written in the order given, after the `-postCondition`s and before the configuration's `POSTCONDITION`s (TLC takes the command line's in its order). TLC needs CommunityModules for it; Manyan does not |
 | `-result FILE` | Manyan's own: write what the check found to FILE in JSON, however the run ends; the output is TLC's still (see [Library](#library)) |
-| `-noGenerateSpecTE` | as TLC's: TLC then sets up no trace spec, which shows in the order of `CounterExample`'s fields |
+| `-noGenerateSpecTE`, `-noTE` | write no trace spec: as TLC, without it model checking and simulation write one at an error but with `-continue` or on a module whose file is named `_TTrace`; it also shows in the order of `CounterExample`'s fields, which TLC's trace spec sets up |
+| `-generateSpecTE` | write the trace spec at an error, `-continue` or not; its trace is then every behavior printed in turn |
+| `-teSpecOutDir DIR` | write the trace spec into DIR, made if missing, or, given as `PATH.tla`, as that file; else beside the spec |
+| `-noGenerateSpecTEBin`, `-noTEBin` | write the trace spec without its behavior's JSON |
+| `-loadTrace json FILE` | check only the behavior FILE holds, as `-dumpTrace json` or the trace spec writes it, as TLC's: the states found must be its states, level by level, through `_JsonTrace`'s constraint, and its view, unless the configuration has a `VIEW`; a lasso's last state is told apart from the one it returns to by that view, so the property it violates is violated again |
+| `-maxSetSize N` | fail to build a set of more than N elements (10^6), as TLC: `Attempted to construct a set with too many elements (>N).`, where TLC builds the set, enumerating it; a set it only counts or tests, as an interval or `SUBSET S` compared, is not bounded. TLC's bound on the successors of a trace's states as it prints a deadlock's trace, `Too many possible next states`, Manyan does not have |
 | `-fp N` | take TLC's fingerprints with its Nth polynomial, 0 to 130 (0 without it, where TLC picks one at random): they order a state's successors in a temporal property's check, and so its counterexample, seed the draws of `RandomElement` and the Randomization module when model checking, and are `TLCFP`'s values |
 | `-metadir DIR` | keep the states found in files of the run's directory in DIR, named as TLC names it, `yy-MM-dd-HH-mm-ss.SSS`: the system writes their pages to disk and drops them as memory fills, so a model of more states than memory holds can be checked. The fingerprint set keeps the latest states in memory, in `-fpmem`'s share of it, and the older ones in a sorted file, as TLC's `DiskFPSet` does; with workers a level's states stay in memory until the next level starts. The steps liveness checks are in files too. Values, and what the check of a temporal property computes from the steps, stay in memory. The files are sparse, and they and the directory are removed as the check ends |
 | `-checkpoint N` | every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of `-metadir`'s DIR or else `states`, printing TLC's `Checkpointing of run DIR/...` and `Checkpointing completed at (...)`. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search follows one's product, as it does once actions print (`Print`), none is written. Not with `-continue`, whose state Manyan does not keep |
 | `-recover DIR` | go on from the checkpoint in a run's directory, as TLC prints `Starting recovery from checkpoint DIR/` and `Recovery completed. N states examined. M states on queue.`, instead of computing the initial states: then the check prints what one not stopped prints, its counts too, but what the spec printed before the checkpoint. The model and its configuration must be those checkpointed, with any number of workers. The checkpoint is Manyan's, its version's; TLC's is its JVM's |
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
-| `-fpbits N`, `-cleanup`, `-teSpecOutDir DIR`, `-lncheck WHEN` | accepted for TLC's command lines, and ignored: Manyan writes no trace spec, and checks liveness once the states are found, as `-lncheck final` |
+| `-fpbits N`, `-cleanup`, `-lncheck WHEN` | accepted for TLC's command lines, and ignored: Manyan checks liveness once the states are found, as `-lncheck final` |
 | `-h` | print the usage and exit |
 
 A run prints TLC's report on standard output: the initial states, then
@@ -112,6 +117,22 @@ either `Model checking completed. No error has been found.` or the first
 error with its trace, then the state counts and the depth of the search.
 Manyan leaves out TLC's banner, timing and progress lines; everything else
 matches TLC's text (Standard §11).
+
+At an error, model checking and simulation write a trace spec as TLC
+does, `M_TTrace_<seconds>.tla` beside the spec, and print `Trace
+exploration spec path: ...` after the counts. It is TLC's module, its
+configuration in the same file: checked as the root module with
+`-config M_TTrace_<seconds>.tla`, by Manyan or TLC, it replays the
+behavior to the error. Each state's values are printed as TLC prints
+them. Where TLC writes the behavior beside it in Java's serialization,
+`M_TTrace_<seconds>.bin`, for a commented-out module to read, Manyan
+writes it as `-dumpTrace json` does, `M_TTrace_<seconds>.trace.json`, and
+the commented-out module reads it with `JsonDeserialize`, which gives
+sets and model values back as tuples and strings; `-loadTrace json`
+reads it as it is. Two model values the spec does not declare are
+declared in the order Manyan made them, where TLC's order is that of
+their Java hash codes, and a missing `-teSpecOutDir` directory is made
+for the JSON too, where TLC's postcondition writing its `.bin` fails.
 
 ## Model configuration
 
@@ -514,8 +535,6 @@ Not supported, by decision, each for the reason given:
   parses and resolves proofs as SANY.
 - `-terse`: TLC prints a value as it builds it, an operator's body
   through SANY's own printing; Manyan builds its values first.
-- `-maxSetSize`: Manyan does not bound the sets it builds, where TLC
-  fails past 10^6 elements, an artifact of its Java arrays.
 - `-dfid`: TLC's iterative deepening searches depth-first to a bound it
   raises, and finds a longer trace than breadth-first, which finds the
   shortest and checks the whole state space without a bound.
@@ -524,11 +543,10 @@ Not supported, by decision, each for the reason given:
 - `-debugger` and `-debug`: the first serves TLC's state to a debugger
   front-end, as the TLA⁺ VSCode extension, over the Debug Adapter
   Protocol; the second prints TLC's own internals.
-- `-generateSpecTE`, and the `_TTrace` module TLC writes at an error,
-  which reads the trace from a `.bin` in Java's serialization; so too
-  `-dumpTrace tlc` and `-loadTrace`. `-dumpTrace`'s formats other than
-  json and tla are written by CommunityModules' operators that Manyan
-  does not have.
+- `-dumpTrace tlc` and `-loadTrace tlc`, which write and read a trace in
+  Java's serialization: `-dumpTrace json` and `-loadTrace json` keep the
+  same behavior in an open format. `-dumpTrace`'s other formats are
+  written by CommunityModules' operators that Manyan does not have.
 - TLC's checkpoints, which are its JVM's (Manyan's `-recover` reads its
   own), and distributed checking.
 - the checks of temporal properties during the search on a state space

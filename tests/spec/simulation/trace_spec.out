@@ -1,0 +1,135 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Init line 7, col 9 to line 7, col 13 of module trace_spec>
+x = 0
+
+State 2: <Next line 8, col 9 to line 8, col 18 of module trace_spec>
+x = 1
+
+State 3: <Next line 8, col 9 to line 8, col 18 of module trace_spec>
+x = 2
+
+The number of states generated: N
+Simulation using seed N and aril N
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+Trace exploration spec path: ./trace_spec_TTrace_N.tla
+exit 12
+--- trace_spec_TTrace_N.tla
+---- MODULE trace_spec_TTrace_N ----
+EXTENDS trace_spec, Sequences, TLCExt, Toolbox, Naturals, TLC
+
+_expression ==
+    LET trace_spec_TEExpression == INSTANCE trace_spec_TEExpression
+    IN trace_spec_TEExpression!expression
+----
+
+_trace ==
+    LET trace_spec_TETrace == INSTANCE trace_spec_TETrace
+    IN trace_spec_TETrace!trace
+----
+
+_inv ==
+    ~(
+        TLCGet("level") = Len(_TETrace)
+        /\
+        x = (2)
+    )
+----
+
+_init ==
+    /\ x = _TETrace[1].x
+----
+
+_next ==
+    /\ \E i,j \in DOMAIN _TETrace:
+        /\ \/ /\ j = i + 1
+              /\ i = TLCGet("level")
+        /\ x  = _TETrace[i].x
+        /\ x' = _TETrace[j].x
+
+\* Uncomment the ASSUME below to write the states of the error trace
+\* to the given file in Json format. Note that you can pass any tuple
+\* to `JsonSerialize`. For example, a sub-sequence of _TETrace.
+    \* ASSUME
+    \*     LET J == INSTANCE Json
+    \*         IN J!JsonSerialize("trace_spec_TTrace_N.json", _TETrace)
+
+=============================================================================
+
+ Note that you can extract this module `trace_spec_TEExpression`
+  to a dedicated file to reuse `expression` (the module in the 
+  dedicated `trace_spec_TEExpression.tla` file takes precedence 
+  over the module `trace_spec_TEExpression` below).
+
+---- MODULE trace_spec_TEExpression ----
+EXTENDS trace_spec, Sequences, TLCExt, Toolbox, Naturals, TLC
+
+expression == 
+    [
+        \* To hide variables of the `trace_spec` spec from the error trace,
+        \* remove the variables below.  The trace will be written in the order
+        \* of the fields of this record.
+        x |-> x
+        
+        \* Put additional constant-, state-, and action-level expressions here:
+        \* ,_stateNumber |-> _TEPosition
+        \* ,_xUnchanged |-> x = x'
+        
+        \* Format the `x` variable as Json value.
+        \* ,_xJson |->
+        \*     LET J == INSTANCE Json
+        \*     IN J!ToJson(x)
+        
+        \* Lastly, you may build expressions over arbitrary sets of states by
+        \* leveraging the _TETrace operator.  For example, this is how to
+        \* count the number of times a spec variable changed up to the current
+        \* state in the trace.
+        \* ,_xModCount |->
+        \*     LET F[s \in DOMAIN _TETrace] ==
+        \*         IF s = 1 THEN 0
+        \*         ELSE IF _TETrace[s].x # _TETrace[s-1].x
+        \*             THEN 1 + F[s-1] ELSE F[s-1]
+        \*     IN F[_TEPosition - 1]
+    ]
+
+=============================================================================
+
+
+
+---- MODULE trace_spec_TETrace ----
+EXTENDS trace_spec, TLC
+
+trace == 
+    <<
+    ([x |-> 0]),
+    ([x |-> 1]),
+    ([x |-> 2])
+    >>
+----
+
+
+=============================================================================
+
+---- CONFIG trace_spec_TTrace_N ----
+
+INVARIANT
+    _inv
+
+CHECK_DEADLOCK
+    \* CHECK_DEADLOCK off because of PROPERTY or INVARIANT above.
+    FALSE
+
+INIT
+    _init
+
+NEXT
+    _next
+
+CONSTANT
+    _TETrace <- _trace
+
+ALIAS
+    _expression
+=============================================================================
+\* Generated on D

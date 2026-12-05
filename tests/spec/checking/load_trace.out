@@ -1,0 +1,25 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Next line 9, col 12 to line 9, col 51 of module load_trace>
+/\ x = 1
+/\ y = 0
+
+State 3: <Next line 9, col 12 to line 9, col 51 of module load_trace>
+/\ x = 2
+/\ y = 0
+
+State 4: <Next line 9, col 12 to line 9, col 51 of module load_trace>
+/\ x = 3
+/\ y = 1
+
+"CounterExample written: trace.json"
+8 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 12
+--- trace.json
+{"counterexample":{"action":[[[1,{"x":0,"y":0}],{"name":"Next","location":{"beginLine":9,"beginColumn":12,"endLine":9,"endColumn":51,"module":"load_trace"}},[2,{"x":1,"y":0}]],[[2,{"x":1,"y":0}],{"name":"Next","location":{"beginLine":9,"beginColumn":12,"endLine":9,"endColumn":51,"module":"load_trace"}},[3,{"x":2,"y":0}]],[[3,{"x":2,"y":0}],{"name":"Next","location":{"beginLine":9,"beginColumn":12,"endLine":9,"endColumn":51,"module":"load_trace"}},[4,{"x":3,"y":1}]]],"state":[[1,{"x":0,"y":0}],[2,{"x":1,"y":0}],[3,{"x":2,"y":0}],[4,{"x":3,"y":1}]]},"vars":["x","y"]}

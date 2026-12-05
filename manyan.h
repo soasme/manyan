@@ -74,7 +74,11 @@ typedef struct {
     const char *const *postconditions;  /* "Module!Operator" each, checked before the configuration's postconditions, NULL-terminated (-postCondition) */
     const char *dump_trace;  /* write a counterexample to this file in TLC's JSON, or NULL (-dumpTrace json) */
     const char *const *dump_traces;  /* after dump_trace, FORMAT and FILE in turn, NULL-terminated: write a counterexample to each FILE, as -dumpTrace FORMAT FILE in order; FORMAT json or tla, each once */
-    int no_te_spec;      /* TLC sets up no trace exploration spec, which shows in the order of CounterExample's fields (-noGenerateSpecTE) */
+    int no_te_spec;      /* write no trace exploration spec of a behavior found, as TLC sets up none, which shows in the order of CounterExample's fields (-noGenerateSpecTE); one is written unless -continue or the spec's file name has _TTrace */
+    int te_spec;         /* write a trace exploration spec even so (-generateSpecTE) */
+    int no_te_json;      /* write no JSON of the behavior beside the trace spec, as TLC writes no .bin (-noGenerateSpecTEBin) */
+    const char *te_spec_out;  /* the directory to write the trace spec in, or its PATH.tla, or NULL for the spec's (-teSpecOutDir) */
+    const char *load_trace;   /* a behavior's JSON, as -dumpTrace json writes it, that the states found must follow, or NULL (-loadTrace json) */
     const char *metadir;  /* the directory of runs' files; the states found are mapped onto files of the run's, which the system pages out as memory fills, or NULL (-metadir) */
     double fpmem;         /* with metadir, the memory of the fingerprint set, past which its older fingerprints go to a file: a fraction of the memory, 0 for 0.25, or bytes past 1 (-fpmem) */
     double checkpoint;    /* minutes between checkpoints of the search, in the run's directory, of metadir or else states; 0 for none (-checkpoint) */
@@ -83,6 +87,8 @@ typedef struct {
     const char *messages_as_errors;  /* TLC's and SANY's message codes, comma-separated, whose warnings are errors, or NULL (-messagesAsErrors) */
     const char *suppress_messages;   /* TLC's and SANY's message codes, comma-separated, whose warnings are not printed, or NULL (-suppressMessages) */
     int allow_io;         /* the spec may run programs, read the environment, and read and write files, as CommunityModules' IOUtils, Json and CSV do (-allow-io) */
+    long long max_set_size;  /* TLC's bound on the elements of a set it builds, when max_set_size_given; else its 1000000 (-maxSetSize) */
+    int max_set_size_given;
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 

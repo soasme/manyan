@@ -1,5 +1,21 @@
 Unreleased:
 
+- At an error, model checking and simulation write TLC's trace spec,
+  `M_TTrace_<seconds>.tla` with its configuration in the same file, and
+  print `Trace exploration spec path: ...` where TLC does, with
+  `-generateSpecTE`, `-noGenerateSpecTE`, `-noGenerateSpecTEBin` and
+  `-teSpecOutDir` as TLC's. Checked as the root module with `-config`,
+  it replays the behavior. The behavior TLC writes beside it in Java's
+  serialization Manyan writes as `-dumpTrace json` does,
+  `M_TTrace_<seconds>.trace.json`, read by the commented-out module with
+  `JsonDeserialize`.
+- `-loadTrace json FILE` checks only the behavior a `-dumpTrace json` or
+  a trace spec wrote, as TLC's, lassos too. A `VIEW` using
+  `TLCGet("level")` is evaluated at the level of the state it views, as
+  TLC does.
+- `-maxSetSize N`: a set of more than N elements, 10^6 without it, fails
+  as TLC's does where TLC builds it: `Attempted to construct a set with
+  too many elements (>N).`
 - The oracle is TLC 1.8.0 at 5073dc5, the build of the v1.8.0 release
   now: `TLCGet("revision")` is its. TLC there gives a function it keeps
   lazy, updated by `EXCEPT`, the value the update gives in an initial

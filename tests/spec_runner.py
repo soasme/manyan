@@ -16,7 +16,9 @@ Manyan's (docs/manual.md says where).
 A state graph it dumps (`-dump dot FILE`) follows its output, its states
 numbered in order of appearance, as fingerprints differ; then the states
 it dumps (`-dump FILE`), the behaviors it writes (`-simulate file=FILE`)
-and the counterexample (`-dumpTrace json|tla FILE`). The time naming an `-inv` expression is N.
+and the counterexample (`-dumpTrace json|tla FILE`); with `-generateSpecTE`, the
+trace spec too, and the line naming it, its time N, but for the module that
+reads the behavior from TLC's own file. The time naming an `-inv` expression is N.
 
 With --oracle, the oracle (a command running TLC) must produce NAME.out
 too, which validates the test; --bless writes NAME.out from the oracle.
@@ -203,7 +205,7 @@ def workers(memory, most=8):
     return max(1, min(most, total // 2 // memory))
 
 
-def normalize(output, directory):
+def normalize(output, directory, traced=False):
     if "Error: Parsing or semantic analysis failed." in output:
         return "Error: Parsing or semantic analysis failed.\n"
     output = LOW_MEMORY.sub("", output)
@@ -215,7 +217,9 @@ def normalize(output, directory):
         if nested:
             nested = line.strip() != ""
             continue
-        if NOISE.match(line):
+        if traced and line.startswith("Trace exploration spec path: "):
+            line = re.sub(r"_TTrace_\d+", "_TTrace_N", line)
+        elif NOISE.match(line):
             continue
         line = re.sub(r" at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.$", ".", line)
         line = re.sub(r"(__Debugger(Module|Expr)__)\d+", r"\1N", line)
@@ -250,6 +254,10 @@ def dumped(directory, options):
     for i, option in enumerate(options[:-2]):
         if option == "-dumpTrace" and (directory / options[i + 2]).exists():
             text += f"--- {options[i + 2]}\n" + (directory / options[i + 2]).read_text() + "\n"
+    for spec in sorted(directory.rglob("*_TTrace_*.tla")) if "-generateSpecTE" in options else []:
+        written = re.sub(r"\nParsing and semantic processing .*?\n\n(?=---- MODULE)", "\n", spec.read_text(), flags=re.S)
+        written = re.sub(r"Generated on .*", "Generated on D", f"--- {spec.relative_to(directory)}\n{written}\n")
+        text += re.sub(r"_TTrace_\d+", "_TTrace_N", written)
     return text
 
 
@@ -299,7 +307,7 @@ def run(command, path, memory):
                                           (given if given.exists() else directory / (path.stem + ".cfg")).read_bytes())
         if killed:
             output, code = f"{killed}\n", "killed"
-        return normalize(output, directory) + f"exit {code}\n" + dumped(directory, named)
+        return normalize(output, directory, "-generateSpecTE" in named) + f"exit {code}\n" + dumped(directory, named)
 
 
 def metadir():

@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 66 of module max_set_size_operator failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.Sequences.SelectSeq(tlc2.value.impl.Value,tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to construct a set with too many elements (>100).
+exit 10

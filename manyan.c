@@ -631,6 +631,23 @@ static _Noreturn void fail_java(const char *cls, const char *msg) {
     raise_error();
 }
 
+/* TLC's bound on the sets it builds (-maxSetSize): its vector of their
+   elements fails as it grows past it, or past the 10 it starts with. A
+   standard operator wraps the error; elsewhere it is a Java exception. */
+static long long set_bound = 1000000;
+
+static _Noreturn void too_many_elements(void) {
+    char msg[96];
+    snprintf(msg, sizeof msg, "Attempted to construct a set with too many elements (>%lld).", set_bound);
+    if (java_depth || silent_errors) fail("%s", msg);
+    error_reset();
+    buf_puts(&error_message, msg);
+    error_java = "util.WrongInvocationException";
+    raise_error();
+}
+
+static inline void bounded(int64_t n) { if (n > set_bound && n > 10) too_many_elements(); }
+
 /* A worker gives a state back to the search, which expands it itself. */
 static _Noreturn void worker_cannot(void) { fail("A worker cannot expand this state."); }
 
@@ -1561,6 +1578,7 @@ static Value **product_sets(Value *s, int64_t *total) {
         *total *= sets[i]->n;
         if (*total > 100000000) fail("Attempted to enumerate a set with too many elements.");
     }
+    bounded(*total);
     return sets;
 }
 
@@ -1597,6 +1615,7 @@ static Value *enumerate_functions(Value **dom, int nd, Value *rng, int range) {
         total *= r->n;
         if (total > 100000000) fail("Attempted to enumerate a set of functions with too many elements.");
     }
+    bounded(total);
     Value *out = mk_set((int)total);
     out->n = 0;
     each_function(dom, nd, r, range, function_keep, out);
@@ -1710,7 +1729,7 @@ static int filter_one(Value *x, void *data) {
     return holds == TRUEV ? f->fn(x->kind == V_SET ? set_copy(x) : fcn_copy(x), f->data) : 0;
 }
 
-static int list_keep(Value *v, void *l) { list_add(l, v); return 0; }
+static int bounded_keep(Value *v, void *l) { list_add(l, v); bounded(((List *)l)->n); return 0; }
 
 /* Calls fn on each element of the filter s in turn, until it returns
    nonzero: of SUBSET T or [D -> R], without making them all. */
@@ -1795,11 +1814,11 @@ static Value *enumerate_lazy(Value *s) {
         Arena *saved = keeping(s->perm);
         List out = {0};
         Value *in = s->u.l.a;
-        if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, list_keep, &out);
+        if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
         else {   /* a set held whole: in a loop, not a call for each element */
             Value *base = filter_base(s);
             for (int i = 0; i < base->n; i++)
-                if (filter_member_test(s, base->u.set.elems[i]) == TRUEV) list_add(&out, base->u.set.elems[i]);
+                if (filter_member_test(s, base->u.set.elems[i]) == TRUEV) list_add(&out, base->u.set.elems[i]), bounded(out.n);
         }
         Value *set = list_set(&out);
         /* Keep the elements unless they would outlive the filter's arena. */
@@ -1827,6 +1846,7 @@ static Value *enumerate_lazy(Value *s) {
             if (!is_set(t) || user_set(t)) fail("Attempted to enumerate UNION(s), but some element of s is nonenumerable.");
             t = enumerate(t);
             for (int j = 0; j < t->n; j++) list_add(&l, t->u.set.elems[j]);
+            bounded(l.n);   /* TLC's vector holds each set's elements, the same twice */
         }
         Value *set = list_set(&l);
         fp_leave(s->u.l.expr);
@@ -1845,6 +1865,7 @@ static Value *enumerate_lazy(Value *s) {
                 fail("Attempted to enumerate S \\cup T when S:\n%s\nand T:\n%s\nare not both enumerable", pretty(a), pretty(b));
             Value *ea = enumerate(a), *eb = enumerate(b);
             if (kinds_differ(ea, eb) || record_mismatch(ea, eb)) sort_error(a, b);
+            bounded((int64_t)ea->n + eb->n);   /* TLC's vector holds both, the same twice */
             set = cup_merge(a, b);
         } else if (s->lazy == L_CAP) {
             if (enumerable(a)) set = enumerate(select_members(a, b, 1));
@@ -2249,6 +2270,7 @@ static Value *cup_unsorted(Value *a, Value *b) {
     List l = {0};
     for (int i = 0; i < ea->n; i++) list_add(&l, ea->u.set.elems[i]);
     for (int j = 0; j < eb->n; j++) if (!set_member(eb->u.set.elems[j], a)) list_add(&l, eb->u.set.elems[j]);
+    bounded(l.n);
     return enum_set(&l, NULL);
 }
 
@@ -2264,7 +2286,9 @@ static Value *set_union(Value *a, Value *b) {
                 for (int i = 0; i < ea->n; i++) veq(ea->u.set.elems[i], eb->u.set.elems[j]);
             return lazy_op(L_CUP, a, b);
         }
-        return cup_merge(a, b);
+        Value *r = cup_merge(a, b);
+        bounded(r->n);
+        return r;
     }
     if (reducible(a) && !a->n) return b;
     if (reducible(b) && !b->n) return a;
@@ -2278,7 +2302,7 @@ static Value *select_members(Value *s, Value *t, int in) {
     Value *e = unsorted(s) ? s->u.l.a : enumerate(s);
     Value *r = mk_set(e->n);
     int k = 0;
-    for (int i = 0; i < e->n; i++) if (set_member(e->u.set.elems[i], t) == in) r->u.set.elems[k++] = e->u.set.elems[i];
+    for (int i = 0; i < e->n; i++) if (set_member(e->u.set.elems[i], t) == in) r->u.set.elems[k++] = e->u.set.elems[i], bounded(k);
     r->n = k;
     if (!unsorted(s)) return r;
     List l = {r->u.set.elems, k, k};
@@ -4878,7 +4902,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "       THEN << level, _TLCState(level) >>\n"
      "       ELSE << lassoTarget, _TLCState(level) >>\n"
      "====\n"},
-    {"_JsonTrace",   /* TLC's -dumpTrace json, without what -loadTrace reads */
+    {"_JsonTrace",   /* TLC's, for -dumpTrace json and -loadTrace json */
      "------------------------------- MODULE _JsonTrace -------------------------------\n"
      "LOCAL INSTANCE TLC\n"
      "LOCAL INSTANCE TLCExt\n"
@@ -4895,7 +4919,69 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "           IN JsonSerialize(_JsonTraceFile, [counterexample |-> CounterExample, vars |-> vars])\n"
      "        /\\ PrintT(\"CounterExample written: \" \\o _JsonTraceFile)\n"
      "\n"
-     "====\n"},
+     "----------------------------------------------------------------------------\n"
+     "\\* Deserialize a trace created by _JsonTrace above.\n"
+     "\n"
+     "CONSTANT _JsonTraceInputFile   \\* Used by -loadTrace json\n"
+     "\n"
+     "\\* This operator has a Java module override (tlc2.module._JsonTrace#tlcState).\n"
+     "LOCAL _TLCState(level) ==\n"
+     "\tTrace[level]\n"
+     "\n"
+     "LOCAL _JsonTraceDump == JsonDeserialize(_JsonTraceInputFile)\n"
+     "\n"
+     "\\* A liveness counterexample's action graph contains a closing edge that\n"
+     "\\* completes the lasso. In a forward path s1->s2->...->sn every edge\n"
+     "\\* satisfies target[1] > source[1]; the closing edge is the unique edge\n"
+     "\\* where target[1] <= source[1] (back-to-state: <, stuttering: =).\n"
+     "LOCAL _JsonTraceLassoTarget ==\n"
+     "    LET actions == _JsonTraceDump[\"counterexample\"][\"action\"]\n"
+     "    IN IF \\E i \\in DOMAIN actions : actions[i][3][1] <= actions[i][1][1]\n"
+     "       THEN LET i == CHOOSE i \\in DOMAIN actions :\n"
+     "                        actions[i][3][1] <= actions[i][1][1]\n"
+     "            IN actions[i][3][1]\n"
+     "       ELSE 0\n"
+     "\n"
+     "LOCAL _JsonTraceConstraint ==\n"
+     "    LET level == TLCGet(\"level\")\n"
+     "        \\* DOMAIN trace is meaningful only because we serialize TLA+ sets as JSON arrays. JSON has\n"
+     "        \\* no set type---only the world's favorite least-common-denominator of strings, numbers,\n"
+     "        \\* and nested lists---so on the wire every set is an ordered sequence. If that encoding\n"
+     "        \\* ever changed (or JSON miraculously grew a real set type), indexing states by DOMAIN\n"
+     "        \\* would stop matching what we dump.\n"
+     "        \\* Rebuilding vars likewise assumes the array order matches TLC's normalized set order from\n"
+     "        \\* when the trace was written; the format does not pin down a stronger invariant.\n"
+     "        trace == _JsonTraceDump[\"counterexample\"][\"state\"]\n"
+     "        \\* JSON deserializes sets as tuples, so convert back to a set\n"
+     "        vars  == {_JsonTraceDump[\"vars\"][i] : i \\in DOMAIN _JsonTraceDump[\"vars\"]}\n"
+     "\t\\* For liveness properties, TLC trace dumps stop at the state *before* the\n"
+     "\t\\* lasso is closed. When replaying such a trace, TLC may request a state with\n"
+     "\t\\*   level = Len(trace) + 1,\n"
+     "\t\\* which does not exist in the dump. In that case, the constraint\n"
+     "\t\\* is intentionally vacuously satisfied.\n"
+     "\t\\* Since the names of the spec's variables are not known, Trace[level] is\n"
+     "\t\\* used as a generic reference to the variables of the current state.\n"
+     "    IN level \\in DOMAIN trace =>\n"
+     "            \\* When loading a trace with a subset of variables, only check the variables\n"
+     "            \\* that exist in both the trace and the current state. This allows trace \n"
+     "            \\* replay with specs that have different variable sets than the original spec\n"
+     "            \\* that produced the trace. Another scenario is when the spec uses ALIAS\n"
+     "            \\* to rename, add, or remove variables.\n"
+     "            \\A v \\in vars \\cap (DOMAIN _TLCState(level)):\n"
+     "                    _TLCState(level)[v] = trace[level][2][v]\n"
+     "\n"
+     "\\* VIEW for trace replay. Includes TLCGet(\"level\") to prevent premature\n"
+     "\\* state collapsing within the trace. For liveness traces, the level\n"
+     "\\* beyond the trace is mapped to the lasso target so the cycle can close.\n"
+     "LOCAL _JsonTraceView ==\n"
+     "    LET level       == TLCGet(\"level\")\n"
+     "        traceLen    == Len(_JsonTraceDump[\"counterexample\"][\"state\"])\n"
+     "        lassoTarget == _JsonTraceLassoTarget\n"
+     "    IN IF level <= traceLen\n"
+     "       THEN << level, _TLCState(level) >>\n"
+     "       ELSE << lassoTarget, _TLCState(level) >>\n"
+     "\n"
+     "=============================================================================\n"},
     {"_Possible",   /* TLC's, for the _POSSIBLE predicates */
      "------------------------------ MODULE _Possible ------------------------------\n"
      "LOCAL INSTANCE TLC\n"
@@ -5089,8 +5175,11 @@ static int sany_next(Module *m, int ext, Module **from) {
    interns their names and strings, and so orders them, as TLC does: each
    time the next one extended, else the next one instantiated. TLC extends
    the root with _TLCTrace last when it sets up a trace spec. */
-static void read_in_sany_order(Module *root, int trace) {
-    if (trace) root->extends[root->nextends++] = intern("_TLCTrace");   /* room was left for it */
+static void read_in_sany_order(Module *root, int trace, int loaded) {
+    /* room was left for them: _TLCTrace, read only for the names it interns, then -loadTrace's module */
+    if (trace) root->extends[root->nextends++] = intern("_TLCTrace");
+    for (int i = 0; loaded && i < root->nextends; i++) loaded = root->extends[i] != intern("_JsonTrace");   /* -dumpTrace json's */
+    if (loaded) root->extends[root->nextends++] = intern("_JsonTrace");
     for (;;) {
         Module *from = NULL;
         int name = -1;
@@ -5100,7 +5189,8 @@ static void read_in_sany_order(Module *root, int trace) {
         ahead = xrealloc(ahead, sizeof *ahead * (size_t)(nahead + 1));
         ahead[nahead++] = (struct Ahead){name, m};
     }
-    root->nextends -= trace;
+    for (int i = 0; trace && i < root->nextends; i++)
+        if (root->extends[i] == intern("_TLCTrace")) memmove(root->extends + i, root->extends + i + 1, sizeof(int) * (size_t)(--root->nextends - i));
 }
 
 static Module *parse_text(const char *text, const char *path) {
@@ -8371,6 +8461,7 @@ typedef struct { Expr *body; List out; } MapData;
 static int map_fn(Ctx c, void *data) {
     MapData *d = data;
     list_add(&d->out, eval(d->body, c));
+    bounded(d->out.n);   /* TLC's vector holds each value, the same twice */
     return 0;
 }
 
@@ -8456,7 +8547,8 @@ static Value *fcndef_value(Def *d, Ctx c) {
 
 static int nowarning;   /* TLC's warnings off (-nowarning) */
 static int keep_going;   /* -continue: a violated invariant or action property is reported, and the search goes on */
-static int te_spec;      /* TLC sets up a trace exploration spec: not with -continue or -noGenerateSpecTE */
+static int te_write;     /* TLC writes a trace exploration spec of the behavior it prints: unless -continue, -noGenerateSpecTE or of one, but with -generateSpecTE */
+static int te_spec;      /* and checks its postcondition writing the behavior, but with -noGenerateSpecTEBin */
 static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which names "actions" */
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
 
@@ -8918,6 +9010,7 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
         for (int j = 0; j < t->n; j++) list_add(&l, t->u.set.elems[j]);
     }
     Value *u = enum_set(&l, NULL);
+    bounded(u->n);
     if (!unsorted(u)) return u;
     /* As TLC combines them: each in turn, unless equal to one before. */
     List r = {0};
@@ -9859,7 +9952,7 @@ Value *manyan_format(ManyanCall *call, const char *fmt, size_t n, const char *co
 void manyan_effect(ManyanCall *call) { (void)call; effects++; }
 
 static int allow_io;              /* -allow-io */
-static const char *io_files[4];   /* the files -dumpTrace writes */
+static const char *io_files[8];   /* the files -dumpTrace writes */
 static int nio_files;
 
 void manyan_io(ManyanCall *call, const char *path) {
@@ -10047,7 +10140,7 @@ NATIVE(n_selectseq) {
     for (int i = 0; i < x->n; i++) {
         Value *r = apply_oper(a[1], &x->u.fcn.vals[i], 1, call);
         if (r->kind != V_BOOL) fail_module("The second argument of SelectSeq should be a operator, but instead it is:\n%s", pretty(r));
-        if (r->u.i) list_add(&l, x->u.fcn.vals[i]);
+        if (r->u.i) list_add(&l, x->u.fcn.vals[i]), bounded(l.n);
     }
     Value *t = mk_tuple(l.n);
     for (int i = 0; i < l.n; i++) t->u.fcn.vals[i] = l.v[i];
@@ -10325,6 +10418,7 @@ NATIVE(n_merge) {
         for (int j = 0; j < a[0]->n && !seen; j++) seen = veq(k, fcn_key(a[0], j));
         if (!seen) { list_add(&keys, k); list_add(&vals, a[1]->u.fcn.vals[i]); }
     }
+    bounded(keys.n);
     return mk_fcn_from(&keys, &vals);
 }
 
@@ -10582,7 +10676,7 @@ static JRandom draw_model, draw_behaviors, *drawing = &draw_model;
 static int64_t draw_seed;
 static Value **draw_from;   /* the state expanded, NULL for Init */
 static int draw_due;        /* to seed at the next draw */
-static uint64_t tlc_state_fp(Value **st);
+static uint64_t tlc_state_fp(Value **st, int64_t level);
 
 /* The generator as Init begins. TLC's main thread generates Init from the
    generator it made at its first draw, which a draw at startup made before
@@ -10599,7 +10693,7 @@ static void draw_restart(Value **from) {
 static JRandom *draws(void) {
     if (in_worker && !draw_from) worker_cannot();   /* Init's draws go on in order */
     effects++;
-    if (draw_due) jr_seed(drawing, draw_seed ^ (int64_t)(draw_from ? tlc_state_fp(draw_from) : 0));
+    if (draw_due) jr_seed(drawing, draw_seed ^ (int64_t)(draw_from ? tlc_state_fp(draw_from, cur_level) : 0));
     draw_due = 0;
     return drawing;
 }
@@ -10896,6 +10990,9 @@ NATIVE(n_tlcgetordefault) {
 
 static Value *trace_value(void);
 NATIVE(n_trace) { UNUSED; effects++; return trace_value(); }
+static Value *state_record(Value **st);
+/* _JsonTrace's _TLCState(level), which -loadTrace json reads: the state at hand, whatever the level */
+NATIVE(n_tlcstate) { UNUSED; return state_record(cur_state ? cur_state : NEWN(Value *, nvars + 1)); }
 
 /* TLCExt's CounterExample: in a postcondition checked after an error,
    the behavior TLC reports it with (post_behavior), else none. Its
@@ -11141,6 +11238,7 @@ static const struct { const char *module, *name; Native fn; const char *ret, *me
     {"TLCExt", "TLCModelValue", n_tlcmodelvalue, "synchronized " J_V, "tlcModelValue(" J_V ")"},
     {"TLCExt", "TLCGetOrDefault", n_tlcgetordefault, J_V, "tlcGetOrDefault(" J_V "," J_V ")"},
     {"TLCExt", "Trace", n_trace, "tlc2.value.impl.TupleValue", "getTrace(" J_EVAL ") throws java.io.IOException"},
+    {"_JsonTrace", "_TLCState", n_tlcstate, J_V, "tlc2.module._JsonTrace.tlcState(" J_EVAL ")"},
     {"TLCExt", "CounterExample", n_counterexample, J_V, "error(" J_EVAL ")"},
     {"TLCExt", "ToTrace", n_totrace, J_V, "lassoOrdinal(" J_V ")"},
     {"TLCExt", "TLCDefer", n_tlcdefer, J_V, "tlcDefer(" J_EVAL ")"},
@@ -13308,17 +13406,21 @@ static Value **least_permutation(Value **st) {
     return best;
 }
 
-/* TLC's fingerprint of a state: its view's, else its variables' in turn,
-   of the least of its permutations under symmetry. */
-static uint64_t tlc_state_fp(Value **st) {
+/* The view of st, a state at level, as TLC evaluates it there. */
+static Value *view_of(Value **st, int64_t level) {
+    Value **saved = cur_state;
+    int64_t saved_level = cur_level;
+    cur_state = st, cur_level = level;
+    Value *v = eval(view_expr, root_ctx);
+    cur_state = saved, cur_level = saved_level;
+    return v;
+}
+
+/* TLC's fingerprint of a state at level: its view's, else its variables'
+   in turn, of the least of its permutations under symmetry. */
+static uint64_t tlc_state_fp(Value **st, int64_t level) {
     Value **least = nsymmetry ? least_permutation(st) : st;
-    if (view_expr) {
-        Value **saved = cur_state;
-        cur_state = least;
-        Value *v = eval(view_expr, root_ctx);
-        cur_state = saved;
-        return tlc_fp(v);
-    }
+    if (view_expr) return tlc_fp(view_of(least, level));
     uint64_t fp = fp_polys[fp_poly];
     for (int i = 0; i < nvars; i++) fp = fp_value(fp, least[i]);
     return fp;
@@ -13327,14 +13429,8 @@ static uint64_t tlc_state_fp(Value **st) {
 static uint64_t *fp_fps, *fp_vh;
 static Value **fp_last;
 static unsigned *fp_last_resets;
-static uint64_t fingerprint(Value **st) {
-    if (view_expr) {
-        Value **saved = cur_state;
-        cur_state = nsymmetry ? least_permutation(st) : st;
-        Value *v = eval(view_expr, root_ctx);
-        cur_state = saved;
-        return value_hash(v);
-    }
+static uint64_t fingerprint(Value **st, int64_t level) {
+    if (view_expr) return value_hash(view_of(nsymmetry ? least_permutation(st) : st, level));
     uint64_t h = 0;
     if (!nsymmetry) {
         for (int i = 0; i < nvars; i++) h = fmix(h + elem_hash(st[i]));
@@ -13691,7 +13787,7 @@ static int replay_emit(void) {
     if (!replay_found) {
         int complete = 1;
         for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
-        replay_found = complete && replay_target && fingerprint(gen_target) == replay_fp;
+        replay_found = complete && replay_target && fingerprint(gen_target, cur_level + 1) == replay_fp;
         if (replay_found) {   /* normalized, as a state TLC keeps */
             replay_match = memcpy(NEWN(Value *, nvars), gen_target, sizeof(Value *) * (size_t)nvars);
             for (int i = 0; i < nvars; i++) materialize(replay_match[i]);
@@ -13718,7 +13814,7 @@ static int replay(Value **from, Value **to, int64_t level) {
     /* A successor not completely specified is no state to find. */
     replay_target = to;
     for (int i = 0; i < nvars && replay_target; i++) if (!to[i]) replay_target = NULL;
-    if (replay_target) replay_fp = fingerprint(to);
+    if (replay_target) replay_fp = fingerprint(to, cur_level + 1);
     replay_found = 0;
     replay_match = to;
     gen_target = st;
@@ -13815,6 +13911,19 @@ static Def *late_def(int name, const char *role, Buf *why) {
 static int alias_name;   /* the ALIAS, 0 if none */
 static Expr *unfold(Expr *e);
 
+/* The expression e's value is of, through definitions, LETs and instances
+   without arguments: a record's, where TLC keeps its constructor's order,
+   as of a trace spec's ALIAS. */
+static Expr *made_by(Expr *e) {
+    for (int i = 0; i < 64; i++) {
+        e = unfold(e);
+        if (e->kind == X_LET) e = e->args[0];
+        else if (e->kind == K_INSTCALL && !e->n && e->def->kind == D_OP && !e->def->nparams && !e->def->native) e = e->def->body;
+        else break;
+    }
+    return e;
+}
+
 static void state_text(Buf *b, Value **st) {
     for (int i = 0; i < nvars; i++)
         buf_printf(b, "%s%s = %s\n", nvars == 1 ? "" : "/\\ ", S(vars[i]->name), st[i] ? pretty(st[i]) : "null");
@@ -13878,7 +13987,7 @@ static void trace_state_text(Buf *b, Value **st, Value **next, int level, int di
     shown_record = v && fcn_is_record(v) ? v : NULL;
     shown_state = st;
     if (v && fcn_is_record(v)) {
-        Expr *made = unfold(d->body);
+        Expr *made = made_by(d->body);
         int fmt = intern("_format");
         const char *format = NULL;
         for (int i = 0; i < v->n; i++) {
@@ -13921,6 +14030,35 @@ static void fprint_diff(FILE *f, Value **prev, Value **st) {
             fprintf(f, "%s%s = %s\n", nvars == 1 ? "" : "/\\ ", S(vars[i]->name), st[i] ? pretty(st[i]) : "null");
 }
 
+/* The states TLC prints of behaviors, as its trace spec records them, each
+   variable's value as text, up to the end of the first that ends
+   stuttering or back to a state (back, its number). */
+static struct { char ***vals; int n, cap, ended, stutter, back; } te;
+/* written in te_dir as te_name.tla, and as te_json_path, its name from te_started */
+static char *te_dir, *te_name, *te_json_path;
+static time_t te_started;
+
+static void te_add(Value **st) {
+    if (!te_write || te.ended) return;
+    Arena *saved = arena;
+    arena = &perm_arena;
+    if (te.n == te.cap) {
+        char ***a = NEWN(char **, te.cap = te.cap ? 2 * te.cap : 16);
+        if (te.n) memcpy(a, te.vals, sizeof *a * (size_t)te.n);
+        te.vals = a;
+    }
+    char **v = te.vals[te.n++] = NEWN(char *, nvars + 1);
+    for (int i = 0; i < nvars; i++) v[i] = st[i] ? value_str(st[i]) : "";
+    arena = saved;
+}
+
+static void te_end(int back) {
+    if (!te_write || te.ended) return;
+    te.ended = 1;
+    te.stutter = !back && te.n;
+    te.back = back <= te.n ? back : 0;
+}
+
 static Buf numbered_text;   /* TLC makes the state's text before it prints its number; an error may end it */
 static void print_numbered(int number, int action, Value **st, Value **prev, Value **next) {
     numbered_text.n = 0;
@@ -13931,6 +14069,7 @@ static void print_numbered(int number, int action, Value **st, Value **prev, Val
     printf("State %d: ", number);
     action_label(action);
     printf("\n");
+    te_add(st);
     if (shown && print_shown(st)) return;   /* no blank line after a view, as TLC prints it */
     if (diff) fprint_diff(stdout, prev, st);
     printf("%s\n", numbered_text.s ? numbered_text.s : "");
@@ -14080,6 +14219,8 @@ static int check_possibles(void) {
    ignores it after an error, or with -continue reports it and returns -1. */
 static int post_given;   /* checking a postcondition the command line gives */
 
+static void te_json(void);
+
 static int check_posts(int after_error) {
     Def **d = NEWN(Def *, nposts + 1);
     for (int i = 0; i < nposts; i++) {
@@ -14109,7 +14250,18 @@ static int check_posts(int after_error) {
     sigjmp_buf here;
     handler = &here;
     checking_posts = 1;
-    for (int i = 0; i < nposts && !status; i++) {
+    for (int i = 0, written = !te_spec; i <= nposts && !status; i++) {
+        if (!written && (i == nposts || !posts[i].module)) {   /* TLC's own, after the command line's */
+            written = 1;
+            if (sigsetjmp(here, 0)) {
+                printf("Error: Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n");
+                print_error_text();
+                status = MANYAN_VIOLATION_ASSUMPTION;
+                continue;
+            }
+            te_json();
+        }
+        if (i == nposts) break;
         Buf b = {0};
         loc_text(&b, d[i]->body);
         post_given = posts[i].module != 0;
@@ -14162,7 +14314,7 @@ static int reported_trace(int s1, Value **s2, int action) {
    of a standard module's operators plainly. */
 static void print_next_failure(int s1, Value **s2, int action, int status) {
     if (status == MANYAN_FAILURE_EVAL && error_module != 1)
-        print_exception("java.lang.RuntimeException", ": ");
+        print_exception(error_java ? error_java : "java.lang.RuntimeException", ": ");
     else
         printf("Error: ");
     print_error_text();
@@ -14479,7 +14631,7 @@ static int init_emit(void) {
         return violation != 0;
     }
     error_state = st;
-    uint64_t fp = fingerprint(st);
+    uint64_t fp = fingerprint(st, cur_level + 1);
     error_state = NULL;
     if (fp_find(fp) >= 0) return 0;
     int idx = add_state(st, fp, -1, -1, 1);
@@ -14508,7 +14660,7 @@ NATIVE(n_picksuccessor) {
     if (in_worker) worker_cannot();
     int complete = next_state != NULL;
     for (int i = 0; complete && i < nvars; i++) complete = next_state[i] != NULL;
-    uint64_t fp = complete && !simulating ? fingerprint(next_state) : 0;
+    uint64_t fp = complete && !simulating ? fingerprint(next_state, cur_level + 1) : 0;
     if (complete && !simulating && (fp_find(fp) >= 0 || picked_seen(fp))) return TRUEV;   /* in the model already */
     Value *g = eval(call->args[0], c);
     if (g->kind != V_BOOL)
@@ -14652,7 +14804,7 @@ static int next_emit(void) {
         return action_violated(st);
     }
     fingerprinting = 1;
-    uint64_t fp = fingerprint(st);
+    uint64_t fp = fingerprint(st, cur_level + 1);
     fingerprinting = 0;
     int found = fp_find(fp);
     if (found < 0 && npicked_explored && picked_seen(fp)) {   /* seen, as PickSuccessor marked it */
@@ -14760,7 +14912,7 @@ static void post_behavior(Value ***st, const int *act, int n, int loop, int loop
     aliased = alias_name && !sim_drops(loop) ? aliased : 0;
     Value **rec = NEWN(Value *, n);
     for (int i = 0; i < n && aliased == 1; i++) rec[i] = post_state(st, n, i, 1);
-    if (!nposts) return;
+    if (!nposts && !te_spec) return;
     /* kept for good: the arena of the states may be reset before the check */
     Arena *saved = arena;
     arena = &perm_arena;
@@ -14845,6 +14997,27 @@ static Value *counter_trace(Value *ce) {
         t->u.fcn.vals[node->u.fcn.vals[0]->u.i - 1] = node->u.fcn.vals[1];
     }
     return t;
+}
+
+/* TLC's postcondition writing the behavior beside its trace spec, where
+   it writes Java's serialization: written as -dumpTrace json writes it,
+   silently. */
+static void te_json(void) {
+    Value *ce = counter_example(), *trace = counter_trace(ce);
+    if (!trace->n) return;
+    List names = {0};
+    for (int i = 0; i < trace->n; i++)
+        for (int k = 0; k < trace->u.fcn.vals[i]->n; k++) list_add(&names, trace->u.fcn.vals[i]->u.fcn.keys[k]);
+    Value *dump = mk_record(2, (const char *[]){"counterexample", "vars"}, (Value *[]){ce, list_set(&names)});
+    Expr *written = NEW(Expr);   /* in this order, as the record constructor of TLC's _JsonTrace */
+    written->kind = X_RECORD, written->n = 2, written->segs = NEWN(Seg, 2);
+    written->segs[0].name = intern("counterexample"), written->segs[1].name = intern("vars");
+    dump->u.fcn.source = written;
+    for (int k = 0; k < ndefined; k++)
+        if (!strcmp(defined[k].module, "Json") && !strcmp(defined[k].name, "JsonSerialize")) {
+            ManyanCall call = {NULL, (Value *[]){mk_str(intern(te_json_path)), dump}, root_ctx};
+            defined[k].fn(&call, call.args);
+        }
 }
 
 /* TLCGet("config") of a search or a simulation: TLC's fields but those
@@ -15280,7 +15453,7 @@ static int worker_emit(void) {
     Found f = {cur_action, CONSTRAINED};
     if (check_list(constraints, nconstraints, succ) < 0 &&
         (gen_init || check_actions(action_constraints, naction_constraints, cur_state, succ) < 0)) {
-        uint64_t fp = fingerprint(succ);
+        uint64_t fp = fingerprint(succ, cur_level + 1);
         if (!fp || (!gen_init && check_actions(action_props, naction_props, cur_state, succ) >= 0)) { w_clean = 0; return 1; }
         f.seen = fp_find(fp);
         if (f.seen < 0) {
@@ -16553,7 +16726,7 @@ static int sim_violates(States *trace) {
     sim_n = 0;
     for (int i = 0; i < trace->n; i++) {
         Value **st = trace->a[i];
-        uint64_t fp = fingerprint(st);
+        uint64_t fp = fingerprint(st, i + 1);
         int s = fp_find(fp);
         if (s >= 0 && s == prev) continue;
         if (s < 0) s = add_state(st, fp, prev, -1, sim_n + 1);
@@ -16889,6 +17062,8 @@ enum { CFG_LISTS = 13 };
 static const char *cfg_text;
 static int cfg_len, cfg_str, cfg_scanning;
 static int64_t cfg_num;
+static Buf *cfg_raw;      /* the tokens read, each followed by a space, where TLC keeps a constant's line so */
+static Buf te_constants;  /* the lines of the CONSTANT sections, so: its trace spec's */
 
 /* Java's escapes of the characters, as JavaCC prints them. */
 static void java_escaped(Buf *b, const char *s, int n) {
@@ -16921,7 +17096,7 @@ static _Noreturn void cfg_string_error(CfgLexer *L, int n) {
     stop(MANYAN_ERROR_CONFIG);
 }
 
-static int cfg_token(CfgLexer *L) {
+static int cfg_lex(CfgLexer *L) {
     cfg_space(L);
     const char *s = L->s + L->pos;
     if (!*s) return 0;
@@ -16953,6 +17128,12 @@ static int cfg_token(CfgLexer *L) {
     }
     L->pos += cfg_len = s[0] == '<' && s[1] == '-' ? 2 : 1;
     return 'p';
+}
+
+static int cfg_token(CfgLexer *L) {
+    int kind = cfg_lex(L);
+    if (kind && cfg_raw) buf_add(cfg_raw, cfg_text, (size_t)cfg_len), buf_puts(cfg_raw, " ");
+    return kind;
 }
 
 static int cfg_is(int kind, const char *text) {
@@ -17046,6 +17227,9 @@ static void read_config(const char *text, int scanning) {
         kind = cfg_token(&L);
         if (key < 2) {
             while (kind && cfg_keyword(kind) < 0) {
+                Buf raw = {0};
+                buf_add(&raw, cfg_text, (size_t)cfg_len), buf_puts(&raw, " ");
+                cfg_raw = scanning ? NULL : &raw;
                 int name = cfg_name(&L, kind), module = 0;
                 kind = cfg_token(&L);
                 List args = {0};
@@ -17069,6 +17253,9 @@ static void read_config(const char *text, int scanning) {
                 if (op == '=') cfg_add(k, name, op, cfg_value(&L, kind), 0, module, args.n ? tuple_of(&args) : NULL);
                 else if (!kind) cfg_fail(&L, module ? "Expected an identifier after <-[mod]." : "Expected an identifier after <-.");
                 else cfg_add(k, name, op, NULL, cfg_name(&L, kind), module, NULL);
+                cfg_raw = NULL;
+                if (!scanning) buf_printf(&te_constants, "    %.*s\n", (int)raw.n - 1, raw.s);
+                xfree(raw.s);
                 kind = cfg_token(&L);
             }
         } else if (key < CFG_LISTS) {
@@ -17111,8 +17298,8 @@ static Sym *root_sym(int name) { return module_lookup(root, name); }
 /* The definition the configuration names as what. TLC rejects one with
    parameters as a role (args 'r') or by name ('s'), or, for SYMMETRY (0),
    evaluates it. */
-static Expr *config_call(int name, const char *what, int args) {
-    Sym *s = root_sym(name);
+/* The call of the definition s of name, as the configuration names it for what. */
+static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
     if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN))
         config_error("The %s %s specified in the configuration file\nis not defined in the specification.", what, S(name));
     if (s->def->nparams && args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
@@ -17133,6 +17320,8 @@ static Expr *config_call(int name, const char *what, int args) {
     }
     return e;
 }
+
+static Expr *config_call(int name, const char *what, int args) { return config_sym_call(root_sym(name), name, what, args); }
 
 /* The body of a definition with no parameters, or the expression. */
 /* The definition a call without arguments is of. */
@@ -18050,7 +18239,7 @@ static Def **tlc_constants(int *n) {
     *n = 0;
     for (int i = 0; i < root->ndecls; i++) {
         Def *d = root->decls[i];
-        if (d->kind != D_CONST) continue;
+        if (d->kind != D_CONST || !strcmp(S(d->mod->name), "_JsonTrace")) continue;   /* TLC loads it beside the root, its constants given or not */
         int j = (*n)++;
         while (j > 0 && java_bucket(c[j - 1]->name, cap) > java_bucket(d->name, cap)) { c[j] = c[j - 1]; j--; }
         c[j] = d;
@@ -18199,13 +18388,13 @@ static int setup_model(void) {
             if (symbolic_mode) add_check(&temporal_props, &ntemporal_props, e->def, e, root_ctx, it->name);   /* the whole formula, on a lasso */
             else if (config_check(e, "property")) use_property(e);
         } else if (strncmp(k, "CONSTRAINT", 10) == 0) {
-            e = config_call(it->name, "constraint", 'r');
+            e = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "constraint", 'r');
             if (config_check(e, "constraint")) add_check(&constraints, &nconstraints, e->def, e, root_ctx, e->def->name);
         } else if (strncmp(k, "ACTION_CONSTRAINT", 17) == 0) {
             e = config_call(it->name, "action constraint", 'r');
             if (config_check(e, "action constraint")) add_check(&action_constraints, &naction_constraints, e->def, e, root_ctx, e->def->name);
         } else if (strcmp(k, "VIEW") == 0) {
-            view_expr = config_call(it->name, "view function", 'r');
+            view_expr = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "view function", 'r');
             if (!literal_def(view_expr) && constant_value(view_expr)) config_error("The view function %s cannot be a constant.", S(it->name));
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
@@ -19122,7 +19311,7 @@ static Successors *real_successors(int s) {
     signed char *fair = xcalloc((size_t)n * (size_t)nfairs + 1, 1);
     for (int k = 0; k < n; k++) {
         Value **next = (Value **)real_found.v[k];
-        fp[k] = fingerprint(next);
+        fp[k] = fingerprint(next, state_depth(s) + 1);
         for (int i = 0; i < natoms; i++)
             if (atoms[i]->action && atoms[i]->index == i) holds[(size_t)k * (size_t)natoms + (size_t)i] = (signed char)(holds_at(atoms[i], s, next) ? 2 : 1);
         for (int f = 0; f < nfairs; f++)
@@ -19325,7 +19514,7 @@ static void worker_fps(int lo, int hi) {
     for (int s = lo; s < hi; s++) {
         const char *at = store.s + state_off(s);
         uint64_t fp = fp_polys[fp_poly];
-        if (nsymmetry || view_expr) fp = tlc_state_fp(decode_state(s)), arena_reset(&scratch_arena);
+        if (nsymmetry || view_expr) fp = tlc_state_fp(decode_state(s), state_depth(s)), arena_reset(&scratch_arena);
         else for (int i = 0; i < nvars; i++) fp = fp_encoded(fp, &at);
         tlc_fps[s] = fp;
     }
@@ -20056,6 +20245,7 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     }
     if (stutter) {
         printf("State %d: Stuttering\n", n + 1);
+        te_end(0);
         warn_stuttering();
         post_behavior(lasso_values(ls, n), la, n, n, back, 0);
         found_behavior(lasso_values(ls, n), la, n, n, back);
@@ -20063,6 +20253,7 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     }
     replay(state_values(ls[n - 1]), state_values(ls[entry]), n);
     printf("Back to state %d: ", entry + 1);
+    te_end(entry + 1);
     action_label(back);
     printf("\n\n");
     found_behavior(lasso_values(ls, n), la, n, entry + 1, back);
@@ -29634,7 +29825,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
+    Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
     Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
@@ -29730,6 +29921,42 @@ static void reset_check(void) {
 /* The module of TLC's that writes -dumpTrace FORMAT: _JsonTrace, _TLAPlusCounterExample. */
 static const char *trace_module(const char *format) { return strcmp(format, "json") ? "_TLAPlusCounterExample" : "_JsonTrace"; }
 
+/* The configuration a module's file holds after its modules, as a trace
+   spec does: the lines after `---- CONFIG NAME ----` to one of `====`, NAME
+   the file's path with every ".tla" taken out, as TLC's. */
+static char *config_section(char *text, const char *path) {
+    char *name = xstrdup(path);
+    for (char *t; (t = strstr(name, ".tla"));) memmove(t, t + 4, strlen(t + 4) + 1);
+    Buf b = {0};
+    int on = 0;
+    for (char *line = text, *end; *line; line = *end ? end + 1 : end) {
+        end = line + strcspn(line, "\n");
+        int n = (int)(end - line);
+        if (on && n >= 4 && !strncmp(line, "====", 4)) break;
+        if (on) { buf_add(&b, line, (size_t)n); buf_puts(&b, "\n"); continue; }
+        /* -----*\s*CONFIG\s+NAME\s*-----* */
+        const char *p = line, *e = end;
+        int dashes = 0;
+        while (p < e && *p == '-') p++, dashes++;
+        while (p < e && isspace((unsigned char)*p)) p++;
+        if (dashes < 4 || e - p < 6 || strncmp(p, "CONFIG", 6)) continue;
+        p += 6;
+        const char *q = p;
+        while (p < e && isspace((unsigned char)*p)) p++;
+        size_t k = strlen(name);
+        if (p == q || (size_t)(e - p) < k || strncmp(p, name, k)) continue;
+        p += k;
+        while (p < e && isspace((unsigned char)*p)) p++;
+        dashes = 0;
+        while (p < e && *p == '-') p++, dashes++;
+        on = p == e && dashes >= 4;
+    }
+    xfree(name);
+    xfree(text);
+    char *s = buf_take(&b);
+    return s ? s : xstrdup("");
+}
+
 static int check_model(const ManyanOptions *o) {
     static const char *none[] = {NULL};
     if ((found = o->result)) *found = (ManyanResult){.violated = none, .generated = -1, .distinct = -1, .left = -1, .depth = -1};
@@ -29739,6 +29966,7 @@ static int check_model(const ManyanOptions *o) {
         return MANYAN_ERROR;
     }
     fp_init(o->fp);
+    set_bound = o->max_set_size_given ? o->max_set_size : 1000000;
     allow_io = o->allow_io, nio_files = 0;
     if (!read_messages(o->messages_as_errors, o->suppress_messages, o->nowarning)) return MANYAN_ERROR;
     if (o->fpmem > 1)
@@ -29765,6 +29993,8 @@ static int check_model(const ManyanOptions *o) {
     }
     config_text = (o->typecheck || o->lint || o->fmt) ? xstrdup("") : read_file(config_path);
     if (!config_text) config_error("Cannot open the configuration file %s.", config_path);
+    if (config_text && strlen(config_path) >= 4 && !strcmp(config_path + strlen(config_path) - 4, ".tla"))
+        config_text = config_section(config_text, config_path);
     read_config(config_text, 1);
     char *text = read_file(path);
     if (!text) {
@@ -29789,7 +30019,30 @@ static int check_model(const ManyanOptions *o) {
     diff_trace = o->difftrace;
     view_trace = o->view;
     keep_going = o->keep_going;
-    te_spec = !o->keep_going && !o->no_te_spec;
+    /* TLC writes a trace spec, and checks its postcondition writing the behavior */
+    const char *file = last_slash(o->spec) ? last_slash(o->spec) + 1 : o->spec;
+    te_spec = o->te_spec || (!o->keep_going && !o->no_te_spec && !strstr(file, "_TTrace"));
+    te_write = te_spec && !symbolic_mode && !o->recover;
+    te_spec &= !o->no_te_json;
+    if (te_write) {
+        const char *out = o->te_spec_out;
+        size_t n = out ? strlen(out) : strlen(spec_dir);
+        while (n > 1 && (out ? out : spec_dir)[n - 1] == '/') n--;
+        Buf name = {0};
+        if (out && n > 4 && !strncmp(out + n - 4, ".tla", 4)) {   /* its file */
+            const char *slash = last_slash(out);
+            te_dir = slash ? xstrndup(out, (size_t)(slash - out)) : xstrdup(".");
+            buf_add(&name, slash ? slash + 1 : out, n - 4 - (size_t)(slash ? slash + 1 - out : 0));
+        } else {
+            size_t len = strlen(file);
+            te_dir = out ? xstrndup(out, n) : n ? xstrndup(spec_dir, n) : xstrdup(".");
+            buf_printf(&name, "%.*s_TTrace_%lld", (int)(len > 4 && !strcmp(file + len - 4, ".tla") ? len - 4 : len), file, (long long)te_started);
+        }
+        te_name = name.s;
+        Buf json = {0};
+        buf_printf(&json, "%s/%s.trace.json", te_dir, te_name);
+        io_files[nio_files++] = te_json_path = json.s;
+    }
     metadir = o->metadir;
 #if WIDE && !defined(__CYGWIN__) && !defined(_WIN32)
     if (metadir) {
@@ -29835,7 +30088,7 @@ static int check_model(const ManyanOptions *o) {
         traces[ntraces++] = p[0], traces[ntraces++] = p[1];
     }
     for (int k = 1; k < ntraces; k += 2) io_files[nio_files++] = traces[k];
-    int extra = ntraces / 2;
+    int extra = ntraces / 2 + 1;   /* and -loadTrace's */
     for (const char *const *p = o->postconditions; p && *p; p++) extra++;
     int *extends = NEWN(int, root->nextends + extra + 1);
     if (root->nextends) memcpy(extends, root->extends, sizeof(int) * (size_t)root->nextends);
@@ -29852,7 +30105,8 @@ static int check_model(const ManyanOptions *o) {
         if (!strcmp(traces[k], "tla")) intern("parameters");
     for (int k = 0; k < ntraces; k += 2) root->extends[root->nextends++] = intern(trace_module(traces[k])), json_traced |= !strcmp(traces[k], "json");
     first_trace = ntraces ? traces[0] : NULL;
-    read_in_sany_order(root, te_spec && !o->lint);   /* SANY alone reads no trace module */
+    json_traced |= o->load_trace != NULL;
+    read_in_sany_order(root, te_spec && !o->lint, o->load_trace != NULL);   /* SANY alone reads no trace module */
     load_references(root);
     finish_module(root);
     resolve_module(root);
@@ -29892,6 +30146,14 @@ static int check_model(const ManyanOptions *o) {
         snprintf(file, sizeof file, "%sFile", m);
         cfg_add("CONSTANT", intern(file), '=', mk_str(intern(traces[k + 1])), 0, 0, NULL);
         cfg_add("POSTCONDITION", intern(m), 0, NULL, 0, intern(m), NULL);
+    }
+    if (o->load_trace) {   /* as TLC, a constraint of _JsonTrace, the file its constant, and its view but for the configuration's */
+        int m = intern("_JsonTrace"), view = 0;
+        cfg_add("CONSTANT", intern("_JsonTraceInputFile"), '=', mk_str(intern(o->load_trace)), 0, 0, NULL);
+        cfg_add("CONSTRAINT", intern("_JsonTraceConstraint"), 0, NULL, 0, m, NULL);
+        for (int i = 0; i < ncfg; i++) view |= !strcmp(cfg[i].keyword, "VIEW");
+        if (!view) cfg_add("VIEW", intern("_JsonTraceView"), 0, NULL, 0, m, NULL);
+        io_files[nio_files++] = o->load_trace;
     }
     setup_model();
 
@@ -29967,8 +30229,232 @@ static int check_model(const ManyanOptions *o) {
     return status;
 }
 
+/* ---------------------------------------------------------------- trace exploration spec */
+
+/* As TLC, at an error, writes a module that replays the behavior it
+   printed: NAME.tla in te_dir, its configuration after its modules, and
+   the behavior's JSON beside it, as -dumpTrace json writes it, where TLC
+   writes it in Java's serialization (NAME.bin). */
+/* The order java.util.HashMap enumerates the n keys s in, put in that
+   order, into at: by the bucket of each's hash, the table grown to hold
+   them, then as put. TLC's trace spec lists a state's variables, and the
+   modules it extends, so. */
+static void java_hash_order(const char *const *s, int n, int *at) {
+    int cap = 16;
+    while (n > cap / 4 * 3) cap *= 2;
+    unsigned *bucket = NEWN(unsigned, n + 1);
+    for (int i = 0; i < n; i++) {
+        uint32_t h = 0;
+        for (const unsigned char *p = (const unsigned char *)s[i]; *p; p++) h = 31 * h + *p;
+        bucket[i] = (h ^ h >> 16) & (unsigned)(cap - 1);
+        at[i] = i;
+        for (int j = i; j > 0 && bucket[at[j - 1]] > bucket[at[j]]; j--) { int t = at[j]; at[j] = at[j - 1]; at[j - 1] = t; }
+    }
+}
+
+/* The n names, a java.util.HashSet as TLC adds them, in its order, into
+   out; returns how many. */
+static int java_set(const char *const *s, int n, const char **out) {
+    const char **put = NEWN(const char *, n + 1);
+    int m = 0, *at = NEWN(int, n + 1);
+    for (int i = 0; i < n; i++) {
+        int again = 0;
+        for (int j = 0; j < m; j++) again |= !strcmp(put[j], s[i]);
+        if (!again) put[m++] = s[i];
+    }
+    java_hash_order(put, m, at);
+    for (int i = 0; i < m; i++) out[i] = put[at[i]];
+    return m;
+}
+
+static void te_primer(Buf *b, const char *module, const char *const *extends, int n) {
+    buf_printf(b, "---- MODULE %s ----\n", module);
+    if (!n) return;
+    buf_puts(b, "EXTENDS ");
+    for (int i = 0; i < n; i++) buf_printf(b, "%s%s", i ? ", " : "", extends[i]);
+    buf_puts(b, "\n\n");
+}
+
+/* s, each line indented n times, as TLC's indentString: trailing empty
+   lines dropped. */
+static void te_indent(Buf *b, const char *s, int n) {
+    size_t len = strlen(s);
+    while (len && s[len - 1] == '\n') len--;
+    for (int k = 0; k < n; k++) buf_puts(b, "    ");
+    for (size_t i = 0; i < len; i++) {
+        buf_add(b, s + i, 1);
+        for (int k = 0; s[i] == '\n' && k < n; k++) buf_puts(b, "    ");
+    }
+}
+
+/* State i of the behavior, a conjunction of its variables' values in the
+   order hashed, after prefix, indented twice. */
+static void te_state(Buf *b, int i, const int *hashed, const char *prefix) {
+    Buf f = {0};
+    if (prefix) buf_printf(&f, "%s\n/\\\n", prefix);
+    for (int k = 0; k < nvars; k++)
+        buf_printf(&f, "%s%s = (%s)", k ? "\n/\\\n" : "", S(vars[hashed[k]]->name), te.vals[i][hashed[k]]);
+    te_indent(b, f.s ? f.s : "", 2);
+    xfree(f.s);
+}
+
+static void te_generate(void) {
+    int lasso = te.back > 0, size = te.n + (te.stutter || lasso);
+    if (size <= 1) return;
+    const char *spec = S(root->name), **names = NEWN(const char *, nvars + 1);
+    int *hashed = NEWN(int, nvars + 1);
+    for (int v = 0; v < nvars; v++) names[v] = S(vars[v]->name);
+    java_hash_order(names, nvars, hashed);
+    Buf expr = {0}, trace = {0}, cons = {0};
+    buf_printf(&expr, "%s_TEExpression", spec), buf_printf(&trace, "%s_TETrace", spec), buf_printf(&cons, "%s_TEConstants", spec);
+    /* the model values, as TLC made them, the undefined of which the trace spec declares */
+    Buf models = {0}, declared = {0};
+    for (int id = 0; id < nstrs; id++) {
+        if (!strs[id].model) continue;
+        buf_printf(&models, "    %s = %s\n", S(id), S(id));
+        if (!root_sym(id)) buf_printf(&declared, "%s%s", declared.n ? ", " : "", S(id));
+    }
+    if (lasso) buf_printf(&declared, "%s_TTraceLassoStart, _TTraceLassoEnd", declared.n ? ", " : "");
+    /* the modules each extends, as TLC adds them to a HashSet */
+    const char *tlc[2] = {"TLC", cons.s}, *own[2], *ext[8], *jext[4], *text[3];
+    int nown = java_set(tlc, declared.n ? 2 : 1, own);
+    const char *te_ext[8] = {"Toolbox", "TLCExt", "Naturals", "Sequences"}, *json_ext[4] = {"Json"}, *trace_ext[3];
+    memcpy(te_ext + 4, own, sizeof *own * (size_t)nown), te_ext[4 + nown] = spec;
+    memcpy(json_ext + 1, own, sizeof *own * (size_t)nown), json_ext[1 + nown] = spec;
+    memcpy(trace_ext, own, sizeof *own * (size_t)nown), trace_ext[nown] = spec;
+    int next = java_set(te_ext, 5 + nown, ext), njext = java_set(json_ext, 2 + nown, jext), ntext = java_set(trace_ext, 1 + nown, text);
+
+    Buf t = {0}, c = {0};   /* the modules, and the configuration */
+    if (te_constants.n || models.n || lasso) {
+        buf_puts(&c, "CONSTANTS\n");
+        if (te_constants.n) buf_add(&c, te_constants.s, te_constants.n);
+        if (models.n) buf_add(&c, models.s, models.n);
+        if (lasso) buf_printf(&c, "_TTraceLassoStart = %d\n_TTraceLassoEnd = %d\n", te.back, te.n);
+    }
+    te_primer(&t, te_name, ext, next);
+    buf_printf(&t, "_expression ==\n    LET %s == INSTANCE %s\n    IN %s!expression\n----\n\n", expr.s, expr.s, expr.s);
+    buf_printf(&t, "_trace ==\n    LET %s == INSTANCE %s\n    IN %s!trace\n----\n", trace.s, trace.s, trace.s);
+    int last = te.n - 1;
+    if (te.stutter || lasso) {
+        buf_puts(&c, "\nPROPERTY\n    _prop\n");
+        buf_puts(&t, "\n_prop ==\n");
+        if (te.stutter) {
+            buf_puts(&t, "    ~<>[](\n");
+            te_state(&t, last, hashed, NULL);
+            buf_puts(&t, "\n    )");
+        } else {
+            Buf p = {0};
+            buf_puts(&p, "~(([]<>(\n");
+            te_state(&p, last, hashed, NULL);
+            buf_puts(&p, "\n))/\\([]<>(\n");
+            te_state(&p, te.back - 1, hashed, NULL);
+            buf_puts(&p, "\n)))");
+            te_indent(&t, p.s, 1);
+            xfree(p.s);
+        }
+    } else {
+        buf_puts(&c, "\nINVARIANT\n    _inv\n");
+        buf_puts(&t, "\n_inv ==\n    ~(\n");
+        te_state(&t, last, hashed, "TLCGet(\"level\") = Len(_TETrace)");
+        buf_puts(&t, "\n    )");
+    }
+    buf_puts(&t, "\n----\n\n");
+    buf_puts(&c, "\nCHECK_DEADLOCK\n    \\* CHECK_DEADLOCK off because of PROPERTY or INVARIANT above.\n    FALSE");
+    buf_puts(&c, "\n\nINIT\n    _init\n");
+    buf_puts(&t, "_init ==\n");
+    for (int v = 0; v < nvars; v++) buf_printf(&t, "    /\\ %s = _TETrace[1].%s\n", names[v], names[v]);
+    buf_puts(&t, "----\n\n");
+    buf_puts(&c, "\nNEXT\n    _next\n");
+    buf_puts(&t, "_next ==\n    /\\ \\E i,j \\in DOMAIN _TETrace:\n        /\\ \\/ /\\ j = i + 1\n              /\\ i = TLCGet(\"level\")\n");
+    if (lasso) buf_puts(&t, "           \\/ /\\ i = _TTraceLassoEnd\n              /\\ j = _TTraceLassoStart\n");
+    for (int v = 0; v < nvars; v++)
+        buf_printf(&t, "        /\\ %s  = _TETrace[i].%s\n        /\\ %s' = _TETrace[j].%s\n", names[v], names[v], names[v], names[v]);
+    buf_printf(&t, "\n\\* Uncomment the ASSUME below to write the states of the error trace\n"
+                   "\\* to the given file in Json format. Note that you can pass any tuple\n"
+                   "\\* to `JsonSerialize`. For example, a sub-sequence of _TETrace.\n"
+                   "    \\* ASSUME\n    \\*     LET J == INSTANCE Json\n    \\*         IN J!JsonSerialize(\"%s.json\", _TETrace)\n\n", te_name);
+    if (lasso) {
+        buf_puts(&c, "\nVIEW\n    _view\n");
+        buf_puts(&t, "\n_view ==\n    <<");
+        for (int v = 0; v < nvars; v++) buf_printf(&t, "%s, ", names[v]);
+        buf_puts(&t, "IF TLCGet(\"level\") = _TTraceLassoEnd + 1 THEN _TTraceLassoStart ELSE TLCGet(\"level\")>>\n");
+    }
+    const char *end = "=============================================================================\n";
+    buf_printf(&t, "%s\n Note that you can extract this module `%s`\n"
+                   "  to a dedicated file to reuse `expression` (the module in the \n"
+                   "  dedicated `%s.tla` file takes precedence \n  over the module `%s` below).\n\n", end, expr.s, expr.s, expr.s);
+    te_primer(&t, expr.s, ext, next);
+    Buf stub = {0};
+    buf_printf(&stub, "\\* To hide variables of the `%s` spec from the error trace,\n"
+                      "\\* remove the variables below.  The trace will be written in the order\n"
+                      "\\* of the fields of this record.\n", spec);
+    for (int v = 0; v < nvars; v++) buf_printf(&stub, "%s%s |-> %s", v ? "\n," : "", names[v], names[v]);
+    buf_puts(&stub, "\n\n\\* Put additional constant-, state-, and action-level expressions here:\n\\* ,_stateNumber |-> _TEPosition\n");
+    if (nvars) {
+        const char *x = names[0];
+        buf_printf(&stub, "\\* ,_%sUnchanged |-> %s = %s'\n\n"
+                          "\\* Format the `%s` variable as Json value.\n"
+                          "\\* ,_%sJson |->\n\\*     LET J == INSTANCE Json\n\\*     IN J!ToJson(%s)\n\n"
+                          "\\* Lastly, you may build expressions over arbitrary sets of states by\n"
+                          "\\* leveraging the _TETrace operator.  For example, this is how to\n"
+                          "\\* count the number of times a spec variable changed up to the current\n"
+                          "\\* state in the trace.\n"
+                          "\\* ,_%sModCount |->\n\\*     LET F[s \\in DOMAIN _TETrace] ==\n\\*         IF s = 1 THEN 0\n"
+                          "\\*         ELSE IF _TETrace[s].%s # _TETrace[s-1].%s\n"
+                          "\\*             THEN 1 + F[s-1] ELSE F[s-1]\n\\*     IN F[_TEPosition - 1]\n",
+                   x, x, x, x, x, x, x, x, x);
+    }
+    buf_puts(&t, "expression == \n    [\n");
+    te_indent(&t, stub.s, 2);
+    buf_printf(&t, "\n    ]\n\n%s\n\n", end);
+    /* the trace read from the behavior's JSON, commented out */
+    buf_puts(&t, "\nParsing and semantic processing can take forever if the trace below is long.\n"
+                 " In this case, it is advised to uncomment the module below to deserialize the\n"
+                 " trace from a generated JSON file.\n\n");
+    Buf w = {0};
+    buf_puts(&w, "\n");
+    te_primer(&w, trace.s, jext, njext);
+    buf_printf(&w, "trace == LET s == JsonDeserialize(\"%s.trace.json\").counterexample.state\n"
+                   "         IN [i \\in DOMAIN s |-> s[i][2]]\n\n%s", te_name, end);
+    buf_puts(&t, "\\*");
+    for (const char *p = w.s; *p; p++) {
+        buf_add(&t, p, 1);
+        if (*p == '\n') buf_puts(&t, "\\*");
+    }
+    buf_puts(&t, "\n\n");
+    te_primer(&t, trace.s, text, ntext);
+    buf_puts(&t, "trace == \n    <<\n");
+    for (int i = 0; i < te.n; i++) {
+        buf_puts(&t, "    ([");
+        for (int k = 0; k < nvars; k++) buf_printf(&t, "%s%s |-> %s", k ? "," : "", names[hashed[k]], te.vals[i][hashed[k]]);
+        buf_puts(&t, i + 1 < te.n ? "]),\n" : "])");
+    }
+    buf_puts(&t, "\n    >>\n----\n\n\n");
+    buf_puts(&c, "\nCONSTANT\n    _TETrace <- _trace\n\nALIAS\n    _expression\n");
+    if (declared.n) {
+        buf_printf(&t, "%s\n", end);
+        te_primer(&t, cons.s, &spec, 1);
+        buf_printf(&t, "CONSTANTS %s\n\n", declared.s);
+    }
+    buf_puts(&t, end);
+    char date[64];
+    time_t now = time(NULL);
+    strftime(date, sizeof date, "%a %b %d %H:%M:%S %Z %Y", localtime(&now));
+    buf_printf(&t, "\n---- CONFIG %s ----\n%s%s\\* Generated on %s", te_name, c.s, end, date);
+    Buf path = {0};
+    buf_printf(&path, "%s/%s.tla", te_dir, te_name);
+    for (char *p = path.s + 1; *p; p++)   /* its directory, as TLC makes it */
+        if (*p == '/') *p = 0, mkdir(path.s, 0777), *p = '/';
+    FILE *f = fopen(path.s, "wb");
+    if (f) fwrite(t.s, 1, t.n, f), fclose(f), printf("Trace exploration spec path: %s\n", path.s);
+    else printf("Failed to generate trace exploration spec; error message: %s (%s)\n", path.s, strerror(errno));
+    xfree(t.s), xfree(c.s), xfree(stub.s), xfree(w.s), xfree(path.s), xfree(models.s), xfree(declared.s);
+    xfree(expr.s), xfree(trace.s), xfree(cons.s);
+}
+
 int manyan_check(const ManyanOptions *o) {
     reset_check();
+    te_started = time(NULL);
     FILE *dump = o->dump ? fopen(o->dump, "wb") : NULL;   /* as TLC makes it as it starts: a run failing before its states, or simulating, leaves it so */
     if (dump && !o->dump_text) fputs(DUMP_HEAD, dump);
     if (dump) fclose(dump);
@@ -29983,6 +30469,7 @@ int manyan_check(const ManyanOptions *o) {
         status = check_model(o);
     }
     quit = NULL;
+    if (te_write) te_generate();
     leave_run();
     fflush(stdout);
     return status;
@@ -30178,19 +30665,34 @@ int main(int argc, char **argv) {
             o.fp = *n && !*end && k == (int)k ? (int)k : -1;
         }
         else if (!strcmp(argv[i], "-metadir") && i + 1 < argc) o.metadir = argv[++i];
+        else if (!strcmp(argv[i], "-maxSetSize") && i + 1 < argc) {
+            o.max_set_size = integer_arg(argv, &i), o.max_set_size_given = 1;
+            if (o.max_set_size < 0 || o.max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
+        }
         else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o.fpmem = strtod(n, &end);
             if (!*n || *end || !(o.fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
         }
-        /* TLC's, for its fingerprint set's files, its trace spec and when it checks liveness:
-           manyan writes no trace spec, and checks liveness once the states are found */
+        /* TLC's, for its fingerprint set's files and when it checks liveness:
+           manyan checks liveness once the states are found */
         else if (!strcmp(argv[i], "-fpbits") && i + 1 < argc) {
             long long bits = integer_arg(argv, &i);
             if (bits < 0 || bits > 30) { fprintf(stderr, "manyan: -fpbits takes an integer from 0 to 30\n"); return MANYAN_ERROR; }
         }
-        else if ((!strcmp(argv[i], "-teSpecOutDir") || !strcmp(argv[i], "-lncheck")) && i + 1 < argc) i++;
-        else if (strcmp(argv[i], "-noGenerateSpecTE") == 0) o.no_te_spec = 1;
+        else if (!strcmp(argv[i], "-lncheck") && i + 1 < argc) i++;
+        /* the trace spec, its behavior's JSON, and reading one back */
+        else if (!strcmp(argv[i], "-teSpecOutDir") && i + 1 < argc) o.te_spec_out = argv[++i];
+        else if (!strcmp(argv[i], "-generateSpecTE")) o.te_spec = 1, i += i + 1 < argc && !strcmp(argv[i + 1], "nomonolith");
+        else if (!strcmp(argv[i], "-noGenerateSpecTE") || !strcasecmp(argv[i], "-noTE")) o.no_te_spec = 1;
+        else if (!strcmp(argv[i], "-noGenerateSpecTEBin") || !strcasecmp(argv[i], "-noTEBin")) o.no_te_json = 1;
+        else if (!strcasecmp(argv[i], "-loadTrace") && i + 2 < argc) {
+            if (strcasecmp(argv[i + 1], "json")) {
+                fprintf(stderr, "manyan: -loadTrace reads json, not %s\n", argv[i + 1]);
+                return MANYAN_ERROR;
+            }
+            o.load_trace = argv[i += 2];
+        }
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o.checkpoint = strtod(n, &end);
