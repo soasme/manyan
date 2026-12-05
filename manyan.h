@@ -83,6 +83,9 @@ typedef struct {
     const char *messages_as_errors;  /* TLC's and SANY's message codes, comma-separated, whose warnings are errors, or NULL (-messagesAsErrors) */
     const char *suppress_messages;   /* TLC's and SANY's message codes, comma-separated, whose warnings are not printed, or NULL (-suppressMessages) */
     int allow_io;         /* the spec may run programs, read the environment, and read and write files, as CommunityModules' IOUtils, Json and CSV do (-allow-io) */
+    long dfid;            /* when dfid_given: search depth-first, deepening to this depth, as TLC's iterative deepening (-dfid) */
+    int dfid_given;
+    int terse;            /* print a value TLC keeps unevaluated as it is written, as TLC does (-terse) */
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 

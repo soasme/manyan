@@ -1,5 +1,15 @@
 Unreleased:
 
+- `-dfid N`, TLC's iterative deepening: depth-first to depth 2, then 3,
+  up to N, as TLC's `DFIDModelChecker` does, on the search's state store
+  and checks. Its counts, `Starting level` lines, traces of the search's
+  stack, `-continue`, `-difftrace` and errors are TLC's, and it refuses
+  temporal properties and workers as TLC does. Manyan takes the first
+  initial state and successor where TLC picks at random.
+- `-terse`: a value TLC keeps unevaluated prints as it is written, as
+  `SUBSET {1, 2}`, `[x \in Nat |-> <expression ...>]` or `{x \in S :
+  <expression ...> }`, in `Print`, `Assert` and traces, the initial
+  state's too.
 - The oracle is TLC 1.8.0 at 5073dc5, the build of the v1.8.0 release
   now: `TLCGet("revision")` is its. TLC there gives a function it keeps
   lazy, updated by `EXCEPT`, the value the update gives in an initial

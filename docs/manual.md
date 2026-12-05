@@ -86,6 +86,8 @@ its file without it.
 | `-messagesAsErrors CODES` | as TLC's: make the warnings of these message codes, comma-separated, errors, `-nowarning` or not. TLC stops as it starts, with `Error:` and the warning (exit 255); an EXCEPT outside the domain (2144) is an error where it is evaluated; the warnings after a stuttering counterexample (2257, 2259) are an exception (exit 1); SANY's, as 4800 of two extended modules' definitions alike, are printed as `Warning treated as error:`, and the parse fails (exit 150) |
 | `-suppressMessages CODES` | as TLC's: print no warning of these message codes, comma-separated, TLC's or SANY's (as 4800, which then is not counted either). TLC refuses a code of a SANY error, `-nowarning` beside it, and a code also given to `-messagesAsErrors`. A suppressed warning still counts as printed, so the next has no line on `-nowarning`. TLC also hides any other message of these codes; Manyan only its warnings |
 | `-continue` | go on after a violated invariant or action property, as TLC does: each new state's first violated invariant and each step's violated action property is reported, and the search ends with `No error has been found.`; a simulation ends the behavior and exits 255 at the end; one worker |
+| `-dfid N` | search depth-first, as TLC's iterative deepening: from the initial states to depth 2, then 3, and so on up to N, each iteration expanding again the states it meets above the depth it found them at, and printing TLC's `Starting level L:` with the counts so far. Its counts are of the states each iteration generates; a trace is the search's stack, its states labeled `State n:` (an invariant's `State n: `). As TLC, it ends with `No error has been found.` only once an iteration finds no state deeper, checks no temporal property, and takes one worker; nor does it apply the `ALIAS` or check `POSTCONDITION`s. Not with `-dump`, `-checkpoint` or `-recover` |
+| `-terse` | print a value TLC keeps unevaluated as it is written, as TLC does: `SUBSET S`, `[S -> T]`, `[a: S]`, `(S \X T)`, `UNION(S)`, `{x \in S : <expression ...> }`, `\cup`, `\cap` and `\` of such sets, and a function TLC keeps lazy, as `[x \in S \|-> <expression ...>]`; in `Print`, an `Assert`'s message and a trace's states. A set or function TLC computes prints in full |
 | `-view` | print each state an error reports as the value of the configuration's `VIEW`, as TLC does: a tuple as long as the constants and variables the VIEW uses as `/\ name = value` lines, its values paired with them in the order of the state, one constant first |
 | `-Dk=v` | set Java's system property `k`, which `TLCGet("-Dk")` reads, as `java -Dk=v` does; `-Dtlc2.tool.impl.Tool.cdot=true` turns on TLC's incomplete action composition `A \cdot B`; `-DTLA-Library=DIR:DIR` names the directories, `;`-separated on Windows, where a module not beside the spec is looked for, in order, before the standard modules, as TLC's |
 | `-stack N` | let expressions nest and definitions call at most N deep, and report TLC's `StackOverflowError` past that (exit 255 while parsing, 75 while evaluating); TLC's own depth depends on its Java stack. Without it calls go 5000 deep and parsing as deep as the C stack goes, so a spec nested far deeper crashes |
@@ -512,13 +514,8 @@ Not supported, by decision, each for the reason given:
 
 - the proof language: TLC checks no proof, and neither does Manyan. It
   parses and resolves proofs as SANY.
-- `-terse`: TLC prints a value as it builds it, an operator's body
-  through SANY's own printing; Manyan builds its values first.
 - `-maxSetSize`: Manyan does not bound the sets it builds, where TLC
   fails past 10^6 elements, an artifact of its Java arrays.
-- `-dfid`: TLC's iterative deepening searches depth-first to a bound it
-  raises, and finds a longer trace than breadth-first, which finds the
-  shortest and checks the whole state space without a bound.
 - `-coverage` and `-tool`: their output is TLC's cost model and its
   Toolbox's message codes, made for the Toolbox's views.
 - `-debugger` and `-debug`: the first serves TLC's state to a debugger
@@ -537,6 +534,13 @@ Not supported, by decision, each for the reason given:
   makes them once 2^16 states are found and each time they double. A
   check that never ends otherwise, as one with `-continue` reporting a
   violated invariant at each state, stops at another state than TLC's.
+- `-dfid`'s order: TLC picks the initial state and the successor to
+  search next at random, so where a state is reached on several paths
+  its counts and traces change from run to run. Manyan takes the first.
+- `-terse` where Manyan has computed what TLC keeps: a function TLC
+  keeps lazy prints in full once Manyan has had it in full, and an error
+  that compares a set prints it in full, as TLC does where it enumerates
+  it, but not always where TLC does.
 - where an error stops a simulation, Manyan counts the states and
   behaviors generated up to it. TLC's worker runs on until the error
   stops it, so its counts are larger, and vary from run to run.

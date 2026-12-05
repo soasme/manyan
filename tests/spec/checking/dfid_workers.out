@@ -1,0 +1,2 @@
+Error: Depth-First Iterative Deepening mode does not support multiple workers (https://github.com/tlaplus/tlaplus/issues/548).  Please run TLC with a single worker.
+exit 255

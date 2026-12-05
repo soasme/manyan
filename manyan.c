@@ -927,9 +927,10 @@ static void print_operand(Buf *b, Value *v) {
 }
 
 static int printing_kept;   /* printing as ToString */
+static int terse;           /* -terse: a value TLC keeps unevaluated printed as it is kept */
 
 static void print_value(Buf *b, Value *v) {
-    if (v->kind == V_LAMBDA) v = try_realize(v);
+    if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
     if (v->kind == V_LAMBDA) { print_lambda(b, v); return; }
     switch (v->kind) {
     case V_BOOL: buf_puts(b, v->u.i ? "TRUE" : "FALSE"); return;
@@ -946,18 +947,19 @@ static void print_value(Buf *b, Value *v) {
         if (v->lazy == L_STRING) { buf_puts(b, "STRING"); return; }
         if (v->lazy == L_ANY) { buf_puts(b, "ANY"); return; }
         if (v->lazy == L_SEQ) { buf_puts(b, "Seq("); print_value(b, v->u.l.a); buf_puts(b, ")"); return; }
+        if (v->lazy == L_UNION && terse) { buf_puts(b, "UNION("); print_value(b, v->u.l.a); buf_puts(b, ")"); return; }
         if (v->lazy == L_UNION) {
             int infinite = 0;
             for (int i = 0; i < v->u.l.a->n; i++) infinite |= is_set(v->u.l.a->u.set.elems[i]) && set_is_infinite(v->u.l.a->u.set.elems[i]);
             if (infinite) { buf_puts(b, "UNION "); print_value(b, v->u.l.a); return; }
         }
-        if (v->lazy >= L_CUP && !set_op_enumerable(v)) {
+        if (v->lazy >= L_CUP && (terse || !set_op_enumerable(v))) {
             print_operand(b, v->u.l.a);
             buf_puts(b, v->lazy == L_CUP ? " \\cup " : v->lazy == L_CAP ? " \\cap " : " \\ ");
             print_operand(b, v->u.l.b);
             return;
         }
-        if (expandable(v)) { print_value(b, normalize_set(v)); return; }
+        if (!terse && expandable(v)) { print_value(b, normalize_set(v)); return; }
         if (v->lazy == L_SUBSET) {
             Value *a = v->u.l.a;
             int paren = a->kind == V_INTERVAL || (a->kind == V_LAZY && a->lazy >= L_CUP);   /* .. binds tighter */
@@ -992,10 +994,11 @@ static void print_value(Buf *b, Value *v) {
             buf_puts(b, ")");
             return;
         }
-        if (v->lazy == L_FILTER && set_is_infinite(v->u.l.a)) { print_filter(b, v); return; }
+        if (v->lazy == L_FILTER && (terse || set_is_infinite(v->u.l.a))) { print_filter(b, v); return; }
         print_value(b, normalize_set(v));
         return;
     case V_SET:
+        if (terse && v->u.set.product) { print_value(b, v->u.set.product); return; }
         buf_puts(b, "{");
         for (int i = 0; i < v->n; i++) {
             if (i) buf_puts(b, ", ");
@@ -1071,7 +1074,8 @@ static int pp_odd_name(int name) {
 }
 
 static int pp_plain(Value *v) {
-    if (v->kind == V_LAMBDA) return try_realize(v)->kind == V_LAMBDA;   /* TLC cannot parse <expression ...> */
+    if (v->kind == V_LAMBDA) return terse || try_realize(v)->kind == V_LAMBDA;   /* TLC cannot parse <expression ...> */
+    if (terse && (v->kind == V_LAZY || (v->kind == V_SET && v->u.set.product))) return 1;   /* nor SUBSET S, S \X T, ... */
     if (v->kind == V_MODEL) return pp_odd_name((int)v->u.i);
     if (v->kind == V_STR) return strchr(S(v->u.i), '"') != NULL;   /* TLC cannot parse one with \" */
     if (v->kind == V_INTERVAL) return v->n && v->u.range.lo < 0;   /* TLC cannot parse -1..3 */
@@ -1134,8 +1138,8 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
 }
 
 static void pp_format(Buf *b, Value *v, int width, int trailer, const char *pad) {
-    if (v->kind == V_LAMBDA) v = try_realize(v);
-    if (v->kind == V_LAZY && expandable(v)) v = normalize_set(v);
+    if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
+    if (v->kind == V_LAZY && !terse && expandable(v)) v = normalize_set(v);
     char *flat = value_str(v);
     if ((int)strlen(flat) <= width - trailer || pp_plain(v) || v->n == 0) { buf_puts(b, flat); return; }
     if (v->kind == V_SET) {
@@ -8456,6 +8460,7 @@ static Value *fcndef_value(Def *d, Ctx c) {
 
 static int nowarning;   /* TLC's warnings off (-nowarning) */
 static int keep_going;   /* -continue: a violated invariant or action property is reported, and the search goes on */
+static int dfid_max = -1;   /* -dfid N: the depth of TLC's iterative deepening; -1 searches breadth-first */
 static int te_spec;      /* TLC sets up a trace exploration spec: not with -continue or -noGenerateSpecTE */
 static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which names "actions" */
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
@@ -10134,7 +10139,7 @@ static void sort_parts(Value *v) {
 static Value *printable(Value *v, const char *null) {
     if (!v) fail("%s", null);
     sort_parts(v);
-    if (v->kind == V_LAZY && v->lazy >= L_UNION) enumerate(v);
+    if (!terse && v->kind == V_LAZY && v->lazy >= L_UNION) enumerate(v);   /* as its toString, which -terse leaves */
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) printable(v->u.set.elems[i], null);
     if (is_fcn(v)) for (int i = 0; i < v->n; i++) printable(v->u.fcn.vals[i], null);
     return v;
@@ -13982,6 +13987,7 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     }
     ntrace_path = n - 1;
     if (n > 1 || !print) { replay(n > 1 ? st[n - 2] : NULL, st[n - 1], n - 1); st[n - 1] = replay_match; }
+    else if (terse) { reprinting++; replay(NULL, st[0], 0); st[0] = replay_match; reprinting--; }   /* as TLC made it, quietly */
     ntrace_path = n;
     if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : st[n - 1]);
     if (s2) {
@@ -14170,6 +14176,12 @@ static void print_next_failure(int s1, Value **s2, int action, int status) {
 }
 
 static void print_counts(int queued) {
+    if (dfid_max >= 0) {   /* TLC's -dfid counts no queue and no depth */
+        printf("%" PRId64 " states generated, %d distinct states found.\n", generated, nstates);
+        found_counts(generated, nstates, -1, -1);
+        fflush(stdout);
+        return;
+    }
     printf("%" PRId64 " states generated, %d distinct states found, %d states left on queue.\n", generated, nstates + npicked_explored, queued);
     printf("The depth of the complete state graph search is %d.\n", generated ? max_depth : 0);
     found_counts(generated, nstates + npicked_explored, queued, generated ? max_depth : 0);
@@ -15912,6 +15924,260 @@ static int recover(void) {
     return h.expanded;
 }
 
+/* ---------------------------------------------------------------- iterative deepening */
+
+/* -dfid N: TLC's depth-first iterative deepening (DFIDModelChecker), from
+   each initial state to depth 2, then 3, ..., to N, until a depth finds no
+   state. Each state found has TLC's status: the iteration that found it,
+   above two bits, one that it is left at this iteration (whose value is
+   the iteration's parity) and one that nothing new is reachable from it.
+   An iteration leaves a state it finds unexpanded. Where TLC picks an
+   initial state or a successor at random, Manyan picks the first. */
+enum { DFID_DONE = 1, DFID_LEVELED = 2 };
+static int *dfid_status, dfid_capstatus;
+static int dfid_level, dfid_leveled;   /* TLC's FPIntSet.Level and Leveled */
+static int *dfid_stack;            /* the states from an initial one to the one expanded */
+static int dfid_top;               /* TLC's curLevel: the depth of the state expanded, as its trace prints it */
+static int *dfid_succs, dfid_capsuccs;   /* each depth's successors to go on to, in turn */
+static int *dfid_from, *dfid_at;   /* a depth's first in dfid_succs, and the next to look at */
+static int dfid_error;             /* the exit status of the last error reported, 0 if none */
+static int dfid_pos;               /* the depth of the state being expanded */
+static int dfid_again = -1, dfid_again_pos;   /* the state of the last error in evaluation, which TLC expands again to report where it is */
+static int dfid_stop;              /* an error ends the iteration once back at an initial state */
+static int dfid_nonleaf;           /* no successor of the state expanded is new to the iteration */
+static List dfid_found;            /* an action's successors */
+static Value **dfid_succ;          /* the successor checked, NULL while they are generated */
+
+static int dfid_completed(int s) { return (s & DFID_LEVELED) == dfid_leveled || (s & DFID_DONE); }
+static int dfid_leaf(int s) { return s == 0 || s >> 2 == dfid_level; }
+
+/* TLC's setErrState: whether to report an error of exit status, which
+   ends the iteration; after the first, only -continue reports more. The
+   state of an error in evaluation (again) TLC expands again, its prints
+   and states with it but no error, if a deeper iteration is due. */
+static int dfid_err(int status, int again) {
+    if ((dfid_error && !keep_going) || dfid_again == -2) return 0;
+    dfid_error = status;
+    dfid_again = again ? expanding : -1, dfid_again_pos = dfid_pos;
+    dfid_stop = 1;
+    return 1;
+}
+
+static int dfid_emit(void) {
+    list_add(&dfid_found, (Value *)snapshot(succ));
+    return 0;
+}
+
+/* The behavior to the state expanded, s1, then s2 if not NULL, as TLC
+   prints it from its stack: an invariant's (inv) labels each state
+   "State n: ", as the stack is to dfid_top, and with -difftrace shows what
+   changed; any other "State n:", as the stack is below dfid_top. Each
+   state of the stack is generated again, quietly, to print as TLC made it. */
+static void dfid_trace(int inv, int s1, Value **s2) {
+    int n = dfid_top + inv;
+    Value ***st = NEWN(Value **, n + 2);
+    int *acts = NEWN(int, n + 2);
+    for (int i = 0; i < n; i++) st[i] = decode_state(dfid_stack[i]);
+    if (!inv) st[n++] = decode_state(s1);
+    EvalState es = eval_save();
+    ErrorState e = error_save();
+    sigjmp_buf here;
+    handler = &here;
+    reprinting++;
+    if (!sigsetjmp(here, 0))
+        for (int i = 0; i < n; i++) replay(i ? st[i - 1] : NULL, st[i], i), st[i] = replay_match;
+    eval_restore(es);
+    error_restore(&e);
+    if (s2) st[n++] = s2;
+    printf("Error: The behavior up to this point is:\n");
+    for (int i = 0; i < n; i++) {
+        printf("State %d:%s\n", i + 1, inv ? " " : "");
+        if (inv && diff_trace && i) fprint_diff(stdout, st[i - 1], st[i]);
+        else print_state(st[i]);
+        printf("\n");
+        acts[i] = -1;
+    }
+    found_behavior(st, acts, n, 0, 0);
+}
+
+/* TLC's doNext: expands state s, whose successors to go on to are put at
+   depth pos, as each of TLC's actions gives them, then checked: a
+   successor outside the model left out, a new one's invariants, and the
+   action properties. Returns whether none of the successors is new to
+   the iteration; an error it reports ends it, or, as TLC's exceptions,
+   returns -1. TLC also marks done a state at the iteration's depth, which
+   it never expands. */
+static int dfid_expand(int s, int pos);
+static int dfid_next(int s, int pos) {
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    dfid_nonleaf = 1;
+    if (!sigsetjmp(here, 0)) {
+        int r = dfid_expand(s, pos);
+        eval_restore(es);
+        return r;
+    }
+    eval_restore(es);
+    Check *c = error_check;
+    int inv = checking_invariant(), prop = checking(action_props, naction_props);
+    error_check = NULL, error_state = NULL;
+    if (inv || prop) {
+        if (dfid_err(inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, 1)) {
+            printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
+            dfid_trace(0, s, dfid_succ);
+        }
+        return dfid_nonleaf;
+    }
+    const char *cls = error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException";
+    if (dfid_err(MANYAN_ERROR, 1)) {
+        printf("Error: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\n"
+               "The error occurred when TLC was computing the set of next states.\nThe exception was a %s\n: ", cls);
+        print_error_text();
+        dfid_trace(0, s, dfid_succ);
+    }
+    if (dfid_err(MANYAN_ERROR, 1)) print_exception(cls, ": "), print_error_text(), putchar('\n');   /* again, as the iteration ends */
+    return -1;
+}
+
+static int dfid_expand(int s, int pos) {
+    expanding = s;
+    dfid_pos = pos;
+    cur_level = pos + 1;
+    cur_state = expanding_state = decode_state(s);
+    draw_restart(cur_state);
+    dfid_at[pos] = dfid_from[pos + 1] = dfid_from[pos];
+    int deadlocked = 1, all_done = 1;
+    for (int a = 0; a < nactions; a++) {
+        cur_action = a;
+        dfid_found = (List){0};
+        dfid_succ = NULL;
+        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+        next_state = gen_target = succ;
+        gen(actions[a].e, actions[a].c, NULL);
+        generated += dfid_found.n;
+        deadlocked &= dfid_found.n == 0;
+        for (int j = 0; j < dfid_found.n; j++) {
+            Value **t = dfid_succ = (Value **)dfid_found.v[j];
+            int complete = 1;
+            for (int i = 0; i < nvars; i++) complete &= t[i] != NULL;
+            if (!complete) {
+                if (dfid_err(MANYAN_FAILURE_EVAL, 0)) print_unspecified(t), dfid_trace(0, s, t);
+                return dfid_nonleaf;
+            }
+            int status = 0;   /* TLC's NEW: one outside the model too */
+            if (check_list(constraints, nconstraints, t) < 0 && check_actions(action_constraints, naction_constraints, cur_state, t) < 0) {
+                uint64_t fp = fingerprint(t);
+                int found = fp_find(fp);
+                if (found >= 0) status = dfid_status[found];
+                else {
+                    found = add_state(t, fp, s, a, 1);
+                    if (found == dfid_capstatus) dfid_status = xrealloc(dfid_status, sizeof(int) * (size_t)(dfid_capstatus *= 2));
+                    dfid_status[found] = dfid_level << 2 | dfid_leveled;
+                }
+                all_done &= (status & DFID_DONE) != 0;
+                dfid_nonleaf &= !dfid_leaf(status);
+                if (!dfid_completed(status)) {
+                    int *end = &dfid_from[pos + 1];
+                    if (*end == dfid_capsuccs) dfid_succs = xrealloc(dfid_succs, sizeof(int) * (size_t)(dfid_capsuccs = 2 * dfid_capsuccs + 64));
+                    dfid_succs[(*end)++] = found;
+                }
+            }
+            int bad = status ? -1 : check_list(invariants, ninvariants, t);
+            if (bad >= 0) {
+                if (keep_going || dfid_err(MANYAN_VIOLATION_SAFETY, 0)) {
+                    printf("Error: Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
+                    dfid_trace(1, s, t);
+                }
+                if (keep_going) continue;
+                return dfid_nonleaf;
+            }
+            if ((bad = check_actions(action_props, naction_props, cur_state, t)) >= 0) {
+                if (keep_going || dfid_err(MANYAN_VIOLATION_LIVENESS, 0)) {
+                    printf("Error: Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
+                    dfid_trace(0, s, t);
+                }
+                if (keep_going) continue;
+                return dfid_nonleaf;
+            }
+        }
+    }
+    dfid_succ = NULL;
+    if (deadlocked && check_deadlock) {
+        if (dfid_err(MANYAN_VIOLATION_DEADLOCK, 0)) printf("Error: Deadlock reached.\n"), dfid_trace(0, s, NULL);
+        return dfid_nonleaf;
+    }
+    if (all_done) dfid_status[s] |= DFID_DONE;
+    arena_reset(&scratch_arena);
+    return dfid_nonleaf;
+}
+
+/* TLC's DFIDWorker: depth-first from each initial state, the first n
+   states, through the states earlier iterations found. Returns whether
+   a state expanded has a successor new to this one, for the next to
+   go on from. */
+static int dfid_iteration(int n) {
+    int more = 0, r;
+    dfid_top = 0;
+    for (int init = 0; !dfid_stop;) {
+        while (init < n && dfid_completed(dfid_status[init])) init++;
+        if (init == n) break;
+        dfid_stack[0] = init;
+        if ((r = dfid_next(init, 0)) < 0) break;
+        more |= !r;
+        dfid_top = 1;
+        for (;;) {
+            int k = dfid_top - 1, next = -1;
+            for (; dfid_at[k] < dfid_from[k + 1]; dfid_at[k]++) {   /* the next successor not yet left, found before */
+                int t = dfid_succs[dfid_at[k]];
+                if (!dfid_completed(dfid_status[t]) && dfid_top < dfid_status[t] >> 2) { next = t; break; }
+            }
+            if (next < 0) {   /* back */
+                dfid_status[dfid_stack[k]] = (dfid_status[dfid_stack[k]] & ~DFID_LEVELED) | dfid_leveled;
+                if (dfid_top == 1) break;
+                dfid_top--;
+                continue;
+            }
+            dfid_stack[dfid_top] = next;
+            if ((r = dfid_next(next, dfid_top)) < 0) return more;
+            more |= !r;
+            dfid_top++;
+        }
+    }
+    return more;
+}
+
+/* After the initial states: the iterations, to depth dfid_max. Returns
+   the exit status. */
+static int dfid(void) {
+    int n = nstates, ran = 0, last = 0;
+    dfid_status = xmalloc(sizeof(int) * (size_t)(dfid_capstatus = n > 1024 ? 2 * n : 1024));
+    for (int i = 0; i < n; i++) dfid_status[i] = 1 << 2;   /* found at TLC's first */
+    dfid_level = 1, dfid_leveled = 0;
+    gen_emit = dfid_emit;
+    for (int to = 2; to <= dfid_max; to++) {
+        if (last) {
+            if (!dfid_error) printf("Model checking completed. No error has been found.\n");
+            break;
+        }
+        printf("Starting level %d: %" PRId64 " states generated, %d distinct states found.\n", to, generated, nstates);
+        dfid_level++, dfid_leveled = 2 - dfid_leveled;
+        dfid_stack = xrealloc(dfid_stack, sizeof(int) * (size_t)to);
+        dfid_from = xrealloc(dfid_from, sizeof(int) * (size_t)(to + 1));
+        dfid_at = xrealloc(dfid_at, sizeof(int) * (size_t)(to + 1));
+        dfid_from[0] = 0;
+        last = !dfid_iteration(n) || dfid_stop;
+        ran = 1;
+        if (dfid_error) {
+            int s = dfid_again;
+            if (s >= 0 && to < dfid_max) dfid_again = -2, dfid_next(s, dfid_again_pos);
+            break;
+        }
+    }
+    print_counts(0);
+    return ran ? dfid_error : MANYAN_ERROR;
+}
+
 /* Breadth-first search (§10.4). Returns the exit status. */
 static int search(void) {
     if ((checkpoint_minutes || recover_from) && keep_going) {
@@ -16094,10 +16360,12 @@ static int search(void) {
         return live_init_failed;
     }
     if (violation) {
-        check_posts(1);
+        if (dfid_max < 0) check_posts(1);
         return violation;
     }
     if (recover_from) ;
+    else if (dfid_max >= 0)
+        printf("Finished computing initial states: %" PRId64 " states generated, with %d of them distinct.\n", generated, nstates);
     else if (generated == nstates)
         printf("Finished computing initial states: %d distinct state%s generated.\n", nstates, nstates == 1 ? "" : "s");
     else
@@ -16109,6 +16377,7 @@ static int search(void) {
     }
     if (!recover_from) initials = generated;
     gen_init = 0;
+    if (dfid_max >= 0) return dfid();
     gen_emit = next_emit;
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
     for (int lo = start; lo < nstates;) {
@@ -29700,6 +29969,8 @@ static void reset_check(void) {
     Z(tc_ndecls); Z(tc_alias_names); Z(tc_alias_types); Z(tc_naliases); Z(atom_fresh);
     Z(mono_repeat); Z(mono_fcnsets); Z(mono_string); Z(sym_open_gens); Z(typed_mark);
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
+    Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
+    Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(terse);
     sym_ovf_guard = L_TRUE;
 #undef Z
     arena = &perm_arena;
@@ -29713,6 +29984,7 @@ static void reset_check(void) {
     interned = &own_interned;
     max_depth = 1;
     expanding = -1;
+    dfid_max = dfid_again = -1;
     sim_traces_max = -1, sim_depth = 100;
     live_expanded = -1;
     live_cut = -1;
@@ -29789,6 +30061,12 @@ static int check_model(const ManyanOptions *o) {
     diff_trace = o->difftrace;
     view_trace = o->view;
     keep_going = o->keep_going;
+    dfid_max = o->dfid_given && !o->simulate && !o->symbolic ? (int)(o->dfid < INT_MAX ? o->dfid : INT_MAX) : -1;
+    if (dfid_max >= 0 && (o->dump || o->checkpoint || o->recover)) {
+        fprintf(stderr, "manyan: -dfid takes no -dump, -checkpoint or -recover\n");
+        return MANYAN_ERROR;
+    }
+    terse = o->terse;
     te_spec = !o->keep_going && !o->no_te_spec;
     metadir = o->metadir;
 #if WIDE && !defined(__CYGWIN__) && !defined(_WIN32)
@@ -29910,6 +30188,13 @@ static int check_model(const ManyanOptions *o) {
                     "violations of the stated liveness properties. Please check liveness without symmetry defined.");
     }
     int status = symbolic_mode ? 0 : check_temporal_forms(o->simulate);   /* TLC's tableau, built as its checker starts */
+    if (!status && dfid_max >= 0 && (o->workers > 1 || ntemporal_props)) {
+        int many = o->workers > 1;
+        printf("Error: Depth-First Iterative Deepening mode does not support %s (https://github.com/tlaplus/tlaplus/issues/548).  Please %s.\n",
+               many ? "multiple workers" : "checking liveness properties",
+               many ? "run TLC with a single worker" : "check liveness properties in Breadth-First-Search mode");
+        return MANYAN_ERROR;
+    }
     for (int i = 0; i < nmodules && !status; i++) {
         Module *m = modules[i];
         int used = m == root;
@@ -30112,6 +30397,11 @@ int main(int argc, char **argv) {
             }
         }
         else if (strcmp(argv[i], "-depth") == 0 && i + 1 < argc) o.depth = (long)integer_arg(argv, &i);
+        else if (strcmp(argv[i], "-dfid") == 0 && i + 1 < argc) {
+            if ((o.dfid = (long)integer_arg(argv, &i)) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
+            o.dfid_given = 1;
+        }
+        else if (strcmp(argv[i], "-terse") == 0) o.terse = 1;
         else if (strcmp(argv[i], "-symbolic") == 0) o.symbolic = 1;
         else if (strcmp(argv[i], "-typecheck") == 0) o.typecheck = 1;
         else if (strcmp(argv[i], "-lint") == 0) o.lint = 1;
