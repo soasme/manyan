@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 30 of module set_unsorted_cap failed.
+Attempted to check if the value:
+"a"
+is an element of Nat.
+exit 10

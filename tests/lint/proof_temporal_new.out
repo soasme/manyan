@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 4, col 29 to line 4, col 49 of module proof_temporal_new
+Level error:
+Temporal formula used as set.

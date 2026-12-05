@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 5, col 1 to line 6, col 4 of module E4223_Test
+Multiply-defined module 'Naturals': this definition or declaration conflicts
+with the one at line 1, col 1 to line 36, col 77 of module Naturals.

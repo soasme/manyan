@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 32 of module set_unsorted_cup failed.
+Attempted to check equality of string "a" with non-string:
+2
+exit 10

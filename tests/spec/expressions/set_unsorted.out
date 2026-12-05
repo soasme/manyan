@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 7, col 8 to line 7, col 106 of module set_unsorted failed.
+Attempted to check equality of string "a" with non-string:
+2
+exit 10

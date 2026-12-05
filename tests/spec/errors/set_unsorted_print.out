@@ -1,0 +1,7 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 38 of module set_unsorted_print failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to compare overridden value Nat with non-overridden value:
+1..1
+exit 10

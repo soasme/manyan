@@ -3275,7 +3275,8 @@ static int binder_ahead(void) {
 static _Noreturn void semantic_error(Expr *where, const char *fmt, ...);
 /* The first semantic error met as a module parses: SANY reports it once
    the module parses, after any parse error. */
-static Module *load_module(int name, Module *from);
+static Module *load_module(int name, Module *from, int at);
+static Module *extendee(Module *m, int i);
 static Expr *parsed_error_at;
 static const char *parsed_error;
 static void semantic_error_later(Expr *where, const char *fmt, ...) {
@@ -4180,16 +4181,17 @@ static int def_ahead(void) {
 }
 
 /* A proof's steps, which X_PROOF lists. args[0] of an X_STEP is its
-   proof, args[1] its DEF names (an X_PROOF of names), and the rest what it
-   asserts or uses; def names a numbered step, and op is its kind. */
+   proof, past its span, args[1] its DEF names (an X_PROOF of names), and
+   the rest what it asserts or uses; def names a numbered step, and op is
+   its kind. */
 enum { S_BY, S_USE, S_HIDE, S_QED, S_DEFINE, S_HAVE, S_WITNESS, S_TAKE, S_PICK, S_CASE, S_SUFFICES, S_ASSERT, S_INSTANCE };
 
 /* What step e named at t is, for its parts: what it asserts, or one of
    its kind of what it lists; PICK x \in S : e is \E x \in S : e, TAKE x
-   \in S its sets. USE, HIDE, DEFINE and INSTANCE have none. */
+   \in S its sets, QED nothing. USE, HIDE, DEFINE and INSTANCE have none. */
 static Expr *step_body(Expr *e, Tok *t) {
     if (e->op == S_ASSERT) return e->args[2];
-    if (e->op != S_SUFFICES && e->op != S_CASE && e->op != S_HAVE && e->op != S_WITNESS && e->op != S_PICK && e->op != S_TAKE) return NULL;
+    if (e->op != S_SUFFICES && e->op != S_CASE && e->op != S_HAVE && e->op != S_WITNESS && e->op != S_PICK && e->op != S_TAKE && e->op != S_QED) return NULL;
     Expr *w = mk_expr(X_STEP, t);
     w->op = e->op;
     if (e->op == S_PICK || e->op == S_TAKE) {
@@ -4287,8 +4289,8 @@ static Expr *parse_step(int level) {
         Tok *a = peek();
         PUSH(e->args, e->n, is_kw(a, "ASSUME") ? parse_assume_prove(next()) : parse_expr());
     }
+    finish(e);   /* what it asserts, without its proof */
     if (kind != S_USE && kind != S_HIDE && kind != S_DEFINE && kind != S_INSTANCE && proof_ahead(level)) e->args[0] = parse_proof(level);
-    finish(e);
     return e;
 }
 
@@ -4361,22 +4363,21 @@ static Expr *parse_assume_prove(Tok *t) {
             PUSH(e->args, e->n, x);
             continue;
         }
-        int decl = is_kw(s, "NEW"), kind = D_CONST, constant = 1;
+        int decl = is_kw(s, "NEW"), level = -1;   /* of CONSTANT, STATE, ACTION, TEMPORAL; 4 VARIABLE */
         if (decl) next();
-        Tok *k = peek();
-        if (is_kw(k, "CONSTANT") || is_kw(k, "VARIABLE") || is_kw(k, "STATE") || is_kw(k, "ACTION") || is_kw(k, "TEMPORAL")) {
-            decl = 1, kind = is_kw(k, "VARIABLE") ? D_VAR : D_CONST, constant = is_kw(k, "CONSTANT");
-            next();
-        }
+        static const char *kws[] = {"CONSTANT", "STATE", "ACTION", "TEMPORAL", "VARIABLE", NULL};
+        for (int i = 0; kws[i]; i++) if (is_kw(peek(), kws[i])) level = i;
+        if (level >= 0) decl = 1, next();
         if (!decl) {
             PUSH(e->args, e->n, parse_expr());
             continue;
         }
-        Expr *x = mk_expr(X_NEW, peek());
-        x->def = parse_param(kind);
-        if (x->def->arity && kind == D_VAR) syntax_error("expected a variable");
+        Expr *x = mk_expr(X_NEW, s);
+        x->def = parse_param(level == 4 ? D_VAR : D_CONST);
+        if (level > 0 && level < 4) x->def->level = level;
+        if (x->def->arity && level == 4) syntax_error("expected a variable");
         if (is_op(peek(), "\\in")) {   /* of a constant only */
-            if (!constant || x->def->arity) syntax_error("expected , or PROVE");
+            if (level > 0 || x->def->arity) syntax_error("expected , or PROVE");
             next();
             Expr *set = parse_expr();
             PUSH(x->args, x->n, set);
@@ -4537,10 +4538,10 @@ static Module *parse_module(Module *outer) {
             check_file_name(m, name);
             xfree(name);
         }
-        for (int i = 0; !fmt_mode && i < m->nextends; i++) load_module(m->extends[i], m);   /* -fmt reads one file */
+        for (int i = 0; !fmt_mode && i < m->nextends; i++) extendee(m, i);   /* -fmt reads one file */
         for (int i = 0; !fmt_mode && i < m->nunits; i++)
             if (m->units[i].kind == 1 || (m->units[i].kind == 0 && m->units[i].def->kind == D_INST))
-                load_module((int)(intptr_t)m->units[i].def->target, m);
+                load_module((int)(intptr_t)m->units[i].def->target, m, m->units[i].def->where->pos);
         semantic_error(at, "%s", msg);
     }
     return m;
@@ -4581,13 +4582,13 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n\n\n\n\n\n\na % b     ==  {a, b}\n"
      "a \\div b  ==  {a, b}\n"
      "a .. b    ==  {a, b}\n"
-     "====\n"},
+     "=============================================================================\n"},
     {"Integers",
      "---- MODULE Integers ----\n"
      "\n\n\n\n\n\n\n\n\n\n\n\n\n\nEXTENDS Naturals\n"
      "\nInt  ==  { }\n"
      "\n\n\n-. a == 0 - a\n"
-     "====\n"},
+     "=============================================================================\n"},
     /* TLC's, which cannot compute with real numbers; its definitions on TLC's lines */
     {"Reals",
      "---- MODULE Reals ----\n\n\n\n\n\n\n\n\n\n\n\n"
@@ -4596,7 +4597,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "Real  == \"Reals\"\n"
      "a / b == CHOOSE m \\in Real : m * b = a\n"
      "Infinity == CHOOSE i : (i \\notin Real) /\\ (\\A r \\in Real : i > r)\n"
-     "====\n"},
+     "=============================================================================\n"},
     {"RealTime",
      "---- MODULE RealTime ----\n"
      "\n\n\n\n\nEXTENDS Reals\n"
@@ -4614,7 +4615,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "            IN  /\\ now \\in Real\n"
      "                /\\ [][NowNext]_now\n"
      "                /\\ \\A r \\in Real : WF_now(NowNext /\\ (now'>r))\n"
-     "====\n"},
+     "=============================================================================\n"},
     {"Sequences",
      "---- MODULE Sequences ----\n"
      "\n\n\n\n\n\n\n\n\n\n\n\n\nLOCAL INSTANCE Naturals\n"
@@ -4632,7 +4633,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "                 ELSE IF Test(s[i]) THEN Append(F[i-1], s[i])\n"
      "                                    ELSE F[i-1]\n"
      "  IN F[Len(s)]\n"
-     "====\n"},
+     "=============================================================================\n"},
     {"FiniteSets",
      "---- MODULE FiniteSets ----\n"
      "\n\n\n\n\nLOCAL INSTANCE Naturals\n"
@@ -4643,7 +4644,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n  LET CS[T \\in SUBSET S] == IF T = {} THEN 0\n"
      "                                      ELSE 1 + CS[T \\ {CHOOSE x : x \\in T}]\n"
      "  IN  CS[S]\n"
-     "====\n"},
+     "=============================================================================\n"},
     {"TLC",
      "---- MODULE TLC ----\n"
      "\n\n\n\n\n\n\n\n\n\n\nLOCAL INSTANCE Naturals\n"
@@ -4670,7 +4671,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n\n\n\n\n\nAny == CHOOSE x : TRUE\n"
      "\nToString(v) == (CHOOSE x \\in [a : v, b : STRING] : TRUE).b\n"
      "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nTLCEval(v) == v\n"
-     "====\n"},
+     "\n\n\n\n\n\n=============================================================================\n"},
     {"Bags",
      "---- MODULE Bags ----\n"
      "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nLOCAL INSTANCE Naturals\n"
@@ -4722,7 +4723,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n\n\n  Sum(B)\n"
      "\nCopiesIn(e, B) ==\n"
      "\n\n\n\n  IF BagIn(e, B) THEN B[e] ELSE 0\n"
-     "====\n"},
+     "=============================================================================\n"},
     {"Json",
      "---- MODULE Json ----\n"
      "\nLOCAL INSTANCE Sequences\n"
@@ -4781,7 +4782,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n\n\n  TRUE\n"
      "\nndJsonDeserialize(absoluteFilename) ==\n"
      "\n\n\n\n\n  CHOOSE val : TRUE\n"
-     "\n====\n"},
+     "\n=============================================================================\n"},
     {"Randomization",
      "---- MODULE Randomization ----\n"
      "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nLOCAL INSTANCE Naturals\n"
@@ -4791,7 +4792,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "                                              Cardinality(T) \\leq k\n"
      "\n\n\n\n\n\n\n\n\n\n\nTestRandomSetOfSubsets(k, n, S) ==\n"
      "              [i \\in 1..5 |-> Cardinality(RandomSetOfSubsets(k, n, S))]\n"
-     "====\n"},
+     "\n=============================================================================\n"},
     {"TLCExt",
      "---- MODULE TLCExt ----\n"
      "\nLOCAL INSTANCE TLC\n"
@@ -4834,7 +4835,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n\n\n  CHOOSE i \\in Int: TRUE\n"
      "\n\n\nTLCEvalDefinition(definitionName) ==\n"
      "\n\n\n\n  TRUE\n"
-     "\n====\n"},
+     "\n============================================================================\n"},
     {"_TLCTrace",   /* the module TLC extends every spec with: read only for the names it interns */
      "---- MODULE _TLCTrace ----\n"
      "LOCAL INSTANCE TLC\n"
@@ -4934,7 +4935,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n"
      "_PrintCounts == PrintT(_Counts)\n"
      "\n"
-     "====\n"},
+     "=============================================================================\n"},
     {"_TLAPlusCounterExample",   /* TLC's -dumpTrace tla, its Serialize native and its file's module name here, not of CommunityModules */
      "----------------------- MODULE _TLAPlusCounterExample ------------------------\n"
      "LOCAL INSTANCE TLC\n"
@@ -4982,7 +4983,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "    IF TLCGet(\"level\") >= _TETraceLength\n"
      "       THEN _TETraceLength\n"
      "       ELSE IF TLCGet(\"level\") = 0 THEN 1 ELSE TLCGet(\"level\")\n"
-     "\n====\n"},
+     "\n=============================================================================\n"},
     {NULL, NULL}};
 
 static Module **modules;      /* in the order they were read */
@@ -5017,15 +5018,16 @@ static void collect_nested(Module *m) {
 }
 
 static Module *find_module(int name);
-static Module *load_module(int name, Module *from);
+static Module *load_module(int name, Module *from, int at);
+static Module *extendee(Module *m, int i);
 
 /* Reads the modules a module refers to, in order of reference. */
 static void load_references(Module *m) {
-    for (int i = 0; i < m->nextends; i++) load_module(m->extends[i], m);
+    for (int i = 0; i < m->nextends; i++) extendee(m, i);
     for (int i = 0; i < m->nunits; i++) {
         Unit *u = &m->units[i];
         if (u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST))
-            load_module((int)(intptr_t)u->def->target, m)->instantiated = 1;
+            load_module((int)(intptr_t)u->def->target, m, u->def->where->pos)->instantiated = 1;
         if (u->kind == 3) load_references(u->module);
     }
 }
@@ -5039,8 +5041,18 @@ static Module *find_module(int name) {
 static struct Ahead { int name; Module *m; } *ahead;
 static int nahead;
 
-static Module *module_seen(int name, Module *from);
+static Module *module_seen(int name, Module *from, int at);
 static Module *read_module(int name, Module *from);
+
+/* Where SANY's reading looks for module name m instantiates: at m's
+   first INSTANCE of it in its body, else as for its EXTENDS. */
+static int instance_at(Module *m, int name) {
+    for (int i = 0; i < m->nunits; i++) {
+        Unit *u = &m->units[i];
+        if ((u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST)) && (int)(intptr_t)u->def->target == name) return u->def->where->pos;
+    }
+    return m->pos;
+}
 
 /* SANY's next module to read from m (§7.5): the first m extends that is
    not read, else, through those read, depth first, the next of those m
@@ -5051,21 +5063,24 @@ static int sany_next(Module *m, int ext, Module **from) {
     if (!m || m->sany_seen == sany_stamp) return -1;
     m->sany_seen = sany_stamp;
     for (int i = 0; ext && i < m->nextends; i++)
-        if (!module_seen(m->extends[i], m)) return *from = m, m->extends[i];
+        if (!module_seen(m->extends[i], m, m->pos)) return *from = m, m->extends[i];
     for (int i = 0; !ext && i < m->nunits; i++) {
         Unit *u = &m->units[i];
         int t = u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST) ? (int)(intptr_t)u->def->target : -1;
-        if (t >= 0 && !module_seen(t, m)) return *from = m, t;
+        if (t >= 0 && !module_seen(t, m, instance_at(m, t))) return *from = m, t;
     }
     for (int i = 0; !ext && i < m->nlet_targets; i++)
-        if (!module_seen(m->let_targets[i], m)) return *from = m, m->let_targets[i];
+        if (!module_seen(m->let_targets[i], m, instance_at(m, m->let_targets[i]))) return *from = m, m->let_targets[i];
     int r = -1;
-    for (int i = 0; r < 0 && i < m->nextends; i++) r = sany_next(module_seen(m->extends[i], m), ext, from);
+    for (int i = 0; r < 0 && i < m->nextends; i++) r = sany_next(module_seen(m->extends[i], m, m->pos), ext, from);
     for (int i = 0; r < 0 && i < m->nunits; i++) {
         Unit *u = &m->units[i];
-        if (u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST)) r = sany_next(module_seen((int)(intptr_t)u->def->target, m), ext, from);
+        if (u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST)) {
+            int t = (int)(intptr_t)u->def->target;
+            r = sany_next(module_seen(t, m, instance_at(m, t)), ext, from);
+        }
     }
-    for (int i = 0; r < 0 && i < m->nlet_targets; i++) r = sany_next(module_seen(m->let_targets[i], m), ext, from);
+    for (int i = 0; r < 0 && i < m->nlet_targets; i++) r = sany_next(module_seen(m->let_targets[i], m, instance_at(m, m->let_targets[i])), ext, from);
     for (int i = 0; r < 0 && i < m->nunits; i++) if (m->units[i].kind == 3) r = sany_next(m->units[i].module, ext, from);
     return r;
 }
@@ -5186,17 +5201,23 @@ static Module *read_module(int name, Module *from) {
     return m;
 }
 
-/* The module name as from sees it: one nested where it is, or one read. */
-static Module *module_seen(int name, Module *from) {
-    for (Module *o = from; o; o = o->outer)
-        for (int i = 0; i < o->nnested; i++) if (o->nested[i]->name == name) return o->nested[i];
+/* The module name read from its file, if it is. */
+static Module *read_as_file(int name) {
     Module *m = find_module(name);
     for (int i = 0; !m && i < nahead; i++) if (ahead[i].name == name) m = ahead[i].m;
     return m;
 }
 
-static Module *load_module(int name, Module *from) {
-    Module *m = module_seen(name, from);
+/* The module name as from sees it at byte at of its file: one nested
+   there and ended before, or one read. */
+static Module *module_seen(int name, Module *from, int at) {
+    for (Module *o = from; o; o = o->outer)
+        for (int i = 0; i < o->nnested; i++) if (o->nested[i]->name == name && o->nested[i]->end < at) return o->nested[i];
+    return read_as_file(name);
+}
+
+static Module *load_module(int name, Module *from, int at) {
+    Module *m = module_seen(name, from, at);
     if (m && (m->outer || find_module(name) == m)) return m;
     if (!m) m = read_module(name, from);
     check_file_name(m, S(name));
@@ -5206,6 +5227,9 @@ static Module *load_module(int name, Module *from) {
     finish_module(m);
     return m;
 }
+
+/* The module m extends i-th, as SANY reads it: no module nested in m. */
+static Module *extendee(Module *m, int i) { return load_module(m->extends[i], m, m->pos); }
 
 /* ---------------------------------------------------------------- resolver */
 
@@ -5424,7 +5448,7 @@ static Expr text_span(Module *m, int pos, int end) {
     e.mod = m;
     for (Tok *t = m->toks; t < m->toks + m->ntoks; t++) {
         if (t->pos == pos) e.l1 = t->line, e.c1 = t->col;
-        if (t->end == end) e.l2 = t->eline, e.c2 = t->ecol;
+        if (t->end == end && !e.l2) e.l2 = t->eline, e.c2 = t->ecol;   /* not the empty end of the file after */
     }
     return e;
 }
@@ -5583,6 +5607,7 @@ static void resolve_def(Def *d, Scope *sc);
 static void resolve_module(Module *m);
 static void check_levels(Expr *e, int max);
 static void check_def_levels(Def *d);
+static void check_theorem_levels(Unit *u);
 
 static Def *scope_lookup(Scope *sc, int name) {
     for (; sc; sc = sc->next) if (sc->name == name) return sc->def;
@@ -5890,6 +5915,7 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
     int names = 1, own = 0;   /* a name next is a label, else a LET definition */
     for (int k = i + 1; k < e->nseg; k++) {
         Seg *s = &e->segs[k];
+        resolve_args(s->args, s->n, sc);   /* as SANY, once the path reaches them */
         if (s->sel == 0 && names) {
             Expr *in = cur;
             cur = find_label(cur, s->name, own);
@@ -6077,7 +6103,6 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
             if (d->kind != D_OP && d->kind != D_THM && d->kind != D_FCN && d->kind != D_RECURSIVE)   /* before its arguments, as SANY */
                 semantic_error(seg_at(e, s), "Cannot take subexpression of `%s'.", S(d->name));
             resolve_call_args(d, s, sc, e);
-            for (int k = i + 1; k < e->nseg; k++) resolve_args(e->segs[k].args, e->segs[k].n, sc);
             d = subexpression(e, d, i, &args, &nargs, want_arity > 0, sc);
             if (want_arity > 0 && def_arity(d) != want_arity)
                 semantic_error(e, "Expected arity %d but found operator of arity %d.", want_arity, def_arity(d));
@@ -6109,7 +6134,7 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
 
 /* As SANY, step d named alone, e, as an expression or as a fact. */
 static void step_used(Expr *e, Def *d) {
-    static const char *kinds[] = {[S_HAVE] = "HAVE", [S_WITNESS] = "WITNESS", [S_TAKE] = "TAKE", [S_PICK] = "PICK", [S_CASE] = "CASE", [S_SUFFICES] = "SUFFICES"};
+    static const char *kinds[] = {[S_QED] = "QED step", [S_HAVE] = "HAVE", [S_WITNESS] = "WITNESS", [S_TAKE] = "TAKE", [S_PICK] = "PICK", [S_CASE] = "CASE", [S_SUFFICES] = "SUFFICES"};
     if (!d->body) semantic_error(e, e == fact_now ? "Step number of non-fact used as a fact" : "Step number of non-expression step used as an expression.");
     if (d->body->kind != X_STEP || e == fact_now) return;
     if (d->body->n == 1 && d->body->args[0]->kind == X_ASSUMEPROVE) semantic_error(e, "ASSUME/PROVE used where an expression is required.");
@@ -6748,7 +6773,7 @@ static void resolve_def(Def *d, Scope *sc) {
     }
     if (d->kind == D_INST) {
         int name = (int)(intptr_t)d->target;
-        Module *t = load_module(name, cur_module);
+        Module *t = load_module(name, cur_module, d->where->pos);
         Module *saved = cur_module;
         resolve_module(t);
         cur_module = saved;
@@ -6877,7 +6902,7 @@ static int same_fields(Expr *a, Expr *b) {
 static void extended_set(Module *m, List *out) {
     for (int i = 0; i < out->n; i++) if ((Module *)out->v[i] == m) return;
     list_add(out, (Value *)m);
-    for (int i = 0; i < m->nextends; i++) extended_set(load_module(m->extends[i], m), out);
+    for (int i = 0; i < m->nextends; i++) extended_set(extendee(m, i), out);
 }
 
 static void lint_records(Module *m) {
@@ -6935,12 +6960,12 @@ static void resolve_module(Module *m) {
     m->resolved = 1;
     Module *saved = cur_module;
     for (int i = 0; i < m->nextends; i++) {
-        Module *x = load_module(m->extends[i], m);
+        Module *x = extendee(m, i);
         resolve_module(x);
     }
     cur_module = m;
     for (int i = 0; i < m->nextends; i++) {
-        Module *x = load_module(m->extends[i], m);
+        Module *x = extendee(m, i);
         for (int k = 0; k < x->nsyms; k++)
             if (!x->syms[k].local && !inherited_conflict(m, x->syms[k].def, NULL))
                 add_sym(m, x->syms[k].name, x->syms[k].def, x->syms[k].path, x->syms[k].npath, 0, NULL);
@@ -7056,27 +7081,14 @@ static void resolve_module(Module *m) {
             }
         } else if (u->kind == 3) {
             if (pending_rec) semantic_error(NULL, "A submodule may not appear within a recursive definition section.");
-            for (int k = 0; k < i; k++)
-                if (m->units[k].kind == 3 && m->units[k].module->name == u->module->name) {
-                    Module *a = u->module, *b = m->units[k].module;
-                    Expr here = text_span(a, a->pos, a->end), there = text_span(b, b->pos, b->end);
-                    Buf t = {0};
-                    file_loc_text(&t, &there);
-                    semantic_error(&here, "Multiply-defined module '%s': this definition or declaration conflicts \nwith the one at %s.", S(u->module->name), t.s);
-                }
-            int instantiated = 0;   /* by the module itself, anywhere: then SANY takes the LET's for it */
-            for (int k = 0; k < m->nunits; k++) {
-                Def *x = m->units[k].def;
-                if ((m->units[k].kind == 1 || (m->units[k].kind == 0 && x->kind == D_INST)) &&
-                    (x->target == u->module || (int)(intptr_t)x->target == u->module->name)) instantiated = 1;
+            Module *a = u->module, *b = read_as_file(a->name);   /* SANY's: an earlier one, else one it read */
+            for (int k = 0; k < i; k++) if (m->units[k].kind == 3 && m->units[k].module->name == a->name) b = m->units[k].module;
+            if (b) {
+                Expr here = text_span(a, a->pos, a->end), there = text_span(b, b->pos, b->end);
+                Buf t = {0};
+                file_loc_text(&t, &there);
+                semantic_error(&here, "Multiply-defined module '%s': this definition or declaration conflicts \nwith the one at %s.", S(a->name), t.s);
             }
-            for (int k = 0; k < m->nlet_targets && !instantiated; k++)
-                if (m->let_targets[k] == u->module->name) {   /* SANY's: as if read again, as its own file */
-                    Module *a = u->module;
-                    Expr here = text_span(a, a->pos, a->end);
-                    semantic_error(&here, "Multiply-defined module '%s': this definition or declaration conflicts \nwith the one at line 1, col %d to line %d, col %d of module %s.",
-                                   S(a->name), here.c1, here.l2 - here.l1 + 1, here.c2, S(a->name));
-                }
             u->module->nouter_syms = m->nsyms;
             resolve_module(u->module);
         }
@@ -7089,7 +7101,7 @@ static void resolve_module(Module *m) {
             check_levels(u->expr, 3);
             int l = expr_level(u->expr);
             if (l) semantic_error(u->where, "Level error: assumptions must be level 0 (Constant), \nbut this one has level %d.", l);
-        } else if (u->kind == 6 && !u->def && u->expr) check_levels(u->expr, 3);
+        } else if (u->kind == 6) check_theorem_levels(u);
         else if (u->kind == 4 && u->def->body && u->def->body->kind != X_ASSUMEPROVE) check_levels(u->def->body, 3);
         else if (u->kind == 1 || (u->kind == 0 && u->def->kind != D_CONST && u->def->kind != D_VAR)) check_def_levels(u->def);
     }
@@ -7436,7 +7448,7 @@ static int module_constant(Module *m) {
 /* A definition, once: its body, or an instance's substitutions, each of a
    level its declaration allows. */
 static void check_def_levels(Def *d) {
-    if (d->level_checked) return;
+    if (d->level_checked || d->kind == D_THM) return;   /* a theorem or step, checked where it is */
     d->level_checked = 1;
     if (d->kind == D_INST) {
         for (int i = 0; i < d->nsubst; i++) {
@@ -7460,6 +7472,65 @@ static void check_def_levels(Def *d) {
                 Expr span = def_span(d);
                 semantic_error(&span, "Argument %d of recursive operator %s is primed", i + 1, S(d->name));
             }
+}
+
+/* What a theorem or step asserts, or a fact: ASSUME ... PROVE by its
+   parts, and the set of a NEW constant no temporal formula. */
+static void check_assertion_levels(Expr *e) {
+    if (e->kind == X_MODULE) return;
+    if (e->kind != X_ASSUMEPROVE && e->kind != X_NEW) { check_levels(e, 3); return; }
+    for (int i = 0; i < e->n; i++) check_assertion_levels(e->args[i]);
+    if (e->kind == X_NEW && e->n && expr_level(e->args[0]) == 3)
+        semantic_error(e, "Level error:\nTemporal formula used as set.");
+}
+
+/* The level of what step e asserts: of its sets, for TAKE and PICK. */
+static int step_assertion_level(Expr *e) {
+    int l = 0;
+    for (int i = 0; i < e->nb; i++) if (e->bounds[i].set) { int b = expr_level(e->bounds[i].set); if (b > l) l = b; }
+    for (int i = 2; i < e->n; i++) if (e->args[i]->kind != X_MODULE) { int a = expr_level(e->args[i]); if (a > l) l = a; }
+    return l;
+}
+
+/* The steps of proof p of a temporal goal, as SANY: TAKE, WITNESS, HAVE
+   and CASE only of constants, and so the steps of a CASE's or QED's proof. */
+static void check_temporal_proof(Expr *p) {
+    for (int i = 0; p && p->kind == X_PROOF && i < p->n; i++) {
+        Expr *s = p->args[i];
+        if ((s->op == S_TAKE || s->op == S_WITNESS || s->op == S_HAVE) && step_assertion_level(s))
+            semantic_error(s, "Non-constant TAKE, WITNESS, or HAVE for temporal goal.");
+        if (s->op == S_CASE && step_assertion_level(s)) semantic_error(s, "Non-constant CASE for temporal goal.");
+        if (s->op == S_CASE || s->op == S_QED) check_temporal_proof(s->args[0]);
+    }
+}
+
+/* A proof, or a USE or HIDE: each step's parts, its proof, then the step,
+   as SANY. A temporal PICK's sets are constant; a temporal goal's proof
+   as check_temporal_proof. */
+static void check_proof_levels(Expr *e) {
+    if (!e) return;
+    if (e->kind == X_PROOF) {
+        for (int i = 0; i < e->n; i++) check_proof_levels(e->args[i]);
+        return;
+    }
+    for (int i = 0; i < e->nb; i++) check_levels(e->bounds[i].set, 3);
+    for (int i = 2; i < e->n; i++) check_assertion_levels(e->args[i]);
+    for (int i = 0; i < e->ndefs; i++) check_def_levels(e->defs[i]);
+    check_proof_levels(e->args[0]);
+    if (step_assertion_level(e) < 3) return;
+    for (int i = 0; e->op == S_PICK && i < e->nb; i++)
+        if (e->bounds[i].set && expr_level(e->bounds[i].set)) semantic_error(e->bounds[i].set, "Non-constant bound of temporal PICK.");
+    check_temporal_proof(e->args[0]);
+}
+
+/* A theorem, or a USE or HIDE, as a step: a named one's assertion is
+   checked as its name is defined. */
+static void check_theorem_levels(Unit *u) {
+    if (!u->def && u->expr) check_levels(u->expr, 3);
+    if (u->assume) check_assertion_levels(u->assume);
+    check_proof_levels(u->proof);
+    Expr *goal = u->assume ? u->assume : u->expr;
+    if (goal && expr_level(goal) == 3) check_temporal_proof(u->proof);
 }
 
 /* The level of an expression (0 constant, 1 state, 2 action, 3 temporal). */
@@ -7619,7 +7690,8 @@ static int expr_level(Expr *e) {
     int l = e->kind == K_CALL || e->kind == K_INSTCALL ? args_level(e->def, e->args, e->n) : max_level(e->args, e->n);
     for (int i = 0; i < e->nb; i++) if (e->bounds[i].set) { int b = expr_level(e->bounds[i].set); if (b > l) l = b; }
     switch (e->kind) {
-    case K_DECL: return e->def->kind == D_VAR ? 1 : 0;
+    case K_DECL: return def_level(e->def);   /* a variable's, or NEW STATE, ACTION or TEMPORAL's */
+    case X_NEW: { int d = def_level(e->def); return d > l ? d : l; }
     case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT: return l < 2 ? 2 : l;
     case K_ENABLED: return 1;
     case K_ALWAYS: case K_EVENTUALLY: case K_LEADSTO: case X_WF: case X_SF: case K_WHILE:
@@ -8705,7 +8777,7 @@ static __attribute__((noinline)) Value *ev_neq(Expr *e, Ctx c) {
 /* <<x1, ..., xn>> \in s, the xi atoms and s enumerated, by set_member's
    probes without making the tuple; -1 if a probe is not of a tuple of atoms
    of the same kinds, which vcmp compares. */
-static int tuple_member(Value **xs, int n, Value *s) {
+static inline __attribute__((always_inline)) int tuple_member(Value **xs, int n, Value *s) {
     int lo = 0, hi = s->n;
     while (lo < hi) {
         int mid = (lo + hi) >> 1, c = 0;
@@ -8734,7 +8806,7 @@ static int literal(Expr *e) {
 /* v \in {e1, ..., en}, as TLC tests the set it makes, not yet sorted:
    each element in turn compared for equality. Of a literal it holds
    sorted, v of their kind is found at once. */
-static int literal_member(Value *v, Expr *set, Ctx c) {
+static __attribute__((noinline)) int literal_member(Value *v, Expr *set, Ctx c) {
     if (set->value || literal(set)) {
         Value *s = eval(set, c);
         if (s->u.set.elems[0]->kind == v->kind) return set_member(v, s);
@@ -11283,26 +11355,49 @@ static void eval_restore(EvalState s) {
     nregions = s.nregions; nframes = s.nframes; silent_errors = s.silent_errors;
 }
 
+/* The set of l's values, sorted, or NULL where they do not compare. */
+static __attribute__((noinline)) Value *try_set(List *l) {
+    Value *volatile s = NULL;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) s = list_set(l);
+    eval_restore(es);
+    return s;
+}
+
+/* Whether l's values compare with each other without error: atoms of one
+   kind, or sets of them; a set, sorted, of atoms is its model values,
+   which compare with any, then atoms of the kind of its last. */
+static int orderable(List *l) {
+    int kind = V_MODEL;   /* the kind of the sets' atoms that are not model values */
+    for (int i = 0; i < l->n; i++) {
+        Value *v = l->v[i];
+        if (v->kind != l->v[0]->kind) return 0;
+        if (v->kind != V_SET) {
+            if (v->kind > V_MODEL) return 0;
+            continue;
+        }
+        Value *last = v->n ? v->u.set.elems[v->n - 1] : NULL;
+        if (!last || last->kind == V_MODEL) continue;
+        if (last->kind > V_MODEL || (kind != V_MODEL && last->kind != kind)) return 0;
+        kind = last->kind;
+    }
+    return 1;
+}
+
 /* The set of l's values, made at src, as TLC makes a set of values it
    has not sorted: sorted, or, where they do not compare, held unsorted, to
-   fail where TLC sorts them. Atoms of one kind compare; others are tried,
-   but in a worker, which gives the state back to the search on an error. */
+   fail where TLC sorts them. Values that may not compare are tried, but in
+   a worker, which gives the state back to the search on an error. */
 static Value *enum_set(List *l, Expr *src) {
-    int atoms = 1;
-    for (int i = 0; i < l->n && atoms; i++) atoms = l->v[i]->kind == l->v[0]->kind && l->v[i]->kind <= V_MODEL;
-    Value *volatile s = NULL;
-    if (atoms || in_worker) {
+    Value *s;
+    if (l->n < 2 || in_worker || orderable(l)) {
         fp_enter(src);
         s = list_set(l);
         fp_leave(src);
-    } else {
-        EvalState es = eval_save();
-        sigjmp_buf here;
-        handler = &here;
-        silent_errors = 1;
-        if (!sigsetjmp(here, 0)) s = list_set(l);
-        eval_restore(es);
-    }
+    } else s = try_set(l);
     if (s) {
         s->u.set.source = src;
         return s;
@@ -17617,7 +17712,7 @@ static CtxNames context_enumeration(Module *m);
 static CtxNames context_names(Module *m) {
     CtxNames c = {0};
     for (int i = 0; i < m->nextends; i++) {
-        CtxNames x = context_names(load_module(m->extends[i], m));
+        CtxNames x = context_names(extendee(m, i));
         for (int k = 0; k < x.n; k++) if (!x.a[k].local) ctx_put(&c, x.a[k]);
         xfree(x.a);
     }
@@ -27409,7 +27504,7 @@ static Def *own_def(Module *m, int name, int depth) {
         if (u->kind == 0 && (u->def->kind == D_OP || u->def->kind == D_FCN) && u->def->name == name) return u->def;
     }
     for (int i = 0; i < m->nextends && depth < 32; i++) {
-        Def *d = own_def(load_module(m->extends[i], m), name, depth + 1);
+        Def *d = own_def(extendee(m, i), name, depth + 1);
         if (d) return d;
     }
     return NULL;
@@ -27429,7 +27524,7 @@ static void tc_walk(Module *m, TInst *frame, Module ***seen, int *nseen, Module 
     for (int i = 0; i < *nseen; i++) if ((*seen)[i] == m) return;
     PUSH(*seen, *nseen, m);
     if (lib_module(m)) return;
-    for (int i = 0; i < m->nextends; i++) tc_walk(load_module(m->extends[i], m), frame, seen, nseen, from);
+    for (int i = 0; i < m->nextends; i++) tc_walk(extendee(m, i), frame, seen, nseen, from);
     for (int i = 0; i < m->nunits; i++) {
         Unit *u = &m->units[i];
         if (u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST)) {
@@ -29613,7 +29708,7 @@ static int check_model(const ManyanOptions *o) {
         if (!strcmp(traces[k], "tla")) intern("parameters");
     for (int k = 0; k < ntraces; k += 2) root->extends[root->nextends++] = intern(trace_module(traces[k])), json_traced |= !strcmp(traces[k], "json");
     first_trace = ntraces ? traces[0] : NULL;
-    read_in_sany_order(root, te_spec);
+    read_in_sany_order(root, te_spec && !o->lint);   /* SANY alone reads no trace module */
     load_references(root);
     finish_module(root);
     resolve_module(root);
@@ -29674,7 +29769,7 @@ static int check_model(const ManyanOptions *o) {
     for (int i = 0; i < nmodules && !status; i++) {
         Module *m = modules[i];
         int used = m == root;
-        for (int k = 0; k < root->nextends && !used; k++) used = load_module(root->extends[k], root) == m;
+        for (int k = 0; k < root->nextends && !used; k++) used = extendee(root, k) == m;
         if (used && m != root) check_assumptions(m, &status);
     }
     if (!status) check_assumptions(root, &status);

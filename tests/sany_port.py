@@ -41,8 +41,6 @@ OUT = ROOT / "tests/lint/sany"
 REV = "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
 # The tests left out, and why: each a known gap or a decision of docs/manual.md.
 PLUSCAL = "SANY translates the PlusCal algorithm again and reports how its translation differs"
-PROOF_LEVEL = "proof steps and ASSUME/PROVE are not level-checked"
-ORDER = "both reject the module; SANY reports an error later in it first"
 SANY_BUG = "SANY accepts what TLA+ does not, its bug"
 SKIP = {
     **{f"test-model/{name}": PLUSCAL for name in [
@@ -54,11 +52,6 @@ SKIP = {
             "SemaphoreMutex", "SimpleMultiProc", "TestReplace", "ULCallReturn1", "ULEuclid", "ULFactorial2",
             "ULQuicksortMacro", "bug_05_12_10a"])]},
     **{f"tla2sany/semantic/error_corpus/{name}_Test": PLUSCAL for name in ["W4803", "W4804", "W4805"]},
-    **{f"tla2sany/semantic/error_corpus/{name}_Test": PROOF_LEVEL for name in [
-        "E4352_Have", "E4352_Take", "E4352_Witness", "E4353", "E4354", "E4356"]},
-    "tla2sany/semantic/error_corpus/E4223_Test": "a submodule named as a module it extends is not an error",
-    "tla2sany/corpus/proofs/proof_by_qed": ORDER,
-    "tla2sany/corpus/subexpressions/proof_step_id_subexpression_tree_navigation": ORDER,
     "tla2sany/corpus/labels/label_with_subexpression_prefix_gh_tlaplus_tlaplus_885": SANY_BUG,
     "tla2sany/corpus/quantification/empty_tuple_quantification_gh_tlaplus_tlaplus_888": SANY_BUG,
 }

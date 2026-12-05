@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 11, col 9 to line 11, col 22 of module proof_temporal_take
+Non-constant TAKE, WITNESS, or HAVE for temporal goal.
