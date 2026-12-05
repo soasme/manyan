@@ -653,6 +653,8 @@ enum Made { MADE_PLAIN, MADE_RECORD, MADE_LAMBDA, MADE_HELD };
 
 enum LazyKind {
     L_NAT, L_INT, L_STRING, L_SUBSET, L_FCNSET, L_RCDSET, L_SEQ, L_FILTER, L_TIMES, L_ANY,
+    L_ENUM,     /* a set TLC holds as its elements unsorted, as they do not compare: a, a set of
+                   them unsorted, n of them; it fails where TLC sorts it */
     L_UNION,    /* UNION S that TLC keeps as it is, S not a set of sets of their elements: S in a, its
                    elements once enumerated in b, and in set once TLC keeps them too (union_cache);
                    n while a is to be sorted (union_sets) */
@@ -818,6 +820,7 @@ static const char *kind_string(Value *v) {
     case L_RCDSET: return "a set of the form [d1 : S1, ... , dN : SN]";
     case L_FILTER: return "a set of the form {x \\in S : expr}";
     case L_TIMES: return "a cartesian product";
+    case L_ENUM: return "a set of the form {e1, ... ,eN}";
     case L_CUP: return "a set of the form S \\cup T";
     case L_CAP: return "a set of the form S \\cap T";
     case L_DIFF: return "a set of the form S \\ T";
@@ -1452,12 +1455,14 @@ static Value *list_set(List *l) {
     return set_normalize(s);
 }
 
+static Value *enum_set(List *l, Expr *src);
+
 /* Whether set s is empty, as TLC's isEmpty: by its parts for [S -> T] and
-   a product, never for SUBSET S, Nat, Int, STRING or Seq(S), otherwise by
-   its elements, enumerated. */
+   a product, never for SUBSET S, Nat, Int, STRING, Seq(S) or a set held
+   unsorted, otherwise by its elements, enumerated. */
 static int tlc_empty(Value *s) {
     if (s->kind != V_LAZY) return set_size(s) == 0;
-    if (user_set(s) || s->lazy == L_SUBSET) return 0;
+    if (user_set(s) || s->lazy == L_SUBSET || s->lazy == L_ENUM) return 0;
     if (s->lazy == L_FCNSET) return !tlc_empty(s->u.l.a) && tlc_empty(s->u.l.b);
     if (s->lazy == L_RCDSET || s->lazy == L_TIMES) {
         for (int i = 0; i < s->n; i++) if (tlc_empty(s->u.l.names[s->n + i])) return 1;
@@ -1482,7 +1487,7 @@ static int lazy_is_infinite(Value *s) {
         for (int i = 0; i < s->n; i++) {
             Value *p = s->u.l.names[s->n + i];
             if (set_is_infinite(p)) inf = 1;
-            else if (set_size(p) == 0) return 0;
+            else if (tlc_empty(p)) return 0;
         }
         return inf;
     }
@@ -1802,6 +1807,14 @@ static Value *enumerate_lazy(Value *s) {
         arena = saved;
         return set;
     }
+    case L_ENUM: {   /* sorted as TLC sorts it, which fails */
+        Value *t = mk_set(s->n);
+        memcpy(t->u.set.elems, s->u.l.a->u.set.elems, sizeof(Value *) * (size_t)s->n);
+        fp_enter(s->u.l.expr);
+        set_normalize(t);
+        fp_leave(s->u.l.expr);
+        return t;
+    }
     case L_UNION: {
         /* As TLC: each element enumerated, unless it is a set it defines. */
         if (s->u.l.b) return s->u.l.b;
@@ -1834,12 +1847,12 @@ static Value *enumerate_lazy(Value *s) {
             if (kinds_differ(ea, eb) || record_mismatch(ea, eb)) sort_error(a, b);
             set = cup_merge(a, b);
         } else if (s->lazy == L_CAP) {
-            if (enumerable(a)) set = select_members(a, b, 1);
-            else if (enumerable(b)) set = select_members(b, a, 1);
+            if (enumerable(a)) set = enumerate(select_members(a, b, 1));
+            else if (enumerable(b)) set = enumerate(select_members(b, a, 1));
             else fail("Attempted to enumerate S \\cap T when neither S:\n%s\nnor T:\n%s\nis enumerable", pretty(a), pretty(b));
         } else {
             if (!enumerable(a)) fail("Attempted to enumerate S \\ T when S:\n%s\nis not enumerable.", pretty(a));
-            set = select_members(a, b, 0);
+            set = enumerate(select_members(a, b, 0));
         }
         fp_leave(s->u.l.expr);
         if (may_keep(s)) s->u.l.set = set;
@@ -2082,6 +2095,13 @@ static int set_member(Value *v, Value *s) {
             union_sets(s);
             for (int i = 0; i < s->u.l.a->n; i++) if (set_member(v, s->u.l.a->u.set.elems[i])) return 1;
             return 0;
+        case L_ENUM: {   /* as TLC, each element in turn compared for equality */
+            int in = 0;
+            fp_enter(s->u.l.expr);
+            for (int i = 0; i < s->n && !in; i++) in = veq(s->u.l.a->u.set.elems[i], v);
+            fp_leave(s->u.l.expr);
+            return in;
+        }
         case L_CUP: case L_CAP: case L_DIFF: {
             fp_enter(s->u.l.expr);
             int in = set_member(v, s->u.l.a);
@@ -2104,10 +2124,13 @@ static Value *lazy_op(int kind, Value *a, Value *b) {
     return s;
 }
 
+/* A set TLC holds as its elements unsorted, as they do not compare. */
+static int unsorted(Value *s) { return s->kind == V_LAZY && s->lazy == L_ENUM; }
+
 /* A set TLC holds as its elements: one it computes filters and functions
    over at once (TLC's Reducible). */
 static int reducible(Value *s) {
-    return s->kind == V_INTERVAL || (s->kind == V_SET && s->made != MADE_HELD);
+    return s->kind == V_INTERVAL || (s->kind == V_SET && s->made != MADE_HELD) || unsorted(s);
 }
 
 /* s, as a set TLC holds as its definition. */
@@ -2218,11 +2241,23 @@ static Value *cup_merge(Value *s, Value *b) {
     return r;
 }
 
+/* S \cup T of sets TLC holds as their elements, one unsorted, as TLC
+   makes it: S's elements, then those of T, sorted, that are not in S. */
+static Value *cup_unsorted(Value *a, Value *b) {
+    if (!a->n) return b;
+    Value *eb = enumerate(b), *ea = unsorted(a) ? a->u.l.a : enumerate(a);
+    List l = {0};
+    for (int i = 0; i < ea->n; i++) list_add(&l, ea->u.set.elems[i]);
+    for (int j = 0; j < eb->n; j++) if (!set_member(eb->u.set.elems[j], a)) list_add(&l, eb->u.set.elems[j]);
+    return enum_set(&l, NULL);
+}
+
 /* TLC enumerates S \cup T only of two sets it holds as their elements; it
    keeps another as its definition, the enumerated first, unless that is
    empty. */
 static Value *set_union(Value *a, Value *b) {
     if (reducible(a) && reducible(b)) {
+        if (unsorted(a) || unsorted(b)) return cup_unsorted(a, b);
         Value *ea = enumerate(a), *eb = enumerate(b);
         if (ea->n && eb->n && record_mismatch(ea, eb) < 0) {
             for (int j = 0; j < eb->n; j++)
@@ -2240,12 +2275,14 @@ static int enumerable(Value *s) { return is_set(s) && !set_is_infinite(s); }
 
 /* The elements of s that are in t, or not: in order, as they are in s. */
 static Value *select_members(Value *s, Value *t, int in) {
-    s = enumerate(s);
-    Value *r = mk_set(s->n);
+    Value *e = unsorted(s) ? s->u.l.a : enumerate(s);
+    Value *r = mk_set(e->n);
     int k = 0;
-    for (int i = 0; i < s->n; i++) if (set_member(s->u.set.elems[i], t) == in) r->u.set.elems[k++] = s->u.set.elems[i];
+    for (int i = 0; i < e->n; i++) if (set_member(e->u.set.elems[i], t) == in) r->u.set.elems[k++] = e->u.set.elems[i];
     r->n = k;
-    return r;
+    if (!unsorted(s)) return r;
+    List l = {r->u.set.elems, k, k};
+    return enum_set(&l, NULL);
 }
 
 /* As TLC: S \cap T and S \ T of an enumerated set are its elements in T,
@@ -8005,6 +8042,7 @@ static const char *java_class(Value *v) {
     case L_RCDSET: return "SetOfRcdsValue";
     case L_FILTER: return "SetPredValue";
     case L_TIMES: return "SetOfTuplesValue";
+    case L_ENUM: return "SetEnumValue";
     case L_UNION: return "UnionValue";
     case L_CUP: return "SetCupValue";
     case L_CAP: return "SetCapValue";
@@ -8684,11 +8722,39 @@ static int tuple_member(Value **xs, int n, Value *s) {
     return 0;
 }
 
+/* Whether set literal e is of numbers or strings only: they compare
+   without error, and it is made once. */
+static int literal(Expr *e) {
+    int literal = e->n > 0;
+    for (int i = 0; i < e->n && literal; i++)
+        literal = e->args[i]->kind == e->args[0]->kind && (e->args[i]->kind == X_STR || e->args[i]->kind == X_NUM);
+    return literal;
+}
+
+/* v \in {e1, ..., en}, as TLC tests the set it makes, not yet sorted:
+   each element in turn compared for equality. Of a literal it holds
+   sorted, v of their kind is found at once. */
+static int literal_member(Value *v, Expr *set, Ctx c) {
+    if (set->value || literal(set)) {
+        Value *s = eval(set, c);
+        if (s->u.set.elems[0]->kind == v->kind) return set_member(v, s);
+    }
+    List l = {0};
+    for (int i = 0; i < set->n; i++) list_add(&l, eval(set->args[i], c));
+    int in = 0;
+    fp_enter(set);
+    for (int i = 0; i < l.n && !in; i++) in = veq(l.v[i], v);
+    fp_leave(set);
+    return in;
+}
+
 static __attribute__((noinline)) Value *ev_in(Expr *e, Ctx c) {
     Expr *x = e->args[0];
     Value *v, *s, *xs[4];
     int in = -1;
-    if (x->kind == X_TUPLE && x->n <= 4) {
+    if (e->args[1]->kind == X_SETENUM) {
+        in = literal_member(eval(x, c), e->args[1], c);
+    } else if (x->kind == X_TUPLE && x->n <= 4) {
         int atoms = 1;
         for (int i = 0; i < x->n; i++) atoms &= (xs[i] = eval(x->args[i], c))->kind <= V_MODEL;
         s = eval(e->args[1], c);
@@ -8742,7 +8808,10 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
         hold = s->kind != V_SET || s->made == MADE_HELD;
         s = enumerate(s);
     }
-    for (int i = 0; i < s->n; i++) hold |= s->u.set.elems[i]->kind != V_SET || s->u.set.elems[i]->made == MADE_HELD;
+    for (int i = 0; i < s->n; i++) {
+        Value *t = s->u.set.elems[i];
+        hold |= !(t->kind == V_SET && t->made != MADE_HELD) && !unsorted(t);
+    }
     if (hold) {
         Value *u = mk_lazy(L_UNION);
         u->u.l.a = s;
@@ -8750,11 +8819,22 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
         u->n = x->kind == X_SETENUM;   /* its sets, to be sorted */
         return u;
     }
-    if (x->kind == X_SETENUM) s = set_normalize(s);
     List l = {0};
-    for (int i = 0; i < s->n; i++)
-        for (int j = 0; j < s->u.set.elems[i]->n; j++) list_add(&l, s->u.set.elems[i]->u.set.elems[j]);
-    return list_set(&l);
+    for (int i = 0; i < s->n; i++) {
+        Value *t = s->u.set.elems[i];
+        if (unsorted(t)) t = t->u.l.a;
+        for (int j = 0; j < t->n; j++) list_add(&l, t->u.set.elems[j]);
+    }
+    Value *u = enum_set(&l, NULL);
+    if (!unsorted(u)) return u;
+    /* As TLC combines them: each in turn, unless equal to one before. */
+    List r = {0};
+    for (int i = 0; i < l.n; i++) {
+        int in = 0;
+        for (int j = 0; j < r.n && !in; j++) in = veq(r.v[j], l.v[i]);
+        if (!in) list_add(&r, l.v[i]);
+    }
+    return enum_set(&r, NULL);
 }
 
 static __attribute__((noinline)) Value *ev_domain(Expr *e, Ctx c) {
@@ -8851,11 +8931,14 @@ static Value *product(Expr *e, Ctx c) {
     s->u.l.expr = source(e);
     s->n = e->n;
     s->u.l.names = NEWN(Value *, 2 * e->n);
+    int keep = 0;   /* a part to fail where TLC sorts it */
     for (int i = 0; i < e->n; i++) {
         Value *a = eval(e->args[i], c);
         if (!is_set(a)) fail_at(e, "Attempted to compute the cartesian product with the non-set:\n%s", pretty(a));
         s->u.l.names[e->n + i] = a;
+        keep |= unsorted(a);
     }
+    if (keep) return s;
     fp_enter(s->u.l.expr);   /* sizing its parts, as TLC enumerating it */
     int expand = expandable(s);
     fp_leave(s->u.l.expr);
@@ -8867,10 +8950,7 @@ static Value *product(Expr *e, Ctx c) {
 
 static __attribute__((noinline)) Value *ev_setenum(Expr *e, Ctx c) {
     if (e->value) return e->value;
-    int literal = e->n > 0;
-    for (int i = 0; i < e->n && literal; i++)
-        literal = e->args[i]->kind == e->args[0]->kind && (e->args[i]->kind == X_STR || e->args[i]->kind == X_NUM);
-    if (literal) {   /* its elements compare without error */
+    if (literal(e)) {
         Arena *saved = arena;
         arena = &perm_arena;
         List l = {0};
@@ -8882,11 +8962,7 @@ static __attribute__((noinline)) Value *ev_setenum(Expr *e, Ctx c) {
     }
     List l = {0};
     for (int i = 0; i < e->n; i++) list_add(&l, eval(e->args[i], c));
-    fp_enter(e);   /* comparing its elements */
-    Value *s = list_set(&l);
-    fp_leave(e);
-    s->u.set.source = source(e);
-    return s;
+    return enum_set(&l, source(e));
 }
 
 static __attribute__((noinline)) Value *ev_tuple(Expr *e, Ctx c) {
@@ -9010,7 +9086,7 @@ static __attribute__((noinline)) Value *ev_map(Expr *e, Ctx c) {
     memset(&d, 0, sizeof d);
     d.body = e->args[0];
     for_bindings(e->bounds, e->nb, c, map_fn, &d);
-    return list_set(&d.out);
+    return enum_set(&d.out, NULL);
 }
 
 /* The values symbolic checking chose for an \E, as it replays a behavior:
@@ -9376,7 +9452,7 @@ static Value *copy_value(Value *v, long *budget) {
         case L_NAT: case L_INT: case L_STRING: case L_ANY: return c;
         case L_TIMES: case L_RCDSET: return (c->u.l.names = copy_values(v->u.l.names, 2 * v->n, budget)) ? c : NULL;
         case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: if (!(c->u.l.b = copy_value(v->u.l.b, budget))) return NULL; break;
-        case L_UNION: case L_SEQ: case L_SUBSET: break;
+        case L_UNION: case L_SEQ: case L_SUBSET: case L_ENUM: break;
         default: return NULL;
         }
         return (c->u.l.a = copy_value(v->u.l.a, budget)) ? c : NULL;
@@ -9946,11 +10022,26 @@ NATIVE(n_cardinality) {
     return mk_int(n);
 }
 
-/* v, as TLC prints it: it enumerates an infinite S \cup T or S \ T
-   inside, which fails, and meets a variable a step left out (NULL),
-   which fails in Java as null says. */
+/* As TLC's deepNormalize of a set it keeps as its definition: it sorts
+   the sets that make it, failing on one it cannot. */
+static void sort_parts(Value *v) {
+    if (v->kind == V_SET && v->u.set.product) v = v->u.set.product;   /* the product TLC keeps */
+    if (v->kind != V_LAZY) return;
+    switch (v->lazy) {
+    case L_ENUM: enumerate(v); return;
+    case L_UNION: union_sets(v); return;
+    case L_CUP: case L_CAP: case L_DIFF: case L_FCNSET: sort_parts(v->u.l.b); /* fall through */
+    case L_SUBSET: sort_parts(v->u.l.a); return;
+    case L_TIMES: case L_RCDSET: for (int i = 0; i < v->n; i++) sort_parts(v->u.l.names[v->n + i]); return;
+    }
+}
+
+/* v, as TLC prints it: it sorts the sets that make it, then enumerates an
+   infinite S \cup T or S \ T inside, which fails, and meets a variable a
+   step left out (NULL), which fails in Java as null says. */
 static Value *printable(Value *v, const char *null) {
     if (!v) fail("%s", null);
+    sort_parts(v);
     if (v->kind == V_LAZY && v->lazy >= L_UNION) enumerate(v);
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) printable(v->u.set.elems[i], null);
     if (is_fcn(v)) for (int i = 0; i < v->n; i++) printable(v->u.fcn.vals[i], null);
@@ -11190,6 +11281,38 @@ static void eval_restore(EvalState s) {
     shifted = s.shifted; gen_init = s.gen_init; nenabled_names = s.nenabled_names;
     java_depth = s.java_depth; eval_depth = s.eval_depth; keep_lazy = s.keep_lazy; fp_depth = s.fp_depth;
     nregions = s.nregions; nframes = s.nframes; silent_errors = s.silent_errors;
+}
+
+/* The set of l's values, made at src, as TLC makes a set of values it
+   has not sorted: sorted, or, where they do not compare, held unsorted, to
+   fail where TLC sorts them. Atoms of one kind compare; others are tried,
+   but in a worker, which gives the state back to the search on an error. */
+static Value *enum_set(List *l, Expr *src) {
+    int atoms = 1;
+    for (int i = 0; i < l->n && atoms; i++) atoms = l->v[i]->kind == l->v[0]->kind && l->v[i]->kind <= V_MODEL;
+    Value *volatile s = NULL;
+    if (atoms || in_worker) {
+        fp_enter(src);
+        s = list_set(l);
+        fp_leave(src);
+    } else {
+        EvalState es = eval_save();
+        sigjmp_buf here;
+        handler = &here;
+        silent_errors = 1;
+        if (!sigsetjmp(here, 0)) s = list_set(l);
+        eval_restore(es);
+    }
+    if (s) {
+        s->u.set.source = src;
+        return s;
+    }
+    s = mk_lazy(L_ENUM);
+    s->n = l->n;
+    s->u.l.a = mk_set(l->n);
+    memcpy(s->u.l.a->u.set.elems, l->v, sizeof(Value *) * (size_t)l->n);
+    s->u.l.expr = src;
+    return s;
 }
 
 /* The error being reported, which an evaluation whose own error is
@@ -13340,6 +13463,20 @@ static void fprint_state(FILE *f, Value **st) {
 }
 
 static void print_state(Value **st) { fprint_state(stdout, st); }
+
+/* Whether state st prints; if not, the error printing it is the error. */
+static int prints(Value **st) {
+    EvalState s = eval_save();
+    sigjmp_buf here;
+    volatile int ok = 0;
+    handler = &here;
+    if (!sigsetjmp(here, 0)) {
+        for (int i = 0; i < nvars; i++) if (st[i]) pretty(st[i]);
+        ok = 1;
+    }
+    eval_restore(s);
+    return ok;
+}
 
 static int view_trace;   /* -view */
 
@@ -15695,6 +15832,11 @@ static int search(void) {
             printf("\n");
             dump_labeling = NULL;
             print_counts(nstates - 1);
+            return MANYAN_ERROR;
+        }
+        if (expanding < 0 && error_state && error_module != 1 && !live_init_failed && !prints(error_state)) {
+            print_exception("java.lang.RuntimeException", ": ");   /* the error printing it */
+            print_error_text();
             return MANYAN_ERROR;
         }
         if (expanding < 0) {

@@ -626,16 +626,16 @@ Known gaps, not decisions, each to be closed:
   when another `~>` is conjoined before the one that fails, as in
   `(s = 3 ~> []TRUE) /\ (Head(<<>>) = s ~> FALSE)`, and then prints no
   blank line; Manyan still does.
-- A set literal whose elements TLC cannot compare, as `{1..1, Nat}`,
-  fails as Manyan builds it; TLC fails only where it sorts the set,
-  which some operators do and others do not. So `{} \X UNION {1..1,
-  Nat}` fails in TLC, whose `UNION` sorts, and is `{}` in Manyan, and
-  `Cardinality({} \X {1..1, Nat})` is 0 in TLC, which stops at the empty
-  factor, and fails in Manyan. For the same reason `1 \in {"a", "b"}`
-  fails in TLC comparing each element in the order written with 1
-  ("Attempted to check equality of string "a" with non-string"), and in
-  Manyan as TLC fails on a sorted set ("Attempted to compare integer 1
-  with non-integer").
+- TLC keeps a set it makes unsorted until it must sort it, and tests
+  membership in it by comparing each element in turn for equality.
+  Manyan sorts a set whose elements compare as it makes it, and keeps it
+  as TLC does only where they do not, as `{1, "a"}`, or where it is
+  written in place, as in `1 \in {"a", "b"}`. So where membership in
+  another such set fails, Manyan reports the error TLC reports for a
+  sorted set: `{1, "a"} \cap {"a"}` fails in TLC comparing "a" with 1
+  for equality ("Attempted to check equality of string "a" with
+  non-string"), and in Manyan comparing 1 with "a" ("Attempted to
+  compare integer 1 with non-integer").
 - Four of tlaplus/Examples print other output than TLC, for the reasons
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in

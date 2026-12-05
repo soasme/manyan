@@ -8,6 +8,16 @@ Unreleased:
 - The port of SANY's tests finds a module in a file named in another
   case, as SANY does on the file systems they are written on, and reads
   an `EXTENDS` list to its last name, not into the lines after it.
+- A set whose elements do not compare, as `{1, "a"}` or `{1..1, Nat}`,
+  fails where TLC sorts it, not where it is made: `x \in S` compares
+  each element in turn for equality, so `1 \in {1, "a"}` is TRUE, as is
+  `Cardinality({} \X {1..1, Nat}) = 0`, while counting, enumerating,
+  comparing, printing or fingerprinting it fails with TLC's error. `x \in
+  {e1, ..., en}` written in place compares x with each element in the
+  order written, as TLC does, and `UNION` of sets combines them as TLC
+  does, not sorting the set of them; printing a value first sorts the
+  sets a product, `SUBSET` or `UNION` keeps, and an initial state that
+  cannot be printed fails as TLC's unexpected exception.
 
 2026-12-05 0.21.0:
 
