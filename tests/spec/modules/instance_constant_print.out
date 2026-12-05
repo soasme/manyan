@@ -1,0 +1,20 @@
+"K"
+<<"f", 1>>
+<<"f", 2>>
+<<"E", TRUE>>
+<<"D", TRUE>>
+<<"E", TRUE>>
+<<"D", TRUE>>
+<<"f", 1>>
+<<"f", 2>>
+"R"
+"K"
+Finished computing initial states: 1 distinct state generated.
+<<"F", 0>>
+<<"G", 0>>
+<<"F", 1>>
+<<"G", 1>>
+Model checking completed. No error has been found.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0

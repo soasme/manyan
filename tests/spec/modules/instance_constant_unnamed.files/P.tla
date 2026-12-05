@@ -1,0 +1,4 @@
+---- MODULE P ----
+EXTENDS TLC
+PI == INSTANCE N
+====

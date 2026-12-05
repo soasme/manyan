@@ -8689,9 +8689,29 @@ static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     return call_def(d, e->args, e->n, c, e);
 }
 
+/* The constant definitions TLC computes as it starts seen through an
+   instance, I!D for I == INSTANCE M, each kept by its instances and
+   definition as a call of it resolves to them. */
+typedef struct { Def *def, **path; int npath; Value *v; } InstConst;
+static InstConst *inst_consts;
+static int ninst_consts;
+static Value computed_each_time;   /* a call of none of them */
+
+static Value *inst_const(Expr *e) {
+    for (int i = 0; i < ninst_consts; i++) {
+        InstConst *k = &inst_consts[i];
+        if (k->def == e->def && k->npath == e->ndefs && !memcmp(k->path, e->defs, sizeof(Def *) * (size_t)k->npath)) return k->v;
+    }
+    return &computed_each_time;
+}
+
 static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
     Def *d = e->def;
     if (d->replacement) return call_def(d, e->args, e->n, c, e);   /* by the configuration, an operator of the root module */
+    if (ninst_consts && !e->n) {   /* as TLC computed it as it started */
+        if (!e->value) e->value = inst_const(e);
+        if (e->value != &computed_each_time) return e->value;
+    }
     if (d->intop && e->n == 2) return int_call(d, e, c);
     Inst *inst = instance_chain(e, c);
     Ctx ic = {c.env, inst};
@@ -9541,14 +9561,14 @@ static Value **copy_values(Value **vs, int n, long *budget) {
 }
 
 
-static Value *def_value(Def *d);
+static Value *def_value(Def *d, Ctx c);
 static unsigned long effects;   /* the prints, draws, TLCSets and reads of the run so far */
 
 /* Constant definition d, computed and kept; whether it had an effect,
    kept too. */
 static __attribute__((noinline)) Value *cache_def(Def *d) {
     unsigned long seen = effects;
-    d->cache = def_value(d);
+    d->cache = def_value(d, (Ctx){NULL, NULL});
     d->effectful = effects != seen;
     return d->cache;
 }
@@ -11337,12 +11357,13 @@ typedef struct {
     EnabledOut *enabled_out;
     int (*gen_emit)(void);
     int64_t cur_level;
-    int shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors;
+    int shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors, reprinting;
 } EvalState;
 
 static EvalState eval_save(void) {
     return (EvalState){handler, arena, cur_state, next_state, gen_target, enabled_seen, at_value, enabled_out, gen_emit, cur_level,
-                       shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors};
+                       shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors,
+                       reprinting};
 }
 
 static void eval_restore(EvalState s) {
@@ -11352,7 +11373,7 @@ static void eval_restore(EvalState s) {
     gen_emit = s.gen_emit; cur_level = s.cur_level;
     shifted = s.shifted; gen_init = s.gen_init; nenabled_names = s.nenabled_names;
     java_depth = s.java_depth; eval_depth = s.eval_depth; keep_lazy = s.keep_lazy; fp_depth = s.fp_depth;
-    nregions = s.nregions; nframes = s.nframes; silent_errors = s.silent_errors;
+    nregions = s.nregions; nframes = s.nframes; silent_errors = s.silent_errors; reprinting = s.reprinting;
 }
 
 /* The set of l's values, sorted, or NULL where they do not compare. */
@@ -12360,8 +12381,8 @@ static uint64_t index_hash[64];
 
 /* What a definition's body may do, from what it is made of: loop, over a
    set or by recursion; or have an effect, as a native that is not a
-   function of its arguments, or an operator not known here. */
-enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8 };
+   function of its arguments, or an operator not known here; or print. */
+enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16 };
 
 static int impure_native(Def *d) {
     Native f = d->native;
@@ -12403,7 +12424,7 @@ static int def_scan(Def *d) {
     if (d->scan & SCAN_BUSY) return SCAN_LOOPS | SCAN_IMPURE;   /* recursion */
     if (!(d->scan & SCAN_DONE)) {
         int f = 0;
-        if (d->native) f = impure_native(d) ? SCAN_IMPURE : 0;
+        if (d->native) f = (impure_native(d) ? SCAN_IMPURE : 0) | (d->native == n_print || d->native == n_printt ? SCAN_PRINTS : 0);
         else {
             d->scan = SCAN_BUSY;
             f = expr_scan(d->body);
@@ -12411,7 +12432,7 @@ static int def_scan(Def *d) {
         }
         d->scan = (unsigned char)(SCAN_DONE | f);
     }
-    return d->scan & (SCAN_LOOPS | SCAN_IMPURE);
+    return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS);
 }
 
 /* Whether evaluating e in env can have no effect: what its names are bound
@@ -14879,6 +14900,7 @@ static int ngen_after;
 static int live_cut = -1;   /* the state TLC stopped expanding at in its temporal checks */
 static void print_counts_after(int s);
 static void live_follow(int idx);
+static void live_print_state(int s);
 static unsigned char *printed;   /* each expanded state whose actions printed */
 static long *dumped_after, *dumped_from;   /* -dump: the file's length once each state was expanded, and as it began */
 static long dump_from;
@@ -14898,6 +14920,7 @@ static void note_expanded(int idx) {
         ngen_after = n;
     }
     gen_after[idx] = generated;
+    live_print_state(idx);
     printed[idx] = (unsigned char)expansion_printed;
     if (dump_file) dumped_after[idx] = ftell(dump_file), dumped_from[idx] = dump_from, ranked_after[idx] = dump_nranked;
     if (!simulating) live_follow(idx);
@@ -17541,14 +17564,14 @@ static void use_property(Expr *p) {
     xfree(parts);
 }
 
-static Value *def_body(Def *d) { return d->kind == D_FCN ? fcndef_value(d, (Ctx){NULL, NULL}) : eval(d->body, (Ctx){NULL, NULL}); }
+static Value *def_body(Def *d, Ctx c) { return d->kind == D_FCN ? fcndef_value(d, c) : eval(d->body, c); }
 
 /* The value of a constant definition, normalized, which TLC computes once.
    What computing it made is dropped once the value is copied out; a value
    holding its context, as a lazy function does, is computed again where it
    is kept, with the same draws, printing nothing again. After an error it
    is kept: it may be named. */
-static Value *def_value(Def *d) {
+static Value *def_value(Def *d, Ctx c) {
     Arena *saved = arena, made = {0};
     JRandom draw = *drawing;
     int due = draw_due, loops = nregions, quiet = reprinting;
@@ -17560,22 +17583,22 @@ static Value *def_value(Def *d) {
         raise_error();
     }
     arena = &made;
-    Value *v = def_body(d);
+    Value *v = def_body(d, c);
     materialize(v);
     arena = &perm_arena;
     long budget = (long)(arena_bytes(&made) / sizeof(Value));
-    Value *c = copy_value(v, &budget);
+    Value *kept = copy_value(v, &budget);
     arena_free(&made);
-    if (!c) {
+    if (!kept) {
         *drawing = draw;
         draw_due = due;
         reprinting = 1;
-        materialize(c = def_body(d));
+        materialize(kept = def_body(d, c));
         reprinting = quiet;
     }
     handler = outer;
     arena = saved;
-    return c;
+    return kept;
 }
 
 /* Constant definition d evaluated once, any error ignored. */
@@ -17583,8 +17606,8 @@ static void evaluate_constant(Def *d) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (d->kind == D_FCN && !d->self && d->local != 2 && d->level == 0 && !sigsetjmp(here, 0)) {
-        d->cache = def_value(d);   /* TLC keeps a function definition computed in full, if it can be */
+    if (d->kind == D_FCN && !d->self && d->local != 2 && def_level(d) == 0 && !sigsetjmp(here, 0)) {
+        d->cache = def_value(d, (Ctx){NULL, NULL});   /* TLC keeps a function definition computed in full, if it can be */
     }
     if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && def_level(d) == 0) {
         /* TLCGet's is evaluated each time, as one that fails */
@@ -17592,6 +17615,57 @@ static void evaluate_constant(Def *d) {
         else d->uncached = 1;
     }
     eval_restore(s);
+}
+
+/* The definition named as I!D in module m, for I == INSTANCE M, with
+   the instances it is reached through (the path a call of it resolves
+   to: resolve_path); NULL through an instance with parameters. */
+static Def *instance_def(Module *m, const char *name, Def **path, int *npath) {
+    for (;;) {
+        const char *bang = strchr(name, '!');
+        Sym *sym = module_lookup(m, bang ? intern_n(name, (int)(bang - name)) : intern(name));
+        if (!sym) return NULL;
+        for (int k = 0; k < sym->npath; k++) path[(*npath)++] = sym->path[k];
+        if (!bang) return sym->def;
+        Def *in = sym->def;
+        if (in->kind != D_INST || in->nparams || *npath >= 31) return NULL;
+        path[(*npath)++] = in;
+        m = in->target;
+        name = bang + 1;
+    }
+}
+
+/* As TLC, the definitions instance unit u brings to module m, in the
+   order m's context has them, each without parameters and constant
+   with the substitutions evaluated once, any error ignored. */
+static void evaluate_instance(Module *m, Unit *u) {
+    if (u->def->nparams) return;
+    CtxNames t = context_enumeration(u->def->target);
+    for (int k = 0; k < t.n; k++) {
+        CtxName n = t.a[k];
+        if (n.local || n.module || !n.def || (n.def->kind != D_OP && n.def->kind != D_FCN)) continue;
+        Buf name = {0};
+        buf_printf(&name, u->kind == 0 ? "%s!%s" : "%s", u->kind == 0 ? S(u->def->name) : n.name, n.name);
+        Def *path[32];
+        int npath = 0;
+        Def *d = instance_def(m, name.s, path, &npath);
+        xfree(name.s);
+        if (!d || d->replacement || d->native || d->nparams || !npath) continue;
+        Expr call = {0};
+        call.kind = K_INSTCALL, call.def = d, call.defs = path, call.ndefs = call.nseg = npath, call.segs = (Seg[32]){{0}};
+        if (expr_level(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && d->self)) continue;
+        EvalState s = eval_save();
+        sigjmp_buf here;
+        handler = &here;
+        if (!sigsetjmp(here, 0)) {
+            Value *v = def_value(d, (Ctx){NULL, instance_chain(&call, (Ctx){NULL, NULL})});
+            inst_consts = xrealloc(inst_consts, sizeof(InstConst) * (size_t)(ninst_consts + 1));
+            inst_consts[ninst_consts++] = (InstConst){d, memcpy(xmalloc(sizeof(Def *) * (size_t)npath), path, sizeof(Def *) * (size_t)npath), npath, v};
+        }
+        eval_restore(s);
+        error_reset();
+    }
+    xfree(t.a);
 }
 
 /* TLC evaluates the constant definitions of each module at startup, in
@@ -17626,7 +17700,11 @@ static void evaluate_constants(Module *m) {
         Def *d = m->syms[i].def;
         if (d->replacement && !m->syms[i].npath && d->mod != m && !(d->mod->instantiated && d->mod->ndecls)) evaluate_constant(d);
     }
-    for (int i = 0; i < m->nunits; i++) if (m->units[i].kind == 0) evaluate_constant(m->units[i].def);
+    for (int i = 0; i < m->nunits; i++) {
+        Unit *u = &m->units[i];
+        if (u->kind == 1 || (u->kind == 0 && u->def->kind == D_INST)) evaluate_instance(m, u);
+        else if (u->kind == 0) evaluate_constant(u->def);
+    }
     arena = saved;
     for (int i = 0; i < m->nnested; i++) evaluate_constants(m->nested[i]);
 }
@@ -18496,6 +18574,18 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
     cannot_handle(e, NULL);
 }
 
+/* TLC translates each property once, as it starts (negation), and again
+   only to name the properties a counterexample violates (print_violated):
+   what translating evaluates, as a constant, prints then, not each time
+   Manyan translates it again. */
+static TF *to_tf_again(Expr *e, Ctx c, int neg) {
+    int quiet = reprinting;
+    reprinting = 1;
+    TF *t = to_tf(e, c, neg);
+    reprinting = quiet;
+    return t;
+}
+
 /* A tableau node: the literals that hold now and the formulas that must
    hold from the next state on, among them the eventualities <>A it defers. */
 typedef struct { TF **par; int npar; TF **lits; int nlits; TF **next; int nnext; int *succ; int nsucc; int expanded; } TNode;
@@ -18883,15 +18973,18 @@ static int stutters(Expr *e, Ctx c) {
     return veq(now, eval_primed(e->args[1], c));
 }
 
+static int atoms_quiet;   /* their prints made as TLC makes them (live_print_state): none again */
 static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     Value **saved_cur = cur_state, **saved_next = next_state;
-    int saved_shifted = shifted;
+    int saved_shifted = shifted, quiet = reprinting;
     Arena *saved_arena = arena;
     cur_state = cur;
     next_state = next;
     shifted = 0;
     arena = &scratch_arena;
+    reprinting |= atoms_quiet;
     int v = next && stutters(e, c) ? 0 : eval_bool(e, c);
+    reprinting = quiet;
     cur_state = saved_cur;
     next_state = saved_next;
     shifted = saved_shifted;
@@ -19769,8 +19862,9 @@ static Value ***lasso_values(int *ls, int n) {
 /* Prints, as TLC, the properties the lasso violates, each by the name of
    its PROPERTY; one that fails to evaluate is left out. */
 static void print_violated(Value ***ls, int n, int cyc) {
-    int saved_atoms = natoms, saved_eventualities = neventualities, saved_intern = tf_no_intern;
+    int saved_atoms = natoms, saved_eventualities = neventualities, saved_intern = tf_no_intern, quiet = atoms_quiet;
     tf_no_intern = 1;
+    atoms_quiet = 0;   /* as TLC evaluates them again */
     int *names = NEWN(int, ntemporal_props + 1), nnames = 0;
     for (int p = 0; p < ntemporal_props; p++) {
         EvalState saved = eval_save();
@@ -19786,6 +19880,7 @@ static void print_violated(Value ***ls, int n, int cyc) {
     natoms = saved_atoms;
     neventualities = saved_eventualities;
     tf_no_intern = saved_intern;
+    atoms_quiet = quiet;
     for (int i = 0; i < nnames; i++) found_violated(names[i]);
     if (nnames == 1) printf("Error: Temporal property %s was violated.\n\n", S(names[0]));
     else if (nnames == 0) printf("Error: Temporal properties were violated.\n\n");
@@ -20287,11 +20382,31 @@ typedef struct { TFList act, st; TFList *tab, *init; int ntab, ninit; } LiveGrou
 
 static int live_groups(LiveGroup **out);
 
+/* The groups, where what TLC evaluates of them as it expands each state
+   can print: the search evaluates it so (live_print_state), all of it, to
+   print as TLC does, and the check after prints nothing again. */
+static LiveGroup *print_groups;
+static int nprint_groups;
+
+static int tf_prints(TF *f) { return f && (f->op == TF_ATOM ? (expr_scan(f->atom) & SCAN_PRINTS) != 0 : tf_prints(f->a) || tf_prints(f->b)); }
+
+static int groups_print(LiveGroup *groups, int n) {
+    for (int g = 0; g < n; g++) {
+        LiveGroup *x = &groups[g];
+        for (int i = 0; i < x->act.n; i++) if (tf_prints(x->act.v[i])) return 1;
+        for (int i = 0; i < x->st.n; i++) if (tf_prints(x->st.v[i])) return 1;
+        for (int u = 0; u < x->ntab; u++)
+            for (int i = 0; i < x->tab[u].n; i++) if (tf_prints(x->tab[u].v[i])) return 1;
+    }
+    return 0;
+}
+
 static void live_init_lits(void) {
     LiveGroup *groups;
     int ngroups = live_groups(&groups);
     for (int g = 0; g < ngroups; g++)
         for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].init[u].v, groups[g].init[u].n);
+    if (!simulating && groups_print(groups, ngroups)) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
 }
 
 /* Whether a tableau node's literal t, not of an action, is false of the
@@ -20307,10 +20422,13 @@ static int lit_fails_at(TF *t, int s) {
 
 /* A node's literals are sorted by id (formula order), as TLC takes them. */
 static void eval_init_lits(Value **st) {
+    int quiet = atoms_quiet;
+    atoms_quiet = 0;
     for (int i = 0; i < ninit_lits; i++)
         for (int j = 0; j < init_lits[i].n; j++) {
             if (lit_fails(init_lits[i].v[j], st)) break;
         }
+    atoms_quiet = quiet;
 }
 
 /* TLC reports the first error there and goes on; a second ends the
@@ -20499,8 +20617,8 @@ static TF *live_setup(int p) {
     tf_reset();
     tnodes_reset();
     product_reset();
-    TF *neg = to_tf(temporal_props[p].expr, temporal_props[p].ctx, 1);
-    for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf(fair_rest[i], fair_rest_c[i], 0), neg);
+    TF *neg = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
+    for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf_again(fair_rest[i], fair_rest_c[i], 0), neg);
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
     atom_cache_reset();
@@ -20679,11 +20797,11 @@ static int live_groups(LiveGroup **out) {
     tf_reset();
     TF *f = NULL, *neg = NULL;
     for (int i = 0; i < nfairness; i++) {
-        TF *t = to_tf(fairness[i], root_ctx, 0);
+        TF *t = to_tf_again(fairness[i], root_ctx, 0);
         f = f ? tf_new(TF_AND, f, t) : t;
     }
     for (int p = 0; p < ntemporal_props; p++) {
-        TF *t = to_tf(temporal_props[p].expr, temporal_props[p].ctx, 1);
+        TF *t = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
         neg = neg ? tf_new(TF_OR, neg, t) : t;
     }
     f = f ? tf_new(TF_AND, f, neg) : neg;
@@ -20738,25 +20856,52 @@ static int pem_holds(TF *f, int s, int e, int to);
 static LiveGroup *eval_groups;
 static int neval_groups, *evals_missed;
 
-/* What TLC evaluates as it expands state s: for each group its formulas
-   on each step from s and on s, then each tableau node's literals on
-   each successor, up to the first false. */
-static void live_eval_state(int s) {
+/* What TLC evaluates as it expands state s: for each of the n groups its
+   formulas on each step from s and on s, then each tableau node's
+   literals on each successor, up to the first false; each evaluated
+   anew if fresh, else once for the check after. */
+static int *eval_order, eval_cap;
+static void live_eval_state(LiveGroup *groups, int n, int s, int fresh) {
     Edges *r = &state_edges[s];
-    for (int g = 0; g < neval_groups; g++) {
-        LiveGroup *x = &eval_groups[g];
-        for (int e = 0; e <= r->nedges; e++) {
-            int t = e < r->nedges ? r->edges[2 * e] : s;   /* the last, stuttering */
-            for (int i = 0; i < x->act.n; i++) pem_holds(x->act.v[i], s, e, t);
+    int m = r->nedges + 1, self = 0;
+    if (m > eval_cap) eval_order = xrealloc(eval_order, sizeof(int) * (size_t)(eval_cap = m));
+    for (int e = 0; e < m; e++) eval_order[e] = e;   /* the last, stuttering */
+    if (fresh) {   /* as TLC's table holds the steps */
+        for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == s;
+        if (ntlc_fps < nstates) tlc_fps_fill();
+        tlc_order(s, r->edges, r->nedges, !self, eval_order);
+        m -= self;
+    }
+    for (int g = 0; g < n; g++) {
+        LiveGroup *x = &groups[g];
+        for (int k = 0; k < m; k++) {
+            int e = eval_order[k], t = e < r->nedges ? r->edges[2 * e] : s;
+            for (int i = 0; i < x->act.n; i++)
+                if (fresh) eval_live(x->act.v[i], state_values(s), state_values(t));
+                else pem_holds(x->act.v[i], s, e, t);
         }
-        for (int i = 0; i < x->st.n; i++) pem_holds(x->st.v[i], s, 0, s);
+        for (int i = 0; i < x->st.n; i++)
+            if (fresh) eval_live(x->st.v[i], state_values(s), NULL);
+            else pem_holds(x->st.v[i], s, 0, s);
         for (int u = 0; u < x->ntab; u++)
-            for (int e = 0; e <= r->nedges; e++) {
-                int t = e < r->nedges ? r->edges[2 * e] : s;
+            for (int k = 0; k < m; k++) {
+                int e = eval_order[k], t = e < r->nedges ? r->edges[2 * e] : s;
                 TFList l = x->tab[u];
-                for (int i = 0; i < l.n && !lit_fails_at(l.v[i], t); i++) {}
+                for (int i = 0; i < l.n && !(fresh ? lit_fails(l.v[i], state_values(t)) : lit_fails_at(l.v[i], t)); i++) {}
             }
     }
+}
+
+static void live_print_state(int s) {
+    if (!print_groups) return;
+    EvalState saved = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    atoms_quiet = 0;
+    if (!sigsetjmp(here, 0)) live_eval_state(print_groups, nprint_groups, s, 1);
+    else error_reset();   /* the search, or the check after, meets it */
+    atoms_quiet = 1;
+    eval_restore(saved);
 }
 
 static void worker_eval(int s) {
@@ -20764,7 +20909,7 @@ static void worker_eval(int s) {
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) *evals_missed = 1;
-    else live_eval_state(s);
+    else live_eval_state(eval_groups, neval_groups, s, 0);
     eval_restore(saved);
 }
 
@@ -20811,7 +20956,7 @@ static void live_eval(int lo, int n, int own) {
     atoms_keep();
     eval_groups = groups, neval_groups = ngroups;
     /* Done without an error, else again in order, to the first. */
-    for (live_at = evals_done(lo, n) ? n : lo; live_at < n; live_at++) live_eval_state(live_at), decoded_trim();
+    for (live_at = evals_done(lo, n) ? n : lo; live_at < n; live_at++) live_eval_state(eval_groups, neval_groups, live_at, 0), decoded_trim();
     if (own) {
         live_at = n;
         for (int g = 0; g < ngroups; g++) {
@@ -21571,11 +21716,11 @@ static int pem_violated(void) {
     tf_reset();
     TF *f = NULL, *neg = NULL;
     for (int i = 0; i < nfairness; i++) {
-        TF *t = to_tf(fairness[i], root_ctx, 0);
+        TF *t = to_tf_again(fairness[i], root_ctx, 0);
         f = f ? tf_new(TF_AND, f, t) : t;
     }
     for (int p = 0; p < ntemporal_props; p++) {
-        TF *t = to_tf(temporal_props[p].expr, temporal_props[p].ctx, 1);
+        TF *t = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
         neg = neg ? tf_new(TF_OR, neg, t) : t;
     }
     f = f ? tf_new(TF_AND, f, neg) : neg;

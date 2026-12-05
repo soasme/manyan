@@ -5,6 +5,25 @@ Unreleased:
   lazy, updated by `EXCEPT`, the value the update gives in an initial
   predicate, an action, `ENABLED` and a temporal property, as Manyan
   does (tlaplus#1515), and SANY's tests gain its `Github1515` models.
+- `Print` and `PrintT` in a fairness condition or a temporal property
+  print as TLC prints them: as the search expands each state, Manyan
+  evaluates there what TLC does, each order of solution's conditions on
+  each step and on the state, then each tableau node's literals on each
+  successor, in the order TLC's table holds the successors, and the
+  actions they take print with them, as `ENABLED <<A>>_v` and
+  `WF_v(A)`'s steps do. The check after the search prints nothing again
+  but where TLC evaluates the properties again, naming those a
+  counterexample violates.
+- A temporal property's constant parts are evaluated once, as TLC
+  translates the property as it starts, and again only where it names
+  the properties a counterexample violates: SANY's test model
+  Github1515DoubleEval prints "ARG-EVALUATED" once, as TLC does.
+- The constant definitions an instance brings, `I!D` for `I == INSTANCE
+  M` or `D` for an unnamed one, are evaluated as TLC starts, in the order
+  the module's context has them, and kept, once for each instance: their
+  `Print`s show then, not where they are used. A constant function
+  definition, `f[x \in S] == e`, is computed as TLC starts too, whether
+  or not anything has used it yet.
 - The port of SANY's tests finds a module in a file named in another
   case, as SANY does on the file systems they are written on, and reads
   an `EXTENDS` list to its last name, not into the lines after it.
