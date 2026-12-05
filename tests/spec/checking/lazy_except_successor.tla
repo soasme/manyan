@@ -1,5 +1,4 @@
 ---- MODULE lazy_except_successor ----
-\* semantics: f[2] is TRUE after Create, so Use reaches pc = 2, where TLC ignores the EXCEPT
 \* tlaplus#1515: a variable's lazy function updated by EXCEPT, applied in
 \* the next action; the view keeps the EXCEPT from being applied before.
 EXTENDS Naturals

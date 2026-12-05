@@ -5,11 +5,11 @@ State 1: <Initial predicate>
 /\ f = <<FALSE, FALSE>>
 /\ pc = 0
 
-State 2: <Create line 9, col 11 to line 9, col 58 of module lazy_except_successor>
+State 2: <Create line 8, col 11 to line 8, col 58 of module lazy_except_successor>
 /\ f = <<FALSE, TRUE>>
 /\ pc = 1
 
-State 3: <Use line 10, col 8 to line 10, col 47 of module lazy_except_successor>
+State 3: <Use line 9, col 8 to line 9, col 47 of module lazy_except_successor>
 /\ f = <<FALSE, TRUE>>
 /\ pc = 2
 

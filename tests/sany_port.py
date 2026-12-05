@@ -29,6 +29,7 @@ test SANY's Java interfaces, not a module's outcome; nor do the tests
 SKIP names, each for its reason. The expected outcomes are then SANY's
 own: make bless-lint ONLY=sany/.
 """
+import functools
 import re
 import shutil
 import subprocess
@@ -37,7 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "tests/lint/sany"
-REV = "40a7882d69f4d99c29b431d53345417a17812625"
+REV = "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
 # The tests left out, and why: each a known gap or a decision of docs/manual.md.
 PLUSCAL = "SANY translates the PlusCal algorithm again and reports how its translation differs"
 PROOF_LEVEL = "proof steps and ASSUME/PROVE are not level-checked"
@@ -91,16 +92,29 @@ def write(path, text, directories):
 
 def uses(text):
     text = re.sub(r"\(\*.*?\*\)|\\\*[^\n]*", "", text, flags=re.S)
-    for names in re.findall(r"\bEXTENDS\b([\w\s,]+)", text):
+    for names in re.findall(r"\bEXTENDS\s+(\w+(?:\s*,\s*\w+)*)", text):
         yield from re.findall(r"\w+", names)
     yield from re.findall(r"\bINSTANCE\s+(\w+)", text)
+
+
+@functools.cache
+def listing(directory):
+    return {p.name: p for p in directory.glob("*.tla")}
+
+
+def module_file(directory, name):
+    """The file of module name in directory: named so, or else in another case,
+    as SANY finds it on the case-insensitive file systems tlaplus's tests are
+    written on (test-model/suite's test208 instantiates Test1, in test1.tla)."""
+    files = listing(directory)
+    return files.get(f"{name}.tla") or next((p for n, p in sorted(files.items()) if n.lower() == f"{name}.tla".lower()), None)
 
 
 def resolve(name, directories, seen):
     """The modules name is, from the first of directories that has it, and those it uses."""
     if name in seen:
         return
-    path = next((d / f"{name}.tla" for d in directories if (d / f"{name}.tla").exists()), None)
+    path = next(filter(None, (module_file(d, name) for d in directories)), None)
     if path is None:
         return
     seen[name] = path

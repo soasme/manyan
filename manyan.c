@@ -8351,7 +8351,7 @@ static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which nam
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
 
 /* The codes TLC and SANY know: TLC's EC constants and SANY's ErrorCode
-   values, as ranges, as of TLC 40a7882. */
+   values, as ranges, as of TLC 5073dc5. */
 static const int known_codes[][2] = {
     {-123456, -123456}, {-1, 0}, {1000, 1003}, {1005, 1005}, {1101, 1102}, {2000, 2001}, {2100, 2149},
     {2154, 2274}, {2279, 2287}, {2300, 2301}, {2400, 2405}, {2501, 2502}, {2772, 2780}, {3000, 3002},
@@ -14611,8 +14611,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1795826651), mk_str(intern("2026-11-28T00:44:11.352Z")), mk_int(9099),
-                     mk_str(intern("40a7882")), mk_str(intern("2026.11.28.004411"))};
+    Value *vals[] = {mk_int(1796326328), mk_str(intern("2026-12-03T19:32:08.813Z")), mk_int(9102),
+                     mk_str(intern("5073dc5")), mk_str(intern("2026.12.03.193208"))};
     return mk_record(5, names, vals);
 }
 

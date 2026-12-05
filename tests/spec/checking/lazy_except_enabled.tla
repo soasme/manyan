@@ -1,5 +1,4 @@
 ---- MODULE lazy_except_enabled ----
-\* semantics: F[2] is TRUE, so the action is enabled, where TLC ignores the EXCEPT
 \* tlaplus#1515: an EXCEPT on a lazy function, applied under ENABLED.
 EXTENDS Naturals
 VARIABLE pc

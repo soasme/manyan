@@ -28,11 +28,11 @@ PREFIX ?= /usr/local
 OBJDIR = .obj
 
 # TLA+ tools 1.8.0, the oracle, pinned by checksum. 1.8.0 is a pre-release,
-# whose jar can be rebuilt under the same tag: this one is commit 40a7882d69f4
-# (its manifest's X-Git-Revision), built 2026-11-28.
+# whose jar can be rebuilt under the same tag: this one is commit 5073dc59fc5b
+# (its manifest's X-Git-Revision), built 2026-12-03.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
 TLA_URL = https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-TLA_SHA256 = df7cef5d37bcca879817424c001696e07fd094d68a72690449af3045fd972469
+TLA_SHA256 = 05d7411488abe0abaa2a9f6c8cbb2a1cfa5003e25775b3b8e4c80999bb32f63e
 # CommunityModules on TLC's class path, as tlaplus/Examples' CI puts it,
 # give the modules of its names, such as IOUtils, their Java operators.
 COMMUNITY_REV = 202611060952

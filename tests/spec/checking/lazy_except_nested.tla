@@ -1,5 +1,4 @@
 ---- MODULE lazy_except_nested ----
-\* semantics: F[2][2] is TRUE, so Next reaches pc = 1, where TLC ignores the EXCEPT
 \* tlaplus#1515: a nested EXCEPT on a lazy function, applied in an action.
 EXTENDS Naturals
 VARIABLE pc

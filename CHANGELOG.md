@@ -1,3 +1,14 @@
+Unreleased:
+
+- The oracle is TLC 1.8.0 at 5073dc5, the build of the v1.8.0 release
+  now: `TLCGet("revision")` is its. TLC there gives a function it keeps
+  lazy, updated by `EXCEPT`, the value the update gives in an initial
+  predicate, an action, `ENABLED` and a temporal property, as Manyan
+  does (tlaplus#1515), and SANY's tests gain its `Github1515` models.
+- The port of SANY's tests finds a module in a file named in another
+  case, as SANY does on the file systems they are written on, and reads
+  an `EXTENDS` list to its last name, not into the lines after it.
+
 2026-12-05 0.21.0:
 
 - `Trace` is TLC's where no state is complete yet: `<<[]>>` in an
