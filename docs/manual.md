@@ -90,6 +90,7 @@ its file without it.
 | `-Dk=v` | set Java's system property `k`, which `TLCGet("-Dk")` reads, as `java -Dk=v` does; `-Dtlc2.tool.impl.Tool.cdot=true` turns on TLC's incomplete action composition `A \cdot B`; `-DTLA-Library=DIR:DIR` names the directories, `;`-separated on Windows, where a module not beside the spec is looked for, in order, before the standard modules, as TLC's |
 | `-stack N` | let expressions nest and definitions call at most N deep, and report TLC's `StackOverflowError` past that (exit 255 while parsing, 75 while evaluating); TLC's own depth depends on its Java stack. Without it calls go 5000 deep and parsing as deep as the C stack goes, so a spec nested far deeper crashes |
 | `-userFile FILE` | write the output of `Print` and `PrintT` to FILE instead of standard output |
+| `-tool` | frame each message as TLC's `-tool` does, for the TLA⁺ VSCode extension and the Toolbox: `@!@!@STARTMSG code:class @!@!@`, the message's lines, `@!@!@ENDMSG code @!@!@`, with TLC's message codes and classes (0 info, 1 error, 2 bug, 3 warning, 4 state); a message within another's text is framed too, and the run's stages, times and last progress are printed, as TLC's are. No `_TTrace` spec is written, as TLC writes none. Manyan leaves out what it does not compute: the nested expressions TLC was evaluating at an error (2103), the outdegree of the state graph (2268) and the probability of a collision based on the actual fingerprints |
 | `-difftrace` | print each state of a trace after the first as the variables that changed, as TLC does; the last state model checking reports is printed whole |
 | `-inv EXPR` | also check `EXPR` as an invariant, after the configuration's, as TLC's `-inv`: an operator of the spec keeps its name, another expression is named `__DebuggerExpr__` and the time in milliseconds |
 | `-invlevel N` | report the first behavior of N states, as TLC's: the invariant `TLCGet("level") < N` |
@@ -519,8 +520,8 @@ Not supported, by decision, each for the reason given:
 - `-dfid`: TLC's iterative deepening searches depth-first to a bound it
   raises, and finds a longer trace than breadth-first, which finds the
   shortest and checks the whole state space without a bound.
-- `-coverage` and `-tool`: their output is TLC's cost model and its
-  Toolbox's message codes, made for the Toolbox's views.
+- `-coverage`: its output is TLC's cost model, made for the Toolbox's
+  views.
 - `-debugger` and `-debug`: the first serves TLC's state to a debugger
   front-end, as the TLA⁺ VSCode extension, over the Debug Adapter
   Protocol; the second prints TLC's own internals.
