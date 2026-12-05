@@ -89,6 +89,8 @@ typedef struct {
     int allow_io;         /* the spec may run programs, read the environment, and read and write files, as CommunityModules' IOUtils, Json and CSV do (-allow-io) */
     long long max_set_size;  /* TLC's bound on the elements of a set it builds, when max_set_size_given; else its 1000000 (-maxSetSize) */
     int max_set_size_given;
+    int coverage;         /* minutes between TLC's coverage statistics, which it prints also as it ends, when coverage_given (-coverage) */
+    int coverage_given;
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 

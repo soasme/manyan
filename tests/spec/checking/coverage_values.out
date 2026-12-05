@@ -1,0 +1,51 @@
+Finished computing initial states: 1 distinct state generated.
+Model checking completed. No error has been found.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<f line 7, col 11 to line 7, col 11 of module coverage_values>: 17
+<q line 7, col 17 to line 7, col 17 of module coverage_values>: 3
+<r line 7, col 14 to line 7, col 14 of module coverage_values>: 3
+<Init line 8, col 1 to line 8, col 4 of module coverage_values>: 1:1
+  line 8, col 13 to line 8, col 30 of module coverage_values: 1:2
+  |line 8, col 20 to line 8, col 23 of module coverage_values: 1
+  line 8, col 35 to line 8, col 56 of module coverage_values: 1
+  line 8, col 61 to line 8, col 72 of module coverage_values: 1
+<Step line 9, col 1 to line 9, col 7 of module coverage_values>: 8:24
+  line 9, col 15 to line 9, col 22 of module coverage_values: 24
+  |line 9, col 15 to line 9, col 18 of module coverage_values: 54
+  line 10, col 15 to line 10, col 83 of module coverage_values: 24
+  |line 10, col 20 to line 10, col 83 of module coverage_values: 24
+  ||line 10, col 21 to line 10, col 21 of module coverage_values: 24
+  ||line 10, col 30 to line 10, col 68 of module coverage_values: 24
+  ||line 10, col 37 to line 10, col 68 of module coverage_values: 24
+  |||line 10, col 40 to line 10, col 47 of module coverage_values: 24
+  |||line 10, col 61 to line 10, col 68 of module coverage_values: 15
+  ||line 10, col 71 to line 10, col 82 of module coverage_values: 24
+  line 11, col 15 to line 11, col 82 of module coverage_values: 24
+  |line 11, col 20 to line 11, col 82 of module coverage_values: 24
+  ||line 11, col 21 to line 11, col 21 of module coverage_values: 24
+  ||line 11, col 36 to line 11, col 72 of module coverage_values: 24
+  |||line 11, col 41 to line 11, col 45 of module coverage_values: 24
+  |||line 11, col 50 to line 11, col 56 of module coverage_values: 12
+  |||line 11, col 61 to line 11, col 72 of module coverage_values: 12
+  line 12, col 15 to line 12, col 25 of module coverage_values: 24
+<Recv line 13, col 1 to line 13, col 4 of module coverage_values>: 18:18
+  line 13, col 12 to line 13, col 19 of module coverage_values: 45
+  |line 13, col 12 to line 13, col 12 of module coverage_values: 27
+  |line 13, col 16 to line 13, col 19 of module coverage_values: 27
+  line 15, col 17 to line 15, col 28 of module coverage_values: 18
+  line 16, col 17 to line 16, col 44 of module coverage_values: 18
+  line 17, col 17 to line 17, col 27 of module coverage_values: 18
+<Inv line 19, col 1 to line 19, col 3 of module coverage_values>
+  line 19, col 8 to line 19, col 57 of module coverage_values: 27
+<Len2 line 20, col 1 to line 20, col 4 of module coverage_values>
+  line 20, col 18 to line 20, col 23 of module coverage_values: 27
+  line 20, col 28 to line 20, col 47 of module coverage_values: 27
+<Pos line 21, col 1 to line 21, col 3 of module coverage_values>
+  line 21, col 8 to line 21, col 59 of module coverage_values: 27
+  |line 21, col 37 to line 21, col 40 of module coverage_values: 54
+  |line 21, col 45 to line 21, col 59 of module coverage_values: 54
+  |line 21, col 17 to line 21, col 24 of module coverage_values: 27
+End of statistics.
+43 states generated, 27 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 7.
+exit 0
