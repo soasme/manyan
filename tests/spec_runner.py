@@ -62,6 +62,10 @@ LOW_MEMORY = re.compile(
     r"^Warning: Liveness checking will be extremely slow because TLC is running low on memory\.\n"
     r"Try allocating more memory to the Java pool \(heap\) in future TLC runs\.\n"
     r"(\(Use the -nowarning option to disable this warning\.\)\n)?", re.M)
+NESTED = "The error occurred when TLC was evaluating the nested"
+# With -tool each message is framed with its code; one of noise only is left out.
+FRAMED = re.compile(r"^@!@!@STARTMSG \d+:\d @!@!@\n((?:.*\n)*?)@!@!@ENDMSG \d+ @!@!@\n", re.M)
+PARSE_FAILED = re.compile(r"(Error: |@!@!@STARTMSG \d+:1 @!@!@\n)Parsing or semantic analysis failed\.")
 
 
 OUTPUT_LIMIT = 64 << 20
@@ -205,14 +209,21 @@ def workers(memory, most=8):
     return max(1, min(most, total // 2 // memory))
 
 
+def dropped(text):
+    """Whether a message's text is left out: noise, or where TLC was evaluating."""
+    return text.startswith(NESTED) or all(NOISE.match(line) for line in text.splitlines())
+
+
 def normalize(output, directory, traced=False):
-    if "Error: Parsing or semantic analysis failed." in output:
-        return "Error: Parsing or semantic analysis failed.\n"
+    failed = PARSE_FAILED.search(output)
+    if failed:
+        return failed.group(0) + "\n"
     output = LOW_MEMORY.sub("", output)
+    output = FRAMED.sub(lambda m: "" if dropped(m.group(1)) else m.group(0), output)
     lines = []
     nested = False
     for line in output.replace(str(directory) + "/", "").splitlines():
-        if line.startswith("Error: The error occurred when TLC was evaluating the nested"):
+        if line.startswith("Error: " + NESTED):
             nested = True
         if nested:
             nested = line.strip() != ""

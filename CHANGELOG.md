@@ -16,6 +16,14 @@ Unreleased:
 - `-maxSetSize N`: a set of more than N elements, 10^6 without it, fails
   as TLC's does where TLC builds it: `Attempted to construct a set with
   too many elements (>N).`
+- `-tool`, as TLC's: each message is framed with its code and class,
+  `@!@!@STARTMSG 2217:4 @!@!@` to `@!@!@ENDMSG 2217 @!@!@`, which the
+  TLA⁺ VSCode extension and the Toolbox read, and a message within
+  another's text is framed too, as TLC's exception holds it: an error's
+  code is found from its text by TLC's templates. The run's stages, its
+  last progress, the optimistic probability of a collision and its times
+  are printed as TLC prints them; a simulation's progress takes the
+  model checker's form. Without `-tool` the output is as before.
 - The oracle is TLC 1.8.0 at 5073dc5, the build of the v1.8.0 release
   now: `TLCGet("revision")` is its. TLC there gives a function it keeps
   lazy, updated by `EXCEPT`, the value the update gives in an initial

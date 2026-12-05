@@ -405,6 +405,215 @@ static char *buf_take(Buf *b) {
     return s;
 }
 
+/* ---------------------------------------------------------------- messages */
+
+/* TLC's messages, each of a code (its EC) and a class (MP's), which
+   without -tool prints as a prefix. With -tool, as for the Toolbox and
+   the VSCode extension, each is framed with both instead, its text on
+   lines of their own; a message within another's text is framed too. */
+enum { M_INFO, M_ERROR, M_BUG, M_WARNING, M_STATE };
+static int tool;   /* -tool */
+#define START_FRAME "@!@!@STARTMSG %d:%d @!@!@\n"
+#define END_FRAME "@!@!@ENDMSG %d @!@!@"
+
+static void begin_message(int code, int class) {
+    static const char *prefix[] = {"", "Error: ", "TLC Bug: ", "Warning: ", "State "};
+    if (tool) printf(START_FRAME, code, class);
+    else fputs(prefix[class], stdout);
+}
+
+/* Ends the message of code begun, its text printed to a newline. */
+static void end_message(int code) {
+    if (tool) printf(END_FRAME "\n", code);
+}
+
+static void vmessage(int code, int class, const char *fmt, va_list ap) {
+    begin_message(code, class);
+    vprintf(fmt, ap);
+    end_message(code);
+}
+
+static void message(int code, int class, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vmessage(code, class, fmt, ap);
+    va_end(ap);
+}
+
+/* TLC's messages that Manyan raises as an error's text, each by its code
+   and template (MP's, %N% standing for any text), the first it fills.
+   TLC raises these as exceptions whose text is the message, so framed
+   with -tool where it prints them within another message; any other
+   error's text is plain (code 0), and of code 1000 where it is printed as
+   a message of its own. */
+static const struct { int code; const char *text; } templates[] = {
+    {1000, "Could not find operator: %1% in module: %2%"},
+    {1000, "In evaluating TLCExt!Trace, the state is not completely specified yet %1%"},
+    {2132, "The first argument of Assert evaluated to FALSE; the second argument was:\n%1%"},
+    {2144, "The EXCEPT was applied to non-existing fields of the value at\n%1%"},
+    {2145, "TLCGet(%1%) was undefined."},
+    {2154, "Attempted to apply the operator overridden by the Java method\n%1%,\nbut it produced the following error:\n%2%"},
+    {2155, "Attempted to compare %1% with the value\n%2%"},
+    {2157, "Attempted to apply TransitiveClosure to a set containing\nthe following value:\n%1%"},
+    {0, "Attempted to check if the value:\n%1%\nis an element of a set of %2%-tuples."},
+    {2158, "Attempted to check if the value:\n%1%\nis an element of %2%."},
+    {2164, "The arguments to %1% are not appropriate."},
+    {2165, "Choose can only deal with numbers up to %1%"},
+    {2169, "The %1% argument of %2% should be a %3%, but instead it is:\n%4%"},
+    {2176, "Applying %1% to the following value,\nwhich is not %2%:\n%3%"},
+    {2177, "Attempted to apply BagUnion to the following set, whose\nelement is not a bag:\n%1%"},
+    {0, "Overflow when computing the number of elements in:\n[%1% -> %2%]"},   /* a set of functions' is plain */
+    {0, "Overflow when computing the number of elements in (%1%"},   /* a set of tuples' too */
+    {2178, "Overflow when computing %1%"},
+    {2179, "The second argument of \\div is 0."},
+    {2180, "0^0 is undefined."},
+    {2181, "Attempted to compute cardinality of the value\n%1%"},
+    {2182, "Evaluating an expression of the form %1% when s is not a %2%:\n%3%"},
+    {2183, "The %1% argument of %2% must be in the domain of its %3% argument:\n%4%\n, but instead it is\n%5%"},
+    {2184, "Attempted to apply %1% to the empty sequence."},
+    {2215, "TLC expected a %1% value, but did not find one. %2%"},
+    {2222, "The constant parameter %1% is not assigned a value by the configuration file."},
+    {2223, "In the configuration file, the identifier %1% appears\non the right-hand side of a <- after already appearing on the\nleft-hand side of one."},
+    {2224, "The configuration file substitutes for %1% with the undefined identifier %2%."},
+    {2225, "The configuration file substitutes for %1% with %2% of different number of arguments."},
+    {2226, "In the configuration file, the identifier %1% does not appear in the specification."},
+    {2227, "The configuration file cannot specify both INIT/NEXT and SPECIFICATION fields."},
+    {2228, "TLC requires %1% not to take any argument."},
+    {2228, "TLC requires %1% not to take any argument, but one was given: %2%"},
+    {2229, "The %1% %2% specified in the configuration file\nis not defined in the specification."},
+    {2230, "The %1% of %2% is equal to %3%"},
+    {2231, "The configuration file did not specify the initial state predicate."},
+    {2232, "The configuration file did not specify the next state predicate."},
+    {2233, "The %1% %2% cannot be a constant."},
+    {2236, "The operator %1%, which equals %2%,\ncannot be used as a %3%"},
+    {2237, "The spec is trivially false because %1% is false."},
+    {2239, "TLC cannot handle this conjunct of the spec:\n%1%"},
+    {2240, "The specification contains more than one conjunct of the form [][Next]_v,\nbut TLC can handle only specifications with one next-state relation."},
+    {2242, "The arity of the operator %1% is inconsistent in the configuration file."},
+    {2244, "TLC can't handle real numbers.\n%1%"},
+    {2245, "In the configuration file, the module name %1% is not a module in the specification."},
+    {2246, "TLC expected a %1% expression, but did not find one.\n%2%"},
+    {2247, "In computing %1%, TLC expected a %2% expression,\nbut instead found %3%.\n%4%"},
+    {2248, "In computing %1%, TLC expected a %2% expression,\nbut didn't find one.\n%3%"},
+    {2257, "The stuttering counterexample above may be caused by the absence of a behavior specification %1%"},
+    {2259, "The stuttering counterexample above may be caused by the absence of a fairness constraint %1%"},
+    {2260, "In computing ENABLED, TLC encountered a temporal formula (%1%).\n%2%"},
+    {2261, "TLC encountered a temporal formula (%1%) when evaluating a predicate or action.\n%2%"},
+    {2213, "TLC cannot handle the temporal formula %1%"},
+    {2265, "TLC can't handle a number this big.\n%1%"},
+    {2266, "The %1% argument of %2% should be an %3%, but instead it is:\n%4%"},
+    {2272, "The formula %1% at %2% is an action-level formula %3% define a temporal property: %4%"},
+    {2274, "The formula %1% at %2% is an action-level formula %3% To check that infinitely many %4%"},
+    {2273, "The formula %1% at %2% is an action-level formula %3% define a temporal property by applying %4%"},
+    {2280, "In evaluation, the identifier %1% is either undefined or not an operator.\n%2%"},
+    {2281, "The configuration file substitutes constant %1% with non-constant %2%"},
+    {2283, "The argument of %1% should be a %2%, but instead it is:\n%3%"},
+    {5003, "TLC found an error in the configuration file at line %1%\nThe keyword %2% was not followed by an identifier."},
+    {5004, "TLC found an error in the configuration file at line %1%\nThe keyword %2% appeared twice."},
+    {5005, "TLC found an error in the configuration file at line %1%\nExpected an identifier after %2%."},
+    {5006, "TLC found an error in the configuration file at line %1%\nIt was expecting %2%, but did not find it."},
+    {5007, "TLC found an error in the configuration file:\n%1%"},
+};
+
+/* Whether text s fills template t. */
+static int fills(const char *t, const char *s) {
+    for (;; t++, s++) {
+        if (*t == '%' && isdigit((unsigned char)t[1])) {
+            t = strchr(t + 1, '%') + 1;
+            for (;; s++) {
+                if (fills(t, s)) return 1;
+                if (!*s) return 0;
+            }
+        }
+        if (*t != *s) return 0;
+        if (!*t) return 1;
+    }
+}
+
+/* The code of TLC's message that text is, 0 if it fills no template. */
+static int text_code(const char *text) {
+    for (size_t i = 0; tool && i < sizeof templates / sizeof *templates; i++)
+        if (fills(templates[i].text, text)) return templates[i].code;
+    return 0;
+}
+
+/* The code of an error's text as a message of its own: its own, or 1000. */
+static int own_code(const char *text) {
+    int code = text_code(text);
+    return code ? code : 1000;
+}
+
+/* An error's text as TLC's exception holds it: with -tool framed by its
+   code, if it is a message of TLC's. */
+static void exception_text(Buf *b, const char *text) {
+    int code = text_code(text);
+    if (code) buf_printf(b, START_FRAME, code, M_INFO);
+    buf_puts(b, text);
+    if (code) buf_printf(b, "\n" END_FRAME, code);
+}
+
+/* A message of TLC's printed only with -tool, whose reader wants it: the
+   run's stages, times and progress, which Manyan otherwise leaves out. */
+static void tool_message(int code, const char *fmt, ...) {
+    if (!tool) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vmessage(code, M_INFO, fmt, ap);
+    va_end(ap);
+}
+
+/* The time now as TLC prints it. */
+static const char *now_text(void) {
+    static char s[32];
+    time_t t = time(NULL);
+    strftime(s, sizeof s, "%Y-%m-%d %H:%M:%S", localtime(&t));
+    return s;
+}
+
+/* The milliseconds since the check began. */
+static struct timespec run_begun;
+static int64_t run_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)(t.tv_sec - run_begun.tv_sec) * 1000 + (t.tv_nsec - run_begun.tv_nsec) / 1000000;
+}
+
+/* n as TLC prints a count in its progress, its thousands grouped. */
+static const char *grouped(int64_t n, char s[32]) {
+    char d[32];
+    int k = snprintf(d, sizeof d, "%lld", (long long)n), j = 0;
+    for (int i = 0; i < k; i++) {
+        if (i && d[i - 1] != '-' && (k - i) % 3 == 0) s[j++] = ',';
+        s[j++] = d[i];
+    }
+    s[j] = 0;
+    return s;
+}
+
+/* " at" the time now, as TLC ends some messages, with -tool. */
+static const char *tool_at(void) {
+    static char s[40];
+    snprintf(s, sizeof s, " at %s", now_text());
+    return tool ? s : "";
+}
+
+/* Where TLC prints the nested expressions it was evaluating, which
+   Manyan leaves out: the blank line that ends them, alone of a message. */
+static void evaluating_left_out(void) {
+    if (!tool) printf("\n");
+}
+
+/* SANY is done, its errors printed: TLC starts. */
+static void sany_finished(void) {
+    tool_message(2219, "SANY finished.\n");
+    tool_message(2185, "Starting... (%s)\n", now_text());
+}
+
+static void parse_failed(void) {
+    sany_finished();
+    message(3002, M_ERROR, "Parsing or semantic analysis failed.\n");
+}
+
 /* ---------------------------------------------------------------- strings */
 
 /* Every identifier and string is interned; strings compare by the order in
@@ -571,23 +780,25 @@ static _Noreturn void vfail(Expr *e, int module, int status, const char *fmt, va
     char *small = xmalloc((size_t)n + 1);
     vsnprintf(small, (size_t)n + 1, fmt, ap);
     error_reset();
-    /* TLC's evaluator wraps an error in each Java method it is raised in;
-       an evaluation method wraps any error raised in it. */
+    /* TLC's evaluator wraps an error in each Java method it is raised in,
+       the innermost first; an evaluation method wraps any error raised in it. */
+    Buf text = {0};
+    buf_puts(&text, small);
     int wrapped = 0;
-    for (int i = 0; i < java_depth && i < 64; i++)
+    for (int i = (java_depth < 64 ? java_depth : 64) - 1; i >= 0; i--)
         if (!module || strstr(java_frames[i], "ExprOrOpArgNode[]")) {
-            buf_printf(&error_message, "Attempted to apply the operator overridden by the Java method\n%s,\n"
+            if (!wrapped) loc_line(&text, e);
+            Buf outer = {0};
+            buf_printf(&outer, "Attempted to apply the operator overridden by the Java method\n%s,\n"
                        "but it produced the following error:\n", java_frames[i]);
+            exception_text(&outer, text.s);
+            xfree(text.s);
+            text = outer;
             wrapped = 1;
         }
-    if (wrapped) {
-        buf_puts(&error_message, small);
-        loc_line(&error_message, e);
-        e = NULL;
-        module = 2;
-    } else {
-        buf_puts(&error_message, small);
-    }
+    buf_puts(&error_message, text.s);
+    xfree(text.s);
+    if (wrapped) e = NULL, module = 2;
     xfree(small);
     java_depth = 0;   /* errors are caught outside every standard operator */
     error_expr = e;
@@ -2925,9 +3136,14 @@ static const char *breakpoint;   /* the -inv expression being read, whose errors
 /* TLC's error in an -inv expression: a syntax error, or one SANY finds
    after (Unknown location), its own if why is NULL. */
 static _Noreturn void breakpoint_error(int syntax, const char *why) {
-    printf("Error: Parsing or semantic analysis failed.Parsing or semantic analysis failed.%s", syntax ? "" : "Unknown location\n\n");
+    begin_message(2171, M_ERROR);
+    printf("Parsing or semantic analysis failed.");
+    begin_message(2171, M_INFO);   /* the exception's message, TLC's own */
+    printf("Parsing or semantic analysis failed.%s", syntax ? "" : "Unknown location\n\n");
     if (why) printf("%s\n", why);
     else printf("%s error while parsing breakpoint expression \"%s\"\n", syntax ? "Syntax" : "Semantic", breakpoint);
+    end_message(2171);
+    end_message(2171);
     stop(MANYAN_ERROR_PARSE);
 }
 
@@ -2939,7 +3155,7 @@ static _Noreturn void parse_error(const char *file, int line, int col, const cha
     vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
     printf("***Parse Error***\n%s at line %d, column %d in %s\n\n", msg, line, col, file);
-    printf("Error: Parsing or semantic analysis failed.\n");
+    parse_failed();
     stop(MANYAN_ERROR_PARSE);
 }
 
@@ -3926,7 +4142,7 @@ static int binary_nesting;   /* every nesting of expressions passes here */
 /* An expression whose operators all bind tighter than `bound` (§6.1). */
 static Expr *parse_binary(int bound) {
     if (++binary_nesting > stack_limit && stack_limit) {
-        printf("Error: %s\n", stack_overflow);
+        message(1005, M_ERROR, "%s\n", stack_overflow);
         stop(MANYAN_ERROR);
     }
     const OpInfo *last;   /* the operator before the next one, as on SANY's stack */
@@ -5209,7 +5425,7 @@ static Module *parse_text(const char *text, const char *path) {
 static void check_file_name(Module *m, const char *name) {
     if (strcmp(S(m->name), name) == 0) return;
     printf("File name '%s' does not match the name '%s' of the top level module it contains.\n\n", name, S(m->name));
-    printf("Error: Parsing or semantic analysis failed.\n");
+    parse_failed();
     stop(MANYAN_ERROR_PARSE);
 }
 
@@ -5282,7 +5498,7 @@ static Module *read_module(int name, Module *from) {
     }
     if (!text) {
         printf("Cannot find source file for module %s imported in module %s.\n\n", S(name), S(from->name));
-        printf("Error: Parsing or semantic analysis failed.\n");
+        parse_failed();
         stop(MANYAN_ERROR_PARSE);
     }
     Module *m = parse_text(text, path);
@@ -5386,7 +5602,7 @@ static _Noreturn void semantic_errors(int n, Expr **where, char (*msg)[1024]) {
         printf("%s\n\n%s\n\n", at.s ? at.s : "Unknown location", msg[i]);
         xfree(at.s);
     }
-    printf("Error: Parsing or semantic analysis failed.\n");
+    parse_failed();
     stop(MANYAN_ERROR_PARSE);
 }
 
@@ -7043,7 +7259,7 @@ static void lint_records(Module *m) {
 static void resolve_module(Module *m) {
     if (m->resolved == 1) {
         printf("Circular dependency among .tla files: module %s depends on itself.\n", S(m->name));
-        printf("Error: Parsing or semantic analysis failed.\n");
+        parse_failed();
         stop(MANYAN_ERROR_PARSE);
     }
     if (m->resolved) return;
@@ -8547,7 +8763,7 @@ static Value *fcndef_value(Def *d, Ctx c) {
 
 static int nowarning;   /* TLC's warnings off (-nowarning) */
 static int keep_going;   /* -continue: a violated invariant or action property is reported, and the search goes on */
-static int te_write;     /* TLC writes a trace exploration spec of the behavior it prints: unless -continue, -noGenerateSpecTE or of one, but with -generateSpecTE */
+static int te_write;     /* TLC writes a trace exploration spec of the behavior it prints: unless -continue, -noGenerateSpecTE, -tool or of one, but with -generateSpecTE */
 static int te_spec;      /* and checks its postcondition writing the behavior, but with -noGenerateSpecTEBin */
 static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which names "actions" */
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
@@ -8625,25 +8841,28 @@ static int warns(int code) { return !nowarning || as_error(code); }
 static int warned;
 static void warning(int code, const char *text) {
     if (as_error(code)) {
-        printf("Error: %s\n", text);
+        message(code, M_ERROR, "%s\n", text);
         stop(MANYAN_ERROR);
     }
     if (nowarning) return;
     if (has_code(suppressed, code)) { warned++; return; }   /* as TLC, which keeps it among those printed */
-    printf("Warning: %s\n", text);
-    if (!warned++) printf("(Use the -nowarning option to disable this warning.)\n");
+    begin_message(code, M_WARNING);
+    printf("%s\n", text);
+    if (!warned++ && !tool) printf("(Use the -nowarning option to disable this warning.)\n");
+    end_message(code);
     fflush(stdout);
 }
 
 static char **except_seen;
 static int nexcept_seen;
 /* TLC's warning that an EXCEPT names a key outside the domain, each
-   message once: the first, with the -nowarning line, is another. */
+   message once: the first, with the -nowarning line, is another, but
+   with -tool, which leaves the line out. */
 static void warn_except(Expr *e) {
     if (!warns(2144)) return;
     if (in_worker) worker_cannot();   /* the search prints in order */
     Buf b = {0};
-    buf_puts(&b, warned ? "+" : "-");
+    buf_puts(&b, warned || tool ? "+" : "-");
     buf_puts(&b, "The EXCEPT was applied to non-existing fields of the value at\n");
     loc_text(&b, e);
     for (int i = 0; i < nexcept_seen; i++)
@@ -11356,6 +11575,21 @@ static ManyanResult *found;
 static void found_counts(int64_t generated, int64_t distinct, int64_t left, int64_t depth) {
     if (found) found->generated = generated, found->distinct = distinct, found->left = left, found->depth = depth;
 }
+
+/* TLC's counts as the search ends, with -tool the last progress first. */
+static void report_counts(int64_t generated, int distinct, int left, int depth) {
+    if (tool) {
+        double minutes = (run_ms() > 0 ? run_ms() : 1) / 60000.0;
+        char g[32], d[32], l[32], gm[32], dm[32];
+        tool_message(2200, "Progress(%d) at %s: %s states generated (%s s/min), %s distinct states found (%s ds/min), %s states left on queue.\n",
+                     depth, now_text(), grouped(generated, g), grouped((int64_t)(generated / minutes), gm), grouped(distinct, d),
+                     grouped((int64_t)(distinct / minutes), dm), grouped(left, l));
+    }
+    message(2199, M_INFO, "%" PRId64 " states generated, %d distinct states found, %d states left on queue.\n", generated, distinct, left);
+    message(2194, M_INFO, "The depth of the complete state graph search is %d.\n", depth);
+    found_counts(generated, distinct, left, depth);
+}
+
 static void found_violated(int name) {
     if (!found || found->length) return;
     size_t n = 0;
@@ -11529,6 +11763,14 @@ static Value *enum_set(List *l, Expr *src) {
     return s;
 }
 
+/* The text of the error being reported, then where it was. */
+static char *error_whole(void) {
+    Buf t = {0};
+    buf_puts(&t, error_message.s ? error_message.s : "");
+    loc_line(&t, error_expr);
+    return buf_take(&t);
+}
+
 /* The error being reported, which an evaluation whose own error is
    forgotten keeps. */
 typedef struct { Buf msg; Expr *expr; int status, module, stackless; } ErrorState;
@@ -11567,7 +11809,10 @@ NATIVE(n_asserterror) {
     int failed = sigsetjmp(here, 0);
     if (!failed) eval(call->args[1], c);
     else if (error_java) { eval_restore(s); xfree(saved.msg.s); raise_error(); }   /* Java's own exception */
-    int same = failed && !strcmp(error_message.s ? error_message.s : "", S((int)err->num));
+    Buf held = {0};   /* as TLC's exception holds it: framed with -tool */
+    if (failed) exception_text(&held, error_message.s ? error_message.s : "");
+    int same = failed && !strcmp(held.s ? held.s : "", S((int)err->num));
+    xfree(held.s);
     eval_restore(s);
     error_restore(&saved);
     return BOOLV(same);
@@ -13762,6 +14007,16 @@ static void action_label(int action) {
     xfree(b.s);
 }
 
+/* A counterexample's step back into its cycle, by action to state number:
+   with -tool TLC prints it as a state. */
+static void print_back_to(int number, int action) {
+    begin_message(2122, tool ? M_STATE : M_INFO);
+    printf(tool ? "%d: Back to state: " : "Back to state %d: ", number);
+    action_label(action);
+    printf("\n\n");
+    end_message(2122);
+}
+
 static int cur_action;
 
 /* TLC rebuilds the states of a trace from their fingerprints by evaluating
@@ -13937,9 +14192,14 @@ static void state_text(Buf *b, Value **st) {
    error evaluating it is printed as a variable _ALIASEvalError after st's. */
 /* The ALIAS of state st, followed by next, at level; NULL if it fails, why. */
 static Value *alias_value(Value **st, Value **next, int level, Buf *why) {
-    Def *d = late_def(alias_name, "alias", why);
+    Buf t = {0};
+    Def *d = late_def(alias_name, "alias", &t);
     Value *v = NULL;
-    if (!d) return NULL;
+    if (!d) {
+        exception_text(why, t.s);
+        xfree(t.s);
+        return NULL;
+    }
     EvalState saved = eval_save();
     ErrorState error = error_save();
     int64_t saved_level = cur_level;
@@ -13951,8 +14211,7 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why) {
         cur_level = level;
         v = realize(eval(d->body, root_ctx));
     } else {
-        buf_puts(why, error_message.s ? error_message.s : "");
-        if (error_expr && error_expr->mod) buf_puts(why, "\n"), node_text(why, error_expr);
+        exception_text(why, error_whole());
     }
     eval_restore(saved);
     error_restore(&error);
@@ -14066,33 +14325,95 @@ static void print_numbered(int number, int action, Value **st, Value **prev, Val
     /* With -difftrace TLC prints a state after another as what changed, not as the view. */
     int diff = diff_trace && prev && !alias_name, shown = view_trace && view_expr && !diff;
     if (!diff && !shown) trace_state_text(&numbered_text, st, next, number, diff_trace && prev);
-    printf("State %d: ", number);
+    begin_message(2217, M_STATE);
+    printf("%d: ", number);
     action_label(action);
     printf("\n");
     te_add(st);
-    if (shown && print_shown(st)) return;   /* no blank line after a view, as TLC prints it */
-    if (diff) fprint_diff(stdout, prev, st);
-    printf("%s\n", numbered_text.s ? numbered_text.s : "");
+    if (!shown || !print_shown(st)) {   /* no blank line after a view, as TLC prints it */
+        if (diff) fprint_diff(stdout, prev, st);
+        printf("%s\n", numbered_text.s ? numbered_text.s : "");
+    }
+    end_message(2217);
 }
 
 /* TLC's report of a Java exception, up to its message. */
-static void print_exception(const char *cls, const char *then) {
-    printf("Error: TLC threw an unexpected exception.\n"
+static void print_exception(const char *cls, const char *then, const char *text) {
+    begin_message(1000, M_ERROR);
+    printf("TLC threw an unexpected exception.\n"
            "This was probably caused by an error in the spec or model.\n"
            "See the User Output or TLC Console for clues to what happened.\n"
-           "The exception was a %s\n%s", cls, then);
+           "The exception was a %s\n%s%s", cls, then, text);
+    end_message(1000);
 }
 
-/* The message of the error that stopped the search, then where it was. */
-static void error_text(Buf *b) {
-    buf_printf(b, "%s\n", error_message.s ? error_message.s : "");
-    if (error_expr && error_expr->mod) node_text(b, error_expr), buf_puts(b, "\n");
+/* The message of the error that stopped the search, then where it was:
+   within another message (nested), as TLC's exception holds it. */
+static void error_text(Buf *b, int nested) {
+    if (nested) exception_text(b, error_whole());
+    else buf_puts(b, error_whole());
+    buf_puts(b, "\n");
 }
+
+/* The code of the error as a message of its own. */
+static int error_code(void) { return stackless == 2 ? 1005 : own_code(error_whole()); }
 
 static void print_error_text(void) {
     Buf b = {0};
-    error_text(&b);
+    error_text(&b, 1);
     fputs(b.s, stdout);
+    xfree(b.s);
+}
+
+/* The error as a message of its own, as TLC prints its exception. */
+static void print_error(void) {
+    Buf b = {0};
+    error_text(&b, 0);
+    message(error_code(), M_ERROR, "%s", b.s);
+    xfree(b.s);
+}
+
+/* why, an error's text, as a line within another message. */
+static const char *exception_line(const char *why) {
+    static Buf b;
+    b.n = 0;
+    exception_text(&b, why);
+    buf_puts(&b, "\n");
+    return b.s;
+}
+
+/* The error as TLC prints an exception it reports generally (EC.GENERAL). */
+static void print_general_error(void) {
+    Buf b = {0};
+    error_text(&b, 1);
+    message(1000, M_ERROR, "%s", b.s);
+    xfree(b.s);
+}
+
+static void print_state(Value **st);
+
+/* An error of text (within the message), met with the initial state st. */
+static void initial_error(Value **st, const char *text) {
+    begin_message(2102, M_ERROR);
+    fputs(text, stdout);
+    printf("While working on the initial state:\n");
+    print_state(st);
+    printf("\n");
+    end_message(2102);
+}
+
+static void print_initial_error(Value **st) {
+    Buf b = {0};
+    error_text(&b, 1);
+    initial_error(st, b.s);
+    xfree(b.s);
+}
+
+/* The error as Java's exception cls, then. */
+static void print_error_exception(const char *cls, const char *then) {
+    Buf b = {0};
+    error_text(&b, 1);
+    print_exception(cls, then, b.s);
     xfree(b.s);
 }
 
@@ -14114,7 +14435,7 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     for (int i = 0; i + 1 < n; i++) { ntrace_path = i; replay(i ? st[i - 1] : NULL, st[i], i); st[i] = replay_match; }
     /* The last state is printed whole, as TLC prints it. TLC prints an
        initial one as it has it, but rebuilds it to rebuild the behavior. */
-    if (print) printf("Error: The behavior up to this point is:\n");
+    if (print) message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i + 1 < n && print; i++) {
         ntrace_path = i + 1;
         print_numbered(i + 1, state_action(path[i]), st[i], i ? st[i - 1] : NULL, st[i + 1]);
@@ -14136,8 +14457,10 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     else post_behavior(st, acts, n + (s2 != NULL), 0, 0, 1);
 }
 
-/* The error that failed the last behavior printed: its text, its Java exception. */
-static Buf trace_failure;
+/* The error that failed the last behavior printed: its text within a
+   message, and as a message of its own, of its code; its Java exception. */
+static Buf trace_failure, trace_failure_own;
+static int trace_failure_code;
 static const char *trace_failure_java;
 
 /* The behavior from an initial state to state s1, then the state s2
@@ -14156,12 +14479,13 @@ static int trace_states(int s1, Value **s2, int action, int print) {
     if (!sigsetjmp(here, 0)) print_trace_states(s1, s2, action, print);
     else {
         failed = eval_failure_status();
-        trace_failure.n = 0;
-        error_text(&trace_failure);
+        trace_failure.n = trace_failure_own.n = 0;
+        error_text(&trace_failure, 1);
+        error_text(&trace_failure_own, 0);
+        trace_failure_code = error_code();
         trace_failure_java = error_java ? error_java : "tlc2.tool.EvalException";
         if (print == 1) {
-            print_exception(trace_failure_java, ": ");
-            fputs(trace_failure.s, stdout);
+            print_exception(trace_failure_java, ": ", trace_failure.s);
         }
     }
     trace_path = saved_path, ntrace_path = saved_n;
@@ -14199,7 +14523,7 @@ static int check_possibles(void) {
         printf("%s\n", pretty(mk_fcn_from(&keys, &vals)));
         Buf b = {0};
         loc_text(&b, possibles[i].def->body);
-        printf("Error: The _POSSIBLE predicate %s at %s was never witnessed.\n"
+        message(2780, M_ERROR, "The _POSSIBLE predicate %s at %s was never witnessed.\n"
                "Others may be unwitnessed too; only witnessed predicates appear with a\n"
                "non-zero count in the record printed above.\n"
                "See https://explain.tlapl.us/possible-conditions for additional details.\n", S(possibles[i].name), b.s);
@@ -14218,6 +14542,7 @@ static int check_possibles(void) {
    after an error; the model checker as an unexpected exception, but
    ignores it after an error, or with -continue reports it and returns -1. */
 static int post_given;   /* checking a postcondition the command line gives */
+static Value **post_initial;   /* simulating, the initial state that violated a check */
 
 static void te_json(void);
 
@@ -14230,10 +14555,10 @@ static int check_posts(int after_error) {
         else if (posts[i].module) buf_printf(&why, "Could not find operator: %s in module: %s", S(posts[i].name), S(posts[i].module));
         else d[i] = late_def(posts[i].name, "post condition", &why);
         if (d[i]) continue;
-        if (simulating) printf("Error: %s\n", why.s), sim_reporting = 0;   /* thrown out of TLC's simulator */
+        if (simulating && post_initial) initial_error(post_initial, exception_line(why.s)), sim_reporting = 0;
+        else if (simulating) message(own_code(why.s), M_ERROR, "%s\n", why.s), sim_reporting = 0;   /* thrown out of TLC's simulator */
         else if (!after_error || keep_going) {
-            print_exception("java.lang.RuntimeException", ": ");
-            printf("%s\n", why.s);
+            print_exception("java.lang.RuntimeException", ": ", exception_line(why.s));
         }
         xfree(why.s);
         post_trace.n = 0;
@@ -14266,19 +14591,23 @@ static int check_posts(int after_error) {
         loc_text(&b, d[i]->body);
         post_given = posts[i].module != 0;
         if (sigsetjmp(here, 0)) {
-            printf("Error: Evaluating postcondition %s at %s failed.\n", S(posts[i].name), b.s);
+            begin_message(2405, M_ERROR);
+            printf("Evaluating postcondition %s at %s failed.\n", S(posts[i].name), b.s);
             print_error_text();
+            end_message(2405);
             xfree(b.s);
             status = MANYAN_VIOLATION_ASSUMPTION;
             continue;
         }
         Value *v = eval(d[i]->body, root_ctx);
         if (v->kind != V_BOOL) {
-            printf("Error: Evaluating postcondition %s at %s failed.\n"
-                   "TLC expected a boolean value, but did not find one. %s\n", S(posts[i].name), b.s, b.s);
+            Buf why = {0};
+            buf_printf(&why, "TLC expected a boolean value, but did not find one. %s", b.s);
+            message(2405, M_ERROR, "Evaluating postcondition %s at %s failed.\n%s", S(posts[i].name), b.s, exception_line(why.s));
+            xfree(why.s);
             status = MANYAN_VIOLATION_ASSUMPTION;
         } else if (!v->u.i) {
-            printf("Error: Postcondition %s at %s is false.\n", S(posts[i].name), b.s);
+            message(2404, M_ERROR, "Postcondition %s at %s is false.\n", S(posts[i].name), b.s);
             status = MANYAN_VIOLATION_ASSUMPTION;
         }
         xfree(b.s);
@@ -14314,29 +14643,33 @@ static int reported_trace(int s1, Value **s2, int action) {
    of a standard module's operators plainly. */
 static void print_next_failure(int s1, Value **s2, int action, int status) {
     if (status == MANYAN_FAILURE_EVAL && error_module != 1)
-        print_exception(error_java ? error_java : "java.lang.RuntimeException", ": ");
+        print_error_exception(error_java ? error_java : "java.lang.RuntimeException", ": ");
     else
-        printf("Error: ");
-    print_error_text();
+        print_error();
     print_trace(s1, s2, action);
 }
 
-static void print_counts(int queued) {
-    printf("%" PRId64 " states generated, %d distinct states found, %d states left on queue.\n", generated, nstates + npicked_explored, queued);
-    printf("The depth of the complete state graph search is %d.\n", generated ? max_depth : 0);
-    found_counts(generated, nstates + npicked_explored, queued, generated ? max_depth : 0);
-    fflush(stdout);
+/* TLC's report of success: with -tool, with its estimate that two of the
+   distinct states had one fingerprint, as TLC prints it to two digits. */
+static void report_success(int64_t generated, int64_t distinct) {
+    begin_message(2193, M_INFO);
+    printf("Model checking completed. No error has been found.\n");
+    if (tool) {
+        double p = distinct * ((generated - distinct) / 18446744073709551616.0);
+        char e[32];
+        snprintf(e, sizeof e, "%.1E", p);   /* d.dE-nn: Java's exponent has no sign but - nor leading zero */
+        char *x = strchr(e, 'E'), *digits = x + 1 + (x[1] == '-' || x[1] == '+');
+        while (*digits == '0' && digits[1]) digits++;
+        printf("  Estimates of the probability that TLC did not check all reachable states\n"
+               "  because two distinct states had the same fingerprint:\n"
+               "  calculated (optimistic):  val = %.*s%s%s\n", p ? (int)(x - e) + 1 : 3, p ? e : "0.0", p && x[1] == '-' ? "-" : "", p ? digits : "");
+    }
+    end_message(2193);
 }
 
-static void print_error_message(void) {
-    printf("Error: %s", error_message.s ? error_message.s : "");
-    if (error_expr && error_expr->mod) {
-        Buf b = {0};
-        node_text(&b, error_expr);
-        printf("\n%s", b.s);
-        xfree(b.s);
-    }
-    printf("\n");
+static void print_counts(int queued) {
+    report_counts(generated, nstates + npicked_explored, queued, generated ? max_depth : 0);
+    fflush(stdout);
 }
 
 /* ---------------------------------------------------------------- search */
@@ -14589,8 +14922,9 @@ static void dump_close(void) {
 static int check_initial(Value **st) {
     int bad = check_list(invariants, ninvariants, st);
     if (bad >= 0) {
-        printf("Error: Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
+        begin_message(2107, M_ERROR), printf("Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
         if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
+        end_message(2107);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;   /* TLC's simulator stops */
         if (!keep_going || simulating) post_behavior(&st, (int[]){-1}, 1, 0, 0, 0);   /* going on, TLC's CounterExample is empty */
@@ -14598,8 +14932,9 @@ static int check_initial(Value **st) {
     }
     bad = check_list(implied_inits, nimplied_inits, st);
     if (bad >= 0) {
-        printf("Error: Property %s is violated by the initial state:\n", S(implied_inits[bad].name)), found_violated(implied_inits[bad].name);
+        begin_message(2108, M_ERROR), printf("Property %s is violated by the initial state:\n", S(implied_inits[bad].name)), found_violated(implied_inits[bad].name);
         if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
+        end_message(2108);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;
         post_behavior(&st, (int[]){-1}, 1, 0, 0, 0);
@@ -14612,12 +14947,14 @@ static int check_initial(Value **st) {
 static void print_unspecified(Value **st) {
     int unassigned = 0;
     for (int i = 0; i < nvars; i++) unassigned += !st[i];
-    printf("Error: Successor state is not completely specified by ");
+    begin_message(2109, M_ERROR);
+    printf("Successor state is not completely specified by ");
     if (nactions == 1) printf("the next-state action");
     else printf("action %s of the next-state relation", S(actions[cur_action].name));
     printf(". The following variable%s not defined: ", unassigned == 1 ? " is" : "s are");
     for (int i = 0, k = 0; i < nvars; i++) if (!st[i]) printf("%s%s", k++ ? ", " : "", S(vars[i]->name));
     printf(".\n\n");
+    end_message(2109);
 }
 
 static int init_emit(void) {
@@ -14670,7 +15007,7 @@ NATIVE(n_picksuccessor) {
     char *line = NULL;
     size_t cap = 0;
     for (;;) {
-        printf("Extend behavior of length %ld with a \"%s\" step [<Action %s>]? (Yes/no/explored/states/diff):\n",
+        message(20000, M_INFO, "Extend behavior of length %ld with a \"%s\" step [<Action %s>]? (Yes/no/explored/states/diff):\n",
                (long)cur_level, S(actions[cur_action].name), loc_str(actions[cur_action].e));
         fflush(stdout);
         ssize_t n = getline(&line, &cap, stdin);
@@ -14686,13 +15023,13 @@ NATIVE(n_picksuccessor) {
             state_text(&b, cur_state), state_text(&t, next_state);
             while (b.n && b.s[b.n - 1] == '\n') b.s[--b.n] = 0;
             while (t.n && t.s[t.n - 1] == '\n') t.s[--t.n] = 0;
-            printf("%s\n~>\n%s\n", b.s, t.s);
+            message(20000, M_INFO, "%s\n~>\n%s\n", b.s, t.s);
         } else if (line[0] == 'd') {
             for (int i = 0; i < nvars; i++)
                 if (!veq(cur_state[i], next_state[i])) buf_printf(&b, "%s%s = %s\n", nvars == 1 ? "" : "/\\ ", S(vars[i]->name), pretty(next_state[i]));
-            printf("%s\n", b.s ? b.s : "");
+            message(20000, M_INFO, "%s\n", b.s ? b.s : "");
         } else if (line[0] == 'e') {
-            if (simulating) printf("Marking a state explored is unsupported by the current TLC mode. Is TLC running in simulation mode?\n");
+            if (simulating) message(20000, M_INFO, "Marking a state explored is unsupported by the current TLC mode. Is TLC running in simulation mode?\n");
             else {
                 picked_explored = xrealloc(picked_explored, sizeof *picked_explored * (size_t)(npicked_explored + 1));
                 picked_explored[npicked_explored++] = fp;
@@ -14713,21 +15050,20 @@ static int violation_fresh;
 static int continued_trace(const char *check, int name, Value **st) {
     int failed = trace_states(expanding, st, cur_action, 2);
     if (!failed) return 0;
-    char *why = xstrdup(trace_failure.s);
+    char *why = xstrdup(trace_failure.s), *own = xstrdup(trace_failure_own.s);
     const char *java = trace_failure_java;
-    printf("Error: Evaluating %s %s failed.\n%s", check, S(name), why);
+    message(strcmp(check, "invariant") ? 2113 : 2111, M_ERROR, "Evaluating %s %s failed.\n%s", check, S(name), why);
     print_trace(expanding, st, cur_action);
-    if (strcmp(java, "tlc2.tool.EvalException")) print_exception(java, ": ");
-    else printf("Error: ");   /* an EvalException of TLC's own, plainly */
-    fputs(why, stdout);
+    if (strcmp(java, "tlc2.tool.EvalException")) print_exception(java, ": ", why);
+    else message(trace_failure_code, M_ERROR, "%s", own);   /* an EvalException of TLC's own, plainly */
     print_trace(expanding, st, cur_action);
-    xfree(why);
+    xfree(why), xfree(own);
     violation = MANYAN_ERROR;
     /* TLC replays the step, which may now fail: an error of the step. */
     if (replay_error(expanding_state)) {
         violation = eval_failure_status();
         print_next_failure(expanding, NULL, 0, violation);
-        printf("\n");
+        evaluating_left_out();
     }
     return failed;
 }
@@ -14745,11 +15081,11 @@ static int action_violated(Value **st) {
     int bad = check_actions(action_props, naction_props, cur_state, st);
     if (bad < 0) return 0;
     live_first();
-    printf("Error: Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
+    message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
     if (keep_going) {
         if (!continued_trace("action property", action_props[bad].name, st)) return 0;
         /* TLC checks the step again as it replays it, to the same error. */
-        printf("Error: Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
+        message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
         violation = continued_trace("action property", action_props[bad].name, st);
         return 1;
     }
@@ -14774,7 +15110,7 @@ static int next_emit(void) {
         print_unspecified(succ);
         print_trace(expanding, succ, cur_action);
         if (keep_going) {
-            print_exception("java.lang.ArrayIndexOutOfBoundsException", ": Index 32767 out of bounds for length 1\n");
+            print_exception("java.lang.ArrayIndexOutOfBoundsException", ": Index 32767 out of bounds for length 1\n", "");
             print_trace(expanding, succ, cur_action);
             print_unspecified(succ);
             print_trace(expanding, succ, cur_action);
@@ -14792,7 +15128,7 @@ static int next_emit(void) {
         violation_fresh = 0;
         if (bad >= 0) {
             live_first();
-            printf("Error: Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
+            message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
             if (keep_going) {
                 if (continued_trace("invariant", invariants[bad].name, st)) return 1;
             } else {
@@ -14823,7 +15159,7 @@ static int next_emit(void) {
         if (ntemporal_props) add_edge(expanding, idx, cur_action);
         if (bad >= 0) {
             live_first();
-            printf("Error: Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
+            message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
             if (keep_going) {
                 if (continued_trace("invariant", invariants[bad].name, st)) return 1;
             } else {
@@ -15127,7 +15463,7 @@ static void dump_again(int s);
 static int cut_reported(int violated) {
     check_posts(1);
     if (keep_going) {
-        print_exception("tlc2.tool.INextStateFunctor$InvariantViolatedException", ": Invariant violated\n");
+        print_exception("tlc2.tool.INextStateFunctor$InvariantViolatedException", ": Invariant violated\n", "");
         print_trace(live_cut, NULL, 0);
         violated = MANYAN_ERROR;
     }
@@ -15170,9 +15506,7 @@ static int last_seen(int s) {
 static void print_counts_after(int s) {
     if (dump_file && dumped_after[s] >= 0) dump_cut(dumped_after[s], ranked_after[s]);   /* TLC wrote what it found until then */
     int seen = last_seen(s);
-    printf("%" PRId64 " states generated, %d distinct states found, %d states left on queue.\n", gen_after[s], seen + 1, seen - s);
-    printf("The depth of the complete state graph search is %d.\n", state_depth(seen));
-    found_counts(gen_after[s], seen + 1, seen - s, state_depth(seen));
+    report_counts(gen_after[s], seen + 1, seen - s, state_depth(seen));
 }
 
 /* Expands state idx: its successors join the search. Returns the exit
@@ -15203,7 +15537,7 @@ static int expand_state(int idx) {
         /* TLC stops at a finite counterexample before the deadlocked state;
            it adds that state to its temporal checks after reporting it. */
         if (ntemporal_props && live_cut_in(idx)) return cut_reported(MANYAN_VIOLATION_SAFETY);
-        printf("Error: Deadlock reached.\n");
+        message(2114, M_ERROR, "Deadlock reached.\n");
         print_trace(idx, NULL, 0);
         trace_states(idx, NULL, 0, 0);
         /* With -continue TLC's worker fails resolving a postcondition, or
@@ -15211,12 +15545,12 @@ static int expand_state(int idx) {
            replays the step, deadlocked again. */
         int again = check_posts(1) < 0;
         if (!again && ntemporal_props && (note_expanded(idx), live_cut_in(idx + 1)) && keep_going) {
-            print_exception("tlc2.tool.INextStateFunctor$InvariantViolatedException", ": Invariant violated\n");
+            print_exception("tlc2.tool.INextStateFunctor$InvariantViolatedException", ": Invariant violated\n", "");
             print_trace(idx, NULL, 0);
             again = 1;
         }
         if (again) {
-            printf("Error: Deadlock reached.\n");
+            message(2114, M_ERROR, "Deadlock reached.\n");
             print_trace(idx, NULL, 0);
         }
         print_counts(nstates - expanded);
@@ -15890,8 +16224,9 @@ static int comparable(Value *v) {
 /* TLC's fingerprint stack trace: its call stack replaying the error;
    without one, the values with a source, innermost first. */
 static void print_unfingerprinted(Expr **fps, int n) {
-    if (!n) { printf("\n"); return; }
-    printf("Error: TLC was unable to fingerprint.\n\nFingerprint Stack Trace:\n");
+    if (!n) { evaluating_left_out(); return; }
+    begin_message(2147, M_ERROR);
+    printf("TLC was unable to fingerprint.\n\nFingerprint Stack Trace:\n");
     if (nfrozen > 0) {
         for (int i = 0, k = 0; i < nfrozen; i++) {
             if (i && frozen[i] == frozen[i - 1]) continue;
@@ -15910,6 +16245,7 @@ static void print_unfingerprinted(Expr **fps, int n) {
     }
     printf("\nReason:\n");
     print_error_text();
+    end_message(2147);
 }
 
 /* -checkpoint N: every N minutes the search is written to a file of its
@@ -16113,31 +16449,23 @@ static int search(void) {
         fp_depth = 0;
         live_first();
         if (expanding < 0 && dump_labeling && error_java && !strcmp(error_java, "java.lang.OutOfMemoryError")) {
-            printf("Error: Out Of Memory. There are probably too many initial states.\n");
+            message(1002, M_ERROR, "Out Of Memory. There are probably too many initial states.\n");
             dump_unflushed();
             return MANYAN_ERROR;
         }
         if (expanding < 0 && dump_labeling) {   /* TLC: an error of the initial state it was adding */
-            print_error_message();
-            printf("While working on the initial state:\n");
-            print_state(dump_labeling);
-            printf("\n");
+            print_initial_error(dump_labeling);
             dump_labeling = NULL;
             print_counts(nstates - 1);
             return MANYAN_ERROR;
         }
         if (expanding < 0 && error_state && error_module != 1 && !live_init_failed && !prints(error_state)) {
-            print_exception("java.lang.RuntimeException", ": ");   /* the error printing it */
-            print_error_text();
+            print_error_exception("java.lang.RuntimeException", ": ");   /* the error printing it */
             return MANYAN_ERROR;
         }
         if (expanding < 0) {
-            if (!live_init_failed) print_error_message();
-            if (error_state && error_module != 1 && !live_init_failed) {
-                printf("While working on the initial state:\n");
-                print_state(error_state);
-                printf("\n");
-            }
+            if (error_state && error_module != 1 && !live_init_failed) print_initial_error(error_state);
+            else if (!live_init_failed) print_general_error();
             /* After an error in a property TLC went on as it replays Init. */
             replay_error(NULL);
             if (over != 2) print_unfingerprinted(fps, nfp);
@@ -16150,7 +16478,7 @@ static int search(void) {
         for (int i = 0, n = dump_nredo; dump_file && i < n; i += 2) dump_edge(expanding, dump_redo[i], (int)dump_redo[i + 1]);
         if (dump_file && dump_text && ntemporal_props) dump_write(expanding_state);
         if (over == 2) {   /* TLC prints its Java stack */
-            print_exception("java.lang.StackOverflowError", "java.lang.StackOverflowError\n\n");
+            print_exception("java.lang.StackOverflowError", "java.lang.StackOverflowError\n\n", "");
             print_counts(nstates - expanded - checking_invariant());
             return checking_invariant() ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
@@ -16162,8 +16490,7 @@ static int search(void) {
                among the state's, by equality: it fails again on one it finds,
                and on one it cannot compare finds none, to its NullPointerException. */
             for (int k = 0; k <= keep_going; k++) {   /* with -continue, again as TLC replays the step */
-                print_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
-                print_error_text();
+                print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside) print_trace(expanding, NULL, 0);
                 else print_trace(expanding, error_state, cur_action);
             }
@@ -16172,11 +16499,9 @@ static int search(void) {
                 for (int i = 0; i < nvars && again && !unfingerprintable; i++) again = comparable(succ[i]);
                 replay_error(decode_state(expanding));
                 if (again) {
-                    print_exception("java.lang.RuntimeException", ": ");
-                    print_error_text();
+                    print_error_exception("java.lang.RuntimeException", ": ");
                 } else {
-                    print_exception("java.lang.NullPointerException", ": ");
-                    printf("Cannot read field \"state\" because \"currentStateInfo\" is null\n");
+                    print_exception("java.lang.NullPointerException", ": ", "Cannot read field \"state\" because \"currentStateInfo\" is null\n");
                 }
             }
             if (!over) print_unfingerprinted(fps, nfp);
@@ -16188,8 +16513,10 @@ static int search(void) {
                step, and all of it again as it replays the step. */
             int failed = 0;
             for (int k = 0; k <= keep_going; k++) {
-                printf("Error: Evaluating action property %s failed.\n", S(error_check->name));
+                begin_message(2113, M_ERROR);
+                printf("Evaluating action property %s failed.\n", S(error_check->name));
                 print_error_text();
+                end_message(2113);
                 failed = print_trace(expanding, error_state, cur_action);
                 if (keep_going) print_next_failure(expanding, error_state, cur_action, status);
             }
@@ -16200,14 +16527,16 @@ static int search(void) {
         if (checking_invariant()) {
             /* An invariant of a new state failed to evaluate: as TLC, an
                error rebuilding the behavior replaces it. */
-            printf("Error: Evaluating invariant %s failed.\n", S(error_check->name));
+            begin_message(2111, M_ERROR);
+            printf("Evaluating invariant %s failed.\n", S(error_check->name));
             print_error_text();
+            end_message(2111);
             int failed = print_trace(expanding, error_state, cur_action);
             if (keep_going) {   /* as an error of the step, which TLC replays and may fail */
                 print_next_failure(expanding, error_state, cur_action, status);
                 if (replay_error(expanding_state)) print_next_failure(expanding, NULL, 0, failed = eval_failure_status());
             }
-            if (failed) printf("\n");   /* after the call stack TLC prints for it */
+            if (failed) evaluating_left_out();
             print_counts(nstates - expanded - 1);
             return failed ? failed : keep_going ? MANYAN_ERROR : MANYAN_FAILURE_SAFETY_EVAL;
         }
@@ -16220,7 +16549,7 @@ static int search(void) {
            cannot fingerprint, only the behavior. */
         int deadlocked = succ_count == 0 && check_deadlock;
         if (deadlocked && keep_going) {
-            printf("Error: Deadlock reached.\n");
+            message(2114, M_ERROR, "Deadlock reached.\n");
             print_trace(expanding, NULL, 0);
         }
         if (deadlocked) rebuild_for_posts(expanding, NULL, 0, 1);
@@ -16255,6 +16584,7 @@ static int search(void) {
     arena = &scratch_arena;
     init_draws = draw_model;
     draw_restart(NULL);
+    if (!recover_from) tool_message(2189, "Computing initial states...\n");
     int start = recover_from ? recover() : 0;
     if (!recover_from && !init_parallel()) gen(init_expr, root_ctx, NULL);
     arena_reset(&scratch_arena);
@@ -16262,7 +16592,7 @@ static int search(void) {
        it began, unflushed and unclosed. */
     if (dump_file && !live_init_failed && (violation == MANYAN_VIOLATION_SAFETY || violation == MANYAN_VIOLATION_LIVENESS)) dump_unflushed();
     if (live_init_failed) {   /* TLC stops */
-        if (violation) printf("\n");
+        if (violation) evaluating_left_out();
         print_counts(nstates);
         return live_init_failed;
     }
@@ -16272,12 +16602,12 @@ static int search(void) {
     }
     if (recover_from) ;
     else if (generated == nstates)
-        printf("Finished computing initial states: %d distinct state%s generated.\n", nstates, nstates == 1 ? "" : "s");
+        message(2190, M_INFO, "Finished computing initial states: %d distinct state%s generated%s.\n", nstates, nstates == 1 ? "" : "s", tool_at());
     else
-        printf("Finished computing initial states: %" PRId64 " state%s generated, with %d of them distinct.\n", generated, generated == 1 ? "" : "s", nstates);
+        message(2191, M_INFO, "Finished computing initial states: %" PRId64 " state%s generated, with %d of them distinct%s.\n", generated, generated == 1 ? "" : "s", nstates, tool_at());
     fflush(stdout);
     if (!next_expr) {
-        printf("Error: No next state actions defined to generate successor states from.\n");
+        message(2115, M_ERROR, "No next state actions defined to generate successor states from.\n");
         return MANYAN_FAILURE_EVAL;
     }
     if (!recover_from) initials = generated;
@@ -16323,7 +16653,7 @@ static int search(void) {
         print_counts(exit_requested ? nstates - expanded : 0);
         return post;
     }
-    printf("Model checking completed. No error has been found.\n");
+    report_success(generated, nstates + npicked_explored);
     print_counts(exit_requested ? nstates - expanded : 0);
     return MANYAN_OK;
 }
@@ -16651,7 +16981,7 @@ static int sim_next(Value **st) {
 static int sim_printing;
 static void sim_print(States *trace) {
     sim_printing = 1;
-    printf("Error: The behavior up to this point is:\n");
+    message(2121, M_ERROR, "The behavior up to this point is:\n");
     trace_path = trace->a;   /* Trace in the ALIAS: the behavior to the state printed */
     for (int i = 0; i < trace->n; i++) {
         ntrace_path = i + 1;
@@ -16669,19 +16999,17 @@ static void sim_print(States *trace) {
    TLCRuntimeException, which it prints as a java.lang.RuntimeException. */
 static int report_exception(int in_behavior) {
     if (simulating && error_java && !strcmp(error_java, "java.lang.OutOfMemoryError")) {   /* its worker's catch */
-        printf("Error: Java ran out of memory.  Running Java with a larger memory allocation\n"
+        message(1001, M_ERROR, "Java ran out of memory.  Running Java with a larger memory allocation\n"
                "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
                "number of successor states, or if TLC must compute the value of a huge set.\n");
         return 0;
     }
     if (stackless || (in_behavior && error_module == 2)) {
-        printf("Error: ");
-        print_error_text();
+        print_error();
         return 0;
     }
     const char *java = error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException";
-    print_exception(java, ": ");
-    print_error_text();
+    print_error_exception(java, ": ");
     return strcmp(java, "java.lang.RuntimeException") != 0;
 }
 
@@ -16693,7 +17021,7 @@ static void sim_print_stopped(States *b, int counted) {
     sim_print(b);
     if (counted) sim_summary();
     if (!nposts) return;
-    if (!counted) printf("\n");
+    if (!counted) evaluating_left_out();
     sim_stopped = 1;
     post_behavior(b->a, b->act, b->n, 0, 0, 1);
     check_posts(1);
@@ -16754,23 +17082,31 @@ static int sim_violates(States *trace) {
 
 static int64_t sim_seed, sim_aril;
 
+/* TLC's progress of the simulation with -tool, as the model checker's. */
+static void sim_tool_progress(void) {
+    tool_message(2209, "Progress(%ld) at %s: %" PRId64 " states generated, -1 distinct states found, -1 states left on queue.\n",
+                 sim_traces, now_text(), generated);
+}
+
 static void sim_summary(void) {
-    printf("The number of states generated: %" PRId64 "\n", generated);
+    sim_tool_progress();
     found_counts(generated, -1, -1, -1);
-    printf("Simulation using seed %lld and aril %lld\n", (long long)sim_seed, (long long)sim_aril);
+    message(2210, M_INFO, "The number of states generated: %" PRId64 "\nSimulation using seed %lld and aril %lld\n",
+            generated, (long long)sim_seed, (long long)sim_aril);
 }
 
 /* TLC's last progress report, as the simulation ends, at which it checks
    _PERIODIC. */
 static void sim_progress(void) {
     double var = (double)(sim_levels >> 32) / (sim_traces + 1.0);
-    printf("Progress: %" PRId64 " states checked, %ld traces generated (trace length: mean=%d, var(x)=%lld, sd=%lld)\n",
-           generated, sim_traces, (int32_t)(sim_levels & 0xffffffff), llround(var), llround(sqrt(var)));
+    if (tool) sim_tool_progress();
+    else printf("Progress: %" PRId64 " states checked, %ld traces generated (trace length: mean=%d, var(x)=%lld, sd=%lld)\n",
+                generated, sim_traces, (int32_t)(sim_levels & 0xffffffff), llround(var), llround(sqrt(var)));
     Value *periodic = periodic_expr ? eval(periodic_expr, root_ctx) : NULL;
     if (periodic && periodic->kind == V_BOOL && !periodic->u.i) {
         Buf b = {0};
         loc_text(&b, periodic_expr->def->body);
-        printf("Error: Assumption %s is false.\n", b.s);   /* TLC's stops the simulation, not its exit status */
+        message(2104, M_ERROR, "Assumption %s is false.\n", b.s);   /* TLC's stops the simulation, not its exit status */
         xfree(b.s);
     }
 }
@@ -16820,17 +17156,15 @@ static int sim_run(const ManyanOptions *o) {
         handler = NULL;
         int invariant = checking_invariant();
         if (!trace->n && (invariant || checking(constraints, nconstraints))) {
-            printf("Error: ");
-            print_error_text();
-            printf("While working on the initial state:\n");
-            print_state(error_state);
-            printf("\n");
+            print_initial_error(error_state);
             sim_summary();
             return MANYAN_ERROR;
         }
         if (invariant || checking(action_props, naction_props)) {
-            printf("Error: Evaluating %s %s failed.\n", invariant ? "invariant" : "action property", S(error_check->name));
+            begin_message(invariant ? 2111 : 2113, M_ERROR);
+            printf("Evaluating %s %s failed.\n", invariant ? "invariant" : "action property", S(error_check->name));
             print_error_text();
+            end_message(invariant ? 2111 : 2113);
             sim_print_stopped(sim_behavior(trace, sim_checked, cur_action), 1);
             return invariant ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS;
         }
@@ -16856,14 +17190,17 @@ static int sim_run(const ManyanOptions *o) {
     sim_init_states = sim_found;
     sim_found = (States){0};
     generated = sim_init_states.n;
-    printf("Computed %d initial states...\n", sim_init_states.n);
+    message(2269, M_INFO, "Computed %d initial states...\n", sim_init_states.n);
     int in_model = 0;   /* as TLC, the behaviors start in the model: those kept first */
     for (int i = 0; i < sim_init_states.n; i++) {
         Value **st = sim_init_states.a[i];
         for (int v = 0; v < nvars; v++)
             if (!st[v]) {
-                printf("Error: State is not completely specified by the initial predicate:\n");
+                begin_message(2106, M_ERROR);
+                printf("State is not completely specified by the initial predicate:\n");
                 print_state(st);
+                printf("\n");
+                end_message(2106);
                 return MANYAN_ERROR;
             }
         sim_checked = st, cur_action = -1;   /* reached by Init */
@@ -16872,10 +17209,15 @@ static int sim_run(const ManyanOptions *o) {
         int violated = check_initial(st);
         region_close(r);
         arena = &sim_init_arena;
-        if (violated && check_posts(1)) {   /* TLC's error, as one in an invariant */
-            printf("While working on the initial state:\n");
-            print_state(st);
-            printf("\n");
+        post_initial = st;   /* TLC's error, as one in an invariant */
+        int failed = violated ? check_posts(1) : 0;
+        post_initial = NULL;
+        if (failed) {
+            if (failed != MANYAN_ERROR_CONFIG) {   /* not one resolving a name, which says so */
+                printf("While working on the initial state:\n");
+                print_state(st);
+                printf("\n");
+            }
             sim_summary();
             return MANYAN_ERROR;
         }
@@ -16883,15 +17225,15 @@ static int sim_run(const ManyanOptions *o) {
         if (check_list(constraints, nconstraints, st) < 0) sim_init_states.a[in_model++] = st;
     }
     if (!sim_init_states.n) {
-        printf("Error: There is no state satisfying the initial state predicate.\n");
+        message(2118, M_ERROR, "There is no state satisfying the initial state predicate.\n");
         return MANYAN_ERROR;
     }
     if (!in_model) {
-        printf("Error: There is no state satisfying the initial state predicate and the state-constraint(s).\n");
+        message(2256, M_ERROR, "There is no state satisfying the initial state predicate and the state-constraint(s).\n");
         return MANYAN_ERROR;
     }
     sim_init_states.n = in_model;
-    printf("Finished computing initial states: %d distinct state generated.\n", sim_init_states.n);
+    message(2190, M_INFO, "Finished computing initial states: %d distinct state generated%s.\n", sim_init_states.n, tool_at());
     sim_reporting = 1;
     arena = &perm_arena;
     collect_fairnesses();
@@ -16919,13 +17261,13 @@ static int sim_run(const ManyanOptions *o) {
                     if (first_trace) {
                         sim_summary();
                         if (!strcmp(first_trace, "tla"))
-                            printf("Error: Postcondition _TLAPlusCounterExample at line 19, col 5 to line 28, col 75 of module _TLAPlusCounterExample is false.\n");
+                            message(2404, M_ERROR, "Postcondition _TLAPlusCounterExample at line 19, col 5 to line 28, col 75 of module _TLAPlusCounterExample is false.\n");
                         else
-                            printf("Error: Evaluating postcondition _JsonTrace at line 11, col 5 to line 15, col 63 of module _JsonTrace failed.\n"
-                                   "Attempted to apply the operator overridden by the Java method\n"
-                                   "public static synchronized tlc2.value.impl.BoolValue tlc2.overrides.Json.serialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException,\n"
-                                   "but it produced the following error:\n"
-                                   "Cannot invoke \"Object.getClass()\" because \"<parameter1>\" is null\n");
+                            message(2405, M_ERROR, "Evaluating postcondition _JsonTrace at line 11, col 5 to line 15, col 63 of module _JsonTrace failed.\n%s",
+                                    exception_line("Attempted to apply the operator overridden by the Java method\n"
+                                                   "public static synchronized tlc2.value.impl.BoolValue tlc2.overrides.Json.serialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException,\n"
+                                                   "but it produced the following error:\n"
+                                                   "Cannot invoke \"Object.getClass()\" because \"<parameter1>\" is null"));
                         return MANYAN_FAILURE_EVAL;
                     }
                     if (!te_spec) {
@@ -16937,20 +17279,20 @@ static int sim_run(const ManyanOptions *o) {
                         return post ? post : MANYAN_FAILURE_EVAL;
                     }
                     sim_summary();
-                    printf("Error: Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n"
-                           "Attempted to apply the operator overridden by the Java method\n"
-                           "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,\n"
-                           "but it produced the following error:\n"
-                           "Cannot invoke \"tlc2.value.impl.Value.fingerPrint(long)\" because \"this.values[i]\" is null\n");
+                    message(2405, M_ERROR, "Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n%s",
+                            exception_line("Attempted to apply the operator overridden by the Java method\n"
+                                           "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,\n"
+                                           "but it produced the following error:\n"
+                                           "Cannot invoke \"tlc2.value.impl.Value.fingerPrint(long)\" because \"this.values[i]\" is null"));
                     return MANYAN_FAILURE_EVAL;
                 }
                 States *b = sim_behavior(trace, sim_failed ? sim_checked : NULL, cur_action);
                 if (sim_failed) {
                     Check *list = sim_failed == 2 ? invariants : action_props;
-                    printf("Error: %s %s is violated.\n", sim_failed == 2 ? "Invariant" : "Action property", S(list[sim_bad].name)), found_violated(list[sim_bad].name);
+                    message(sim_failed == 2 ? 2110 : 2112, M_ERROR, "%s %s is violated.\n", sim_failed == 2 ? "Invariant" : "Action property", S(list[sim_bad].name)), found_violated(list[sim_bad].name);
                     status = sim_failed == 2 ? MANYAN_VIOLATION_SAFETY : MANYAN_VIOLATION_LIVENESS;
                 } else if (check_deadlock) {
-                    printf("Error: Deadlock reached.\n");
+                    message(2114, M_ERROR, "Deadlock reached.\n");
                     status = MANYAN_VIOLATION_DEADLOCK;
                 } else break;
                 sim_print(b);
@@ -17011,7 +17353,7 @@ static _Noreturn void config_error(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(msg, sizeof msg, fmt, ap);
     va_end(ap);
-    printf("Error: %s\n", msg);
+    message(own_code(msg), M_ERROR, "%s\n", msg);
     stop(MANYAN_ERROR_CONFIG);
 }
 
@@ -17020,13 +17362,12 @@ typedef struct { const char *s; int pos, line, tline; } CfgLexer;
 
 /* A configuration TLC cannot read. */
 static _Noreturn void cfg_fail(CfgLexer *L, const char *fmt, ...) {
-    printf("Error: TLC found an error in the configuration file at line %d\n", L->tline);
+    char why[256];
     va_list ap;
     va_start(ap, fmt);
-    vprintf(fmt, ap);
+    vsnprintf(why, sizeof why, fmt, ap);
     va_end(ap);
-    printf("\n");
-    stop(MANYAN_ERROR_CONFIG);
+    config_error("TLC found an error in the configuration file at line %d\n%s", L->tline, why);
 }
 
 static void cfg_space(CfgLexer *L) {
@@ -17085,13 +17426,13 @@ static _Noreturn void cfg_string_error(CfgLexer *L, int n) {
     Buf b = {0};
     if (s[n]) {
         java_escaped(&b, s, n);
-        printf("Error: TLC found an error in the configuration file:\nLexical error at line %d, column %d.  "
-               "Encountered: \"\\%c\" (%d), after : \"%s\"\n", L->line, col, s[n] == '\n' ? 'n' : 'r', s[n], b.s ? b.s : "");
+        message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column %d.  "
+                "Encountered: \"\\%c\" (%d), after : \"%s\"\n", L->line, col, s[n] == '\n' ? 'n' : 'r', s[n], b.s ? b.s : "");
     } else {
         java_escaped(&b, s, n);
         java_escaped(&b, "\n", 1);
-        printf("Error: TLC found an error in the configuration file:\nLexical error at line %d, column 0.  "
-               "Encountered: <EOF> after : \"%s\"\n", L->line + 1, b.s);
+        message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column 0.  "
+                "Encountered: <EOF> after : \"%s\"\n", L->line + 1, b.s);
     }
     stop(MANYAN_ERROR_CONFIG);
 }
@@ -17174,7 +17515,7 @@ static Value *cfg_value(CfgLexer *L, int kind) {
     if (cfg_is(kind, "{")) {
         int lim = stack_limit ? stack_limit : 1000;
         if (++cfg_depth > lim) {
-            printf("Error: %s\n", stack_overflow);
+            message(1005, M_ERROR, "%s\n", stack_overflow);
             stop(MANYAN_ERROR);
         }
         List l = {0};
@@ -17449,7 +17790,7 @@ static Expr *conjoin(Expr **parts, int n) {
 typedef struct Args { Def *d; Expr **args; struct Args *up; } Args;
 static void subscript_vars(Expr *e, Args *a, Def **path, Seg *segs, int npath, char *in, int exact, int depth) {
     if (depth > 1000) {   /* a cycle through substitutions: TLC's stack overflows */
-        printf("Error: %s\n", stack_overflow);
+        message(1005, M_ERROR, "%s\n", stack_overflow);
         stop(MANYAN_ERROR);
     }
     switch (e->kind) {
@@ -17567,7 +17908,7 @@ static void use_specification(Expr *spec) {
         } else if (e->kind == K_ALWAYS && expr_level(e->args[0]) <= 1 && e->args[0]->kind != X_NUM &&
                    e->args[0]->kind != X_STR && e->args[0]->kind != X_LET) {
             /* []S, S an operator applied with no action: SANY's OpApplNode */
-            printf("Error: TLC cannot handle the temporal formula %s\n", loc_str(e->args[0]));
+            message(2213, M_ERROR, "TLC cannot handle the temporal formula %s\n", loc_str(e->args[0]));
             stop(MANYAN_ERROR);
         } else {
             fairness = xrealloc(fairness, sizeof(Expr *) * (size_t)(nfairness + 1));
@@ -17879,9 +18220,11 @@ static void evaluate_constants(Module *m) {
             eval_restore(es);
             /* A constant definition that fails is reported as the model is checked. */
             if (level_bound(c->replacement->body) == 0) { error_reset(); continue; }
-            config_error("The configuration file substitutes constant %s with non-constant %s%s%s%s%s", S(c->name),
-                         S(c->replacement->name), error_module == 1 ? "" : " - specifically: ",
-                         error_module == 1 ? "" : error_message.s, error_expr ? "\n" : "", error_expr ? node_str(error_expr) : "");
+            Buf why = {0};
+            if (error_module != 1) buf_puts(&why, " - specifically: "), exception_text(&why, error_whole());
+            else loc_line(&why, error_expr);
+            config_error("The configuration file substitutes constant %s with non-constant %s%s", S(c->name),
+                         S(c->replacement->name), why.s ? why.s : "");
         }
         call_def(c->replacement, NULL, 0, (Ctx){NULL, NULL}, NULL);
         eval_restore(es);
@@ -17908,11 +18251,12 @@ static int check_assumption(Unit *u) {
         handler = NULL;
         arena = saved;
         if (stackless == 2)   /* TLC's Java stack overflows out of the assumption */
-            printf("Error: %s\n", stack_overflow);
+            message(1005, M_ERROR, "%s\n", stack_overflow);
         else {
-            printf("Error: Evaluating assumption %s failed.\n%s", loc_str(u->expr), error_message.s ? error_message.s : "");
-            if (error_expr && error_expr->mod) printf("\n%s", node_str(error_expr));
-            printf("\n");
+            begin_message(2105, M_ERROR);
+            printf("Evaluating assumption %s failed.\n", loc_str(u->expr));
+            print_error_text();
+            end_message(2105);
         }
         arena_free(&made);
         return stackless == 2 ? MANYAN_ERROR : MANYAN_VIOLATION_ASSUMPTION;
@@ -17924,7 +18268,7 @@ static int check_assumption(Unit *u) {
     int holds = v->kind == V_BOOL && v->u.i;
     arena_free(&made);
     if (!holds) {
-        printf("Error: Assumption %s is false.\n", loc_str(u->expr));
+        message(2104, M_ERROR, "Assumption %s is false.\n", loc_str(u->expr));
         return MANYAN_VIOLATION_ASSUMPTION;
     }
     return 0;
@@ -18362,11 +18706,13 @@ static int setup_model(void) {
             }
             e = config_call(it->name, "invariant", 'r');
             if (expr_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
-                printf("Error: The invariant %s is not a state predicate (one with no primes or temporal operators).\n", S(it->name));
+                begin_message(2146, M_ERROR);
+                printf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n", S(it->name));
                 if (level_params(e))
                     printf("Note that a bug can cause TLC to incorrectly report this error.\n"
                            "If you believe your TLA+ or PlusCal specification to be correct,\n"
                            "please check if this bug described in LevelNode.java starting at line 590ff affects you.\n");
+                end_message(2146);
                 stop(MANYAN_FAILURE_SAFETY_EVAL);
             }
             if (config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
@@ -18403,17 +18749,15 @@ static int setup_model(void) {
             handler = &here;
             if (sigsetjmp(here, 0)) {
                 handler = NULL;
-                if (error_status == MANYAN_ERROR_CONFIG) { print_error_message(); stop(MANYAN_ERROR_CONFIG); }
-                print_exception("java.lang.RuntimeException", ": ");
-                printf("The symmetry operator must specify a set of functions.\n");
+                if (error_status == MANYAN_ERROR_CONFIG) { print_error(); stop(MANYAN_ERROR_CONFIG); }
+                print_exception("java.lang.RuntimeException", ": ", "The symmetry operator must specify a set of functions.\n");
                 stop(MANYAN_ERROR);
             }
             Value *g = enumerate(eval(config_call(it->name, "symmetry function", 0), root_ctx));
             handler = NULL;
             for (int j = 0; j < g->n; j++)
                 if (!is_fcn(realize(g->u.set.elems[j]))) {
-                    print_exception("java.lang.RuntimeException", ": ");
-                    printf("The symmetry values must be function records.\n");
+                    print_exception("java.lang.RuntimeException", ": ", "The symmetry values must be function records.\n");
                     stop(MANYAN_ERROR);
                 }
             if (warns(2300)) warn_symmetry_sets(root_sym(it->name)->def->body, g);
@@ -20072,14 +20416,16 @@ static void print_violated(Value ***ls, int n, int cyc) {
     tf_no_intern = saved_intern;
     atoms_quiet = quiet;
     for (int i = 0; i < nnames; i++) found_violated(names[i]);
-    if (nnames == 1) printf("Error: Temporal property %s was violated.\n\n", S(names[0]));
-    else if (nnames == 0) printf("Error: Temporal properties were violated.\n\n");
+    begin_message(2116, M_ERROR);
+    if (nnames == 1) printf("Temporal property %s was violated.\n\n", S(names[0]));
+    else if (nnames == 0) printf("Temporal properties were violated.\n\n");
     else {
-        printf("Error: Temporal properties ");
+        printf("Temporal properties ");
         for (int i = 0; i < nnames; i++)
             printf("%s%s", i == 0 ? "" : i < nnames - 1 ? ", " : nnames == 2 ? " and " : ", and ", S(names[i]));
         printf(" were violated.\n\n");
     }
+    end_message(2116);
 }
 
 /* Whether the node p meets the eventuality e on the walk: its tableau node
@@ -20238,13 +20584,13 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     int stutter = entry < 0;
     replay_lasso(ls, n);
     print_violated(lasso_values(ls, n), n, cyc);
-    printf("Error: The following behavior constitutes a counter-example:\n\n");
+    message(2264, M_ERROR, "The following behavior constitutes a counter-example:\n\n");
     for (int i = 0; i < n; i++) {
         print_live_state(i + 1, ls[i], i ? la[i] : -1, i ? ls[i - 1] : -1, ls[i + 1 < n ? i + 1 : stutter ? i : entry]);
         if (i == entry) post_behavior(lasso_values(ls, n), la, n, entry + 1, back, 0);
     }
     if (stutter) {
-        printf("State %d: Stuttering\n", n + 1);
+        message(2218, M_STATE, "%d: Stuttering\n", n + 1);
         te_end(0);
         warn_stuttering();
         post_behavior(lasso_values(ls, n), la, n, n, back, 0);
@@ -20252,10 +20598,8 @@ static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
         return;
     }
     replay(state_values(ls[n - 1]), state_values(ls[entry]), n);
-    printf("Back to state %d: ", entry + 1);
     te_end(entry + 1);
-    action_label(back);
-    printf("\n\n");
+    print_back_to(entry + 1, back);
     found_behavior(lasso_values(ls, n), la, n, entry + 1, back);
 }
 
@@ -20332,8 +20676,7 @@ static int pem_conditions(Pem *p);
    an exception its liveness checker does not catch. */
 static void stuttering_warning(int code, const char *text) {
     if (as_error(code)) {
-        print_exception("java.lang.RuntimeException", ": ");
-        printf("%s\n", text);
+        print_exception("java.lang.RuntimeException", ": ", exception_line(text));
         stop(MANYAN_ERROR_SYSTEM);
     }
     warning(code, text);
@@ -20545,7 +20888,7 @@ static void print_cut(int at) {
     live_expanded = live_cut;   /* TLCGet's counts as TLC stopped */
     print_violated(lasso_values(ls, n), n, n - 1);
     live_expanded = saved;
-    printf("Error: The following behavior constitutes a counter-example:\n\n");
+    message(2264, M_ERROR, "The following behavior constitutes a counter-example:\n\n");
     for (int i = 0; i < n; i++) print_live_state(i + 1, ls[i], i ? act[i] : -1, i ? ls[i - 1] : -1, ls[i + 1 < n ? i + 1 : i]);
     act[0] = -1;
     post_behavior(lasso_values(ls, n), act, n, 0, 0, 2);
@@ -20632,12 +20975,8 @@ static void live_init(Value **st) {
     if (sigsetjmp(here, 0)) {
         live_init_failed = error_status;
         eval_restore(saved);
-        print_error_message();
-        if (error_module != 1) {   /* as for Init: not for a standard module's operator */
-            printf("While working on the initial state:\n");
-            print_state(st);
-            printf("\n");
-        }
+        if (error_module != 1) print_initial_error(st);   /* as for Init: not for a standard module's operator */
+        else print_general_error();
         return;
     }
     eval_init_lits(st);
@@ -20657,15 +20996,14 @@ static int live_at;   /* the state live_eval is at; read after an error jumps ba
    cannot fingerprint (fp), only the behavior. */
 static void live_print(int fp) {
     if (!fp) {
-        if (eval_failure_status() == MANYAN_FAILURE_EVAL && error_module != 1) print_exception("java.lang.RuntimeException", ": ");
-        else printf("Error: ");
-        print_error_text();
+        if (eval_failure_status() == MANYAN_FAILURE_EVAL && error_module != 1) print_error_exception("java.lang.RuntimeException", ": ");
+        else print_error();
     }
     print_trace(live_at, NULL, 0);
 }
 static int live_report(int fp) {
     handler = NULL;
-    if (!fp) printf("\n");
+    if (!fp) evaluating_left_out();
     live_print(fp);
     print_counts_after(live_at);
     dump_again(live_at);
@@ -20748,7 +21086,7 @@ static int live_error(void) {
     live_eval(0, nstates, 0);
     /* Not found so: as it came. */
     handler = NULL;
-    print_error_message();
+    print_error();
     return MANYAN_FAILURE_EVAL;
 }
 
@@ -22038,12 +22376,12 @@ static int check_temporal_forms(int simulating) {
         }
     }
     if (ntemporal_props && dnf_too_large(negated)) {
-        printf("Error: TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.\n");
+        message(2213, M_ERROR, "TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.\n");
         return MANYAN_ERROR;
     }
     for (int p = 0; p < ntemporal_props; p++) {
         if (tf_wrong_form(negated[p])) {
-            printf("Error: Temporal formulas containing actions must be of forms <>[]A or []<>A.\n");
+            message(2214, M_ERROR, "Temporal formulas containing actions must be of forms <>[]A or []<>A.\n");
             return MANYAN_ERROR;
         }
         if (level_in(temporal_props[p].expr, temporal_props[p].ctx) == 3) {   /* a predicate on the initial states is no tautology */
@@ -22052,7 +22390,7 @@ static int check_temporal_forms(int simulating) {
         }
     }
     if (temporal && unsatisfiable == temporal && !simulating) {
-        printf("Error: Temporal formula is a tautology (its negation is unsatisfiable).\n");
+        message(2253, M_ERROR, "Temporal formula is a tautology (its negation is unsatisfiable).\n");
         return MANYAN_FAILURE_LIVENESS_EVAL;
     }
     return 0;
@@ -25272,7 +25610,7 @@ static long sym_max_error = 1;   /* -max-error */
 static const char *sym_run_dir;   /* -run-dir */
 
 static void sym_print(Value ***s, int *act_of, int n) {
-    printf("Error: The behavior up to this point is:\n");
+    message(2121, M_ERROR, "The behavior up to this point is:\n");
     for (int i = 0; i < n; i++) print_numbered(i + 1, act_of[i], s[i], i ? s[i - 1] : NULL, s[i + (i + 1 < n)]);
 }
 
@@ -25591,12 +25929,13 @@ static int sym_report(SVal ***st, int **picks, int *nenabled, int **enabled, int
     int *act_of, loop;
     if (!sym_behavior(st, picks, nenabled, enabled, depth + 1, bad, -1, 0, NULL, &loop, &states, &act_of)) return 0;
     if (bad >= 0 && !depth) {   /* as TLC reports it */
-        printf("Error: Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
+        begin_message(2107, M_ERROR), printf("Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
         print_trace_state(states[0], states[0], 1);
         printf("\n");
+        end_message(2107);
     } else {
-        if (bad >= 0) printf("Error: Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
-        else printf("Error: Deadlock reached.\n");
+        if (bad >= 0) message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
+        else message(2114, M_ERROR, "Deadlock reached.\n");
         sym_print(states, act_of, depth + 1);
     }
     itf_write(states, depth + 1, -1, bad >= 0 ? index : 0);
@@ -25651,8 +25990,7 @@ static int symbolic(void) {
     handler = &here;
     if (sigsetjmp(here, 0)) {
         handler = NULL;
-        printf("Error: ");
-        print_error_text();
+        print_error();
         return MANYAN_ERROR;
     }
     asg_check(init_expr, 1);
@@ -25778,15 +26116,13 @@ static int symbolic(void) {
     print_violated(states, n, loop);   /* as TLC prints a lasso */
     itf_write(states, n, loop, 1);
     found_behavior(states, act_of, n, stutter ? n : loop + 1, stutter ? -1 : act_of[lasso_depth]);
-    printf("Error: The following behavior constitutes a counter-example:\n\n");
+    message(2264, M_ERROR, "The following behavior constitutes a counter-example:\n\n");
     for (int i = 0; i < n; i++) print_numbered(i + 1, act_of[i], states[i], i ? states[i - 1] : NULL, states[i + (i < lasso_depth)]);
     if (stutter) {
-        printf("State %d: Stuttering\n", n + 1);
+        message(2218, M_STATE, "%d: Stuttering\n", n + 1);
         return MANYAN_VIOLATION_LIVENESS;
     }
-    printf("Back to state %d: ", loop + 1);
-    action_label(act_of[lasso_depth]);
-    printf("\n\n");
+    print_back_to(loop + 1, act_of[lasso_depth]);
     return MANYAN_VIOLATION_LIVENESS;
 }
 
@@ -29788,7 +30124,7 @@ static int format_file(const char *spec) {
     char *text = read_file(path);
     if (!text) {
         printf("Error: Cannot find source file %s.\n", path);
-        printf("Error: Parsing or semantic analysis failed.\n");
+        parse_failed();
         return MANYAN_ERROR_PARSE;
     }
     fmt_mode = 1;
@@ -29849,7 +30185,7 @@ static void reset_check(void) {
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
     Z(replay_found); Z(replay_match); Z(replay_checks); Z(live_init_failed); Z(diff_trace); Z(alias_name);
-    Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure);
+    Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
@@ -29971,7 +30307,15 @@ static int check_model(const ManyanOptions *o) {
     if (!read_messages(o->messages_as_errors, o->suppress_messages, o->nowarning)) return MANYAN_ERROR;
     if (o->fpmem > 1)
         printf("Using -fpmem with an abolute memory value has been deprecated. Please allocate memory for the TLC process via the JVM mechanisms and use -fpmem to set the fraction to be used for fingerprint storage.\n");
-    printf("manyan version %s\n", MANYAN_VERSION);
+    message(2262, M_INFO, "manyan version %s\n", MANYAN_VERSION);
+    /* TLC's simulation: random without -seed */
+    draw_seed = o->simulate && !o->seed_given ? (int64_t)time(NULL) * 1000003 ^ getpid() : o->seed;
+    long cores = tool ? sysconf(_SC_NPROCESSORS_ONLN) : 0;
+    if (o->simulate)
+        tool_message(2188, "Running Random Simulation with seed %lld with 1 worker on %ld cores.\n", (long long)draw_seed, cores);
+    else if (!o->symbolic && !o->lint && !o->typecheck)
+        tool_message(2187, "Running breadth-first search Model-Checking with fp %d with %d worker%s on %ld cores.\n",
+                     o->fp, o->workers > 1 ? o->workers : 1, o->workers > 1 ? "s" : "", cores);
     stack_limit = o->stack > 0 ? o->stack : 0;
     symbolic_mode = o->symbolic;
     sym_cinit_name = o->symbolic ? o->cinit : NULL;
@@ -29996,10 +30340,11 @@ static int check_model(const ManyanOptions *o) {
     if (config_text && strlen(config_path) >= 4 && !strcmp(config_path + strlen(config_path) - 4, ".tla"))
         config_text = config_section(config_text, config_path);
     read_config(config_text, 1);
+    tool_message(2220, "Starting SANY...\n");
     char *text = read_file(path);
     if (!text) {
         printf("Error: Cannot find source file %s.\n", path);
-        printf("Error: Parsing or semantic analysis failed.\n");
+        parse_failed();
         return MANYAN_ERROR_PARSE;
     }
 
@@ -30021,7 +30366,7 @@ static int check_model(const ManyanOptions *o) {
     keep_going = o->keep_going;
     /* TLC writes a trace spec, and checks its postcondition writing the behavior */
     const char *file = last_slash(o->spec) ? last_slash(o->spec) + 1 : o->spec;
-    te_spec = o->te_spec || (!o->keep_going && !o->no_te_spec && !strstr(file, "_TTrace"));
+    te_spec = !tool && (o->te_spec || (!o->keep_going && !o->no_te_spec && !strstr(file, "_TTrace")));
     te_write = te_spec && !symbolic_mode && !o->recover;
     te_spec &= !o->no_te_json;
     if (te_write) {
@@ -30112,9 +30457,10 @@ static int check_model(const ManyanOptions *o) {
     resolve_module(root);
     if (lint.n) printf("%s", lint.s);
     if (nraised) {   /* SANY's warnings made errors, by -messagesAsErrors */
-        printf("Error: Parsing or semantic analysis failed.\n");
+        parse_failed();
         return MANYAN_ERROR_PARSE;
     }
+    sany_finished();
     if (o->lint) return MANYAN_OK;
     if (o->typecheck) return typecheck(root);
     int ninvs = 0, *invs = NULL;
@@ -30126,13 +30472,11 @@ static int check_model(const ManyanOptions *o) {
         Expr *e = finished[i]->outer ? NULL : odd_literal(finished[i]);
         if (e && e->num < 0) config_error("TLC can't handle real numbers.\n%s", S(e->op));
         if (e) {
-            printf("Error: TLC can't handle a number this big.\n%s\n", S(e->op));
+            message(2265, M_ERROR, "TLC can't handle a number this big.\n%s\n", S(e->op));
             return MANYAN_ERROR;
         }
     }
     bind_natives();
-    /* TLC's simulation: random without -seed */
-    draw_seed = o->simulate && !o->seed_given ? (int64_t)time(NULL) * 1000003 ^ getpid() : o->seed;
     jr_seed(&draw_model, draw_seed);
     jr_seed(&draw_behaviors, draw_seed);
     starting = 1;
@@ -30184,12 +30528,12 @@ static int check_model(const ManyanOptions *o) {
         if (nvars || ninvariants || nimplied_inits || naction_props || ntemporal_props)
             config_error("The configuration file did not specify the initial state predicate.");
         if (o->simulate) {   /* TLC's simulator wants an initial state */
-            printf("Computed 0 initial states...\n");
-            printf("Error: There is no state satisfying the initial state predicate.\n");
+            message(2269, M_INFO, "Computed 0 initial states...\n");
+            message(2118, M_ERROR, "There is no state satisfying the initial state predicate.\n");
             return MANYAN_ERROR;
         }
-        printf("Finished computing initial states: 0 distinct states generated.\n");
-        printf("Model checking completed. No error has been found.\n");
+        message(2190, M_INFO, "Finished computing initial states: 0 distinct states generated%s.\n", tool_at());
+        report_success(0, 0);
         print_counts(0);
         FILE *dump = o->dump && !o->dump_text ? fopen(o->dump, "ab") : NULL;   /* the graph begun, empty */
         if (dump) fputs("}\n}", dump), fclose(dump);
@@ -30203,8 +30547,7 @@ static int check_model(const ManyanOptions *o) {
     handler = &here;
     if (sigsetjmp(here, 0)) {   /* TLC splits the actions as it starts */
         handler = NULL;
-        print_exception("java.lang.RuntimeException", ": ");
-        print_error_text();
+        print_error_exception("java.lang.RuntimeException", ": ");
         return MANYAN_ERROR;
     }
     split_next();
@@ -30455,6 +30798,7 @@ static void te_generate(void) {
 int manyan_check(const ManyanOptions *o) {
     reset_check();
     te_started = time(NULL);
+    clock_gettime(CLOCK_MONOTONIC, &run_begun);
     FILE *dump = o->dump ? fopen(o->dump, "wb") : NULL;   /* as TLC makes it as it starts: a run failing before its states, or simulating, leaves it so */
     if (dump && !o->dump_text) fputs(DUMP_HEAD, dump);
     if (dump) fclose(dump);
@@ -30471,6 +30815,7 @@ int manyan_check(const ManyanOptions *o) {
     quit = NULL;
     if (te_write) te_generate();
     leave_run();
+    tool_message(2186, "Finished in %lldms at (%s)\n", (long long)run_ms(), now_text());
     fflush(stdout);
     return status;
 }
@@ -30627,6 +30972,7 @@ int main(int argc, char **argv) {
             o.dump = path;
         } else if (strcmp(argv[i], "-version") == 0) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
         else if (strcmp(argv[i], "-nowarning") == 0) o.nowarning = 1;
+        else if (strcmp(argv[i], "-tool") == 0) tool = 1;
         else if (strcmp(argv[i], "-difftrace") == 0) o.difftrace = 1;
         else if (strcmp(argv[i], "-continue") == 0) o.keep_going = 1;
         else if (strcmp(argv[i], "-view") == 0) o.view = 1;

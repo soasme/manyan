@@ -1,0 +1,5 @@
+@!@!@STARTMSG 5004:1 @!@!@
+TLC found an error in the configuration file at line 2
+The keyword INIT appeared twice.
+@!@!@ENDMSG 5004 @!@!@
+exit 151
