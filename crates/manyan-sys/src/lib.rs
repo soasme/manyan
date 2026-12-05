@@ -97,6 +97,8 @@ pub struct ManyanOptions {
     pub dfid: c_long,
     pub dfid_given: c_int,
     pub terse: c_int,
+    pub coverage: c_int,
+    pub coverage_given: c_int,
     pub result: *mut ManyanResult,
 }
 

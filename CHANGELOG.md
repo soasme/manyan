@@ -16,6 +16,14 @@ Unreleased:
 - `-maxSetSize N`: a set of more than N elements, 10^6 without it, fails
   as TLC's does where TLC builds it: `Attempted to construct a set with
   too many elements (>N).`
+- `-coverage N` prints TLC's coverage statistics, every N minutes and as
+  the check ends, framed line by line with `-tool`: the variables'
+  distinct values, the states each action generated and found, and how
+  often each part of `Init`, the actions, the invariants, the constraints
+  and the implied properties was evaluated, as TLC counts them. Of the
+  costs TLC adds as it enumerates values, Manyan counts a function's
+  constructor, a set written out and `[S -> T]`; at an error TLC's counts
+  include its search for the trace. Off, it costs nothing.
 - `-tool`, as TLC's: each message is framed with its code and class,
   `@!@!@STARTMSG 2217:4 @!@!@` to `@!@!@ENDMSG 2217 @!@!@`, which the
   TLA⁺ VSCode extension and the Toolbox read, and a message within

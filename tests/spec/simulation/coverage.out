@@ -1,0 +1,37 @@
+Finished computing initial states: 3 distinct state generated.
+Progress: N states checked, N traces generated (trace length: mean=N, var(x)=N, sd=N)
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 6, col 11 to line 6, col 11 of module coverage>: 0
+<y line 6, col 14 to line 6, col 14 of module coverage>: 0
+<Init line 7, col 1 to line 7, col 4 of module coverage>: 3:3
+  line 7, col 9 to line 7, col 18 of module coverage: 1
+  line 7, col 23 to line 7, col 27 of module coverage: 3
+<Inc line 8, col 1 to line 8, col 3 of module coverage>: 5:5
+  line 8, col 8 to line 8, col 12 of module coverage: 5
+  |line 8, col 8 to line 8, col 8 of module coverage: 6
+  line 8, col 17 to line 8, col 26 of module coverage: 5
+  line 8, col 31 to line 8, col 41 of module coverage: 5
+<Flip line 9, col 1 to line 9, col 4 of module coverage (9 23 9 42)>: 7:7
+  line 9, col 23 to line 9, col 42 of module coverage: 7
+<Inv line 11, col 1 to line 11, col 3 of module coverage>
+  line 11, col 8 to line 11, col 13 of module coverage: 15
+End of statistics.
+The coverage statistics (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).
+<x line 6, col 11 to line 6, col 11 of module coverage>: 0
+<y line 6, col 14 to line 6, col 14 of module coverage>: 0
+<Init line 7, col 1 to line 7, col 4 of module coverage>: 3:3
+  line 7, col 9 to line 7, col 18 of module coverage: 1
+  line 7, col 23 to line 7, col 27 of module coverage: 3
+<Inc line 8, col 1 to line 8, col 3 of module coverage>: 5:5
+  line 8, col 8 to line 8, col 12 of module coverage: 5
+  |line 8, col 8 to line 8, col 8 of module coverage: 6
+  line 8, col 17 to line 8, col 26 of module coverage: 5
+  line 8, col 31 to line 8, col 41 of module coverage: 5
+<Flip line 9, col 1 to line 9, col 4 of module coverage (9 23 9 42)>: 7:7
+  line 9, col 23 to line 9, col 42 of module coverage: 7
+<Inv line 11, col 1 to line 11, col 3 of module coverage>
+  line 11, col 8 to line 11, col 13 of module coverage: 15
+End of statistics.
+The number of states generated: N
+Simulation using seed N and aril N
+exit 0

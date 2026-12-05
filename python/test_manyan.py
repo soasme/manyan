@@ -182,6 +182,22 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertEqual(check(["M"], files).status, 0)
         self.assertEqual(check(["-maxSetSize", "10", "M"], files, max_set_size=10).status, 75)
 
+    def test_coverage(self):
+        # coverage, the last option: TLC's statistics as the check ends
+        files = spec("M", "VARIABLE x\nInit == x = TRUE\nNext == x' = ~x", "INIT Init\nNEXT Next\n")
+        line = "<Next line 4, col 1 to line 4, col 4 of module M>: 1:2"   # each its own time: not compared
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in files.items():
+                Path(d, name).write_text(text)
+            self.assertIn(line, manyan.run(["-coverage", "1", "M"], cwd=d).output)
+            if "MANYAN_LIB" in os.environ:
+                here = os.getcwd()
+                os.chdir(d)
+                try:
+                    self.assertIn(line, manyan.check("M", coverage=1).output)
+                finally:
+                    os.chdir(here)
+
     def test_json_safety_cases(self):
         # Regression for #20: deep nesting, NUL bytes, and lone high surrogate in JsonDeserialize
         deep = "[" * 5000 + "1" + "]" * 5000

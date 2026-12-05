@@ -92,6 +92,8 @@ typedef struct {
     long dfid;            /* when dfid_given: search depth-first, deepening to this depth, as TLC's iterative deepening (-dfid) */
     int dfid_given;
     int terse;            /* print a value TLC keeps unevaluated as it is written, as TLC does (-terse) */
+    int coverage;         /* minutes between TLC's coverage statistics, which it prints also as it ends, when coverage_given (-coverage) */
+    int coverage_given;
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 

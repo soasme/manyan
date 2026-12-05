@@ -88,7 +88,7 @@ fn options_layout_and_modes() {
     opts.typecheck = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // messages_as_errors (after it, suppress_messages, allow_io, max_set_size, max_set_size_given, dfid, dfid_given, terse, then result)
+    // messages_as_errors (after it, suppress_messages, allow_io, max_set_size, max_set_size_given, dfid, dfid_given, terse, coverage, coverage_given, then result)
     let warn_spec = write_spec(
         dir.path(),
         "Warn",
@@ -120,6 +120,14 @@ fn options_layout_and_modes() {
     );
     let mut opts = unsafe { base_options(&big_spec) };
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
+    opts.max_set_size_given = 1;
+    opts.max_set_size = 10;
+    assert_ne!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
+
+    // coverage, the last field before result: a bad spec still fails with it
+    let mut opts = unsafe { base_options(&big_spec) };
+    opts.coverage_given = 1;
+    opts.coverage = 1;
     opts.max_set_size_given = 1;
     opts.max_set_size = 10;
     assert_ne!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);

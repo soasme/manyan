@@ -147,6 +147,7 @@ typedef struct Def Def;
 typedef struct Module Module;
 typedef struct Env Env;
 typedef struct Inst Inst;
+typedef struct Cov Cov;
 
 /* ---------------------------------------------------------------- memory */
 
@@ -727,7 +728,11 @@ static void fp_leave(Expr *where) { fp_depth -= where != NULL; }
    An error in a value's method reaches the innermost frame as TLC's
    FingerprintException, which adds the values with a source it went
    through. */
-static int tracking;
+static int tracking;   /* 1 while replaying an error; 2 while counting coverage, which does not */
+static Cov *cov_at;    /* with coverage, the node the expression evaluated now counts at */
+static int cov_stop;   /* with coverage, a step's continuation, met evaluating, asked to stop */
+static int coverage = -1;   /* minutes between TLC's coverage statistics (-coverage), -1 for none */
+static void cov_report(void);
 static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
 
@@ -756,7 +761,7 @@ static void error_reset(void) {
 static int silent_errors;      /* inside try_realize: error messages are discarded */
 
 static _Noreturn void raise_error(void) {
-    if (tracking && nfrozen < 0 && !silent_errors) {
+    if (tracking == 1 && nfrozen < 0 && !silent_errors) {
         int nfp = fp_depth < 64 ? fp_depth : 64;
         frozen = xmalloc(sizeof(Expr *) * (size_t)(nframes + nfp + 1));
         if (nframes) memcpy(frozen, frames, sizeof(Expr *) * (size_t)nframes);
@@ -8757,7 +8762,7 @@ static Value *fcn_in_full(Value *dom, Expr *e, Def *d, Ctx c, Expr *where) {
 
 static Value *fcndef_value(Def *d, Ctx c) {
     int n = nframes;
-    if (tracking) frame_push(d->where);   /* TLC evaluates the definition's constructor */
+    if (tracking == 1) frame_push(d->where);   /* TLC evaluates the definition's constructor */
     Value *dom = bounds_domain(d->bounds, d->nb, c), *v;
     if (d->self || keep_lazy || !bounds_reducible(dom, bounds_total(d->bounds, d->nb))) v = mk_lambda(dom, NULL, d, c);
     else v = fcn_in_full(dom, NULL, d, c, d->where);
@@ -9207,7 +9212,7 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
     if (x->kind == X_SETENUM) {
         /* TLC sorts a set's elements only once it must, as Nat and {-1}
            cannot be: UNION {{-1}, Nat} is a set. */
-        if (tracking && !x->made) frame_push(x);   /* TLC evaluates the set */
+        if (tracking == 1 && !x->made) frame_push(x);   /* TLC evaluates the set */
         s = mk_set(x->n);
         for (int i = 0; i < x->n; i++) s->u.set.elems[i] = eval(x->args[i], c);
         s->u.set.source = source(x);
@@ -11583,6 +11588,7 @@ static void found_counts(int64_t generated, int64_t distinct, int64_t left, int6
 
 /* TLC's counts as the search ends, with -tool the last progress first. */
 static void report_counts(int64_t generated, int distinct, int left, int depth) {
+    if (coverage >= 0) cov_report();
     if (tool) {
         double minutes = (run_ms() > 0 ? run_ms() : 1) / 60000.0;
         char g[32], d[32], l[32], gm[32], dm[32];
@@ -11630,7 +11636,7 @@ static int gen_cont(Cont *k) {
     for (; k; k = k->next) {
         Value *v = k->unchanged ? BOOLV(kept(k->e, k->c)) : eval(k->e, k->c);
         if (v->kind != V_BOOL) not_boolean(k->e, v);
-        if (!v->u.i) return 0;
+        if (!v->u.i) return cov_stop;
     }
     return gen_emit();
 }
@@ -11695,12 +11701,13 @@ typedef struct {
     int (*gen_emit)(void);
     int64_t cur_level;
     int shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors, reprinting;
+    Cov *cov_at;
 } EvalState;
 
 static EvalState eval_save(void) {
     return (EvalState){handler, arena, cur_state, next_state, gen_target, enabled_seen, at_value, enabled_out, gen_emit, cur_level,
                        shifted, gen_init, nenabled_names, java_depth, eval_depth, keep_lazy, fp_depth, nregions, nframes, silent_errors,
-                       reprinting};
+                       reprinting, cov_at};
 }
 
 static void eval_restore(EvalState s) {
@@ -11711,6 +11718,7 @@ static void eval_restore(EvalState s) {
     shifted = s.shifted; gen_init = s.gen_init; nenabled_names = s.nenabled_names;
     java_depth = s.java_depth; eval_depth = s.eval_depth; keep_lazy = s.keep_lazy; fp_depth = s.fp_depth;
     nregions = s.nregions; nframes = s.nframes; silent_errors = s.silent_errors; reprinting = s.reprinting;
+    cov_at = s.cov_at;
 }
 
 /* The set of l's values, sorted, or NULL where they do not compare. */
@@ -12239,7 +12247,9 @@ static Value *eval_cdot(Expr *e, Ctx c) {
     return v;
 }
 
+static int gen_cov(Expr *e, Ctx c, Cont *k);
 static int gen_tracked(Expr *e, Ctx c, Cont *k) {
+    if (tracking == 2) return gen_cov(e, c, k);
     int n = nframes;
     frames_push(e);
     int found = gen_untracked(e, c, k);
@@ -12543,14 +12553,14 @@ static int enabled(Expr *a, Ctx c) {
 /* The next-state action split at its disjunctions, constant existential
    quantifiers, and the definitions it uses; each part is named by the
    definition it belongs to and located by its expression (§11.2). */
-typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; } Action;   /* op: the definition whose arguments label it */
+typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; } Action;   /* op: the definition whose arguments label it; cov: its coverage */
 
 static Action *actions;
 static int nactions;
 
 static void add_action(Expr *e, Ctx c, int name, Expr *loc, Def *op) {
     actions = xrealloc(actions, sizeof(Action) * (size_t)(nactions + 1));
-    actions[nactions] = (Action){e, c, name, loc, op};
+    actions[nactions] = (Action){e, c, name, loc, op, NULL};
     nactions++;
 }
 
@@ -13427,8 +13437,8 @@ static Value **decode_state(int idx) {
 /* ---------------------------------------------------------------- the model */
 
 /* expr, in ctx; possible: 1 + its _POSSIBLE's index; where: a property's
-   part's location, as TLCGet("spec") gives it */
-typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; } Check;
+   part's location, as TLCGet("spec") gives it; cov: its coverage */
+typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; Cov *cov; } Check;
 
 static Expr *init_expr, *next_expr;
 /* The last of the initial predicates, which a simulation names an initial
@@ -13456,7 +13466,7 @@ static int nfairness;
 
 static void add_check(Check **list, int *n, Def *d, Expr *e, Ctx c, int name) {
     *list = xrealloc(*list, sizeof(Check) * (size_t)(*n + 1));
-    (*list)[*n] = (Check){d, e, c, name, 0, NULL};
+    (*list)[*n] = (Check){d, e, c, name, 0, NULL, NULL};
     (*n)++;
 }
 
@@ -14118,6 +14128,8 @@ static int replay_error(Value **from) {
     int saved_lazy = keep_lazy;
     handler = &here;
     keep_lazy = 0;
+    int was = tracking;
+    const EvalFn *fns = eval_fns;
     tracking = 1;
     for (int i = 0; i <= K_WHILE; i++) eval_tracking[i] = eval_tracked;
     eval_fns = eval_tracking;
@@ -14128,8 +14140,8 @@ static int replay_error(Value **from) {
         replay(from, NULL, cur_level);
         failed = 0;
     }
-    tracking = 0;
-    eval_fns = eval_kind;
+    tracking = was;
+    eval_fns = fns;
     replay_checks = 0;
     keep_lazy = saved_lazy;
     handler = saved;
@@ -15184,6 +15196,651 @@ static int next_emit(void) {
     if (action_violated(st)) return 1;
     violation_fresh = 0;
     return 0;
+}
+
+/* ---------------------------------------------------------------- coverage */
+
+/* TLC's coverage statistics (-coverage), as its CostModelCreator keeps
+   them: a tree of each part of the spec TLC checks, Init, an action, an
+   invariant, a constraint or an implied property, with a node for each
+   operator application in it as SANY walks it, a definition's body under
+   each call of it. A node counts its evaluations; in Init or an action a
+   node a step goes through counts the steps after it that reached a
+   state, in Init only the one that completed it. */
+struct Cov {
+    Expr *e;              /* NULL for a root */
+    Cov *up, *root, *kids, *last, *next;
+    int64_t count, cost;  /* a root's, as TLC's: its primary and secondary counts */
+    char rel;             /* a root's: 'I'nit, 'N'ext, 'P'roperty or 'C'onstraint */
+    char primed;          /* in an action, an assignment or what is kept: printed though never reached */
+    char unchanged;       /* UNCHANGED e, printed with the count of what it keeps */
+    char kept;            /* a variable UNCHANGED or [A]_e keeps: counts the steps that keep it */
+    int name;             /* a root's: the name of its definition, 0 for none */
+    Def *def;             /* a root's: that definition, NULL for none */
+    Expr *pred;           /* a root's: what it is */
+    Expr mark;            /* a continuation's after a step through it (gen_cov) */
+};
+
+#define COV_MARK 2        /* Expr.made of a Cov's mark */
+#define COV_PAIR 3        /* Expr.made of SANY's $Pair: a CASE arm, an EXCEPT clause, a record's field */
+
+static Cov **cov_roots;        /* in the order TLC reports them */
+static int ncov_roots;
+static Cov *cov_inits;         /* Init's roots, as its kids */
+static int64_t ncov;           /* the nodes, at most COV_MOST: where TLC's heap runs out */
+#define COV_MOST (1 << 20)
+static int64_t cov_reached;    /* the states the steps reached: a step that moved it reached one */
+static unsigned char *cov_hll; /* each variable's HyperLogLog of the values it took: 1024 registers */
+static int64_t cov_due;        /* run_ms of the next statistics */
+static Def *cov_walking[256];  /* the definitions whose bodies are being walked */
+static int ncov_walking;
+static struct { Env *env; int n; } cov_lets[256];   /* the definitions of the LETs of the actions being generated */
+static int ncov_lets;
+static Expr *cov_enumerated;   /* the set gen enumerates once it is evaluated */
+static EvalFn eval_cov_fns[K_WHILE + 1];
+
+/* A node for e, the last under up if any. */
+static Cov *cov_add(Cov *up, Expr *e) {
+    Cov *n = NEW(Cov);
+    ncov++;
+    n->e = e, n->up = up, n->root = up ? up->root : n;
+    n->mark.kind = X_BOOL, n->mark.num = 1, n->mark.made = COV_MARK;
+    if (!up) return n;
+    if (up->last) up->last->next = n;
+    else up->kids = n;
+    up->last = n;
+    return n;
+}
+
+/* Whether SANY leaves e out of TLC's tree: not an operator application, or
+   one of a standard module's. */
+static int cov_out(Expr *e) {
+    static const char *std[] = {"FiniteSets", "Sequences", "Bags", "Naturals", "Integers", "Reals", "RealTime", "Randomization", "TLC"};
+    if (e->made || !e->mod) return 1;
+    switch (e->kind) {
+    case X_NUM: case X_STR: case X_AT: case X_LET: case X_LAMBDA: case X_OPREF: return 1;
+    }
+    for (size_t i = 0; i < sizeof std / sizeof *std; i++) if (!strcmp(S(e->mod->name), std[i])) return 1;
+    return 0;
+}
+
+static int cov_var(Expr *e) { return e->kind == K_DECL && e->def->kind == D_VAR; }
+
+/* A $Pair under up, from line l1, col c1 to the end of last. */
+static Cov *cov_pair(Cov *up, int l1, int c1, Expr *last) {
+    Expr *x = NEW(Expr);
+    x->made = COV_PAIR, x->mod = last->mod, x->l1 = l1, x->c1 = c1;
+    x->l2 = last->pl2 ? last->pl2 : last->l2, x->c2 = last->pl2 ? last->pc2 : last->c2;
+    return cov_add(up, x);
+}
+
+/* The token back tokens before where x is written. */
+static Tok *cov_tok_before(Expr *x, int back) {
+    Module *f = file_module(x->mod);
+    int l = x->pl1 ? x->pl1 : x->l1, c = x->pl1 ? x->pc1 : x->c1;
+    for (int i = back; f && i < f->ntoks; i++) if (f->toks[i].line == l && f->toks[i].col == c) return &f->toks[i - back];
+    return NULL;
+}
+
+static void cov_walk(Expr *e, Cov *up, int kept);
+
+/* A definition's body under a call of it, once along a path. */
+static void cov_walk_def(Def *d, Cov *up, int kept) {
+    if (!d || (d->kind != D_OP && d->kind != D_FCN) || d->native || !d->body || ncov_walking == 256) return;
+    for (int i = 0; i < ncov_walking; i++) if (cov_walking[i] == d) return;
+    cov_walking[ncov_walking++] = d;
+    cov_walk(d->body, up, kept);
+    for (int i = 0; i < d->nb; i++) cov_walk(d->bounds[i].set, up, 0);
+    ncov_walking--;
+}
+
+/* e's nodes under up, in SANY's order: an application's operator, so a
+   definition's body, then its arguments and its bounds' sets; a LET's
+   definitions and then its body; an instance's substitutions and then its
+   definition. kept: e is kept, 1 by UNCHANGED, 2 by [A]_e as its e, 3 by
+   [A]_e within its e. */
+static void cov_walk(Expr *e, Cov *up, int kept) {
+    if (!e || ncov > COV_MOST) return;
+    Cov *n = up;
+    if (!cov_out(e)) {
+        n = cov_add(up, e);
+        Expr *x = e->kind == K_EQ || e->kind == K_IN ? e->args[0] : NULL;
+        n->primed = n->root->rel == 'N' && ((x && x->kind == K_PRIME && cov_var(x->args[0])) || (kept == 1 && cov_var(e)) || kept == 2);
+        n->unchanged = e->kind == K_UNCHANGED;
+        n->kept = kept && cov_var(e);
+    }
+    kept = e->kind == K_UNCHANGED ? 1 : kept && (e->kind == X_TUPLE || (e->kind == K_CALL && !e->n)) ? (kept == 1 ? 1 : 3) : 0;
+    switch (e->kind) {
+    case X_LET:
+        for (int i = 0; i < e->ndefs; i++) cov_walk_def(e->defs[i], up, 0);
+        cov_walk(e->args[0], up, 0);
+        return;
+    case K_INSTCALL:
+        for (int i = 0; i < e->ndefs; i++)
+            for (int j = 0; j < e->defs[i]->nsubst; j++) cov_walk(e->defs[i]->subst_expr[j], n, 0);
+        /* fall through */
+    case K_CALL:
+        cov_walk_def(e->def->replacement, n, kept);
+        cov_walk_def(e->def, n, kept);
+        break;
+    case X_SQACT:
+        cov_walk(e->args[0], n, 0);
+        cov_walk(e->args[1], n, 2);
+        return;
+    case X_CASE:
+        for (int i = 0; i + 1 < e->n; i += 2) {
+            Expr *g = e->args[i], *v = e->args[i + 1];
+            Tok *other = g ? NULL : cov_tok_before(v, 2);
+            Cov *pair = g ? cov_pair(n, g->pl1 ? g->pl1 : g->l1, g->pl1 ? g->pc1 : g->c1, v)
+                          : cov_pair(n, other ? other->line : v->l1, other ? other->col : v->c1, v);
+            cov_walk(g, pair, 0);
+            cov_walk(v, pair, kept);
+        }
+        return;
+    case X_EXCEPT:   /* as SANY's, a clause's value is the EXCEPT's */
+        cov_walk(e->args[0], n, 0);
+        for (int i = 0; i + 1 < e->n; i++) {
+            Cov *pair = cov_pair(n, e->paths[i].line, e->paths[i].col, e->args[i + 1]);
+            for (int j = 0; j < e->paths[i].n; j++) cov_walk(e->paths[i].keys[j], pair, 0);
+            cov_walk(e->args[i + 1], n, 0);
+        }
+        return;
+    case X_RECORD: case X_RCDSET:
+        for (int i = 0; i < e->n; i++) cov_walk(e->args[i], cov_pair(n, e->segs[i].line, e->segs[i].col, e->args[i]), 0);
+        return;
+    }
+    for (int i = 0; i < e->n; i++) cov_walk(e->args[i], n, kept);
+    for (int i = 0; i < e->nb; i++) cov_walk(e->bounds[i].set, n, 0);
+}
+
+/* A root of TLC's for pred: a definition called with no arguments as its
+   body, which is what TLC checks. */
+static Cov *cov_root(Cov *up, char rel, Expr *pred, Def *def, int name) {
+    Cov *r = cov_add(up, NULL);
+    r->root = r, r->rel = rel, r->def = def, r->name = name;
+    if ((pred->kind == K_CALL || pred->kind == K_INSTCALL) && !pred->n && pred->def->kind == D_OP && !pred->def->native && pred->def->body) {
+        if (pred->kind == K_INSTCALL)
+            for (int i = 0; i < pred->ndefs; i++)
+                for (int j = 0; j < pred->defs[i]->nsubst; j++) cov_walk(pred->defs[i]->subst_expr[j], r, 0);
+        if (!r->def && rel != 'P') r->def = pred->def, r->name = pred->def->name;
+        pred = pred->def->body;
+    }
+    r->pred = pred;
+    cov_walk(pred, r, 0);
+    return r;
+}
+
+static Sym *root_sym(int name);
+static Def *cov_named(int name) {
+    Sym *s = name ? root_sym(name) : NULL;
+    return s && s->def->kind == D_OP ? s->def : NULL;
+}
+
+static void cov_add_root(Cov *r) {
+    cov_roots = xrealloc(cov_roots, sizeof(Cov *) * (size_t)(ncov_roots + 1));
+    cov_roots[ncov_roots++] = r;
+}
+
+static void cov_add_checks(Check *list, int n, char rel) {
+    for (int i = 0; i < n; i++)
+        if (!list[i].possible && !(list == invariants && list[i].where))   /* PROPERTY []P is TLC's internal invariant */
+            cov_add_root(list[i].cov = cov_root(NULL, rel, list[i].expr, rel == 'P' && list != invariants ? NULL : list[i].def,
+                                                rel == 'P' && list != invariants ? 0 : list[i].name));
+}
+
+static int cov_loc_cmp(Expr *a, Expr *b) {
+    int c = strcmp(S(a->mod->name), S(b->mod->name));
+    if (!c) c = a->l1 - b->l1;
+    if (!c) c = a->c1 - b->c1;
+    if (!c) c = a->l2 - b->l2;
+    if (!c) c = a->c2 - b->c2;
+    return c;
+}
+
+/* The trees, in the order of TLC's report: Init's, the actions' by their
+   location, the invariants', the action constraints', the constraints',
+   and the implied properties'. */
+static void cov_build(void) {
+    Arena *saved = arena;
+    arena = &perm_arena;
+    cov_inits = cov_add(NULL, NULL);
+    Expr **inits = init_expr && init_expr->made && init_expr->kind == K_AND ? init_expr->args : &init_expr;
+    int n = init_expr ? inits == &init_expr ? 1 : init_expr->n : 0;
+    for (int i = 0; i < n; i++) {
+        Def *d = ninits == n ? cov_named(init_names[i]) : NULL;
+        cov_add_root(cov_root(cov_inits, 'I', inits[i], d, d ? d->name : 0));
+    }
+    int first = ncov_roots;
+    for (int a = 0; a < nactions; a++) {
+        for (int b = 0; b < a && !actions[a].cov; b++) if (actions[b].e == actions[a].e) actions[a].cov = actions[b].cov;
+        if (actions[a].cov) continue;
+        Def *d = actions[a].op && actions[a].op->name == actions[a].name ? actions[a].op : cov_named(actions[a].name);
+        Cov *r = actions[a].cov = cov_root(NULL, 'N', actions[a].e, d, d ? actions[a].name : 0);
+        int at = ncov_roots;
+        for (; at > first && cov_loc_cmp(cov_roots[at - 1]->pred, r->pred) > 0; at--) ;
+        if (at > first && !cov_loc_cmp(cov_roots[at - 1]->pred, r->pred)) continue;   /* as TLC's TreeSet, one at a location */
+        cov_add_root(r);
+        memmove(cov_roots + at + 1, cov_roots + at, sizeof(Cov *) * (size_t)(ncov_roots - 1 - at));
+        cov_roots[at] = r;
+    }
+    cov_add_checks(invariants, ninvariants, 'P');
+    cov_add_checks(action_constraints, naction_constraints, 'C');
+    cov_add_checks(constraints, nconstraints, 'C');
+    cov_add_checks(implied_inits, nimplied_inits, 'P');
+    cov_add_checks(action_props, naction_props, 'P');
+    cov_hll = NEWN(unsigned char, (size_t)nvars * 1024);
+    arena = saved;
+}
+
+/* The node e counts at, evaluated at n: n's own, a kid's, or, for what is
+   evaluated away from where it is written (an argument, a LET definition,
+   a substitution, a recursive call), a kid's of a node above n; NULL for
+   none. A root's kids are its tree's, and a $Pair's are its parent's. */
+static Cov *cov_find(Cov *n, Expr *e) {
+    if (n->e == e) return n;
+    for (Cov *a = n; a; a = a->up)
+        for (Cov *k = a->kids; k; k = k->next) {
+            if (k->e == e) return k;
+            if (!k->e || k->e->made == COV_PAIR) for (Cov *g = k->kids; g; g = g->next) if (g->e == e) return g;
+        }
+    return NULL;
+}
+
+/* An operator's argument TLC evaluates once called, where Manyan binds its
+   value at once. */
+static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
+    Def *d = e->def->replacement ? e->def->replacement : e->def;
+    if (d->kind != D_OP || d->native) return;
+    for (int i = 0; i < e->n; i++) {
+        Env *b = e->args[i]->kind == K_BOUND ? env_find(c.env, e->args[i]->def) : NULL;
+        Cov *a = b && b->v && !b->stateful ? cov_find(n, e->args[i]) : NULL;
+        if (a && a != n) a->count++;
+    }
+}
+
+static int cov_rest(Cov *leaf, Cont *k);
+
+/* Whether s is the set of one of e's bounds. */
+static int cov_bound_set(Expr *e, Expr *s) {
+    for (int i = 0; e && i < e->nb; i++) if (e->bounds[i].set == s) return 1;
+    return 0;
+}
+
+/* As TLC's enumeration of [S -> T], v, at n: each function it makes costs
+   one for each of S, and T's enumerations, one for each of S, as written
+   an odometer, cost T's set one for each step of each. */
+static void cov_fcnset(Cov *n, Expr *e, Value *v) {
+    if (!enumerable(v->u.l.a) || !enumerable(v->u.l.b)) return;   /* TLC fails enumerating it */
+    int64_t d = set_size(v->u.l.a), r = set_size(v->u.l.b), p = 1;
+    if (d < 0 || r < 0) return;
+    if (!d) { n->cost++; return; }
+    if (!r) return;
+    Cov *t = e->args[1]->kind == X_SETENUM ? cov_find(n, e->args[1]) : NULL;
+    for (int64_t i = 0; i < d; i++) {
+        if (t) t->cost += 1 + p * r + (i ? p : 0);   /* the first, the steps, the steps after a reset */
+        p = p * r > INT32_MAX ? INT32_MAX : p * r;
+    }
+    n->cost += d * p;
+}
+
+/* A LET definition's value, as TLC's, at a reference e made from n: of a
+   LET of an action, the definition's evaluated each time, there; of
+   another, evaluated once where the LET is. Returns 0 if neither. */
+static int cov_let(Expr *e, Ctx c, Cov *at, Value **v) {
+    Env *b = env_find(c.env, e->def);
+    if (!b || !b->e) return 0;
+    for (int i = 0; i < ncov_lets; i++) {
+        Env *x = cov_lets[i].env;
+        for (int j = 0; j < cov_lets[i].n && x != b; j++) x = x->next;
+        if (x == b) {
+            *v = eval(b->e, (Ctx){b->ctx_env, b->ctx_inst});
+            return 1;
+        }
+    }
+    Cov *let = cov_find(at, b->e);
+    cov_at = let && let->up ? let->up : at;
+    *v = force(b);
+    return 1;
+}
+
+/* eval with coverage: e counts at its node, under which what it evaluates
+   counts. A check counts at its root; a constraint's counts its results.
+   As TLC, nothing is computed once for good: no set is kept, no call
+   remembered. */
+static Value *eval_cov(Expr *e, Ctx c) {
+    if (e->made == COV_MARK) {   /* a step's continuation, met evaluating the conjuncts left */
+        if (cov_rest((Cov *)((char *)e - offsetof(Cov, mark)), ((Cont *)c.env)->next)) cov_stop = 1;
+        return FALSEV;
+    }
+    Cov *at = cov_at;
+    if (!at) {
+        Cov *r = error_check ? error_check->cov : NULL;
+        if (!r) return eval_kind[e->kind](e, c);
+        cov_at = r;
+        Value *v = eval_cov(e, c);
+        cov_at = NULL;
+        if (r->rel == 'C' && v->kind == V_BOOL) *(v->u.i ? &r->cost : &r->count) += 1;
+        return v;
+    }
+    Cov *n = cov_find(at, e);
+    /* As TLC, an operator's application stepped through is not evaluated,
+       nor what UNCHANGED keeps. */
+    if (n && !n->kept && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) n->count++;
+    cov_at = n ? n : at;
+    Value *v;
+    switch (e->kind) {
+    case K_CALL:
+        if (e->def->local == 2 && !e->n && cov_let(e, c, at, &v)) {
+            cov_at = at;
+            return v;
+        }
+        /* fall through */
+    case K_INSTCALL: case K_PARAMCALL:
+        e->def->memo = 2;
+        if (n) cov_bound_args(e, c, n);
+        break;
+    case K_TIMES: case K_SUBSET: case X_FCNSET: case X_RCDSET:
+        e->fixed = 2;
+        break;
+    case K_IN: case K_NOTIN:
+        if (n && e->args[1]->kind == X_SETENUM && !literal(e->args[1])) {   /* its elements, as the set literal_member skips */
+            Cov *s = cov_find(n, e->args[1]);
+            if (s) s->count++, cov_at = s;
+        }
+        break;
+    }
+    v = eval_kind[e->kind](e, c);
+    if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) n->cost += v->n;   /* as TLC's, made a function of its domain */
+    if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
+        n->cost += elements(v)->n + 1;   /* as TLC's, enumerated to its end */
+    if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, e, v);
+    cov_at = at;
+    return v;
+}
+
+/* The continuation k after a step through e at n: n's mark first, its Ctx
+   holding the continuation, for eval_cov. */
+static Cont *cov_mark(Cov *n, Cont *k) {
+    Cont *m = mk_cont(&n->mark, (Ctx){NULL, NULL}, k);
+    m->c.env = (Env *)m;
+    return m;
+}
+
+/* The node a conjunct waiting in k counts under: that of the step that
+   left it to wait, whose mark follows it. */
+static Cov *cov_waiting(Cont *k, Cov *leaf) {
+    for (Cont *m = k->next; m; m = m->next) if (m->e->made == COV_MARK) return (Cov *)((char *)m->e - offsetof(Cov, mark));
+    return leaf;
+}
+
+static void cov_hll_add(unsigned char *m, uint64_t x) {
+    int w = __builtin_clzll(x << 10 | 1ULL << 9) + 1;
+    if (m[x >> 54] < w) m[x >> 54] = (unsigned char)w;
+}
+
+/* TLC's estimate of the values a variable took: its HyperLogLog's, as
+   Java computes it. */
+static int64_t cov_hll_count(const unsigned char *m) {
+    double z = 0, est;
+    int zeros = 0;
+    for (int i = 0; i < 1024; i++) z += 1.0 / (int32_t)(1U << (m[i] & 31)), zeros += !m[i];
+    est = 0.7213 / (1 + 1.079 / 1024) * 1024 * 1024 / z;
+    if (est <= 2.5 * 1024 && zeros) est = 1024 * log(1024.0 / zeros);
+    else if (est > 18446744073709551616.0 / 30) est = -18446744073709551616.0 * log(1 - est / 18446744073709551616.0);
+    return est != est ? 0 : est >= INT32_MAX ? INT32_MAX : est <= INT32_MIN ? INT32_MIN : (int32_t)est;
+}
+
+/* A complete assignment, reached by a step through leaf: TLC's root counts
+   it, and a new state of the model found by an action, and its values. */
+static int cov_emit(Cov *leaf) {
+    Cov *r = leaf->root, *at = cov_at;
+    int was = nstates;
+    cov_reached++;
+    if (gen_init) leaf->count++, r->count += r->rel == 'I';
+    cov_at = NULL;
+    int stop = gen_emit();
+    cov_at = at;
+    if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit) {
+        r->count++;
+        if (simulating) r->cost++;
+        else if (nstates > was) {
+            r->cost++;
+            for (int i = 0; i < nvars && !stop; i++) cov_hll_add(cov_hll + 1024 * i, tlc_fp(gen_target[i]));   /* one no check stopped at */
+        }
+    }
+    return stop;
+}
+
+/* The conjuncts waiting in k after a step through leaf, as gen_cont: the
+   marks of the steps it is in pass. */
+static int cov_cont(Cov *leaf, Cont *k) {
+    while (k && k->e->made == COV_MARK) k = k->next;
+    if (!k) return cov_emit(leaf);
+    int assigned = 1;
+    for (int i = 0; i < nvars && assigned; i++) assigned = gen_target[i] != NULL;
+    if (!assigned || gen_emit == enabled_emit) {
+        cov_at = cov_waiting(k, leaf);
+        return k->unchanged ? gen_unchanged(k->e, k->c, k->next) : gen(k->e, k->c, k->next);
+    }
+    for (; k; k = k->next) {
+        if (k->e->made == COV_MARK) continue;
+        cov_at = cov_waiting(k, leaf);
+        Value *v = k->unchanged ? BOOLV(kept(k->e, k->c)) : eval(k->e, k->c);
+        if (v->kind != V_BOOL) not_boolean(k->e, v);
+        if (!v->u.i) {
+            if (gen_init && leaf->root->rel == 'I') leaf->root->cost++;
+            return 0;
+        }
+    }
+    return cov_emit(leaf);
+}
+
+/* As TLC's, the variables an UNCHANGED keeps count the steps through it. */
+static void cov_count_kept(Cov *n) {
+    for (Cov *k = n->kids; k; k = k->next) k->count += k->kept, cov_count_kept(k);
+}
+
+/* The rest after a step through leaf: in an action it counts the steps
+   that reached a state. */
+static int cov_rest(Cov *leaf, Cont *k) {
+    int64_t was = cov_reached;
+    Cov *at = cov_at;
+    int stop = cov_cont(leaf, k);
+    cov_at = at;
+    if (!gen_init && cov_reached != was) {
+        if (leaf->unchanged) cov_count_kept(leaf);
+        else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
+            for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) k->count += k->kept, cov_count_kept(k);
+        } else leaf->count++;
+    }
+    return stop;
+}
+
+/* gen with coverage: a step through e is at its node, its continuation
+   after its mark; one that reaches the mark goes on as TLC's. */
+static int gen_cov(Expr *e, Ctx c, Cont *k) {
+    if (e->made == COV_MARK) return cov_rest((Cov *)((char *)e - offsetof(Cov, mark)), k);
+    if (e->kind == X_LET && ncov_lets < 256) {   /* its definitions evaluated as they are referred to */
+        Ctx in = let_env(e, c);
+        cov_lets[ncov_lets].env = in.env, cov_lets[ncov_lets++].n = e->ndefs;
+        int stop = gen(e->args[0], in, k);
+        ncov_lets--;
+        return stop;
+    }
+    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit) ? actions[cur_action].cov : NULL;
+    if (!p) return gen_untracked(e, c, k);
+    Cov *n = cov_find(p, e);
+    if (!n) n = p;
+    else if (e->kind >= K_CALL && e->kind <= K_INSTCALL) cov_bound_args(e, c, n);
+    if (e->kind == K_IN) {
+        int var = assignable(e->args[0], c);
+        if (var >= 0 && !gen_target[var]) cov_enumerated = e->args[1];
+    }
+    cov_at = n;
+    int stop = gen_untracked(e, c, cov_mark(n, k)) | cov_stop;
+    cov_stop = 0;
+    cov_enumerated = NULL;
+    cov_at = at;
+    return stop;
+}
+
+/* A root's name and location, as TLC's ActionWrapper prints it: a
+   definition's where its name and parameters are, and where the part
+   checked is if not its whole body. */
+static void cov_label(Buf *b, Cov *r) {
+    Expr *p = r->pred, *w = r->def ? r->def->where : NULL;
+    if (!w) {
+        buf_puts(b, "<Action ");
+        loc_text(b, p);
+        buf_puts(b, ">");
+        return;
+    }
+    int l2 = w->l2, c2 = w->c2;
+    Module *f = file_module(w->mod);
+    for (int i = 0; f && i + 1 < f->ntoks; i++) {
+        Tok *t = &f->toks[i];
+        if (t->line != w->l1 || t->col != w->c1) continue;
+        if (is_op(t + 1, "(") || is_op(t + 1, "["))
+            for (int depth = 0, j = i + 1; j < f->ntoks; j++) {
+                depth += is_op(&f->toks[j], "(") || is_op(&f->toks[j], "[");
+                depth -= is_op(&f->toks[j], ")") || is_op(&f->toks[j], "]");
+                if (!depth) { l2 = f->toks[j].eline, c2 = f->toks[j].ecol; break; }
+            }
+        break;
+    }
+    buf_printf(b, "<%s line %d, col %d to line %d, col %d of module %s", S(r->name), w->l1, w->c1, l2, c2, S(w->mod->name));
+    Expr *body = r->def->body;
+    if (body->l1 != p->l1 || body->c1 != p->c1 || body->l2 != p->l2 || body->c2 != p->c2 || body->mod != p->mod)
+        buf_printf(b, " (%d %d %d %d)", p->l1, p->c1, p->l2, p->c2);
+    buf_puts(b, ">");
+}
+
+/* The pairs of counts below n, as TLC collects them: a node's that counted
+   or is printed though it did not. */
+typedef struct { int64_t a, b; } CovPair;
+typedef struct { CovPair *v; int n, cap; } CovPairs;
+
+static void cov_collect(Cov *n, CovPairs *s) {
+    for (Cov *k = n->kids; k; k = k->next) {
+        int i = 0;
+        if (k->count || k->cost || k->primed || k->unchanged) {
+            for (; i < s->n && (s->v[i].a != k->count || s->v[i].b != k->cost); i++) ;
+            if (i == s->n) {
+                if (s->n == s->cap) s->v = xrealloc(s->v, sizeof(CovPair) * (size_t)(s->cap = s->cap ? 2 * s->cap : 8));
+                s->v[s->n++] = (CovPair){k->count, k->cost};
+            }
+        }
+        cov_collect(k, s);
+    }
+}
+
+static void cov_line(int level, Expr *e, int64_t count, int64_t cost) {
+    Buf b = {0};
+    for (int i = 0; i < level; i++) buf_puts(&b, "|");
+    loc_text(&b, e);
+    if (cost) message(2775, M_INFO, "  %s: %" PRId64 ":%" PRId64 "\n", b.s, count, cost);
+    else message(2221, M_INFO, "  %s: %" PRId64 "\n", b.s, count);
+    xfree(b.s);
+}
+
+/* The pair of s first in a java.util.HashSet of them: by its hash's bucket. */
+static CovPair cov_first(CovPairs *s) {
+    int cap = 16, best = -1;
+    unsigned bb = 0;
+    while (s->n > cap / 4 * 3) cap *= 2;
+    for (int i = 0; i < s->n; i++) {
+        uint64_t a = (uint64_t)s->v[i].a, b = (uint64_t)s->v[i].b;
+        uint32_t h = 31 * (31 + (uint32_t)(a ^ a >> 32)) + (uint32_t)(b ^ b >> 32);
+        unsigned k = (h ^ h >> 16) & (unsigned)(cap - 1);
+        if (best < 0 || k < bb) best = i, bb = k;
+    }
+    return s->v[best];
+}
+
+static void cov_print(Cov *n, int level);
+
+static void cov_print_kids(Cov *n, int level) {
+    for (Cov *k = n->kids; k; k = k->next) cov_print(k, level);
+}
+
+/* A node and the nodes below it, as TLC's OpApplNodeWrapper prints them:
+   a node whose nodes below all count alike stands for them. */
+static void cov_print(Cov *n, int level) {
+    CovPairs s = {0};
+    cov_collect(n, &s);
+    if (n->unchanged) {
+        int j = 0;
+        for (int i = 0; i < s.n; i++) if (s.v[i].a || s.v[i].b) s.v[j++] = s.v[i];
+        s.n = j;
+        if (!s.n) cov_line(level, n->e, n->count, n->cost);
+        else {
+            CovPair f = cov_first(&s);
+            cov_line(level, n->e, n->count > f.a ? n->count : f.a, 0);
+        }
+    } else if (!s.n) {
+        if (n->count || n->primed) cov_line(level, n->e, n->count, n->cost);
+    } else if (s.n == 1 && s.v[0].a < n->count) {
+        cov_line(level, n->e, n->count, n->cost);
+        cov_print_kids(n, level + 1);
+    } else if (s.n == 1 && !n->primed && !n->count && !n->cost) {
+        cov_line(level, n->e, s.v[0].a, s.v[0].b);
+    } else if (s.n == 1 && !n->count && !n->cost && !s.v[0].a && !s.v[0].b) {
+        if (n->primed) cov_line(level++, n->e, n->count, n->cost);
+        cov_print_kids(n, level);
+    } else if (s.n == 1 && n->count == s.v[0].a && n->cost == s.v[0].b) {
+        cov_line(level, n->e, n->count, n->cost);
+    } else {
+        if (n->count || n->cost || n->primed) cov_line(level++, n->e, n->count, n->cost);
+        cov_print_kids(n, level);
+    }
+    xfree(s.v);
+}
+
+/* TLC's coverage statistics: each variable's values, each root's counts
+   and its tree's. */
+static void cov_report(void) {
+    if (!nactions && !simulating) return;   /* as TLC's model checker */
+    message(2201, M_INFO, "The coverage statistics at %s (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).\n", now_text());
+    for (int i = 0; i < nvars; i++) {
+        Buf b = {0};
+        loc_text(&b, vars[i]->where);
+        message(2779, M_INFO, "<%s %s>: %" PRId64 "\n", S(vars[i]->name), b.s, cov_hll_count(cov_hll + 1024 * i));
+        xfree(b.s);
+    }
+    for (int i = 0; i < ncov_roots; i++) {
+        Cov *r = cov_roots[i];
+        Buf b = {0};
+        cov_label(&b, r);
+        if (r->rel == 'P') message(2774, M_INFO, "%s\n", b.s);
+        else if (r->rel == 'I') message(2773, M_INFO, "%s: %" PRId64 ":%" PRId64 "\n", b.s, r->count, r->count + r->cost);
+        else if (r->rel == 'C') message(2778, M_INFO, "%s: %" PRId64 ":%" PRId64 "\n", b.s, r->cost, r->count + r->cost);
+        else message(2772, M_INFO, "%s: %" PRId64 ":%" PRId64 "\n", b.s, r->cost, r->count);
+        xfree(b.s);
+        cov_print_kids(r, 0);
+    }
+    if (run_ms() > 5 * 60 * 1000)
+        message(2777, M_INFO, "End of statistics (please note that for performance reasons large models\n"
+                              "are best checked with coverage and cost statistics disabled).\n");
+    else message(2202, M_INFO, "End of statistics.\n");
+}
+
+/* As TLC's progress, which reports the statistics 3 seconds in, then every
+   N + 1 minutes from N minutes after that. */
+/* Coverage on, as TLC's: 0 if its tree is more than TLC's heap holds. */
+static int cov_start(void) {
+    cov_build();
+    if (ncov > COV_MOST) return 0;
+    cov_due = run_ms() + 3000 + 60000 * (int64_t)coverage;
+    for (int i = 0; i <= K_WHILE; i++) eval_cov_fns[i] = eval_cov;
+    eval_fns = eval_cov_fns;
+    tracking = 2;
+    return 1;
+}
+
+static void cov_tick(void) {
+    if (run_ms() < cov_due) return;
+    cov_report();
+    cov_due = run_ms() + 60000 * ((int64_t)coverage + 1);
 }
 
 static time_t started;   /* when checking began, for TLCGet("duration") */
@@ -16342,6 +16999,7 @@ static void checkpoint_write(int next) {
 /* A checkpoint if one is due, next the first state still to expand; not
    while the search follows a property's product, which it does not keep. */
 static void checkpoint_due(int next) {
+    if (coverage >= 0) cov_tick();
     if (!checkpoint_minutes || follow >= 0) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -17261,6 +17919,10 @@ static void sim_print(States *trace) {
     found_behavior(trace->a, trace->act, trace->n, 0, 0);
 }
 
+static const char OUT_OF_MEMORY[] = "Java ran out of memory.  Running Java with a larger memory allocation\n"
+    "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
+    "number of successor states, or if TLC must compute the value of a huge set.\n";
+
 /* An error TLC catches as an exception: one raised outside its evaluator,
    and in a simulated behavior (in_behavior) a TLCRuntimeException, is
    reported plainly, any other as unexpected. Returns whether TLC's
@@ -17268,9 +17930,7 @@ static void sim_print(States *trace) {
    TLCRuntimeException, which it prints as a java.lang.RuntimeException. */
 static int report_exception(int in_behavior) {
     if (simulating && error_java && !strcmp(error_java, "java.lang.OutOfMemoryError")) {   /* its worker's catch */
-        message(1001, M_ERROR, "Java ran out of memory.  Running Java with a larger memory allocation\n"
-               "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
-               "number of successor states, or if TLC must compute the value of a huge set.\n");
+        message(1001, M_ERROR, "%s", OUT_OF_MEMORY);
         return 0;
     }
     if (stackless || (in_behavior && error_module == 2)) {
@@ -17358,6 +18018,7 @@ static void sim_tool_progress(void) {
 }
 
 static void sim_summary(void) {
+    if (coverage >= 0) cov_report();
     sim_tool_progress();
     found_counts(generated, -1, -1, -1);
     message(2210, M_INFO, "The number of states generated: %" PRId64 "\nSimulation using seed %lld and aril %lld\n",
@@ -17371,6 +18032,7 @@ static void sim_progress(void) {
     if (tool) sim_tool_progress();
     else printf("Progress: %" PRId64 " states checked, %ld traces generated (trace length: mean=%d, var(x)=%lld, sd=%lld)\n",
                 generated, sim_traces, (int32_t)(sim_levels & 0xffffffff), llround(var), llround(sqrt(var)));
+    if (coverage >= 0 && coverage <= 1) cov_report();   /* as TLC's progress, every N minutes */
     Value *periodic = periodic_expr ? eval(periodic_expr, root_ctx) : NULL;
     if (periodic && periodic->kind == V_BOOL && !periodic->u.i) {
         Buf b = {0};
@@ -30498,7 +31160,10 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(terse);
+    Z(cov_at); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
+    Z(ncov_lets); Z(cov_enumerated); Z(ncov);
     sym_ovf_guard = L_TRUE;
+    coverage = -1;
 #undef Z
     arena = &perm_arena;
     nfrozen = -1;
@@ -30575,6 +31240,7 @@ static int check_model(const ManyanOptions *o) {
     }
     fp_init(o->fp);
     set_bound = o->max_set_size_given ? o->max_set_size : 1000000;
+    coverage = o->coverage_given ? o->coverage : -1;
     allow_io = o->allow_io, nio_files = 0;
     if (!read_messages(o->messages_as_errors, o->suppress_messages, o->nowarning)) return MANYAN_ERROR;
     if (o->fpmem > 1)
@@ -30845,11 +31511,15 @@ static int check_model(const ManyanOptions *o) {
     }
     /* A simulation is TLC's with one worker; -continue reports in the search's order.
        A 32-bit build has one worker, which prints what any number print. */
-    nworkers = o->workers > 1 && !o->simulate && !o->keep_going && FORKS ? o->workers : 1;
+    nworkers = o->workers > 1 && !o->simulate && !o->keep_going && coverage < 0 && FORKS ? o->workers : 1;
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
     sym_max_error = o->max_error > 0 ? o->max_error : 1;
     sym_run_dir = o->symbolic ? o->run_dir : NULL;
+    if (coverage >= 0 && !o->symbolic && !cov_start()) {
+        message(1001, M_ERROR, "%s", OUT_OF_MEMORY);
+        return MANYAN_ERROR;
+    }
     status = o->symbolic ? symbolic() : o->simulate ? simulate(o) : search();
     handler = NULL;
     if (dump_file) dump_close();
@@ -31304,6 +31974,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-maxSetSize") && i + 1 < argc) {
             o.max_set_size = integer_arg(argv, &i), o.max_set_size_given = 1;
             if (o.max_set_size < 0 || o.max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
+        }
+        else if (!strcmp(argv[i], "-coverage") && i + 1 < argc) {
+            long long minutes = integer_arg(argv, &i);
+            if (minutes < 0 || minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
+            o.coverage = (int)minutes, o.coverage_given = 1;
         }
         else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
             char *end, *n = argv[++i];
