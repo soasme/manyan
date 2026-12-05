@@ -14901,6 +14901,7 @@ static int live_cut = -1;   /* the state TLC stopped expanding at in its tempora
 static void print_counts_after(int s);
 static void live_follow(int idx);
 static void live_print_state(int s);
+static int nprint_groups;   /* the groups whose evaluation prints: live_init_lits */
 static unsigned char *printed;   /* each expanded state whose actions printed */
 static long *dumped_after, *dumped_from;   /* -dump: the file's length once each state was expanded, and as it began */
 static long dump_from;
@@ -14920,7 +14921,7 @@ static void note_expanded(int idx) {
         ngen_after = n;
     }
     gen_after[idx] = generated;
-    live_print_state(idx);
+    if (nprint_groups) live_print_state(idx);
     printed[idx] = (unsigned char)expansion_printed;
     if (dump_file) dumped_after[idx] = ftell(dump_file), dumped_from[idx] = dump_from, ranked_after[idx] = dump_nranked;
     if (!simulating) live_follow(idx);
@@ -20386,7 +20387,6 @@ static int live_groups(LiveGroup **out);
    can print: the search evaluates it so (live_print_state), all of it, to
    print as TLC does, and the check after prints nothing again. */
 static LiveGroup *print_groups;
-static int nprint_groups;
 
 static int tf_prints(TF *f) { return f && (f->op == TF_ATOM ? (expr_scan(f->atom) & SCAN_PRINTS) != 0 : tf_prints(f->a) || tf_prints(f->b)); }
 
@@ -20861,12 +20861,12 @@ static int neval_groups, *evals_missed;
    literals on each successor, up to the first false; each evaluated
    anew if fresh, else once for the check after. */
 static int *eval_order, eval_cap;
-static void live_eval_state(LiveGroup *groups, int n, int s, int fresh) {
+static inline __attribute__((always_inline)) void live_eval_state(LiveGroup *groups, int n, int s, int fresh) {
     Edges *r = &state_edges[s];
-    int m = r->nedges + 1, self = 0;
-    if (m > eval_cap) eval_order = xrealloc(eval_order, sizeof(int) * (size_t)(eval_cap = m));
-    for (int e = 0; e < m; e++) eval_order[e] = e;   /* the last, stuttering */
-    if (fresh) {   /* as TLC's table holds the steps */
+    int m = r->nedges + 1, self = 0;   /* the steps, the last stuttering */
+    if (fresh) {   /* in the order TLC's table holds them */
+        if (m > eval_cap) eval_order = xrealloc(eval_order, sizeof(int) * (size_t)(eval_cap = m));
+        for (int e = 0; e < m; e++) eval_order[e] = e;
         for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == s;
         if (ntlc_fps < nstates) tlc_fps_fill();
         tlc_order(s, r->edges, r->nedges, !self, eval_order);
@@ -20875,7 +20875,7 @@ static void live_eval_state(LiveGroup *groups, int n, int s, int fresh) {
     for (int g = 0; g < n; g++) {
         LiveGroup *x = &groups[g];
         for (int k = 0; k < m; k++) {
-            int e = eval_order[k], t = e < r->nedges ? r->edges[2 * e] : s;
+            int e = fresh ? eval_order[k] : k, t = e < r->nedges ? r->edges[2 * e] : s;
             for (int i = 0; i < x->act.n; i++)
                 if (fresh) eval_live(x->act.v[i], state_values(s), state_values(t));
                 else pem_holds(x->act.v[i], s, e, t);
@@ -20885,15 +20885,14 @@ static void live_eval_state(LiveGroup *groups, int n, int s, int fresh) {
             else pem_holds(x->st.v[i], s, 0, s);
         for (int u = 0; u < x->ntab; u++)
             for (int k = 0; k < m; k++) {
-                int e = eval_order[k], t = e < r->nedges ? r->edges[2 * e] : s;
+                int e = fresh ? eval_order[k] : k, t = e < r->nedges ? r->edges[2 * e] : s;
                 TFList l = x->tab[u];
                 for (int i = 0; i < l.n && !(fresh ? lit_fails(l.v[i], state_values(t)) : lit_fails_at(l.v[i], t)); i++) {}
             }
     }
 }
 
-static void live_print_state(int s) {
-    if (!print_groups) return;
+static __attribute__((noinline)) void live_print_state(int s) {
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
