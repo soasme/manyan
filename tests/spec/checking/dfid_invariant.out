@@ -1,0 +1,20 @@
+Finished computing initial states: 1 states generated, with 1 of them distinct.
+Starting level 2: 1 states generated, 1 distinct states found.
+Starting level 3: 3 states generated, 3 distinct states found.
+Starting level 4: 9 states generated, 7 distinct states found.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1:
+s = <<>>
+
+State 2:
+s = <<1>>
+
+State 3:
+s = <<1, 0>>
+
+State 4:
+s = <<1, 0, 1>>
+
+23 states generated, 15 distinct states found.
+exit 12

@@ -88,6 +88,9 @@ pub struct ManyanOptions {
     pub messages_as_errors: *const c_char,
     pub suppress_messages: *const c_char,
     pub allow_io: c_int,
+    pub dfid: c_long,
+    pub dfid_given: c_int,
+    pub terse: c_int,
     pub result: *mut ManyanResult,
 }
 

@@ -1,0 +1,39 @@
+SUBSET (1..2)
+SUBSET {1, 2}
+SUBSET {}
+SUBSET SUBSET {1}
+{2, 3}
+{x, y \in ({1} \X {2}) : <expression line 14, col 42 to line 14, col 46 of module terse_print> }
+{2, 4, 6}
+[{1, 2} -> {3, 4}]
+[1..2 -> {FALSE, TRUE}]
+[a: {1, 2}, b: {3}]
+{1, 2}
+UNION({{3}, 1..2})
+({1, 2} \X {3, 4})
+({1} \X {2} \X {3})
+Seq({1})
+Nat
+<<2, 4, 6>>
+[x \in Nat |-> <expression line 26, col 30 to line 26, col 34 of module terse_print>]
+[<<x, y>> \in ({1} \X {2}) |-> <expression line 27, col 44 to line 27, col 44 of module terse_print>]
+{1, 2, 3}
+(1..2) \cup Nat
+({{7}}) \cup (SUBSET (1..2))
+(SUBSET {1, 2}) \ ({{}})
+{{1}}
+<<SUBSET {1}, <<1>>>>
+[a |-> SUBSET {1}]
+{SUBSET {1}}
+{s \in SUBSET {1, 2, 3} : <expression line 36, col 41 to line 36, col 58 of module terse_print> }
+{f \in [{1} -> {2, 3}] : <expression line 37, col 40 to line 37, col 47 of module terse_print> }
+{x \in Nat : <expression line 38, col 28 to line 38, col 32 of module terse_print> }
+SUBSET Nat
+(Nat \X {1})
+SUBSET [a: {1}]
+"SUBSET {1}"
+Finished computing initial states: 0 distinct states generated.
+Model checking completed. No error has been found.
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 0

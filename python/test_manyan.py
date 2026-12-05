@@ -167,6 +167,15 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertIn("only with -allow-io", run.output)
         self.assertEqual(check(["-allow-io", "M"], files, allow_io=True).status, 0)
 
+    def test_dfid_and_terse(self):
+        # -dfid 1 searches no deeper than the initial state, failing; -terse prints SUBSET as written
+        files = spec("M", "VARIABLE x\nInit == x = {}\nNext == x' = SUBSET {1}\nInv == x = {}",
+                     "INIT Init\nNEXT Next\nINVARIANT Inv\n")
+        self.assertEqual(check(["-dfid", "1", "M"], files, dfid=1).status, 255)
+        run = check(["-terse", "M"], files, terse=True)
+        self.assertEqual(run.status, 12)
+        self.assertIn("x = SUBSET {1}", run.output)
+
     def test_json_safety_cases(self):
         # Regression for #20: deep nesting, NUL bytes, and lone high surrogate in JsonDeserialize
         deep = "[" * 5000 + "1" + "]" * 5000
