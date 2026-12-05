@@ -30645,7 +30645,7 @@ static int check_model(const ManyanOptions *o) {
     /* TLC writes a trace spec, and checks its postcondition writing the behavior */
     const char *file = last_slash(o->spec) ? last_slash(o->spec) + 1 : o->spec;
     te_spec = !tool && (o->te_spec || (!o->keep_going && !o->no_te_spec && !strstr(file, "_TTrace")));
-    te_write = te_spec && !symbolic_mode && !o->recover;
+    te_write = te_spec && !symbolic_mode;
     te_spec &= !o->no_te_json;
     if (te_write) {
         const char *out = o->te_spec_out;

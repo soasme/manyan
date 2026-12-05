@@ -9,6 +9,7 @@ side: other workers, a compressed checkpoint (-gzip), the states in files
 (-metadir), temporal properties that hold and fail. The model's strings are made as it is checked, so the
 checkpoint keeps their order; its levels are wide enough for workers.
 """
+import re
 import shlex
 import signal
 import subprocess
@@ -68,7 +69,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "R.tla").write_text(MODEL)
             (Path(tmp) / "R.cfg").write_text(CONFIGS[config])
-            check = lambda options: subprocess.run(engine + options + ["R"], cwd=tmp, capture_output=True, text=True).stdout
+            check = lambda options: re.sub(r"_TTrace_\d+", "_TTrace_N", subprocess.run(engine + options + ["R"], cwd=tmp, capture_output=True, text=True).stdout)   # each its own trace spec
             extra = [] if config == "invariant" else ["-deadlock"]
             want = [l for l in check(extra + recovering).splitlines() if not l.startswith("Finished computing initial")]
             run = killed(engine + extra + checkpointing + ["R"], tmp, last)

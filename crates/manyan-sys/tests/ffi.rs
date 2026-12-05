@@ -88,7 +88,7 @@ fn options_layout_and_modes() {
     opts.typecheck = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // messages_as_errors (after it, suppress_messages, allow_io, dfid, dfid_given, terse, then result)
+    // messages_as_errors (after it, suppress_messages, allow_io, max_set_size, max_set_size_given, dfid, dfid_given, terse, then result)
     let warn_spec = write_spec(
         dir.path(),
         "Warn",
@@ -110,6 +110,19 @@ fn options_layout_and_modes() {
     opts.dfid_given = 1;
     opts.dfid = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_ERROR);
+
+    // max_set_size: a set of 20 is past a bound of 10
+    let big_spec = write_spec(
+        dir.path(),
+        "Big",
+        "EXTENDS Naturals\nVARIABLE x\nInit == x = {}\nNext == x' = {n * 2 : n \\in 1..20}",
+        Some("INIT Init\nNEXT Next\n"),
+    );
+    let mut opts = unsafe { base_options(&big_spec) };
+    assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
+    opts.max_set_size_given = 1;
+    opts.max_set_size = 10;
+    assert_ne!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 }
 
 unsafe extern "C" fn native_double(_call: *mut sys::ManyanCall, args: *mut *mut sys::ManyanValue) -> *mut sys::ManyanValue {

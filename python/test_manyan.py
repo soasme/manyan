@@ -176,6 +176,12 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertEqual(run.status, 12)
         self.assertIn("x = SUBSET {1}", run.output)
 
+    def test_max_set_size(self):
+        # a set past max_set_size fails, as TLC's -maxSetSize
+        files = spec("M", "EXTENDS Naturals\nVARIABLE x\nInit == x = {}\nNext == x' = {n * 2 : n \\in 1..20}", "INIT Init\nNEXT Next\n")
+        self.assertEqual(check(["M"], files).status, 0)
+        self.assertEqual(check(["-maxSetSize", "10", "M"], files, max_set_size=10).status, 75)
+
     def test_json_safety_cases(self):
         # Regression for #20: deep nesting, NUL bytes, and lone high surrogate in JsonDeserialize
         deep = "[" * 5000 + "1" + "]" * 5000
