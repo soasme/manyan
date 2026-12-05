@@ -1,0 +1,3 @@
+---- MODULE SubExt ----
+EXTENDS Naturals
+====

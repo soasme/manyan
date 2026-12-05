@@ -8,6 +8,19 @@ Unreleased:
 - The port of SANY's tests finds a module in a file named in another
   case, as SANY does on the file systems they are written on, and reads
   an `EXTENDS` list to its last name, not into the lines after it.
+- `-lint` checks the levels of proofs and of ASSUME/PROVE, as SANY: the
+  expressions of each step and fact, a non-constant `TAKE`, `WITNESS`,
+  `HAVE` or `CASE` for a temporal goal, a non-constant bound of a
+  temporal `PICK`, and a temporal bound of a `NEW`. `NEW STATE`, `NEW
+  ACTION` and `NEW TEMPORAL` declare constants of their levels.
+- A module named in `EXTENDS`, or in an `INSTANCE` before a submodule of
+  its name, is the module of its file, as SANY reads it, not the
+  submodule; a submodule named as a module read so is an error, two
+  modules of that name, as SANY reports it.
+- A QED step's name is a fact in its own proof, and has no operands, as
+  SANY: `<1>a QED BY <1>a, <1>b` reports the unknown `<1>b`. The
+  arguments of a subexpression's selectors are resolved as the path
+  reaches them, so `<1>a!<<!>>!(x)` reports the operand `<<` first.
 
 2026-12-05 0.21.0:
 

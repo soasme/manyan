@@ -643,13 +643,3 @@ Known gaps, not decisions, each to be closed:
 - `-lint` does not check a module's PlusCal translation. SANY translates
   the algorithm again and reports a translation older than its algorithm
   (4803, 4804, 4805), labels it would add, or symbols it would rename.
-- `-lint` does not check the levels of proof steps and of ASSUME/PROVE:
-  SANY rejects a non-constant `TAKE`, `WITNESS`, `HAVE` or `CASE` for a
-  temporal goal, a non-constant bound of a temporal `PICK`, and a
-  temporal bound of a `NEW`.
-- A submodule named as a module its module extends is no error to
-  `-lint`; SANY reports two modules of that name.
-- Of a proof with two errors, `-lint` may report another first than
-  SANY: in `<1>a QED BY <1>a, <1>b`, the QED step used as a fact before
-  the unknown `<1>b`, and in `<1>a!<<!>>!(x)`, the unknown `x` before
-  the operand `<<` that does not exist.
