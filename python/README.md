@@ -46,4 +46,17 @@ set a frozenset, a function or record a `manyan.Function` (a dict a set can
 hold), and any other, such as a model value, a `manyan.Printed`: a str of
 TLC's text of it.
 
-See [the manual](https://github.com/soasme/manyan/blob/main/docs/manual.md).
+`manyan.mbt` generates tests of a system from its spec, and runs them
+through a driver, an object whose methods are named as the spec's actions:
+
+```python
+from manyan import mbt
+
+model = mbt.Model("Queue")                 # check()'s options
+for test in model.sample("2 \\in got", n=3):
+    mbt.replay(test, QueueDriver())        # raises mbt.Mismatch where the system differs
+model.walk(QueueDriver(), depth=20)        # online: the spec and the system step together
+```
+
+See [the manual](https://github.com/soasme/manyan/blob/main/docs/manual.md),
+and its [model-based testing](https://github.com/soasme/manyan/blob/main/docs/manual.md#model-based-testing).

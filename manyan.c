@@ -32059,6 +32059,8 @@ static int explore_emit(void) {
 
 /* Runs step, which writes the answer, or {"error": the error's text} if
    evaluating fails; NULL with no model loaded. */
+static const char *explore_expr;   /* the expression manyan_eval evaluates */
+static void explore_eval(long id);
 static const char *explore(void (*step)(long), long arg) {
     if (!exploring) return NULL;
     explored_json.n = 0;
@@ -32067,11 +32069,15 @@ static const char *explore(void (*step)(long), long arg) {
     Arena *saved_arena = arena;
     arena = &perm_arena;   /* the states found outlive the step */
     sigjmp_buf here;
-    handler = &here;
-    if (!sigsetjmp(here, 0)) step(arg);
+    handler = quit = &here;   /* an error jumps with 1, a stop, as an expression's parse error, with its exit status */
+    int status = sigsetjmp(here, 0);
+    if (!status) step(arg);
     else {
         Buf why = {0};
-        error_text(&why, 1);
+        if (status == 1) error_text(&why, 1);
+        else if (status == MANYAN_ERROR_PARSE && step == explore_eval) buf_printf(&why, "Parsing or semantic analysis failed for %s", explore_expr);
+        else buf_printf(&why, "manyan stopped, exit %d", status);
+        breakpoint = NULL;
         while (why.n && why.s[why.n - 1] == '\n') why.s[--why.n] = 0;
         explored_json.n = 0;
         buf_puts(&explored_json, "{\"error\":");
@@ -32079,10 +32085,11 @@ static const char *explore(void (*step)(long), long arg) {
         buf_puts(&explored_json, "}");
         xfree(why.s);
     }
-    handler = NULL;
+    handler = NULL, quit = NULL;
     arena = saved_arena;
     eval_restore(s);
     error_restore(&e);
+    fflush(stdout);   /* what the step printed, as Print does */
     return explored_json.s;
 }
 
@@ -32109,7 +32116,6 @@ static void explore_step(long id) {
     buf_puts(&explored_json, "]");
 }
 
-static const char *explore_expr;
 static int *explore_exprs, nexplore_exprs;   /* each expression evaluated, then its definition's name */
 static void explore_eval(long id) {
     if (id < 0 || id >= explored.n) fail("There is no state %ld.", id);
@@ -32134,12 +32140,13 @@ int manyan_explore(const ManyanOptions *options) {
     int status = manyan_check(&o);
     loading = 0;
     exploring = !status;
-    explored.n = nexplore_invs = nexplore_exprs = 0;
-    for (const char *const *p = o.invariants; p && *p; p++) {
-        explore_invs = xrealloc(explore_invs, sizeof(int) * (size_t)(nexplore_invs + 1));
-        explore_invs[nexplore_invs++] = intern(*p);
-    }
-    if (exploring) succ = NEWN(Value *, nvars);
+    /* what the last model held the check freed: what a step allocates, it allocates in a check (quit) */
+    explored = (States){0}, explored_json = (Buf){0}, explore_exprs = NULL, nexplore_exprs = nexplore_invs = 0;
+    if (!exploring) return status;
+    while (o.invariants && o.invariants[nexplore_invs]) nexplore_invs++;
+    explore_invs = NEWN(int, nexplore_invs);
+    for (int i = 0; i < nexplore_invs; i++) explore_invs[i] = intern(o.invariants[i]);
+    succ = NEWN(Value *, nvars);
     return status;
 }
 

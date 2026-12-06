@@ -107,6 +107,7 @@ its file without it.
 | `-noGenerateSpecTEBin`, `-noTEBin` | write the trace spec without its behavior's JSON |
 | `-loadTrace json FILE` | check only the behavior FILE holds, as `-dumpTrace json` or the trace spec writes it, as TLC's: the states found must be its states, level by level, through `_JsonTrace`'s constraint, and its view, unless the configuration has a `VIEW`; a lasso's last state is told apart from the one it returns to by that view, so the property it violates is violated again |
 | `-validateTrace FILE` | check that the spec has a behavior whose states are the trace's in FILE, ndJSON or ITF, each naming some variables ([trace validation](#trace-validation)) |
+| `-mcp` | serve the Model Context Protocol over standard input and output, alone on the command line ([MCP](#mcp)) |
 | `-maxSetSize N` | fail to build a set of more than N elements (10^6), as TLC: `Attempted to construct a set with too many elements (>N).`, where TLC builds the set, enumerating it; a set it only counts or tests, as an interval or `SUBSET S` compared, is not bounded. TLC's bound on the successors of a trace's states as it prints a deadlock's trace, `Too many possible next states`, Manyan does not have |
 | `-coverage N` | print TLC's coverage statistics every N minutes, the first 3 seconds in, and as the check ends (with `-tool` each line a message): each variable's distinct values, as TLC's HyperLogLog estimates them; for `Init` and each action the states generated and found; and for them, the invariants, the constraints and the implied properties, how often each operator application in them was evaluated, a definition's body under each call, indented as TLC nests them. The counts are TLC's, but for the second count of a line within (`N:M`), what TLC's values cost as it enumerates them: Manyan's are a function's constructor, a set written out and `[S -> T]` enumerated, and where TLC has other costs it prints the lines below that Manyan leaves folded. At an error the counts are those up to it: TLC's also count its search for the behavior's steps. Model checking takes one worker; simulating, the variables are not counted, as TLC; the symbolic checker has none |
 | `-fp N` | take TLC's fingerprints with its Nth polynomial, 0 to 130 (0 without it, where TLC picks one at random): they order a state's successors in a temporal property's check, and so its counterexample, seed the draws of `RandomElement` and the Randomization module when model checking, and are `TLCFP`'s values |
@@ -240,6 +241,55 @@ invariants are checked on the states it keeps. A trace
 of events, not states, maps each event to the variables it shows; a
 mapping beyond that, as an event naming an action, is written in TLA⁺
 as TLC's trace validation does, with `Json`'s `ndJsonDeserialize`.
+
+## Model-based testing
+
+Model-based testing goes the other way: tests of the system are generated
+from the spec. Python's `manyan.mbt` loads a spec in the process, with
+`check()`'s options, and steps it:
+
+```python
+from manyan import mbt
+
+model = mbt.Model("Queue", config="Small.cfg")
+[init] = model.initial()              # Steps: state, action, parameters, violated
+for step in model.next(init):
+    print(step.action, step.parameters, step.state)
+model.eval(init, "Len(q)")            # an expression's value in a state
+
+tests = model.sample("2 \\in got", n=3)          # the shortest behaviors to such states
+runs = model.simulate(n=10, depth=20, seed=1)     # random ones
+```
+
+A test is a behavior, a list of Steps. Offline, `mbt.replay(test, driver)`
+runs one on the system: the driver's method named as each step's action
+does it, given its parameters (`\E v \in S : Send(v)` gives `Send(v=...)`),
+or else its `step(action, parameters)`; after its `init()` and each step,
+its `state()`, if it has one, must show what the spec's state has, a dict
+of some of the variables, or `mbt.Mismatch` is raised. `mbt.to_itf` and
+`mbt.from_itf` write and read a test as ITF, as Quint's `--mbt` writes it,
+with `mbt::actionTaken` and `mbt::nondetPicks`. Online, `model.walk(driver,
+depth, seed)` steps the spec and the system together: each step is drawn
+among those the spec allows, done by the driver, and then kept to the
+states its `state()` shows, so the system's own choices guide the spec's.
+
+The library holds one model: a check, or another `Model`, ends it. Under
+it, `manyan.h`'s `manyan_explore`, `manyan_initial`, `manyan_next` and
+`manyan_eval` give each step in JSON.
+
+## MCP
+
+`manyan -mcp` serves the [Model Context Protocol](https://modelcontextprotocol.io)
+over standard input and output, for an agent to check specs with. Its
+tools are `check`, `simulate`, `validate_trace` and `generate_test` (a
+shortest behavior to a state a predicate holds in), each run as a process
+of its own, and `explore`, `next_states` and `evaluate`, which step a
+model loaded in the server. Paths are the server's, relative to the
+directory it runs in; what checking prints goes to standard error.
+
+```json
+{"mcpServers": {"manyan": {"command": "manyan", "args": ["-mcp"]}}}
+```
 
 ## Symbolic checking (experimental)
 

@@ -142,7 +142,10 @@ def _load():
                                 ("manyan_string_value", ctypes.c_void_p, [vp, ctypes.POINTER(size)]),
                                 ("manyan_size", size, [vp]), ("manyan_key", vp, [vp, size]),
                                 ("manyan_value", vp, [vp, size]), ("manyan_elements", vp, [vp]),
-                                ("manyan_element", vp, [vp, size]), ("manyan_print", ctypes.c_char_p, [vp])]:
+                                ("manyan_element", vp, [vp, size]), ("manyan_print", ctypes.c_char_p, [vp]),
+                                ("manyan_explore", ctypes.c_int, [ctypes.POINTER(_Options)]),
+                                ("manyan_initial", ctypes.c_char_p, []), ("manyan_next", ctypes.c_char_p, [ctypes.c_long]),
+                                ("manyan_eval", ctypes.c_char_p, [ctypes.c_long, ctypes.c_char_p])]:
             f = getattr(lib, name)
             f.restype, f.argtypes = res, args
         if lib.manyan_std_init():
@@ -178,17 +181,15 @@ def _strings(xs, keep):
     return a
 
 
-def check(spec, **options):
-    """Check the model spec (a path, with or without .tla) in this process:
-    its exit status, what it printed and what it found. options are those
-    of manyan.h's ManyanOptions, by name: config="M.cfg", workers=4,
-    check_deadlock=False, invariants=["x < 3"], seed=1, ... Its output is
-    standard output's and error's, which it holds for the check."""
-    keep = []
+_generation = 0   # the checks begun: a Model is of the one it began
+
+
+def _options(caller, spec, options, keep):
+    """manyan.h's ManyanOptions of spec and options, by name, as caller takes them."""
     o = _Options(spec=os.fsencode(spec), check_deadlock=1)
     for name, x in options.items():
         if name not in dict(_Options._fields_) or name in ("spec", "seed_given", "length_given", "dfid_given", "max_set_size_given", "coverage_given", "result"):
-            raise TypeError(f"check() got an unexpected keyword argument {name!r}")
+            raise TypeError(f"{caller}() got an unexpected keyword argument {name!r}")
         if name == "seed":
             o.seed_given = x is not None
             x = x or 0
@@ -209,21 +210,40 @@ def check(spec, **options):
         elif isinstance(x, (str, os.PathLike)):
             x = os.fsencode(x)
         setattr(o, name, x)
+    return o
+
+
+def _held(call):
+    """call(), and what it printed, which the library flushes, to standard
+    output and error: held, as the library prints to the process's own."""
+    sys.stdout.flush(), sys.stderr.flush()
+    with tempfile.TemporaryFile() as out:
+        saved = os.dup(1), os.dup(2)
+        os.dup2(out.fileno(), 1), os.dup2(out.fileno(), 2)
+        try:
+            r = call()
+        finally:
+            os.dup2(saved[0], 1), os.dup2(saved[1], 2)
+            os.close(saved[0]), os.close(saved[1])
+        out.seek(0)
+        return r, out.read().decode(errors="replace")
+
+
+def check(spec, **options):
+    """Check the model spec (a path, with or without .tla) in this process:
+    its exit status, what it printed and what it found. options are those
+    of manyan.h's ManyanOptions, by name: config="M.cfg", workers=4,
+    check_deadlock=False, invariants=["x < 3"], seed=1, ... Its output is
+    standard output's and error's, which it holds for the check."""
+    global _generation
+    keep = []
+    o = _options("check", spec, options, keep)
     r = _Result()
     o.result = ctypes.pointer(r)
     with _lock:
         lib = _load()
-        sys.stdout.flush(), sys.stderr.flush()
-        with tempfile.TemporaryFile() as out:
-            saved = os.dup(1), os.dup(2)
-            os.dup2(out.fileno(), 1), os.dup2(out.fileno(), 2)
-            try:
-                status = lib.manyan_check(ctypes.byref(o))   # which flushes what it printed
-            finally:
-                os.dup2(saved[0], 1), os.dup2(saved[1], 2)
-                os.close(saved[0]), os.close(saved[1])
-            out.seek(0)
-            output = out.read().decode(errors="replace")
+        _generation += 1
+        status, output = _held(lambda: lib.manyan_check(ctypes.byref(o)))
         violated = []
         if r.violated:
             while r.violated[len(violated)]:

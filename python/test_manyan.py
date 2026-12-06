@@ -1,6 +1,7 @@
 """manyan.run's result: what the check found, as values; and manyan.check's,
 the same in this process. `make test-python` runs them on ./manyan and on
 the library MANYAN_LIB names, or on the executable MANYAN names."""
+import json
 import os
 import shutil
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
 import manyan  # noqa: E402
-from manyan import Function, Printed  # noqa: E402
+from manyan import Function, Printed, mbt  # noqa: E402
 
 manyan.find_manyan_bin = lambda: os.environ.get("MANYAN", str(ROOT / "manyan"))
 manyan.find_manyan_lib = lambda: os.environ["MANYAN_LIB"]
@@ -299,6 +300,82 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
             r = manyan.run(args + ["M"])
             self.assertEqual(r.status, 255, args)
             self.assertIn(text, r.output)
+
+
+QUEUE = spec("Q", "EXTENDS Naturals, Sequences\nVARIABLES q, got\nInit == q = <<>> /\\ got = {}\n"
+             "Send(v) == Len(q) < 2 /\\ q' = Append(q, v) /\\ UNCHANGED got\n"
+             "Recv == q /= <<>> /\\ q' = Tail(q) /\\ got' = got \\cup {Head(q)}\n"
+             "Next == (\\E v \\in 1..2 : Send(v)) \\/ Recv", "INIT Init\nNEXT Next\n")
+
+
+class Queue:
+    """A system the spec Q models, as a driver drives it; with bug, Recv loses what it takes."""
+
+    def __init__(self, bug=False):
+        self.bug = bug
+
+    def init(self):
+        self.q, self.got = [], set()
+
+    def Send(self, v):
+        self.q.append(v)
+
+    def Recv(self):
+        x = self.q.pop(0)
+        if not self.bug:
+            self.got.add(x)
+
+    def state(self):
+        return {"q": self.q, "got": self.got}
+
+
+@unittest.skipUnless("MANYAN_LIB" in os.environ, "the library")
+class TestMBT(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        for name, text in QUEUE.items():
+            Path(self.dir.name, name).write_text(text)
+        self.model = mbt.Model(str(Path(self.dir.name, "Q")))
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_step(self):
+        [init] = self.model.initial()
+        self.assertEqual((init.state, init.action), ({"q": (), "got": frozenset()}, None))
+        nexts = self.model.next(init)
+        self.assertEqual(sorted(((s.action, dict(s.parameters), s.state["q"]) for s in nexts), key=repr),
+                         [("Send", {"v": 1}, (1,)), ("Send", {"v": 2}, (2,))])
+        self.assertEqual(self.model.eval(nexts[0], "Len(q) + 1"), 2)
+        with self.assertRaises(ValueError):
+            self.model.eval(nexts[0], "nope")
+
+    def test_sample(self):
+        [b] = self.model.sample("2 \\in got")
+        self.assertEqual([s.action for s in b], [None, "Send", "Recv"])
+        self.assertEqual(b[-1].state["got"], frozenset({2}))
+        self.assertEqual(len(self.model.sample(lambda s: len(s.state["q"]) == 2, n=4)), 4)
+        self.assertEqual(self.model.sample("got = {1, 2}", depth=3), [])
+
+    def test_replay(self):
+        for b in self.model.simulate(n=5, depth=6, seed=1):
+            mbt.replay(b, Queue())
+            itf = mbt.from_itf(json.loads(json.dumps(mbt.to_itf(b))))
+            self.assertEqual(itf, [mbt.Step(s.state, s.action, s.parameters) for s in b])
+        [b] = self.model.sample("1 \\in got")
+        with self.assertRaises(mbt.Mismatch):
+            mbt.replay(b, Queue(bug=True))
+
+    def test_walk(self):
+        self.assertEqual(len(self.model.walk(Queue(), depth=8, seed=3)), 8)
+        with self.assertRaises(mbt.Mismatch):
+            for seed in range(20):
+                self.model.walk(Queue(bug=True), depth=8, seed=seed)
+
+    def test_ended(self):
+        manyan.check(str(Path(self.dir.name, "Q")))
+        with self.assertRaises(RuntimeError):
+            self.model.initial()
 
 
 if __name__ == "__main__":

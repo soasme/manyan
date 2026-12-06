@@ -6,6 +6,17 @@ Unreleased:
   in ndJSON or ITF, each naming some of the variables; the check finds a
   behavior of the spec with those states, or prints the longest prefix of
   the trace one has (exit 12).
+- Model-based testing: Python's `manyan.mbt` loads a spec in the process
+  and steps it (`Model.initial`, `next`, `eval`), as `manyan.h`'s new
+  `manyan_explore`, `manyan_initial`, `manyan_next` and `manyan_eval` do.
+  It generates tests as Modelator and Quint do: the shortest behaviors to
+  states a predicate holds in (`sample`) and random ones (`simulate`),
+  written and read as ITF with Quint's `mbt::` fields. It runs them on the
+  system through a driver, offline (`replay`) or stepping the spec and
+  the system together (`walk`).
+- `manyan -mcp`: a Model Context Protocol server over standard input and
+  output, whose tools check, simulate, validate a trace, generate a test,
+  and step a loaded model.
 - With `-metadir`, the fingerprints spilled from the table are runs,
   merged as they grow, where one file was rewritten whole at each spill,
   as TLC's DiskFPSet does, in time quadratic in the states when the
