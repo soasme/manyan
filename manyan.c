@@ -21320,11 +21320,6 @@ static int product_path(int *from, int nfrom, int to, int *allowed, int nallowed
     return found;
 }
 
-/* State number of a counterexample, state s, after the state prev (-1 for none). */
-static void print_live_state(int number, int s, int action, int prev, int next) {
-    print_numbered(number, action, state_values(s), prev < 0 ? NULL : state_values(prev), state_values(next));
-}
-
 /* Whether t holds from position pos of the lasso of the n states ls,
    whose last is followed by the one at cyc. */
 static int holds_on_lasso(TF *t, Value ***ls, int n, int cyc, int pos) {
@@ -21344,10 +21339,18 @@ static int holds_on_lasso(TF *t, Value ***ls, int n, int cyc, int pos) {
     }
 }
 
-/* The values of the n states ls. */
+/* The values of the n states ls of a counterexample, as TLC rebuilds them
+   from Init, each from the one before (replay): what that evaluates prints
+   again, and each holds the sets it was made with, unless a view or
+   symmetry may make it another. A simulation prints the behavior it kept. */
 static Value ***lasso_values(int *ls, int n) {
     Value ***v = NEWN(Value **, n);
-    for (int i = 0; i < n; i++) v[i] = state_values(ls[i]);
+    for (int i = 0; i < n; i++) {
+        v[i] = state_values(ls[i]);
+        if (simulating) continue;
+        replay(i ? v[i - 1] : NULL, v[i], i);
+        if (!view_expr && !nsymmetry) v[i] = replay_match;
+    }
     return v;
 }
 
@@ -21530,35 +21533,27 @@ static void warn_stuttering(void);
    -1), its cycle back to ls[entry] by the action back, or with entry
    negative its last state stuttering, by back for a CounterExample; cyc
    is where the properties are evaluated to loop back. */
-/* TLC rebuilds the n states ls of a counterexample from Init, each from
-   the one before (replay): what that evaluates prints again. A simulation
-   prints the behavior it kept. */
-static void replay_lasso(int *ls, int n) {
-    if (simulating) return;
-    for (int i = 0; i < n; i++) replay(i ? state_values(ls[i - 1]) : NULL, state_values(ls[i]), i);
-}
-
 static void print_lasso(int *ls, int *la, int n, int entry, int back, int cyc) {
     int stutter = entry < 0;
-    replay_lasso(ls, n);
-    print_violated(lasso_values(ls, n), n, cyc);
+    Value ***v = lasso_values(ls, n);
+    print_violated(v, n, cyc);
     message(2264, M_ERROR, "The following behavior constitutes a counter-example:\n\n");
     for (int i = 0; i < n; i++) {
-        print_live_state(i + 1, ls[i], i ? la[i] : -1, i ? ls[i - 1] : -1, ls[i + 1 < n ? i + 1 : stutter ? i : entry]);
-        if (i == entry) post_behavior(lasso_values(ls, n), la, n, entry + 1, back, 0);
+        print_numbered(i + 1, i ? la[i] : -1, v[i], i ? v[i - 1] : NULL, v[i + 1 < n ? i + 1 : stutter ? i : entry]);
+        if (i == entry) post_behavior(v, la, n, entry + 1, back, 0);
     }
     if (stutter) {
         message(2218, M_STATE, "%d: Stuttering\n", n + 1);
         te_end(0);
         warn_stuttering();
-        post_behavior(lasso_values(ls, n), la, n, n, back, 0);
-        found_behavior(lasso_values(ls, n), la, n, n, back);
+        post_behavior(v, la, n, n, back, 0);
+        found_behavior(v, la, n, n, back);
         return;
     }
-    replay(state_values(ls[n - 1]), state_values(ls[entry]), n);
+    replay(v[n - 1], v[entry], n);
     te_end(entry + 1);
     print_back_to(entry + 1, back);
-    found_behavior(lasso_values(ls, n), la, n, entry + 1, back);
+    found_behavior(v, la, n, entry + 1, back);
 }
 
 static void print_counterexample(int *inits, int ninits) {
@@ -21835,16 +21830,16 @@ static void print_cut(int at) {
         ls[n] = s;
         act[n++] = (int)acts.v[i]->u.i;
     }
-    replay_lasso(ls, n);
+    Value ***v = lasso_values(ls, n);
     int saved = live_expanded;
     live_expanded = live_cut;   /* TLCGet's counts as TLC stopped */
-    print_violated(lasso_values(ls, n), n, n - 1);
+    print_violated(v, n, n - 1);
     live_expanded = saved;
     message(2264, M_ERROR, "The following behavior constitutes a counter-example:\n\n");
-    for (int i = 0; i < n; i++) print_live_state(i + 1, ls[i], i ? act[i] : -1, i ? ls[i - 1] : -1, ls[i + 1 < n ? i + 1 : i]);
+    for (int i = 0; i < n; i++) print_numbered(i + 1, i ? act[i] : -1, v[i], i ? v[i - 1] : NULL, v[i + 1 < n ? i + 1 : i]);
     act[0] = -1;
-    post_behavior(lasso_values(ls, n), act, n, 0, 0, 2);
-    found_behavior(lasso_values(ls, n), act, n, 0, 0);
+    post_behavior(v, act, n, 0, 0, 2);
+    found_behavior(v, act, n, 0, 0);
 }
 
 /* What TLC evaluates of the properties on each initial state, before its

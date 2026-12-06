@@ -662,6 +662,12 @@ Known gaps, not decisions, each to be closed:
   a function not yet computed, as `LET g == [x \in {"a", "b"} |-> 1] IN
   g[{1}]`: TLC names the set's first element written, Manyan the one its
   search compares first.
+- Manyan stores a state's sets by their elements, so a successor made
+  from a stored state holds a variable it leaves unchanged by its
+  elements, where TLC holds the set it was made as: `-dump` prints
+  `SUBSET (1..7)` of such a state by its 128 elements, where TLC prints
+  it as written (Standard §7.6). A trace and a counterexample rebuild
+  their states as TLC does, and print as TLC.
 - Four of tlaplus/Examples print other output than TLC, for the reasons
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in

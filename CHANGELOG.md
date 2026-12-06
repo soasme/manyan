@@ -109,8 +109,9 @@ Unreleased:
 - Sets print as TLC prints them: `SUBSET S` of S of 7 elements or more,
   and `[S -> T]`, `[a: S]` and `S \X T` of 2000 or more, as written,
   where TLC's pretty printer breaks `SUBSET {...}` over lines and reads
-  `Nat` as a name. A trace's first state and the state that ends it hold
-  the sets they were made with, not those of the stored state. `Print`,
+  `Nat` as a name. The states of a trace and of a temporal property's
+  counterexample hold the sets they were made with, rebuilt each from the
+  one before as TLC's, not those of the stored states. `Print`,
   `PrintT` and `ToString` count the parts of such a set of an infinite
   part, failing as TLC: `PrintT([Nat -> {}])`; `Assert` prints it as
   written.
