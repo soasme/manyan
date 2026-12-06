@@ -1,0 +1,633 @@
+import Ref.Syntax
+
+/-!
+# Behaviors, and what a model checker's search finds
+
+A behavior is an infinite sequence of states. A system (`Sys`) has
+initial states and steps, and its behaviors are those of `Init /\ [][N]_v`:
+the first state initial, each step one of its steps or a stutter, which
+leaves the state as it is (`Sys.Behaves`). A state is reachable in `n`
+steps (`Sys.Reach`) exactly where some behavior is in it at `n` or
+later: a behavior may stutter, so it is at `n` in every state reachable
+in `n` steps or fewer (`behaves_iff`).
+
+`explore` is the breadth-first search of `Ref/Check.lean`: from the
+initial states, level after level, each state's successors as `next`
+gives them, keeping one state for each key. Its levels are the states
+reachable in `k` steps and in no fewer, each up to its key
+(`explore_sound`, `explore_least`, `explore_complete`), where the keys
+tell states apart no more finely than the steps do (`Sys.Cong`). So the
+first level with a state a check fails on (`firstBad`) is the least
+position at which a behavior fails it, and where there is none, no
+behavior fails it anywhere (`firstBad_some`, `firstBad_none`): an
+invariant is violated, or a deadlock reached, at the depth the search
+reports, by a behavior, and by no behavior sooner.
+
+A trace a checker prints is accepted (`accepts`) where its first state
+is initial and each step is one of the system's. Then it is the start of
+a behavior (`accepts_behaves`), and, if its last state steps back to an
+earlier one, the lasso it draws is a behavior (`lasso_behaves`).
+
+`Ltl` is linear-time temporal logic in negation normal form, its atoms
+read of a step, and `Ltl.Sat` what it means of a behavior. Weak and
+strong fairness, as `Ref/Check.lean` writes them (`<>[]E => []<>A` and
+`[]<>E => []<>A`), are as *Specifying Systems* defines them
+(`wf_iff`, `sf_iff`).
+-/
+namespace Ref
+
+variable {σ κ β α : Type}
+
+/-! ## Behaviors -/
+
+structure Sys (σ : Type) where
+  init : σ → Prop
+  step : σ → σ → Prop
+
+/-- `b` is a behavior of `S`: its first state initial, each step one of
+`S`'s or a stutter. -/
+def Sys.Behaves (S : Sys σ) (b : Nat → σ) : Prop :=
+  S.init (b 0) ∧ ∀ i, b (i + 1) = b i ∨ S.step (b i) (b (i + 1))
+
+/-- `s` is reachable in `n` steps. -/
+inductive Sys.Reach (S : Sys σ) : Nat → σ → Prop
+  | init {s} : S.init s → S.Reach 0 s
+  | step {n s t} : S.Reach n s → S.step s t → S.Reach (n + 1) t
+
+theorem Sys.behaves_reach {S : Sys σ} {b : Nat → σ} (h : S.Behaves b) :
+    ∀ n, ∃ m ≤ n, S.Reach m (b n)
+  | 0 => ⟨0, Nat.le_refl _, .init h.1⟩
+  | n + 1 => by
+    obtain ⟨m, hm, r⟩ := behaves_reach h n
+    rcases h.2 n with e | e
+    · exact ⟨m, by omega, e ▸ r⟩
+    · exact ⟨m + 1, by omega, .step r e⟩
+
+/-- A behavior in `s` from `n` on, for `s` reachable in `n` steps. -/
+theorem Sys.reach_behaves {S : Sys σ} {n : Nat} {s : σ} (r : S.Reach n s) :
+    ∃ b, S.Behaves b ∧ ∀ i ≥ n, b i = s := by
+  induction r with
+  | init h => exact ⟨fun _ => _, ⟨h, fun _ => .inl rfl⟩, fun _ _ => rfl⟩
+  | @step n s t _ hst ih =>
+    obtain ⟨b, ⟨h0, hb⟩, hs⟩ := ih
+    refine ⟨fun i => if i ≤ n then b i else t, ⟨by simpa using h0, fun i => ?_⟩, fun i hi => ?_⟩
+    · by_cases h1 : i + 1 ≤ n
+      · simp only [h1, Nat.le_of_succ_le h1, ite_true]; exact hb i
+      · by_cases h2 : i = n
+        · subst h2; simp only [Nat.le_refl, ite_true, h1, ite_false]; exact .inr (hs i (Nat.le_refl _) ▸ hst)
+        · have : ¬ i ≤ n := by omega
+          simp [h1, this]
+    · simp only [show ¬ i ≤ n by omega, ite_false]
+
+theorem Sys.behaves_iff {S : Sys σ} {n : Nat} {s : σ} :
+    (∃ b, S.Behaves b ∧ b n = s) ↔ ∃ m ≤ n, S.Reach m s := by
+  constructor
+  · rintro ⟨b, h, rfl⟩; exact behaves_reach h n
+  · rintro ⟨m, hm, r⟩
+    obtain ⟨b, h, hs⟩ := reach_behaves r
+    exact ⟨b, h, hs n hm⟩
+
+/-- Keys tell states apart no more finely than the steps: from states
+with one key, steps go to the same keys. -/
+def Sys.Cong (S : Sys σ) (key : σ → κ) : Prop :=
+  ∀ s s' t, key s = key s' → S.step s t → ∃ t', S.step s' t' ∧ key t' = key t
+
+/-! ## The search -/
+
+section Search
+variable [DecidableEq κ] (key : σ → κ)
+
+/-- The members of `ts` whose key is not in `seen`, one for each key. -/
+def fresh : List κ → List σ → List σ
+  | _, [] => []
+  | seen, t :: ts => if key t ∈ seen then fresh seen ts else t :: fresh (key t :: seen) ts
+
+/-- A state with what `next` gives of it: its successors, and what else. -/
+abbrev Visit (σ β : Type) := σ × List σ × β
+
+def visit (next : σ → M (List σ × β)) : List σ → M (List (Visit σ β))
+  | [] => pure []
+  | s :: ss => do
+    let (ts, x) ← next s
+    let vs ← visit next ss
+    pure ((s, ts, x) :: vs)
+
+/-- The levels from `frontier` on, `seen` the keys found so far, in at
+most `fuel` levels. -/
+def levels (next : σ → M (List σ × β)) : Nat → List κ → List σ → M (List (List (Visit σ β)))
+  | _, _, [] => pure []
+  | 0, _, _ => unknown "more levels than the universe has states"
+  | fuel + 1, seen, frontier => do
+    let l ← visit next frontier
+    let new := fresh key seen (l.flatMap (·.2.1))
+    let ls ← levels next fuel (new.map key ++ seen) new
+    pure (l :: ls)
+
+/-- The levels of a breadth-first search from `init`: level `k`, the
+states first found at depth `k`, each with its successors. -/
+def explore (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) : M (List (List (Visit σ β))) :=
+  let l := fresh key [] init
+  levels key next fuel (l.map key) l
+
+/-- The system `explore` searches: its initial states `init`, its steps
+from `s` those `next s` gives. -/
+def searched (next : σ → M (List σ × β)) (init : List σ) : Sys σ where
+  init s := s ∈ init
+  step s t := ∃ ts x, next s = .ok (ts, x) ∧ t ∈ ts
+
+theorem fresh_sub {seen : List κ} {ts : List σ} {t : σ} (h : t ∈ fresh key seen ts) :
+    t ∈ ts ∧ key t ∉ seen := by
+  induction ts generalizing seen with
+  | nil => simp [fresh] at h
+  | cons u us ih =>
+    unfold fresh at h
+    split at h
+    · exact ⟨List.mem_cons_of_mem _ (ih h).1, (ih h).2⟩
+    · rcases List.mem_cons.1 h with rfl | h
+      · exact ⟨List.mem_cons_self .., by assumption⟩
+      · have := ih h
+        exact ⟨List.mem_cons_of_mem _ this.1, fun hm => this.2 (List.mem_cons_of_mem _ hm)⟩
+
+theorem fresh_cover {seen : List κ} {ts : List σ} {t : σ} (h : t ∈ ts) :
+    key t ∈ seen ∨ ∃ t' ∈ fresh key seen ts, key t' = key t := by
+  induction ts generalizing seen with
+  | nil => simp at h
+  | cons u us ih =>
+    unfold fresh
+    rcases List.mem_cons.1 h with rfl | h
+    · split
+      · exact .inl ‹_›
+      · exact .inr ⟨t, List.mem_cons_self .., rfl⟩
+    · split
+      · exact ih h
+      · rcases ih (seen := key u :: seen) h with h | ⟨t', h1, h2⟩
+        · rcases List.mem_cons.1 h with h | h
+          · exact .inr ⟨u, List.mem_cons_self .., h.symm⟩
+          · exact .inl h
+        · exact .inr ⟨t', List.mem_cons_of_mem _ h1, h2⟩
+
+theorem visit_ok {next : σ → M (List σ × β)} {ss : List σ} {vs : List (Visit σ β)}
+    (h : visit next ss = .ok vs) :
+    vs.map (·.1) = ss ∧ ∀ v ∈ vs, next v.1 = .ok (v.2.1, v.2.2) := by
+  induction ss generalizing vs with
+  | nil => simp [visit, pure, Except.pure] at h; subst h; simp
+  | cons s ss ih =>
+    simp only [visit, bind, Except.bind] at h
+    split at h; · cases h
+    rename_i p hp
+    split at h; · cases h
+    rename_i ws hws
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    obtain ⟨h1, h2⟩ := ih hws
+    refine ⟨by simp [h1], fun v hv => ?_⟩
+    rcases List.mem_cons.1 hv with rfl | hv
+    · exact hp
+    · exact h2 v hv
+
+/-- `v` is in level `k` of `out`. -/
+def At (out : List (List (Visit σ β))) (k : Nat) (v : Visit σ β) : Prop :=
+  ∃ l, out[k]? = some l ∧ v ∈ l
+
+theorem at_cons_succ {l : List (Visit σ β)} {out : List (List (Visit σ β))} {k v} :
+    At (l :: out) (k + 1) v ↔ At out k v := by simp [At]
+
+theorem at_cons_zero {l : List (Visit σ β)} {out : List (List (Visit σ β))} {v} :
+    At (l :: out) 0 v ↔ v ∈ l := by simp [At]
+
+/-- What `levels` gives: each state with what `next` gives of it; level
+`0` the frontier, each later level's states successors of the one
+before, their keys not seen nor in any earlier level, and each
+successor's key seen or in a level up to the next. -/
+structure Levels (next : σ → M (List σ × β)) (seen : List κ) (frontier : List σ)
+    (out : List (List (Visit σ β))) : Prop where
+  next_ok : ∀ k v, At out k v → next v.1 = .ok (v.2.1, v.2.2)
+  first : ∀ v, At out 0 v → v.1 ∈ frontier
+  first_all : ∀ s ∈ frontier, ∃ v, At out 0 v ∧ v.1 = s
+  from_prev : ∀ k v, At out (k + 1) v → ∃ u, At out k u ∧ v.1 ∈ u.2.1
+  unseen : ∀ k v, At out (k + 1) v → key v.1 ∉ seen
+  apart : ∀ j k u v, j < k → At out j u → At out k v → key u.1 ≠ key v.1
+  closed : ∀ k u t, At out k u → t ∈ u.2.1 → key t ∈ seen ∨ ∃ j ≤ k + 1, ∃ v, At out j v ∧ key v.1 = key t
+
+variable {key}
+
+theorem levels_ok {next : σ → M (List σ × β)} :
+    ∀ {fuel seen frontier out}, (∀ s ∈ frontier, key s ∈ seen) →
+      levels key next fuel seen frontier = .ok out → Levels key next seen frontier out
+  | _, seen, [], out, _, h => by
+    simp only [levels, pure, Except.pure, Except.ok.injEq] at h; subst h
+    exact ⟨by simp [At], by simp [At], by simp, by simp [At], by simp [At], by simp [At], by simp [At]⟩
+  | 0, _, _ :: _, _, _, h => by simp [levels, unknown, throw, throwThe, MonadExceptOf.throw] at h
+  | fuel + 1, seen, s :: ss, out, hseen, h => by
+    simp only [levels, bind, Except.bind] at h
+    split at h; · cases h
+    rename_i l hl
+    split at h; · cases h
+    rename_i ls hls
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    obtain ⟨hl1, hl2⟩ := visit_ok hl
+    let new := fresh key seen (l.flatMap (·.2.1))
+    have hnew : ∀ t ∈ new, key t ∈ new.map key ++ seen := fun t ht => by simp; exact .inl ⟨t, ht, rfl⟩
+    have R := levels_ok hnew hls
+    -- the states of `l` are the frontier's; `l`'s successors are in `new` or seen.
+    have hmem : ∀ v ∈ l, v.1 ∈ s :: ss := fun v hv => hl1 ▸ List.mem_map_of_mem hv
+    have hnew_fresh : ∀ v, At ls 0 v → key v.1 ∉ seen ∧ ∃ u ∈ l, v.1 ∈ u.2.1 := fun v hv => by
+      have := fresh_sub key (R.first v hv)
+      obtain ⟨u, hu, hv'⟩ := List.mem_flatMap.1 this.1
+      exact ⟨this.2, u, hu, hv'⟩
+    have hunseen : ∀ k v, At ls k v → key v.1 ∉ seen := fun k v hv => by
+      cases k with
+      | zero => exact (hnew_fresh v hv).1
+      | succ k => exact fun hm => R.unseen k v hv (List.mem_append_right _ hm)
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro k v hv
+      cases k with
+      | zero => exact hl2 v (at_cons_zero.1 hv)
+      | succ k => exact R.next_ok k v (at_cons_succ.1 hv)
+    · intro v hv; exact hmem v (at_cons_zero.1 hv)
+    · intro t ht
+      have : t ∈ l.map (·.1) := hl1 ▸ ht
+      obtain ⟨v, hv, rfl⟩ := List.mem_map.1 this
+      exact ⟨v, at_cons_zero.2 hv, rfl⟩
+    · intro k v hv
+      cases k with
+      | zero =>
+        obtain ⟨_, u, hu, hvu⟩ := hnew_fresh v (at_cons_succ.1 hv)
+        exact ⟨u, at_cons_zero.2 hu, hvu⟩
+      | succ k =>
+        obtain ⟨u, hu, hvu⟩ := R.from_prev k v (at_cons_succ.1 hv)
+        exact ⟨u, at_cons_succ.2 hu, hvu⟩
+    · intro k v hv; exact hunseen k v (at_cons_succ.1 hv)
+    · intro j k u v hjk hu hv
+      cases k with
+      | zero => omega
+      | succ k =>
+        have hv := at_cons_succ.1 hv
+        cases j with
+        | zero =>
+          have hu := at_cons_zero.1 hu
+          intro e
+          exact hunseen k v hv (e ▸ hseen u.1 (hmem u hu))
+        | succ j => exact R.apart j k u v (by omega) (at_cons_succ.1 hu) hv
+    · intro k u t hu ht
+      cases k with
+      | zero =>
+        have hu := at_cons_zero.1 hu
+        rcases fresh_cover key (seen := seen) ((List.mem_flatMap (f := fun v : Visit σ β => v.2.1)).2 ⟨u, hu, ht⟩) with h | ⟨t', h1, h2⟩
+        · exact .inl h
+        · obtain ⟨v, hv, rfl⟩ := R.first_all t' h1
+          exact .inr ⟨1, by omega, v, at_cons_succ.2 hv, h2⟩
+      | succ k =>
+        rcases R.closed k u t (at_cons_succ.1 hu) ht with h | ⟨j, hj, v, hv, e⟩
+        · rcases List.mem_append.1 h with h | h
+          · obtain ⟨t', h1, h2⟩ := List.mem_map.1 h
+            obtain ⟨v, hv, rfl⟩ := R.first_all t' h1
+            exact .inr ⟨1, by omega, v, at_cons_succ.2 hv, h2⟩
+          · exact .inl h
+        · exact .inr ⟨j + 1, by omega, v, at_cons_succ.2 hv, e⟩
+
+variable {next : σ → M (List σ × β)} {fuel : Nat} {init : List σ} {out : List (List (Visit σ β))}
+
+theorem explore_levels (h : explore key next fuel init = .ok out) :
+    Levels key next ((fresh key [] init).map key) (fresh key [] init) out :=
+  levels_ok (fun _ hs => List.mem_map_of_mem hs) h
+
+/-- Each state of level `k` is reachable in `k` steps, with what `next`
+gives of it. -/
+theorem explore_sound (h : explore key next fuel init = .ok out) :
+    ∀ k v, At out k v → (searched next init).Reach k v.1 ∧ next v.1 = .ok (v.2.1, v.2.2) := by
+  have L := explore_levels h
+  intro k
+  induction k with
+  | zero => intro v hv; exact ⟨.init (fresh_sub key (L.first v hv)).1, L.next_ok 0 v hv⟩
+  | succ k ih =>
+    intro v hv
+    obtain ⟨u, hu, hvu⟩ := L.from_prev k v hv
+    obtain ⟨r, hn⟩ := ih u hu
+    exact ⟨.step r ⟨_, _, hn, hvu⟩, L.next_ok _ v hv⟩
+
+/-- Each state reachable in `n` steps has its key in a level up to `n`. -/
+theorem explore_complete (hc : (searched next init).Cong key) (h : explore key next fuel init = .ok out) :
+    ∀ {n s}, (searched next init).Reach n s → ∃ m ≤ n, ∃ v, At out m v ∧ key v.1 = key s := by
+  have L := explore_levels h
+  intro n s r
+  induction r with
+  | init hs =>
+    rcases fresh_cover key (seen := []) hs with h | ⟨t', h1, h2⟩
+    · simp at h
+    · obtain ⟨v, hv, rfl⟩ := L.first_all t' h1
+      exact ⟨0, Nat.le_refl _, v, hv, h2⟩
+  | @step n s t _ hst ih =>
+    obtain ⟨m, hm, u, hu, e⟩ := ih
+    obtain ⟨t', ⟨ts, x, hn, ht'⟩, e'⟩ := hc s u.1 t e.symm hst
+    have hn' := L.next_ok m u hu
+    rw [hn] at hn'; cases hn'
+    rcases L.closed m u t' hu ht' with h | ⟨j, hj, v, hv, e''⟩
+    · obtain ⟨t'', h1, h2⟩ := List.mem_map.1 h
+      obtain ⟨v, hv, rfl⟩ := L.first_all t'' h1
+      exact ⟨0, by omega, v, hv, h2.trans e'⟩
+    · exact ⟨j, by omega, v, hv, e''.trans e'⟩
+
+/-- Level `k` is where each of its states is first found: no state with
+its key is reachable in fewer steps. -/
+theorem explore_least (hc : (searched next init).Cong key) (h : explore key next fuel init = .ok out)
+    {k v} (hv : At out k v) {m s} (hm : m < k) (r : (searched next init).Reach m s) : key s ≠ key v.1 := by
+  obtain ⟨j, hj, u, hu, e⟩ := explore_complete hc h r
+  exact e ▸ (explore_levels h).apart j k u v (by omega) hu hv
+
+/-! ## The first level with a state a check fails on -/
+
+/-- The first level with a state `bad` holds of. -/
+def firstBad (bad : σ → M Bool) : List (List (Visit σ β)) → M (Option Nat)
+  | [] => pure none
+  | l :: ls => do
+    if ← l.anyM (bad ·.1) then pure (some 0)
+    else do
+      let r ← firstBad bad ls
+      pure (r.map (· + 1))
+
+theorem anyM_ok {p : α → M Bool} : ∀ {l : List α} {b},
+    l.anyM p = .ok b → if b then ∃ a ∈ l, p a = .ok true else ∀ a ∈ l, p a = .ok false
+  | [], b, h => by simp [List.anyM, pure, Except.pure] at h; subst h; simp
+  | a :: l, b, h => by
+    simp only [List.anyM, bind, Except.bind] at h
+    split at h; · cases h
+    rename_i c hc
+    cases c
+    · have := anyM_ok h
+      cases b
+      · simp only [Bool.false_eq_true, ite_false] at this ⊢
+        intro x hx; rcases List.mem_cons.1 hx with rfl | hx
+        · exact hc
+        · exact this x hx
+      · simp only [ite_true] at this ⊢
+        obtain ⟨x, hx, e⟩ := this; exact ⟨x, List.mem_cons_of_mem _ hx, e⟩
+    · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      exact ⟨a, List.mem_cons_self .., hc⟩
+
+theorem firstBad_ok {bad : σ → M Bool} : ∀ {out : List (List (Visit σ β))} {r},
+    firstBad bad out = .ok r →
+      (∀ k, (r = some k → ∃ v, At out k v ∧ bad v.1 = .ok true) ∧
+            (∀ j v, (∀ k, r = some k → j < k) → At out j v → bad v.1 = .ok false))
+  | [], r, h => by
+    simp only [firstBad, pure, Except.pure, Except.ok.injEq] at h; subst h
+    exact fun _ => ⟨by simp, fun _ _ _ hv => by simp [At] at hv⟩
+  | l :: ls, r, h => by
+    simp only [firstBad, bind, Except.bind] at h
+    split at h; · cases h
+    rename_i c hc
+    have ha := anyM_ok hc
+    cases c
+    · simp only [Bool.false_eq_true, ite_false] at ha h
+      split at h; · cases h
+      rename_i r' hr'
+      simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      have R := firstBad_ok hr'
+      intro k
+      refine ⟨fun e => ?_, fun j v hj hv => ?_⟩
+      · cases k with
+        | zero => cases r' <;> simp at e
+        | succ k =>
+          obtain ⟨v, hv, e'⟩ := (R k).1 (by cases r' <;> simp_all)
+          exact ⟨v, at_cons_succ.2 hv, e'⟩
+      · cases j with
+        | zero => exact ha v (at_cons_zero.1 hv)
+        | succ j =>
+          exact (R 0).2 j v (fun k e => by have := hj (k + 1) (by simp [e]); omega) (at_cons_succ.1 hv)
+    · simp only [ite_true, pure, Except.pure, Except.ok.injEq] at ha h; subst h
+      obtain ⟨v, hv, e⟩ := ha
+      intro k
+      refine ⟨fun e' => ?_, fun j v hj hv => ?_⟩
+      · cases e'; exact ⟨v, at_cons_zero.2 hv, e⟩
+      · have := hj 0 rfl; omega
+
+/-- Where the first level with a state `bad` holds of is `k`, some behavior
+is in such a state at `k`, and none at any position before. -/
+theorem firstBad_some {bad : σ → M Bool} (hc : (searched next init).Cong key)
+    (hbad : ∀ s s', key s = key s' → bad s = bad s')
+    (h : explore key next fuel init = .ok out) {k} (hf : firstBad bad out = .ok (some k)) :
+    (∃ b, (searched next init).Behaves b ∧ bad (b k) = .ok true) ∧
+    ∀ b, (searched next init).Behaves b → ∀ m < k, bad (b m) = .ok false := by
+  have F := firstBad_ok hf
+  refine ⟨?_, fun b hb m hm => ?_⟩
+  · obtain ⟨v, hv, e⟩ := (F k).1 rfl
+    obtain ⟨b, hb, hbk⟩ := Sys.behaves_iff.2 ⟨k, Nat.le_refl _, (explore_sound h k v hv).1⟩
+    exact ⟨b, hb, hbk ▸ e⟩
+  · obtain ⟨j, hj, r⟩ := Sys.behaves_reach hb m
+    obtain ⟨i, hi, v, hv, e⟩ := explore_complete hc h r
+    rw [hbad _ _ e.symm]
+    exact (F 0).2 i v (fun k' e' => by cases e'; omega) hv
+
+/-- Where no level has a state `bad` holds of, no behavior is ever in one. -/
+theorem firstBad_none {bad : σ → M Bool} (hc : (searched next init).Cong key)
+    (hbad : ∀ s s', key s = key s' → bad s = bad s')
+    (h : explore key next fuel init = .ok out) (hf : firstBad bad out = .ok none) :
+    ∀ b, (searched next init).Behaves b → ∀ m, bad (b m) = .ok false := by
+  intro b hb m
+  obtain ⟨j, hj, r⟩ := Sys.behaves_reach hb m
+  obtain ⟨i, hi, v, hv, e⟩ := explore_complete hc h r
+  rw [hbad _ _ e.symm]
+  exact (firstBad_ok hf 0).2 i v (fun _ e => by cases e) hv
+
+end Search
+
+/-! ## Traces -/
+
+/-- Whether each step of `s :: rest` is one `step` allows. -/
+def chain (step : σ → σ → M Bool) : σ → List σ → M Bool
+  | _, [] => pure true
+  | s, t :: rest => step s t <&&> chain step t rest
+
+/-- Whether a trace is the start of a behavior: its first state initial,
+each step one `step` allows. -/
+def accepts (init : σ → M Bool) (step : σ → σ → M Bool) : List σ → M Bool
+  | [] => pure false
+  | s :: rest => init s <&&> chain step s rest
+
+/-- The system whose initial states and steps are those `init` and
+`step` hold of. -/
+def checked (init : σ → M Bool) (step : σ → σ → M Bool) : Sys σ where
+  init s := init s = .ok true
+  step s t := step s t = .ok true
+
+theorem andM_ok {a b : M Bool} (h : (a <&&> b) = .ok true) : a = .ok true ∧ b = .ok true := by
+  cases ha : a with
+  | error e => simp [ha, andM, bind, Except.bind] at h
+  | ok c => cases c <;> simp_all [andM, bind, Except.bind, toBool, pure, Except.pure]
+
+theorem chain_ok {step : σ → σ → M Bool} : ∀ {s : σ} {rest : List σ}, chain step s rest = .ok true →
+    ∀ i (h : i + 1 < (s :: rest).length), step (s :: rest)[i] (s :: rest)[i + 1] = .ok true
+  | _, [], _, i, h => by simp at h
+  | s, t :: rest, hc, i, h => by
+    obtain ⟨h1, h2⟩ := andM_ok hc
+    cases i with
+    | zero => exact h1
+    | succ i => exact chain_ok h2 i (by simp at h ⊢; omega)
+
+/-- A trace accepted is the start of a behavior: the behavior that
+stutters in its last state. -/
+theorem accepts_behaves {init : σ → M Bool} {step : σ → σ → M Bool} {tr : List σ}
+    (h : accepts init step tr = .ok true) :
+    ∃ b, (checked init step).Behaves b ∧ ∀ i (hi : i < tr.length), b i = tr[i] := by
+  cases tr with
+  | nil => simp [accepts, pure, Except.pure] at h
+  | cons s rest =>
+    obtain ⟨h1, h2⟩ := andM_ok h
+    have hc := chain_ok h2
+    refine ⟨fun i => (s :: rest)[min i rest.length]'(by simp; omega), ⟨by simpa [checked] using h1, fun i => ?_⟩,
+      fun i hi => by simp at hi; simp [show min i rest.length = i by omega]⟩
+    by_cases hi : i + 1 ≤ rest.length
+    · right
+      simp only [show min i rest.length = i by omega, show min (i + 1) rest.length = i + 1 by omega]
+      exact hc i (by simp; omega)
+    · left; simp only [show min i rest.length = rest.length by omega,
+        show min (i + 1) rest.length = rest.length by omega]
+
+/-- The position in a lasso of length `n` back to `j` at step `i`: the
+trace's positions, then from the last back to `j`, and round again. -/
+def lassoAt (n j i : Nat) : Nat := if i < j then i else j + (i - j) % (n - j)
+
+theorem lassoAt_lt {n j : Nat} (hj : j < n) (i : Nat) : lassoAt n j i < n := by
+  unfold lassoAt; split
+  · omega
+  · have := Nat.mod_lt (i - j) (show n - j > 0 by omega); omega
+
+theorem lassoAt_of_lt {n j i : Nat} (hi : i < n) : lassoAt n j i = i := by
+  unfold lassoAt; split
+  · rfl
+  · rw [Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- Each step of a lasso goes on to the next position, or from the last back to `j`. -/
+theorem lassoAt_succ {n j : Nat} (hj : j < n) (i : Nat) :
+    lassoAt n j (i + 1) = lassoAt n j i + 1 ∨ (lassoAt n j i = n - 1 ∧ lassoAt n j (i + 1) = j) := by
+  unfold lassoAt
+  by_cases h1 : i + 1 < j
+  · simp [h1, show i < j by omega]
+  · by_cases h2 : i + 1 = j
+    · left; simp [show i < j by omega, h2]
+    · simp only [h1, show ¬ i < j by omega, ↓reduceIte]
+      have hr := Nat.mod_lt (i - j) (show n - j > 0 by omega)
+      rw [show i + 1 - j = (i - j) + 1 by omega]
+      by_cases h3 : (i - j) % (n - j) + 1 < n - j
+      · left; rw [Nat.add_mod, Nat.mod_eq_of_lt (a := 1) (by omega), Nat.mod_eq_of_lt h3]; omega
+      · right
+        have h4 : (i - j) % (n - j) = n - j - 1 := by omega
+        refine ⟨by omega, ?_⟩
+        rw [Nat.add_mod, h4]
+        by_cases h5 : n - j = 1
+        · simp [h5]
+        · rw [Nat.mod_eq_of_lt (a := 1) (by omega), show n - j - 1 + 1 = n - j by omega, Nat.mod_self, Nat.add_zero]
+
+/-- The behavior a lasso draws. -/
+def lasso (tr : List σ) (j : Nat) (h : j < tr.length) (i : Nat) : σ :=
+  tr[lassoAt tr.length j i]'(lassoAt_lt h i)
+
+/-- A trace accepted whose last state steps back to its state `j` draws
+a behavior. -/
+theorem lasso_behaves {init : σ → M Bool} {step : σ → σ → M Bool} {tr : List σ} {j : Nat}
+    (hj : j < tr.length) (h : accepts init step tr = .ok true)
+    (hl : step (tr[tr.length - 1]'(by omega)) tr[j] = .ok true) :
+    (checked init step).Behaves (lasso tr j hj) ∧ ∀ i (hi : i < tr.length), lasso tr j hj i = tr[i] := by
+  have get : ∀ a b (ha : a < tr.length) (hb : b < tr.length), a = b → tr[a] = tr[b] := by
+    intro a b _ _ e; subst e; rfl
+  have hat : ∀ i (hi : i < tr.length), lasso tr j hj i = tr[i] := fun i hi =>
+    get _ _ _ _ (lassoAt_of_lt hi)
+  cases tr with
+  | nil => simp at hj
+  | cons s rest =>
+    obtain ⟨h1, h2⟩ := andM_ok h
+    have hstep := chain_ok h2
+    refine ⟨⟨by rw [hat 0 (by simp)]; exact h1, fun i => .inr ?_⟩, hat⟩
+    show step (lasso _ j hj i) (lasso _ j hj (i + 1)) = .ok true
+    unfold lasso
+    rcases lassoAt_succ hj i with e | ⟨e1, e2⟩
+    · have := lassoAt_lt hj (i + 1)
+      rw [get _ _ _ (by omega) e]; exact hstep _ (by omega)
+    · rw [get _ _ _ (by omega) e1, get _ _ _ hj e2]; exact hl
+
+/-! ## Linear-time temporal logic -/
+
+/-- A formula in negation normal form, its atoms (`pos`, or negated) read
+of a step. -/
+inductive Ltl (α : Type) where
+  | atom (a : α) (pos : Bool)
+  | tt | ff
+  | and (a b : Ltl α) | or (a b : Ltl α)
+  | always (a : Ltl α) | eventually (a : Ltl α)
+  deriving Inhabited
+
+/-- `f` holds of the behavior `b`, `I a s t pos` saying that the atom `a`
+is `pos` of the step from `s` to `t`. -/
+def Ltl.Sat (I : α → σ → σ → Bool → Prop) (b : Nat → σ) : Ltl α → Prop
+  | .atom a pos => I a (b 0) (b 1) pos
+  | .tt => True
+  | .ff => False
+  | .and f g => f.Sat I b ∧ g.Sat I b
+  | .or f g => f.Sat I b ∨ g.Sat I b
+  | .always f => ∀ i, f.Sat I (fun k => b (i + k))
+  | .eventually f => ∃ i, f.Sat I (fun k => b (i + k))
+
+section Fairness
+variable (P : α → σ → σ → Bool) (b : Nat → σ) (E A : α)
+
+/-- Atoms of a Boolean of each step. -/
+def boolAtoms (a : α) (s t : σ) (pos : Bool) : Prop := P a s t = pos
+
+/-- `WF`, as `Ref/Check.lean` writes it, `<>[]E => []<>A`, is as
+*Specifying Systems* defines it: `[]([]E => <>A)`. -/
+theorem wf_iff :
+    (Ltl.or (.always (.eventually (.atom E false))) (.always (.eventually (.atom A true)))).Sat
+      (boolAtoms P) b ↔
+    ∀ i, (∀ j ≥ i, P E (b j) (b (j + 1))) → ∃ j ≥ i, P A (b j) (b (j + 1)) := by
+  simp only [Ltl.Sat, boolAtoms, Nat.add_zero]
+  constructor
+  · rintro (h | h) i hE
+    · obtain ⟨k, hk⟩ := h i
+      have := hE (i + k) (by omega)
+      rw [Nat.add_assoc] at this; rw [this] at hk; cases hk
+    · obtain ⟨k, hk⟩ := h i
+      exact ⟨i + k, by omega, by rw [Nat.add_assoc]; exact hk⟩
+  · intro h
+    by_cases hE : ∀ i, ∃ k, P E (b (i + k)) (b (i + (k + 1))) = false
+    · exact .inl hE
+    · right
+      intro i
+      have ⟨i0, hi0⟩ := Classical.not_forall.1 hE
+      have hall : ∀ j ≥ i + i0, P E (b j) (b (j + 1)) := fun j hj => by
+        have := hi0
+        cases e : P E (b j) (b (j + 1))
+        · exact absurd ⟨j - i0, by rw [show i0 + (j - i0) = j by omega, ← Nat.add_assoc,
+            show i0 + (j - i0) = j by omega]; exact e⟩ this
+        · rfl
+      obtain ⟨j, hj, hA⟩ := h (i + i0) hall
+      exact ⟨j - i, by rw [show i + (j - i) = j by omega, ← Nat.add_assoc, show i + (j - i) = j by omega]; exact hA⟩
+
+/-- `SF`, as `Ref/Check.lean` writes it, `[]<>E => []<>A`, is as
+*Specifying Systems* defines it: `[]<>E` implies `[]<>A`. -/
+theorem sf_iff :
+    (Ltl.or (.eventually (.always (.atom E false))) (.always (.eventually (.atom A true)))).Sat
+      (boolAtoms P) b ↔
+    ((∀ i, ∃ j ≥ i, P E (b j) (b (j + 1))) → ∀ i, ∃ j ≥ i, P A (b j) (b (j + 1))) := by
+  simp only [Ltl.Sat, boolAtoms, Nat.add_zero]
+  constructor
+  · rintro (⟨i, hi⟩ | h) hE k
+    · obtain ⟨j, hj, e⟩ := hE i
+      have := hi (j - i)
+      rw [← Nat.add_assoc, show i + (j - i) = j by omega] at this
+      rw [this] at e; cases e
+    · obtain ⟨m, hm⟩ := h k
+      exact ⟨k + m, by omega, by rw [Nat.add_assoc]; exact hm⟩
+  · intro h
+    by_cases hE : ∀ i, ∃ j ≥ i, P E (b j) (b (j + 1))
+    · right; intro i
+      obtain ⟨j, hj, e⟩ := h hE i
+      exact ⟨j - i, by rw [← Nat.add_assoc, show i + (j - i) = j by omega]; exact e⟩
+    · left
+      obtain ⟨i, hi⟩ := Classical.not_forall.1 hE
+      refine ⟨i, fun k => ?_⟩
+      cases e : P E (b (i + k)) (b (i + (k + 1)))
+      · rfl
+      · exact absurd ⟨i + k, by omega, by rw [Nat.add_assoc]; exact e⟩ hi
+
+end Fairness
+
+end Ref
