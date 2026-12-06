@@ -109,7 +109,7 @@ its file without it.
 | `-coverage N` | print TLC's coverage statistics every N minutes, the first 3 seconds in, and as the check ends (with `-tool` each line a message): each variable's distinct values, as TLC's HyperLogLog estimates them; for `Init` and each action the states generated and found; and for them, the invariants, the constraints and the implied properties, how often each operator application in them was evaluated, a definition's body under each call, indented as TLC nests them. The counts are TLC's, but for the second count of a line within (`N:M`), what TLC's values cost as it enumerates them: Manyan's are a function's constructor, a set written out and `[S -> T]` enumerated, and where TLC has other costs it prints the lines below that Manyan leaves folded. At an error the counts are those up to it: TLC's also count its search for the behavior's steps. Model checking takes one worker; simulating, the variables are not counted, as TLC; the symbolic checker has none |
 | `-fp N` | take TLC's fingerprints with its Nth polynomial, 0 to 130 (0 without it, where TLC picks one at random): they order a state's successors in a temporal property's check, and so its counterexample, seed the draws of `RandomElement` and the Randomization module when model checking, and are `TLCFP`'s values |
 | `-metadir DIR` | keep the states found in files of the run's directory in DIR, named as TLC names it, `yy-MM-dd-HH-mm-ss.SSS`: the system writes their pages to disk and drops them as memory fills, so a model of more states than memory holds can be checked. The fingerprint set keeps the latest states in memory, in `-fpmem`'s share of it, and the older ones in a sorted file, as TLC's `DiskFPSet` does; with workers a level's states stay in memory until the next level starts. The steps liveness checks are in files too. Values, and what the check of a temporal property computes from the steps, stay in memory. The files are sparse, and they and the directory are removed as the check ends |
-| `-checkpoint N` | every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of `-metadir`'s DIR or else `states`, printing TLC's `Checkpointing of run DIR/...` and `Checkpointing completed at (...)`. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search follows one's product, as it does once actions print (`Print`), none is written. Not with `-continue`, whose state Manyan does not keep |
+| `-checkpoint N` | every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of `-metadir`'s DIR or else `states`, printing TLC's `Checkpointing of run DIR/...` and `Checkpointing completed at (...)`. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search builds TLC's graphs of them, as it does where their conditions, the actions or the constraints print (`Print`), none is written. Not with `-continue`, whose state Manyan does not keep |
 | `-recover DIR` | go on from the checkpoint in a run's directory, as TLC prints `Starting recovery from checkpoint DIR/` and `Recovery completed. N states examined. M states on queue.`, instead of computing the initial states: then the check prints what one not stopped prints, its counts too, but what the spec printed before the checkpoint. The model and its configuration must be those checkpointed, with any number of workers. The checkpoint is Manyan's, its version's; TLC's is its JVM's |
 | `-gzip` | compress the checkpoint, with the system's `gzip` |
 | `-fpmem F` | with `-metadir`, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's `MemoryMax`), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB |
@@ -610,12 +610,17 @@ named with an instance's prefix, `A!B!l(x) :: e`
 
 Known gaps, not decisions, each to be closed:
 
-- TLC's tableau checker generates a state's successors again where its
-  product meets the state anew, and evaluates the properties' conditions
-  there again, so it prints again what the actions and the conditions
-  print. Manyan prints again what the actions print, for the first
-  temporal property with a tableau; a second such property prints
-  nothing again, nor do the conditions.
+- Under symmetry, TLC evaluates a temporal property's conditions on
+  each successor a state's actions make, and generates again from the
+  successor itself, where Manyan takes the states it keeps, one of each
+  symmetry class: what they print shows fewer times, with those states'
+  values.
+- In a simulation, a temporal property's conditions print where Manyan
+  evaluates them on the behavior's product, not each time TLC's
+  simulator does.
+- With `-continue`, after the exception TLC reports past a temporal
+  property's finite counterexample, it prints again what the last
+  state's actions print, after the behavior up to it; Manyan does not.
 - With `-noGenerateSpecTE`, an error in one of Naturals' operators TLC
   computes in Java names its class `Integers`, as without; TLC names
   `Naturals` until it reports a first error, and reads Integers then.

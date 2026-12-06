@@ -56,6 +56,15 @@ Unreleased:
   `WF_v(A)`'s steps do. The check after the search prints nothing again
   but where TLC evaluates the properties again, naming those a
   counterexample violates.
+- Where TLC's graph of a temporal property meets a state it has expanded
+  anew, it tests the tableau's literals there and generates the state's
+  successors again, so what they evaluate prints again. TLC builds a
+  graph for each order of solution with a tableau, in turn as it expands
+  each state, and so does the search now, for each of them, not the
+  first property's alone: the actions, the model's constraints and the
+  conditions print again where TLC's do, action by action, and the
+  search stops where one of the graphs meets a finite counterexample, as
+  TLC does, the properties after it printing nothing more.
 - A temporal property's constant parts are evaluated once, as TLC
   translates the property as it starts, and again only where it names
   the properties a counterexample violates: SANY's test model

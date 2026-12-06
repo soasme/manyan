@@ -16077,10 +16077,8 @@ static int64_t *gen_after;
 static int ngen_after;
 static int live_cut = -1;   /* the state TLC stopped expanding at in its temporal checks */
 static void print_counts_after(int s);
-static void live_follow(int idx);
 static void live_print_state(int s);
 static int nprint_groups;   /* the groups whose evaluation prints: live_init_lits */
-static unsigned char *printed;   /* each expanded state whose actions printed */
 static long *dumped_after, *dumped_from;   /* -dump: the file's length once each state was expanded, and as it began */
 static long dump_from;
 static int *ranked_after;
@@ -16089,8 +16087,6 @@ static void note_expanded(int idx) {
     if (idx >= ngen_after) {
         int n = idx + 1 > 2 * ngen_after ? idx + 1 : 2 * ngen_after;
         gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)n);
-        printed = xrealloc(printed, (size_t)n);
-        memset(printed + ngen_after, 0, (size_t)(n - ngen_after));
         if (dump_file) {
             dumped_after = xrealloc(dumped_after, sizeof(long) * (size_t)n);
             dumped_from = xrealloc(dumped_from, sizeof(long) * (size_t)n);
@@ -16100,17 +16096,13 @@ static void note_expanded(int idx) {
     }
     gen_after[idx] = generated;
     if (nprint_groups) live_print_state(idx);
-    printed[idx] = (unsigned char)expansion_printed;
     if (dump_file) dumped_after[idx] = ftell(dump_file), dumped_from[idx] = dump_from, ranked_after[idx] = dump_nranked;
-    if (!simulating) live_follow(idx);
     expansion_printed = 0;
 }
 
 /* Whether TLC's temporal checks stop at a finite counterexample once the
    first n states are expanded; if so it is printed. */
-static int follow;
 static int live_cut_in(int n) {
-    follow = -2;   /* the product followed is set up again */
     int saved_expanded = expanded;
     expanded = n;
     Arena *saved = arena;
@@ -16930,7 +16922,7 @@ static struct timespec checkpoint_last;
 
 typedef struct {
     char version[32];
-    int nvars, nstates, expanded, nlevels, nstrs, max_depth, live_clean, live_watched, follow;
+    int nvars, nstates, expanded, nlevels, nstrs, max_depth, live_clean, live_watched;
     int64_t generated, initials, rng_aril;
     uint64_t store_n, interned, nislots;
     double growth;
@@ -16963,7 +16955,7 @@ static void checkpoint_write(int next) {
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0;
-    Checkpoint h = {"manyan " MANYAN_VERSION, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, follow, generated, initials,
+    Checkpoint h = {"manyan " MANYAN_VERSION, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
                     rng_aril, store.n + high, atomic_load(interned), nislots, growth, rng};
     FILE *f = checkpoint_open(tmp, 1, checkpoint_gzip);
     int ok = f != NULL;
@@ -16985,7 +16977,7 @@ static void checkpoint_write(int next) {
         ok &= fwrite(islots, sizeof(ISlot), nislots, f) == nislots;
         for (int i = 0; ntemporal_props && i < nstates; i++)
             ok &= fwrite(&state_edges[i].nedges, sizeof(int), 1, f) == 1 && fwrite(state_edges[i].edges, sizeof(int), 2 * (size_t)state_edges[i].nedges, f) == 2 * (size_t)state_edges[i].nedges;
-        if (ntemporal_props) ok &= fwrite(gen_after, sizeof(int64_t), (size_t)next, f) == (size_t)next && fwrite(printed, 1, (size_t)next, f) == (size_t)next;
+        if (ntemporal_props) ok &= fwrite(gen_after, sizeof(int64_t), (size_t)next, f) == (size_t)next;
         ok &= (checkpoint_gzip ? pclose(f) : fclose(f)) == 0;
     }
     if (!ok || rename(tmp, path)) { fprintf(stderr, "manyan: cannot write %s\n", path); stop(MANYAN_ERROR); }
@@ -16997,10 +16989,11 @@ static void checkpoint_write(int next) {
 }
 
 /* A checkpoint if one is due, next the first state still to expand; not
-   while the search follows a property's product, which it does not keep. */
+   while the search builds TLC's graphs to print as TLC does, which it does
+   not keep. */
 static void checkpoint_due(int next) {
     if (coverage >= 0) cov_tick();
-    if (!checkpoint_minutes || follow >= 0) return;
+    if (!checkpoint_minutes || nprint_groups) return;
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     if ((double)(t.tv_sec - checkpoint_last.tv_sec) + (double)(t.tv_nsec - checkpoint_last.tv_nsec) / 1e9 < checkpoint_minutes * 60) return;
@@ -17072,7 +17065,6 @@ static int recover(void) {
             for (int k = 0; k < n; k++) checkpoint_read(f, step, sizeof step, path), add_edge(i, step[0], step[1]);
         }
         gen_after = xrealloc(gen_after, sizeof(int64_t) * (size_t)(ngen_after = h.expanded + 1));
-        printed = xrealloc(printed, (size_t)ngen_after);
         if (dump_file) {   /* what was written before the checkpoint is not known */
             dumped_after = xrealloc(dumped_after, sizeof(long) * (size_t)ngen_after);
             dumped_from = xrealloc(dumped_from, sizeof(long) * (size_t)ngen_after);
@@ -17080,11 +17072,10 @@ static int recover(void) {
             memset(dumped_after, 0xff, sizeof(long) * (size_t)ngen_after);
         }
         checkpoint_read(f, gen_after, sizeof(int64_t) * (size_t)h.expanded, path);
-        checkpoint_read(f, printed, (size_t)h.expanded, path);
     }
     if (gzip ? pclose(f) : fclose(f)) checkpoint_bad(path, "it is damaged");
     xfree(path);
-    live_clean = h.live_clean, live_watched = h.live_watched, follow = h.follow;
+    live_clean = h.live_clean, live_watched = h.live_watched;
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
     printf("Recovery completed. %d states examined. %d states on queue.\n", nstates, nstates - h.expanded);
     fflush(stdout);
@@ -20460,21 +20451,14 @@ static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
 
 static int atom_holds(TF *t, int s, int to) { return atom_holds_on(t, s, state_values(to)); }
 
-static int following;   /* the search follows a product (live_follow), the graph growing: no cache */
-static signed char no_atom;
-static signed char *state_atom(TF *t, int s) {
-    return following ? (no_atom = 0, &no_atom) : &atom_vals[t->index][s];
-}
-static signed char *step_atom(TF *t, int s, int e) {
-    return following ? (no_atom = 0, &no_atom) : &atom_vals[t->index][step_atoms[s] + (size_t)e];
-}
+static signed char *state_atom(TF *t, int s) { return &atom_vals[t->index][s]; }
+static signed char *step_atom(TF *t, int s, int e) { return &atom_vals[t->index][step_atoms[s] + (size_t)e]; }
 
 /* t in state s, or on a step from it, with TLCGet's counts as TLC's when
-   it checks it: once it has expanded s, or the state it follows. */
-static int live_step;
+   it checks it: once it has expanded s. */
 static int holds_at(TF *t, int s, Value **next) {
     int saved = live_expanded;
-    live_expanded = following ? live_step : s;
+    live_expanded = s;
     int v = holds_in(t->atom, t->c, state_values(s), next);
     live_expanded = saved;
     return v;
@@ -20552,9 +20536,9 @@ static int real_emit(void) {
     return 0;
 }
 
-/* The successors of s generated again, into real_found, in the arena's
-   region the caller opens. */
-static void generate_again(int s) {
+/* The successors of s by the n actions from a generated again, into
+   real_found, in the arena's region the caller opens. */
+static void generate_again(int s, int a, int n) {
     Value **saved_cur = cur_state, **saved_next = next_state, **saved_target = gen_target;
     int (*saved_emit)(void) = gen_emit;
     Value **st = NEWN(Value *, nvars);
@@ -20562,10 +20546,10 @@ static void generate_again(int s) {
     gen_emit = real_emit;
     gen_target = st;
     cur_state = state_values(s);
-    for (int a = 0; a < nactions; a++) {
+    for (int k = a; k < a + n; k++) {
         memset(st, 0, sizeof(Value *) * (size_t)nvars);
         next_state = st;
-        gen(actions[a].e, actions[a].c, NULL);
+        gen(actions[k].e, actions[k].c, NULL);
     }
     cur_state = saved_cur; next_state = saved_next; gen_target = saved_target; gen_emit = saved_emit;
 }
@@ -20578,7 +20562,7 @@ static Successors *real_successors(int s) {
     arena = &scratch_arena;   /* the successors are dropped once their atoms are known */
     Region *region = region_open();
     reprinting = 1;
-    generate_again(s);
+    generate_again(s, 0, nactions);
     reprinting = quiet;
     int n = real_found.n;
     uint64_t *fp = xcalloc((size_t)n + 1, sizeof(uint64_t));
@@ -20596,17 +20580,6 @@ static Successors *real_successors(int s) {
     arena = saved;
     *r = (Successors){n, fp, holds, fair};
     return r;
-}
-
-/* TLC generating the successors of s again in its temporal checks: what
-   the actions print is printed again; the successors are dropped. */
-static void regenerate(int s) {
-    Arena *saved = arena;
-    arena = &scratch_arena;
-    Region *region = region_open();
-    generate_again(s);
-    region_close(region);
-    arena = saved;
 }
 
 static int tnode_admits(int n, int s) {
@@ -21731,8 +21704,6 @@ static int tf_cycle_free(TF *f) {
            tf_has(f->a->a, 1);
 }
 
-static void regenerate(int s);
-
 static int *build_stack, nbuild_stack, capbuild_stack;
 
 /* A node to build from, on a stack kept from state to state. */
@@ -21743,18 +21714,15 @@ static void build_push(int p) {
 /* The product's edges as TLC adds them once it has expanded s0; whether
    the path to a node with nothing left to do ends there (*at), if cut is
    set: TLC meets it on a new node's own state, and returns from that node
-   before it generates the state's successors again. Each other node new
-   to it whose state is expanded makes TLC generate the state's successors
-   again, which prints again where the actions do; while the search
-   follows the product, the step is so completed, as TLC completes it. */
+   before it generates the state's successors again. */
 static int live_build_at(int s0, int cut, int *at) {
     int found = 0, fresh = npnodes;   /* the nodes made from here are new */
-    for (int i = 0; i < pnodes_of[s0].n && (following || !found); i++) {
+    for (int i = 0; i < pnodes_of[s0].n && !found; i++) {
         if (pnodes[pnodes_of[s0].v[i].node].succ) continue;
         live_step = s0;
         nbuild_stack = 0;
         build_push(pnodes_of[s0].v[i].node);
-        while (nbuild_stack && (following || !found)) {
+        while (nbuild_stack && !found) {
             int v = build_stack[--nbuild_stack];
             if (pnodes[v].succ) continue;
             pnode_successors(v);
@@ -21765,7 +21733,6 @@ static int live_build_at(int s0, int cut, int *at) {
                 if (end && !found) *at = w, found = 1;
             }
             if (end) continue;
-            if (v >= fresh && following && printed[pnodes[v].state]) regenerate(pnodes[v].state);
             for (int k = pnodes[v].nsucc - 1; k >= 0; k--) {
                 int w = pnodes[v].succ[k];
                 if (!pnodes[w].succ && pnodes[w].state <= s0) build_push(w);
@@ -21842,15 +21809,18 @@ static void add_init_lits(TF **v, int n) {
 /* TLC's OrderOfSolutions: of the disjunctive normal form of the fairness
    and the negated properties, the error models with one tableau formula,
    each a group with their conditions, <>[]A and []<>A (act), []<>S (st),
-   and the literals of each node of its tableau (tab) and of each initial
-   node (init). */
-typedef struct { TFList act, st; TFList *tab, *init; int ntab, ninit; } LiveGroup;
+   and its tableau: each node's literals (tab), the nodes after it (next),
+   whether it has nothing left to do (accepts), the initial nodes (init),
+   and whether an error model has no condition (empty), where TLC stops
+   at a finite counterexample. */
+typedef struct { TFList act, st, *tab; Ints *next; unsigned char *accepts; int *init; int ntab, ninit, empty; } LiveGroup;
 
 static int live_groups(LiveGroup **out);
 
-/* The groups, where what TLC evaluates of them as it expands each state
-   can print: the search evaluates it so (live_print_state), all of it, to
-   print as TLC does, and the check after prints nothing again. */
+/* The groups, where what TLC evaluates of them as it expands each state,
+   or the actions it takes again, can print: the search evaluates it so
+   (live_print_state), all of it, to print as TLC does, and the check
+   after prints nothing again. */
 static LiveGroup *print_groups;
 
 static int tf_prints(TF *f) { return f && (f->op == TF_ATOM ? (expr_scan(f->atom) & SCAN_PRINTS) != 0 : tf_prints(f->a) || tf_prints(f->b)); }
@@ -21866,12 +21836,23 @@ static int groups_print(LiveGroup *groups, int n) {
     return 0;
 }
 
+/* Whether the steps TLC takes again where a tableau's graph meets a state
+   anew can print: the actions, and the model's constraints on them. */
+static int steps_print(LiveGroup *groups, int n) {
+    int tableau = 0, f = 0;
+    for (int g = 0; g < n; g++) tableau |= groups[g].ntab;
+    for (int a = 0; a < nactions; a++) f |= expr_scan(actions[a].e);
+    for (int i = 0; i < nconstraints; i++) f |= expr_scan(constraints[i].expr);
+    for (int i = 0; i < naction_constraints; i++) f |= expr_scan(action_constraints[i].expr);
+    return tableau && (f & SCAN_PRINTS);
+}
+
 static void live_init_lits(void) {
     LiveGroup *groups;
     int ngroups = live_groups(&groups);
     for (int g = 0; g < ngroups; g++)
-        for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].init[u].v, groups[g].init[u].n);
-    if (!simulating && groups_print(groups, ngroups)) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
+        for (int u = 0; u < groups[g].ninit; u++) add_init_lits(groups[g].tab[groups[g].init[u]].v, groups[g].tab[groups[g].init[u]].n);
+    if (!simulating && (groups_print(groups, ngroups) || steps_print(groups, ngroups))) print_groups = groups, nprint_groups = ngroups, atoms_quiet = 1;
 }
 
 /* Whether a tableau node's literal t, not of an action, is false of the
@@ -22085,67 +22066,6 @@ static TF *live_setup(int p) {
     return live_negated = neg;
 }
 
-/* TLC's tableau checker builds a property's product as it expands each
-   state, and so generates a state's successors again, printing, where
-   the product meets the state anew (live_build_at). From the first state
-   whose actions print, the search follows the first property with a
-   tableau so, to print where TLC does; before it, what TLC generated
-   again printed nothing. The check after the search builds its own. */
-static int follow = -1;   /* the property followed; -1 none yet, -2 none or no more */
-static int nfollowed, ngrown;
-
-static void grow_follow(void) {
-    if (ngrown >= nstates) return;
-    int n = nstates + nstates / 2 + 16;
-    if (!pnodes_of_own) {   /* the file's, as long as the states were */
-        PRefs *own = xmalloc(sizeof(PRefs) * (size_t)n);
-        pnodes_of = memcpy(own, pnodes_of, sizeof(PRefs) * (size_t)ngrown);
-        pnodes_of_own = 1;
-    }
-    else pnodes_of = xrealloc(pnodes_of, sizeof(PRefs) * (size_t)n);
-    memset(pnodes_of + ngrown, 0, sizeof(PRefs) * (size_t)(n - ngrown));
-    real_succ = xrealloc(real_succ, sizeof(Successors) * (size_t)n);
-    memset(real_succ + nreal_succ, 0, sizeof(Successors) * (size_t)(n - nreal_succ));   /* none, but with symmetry or a view */
-    nreal_succ = ngrown = n;
-}
-
-static void live_follow(int idx) {
-    if (follow == -2 || (follow == -1 && !printed[idx])) return;
-    EvalState es = eval_save();
-    arena = &perm_arena;
-    sigjmp_buf here;
-    handler = &here;
-    if (sigsetjmp(here, 0)) {   /* the check after the search meets it */
-        follow = -2;
-        following = 0;
-        eval_restore(es);
-        return;
-    }
-    if (follow == -1) {
-        collect_fairnesses();
-        follow = -2;
-        decoded_reset();
-        for (int p = 0; p < ntemporal_props && follow == -2; p++)
-            if (tf_tableau(live_setup(p))) follow = p;
-        ngrown = nstates;
-        if (follow >= 0) {
-            int *roots;
-            live_roots(live_negated, &roots);
-        }
-    }
-    following = follow >= 0;
-    if (following) grow_follow();
-    int at, cut = following && live_cuts(live_negated);
-    for (; following && nfollowed <= idx; nfollowed++)
-        if (live_build_at(nfollowed, cut, &at)) {   /* TLC stops there; the check after finds it */
-            exit_requested = 1;
-            follow = -2;
-            break;
-        }
-    following = 0;
-    eval_restore(es);
-}
-
 /* Whether a temporal property fails on the state graph; if so, its
    counterexample is printed and the exit status returned. TLC stops
    first at the earliest finite counterexample (live_cut_violated). */
@@ -22284,6 +22204,7 @@ static int live_groups(LiveGroup **out) {
             for (int m = 0; m < pems[j].aea.n; m++) tfl_add(&g->act, pems[j].aea.v[m]);
             for (int m = 0; m < pems[j].aes.n; m++) tfl_add(&g->st, pems[j].aes.v[m]);
             for (int m = 0; m < pems[j].ea.n; m++) tfl_add(&g->act, pems[j].ea.v[m]);
+            g->empty |= !pems[j].aea.n && !pems[j].aes.n && !pems[j].ea.n;
         }
         if (pems[i].tf.n) {
             TF *tf = pem_tableau(&pems[i]);
@@ -22292,13 +22213,18 @@ static int live_groups(LiveGroup **out) {
             int *init, ninit;
             expand(&tf, 1, &init, &ninit);
             g->ninit = ninit;
-            g->init = NEWN(TFList, ninit + 1);
-            for (int u = 0; u < ninit; u++) g->init[u] = (TFList){tnodes[init[u]].lits, tnodes[init[u]].nlits};
+            g->init = memcpy(NEWN(int, ninit + 1), init, sizeof(int) * (size_t)ninit);
             xfree(init);
             for (int u = 0; u < ntnodes; u++) tnode_expand(u);
             g->ntab = ntnodes;
             g->tab = NEWN(TFList, ntnodes + 1);
-            for (int u = 0; u < ntnodes; u++) g->tab[u] = (TFList){tnodes[u].lits, tnodes[u].nlits};
+            g->next = NEWN(Ints, ntnodes + 1);
+            g->accepts = NEWN(unsigned char, ntnodes + 1);
+            for (int u = 0; u < ntnodes; u++) {
+                g->tab[u] = (TFList){tnodes[u].lits, tnodes[u].nlits};
+                g->next[u] = (Ints){tnodes[u].succ, tnodes[u].nsucc};
+                g->accepts[u] = !tnodes[u].npar;   /* the empty particle */
+            }
         }
     }
     *out = groups;
@@ -22316,48 +22242,151 @@ static int pem_holds(TF *f, int s, int e, int to);
 static LiveGroup *eval_groups;
 static int neval_groups, *evals_missed;
 
-/* What TLC evaluates as it expands state s: for each of the n groups its
-   formulas on each step from s and on s, then each tableau node's
-   literals on each successor, up to the first false; each evaluated
-   anew if fresh, else once for the check after. */
-static int *eval_order, eval_cap;
-static inline __attribute__((always_inline)) void live_eval_state(LiveGroup *groups, int n, int s, int fresh) {
+/* What TLC evaluates as it expands state s, once for the check after: for
+   each of the n groups its formulas on each step from s and on s, then
+   each tableau node's literals on each successor, up to the first false. */
+static void live_eval_state(LiveGroup *groups, int n, int s) {
     Edges *r = &state_edges[s];
-    int m = r->nedges + 1, self = 0;   /* the steps, the last stuttering */
-    if (fresh) {   /* in the order TLC's table holds them */
-        if (m > eval_cap) eval_order = xrealloc(eval_order, sizeof(int) * (size_t)(eval_cap = m));
-        for (int e = 0; e < m; e++) eval_order[e] = e;
-        for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == s;
-        if (ntlc_fps < nstates) tlc_fps_fill();
-        tlc_order(s, r->edges, r->nedges, !self, eval_order);
-        m -= self;
-    }
+    int m = r->nedges + 1;   /* the steps, the last stuttering */
     for (int g = 0; g < n; g++) {
         LiveGroup *x = &groups[g];
-        for (int k = 0; k < m; k++) {
-            int e = fresh ? eval_order[k] : k, t = e < r->nedges ? r->edges[2 * e] : s;
-            for (int i = 0; i < x->act.n; i++)
-                if (fresh) eval_live(x->act.v[i], state_values(s), state_values(t));
-                else pem_holds(x->act.v[i], s, e, t);
-        }
-        for (int i = 0; i < x->st.n; i++)
-            if (fresh) eval_live(x->st.v[i], state_values(s), NULL);
-            else pem_holds(x->st.v[i], s, 0, s);
+        for (int e = 0; e < m; e++)
+            for (int i = 0; i < x->act.n; i++) pem_holds(x->act.v[i], s, e, e < r->nedges ? r->edges[2 * e] : s);
+        for (int i = 0; i < x->st.n; i++) pem_holds(x->st.v[i], s, 0, s);
         for (int u = 0; u < x->ntab; u++)
-            for (int k = 0; k < m; k++) {
-                int e = fresh ? eval_order[k] : k, t = e < r->nedges ? r->edges[2 * e] : s;
-                TFList l = x->tab[u];
-                for (int i = 0; i < l.n && !(fresh ? lit_fails(l.v[i], state_values(t)) : lit_fails_at(l.v[i], t)); i++) {}
+            for (int e = 0; e < m; e++) {
+                int t = e < r->nedges ? r->edges[2 * e] : s;
+                for (int i = 0; i < x->tab[u].n && !lit_fails_at(x->tab[u].v[i], t); i++) {}
             }
     }
 }
 
+/* Whether the state of values st has the literals l, up to the first
+   false, as TLC's TBGraphNode.isConsistent tests them. */
+static int lits_hold(TFList l, Value **st) {
+    for (int i = 0; i < l.n; i++) if (lit_fails(l.v[i], st)) return 0;
+    return 1;
+}
+
+/* TLC's graph of each print group with a tableau, as the search builds
+   it (TableauLiveChecker): the tableau nodes it has met each state with,
+   in the order it met them; whether it met a finite counterexample. */
+static Ints **tlc_met;
+static int tlc_room, tlc_cut;
+
+static Ints *tlc_nodes(int g, int s) {
+    if (s >= tlc_room) {
+        int n = 2 * s + 16;
+        for (int h = 0; h < nprint_groups; h++) {
+            tlc_met[h] = xrealloc(tlc_met[h], sizeof(Ints) * (size_t)n);
+            memset(tlc_met[h] + tlc_room, 0, sizeof(Ints) * (size_t)(n - tlc_room));
+        }
+        tlc_room = n;
+    }
+    return &tlc_met[g][s];
+}
+
+/* Whether TLC's graph of group g meets state s with tableau node t anew;
+   if so, it has. */
+static int tlc_meets(int g, int s, int t) {
+    Ints *l = tlc_nodes(g, s);
+    for (int i = 0; i < l->n; i++) if (l->v[i] == t) return 0;
+    if (!(l->n & (l->n - 1))) l->v = xrealloc(l->v, sizeof(int) * (size_t)(l->n ? 2 * l->n : 1));
+    l->v[l->n++] = t;
+    return 1;
+}
+
+/* TLC meeting state s, expanded already (up to s0), with tableau node t
+   anew: it evaluates s's conditions, and the literals of each node after
+   t on s and on each successor it generates again, action by action, as
+   it meets them, the actions printing again. A node after t with nothing
+   left to do met on s is a finite counterexample, where an error model
+   has no conditions: TLC returns there. */
+static void tlc_again(int g, int s, int t, int s0) {
+    LiveGroup *x = &print_groups[g];
+    Ints next = x->next[t];
+    for (int i = 0; i < x->st.n; i++) eval_live(x->st.v[i], state_values(s), NULL);
+    for (int i = 0; i < x->act.n && next.n; i++) eval_live(x->act.v[i], state_values(s), state_values(s));
+    for (int k = 0; k < next.n; k++) {
+        int u = next.v[k];
+        if (!lits_hold(x->tab[u], state_values(s))) continue;
+        if (x->accepts[u] && x->empty && !tlc_cut) { tlc_cut = 1; return; }
+        if (tlc_meets(g, s, u)) tlc_again(g, s, u, s0);
+    }
+    for (int a = 0; a < nactions; a++) {
+        Region *region = region_open();
+        generate_again(s, a, 1);
+        List found = real_found;
+        for (int j = 0; j < found.n; j++) {
+            Value **st = (Value **)found.v[j];
+            if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, state_values(s), st) >= 0) continue;
+            for (int i = 0; i < x->act.n; i++) eval_live(x->act.v[i], state_values(s), st);
+            int to = fp_find(fingerprint(st, state_depth(s) + 1));
+            for (int k = 0; k < next.n; k++)
+                if (lits_hold(x->tab[next.v[k]], st) && to >= 0 && tlc_meets(g, to, next.v[k]) && to <= s0) tlc_again(g, to, next.v[k], s0);
+        }
+        region_close(region);
+    }
+}
+
+/* What TLC evaluates as it adds state s0, just expanded, to group g's
+   graph, its m successors succ in the order its table holds them, s0
+   among them: its formulas on each step, and on s0; each tableau node's
+   literals on each successor; then, for each node it has met s0 with,
+   each successor with each node after it, consistent, met anew, and taken
+   again if expanded. */
+static unsigned char *consistent;
+static size_t consistent_cap;
+
+static void tlc_add(int g, int s0, const int *succ, int m) {
+    LiveGroup *x = &print_groups[g];
+    for (int k = 0; k < m; k++)
+        for (int i = 0; i < x->act.n; i++) eval_live(x->act.v[i], state_values(s0), state_values(succ[k]));
+    for (int i = 0; i < x->st.n; i++) eval_live(x->st.v[i], state_values(s0), NULL);
+    if (!x->ntab) return;
+    size_t need = (size_t)x->ntab * (size_t)m;
+    if (need > consistent_cap) consistent = xrealloc(consistent, consistent_cap = need);
+    for (int u = 0; u < x->ntab; u++)
+        for (int k = 0; k < m; k++) consistent[(size_t)u * (size_t)m + (size_t)k] = (unsigned char)lits_hold(x->tab[u], state_values(succ[k]));
+    for (int i = 0, n = tlc_nodes(g, s0)->n; i < n; i++) {   /* the nodes it has, not those it meets now */
+        Ints next = x->next[tlc_nodes(g, s0)->v[i]];
+        for (int k = 0; k < m; k++)
+            for (int j = 0; j < next.n; j++)
+                if (consistent[(size_t)next.v[j] * (size_t)m + (size_t)k] && tlc_meets(g, succ[k], next.v[j]) && succ[k] <= s0)
+                    tlc_again(g, succ[k], next.v[j], s0);
+    }
+}
+
+/* TLC adding state s, just expanded, to each print group's graph, the
+   initial states to each first with the initial nodes they have; on a
+   finite counterexample it stops, as the search does. */
+static int *tlc_succ, tlc_succ_cap;   /* a state's successors, in the order TLC's table holds them */
 static __attribute__((noinline)) void live_print_state(int s) {
+    if (tlc_cut) return;
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
-    atoms_quiet = 0;
-    if (!sigsetjmp(here, 0)) live_eval_state(print_groups, nprint_groups, s, 1);
+    arena = &scratch_arena;
+    if (!sigsetjmp(here, 0)) {
+        if (!tlc_met) {   /* their literals printed as TLC found them */
+            tlc_met = xcalloc((size_t)nprint_groups, sizeof(Ints *));
+            for (int g = 0; g < nprint_groups; g++)
+                for (int i = 0; i < nstates; i++)
+                    for (int u = 0; u < print_groups[g].ninit && states[i].parent == -1; u++)
+                        if (lits_hold(print_groups[g].tab[print_groups[g].init[u]], state_values(i))) tlc_meets(g, i, print_groups[g].init[u]);
+        }
+        atoms_quiet = 0;
+        Edges *r = &state_edges[s];
+        int m = r->nedges + 1, self = 0;   /* the steps, the last stuttering */
+        if (m > tlc_succ_cap) tlc_succ = xrealloc(tlc_succ, sizeof(int) * (size_t)(tlc_succ_cap = m));
+        for (int e = 0; e < m; e++) tlc_succ[e] = e;
+        for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == s;
+        if (ntlc_fps < nstates) tlc_fps_fill();
+        tlc_order(s, r->edges, r->nedges, !self, tlc_succ);
+        for (int k = 0; k < m - self; k++) tlc_succ[k] = tlc_succ[k] < r->nedges ? r->edges[2 * tlc_succ[k]] : s;
+        for (int g = 0; g < nprint_groups && !tlc_cut; g++) tlc_add(g, s, tlc_succ, m - self);
+        if (tlc_cut) exit_requested = 1;
+    }
     else error_reset();   /* the search, or the check after, meets it */
     atoms_quiet = 1;
     eval_restore(saved);
@@ -22368,7 +22397,7 @@ static void worker_eval(int s) {
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) *evals_missed = 1;
-    else live_eval_state(eval_groups, neval_groups, s, 0);
+    else live_eval_state(eval_groups, neval_groups, s);
     eval_restore(saved);
 }
 
@@ -22382,7 +22411,7 @@ static void worker_evals(int lo, int hi) {
    not for few states, as forking costs more, nor while they are at a
    level the search reports an error in. */
 static int evals_done(int lo, int hi) {
-    if (nworkers < 2 || nsymmetry || view_expr || sim_n || following || intern_frozen || hi - lo < 4096) return 0;
+    if (nworkers < 2 || nsymmetry || view_expr || sim_n || intern_frozen || hi - lo < 4096) return 0;
     if (!evals_missed) evals_missed = shared(sizeof(int));
     *evals_missed = 0;
     stop_workers();   /* to fork with the groups */
@@ -22415,7 +22444,7 @@ static void live_eval(int lo, int n, int own) {
     atoms_keep();
     eval_groups = groups, neval_groups = ngroups;
     /* Done without an error, else again in order, to the first. */
-    for (live_at = evals_done(lo, n) ? n : lo; live_at < n; live_at++) live_eval_state(eval_groups, neval_groups, live_at, 0), decoded_trim();
+    for (live_at = evals_done(lo, n) ? n : lo; live_at < n; live_at++) live_eval_state(eval_groups, neval_groups, live_at), decoded_trim();
     if (own) {
         live_at = n;
         for (int g = 0; g < ngroups; g++) {
@@ -31121,7 +31150,7 @@ static void reset_check(void) {
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
     Z(dump_ranked); Z(dump_nranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
-    Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(printed); Z(follow); Z(seen_after);
+    Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
     Z(worker_pids); Z(workers_running); Z(forked_strs); Z(max_claims); Z(results_size); Z(w_id); Z(w_n);
     Z(w_at); Z(w_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
@@ -31131,8 +31160,8 @@ static void reset_check(void) {
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
-    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
-    Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(following); Z(no_atom); Z(live_step); Z(fairs);
+    Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
+    Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
     Z(nfairs); Z(real_succ); Z(nreal_succ); Z(real_found); Z(product_acts); Z(pnodes); Z(npnodes);
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
@@ -31140,7 +31169,7 @@ static void reset_check(void) {
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
-    Z(nfollowed); Z(ngrown); Z(pem); Z(promises); Z(pem_in); Z(pem_job); Z(pem_njob); Z(pem_nroots);
+    Z(pem); Z(promises); Z(pem_in); Z(pem_job); Z(pem_njob); Z(pem_nroots);
     Z(pem_roots); Z(pem_models); Z(pem_found); Z(conds_s); Z(conds_e); Z(offers); Z(noffers); Z(pem_comp);
     Z(comp_nodes); Z(comp_at); Z(npem_evals); Z(pem_filled); Z(group_pems); Z(group_first); Z(group_npems);
     Z(group_prune); Z(group_found); Z(sat); Z(analyze_stack); Z(analyze_clear); Z(analyze_cap); Z(gates);
@@ -31182,7 +31211,6 @@ static void reset_check(void) {
     live_cut = -1;
     live_watched = live_clean = 0;
     live_step = -1;
-    follow = -1;
     growth = 1;
     live_mult = 1;
     sim_hit = -1;
