@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running — Manyan</title>
+<meta name="description" content="Manyan&#x27;s command line: every option, the files it reads, and what it prints.">
+<link rel="canonical" href="https://manyan.julin.ai/manual/running/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Running — Manyan">
+<meta property="og:description" content="Manyan&#x27;s command line: every option, the files it reads, and what it prints.">
+<meta property="og:url" content="https://manyan.julin.ai/manual/running/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Running — Manyan">
+<meta name="twitter:description" content="Manyan&#x27;s command line: every option, the files it reads, and what it prints.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Running", "description": "Manyan's command line: every option, the files it reads, and what it prints.", "url": "https://manyan.julin.ai/manual/running/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Manual"}, {"@type": "ListItem", "position": 3, "name": "Running", "item": "https://manyan.julin.ai/manual/running/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.21.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html" class="active">Manual</a><a href="../../reference/standard/index.html">Reference</a><a href="../../benchmarks/index.html">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html" class="active">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Manual</div>
+      
+      <h1>Running</h1>
+      <div class="code-wrap"><div class="code-head"><span class="code-label">bash</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC
+manyan -simulate [num=N][,file=FILE] [-depth D] [-seed S] [-aril A] [-config FILE] [-deadlock] SPEC
+manyan -generate [num=N][,file=FILE] [-depth D] [-seed S] [-aril A] [-config FILE] [-deadlock] SPEC
+</code></pre></div>
+<p><code>SPEC</code> is the root module, with or without <code>.tla</code>. Modules it extends or
+instantiates are read from the same directory; the standard modules
+(Naturals, Integers, Reals, Sequences, FiniteSets, TLC, Bags,
+Randomization, RealTime, Toolbox, TLCExt, Json) are built in. A module of
+CommunityModules beside the spec gets the operators TLC computes in Java
+for it; <a href="../../reference/std/">std.md</a> lists them.</p>
+<p>A spec reaches the machine it is checked on only with <code>-allow-io</code>: without
+it, <code>IOExec</code>, <code>IOEnvExec</code> and <code>IOEnv</code>, and the operators of IOUtils, Json
+and CSV that read or write a file, fail (exit 75), so checking a spec you
+did not write cannot run a program or touch your files. TLC with
+CommunityModules on its class path always lets them; <code>-dumpTrace</code> writes
+its file without it.</p>
+<table>
+<thead>
+<tr>
+<th>option</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-config FILE</code></td>
+<td>the model configuration; <code>SPEC.cfg</code> by default</td>
+</tr>
+<tr>
+<td><code>-deadlock</code></td>
+<td>do not report deadlock, as TLC's <code>-deadlock</code></td>
+</tr>
+<tr>
+<td><code>-workers N</code></td>
+<td>expand states with N processes; <code>auto</code> uses one per core</td>
+</tr>
+<tr>
+<td><code>-dump dot FILE</code></td>
+<td>write the state graph to <code>FILE.dot</code> (FILE if it ends in <code>.dot</code>) in Graphviz dot format, as TLC does, with one worker; <code>-dump dot,actionlabels FILE</code> labels each step with its action</td>
+</tr>
+<tr>
+<td><code>-dump FILE</code></td>
+<td>write each state found to <code>FILE.dump</code> (FILE if it ends in <code>.dump</code>), <code>State N:</code> and the state as a trace prints it, numbered in the order written, as TLC does, with one worker; with temporal properties each state again after its successors</td>
+</tr>
+<tr>
+<td><code>-simulate [num=N]</code></td>
+<td>check N random behaviors (no limit by default) instead of every state</td>
+</tr>
+<tr>
+<td><code>-generate</code></td>
+<td>simulate, building each successor by random choices instead of all of an action's successors, as TLC's <code>-generate</code>; takes <code>-simulate</code>'s <code>num=</code> and <code>file=</code></td>
+</tr>
+<tr>
+<td><code>-simulate file=FILE</code></td>
+<td>also write each behavior that ends without an error to <code>FILE_0_N</code>, a module defining its states <code>STATE_1</code>, <code>STATE_2</code>, ..., each after a comment naming its action, as TLC does</td>
+</tr>
+<tr>
+<td><code>-depth D</code></td>
+<td>the length of each random behavior, in steps (100)</td>
+</tr>
+<tr>
+<td><code>-seed S</code>, <code>-aril A</code></td>
+<td>choose the random behaviors, as TLC's options do</td>
+</tr>
+<tr>
+<td><code>-symbolic</code></td>
+<td>experimental: check behaviors of up to <code>-length</code> steps with a SAT solver instead of enumerating states, as Apalache does (see <a href="../../manual/symbolic/">Symbolic checking</a>)</td>
+</tr>
+<tr>
+<td><code>-length N</code></td>
+<td>symbolic checking: the steps in a behavior (10)</td>
+</tr>
+<tr>
+<td><code>-cinit C</code></td>
+<td>symbolic checking: the operator that chooses the constants the configuration leaves, as Apalache's <code>--cinit</code></td>
+</tr>
+<tr>
+<td><code>-max-error N</code></td>
+<td>symbolic checking: the invariant violations to find (1), as Apalache's <code>--max-error</code>: those the configuration's <code>VIEW</code> tells apart</td>
+</tr>
+<tr>
+<td><code>-run-dir DIR</code></td>
+<td>symbolic checking: write each counterexample to <code>DIR</code> in ITF, as Apalache's <code>--run-dir</code></td>
+</tr>
+<tr>
+<td><code>-typecheck</code></td>
+<td>experimental: check the module's types as Apalache's <code>apalache-mc typecheck</code> does, without a configuration (see <a href="../../manual/typecheck/">Type checking</a>)</td>
+</tr>
+<tr>
+<td><code>-lint</code></td>
+<td>check syntax, semantics, levels and warnings as SANY does, without a configuration or model checking (exits 0 on success, 150 on error)</td>
+</tr>
+<tr>
+<td><code>-fmt</code></td>
+<td>format the module to standard output in one canonical layout, preserving comments, proofs and meaning (exits 0 on success, 150 on parse error)</td>
+</tr>
+<tr>
+<td><code>-allow-io</code></td>
+<td>let the spec run programs, read the environment, and read and write files, through CommunityModules' IOUtils, Json and CSV, as TLC does with them on its class path</td>
+</tr>
+<tr>
+<td><code>-version</code></td>
+<td>print the version and exit</td>
+</tr>
+<tr>
+<td><code>-nowarning</code></td>
+<td>turn off TLC's warnings, such as that of an EXCEPT outside the domain</td>
+</tr>
+<tr>
+<td><code>-messagesAsErrors CODES</code></td>
+<td>as TLC's: make the warnings of these message codes, comma-separated, errors, <code>-nowarning</code> or not. TLC stops as it starts, with <code>Error:</code> and the warning (exit 255); an EXCEPT outside the domain (2144) is an error where it is evaluated; the warnings after a stuttering counterexample (2257, 2259) are an exception (exit 1); SANY's, as 4800 of two extended modules' definitions alike, are printed as <code>Warning treated as error:</code>, and the parse fails (exit 150)</td>
+</tr>
+<tr>
+<td><code>-suppressMessages CODES</code></td>
+<td>as TLC's: print no warning of these message codes, comma-separated, TLC's or SANY's (as 4800, which then is not counted either). TLC refuses a code of a SANY error, <code>-nowarning</code> beside it, and a code also given to <code>-messagesAsErrors</code>. A suppressed warning still counts as printed, so the next has no line on <code>-nowarning</code>. TLC also hides any other message of these codes; Manyan only its warnings</td>
+</tr>
+<tr>
+<td><code>-continue</code></td>
+<td>go on after a violated invariant or action property, as TLC does: each new state's first violated invariant and each step's violated action property is reported, and the search ends with <code>No error has been found.</code>; a simulation ends the behavior and exits 255 at the end; one worker</td>
+</tr>
+<tr>
+<td><code>-dfid N</code></td>
+<td>search depth-first, as TLC's iterative deepening: from the initial states to depth 2, then 3, and so on up to N, each iteration expanding again the states it meets above the depth it found them at, and printing TLC's <code>Starting level L:</code> with the counts so far. Its counts are of the states each iteration generates; a trace is the search's stack, its states labeled <code>State n:</code> (an invariant's <code>State n:</code>). As TLC, it ends with <code>No error has been found.</code> only once an iteration finds no state deeper, checks no temporal property, and takes one worker; nor does it apply the <code>ALIAS</code> or check <code>POSTCONDITION</code>s. Not with <code>-dump</code>, <code>-checkpoint</code> or <code>-recover</code></td>
+</tr>
+<tr>
+<td><code>-terse</code></td>
+<td>print a value TLC keeps unevaluated as it is written, as TLC does: <code>SUBSET S</code>, <code>[S -&gt; T]</code>, <code>[a: S]</code>, <code>(S \X T)</code>, <code>UNION(S)</code>, <code>{x \in S : &lt;expression ...&gt; }</code>, <code>\cup</code>, <code>\cap</code> and <code>\</code> of such sets, and a function TLC keeps lazy, as <code>[x \in S \|-&gt; &lt;expression ...&gt;]</code>; in <code>Print</code>, an <code>Assert</code>'s message and a trace's states. A set or function TLC computes prints in full</td>
+</tr>
+<tr>
+<td><code>-view</code></td>
+<td>print each state an error reports as the value of the configuration's <code>VIEW</code>, as TLC does: a tuple as long as the constants and variables the VIEW uses as <code>/\ name = value</code> lines, its values paired with them in the order of the state, one constant first</td>
+</tr>
+<tr>
+<td><code>-Dk=v</code></td>
+<td>set Java's system property <code>k</code>, which <code>TLCGet("-Dk")</code> reads, as <code>java -Dk=v</code> does; <code>-Dtlc2.tool.impl.Tool.cdot=true</code> turns on TLC's incomplete action composition <code>A \cdot B</code>; <code>-DTLA-Library=DIR:DIR</code> names the directories, <code>;</code>-separated on Windows, where a module not beside the spec is looked for, in order, before the standard modules, as TLC's</td>
+</tr>
+<tr>
+<td><code>-stack N</code></td>
+<td>let expressions nest and definitions call at most N deep, and report TLC's <code>StackOverflowError</code> past that (exit 255 while parsing, 75 while evaluating); TLC's own depth depends on its Java stack. Without it calls go 5000 deep and parsing as deep as the C stack goes, so a spec nested far deeper crashes</td>
+</tr>
+<tr>
+<td><code>-integers 64</code></td>
+<td>integers of 64 bits instead of TLC's 32, for models of code whose integers are wider, as Rust's <code>u64</code> or TypeScript's <code>number</code>: numerals, the configuration's numbers and every result from −2^63 to 2^63 − 1, past which is TLC's overflow error at that bound. <code>-integers 32</code> is TLC's, as without it. The CommunityModules operators TLC computes in Java, as <code>atoi</code>, <code>Bits</code>' and <code>Json</code>'s, keep Java's 32-bit <code>int</code></td>
+</tr>
+<tr>
+<td><code>-userFile FILE</code></td>
+<td>write the output of <code>Print</code> and <code>PrintT</code> to FILE instead of standard output</td>
+</tr>
+<tr>
+<td><code>-tool</code></td>
+<td>frame each message as TLC's <code>-tool</code> does, for the TLA⁺ VSCode extension and the Toolbox: <code>@!@!@STARTMSG code:class @!@!@</code>, the message's lines, <code>@!@!@ENDMSG code @!@!@</code>, with TLC's message codes and classes (0 info, 1 error, 2 bug, 3 warning, 4 state); a message within another's text is framed too, and the run's stages, times and last progress are printed, as TLC's are. No <code>_TTrace</code> spec is written, as TLC writes none. Manyan leaves out what it does not compute: the nested expressions TLC was evaluating at an error (2103), the outdegree of the state graph (2268) and the probability of a collision based on the actual fingerprints</td>
+</tr>
+<tr>
+<td><code>-difftrace</code></td>
+<td>print each state of a trace after the first as the variables that changed, as TLC does; the last state model checking reports is printed whole</td>
+</tr>
+<tr>
+<td><code>-inv EXPR</code></td>
+<td>also check <code>EXPR</code> as an invariant, after the configuration's, as TLC's <code>-inv</code>: an operator of the spec keeps its name, another expression is named <code>__DebuggerExpr__</code> and the time in milliseconds</td>
+</tr>
+<tr>
+<td><code>-invlevel N</code></td>
+<td>report the first behavior of N states, as TLC's: the invariant <code>TLCGet("level") &lt; N</code></td>
+</tr>
+<tr>
+<td><code>-postCondition M!Op</code></td>
+<td>also check <code>Op</code> of module <code>M</code> once the search is done, before the configuration's <code>POSTCONDITION</code>s; as TLC, the spec extends <code>M</code></td>
+</tr>
+<tr>
+<td><code>-dumpTrace json FILE</code></td>
+<td>write the counterexample to FILE in TLC's JSON: its states, the actions between them and the variables, as <code>CounterExample</code> of TLCExt gives them</td>
+</tr>
+<tr>
+<td><code>-dumpTrace tla FILE</code></td>
+<td>write the counterexample to FILE as a module named after it, defining <code>CounterExample</code> as TLCExt gives it, as TLC does; each format may be given once, and they are written in the order given, after the <code>-postCondition</code>s and before the configuration's <code>POSTCONDITION</code>s (TLC takes the command line's in its order). TLC needs CommunityModules for it; Manyan does not</td>
+</tr>
+<tr>
+<td><code>-result FILE</code></td>
+<td>Manyan's own: write what the check found to FILE in JSON, however the run ends; the output is TLC's still (see <a href="../../manual/library/">Library</a>)</td>
+</tr>
+<tr>
+<td><code>-noGenerateSpecTE</code>, <code>-noTE</code></td>
+<td>write no trace spec: as TLC, without it model checking and simulation write one at an error but with <code>-continue</code> or on a module whose file is named <code>_TTrace</code>; it also shows in the order of <code>CounterExample</code>'s fields, which TLC's trace spec sets up</td>
+</tr>
+<tr>
+<td><code>-generateSpecTE</code></td>
+<td>write the trace spec at an error, <code>-continue</code> or not; its trace is then every behavior printed in turn</td>
+</tr>
+<tr>
+<td><code>-teSpecOutDir DIR</code></td>
+<td>write the trace spec into DIR, made if missing, or, given as <code>PATH.tla</code>, as that file; else beside the spec</td>
+</tr>
+<tr>
+<td><code>-noGenerateSpecTEBin</code>, <code>-noTEBin</code></td>
+<td>write the trace spec without its behavior's JSON</td>
+</tr>
+<tr>
+<td><code>-loadTrace json FILE</code></td>
+<td>check only the behavior FILE holds, as <code>-dumpTrace json</code> or the trace spec writes it, as TLC's: the states found must be its states, level by level, through <code>_JsonTrace</code>'s constraint, and its view, unless the configuration has a <code>VIEW</code>; a lasso's last state is told apart from the one it returns to by that view, so the property it violates is violated again</td>
+</tr>
+<tr>
+<td><code>-maxSetSize N</code></td>
+<td>fail to build a set of more than N elements (10^6), as TLC: <code>Attempted to construct a set with too many elements (&gt;N).</code>, where TLC builds the set, enumerating it; a set it only counts or tests, as an interval or <code>SUBSET S</code> compared, is not bounded. TLC's bound on the successors of a trace's states as it prints a deadlock's trace, <code>Too many possible next states</code>, Manyan does not have</td>
+</tr>
+<tr>
+<td><code>-coverage N</code></td>
+<td>print TLC's coverage statistics every N minutes, the first 3 seconds in, and as the check ends (with <code>-tool</code> each line a message): each variable's distinct values, as TLC's HyperLogLog estimates them; for <code>Init</code> and each action the states generated and found; and for them, the invariants, the constraints and the implied properties, how often each operator application in them was evaluated, a definition's body under each call, indented as TLC nests them. The counts are TLC's, but for the second count of a line within (<code>N:M</code>), what TLC's values cost as it enumerates them: Manyan's are a function's constructor, a set written out and <code>[S -&gt; T]</code> enumerated, and where TLC has other costs it prints the lines below that Manyan leaves folded. At an error the counts are those up to it: TLC's also count its search for the behavior's steps. Model checking takes one worker; simulating, the variables are not counted, as TLC; the symbolic checker has none</td>
+</tr>
+<tr>
+<td><code>-fp N</code></td>
+<td>take TLC's fingerprints with its Nth polynomial, 0 to 130 (0 without it, where TLC picks one at random): they order a state's successors in a temporal property's check, and so its counterexample, seed the draws of <code>RandomElement</code> and the Randomization module when model checking, and are <code>TLCFP</code>'s values</td>
+</tr>
+<tr>
+<td><code>-metadir DIR</code></td>
+<td>keep the states found in files of the run's directory in DIR, named as TLC names it, <code>yy-MM-dd-HH-mm-ss.SSS</code>: the system writes their pages to disk and drops them as memory fills, so a model of more states than memory holds can be checked. The fingerprint set keeps the latest states in memory, in <code>-fpmem</code>'s share of it, and the older ones in a sorted file, as TLC's <code>DiskFPSet</code> does; with workers a level's states stay in memory until the next level starts. Without a temporal property to check, the states expanded leave the file, as TLC keeps only those still to expand, and a behavior to print is rebuilt from its states' fingerprints, as TLC's is. The steps liveness checks are in files too. Values, and what the check of a temporal property computes from the steps, stay in memory. The files are sparse, and they and the directory are removed as the check ends</td>
+</tr>
+<tr>
+<td><code>-checkpoint N</code></td>
+<td>every N minutes, a fraction too, write the search to a checkpoint in the run's directory, of <code>-metadir</code>'s DIR or else <code>states</code>, printing TLC's <code>Checkpointing of run DIR/...</code> and <code>Checkpointing completed at (...)</code>. It is written between two states' expansions, or with workers between levels, and removed as the check ends, but for one killed. Temporal properties' steps are in it; while the search builds TLC's graphs of them, as it does where their conditions, the actions or the constraints print (<code>Print</code>), none is written. Not with <code>-continue</code>, whose state Manyan does not keep</td>
+</tr>
+<tr>
+<td><code>-recover DIR</code></td>
+<td>go on from the checkpoint in a run's directory, as TLC prints <code>Starting recovery from checkpoint DIR/</code> and <code>Recovery completed. N states examined. M states on queue.</code>, instead of computing the initial states: then the check prints what one not stopped prints, its counts too, but what the spec printed before the checkpoint. The model and its configuration must be those checkpointed, with any number of workers. The checkpoint is Manyan's, its version's; TLC's is its JVM's</td>
+</tr>
+<tr>
+<td><code>-gzip</code></td>
+<td>compress the checkpoint, with the system's <code>gzip</code></td>
+</tr>
+<tr>
+<td><code>-fpmem F</code></td>
+<td>with <code>-metadir</code>, the memory the fingerprint set's table and its states' fingerprints take before they go to its file: F of the memory, or of the least limit of the Linux cgroups the process is in (a container's, a systemd unit's <code>MemoryMax</code>), where TLC's is of its Java heap, 0.25 without it; or, past 1, F bytes, as TLC's. At least 256 KB</td>
+</tr>
+<tr>
+<td><code>-fpbits N</code>, <code>-cleanup</code>, <code>-lncheck WHEN</code></td>
+<td>accepted for TLC's command lines, and ignored: Manyan checks liveness once the states are found, as <code>-lncheck final</code></td>
+</tr>
+<tr>
+<td><code>-h</code></td>
+<td>print the usage and exit</td>
+</tr>
+</tbody>
+</table>
+<p>A run prints TLC's report on standard output: the initial states, then
+either <code>Model checking completed. No error has been found.</code> or the first
+error with its trace, then the state counts and the depth of the search.
+Manyan leaves out TLC's banner, timing and progress lines; everything else
+matches TLC's text (Standard §11).</p>
+<p>At an error, model checking and simulation write a trace spec as TLC
+does, <code>M_TTrace_&lt;seconds&gt;.tla</code> beside the spec, and print <code>Trace
+exploration spec path: ...</code> after the counts. It is TLC's module, its
+configuration in the same file: checked as the root module with
+<code>-config M_TTrace_&lt;seconds&gt;.tla</code>, by Manyan or TLC, it replays the
+behavior to the error. Each state's values are printed as TLC prints
+them. Where TLC writes the behavior beside it in Java's serialization,
+<code>M_TTrace_&lt;seconds&gt;.bin</code>, for a commented-out module to read, Manyan
+writes it as <code>-dumpTrace json</code> does, <code>M_TTrace_&lt;seconds&gt;.trace.json</code>, and
+the commented-out module reads it with <code>JsonDeserialize</code>, which gives
+sets and model values back as tuples and strings; <code>-loadTrace json</code>
+reads it as it is. Two model values the spec does not declare are
+declared in the order Manyan made them, where TLC's order is that of
+their Java hash codes, and a missing <code>-teSpecOutDir</code> directory is made
+for the JSON too, where TLC's postcondition writing its <code>.bin</code> fails.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/building/index.html">&larr; Building</a>
+        <a class="pager-link" href="../../manual/configuration/index.html">Model Configuration &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col"></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

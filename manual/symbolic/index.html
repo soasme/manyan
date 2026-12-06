@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symbolic Checking — Manyan</title>
+<meta name="description" content="Experimental: -symbolic checks bounded behaviors with a SAT solver, as Apalache does.">
+<link rel="canonical" href="https://manyan.julin.ai/manual/symbolic/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Symbolic Checking — Manyan">
+<meta property="og:description" content="Experimental: -symbolic checks bounded behaviors with a SAT solver, as Apalache does.">
+<meta property="og:url" content="https://manyan.julin.ai/manual/symbolic/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Symbolic Checking — Manyan">
+<meta name="twitter:description" content="Experimental: -symbolic checks bounded behaviors with a SAT solver, as Apalache does.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Symbolic Checking", "description": "Experimental: -symbolic checks bounded behaviors with a SAT solver, as Apalache does.", "url": "https://manyan.julin.ai/manual/symbolic/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Manual"}, {"@type": "ListItem", "position": 3, "name": "Symbolic Checking", "item": "https://manyan.julin.ai/manual/symbolic/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.21.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html" class="active">Manual</a><a href="../../reference/standard/index.html">Reference</a><a href="../../benchmarks/index.html">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html" class="active">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Manual</div>
+      
+      <h1>Symbolic Checking</h1>
+      <p><code>-symbolic</code> checks a specification the way Apalache's <code>apalache-mc check</code>
+does: it unrolls <code>Init</code> and <code>-length</code> steps of <code>Next</code> into one formula,
+encodes TLA⁺ values as bits, and asks a built-in SAT solver whether some
+behavior that long violates an invariant or deadlocks. No state is
+enumerated, so <code>x \in Int</code> or <code>x' \in x..(x + 100000)</code> costs a few
+comparisons, not a state each. A counterexample is replayed through the
+evaluator before it is printed, in TLC's format; one that does not replay
+is reported as a bug.</p>
+<p>It reads the configuration as Apalache does: <code>INIT</code>, <code>NEXT</code>,
+<code>INVARIANT</code> (an invariant with primes is an action invariant, checked on
+each step; an operator of one parameter is a trace invariant, checked of
+each behavior so far, given as a sequence of records of the variables),
+<code>PROPERTY</code> and <code>CONSTANT</code>. In <code>Init</code>, <code>x'</code> is <code>x</code>. <code>-cinit C</code> lets the operator <code>C</code> choose the
+constants the configuration leaves, as <code>Init</code> chooses the variables, and
+the assumptions then constrain that choice. As Apalache's, a definition
+<code>OVERRIDE_X</code> stands for the constant or operator <code>X</code> the configuration
+gives none, and a cycle such definitions make is refused. A constant <code>Init</code> or
+invariant is checked like any other, and an expression the evaluator
+fails on, such as <code>Head(&lt;&lt;&gt;&gt;)</code>, is some unknown value there, as in
+Apalache. Apalache's own module is built in. Checked against Apalache
+0.63.0: <code>make test-symbolic</code> runs 226 of Apalache's integration tests and
+64 more, and <code>make full-bench-symbolic</code> the models tlaplus/Examples checks
+with Apalache (<a href="../../benchmarks/symbolic/">symbolic-bench</a>).</p>
+<p>A temporal property is checked as Apalache checks one, on lassos: a
+behavior of up to <code>-length</code> steps whose last state is one before it,
+which then repeats forever. A behavior that never repeats a state is no
+counterexample, and none stutters but as <code>Next</code> does. A violation is
+printed as TLC prints one, ending with <code>Back to state N</code>.</p>
+<p>Apalache has no fairness, constraints or <code>ENABLED</code>. With a property of a
+specification with <code>WF_</code> or <code>SF_</code>, or with <code>CONSTRAINT</code> or
+<code>ACTION_CONSTRAINT</code> in the configuration, the verdict is TLC's: a counterexample to a property is a
+fair lasso, which may also stutter forever at its last state (<code>State N:
+Stuttering</code>), and is reported only if no invariant is violated and no
+state deadlocks in behaviors of up to <code>-length</code> steps; a deadlock is a
+state without a successor in any behavior. A state outside the
+constraints has its invariants checked, but no successors. <code>ENABLED A</code>,
+in an invariant, a property or an action, is TLC's too: where the solver supposes
+<code>A</code> disabled, it is asked again for a step of <code>A</code> from that state.</p>
+<p><code>-max-error N</code> goes on past a violation, as Apalache's <code>--max-error</code>
+does, until N are found: each behavior after one must differ from it in
+the configuration's <code>VIEW</code> of some state, so that the violations found
+are as many as the views tell apart. Each is printed as TLC prints one.</p>
+<p><code>-run-dir DIR</code> also writes each counterexample in Apalache's Informal
+Trace Format (ITF, its ADR-015), as Apalache writes it there:
+<code>violationN.itf.json</code> for the Nth violation, <code>violation0.itf.json</code> for a
+deadlock, and <code>violation.itf.json</code> for the last. Each value is written by
+its type, and the constants are in each state. A lasso ends at the last
+state before its loop, with <code>"loop"</code> the index of the first state on it;
+Apalache instead repeats that state and adds its tableau's variables.
+<code>vars</code> lists the variables as declared. Apalache's <code>.tla</code> and <code>.json</code>
+counterexamples are not written.</p>
+<p>As Apalache does, <code>-symbolic</code> refuses a specification that is not well
+typed, a recursive operator or function, a set or <code>&lt;&lt;&gt;&gt;</code> whose type is
+left open (<code>Cardinality({{}})</code>: annotate the empty set), a <code>Repeat</code>
+whose count is no literal, and a constant the configuration gives a
+value not of its type: a model value is a string, but <code>p_OF_PROC</code> a
+<code>PROC</code>. It refuses, too, a disjunct, or an arm of <code>IF</code> or <code>CASE</code>, that
+assigns other variables than its siblings: in <code>(x' = 1 \/ y' = 2) /\
+x' = 1 /\ y' = 2</code>, TLC takes either disjunct, but Apalache finds which
+<code>x' = e</code> or <code>x' \in S</code> assigns by the syntax alone, and needs each
+disjunct to assign the same, and every variable assigned, even by an
+action never enabled.</p>
+<p><code>Gen(n)</code> is any value of its type, with sets, functions and sequences of
+up to <code>n</code> elements, as in Apalache: the specification is type checked
+first, as <code>-typecheck</code> checks it, and each call makes another value, of
+the type the operators it is called in are instantiated with there. A
+string, or a value of an uninterpreted type <code>T</code>, is one the specification
+has or a fresh one, <code>FRESHk</code> or <code>FRESHk_OF_T</code>, as Apalache makes them; a
+variant is one of its tags.</p>
+<p>Not supported, by decision: functions over an infinite domain, and
+integers beyond 64 bits. A counterexample is replayed through the
+evaluator, whose integers are 64 bits (TLC's are 32), and whose
+functions are finite, as TLC's are; Apalache's own verdict on such a
+function is wrong where it is tested (InfDomFun). <a href="../../benchmarks/apalache-gaps/">Apalache
+gaps</a> tracks what Apalache does that <code>-symbolic</code> does not.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/simulation/index.html">&larr; Simulation</a>
+        <a class="pager-link" href="../../manual/typecheck/index.html">Type Checking &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col"></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

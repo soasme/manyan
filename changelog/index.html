@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — Manyan</title>
+<meta name="description" content="Release history for Manyan.">
+<link rel="canonical" href="https://manyan.julin.ai/changelog/">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Changelog — Manyan">
+<meta property="og:description" content="Release history for Manyan.">
+<meta property="og:url" content="https://manyan.julin.ai/changelog/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Changelog — Manyan">
+<meta name="twitter:description" content="Release history for Manyan.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Changelog", "description": "Release history for Manyan.", "url": "https://manyan.julin.ai/changelog/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Project"}, {"@type": "ListItem", "position": 3, "name": "Changelog", "item": "https://manyan.julin.ai/changelog/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body data-root="../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../index.html"><img class="brand-mark" src="../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.21.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../index.html" class="active">Get Started</a><a href="../manual/building/index.html">Manual</a><a href="../reference/standard/index.html">Reference</a><a href="../benchmarks/index.html">Benchmarks</a><a href="../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../index.html">Manyan</a></li><li><a href="../get-started/why/index.html">Why Manyan?</a></li><li><a href="../get-started/install/index.html">Installation</a></li><li><a href="../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../manual/building/index.html">Building</a></li><li><a href="../manual/running/index.html">Running</a></li><li><a href="../manual/configuration/index.html">Model Configuration</a></li><li><a href="../manual/checks/index.html">What Is Checked</a></li><li><a href="../manual/simulation/index.html">Simulation</a></li><li><a href="../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../manual/typecheck/index.html">Type Checking</a></li><li><a href="../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../manual/workers/index.html">Workers</a></li><li><a href="../manual/library/index.html">C Library</a></li><li><a href="../manual/testing/index.html">Testing</a></li><li><a href="../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../benchmarks/index.html">Benchmark</a></li><li><a href="../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../roadmap/index.html">Roadmap</a></li><li><a href="../changelog/index.html" class="active">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Project</div>
+      
+      <h1>Changelog</h1>
+      <p>Unreleased:</p>
+<ul>
+<li>With <code>-metadir</code>, and no temporal property, the states expanded leave
+  the store's file, as TLC's DiskStateQueue holds only the states still
+  to expand: a trace rebuilds them from their fingerprints and
+  predecessors, as TLC's does from its trace file. The values states
+  share are kept apart from the states, in a file of their own. Of
+  bench/counters' 823K states, on macOS, the peak resident memory is 36 MB, where
+  it was 59.</li>
+<li><code>-integers 64</code> (<code>integers</code> in ManyanOptions and the bindings), for
+  checkers of Rust and TypeScript code (#48): integers of 64 bits, where
+  TLC's are 32, past which is TLC's overflow error at that bound. The
+  output without it is TLC's. A state keeps an integer in as many bytes
+  as before, and one past 32 bits in up to ten; its fingerprint takes a
+  tag of its own, so 0 and 2^32 are two states.</li>
+<li>A number past 2^31 - 1 in the configuration fails as TLC's,
+  <code>java.lang.NumberFormatException</code>, where Manyan kept its low 32 bits.</li>
+<li>With <code>-symbolic</code>, whose integers are of 64 bits, a numeral past 2^31 - 1
+  is read, as Apalache reads it, where it failed as TLC's.</li>
+<li><code>x^y</code> by squaring: <code>1^2147483647</code> takes 31 steps, not 2^31, and with
+  <code>-symbolic</code> a power past 64 bits is an overflow, where it wrapped.</li>
+</ul>
+<h2 id="0211-2026-12-06">0.21.1 (2026-12-06)<a class="anchor" href="#0211-2026-12-06" aria-label="Link to 0.21.1 (2026-12-06)">#</a></h2>
+<ul>
+<li>At an error, model checking and simulation write TLC's trace spec,
+  <code>M_TTrace_&lt;seconds&gt;.tla</code> with its configuration in the same file, and
+  print <code>Trace exploration spec path: ...</code> where TLC does, with
+  <code>-generateSpecTE</code>, <code>-noGenerateSpecTE</code>, <code>-noGenerateSpecTEBin</code> and
+  <code>-teSpecOutDir</code> as TLC's. Checked as the root module with <code>-config</code>,
+  it replays the behavior. The behavior TLC writes beside it in Java's
+  serialization Manyan writes as <code>-dumpTrace json</code> does,
+  <code>M_TTrace_&lt;seconds&gt;.trace.json</code>, read by the commented-out module with
+  <code>JsonDeserialize</code>.</li>
+<li><code>-loadTrace json FILE</code> checks only the behavior a <code>-dumpTrace json</code> or
+  a trace spec wrote, as TLC's, lassos too. A <code>VIEW</code> using
+  <code>TLCGet("level")</code> is evaluated at the level of the state it views, as
+  TLC does.</li>
+<li><code>-maxSetSize N</code>: a set of more than N elements, 10^6 without it, fails
+  as TLC's does where TLC builds it: <code>Attempted to construct a set with
+  too many elements (&gt;N).</code></li>
+<li><code>-coverage N</code> prints TLC's coverage statistics, every N minutes and as
+  the check ends, framed line by line with <code>-tool</code>: the variables'
+  distinct values, the states each action generated and found, and how
+  often each part of <code>Init</code>, the actions, the invariants, the constraints
+  and the implied properties was evaluated, as TLC counts them. Of the
+  costs TLC adds as it enumerates values, Manyan counts a function's
+  constructor, a set written out and <code>[S -&gt; T]</code>; at an error TLC's counts
+  include its search for the trace. Off, it costs nothing.</li>
+<li><code>-tool</code>, as TLC's: each message is framed with its code and class,
+  <code>@!@!@STARTMSG 2217:4 @!@!@</code> to <code>@!@!@ENDMSG 2217 @!@!@</code>, which the
+  TLA⁺ VSCode extension and the Toolbox read, and a message within
+  another's text is framed too, as TLC's exception holds it: an error's
+  code is found from its text by TLC's templates. The run's stages, its
+  last progress, the optimistic probability of a collision and its times
+  are printed as TLC prints them; a simulation's progress takes the
+  model checker's form. Without <code>-tool</code> the output is as before. The
+  library takes it as <code>ManyanOptions</code>' <code>tool</code>, Python's <code>check(tool=True)</code>.</li>
+<li><code>-dfid N</code>, TLC's iterative deepening: depth-first to depth 2, then 3,
+  up to N, as TLC's <code>DFIDModelChecker</code> does, on the search's state store
+  and checks. Its counts, <code>Starting level</code> lines, traces of the search's
+  stack, <code>-continue</code>, <code>-difftrace</code> and errors are TLC's, and it refuses
+  temporal properties and workers as TLC does. Manyan takes the first
+  initial state and successor where TLC picks at random.</li>
+<li><code>-terse</code>: a value TLC keeps unevaluated prints as it is written, as
+  <code>SUBSET {1, 2}</code>, <code>[x \in Nat |-&gt; &lt;expression ...&gt;]</code> or <code>{x \in S :
+  &lt;expression ...&gt; }</code>, in <code>Print</code>, <code>Assert</code> and traces, the initial
+  state's too.</li>
+<li>The oracle is TLC 1.8.0 at 5073dc5, the build of the v1.8.0 release
+  now: <code>TLCGet("revision")</code> is its. TLC there gives a function it keeps
+  lazy, updated by <code>EXCEPT</code>, the value the update gives in an initial
+  predicate, an action, <code>ENABLED</code> and a temporal property, as Manyan
+  does (tlaplus#1515), and SANY's tests gain its <code>Github1515</code> models.</li>
+<li><code>Print</code> and <code>PrintT</code> in a fairness condition or a temporal property
+  print as TLC prints them: as the search expands each state, Manyan
+  evaluates there what TLC does, each order of solution's conditions on
+  each step and on the state, then each tableau node's literals on each
+  successor, in the order TLC's table holds the successors, and the
+  actions they take print with them, as <code>ENABLED &lt;&lt;A&gt;&gt;_v</code> and
+  <code>WF_v(A)</code>'s steps do. The check after the search prints nothing again
+  but where TLC evaluates the properties again, naming those a
+  counterexample violates.</li>
+<li>Where TLC's graph of a temporal property meets a state it has expanded
+  anew, it tests the tableau's literals there and generates the state's
+  successors again, so what they evaluate prints again. TLC builds a
+  graph for each order of solution with a tableau, in turn as it expands
+  each state, and so does the search now, for each of them, not the
+  first property's alone: the actions, the model's constraints and the
+  conditions print again where TLC's do, action by action, and the
+  search stops where one of the graphs meets a finite counterexample, as
+  TLC does, the properties after it printing nothing more.</li>
+<li>A temporal property's constant parts are evaluated once, as TLC
+  translates the property as it starts, and again only where it names
+  the properties a counterexample violates: SANY's test model
+  Github1515DoubleEval prints "ARG-EVALUATED" once, as TLC does.</li>
+<li>The constant definitions an instance brings, <code>I!D</code> for <code>I == INSTANCE
+  M</code> or <code>D</code> for an unnamed one, are evaluated as TLC starts, in the order
+  the module's context has them, and kept, once for each instance: their
+  <code>Print</code>s show then, not where they are used. A constant function
+  definition, <code>f[x \in S] == e</code>, is computed as TLC starts too, whether
+  or not anything has used it yet.</li>
+<li>The port of SANY's tests finds a module in a file named in another
+  case, as SANY does on the file systems they are written on, and reads
+  an <code>EXTENDS</code> list to its last name, not into the lines after it.</li>
+<li>A set whose elements do not compare, as <code>{1, "a"}</code> or <code>{1..1, Nat}</code>,
+  fails where TLC sorts it, not where it is made: <code>x \in S</code> compares
+  each element in turn for equality, so <code>1 \in {1, "a"}</code> is TRUE, as is
+  <code>Cardinality({} \X {1..1, Nat}) = 0</code>, while counting, enumerating,
+  comparing, printing or fingerprinting it fails with TLC's error. <code>x \in
+  {e1, ..., en}</code> written in place compares x with each element in the
+  order written, as TLC does, and <code>UNION</code> of sets combines them as TLC
+  does, not sorting the set of them; printing a value first sorts the
+  sets a product, <code>SUBSET</code> or <code>UNION</code> keeps, and an initial state that
+  cannot be printed fails as TLC's unexpected exception.</li>
+<li><code>-lint</code> checks the levels of proofs and of ASSUME/PROVE, as SANY: the
+  expressions of each step and fact, a non-constant <code>TAKE</code>, <code>WITNESS</code>,
+  <code>HAVE</code> or <code>CASE</code> for a temporal goal, a non-constant bound of a
+  temporal <code>PICK</code>, and a temporal bound of a <code>NEW</code>. <code>NEW STATE</code>, <code>NEW
+  ACTION</code> and <code>NEW TEMPORAL</code> declare constants of their levels.</li>
+<li>A module named in <code>EXTENDS</code>, or in an <code>INSTANCE</code> before a submodule of
+  its name, is the module of its file, as SANY reads it, not the
+  submodule; a submodule named as a module read so is an error, two
+  modules of that name, as SANY reports it.</li>
+<li>A QED step's name is a fact in its own proof, and has no operands, as
+  SANY: <code>&lt;1&gt;a QED BY &lt;1&gt;a, &lt;1&gt;b</code> reports the unknown <code>&lt;1&gt;b</code>. The
+  arguments of a subexpression's selectors are resolved as the path
+  reaches them, so <code>&lt;1&gt;a!&lt;&lt;!&gt;&gt;!(x)</code> reports the operand <code>&lt;&lt;</code> first.</li>
+<li>Functions and records of as many arguments order as TLC's, by their
+  domains first, then their values: <code>{[a |-&gt; 2, b |-&gt; 1], [a |-&gt; 1, c
+  |-&gt; 1]}</code> is in that order, as a set of messages of different fields is
+  printed, and as <code>CHOOSE</code> takes the least.</li>
+<li>Sets print as TLC prints them: <code>SUBSET S</code> of S of 7 elements or more,
+  and <code>[S -&gt; T]</code>, <code>[a: S]</code> and <code>S \X T</code> of 2000 or more, as written,
+  where TLC's pretty printer breaks <code>SUBSET {...}</code> over lines and reads
+  <code>Nat</code> as a name. The states of a trace and of a temporal property's
+  counterexample hold the sets they were made with, rebuilt each from the
+  one before as TLC's, not those of the stored states. <code>Print</code>,
+  <code>PrintT</code> and <code>ToString</code> count the parts of such a set of an infinite
+  part, failing as TLC: <code>PrintT([Nat -&gt; {}])</code>; <code>Assert</code> prints it as
+  written.</li>
+<li>TLC's errors on sets it keeps as written: comparing one with another
+  kind of value names its elements; <code>S \X T</code> tests membership part by
+  part, a value not a tuple failing as TLC's, and is a
+  <code>SetOfTuplesValue</code> in a casting error; a set of functions names a value
+  that is not one unbroken, and fails on a function over <code>Nat</code>; a filter
+  of a set TLC keeps as written whose predicate is not a Boolean fails
+  with TLC's own message testing membership or enumerating. Applying a
+  function over an interval to a non-integer, or one over a small domain
+  of another kind, fails as TLC.</li>
+</ul>
+<h2 id="0210-2026-12-05">0.21.0 (2026-12-05)<a class="anchor" href="#0210-2026-12-05" aria-label="Link to 0.21.0 (2026-12-05)">#</a></h2>
+<ul>
+<li><code>Trace</code> is TLC's where no state is complete yet: <code>&lt;&lt;[]&gt;&gt;</code> in an
+  assumption of a spec without variables; with variables, and in Init
+  before each is set, it fails naming the first unset; and where Init is
+  evaluated again to print a behavior, it is the state being built, not
+  <code>&lt;&lt;&gt;&gt;</code>.</li>
+<li><code>S \cup T</code> fails as "not both enumerable" only where S or T is a set
+  TLC cannot enumerate at all, as <code>Nat</code>, <code>STRING</code> or <code>Seq(S)</code>; one it
+  can, as <code>[STRING -&gt; {1}]</code>, it enumerates, and fails as that set does,
+  as TLC (model-checker-hardening manyan-020's last case, #437).</li>
+<li>With workers, <code>TLCSet("exit", TRUE)</code> in an initial predicate of 256
+  states or more stops the search before it expands any, as with one
+  worker and TLC, where the workers expanded the first level.</li>
+<li>A temporal property's counterexample orders a state's successors as
+  TLC's table of them does where a step goes to the state itself: TLC
+  puts the state in again for the stuttering step, and a full table
+  grows there, where Manyan left it as it was and so took another cycle.</li>
+<li>A simulation checks a temporal property on each behavior with the
+  values of its conditions on that behavior, where it took those of the
+  behavior before when the two had as many states and steps, and so
+  missed a violation or reported one that was not.</li>
+<li>With workers, an invariant violated in a level they expand, past 4096
+  states, with a temporal property, no longer hangs: the search checked
+  the properties before it with the workers, which were still at the
+  level, and then waited on them for ever.</li>
+<li>A simulation evaluates the conditions of a temporal property, and of
+  fairness, on each behavior's states and steps, as TLC does as it adds
+  them, where it evaluated only those the check came to: an error in
+  one, as <code>SF_Head(&lt;&lt;&gt;&gt;)(A)</code>, stops it as TLC's does.</li>
+<li>A simulation whose initial predicate overflows TLC's Java stack prints
+  no counts, as TLC's simulator, which the error leaves at once.</li>
+<li>A temporal property printing as it is checked no longer frees
+  uninitialized memory: the successors generated again, kept only with
+  symmetry or a view, were taken as zeroed past the states.</li>
+<li><code>-dump dot</code> with an ALIAS that fails no longer leaks the state's label.</li>
+<li><code>JsonSerialize</code> of a file it cannot open no longer leaks its text.</li>
+<li><code>-sym</code> of a spec with no generic calls no longer sorts a null array.</li>
+<li>With workers, they evaluate the conditions of the properties and
+  fairness after the search, where one process did, and the check after
+  takes each value evaluated there, where under <code>\A x \in S</code> it
+  evaluated it again: Examples' AllocatorImplementation takes 0.94s with
+  four workers, from 1.96s, and 2.4s with one, from 3.0s.</li>
+<li>With workers, they compute TLC's fingerprints of the states, and from
+  them the order of each state's successors in the check of a property,
+  where one process did, and did again for each node of the state, past
+  65536 states: the liveness bench at N = 7 with one property takes 6.8s
+  with four workers, from 7.4s, and at N = 6 with both 1.75s, from 1.91s.</li>
+<li><code>ENABLED &lt;&lt;A&gt;&gt;_v</code>, as of each <code>WF_v(A)</code> and <code>SF_v(A)</code>, makes its
+  condition that v changes once, where it made it at each evaluation:
+  Examples' AllocatorImplementation, of 122 a state, takes 5% fewer
+  cycles, 2.46s with one worker, from 2.58s, and 0.72s with four, from
+  0.76s.</li>
+<li>A temporal formula keeps <code>[]A /\ []A</code> and <code>&lt;&gt;A \/ &lt;&gt;A</code> as TLC does,
+  where Manyan made them <code>[]A</code> and <code>&lt;&gt;A</code>: <code>&lt;&gt;([]TRUE /\ []TRUE)</code>, the
+  negation of <code>[]TRUE ~&gt; FALSE</code>, is checked with TLC's tableau, not as
+  <code>&lt;&gt;[]TRUE</code>, and the counterexample is TLC's.</li>
+<li>With one worker the liveness check keeps the states it decodes within
+  their 32 MB, as with more, where the conditions' evaluation after the
+  search kept them all, and building the product no longer takes memory
+  for each state: an 823K-state <code>[]&lt;&gt;P</code> under fairness checks with
+  <code>-metadir</code> under a 200 MB limit, where it needed 250 MB.</li>
+<li>With <code>-metadir</code>, the liveness check keeps its product with the tableau
+  in files, as the states: its nodes, their successors, each state's
+  nodes, and the values of its conditions; each node's search fields,
+  which each worker writes, apart and in memory. The 823K-state check
+  runs under a 90 MB limit with one worker, where it needed 200 MB, and
+  225 MB with four, where it needed 300 MB: the search of its components
+  queues each node once, and the decoded states take at most a sixteenth
+  of the memory, shared by the workers, where they took 32 MB each.</li>
+<li>The memory <code>-fpmem</code> takes its share of, and the decoded states their
+  sixteenth, is the least limit of the cgroups the process is in, from
+  its own up, where it was the limit of the root one, which a container
+  sets but a systemd unit's <code>MemoryMax</code> or a nested cgroup does not. The
+  823K-state check runs under 75 MB with one worker and 125 MB with
+  four.</li>
+<li>With <code>-metadir</code>, the liveness check keeps its arrays of an element for
+  each state, the TLC fingerprints, where each state's steps start, and
+  the sizes of TLC's tables of successors, in sparse files of the run.
+  With one worker, so are the nodes' search fields and the search's
+  stacks. The 823K-state check runs under 45 MB with one worker, as
+  fast as without a limit, and under 30 MB at the disk's speed; under
+  110 MB with four.</li>
+<li>The decoded states are kept by a hash table of as many as the budget
+  holds, where a table had an entry for each state: 8 bytes a state
+  less, with or without <code>-metadir</code>. With one worker, the 823K-state
+  check under 40 MB takes 22 s, where it took 30 s.</li>
+</ul>
+<h2 id="0205-2026-12-03">0.20.5 (2026-12-03)<a class="anchor" href="#0205-2026-12-03" aria-label="Link to 0.20.5 (2026-12-03)">#</a></h2>
+<ul>
+<li>Manyan builds and checks natively on Windows with MinGW-w64, without
+  Cygwin, and so do the Rust crates for <code>x86_64-pc-windows-gnu</code>. There a
+  check has one worker, and <code>CSVRead</code>'s delimiter has no groups,
+  alternatives or counts (docs/manual.md).</li>
+<li>A fairness subscript may be a call, <code>WF_Id(x)(A)</code>, as SANY parses it,
+  where Manyan failed the parse.</li>
+<li><code>-workers</code>, <code>-depth</code>, <code>-seed</code>, <code>-aril</code> and <code>-fpbits</code> refuse what is not
+  an integer, as TLC, where Manyan read it as 0 and checked the model.</li>
+<li>The conditions of the properties and fairness are evaluated on every
+  state and step after the search, as TLC evaluates them as it expands
+  each state: an error there, as a failing <code>WF_v(A)</code> subscript with <code>A</code>
+  never enabled, is TLC's error where Manyan passed or reported a
+  violation.</li>
+<li><code>-suppressMessages CODES</code>, as TLC's: the warnings of these TLC or SANY
+  codes are not printed; <code>ManyanOptions</code> gains <code>suppress_messages</code>, after
+  <code>messages_as_errors</code>. Each binding follows.</li>
+<li><code>[D -&gt; {}]</code> is empty for a <code>D</code> that is not, decided as TLC decides it
+  without enumerating <code>D</code>: <code>[Nat -&gt; {}]</code>, <code>[STRING -&gt; {}]</code> and
+  <code>[Seq(S) -&gt; {}]</code> compare, count and enumerate where Manyan failed
+  (manyan-020).</li>
+<li><code>[A]_v</code> of a property, as in <code>&lt;&gt;[][A]_v</code>, evaluates <code>A</code> first and <code>v</code>
+  only where <code>A</code> is false, as TLC; Manyan evaluated <code>v</code> first, and failed
+  where it fails though <code>A</code> decides (manyan-021).</li>
+<li>A property's tableau is built as TLC builds it, its conjunctions halved
+  and <code>FALSE</code> kept: <code>([]FALSE) =&gt; Q</code> evaluates <code>Q</code> on the initial states,
+  and an error there is TLC's error, where Manyan passed.</li>
+<li>The fuzzers draw what tlaplus/model-checker-hardening and users found
+  and they did not: <code>make fuzz-live</code> invariants beside properties,
+  formulas through operator parameters, primes of functions kept in
+  tuples and records, <code>[]P ~&gt; Q</code>, and expressions that fail (on 0.20.2
+  it finds manyan-015 through manyan-018); <code>make fuzz-oracle</code> errors
+  kept in the next state's value (manyan-019), and <code>[D -&gt; {}]</code> with <code>D</code>
+  infinite (manyan-020); <code>make fuzz-live</code> actions that hold on each step
+  (manyan-021); <code>make fuzz-check</code> each option TLC's <code>-help</code> lists, also
+  given <code>""</code> and <code>x</code> (#42, #45); <code>make fuzz-lint-oracle</code> subscripts that
+  are calls.</li>
+</ul>
+<h2 id="0204-2026-12-03">0.20.4 (2026-12-03)<a class="anchor" href="#0204-2026-12-03" aria-label="Link to 0.20.4 (2026-12-03)">#</a></h2>
+<p>A spec reaches the host only with -allow-io; liveness takes less memory;
+fixes for #43 and #46.</p>
+<ul>
+<li>IOExec, IOEnvExec, IOEnv, and the IOUtils, Json and CSV operators that
+  read or write a file run only with <code>-allow-io</code> (<code>ManyanOptions.allow_io</code>),
+  so checking a spec one did not write, even a single .tla carrying its
+  own IOUtils, cannot run a program or touch the host's files (#11).
+  <code>-dumpTrace</code> writes its file without it. TLC with CommunityModules on
+  its class path always lets them; pass <code>-allow-io</code> to do as it does.</li>
+<li>A LET definition or operator argument that read the state is evaluated
+  once while the state holds: a recursive operator past its 64th call
+  (#43) and a liveness counterexample through nested LETs (#46) no longer
+  take exponential time and memory.</li>
+<li>Liveness drops its decoded states past 32 MB, grows a state's list of
+  product nodes from one, and keeps the successors it generates again
+  only under symmetry or a view: an 823K-state <code>[]&lt;&gt;P</code> under fairness
+  525 → 343 MB.</li>
+<li>With workers, a lone error model's <code>&lt;&gt;[]</code> conditions on a large product
+  are evaluated in parallel (the same check 3.22 → 2.75 s with 4 workers).</li>
+</ul>
+<h2 id="0203-2026-12-02">0.20.3 (2026-12-02)<a class="anchor" href="#0203-2026-12-02" aria-label="Link to 0.20.3 (2026-12-02)">#</a></h2>
+<p>Fixes from tlaplus/model-checker-hardening (manyan-015 through manyan-019),
+formatter padding, and empty -metadir.</p>
+<ul>
+<li>An operator application that ignores an operator argument has constant
+  level even when given a state-level operator or LAMBDA, and a LET in a
+  temporal property unwraps before level bounding, as SANY and TLC
+  (tlaplus/model-checker-hardening#428)</li>
+<li>Temporal property evaluation during search mirrors TLC's OrderOfSolution
+  (short-circuiting checkAction and checkState) so a failing predicate in
+  WF or a folded box does not mask an invariant violation
+  (tlaplus/model-checker-hardening#429)</li>
+<li>Tableau consistency checks literals in formula order so <code>[]P ~&gt; Q</code> and
+  <code>[]P =&gt; Q</code> do not evaluate <code>Q</code> when <code>[]P</code> never holds, while checking
+  all tableau nodes across states as TLC does
+  (tlaplus/model-checker-hardening#430)</li>
+<li>Lazy functions and filters created under a prime or <code>\cdot</code> keep the
+  shifted state and level, fixing primed selections such as
+  <code>&lt;&lt;[t \in {1} |-&gt; x]&gt;&gt;[1]</code> (tlaplus/model-checker-hardening#431)</li>
+<li>A standard-module error inside a function constructor in Next exits 75
+  as TLC's FingerprintException rather than 255
+  (tlaplus/model-checker-hardening#432)</li>
+<li><code>-fmt</code> sizes its padding chunk from its string literal (#44) and
+  <code>-metadir ""</code> is rejected before walking parent directories (#45)</li>
+</ul>
+<h2 id="0202-2026-12-01">0.20.2 (2026-12-01)<a class="anchor" href="#0202-2026-12-01" aria-label="Link to 0.20.2 (2026-12-01)">#</a></h2>
+<p>Passes tlaplus/ValidationTestSuite in TLC's place, and -symbolic's
+fixes from its Apalache models.</p>
+<ul>
+<li>
+<p><code>-metadir</code> makes the directories it names that do not exist, as TLC
+  does, where it failed with <code>cannot make</code>: tlaplus/ValidationTestSuite
+  gives each run a directory under a <code>/tmp</code> its sandbox leaves empty</p>
+</li>
+<li>
+<p>A value with a string holding <code>"</code> prints on one line, as TLC's pretty
+  printer, which cannot parse it, prints it (ToJson's output)</p>
+</li>
+<li>
+<p><code>ToString</code> and <code>ToJson</code> print a record before the search, and a
+  variable's in its state's invariants, as TLC 1.8.0 at 40a7882 does: the
+  roadmap's and manual's difference no longer holds</p>
+</li>
+<li>
+<p><code>-symbolic</code> checks a specification extending Bags with a variable or
+  constant named as a <code>LET</code> definition of Bags', where it refused it</p>
+</li>
+<li><code>-symbolic</code> replays a <code>CHOOSE</code> no element satisfies with the element
+  it chose, as Apalache's is then some element, where it reported a bug</li>
+<li><code>-symbolic</code> refuses <code>STRING</code>, and an <code>UNCHANGED</code> of a variable already
+  assigned, as Apalache does</li>
+<li><code>-symbolic</code> checks <code>BagOfAll</code>, where it said it did not support it</li>
+<li><code>-symbolic</code> reports the action invariant of a step before the state
+  invariant of the state it reaches, as Apalache checks them; and
+  <code>tests/symbolic_runner.py</code> names Apalache's violated invariant by its
+  number among those of its level, where it counted all of them</li>
+<li><code>tests/spec/validation</code> and <code>tests/symbolic/validation</code>, ported from
+  tlaplus/ValidationTestSuite by <code>tests/validation_port.py</code>: the models
+  that reach code the other tests do not, and one for each feature</li>
+</ul>
+<h2 id="0201-2026-11-29">0.20.1 (2026-11-29)<a class="anchor" href="#0201-2026-11-29" aria-label="Link to 0.20.1 (2026-11-29)">#</a></h2>
+<p>TLC's -messagesAsErrors and -DTLA-Library, and properties through
+operator arguments, as TLC expands them.</p>
+<ul>
+<li><code>-messagesAsErrors CODES</code>, as TLC's (#42): the warnings of these TLC
+  and SANY codes are errors, as TLC reports them; <code>ManyanOptions</code>
+  gains <code>messages_as_errors</code>, after <code>gzip</code></li>
+<li><code>-DTLA-Library=DIRS</code>, as TLC's (#40): a module not beside the spec is
+  looked for in each directory, in order, before the standard modules</li>
+<li>fixed (#41): a PROPERTY through a call of an operator parameter, an
+  operator or a LAMBDA given as an argument, is expanded as TLC expands
+  it, where Manyan said it could not handle the temporal formula</li>
+</ul>
+<h2 id="0200-2026-11-29">0.20.0 (2026-11-29)<a class="anchor" href="#0200-2026-11-29" aria-label="Link to 0.20.0 (2026-11-29)">#</a></h2>
+<p>The oracle is TLC 1.8.0 at 40a7882, and <code>@</code> is what TLA⁺ says it is.</p>
+<ul>
+<li>the oracle is TLC 1.8.0 at 40a7882, every test blessed by it;
+  <code>TLCGet("revision")</code> names that build</li>
+<li>fixed: in <code>[f EXCEPT ![d] = e]</code>, <code>@'</code> is <code>(f[d])'</code>, where it was <code>@</code>, in
+  model checking, simulation and <code>-symbolic</code>; TLC still takes <code>@</code>
+  (tlaplus#1521): a semantics test, as Apalache's verdict</li>
+<li><code>-lint</code>, as SANY 40a7882: <code>@</code> is of the level of the function its
+  clause updates, so <code>@'</code> of an action is a level error; <code>{&lt;&lt;@&gt;&gt; \in S}</code>
+  is a set, not a filter; <code>@</code> as a declared or bound name, a label or a
+  field was already a parse error. Upstream's 46 cases of <code>@</code> pass</li>
+<li><code>ToString</code> and <code>ToJson</code> print a record as TLC's Java keeps it, as
+  written, in the search; <code>CounterExample</code> as TLC builds it, its state
+  first</li>
+<li>fixed: <code>s!Q(Small)</code>, <code>s</code> a variable, is refused as SANY refuses it,
+  before its arguments are resolved</li>
+<li>tests of TLC's open bugs: an <code>EXCEPT</code> on a lazy function TLC ignores
+  (tlaplus#1515), which Manyan applies; a liveness violation TLC missed
+  (tlaplus#1523), which both report</li>
+</ul>
+<h2 id="0191-2026-11-29">0.19.1 (2026-11-29)<a class="anchor" href="#0191-2026-11-29" aria-label="Link to 0.19.1 (2026-11-29)">#</a></h2>
+<ul>
+<li>0.19.0 on npm: its release skipped the WebAssembly package, as a test
+  of it still expected a simulation without an error to report no states
+  generated. The checker is 0.19.0's.</li>
+</ul>
+<h2 id="0190-2026-11-29">0.19.0 (2026-11-29)<a class="anchor" href="#0190-2026-11-29" aria-label="Link to 0.19.0 (2026-11-29)">#</a></h2>
+<p>TLC's files and the options that keep them: Manyan writes, reads and
+names its run's files as TLC's do, and keeps the states found there.</p>
+<ul>
+<li><code>-dump FILE</code> (the states, as a trace prints them) and <code>-dump dot FILE</code>
+  as TLC writes them: in its order, with stuttering steps, <code>-view</code> and
+  <code>-difftrace</code> labels, the <code>ALIAS</code>, a failed state's steps, and the graph
+  closed when there is no initial state</li>
+<li><code>-dumpTrace tla FILE</code>, beside <code>json</code>; each format once, in the order
+  given, after the <code>-postCondition</code>s, as TLC; it loads Integers, as TLC's</li>
+<li><code>-metadir DIR</code>: the run's directory, named as TLC names it. The states
+  found, their records and the steps liveness checks are mapped from
+  files there, and the fingerprint set keeps its latest states in
+  memory and the older ones in a sorted file, as TLC's <code>DiskFPSet</code>;
+  <code>-fpmem</code> (ignored before) sets its share of the memory, of a Linux
+  container's limit too. In a container without swap, PaxosCommit (1.32M
+  states, 149 MB in memory) checks under 50 MB in 180 s and under 30 MB
+  in 984 s, and is killed under 100 MB without <code>-metadir</code>. A temporal
+  property's check stays in memory (<a href="../roadmap/">roadmap</a>)</li>
+<li><code>-checkpoint N</code>, <code>-recover DIR</code> and <code>-gzip</code>: a check goes on from a
+  checkpoint, temporal properties' steps too, with any number of workers</li>
+<li><code>ManyanOptions</code> gains <code>dump_text</code>, <code>dump_traces</code>, <code>metadir</code>, <code>fpmem</code>,
+  <code>checkpoint</code>, <code>recover</code> and <code>gzip</code>, which move the fields after them;
+  the Python binding follows. <code>postconditions</code> (<code>-postCondition</code>) are
+  checked before the configuration's, as TLC's</li>
+<li>simulation: TLC's closing report (its progress line with the behaviors'
+  lengths, the states generated and the seed) where TLC prints it;
+  postconditions after an error and an unassigned successor; an
+  instance's initial predicate named as TLC names it</li>
+<li>fixed: <code>-view</code> prints a VIEW's tuple as TLC; an instance's <code>LAMBDA</code>
+  substituted for an action; <code>-fmt</code> keeps the arguments of an operator
+  written as a name; <code>TLCGet("spec")</code>'s fields; concurrent runs in one
+  <code>-metadir</code> or <code>states</code> no longer collide on the run's directory</li>
+<li>fuzzing: <code>fuzz-check</code> draws <code>-noGenerateSpecTE</code>, <code>-metadir</code> and
+  <code>-gzip</code>; the runners keep a simulation's closing lines, but for their
+  numbers, which after an error are TLC's worker's race</li>
+<li>the Python package checks TLA+ only: its temporal compiler moved to
+  soasme/temporal-typing</li>
+</ul>
+<h2 id="0180-2026-11-26">0.18.0 (2026-11-26)<a class="anchor" href="#0180-2026-11-26" aria-label="Link to 0.18.0 (2026-11-26)">#</a></h2>
+<p>A hardening release: the fixes for what a red-team pass and
+tlaplus/model-checker-hardening found, and a fuzz harness that reaches
+where those bugs were. Manyan at this release agrees with TLC on all 2000
+entries of a model-checker-hardening pbt campaign.</p>
+<ul>
+<li>fixed, memory safety: buffer overflows, NULL dereferences, undefined
+  behaviour and <code>-stack</code> bypasses in the core and <code>manyan-std.c</code></li>
+<li>fixed, values: <code>EXCEPT</code> and <code>@</code> scoping, lazy empty sets and functions
+  (<code>SYMMETRY</code>, set unions, comparisons), a record compared with a tuple or
+  function in a set union fails as TLC's does</li>
+<li>fixed, liveness: <code>TRUE</code>, <code>FALSE</code>, <code>BOOLEAN</code> and <code>STRING</code> as action and
+  fairness subscripts; <code>[]WF_v(A)</code>; <code>LET</code> in temporal formulas; <code>INSTANCE</code>d
+  properties; temporal constants folded without hiding TLC's tautology
+  and trivially-false checks; an error formatting cascade that took
+  exponential time</li>
+<li>fixed, configuration: an invariant or property <code>LET ... IN e</code> whose
+  definitions use a variable is checked on the states, as TLC bounds a
+  <code>LET</code>'s level; a property part that is <code>FALSE</code> makes the spec trivially
+  false, as TLC's</li>
+<li>fixed, simulation: a temporal counterexample prints the behavior kept,
+  without what Init and Next print again</li>
+<li>fixed: parser, resolver, lexer and formatter edge cases; symbolic
+  checker and typechecker bugs (#14, #15, #21, #26-#31, #39)</li>
+<li>fuzzing: <code>fuzz.py diff</code> draws lazy and mixed values, <code>EXCEPT</code> out of
+  the domain, <code>AssertError</code> and small CONSTANT/SYMMETRY/TLCSet models; <code>live</code>
+  draws <code>~</code>, <code>LET</code>, constants, keyword subscripts, nested fairness and <code>~&gt;</code>
+  and <code>INSTANCE</code>; new <code>make fuzz-typecheck</code>, <code>fuzz-sym</code> (<code>-symbolic</code> against
+  the explicit search), <code>fuzz-fmt-oracle</code> and <code>fuzz-lint-oracle</code> (against
+  SANY); <code>make sanitize</code> and <code>test-again</code> cover symbolic and typecheck;
+  <code>tests/tla/Tableau.tla</code> models the temporal simplification</li>
+</ul>
+<h2 id="0170-2026-11-24">0.17.0 (2026-11-24)<a class="anchor" href="#0170-2026-11-24" aria-label="Link to 0.17.0 (2026-11-24)">#</a></h2>
+<ul>
+<li><code>-lint</code> (<code>ManyanOptions.lint</code>): runs SANY's parsing, module resolution,
+  semantic analysis, level checking, warnings and record-field lint without
+  a <code>.cfg</code> file or model checking (exits 0 on success, 150 on error; 72
+  tests verified against SANY and all 433 tlaplus/Examples modules,
+  ~3.7 ms median)</li>
+<li><code>-fmt</code> (<code>ManyanOptions.fmt</code>): formats a TLA⁺ module to standard output in
+  one canonical 80-column layout without needing a <code>.cfg</code> file or imported
+  modules, preserving preamble/postscript text, all <code>\*</code> and <code>(* ... *)</code>
+  comments (including PlusCal and <code>@type</code> annotations), nested modules and
+  TLAPS proofs (idempotent and SANY-valid across <code>tests/fmt</code> and all 433
+  tlaplus/Examples modules, ~3.1 ms median)</li>
+<li>SANY semantic &amp; level checking: full modular higher-order and <code>INSTANCE</code>
+  level constraint checking, <code>LOCAL</code> placement, <code>RECURSIVE</code> definition
+  sections and arity/primed-parameter rules, label scoping and parameter
+  rules, <code>EXTENDS</code> symbol unification, <code>INSTANCE WITH</code> checks, function
+  application arity, <code>@</code> outside <code>EXCEPT</code>, and built-in redefinition checks</li>
+<li>TLA⁺ models &amp; fuzzing: added <code>tests/tla/LevelCheck.tla</code> (32,000 states)
+  and <code>tests/tla/Fmt.tla</code> (3,926 states), both checked against TLC; added
+  <code>make fuzz-lint</code> and <code>make fuzz-fmt</code> under sanitizers</li>
+<li>fixed: <code>(ENABLED A)'</code> evaluated <code>ENABLED A</code> in the current state instead
+  of the next state in both explicit and <code>-symbolic</code> checking (#10); moving
+  the next state into the current state on <code>'</code> also fixes nested <code>ENABLED</code>
+  isolation, stateful thunk caching across <code>'</code>, <code>ENABLED</code> of action
+  parameters in temporal formulas, and <code>-symbolic</code> refinement of partial
+  next states and fair actions guarded by <code>(ENABLED A)'</code></li>
+</ul>
+<h2 id="0161-2026-11-23">0.16.1 (2026-11-23)<a class="anchor" href="#0161-2026-11-23" aria-label="Link to 0.16.1 (2026-11-23)">#</a></h2>
+<ul>
+<li>Python: <code>manyan.check(spec, **options)</code> checks in Python's own process,
+  through the library the wheel carries, its options <code>ManyanOptions</code>'
+  by name; it gives what <code>manyan.run</code> gives. Not on Windows, whose wheel
+  has no library</li>
+<li>Linux: a wheel for glibc (manylinux_2_17) and one for musl
+  (musllinux_1_2, was 1_1), each with its library</li>
+<li>C API: <code>manyan_check</code> may be called again; each check is as the first
+  in a process, and frees what the last made as it starts, so a result's
+  values live until the next check, not until the process ends. An error,
+  a parse error among them, returns its exit status where it exited</li>
+<li><code>make lib</code> builds <code>libmanyan.so</code> (<code>.dylib</code> on macOS); <code>make test-again</code>
+  checks every test twice in one process</li>
+<li>fixed: two copies from a null pointer of 0 bytes, which UBSan on Linux
+  reports</li>
+</ul>
+<h2 id="0160-2026-11-20">0.16.0 (2026-11-20)<a class="anchor" href="#0160-2026-11-20" aria-label="Link to 0.16.0 (2026-11-20)">#</a></h2>
+<ul>
+<li>the oracle is TLC 1.8.0 at bc1b506, every test blessed by it</li>
+<li><code>TLCGet</code> and <code>TLCSet</code> take every key TLC 1.8.0's do: named registers
+  (<code>TLCSet("s:k", v)</code>, <code>TLCGet("s:k")</code>, read by <code>TLCGetOrDefault</code> too),
+  <code>"all"</code> and <code>"all:named"</code>, <code>"spec"</code>, and <code>"stats"</code> of a search;
+  <code>TLCGet("generated")</code> is defined during a search, as TLC counts it.
+  TLC's own test-model/TLCSet.tla is a test</li>
+<li>an action of no definition is named <code>UnnamedAction</code> in
+  <code>TLCGet("action")</code> and in the result's <code>actions</code>, where it was
+  <code>Action</code>, as TLC names it; a trace still prints <code>&lt;Action line ...&gt;</code></li>
+<li>fixed: an initial predicate seen through an instance that substitutes
+  another variable for one of its own is unnamed, as TLC's: a simulation
+  prints <code>&lt;Initial predicate&gt;</code>; two <code>[][Next]_v</code> conjuncts are an error
+  after both subscripts are warned of, as TLC orders them</li>
+<li>states in less memory: a variable's value many states share is stored
+  once, its parts when the whole does not pay; a state's record 32 -&gt; 20
+  bytes, a fingerprint's slot 8 -&gt; 4; the store mapped with one worker as
+  with several. Bench, peak MB: counters 68 -&gt; 50, closure 13 -&gt; 8,
+  queue 16 -&gt; 10; ElevatorSafetyLarge 65.6 -&gt; 26.1 bytes a state</li>
+<li>liveness in less memory: each property's product dropped with it,
+  steps and product nodes mapped, a value many states share decoded
+  once; aba_asyn_byz 5.07 -&gt; 3.98 GB, CoffeeCan3000Beans 5.54 -&gt; 4.67
+  GB. A filter over a record set or a product makes each element in
+  turn: CoffeeCan at 1500 beans, safety 495 -&gt; 160 MB</li>
+<li>full bench: four of the six models that held more than 4 GB print what
+  TLC prints, ElevatorSafetyLarge's 59 million states among them; 177 of
+  197 print what TLC prints. TLC does not finish the other two</li>
+<li>faster: the bench's liveness 0.18 -&gt; 0.14 s, interning looked up by a
+  value's fingerprint hash; <code>-symbolic</code> proves sums equal by their terms,
+  compares <code>x \in lo..hi</code> with its bounds, restarts as Glucose and
+  minimizes learned clauses as MiniSat: Paxos at length 7 81 -&gt; 38 s,
+  tests/symbolic's slowest 22 -&gt; 0.7 s</li>
+<li><code>make test</code> 96 -&gt; 37 s; <code>make test-tla</code> 171 -&gt; 129 s</li>
+</ul>
+<h2 id="0151-2026-11-19">0.15.1 (2026-11-19)<a class="anchor" href="#0151-2026-11-19" aria-label="Link to 0.15.1 (2026-11-19)">#</a></h2>
+<ul>
+<li>fixed: npm's <code>run()</code> and <code>npx manyan-wasm</code> threw "Unexpected end of
+  JSON input" for <code>-version</code> or a usage error, where no check begins; the
+  result is null there, as Python's <code>manyan.run</code> gives None</li>
+</ul>
+<h2 id="0150-2026-11-19">0.15.0 (2026-11-19)<a class="anchor" href="#0150-2026-11-19" aria-label="Link to 0.15.0 (2026-11-19)">#</a></h2>
+<ul>
+<li>full bench: every exhaustive-search model of tlaplus/Examples, each run
+  capped at an hour (<code>make full-bench MAX_RUNTIME=all TIMEOUT=3600</code>): 173
+  of 197 print what TLC prints, 27.6x as fast. A guarded run counts the
+  pages macOS swapped or compressed toward its memory cap, and is killed
+  with under 4 GB of disk left</li>
+<li>WebAssembly: a browser's stack holds a recursion deeper, 1,647 levels of
+  one through arithmetic where 939 were: Binaryen inlines nothing into the
+  evaluator, and arithmetic is computed in the call's frame</li>
+<li>fixed: a recursion of constant operators that kept more calls than the
+  table had room for when it began, as one over about a thousand deep,
+  hung; the table grows as a call is kept too</li>
+<li><code>ManyanOptions.result</code>: what a check found, as values <code>manyan.h</code> reads:
+  the first counterexample's states, actions and loop, what it violates,
+  and the counts reported. <code>make test</code> checks it against the printed
+  report on every test (tests/result.c)</li>
+<li><code>-result FILE</code> writes that result in JSON, its values as Apalache's ITF
+  writes them; Python's <code>manyan.run(args)</code> gives it as Python values
+  (python/README.md)</li>
+<li>npm: <code>run()</code> resolves to <code>result</code> too, the result as JavaScript
+  values (javascript/README.md); the playground shows a counterexample
+  state by state, the variables each step changes marked, and a step's
+  location selects its action in the module</li>
+<li>the site at soasme.github.io/manyan: docs/ as HTML pages, a home page
+  (docs/index.md), and the playground at playground.html (<code>make site</code>)</li>
+</ul>
+<h2 id="0140-2026-11-16">0.14.0 (2026-11-16)<a class="anchor" href="#0140-2026-11-16" aria-label="Link to 0.14.0 (2026-11-16)">#</a></h2>
+<ul>
+<li><code>pip install manyan</code>: wheels of the executable a release ships, for
+  macOS, Linux and Windows, installed onto the PATH; <code>python -m manyan</code>
+  runs it too</li>
+<li><code>npm install @soasme/manyan</code>: Manyan compiled to WebAssembly, run on files in
+  memory in a Worker, in a browser or Node.js; one worker, which prints
+  what any number print. tests/spec gives the executable's output with it
+  but for the tests that run a process (<code>make test-javascript</code>)</li>
+<li>a playground at soasme.github.io/manyan, built from main on each push</li>
+<li>where <code>long</code> is 32 bits, as in WebAssembly: an <code>ALIAS</code>'s <code>_format</code>
+  index past an int is TLC's <code>IllegalFormatArgumentIndexException</code>, and
+  the count of states generated passes 2^31</li>
+</ul>
+<h2 id="0130-2026-11-16">0.13.0 (2026-11-16)<a class="anchor" href="#0130-2026-11-16" aria-label="Link to 0.13.0 (2026-11-16)">#</a></h2>
+<ul>
+<li>etcd's raft trace validation gives TLC's output. CommunityModules'
+  <code>FoldSeq</code>, <code>SelectInSeq</code>, <code>SelectInSubSeq</code>, <code>SelectLastInSeq</code>,
+  <code>SelectLastInSubSeq</code>, <code>IsPrefix</code>, <code>FoldBag</code>, <code>FoldFunction</code> and
+  <code>FoldFunctionOnSet</code> are computed in C, as TLC's Java; <code>manyan_apply</code>
+  applies an operator argument in the C API. <code>TLCGet</code>'s counts in a
+  temporal property's atoms are TLC's once it has expanded the state, and
+  a finite counterexample found before a deadlocked state is reported in
+  its place. Under <code>VIEW</code> or symmetry, the steps regenerated for a
+  property's actions neither print nor stay in memory. An operator prints
+  as <code>&lt;Operator Name&gt;</code></li>
+<li><code>Print</code> in the actions prints again where TLC generates a state's
+  successors again: as its tableau checker meets the state anew in a
+  temporal property's product, which the search now builds as it goes
+  once the actions have printed, and as it rebuilds a counterexample
+  from <code>Init</code>. A counterexample TLC finds while it expands a state stops
+  the search there, as TLC. All 28 traces etcd's interaction tests log
+  give TLC's output; <code>make etcd-bench</code> logs and checks them</li>
+<li>A definition a configuration puts in place of a name is computed again
+  at each use of the name, as TLC, where it prints or draws; at startup,
+  again for each module extending the name's. A constant definition of
+  the root module is computed once inside an instance too: etcd's
+  probe_and_replicate trace takes 3.5 s, from 44.5 s</li>
+<li>TLC's fingerprints, with its polynomial <code>-fp N</code> (the first by default,
+  where TLC picks one at random): a temporal property's counterexample
+  follows TLC's order of a state's successors, model checking draws as
+  TLC does, and <code>TLCFP</code> gives TLC's value (<code>fp</code> in <code>ManyanOptions</code>).
+  With the same <code>-fp</code>, all 900 random graphs of <code>tests/fuzz.py live</code>
+  print TLC's counterexample, from 897</li>
+<li>Less memory a state: its steps are kept apart, and only for a temporal
+  property, and a slot of the fingerprint set holds half the fingerprint,
+  the state's record the rest. With one worker the records are mapped
+  once and each fingerprint table on its own, unmapped when it grows,
+  where malloc kept the blocks it freed. With more, workers put a new
+  state's encoding in the store and write 8 bytes a successor, from 24.
+  MCKVSSafetySmall holds 511 MB with one worker, from 798, and the search
+  753 MB with four, from 1197</li>
+<li>A constant operator whose body loops, over a set or by recursion, is
+  computed once for each list of arguments of one value each (Booleans,
+  integers, strings, model values), where TLC computes it at each call:
+  again where it prints, draws or reads the run, and with an argument
+  that prints or fails evaluated as TLC does. A native of <code>manyan.h</code> that
+  is not a function of its arguments calls <code>manyan_effect</code>. Huang's
+  <code>DyadicRationals</code>, whose GCD is quadratic, checks in 9.5 s, from 36 s
+  (TLC 34.6 s)</li>
+<li><code>TLCEval</code> converts its value as TLC does: an interval to its elements,
+  a tuple, record or <code>[x \in S |-&gt; e]</code> to a function of its pairs, which
+  fails as a function when applied outside its domain</li>
+<li>TLC's command lines: <code>-inv EXPR</code> and <code>-invlevel N</code> add an invariant,
+  <code>-postCondition M!Op</code> a postcondition, and <code>-dumpTrace json FILE</code>
+  writes the counterexample in TLC's JSON, as TLC's <code>_JsonTrace</code> does;
+  <code>-noGenerateSpecTE</code>, <code>-teSpecOutDir</code>, <code>-lncheck</code> and <code>-h</code> are taken, so
+  etcd's trace validation script runs. In the C API, <code>invariants</code>,
+  <code>postconditions</code>, <code>dump_trace</code> and <code>no_te_spec</code> of <code>ManyanOptions</code></li>
+<li><code>DOMAIN</code> of a state of <code>Trace</code> is its variables' names, not an interval
+  of numbers; a postcondition's records keep their order as written for
+  <code>JsonSerialize</code> after a temporal property's counterexample too</li>
+<li>liveness with workers: the groups of a property's error models, one
+  tableau each, are checked by the workers, then in order by the search
+  where one is violated or a worker could not tell; a level of fewer
+  batches than workers forks no more workers than it has batches. The
+  quick bench's liveness 43% faster with 8 workers, SimpleAllocator 79%,
+  MCAlternatingBit 73%, DijkstraMutex 37%</li>
+<li>An operator <code>F(a, b)</code> the configuration substitutes by a constant <code>C</code>
+  without parameters (<code>F &lt;- C</code>) applies <code>C</code>'s value to its arguments, as
+  TLC: an operator table <code>C(2, 0) = 1</code> was taken whole, so a violated
+  invariant could pass</li>
+<li>Under a <code>VIEW</code> or <code>SYMMETRY</code>, a fairness condition's action is evaluated
+  on the steps to the successors themselves: it was evaluated on the step
+  to the state kept for the successor's fingerprint, so a fair cycle could
+  be missed and a violated property pass</li>
+<li>A filter <code>{x \in U : P}</code> of a <code>UNION</code> TLC keeps tests the elements of
+  its sets in turn, duplicates too, as TLC: it tested them sorted, so the
+  states counted, the counterexample and an error of <code>P</code> could differ</li>
+<li>Under a <code>VIEW</code> or <code>SYMMETRY</code>, workers keep the state one process keeps
+  for a fingerprint, the first found: they kept the one a worker claimed
+  first, so the trace, the invariant checked and the verdict could differ
+  from one process's</li>
+</ul>
+<h2 id="0120-2026-11-14">0.12.0 (2026-11-14)<a class="anchor" href="#0120-2026-11-14" aria-label="Link to 0.12.0 (2026-11-14)">#</a></h2>
+<ul>
+<li>faster evaluation: Naturals' <code>&lt;</code>, <code>\leq</code>, <code>&gt;</code>, <code>\geq</code>, <code>+</code>, <code>-</code> and <code>*</code>
+  of two integers are computed where they are called, and <code>x[k]</code> of a
+  variable reads the state directly. refinement 7%, recursion 7%,
+  counters 5% faster with one worker</li>
+<li>liveness with workers: the error models of a property are searched by
+  the workers, then in order by the search where one is accepted or a
+  worker could not tell. AllocatorImplementation twice as fast with 4
+  workers</li>
+<li>liveness with workers: the workers evaluate the conditions a property's
+  error models take on every edge, and those of the offers of the
+  product's components, before the search takes them. ReadersWriters
+  and MCLiveWriteThroughCache twice as fast with 4 workers,
+  AllocatorImplementation 10% and TestGraphs 25% faster</li>
+</ul>
+<h2 id="0110-2026-11-14">0.11.0 (2026-11-14)<a class="anchor" href="#0110-2026-11-14" aria-label="Link to 0.11.0 (2026-11-14)">#</a></h2>
+<ul>
+<li>experimental: <code>-typecheck</code> checks a module's types as Apalache's
+  <code>apalache-mc typecheck</code> (Snowcat) does: <code>@type</code> and <code>@typeAlias</code>
+  annotations, inference with records, variants and rows, Apalache's
+  messages and exit statuses. All 75 of Apalache 0.63.0's type checking
+  tests give its outcome (tests/typecheck/apalache, ported by
+  tests/apalache_port.py), and of all 62 annotated modules of
+  tlaplus/Examples</li>
+<li><code>-symbolic</code> makes Apalache's <code>Gen(n)</code> from the types <code>-typecheck</code> infers:
+  Bug2973 and Bug3158 of Apalache's tests now run, and 182 of them give its
+  outcome</li>
+<li><code>-symbolic</code> refuses what Apalache refuses: a type error, a recursive
+  operator or function, a set or <code>&lt;&lt;&gt;&gt;</code> of an open type, a <code>Repeat</code> of no
+  literal count, a constant configured with a value not of its type, a
+  set of sets of functions it would expand, a <code>LET</code> definition of an
+  extended module named as a variable of the root, a disjunct that assigns
+  other variables than its siblings; 33 more of Apalache's tests,
+  those it refuses, give its outcome</li>
+<li><code>-symbolic -max-error N</code> finds up to N violations told apart by the
+  configuration's <code>VIEW</code>, as Apalache's <code>--max-error</code> with <code>--view</code>; its
+  View, View2 and Test1305 tests give its count of errors</li>
+<li><code>-symbolic</code> checks temporal properties under the specification's weak
+  and strong fairness, as TLC does: a counterexample is a fair lasso, or
+  one stuttering forever at its last state</li>
+<li><code>-symbolic</code> checks <code>CONSTRAINT</code> and <code>ACTION_CONSTRAINT</code> as TLC does:
+  a state outside them has its invariants checked but is not expanded</li>
+<li><code>-symbolic</code> checks <code>ENABLED</code> in an invariant, a property or an action
+  as TLC does; with a property under fairness, or constraints, a deadlock is TLC's, a state
+  without a successor in any behavior, and a property is reported only
+  once no invariant is violated and no state deadlocks</li>
+<li><code>-symbolic</code> exits with TLC's 11 for a deadlock, and prints an invariant
+  an initial state violates as TLC does</li>
+<li><code>-symbolic</code> makes <code>Gen</code> of strings, uninterpreted types and variants,
+  as Apalache does: a string the specification has or a fresh one</li>
+<li><code>-symbolic</code> makes <code>Gen</code> in an operator whose parameters leave its type
+  open, of the type each call instantiates</li>
+<li>a counterexample prints a state once where it moves only between the
+  property's tableau nodes, as TLC does; it printed the state again, as
+  an <code>&lt;Initial predicate&gt;</code> or a step to itself</li>
+<li><code>tests/fuzz.py live</code> (<code>make fuzz-live</code>) checks random temporal
+  properties of random state graphs under weak and strong fairness
+  against TLC, with ten of its fingerprint polynomials, as the lasso TLC
+  picks of several follows its fingerprints: of 900, on three seeds, all
+  verdicts and 899 counterexamples are TLC's (before nested properties)</li>
+<li><code>{x \in SUBSET S : P}</code> and <code>{f \in [D -&gt; R] : P}</code> take each element in
+  turn, as TLC does, keeping only those that pass, so <code>S</code> may have more
+  than 24 elements and <code>[D -&gt; R]</code> more than 100 million: Examples' SpanTreeTest5Nodes, a filter
+  of the 2^32 sets of edges of five nodes, gives TLC's result (TLC 590 s,
+  Manyan 168 s); it failed with an overflow</li>
+<li>a simulated counterexample that stutters at its end steps by no
+  action in <code>CounterExample</code>, TLC's <code>UnnamedAction</code>, as TLC's simulator
+  makes it</li>
+<li>a simulation checks the initial states' invariants as the search
+  does, in the scratch arena: a record made there is written by <code>ToJson</code>
+  in the order it was written, as TLC writes it</li>
+<li>an arena's memory is aligned for a 128-bit integer: <code>-generate</code>'s
+  random order of a set's elements was stored misaligned (found by
+  <code>make fuzz</code>)</li>
+<li>a simulated behavior's temporal properties are checked as TLC's
+  simulator checks them (LiveCheck1): without its finite stuttering, on
+  a product that steps on from the nodes new at each position only;
+  <code>(x = 1) ~&gt; (x = 2)</code> on a behavior that stays at <code>x = 1</code> is no
+  violation then, as in TLC; with no fairness, its counterexample is
+  the one TLC's search of that product (LiveCheck1) prints</li>
+<li><code>tests/fuzz.py sim</code> runs a model that prints or asks one behavior
+  only: TLC's worker goes on past an error until it is stopped, and what
+  it prints then races</li>
+<li>a generated behavior's <code>Trace</code> writes each state's <code>_action</code> first in
+  <code>ToJson</code>, as TLC's record of a state and its action holds it</li>
+<li>a counterexample's cycle ends with the step into its first state, as
+  TLC's does; a move between that state's tableau nodes printed it twice,
+  the last labelled <code>&lt;Initial predicate&gt;</code></li>
+<li><code>tests/fuzz.py live</code> checks nested temporal properties too; of 900 on
+  three seeds, 896 counterexamples are TLC's</li>
+<li><code>tests/tla/Tableau.tla</code> models the tableau: it accepts exactly the
+  lassos a formula holds on, for the formulas of depth three over two
+  predicates on every lasso of up to three states</li>
+<li><code>[][]A</code> is <code>[]A</code> and <code>&lt;&gt;&lt;&gt;A</code> is <code>&lt;&gt;A</code> in a temporal property, as TLC
+  simplifies them: the counterexample to <code>&lt;&gt;[][]P</code> went around its cycle
+  twice</li>
+<li>a temporal property whose negation has more than 64 eventualities
+  <code>&lt;&gt;A</code> is checked right: their 65th shared the first's mark of being
+  deferred, so a fair cycle that fulfils both at different states was
+  missed. A tableau node defers <code>&lt;&gt;A</code> when it is among its next formulas</li>
+<li>an error evaluating fairness is the one TLC reports first: weak
+  fairness's <code>ENABLED</code> is evaluated with the actions on each step, before
+  strong fairness's on the state</li>
+<li><code>UNION S</code> of an <code>S</code> with an element that is not a set fails as TLC's
+  does, "some element of s is nonenumerable"</li>
+<li>the counterexample to <code>&lt;&gt;[][A]_v</code> takes a step that is not <code>A</code>, as
+  TLC's does; it could stutter, a behavior that satisfies the property,
+  and named no property violated</li>
+<li>the counterexample to a property under strong fairness goes through a
+  component TLC's search finds first: TLC checks SF_v(A) as A eventually
+  never enabled, then as A taken infinitely often, so it stutters where A
+  is disabled when it can; and as TLC, the cycle starts where the search
+  entered the component, not at its node nearest an initial state</li>
+<li>a counterexample's cycle is built as TLC builds it: a walk from its first
+  state that takes an edge meeting a fairness condition as soon as it sees
+  one, then the shortest way back; it went by a shortest path to each
+  condition in turn, through some states again and again</li>
+<li>a counterexample under weak fairness whose action is never taken goes
+  through a state where it is disabled, as TLC's does; it stuttered at a
+  state where it was enabled, a behavior that is not fair</li>
+<li>a temporal property's actions are evaluated once for each edge of the
+  state graph: Examples' AllocatorImplementation 1.34 → 0.99 s</li>
+<li>tests/tla/Liveness.tla models the search for a fair cycle: on every
+  product graph of three nodes, under weak and strong fairness, it finds
+  a component exactly when there is a fair cycle, and the cycle it prints
+  is fair</li>
+<li>tests/tla/InitSlices.tla models how workers slice Init: every Init of
+  choices three deep gives its states in one process's order, sliced to
+  each depth, one slice or two at a time</li>
+<li>an initial state's invariants keep the values of operator arguments, as
+  every other state's do: a recursive operator with an accumulator, in an
+  invariant of 5552 initial states, 24.5 → 0.6 s</li>
+<li><code>-workers N</code> evaluates a temporal property's actions on the edges in
+  parallel before its check: AllocatorImplementation 0.75 → 0.52 s with 4</li>
+<li><code>-workers N</code> computes the initial states in parallel too, merged in
+  the order one process finds them: Examples' MCBakery, 655200 initial
+  states, 1.33 → 0.73 s with 4 workers</li>
+<li><code>-symbolic</code> folds <code>ApaFoldSet</code> over a set not yet known as Apalache
+  encodes it, where its definition's recursion did not end: Apalache's
+  FoldSetInInit test runs (191 give its verdict)</li>
+<li><code>-symbolic</code> reads Apalache's <code>OVERRIDE_X</code> definitions, for a constant or
+  operator <code>X</code> the configuration gives none, and refuses a cycle they
+  make, as Apalache does (its ConfigUnsorted test)</li>
+<li><code>-symbolic</code> keeps an <code>\E</code> of more than 64 bindings in <code>Next</code> as one
+  action, as Apalache does, where it split it into an action for each
+  binding as TLC does: Apalache's factorization test, an <code>\E</code> over
+  <code>2..1000000</code> twice, takes 0.02 s where it ran out of memory; Apalache's
+  tests run with <code>--tuning-options</code> now run too (190 give its verdict)</li>
+<li>the configuration's <code>_PERIODIC</code>, evaluated as TLC does at a
+  simulation's last progress report, and <code>_RL_REWARD</code>, checked and, as TLC
+  does without its reinforcement learning, ignored</li>
+<li>the configuration's <code>_POSSIBLE</code>, as TLC 1.8.0 checks it: each state
+  or action predicate it names must hold in some state or step of the
+  model, or the run fails after the search with the counts TLC prints</li>
+<li>TLCExt's <code>PickSuccessor</code> asks on standard input whether to take a step,
+  as TLC does</li>
+<li><code>-symbolic -run-dir DIR</code> writes each counterexample in Apalache's ITF,
+  as Apalache's <code>--run-dir</code> does: <code>violation1.itf.json</code>, ... and
+  <code>violation.itf.json</code>, each value by its type</li>
+<li>CommunityModules' <code>Json</code> is built in, with its serializers as TLC's
+  override writes them: <code>ToJson</code>, <code>ToJsonArray</code>, <code>ToJsonObject</code>,
+  <code>JsonSerialize</code>, <code>ndJsonSerialize</code></li>
+<li>TLCExt's <code>Trace</code>: the behavior to the state evaluated, in a search, a
+  simulation, and an <code>ALIAS</code> while the error trace is printed</li>
+<li>TLCExt's <code>TLCEvalDefinition</code>: the body of the root module's definition
+  of that name, as written; <code>TLCDefer</code>: TRUE, its expression evaluated
+  when a simulation picks the successor it was met for</li>
+<li>TLCExt's <code>CounterExample</code> and <code>ToTrace</code>: in a postcondition after an
+  error, the behavior TLC reports, its steps with their actions, a
+  lasso's step back, and the <code>ALIAS</code>'s states where TLC gives them</li>
+<li>With <code>-continue</code>, an invariant or action property found violated is
+  followed by no check of the postconditions, as in TLC</li>
+<li>An assumption of a level above constant is SANY's level error; an
+  error raised in one of TLC's evaluation methods (<code>TLCEvalDefinition</code>,
+  <code>TLCCache</code>, ...) is wrapped in its Java method, as TLC wraps it</li>
+<li>With <code>-continue</code>, an error evaluating a step is reported as TLC
+  reports it: an error in Next is followed by the state's deadlock, or
+  reported again as TLC replays it; one in an invariant or action
+  property again as an error of the step. A <code>CounterExample</code> is
+  <code>[action, state]</code> and Naturals' Java methods are its own, as TLC sets
+  up no trace spec; so is a successor left incomplete, and a finite
+  counterexample</li>
+<li>A property <code>WF_v(A)</code> or <code>SF_v(A)</code> under the specification's fairness
+  gives TLC's fair counterexample, not one stuttering where the
+  specification's fairness rules it out</li>
+<li>A successor left incomplete is followed by no check of the
+  postconditions, as in TLC; manyan crashed on one using <code>CounterExample</code></li>
+<li>With <code>-difftrace</code> and an <code>ALIAS</code>, the alias's fields that are unchanged
+  are left out, as TLC leaves them out, but an error evaluating it</li>
+<li>With <code>-continue</code>, an alias failing to print the behavior to a violated
+  invariant or action property fails the check and the step, as in TLC</li>
+<li>With <code>-continue</code>, a constraint failing on a successor, or a successor
+  TLC cannot fingerprint, is reported again as TLC replays the step</li>
+<li>With <code>-continue</code>, an error in Init is followed by the initial states'
+  violations again, as TLC replays Init; an error in a property's tableau
+  on a state stuttering is found where TLC's search finds it</li>
+<li>With <code>-view</code> and <code>-difftrace</code>, a state after another is printed as what
+  changed, as TLC prints it; with <code>-continue</code>, an initial state violating
+  an invariant shown as the view is followed by no blank line</li>
+<li>With <code>-continue</code>, a deadlock followed by a postcondition TLC cannot
+  resolve, or by a finite counterexample, is reported as TLC reports it,
+  then again as TLC replays the step; an error in Next is reported again
+  as first found</li>
+<li>With <code>-continue</code>, a check whose behavior fails to rebuild is an error of
+  the step, which TLC replays and which may fail again, as TLC reports it</li>
+<li>In a simulation, <code>Trace</code> in an <code>ALIAS</code> is the behavior to the state
+  printed, as in TLC</li>
+<li><code>RandomElement</code> of a set TLC cannot enumerate, or of functions from or
+  to one, fails as TLC fails; <code>-generate</code> counts the set it draws a
+  successor from first, as TLC does</li>
+<li>With <code>-continue</code>, a simulation's <code>CounterExample</code> past an initial
+  state is empty, as TLC's simulator keeps no behavior for it then</li>
+<li>An error checking the temporal properties of a simulated behavior is
+  the one TLC meets first, as in model checking: weak fairness's
+  <code>ENABLED</code> on each step before strong fairness's on the state</li>
+<li>The product graph of a temporal property is built in TLC's order, and
+  each node takes its successors in TLC's order: as TLC's table of a
+  state's successors holds them, by fingerprint, for a node there when
+  its state is expanded; the stuttering step first, then the actions',
+  for one added later. Counterexamples TLC could not print, such as a
+  lasso stuttering where TLC's walk leaves the root, are gone</li>
+<li>Properties TLC checks without a tableau, such as <code>[]&lt;&gt;A</code>, <code>&lt;&gt;[]P</code> or
+  <code>WF_v(A)</code>, are checked as TLC checks them: each disjunct of the
+  disjunctive normal form of the fairness and the negated properties is
+  an error model, searched in turn on the state graph by the edges that
+  keep its <code>&lt;&gt;[]</code> conditions, from the initial states and then from the
+  targets of the other edges; the counterexample is the one TLC prints.
+  So are properties with a tableau: the disjuncts with the same rest
+  share one, and their error models are searched in turn on its product
+  with the state graph, its promises fulfilled in the cycle</li>
+<li><code>make fuzz-sim</code> also simulates with <code>-continue</code></li>
+<li><code>make fuzz-check</code> checks the models of tests/spec with random options,
+  with Manyan (one or four workers) and with TLC</li>
+</ul>
+<h2 id="0100-2026-11-12">0.10.0 (2026-11-12)<a class="anchor" href="#0100-2026-11-12" aria-label="Link to 0.10.0 (2026-11-12)">#</a></h2>
+<ul>
+<li>experimental: <code>-symbolic</code> checks invariants and deadlock on behaviors of
+  up to <code>-length</code> steps with a built-in SAT solver, as Apalache's
+  <code>apalache-mc check</code> does, and replays each counterexample through the
+  evaluator; <code>-cinit</code> chooses the constants the configuration leaves, as
+  Apalache's <code>--cinit</code>, under the assumptions; an invariant with primes is
+  an action invariant; Apalache's module is built in. 145 of Apalache
+  0.63.0's own integration tests give its outcome (tests/symbolic/apalache,
+  ported by tests/apalache_port.py), and the 46 models tlaplus/Examples
+  checks with Apalache give its outcome, on average (geometric mean)
+  hundreds of times as fast (docs/symbolic-bench.md)</li>
+<li>the test runners kill a run past a memory limit and run only as many at
+  once as keep to half the machine's memory</li>
+<li>fix: a spec whose named instances grow the string table no longer
+  crashes before any output (since 0.9.0; Paxos/MCPaxos, ewd998/EWD998ChanID)</li>
+</ul>
+<h2 id="090-2026-11-11">0.9.0 (2026-11-11)<a class="anchor" href="#090-2026-11-11" aria-label="Link to 0.9.0 (2026-11-11)">#</a></h2>
+<ul>
+<li>simulation: an alias whose _format Java cannot apply prints the behavior
+  once (#1); a conjunct of Next that is no boolean is reported plainly, as
+  TLC's TLCRuntimeException; TLCCache keeps a state's value in the state,
+  an initial state's for every behavior from it</li>
+<li>no memory is lost once manyan_check returns: make sanitize checks it on
+  Linux, and make sanitize-linux runs that in Docker; manyan_alloc gives a
+  native memory that lives as values do</li>
+</ul>
+<h2 id="080-2026-11-10">0.8.0 (2026-11-10)<a class="anchor" href="#080-2026-11-10" aria-label="Link to 0.8.0 (2026-11-10)">#</a></h2>
+<ul>
+<li>renamed to Manyan (github.com/soasme/manyan): the command is manyan, the
+  sources manyan.c, manyan.h, manyan-std.c and manyan-std.h, and the C API
+  manyan_<em>, Manyan</em> and MANYAN_<em> in place of tpp_</em>, TPP<em> and TPP_</em></li>
+</ul>
+<h2 id="070-2026-11-10">0.7.0 (2026-11-10)<a class="anchor" href="#070-2026-11-10" aria-label="Link to 0.7.0 (2026-11-10)">#</a></h2>
+<ul>
+<li>make full-bench checks tlaplus/Examples against TLC (docs/fullbench.md)</li>
+<li>tpp-std.c: the operators TLC computes in Java, on a public native API in
+  tpp.h (tpp_define); CommunityModules' IOUtils, Json deserializers,
+  Graphs, UndirectedGraphs, SequencesExt's SetToSeq and SVG (docs/std.md)</li>
+<li>action composition (\cdot, with -Dtlc2.tool.impl.Tool.cdot=true) and
+  -Dk=v; fairness of the form &lt;&gt;[][A]_v and P =&gt; WF_v(A) with P constant</li>
+<li>under a VIEW, a property's actions are evaluated on the real steps; a
+  property that is an instance's operator is named by the call</li>
+<li>the search drops what each quantifier's body and filter's test made
+  (MCInnerSerial over 4 GB -&gt; 0.47 GB), at 2-4% of the closure bench</li>
+</ul>
+<h2 id="061-2026-11-08">0.6.1 (2026-11-08)<a class="anchor" href="#061-2026-11-08" aria-label="Link to 0.6.1 (2026-11-08)">#</a></h2>
+<ul>
+<li>edge cases from tlaplus/Examples and TLC's own test models: instances,
+  property splitting, ENABLED, configuration constants, tab columns,
+  SUBSET and \subseteq, Bags, TLCGet and TLCSet, safety-like temporal
+  properties, and TLC's message wherever a boolean, set or function is
+  expected</li>
+<li>TLCExt: AssertError, AssertEq, TLCCache, TLCModelValue,
+  TLCGetOrDefault, TLCNoOp, TLCGetAndSet; RealTime and Toolbox modules</li>
+<li>RandomSubset draws from up to 2^31 - 1 numbers without making the
+  interval; Init draws on from the assumptions' generator</li>
+<li>a stored state takes one byte for a small number: half the memory for
+  states of records (PaxosCommit 2.1 GB -&gt; 1.1 GB)</li>
+<li>a state-level instance substitution is computed once per state
+  (refinement bench 0.11 s -&gt; 0.07 s)</li>
+<li>faster comparisons of sets and tuples, r.f, and standard operators
+  through instances (Huang 66 s -&gt; 43 s)</li>
+<li>computing initial states drops each candidate's garbage (MCBakery
+  1.2 GB -&gt; 0.4 GB)</li>
+</ul>
+<h2 id="060-2026-11-08">0.6.0 (2026-11-08)<a class="anchor" href="#060-2026-11-08" aria-label="Link to 0.6.0 (2026-11-08)">#</a></h2>
+<ul>
+<li>TLC 1.8.0 (d8fb231) is the oracle; every test is blessed by it, and
+  tpp follows its messages, warnings, exit statuses, precedence, step
+  labels, random draws and simulation</li>
+<li>ALIAS and POSTCONDITION</li>
+</ul>
+<h2 id="051-2026-11-07">0.5.1 (2026-11-07)<a class="anchor" href="#051-2026-11-07" aria-label="Link to 0.5.1 (2026-11-07)">#</a></h2>
+<ul>
+<li>make builds tpp profile-guided, 10 to 25% faster; make release removed</li>
+<li>builds without warnings under GCC 15</li>
+<li>examples/DieHard</li>
+</ul>
+<h2 id="050-2026-11-07">0.5.0 (2026-11-07)<a class="anchor" href="#050-2026-11-07" aria-label="Link to 0.5.0 (2026-11-07)">#</a></h2>
+<ul>
+<li>faster set operations, products, record and function sets, strings,
+  constant sets and symmetry (partition 0.27 s -&gt; 0.19 s, GameOfLife
+  11.9 s -&gt; 2.8 s, MCBakery 4.5 s -&gt; 2.6 s)</li>
+<li>liveness checking takes 30% less memory and no longer leaks</li>
+<li>UNION S stays lazy as in TLC (MCDisruptor_MPMC now matches TLC)</li>
+<li>constant definitions and assumptions keep only their value
+  (MCReachabilityTestAllGraphs 5 GB -&gt; 3 MB)</li>
+<li>fixed: ENABLED recomputed constants, so a RandomElement could differ</li>
+<li>TLC's errors for infinite sets in states and fingerprint stack traces</li>
+</ul>
+<h2 id="040-2026-11-07">0.4.0 (2026-11-07)<a class="anchor" href="#040-2026-11-07" aria-label="Link to 0.4.0 (2026-11-07)">#</a></h2>
+<ul>
+<li>includes 0.3.0, never tagged</li>
+<li>-view, -userFile, -continue, -difftrace and -simulate file=FILE, also
+  in the C API; -fp, -fpmem, -fpbits, -gzip and -cleanup are ignored</li>
+<li>random draws, TLCGet counters and simulation levels as TLC 2.19</li>
+<li>configuration checks, SANY's level rules and duplicate-definition
+  warnings, as TLC and SANY</li>
+<li>edge cases from tlaplus/Examples and other public specs: lazy unions,
+  recursive functions in actions, UNCHANGED through instances and
+  parameters, VIEW with SYMMETRY, TLCSet("exit"), constant definitions
+  as Init and Next</li>
+<li>tuples, sets, records, CASE arms and bound names of any number</li>
+<li>symmetry reduction 3x faster</li>
+<li>fixed undefined behavior found by the sanitizers on tlaplus/Examples</li>
+<li>tests/tla/Workers.tla models the parallel search</li>
+</ul>
+<h2 id="020-2026-11-06">0.2.0 (2026-11-06)<a class="anchor" href="#020-2026-11-06" aria-label="Link to 0.2.0 (2026-11-06)">#</a></h2>
+<ul>
+<li>-dump dot FILE, -nowarning; -metadir is ignored</li>
+<li>instances, the configuration, SYMMETRY and \A in actions as TLC treats
+  them</li>
+<li>simulation checks temporal properties as TLC does</li>
+<li>Any, TLCSet, TLCGet</li>
+<li>more benchmarks: liveness, symmetry, partition, recursion, refinement</li>
+</ul>
+<h2 id="010-2026-11-06">0.1.0 (2026-11-06)<a class="anchor" href="#010-2026-11-06" aria-label="Link to 0.1.0 (2026-11-06)">#</a></h2>
+<ul>
+<li>first release: a TLA+ model checker that checks what TLC checks and
+  prints what TLC 2.19 prints</li>
+<li>assumptions, invariants, action properties, deadlock and temporal
+  properties under fairness; -workers N with one worker's output</li>
+<li>random simulation; TLC's error messages and exit statuses</li>
+<li>the C API (tpp.h)</li>
+<li>binaries for macOS, Linux and Windows (Cygwin; delete the bundled
+  cygwin1.dll inside a Cygwin shell)</li>
+</ul>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../roadmap/index.html">&larr; Roadmap</a>
+        <a class="pager-link" href="../playground/index.html">Playground &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#0211-2026-12-06">0.21.1 (2026-12-06)</a></li><li><a href="#0210-2026-12-05">0.21.0 (2026-12-05)</a></li><li><a href="#0205-2026-12-03">0.20.5 (2026-12-03)</a></li><li><a href="#0204-2026-12-03">0.20.4 (2026-12-03)</a></li><li><a href="#0203-2026-12-02">0.20.3 (2026-12-02)</a></li><li><a href="#0202-2026-12-01">0.20.2 (2026-12-01)</a></li><li><a href="#0201-2026-11-29">0.20.1 (2026-11-29)</a></li><li><a href="#0200-2026-11-29">0.20.0 (2026-11-29)</a></li><li><a href="#0191-2026-11-29">0.19.1 (2026-11-29)</a></li><li><a href="#0190-2026-11-29">0.19.0 (2026-11-29)</a></li><li><a href="#0180-2026-11-26">0.18.0 (2026-11-26)</a></li><li><a href="#0170-2026-11-24">0.17.0 (2026-11-24)</a></li><li><a href="#0161-2026-11-23">0.16.1 (2026-11-23)</a></li><li><a href="#0160-2026-11-20">0.16.0 (2026-11-20)</a></li><li><a href="#0151-2026-11-19">0.15.1 (2026-11-19)</a></li><li><a href="#0150-2026-11-19">0.15.0 (2026-11-19)</a></li><li><a href="#0140-2026-11-16">0.14.0 (2026-11-16)</a></li><li><a href="#0130-2026-11-16">0.13.0 (2026-11-16)</a></li><li><a href="#0120-2026-11-14">0.12.0 (2026-11-14)</a></li><li><a href="#0110-2026-11-14">0.11.0 (2026-11-14)</a></li><li><a href="#0100-2026-11-12">0.10.0 (2026-11-12)</a></li><li><a href="#090-2026-11-11">0.9.0 (2026-11-11)</a></li><li><a href="#080-2026-11-10">0.8.0 (2026-11-10)</a></li><li><a href="#070-2026-11-10">0.7.0 (2026-11-10)</a></li><li><a href="#061-2026-11-08">0.6.1 (2026-11-08)</a></li><li><a href="#060-2026-11-08">0.6.0 (2026-11-08)</a></li><li><a href="#051-2026-11-07">0.5.1 (2026-11-07)</a></li><li><a href="#050-2026-11-07">0.5.0 (2026-11-07)</a></li><li><a href="#040-2026-11-07">0.4.0 (2026-11-07)</a></li><li><a href="#020-2026-11-06">0.2.0 (2026-11-06)</a></li><li><a href="#010-2026-11-06">0.1.0 (2026-11-06)</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../assets/docs.js"></script>
+</body>
+</html>
