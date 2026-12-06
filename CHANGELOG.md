@@ -31,7 +31,8 @@ Unreleased:
   code is found from its text by TLC's templates. The run's stages, its
   last progress, the optimistic probability of a collision and its times
   are printed as TLC prints them; a simulation's progress takes the
-  model checker's form. Without `-tool` the output is as before.
+  model checker's form. Without `-tool` the output is as before. The
+  library takes it as `ManyanOptions`' `tool`, Python's `check(tool=True)`.
 - `-dfid N`, TLC's iterative deepening: depth-first to depth 2, then 3,
   up to N, as TLC's `DFIDModelChecker` does, on the search's state store
   and checks. Its counts, `Starting level` lines, traces of the search's

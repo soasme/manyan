@@ -564,11 +564,11 @@ static void tool_message(int code, const char *fmt, ...) {
 }
 
 /* The time now as TLC prints it. */
+static char now_buf[32];
 static const char *now_text(void) {
-    static char s[32];
     time_t t = time(NULL);
-    strftime(s, sizeof s, "%Y-%m-%d %H:%M:%S", localtime(&t));
-    return s;
+    strftime(now_buf, sizeof now_buf, "%Y-%m-%d %H:%M:%S", localtime(&t));
+    return now_buf;
 }
 
 /* The milliseconds since the check began. */
@@ -592,10 +592,10 @@ static const char *grouped(int64_t n, char s[32]) {
 }
 
 /* " at" the time now, as TLC ends some messages, with -tool. */
+static char tool_at_buf[40];
 static const char *tool_at(void) {
-    static char s[40];
-    snprintf(s, sizeof s, " at %s", now_text());
-    return tool ? s : "";
+    snprintf(tool_at_buf, sizeof tool_at_buf, " at %s", now_text());
+    return tool ? tool_at_buf : "";
 }
 
 /* Where TLC prints the nested expressions it was evaluating, which
@@ -14391,12 +14391,12 @@ static void print_error(void) {
 }
 
 /* why, an error's text, as a line within another message. */
+static Buf exception_buf;
 static const char *exception_line(const char *why) {
-    static Buf b;
-    b.n = 0;
-    exception_text(&b, why);
-    buf_puts(&b, "\n");
-    return b.s;
+    exception_buf.n = 0;
+    exception_text(&exception_buf, why);
+    buf_puts(&exception_buf, "\n");
+    return exception_buf.s;
 }
 
 /* The error as TLC prints an exception it reports generally (EC.GENERAL). */
@@ -31121,7 +31121,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
     Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
@@ -31188,11 +31188,12 @@ static void reset_check(void) {
     Z(mono_repeat); Z(mono_fcnsets); Z(mono_string); Z(sym_open_gens); Z(typed_mark);
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
-    Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(terse);
+    Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
     Z(cov_at); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
-    Z(ncov_lets); Z(cov_enumerated); Z(ncov);
+    Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     sym_ovf_guard = L_TRUE;
-    coverage = -1;
+    coverage = dfid_max = -1;
+    set_bound = 1000000;
 #undef Z
     arena = &perm_arena;
     nfrozen = -1;
@@ -31780,6 +31781,7 @@ static void te_generate(void) {
 
 int manyan_check(const ManyanOptions *o) {
     reset_check();
+    tool = o->tool;
     te_started = time(NULL);
     clock_gettime(CLOCK_MONOTONIC, &run_begun);
     FILE *dump = o->dump ? fopen(o->dump, "wb") : NULL;   /* as TLC makes it as it starts: a run failing before its states, or simulating, leaves it so */
@@ -31960,7 +31962,7 @@ int main(int argc, char **argv) {
             o.dump = path;
         } else if (strcmp(argv[i], "-version") == 0) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
         else if (strcmp(argv[i], "-nowarning") == 0) o.nowarning = 1;
-        else if (strcmp(argv[i], "-tool") == 0) tool = 1;
+        else if (strcmp(argv[i], "-tool") == 0) o.tool = 1;
         else if (strcmp(argv[i], "-difftrace") == 0) o.difftrace = 1;
         else if (strcmp(argv[i], "-continue") == 0) o.keep_going = 1;
         else if (strcmp(argv[i], "-view") == 0) o.view = 1;

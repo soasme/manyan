@@ -198,6 +198,11 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
                 finally:
                     os.chdir(here)
 
+    def test_tool(self):
+        # tool, the last option: each message framed with its code
+        files = spec("M", "VARIABLE x\nInit == x = TRUE\nNext == x' = ~x", "INIT Init\nNEXT Next\n")
+        self.assertIn("@!@!@STARTMSG 2193:0 @!@!@\nModel checking completed.", check(["-tool", "M"], files, tool=True).output)
+
     def test_json_safety_cases(self):
         # Regression for #20: deep nesting, NUL bytes, and lone high surrogate in JsonDeserialize
         deep = "[" * 5000 + "1" + "]" * 5000

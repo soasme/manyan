@@ -94,6 +94,7 @@ typedef struct {
     int terse;            /* print a value TLC keeps unevaluated as it is written, as TLC does (-terse) */
     int coverage;         /* minutes between TLC's coverage statistics, which it prints also as it ends, when coverage_given (-coverage) */
     int coverage_given;
+    int tool;             /* each message framed with its code and class, as TLC prints for its Toolbox (-tool) */
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 
