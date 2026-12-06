@@ -32,10 +32,11 @@ static const char *action_name(ManyanValue *action) {
 }
 
 /* The step at p, "<Name ...", is the action's; TLC prints its
-   UnnamedAction as Action, and an initial state outside a simulation
-   as <Initial predicate>, whatever its name. */
+   UnnamedAction as Action, an initial state outside a simulation as
+   <Initial predicate>, whatever its name, and with -dfid none. */
 static void check_action(const char *p, ManyanValue *action, size_t i) {
     const char *name = action_name(action);
+    if (dfid_max >= 0 && *p == '\n') return;
     if (!strcmp(name, "UnnamedAction")) name = "Action";
     if (!i && !strncmp(p, "<Initial predicate>", 19)) return;
     if (*p != '<' || strncmp(p + 1, name, strlen(name)))
@@ -43,7 +44,7 @@ static void check_action(const char *p, ManyanValue *action, size_t i) {
 }
 
 static void check_states(const char *t, const ManyanResult *r) {
-    const char *first = line_at(t, t, NULL, "State 1: ");
+    const char *first = line_at(t, t, NULL, "State 1:");
     if (!r->length) {   /* none, or one cut short by an error rebuilding it */
         if (first && !line_at(t, first, NULL, "Error: ")) mismatch("no counterexample, but one is printed");
         return;
@@ -51,14 +52,14 @@ static void check_states(const char *t, const ManyanResult *r) {
     const char *initial = strstr(t, " is violated by the initial state:\n");
     if (initial && (!first || initial < first)) first = NULL;   /* printed as no State 1 */
     if (!first && r->length > 1) { mismatch("%zu states, but none is printed", r->length); return; }
-    const char *p = first ? first : initial ? initial : t, *end = first ? line_at(t, strchr(first, '\n'), NULL, "State 1: ") : NULL;
+    const char *p = first ? first : initial ? initial : t, *end = first ? line_at(t, strchr(first, '\n'), NULL, "State 1:") : NULL;
     for (size_t i = 0; i < r->length; i++) {
         if (first) {
             char head[32];
-            snprintf(head, sizeof head, "State %zu: ", i + 1);
+            snprintf(head, sizeof head, "State %zu:", i + 1);
             const char *h = line_at(t, p, end, head);
             if (!h) { mismatch("state %zu of %zu is not printed", i + 1, r->length); return; }
-            check_action(h + strlen(head), r->actions[i], i);
+            check_action(h + strlen(head) + (h[strlen(head)] == ' '), r->actions[i], i);
             p = h;
         }
         if (alias_name || view_trace || diff_trace) continue;   /* printed as other values */
@@ -122,7 +123,7 @@ static void check_result(void) {
         w += (size_t)n;
     }
     const char *text = t.s ? t.s : "";
-    if (!main_result.violated) return;   /* no check began */
+    if (!main_result.violated || tool) return;   /* no check began, or -tool frames what it prints */
     check_states(text, &main_result);
     check_violated(text, &main_result);
     check_counts(text, &main_result);
