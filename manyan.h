@@ -105,6 +105,29 @@ typedef struct {
    time, and frees what the last made as it starts. */
 int manyan_check(const ManyanOptions *options);
 
+/* == Exploration ==
+   Step a model, as a test generated from it does (model-based testing).
+   manyan_explore loads the model as manyan_check would, checking nothing:
+   0, or the exit status of a model that does not load. Then
+   manyan_initial gives its initial states and manyan_next the successors
+   of state ID, each found anew, as a JSON array of
+   {"id": ID, "action": NAME, "parameters": {NAME: VALUE...}, "state": {VAR: VALUE...},
+    "violated": [INVARIANT...]}
+   ("action" and "parameters", the values of the action's parameters, of
+   a successor; "violated" where the configuration's invariants or the
+   options' do not hold). A state outside the CONSTRAINT has none. Values
+   are as manyan.h's in JSON: a record an object, another function
+   {"#map": [[KEY, VALUE]...]}, a set {"#set": [...]}, a tuple an array,
+   a number, string or Boolean itself, any other {"#tla": TLC's text}.
+   manyan_eval gives the value of EXPR, an expression of the root module,
+   in state ID. Each answer is {"error": TEXT} where evaluating fails,
+   NULL with no model loaded, and the library's until the next call; the
+   model is until the next manyan_check or manyan_explore. */
+int manyan_explore(const ManyanOptions *options);
+const char *manyan_initial(void);
+const char *manyan_next(long id);
+const char *manyan_eval(long id, const char *expr);
+
 /* == Native operators ==
    TLC computes some operators of its modules in Java instead of from
    their definitions. A native operator is that Java in C: manyan_define

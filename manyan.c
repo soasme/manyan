@@ -13704,6 +13704,8 @@ static Value **symmetry;     /* permutations of model values */
 static int nsymmetry;
 static int check_deadlock = 1;
 static int validating;   /* -validateTrace: whether the spec has a behavior whose states are the trace's */
+static int loading;      /* manyan_explore: the check loads the model and stops */
+static int exploring;    /* manyan_explore's model is loaded */
 static Module *root;
 static Expr **fairness;       /* WF and SF conjuncts of the specification */
 static int nfairness;
@@ -31959,12 +31961,191 @@ static int check_model(const ManyanOptions *o) {
         message(1001, M_ERROR, "%s", OUT_OF_MEMORY);
         return MANYAN_ERROR;
     }
+    if (loading) return MANYAN_OK;
     status = o->symbolic ? symbolic() : o->simulate ? simulate(o) : search();
     handler = NULL;
     if (dump_file) dump_close();
     stop_workers();
     return status;
 }
+
+/* ---------------------------------------------------------------- exploration */
+
+/* A model loaded by manyan_explore, stepped by its caller: the states
+   found so far, each with the action into it (-1 for an initial one),
+   and the last answer, in JSON. */
+static States explored;
+static Buf explored_json;
+static int *explore_invs, nexplore_invs;   /* the options' invariants, as written */
+
+/* A value in JSON, as Apalache's ITF writes one: a record (a function from
+   names) an object, another function {"#map": [[key, value], ...]}, a set
+   {"#set": [...]}, a tuple a list; any other {"#tla": TLC's text of it},
+   which no record is, as no name holds a #. */
+static void value_json(Buf *b, Value *v) {
+    size_t n = manyan_size(v);
+    switch (manyan_kind(v)) {
+    case MANYAN_BOOL: buf_puts(b, manyan_is_true(v) ? "true" : "false"); return;
+    case MANYAN_INT: buf_printf(b, "%" PRId64, manyan_int_value(v)); return;
+    case MANYAN_STRING: itf_string(b, manyan_string_value(v, NULL)); return;
+    case MANYAN_TUPLE:
+        buf_puts(b, "[");
+        for (size_t i = 0; i < n; i++) buf_puts(b, i ? "," : ""), value_json(b, manyan_value(v, i));
+        buf_puts(b, "]");
+        return;
+    case MANYAN_FUNCTION: {
+        int record = 1;
+        for (size_t i = 0; i < n && record; i++) {
+            Value *k = manyan_key(v, i);
+            const char *s = manyan_kind(k) == MANYAN_STRING ? manyan_string_value(k, NULL) : "";
+            record = s[strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")] == 0 && strpbrk(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        }
+        buf_puts(b, record ? "{" : "{\"#map\":[");
+        for (size_t i = 0; i < n; i++) {
+            buf_puts(b, i ? (record ? "," : ",[") : (record ? "" : "["));
+            value_json(b, manyan_key(v, i));
+            buf_puts(b, record ? ":" : ",");
+            value_json(b, manyan_value(v, i));
+            if (!record) buf_puts(b, "]");
+        }
+        buf_puts(b, record ? "}" : "]}");
+        return;
+    }
+    case MANYAN_SET: {
+        Value *e = manyan_elements(v);
+        if (!e) break;
+        buf_puts(b, "{\"#set\":[");
+        for (size_t i = 0; i < manyan_size(e); i++) buf_puts(b, i ? "," : ""), value_json(b, manyan_element(e, i));
+        buf_puts(b, "]}");
+        return;
+    }
+    default: break;
+    }
+    buf_puts(b, "{\"#tla\":");
+    itf_string(b, manyan_print(v));
+    buf_puts(b, "}");
+}
+
+/* A state found: in the answer, {"id", "action", "parameters", "state"},
+   and "violated", the invariants it violates, if any. */
+static void explore_add(Value **st, int act) {
+    sim_push(&explored, st, act);
+    Buf *b = &explored_json;
+    buf_printf(b, "%s{\"id\":%d", b->n > 1 ? "," : "", explored.n - 1);
+    Value *a = act >= 0 ? action_value(act) : NULL;   /* its name and location, and its context if it has parameters */
+    for (int i = 0; a && i < a->n; i++) {
+        const char *k = S(a->u.fcn.keys[i]->u.i);
+        if (!strcmp(k, "name") || !strcmp(k, "context"))
+            buf_puts(b, *k == 'n' ? ",\"action\":" : ",\"parameters\":"), value_json(b, a->u.fcn.vals[i]);
+    }
+    buf_puts(b, ",\"state\":");
+    value_json(b, state_record(st));
+    int n = 0;
+    for (int i = 0; i < ninvariants; i++)
+        if (check_list(invariants + i, 1, st) >= 0) {   /* the options', last, as they give them */
+            int given = i - (ninvariants - nexplore_invs);
+            buf_puts(b, n++ ? "," : ",\"violated\":["), value_json(b, mk_str(given >= 0 ? explore_invs[given] : invariants[i].name));
+        }
+    buf_puts(b, n ? "]}" : "}");
+}
+
+static int explore_emit(void) {
+    Value **st = sim_state();
+    for (int v = 0; v < nvars; v++)
+        if (!st[v]) fail("%s state is not completely specified (variable %s undefined).", gen_init ? "An initial" : "A successor", S(vars[v]->name));
+    if (gen_init || check_actions(action_constraints, naction_constraints, cur_state, st) < 0) explore_add(st, gen_init ? -1 : cur_action);
+    return 0;
+}
+
+/* Runs step, which writes the answer, or {"error": the error's text} if
+   evaluating fails; NULL with no model loaded. */
+static const char *explore(void (*step)(long), long arg) {
+    if (!exploring) return NULL;
+    explored_json.n = 0;
+    EvalState s = eval_save();
+    ErrorState e = error_save();
+    Arena *saved_arena = arena;
+    arena = &perm_arena;   /* the states found outlive the step */
+    sigjmp_buf here;
+    handler = &here;
+    if (!sigsetjmp(here, 0)) step(arg);
+    else {
+        Buf why = {0};
+        error_text(&why, 1);
+        while (why.n && why.s[why.n - 1] == '\n') why.s[--why.n] = 0;
+        explored_json.n = 0;
+        buf_puts(&explored_json, "{\"error\":");
+        value_json(&explored_json, mk_str(intern(why.s ? why.s : "")));
+        buf_puts(&explored_json, "}");
+        xfree(why.s);
+    }
+    handler = NULL;
+    arena = saved_arena;
+    eval_restore(s);
+    error_restore(&e);
+    return explored_json.s;
+}
+
+/* The initial states, or the successors of state id, each found anew:
+   a JSON array of them. */
+static void explore_step(long id) {
+    if (id >= explored.n) fail("There is no state %ld.", id);
+    buf_puts(&explored_json, "[");
+    gen_emit = explore_emit;
+    if (id < 0) {
+        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+        cur_state = gen_target = succ, next_state = NULL;
+        gen_init = 1;
+        gen(init_expr, root_ctx, NULL);
+        gen_init = 0;
+    }
+    for (int a = 0; id >= 0 && a < nactions && check_list(constraints, nconstraints, explored.a[id]) < 0; a++) {   /* outside the model, as the search, none */
+        cur_state = explored.a[id], cur_action = a;
+        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+        next_state = gen_target = succ;
+        gen(actions[a].e, actions[a].c, NULL);
+    }
+    cur_state = next_state = NULL;
+    buf_puts(&explored_json, "]");
+}
+
+static const char *explore_expr;
+static int *explore_exprs, nexplore_exprs;   /* each expression evaluated, then its definition's name */
+static void explore_eval(long id) {
+    if (id < 0 || id >= explored.n) fail("There is no state %ld.", id);
+    int text = intern(explore_expr), k = 0;
+    while (k < nexplore_exprs && explore_exprs[2 * k] != text) k++;
+    if (k == nexplore_exprs) {   /* parsed once */
+        int name = inv_name(explore_expr);
+        explore_exprs = xrealloc(explore_exprs, sizeof(int) * 2 * (size_t)(nexplore_exprs + 1));
+        explore_exprs[2 * k] = text, explore_exprs[2 * k + 1] = name, nexplore_exprs++;
+    }
+    Sym *s = root_sym(explore_exprs[2 * k + 1]);
+    if (expr_level(s->def->body) > 1) fail("Only an expression of a state can be evaluated, not of a step: %s", explore_expr);
+    cur_state = explored.a[id], next_state = NULL;
+    value_json(&explored_json, eval_body(s->def->body, root_ctx));
+    cur_state = NULL;
+}
+
+int manyan_explore(const ManyanOptions *options) {
+    ManyanOptions o = *options;
+    o.no_te_spec = 1, o.workers = 1, o.simulate = o.symbolic = 0;
+    loading = 1;   /* check_model stops once the model is loaded */
+    int status = manyan_check(&o);
+    loading = 0;
+    exploring = !status;
+    explored.n = nexplore_invs = nexplore_exprs = 0;
+    for (const char *const *p = o.invariants; p && *p; p++) {
+        explore_invs = xrealloc(explore_invs, sizeof(int) * (size_t)(nexplore_invs + 1));
+        explore_invs[nexplore_invs++] = intern(*p);
+    }
+    if (exploring) succ = NEWN(Value *, nvars);
+    return status;
+}
+
+const char *manyan_initial(void) { return explore(explore_step, -1); }
+const char *manyan_next(long id) { return explore(explore_step, id < 0 ? LONG_MAX : id); }
+const char *manyan_eval(long id, const char *expr) { return explore_expr = expr, explore(explore_eval, id); }
 
 /* ---------------------------------------------------------------- trace exploration spec */
 
@@ -32191,6 +32372,7 @@ static void te_generate(void) {
 
 int manyan_check(const ManyanOptions *o) {
     reset_check();
+    exploring = 0;   /* a check ends manyan_explore's model */
     tool = o->tool;
     te_started = time(NULL);
     clock_gettime(CLOCK_MONOTONIC, &run_begun);
@@ -32224,62 +32406,14 @@ int manyan_check(const ManyanOptions *o) {
 static ManyanResult main_result;   /* what the executable found, for a program wrapping it: tests/result.c */
 static FILE *result_file;          /* -result FILE */
 
-/* A value in JSON, as Apalache's ITF writes one: a record (a function from
-   names) an object, another function {"#map": [[key, value], ...]}, a set
-   {"#set": [...]}, a tuple a list; any other {"#tla": TLC's text of it},
-   which no record is, as no name holds a #. */
-static void json_value(Buf *b, Value *v) {
-    size_t n = manyan_size(v);
-    switch (manyan_kind(v)) {
-    case MANYAN_BOOL: buf_puts(b, manyan_is_true(v) ? "true" : "false"); return;
-    case MANYAN_INT: buf_printf(b, "%" PRId64, manyan_int_value(v)); return;
-    case MANYAN_STRING: itf_string(b, manyan_string_value(v, NULL)); return;
-    case MANYAN_TUPLE:
-        buf_puts(b, "[");
-        for (size_t i = 0; i < n; i++) buf_puts(b, i ? "," : ""), json_value(b, manyan_value(v, i));
-        buf_puts(b, "]");
-        return;
-    case MANYAN_FUNCTION: {
-        int record = 1;
-        for (size_t i = 0; i < n && record; i++) {
-            Value *k = manyan_key(v, i);
-            const char *s = manyan_kind(k) == MANYAN_STRING ? manyan_string_value(k, NULL) : "";
-            record = s[strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")] == 0 && strpbrk(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
-        }
-        buf_puts(b, record ? "{" : "{\"#map\":[");
-        for (size_t i = 0; i < n; i++) {
-            buf_puts(b, i ? (record ? "," : ",[") : (record ? "" : "["));
-            json_value(b, manyan_key(v, i));
-            buf_puts(b, record ? ":" : ",");
-            json_value(b, manyan_value(v, i));
-            if (!record) buf_puts(b, "]");
-        }
-        buf_puts(b, record ? "}" : "]}");
-        return;
-    }
-    case MANYAN_SET: {
-        Value *e = manyan_elements(v);
-        if (!e) break;
-        buf_puts(b, "{\"#set\":[");
-        for (size_t i = 0; i < manyan_size(e); i++) buf_puts(b, i ? "," : ""), json_value(b, manyan_element(e, i));
-        buf_puts(b, "]}");
-        return;
-    }
-    default: break;
-    }
-    buf_puts(b, "{\"#tla\":");
-    itf_string(b, manyan_print(v));
-    buf_puts(b, "}");
-}
-
 /* The result in JSON, as the executable ends: as the npm package's result is. */
 static void write_result(void) {
     const ManyanResult *r = &main_result;
     Buf b = {0};
     buf_puts(&b, "{\"states\":[");
-    for (size_t i = 0; i < r->length; i++) buf_puts(&b, i ? "," : ""), json_value(&b, r->states[i]);
+    for (size_t i = 0; i < r->length; i++) buf_puts(&b, i ? "," : ""), value_json(&b, r->states[i]);
     buf_puts(&b, "],\"actions\":[");
-    for (size_t i = 0; i < r->length + (r->loop > 0); i++) buf_puts(&b, i ? "," : ""), json_value(&b, r->actions[i]);
+    for (size_t i = 0; i < r->length + (r->loop > 0); i++) buf_puts(&b, i ? "," : ""), value_json(&b, r->actions[i]);
     buf_printf(&b, "],\"loop\":%zu,\"violated\":[", r->loop);
     for (size_t i = 0; r->violated[i]; i++) buf_puts(&b, i ? "," : ""), itf_string(&b, r->violated[i]);
     buf_puts(&b, "]");
@@ -32308,79 +32442,388 @@ static long long integer_arg(char **argv, int *i) {
     return v;
 }
 
-int main(int argc, char **argv) {
-#ifdef _WIN32
-    _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
+/* ---------------------------------------------------------------- -mcp */
+
+/* A Model Context Protocol server over standard input and output: JSON-RPC
+   2.0, a message a line. Its tools check, simulate and validate a trace
+   as the executable does, each run as a process of its own, and step a
+   model loaded in the server's (manyan_explore). */
+
+/* JSON, as a request is read: null, true, false, a number, a string, an
+   array or an object, whose keys are its elements' names. */
+typedef struct Json { char kind; double num; char *s; int n; struct Json **v; char **keys; } Json;   /* kind: 0 t f n s a o */
+
+static Json *json_parse(const char **p, int depth) {
+    while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
+    Json *j = xcalloc(1, sizeof *j);
+    char c = **p;
+    if (depth > 64) return NULL;
+    if (c == '{' || c == '[') {
+        j->kind = c == '{' ? 'o' : 'a';
+        for (++*p;;) {
+            while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n' || **p == ',') ++*p;
+            if (**p == (c == '{' ? '}' : ']')) { ++*p; return j; }
+            Json *key = NULL;
+            if (c == '{') {
+                if (!(key = json_parse(p, depth + 1)) || key->kind != 's') return NULL;
+                while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
+                if (*(*p)++ != ':') return NULL;
+            }
+            Json *v = json_parse(p, depth + 1);
+            if (!v) return NULL;
+            j->v = xrealloc(j->v, sizeof *j->v * (size_t)(j->n + 1));
+            j->keys = xrealloc(j->keys, sizeof *j->keys * (size_t)(j->n + 1));
+            j->keys[j->n] = key ? key->s : NULL;
+            j->v[j->n++] = v;
+        }
+    }
+    if (c == '"') {
+        Buf b = {0};
+        buf_puts(&b, "");
+        for (++*p; **p != '"'; ++*p) {
+            if (!**p) return NULL;
+            char e = **p;
+            if (e == '\\') {
+                e = *++*p;
+                if (e == 'u') {   /* UTF-8 of a code point of the BMP */
+                    unsigned u = 0;
+                    for (int i = 0; i < 4; i++) {
+                        char h = *++*p;
+                        if (!isxdigit((unsigned char)h)) return NULL;
+                        u = u * 16 + (unsigned)(isdigit((unsigned char)h) ? h - '0' : (h | 32) - 'a' + 10);
+                    }
+                    char out[3];
+                    int n = u < 0x80 ? 1 : u < 0x800 ? 2 : 3;
+                    if (n == 1) out[0] = (char)u;
+                    else if (n == 2) out[0] = (char)(0xc0 | u >> 6), out[1] = (char)(0x80 | (u & 0x3f));
+                    else out[0] = (char)(0xe0 | u >> 12), out[1] = (char)(0x80 | (u >> 6 & 0x3f)), out[2] = (char)(0x80 | (u & 0x3f));
+                    buf_add(&b, out, (size_t)n);
+                    continue;
+                }
+                const char *at = strchr("b\bf\fn\nr\rt\t", e);
+                if (at && e) e = at[1];
+            }
+            buf_add(&b, &e, 1);
+        }
+        ++*p;
+        j->kind = 's', j->s = b.s;
+        return j;
+    }
+    if (!strncmp(*p, "true", 4) || !strncmp(*p, "false", 5) || !strncmp(*p, "null", 4)) {
+        j->kind = c == 'n' ? 0 : c;
+        *p += c == 'f' ? 5 : 4;
+        return j;
+    }
+    char *end;
+    j->num = strtod(*p, &end);
+    if (end == *p) return NULL;
+    j->kind = 'n';
+    *p = end;
+    return j;
+}
+
+static Json *json_get(Json *j, const char *key) {
+    for (int i = 0; j && j->kind == 'o' && i < j->n; i++) if (!strcmp(j->keys[i], key)) return j->v[i];
+    return NULL;
+}
+
+static const char *json_str(Json *j, const char *key) {
+    Json *v = json_get(j, key);
+    return v && v->kind == 's' ? v->s : NULL;
+}
+
+/* The JSON of j, as it was read. */
+static void json_write(Buf *b, Json *j) {
+    if (!j || !j->kind) { buf_puts(b, "null"); return; }
+    if (j->kind == 't' || j->kind == 'f') { buf_puts(b, j->kind == 't' ? "true" : "false"); return; }
+    if (j->kind == 'n') { buf_printf(b, "%.17g", j->num); return; }
+    if (j->kind == 's') { itf_string(b, j->s); return; }
+    buf_puts(b, j->kind == 'o' ? "{" : "[");
+    for (int i = 0; i < j->n; i++) {
+        if (i) buf_puts(b, ",");
+        if (j->kind == 'o') itf_string(b, j->keys[i]), buf_puts(b, ":");
+        json_write(b, j->v[i]);
+    }
+    buf_puts(b, j->kind == 'o' ? "}" : "]");
+}
+
+static int command_options(int argc, char **argv, ManyanOptions *o);
+
+static const char *mcp_self;   /* the executable, which each check runs */
+static FILE *mcp_out;          /* the responses: standard output, which manyan's own printing leaves */
+
+static const char MCP_TOOLS[] =
+    "{\"tools\":["
+    "{\"name\":\"check\",\"description\":\"Model check a TLA+ spec as TLC does: its exit status and TLC's report. "
+    "args are more options of manyan's command line, as -workers 4, -inv EXPR, -deadlock, -symbolic or -lint.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\",\"description\":\"the root module's path, with or without .tla\"},"
+    "\"config\":{\"type\":\"string\",\"description\":\"the model configuration's path; SPEC.cfg if none\"},"
+    "\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\"]}},"
+    "{\"name\":\"simulate\",\"description\":\"Check random behaviors of a TLA+ spec instead of all its states, as TLC's -simulate.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"config\":{\"type\":\"string\"},"
+    "\"traces\":{\"type\":\"integer\",\"description\":\"behaviors to check\"},\"depth\":{\"type\":\"integer\",\"description\":\"states in each\"},"
+    "\"seed\":{\"type\":\"integer\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\"]}},"
+    "{\"name\":\"validate_trace\",\"description\":\"Check that a TLA+ spec has a behavior whose states are a trace's, as logged by the system it models: "
+    "ndJSON, a state a line, or ITF (.itf.json), each state naming some of the variables. Gives the longest prefix of the trace a behavior has where none has it all.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"trace\":{\"type\":\"string\",\"description\":\"the trace's path\"},"
+    "\"config\":{\"type\":\"string\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\",\"trace\"]}},"
+    "{\"name\":\"generate_test\",\"description\":\"A shortest behavior of a TLA+ spec to a state where the test, a state predicate, holds, "
+    "for a test of the system the spec models (model-based testing): its states and the action into each, in JSON.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"test\":{\"type\":\"string\",\"description\":\"a TLA+ expression of a state\"},"
+    "\"config\":{\"type\":\"string\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\",\"test\"]}},"
+    "{\"name\":\"explore\",\"description\":\"Load a TLA+ spec to step through it with next_states and evaluate: its initial states, each with an id.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"spec\":{\"type\":\"string\"},\"config\":{\"type\":\"string\"},"
+    "\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"spec\"]}},"
+    "{\"name\":\"next_states\",\"description\":\"The successors of a state of the spec explore loaded, each with an id, the action into it and its parameters.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}},\"required\":[\"id\"]}},"
+    "{\"name\":\"evaluate\",\"description\":\"The value of a TLA+ expression of the root module in a state of the spec explore loaded.\","
+    "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"},\"expression\":{\"type\":\"string\"}},\"required\":[\"id\",\"expression\"]}}"
+    "]}";
+
+/* The command line of a tool's arguments: manyan, then before, then
+   "args", -config, then the spec. */
+static char **mcp_argv(Json *a, const char *const *before) {
+    int n = 0;
+    char **argv = xcalloc(64 + (size_t)(json_get(a, "args") ? json_get(a, "args")->n : 0), sizeof *argv);
+    argv[n++] = (char *)mcp_self;
+    for (; before && *before; before++) argv[n++] = (char *)*before;
+    Json *args = json_get(a, "args");
+    for (int i = 0; args && args->kind == 'a' && i < args->n; i++) if (args->v[i]->kind == 's') argv[n++] = args->v[i]->s;
+    if (json_str(a, "config")) argv[n++] = "-config", argv[n++] = (char *)json_str(a, "config");
+    argv[n++] = (char *)json_str(a, "spec");
+    return argv;
+}
+
+/* What the command line printed, its standard output and error, in out:
+   its exit status. */
+static int mcp_run(char **argv, Buf *out) {
+#if FORKS
+    int fd[2];
+    if (pipe(fd)) return MANYAN_ERROR;
+    fflush(NULL);
+    pid_t pid = fork();
+    if (!pid) {
+        dup2(fd[1], 1), dup2(fd[1], 2), close(fd[0]), close(fd[1]);
+        execvp(argv[0], argv);
+        _exit(MANYAN_ERROR);
+    }
+    close(fd[1]);
+    char chunk[4096];
+    for (ssize_t n; (n = read(fd[0], chunk, sizeof chunk)) > 0;) buf_add(out, chunk, (size_t)n);
+    close(fd[0]);
+    int status = 0;
+    if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
+#else
+    (void)argv;
+    buf_puts(out, "manyan: -mcp runs a check as a process of its own, which this build cannot\n");
+    return MANYAN_ERROR;
 #endif
-    if (manyan_std_init()) { fprintf(stderr, "manyan: out of memory\n"); return MANYAN_ERROR; }
-    ManyanOptions o = {.result = &main_result};
-    o.check_deadlock = 1;
+}
+
+/* f's text, removed. */
+static void mcp_slurp(const char *path, Buf *out) {
+    FILE *f = fopen(path, "rb");
+    char chunk[4096];
+    for (size_t n; f && (n = fread(chunk, 1, sizeof chunk, f)) > 0;) buf_add(out, chunk, n);
+    if (f) fclose(f);
+    remove(path);
+}
+
+/* The answer of tool name to its arguments a, in text: 1 if it is an
+   error of the tool, as arguments it cannot take, not a check's verdict. */
+static int mcp_tool(const char *name, Json *a, Buf *text) {
+    static char result[4096], tmp[4096];
+    const char *dir = getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp";
+    snprintf(result, sizeof result, "%s/manyan-mcp-%ld.json", dir, (long)getpid());
+    snprintf(tmp, sizeof tmp, "%s/manyan-mcp-%ld.out", dir, (long)getpid());
+    if (!strcmp(name, "next_states") || !strcmp(name, "evaluate")) {
+        Json *id = json_get(a, "id");
+        const char *expr = json_str(a, "expression");
+        if (!id || id->kind != 'n' || (*name == 'e' && !expr)) return buf_puts(text, "next_states takes an id, and evaluate an expression too"), 1;
+        const char *answer = *name == 'n' ? manyan_next((long)id->num) : manyan_eval((long)id->num, expr);
+        if (!answer) return buf_puts(text, "No spec is loaded: explore loads one."), 1;
+        buf_puts(text, answer);
+        return !strncmp(answer, "{\"error\"", 8);
+    }
+    if (!json_str(a, "spec")) return buf_puts(text, "The spec's path is missing."), 1;
+    if (!strcmp(name, "explore")) {   /* in this process: what loading printed, then the initial states */
+        const char *before[] = {NULL};
+        char **argv = mcp_argv(a, before);
+        int argc = 0;
+        while (argv[argc]) argc++;
+        ManyanOptions o;
+        fflush(stdout);
+        int saved = dup(1), f = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (f >= 0) dup2(f, 1), close(f);
+        int status = command_options(argc, argv, &o);
+        if (status < 0) status = manyan_explore(&o);
+        fflush(stdout);
+        dup2(saved, 1), close(saved);
+        mcp_slurp(tmp, text);
+        if (status) return buf_printf(text, "exit %d\n", status), 1;
+        buf_puts(text, manyan_initial());
+        return 0;
+    }
+    char depth[32], traces[48], seed[32];
+    const char *check[] = {"-result", result, NULL}, *sim[] = {"-result", result, "-simulate", traces, "-depth", depth, "-seed", seed, NULL},
+               *validate[] = {"-validateTrace", json_str(a, "trace"), NULL}, *test[] = {"-result", result, "-inv", NULL, NULL};
+    const char *const *before = check;
+    if (!strcmp(name, "simulate")) {
+        Json *t = json_get(a, "traces"), *d = json_get(a, "depth"), *s = json_get(a, "seed");
+        snprintf(traces, sizeof traces, "num=%ld", t && t->kind == 'n' ? (long)t->num : 1L);
+        snprintf(depth, sizeof depth, "%ld", d && d->kind == 'n' ? (long)d->num : 100L);
+        snprintf(seed, sizeof seed, "%lld", s && s->kind == 'n' ? (long long)s->num : (long long)time(NULL));
+        before = sim;
+    } else if (!strcmp(name, "validate_trace")) {
+        if (!validate[1]) return buf_puts(text, "The trace's path is missing."), 1;
+        before = validate;
+    } else if (!strcmp(name, "generate_test")) {
+        if (!json_str(a, "test")) return buf_puts(text, "The test is missing."), 1;
+        Buf inv = {0};
+        buf_printf(&inv, "~(%s)", json_str(a, "test"));
+        test[3] = inv.s;
+        before = test;
+    } else if (strcmp(name, "check")) return buf_printf(text, "There is no tool %s.", name), 1;
+    remove(result);
+    Buf out = {0};
+    int status = mcp_run(mcp_argv(a, before), &out);
+    if (before == test) {   /* the behavior the check found, which violates the test's negation */
+        Buf found = {0};
+        mcp_slurp(result, &found);
+        if (status == MANYAN_VIOLATION_SAFETY && found.n) { buf_puts(text, found.s); return 0; }
+        buf_puts(text, status ? "" : "No reachable state satisfies the test.\n");
+    } else remove(result);
+    buf_printf(text, "exit %d\n", status);
+    if (out.n) buf_add(text, out.s, out.n);
+    return 0;
+}
+
+static void mcp_reply(Json *id, const char *result, const char *error) {
+    Buf b = {0};
+    buf_puts(&b, "{\"jsonrpc\":\"2.0\",\"id\":");
+    json_write(&b, id);
+    if (error) buf_printf(&b, ",\"error\":{\"code\":%d,\"message\":\"%s\"}}\n", *error == 'M' ? -32601 : -32600, error);
+    else buf_printf(&b, ",\"result\":%s}\n", result);
+    fwrite(b.s, 1, b.n, mcp_out);
+    fflush(mcp_out);
+    xfree(b.s);
+}
+
+static int mcp_serve(const char *self) {
+    mcp_self = self;
+    int fd = dup(1);
+    if (fd < 0 || !(mcp_out = fdopen(fd, "w")) || dup2(2, 1) < 0) return MANYAN_ERROR;   /* what manyan prints is the log's */
+    Buf line = {0};
+    for (int c;;) {
+        line.n = 0;
+        while ((c = getchar()) != EOF && c != '\n') { char ch = (char)c; buf_add(&line, &ch, 1); }
+        if (c == EOF && !line.n) return MANYAN_OK;
+        buf_add(&line, "", 1);
+        const char *p = line.s;
+        Json *m = json_parse(&p, 0), *id = json_get(m, "id");
+        const char *method = json_str(m, "method");
+        if (!m || !method) {
+            if (m && id) mcp_reply(id, NULL, "Invalid Request");
+            continue;
+        }
+        if (!id) continue;   /* a notification, as notifications/initialized */
+        if (!strcmp(method, "initialize")) {
+            const char *version = json_str(json_get(m, "params"), "protocolVersion");
+            Buf r = {0};
+            buf_puts(&r, "{\"protocolVersion\":");
+            itf_string(&r, version ? version : "2025-06-18");
+            buf_puts(&r, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"manyan\",\"version\":\"" MANYAN_VERSION "\"},"
+                         "\"instructions\":\"Manyan checks TLA+ specs as TLC does. Paths are the server's, relative to its directory.\"}");
+            mcp_reply(id, r.s, NULL);
+            xfree(r.s);
+        } else if (!strcmp(method, "ping")) mcp_reply(id, "{}", NULL);
+        else if (!strcmp(method, "tools/list")) mcp_reply(id, MCP_TOOLS, NULL);
+        else if (!strcmp(method, "tools/call")) {
+            Json *params = json_get(m, "params");
+            Buf text = {0}, r = {0};
+            buf_puts(&text, "");
+            int error = mcp_tool(json_str(params, "name") ? json_str(params, "name") : "", json_get(params, "arguments"), &text);
+            buf_puts(&r, "{\"content\":[{\"type\":\"text\",\"text\":");
+            itf_string(&r, text.s);
+            buf_printf(&r, "}],\"isError\":%s}", error ? "true" : "false");
+            mcp_reply(id, r.s, NULL);
+            xfree(text.s), xfree(r.s);
+        } else mcp_reply(id, NULL, "Method not found");
+    }
+}
+
+/* The options of the command line argv into o: -1, or the exit status of
+   one that checks nothing, as a usage error. */
+static int command_options(int argc, char **argv, ManyanOptions *o) {
+    *o = (ManyanOptions){.result = &main_result};
+    o->check_deadlock = 1;
     const char **properties = xcalloc((size_t)argc, sizeof(char *));
     const char **invariants = xcalloc((size_t)argc, sizeof(char *));
     const char **postconditions = xcalloc((size_t)argc, sizeof(char *));
     const char **dump_traces = xcalloc((size_t)argc, sizeof(char *));
     int nproperties = 0, ninvariants = 0, npostconditions = 0, ndump_traces = 0;
-    o.dump_traces = dump_traces;
-    o.properties = properties;
-    o.invariants = invariants;
-    o.postconditions = postconditions;
+    o->dump_traces = dump_traces;
+    o->properties = properties;
+    o->invariants = invariants;
+    o->postconditions = postconditions;
     const char *usage = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n";
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-config") == 0 && i + 1 < argc) o.config = argv[++i];
-        else if (strcmp(argv[i], "-deadlock") == 0) o.check_deadlock = 0;
+        if (strcmp(argv[i], "-config") == 0 && i + 1 < argc) o->config = argv[++i];
+        else if (strcmp(argv[i], "-deadlock") == 0) o->check_deadlock = 0;
         else if (strcmp(argv[i], "-simulate") == 0 || strcmp(argv[i], "-generate") == 0) {
-            o.simulate = 1;
-            o.generate = argv[i][1] == 'g';
+            o->simulate = 1;
+            o->generate = argv[i][1] == 'g';
             if (i + 1 < argc && (strstr(argv[i + 1], "num=") || strstr(argv[i + 1], "file="))) {
                 for (char *arg = strtok(argv[++i], ","); arg; arg = strtok(NULL, ","))
-                    if (strncmp(arg, "num=", 4) == 0) o.traces = atol(arg + 4);
-                    else if (strncmp(arg, "file=", 5) == 0) o.trace_file = arg + 5;
-                    else { fprintf(stderr, "manyan: %s %s is not supported\n", o.generate ? "-generate" : "-simulate", arg); return MANYAN_ERROR; }
+                    if (strncmp(arg, "num=", 4) == 0) o->traces = atol(arg + 4);
+                    else if (strncmp(arg, "file=", 5) == 0) o->trace_file = arg + 5;
+                    else { fprintf(stderr, "manyan: %s %s is not supported\n", o->generate ? "-generate" : "-simulate", arg); return MANYAN_ERROR; }
             }
         }
-        else if (strcmp(argv[i], "-depth") == 0 && i + 1 < argc) o.depth = (long)integer_arg(argv, &i);
+        else if (strcmp(argv[i], "-depth") == 0 && i + 1 < argc) o->depth = (long)integer_arg(argv, &i);
         else if (strcmp(argv[i], "-dfid") == 0 && i + 1 < argc) {
-            if ((o.dfid = (long)integer_arg(argv, &i)) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
-            o.dfid_given = 1;
+            if ((o->dfid = (long)integer_arg(argv, &i)) < 0) { fprintf(stderr, "manyan: -dfid takes a nonnegative integer\n"); return MANYAN_ERROR; }
+            o->dfid_given = 1;
         }
-        else if (strcmp(argv[i], "-terse") == 0) o.terse = 1;
+        else if (strcmp(argv[i], "-terse") == 0) o->terse = 1;
         else if (strcmp(argv[i], "-integers") == 0 && i + 1 < argc) {
             long long bits = integer_arg(argv, &i);
-            o.integers = bits == 32 || bits == 64 ? (int)bits : -1;
+            o->integers = bits == 32 || bits == 64 ? (int)bits : -1;
         }
-        else if (strcmp(argv[i], "-symbolic") == 0) o.symbolic = 1;
-        else if (strcmp(argv[i], "-typecheck") == 0) o.typecheck = 1;
-        else if (strcmp(argv[i], "-lint") == 0) o.lint = 1;
-        else if (strcmp(argv[i], "-fmt") == 0) o.fmt = 1;
-        else if (strcmp(argv[i], "-length") == 0 && i + 1 < argc) { o.length = (long)integer_arg(argv, &i); o.length_given = 1; }
-        else if (strcmp(argv[i], "-cinit") == 0 && i + 1 < argc) o.cinit = argv[++i];
-        else if (strcmp(argv[i], "-max-error") == 0 && i + 1 < argc) o.max_error = (long)integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-run-dir") == 0 && i + 1 < argc) o.run_dir = argv[++i];
-        else if (strcmp(argv[i], "-seed") == 0 && i + 1 < argc) { o.seed = integer_arg(argv, &i); o.seed_given = 1; }
-        else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o.stack = (int)integer_arg(argv, &i);
-        else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o.aril = integer_arg(argv, &i);
+        else if (strcmp(argv[i], "-symbolic") == 0) o->symbolic = 1;
+        else if (strcmp(argv[i], "-typecheck") == 0) o->typecheck = 1;
+        else if (strcmp(argv[i], "-lint") == 0) o->lint = 1;
+        else if (strcmp(argv[i], "-fmt") == 0) o->fmt = 1;
+        else if (strcmp(argv[i], "-length") == 0 && i + 1 < argc) { o->length = (long)integer_arg(argv, &i); o->length_given = 1; }
+        else if (strcmp(argv[i], "-cinit") == 0 && i + 1 < argc) o->cinit = argv[++i];
+        else if (strcmp(argv[i], "-max-error") == 0 && i + 1 < argc) o->max_error = (long)integer_arg(argv, &i);
+        else if (strcmp(argv[i], "-run-dir") == 0 && i + 1 < argc) o->run_dir = argv[++i];
+        else if (strcmp(argv[i], "-seed") == 0 && i + 1 < argc) { o->seed = integer_arg(argv, &i); o->seed_given = 1; }
+        else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(argv, &i);
+        else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(argv, &i);
         else if (strcmp(argv[i], "-workers") == 0 && i + 1 < argc) {
-            if (strcmp(argv[i + 1], "auto") == 0) o.workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
-            else if ((o.workers = (int)integer_arg(argv, &i)) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
+            if (strcmp(argv[i + 1], "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
+            else if ((o->workers = (int)integer_arg(argv, &i)) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
         else if (strcmp(argv[i], "-dump") == 0 && i + 1 < argc) {
             /* As TLC: -dump dot[,actionlabels,...] FILE writes FILE.dot, -dump FILE the states to FILE.dump. */
             const char *format = argv[++i];
             int dot = !strncmp(format, "dot", 3) && (!format[3] || format[3] == ',') && i + 1 < argc;
             const char *file = dot ? argv[++i] : format, *ext = dot ? ".dot" : ".dump";
-            o.dump_actions = dot && strstr(format, "actionlabels") != NULL;
-            o.dump_text = !dot;
+            o->dump_actions = dot && strstr(format, "actionlabels") != NULL;
+            o->dump_text = !dot;
             size_t n = strlen(file), k = strlen(ext);
             char *path = xmalloc(n + k + 1);
             sprintf(path, "%s%s", file, n >= k && strcmp(file + n - k, ext) == 0 ? "" : ext);
-            o.dump = path;
+            o->dump = path;
         } else if (strcmp(argv[i], "-version") == 0) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
-        else if (strcmp(argv[i], "-nowarning") == 0) o.nowarning = 1;
-        else if (strcmp(argv[i], "-tool") == 0) o.tool = 1;
-        else if (strcmp(argv[i], "-difftrace") == 0) o.difftrace = 1;
-        else if (strcmp(argv[i], "-continue") == 0) o.keep_going = 1;
-        else if (strcmp(argv[i], "-view") == 0) o.view = 1;
-        else if (strcmp(argv[i], "-userFile") == 0 && i + 1 < argc) o.user_file = argv[++i];
+        else if (strcmp(argv[i], "-nowarning") == 0) o->nowarning = 1;
+        else if (strcmp(argv[i], "-tool") == 0) o->tool = 1;
+        else if (strcmp(argv[i], "-difftrace") == 0) o->difftrace = 1;
+        else if (strcmp(argv[i], "-continue") == 0) o->keep_going = 1;
+        else if (strcmp(argv[i], "-view") == 0) o->view = 1;
+        else if (strcmp(argv[i], "-userFile") == 0 && i + 1 < argc) o->user_file = argv[++i];
         else if (strcmp(argv[i], "-result") == 0 && i + 1 < argc) {
             /* what the check found, in JSON, written as it ends however it ends */
             if (result_file) fclose(result_file);
@@ -32412,22 +32855,22 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "-fp") == 0 && i + 1 < argc) {
             char *end, *n = argv[++i];
             long k = strtol(n, &end, 10);
-            o.fp = *n && !*end && k == (int)k ? (int)k : -1;
+            o->fp = *n && !*end && k == (int)k ? (int)k : -1;
         }
-        else if (!strcmp(argv[i], "-metadir") && i + 1 < argc) o.metadir = argv[++i];
+        else if (!strcmp(argv[i], "-metadir") && i + 1 < argc) o->metadir = argv[++i];
         else if (!strcmp(argv[i], "-maxSetSize") && i + 1 < argc) {
-            o.max_set_size = integer_arg(argv, &i), o.max_set_size_given = 1;
-            if (o.max_set_size < 0 || o.max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
+            o->max_set_size = integer_arg(argv, &i), o->max_set_size_given = 1;
+            if (o->max_set_size < 0 || o->max_set_size > INT32_MAX) { fprintf(stderr, "manyan: -maxSetSize takes an integer from 0 to %d\n", INT32_MAX); return MANYAN_ERROR; }
         }
         else if (!strcmp(argv[i], "-coverage") && i + 1 < argc) {
             long long minutes = integer_arg(argv, &i);
             if (minutes < 0 || minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
-            o.coverage = (int)minutes, o.coverage_given = 1;
+            o->coverage = (int)minutes, o->coverage_given = 1;
         }
         else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
             char *end, *n = argv[++i];
-            o.fpmem = strtod(n, &end);
-            if (!*n || *end || !(o.fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
+            o->fpmem = strtod(n, &end);
+            if (!*n || *end || !(o->fpmem >= 0)) { fprintf(stderr, "manyan: -fpmem takes a fraction or bytes, not %s\n", n); return MANYAN_ERROR; }
         }
         /* TLC's, for its fingerprint set's files and when it checks liveness:
            manyan checks liveness once the states are found */
@@ -32437,41 +32880,62 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "-lncheck") && i + 1 < argc) i++;
         /* the trace spec, its behavior's JSON, and reading one back */
-        else if (!strcmp(argv[i], "-teSpecOutDir") && i + 1 < argc) o.te_spec_out = argv[++i];
-        else if (!strcmp(argv[i], "-generateSpecTE")) o.te_spec = 1, i += i + 1 < argc && !strcmp(argv[i + 1], "nomonolith");
-        else if (!strcmp(argv[i], "-noGenerateSpecTE") || !strcasecmp(argv[i], "-noTE")) o.no_te_spec = 1;
-        else if (!strcmp(argv[i], "-noGenerateSpecTEBin") || !strcasecmp(argv[i], "-noTEBin")) o.no_te_json = 1;
+        else if (!strcmp(argv[i], "-teSpecOutDir") && i + 1 < argc) o->te_spec_out = argv[++i];
+        else if (!strcmp(argv[i], "-generateSpecTE")) o->te_spec = 1, i += i + 1 < argc && !strcmp(argv[i + 1], "nomonolith");
+        else if (!strcmp(argv[i], "-noGenerateSpecTE") || !strcasecmp(argv[i], "-noTE")) o->no_te_spec = 1;
+        else if (!strcmp(argv[i], "-noGenerateSpecTEBin") || !strcasecmp(argv[i], "-noTEBin")) o->no_te_json = 1;
         else if (!strcasecmp(argv[i], "-loadTrace") && i + 2 < argc) {
             if (strcasecmp(argv[i + 1], "json")) {
                 fprintf(stderr, "manyan: -loadTrace reads json, not %s\n", argv[i + 1]);
                 return MANYAN_ERROR;
             }
-            o.load_trace = argv[i += 2];
+            o->load_trace = argv[i += 2];
         }
-        else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o.validate_trace = argv[++i];
+        else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o->validate_trace = argv[++i];
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
             char *end, *n = argv[++i];
-            o.checkpoint = strtod(n, &end);
-            if (!*n || *end || !(o.checkpoint >= 0)) { fprintf(stderr, "manyan: -checkpoint takes minutes, not %s\n", n); return MANYAN_ERROR; }
+            o->checkpoint = strtod(n, &end);
+            if (!*n || *end || !(o->checkpoint >= 0)) { fprintf(stderr, "manyan: -checkpoint takes minutes, not %s\n", n); return MANYAN_ERROR; }
         }
-        else if (!strcmp(argv[i], "-recover") && i + 1 < argc) o.recover = argv[++i];
-        else if (!strcmp(argv[i], "-gzip")) o.gzip = 1;
-        else if (!strcmp(argv[i], "-messagesAsErrors") && i + 1 < argc) o.messages_as_errors = argv[++i];
-        else if (!strcmp(argv[i], "-suppressMessages") && i + 1 < argc) o.suppress_messages = argv[++i];
-        else if (!strcmp(argv[i], "-allow-io")) o.allow_io = 1;
+        else if (!strcmp(argv[i], "-recover") && i + 1 < argc) o->recover = argv[++i];
+        else if (!strcmp(argv[i], "-gzip")) o->gzip = 1;
+        else if (!strcmp(argv[i], "-messagesAsErrors") && i + 1 < argc) o->messages_as_errors = argv[++i];
+        else if (!strcmp(argv[i], "-suppressMessages") && i + 1 < argc) o->suppress_messages = argv[++i];
+        else if (!strcmp(argv[i], "-allow-io")) o->allow_io = 1;
         else if (!strcmp(argv[i], "-cleanup")) {}
         else if (argv[i][0] == '-') { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
-        else o.spec = argv[i];
+        else o->spec = argv[i];
     }
-    if (!o.spec) {
+    if (!o->spec) {
         fprintf(stderr, "%s", usage);
         return MANYAN_ERROR;
     }
-    int status = manyan_check(&o);
+    return -1;
+}
+
+int main(int argc, char **argv) {
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
+#endif
+    if (manyan_std_init()) { fprintf(stderr, "manyan: out of memory\n"); return MANYAN_ERROR; }
+    if (argc == 2 && !strcmp(argv[1], "-mcp")) return mcp_serve(argv[0]);
+    ManyanOptions o;
+    int status = command_options(argc, argv, &o);
+    if (status >= 0) return status;
+    status = manyan_check(&o);
     if (result_file) write_result();
 #ifdef MANYAN_LEAK_CHECK
     __lsan_do_leak_check();   /* what manyan_check made and returned without is lost */
 #endif
     return status;
+}
+
+/* manyan_explore with the options of a command line, for a caller with no
+   ManyanOptions to fill, as JavaScript's of WebAssembly. */
+int manyan_explore_args(int argc, char **argv) {
+    if (manyan_std_init()) return MANYAN_ERROR;
+    ManyanOptions o;
+    int status = command_options(argc, argv, &o);
+    return status >= 0 ? status : manyan_explore(&o);
 }
 #endif
