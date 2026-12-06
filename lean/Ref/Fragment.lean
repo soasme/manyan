@@ -25,7 +25,9 @@ The fragment:
   `r["f"]`), and `[f EXCEPT !p = e, ...]`, each path `p` of atoms down
   functions, its `e` of the kind there for each `@`; and recursive
   functions `f[x \in S] == e` to a plain kind (atoms, Booleans, and
-  sets of a plain kind), where a function solves `e` for `f` (`D.fix`);
+  sets of a plain kind), or to functions to one that `e` builds
+  enumerated (`Table`: a tuple, a record, an `EXCEPT`), where a function
+  solves `e` for `f` (`D.fix`);
 - Booleans: `=` and `\in` of any kind, `\subseteq` of sets of atoms,
   `/\`, `\/`, `~`, `\A x \in S : p` and `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
@@ -58,8 +60,9 @@ then the depth, then the expression, gives an answer at each depth up
 to `k` as claimed at `(j, k)`: a value kept unevaluated answers at
 level `j` by the theorem one level down. A recursive function's body,
 below a depth, applies the function only below it: so by induction on
-the level and the depth it is as claimed (`recfcn_fits`; `exF_one`,
-`exG_one`: examples). So a Boolean of the fragment answers, where it
+the level and the depth it is as claimed, its values claimed alike at
+every depth (`Settled`; `recfcn_fits`; `exF_one`, `exG_one`, `exH_one`:
+examples). So a Boolean of the fragment answers, where it
 answers, its denotation, and two environments whose names denote alike
 (one `δ` for both), however their values are written, give it the same
 answer (`Frag.twins`).
@@ -1243,6 +1246,16 @@ def argDef (w : World) (ρ : Env) : Expr → Def
 theorem arg_eq (c : Ctx) {w} (hw : c.w = w) (ρ a) : c.arg ρ a = argDef w ρ a := by
   subst hw; cases a <;> rfl
 
+/-- An expression whose value, where it has one, is a function
+enumerated: a tuple, a record, or an `EXCEPT` down paths of a key at
+least, through `IF` and `LET`. -/
+inductive Table (w : World) : Env → Expr → Prop
+  | tuple {ρ ts} : Builtin w ρ "<<>>" → Table w ρ (.op "<<>>" ts)
+  | record {ρ fields} : Table w ρ (.record fields)
+  | except {ρ f us} : us ≠ [] → (∀ u ∈ us, u.1 ≠ []) → Table w ρ (.except f us)
+  | ite {ρ p a b} : Builtin w ρ "IF" → Table w ρ a → Table w ρ b → Table w ρ (.op "IF" [p, a, b])
+  | letIn {ρ x d body} : Table w ((x, .expr d ρ) :: ρ) body → Table w ρ (.letIn x [] d body)
+
 
 /-! ## Sets enumerated -/
 
@@ -1468,6 +1481,10 @@ def Kind.plain : Kind → Prop
   | .set κ => κ.plain
   | _ => True
 
+/-- `R` is claimed alike at every depth: of a plain kind, or a function
+to one, enumerated. -/
+def Settled (κ : Kind) (R : Val) : Prop := κ.plain ∨ ∃ κ', κ = .fcn κ' ∧ κ'.plain ∧ ∃ g, R = .fcn g
+
 /-- `(j', k')` is below `(j, k)`: the same level and no deeper, or a lower
 level and no deeper than it. -/
 def Below (j' k' j k : Nat) : Prop := (j' = j ∧ k' ≤ k) ∨ (j' < j ∧ k' ≤ j')
@@ -1592,6 +1609,14 @@ theorem Fits.plain : ∀ {κ j k k' d R}, κ.plain → Fits χ w j k κ d R → 
     rcases h.cases_set with ⟨l, rfl⟩ | ⟨rfl, s, rfl⟩
     · exact Fits.of_elems ((Fits.elems h).imp fun _ _ h => Fits.plain (κ := κ) hκ h)
     · exact h
+
+/-- A value settled claims the same at every depth observed. -/
+theorem Fits.settled {κ j k k' d R} (h : Fits χ w j k κ d R) (hR : Settled κ R) : Fits χ w j k' κ d R := by
+  rcases hR with hκ | ⟨κ', rfl, hκ, g, rfl⟩
+  · exact Fits.plain hκ h
+  · have hF : Fcn χ w j k (Fits χ w j k κ') (Fits χ w (j - 1) (j - 1) κ') (.fcn g) d.1 d.2 := h
+    obtain ⟨g', e, hg, hc⟩ := hF.2.resolve_right fun ⟨_, _, _, _, _, e, _⟩ => by cases e
+    exact ⟨hF.1, .inl ⟨g', e, fun v u h => ⟨(hg v u h).1, Fits.plain hκ (hg v u h).2⟩, hc⟩⟩
 
 /-- What a value is as, anything `=` to it, it is as. -/
 theorem Fits.congr : ∀ {κ j k} {d d' : Den κ} {R}, Den.eqv κ d d' → Fits χ w j k κ d R → Fits χ w j k κ d' R
@@ -1907,7 +1932,9 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | ite {j k ρ δ p a b κ} : Builtin w ρ "IF" → Frag j k ρ δ .bool p →
       ((den δ p).holds → Frag j k ρ δ κ a) → (¬ (den δ p).holds → Frag j k ρ δ κ b) →
       Frag j k ρ δ κ (.op "IF" [p, a, b])
-  | recfcn {j k ρ δ x s e κ} : Frag j k ρ δ (.set .atom) s → κ.plain → δ.kind (.bind .recfcn x s e) = .fcn κ →
+  | recfcn {j k ρ δ x s e κ} : Frag j k ρ δ (.set .atom) s →
+      (κ.plain ∨ ∃ κ', κ = .fcn κ' ∧ κ'.plain ∧ ∀ v F, Table w ((x, .val v) :: ("$self", .val F) :: ρ) e) →
+      δ.kind (.bind .recfcn x s e) = .fcn κ →
       (∃ G : Val → Den κ, ∀ v, (den δ s).get (.set .atom) v →
         G v = (den ((δ.bind "$self" ⟨.fcn κ, ((den δ s).get (.set .atom), G)⟩).bind x ⟨.atom, v⟩) e).get κ) →
       (∀ j' k', Below j' k' j k → ∀ F v, FitsD χ w j' k' (.fcn κ) (den δ (.bind .recfcn x s e)) F →
@@ -2208,23 +2235,129 @@ theorem strictApp_good {σ ρ f a n} {Φf Φa Ψ : Val → Prop}
   rw [strict_two _ (by decide) (by decide) (by decide)]
   exact hs F A hF hA
 
-/-- A recursive function, kept unevaluated, to values of a plain kind:
-where its body at each `(j', k')` below `(j, k)`, the same level less
-deep or a lower level, with the function as claimed there, is as claimed
-there, the function is as claimed at `(j, k)`. By induction on the
+theorem ok_bind {α β : Type} {m : M α} {f : α → M β} {b} (h : (m >>= f) = .ok b) : ∃ a, m = .ok a ∧ f a = .ok b := by
+  cases m with
+  | error e => cases h
+  | ok a => exact ⟨a, rfl, h⟩
+
+theorem ok_map {α β : Type} {m : M α} {f : α → β} {b} (h : (f <$> m) = .ok b) : ∃ a, m = .ok a ∧ b = f a := by
+  cases m with
+  | error e => cases h
+  | ok a => cases h; exact ⟨a, rfl, rfl⟩
+
+/-- A value as `Φ` says, where there is one, and as `Ψ`. -/
+theorem Good.and_ok {α : Type} {r : M α} {Φ Ψ : α → Prop} (h : Good r Φ) (h' : ∀ a, r = .ok a → Ψ a) :
+    Good r fun a => Φ a ∧ Ψ a :=
+  fun kn => let ⟨a, e, ha⟩ := h kn; ⟨a, e, ha, h' a e⟩
+
+theorem sem_succ_ok {n σ ρ e R} (h : sem (.classical χ) w (n + 1) σ ρ e = .ok R) :
+    ∃ R', (tie (.classical χ) w n).eval σ ρ e = .ok R' ∧ R = R'.canon := by
+  change Val.canon <$> (tie (.classical χ) w n).eval σ ρ e = _ at h
+  exact ok_map h
+
+/-- `EXCEPT` down paths of a key at least, of a function enumerated or
+not: enumerated, where it has a value. -/
+theorem update_fcn (c : Ctx) (σ ρ) : ∀ {us : List (List Expr × Expr)}, us ≠ [] → (∀ u ∈ us, u.1 ≠ []) →
+    ∀ {v R}, us.foldlM (fun v (path, e) => do c.update σ ρ v (← path.mapM (c.ev σ ρ)) e) v = .ok R →
+      ∃ g, R = .fcn g
+  | [], h, _, _, _ => absurd rfl h
+  | (p, e) :: us, _, hp, v, R => by
+    intro h
+    rw [List.foldlM_cons] at h
+    obtain ⟨v', h1, h2⟩ := ok_bind h
+    obtain ⟨ks, hks, h1⟩ := ok_bind h1
+    have hv' : ∃ g, v' = .fcn g := by
+      obtain ⟨t, p', rfl⟩ : ∃ t p', p = t :: p' := by
+        cases p with
+        | nil => exact absurd rfl (hp _ (.head _))
+        | cons t p' => exact ⟨t, p', rfl⟩
+      rw [List.mapM_cons] at hks
+      obtain ⟨K, -, hks⟩ := ok_bind hks
+      obtain ⟨Ks, -, hks⟩ := ok_bind hks
+      cases hks
+      cases v with
+      | fcn g =>
+        simp only [Ctx.update] at h1
+        obtain ⟨g', -, h1⟩ := ok_bind h1
+        cases h1; exact ⟨_, rfl⟩
+      | _ => simp [Ctx.update, unknown] at h1 <;> cases h1
+    cases us with
+    | nil => cases h2; exact hv'
+    | cons u us => exact update_fcn c σ ρ (List.cons_ne_nil _ _) (fun u hu => hp u (.tail _ hu)) h2
+
+/-- A `Table`'s value, where it has one, is a function enumerated. -/
+theorem Table.fcn {ρ e} (h : Table w ρ e) : ∀ n σ R, sem (.classical χ) w n σ ρ e = .ok R → ∃ g, R = .fcn g := by
+  induction h with
+  | @tuple ρ ts hb =>
+    intro n σ R hR
+    cases n with
+    | zero => cases hR
+    | succ n =>
+      obtain ⟨R', h, rfl⟩ := sem_succ_ok hR
+      change (tie _ w n).op σ ρ "<<>>" ts = _ at h
+      rw [op_strict _ (hb.lookup n) (by simp [special])] at h
+      unfold Ctx.op.strictOp at h
+      obtain ⟨vs, -, h⟩ := ok_bind h
+      obtain ⟨vs', -, h⟩ := ok_bind h
+      cases h
+      exact ⟨_, canon_fcn _⟩
+  | record =>
+    intro n σ R hR
+    cases n with
+    | zero => cases hR
+    | succ n =>
+      obtain ⟨R', h, rfl⟩ := sem_succ_ok hR
+      obtain ⟨g, -, h⟩ := ok_bind h
+      unfold Ctx.mkFcn at h
+      obtain ⟨g', -, rfl⟩ := ok_map h
+      exact ⟨_, canon_fcn _⟩
+  | except hu hp =>
+    intro n σ R hR
+    cases n with
+    | zero => cases hR
+    | succ n =>
+      obtain ⟨R', h, rfl⟩ := sem_succ_ok hR
+      obtain ⟨F, -, h⟩ := ok_bind h
+      obtain ⟨g, rfl⟩ := update_fcn _ _ _ hu hp h
+      exact ⟨_, canon_fcn _⟩
+  | @ite ρ p a b hb _ _ iha ihb =>
+    intro n σ R hR
+    cases n with
+    | zero => cases hR
+    | succ n =>
+      obtain ⟨R', h, rfl⟩ := sem_succ_ok hR
+      change (tie _ w n).op σ ρ "IF" [p, a, b] = _ at h
+      rw [op_if _ (hb.lookup n)] at h
+      obtain ⟨c, -, h⟩ := ok_bind h
+      cases c
+      · obtain ⟨g, rfl⟩ := ihb n σ _ h; exact ⟨_, canon_fcn _⟩
+      · obtain ⟨g, rfl⟩ := iha n σ _ h; exact ⟨_, canon_fcn _⟩
+  | letIn _ ih =>
+    intro n σ R hR
+    cases n with
+    | zero => cases hR
+    | succ n =>
+      obtain ⟨R', h, rfl⟩ := sem_succ_ok hR
+      obtain ⟨g, rfl⟩ := ih n σ _ h
+      exact ⟨_, canon_fcn _⟩
+
+/-- A recursive function, kept unevaluated, to values settled: where its
+body at each `(j', k')` below `(j, k)`, the same level less deep or a
+lower level, with the function as claimed there, is as claimed there and
+settled, the function is as claimed at `(j, k)`. By induction on the
 level, then on the depth: below the depth, the function the body applies
-is as claimed. -/
-theorem recfcn_fits {κ} (hκ : κ.plain) {j k S x e ρ σ} {P : Val → Prop} {G : Val → Den κ}
+is as claimed, and so is a value settled at any depth. -/
+theorem recfcn_fits {κ j k S x e ρ σ} {P : Val → Prop} {G : Val → Den κ}
     (hP : ∀ v, P v → v.atom) (hS : Atoms χ w j S P) (hn : ∀ l, S = .set l → l.Nodup)
     (ih : ∀ j' k', (j' = j ∧ k' < k) ∨ (j' < j ∧ k' ≤ j') →
       ∀ F, Fits χ w j' k' (.fcn κ) (P, G) F → F = .lazy (.fcn S x e ρ σ) → ∀ i ≤ k', ∀ a, P a →
       Good ((tie (.classical χ) w i).ev σ ((x, .val a) :: ("$self", .val F) :: ρ) e)
-        (Fits χ w j' k' κ (G a))) :
+        fun R => Fits χ w j' k' κ (G a) R ∧ Settled κ R) :
     Fits χ w j k (.fcn κ) (P, G) (.lazy (.fcn S x e ρ σ)) := by
   -- Below `j`, at each level, by induction on it, then on the depth.
   have E : ∀ j', j' < j → ∀ i < j', ∀ a, P a →
       Good ((tie (.classical χ) w i).ev σ ((x, .val a) :: ("$self", .val (.lazy (.fcn S x e ρ σ))) :: ρ) e)
-        (Fits χ w j' j' κ (G a)) := by
+        fun R => Fits χ w j' j' κ (G a) R ∧ Settled κ R := by
     intro j'
     induction j' using Nat.strongRecOn with
     | _ j' ihj =>
@@ -2234,20 +2367,26 @@ theorem recfcn_fits {κ} (hκ : κ.plain) {j k S x e ρ σ} {P : Val → Prop} {
         intro hi a ha
         have hF : Fits χ w j' i (.fcn κ) (P, G) (.lazy (.fcn S x e ρ σ)) :=
           ⟨hP, .inr ⟨S, x, e, ρ, σ, rfl, hS.mono (by omega), hn,
-            fun i' hi' a' ha' => (ihi i' hi' (by omega) a' ha').imp fun _ h => Fits.plain hκ h,
-            fun i' hi' a' ha' => ihj (j' - 1) (by omega) (by omega) i' hi' a' ha'⟩⟩
-        exact (ih j' i (.inr ⟨hj, by omega⟩) _ hF rfl i (Nat.le_refl _) a ha).imp fun _ h => Fits.plain hκ h
-  refine ⟨hP, .inr ⟨S, x, e, ρ, σ, rfl, hS, hn, ?_, fun i hi a ha => E (j - 1) (by omega) i hi a ha⟩⟩
+            fun i' hi' a' ha' => (ihi i' hi' (by omega) a' ha').imp fun _ h => h.1.settled h.2,
+            fun i' hi' a' ha' => (ihj (j' - 1) (by omega) (by omega) i' hi' a' ha').imp fun _ h => h.1⟩⟩
+        exact (ih j' i (.inr ⟨hj, by omega⟩) _ hF rfl i (Nat.le_refl _) a ha).imp
+          fun _ h => ⟨h.1.settled h.2, h.2⟩
   -- At `j`, below `k`, by induction on the depth.
-  intro i
-  induction i using Nat.strongRecOn with
-  | _ i ihi =>
-    intro hi a ha
-    have hF : Fits χ w j i (.fcn κ) (P, G) (.lazy (.fcn S x e ρ σ)) :=
-      ⟨hP, .inr ⟨S, x, e, ρ, σ, rfl, hS, hn,
-        fun i' hi' a' ha' => (ihi i' hi' (by omega) a' ha').imp fun _ h => Fits.plain hκ h,
-        fun i' hi' a' ha' => E (j - 1) (by omega) i' hi' a' ha'⟩⟩
-    exact (ih j i (.inl ⟨rfl, hi⟩) _ hF rfl i (Nat.le_refl _) a ha).imp fun _ h => Fits.plain hκ h
+  have K : ∀ i < k, ∀ a, P a →
+      Good ((tie (.classical χ) w i).ev σ ((x, .val a) :: ("$self", .val (.lazy (.fcn S x e ρ σ))) :: ρ) e)
+        fun R => Fits χ w j k κ (G a) R ∧ Settled κ R := by
+    intro i
+    induction i using Nat.strongRecOn with
+    | _ i ihi =>
+      intro hi a ha
+      have hF : Fits χ w j i (.fcn κ) (P, G) (.lazy (.fcn S x e ρ σ)) :=
+        ⟨hP, .inr ⟨S, x, e, ρ, σ, rfl, hS, hn,
+          fun i' hi' a' ha' => (ihi i' hi' (by omega) a' ha').imp fun _ h => h.1.settled h.2,
+          fun i' hi' a' ha' => (E (j - 1) (by omega) i' hi' a' ha').imp fun _ h => h.1⟩⟩
+      exact (ih j i (.inl ⟨rfl, hi⟩) _ hF rfl i (Nat.le_refl _) a ha).imp
+        fun _ h => ⟨h.1.settled h.2, h.2⟩
+  exact ⟨hP, .inr ⟨S, x, e, ρ, σ, rfl, hS, hn, fun i hi a ha => (K i hi a ha).imp fun _ h => h.1,
+    fun i hi a ha => (E (j - 1) (by omega) i hi a ha).imp fun _ h => h.1⟩⟩
 
 /-- `CHOOSE` from a set kept unevaluated, those `Q` holds of, where
 `sat` is decided: the choice. -/
@@ -2877,16 +3016,22 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     have hn : ∀ l, S = .set l → l.Nodup := fun l e => by
       subst e; exact nodup_atoms hc fun u hu => hS.2.2.1 u ((hS.2.2.2.1 _ rfl u).1 hu)
     -- Its body at each level and depth below, with the function as claimed there.
-    refine Good.pure ⟨_, dR, recfcn_fits hκ (fun v hv => hS.2.2.1 v hv) hS hn
+    refine Good.pure ⟨_, dR, recfcn_fits (fun v hv => hS.2.2.1 v hv) hS hn
       fun j' k' hb F hF hFe i hi a ha => ?_⟩
     subst hFe
     have hb' : Below j' k' j k := by rcases hb with ⟨rfl, h⟩ | h; exact .inl ⟨rfl, by omega⟩; exact .inr h
     rw [hfix a ha]
     have hF' : FitsD χ w j' k' (.fcn κ) (den δ' (.bind .recfcn x s e)) _ := ⟨_, dR, hF⟩
+    -- Its values settled: of a plain kind, or a `Table`'s.
+    have st : ∀ R, sem (.classical χ) w i σ ((x, .val a) :: ("$self", .val (.lazy (.fcn S x e ρ' σ))) :: ρ') e = .ok R →
+        Settled κ R := fun R hR =>
+      hκ.imp id fun ⟨κ', e', hp, hT⟩ => ⟨κ', e', hp, (hT a _).fcn i σ R hR⟩
     rcases hb with ⟨hj', hk'⟩ | ⟨hj', hk'⟩
     · subst hj'
-      exact (ihk k' hk' (he j' k' hb' _ a hF' ha) i hi σ).imp fun _ h => by rw [dR] at h; exact h.get
-    · exact (ihj j' hj' k' hk' (he j' k' hb' _ a hF' ha) i hi σ).imp fun _ h => by rw [dR] at h; exact h.get
+      exact ((ihk k' hk' (he j' k' hb' _ a hF' ha) i hi σ).and_ok st).imp
+        fun _ h => ⟨by have := h.1; rw [dR] at this; exact this.get, h.2⟩
+    · exact ((ihj j' hj' k' hk' (he j' k' hb' _ a hF' ha) i hi σ).and_ok st).imp
+        fun _ h => ⟨by have := h.1; rw [dR] at this; exact this.get, h.2⟩
   | arith hl ho _ _ hv iha ihb =>
     fragcase
     refine sem_good fun n hnN σ => ?_
@@ -3076,7 +3221,7 @@ def exBuiltins (w : World) : Prop := ∀ o ∈ ["{}", "=", "IF", "app", "-"], w.
 theorem exF_frag (hw : exBuiltins w) (j k) : Frag χ w j k [] (exδ .atom) (.fcn .atom) exF := by
   have bi : ∀ {ρ : Env} {o}, o ∈ ["{}", "=", "IF", "app", "-"] → ρ.lookup o = none → Builtin w ρ o :=
     fun ho hρ => ⟨hρ, hw _ ho⟩
-  refine .recfcn (.lit (bi (by simp) rfl) rfl fun t ht => ?_) trivial rfl exF_solved fun j' k' _ F v hF hv => ?_
+  refine .recfcn (.lit (bi (by simp) rfl) rfl fun t ht => ?_) (.inl trivial) rfl exF_solved fun j' k' _ F v hF hv => ?_
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl <;> exact .int _
   simp only [den_exSet, D.get_mk] at hv
@@ -3168,7 +3313,7 @@ environment. -/
 theorem exG_frag (hw : exGBuiltins w) (j k) : Frag χ w j k [] (exδ setκ) (.fcn setκ) exG := by
   have bi : ∀ {ρ : Env} {o}, o ∈ ["{}", "=", "IF", "app", "-", "\\cup"] → ρ.lookup o = none → Builtin w ρ o :=
     fun ho hρ => ⟨hρ, hw _ ho⟩
-  refine .recfcn (.lit (bi (by simp) rfl) rfl fun t ht => ?_) trivial rfl exG_solved fun j' k' _ F v hF hv => ?_
+  refine .recfcn (.lit (bi (by simp) rfl) rfl fun t ht => ?_) (.inl trivial) rfl exG_solved fun j' k' _ F v hF hv => ?_
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl <;> exact .int _
   simp only [den_exSet, D.get_mk] at hv
@@ -3203,6 +3348,142 @@ theorem exG_one (hw : exGBuiltins w) (n σ) :
   rw [den_exG_app] at d
   obtain rfl := D.mk_inj d
   exact Atoms.congr hA fun v => by simp
+
+/-! ## An example: a recursive function to functions -/
+
+/-- The kind of `exH`'s values, functions to atoms. -/
+abbrev tκ : Kind := .fcn .atom
+
+/-- Names that denote nothing; `exH` a function to `tκ`, tuples of atoms,
+sets of atoms. -/
+noncomputable def exHδ : DEnv where
+  val _ := ⟨.bool, False⟩
+  op _ _ := ⟨.bool, False⟩
+  choose _ := .int 0
+  kind
+    | .bind .recfcn _ _ _ => .fcn tκ
+    | .op "<<>>" _ => tκ
+    | _ => .set .atom
+
+/-- `f[x \in {0, 1}] == IF x = 0 THEN <<0>> ELSE <<f[x - 1][1] + 1>>`'s
+body, as the parser gives it. -/
+def exHBody : Expr :=
+  .letIn "f" [] (.name "$self") (.op "IF" [.op "=" [.name "x", .int 0], .op "<<>>" [.int 0],
+    .op "<<>>" [.op "+" [.op "app" [.op "app" [.name "f", .op "-" [.name "x", .int 1]], .int 1], .int 1]]])
+
+/-- `f[x \in {0, 1}] == IF x = 0 THEN <<0>> ELSE <<f[x - 1][1] + 1>>`. -/
+def exH : Expr := .bind .recfcn "x" (.op "{}" [.int 0, .int 1]) exHBody
+
+/-- `<<c>>`, denoted. -/
+noncomputable def tup (c : Int) : Den tκ := (D.table .atom [(.int 1, ⟨.atom, .int c⟩)]).get tκ
+
+theorem tup_app (c : Int) : (tup c).2 (.int 1) = .int c := by
+  simp only [tup, D.table, D.get_mk]
+  exact D.tableG_eq (by simp) (List.mem_singleton.2 rfl)
+
+theorem den_exHSet : den exHδ (.op "{}" [.int 0, .int 1]) =
+    ⟨.set .atom, ((fun v => v = .int 0 ∨ v = .int 1) : Val → Prop)⟩ := by
+  rw [den_lit rfl]
+  simp [D.lit, dens, den]
+
+/-- The body at `0`. -/
+theorem den_exHBody_zero (P : Val → Prop) (G : Val → Den tκ) :
+    den ((exHδ.bind "$self" ⟨.fcn tκ, (P, G)⟩).bind "x" ⟨.atom, .int 0⟩) exHBody = D.table .atom [(.int 1, ⟨.atom, .int 0⟩)] := by
+  simp [exHBody, den, dens, DEnv.bind, Den.eqv, D.holds, exHδ, Kind.elem, keys]
+
+/-- The body at `m ≠ 0`, `f` a function `G` with `G (m - 1)` mapping `1` to `c`. -/
+theorem den_exHBody_succ (P : Val → Prop) (G : Val → Den tκ) {m c : Int} (hm : m ≠ 0)
+    (hc : (G (.int (m - 1))).2 (.int 1) = .int c) :
+    den ((exHδ.bind "$self" ⟨.fcn tκ, (P, G)⟩).bind "x" ⟨.atom, .int m⟩) exHBody =
+      D.table .atom [(.int 1, ⟨.atom, .int (c + 1)⟩)] := by
+  simp [exHBody, den, dens, DEnv.bind, Den.eqv, D.holds, D.intOps, D.arith, hm, hc, exHδ, Kind.elem, keys]
+
+open Classical in
+/-- The premise of `Frag.recfcn` holds: `<<0>>` at `0` and `<<1>>` at `1`
+solve the body. -/
+theorem exH_solved : ∃ G : Val → Den tκ, ∀ v, (den exHδ (.op "{}" [.int 0, .int 1])).get (.set .atom) v →
+    G v = (den ((exHδ.bind "$self" ⟨.fcn tκ,
+      ((den exHδ (.op "{}" [.int 0, .int 1])).get (.set .atom), G)⟩).bind "x" ⟨.atom, v⟩) exHBody).get tκ := by
+  refine ⟨fun v => if v = .int 0 then tup 0 else tup 1, fun v hv => ?_⟩
+  simp only [den_exHSet, D.get_mk] at hv ⊢
+  rcases hv with rfl | rfl
+  · rw [den_exHBody_zero]; simp [tup]
+  · rw [den_exHBody_succ _ _ (c := 0) (by decide) (by simp [tup_app])]; simp [tup]
+
+/-- The function `exH` denotes. -/
+noncomputable def fixH : Val → Den tκ :=
+  D.fix tκ (fun v => v = .int 0 ∨ v = .int 1) fun F v =>
+    (den ((exHδ.bind "$self" ⟨.fcn tκ, F⟩).bind "x" ⟨.atom, v⟩) exHBody).get tκ
+
+theorem den_exH : den exHδ exH = ⟨.fcn tκ, ((fun v => v = .int 0 ∨ v = .int 1), fixH)⟩ := by
+  unfold exH; rw [den_recfcn rfl, den_exHSet, D.get_mk]; rfl
+
+/-- So `f[0]` is `<<0>>` and `f[1]` is `<<1>>`. -/
+theorem fixH_zero : fixH (.int 0) = tup 0 := by
+  have hfix := D.fix_spec (body := fun F v =>
+    (den ((exHδ.bind "$self" ⟨.fcn tκ, F⟩).bind "x" ⟨.atom, v⟩) exHBody).get tκ) exH_solved
+  simp only [den_exHSet, D.get_mk] at hfix
+  rw [fixH, hfix (.int 0) (.inl rfl), den_exHBody_zero]; rfl
+
+theorem fixH_one : fixH (.int 1) = tup 1 := by
+  have hfix := D.fix_spec (body := fun F v =>
+    (den ((exHδ.bind "$self" ⟨.fcn tκ, F⟩).bind "x" ⟨.atom, v⟩) exHBody).get tκ) exH_solved
+  simp only [den_exHSet, D.get_mk] at hfix
+  rw [fixH, hfix (.int 1) (.inr rfl), den_exHBody_succ _ _ (c := 0) (by decide)]
+  · rfl
+  · exact (congrArg (fun G : Den tκ => G.2 (.int 1)) fixH_zero).trans (tup_app 0)
+
+/-- The names `exH` uses as builtins. -/
+def exHBuiltins (w : World) : Prop := ∀ o ∈ ["{}", "=", "IF", "app", "-", "+", "<<>>"], w.defs.lookup o = none
+
+/-- `exH` is in the fragment at every level and depth, from the empty
+environment: its body a `Table`. -/
+theorem exH_frag (hw : exHBuiltins w) (j k) : Frag χ w j k [] exHδ (.fcn tκ) exH := by
+  have bi : ∀ {ρ : Env} {o}, o ∈ ["{}", "=", "IF", "app", "-", "+", "<<>>"] → ρ.lookup o = none → Builtin w ρ o :=
+    fun ho hρ => ⟨hρ, hw _ ho⟩
+  refine .recfcn (.lit (bi (by simp) rfl) rfl fun t ht => ?_)
+    (.inr ⟨.atom, rfl, trivial, fun v F => .letIn (.ite (bi (by simp) rfl) (.tuple (bi (by simp) rfl))
+      (.tuple (bi (by simp) rfl)))⟩) rfl exH_solved fun j' k' _ F v hF hv => ?_
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl <;> exact .int _
+  simp only [den_exHSet, D.get_mk] at hv
+  have va : v.atom := by rcases hv with rfl | rfl <;> rfl
+  refine .letIn (.ite (bi (by simp) (by simp)) (.eq (κ := .atom) (bi (by simp) (by simp))
+    (.val (V := v) rfl ⟨v, by simp [DEnv.bind], va, rfl⟩) (.int 0))
+      (fun _ => .tuple (bi (by simp) (by simp)) rfl fun t ht => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at ht; subst ht; exact .int 0) fun hne => ?_)
+  have hv1 : v = .int 1 := hv.resolve_left fun h => hne (by subst h; simp [den, DEnv.bind, Den.eqv, D.holds])
+  subst hv1
+  have hself : Frag χ w j' k' [("x", .val (.int 1)), ("$self", .val F)]
+      ((exHδ.bind "$self" (den exHδ exH)).bind "x" ⟨.atom, .int 1⟩) (.fcn tκ) (.name "$self") :=
+    .val (V := F) rfl hF
+  refine .tuple (bi (by simp) (by simp)) rfl fun t ht => ?_
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+  subst ht
+  refine .arith (bi (by simp) (by simp)) (by simp) (.app (bi (by simp) (by simp))
+    (.app (bi (by simp) (by simp)) (.defn rfl hself rfl)
+      (.arith (bi (by simp) (by simp)) (by simp) (.val (V := .int 1) rfl ⟨.int 1, by simp [DEnv.bind], rfl, rfl⟩)
+        (.int 1) ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith]⟩)
+      ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith], ?_⟩) (.int 1) ⟨.int 1, rfl, ?_⟩) (.int 1) ⟨.int 1, ?_⟩
+  all_goals have dH : den exHδ (.bind .recfcn "x" (.op "{}" [.int 0, .int 1]) exHBody) = _ := den_exH
+  · simp only [dH]; simp [den, DEnv.bind]
+  · simp only [dH]; simp [den, DEnv.bind, D.intOps, D.arith, fixH_zero, tup, D.table]
+  · simp only [dH]; simp [den, DEnv.bind, D.intOps, D.arith, fixH_zero, tup_app]
+
+/-- So `f[1][1]` denotes `1`. -/
+theorem den_exH_app : den exHδ (.op "app" [.op "app" [exH, .int 1], .int 1]) = ⟨.atom, .int 1⟩ := by
+  simp [den, den_exH, fixH_one, tup_app]
+
+/-- So `f[1][1]` is never `undef`: at any depth it is `unknown` or `1`,
+though `f[1]` is a function, the body's `f[x - 1]` applied in turn. -/
+theorem exH_one (hw : exHBuiltins w) (n σ) :
+    Good (sem (.classical χ) w n σ [] (.op "app" [.op "app" [exH, .int 1], .int 1])) (· = .int 1) := by
+  refine (Frag.good (fun N => .app ⟨rfl, hw _ (by simp)⟩ (.app ⟨rfl, hw _ (by simp)⟩ (exH_frag hw N N) (.int 1)
+    ⟨.int 1, rfl, by simp [den_exH]⟩) (.int 1) ⟨.int 1, rfl, by simp [den, den_exH, fixH_one, tup, D.table]⟩)
+    n σ).imp fun R hR => ?_
+  obtain ⟨d, dd, -, rfl⟩ := hR 0
+  rw [den_exH_app] at dd
+  exact (D.mk_inj dd).symm
 
 /-! ## An example: an operator as an argument -/
 

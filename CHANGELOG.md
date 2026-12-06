@@ -27,6 +27,12 @@ Unreleased:
   fields and stacks in a file of its own: of 823K states, `[]<>P` under
   fairness with four workers in a Linux container of 110 MB without
   swap, in 15.2 s where it took 83.4 s.
+- `lean/`: the evaluator's answers are proved for recursive functions to
+  functions too, where the body builds them enumerated to a plain kind:
+  a tuple, a record or an `EXCEPT`, through `IF` and `LET`
+  (`f[x \in {0, 1}] == IF x = 0 THEN <<0>> ELSE <<f[x - 1][1] + 1>>`
+  has `f[1][1]` `unknown` or `1`). Functions kept unevaluated that a
+  recursive function returns are not yet.
 - With `-metadir`, and no temporal property, the states expanded leave
   the store's file, as TLC's DiskStateQueue holds only the states still
   to expand: a trace rebuilds them from their fingerprints and

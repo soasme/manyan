@@ -213,9 +213,11 @@ the names `ρ` binds their denotations):
   functions, its `e` of the kind there for each `@` (unknown for a
   function down the path kept unevaluated); and recursive functions
   `f[x \in S] == e` to a plain kind (atoms, Booleans, sets of a plain
-  kind), where some function solves `e` for `f` (its denotation is one,
-  `D.fix`), and `e` is in the fragment with `f` bound to a function as
-  claimed at each level and depth below;
+  kind), or to functions to a plain kind that `e` builds enumerated
+  (`Table`: a tuple, a record, or an `EXCEPT` down paths of a key at
+  least, through `IF` and `LET`), where some function solves `e` for `f`
+  (its denotation is one, `D.fix`), and `e` is in the fragment with `f`
+  bound to a function as claimed at each level and depth below;
 - Booleans: `=` and `\in` of any kind, `\subseteq` of sets of atoms,
   `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
@@ -259,26 +261,33 @@ at `(j, k)`, answers at level `j` by the theorem one level down.
 (`Frag N N`, claims `Fits N N`). A recursive function's body applies the
 function one level down, so it is as claimed (`recfcn_fits`): at each
 lower level by induction, and at its own below the depth `k`, its body
-at a lesser depth with the function as claimed there, values of a kind
-whose claims do not depend on the depth (`Kind.plain`) being as claimed
-at any depth. No claim by depth alone would do: `f[a]` at depth `n + 1`
+at a lesser depth with the function as claimed there, values whose
+claims do not depend on the depth (`Settled`: of a plain kind,
+`Kind.plain`, or an enumerated function to one, which a `Table` is where
+it has a value, `Table.fcn`) being as claimed at any depth
+(`Fits.settled`). No claim by depth alone would do: `f[a]` at depth `n + 1`
 returns the body's value from depth `n - 1`. For example, for
 `f[x \in {0, 1}] == IF x = 0 THEN 7 ELSE f[x - 1]` (`exF`), a function
 solves the body (`exF_solved`), so `exF` is in the fragment
 (`exF_frag`), and `f[1]` is `unknown` or `7` at any depth (`exF_one`);
 for `f[x \in {0, 1}] == IF x = 0 THEN {} ELSE f[x - 1] \cup {x}`
 (`exG`), `f[1]` is `unknown` or a set whose only member is `1`,
-membership in it answering so at every depth (`exG_one`). `Frag.twins`:
+membership in it answering so at every depth (`exG_one`); and for
+`f[x \in {0, 1}] == IF x = 0 THEN <<0>> ELSE <<f[x - 1][1] + 1>>`
+(`exH`), a function to functions, `f[1][1]` is `unknown` or `1`
+(`exH_one`). `Frag.twins`:
 over two environments whose names denote alike (one `δ` for both: the
 same atoms, sets with the same members, functions with the same
 values), however their values are written, a Boolean of the fragment
 answers alike where both answer.
 
 Not in the fragment:
-- recursive functions to functions: a function the body returns
-  captures `f`, and its own body, at any depth up to `k`, applies `f`
-  deeper than the depth the body was claimed at, so `recfcn_fits`'s
-  induction on the depth does not reach it. Claiming a function a body
+- recursive functions to functions kept unevaluated, or to functions
+  of functions: a function the body returns captures `f`, and its own
+  body, at any depth up to `k`, applies `f` deeper than the depth the
+  body was claimed at, so `recfcn_fits`'s induction on the depth does
+  not reach it. An enumerated function to a plain kind has no body left
+  to apply, which is why `Table`'s are in. Claiming a function a body
   returns at depth `i` only for applications up to `c(i)` does not
   help: `g[z \in {0}] == f[1]` returns at depth `i` what `f`'s body
   returned at `i - 1`, so `c(i - 1) >= c(i)`, while `g[0][y]` at depth
@@ -287,7 +296,15 @@ Not in the fragment:
   function it returned at `m`): a function returned by `f` and applied
   at `m` calls `f` at `m - 1` or below. A claim on `$self` that follows
   that order is not one depth per value, so `Frag.sound` would need
-  claims of that shape;
+  claims of that shape. Nor does any claim made of a value by what its
+  body answers: the body's value claimed at `(j, i)` is a function whose
+  own body takes `f` from its environment, claimed at `(j, i)` too, so
+  claiming it at `(j, k)` needs `f` at `(j, k)`, the claim being proved.
+  The induction that ends is on the depth at which a body is evaluated,
+  over every function kept unevaluated at once, which needs those
+  functions told apart from what they answer: by the expression and
+  environment that made them, a fragment over the kinds of names rather
+  than their values;
 - sets of other kinds than atoms kept unevaluated (`SUBSET S`);
 - the `=` and `\in` of values of different kinds;
 - a denotation for operators themselves: `den` of a call is the

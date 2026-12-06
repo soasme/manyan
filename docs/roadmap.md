@@ -70,7 +70,9 @@ from TLC.
   `>=`, `a..b`, `IF`, `LET` and definitions with or without arguments,
   functions from atoms to values of any kind, records and tuples, with
   `f[a]`, `DOMAIN`, `EXCEPT` and `=`, recursive functions to a plain
-  kind (atoms, Booleans, sets of a plain kind; not yet to functions),
+  kind (atoms, Booleans, sets of a plain kind) or to functions to one
+  the body builds enumerated (tuples, records, `EXCEPT`; not yet to
+  functions kept unevaluated),
   sets of any kind (sets of sets and of functions, at any depth:
   literals, `\cup`, `\cap`, `\`, filters and maps) with `\in`, `=`,
   `\A`, `\E` and `CHOOSE` over them, denotations by kind (`Den`);
