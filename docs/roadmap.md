@@ -222,6 +222,31 @@ level of the function it updates.
    unreleased: `-integers 64`, for tanny's models of Rust and TypeScript
    code, whose `u32`, `i64`, `u64` and `number` go past TLC's 32 bits.
 
+3. **State spaces past memory.** With `-metadir`: each worker's search
+   fields and stacks of a temporal property's check in a file of its
+   own; the fingerprint file in runs merged as they grow, not rewritten
+   whole at each spill; more than 2^29 states.
+
+4. **The reference semantics.** In `lean/`: `e = e'` for `e'` written
+   otherwise, membership in sets of sets (`\A x \in SUBSET Nat : P`), and
+   recursive functions to functions.
+
+5. **Trace validation.** Log events from the real system and check the
+   log against the spec, as MongoDB, Azure CCF and etcd/raft do: Manyan
+   checks that some behavior of the spec explains the trace, from
+   ndjson or ITF, and prints the first event none explains.
+
+6. **Model-based tests.** Tests from the spec's state graph, as
+   Modelator and Apalache's MBT do: behaviors that reach a test
+   predicate, written as ITF, and in Python and JavaScript an API as
+   Quint's and Modelator's, offline (replay each ITF trace on the
+   system under test) and online (step the spec with the system,
+   choosing among the enabled actions, constrained by what the system
+   did).
+
+7. **`-mcp`.** An MCP server over stdio exposing what Manyan checks:
+   parse, check and simulate a spec, validate a trace, generate tests.
+
 ## Considering
 
 - **TLAPS.** Check proofs as TLAPS does, conformant with tlapm. It is a lot

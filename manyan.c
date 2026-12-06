@@ -13244,6 +13244,13 @@ static uint64_t fp_encoded(uint64_t fp, const char **p) {
 typedef struct { uint32_t fp_lo, fp_hi; int parent; uint32_t off_lo, off_hi_action; } StateRec;
 typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps, (target, action) pairs */
 
+/* The states a search can hold: with -metadir as many as an int indexes,
+   in memory the 2^29 the fingerprint table holds; and the bytes of the
+   store. The arrays of an element per state are mapped this long: they
+   are sparse, taken as they are touched. */
+#define MAX_STATES (metadir ? INT_MAX : 1 << 29)
+#define STORE_BYTES ((size_t)1 << (metadir ? 38 : 36))
+
 static StateRec *states;
 
 static inline uint64_t state_fp(int s) { return (uint64_t)states[s].fp_hi << 32 | states[s].fp_lo; }
@@ -13266,47 +13273,50 @@ static int nstates, capstates;
 static Buf store;   /* the states' values, each state's in turn */
 static Buf vals;    /* the values states share, interned: apart from the states, so that those expanded can go */
 /* The fingerprint set: open addressing on the fingerprint, each slot its
-   state's index + 1 (0 is an empty slot), whose record holds it, under
-   the fingerprint's top 2 bits: states number under 2^29.
+   state's index + 1 past those spilled (0 is an empty slot), whose record
+   holds it, under the fingerprint's top 2 bits: the table holds under
+   2^29.
 
    With -metadir, as TLC's DiskFPSet, the table holds the latest states,
-   in at most -fpmem, and the older ones are in a file, each fingerprint
-   with its index, in order: a full table is sorted and merged into a new
-   file, and emptied. A lookup the table misses reads one block of the
-   file, found by the first fingerprints of the blocks, which stay in
-   memory. With workers the table fills while a level is merged, and
+   in at most -fpmem, and the older ones are in files, runs of them, each
+   fingerprint with its index, in order: a full table is sorted into a
+   run, and emptied. Where TLC merges it into one file, rewritten whole,
+   a run is merged with the one before only while that one is not twice
+   as long, so each fingerprint is written a logarithmic number of times
+   and the runs are as few. A lookup the table misses reads one block of
+   each run, found by the first fingerprints of its blocks, which stay
+   in memory. With workers the table fills while a level is merged, and
    spills as the next starts. */
 typedef struct { uint32_t state; } FpSlot;
-#define FP_INDEX(w) ((int)((w) & 0x3fffffff) - 1)
+#define FP_INDEX(w) ((int)((w) & 0x3fffffff) - 1 + fp_spilled)
 typedef struct { uint64_t fp, state; } FpEntry;
 #define FP_BLOCK 256   /* entries in a block: 4 KB */
+typedef struct { FpEntry *e; uint64_t *firsts; int n, file; } FpRun;   /* firsts: each block's first fingerprint */
+#define FP_RUNS 64     /* each run over twice the next: fewer than 32, and one being merged */
 
 static int nworkers = 1;   /* processes expanding states; with more than one, the store is shared */
 static FpSlot *fp_table;
 static int fp_size;
 static int fp_cap;            /* the slots the table may grow to, then its states go to the file; 0 for no end */
-static int fp_spilled;        /* the states in the file; the table has the later ones */
-static uint64_t *fp_recent;   /* with a file, the table's states' fingerprints, from the first not in it: no record is read */
-static FpEntry *fp_file;      /* mapped */
-static uint64_t *fp_firsts;   /* each block's first fingerprint */
-static char *fp_paths[2];     /* the file and the next, in turn */
-static int fp_gen;            /* the files written, as workers forked before do not see them */
+static int fp_spilled;        /* the states in the runs; the table has the later ones */
+static uint64_t *fp_recent;   /* with runs, the table's states' fingerprints, from the first not in them: no record is read */
+static FpRun fp_runs[FP_RUNS];   /* mapped, the oldest and longest first */
+static int nfp_runs;
+static char *fp_paths[FP_RUNS];  /* the runs' files, each in use by one run or none */
+static int fp_gen;            /* the spills, as workers forked before do not see them */
 
 /* The fingerprint of a state in the table. */
 static inline uint64_t table_fp(int s) { return fp_recent ? fp_recent[s - fp_spilled] : state_fp(s); }
 
-static int fp_find(uint64_t fp) {
-    if (!fp_size) return -1;
-    for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
-        if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp) return FP_INDEX(fp_table[j].state);
-    if (!fp_spilled || fp < fp_firsts[0]) return -1;
-    int lo = 0, hi = (fp_spilled + FP_BLOCK - 1) / FP_BLOCK;   /* the last block that starts at or before fp */
+static int fp_find_run(const FpRun *r, uint64_t fp) {
+    if (fp < r->firsts[0]) return -1;
+    int lo = 0, hi = (r->n + FP_BLOCK - 1) / FP_BLOCK;   /* the last block that starts at or before fp */
     while (hi - lo > 1) {
         int mid = (lo + hi) / 2;
-        if (fp_firsts[mid] <= fp) lo = mid; else hi = mid;
+        if (r->firsts[mid] <= fp) lo = mid; else hi = mid;
     }
-    const FpEntry *e = fp_file + (size_t)lo * FP_BLOCK;
-    int n = fp_spilled - lo * FP_BLOCK < FP_BLOCK ? fp_spilled - lo * FP_BLOCK : FP_BLOCK;
+    const FpEntry *e = r->e + (size_t)lo * FP_BLOCK;
+    int n = r->n - lo * FP_BLOCK < FP_BLOCK ? r->n - lo * FP_BLOCK : FP_BLOCK;
     for (lo = 0, hi = n; lo < hi;) {
         int mid = (lo + hi) / 2;
         if (e[mid].fp < fp) lo = mid + 1; else hi = mid;
@@ -13314,10 +13324,21 @@ static int fp_find(uint64_t fp) {
     return lo < n && e[lo].fp == fp ? (int)e[lo].state : -1;
 }
 
+static int fp_find(uint64_t fp) {
+    if (!fp_size) return -1;
+    for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
+        if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp) return FP_INDEX(fp_table[j].state);
+    for (int r = nfp_runs - 1; r >= 0; r--) {   /* the latest first: a state's successors are mostly of the levels near it */
+        int s = fp_find_run(&fp_runs[r], fp);
+        if (s >= 0) return s;
+    }
+    return -1;
+}
+
 static void fp_put(FpSlot *table, int size, uint64_t fp, int idx) {
     int j = (int)(fp & (uint64_t)(size - 1));
     while (table[j].state) j = (j + 1) & (size - 1);
-    table[j].state = (uint32_t)(idx + 1) | (uint32_t)(fp >> 62) << 30;
+    table[j].state = (uint32_t)(idx - fp_spilled + 1) | (uint32_t)(fp >> 62) << 30;
 }
 
 #ifndef MAP_NORESERVE
@@ -13440,10 +13461,27 @@ static void *backed(const char *name, size_t bytes) {
 #endif
 }
 
+/* With -metadir, a worker's own file of the run, unlinked as it is
+   mapped: gone as the worker ends. */
+static void *own_backed(const char *name, size_t bytes) {
+#if defined(__CYGWIN__) || defined(_WIN32) || !WIDE
+    (void)name, (void)bytes;
+    return NULL;
+#else
+    if (!metadir) return NULL;
+    char *path = xmalloc(strlen(run_dir()) + strlen(name) + 24);
+    sprintf(path, "%s/%s.%ld", run_dir(), name, (long)getpid());
+    void *p = map_file(path, bytes);
+    unlink(path);
+    xfree(path);
+    return p;
+#endif
+}
+
 /* With -metadir, an array of an element for each state there can be, in
    a file of the run, which is sparse: its pages are written out and
    dropped as memory fills. */
-static void *states_backed(const char *name, size_t elem) { return in_worker ? NULL : backed(name, (elem << 29) + elem); }
+static void *states_backed(const char *name, size_t elem) { return in_worker ? NULL : backed(name, elem * ((size_t)MAX_STATES + 1)); }
 
 /* Memory for name: its file in -metadir, or shared between the workers,
    or this process's mapping. */
@@ -13476,25 +13514,49 @@ static int fp_slot_cmp(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
-/* The table's states into the file, which the table's own slots sort. */
+/* A run of n entries, mapped from a file no run uses; its blocks' firsts
+   are filled as its entries are written. */
+static FpRun fp_run_new(int n) {
+    int f = 0;
+    for (int r = 0; r < nfp_runs; r++) if (fp_runs[r].file == f) f++, r = -1;
+    if (!fp_paths[f]) {
+        char name[16];
+        sprintf(name, "fps.%d", f);
+        fp_paths[f] = run_file(name);
+    }
+    return (FpRun){map_file(fp_paths[f], sizeof(FpEntry) * (size_t)n), xmalloc(sizeof(uint64_t) * (size_t)((n + FP_BLOCK - 1) / FP_BLOCK)), n, f};
+}
+
+static void fp_run_put(FpRun *r, int k, FpEntry e) {
+    r->e[k] = e;
+    if (k % FP_BLOCK == 0) r->firsts[k / FP_BLOCK] = e.fp;
+}
+
+static void fp_run_free(FpRun *r) {
+    unmap(r->e);
+    if (truncate(fp_paths[r->file], 0)) {}   /* its disk given back */
+    xfree(r->firsts);
+}
+
+/* The table's states into a run, which the table's own slots sort; the
+   runs then merged while the one before the last is not twice as long. */
 static void fp_spill(void) {
-    if (!fp_paths[0]) fp_paths[0] = run_file("fps.0"), fp_paths[1] = run_file("fps.1");
-    int n = 0, total = nstates;
+    int n = 0;
     for (int j = 0; j < fp_size; j++) if (fp_table[j].state) fp_table[n++] = fp_table[j];
     qsort(fp_table, (size_t)n, sizeof *fp_table, fp_slot_cmp);
-    FpEntry *old = fp_file, *e = map_file(fp_paths[++fp_gen & 1], sizeof *e * (size_t)total);
-    fp_firsts = xrealloc(fp_firsts, sizeof *fp_firsts * (size_t)((total + FP_BLOCK - 1) / FP_BLOCK));
-    for (int i = 0, j = 0, k = 0; k < total; k++) {
-        uint64_t fp = j < n ? table_fp(FP_INDEX(fp_table[j].state)) : 0;
-        e[k] = i < fp_spilled && (j == n || old[i].fp < fp) ? old[i++] : (FpEntry){fp, (uint64_t)FP_INDEX(fp_table[j++].state)};
-        if (k % FP_BLOCK == 0) fp_firsts[k / FP_BLOCK] = e[k].fp;
+    FpRun run = fp_run_new(n);
+    for (int j = 0; j < n; j++) fp_run_put(&run, j, (FpEntry){table_fp(FP_INDEX(fp_table[j].state)), (uint64_t)FP_INDEX(fp_table[j].state)});
+    fp_runs[nfp_runs++] = run;
+    while (nfp_runs > 1 && fp_runs[nfp_runs - 2].n <= 2 * fp_runs[nfp_runs - 1].n) {
+        FpRun *a = &fp_runs[nfp_runs - 2], *b = &fp_runs[nfp_runs - 1], m = fp_run_new(a->n + b->n);
+        for (int i = 0, j = 0, k = 0; k < m.n; k++)
+            fp_run_put(&m, k, i < a->n && (j == b->n || a->e[i].fp < b->e[j].fp) ? a->e[i++] : b->e[j++]);
+        fp_run_free(a);
+        fp_run_free(b);
+        fp_runs[nfp_runs-- - 2] = m;
     }
-    if (old) {
-        unmap(old);
-        if (truncate(fp_paths[~fp_gen & 1], 0)) {}   /* its disk given back */
-    }
-    fp_file = e;
-    fp_spilled = total;
+    fp_gen++;
+    fp_spilled = nstates;
     memset(fp_table, 0, sizeof *fp_table * (size_t)fp_size);
 }
 
@@ -13841,8 +13903,8 @@ static int store_mapped;   /* and so is the store */
    from a file with -metadir. */
 static void edges_cover(int s) {
     if (s < capedges) return;
-    if (!state_edges && (state_edges = backed("state_edges", sizeof(Edges) << 29))) {
-        capedges = 1 << 29;
+    if (!state_edges && (state_edges = backed("state_edges", sizeof(Edges) * (size_t)MAX_STATES))) {
+        capedges = MAX_STATES;
         return;
     }
     int n = capedges ? capedges : 1024;
@@ -16467,15 +16529,15 @@ static void share_search(void) {
     int shift = 0;
 #ifdef __CYGWIN__
     size_t memory = (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE);
-    size_t all = ((size_t)1 << 38) + sizeof(StateRec) * ((size_t)1 << 29) + ((size_t)1 << 36) +
-                 sizeof(Batch) * ((size_t)1 << 29) / BATCH + sizeof(Claim) * ((size_t)1 << 27) +
+    size_t all = 4 * STORE_BYTES + sizeof(StateRec) * (size_t)MAX_STATES + ((size_t)1 << 36) +
+                 sizeof(Batch) * (size_t)MAX_STATES / BATCH + sizeof(Claim) * ((size_t)1 << 27) +
                  (size_t)nworkers * ((size_t)1 << 34);
     while ((all >> shift) > memory / 4) shift++;
 #endif
-    store.cap = vals.cap = ((size_t)1 << 36) >> shift;   /* the search's half */
+    store.cap = vals.cap = STORE_BYTES >> shift;   /* the search's half */
     store.s = region("store", 2 * store.cap, 1);
     vals.s = region("values", 2 * vals.cap, 1);
-    capstates = (1 << 29) >> shift;
+    capstates = MAX_STATES >> shift;
     states = region("states", sizeof(StateRec) * (size_t)capstates, 1);
     fp_region_size = ((size_t)1 << 36) >> shift;
     fp_region = shared(fp_region_size);
@@ -17512,13 +17574,13 @@ static int search(void) {
     }
     if (dump_file || npossibles) nworkers = 1;
     if (nworkers > 1) share_search();
-    else if (!states && (states = region("states", sizeof(StateRec) * ((size_t)1 << 29), 0))) {
-        capstates = 1 << 29, states_mapped = 1;
-        char *s = region("store", (size_t)1 << 36, 0), *v = s ? region("values", (size_t)1 << 36, 0) : NULL;
+    else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_STATES, 0))) {
+        capstates = MAX_STATES, states_mapped = 1;
+        char *s = region("store", STORE_BYTES, 0), *v = s ? region("values", STORE_BYTES, 0) : NULL;
         if (v) {
             if (store.s) memcpy(s, store.s, store.n + 1), xfree(store.s);
             if (vals.s) memcpy(v, vals.s, vals.n + 1), xfree(vals.s);
-            store.s = s, vals.s = v, store.cap = vals.cap = (size_t)1 << 36, store_mapped = 1;
+            store.s = s, vals.s = v, store.cap = vals.cap = STORE_BYTES, store_mapped = 1;
         }
     }
     succ = NEWN(Value *, nvars);
@@ -18147,6 +18209,7 @@ static int sim_violates(States *trace) {
     known_states = -1;   /* the values kept are of the behavior before, even of its shape */
     store.n = 0;
     if (fp_size) memset(fp_table, 0, sizeof(FpSlot) * (size_t)fp_size);
+    while (nfp_runs) fp_run_free(&fp_runs[--nfp_runs]);
     fp_spilled = 0;
     int prev = -1;
     sim_order = xrealloc(sim_order, sizeof(int) * (size_t)(trace->n + 1));
@@ -20838,6 +20901,7 @@ static inline int pnode_act(PNode *p, int k) {
 
 static PNode *pnodes;
 static PSearch *psearch;
+static int psearch_shared;   /* psearch is the checker's file, which a worker copies to one of its own to search */
 static int npnodes, cappnodes, pnodes_mapped;
 /* Each state's product nodes, as (tableau node, product node) pairs: a
    state has few, and the successors of a step share its target's. */
@@ -20903,7 +20967,9 @@ static int pnode_find(int s, int t, int create) {
         if (!pnodes && !whole) whole = mapped(sizeof(PNode) << 28);
         if (whole) {   /* the search's fields a file's too where no worker searches */
             pnodes = whole;
-            if (!product_backed || nworkers > 1 || !(psearch = backed("psearch", sizeof(PSearch) << 28))) psearch = mapped(sizeof(PSearch) << 28);
+            psearch = in_worker ? own_backed("psearch", sizeof(PSearch) << 28) : product_backed ? backed("psearch", sizeof(PSearch) << 28) : NULL;
+            if (!psearch) psearch = mapped(sizeof(PSearch) << 28);
+            psearch_shared = !in_worker && product_backed;
             cappnodes = 1 << 28, pnodes_mapped = 1;
         }
         else {
@@ -21259,6 +21325,15 @@ static int *search_ints(int n, const int *from, int nfrom) {
     return a;
 }
 
+/* A worker's search fields, its own: with -metadir, a copy of the
+   checker's in a file of its own. */
+static void search_mine(void) {
+    if (!in_worker || !psearch_shared) return;
+    PSearch *p = own_backed("psearch", sizeof(PSearch) << 28);
+    memcpy(p, psearch, sizeof(PSearch) * (size_t)npnodes);
+    psearch = p, psearch_shared = 0;
+}
+
 /* Tarjan's algorithm over the product nodes reachable from roots whose
    mark equals `mark`; each component goes to accept_component in
    completion order. Returns the first accepted node or -1. */
@@ -21297,6 +21372,7 @@ static int pem_succs(int v) {
 }
 
 static int scc_search(int *roots, int nroots, int mark) {
+    search_mine();
     int index = 0, found = -1, sp = 0, cap = 0;
     int *stack = NULL, *cstack = NULL, *cedge = NULL;
     for (int r = 0; r < nroots && found < 0; r++) {
@@ -21838,6 +21914,7 @@ static void pem_search(int *roots, int nroots) {
     pem_off = xcalloc((size_t)nfairs, 1);
     for (int m = 0; m < 1 << k && found < 0; m++) {
         for (int i = 0; i < k; i++) pem_off[strong[i]] = !(m >> (k - 1 - i) & 1);
+        search_mine();
         for (int p = 0; p < npnodes; p++) psearch[p].index = -1, psearch[p].onstack = 0;
         npem_blocked = 0;
         arena_reset(&search_arena);
@@ -22980,7 +23057,8 @@ static int sim_alone(TF *negated, int *roots, int nroots) {
 static int *sccs_file;   /* with -metadir and one worker, the stacks of pem_sccs, a file's */
 
 static int pem_sccs(int *roots, int nroots, Ints *com, int (*accept)(int *, int)) {
-    if (!sccs_file && nworkers == 1) sccs_file = backed("sccs", sizeof(int) * 3 << 28);
+    if (!sccs_file) sccs_file = in_worker ? own_backed("sccs", sizeof(int) * 3 << 28) : nworkers == 1 ? backed("sccs", sizeof(int) * 3 << 28) : NULL;
+    search_mine();
     int nq = nroots, *queue = xmalloc(sizeof(int) * (size_t)(nroots + 1)), qcap = nroots + 1;
     if (nroots) memcpy(queue, roots, sizeof(int) * (size_t)nroots);
     for (int p = 0; p < npnodes; p++) psearch[p].index = -1, psearch[p].onstack = psearch[p].queued = 0;
@@ -31320,7 +31398,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits);
