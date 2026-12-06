@@ -1,0 +1,2 @@
+Error: The trace's state 2 names y, which is not a variable of the specification.
+exit 255

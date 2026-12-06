@@ -106,6 +106,7 @@ its file without it.
 | `-teSpecOutDir DIR` | write the trace spec into DIR, made if missing, or, given as `PATH.tla`, as that file; else beside the spec |
 | `-noGenerateSpecTEBin`, `-noTEBin` | write the trace spec without its behavior's JSON |
 | `-loadTrace json FILE` | check only the behavior FILE holds, as `-dumpTrace json` or the trace spec writes it, as TLC's: the states found must be its states, level by level, through `_JsonTrace`'s constraint, and its view, unless the configuration has a `VIEW`; a lasso's last state is told apart from the one it returns to by that view, so the property it violates is violated again |
+| `-validateTrace FILE` | check that the spec has a behavior whose states are the trace's in FILE, ndJSON or ITF, each naming some variables ([trace validation](#trace-validation)) |
 | `-maxSetSize N` | fail to build a set of more than N elements (10^6), as TLC: `Attempted to construct a set with too many elements (>N).`, where TLC builds the set, enumerating it; a set it only counts or tests, as an interval or `SUBSET S` compared, is not bounded. TLC's bound on the successors of a trace's states as it prints a deadlock's trace, `Too many possible next states`, Manyan does not have |
 | `-coverage N` | print TLC's coverage statistics every N minutes, the first 3 seconds in, and as the check ends (with `-tool` each line a message): each variable's distinct values, as TLC's HyperLogLog estimates them; for `Init` and each action the states generated and found; and for them, the invariants, the constraints and the implied properties, how often each operator application in them was evaluated, a definition's body under each call, indented as TLC nests them. The counts are TLC's, but for the second count of a line within (`N:M`), what TLC's values cost as it enumerates them: Manyan's are a function's constructor, a set written out and `[S -> T]` enumerated, and where TLC has other costs it prints the lines below that Manyan leaves folded. At an error the counts are those up to it: TLC's also count its search for the behavior's steps. Model checking takes one worker; simulating, the variables are not counted, as TLC; the symbolic checker has none |
 | `-fp N` | take TLC's fingerprints with its Nth polynomial, 0 to 130 (0 without it, where TLC picks one at random): they order a state's successors in a temporal property's check, and so its counterexample, seed the draws of `RandomElement` and the Randomization module when model checking, and are `TLCFP`'s values |
@@ -214,6 +215,31 @@ the others by a random prime step, and each `\E` binding and each value
 of `x' \in S` or `x' \subseteq S` in TLC's random order, until a
 successor is kept in the constraints. `TLCGet("config").mode` is
 `"generate"`. As in TLC, a `CASE` in an action is an error.
+
+## Trace validation
+
+`-validateTrace FILE` checks that the spec has a behavior whose states are
+a trace's, as MongoDB, Azure CCF and etcd/raft check the logs of their
+systems against their specs. FILE is a state a line in ndJSON, or ITF,
+as Apalache and Quint write it, if its name ends in `.itf.json`. Each
+state is a record of some of the variables, or none: `{}` is any state
+a step reaches. In ndJSON an array is a sequence, or a set where the
+variable has one there, and a string is a model value where the
+variable has that model value; in ITF `#set`, `#tup`, `#map` and
+`#bigint` are what they encode. Fields from `#` on, as ITF's `#meta`,
+are not variables; any other field must be one.
+
+The check is a search whose level n keeps only the states the trace's
+state n matches, each level's apart from the others' (by the view
+`<<level, state>>`, which replaces the configuration's), with deadlock
+not checked: it ends with
+`The trace's N states are a behavior of the specification.`, or with
+`Error: No behavior of the specification has the trace's first N states.`
+and a behavior that has its first N − 1 (exit 12). The configuration's
+invariants are checked on the states it keeps. A trace
+of events, not states, maps each event to the variables it shows; a
+mapping beyond that, as an event naming an action, is written in TLA⁺
+as TLC's trace validation does, with `Json`'s `ndJsonDeserialize`.
 
 ## Symbolic checking (experimental)
 

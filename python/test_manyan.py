@@ -188,6 +188,13 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertEqual(check(["M"], files).status, 75)
         self.assertEqual(check(["-integers", "64", "M"], files, integers=64).status, 0)
 
+    def test_validate_trace(self):
+        # validate_trace: a trace the spec has, then one it has not
+        files = spec("M", "EXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = 1 - x", "INIT Init\nNEXT Next\n")
+        files.update({"good.ndjson": '{"x": 0}\n{"x": 1}\n{}\n', "bad.ndjson": '{"x": 0}\n{"x": 0}\n'})
+        self.assertEqual(check(["-validateTrace", "good.ndjson", "M"], files, validate_trace="good.ndjson").status, 0)
+        self.assertEqual(check(["-validateTrace", "bad.ndjson", "M"], files, validate_trace="bad.ndjson").status, 12)
+
     def test_coverage(self):
         # coverage, the last option: TLC's statistics as the check ends
         files = spec("M", "VARIABLE x\nInit == x = TRUE\nNext == x' = ~x", "INIT Init\nNEXT Next\n")

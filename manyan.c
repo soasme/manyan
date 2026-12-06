@@ -5286,6 +5286,21 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "       ELSE << lassoTarget, _TLCState(level) >>\n"
      "\n"
      "=============================================================================\n"},
+    {"_TraceValidation",   /* Manyan's, for -validateTrace: the states of each level are those its line matches */
+     "---- MODULE _TraceValidation ----\n"
+     "LOCAL INSTANCE TLC\n"
+     "LOCAL INSTANCE Json\n"
+     "LOCAL INSTANCE Naturals\n"
+     "LOCAL INSTANCE Sequences\n"
+     "CONSTANTS _TraceFile, _TraceITF\n"
+     "_Trace == IF _TraceITF THEN JsonDeserialize(_TraceFile)[\"states\"] ELSE ndJsonDeserialize(_TraceFile)\n"
+     "_TraceMatch(event) == FALSE   \\* native: whether the state at hand is as the event has it\n"
+     "_TraceConstraint ==\n"
+     "    LET level == TLCGet(\"level\")\n"
+     "    IN level <= Len(_Trace) /\\ _TraceMatch(_Trace[level])\n"
+     "_TraceState(level) == {}   \\* native: the state at hand, as a record\n"
+     "_TraceView == LET level == TLCGet(\"level\") IN << level, _TraceState(level) >>\n"
+     "====\n"},
     {"_Possible",   /* TLC's, for the _POSSIBLE predicates */
      "------------------------------ MODULE _Possible ------------------------------\n"
      "LOCAL INSTANCE TLC\n"
@@ -11313,6 +11328,60 @@ static Value *state_record(Value **st);
 /* _JsonTrace's _TLCState(level), which -loadTrace json reads: the state at hand, whatever the level */
 NATIVE(n_tlcstate) { UNUSED; return state_record(cur_state ? cur_state : NEWN(Value *, nvars + 1)); }
 
+/* -validateTrace's reading of a value of the trace, e, as the state has
+   v there, NULL where it has none: ITF's #set, #tup, #map and #bigint
+   are what they encode, a JSON array a set where v is one, else a
+   sequence, and a string a model value where v is that model value. */
+static Value *trace_read(Value *e, Value *v) {
+    if (e->kind == V_STR) return v && v->kind == V_MODEL && v->u.i == e->u.i ? v : e;
+    List keys = {0}, vals = {0};
+    if (e->kind == V_TUPLE) {
+        int as_set = v && is_set(v), as_seq = v && v->kind == V_TUPLE && v->n == e->n;
+        for (int i = 0; i < e->n; i++) list_add(&vals, trace_read(e->u.fcn.vals[i], as_seq ? v->u.fcn.vals[i] : NULL));
+        if (as_set) return list_set(&vals);
+        Value *t = mk_tuple(e->n);
+        if (e->n) memcpy(t->u.fcn.vals, vals.v, sizeof(Value *) * (size_t)e->n);
+        return t;
+    }
+    if (e->kind != V_FCN) return e;
+    const char *tag = e->n == 1 && e->u.fcn.keys[0]->kind == V_STR ? S(e->u.fcn.keys[0]->u.i) : "";
+    Value *x = e->u.fcn.vals[0];
+    if (!strcmp(tag, "#bigint") && x->kind == V_STR) return mk_int(strtoll(S(x->u.i), NULL, 10));
+    if ((!strcmp(tag, "#set") || !strcmp(tag, "#tup")) && x->kind == V_TUPLE) return trace_read(x, tag[1] == 's' ? mk_set(0) : NULL);
+    if (!strcmp(tag, "#map") && x->kind == V_TUPLE) {
+        for (int i = 0; i < x->n; i++) {
+            Value *p = x->u.fcn.vals[i];
+            if (p->kind != V_TUPLE || p->n != 2) fail("A #map of the trace should be a sequence of pairs, but instead it is:\n%s", pretty(x));
+            list_add(&keys, trace_read(p->u.fcn.vals[0], NULL)), list_add(&vals, trace_read(p->u.fcn.vals[1], NULL));
+        }
+        return mk_fcn_from(&keys, &vals);
+    }
+    for (int i = 0; i < e->n; i++) {   /* a record: each field as v's */
+        Value *k = e->u.fcn.keys[i], *f = NULL;
+        for (int j = 0; v && v->kind == V_FCN && j < v->n && !f; j++) if (veq(v->u.fcn.keys[j], k)) f = v->u.fcn.vals[j];
+        list_add(&keys, k), list_add(&vals, trace_read(e->u.fcn.vals[i], f));
+    }
+    Value *r = mk_fcn_from(&keys, &vals);
+    r->made = MADE_RECORD;
+    return r;
+}
+
+/* _TraceValidation's _TraceMatch(event): whether each variable the
+   event, a record, names has its value in the state at hand; its fields
+   from # on, as ITF's #meta, are not variables. */
+NATIVE(n_tracematch) {
+    UNUSED;
+    Value *e = a[0];   /* a record, as trace_named found */
+    for (int i = 0; i < e->n; i++) {
+        const char *name = e->u.fcn.keys[i]->kind == V_STR ? S(e->u.fcn.keys[i]->u.i) : "";
+        if (*name == '#') continue;
+        int k = 0;
+        while (strcmp(S(vars[k]->name), name)) k++;   /* trace_names found each */
+        if (!cur_state[k] || !veq(trace_read(e->u.fcn.vals[i], cur_state[k]), cur_state[k])) return FALSEV;
+    }
+    return TRUEV;
+}
+
 /* TLCExt's CounterExample: in a postcondition checked after an error,
    the behavior TLC reports it with (post_behavior), else none. Its
    states are numbered from 1, and each step names its action; a lasso's
@@ -11565,6 +11634,8 @@ static const struct { const char *module, *name; Native fn; const char *ret, *me
     {"TLCExt", "TLCGetOrDefault", n_tlcgetordefault, J_V, "tlcGetOrDefault(" J_V "," J_V ")"},
     {"TLCExt", "Trace", n_trace, "tlc2.value.impl.TupleValue", "getTrace(" J_EVAL ") throws java.io.IOException"},
     {"_JsonTrace", "_TLCState", n_tlcstate, J_V, "tlc2.module._JsonTrace.tlcState(" J_EVAL ")"},
+    {"_TraceValidation", "_TraceMatch", n_tracematch, J_V, "traceMatch(" J_V ")"},
+    {"_TraceValidation", "_TraceState", n_tlcstate, J_V, "traceState(" J_V ")"},
     {"TLCExt", "CounterExample", n_counterexample, J_V, "error(" J_EVAL ")"},
     {"TLCExt", "ToTrace", n_totrace, J_V, "lassoOrdinal(" J_V ")"},
     {"TLCExt", "TLCDefer", n_tlcdefer, J_V, "tlcDefer(" J_EVAL ")"},
@@ -13632,6 +13703,7 @@ static Expr *periodic_expr;   /* _PERIODIC: TLC evaluates it at its progress rep
 static Value **symmetry;     /* permutations of model values */
 static int nsymmetry;
 static int check_deadlock = 1;
+static int validating;   /* -validateTrace: whether the spec has a behavior whose states are the trace's */
 static Module *root;
 static Expr **fairness;       /* WF and SF conjuncts of the specification */
 static int nfairness;
@@ -17566,6 +17638,60 @@ static int dfid(void) {
     return ran ? dfid_error : MANYAN_ERROR;
 }
 
+/* -validateTrace's states, each a record. */
+static Value *trace_lines(void) { return eval_body(module_lookup(root, intern("_Trace"))->def->body, (Ctx){0}); }
+
+/* Whether each state of the trace is a record of variables, but for its
+   fields from #; else, as the search starts, the error. */
+static int trace_named(void) {
+    Value *trace = trace_lines();
+    for (int at = 0; at < trace->n; at++) {
+        Value *e = trace->u.fcn.vals[at];
+        if (e->kind != V_FCN) {
+            printf("Error: The trace's state %d is not a record of variables:\n%s\n", at + 1, pretty(e));
+            return 0;
+        }
+        for (int i = 0; i < e->n; i++) {
+            const char *name = e->u.fcn.keys[i]->kind == V_STR ? S(e->u.fcn.keys[i]->u.i) : "";
+            int k = *name == '#' ? -1 : 0;
+            while (k >= 0 && k < nvars && strcmp(S(vars[k]->name), name)) k++;
+            if (k == nvars) {
+                printf("Error: The trace's state %d names %s, which is not a variable of the specification.\n", at + 1, *name ? name : pretty(e->u.fcn.keys[i]));
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/* -validateTrace's verdict, as the search ends: the deepest level with a
+   state its line of the trace matches is the trace's prefix the spec
+   explains. Returns the exit status, 0 if it explains the whole trace. */
+static int trace_verdict(void) {
+    Value *trace = trace_lines(), **saved = cur_state;
+    int found = -1, level = nlevels < trace->n ? nlevels : trace->n;
+    for (; level >= 1 && found < 0; level--) {
+        Value *event = trace->u.fcn.vals[level - 1];
+        for (int s = level_at[level - 1]; s < (level < nlevels ? level_at[level] : nstates) && found < 0; s++) {
+            cur_state = decode_state(s);
+            if (n_tracematch(NULL, &event, (Ctx){0}) == TRUEV) found = s;
+        }
+    }
+    cur_state = saved;
+    level++;   /* the level of the state found */
+    if (found >= 0 && level == trace->n) {
+        printf("The trace's %d states are a behavior of the specification.\n", trace->n);
+        return MANYAN_OK;
+    }
+    if (found < 0) {
+        printf("Error: No initial state of the specification is the trace's first state.\n");
+        return MANYAN_VIOLATION_SAFETY;
+    }
+    printf("Error: No behavior of the specification has the trace's first %d states.\n", level + 1);
+    print_trace(found, NULL, 0);
+    return MANYAN_VIOLATION_SAFETY;
+}
+
 /* Breadth-first search (§10.4). Returns the exit status. */
 static int search(void) {
     if ((checkpoint_minutes || recover_from) && keep_going) {
@@ -17723,6 +17849,7 @@ static int search(void) {
         if (status == MANYAN_FAILURE_EVAL && ((error_module == 1 && !nfp) || (!keep_going && live_fails(1)))) status = MANYAN_ERROR;
         return status;
     }
+    if (validating && !trace_named()) return MANYAN_ERROR;
     gen_target = succ;
     next_state = NULL;
     cur_state = succ;
@@ -17763,7 +17890,7 @@ static int search(void) {
     if (!recover_from) initials = generated;
     gen_init = 0;
     if (dfid_max >= 0) return dfid();
-    queue_only = metadir && !ntemporal_props;
+    queue_only = metadir && !ntemporal_props && !validating;   /* the verdict reads the deepest states again */
     gen_emit = next_emit;
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
     for (int lo = start; lo < nstates;) {
@@ -17805,6 +17932,7 @@ static int search(void) {
     }
     handler = NULL;
     int post = check_posts(0);
+    if (!post && validating && !exit_requested) post = trace_verdict();
     if (post) {
         print_counts(exit_requested ? nstates - expanded : 0);
         return post;
@@ -31386,7 +31514,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
     Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
@@ -31609,7 +31737,7 @@ static int check_model(const ManyanOptions *o) {
     terse = o->terse;
     /* TLC writes a trace spec, and checks its postcondition writing the behavior */
     const char *file = last_slash(o->spec) ? last_slash(o->spec) + 1 : o->spec;
-    te_spec = !tool && (o->te_spec || (!o->keep_going && !o->no_te_spec && !strstr(file, "_TTrace")));
+    te_spec = !tool && (o->te_spec || (!o->keep_going && !o->no_te_spec && !o->validate_trace && !strstr(file, "_TTrace")));
     te_write = te_spec && !symbolic_mode;
     te_spec &= !o->no_te_json;
     if (te_write) {
@@ -31676,7 +31804,7 @@ static int check_model(const ManyanOptions *o) {
         traces[ntraces++] = p[0], traces[ntraces++] = p[1];
     }
     for (int k = 1; k < ntraces; k += 2) io_files[nio_files++] = traces[k];
-    int extra = ntraces / 2 + 1;   /* and -loadTrace's */
+    int extra = ntraces / 2 + 2;   /* and -loadTrace's and -validateTrace's */
     for (const char *const *p = o->postconditions; p && *p; p++) extra++;
     int *extends = NEWN(int, root->nextends + extra + 1);
     if (root->nextends) memcpy(extends, root->extends, sizeof(int) * (size_t)root->nextends);
@@ -31694,6 +31822,8 @@ static int check_model(const ManyanOptions *o) {
     for (int k = 0; k < ntraces; k += 2) root->extends[root->nextends++] = intern(trace_module(traces[k])), json_traced |= !strcmp(traces[k], "json");
     first_trace = ntraces ? traces[0] : NULL;
     json_traced |= o->load_trace != NULL;
+    validating = o->validate_trace != NULL;
+    if (validating) root->extends[root->nextends++] = intern("_TraceValidation");
     read_in_sany_order(root, te_spec && !o->lint, o->load_trace != NULL);   /* SANY alone reads no trace module */
     load_references(root);
     finish_module(root);
@@ -31742,7 +31872,17 @@ static int check_model(const ManyanOptions *o) {
         if (!view) cfg_add("VIEW", intern("_JsonTraceView"), 0, NULL, 0, m, NULL);
         io_files[nio_files++] = o->load_trace;
     }
+    if (validating) {   /* the states of each level those its line of the trace matches, apart from those of other levels */
+        int m = intern("_TraceValidation");
+        size_t n = strlen(o->validate_trace);
+        cfg_add("CONSTANT", intern("_TraceFile"), '=', mk_str(intern(o->validate_trace)), 0, 0, NULL);
+        cfg_add("CONSTANT", intern("_TraceITF"), '=', BOOLV(n >= 9 && !strcmp(o->validate_trace + n - 9, ".itf.json")), 0, 0, NULL);
+        cfg_add("CONSTRAINT", intern("_TraceConstraint"), 0, NULL, 0, m, NULL);
+        cfg_add("VIEW", intern("_TraceView"), 0, NULL, 0, m, NULL);
+        io_files[nio_files++] = o->validate_trace;
+    }
     setup_model();
+    if (validating) check_deadlock = 0;   /* the trace may end anywhere */
 
     for (int i = 0; i < nfinished; i++) evaluate_constants(finished[i]);
     starting = 0;
@@ -32308,6 +32448,7 @@ int main(int argc, char **argv) {
             }
             o.load_trace = argv[i += 2];
         }
+        else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o.validate_trace = argv[++i];
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o.checkpoint = strtod(n, &end);

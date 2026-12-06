@@ -96,6 +96,7 @@ typedef struct {
     int coverage_given;
     int tool;             /* each message framed with its code and class, as TLC prints for its Toolbox (-tool) */
     int integers;         /* the bits of an integer: 32, or 0 for 32, as TLC's, or 64; past them is TLC's overflow error (-integers) */
+    const char *validate_trace;  /* a trace, ndJSON or ITF (.itf.json), each state a record of variables, some or all: check that the spec has a behavior with those states, or NULL (-validateTrace) */
     ManyanResult *result;  /* filled in with what the check found, or NULL */
 } ManyanOptions;
 

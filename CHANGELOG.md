@@ -1,5 +1,21 @@
 Unreleased:
 
+- `-validateTrace FILE` (`validate_trace` in ManyanOptions and the
+  bindings): trace validation, as MongoDB, Azure CCF and etcd/raft check
+  their systems' logs against their specs. FILE holds a trace's states,
+  in ndJSON or ITF, each naming some of the variables; the check finds a
+  behavior of the spec with those states, or prints the longest prefix of
+  the trace one has (exit 12).
+- With `-metadir`, the fingerprints spilled from the table are runs,
+  merged as they grow, where one file was rewritten whole at each spill,
+  as TLC's DiskFPSet does, in time quadratic in the states when the
+  table is far smaller than them: 5.76M states with a table of 32K,
+  in 18.3 s where it took 23.8 s, on macOS. A search with `-metadir` holds
+  2^31 states, where it held 2^29, and the store 2^38 bytes. With
+  workers, each searches a temporal property's product with its search
+  fields and stacks in a file of its own: of 823K states, `[]<>P` under
+  fairness with four workers in a Linux container of 110 MB without
+  swap, in 15.2 s where it took 83.4 s.
 - With `-metadir`, and no temporal property, the states expanded leave
   the store's file, as TLC's DiskStateQueue holds only the states still
   to expand: a trace rebuilds them from their fingerprints and

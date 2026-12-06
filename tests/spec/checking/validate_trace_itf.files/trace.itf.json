@@ -1,0 +1,7 @@
+{"#meta": {"format": "ITF"}, "vars": ["q", "f"],
+ "states": [
+  {"#meta": {"index": 0}, "q": {"#tup": []}, "f": {"#map": [["a", {"#bigint": "0"}]]}},
+  {"#meta": {"index": 1}, "q": {"#tup": [{"#set": [{"#bigint": "2"}, {"#bigint": "1"}]}]}, "f": {"#map": [["a", {"#bigint": "-1"}]]}},
+  {"#meta": {"index": 2}, "q": {"#tup": []}},
+  {"#meta": {"index": 3}, "f": {"#map": [["a", {"#bigint": "-1"}]]}}
+ ]}

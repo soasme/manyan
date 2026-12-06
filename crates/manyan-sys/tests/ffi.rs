@@ -88,7 +88,7 @@ fn options_layout_and_modes() {
     opts.typecheck = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // messages_as_errors (after it, suppress_messages, allow_io, max_set_size, max_set_size_given, dfid, dfid_given, terse, coverage, coverage_given, tool, integers, then result)
+    // messages_as_errors (after it, suppress_messages, allow_io, max_set_size, max_set_size_given, dfid, dfid_given, terse, coverage, coverage_given, tool, integers, validate_trace, then result)
     let warn_spec = write_spec(
         dir.path(),
         "Warn",
@@ -137,13 +137,28 @@ fn options_layout_and_modes() {
     opts.tool = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // integers, the last field before result: 2^31 overflows, but for 64 bits
+    // integers: 2^31 overflows, but for 64 bits
     let wide_spec =
         write_spec(dir.path(), "Wide", "EXTENDS Integers\nVARIABLE x\nInit == x = 2^31\nNext == x' = x", Some("INIT Init\nNEXT Next\n"));
     let mut opts = unsafe { base_options(&wide_spec) };
     assert_ne!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
     opts.integers = 64;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
+
+    // validate_trace, the last field before result: a trace the spec has, then one it has not
+    let flip_spec =
+        write_spec(dir.path(), "Flip", "EXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = 1 - x", Some("INIT Init\nNEXT Next\n"));
+    let trace = |name: &str, lines: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, lines).unwrap();
+        CString::new(path.to_string_lossy().as_ref()).unwrap()
+    };
+    let (good, bad) = (trace("good.ndjson", "{\"x\": 0}\n{\"x\": 1}\n{}\n"), trace("bad.ndjson", "{\"x\": 0}\n{\"x\": 0}\n"));
+    let mut opts = unsafe { base_options(&flip_spec) };
+    opts.validate_trace = good.as_ptr();
+    assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
+    opts.validate_trace = bad.as_ptr();
+    assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_VIOLATION_SAFETY);
 }
 
 unsafe extern "C" fn native_double(_call: *mut sys::ManyanCall, args: *mut *mut sys::ManyanValue) -> *mut sys::ManyanValue {
