@@ -13,7 +13,7 @@ import os
 import random
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, Union
+from typing import Callable, Optional, Union
 
 import manyan
 from manyan import Function, Printed, value
@@ -150,7 +150,7 @@ def _matches(step, seen):
 
 
 def _observed(driver, steps, where):
-    """A step of steps the driver's state() shows, at random among them."""
+    """The first of steps whose state the driver's state() shows; without state(), the first."""
     if not hasattr(driver, "state"):
         return steps[0]
     seen = _system(driver.state())
