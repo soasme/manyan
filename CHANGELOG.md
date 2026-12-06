@@ -1,5 +1,12 @@
 Unreleased:
 
+- With `-metadir`, and no temporal property, the states expanded leave
+  the store's file, as TLC's DiskStateQueue holds only the states still
+  to expand: a trace rebuilds them from their fingerprints and
+  predecessors, as TLC's does from its trace file. The values states
+  share are kept apart from the states, in a file of their own. Of
+  bench/counters' 823K states, on macOS, the peak resident memory is 36 MB, where
+  it was 59.
 - `-integers 64` (`integers` in ManyanOptions and the bindings), for
   checkers of Rust and TypeScript code (#48): integers of 64 bits, where
   TLC's are 32, past which is TLC's overflow error at that bound. The

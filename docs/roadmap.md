@@ -110,10 +110,13 @@ from TLC.
     each worker's copy of the search fields (16 bytes a node) and stacks
     (12), and the pages of the checker's heap it writes; the decoded
     states, up to a sixteenth of the memory.
-  - Every state found, encoded, for traces and liveness. TLC keeps only
-    the states still to expand (`DiskStateQueue`), and for a trace a
-    file of each state's fingerprint and predecessor (`TLCTrace`), from
-    which it computes the states again.
+  - The values states share, interned once (`vals`), which TLC does
+    not share: each of its states holds its own.
+  Done, unreleased: without a temporal property, the states expanded
+  leave the store's file as TLC's `DiskStateQueue` lets them go, and a
+  trace rebuilds them from each state's fingerprint and predecessor, as
+  TLC's `TLCTrace` does: of 823K states (bench/counters), the peak
+  resident memory is 36 MB, where it was 59.
   Limits: up to 2^29 states (the fingerprint set's slots are 30 bits),
   and each spill rewrites the whole file, as TLC's does, so a table far
   smaller than the states costs time quadratic in them.

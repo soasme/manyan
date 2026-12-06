@@ -1,0 +1,433 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Deep is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ a = 0
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 0
+
+State 2: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 1
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 65536
+
+State 3: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 2
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 131072
+
+State 4: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 3
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 196608
+
+State 5: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 4
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 262144
+
+State 6: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 5
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 327680
+
+State 7: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 6
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 393216
+
+State 8: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 7
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 458752
+
+State 9: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 8
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 524288
+
+State 10: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 9
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 589824
+
+State 11: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 10
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 655360
+
+State 12: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 11
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 720896
+
+State 13: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 12
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 786432
+
+State 14: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 13
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 851968
+
+State 15: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 14
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 917504
+
+State 16: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 15
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 983040
+
+State 17: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 16
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 1048576
+
+State 18: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 0
+/\ c = 0
+/\ d = 0
+/\ h = 1114112
+
+State 19: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 1
+/\ c = 0
+/\ d = 0
+/\ h = 1118208
+
+State 20: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 2
+/\ c = 0
+/\ d = 0
+/\ h = 1122304
+
+State 21: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 3
+/\ c = 0
+/\ d = 0
+/\ h = 1126400
+
+State 22: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 4
+/\ c = 0
+/\ d = 0
+/\ h = 1130496
+
+State 23: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 5
+/\ c = 0
+/\ d = 0
+/\ h = 1134592
+
+State 24: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 6
+/\ c = 0
+/\ d = 0
+/\ h = 1138688
+
+State 25: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 7
+/\ c = 0
+/\ d = 0
+/\ h = 1142784
+
+State 26: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 8
+/\ c = 0
+/\ d = 0
+/\ h = 1146880
+
+State 27: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 9
+/\ c = 0
+/\ d = 0
+/\ h = 1150976
+
+State 28: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 10
+/\ c = 0
+/\ d = 0
+/\ h = 1155072
+
+State 29: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 11
+/\ c = 0
+/\ d = 0
+/\ h = 1159168
+
+State 30: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 12
+/\ c = 0
+/\ d = 0
+/\ h = 1163264
+
+State 31: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 13
+/\ c = 0
+/\ d = 0
+/\ h = 1167360
+
+State 32: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 14
+/\ c = 0
+/\ d = 0
+/\ h = 1171456
+
+State 33: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 15
+/\ c = 0
+/\ d = 0
+/\ h = 1175552
+
+State 34: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 16
+/\ c = 0
+/\ d = 0
+/\ h = 1179648
+
+State 35: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 0
+/\ d = 0
+/\ h = 1183744
+
+State 36: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 1
+/\ d = 0
+/\ h = 1184000
+
+State 37: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 2
+/\ d = 0
+/\ h = 1184256
+
+State 38: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 3
+/\ d = 0
+/\ h = 1184512
+
+State 39: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 4
+/\ d = 0
+/\ h = 1184768
+
+State 40: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 5
+/\ d = 0
+/\ h = 1185024
+
+State 41: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 6
+/\ d = 0
+/\ h = 1185280
+
+State 42: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 7
+/\ d = 0
+/\ h = 1185536
+
+State 43: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 8
+/\ d = 0
+/\ h = 1185792
+
+State 44: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 9
+/\ d = 0
+/\ h = 1186048
+
+State 45: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 10
+/\ d = 0
+/\ h = 1186304
+
+State 46: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 11
+/\ d = 0
+/\ h = 1186560
+
+State 47: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 12
+/\ d = 0
+/\ h = 1186816
+
+State 48: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 13
+/\ d = 0
+/\ h = 1187072
+
+State 49: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 14
+/\ d = 0
+/\ h = 1187328
+
+State 50: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 15
+/\ d = 0
+/\ h = 1187584
+
+State 51: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 16
+/\ d = 0
+/\ h = 1187840
+
+State 52: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 0
+/\ h = 1188096
+
+State 53: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 1
+/\ h = 1188097
+
+State 54: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 2
+/\ h = 1188098
+
+State 55: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 3
+/\ h = 1188099
+
+State 56: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 4
+/\ h = 1188100
+
+State 57: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 5
+/\ h = 1188101
+
+State 58: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 6
+/\ h = 1188102
+
+State 59: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 7
+/\ h = 1188103
+
+State 60: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 8
+/\ h = 1188104
+
+State 61: <Next line 9, col 9 to line 13, col 54 of module metadir_queue>
+/\ a = 17
+/\ b = 17
+/\ c = 17
+/\ d = 9
+/\ h = 1188105
+
+394598 states generated, 104482 distinct states found, 219 states left on queue.
+The depth of the complete state graph search is 61.
+exit 12

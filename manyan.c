@@ -216,8 +216,8 @@ static char *xstrndup(const char *s, size_t n) {
 
 static char *xstrdup(const char *s) { return xstrndup(s, SIZE_MAX); }
 
-/* The memory a check maps, for the next to unmap. */
-static struct { void *p; size_t n; } *maps;
+/* The memory a check maps, for the next to unmap, and the file of each mapped from one. */
+static struct { void *p; size_t n; int fd; } *maps;
 static size_t nmaps;
 
 static void *map(size_t n, int flags) {
@@ -226,20 +226,44 @@ static void *map(size_t n, int flags) {
     void *grown = realloc(maps, sizeof *maps * (nmaps + 1));
     if (!grown) { munmap(p, n); return NULL; }
     maps = grown;
-    maps[nmaps].p = p, maps[nmaps++].n = n;
+    maps[nmaps].p = p, maps[nmaps].n = n, maps[nmaps++].fd = -1;
     return p;
 }
 
 static void unmap(void *p) {
     for (size_t i = 0; i < nmaps; i++)
-        if (maps[i].p == p) { munmap(p, maps[i].n); maps[i] = maps[--nmaps]; return; }
+        if (maps[i].p == p) {
+            munmap(p, maps[i].n);
+            if (maps[i].fd >= 0) close(maps[i].fd);
+            maps[i] = maps[--nmaps];
+            return;
+        }
+}
+
+/* The file under the n bytes at p, mapped from one, let go: its blocks
+   freed and its pages dropped, reading as zeros. */
+static void punch(char *p, size_t n) {
+    for (size_t i = 0; i < nmaps && n; i++) {
+        char *at = maps[i].p;
+        if (maps[i].fd < 0 || p < at || p + n > at + maps[i].n) continue;
+#if defined(MADV_REMOVE)
+        madvise(p, n, MADV_REMOVE);
+#elif defined(F_PUNCHHOLE)
+        fpunchhole_t hole = {0, 0, (off_t)(p - at), (off_t)n};
+        fcntl(maps[i].fd, F_PUNCHHOLE, &hole);
+#endif
+        return;
+    }
 }
 
 /* Frees and unmaps what the last check allocated and mapped. */
 static void free_check(void) {
     for (Block *b = blocks.link.next, *next; b != &blocks; b = next) next = b->link.next, free(b);
     blocks.link.prev = blocks.link.next = &blocks;
-    for (size_t i = 0; i < nmaps; i++) munmap(maps[i].p, maps[i].n);
+    for (size_t i = 0; i < nmaps; i++) {
+        munmap(maps[i].p, maps[i].n);
+        if (maps[i].fd >= 0) close(maps[i].fd);
+    }
     free(maps);
     maps = NULL, nmaps = 0;
 }
@@ -13398,12 +13422,12 @@ static size_t memory_size(void) {
 static void *map_file(const char *path, size_t bytes) {
     int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
     void *p = fd < 0 || ftruncate(fd, (off_t)bytes) ? MAP_FAILED : mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_NORESERVE, fd, 0);
-    if (fd >= 0) close(fd);
+    void *grown = p == MAP_FAILED ? NULL : realloc(maps, sizeof *maps * (nmaps + 1));
+    if (!grown && fd >= 0) close(fd);
     if (p == MAP_FAILED) { fprintf(stderr, "manyan: cannot map %s\n", path); stop(MANYAN_ERROR); }
-    void *grown = realloc(maps, sizeof *maps * (nmaps + 1));
     if (!grown) { fputs("manyan: out of memory\n", stderr); stop(MANYAN_ERROR); }
     maps = grown;
-    maps[nmaps].p = p, maps[nmaps++].n = bytes;
+    maps[nmaps].p = p, maps[nmaps].n = bytes, maps[nmaps++].fd = fd;
     return p;
 }
 
@@ -13505,6 +13529,13 @@ static void fp_insert(int idx) {
     if (fp_recent) fp_recent[idx - fp_spilled] = state_fp(idx);
     fp_put(fp_table, fp_size, state_fp(idx), idx);
 }
+
+/* With -metadir, and no temporal property to check them again, the
+   states expanded are let go as TLC's DiskStateQueue does: those before
+   gone_states may have left the store, and a trace rebuilds them from
+   their fingerprints, as TLC rebuilds its from its trace file. */
+static int queue_only, gone_states;
+static size_t gone_low, gone_high;   /* the store's bytes let go: to gone_low, and of the workers' half to gone_high */
 
 static Value **decode_state(int idx) {
     Value **st = NEWN(Value *, nvars);
@@ -14152,20 +14183,19 @@ static int replay_emit(void) {
     return 0;
 }
 
-/* The step from `from`, at level `level` (Init's 0 if from is NULL), to `to`. */
-static int replay(Value **from, Value **to, int64_t level) {
+/* The step from `from`, at level `level` (Init's 0 if from is NULL), to
+   the first state of fingerprint fp, if find. */
+static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
     Value **saved_cur = cur_state, **saved_next = next_state, **saved_target = gen_target;
     int (*saved_emit)(void) = gen_emit;
     int saved_init = gen_init;
     int64_t saved_level = cur_level;
     cur_level = level;
     Value **st = NEWN(Value *, nvars);
-    /* A successor not completely specified is no state to find. */
-    replay_target = to;
-    for (int i = 0; i < nvars && replay_target; i++) if (!to[i]) replay_target = NULL;
-    if (replay_target) replay_fp = fingerprint(to, cur_level + 1);
+    replay_target = find ? st : NULL;
+    replay_fp = fp;
     replay_found = 0;
-    replay_match = to;
+    replay_match = NULL;
     gen_target = st;
     gen_emit = replay_emit;
     /* Model checking draws as the search did; in a simulation TLC's main
@@ -14195,8 +14225,30 @@ static int replay(Value **from, Value **to, int64_t level) {
     cur_level = saved_level;
     drawing = saved_drawing;
     if (!simulating) draw_model = saved_model, draw_from = saved_from, draw_due = saved_due;
-    return action;   /* the action that yields `to`, the last tried if none */
+    return action;   /* the action that yields the state, the last tried if none */
 }
+
+/* The step from `from` to `to`, which replay_match is if it is not found. */
+static int replay(Value **from, Value **to, int64_t level) {
+    /* A successor not completely specified is no state to find. */
+    int find = to != NULL;
+    for (int i = 0; i < nvars && find; i++) find = to[i] != NULL;
+    int action = replay_to(from, find ? fingerprint(to, level + 1) : 0, find, level);
+    if (!replay_found) replay_match = to;
+    return action;
+}
+
+/* State s, at level `level`, as TLC rebuilds it from `from`: from st, its
+   values, or, gone, from its fingerprint. */
+static Value **rebuilt(Value **from, Value **st, int s, int64_t level) {
+    if (st) replay(from, st, level);
+    else if (replay_to(from, state_fp(s), 1, level), !replay_found)
+        fail_module("Failed to recover the %s state from its fingerprint.", from ? "next" : "initial");
+    return replay_match;
+}
+
+/* State s's values, or NULL if it is gone. */
+static Value **kept_state(int s) { return s < gone_states ? NULL : decode_state(s); }
 
 /* After an evaluation error TLC evaluates Init, or the next-state action
    of the state it failed in, again to locate the error: from == NULL
@@ -14525,10 +14577,10 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     Value ***st = NEWN(Value **, n + 1);
     int k = n;
     for (int i = s1; i >= 0; i = states[i].parent) path[--k] = i;
-    for (int i = 0; i < n; i++) st[i] = decode_state(path[i]);
+    for (int i = 0; i < n; i++) st[i] = kept_state(path[i]);
     trace_path = st;
     /* Each state as TLC rebuilds it, from the one before as rebuilt. */
-    for (int i = 0; i + 1 < n; i++) { ntrace_path = i; replay(i ? st[i - 1] : NULL, st[i], i); st[i] = replay_match; }
+    for (int i = 0; i + 1 < n; i++) ntrace_path = i, st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i);
     /* The last state is printed whole, as TLC prints it. TLC prints an
        initial one as it has it, but rebuilds it to rebuild the behavior. */
     if (print) message(2121, M_ERROR, "The behavior up to this point is:\n");
@@ -14537,8 +14589,8 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
         print_numbered(i + 1, state_action(path[i]), st[i], i ? st[i - 1] : NULL, st[i + 1]);
     }
     ntrace_path = n - 1;
-    if (n > 1 || !print) { replay(n > 1 ? st[n - 2] : NULL, st[n - 1], n - 1); st[n - 1] = replay_match; }
-    else { reprinting++; replay(NULL, st[0], 0); st[0] = replay_match; reprinting--; }   /* as TLC made it, quietly */
+    if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1);
+    else reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0), reprinting--;   /* as TLC made it, quietly */
     ntrace_path = n;
     if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : st[n - 1]);
     if (s2) {
@@ -17014,6 +17066,7 @@ typedef struct {
     int nvars, nstates, expanded, nlevels, nstrs, max_depth, live_clean, live_watched;
     int64_t generated, initials, rng_aril;
     uint64_t store_n, vals_n, interned, nislots;
+    int gone_states;
     double growth;
     JRandom rng;
 } Checkpoint;
@@ -17045,7 +17098,7 @@ static void checkpoint_write(int next) {
     fflush(stdout);
     size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
     Checkpoint h = {"manyan " MANYAN_VERSION, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
-                    rng_aril, store.n + high, vals.n + vhigh, atomic_load(interned), nislots, growth, rng};
+                    rng_aril, store.n + high, vals.n + vhigh, atomic_load(interned), nislots, gone_states, growth, rng};
     FILE *f = checkpoint_open(tmp, 1, checkpoint_gzip);
     int ok = f != NULL;
     if (ok) {
@@ -17076,6 +17129,24 @@ static void checkpoint_write(int next) {
     strftime(at, sizeof at, "%Y-%m-%d %H:%M:%S", localtime(&now));
     printf("Checkpointing completed at (%s)\n", at);
     fflush(stdout);
+}
+
+/* The states before next, expanded, let go: the store below the first
+   still to expand of its two halves, a megabyte or more at a time. */
+static void let_go(int next) {
+    if (!queue_only || next <= gone_states) return;
+    size_t low = nworkers <= 1 && next < nstates ? state_off(next) : store.n, high = nworkers > 1 ? atomic_load(&control->encoded) : 0;
+    for (int s = next; nworkers > 1 && s < nstates; s++) {   /* the workers' are in no order */
+        size_t off = state_off(s);
+        if (off < store.cap) low = off < low ? off : low;
+        else high = off < high ? off : high;
+    }
+    size_t unit = (size_t)1 << 20;   /* a multiple of the pages, and few calls */
+    low &= ~(unit - 1), high &= ~(unit - 1);
+    if (low > gone_low) punch(store.s + gone_low, low - gone_low), gone_low = low;
+    if (gone_high < store.cap) gone_high = store.cap;
+    if (high > gone_high) punch(store.s + gone_high, high - gone_high), gone_high = high;
+    gone_states = next;
 }
 
 /* A checkpoint if one is due, next the first state still to expand; not
@@ -17173,6 +17244,7 @@ static int recover(void) {
     xfree(path);
     live_clean = h.live_clean, live_watched = h.live_watched;
     max_depth = h.max_depth, generated = h.generated, initials = h.initials, growth = h.growth, rng = h.rng, rng_aril = h.rng_aril;
+    gone_states = h.gone_states;
     printf("Recovery completed. %d states examined. %d states on queue.\n", nstates, nstates - h.expanded);
     fflush(stdout);
     return h.expanded;
@@ -17629,18 +17701,23 @@ static int search(void) {
     if (!recover_from) initials = generated;
     gen_init = 0;
     if (dfid_max >= 0) return dfid();
+    queue_only = metadir && !ntemporal_props;
     gen_emit = next_emit;
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
     for (int lo = start; lo < nstates;) {
         int depth = state_depth(lo), hi = depth < nlevels ? level_at[depth] : nstates, status = 0;   /* its level's end */
         if (nworkers > 1 && hi - lo >= PARALLEL_LEVEL && !exit_requested) status = expand_level(lo, hi);
         else for (int idx = lo; idx < hi && !status && !exit_requested; idx++)
-            if (!(status = expand_state(idx)) && idx % 256 == 255) checkpoint_due(idx + 1);
+            if (!(status = expand_state(idx)) && idx % 256 == 255) {
+                if (nworkers <= 1) let_go(idx + 1);
+                checkpoint_due(idx + 1);
+            }
         if (status) return status;
         if (exit_requested) break;
         growth = (double)(nstates - hi) / (hi - lo);
         lo = hi;
         live_watch(lo);
+        let_go(lo);
         checkpoint_due(lo);
     }
     /* TLC evaluates the conditions of the properties on each state as it
@@ -17844,12 +17921,16 @@ static Value *trace_value(void) {
         for (int i = 0; i < sim_trace.n; i++) list_add(&l, (Value *)sim_trace.a[i]);
         if (cur_state && (!l.n || l.v[l.n - 1] != (Value *)cur_state)) list_add(&l, (Value *)cur_state);
     } else {
-        for (int i = expanding; i >= 0; i = states[i].parent) list_add(&l, (Value *)decode_state(i));
-        for (int i = 0, j = l.n - 1; i < j; i++, j--) { Value *t = l.v[i]; l.v[i] = l.v[j]; l.v[j] = t; }
+        int n = 0;
+        for (int i = expanding; i >= 0; i = states[i].parent) n++;
+        int *path = NEWN(int, n);
+        for (int i = expanding, k = n; i >= 0; i = states[i].parent) path[--k] = i;
+        for (int i = 0; i < n; i++) list_add(&l, (Value *)kept_state(path[i]));
         if (cur_state && (expanding < 0 || cur_state != expanding_state)) list_add(&l, (Value *)cur_state);
         Value ***st = (Value ***)l.v;
         trace_path = st;
-        for (int i = 1; i + 1 < l.n; i++) { ntrace_path = i; replay(st[i - 1], st[i], i); st[i] = replay_match; }
+        for (int i = 0; i < n; i++)   /* all but the first and last, as TLC rebuilds them, and those gone */
+            if (!st[i] || (i && i + 1 < l.n)) ntrace_path = i, st[i] = rebuilt(i ? st[i - 1] : NULL, st[i], path[i], i);
         trace_path = NULL;
     }
     /* As TLC, the last state must be complete; in an ASSUME it is a state of no variables. */
@@ -31239,7 +31320,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(vals); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits);
