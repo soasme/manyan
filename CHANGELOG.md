@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-06 0.21.1:
 
 - At an error, model checking and simulation write TLC's trace spec,
   `M_TTrace_<seconds>.tla` with its configuration in the same file, and
