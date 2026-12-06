@@ -2,13 +2,15 @@
 // run of the executable is a new process, on files in memory.
 
 import createManyan from "./manyan.mjs";
+import { decode } from "./value.js";
 
 const RESULT = "/result.json";   // outside /work, the files a run gives back
 
-export async function check(module, args, files, stdin) {
+// A fresh instance of the module in a directory /work holding files, with
+// stdin its standard input and what it prints pushed to output.
+async function instance(module, files, stdin, output) {
   const input = new TextEncoder().encode(stdin);
   let at = 0;
-  const output = [];
   const m = await createManyan({
     noInitialRun: true,
     instantiateWasm: (imports, done) => { WebAssembly.instantiate(module, imports).then((i) => done(i, module)); return {}; },
@@ -24,6 +26,14 @@ export async function check(module, args, files, stdin) {
     m.FS.writeFile("/work/" + path, data);
   }
   m.FS.chdir("/work");
+  return m;
+}
+
+const text = (output) => new TextDecoder().decode(new Uint8Array(output.splice(0).map((c) => c & 255)));
+
+export async function check(module, args, files, stdin) {
+  const output = [];
+  const m = await instance(module, files, stdin, output);
   let status;
   try {
     status = m.callMain(["-result", RESULT, ...args]);
@@ -33,18 +43,38 @@ export async function check(module, args, files, stdin) {
     if (e?.name !== "ExitStatus") throw e;
     status = e.status;
   }
-  return { status, output: new TextDecoder().decode(new Uint8Array(output.map((c) => c & 255))), files: read(m.FS, "/work", ""),
+  return { status, output: text(output), files: read(m.FS, "/work", ""),
            result: result(m.FS) };
 }
 
-// What the run found, as the executable writes it with -result: a value in
-// JSON made JavaScript's, a set a Set and a function that is not a record a Map.
-function decode(x) {
-  if (Array.isArray(x)) return x.map(decode);
-  if (x === null || typeof x !== "object" || "#tla" in x) return x;
-  if ("#set" in x) return new Set(x["#set"].map(decode));
-  if ("#map" in x) return new Map(x["#map"].map(([k, v]) => [decode(k), decode(v)]));
-  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, decode(v)]));
+// A model loaded to step (manyan.h's manyan_explore), with the command line
+// args: its status, what loading printed, and ask(op, id, expr), which
+// gives a step's JSON, op "initial", "next" or "eval", and what it printed.
+export async function load(module, args, files) {
+  const output = [];
+  const m = await instance(module, files, "", output);
+  const call = (f) => {
+    try {
+      return f();
+    } catch (e) {
+      if (e?.name !== "ExitStatus") throw e;
+      return null;   /* manyan stopped, as it does where it cannot go on */
+    }
+  };
+  const argv = m._malloc(4 * (args.length + 2));
+  ["manyan", ...args].forEach((a, i) => m.HEAPU32[(argv >> 2) + i] = m.stringToNewUTF8(a));
+  m.HEAPU32[(argv >> 2) + args.length + 1] = 0;
+  const status = call(() => m._manyan_explore_args(args.length + 1, argv)) ?? 255;
+  const ask = (op, id, expr) => {
+    const answer = call(() => {
+      if (op === "initial") return m._manyan_initial();
+      if (op === "next") return m._manyan_next(id);
+      const s = m.stringToNewUTF8(expr);
+      try { return m._manyan_eval(id, s); } finally { m._free(s); }
+    });
+    return { answer: answer ? m.UTF8ToString(answer) : JSON.stringify({ error: "manyan stopped" }), output: text(output) };
+  };
+  return { status, output: text(output), ask };
 }
 
 // What the check found; null where none began, as for -version or a usage

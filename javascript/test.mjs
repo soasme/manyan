@@ -2,7 +2,7 @@
 // `make test-javascript` runs it.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { run } from "./index.js";
+import { run, Model, Mismatch, replay, toItf, fromItf } from "./index.js";
 
 const example = (name) => readFileSync(new URL(`../examples/${name}`, import.meta.url), "utf8");
 const spec = (name, body, cfg) => ({ [`${name}.tla`]: `---- MODULE ${name} ----\n${body}\n====\n`, [`${name}.cfg`]: cfg });
@@ -94,3 +94,53 @@ await test("-version", ["-version"], {}, (r, { output }) => {
 await test("a usage error", ["-workers"], {}, (r) => {
   assert.equal(r, null);
 });
+
+// Model-based testing (mbt.js): a spec of a queue, and a system it models.
+const queue = spec("Q", `EXTENDS Naturals, Sequences
+VARIABLES q, got
+Init == q = <<>> /\\ got = {}
+Send(v) == Len(q) < 2 /\\ q' = Append(q, v) /\\ UNCHANGED got
+Recv == q /= <<>> /\\ q' = Tail(q) /\\ got' = got \\cup {Head(q)}
+Next == (\\E v \\in 1..2 : Send(v)) \\/ Recv`, "INIT Init\nNEXT Next\n");
+
+class Queue {   // with bug, Recv loses what it takes
+  constructor(bug = false) { this.bug = bug; }
+  init() { this.q = []; this.got = new Set(); }
+  Send({ v }) { this.q.push(v); }
+  Recv() { const x = this.q.shift(); if (!this.bug) this.got.add(x); }
+  state() { return { q: this.q, got: this.got }; }
+}
+
+const model = await Model.load(["Q"], { files: queue });
+try {
+  const [init] = await model.initial();
+  assert.deepEqual([init.state, init.action], [{ q: [], got: new Set() }, null]);
+  const nexts = await model.next(init);
+  assert.deepEqual(nexts.map((s) => [s.action, s.parameters, s.state.q]), [["Send", { v: 1 }, [1]], ["Send", { v: 2 }, [2]]]);
+  assert.equal(await model.eval(nexts[0], "Len(q) + 1"), 2);
+  await assert.rejects(model.eval(nexts[0], "nope"), /Parsing or semantic analysis failed for nope/);
+  console.log("PASS a model's steps");
+
+  const [b] = await model.sample("2 \\in got");
+  assert.deepEqual(b.map((s) => s.action), [null, "Send", "Recv"]);
+  assert.deepEqual(b.at(-1).state.got, new Set([2]));
+  assert.equal((await model.sample((s) => s.state.q.length === 2, { n: 4 })).length, 4);
+  assert.deepEqual(await model.sample("got = {1, 2}", { depth: 3 }), []);
+  console.log("PASS sample");
+
+  for (const behavior of await model.simulate({ n: 5, depth: 6, seed: 1 })) {
+    await replay(behavior, new Queue());
+    assert.deepEqual(fromItf(JSON.parse(JSON.stringify(toItf(behavior)))), behavior.map((s) => ({ ...s, id: -1, violated: [] })));
+  }
+  const [lost] = await model.sample("1 \\in got");
+  await assert.rejects(replay(lost, new Queue(true)), Mismatch);
+  console.log("PASS replay and ITF");
+
+  assert.equal((await model.walk(new Queue(), { depth: 8, seed: 3 })).length, 8);
+  await assert.rejects((async () => { for (let seed = 0; seed < 20; seed++) await model.walk(new Queue(true), { depth: 8, seed }); })(), Mismatch);
+  console.log("PASS walk");
+} finally {
+  model.close();
+}
+await assert.rejects(Model.load(["-version"]), /the model does not load \(exit 255\)/);
+console.log("PASS a model that does not load");

@@ -13,7 +13,8 @@ Unreleased:
   states a predicate holds in (`sample`) and random ones (`simulate`),
   written and read as ITF with Quint's `mbt::` fields. It runs them on the
   system through a driver, offline (`replay`) or stepping the spec and
-  the system together (`walk`).
+  the system together (`walk`). JavaScript's `Model`, `replay`, `toItf`
+  and `fromItf` do the same in the WebAssembly build.
 - `manyan -mcp`: a Model Context Protocol server over standard input and
   output, whose tools check, simulate, validate a trace, generate a test,
   and step a loaded model.

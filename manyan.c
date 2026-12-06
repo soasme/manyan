@@ -32664,7 +32664,7 @@ static int mcp_tool(const char *name, Json *a, Buf *text) {
         int saved = dup(1), f = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (f >= 0) dup2(f, 1), close(f);
         int status = command_options(argc, argv, &o);
-        if (status < 0) status = manyan_explore(&o);
+        status = status < 0 ? manyan_explore(&o) : MANYAN_ERROR;   /* as -version: no model */
         fflush(stdout);
         dup2(saved, 1), close(saved);
         mcp_slurp(tmp, text);
@@ -32943,6 +32943,6 @@ int manyan_explore_args(int argc, char **argv) {
     if (manyan_std_init()) return MANYAN_ERROR;
     ManyanOptions o;
     int status = command_options(argc, argv, &o);
-    return status >= 0 ? status : manyan_explore(&o);
+    return status < 0 ? manyan_explore(&o) : MANYAN_ERROR;   /* as -version: no model */
 }
 #endif

@@ -273,8 +273,10 @@ depth, seed)` steps the spec and the system together: each step is drawn
 among those the spec allows, done by the driver, and then kept to the
 states its `state()` shows, so the system's own choices guide the spec's.
 
-The library holds one model: a check, or another `Model`, ends it. Under
-it, `manyan.h`'s `manyan_explore`, `manyan_initial`, `manyan_next` and
+The library holds one model: a check, or another `Model`, ends it.
+JavaScript's `Model`, of the WebAssembly build, does the same in a Worker
+of its own, each method a Promise ([javascript/README.md](../javascript/README.md)). Under
+them, `manyan.h`'s `manyan_explore`, `manyan_initial`, `manyan_next` and
 `manyan_eval` give each step in JSON.
 
 ## MCP

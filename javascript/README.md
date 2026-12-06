@@ -49,6 +49,33 @@ TLC's text of it, which no record is: no name holds a `#`. See [index.d.ts](inde
 Each run has a Worker of its own, so it does not block the page.
 `npx manyan-wasm DieHard` runs it on the current directory's files.
 
+## Model-based testing
+
+A `Model` is a spec loaded in a Worker of its own, to step, and to generate
+tests of the system it models from, as Python's `manyan.mbt` does:
+
+```js
+import { Model, replay, toItf } from "@soasme/manyan";
+
+const model = await Model.load(["Queue"], { files });
+const [init] = await model.initial();         // steps: { id, state, action, parameters, violated }
+await model.next(init);                        // its successors
+await model.eval(init, "Len(q)");              // an expression's value in it
+
+for (const test of await model.sample("2 \\in got", { n: 3 })) {   // the shortest behaviors there
+  await replay(test, new QueueDriver());       // rejects with a Mismatch where the system differs
+  JSON.stringify(toItf(test));                 // ITF, with Quint's mbt::actionTaken and mbt::nondetPicks
+}
+await model.walk(new QueueDriver(), { depth: 20, seed: 1 });   // online: the spec and the system together
+model.close();
+```
+
+A driver's method named as a step's action does it, given the action's
+parameters (`\E v \in S : Send(v)` calls `Send({ v })`), or else its
+`step(action, parameters)`; its `state()`, if it has one, shows some of the
+variables, and each must be the spec's. `model.simulate({ n, depth, seed })`
+gives random behaviors, and `fromItf` reads a test back.
+
 ## Differences from the executable
 
 - One worker: WebAssembly cannot fork. `-workers` is accepted and the
