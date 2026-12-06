@@ -100,6 +100,7 @@ pub struct ManyanOptions {
     pub coverage: c_int,
     pub coverage_given: c_int,
     pub tool: c_int,
+    pub integers: c_int,
     pub result: *mut ManyanResult,
 }
 

@@ -936,6 +936,12 @@ static Value value_false = {.kind = V_BOOL, .u.i = 0};
 
 static Value *small_ints[1024];
 
+/* Integers are of 32 bits, as TLC's; of 64 with -integers 64, and for
+   symbolic checking, as its solver's. */
+static int wide_ints;
+
+static inline int int_fits(int64_t v) { return wide_ints || v == (int32_t)v; }
+
 static Value *mk_int(int64_t i) {
     if (i >= -1 && i < 1023 && small_ints[i + 1]) return small_ints[i + 1];
     Value *v = NEW(Value);
@@ -2691,7 +2697,7 @@ enum { T_EOF, T_IDENT, T_NUM, T_STR, T_OP, T_KW, T_SEP, T_END, T_STEP };   /* T_
 typedef struct {
     int kind;
     int id;              /* interned text of an identifier, numeral, operator, or keyword */
-    int64_t num;
+    int64_t num;         /* a numeral's value; NUM_REAL for a decimal, NUM_HUGE past 64 bits */
     const char *text;    /* a string literal's contents, unescaped */
     int len;
     int line, col, eline, ecol;
@@ -3006,6 +3012,16 @@ static int digit_value(int c) {
     return 99;
 }
 
+enum { NUM_REAL = -1, NUM_HUGE = -2 };
+
+/* The value of the n digits at s in base. */
+static int64_t numeral(const char *s, int n, int base) {
+    int64_t v = 0;
+    for (int i = 0; i < n; i++)
+        if (__builtin_mul_overflow(v, base, &v) || __builtin_add_overflow(v, digit_value(s[i]), &v)) return NUM_HUGE;
+    return v;
+}
+
 /* The tokens of a file's outermost module, interning identifiers and
    numerals in the order they appear (§7.5). */
 /* The length of the proof step s begins with, as <1>, <2>3., <*>; 0 if none. */
@@ -3054,12 +3070,10 @@ static Tok *lex(const char *src, const char *file, int *count) {
             for (int i = 0; i < len; i++) if (!isdigit((unsigned char)s[i])) digits = 0;
             if (digits) {
                 t->kind = T_NUM;
-                int64_t v = 0;
-                for (int i = 0; i < len; i++) { v = v * 10 + (s[i] - '0'); if (v > 0x7fffffffffffLL) v = 0x7fffffffffffLL; }
-                t->num = v;
-                if (s[len] == '.' && isdigit((unsigned char)s[len + 1])) {   /* a decimal: -1 */
+                t->num = numeral(s, len, 10);
+                if (s[len] == '.' && isdigit((unsigned char)s[len + 1])) {   /* a decimal */
                     for (len++; isdigit((unsigned char)s[len]); len++) {}
-                    t->num = -1;
+                    t->num = NUM_REAL;
                 }
                 t->id = intern_n(s, len);
             } else if ((len > 3 && (strncmp(s, "WF_", 3) == 0 || strncmp(s, "SF_", 3) == 0))) {
@@ -3105,9 +3119,7 @@ static Tok *lex(const char *src, const char *file, int *count) {
             for (int i = 2; ok && i < len; i++) if (digit_value(s[i]) >= base) ok = 0;
             if (ok) {
                 t->kind = T_NUM;
-                int64_t v = 0;
-                for (int i = 2; i < len; i++) { v = v * base + digit_value(s[i]); if (v > 0x7fffffffffffLL) v = 0x7fffffffffffLL; }
-                t->num = v;
+                t->num = numeral(s + 2, len - 2, base);
                 t->id = intern_n(s, len);
             } else {   /* as SANY: the longest operator it knows, so \in3 and \cupx are \in 3 and \cup x */
                 for (len = 1; isalpha((unsigned char)s[len]); len++) {}
@@ -3684,12 +3696,12 @@ static Expr *parse_primary(void) {
             Tok *frac = next();
             Buf text = {0};
             buf_printf(&text, "%s.%s", S(t->id), S(frac->id));
-            e->num = -1;
+            e->num = NUM_REAL;
             e->op = intern(text.s);
             xfree(text.s);
             finish(e);
         }
-        if ((e->num < 0 || e->num > 2147483647) && !P->mod->odd[unit_section]) P->mod->odd[unit_section] = e;
+        if ((e->num < 0 || !int_fits(e->num)) && !P->mod->odd[unit_section]) P->mod->odd[unit_section] = e;
         return e;
     case T_STR:
         next();
@@ -8426,10 +8438,9 @@ static Value *mk_oper(Def *d, Ctx c) {
     return v;
 }
 
-/* An integer TLC computes: of 32 bits; of 64 for symbolic checking, as
-   its solver's. */
+/* An integer TLC computes, within the bits of one (wide_ints). */
 static int64_t check_int(int64_t v, int64_t a, int64_t b, const char *op) {
-    if (!symbolic_mode && (v > 2147483647LL || v < -2147483648LL))
+    if (!int_fits(v))
         fail_module("Overflow when computing %lld%s%lld", (long long)a, op, (long long)b);
     return v;
 }
@@ -8441,7 +8452,7 @@ static __attribute__((cold)) _Noreturn void int_overflow(int64_t x, int64_t y, c
 static int64_t int_op(int64_t x, int64_t y, char op) {
     int64_t v;
     int over = op == '+' ? __builtin_add_overflow(x, y, &v) : op == '-' ? __builtin_sub_overflow(x, y, &v) : __builtin_mul_overflow(x, y, &v);
-    if (over || (!symbolic_mode && v != (int32_t)v)) int_overflow(x, y, op);
+    if (over || !int_fits(v)) int_overflow(x, y, op);
     return v;
 }
 
@@ -9040,9 +9051,9 @@ static inline __attribute__((always_inline)) Value *int_call(Def *d, Expr *e, Ct
         case 'l': return BOOLV(x <= y);
         case '>': return BOOLV(x > y);
         case 'g': return BOOLV(x >= y);
-        case '+': if (!__builtin_add_overflow(x, y, &v) && (symbolic_mode || v == (int32_t)v)) return mk_int(v); break;
-        case '-': if (!__builtin_sub_overflow(x, y, &v) && (symbolic_mode || v == (int32_t)v)) return mk_int(v); break;
-        case '*': if (!__builtin_mul_overflow(x, y, &v) && (symbolic_mode || v == (int32_t)v)) return mk_int(v); break;
+        case '+': if (!__builtin_add_overflow(x, y, &v) && int_fits(v)) return mk_int(v); break;
+        case '-': if (!__builtin_sub_overflow(x, y, &v) && int_fits(v)) return mk_int(v); break;
+        case '*': if (!__builtin_mul_overflow(x, y, &v) && int_fits(v)) return mk_int(v); break;
         }
     }
     return call_native(d, e, vals, c);
@@ -10276,8 +10287,8 @@ NATIVE(n_geq) { UNUSED; int64_t x = int_arg(a[0], 1, ">="), y = int_arg(a[1], 2,
 NATIVE(n_neg) {
     UNUSED;
     int64_t x = int_cast(a[0]);
-    if (x == INT32_MIN && !symbolic_mode) fail_module("Overflow when computing -%lld", (long long)x);
-    return mk_int(int_op(0, x, '-'));
+    if (x == INT64_MIN || !int_fits(-x)) fail_module("Overflow when computing -%lld", (long long)x);
+    return mk_int(-x);
 }
 
 NATIVE(n_pow) {
@@ -10285,12 +10296,15 @@ NATIVE(n_pow) {
     int64_t x = int_cast(a[0]), y = int_cast(a[1]);
     if (y < 0) fail_module("The second argument of ^ should be a natural number, but instead it is:\n%lld", (long long)y);
     if (x == 0 && y == 0) fail_module("0^0 is undefined.");
-    int64_t r = 1;
-    for (int64_t i = 0; i < y; i++) {
-        r *= x;
-        if (r > 2147483647LL || r < -2147483648LL) fail_module("Overflow when computing %lld^%lld", (long long)x, (long long)y);
+    /* By squaring: a square is taken only while the power is as large,
+       so it overflows only where the power does. */
+    int64_t r = 1, b = x;
+    for (int64_t e = y;; e >>= 1) {
+        if ((e & 1 && (__builtin_mul_overflow(r, b, &r) || !int_fits(r))) ||
+            (e > 1 && (__builtin_mul_overflow(b, b, &b) || !int_fits(b))))
+            fail_module("Overflow when computing %lld^%lld", (long long)x, (long long)y);
+        if (e <= 1) return mk_int(r);
     }
-    return mk_int(r);
 }
 
 NATIVE(n_div) {
@@ -11351,7 +11365,14 @@ static uint64_t fp_int(uint64_t fp, int64_t x) {
     return fp;
 }
 
-enum { FP_BOOL = 0, FP_INT = 1, FP_STRING = 3, FP_SET = 5, FP_FCN = 9, FP_MODEL = 21 };
+enum { FP_BOOL = 0, FP_INT = 1, FP_LONG = 2, FP_STRING = 3, FP_SET = 5, FP_FCN = 9, FP_MODEL = 21 };
+
+/* An integer, as TLC's: its tag and four bytes. One past 32 bits, which
+   TLC has none of, takes a tag of its own (TLC's of a real) and eight. */
+static uint64_t fp_integer(uint64_t fp, int64_t x) {
+    if (x == (int32_t)x) return fp_int(fp_byte(fp, FP_INT), x);
+    return fp_int(fp_int(fp_byte(fp, FP_LONG), x), x >> 32);
+}
 
 /* A string as Java's: its length and each char in UTF-16, of which TLC
    takes the low byte. */
@@ -11380,14 +11401,14 @@ static uint64_t fp_string(uint64_t fp, const char *s) {
 
 static uint64_t fp_interval(uint64_t fp, int64_t lo, int64_t hi) {
     fp = fp_int(fp_byte(fp, FP_SET), hi >= lo ? hi - lo + 1 : 0);
-    for (int64_t i = lo; i <= hi; i++) fp = fp_int(fp_byte(fp, FP_INT), i);
+    for (int64_t i = lo; i <= hi; i++) fp = fp_integer(fp, i);
     return fp;
 }
 
 static uint64_t fp_value(uint64_t fp, Value *v) {
     switch (v->kind) {
     case V_BOOL: return fp_byte(fp_byte(fp, FP_BOOL), v->u.i ? 't' : 'f');
-    case V_INT: return fp_int(fp_byte(fp, FP_INT), v->u.i);
+    case V_INT: return fp_integer(fp, v->u.i);
     case V_STR: return fp_string(fp, S(v->u.i));
     case V_MODEL: return fp_int(fp_byte(fp, FP_MODEL), v->u.i + 1);   /* its name's index in TLC's table of them, one after ours */
     case V_TUPLE: case V_FCN:
@@ -12782,7 +12803,10 @@ static inline uint64_t fmix(uint64_t h) { return wymix(h ^ 0xa0761d6478bd642fULL
 
 static uint64_t value_hash(Value *v);
 
-static inline uint64_t atom_word(int kind, int64_t x) { return (uint64_t)(kind + 1) | (uint64_t)x << 8; }
+/* An atom's word: its value turned 8 bits, so that none is lost, and its
+   kind in the low byte, which the value's top byte leaves 0 or all 1s but
+   past 56 bits. */
+static inline uint64_t atom_word(int kind, int64_t x) { return ((uint64_t)x << 8 | (uint64_t)x >> 56) ^ (uint64_t)(kind + 1); }
 
 static inline uint64_t elem_hash(Value *v) { return v->kind <= V_MODEL ? fmix(atom_word(v->kind, v->u.i)) : value_hash(v); }
 
@@ -13032,26 +13056,28 @@ static uint64_t value_hash(Value *v) {
 }
 
 /* A state is stored as the bytes of its values, which keep how a value
-   prints: a tag and its 32-bit word, zigzagged and in 7-bit groups, so a
-   small number takes one byte. */
+   prints: a tag and its word, zigzagged and in 7-bit groups, so a small
+   number takes one byte. */
+static inline uint64_t zigzag(int64_t v) { return (uint64_t)v << 1 ^ (uint64_t)(v >> 63); }
+
 static int put_word(char *w, int64_t v) {
-    uint32_t z = (uint32_t)(int32_t)v << 1 ^ (uint32_t)((int32_t)v >> 31);
+    uint64_t z = zigzag(v);
     int n = 0;
     for (; z > 0x7f; z >>= 7) w[n++] = (char)(z | 0x80);
     w[n++] = (char)z;
     return n;
 }
 
-static void put32(Buf *b, int64_t v) {
-    buf_room(b, 5);
+static void put_int(Buf *b, int64_t v) {
+    buf_room(b, 10);
     b->n += (size_t)put_word(b->s + b->n, v);
     b->s[b->n] = 0;
 }
 
 static inline void put_tagged(Buf *b, char tag, int64_t v) {
-    buf_room(b, 6);
+    buf_room(b, 11);
     char *w = b->s + b->n;
-    uint32_t z = (uint32_t)(int32_t)v << 1 ^ (uint32_t)((int32_t)v >> 31);
+    uint64_t z = zigzag(v);
     w[0] = tag;
     if (z < 0x80) {   /* most words: one byte */
         w[1] = (char)z;
@@ -13070,7 +13096,7 @@ static void encode(Buf *b, Value *v) {
     case V_INT: put_tagged(b, 'i', v->u.i); return;
     case V_STR: put_tagged(b, 's', v->u.i); return;
     case V_MODEL: put_tagged(b, 'm', v->u.i); return;
-    case V_INTERVAL: put_tagged(b, 'I', v->u.range.lo); put32(b, v->u.range.hi); return;
+    case V_INTERVAL: put_tagged(b, 'I', v->u.range.lo); put_int(b, v->u.range.hi); return;
     case V_SET: case V_LAZY: {
         Value *set = enumerate(v);
         put_tagged(b, 'S', set->n);
@@ -13091,14 +13117,14 @@ static void encode(Buf *b, Value *v) {
     }
 }
 
-static int32_t get32(const char **p) {
-    uint32_t z = (unsigned char)**p;
-    if (z < 0x80) { (*p)++; return (int32_t)(z >> 1 ^ -(z & 1)); }
+static int64_t get_int(const char **p) {
+    uint64_t z = (unsigned char)**p;
+    if (z < 0x80) { (*p)++; return (int64_t)(z >> 1 ^ -(z & 1)); }
     z = 0;
     unsigned char c;
     int shift = 0;
-    do { c = (unsigned char)*(*p)++; z |= (uint32_t)(c & 0x7f) << shift; shift += 7; } while (c & 0x80);
-    return (int32_t)(z >> 1 ^ -(z & 1));
+    do { c = (unsigned char)*(*p)++; z |= (uint64_t)(c & 0x7f) << shift; shift += 7; } while (c & 0x80);
+    return (int64_t)(z >> 1 ^ -(z & 1));
 }
 
 static const char *interned_at(const char **p, uint32_t *id);
@@ -13129,26 +13155,26 @@ static Value *decode(const char **p) {
     uint64_t sum = 0;
     switch (tag) {
     case 'b': return BOOLV(*(*p)++);
-    case 'i': return mk_int(get32(p));
-    case 's': return mk_str(get32(p));
-    case 'm': return mk_model(get32(p));
-    case 'I': { int32_t lo = get32(p); int32_t hi = get32(p); return mk_interval(lo, hi); }
+    case 'i': return mk_int(get_int(p));
+    case 's': return mk_str(get_int(p));
+    case 'm': return mk_model(get_int(p));
+    case 'I': { int64_t lo = get_int(p); int64_t hi = get_int(p); return mk_interval(lo, hi); }
     case 'S': {
-        int n = get32(p);
+        int n = get_int(p);
         Value *s = mk_set(n);
         for (int i = 0; i < n; i++) sum += elem_hash(s->u.set.elems[i] = decode(p));
         s->u.set.hash = sum;
         return s;
     }
     case 'T': {
-        int n = get32(p);
+        int n = get_int(p);
         Value *t = mk_tuple(n);
         for (int i = 0; i < n; i++) sum += pair_hash(t, i, t->u.fcn.vals[i] = decode(p));
         t->u.fcn.hash = sum;
         return t;
     }
     default: {
-        int n = get32(p);
+        int n = get_int(p);
         Value *f = mk_fcn(n);
         for (int i = 0; i < n; i++) {
             f->u.fcn.keys[i] = decode(p);
@@ -13169,17 +13195,17 @@ static uint64_t fp_encoded(uint64_t fp, const char **p) {
     int n;
     switch (tag) {
     case 'b': return fp_byte(fp_byte(fp, FP_BOOL), *(*p)++ ? 't' : 'f');
-    case 'i': return fp_int(fp_byte(fp, FP_INT), get32(p));
-    case 's': return fp_string(fp, S(get32(p)));
-    case 'm': return fp_int(fp_byte(fp, FP_MODEL), get32(p) + 1);
-    case 'I': { int32_t lo = get32(p); return fp_interval(fp, lo, get32(p)); }
+    case 'i': return fp_integer(fp, get_int(p));
+    case 's': return fp_string(fp, S(get_int(p)));
+    case 'm': return fp_int(fp_byte(fp, FP_MODEL), get_int(p) + 1);
+    case 'I': { int64_t lo = get_int(p); return fp_interval(fp, lo, get_int(p)); }
     case 'S':
-        n = get32(p);
+        n = get_int(p);
         fp = fp_int(fp_byte(fp, FP_SET), n);
         for (int i = 0; i < n; i++) fp = fp_encoded(fp, p);
         return fp;
     default:
-        n = get32(p);
+        n = get_int(p);
         fp = fp_int(fp_byte(fp, FP_FCN), n);
         for (int i = 0; i < n; i++) {
             fp = tag == 'T' ? fp_int(fp_byte(fp, FP_INT), i + 1) : fp_encoded(fp, p);
@@ -13831,7 +13857,7 @@ static size_t intern_region_used, intern_region_size;
 
 static const char *interned_at(const char **p, uint32_t *id) {
     (*p)++;
-    *id = (uint32_t)get32(p);
+    *id = (uint32_t)get_int(p);
     return store.s + ioff[*id];
 }
 
@@ -18423,7 +18449,7 @@ static int cfg_lex(CfgLexer *L) {
         int n = 0, digits = 1;
         while (id_char(s[n])) digits &= isdigit((unsigned char)s[n++]) != 0;
         L->pos += cfg_len = n;
-        if (digits) { cfg_num = strtoll(s, NULL, 10); return 'n'; }
+        if (digits) { cfg_num = numeral(s, n, 10); return 'n'; }
         return 'a';
     }
     if (*s == '"') {
@@ -18482,11 +18508,23 @@ static int cfg_name(CfgLexer *L, int kind) {
    it reads a module, so their names are interned even when cfg_scanning,
    when no value is made (§7.5). */
 static int cfg_depth;
+
+/* The number just read, which TLC reads as a Java int. */
+static Value *cfg_int(int64_t v) {
+    if (cfg_num == NUM_HUGE || !int_fits(v)) {
+        char text[96];
+        snprintf(text, sizeof text, "For input string: \"%.*s\"\n", cfg_len > 64 ? 64 : cfg_len, cfg_text);
+        print_exception("java.lang.NumberFormatException", ": ", text);
+        stop(MANYAN_ERROR);
+    }
+    return mk_int(v);
+}
+
 static Value *cfg_value(CfgLexer *L, int kind) {
     if (!kind) cfg_fail(L, "It was expecting a value, but did not find it.");
     if (symbolic_mode && cfg_is(kind, "-") && isdigit((unsigned char)L->s[L->pos])) {   /* a negative integer */
         cfg_token(L);
-        return cfg_scanning ? NULL : mk_int(-cfg_num);
+        return cfg_scanning ? NULL : cfg_int(-cfg_num);
     }
     if (cfg_is(kind, "{")) {
         int lim = stack_limit ? stack_limit : 1000;
@@ -18508,7 +18546,7 @@ static Value *cfg_value(CfgLexer *L, int kind) {
         return cfg_scanning ? NULL : list_set(&l);
     }
     if (cfg_scanning && (kind == 'n' || kind == 's' || cfg_is(kind, "TRUE") || cfg_is(kind, "FALSE"))) return NULL;
-    if (kind == 'n') return mk_int(cfg_num);
+    if (kind == 'n') return cfg_int(cfg_num);
     if (kind == 's') return mk_str(cfg_str);
     if (cfg_is(kind, "TRUE")) return TRUEV;
     if (cfg_is(kind, "FALSE")) return FALSEV;
@@ -28864,7 +28902,7 @@ static Type *tc(Expr *e) {
 static Type *tc_expr(Expr *e) {
     Type *a, *b, **ts;
     switch (e->kind) {
-    case X_NUM: return e->num < 0 ? &ty_real : &ty_int;
+    case X_NUM: return e->num == NUM_REAL ? &ty_real : &ty_int;
     case X_STR: return str_type((int)e->num);
     case X_BOOL: return &ty_bool;
     case K_BOOLEAN: return ty_of(TY_SET, &ty_bool);
@@ -31164,7 +31202,7 @@ static void reset_check(void) {
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(java_frames); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(breakpoint);
-    Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(sym_cinit_name); Z(modules);
+    Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
@@ -31317,6 +31355,11 @@ static int check_model(const ManyanOptions *o) {
         return MANYAN_ERROR;
     }
     fp_init(o->fp);
+    if (o->integers && o->integers != 32 && o->integers != 64) {
+        fprintf(stderr, "manyan: -integers takes 32 or 64\n");
+        return MANYAN_ERROR;
+    }
+    wide_ints = o->integers == 64 || o->symbolic;
     set_bound = o->max_set_size_given ? o->max_set_size : 1000000;
     coverage = o->coverage_given ? o->coverage : -1;
     allow_io = o->allow_io, nio_files = 0;
@@ -31492,7 +31535,7 @@ static int check_model(const ManyanOptions *o) {
     }
     for (int i = 0; i < nfinished; i++) {
         Expr *e = finished[i]->outer ? NULL : odd_literal(finished[i]);
-        if (e && e->num < 0) config_error("TLC can't handle real numbers.\n%s", S(e->op));
+        if (e && e->num == NUM_REAL) config_error("TLC can't handle real numbers.\n%s", S(e->op));
         if (e) {
             message(2265, M_ERROR, "TLC can't handle a number this big.\n%s\n", S(e->op));
             return MANYAN_ERROR;
@@ -31983,6 +32026,10 @@ int main(int argc, char **argv) {
             o.dfid_given = 1;
         }
         else if (strcmp(argv[i], "-terse") == 0) o.terse = 1;
+        else if (strcmp(argv[i], "-integers") == 0 && i + 1 < argc) {
+            long long bits = integer_arg(argv, &i);
+            o.integers = bits == 32 || bits == 64 ? (int)bits : -1;
+        }
         else if (strcmp(argv[i], "-symbolic") == 0) o.symbolic = 1;
         else if (strcmp(argv[i], "-typecheck") == 0) o.typecheck = 1;
         else if (strcmp(argv[i], "-lint") == 0) o.lint = 1;

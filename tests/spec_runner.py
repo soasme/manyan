@@ -73,7 +73,7 @@ DISK_FLOOR = 4 << 30   # a run is killed once the disk it writes to has less fre
 
 # Options a test may give that the oracle cannot run: TLC reads a
 # configuration only from a file whose name ends in .cfg, and has no -stack.
-ORACLE_SKIPS = {"-config", "-stack"}
+ORACLE_SKIPS = {"-config", "-stack", "-integers"}
 
 
 def guarded(command, directory, timeout, memory, input=None):

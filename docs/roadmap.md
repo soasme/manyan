@@ -215,15 +215,12 @@ level of the function it updates.
    check, where Manyan is already over 20 times faster than TLC on the
    liveness bench.
 
+2. **Integers past 32 bits, opt-in** ([#48](https://github.com/soasme/manyan/issues/48)),
+   unreleased: `-integers 64`, for tanny's models of Rust and TypeScript
+   code, whose `u32`, `i64`, `u64` and `number` go past TLC's 32 bits.
+
 ## Considering
 
-- **Integers past 32 bits, opt-in** ([#48](https://github.com/soasme/manyan/issues/48)).
-  tanny checks models of Rust and TypeScript code, whose `u32`, `i64`,
-  `u64` and `number` go past TLC's 32 bits; about one model in thirty of
-  temporal-typing's fuzzing is refused for it. An option on the C API and
-  the executable that makes the bound 64 bits, past which it is still
-  TLC's overflow error. The evaluator already holds 64-bit values; the
-  default output stays TLC's.
 - **TLAPS.** Check proofs as TLAPS does, conformant with tlapm. It is a lot
   of work. Manyan already parses and resolves proofs as SANY; next would come
   the obligations, which `tlapm -N --toolbox 0 0 --printallobs` prints

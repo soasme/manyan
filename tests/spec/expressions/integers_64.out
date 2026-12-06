@@ -1,0 +1,15 @@
+<< 4611686018427387904,
+   2147483648,
+   -9223372036854775808,
+   8589934592,
+   -4294967297,
+   1285714285,
+   2 >>
+{0, 4294967296}
+<<4294967296..4294967298, (4294967296 :> 0 @@ 4294967297 :> 1)>>
+TRUE
+Finished computing initial states: 7 distinct states generated.
+Model checking completed. No error has been found.
+14 states generated, 7 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0

@@ -182,6 +182,12 @@ Next == x' = x""", "INIT Init\nNEXT Next\n"))
         self.assertEqual(check(["M"], files).status, 0)
         self.assertEqual(check(["-maxSetSize", "10", "M"], files, max_set_size=10).status, 75)
 
+    def test_integers(self):
+        # integers=64: 2^31 overflows TLC's 32 bits, not 64
+        files = spec("M", "EXTENDS Integers\nVARIABLE x\nInit == x = 2^31\nNext == x' = x", "INIT Init\nNEXT Next\n")
+        self.assertEqual(check(["M"], files).status, 75)
+        self.assertEqual(check(["-integers", "64", "M"], files, integers=64).status, 0)
+
     def test_coverage(self):
         # coverage, the last option: TLC's statistics as the check ends
         files = spec("M", "VARIABLE x\nInit == x = TRUE\nNext == x' = ~x", "INIT Init\nNEXT Next\n")

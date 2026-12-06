@@ -1,3 +1,18 @@
+Unreleased:
+
+- `-integers 64` (`integers` in ManyanOptions and the bindings), for
+  checkers of Rust and TypeScript code (#48): integers of 64 bits, where
+  TLC's are 32, past which is TLC's overflow error at that bound. The
+  output without it is TLC's. A state keeps an integer in as many bytes
+  as before, and one past 32 bits in up to ten; its fingerprint takes a
+  tag of its own, so 0 and 2^32 are two states.
+- A number past 2^31 - 1 in the configuration fails as TLC's,
+  `java.lang.NumberFormatException`, where Manyan kept its low 32 bits.
+- With `-symbolic`, whose integers are of 64 bits, a numeral past 2^31 - 1
+  is read, as Apalache reads it, where it failed as TLC's.
+- `x^y` by squaring: `1^2147483647` takes 31 steps, not 2^31, and with
+  `-symbolic` a power past 64 bits is an overflow, where it wrapped.
+
 2026-12-06 0.21.1:
 
 - At an error, model checking and simulation write TLC's trace spec,

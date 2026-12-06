@@ -88,7 +88,7 @@ fn options_layout_and_modes() {
     opts.typecheck = 1;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // messages_as_errors (after it, suppress_messages, allow_io, max_set_size, max_set_size_given, dfid, dfid_given, terse, coverage, coverage_given, tool, then result)
+    // messages_as_errors (after it, suppress_messages, allow_io, max_set_size, max_set_size_given, dfid, dfid_given, terse, coverage, coverage_given, tool, integers, then result)
     let warn_spec = write_spec(
         dir.path(),
         "Warn",
@@ -132,9 +132,17 @@ fn options_layout_and_modes() {
     opts.max_set_size = 10;
     assert_ne!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 
-    // tool, the last field before result: the check runs as without it
+    // tool: the check runs as without it
     let mut opts = unsafe { base_options(&big_spec) };
     opts.tool = 1;
+    assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
+
+    // integers, the last field before result: 2^31 overflows, but for 64 bits
+    let wide_spec =
+        write_spec(dir.path(), "Wide", "EXTENDS Integers\nVARIABLE x\nInit == x = 2^31\nNext == x' = x", Some("INIT Init\nNEXT Next\n"));
+    let mut opts = unsafe { base_options(&wide_spec) };
+    assert_ne!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
+    opts.integers = 64;
     assert_eq!(unsafe { sys::manyan_check(&opts) }, sys::MANYAN_OK);
 }
 
