@@ -13239,7 +13239,8 @@ static int state_depth(int s) {
 static Edges *state_edges;   /* each state's, kept for liveness checking */
 static int capedges;
 static int nstates, capstates;
-static Buf store;
+static Buf store;   /* the states' values, each state's in turn */
+static Buf vals;    /* the values states share, interned: apart from the states, so that those expanded can go */
 /* The fingerprint set: open addressing on the fingerprint, each slot its
    state's index + 1 (0 is an empty slot), whose record holds it, under
    the fingerprint's top 2 bits: states number under 2^29.
@@ -13849,7 +13850,7 @@ typedef struct { _Atomic uint64_t key; _Atomic uint32_t id; } ISlot;   /* key: t
 
 static ISlot *islots;
 static size_t nislots, capids;
-static uint64_t *ioff;               /* each value's offset in the store */
+static uint64_t *ioff;               /* each value's offset in vals */
 static atomic_size_t own_interned, *interned = &own_interned;   /* the ids given; with workers, shared */
 static char *intern_region;          /* with workers: shared memory the tables are taken from, in turn */
 static int intern_frozen;            /* workers are at a level: the table keeps its size */
@@ -13858,7 +13859,7 @@ static size_t intern_region_used, intern_region_size;
 static const char *interned_at(const char **p, uint32_t *id) {
     (*p)++;
     *id = (uint32_t)get_int(p);
-    return store.s + ioff[*id];
+    return vals.s + ioff[*id];
 }
 
 /* The table grown to n slots. */
@@ -13887,7 +13888,7 @@ static void intern_room(void) {
     if (atomic_load(interned) * 4 >= nislots) intern_grow(nislots ? nislots * 2 : 1 << 12);
 }
 
-static size_t store_put(const char *b, size_t n);
+static size_t store_put(const char *b, size_t n), vals_put(const char *b, size_t n);
 
 /* The id + 1 of the value encoded as b, n bytes long, of hash h, put in
    the table if it is new (*found 0, else 1); 0 if it is new and finds no
@@ -13902,7 +13903,7 @@ static uint32_t intern_value(const char *b, size_t n, uint64_t h, int *found) {
         if (!k) {
             if (atomic_load(interned) * 2 >= nislots) return 0;
             if (atomic_compare_exchange_strong(&islots[j].key, &k, h)) {
-                size_t id = atomic_fetch_add(interned, 1), off = id < capids ? store_put(b, n) : SIZE_MAX;
+                size_t id = atomic_fetch_add(interned, 1), off = id < capids ? vals_put(b, n) : SIZE_MAX;
                 if (off != SIZE_MAX) ioff[id] = off;
                 atomic_store(&islots[j].id, off == SIZE_MAX ? INTERN_DEAD : (uint32_t)id + 1);
                 *found = 0;
@@ -13912,7 +13913,7 @@ static uint32_t intern_value(const char *b, size_t n, uint64_t h, int *found) {
         if (k != h) continue;
         uint32_t id;
         while (!(id = atomic_load(&islots[j].id))) sched_yield();
-        if (id != INTERN_DEAD && !memcmp(store.s + ioff[id - 1], b, n)) {   /* an encoding is no other's prefix */
+        if (id != INTERN_DEAD && !memcmp(vals.s + ioff[id - 1], b, n)) {   /* an encoding is no other's prefix */
             *found = 1;
             return id;
         }
@@ -16346,6 +16347,7 @@ typedef struct {
     size_t nclaims;           /* the claim table's size, a power of two */
     atomic_size_t claimed;
     atomic_size_t encoded;    /* the workers' half of the store, taken a chunk at a time */
+    atomic_size_t vencoded;   /* and of vals */
     atomic_size_t interned;   /* the values given an id */
     ISlot *islots;            /* the table of the interned values as the level starts */
     size_t nislots;
@@ -16368,26 +16370,31 @@ static size_t results_room(void) { return results_size - BATCH * 2 * sizeof(int)
 static int w_id;               /* in a worker: its number */
 static size_t w_n;             /* bytes used of its region */
 static size_t w_at, w_end;     /* its chunk of the store */
+static size_t wv_at, wv_end;   /* and of vals */
 
-/* Where bytes n long go in the store: after the search's, or in a
-   worker's chunk; SIZE_MAX if there is no room. */
-static size_t store_put(const char *b, size_t n) {
+/* Where bytes n long go in region r, the store or vals: after the
+   search's, or in a worker's chunk of its upper half, from *at to *end;
+   SIZE_MAX if there is no room. */
+static size_t region_put(Buf *r, atomic_size_t *encoded, size_t *at, size_t *end, const char *b, size_t n) {
     if (!in_worker) {
-        size_t off = store.n;
-        if (store_mapped && off + n + 1 > store.cap) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
-        buf_add(&store, b, n);
+        size_t off = r->n;
+        if (store_mapped && off + n + 1 > r->cap) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
+        buf_add(r, b, n);
         return off;
     }
-    if (w_at + n > w_end) {
+    if (*at + n > *end) {
         size_t k = n > STORE_CHUNK ? n : STORE_CHUNK;
-        w_at = atomic_fetch_add(&control->encoded, k);
-        w_end = w_at + k;
+        *at = atomic_fetch_add(encoded, k);
+        *end = *at + k;
     }
-    if (w_end > 2 * store.cap) return SIZE_MAX;
-    memcpy(store.s + w_at, b, n);
-    w_at += n;
-    return w_at - n;
+    if (*end > 2 * r->cap) return SIZE_MAX;
+    memcpy(r->s + *at, b, n);
+    *at += n;
+    return *at - n;
 }
+
+static size_t store_put(const char *b, size_t n) { return region_put(&store, in_worker ? &control->encoded : NULL, &w_at, &w_end, b, n); }
+static size_t vals_put(const char *b, size_t n) { return region_put(&vals, in_worker ? &control->vencoded : NULL, &wv_at, &wv_end, b, n); }
 static size_t w_budget;        /* claims it may still make this level */
 static int w_clean, w_found;
 static long w_unit;            /* the state it expands, or Init's slice */
@@ -16408,19 +16415,21 @@ static void share_search(void) {
     int shift = 0;
 #ifdef __CYGWIN__
     size_t memory = (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE);
-    size_t all = ((size_t)1 << 37) + sizeof(StateRec) * ((size_t)1 << 29) + ((size_t)1 << 36) +
+    size_t all = ((size_t)1 << 38) + sizeof(StateRec) * ((size_t)1 << 29) + ((size_t)1 << 36) +
                  sizeof(Batch) * ((size_t)1 << 29) / BATCH + sizeof(Claim) * ((size_t)1 << 27) +
                  (size_t)nworkers * ((size_t)1 << 34);
     while ((all >> shift) > memory / 4) shift++;
 #endif
-    store.cap = ((size_t)1 << 36) >> shift;   /* the search's half */
+    store.cap = vals.cap = ((size_t)1 << 36) >> shift;   /* the search's half */
     store.s = region("store", 2 * store.cap, 1);
+    vals.s = region("values", 2 * vals.cap, 1);
     capstates = (1 << 29) >> shift;
     states = region("states", sizeof(StateRec) * (size_t)capstates, 1);
     fp_region_size = ((size_t)1 << 36) >> shift;
     fp_region = shared(fp_region_size);
     control = shared(sizeof(Control));
     control->encoded = store.cap;
+    control->vencoded = vals.cap;
     interned = &control->interned;
     capids = ((size_t)1 << 28) >> shift;
     ioff = shared(sizeof(uint64_t) * capids);
@@ -16651,7 +16660,7 @@ static _Noreturn void worker_main(int id) {
     quit = NULL;
     gen_emit = worker_emit;
     w_id = id;
-    w_at = w_end = 0;   /* the search's chunk is its own */
+    w_at = w_end = wv_at = wv_end = 0;   /* the search's chunks are its own */
     char c;
     while (read(to_worker[id][0], &c, 1) == 1) {
         fp_table = control->fp_table;
@@ -17004,7 +17013,7 @@ typedef struct {
     char version[32];
     int nvars, nstates, expanded, nlevels, nstrs, max_depth, live_clean, live_watched;
     int64_t generated, initials, rng_aril;
-    uint64_t store_n, interned, nislots;
+    uint64_t store_n, vals_n, interned, nislots;
     double growth;
     JRandom rng;
 } Checkpoint;
@@ -17024,8 +17033,8 @@ static FILE *checkpoint_open(const char *path, int writing, int gzip) {
     return f;
 }
 
-/* An offset in the store as the checkpoint has it, the workers' half after the search's. */
-static uint64_t checkpoint_off(size_t off) { return nworkers > 1 && off >= store.cap ? off - store.cap + store.n : off; }
+/* An offset in region r as the checkpoint has it, the workers' half after the search's. */
+static uint64_t checkpoint_off(const Buf *r, size_t off) { return nworkers > 1 && off >= r->cap ? off - r->cap + r->n : off; }
 
 static char *checkpoint_path, *checkpoint_tmp;
 
@@ -17034,9 +17043,9 @@ static void checkpoint_write(int next) {
     char *path = checkpoint_path, *tmp = checkpoint_tmp;
     printf("Checkpointing of run %s\n", run_dir());
     fflush(stdout);
-    size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0;
+    size_t high = nworkers > 1 ? atomic_load(&control->encoded) - store.cap : 0, vhigh = nworkers > 1 ? atomic_load(&control->vencoded) - vals.cap : 0;
     Checkpoint h = {"manyan " MANYAN_VERSION, nvars, nstates, next, nlevels, nstrs, max_depth, live_clean, live_watched, generated, initials,
-                    rng_aril, store.n + high, atomic_load(interned), nislots, growth, rng};
+                    rng_aril, store.n + high, vals.n + vhigh, atomic_load(interned), nislots, growth, rng};
     FILE *f = checkpoint_open(tmp, 1, checkpoint_gzip);
     int ok = f != NULL;
     if (ok) {
@@ -17044,14 +17053,15 @@ static void checkpoint_write(int next) {
         for (int i = 0; i < nstrs; i++) ok &= fwrite(&strs[i].len, sizeof(int), 1, f) == 1 && fwrite(strs[i].s, 1, (size_t)strs[i].len, f) == (size_t)strs[i].len;
         for (int i = 0; i < nstates; i++) {
             StateRec r = states[i];
-            uint64_t off = checkpoint_off(state_off(i));
+            uint64_t off = checkpoint_off(&store, state_off(i));
             r.off_lo = (uint32_t)off, r.off_hi_action = (r.off_hi_action & ~0xffu) | (uint32_t)(off >> 32 & 0xff);
             ok &= fwrite(&r, sizeof r, 1, f) == 1;
         }
         ok &= fwrite(store.s, 1, store.n, f) == store.n && fwrite(store.s + store.cap, 1, high, f) == high;
+        ok &= fwrite(vals.s, 1, vals.n, f) == vals.n && fwrite(vals.s + vals.cap, 1, vhigh, f) == vhigh;
         ok &= fwrite(level_at, sizeof(int), (size_t)nlevels, f) == (size_t)nlevels;
         for (uint64_t i = 0; i < h.interned; i++) {
-            uint64_t off = checkpoint_off(ioff[i]);
+            uint64_t off = checkpoint_off(&vals, ioff[i]);
             ok &= fwrite(&off, sizeof off, 1, f) == 1;
         }
         ok &= fwrite(islots, sizeof(ISlot), nislots, f) == nislots;
@@ -17124,6 +17134,12 @@ static int recover(void) {
     checkpoint_read(f, store.s, h.store_n, path);
     store.n = h.store_n;
     store.s[store.n] = 0;
+    if ((store_mapped || nworkers > 1) && h.vals_n + 1 > vals.cap) checkpoint_bad(path, "its values do not fit");
+    vals.n = 0;
+    buf_room(&vals, h.vals_n + 1);
+    checkpoint_read(f, vals.s, h.vals_n, path);
+    vals.n = h.vals_n;
+    vals.s[vals.n] = 0;
     for (nstates = 0; nstates < h.nstates; nstates++) fp_insert(nstates);
     if (h.nlevels > caplevels) level_at = xrealloc(level_at, sizeof(int) * (size_t)(caplevels = h.nlevels));
     checkpoint_read(f, level_at, sizeof(int) * (size_t)h.nlevels, path);
@@ -17426,9 +17442,12 @@ static int search(void) {
     if (nworkers > 1) share_search();
     else if (!states && (states = region("states", sizeof(StateRec) * ((size_t)1 << 29), 0))) {
         capstates = 1 << 29, states_mapped = 1;
-        char *s = region("store", (size_t)1 << 36, 0);
-        if (s && store.s) memcpy(s, store.s, store.n + 1), xfree(store.s);
-        if (s) store.s = s, store.cap = (size_t)1 << 36, store_mapped = 1;
+        char *s = region("store", (size_t)1 << 36, 0), *v = s ? region("values", (size_t)1 << 36, 0) : NULL;
+        if (v) {
+            if (store.s) memcpy(s, store.s, store.n + 1), xfree(store.s);
+            if (vals.s) memcpy(v, vals.s, vals.n + 1), xfree(vals.s);
+            store.s = s, vals.s = v, store.cap = vals.cap = (size_t)1 << 36, store_mapped = 1;
+        }
     }
     succ = NEWN(Value *, nvars);
     sigjmp_buf here;
@@ -31220,7 +31239,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(vals); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_file); Z(fp_firsts); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits);
@@ -31240,7 +31259,7 @@ static void reset_check(void) {
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
     Z(worker_pids); Z(workers_running); Z(forked_strs); Z(max_claims); Z(results_size); Z(w_id); Z(w_n);
-    Z(w_at); Z(w_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
+    Z(w_at); Z(w_end); Z(wv_at); Z(wv_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
     Z(nforked); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
     Z(behavior_all); Z(behavior_b); Z(sim_failed); Z(sim_bad); Z(sim_defers); Z(sim_defers_cap);
     Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_n); Z(sim_init_states); Z(sim_fresh);
