@@ -8,7 +8,7 @@ the definitions of the standard modules.
 
 ```sh
 lake build                       # .lake/build/bin/ref
-lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment  # checks the proofs below
+lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior  # checks the proofs below
 echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/ref
 {1, 3, 5}
 printf '<<>>[1]\n' | .lake/build/bin/ref
@@ -43,6 +43,33 @@ substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
 `I(k) == INSTANCE N WITH v <- e` with `p` for `k`. `CONSTRAINT` is TLC's, not TLA⁺'s:
 a state outside it is checked against the invariants, the step to it
 against the action properties, and it is not explored.
+
+`Ref/Behavior.lean` says what these verdicts mean, over behaviors. A
+behavior is an infinite sequence of states, and a behavior of a system
+is one whose first state is initial and whose every step is a step of
+the system or a stutter, as in `Init /\ [][N]_v` (`Sys.Behaves`). The
+search is `explore`, a breadth-first search over levels. Its level `k`
+holds exactly the states reachable in `k` steps and in no fewer
+(`explore_sound`, `explore_least`, `explore_complete`), with each state
+known by its key, where keys tell states apart no more finely than steps
+do (`Sys.Cong`). So the least depth the checker reports for an invariant
+or a deadlock (`firstBad`) is the least position where some behavior
+violates it, and where nothing is reported, no behavior violates it
+(`firstBad_some`, `firstBad_none`). If `TRACE` is accepted, it starts a
+behavior (`accepts_behaves`), and a lasso draws one
+(`lasso_behaves`). `Ltl.Sat` says when a formula holds of a behavior,
+and `WF` and `SF` as the checker writes them mean what *Specifying
+Systems* says they mean (`wf_iff`, `sf_iff`). These theorems are about
+the steps the evaluator computes: `[][N]_v` evaluated by `sem` over the
+universe. They are not yet proved:
+- that `stateKey` and the evaluator satisfy `Sys.Cong`, and that an
+  invariant's value depends only on the key, for states with nothing
+  kept unevaluated (`Ref/Canon.lean` has the pieces);
+- that a property is decided correctly: the tableau's product with the
+  graph has a fair cycle exactly where some behavior satisfies the
+  fairness and violates the property, as `Ltl.Sat` defines it;
+- how the graph is built from the levels, and the states outside the
+  constraints.
 
 ## One definition, two oracles
 

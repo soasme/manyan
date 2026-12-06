@@ -1,6 +1,7 @@
 import Std.Data.HashMap
 import Ref.Sem
 import Ref.Parse
+import Ref.Behavior
 
 /-!
 # What a model's verdict is
@@ -128,12 +129,8 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
 
 /-! ## Linear-time temporal logic -/
 
-inductive Ltl where
-  | atom (e : Expr) (ρ : Env) (pos : Bool)  -- a state predicate or action of a step, or its negation
-  | tt | ff
-  | and (a b : Ltl) | or (a b : Ltl)
-  | always (a : Ltl) | eventually (a : Ltl)
-  deriving Inhabited
+/-- Atoms are state predicates and actions of a step (`Ref/Behavior.lean`). -/
+abbrev Formula := Ltl (Expr × Env)
 
 /-- Whether an expression is temporal, its definitions expanded. -/
 partial def temporal (c : Ctx) (ρ : Env) (depth : Nat) : Expr → Bool
@@ -152,10 +149,10 @@ partial def temporal (c : Ctx) (ρ : Env) (depth : Nat) : Expr → Bool
   | _ => false
 
 /-- `e` (or `~e`, if not `pos`) in negation normal form. -/
-partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : M Ltl := do
-  if !temporal c ρ 64 e then return .atom e ρ pos
+partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : M Formula := do
+  if !temporal c ρ 64 e then return .atom (e, ρ) pos
   let rec_ := toLtl c ρ
-  let both (f : Ltl → Ltl → Ltl) (g : Ltl → Ltl → Ltl) (a b : Ltl) := if pos then f a b else g a b
+  let both (f g : Formula → Formula → Formula) (a b : Formula) := if pos then f a b else g a b
   match e with
   | .op "~" [a] => toLtl c ρ (!pos) a
   | .op "/\\" [a, b] => do pure (both .and .or (← rec_ pos a) (← rec_ pos b))
@@ -189,7 +186,7 @@ partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : M Ltl := do
   | _ => unknown "a temporal formula of this form"
 
 /-- A formula's conjuncts. -/
-def Ltl.conjuncts : Ltl → List Ltl
+def Ltl.conjuncts : Formula → List Formula
   | .and a b => a.conjuncts ++ b.conjuncts
   | .tt => []
   | f => [f]
@@ -199,15 +196,15 @@ def Ltl.conjuncts : Ltl → List Ltl
 /-- A formula numbered by its subformulas: `nodes[i]` names its operands
 by their numbers. -/
 inductive Node where
-  | atom (e : Expr) (ρ : Env) (pos : Bool)
+  | atom (a : Expr × Env) (pos : Bool)
   | tt | ff
   | and (a b : Nat) | or (a b : Nat)
   | always (a : Nat) | eventually (a : Nat)
   deriving Inhabited
 
-def number (f : Ltl) : StateM (Array Node) Nat := do
+def number (f : Formula) : StateM (Array Node) Nat := do
   let n ← match f with
-    | .atom e ρ p => pure (Node.atom e ρ p)
+    | .atom a p => pure (Node.atom a p)
     | .tt => pure .tt
     | .ff => pure .ff
     | .and a b => do pure (.and (← number a) (← number b))
@@ -249,7 +246,7 @@ structure Graph where
 
 /-- Whether some behavior of the graph satisfies `f`: a run of the
 product reaching a cycle that fulfils every `<>`. -/
-def satisfiable (c : Ctx) (g : Graph) (f : Ltl) : M Bool := do
+def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M Bool := do
   let (root, ns) := (number f).run #[]
   let eventualities := (List.range ns.size).filter fun i => match ns[i]! with | .eventually _ => true | _ => false
   let mut cache : Std.HashMap (Nat × Nat × Nat) Bool := {}
@@ -273,7 +270,7 @@ def satisfiable (c : Ctx) (g : Graph) (f : Ltl) : M Bool := do
           let v ← match cache.get? (a, s, t) with
             | some v => pure v
             | none => do
-              let .atom e ρ pos := ns[a]! | pure true
+              let .atom (e, ρ) pos := ns[a]! | pure true
               let b ← c.ev (.mk g.states[s]! (some g.states[t]!) false) ρ e >>= asBool
               pure (b == pos)
           cache := cache.insert (a, s, t) v
@@ -356,10 +353,10 @@ structure Verdict where
 
 structure Model where
   c : Ctx
-  init : List Ltl         -- atoms of the first state
+  init : List Formula     -- atoms of the first state
   box : List (Expr × Env) -- actions every step satisfies
   next : Option (Expr × Env)  -- the action whose steps are not a deadlock
-  fairness : List Ltl
+  fairness : List Formula
   invariants : List (String × Expr)
   properties : List (String × Expr)
   constraints : List Expr
@@ -370,8 +367,8 @@ structure Model where
 def holds (c : Ctx) (s : State) (t : Option State) (ρ : Env) (e : Expr) : M Bool :=
   c.ev (.mk s t false) ρ e >>= asBool
 
-def Ltl.holdsInit (c : Ctx) (s : State) : Ltl → M Bool
-  | .atom e ρ pos => do pure ((← holds c s none ρ e) == pos)
+def Ltl.holdsInit (c : Ctx) (s : State) : Formula → M Bool
+  | .atom (e, ρ) pos => do pure ((← holds c s none ρ e) == pos)
   | _ => unknown "a temporal formula about the initial state"
 
 /-- The model a module, its configuration and a universe give. -/
@@ -392,19 +389,25 @@ def mkModel (m : Module) (cfg : Config) (univ : String) : M Model := do
       for p in parts do
         match p with
         | .atom .. => init := init ++ [p]
-        | .always (.atom e ρ true) =>
+        | .always (.atom (e, ρ) true) =>
           box := box ++ [(e, ρ)]
           if let .op "[A]_" [a, _] := e then nexts := nexts ++ [(a, ρ)]
         | f => fair := fair ++ [f]
       pure (init, box, nexts.head?, fair)
     | none, some i, some n =>
-      pure ([Ltl.atom (.name i) [] true], [(Expr.op "[A]_" [.name n, vars], ([] : Env))], some (Expr.name n, ([] : Env)), [])
+      pure ([Ltl.atom (.name i, []) true], [(Expr.op "[A]_" [.name n, vars], ([] : Env))], some (Expr.name n, ([] : Env)), [])
     | _, _, _ => undef "a configuration without SPECIFICATION or INIT and NEXT"
   pure { c, init, box, next, fairness, deadlock := cfg.deadlock,
          invariants := cfg.invariants.map (fun x => (x, .name x)),
          properties := cfg.properties.map (fun x => (x, .name x)),
          constraints := cfg.constraints.map .name, actionConstraints := cfg.actionConstraints.map .name,
          univ := states }
+
+/-- Whether the step from `s` to `t` is one of the specification's: `t`
+in the universe, and each action under `[]` holding of it. -/
+def Model.step (md : Model) (s t : State) : M Bool :=
+  if md.univ.any (stateKey · == stateKey t) then md.box.allM fun (e, ρ) => holds md.c s (some t) ρ e
+  else pure false
 
 /-- The states of the universe a step of the specification from `s` may go to. -/
 def Model.steps (md : Model) (s : State) : M (List State) :=
@@ -418,103 +421,91 @@ def Model.inModel (md : Model) (s : Option State) (t : State) : M Bool := do
           | some s => md.actionConstraints.allM (holds md.c s (some t) [] ·)
           | none => pure true))
 
-/-- The reachable states, breadth first, and the depth each is found at;
-then the states found outside the constraints, with theirs and the state
-each is a step from, if any: TLC checks each state's invariants and each
-step's action properties as it finds them, and keeps only the states its
-constraints allow. -/
-def Model.explore (md : Model) : M (Graph × Array Nat × List (Option State × State × Nat)) := do
-  let mut states : Array State := #[]
-  let mut ids : Std.HashMap (List (List Int)) Nat := {}
-  let mut depth : Array Nat := #[]
-  let mut outside : List (Option State × State × Nat) := []
+/-- The levels of the breadth-first search from the initial states
+(`explore`, which `Ref/Behavior.lean` proves finds each reachable state
+at its least depth), each state with the steps from it in the
+constraints and those outside; and the initial states outside: TLC
+checks each state's invariants and each step's action properties as it
+finds them, and keeps only the states its constraints allow. -/
+def Model.explore (md : Model) : M (List (List (Visit State (List State))) × List State) := do
+  let mut init := []
+  let mut outside := []
   for s in md.univ do
     if !(← md.init.allM (·.holdsInit md.c s)) then continue
-    if !(← md.inModel none s) then outside := (none, s, 1) :: outside; continue
-    ids := ids.insert (stateKey s) states.size
-    states := states.push s
-    depth := depth.push 1
-  let init := List.range states.size
-  let mut succ : Array (List Nat) := #[]
-  let mut i := 0
-  while i < states.size do
+    if ← md.inModel none s then init := init ++ [s] else outside := outside ++ [s]
+  let next (s : State) : M (List State × List State) := do
+    let mut kept := []
     let mut out := []
-    for t in ← md.steps states[i]! do
+    for t in ← md.steps s do
       -- TLC's behaviors may always stutter, whatever the action constraints.
-      if stateKey t != stateKey states[i]! && !(← md.inModel (some states[i]!) t) then
-        outside := (some states[i]!, t, depth[i]! + 1) :: outside; continue
-      let j ← match ids.get? (stateKey t) with
-        | some j => pure j
-        | none => do
-          let j := states.size
-          ids := ids.insert (stateKey t) j
-          states := states.push t
-          depth := depth.push (depth[i]! + 1)
-          pure j
-      out := j :: out
-    succ := succ.push out.reverse
-    i := i + 1
-  pure ({ states, init, succ }, depth, outside)
+      if stateKey t == stateKey s || (← md.inModel (some s) t) then kept := kept ++ [t] else out := out ++ [t]
+    pure (kept, out)
+  pure (← Ref.explore stateKey next md.univ.length init, outside)
+
+/-- The state graph of the levels. -/
+def graph (levels : List (List (Visit State (List State)))) : Graph :=
+  let states := levels.flatten.toArray.map (·.1)
+  let ids : Std.HashMap (List (List Int)) Nat := states.zipIdx.foldl (fun m (s, i) => m.insert (stateKey s) i) {}
+  { states, init := List.range (levels.headD []).length,
+    succ := levels.flatten.toArray.map fun (_, ts, _) => ts.map fun t => ids.getD (stateKey t) 0 }
 
 /-- `P` of a property `[]P`, `P` a state predicate or `[A]_v`, and
 whether it is an action. -/
 def boxOf (c : Ctx) (e : Expr) : M (Option (Expr × Env × Bool)) := do
   match ← toLtl c [] true e with
-  | .always (.atom p@(.op "[A]_" _) ρ true) => pure (some (p, ρ, true))
-  | .always (.atom p ρ true) => pure (some (p, ρ, false))
+  | .always (.atom (p@(.op "[A]_" _), ρ) true) => pure (some (p, ρ, true))
+  | .always (.atom (p, ρ) true) => pure (some (p, ρ, false))
   | _ => pure none
 
 def Model.check (md : Model) : M Verdict := do
-  let (g, depth, outside) ← md.explore
+  let (levels, initOutside) ← md.explore
+  let g := graph levels
   let c := md.c
-  let least (ρ : Env) (e : Expr) (among := (List.range g.states.size).map (fun i => (g.states[i]!, depth[i]!)) ++
-      outside.map fun (_, t, d) => (t, d)) :
-      M (Option Nat) :=
-    among.foldlM (init := none) fun l (s, d) => do
-      pure (if ← holds c s none ρ e then l else some (min d (l.getD d)))
+  -- The states found outside the constraints, the state each is a step from, if any, and their depth.
+  let outside := initOutside.map (none, ·, 1) ++ (levels.zipIdx.flatMap fun (l, d) =>
+    l.flatMap fun (s, _, out) => out.map (some s, ·, d + 2))
+  -- The least of `found` and the depths of the states outside `bad` holds of.
+  let least (found : Option Nat) (bad : State → M Bool) : M (Option Nat) :=
+    outside.foldlM (init := found) fun l (_, t, d) => do pure (if ← bad t then some (min d (l.getD d)) else l)
+  let violates (ρ : Env) (e : Expr) (s : State) : M Bool := do pure !(← holds c s none ρ e)
   let mut invariants := []
   for (x, e) in md.invariants do
-    if let some d ← least [] e then invariants := invariants ++ [(x, d)]
+    let found := (← firstBad (violates [] e) levels).map (· + 1)
+    if let some d ← least found (violates [] e) then invariants := invariants ++ [(x, d)]
   let mut deadlock := none
   if md.deadlock then
     if let some (n, ρ) := md.next then
-      for i in List.range g.states.size do
-        let s := g.states[i]!
-        let moves ← md.univ.anyM fun t => holds c s (some t) ρ n
-        if !moves then deadlock := some (min depth[i]! (deadlock.getD depth[i]!))
+      let stuck (s : State) : M Bool := do pure !(← md.univ.anyM fun t => holds c s (some t) ρ n)
+      deadlock := (← firstBad stuck levels).map (· + 1)
   let mut properties := []
   for (x, e) in md.properties do
     -- A state outside the constraints TLC finds is no behavior's, but TLC checks []P on
     -- it, and [][A]_v on the step to it.
     let outsideViolates ← match ← boxOf c e with
-      | some (p, ρ, false) => do pure (← least ρ p (outside.map fun (_, t, d) => (t, d))).isSome
+      | some (p, ρ, false) => do pure (← least none (violates ρ p)).isSome
       | some (a, ρ, true) => outside.anyM fun
           | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
           | (none, _, _) => pure false
       | none => pure false
     let violated ← pure outsideViolates <||> satisfiable c g (md.fairness.foldl .and (← toLtl c [] false e))
     properties := properties ++ [(x, !violated)]
-  pure { states := g.states.size, init := g.init.length, depth := depth.foldl max 0,
+  pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }
 
 /-- Whether a behavior Manyan prints is one of the specification's: its
-first state initial, each step allowed, and, for a lasso (the last state
-going back to `loop`), one that violates the property `prop`, fair if
-`fair` (a prefix that violates a safety property is one stuttering at its
-end, which need not be fair). -/
+first state initial, each step allowed (`accepts`, which `Ref/Behavior.lean`
+proves the start of a behavior), and, for a lasso (the last state going
+back to `loop`, a behavior too), one that violates the property `prop`,
+fair if `fair` (a prefix that violates a safety property is one
+stuttering at its end, which need not be fair). -/
 def Model.validate (md : Model) (trace : List State) (loop : Option Nat) (prop : Option Expr)
     (fair : Bool) : M Bool := do
-  let some s0 := trace.head? | return false
-  for p in md.init do
-    if !(← p.holdsInit md.c s0) then return false
-  let pairs := trace.zip trace.tail
-  for (s, t) in pairs do
-    if !((← md.steps s).any (stateKey · == stateKey t)) then return false
+  if !(← accepts (fun s => md.init.allM (·.holdsInit md.c s)) md.step trace) then return false
   match loop, prop with
   | some j, some e => do
     let n := trace.length
-    let last := trace.getLast!
-    if !((← md.steps last).any (stateKey · == stateKey trace[j]!)) then return false
+    if !(j < n) then return false
+    if !(← md.step trace.getLast! trace[j]!) then return false
     let g : Graph := { states := trace.toArray, init := [0],
                        succ := (List.range n).toArray.map fun i => if i + 1 < n then [i + 1] else [j] }
     satisfiable md.c g ((if fair then md.fairness else []).foldl .and (← toLtl md.c [] false e))
