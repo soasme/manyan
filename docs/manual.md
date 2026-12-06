@@ -656,7 +656,12 @@ Known gaps, not decisions, each to be closed:
   sorted set: `{1, "a"} \cap {"a"}` fails in TLC comparing "a" with 1
   for equality ("Attempted to check equality of string "a" with
   non-string"), and in Manyan comparing 1 with "a" ("Attempted to
-  compare integer 1 with non-integer").
+  compare integer 1 with non-integer"). So too where a value of another
+  kind is tested for membership in a set TLC has not sorted, an operand
+  of `\cup`, as in `3 \in (SUBSET (1..7)) \cup {{3}}`, or the domain of
+  a function not yet computed, as `LET g == [x \in {"a", "b"} |-> 1] IN
+  g[{1}]`: TLC names the set's first element written, Manyan the one its
+  search compares first.
 - Four of tlaplus/Examples print other output than TLC, for the reasons
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in

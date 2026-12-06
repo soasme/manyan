@@ -102,6 +102,27 @@ Unreleased:
   SANY: `<1>a QED BY <1>a, <1>b` reports the unknown `<1>b`. The
   arguments of a subexpression's selectors are resolved as the path
   reaches them, so `<1>a!<<!>>!(x)` reports the operand `<<` first.
+- Functions and records of as many arguments order as TLC's, by their
+  domains first, then their values: `{[a |-> 2, b |-> 1], [a |-> 1, c
+  |-> 1]}` is in that order, as a set of messages of different fields is
+  printed, and as `CHOOSE` takes the least.
+- Sets print as TLC prints them: `SUBSET S` of S of 7 elements or more,
+  and `[S -> T]`, `[a: S]` and `S \X T` of 2000 or more, as written,
+  where TLC's pretty printer breaks `SUBSET {...}` over lines and reads
+  `Nat` as a name. A trace's first state and the state that ends it hold
+  the sets they were made with, not those of the stored state. `Print`,
+  `PrintT` and `ToString` count the parts of such a set of an infinite
+  part, failing as TLC: `PrintT([Nat -> {}])`; `Assert` prints it as
+  written.
+- TLC's errors on sets it keeps as written: comparing one with another
+  kind of value names its elements; `S \X T` tests membership part by
+  part, a value not a tuple failing as TLC's, and is a
+  `SetOfTuplesValue` in a casting error; a set of functions names a value
+  that is not one unbroken, and fails on a function over `Nat`; a filter
+  of a set TLC keeps as written whose predicate is not a Boolean fails
+  with TLC's own message testing membership or enumerating. Applying a
+  function over an interval to a non-integer, or one over a small domain
+  of another kind, fails as TLC.
 
 2026-12-05 0.21.0:
 

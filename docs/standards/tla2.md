@@ -506,7 +506,8 @@ not an integer.
 Every set prints and enumerates its elements in the standard order:
 Booleans `FALSE` before `TRUE`; integers by value; strings in order of
 first appearance (§7.5); model values by declaration order; tuples and
-functions by domain size, then element by element; sets by size, then
+functions by domain size, then domain element by element, then value by
+value; sets by size, then
 element by element; `Nat` before `Int`, which equal only themselves.
 Elements of different kinds are ordered by kind.
 
@@ -528,6 +529,17 @@ domain is `1..n` prints as a tuple and one whose domain is a non-empty set
 of strings prints as a record. A printed value longer than the line width
 (80) is broken as TLC's pretty printer breaks it: each element of a long
 set, tuple, or record on its own line, aligned under the first.
+
+A set TLC keeps as its definition (§6.5) prints by its elements if it
+is finite, but for `SUBSET S` of an `S` of 7 elements or more, and
+`[S -> T]`, `[a : S]` and `S \X T` of 2000 or more, which print as
+written: `SUBSET (1..7)`, `[1..11 -> 1..2]`, `(1..40 \X 1..50)`. So
+too an infinite one, `SUBSET Nat`, but `Print`, `PrintT` and `ToString`
+count the parts of such a set, and fail as TLC on an infinite part
+(`PrintT([Nat -> {}])`), and enumerate a filter, `\cup`, `\` or
+`UNION`, which fails on one infinite. Of those printed as written, the
+pretty printer breaks only `SUBSET {...}`, and reads `Nat`, `Int` and
+`STRING` as names.
 
 ## 8 Standard modules
 

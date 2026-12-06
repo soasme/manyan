@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 27 of module apply_domain_equality failed.
+Attempted to check equality of string "a" with non-string:
+SUBSET (1..7)
+exit 10

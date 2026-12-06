@@ -1,0 +1,3 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 23 of module equality_subset_infinite failed.
+Attempted to compute the number of elements in the overridden value Nat.
+exit 10

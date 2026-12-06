@@ -1034,6 +1034,7 @@ static int user_set(Value *s) {
 }
 /* How TLC names the kind of a value in error messages. */
 static const char *kind_string(Value *v) {
+    if (v->kind == V_SET && v->u.set.product) v = v->u.set.product;   /* S \X T, kept */
     switch (v->kind) {
     case V_BOOL: return "a Boolean value";
     case V_INT: return "an integer";
@@ -1094,11 +1095,21 @@ static int set_op_enumerable(Value *v) {
     return enumerable(a) || (v->lazy == L_CAP && enumerable(b));
 }
 
-/* A lazy set TLC prints by its elements; others it prints as written. */
+static int terse;           /* -terse: a value TLC keeps unevaluated printed as it is kept */
+
+/* A lazy set TLC prints by its elements, as its toString: SUBSET S of S
+   under 7 elements, [S -> T], [a: S] and S \X T under its enumBound,
+   2000, others if finite. It prints others as written. */
 static int expandable(Value *v) {
-    if (set_is_infinite(v)) return 0;
-    int64_t n = set_size(v);
-    return n >= 0 && n < 2000000;
+    if (set_is_infinite(v) || user_set(v)) return 0;
+    if (v->lazy == L_SUBSET) { int64_t n = set_size(v->u.l.a); return n >= 0 && n < 7; }
+    if (v->lazy == L_FCNSET || v->lazy == L_RCDSET || v->lazy == L_TIMES) { int64_t n = set_size(v); return n >= 0 && n < 2000; }
+    return 1;
+}
+
+/* S \X T, which Manyan holds by its elements, if TLC prints it as written. */
+static Value *printed_product(Value *v) {
+    return v->kind == V_SET && v->u.set.product && (terse || v->n >= 2000) ? v->u.set.product : NULL;
 }
 
 /* A function whose domain is 1..n prints as a tuple. */
@@ -1159,8 +1170,10 @@ static void print_operand(Buf *b, Value *v) {
     buf_puts(b, ")");
 }
 
+/* Whether TLC prints SUBSET S with S in parentheses: .. binds tighter. */
+static int subset_paren(Value *s) { return s->kind == V_INTERVAL || (s->kind == V_LAZY && s->lazy >= L_CUP); }
+
 static int printing_kept;   /* printing as ToString */
-static int terse;           /* -terse: a value TLC keeps unevaluated printed as it is kept */
 
 static void print_value(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
@@ -1194,10 +1207,9 @@ static void print_value(Buf *b, Value *v) {
         }
         if (!terse && expandable(v)) { print_value(b, normalize_set(v)); return; }
         if (v->lazy == L_SUBSET) {
-            Value *a = v->u.l.a;
-            int paren = a->kind == V_INTERVAL || (a->kind == V_LAZY && a->lazy >= L_CUP);   /* .. binds tighter */
+            int paren = subset_paren(v->u.l.a);
             buf_puts(b, paren ? "SUBSET (" : "SUBSET ");
-            print_value(b, a);
+            print_value(b, v->u.l.a);
             if (paren) buf_puts(b, ")");
             return;
         }
@@ -1231,7 +1243,7 @@ static void print_value(Buf *b, Value *v) {
         print_value(b, normalize_set(v));
         return;
     case V_SET:
-        if (terse && v->u.set.product) { print_value(b, v->u.set.product); return; }
+        if (printed_product(v)) { print_value(b, v->u.set.product); return; }
         buf_puts(b, "{");
         for (int i = 0; i < v->n; i++) {
             if (i) buf_puts(b, ", ");
@@ -1308,11 +1320,14 @@ static int pp_odd_name(int name) {
 
 static int pp_plain(Value *v) {
     if (v->kind == V_LAMBDA) return terse || try_realize(v)->kind == V_LAMBDA;   /* TLC cannot parse <expression ...> */
-    if (terse && (v->kind == V_LAZY || (v->kind == V_SET && v->u.set.product))) return 1;   /* nor SUBSET S, S \X T, ... */
+    if (v->kind == V_LAZY && (terse || !expandable(v))) {   /* printed as written: a name, SUBSET S, ... */
+        if (v->lazy == L_SUBSET) return subset_paren(v->u.l.a) || pp_plain(v->u.l.a);
+        return v->lazy != L_NAT && v->lazy != L_INT && v->lazy != L_STRING && v->lazy != L_ANY;
+    }
+    if (printed_product(v)) return 1;   /* nor (S \X T) */
     if (v->kind == V_MODEL) return pp_odd_name((int)v->u.i);
     if (v->kind == V_STR) return strchr(S(v->u.i), '"') != NULL;   /* TLC cannot parse one with \" */
     if (v->kind == V_INTERVAL) return v->n && v->u.range.lo < 0;   /* TLC cannot parse -1..3 */
-    if (v->kind == V_LAZY && !expandable(v)) return 1;
     if (v->kind == V_LAZY) return pp_plain(normalize_set(v));
     if (v->kind == V_SET)
         for (int i = 0; i < v->n; i++) if (pp_plain(v->u.set.elems[i])) return 1;
@@ -1374,8 +1389,14 @@ static void pp_format(Buf *b, Value *v, int width, int trailer, const char *pad)
     if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
     if (v->kind == V_LAZY && !terse && expandable(v)) v = normalize_set(v);
     char *flat = value_str(v);
-    if ((int)strlen(flat) <= width - trailer || pp_plain(v) || v->n == 0) { buf_puts(b, flat); return; }
-    if (v->kind == V_SET) {
+    if ((int)strlen(flat) <= width - trailer || pp_plain(v)) { buf_puts(b, flat); return; }
+    if (v->kind == V_LAZY && v->lazy == L_SUBSET) {   /* SUBSET S, as written */
+        buf_puts(b, "SUBSET ");
+        pp_format(b, v->u.l.a, width - 7, trailer + 1, pad_more(pad, 1));
+        buf_puts(b, " ");
+    } else if (v->n == 0) {
+        buf_puts(b, flat);
+    } else if (v->kind == V_SET) {
         buf_puts(b, "{ ");
         pp_values(b, v->u.set.elems, v->n, width - 2, trailer + 2, pad_more(pad, 2));
         buf_puts(b, " }");
@@ -1436,7 +1457,7 @@ struct Inst {
 typedef Value *(*EvalFn)(Expr *e, Ctx c);
 static inline Value *eval(Expr *e, Ctx c);
 static int eval_bool(Expr *e, Ctx c);
-static Value *filter_member_test(Value *s, Value *v);
+static Value *filter_member_test(Value *s, Value *v, int member);
 
 /* ---------------------------------------------------------------- comparison */
 
@@ -1451,6 +1472,10 @@ static Expr *value_source(Value *v) {
     return v->kind == V_SET ? v->u.set.source : v->kind == V_TUPLE || v->kind == V_FCN ? v->u.fcn.source : NULL;
 }
 
+/* A set as TLC compares it with a value of another kind: a set it keeps
+   as written enumerated first (convertAndCache). */
+static Value *converted(Value *s) { return s->kind == V_LAZY && !user_set(s) ? enumerate(s) : s; }
+
 static _Noreturn void compare_error(Value *a, Value *b) {
     if (silent_errors) raise_error();
     fp_enter(value_source(a));
@@ -1458,7 +1483,7 @@ static _Noreturn void compare_error(Value *a, Value *b) {
     if (a->kind == V_FCN && a->made == MADE_RECORD)
         fail("Attempted to compare record:\n%s\nwith non-record\n%s", pretty(a), pretty(b));
     if (is_fcn(a)) fail("Attempted to compare the function %s with the value:\n%s", pretty(a), pretty(b));
-    if (is_set(a)) fail("Attempted to compare the set %s with the value:\n%s", pretty(a), pretty(b));
+    if (is_set(a)) fail("Attempted to compare the set %s with the value:\n%s", pretty(converted(a)), pretty(b));
     fail("Attempted to compare %s %s with non-%s:\n%s", k, pretty(a), k, pretty(b));
 }
 
@@ -1524,13 +1549,13 @@ static int vcmp(Value *a, Value *b) {
         if (a->made == MADE_RECORD && !as_record(b)) compare_error(a, b);
         if (a->n != b->n) return a->n < b->n ? -1 : 1;
         fp_enter(src);
+        for (int i = 0; i < a->n && !c && (a->kind != V_TUPLE || b->kind != V_TUPLE); i++) {   /* the domains first, as TLC */
+            Value *x = fcn_key(a, i), *y = fcn_key(b, i);
+            c = x->kind == y->kind && x->kind <= V_MODEL ? (x->u.i > y->u.i) - (x->u.i < y->u.i) : vcmp(x, y);
+        }
         for (int i = 0; i < a->n && !c; i++) {
-            if (a->kind != V_TUPLE || b->kind != V_TUPLE) {
-                Value *x = fcn_key(a, i), *y = fcn_key(b, i);
-                c = x->kind == y->kind && x->kind <= V_MODEL ? (x->u.i > y->u.i) - (x->u.i < y->u.i) : vcmp(x, y);
-            }
             Value *x = a->u.fcn.vals[i], *y = b->u.fcn.vals[i];
-            if (!c) c = x->kind == y->kind && x->kind <= V_MODEL ? (x->u.i > y->u.i) - (x->u.i < y->u.i) : vcmp(x, y);
+            c = x->kind == y->kind && x->kind <= V_MODEL ? (x->u.i > y->u.i) - (x->u.i < y->u.i) : vcmp(x, y);
         }
         fp_leave(src);
         return c;
@@ -1576,7 +1601,7 @@ static _Noreturn void equality_error(Value *a, Value *b) {
         fail("Attempted to check equality of record:\n%s\nwith non-record\n%s", pretty(a), pretty(b));
     if (user_set(a)) fail("Attempted to compare overridden value %s with non-overridden value:\n%s", pretty(a), pretty(b));
     if (is_fcn(a)) fail("Attempted to check equality of the function %s with the value:\n%s", pretty(a), pretty(b));
-    if (is_set(a)) fail("Attempted to check equality of the set %s with the value:\n%s", pretty(a), pretty(b));
+    if (is_set(a)) fail("Attempted to check equality of the set %s with the value:\n%s", pretty(converted(a)), pretty(b));
     fail("Attempted to check equality of %s %s with non-%s:\n%s", k, pretty(a), k, pretty(b));
 }
 
@@ -1930,7 +1955,7 @@ static Value *set_copy(Value *s) {
     return c;
 }
 
-static Value *filter_member_test(Value *s, Value *v);
+static Value *filter_member_test(Value *s, Value *v, int member);
 
 /* {x \in S : p} of S SUBSET T or [D -> R], as TLC enumerates it: each
    element of S in turn, given to fn if p holds, never all at once. What
@@ -1943,7 +1968,7 @@ static int filter_one(Value *x, void *data) {
     Arena *saved = arena;
     if (f->own) arena = f->own;
     Region *r = region_open();
-    Value *holds = filter_member_test(f->filter, x);
+    Value *holds = filter_member_test(f->filter, x, 0);
     region_close(r);
     if (f->own) arena_reset(f->own), arena = saved;
     return holds == TRUEV ? f->fn(x->kind == V_SET ? set_copy(x) : fcn_copy(x), f->data) : 0;
@@ -1983,7 +2008,7 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
     if (streamed) return r;
     Value *base = filter_base(s);
     for (int i = 0; i < base->n; i++) {
-        int r = filter_member_test(s, base->u.set.elems[i]) == TRUEV ? fn(base->u.set.elems[i], data) : 0;
+        int r = filter_member_test(s, base->u.set.elems[i], 0) == TRUEV ? fn(base->u.set.elems[i], data) : 0;
         if (r) return r;
     }
     return 0;
@@ -2038,7 +2063,7 @@ static Value *enumerate_lazy(Value *s) {
         else {   /* a set held whole: in a loop, not a call for each element */
             Value *base = filter_base(s);
             for (int i = 0; i < base->n; i++)
-                if (filter_member_test(s, base->u.set.elems[i]) == TRUEV) list_add(&out, base->u.set.elems[i]), bounded(out.n);
+                if (filter_member_test(s, base->u.set.elems[i], 0) == TRUEV) list_add(&out, base->u.set.elems[i]), bounded(out.n);
         }
         Value *set = list_set(&out);
         /* Keep the elements unless they would outlive the filter's arena. */
@@ -2258,17 +2283,7 @@ static int set_member(Value *v, Value *s) {
             for (int i = 0; i < s->n; i++) if (veq(v, s->u.set.elems[i])) return 1;
             return 0;
         }
-        if (s->u.set.product && v->kind == V_TUPLE) {   /* the search below, as a product of intervals */
-            Value *p = s->u.set.product;
-            int in = v->n == p->n;
-            for (int i = 0; i < v->n; i++) {
-                Value *x = v->u.fcn.vals[i], *part = in ? p->u.l.names[p->n + i] : NULL;
-                if (x->kind != V_INT || (part && part->kind != V_INTERVAL)) goto search;
-                in = in && x->u.i >= part->u.range.lo && x->u.i <= part->u.range.hi;
-            }
-            return in;
-        }
-    search:
+        if (s->u.set.product) return set_member(v, s->u.set.product);   /* as TLC, by its parts */
         /* TLC's search: its probes decide which element an error names. */
         while (lo < hi) {
             int mid = (lo + hi) >> 1;
@@ -2302,8 +2317,9 @@ static int set_member(Value *v, Value *s) {
             for (int i = 0; i < v->n; i++) if (!set_member(v->u.fcn.vals[i], s->u.l.a)) return 0;
             return 1;
         case L_FCNSET: {
+            if (v->kind == V_LAMBDA) count_infinite(v->u.l.a);   /* TLC cannot make it a function of its pairs */
             if (!is_fcn(v))
-                fail("Attempted to check if \n%s\nwhich is not a TLC function value, is in the set of functions:\n%s", pretty(v), pretty(s));
+                fail("Attempted to check if \n%s\nwhich is not a TLC function value, is in the set of functions:\n%s", value_str(v), pretty(s));
             Value *dom = enumerate(s->u.l.a);
             if (dom->n != v->n) return 0;
             for (int i = 0; i < v->n; i++) {
@@ -2314,7 +2330,7 @@ static int set_member(Value *v, Value *s) {
         }
         case L_RCDSET: {
             if (!is_fcn(v) || !(v->n == 0 || fcn_is_record(v)))
-                fail("Attempted to check if non-record\n%s\nis in the set of records:\n%s", pretty(v), pretty(s));
+                fail("Attempted to check if non-record\n%s\nis in the set of records:\n%s", value_str(v), pretty(s));
             if (v->kind != V_FCN || v->n != s->n) return 0;
             for (int i = 0; i < s->n; i++) {
                 if (!veq(v->u.fcn.keys[i], s->u.l.names[i])) return 0;
@@ -2323,15 +2339,19 @@ static int set_member(Value *v, Value *s) {
             return 1;
         }
         case L_TIMES: {
-            if (!is_fcn(v) || !fcn_is_tuple(v))
-                fail("Attempted to check if non-tuple\n%s\nis in the set of tuples:\n%s", pretty(v), pretty(s));
+            if (!is_fcn(v) || !fcn_is_tuple(v)) {   /* a function of numbers is not in it */
+                int numbers = is_fcn(v);
+                for (int i = 0; numbers && i < v->n; i++) numbers = v->u.fcn.keys[i]->kind == V_INT;
+                if (!numbers) fail("Attempted to check if non-tuple\n%s\nis in the set of tuples:\n%s", pretty(v), pretty(s));
+                return 0;
+            }
             if (v->n != s->n) return 0;
             for (int i = 0; i < s->n; i++) if (!set_member(v->u.fcn.vals[i], s->u.l.names[s->n + i])) return 0;
             return 1;
         }
         case L_FILTER:
             if (s->u.l.b) return set_member(v, s->u.l.b);
-            return set_member(v, s->u.l.a) && filter_member_test(s, v) == TRUEV;
+            return set_member(v, s->u.l.a) && filter_member_test(s, v, 1) == TRUEV;
         case L_UNION:
             union_sets(s);
             for (int i = 0; i < s->u.l.a->n; i++) if (set_member(v, s->u.l.a->u.set.elems[i])) return 1;
@@ -2559,6 +2579,22 @@ static int fcn_index(Value *f, Value *a) {
         int64_t i = a->u.i - f->u.fcn.keys[0]->u.i;
         if (i >= 0 && i < f->n && f->u.fcn.keys[i]->kind == a->kind && f->u.fcn.keys[i]->u.i == a->u.i) return (int)i;
     }
+    if (f->made == MADE_PLAIN && f->n && a->kind != f->u.fcn.keys[0]->kind) {
+        if (f->range) return -1;   /* an interval holds numbers only */
+        /* As TLC selects in a function it computed, which fails where a
+           and the domain do not compare: under 32, each element in turn
+           for equality with a, else by halves, each compared with a. */
+        if (f->n < 32) {
+            for (int i = 0; i < f->n; i++) if (veq(f->u.fcn.keys[i], a)) return i;
+            return -1;
+        }
+        for (int lo = 0, hi = f->n - 1; lo <= hi; ) {
+            int mid = (lo + hi) >> 1, c = vcmp(f->u.fcn.keys[mid], a);
+            if (!c) return mid;
+            if (c < 0) lo = mid + 1; else hi = mid - 1;
+        }
+        return -1;
+    }
     /* Probing as TLC tests membership in a function's domain. */
     int lo = 0, hi = f->n;
     while (lo < hi) {
@@ -2568,6 +2604,12 @@ static int fcn_index(Value *f, Value *a) {
         if (c < 0) hi = mid; else lo = mid + 1;
     }
     return -1;
+}
+
+/* TLC's error selecting a in a function it computed over an interval. */
+static void interval_arg(Value *f, Value *a) {
+    if (f->kind == V_FCN && f->range && f->made == MADE_PLAIN && a->kind != V_INT)
+        fail("Attempted to apply function with integer domain to the non-integer argument %s", pretty(a));
 }
 
 /* Applies f to the argument a. */
@@ -2583,6 +2625,7 @@ static Value *fcn_apply(Value *f, Value *a, Expr *where) {
         fail("Attempted to access index %lld of tuple\n%s\nwhich is out of bounds.", (long long)a->u.i, pretty(f));
     }
     if (f->made == MADE_RECORD) fail("Attempted to access nonexistent field '%s' of record\n%s", S(a->u.i), pretty(f));
+    interval_arg(f, a);
     if (f->made >= MADE_LAMBDA)
         fail("In applying the function\n%s,\nthe first argument is:\n%s\nwhich is not in its domain.\n", pretty(f), pretty(a));
     fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
@@ -8410,6 +8453,7 @@ static int64_t int_arg(Value *v, int which, const char *op) {
 
 /* The Java class TLC keeps a value in, which its casting errors name. */
 static const char *java_class(Value *v) {
+    if (v->kind == V_SET && v->u.set.product) v = v->u.set.product;   /* S \X T, kept */
     switch (v->kind) {
     case V_BOOL: return "BoolValue";
     case V_INT: return "IntValue";
@@ -8690,8 +8734,9 @@ static int map_fn(Ctx c, void *data) {
     return 0;
 }
 
-/* Whether v satisfies the predicate of a lazy filter. */
-static Value *filter_member_test(Value *s, Value *v) {
+/* Whether v satisfies the predicate of a lazy filter, testing membership
+   in it (member) or enumerating it. */
+static Value *filter_member_test(Value *s, Value *v, int member) {
     Expr *e = s->u.l.expr;
     Bound *b = &e->bounds[0];
     Env *env = s->u.l.env;
@@ -8708,8 +8753,11 @@ static Value *filter_member_test(Value *s, Value *v) {
     if (s->u.l.made_in) cur_state = s->u.l.made_in->cur, next_state = s->u.l.made_in->next, cur_level = s->u.l.made_in->level, shifted++;
     Region *r = region_open();
     Value *holds = eval(e->args[0], c);
-    if (holds->kind != V_BOOL)
+    if (holds->kind != V_BOOL && reducible(s->u.l.a))   /* a filter TLC computes at once */
         fail_at(e->args[0], "Attempted to evaluate an expression of form {x \\in S : P(x)} when P was %s.", kind_string(holds));
+    if (holds->kind != V_BOOL)   /* one TLC keeps as written */
+        fail(member ? "The evaluation of predicate %s yielded non-Boolean value." : "Evaluating predicate %s yielded non-Boolean value.",
+             node_str(e->args[0]));
     region_close(r);
     if (s->u.l.made_in) shifted--;
     cur_level = level;
@@ -8892,6 +8940,7 @@ static Value *except_update(Value *f, Path *p, int i, Expr *val, Ctx c, Expr *wh
     if (f->kind == V_TUPLE && key->kind != V_INT) fail("Attempted to access tuple at a non integral index: %s", pretty(key));
     if (f->kind == V_FCN && f->made == MADE_RECORD && key->kind != V_STR) fail("Attempted to access record by a non-string argument: %s", pretty(key));
     int k = f->kind == V_LAMBDA ? -1 : fcn_index(f, key);
+    if (k < 0) interval_arg(f, key);
     if (f->kind == V_LAMBDA ? !set_member(key, f->u.l.a) : k < 0) { warn_except(where->args[0]); return f; }
     Value *old = k >= 0 ? f->u.fcn.vals[k] : fcn_apply(f, key, where);
     Value *nv;
@@ -9354,9 +9403,9 @@ static Value *product(Expr *e, Ctx c) {
     }
     if (keep) return s;
     fp_enter(s->u.l.expr);   /* sizing its parts, as TLC enumerating it */
-    int expand = expandable(s);
+    int64_t n = set_is_infinite(s) ? -1 : set_size(s);
     fp_leave(s->u.l.expr);
-    if (!expand) return s;
+    if (n < 0 || n >= 2000000) return s;
     Value *t = held(enumerate(s));
     t->u.set.product = s;   /* as TLC, RandomElement draws each part */
     return t;
@@ -10451,12 +10500,15 @@ static void sort_parts(Value *v) {
 }
 
 /* v, as TLC prints it: it sorts the sets that make it, then enumerates an
-   infinite S \cup T or S \ T inside, which fails, and meets a variable a
-   step left out (NULL), which fails in Java as null says. */
+   infinite S \cup T or S \ T inside, or counts an infinite set it would
+   print as written, which fails, and meets a variable a step left out
+   (NULL), which fails in Java as null says. */
 static Value *printable(Value *v, const char *null) {
     if (!v) fail("%s", null);
     sort_parts(v);
     if (!terse && v->kind == V_LAZY && v->lazy >= L_UNION) enumerate(v);   /* as its toString, which -terse leaves */
+    else if (!terse && v->kind == V_LAZY && !user_set(v) && (set_is_infinite(v) || (v->lazy == L_FCNSET && set_is_infinite(v->u.l.a))))
+        count_infinite(v);   /* [Nat -> {}] too */
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) printable(v->u.set.elems[i], null);
     if (is_fcn(v)) for (int i = 0; i < v->n; i++) printable(v->u.fcn.vals[i], null);
     return v;
@@ -14459,12 +14511,14 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     }
     ntrace_path = n - 1;
     if (n > 1 || !print) { replay(n > 1 ? st[n - 2] : NULL, st[n - 1], n - 1); st[n - 1] = replay_match; }
-    else if (terse) { reprinting++; replay(NULL, st[0], 0); st[0] = replay_match; reprinting--; }   /* as TLC made it, quietly */
+    else { reprinting++; replay(NULL, st[0], 0); st[0] = replay_match; reprinting--; }   /* as TLC made it, quietly */
     ntrace_path = n;
     if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : st[n - 1]);
     if (s2) {
         replay(st[n - 1], s2, n);
-        st[n] = s2;
+        /* As TLC made it from the state before, as sets it keeps as
+           written; unless another has its fingerprint under a view. */
+        st[n] = s2 = view_expr || nsymmetry ? s2 : replay_match;
         ntrace_path = n + 1;
         if (print) print_numbered(n + 1, action, s2, NULL, s2);
     }

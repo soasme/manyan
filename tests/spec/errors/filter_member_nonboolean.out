@@ -1,0 +1,3 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 63 of module filter_member_nonboolean failed.
+The evaluation of predicate line 4, col 55 to line 4, col 62 of module filter_member_nonboolean yielded non-Boolean value.
+exit 10
