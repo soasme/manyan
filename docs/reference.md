@@ -109,7 +109,9 @@ the values Manyan prints for them. A checker can be tested the same way.
   each once (`Model.states_exact`). The depth reported for an invariant
   or a deadlock is the least position at which some behavior violates
   it, and no behavior violates what is not reported (`explore_*`,
-  `firstBad_*`, `Model.explore_eq`).
+  `firstBad_*`, `Model.explore_eq`). The states checked outside the
+  constraints are exactly the initial states and the steps the
+  constraints rule out (`Model.outside_exact`).
 - **Enumeration.** Where it answers, the successors of a state, and the
   initial states, are exactly the states the action or the initial
   predicate allows, each of values with nothing kept unevaluated: none

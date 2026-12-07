@@ -61,6 +61,8 @@ namespace Ref
 #assert_axioms graph_path Model.violatedIn_false
 -- The states `ref model` counts are the reachable states, each once.
 #assert_axioms explore_nodup Model.states_exact
+-- The states outside the constraints are the initial states and steps they rule out.
+#assert_axioms Model.outside_exact
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

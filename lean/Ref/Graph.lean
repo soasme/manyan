@@ -163,6 +163,64 @@ theorem Model.states_exact {md : Model} {levels outside} (hx : md.explore = .ok 
       have := plain_inj (plain (explore_sound he k v hk).1) (plain r) e
       exact List.mem_map.2 ⟨v, hvf, this⟩
 
+/-! ## The states outside the constraints -/
+
+theorem partitionM_iff {α} {p : α → M Bool} : ∀ {l : List α} {y n}, partitionM p l = .ok (y, n) →
+    ∀ x, (x ∈ y ↔ x ∈ l ∧ p x = .ok true) ∧ (x ∈ n ↔ x ∈ l ∧ p x = .ok false)
+  | [], y, n, h, x => by cases h; simp
+  | a :: l, y, n, h, x => by
+    simp only [partitionM, bind, Except.bind] at h
+    cases hb : p a with
+    | error => rw [hb] at h; cases h
+    | ok b =>
+      cases hl : partitionM p l with
+      | error => rw [hb] at h; simp only [hl] at h; cases h
+      | ok r =>
+        obtain ⟨y', n'⟩ := r
+        rw [hb] at h; simp only [hl, pure, Except.pure] at h
+        have ih := partitionM_iff hl x
+        cases b <;> simp at h <;> obtain ⟨rfl, rfl⟩ := h <;> by_cases e : x = a <;> simp_all
+
+/-- The initial states TLC keeps are those its constraints allow; the
+others are found and checked, not explored. -/
+theorem Model.initial_iff {md : Model} {init out} (h : md.initial = .ok (init, out)) :
+    ∃ is, md.initStates = .ok is ∧ ∀ t,
+      (t ∈ init ↔ t ∈ is ∧ md.inModel none t = .ok true) ∧
+      (t ∈ out ↔ t ∈ is ∧ md.inModel none t = .ok false) := by
+  unfold Model.initial at h
+  cases hi : md.initStates with
+  | error => rw [hi] at h; cases h
+  | ok is => rw [hi] at h; exact ⟨is, rfl, partitionM_iff h⟩
+
+/-- The successors TLC keeps are the steps its action constraints allow,
+or stutters; the others are found and checked, not explored. -/
+theorem Model.successors_iff {md : Model} {s ts out} (h : md.successors s = .ok (ts, out)) :
+    ∃ ss, md.steps s = .ok ss ∧ ∀ t, t ∈ out ↔
+      t ∈ ss ∧ stateKey t ≠ stateKey s ∧ md.inModel (some s) t = .ok false := by
+  unfold Model.successors at h
+  cases hs : md.steps s with
+  | error => rw [hs] at h; cases h
+  | ok ss =>
+    rw [hs] at h
+    refine ⟨ss, rfl, fun t => ?_⟩
+    rw [((partitionM_iff h) t).2]
+    cases md.inModel (some s) t <;> by_cases e : stateKey t = stateKey s <;>
+      simp [e, bind, Except.bind, pure, Except.pure]
+
+/-- The states `ref model` checks outside the constraints are exactly
+the initial states they rule out, and the steps from each reachable
+state they rule out. -/
+theorem Model.outside_exact {md : Model} {levels outside} (hx : md.explore = .ok (levels, outside)) :
+    (∃ is, md.initStates = .ok is ∧ ∀ t, t ∈ outside ↔ t ∈ is ∧ md.inModel none t = .ok false) ∧
+    ∀ k v, At levels k v → ∃ init, md.initial = .ok (init, outside) ∧
+      (searched md.successors init).Reach k v.1 ∧ ∃ ss, md.steps v.1 = .ok ss ∧ ∀ t, t ∈ v.2.2 ↔
+        t ∈ ss ∧ stateKey t ≠ stateKey v.1 ∧ md.inModel (some v.1) t = .ok false := by
+  obtain ⟨init, fuel, hi, he, _⟩ := Model.explore_eq hx
+  obtain ⟨is, h1, h2⟩ := Model.initial_iff hi
+  refine ⟨⟨is, h1, fun t => (h2 t).2⟩, fun k v hv => ?_⟩
+  obtain ⟨r, hn⟩ := explore_sound he k v hv
+  exact ⟨init, hi, r, Model.successors_iff hn⟩
+
 /-- A formula's meaning on the images of a behavior's states is its
 meaning on the behavior of the images. -/
 theorem Ltl.sat_comp {α σ τ : Type} (I : α → τ → τ → Bool → Prop) (h : σ → τ) :
