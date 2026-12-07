@@ -533,6 +533,9 @@ static const struct { int code; const char *text; } templates[] = {
     {2280, "In evaluation, the identifier %1% is either undefined or not an operator.\n%2%"},
     {2281, "The configuration file substitutes constant %1% with non-constant %2%"},
     {2283, "The argument of %1% should be a %2%, but instead it is:\n%3%"},
+    {2288, "The %1% %2% is a theorem that TLC cannot check.\nTLC checks a theorem only as a property of the form Spec => P, "
+           "where Spec is the SPECIFICATION.\nFor any other theorem, TLC would check only that it holds of the behaviors "
+           "of Spec, not that it is valid."},
     {5003, "TLC found an error in the configuration file at line %1%\nThe keyword %2% was not followed by an identifier."},
     {5004, "TLC found an error in the configuration file at line %1%\nThe keyword %2% appeared twice."},
     {5005, "TLC found an error in the configuration file at line %1%\nExpected an identifier after %2%."},
@@ -2853,7 +2856,7 @@ struct Def {
     int builtin;          /* D_PARAM: an operator named as one of SANY's built-in operators, as \in in _ \in _ */
     int scoped;           /* D_OP: a subexpression of a LET definition, evaluated in its call's scope */
     Expr *local_at;       /* a LOCAL definition's LOCAL, where SANY's location of it begins */
-    int thm;              /* D_OP: a theorem's or assumption's name */
+    int thm;              /* D_OP: an assumption's name (1) or a theorem's (2) */
     int recursive;        /* declared RECURSIVE: in scope before it; 2 until it is resolved */
     int self;             /* D_FCN whose body names it: TLC's RecursiveFcnSpec, always lazy (§6.6) */
     Module *target;       /* D_INST */
@@ -4798,7 +4801,7 @@ static Module *parse_module(Module *outer) {
             unit_section = 2;
             next();
             Def *d = NULL;
-            if (peek()->kind == T_IDENT && is_op(peek_at(1), "==")) { d = thm_name(next()->id, t); next(); add_name(m, d); }
+            if (peek()->kind == T_IDENT && is_op(peek_at(1), "==")) { d = thm_name(next()->id, t); d->thm = 2; next(); add_name(m, d); }
             /* A theorem's statement is kept for its subexpressions; ASSUME ... PROVE is
                only resolved. */
             Expr *body = NULL, *assume = NULL;
@@ -7424,7 +7427,7 @@ static void resolve_module(Module *m) {
             Def *d = NEW(Def);
             *d = *u->def;
             d->kind = D_OP;
-            d->thm = 1;
+            if (!d->thm) d->thm = 1;
             d->level = d->var_index = -1;
             if (d->body && d->body->kind != X_ASSUMEPROVE) resolve_def(d, NULL);   /* that one with its theorem */
             add_sym(m, d->name, d, NULL, 0, 0, d->where);
@@ -8878,10 +8881,10 @@ static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which nam
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
 
 /* The codes TLC and SANY know: TLC's EC constants and SANY's ErrorCode
-   values, as ranges, as of TLC 5073dc5. */
+   values, as ranges, as of TLC ee917f6. */
 static const int known_codes[][2] = {
     {-123456, -123456}, {-1, 0}, {1000, 1003}, {1005, 1005}, {1101, 1102}, {2000, 2001}, {2100, 2149},
-    {2154, 2274}, {2279, 2287}, {2300, 2301}, {2400, 2405}, {2501, 2502}, {2772, 2780}, {3000, 3002},
+    {2154, 2274}, {2279, 2288}, {2300, 2301}, {2400, 2405}, {2501, 2502}, {2772, 2780}, {3000, 3002},
     {3100, 3114}, {4000, 4005}, {4200, 4206}, {4220, 4224}, {4240, 4247}, {4260, 4262}, {4270, 4275},
     {4290, 4294}, {4310, 4315}, {4330, 4337}, {4350, 4357}, {4800, 4805}, {5001, 5007}, {7000, 7010},
     {20000, 20000}};
@@ -16317,8 +16320,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1796326328), mk_str(intern("2026-12-03T19:32:08.813Z")), mk_int(9102),
-                     mk_str(intern("5073dc5")), mk_str(intern("2026.12.03.193208"))};
+    Value *vals[] = {mk_int(1796535005), mk_str(intern("2026-12-06T05:30:05.2Z")), mk_int(9109),
+                     mk_str(intern("ee917f6")), mk_str(intern("2026.12.06.053005"))};
     return mk_record(5, names, vals);
 }
 
@@ -19175,9 +19178,11 @@ static void name_init(Expr *e) {
 
 /* SPECIFICATION Init /\ [][Next]_v /\ fairness (§9.1). */
 static Def *spec_def;   /* the SPECIFICATION, NULL for INIT and NEXT */
+static Expr *spec_call;   /* its call, through the instances the configuration reaches it by */
 
 static void use_specification(Expr *spec) {
     spec_def = spec->def;
+    spec_call = spec;
     Expr **parts = NULL, **init = NULL;
     int n = 0, ninit = 0, nnext = 0;
     conjuncts(spec->def->body, spec->kind == K_INSTCALL ? spec : NULL, &parts, &n, 1);
@@ -19283,6 +19288,32 @@ static Def *param_op(Expr *e, Ctx c, Ctx *at) {
     return d;
 }
 
+/* Whether e, a part of call's definition, is the SPECIFICATION through
+   the same instances: TLC checks a property's Spec => P as P. */
+static int names_spec(Expr *e, Expr *call) {
+    if (!spec_call || e->n || (e->kind != K_CALL && e->kind != K_INSTCALL) || e->def != spec_def) return 0;
+    Expr *at = e->kind == K_INSTCALL ? through(call, e) : call;
+    int n = at ? at->ndefs : 0;
+    if (n != (spec_call->kind == K_INSTCALL ? spec_call->ndefs : 0)) return 0;
+    for (int i = 0; i < n; i++) if (at->defs[i] != spec_call->defs[i]) return 0;
+    return 1;
+}
+
+static _Noreturn void theorem_error(const char *what, int name) {
+    config_error("The %s %s is a theorem that TLC cannot check.\nTLC checks a theorem only as a property of the form "
+                 "Spec => P, where Spec is the SPECIFICATION.\nFor any other theorem, TLC would check only that it holds "
+                 "of the behaviors of Spec, not that it is valid.", what, S(name));
+}
+
+/* A theorem, d, in a property: TLC checks one only of the form Spec => P.
+   Within the property (not named by the configuration), a constant one
+   is its value, which TLC computed with the constants. */
+static void check_theorem(Def *d, Expr *call, int name, int named) {
+    Expr *b = d->body;
+    if (d->thm == 2 && (named || b->kind == X_ASSUMEPROVE || def_level(d) > 0) && (b->kind != K_IMPLIES || !names_spec(b->args[0], call)))
+        theorem_error("property", name);
+}
+
 static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int *n) {
     Buf b = {0};
     switch (eval_depth < 5000 ? e->kind : -1) {
@@ -19303,6 +19334,7 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n || (e->n && (call || d->recursive))) break;
+        check_theorem(d, call, e->def->name, 0);
         eval_depth++;
         property_parts(d->body, call, call_ctx(d, d->local == 2 ? c.env : NULL, c.inst, e->args, c), e->def->name, out, n);
         eval_depth--;
@@ -19320,9 +19352,15 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
     case K_INSTCALL: {
         if (e->def->kind != D_OP || e->def->native || (e->n && call)) break;
         Def *in;
-        property_parts(e->def->body, through(call, e), c, instance_name(e, &in), out, n);
+        int at = instance_name(e, &in);
+        check_theorem(e->def, through(call, e), at, 0);
+        property_parts(e->def->body, through(call, e), c, at, out, n);
         return;
     }
+    case K_IMPLIES:
+        if (!names_spec(e->args[0], call)) break;
+        property_parts(e->args[1], call, c, name, out, n);
+        return;
     case X_LET: {
         if (call) break;
         Env *env = c.env;
@@ -19390,6 +19428,7 @@ static void use_property(Expr *p) {
     Def *d = p->def;
     Part *parts = NULL;
     int n = 0;
+    check_theorem(d, p->kind == K_INSTCALL ? p : NULL, d->name, 1);
     property_parts(p->kind == K_INSTCALL ? d->body : p, p->kind == K_INSTCALL ? p : NULL, root_ctx, d->name, &parts, &n);
     for (int i = 0; i < n; i++) {
         Expr *e = parts[i].e, *call = parts[i].call;
@@ -20023,6 +20062,7 @@ static int setup_model(void) {
                 continue;
             }
             e = config_call(it->name, "invariant", 'r');
+            if (e->def->thm == 2) theorem_error("invariant", it->name);
             if (expr_level(e) >= 2 + symbolic_mode) {   /* Apalache checks an action invariant on each step */
                 begin_message(2146, M_ERROR);
                 printf("The invariant %s is not a state predicate (one with no primes or temporal operators).\n", S(it->name));
@@ -20036,7 +20076,7 @@ static int setup_model(void) {
             if (config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
-            if (expr_level(e) == 1) {
+            if (expr_level(e) == 1 && e->def->thm != 2) {   /* a theorem is checked as one */
                 Buf b = {0};
                 const char *p = S(it->name);
                 buf_printf(&b, "The formula %s is a state-level formula, but it was used as a PROPERTY (or PROPERTIES), "
@@ -31564,7 +31604,7 @@ static void reset_check(void) {
     Z(behavior_all); Z(behavior_b); Z(sim_failed); Z(sim_bad); Z(sim_defers); Z(sim_defers_cap);
     Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_n); Z(sim_init_states); Z(sim_fresh);
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
-    Z(spec_def); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
+    Z(spec_def); Z(spec_call); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);

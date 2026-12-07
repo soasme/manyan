@@ -1,3 +1,13 @@
+Unreleased:
+
+- The oracle is TLC 1.8.0 at ee917f6, the v1.8.0 release's jar now. As
+  it, a THEOREM `Spec => P` named as a PROPERTY, where `Spec` is the
+  SPECIFICATION, is checked as `P` (`[]P` an invariant named after the
+  theorem), as is a definition `Spec => P`; any other theorem named as a
+  PROPERTY or an INVARIANT is an error, `The property T is a theorem
+  that TLC cannot check.` An `ASSUME ... PROVE` theorem named as a
+  PROPERTY crashed Manyan.
+
 2026-12-08 0.22.0:
 
 - `-validateTrace FILE` (`validate_trace` in ManyanOptions and the

@@ -38,7 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "tests/lint/sany"
-REV = "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+REV = "ee917f66ce5cd75fe18845f5fdd9aa0dbdf41e9c"
 # The tests left out, and why: each a known gap or a decision of docs/manual.md.
 PLUSCAL = "SANY translates the PlusCal algorithm again and reports how its translation differs"
 SANY_BUG = "SANY accepts what TLA+ does not, its bug"

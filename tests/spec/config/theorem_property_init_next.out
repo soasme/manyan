@@ -1,0 +1,4 @@
+Error: The property SpecTypeOK is a theorem that TLC cannot check.
+TLC checks a theorem only as a property of the form Spec => P, where Spec is the SPECIFICATION.
+For any other theorem, TLC would check only that it holds of the behaviors of Spec, not that it is valid.
+exit 151
