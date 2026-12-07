@@ -45,3 +45,4 @@ LET Ap(F(_,_), a, b) == F(a, b) IN LET a (+) b == a + b IN LET a (\X) b == <<a, 
 \exists x \in {1,2} : x = 2
 \forall x \in {1,2} : x > 1
 LET 1a == 3 IN 1a + 10
+LET G(a, _--_) == a -- 0 IN <<G(7, +), G(7, *)>>

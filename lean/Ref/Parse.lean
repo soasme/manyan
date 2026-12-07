@@ -168,6 +168,13 @@ def ident : P String := do
   | .id x => pure x
   | t => throw s!"expected a name, not {repr t}"
 
+/-- A name declared, or an operator: `_++_` infix, `-._` prefix minus. -/
+def declName : P String := do
+  match ← peek, ← peek 1 with
+  | .id "_", .sym o => let _ ← next; let _ ← next; let _ ← ident; pure o
+  | .sym "-", .sym "." => let _ ← next; let _ ← next; let _ ← ident; pure "-."
+  | _, _ => ident
+
 /-- `e` with `@` the name `@e`, except where an `EXCEPT` inside binds `@`. -/
 partial def atExpr : Expr → Expr
   | .name "@" => .name "@e"
@@ -233,6 +240,7 @@ partial def expr (min : Nat := 0) : P Expr := do
       | _ => none
     let some (o, prec) := found | break
     if prec < min then break
+    if o == "-" && (← peek 1) == .sym "." then break   -- -. a == e, a definition after this one
     let _ ← next
     let rhs ← expr (prec + 1)
     lhs := match o, lhs, product with
@@ -323,7 +331,12 @@ partial def primary : P Expr := do
   | .sym "(" => do let e ← expr; expect ")"; suffix e
   | .sym "/\\" => junction "/\\" col
   | .sym "\\/" => junction "\\/" col
-  | .sym "-" => pure (.op "-." [← expr 12])
+  | .sym "-" =>
+    -- -. as an argument, as in F(-.): LAMBDA a : -a
+    if (← peek) == .sym "." && ((← peek 1) == .sym "," || (← peek 1) == .sym ")") then
+      let _ ← next
+      return .lambda ["$a"] (.op "-." [.name "$a"])
+    pure (.op "-." [← expr 12])
   | .sym "--" => pure (.op "-." [.op "-." [← expr 12]])   -- --2, not the infix --
   | .sym "~" => pure (.op "~" [← expr 4])
   | .sym "[]" => pure (.op "[]" [← expr 4])
@@ -544,7 +557,7 @@ partial def params : P (List String) := do
   expect "("
   let mut ps := #[]
   repeat
-    ps := ps.push (← ident)
+    ps := ps.push (← declName)
     if ← isSym "(" then   -- Op(_, _): an operator parameter
       while !(← isSym ")") do let _ ← next
       let _ ← next
@@ -553,8 +566,13 @@ partial def params : P (List String) := do
   expect ")"
   pure ps.toList
 
-/-- `F == e`, `F(p, Op(_)) == e`, `a ++ b == e` or `f[x \in S] == e`. -/
+/-- `F == e`, `F(p, Op(_)) == e`, `a ++ b == e`, `-. a == e` or `f[x \in S] == e`. -/
 partial def definition : P (String × List String × Expr) := do
+  if (← peek) == .sym "-" && (← peek 1) == .sym "." then
+    let _ ← next; let _ ← next
+    let a ← ident
+    expect "=="
+    return ("-.", [a], ← expr)
   let f ← ident
   if let .sym o := ← peek then
     if (infixes.lookup o).isSome && (← peek 2) == .sym "==" then
@@ -617,11 +635,11 @@ def skipArity : P Unit := do
     let _ ← next
 
 def names : P (List String) := do
-  let mut out := #[← ident]
+  let mut out := #[← declName]
   skipArity
   while ← isSym "," do
     let _ ← next
-    out := out.push (← ident)
+    out := out.push (← declName)
     skipArity
   pure out.toList
 
@@ -751,6 +769,12 @@ def sections : List String :=
    "CONSTANT", "CONSTANTS", "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS",
    "CHECK_DEADLOCK", "SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION", "POSTCONDITIONS", "_POSSIBLE", "_PERIODIC"]
 
+/-- What `C <- D` gives `C`: a definition, or an operator, as in `Plus <- +`. -/
+def substTarget : P String := do
+  match ← next with
+  | .id y | .sym y => pure y
+  | t => throw s!"expected a name, not {repr t}"
+
 partial def configP : P Config := do
   let mut c : Config := {}
   let mut part := ""
@@ -784,7 +808,7 @@ partial def configP : P Config := do
       | "CONSTANT" | "CONSTANTS" =>
         if ← isSym "<-" then
           let _ ← next
-          c := { c with substs := c.substs ++ [(w, ← ident)] }
+          c := { c with substs := c.substs ++ [(w, ← substTarget)] }
         else if ← isSym "(" then
           let _ ← next
           let args ← list ")"
@@ -794,6 +818,12 @@ partial def configP : P Config := do
           expect "="
           c := { c with consts := c.consts ++ [(w, ← expr 6)] }
       | _ => throw s!"{w} outside a section of the configuration"
+    -- ++ <- Plus: an operator a constant declares
+    | .sym o =>
+      if (part == "CONSTANT" || part == "CONSTANTS") && (← peek 1) == .sym "<-" then
+        let _ ← next; let _ ← next
+        c := { c with substs := c.substs ++ [(o, ← substTarget)] }
+      else throw s!"unexpected {repr (Tok.sym o)} in the configuration"
     | t => throw s!"unexpected {repr t} in the configuration"
   pure c
 

@@ -251,7 +251,10 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
     (f, Def.op ps body (modelValues defs body))
   let substs ← cfg.substs.mapM fun (x, y) => match (ops ++ defs).lookup y with
     | some d => pure (x, d)
-    | none => undef s!"{x} <- {y}, which nothing defines"
+    | none =>
+      -- an operator of the language: Plus <- +
+      if (infixes.lookup y).isSome then pure (x, Def.op ["$a", "$b"] (.op y [.name "$a", .name "$b"]) [])
+      else undef s!"{x} <- {y}, which nothing defines"
   pure { base with defs := consts ++ ops ++ substs ++ defs }
 
 /-! ## Linear-time temporal logic -/

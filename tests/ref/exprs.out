@@ -45,3 +45,4 @@ undefined: = between values of different kinds
 TRUE
 FALSE
 13
+<<7, 0>>
