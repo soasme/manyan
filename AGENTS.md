@@ -40,7 +40,10 @@ a wrong reference passes wrong checkers.
   as `manyan.c`.
 * Proofs must build. Any change to the evaluator, parser or search runs
   them (`make test-ref`, which builds `proofs-ref`), and a commit that says
-  they build must have built them.
+  they build must have built them. A proof module is built only through
+  `lean/Ref/Audit.lean`, which lists the headline theorems and fails if one
+  rests on an axiom beyond `propext`, `Classical.choice` and `Quot.sound`;
+  a new headline theorem goes there, and its statement is read in full.
 * When the two disagree, neither wins by default: find which one is wrong
   against TLA⁺'s semantics and SANY/TLC's documented behavior, then fix
   that one and add a case that pins it.

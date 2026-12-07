@@ -8,12 +8,17 @@ the definitions of the standard modules.
 
 ```sh
 lake build                       # .lake/build/bin/ref
-lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior  # checks the proofs below
+lake build Ref.Audit             # checks the proofs below, and what they rest on
 echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/ref
 {1, 3, 5}
 printf '<<>>[1]\n' | .lake/build/bin/ref
 undefined: a function applied outside its domain
 ```
+
+`Ref/Audit.lean` lists the headline theorems, the statements to read in
+full, and fails if one rests on an axiom beyond Lean's three
+(`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
+`native_decide` or `implemented_by` beneath it would add one.
 
 A line `EXPR<TAB>VALUE` asks whether `EXPR` equals `VALUE`: `same`, or
 `differs: ` and its value. `make fuzz-ref` sends it random expressions
@@ -130,12 +135,13 @@ with why and at which state, and the others are still answered.
 case a module with what a checker may get wrong about it: weak against
 strong fairness (`Weak`, `Strong`), a violation only a fair behavior
 shows (`Flip`), each form TLC enumerates (`Gen`), a condition it cannot
-(`Ungen`, `Guarded`), state and action constraints (`Constrained`),
-stuttering forever (`Stutter`), a function applied outside its domain
-(`Partial`), an operator of a module not extended (`NoExt`), and traces
-with a wrong initial state, step, loop or `-difftrace` state. `make
-mutants-ref` builds `ref` with a plausible bug in each of its parts and
-checks that some case catches each one.
+(`Ungen`, `Guarded`) or one that reads a variable before giving it
+(`Order`), `(ENABLED A)'` (`PrimedEnabled`), state and action
+constraints (`Constrained`), stuttering forever (`Stutter`), a function
+applied outside its domain (`Partial`), an operator of a module not
+extended (`NoExt`), and traces with a wrong initial state, step, loop or
+`-difftrace` state. `make mutants-ref` builds `ref` with a plausible bug
+in each of its parts and checks that some case catches each one.
 
 `make test-ref` also runs `ref trace` on the 427 traces TLC prints in
 `tests/spec`: 385 are behaviors. The rest are `unknown` where TLC
@@ -149,7 +155,7 @@ TLC rebuilds a trace from fingerprints that no step allows.
 It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
-of its trace (`tests/ref_model_spec.py`). 196 agree, and three differ,
+of its trace (`tests/ref_model_spec.py`). 199 agree, and three differ,
 each for a reason the script gives: TLC drops an initial predicate
 `TRUE` and finds no state where TLA⁺ has the empty one, and counts a
 level of initial states its constraint drops. The rest are

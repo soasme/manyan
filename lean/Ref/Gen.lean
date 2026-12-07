@@ -31,14 +31,9 @@ def eval (t : State) (ρ : Env) (e : Expr) : M Val :=
   | some s => g.c.ev (.mk s (some t) false) ρ e
   | none => g.c.ev (.mk t none false) ρ e
 
-/-- `e` as a condition: where a variable is not given yet and it has no
-answer, `unknown`. -/
-def cond (t : State) (ρ : Env) (e : Expr) : M Bool :=
-  match g.eval t ρ e >>= asBool with
-  | .ok b => pure b
-  | .error err => if t.length < g.c.w.vars.length then
-      let why := match err with | .undef w | .unknown w => w
-      unknown s!"a condition on a variable not given a value yet ({why})" else throw err
+/-- `e` as a condition. A variable not given yet is `unknown`
+(`Sem.var`), so is any answer that needs it. -/
+def cond (t : State) (ρ : Env) (e : Expr) : M Bool := g.eval t ρ e >>= asBool
 
 /-- The variable `e` names, through the parameters and definitions
 that stand for it. -/

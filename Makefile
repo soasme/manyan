@@ -263,8 +263,10 @@ $(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
 	cd lean && lake build
 
 # The proofs, built whenever ref is tested: lake rebuilds only what changed.
+# Ref/Audit.lean imports each proof and fails if a headline theorem rests on
+# an axiom beyond Lean's three (a sorry, native_decide or implemented_by).
 proofs-ref:
-	cd lean && lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior
+	cd lean && lake build Ref.Audit
 
 # ref trace on traces TLC prints and ITF: each line of tests/ref/cases is
 # a module M, a trace T and maybe a universe U; M.TU.out what ref prints. ref model

@@ -585,7 +585,9 @@ def var (σ : St) (x : String) : M Val :=
     | none => undef s!"{x}' where there is no next state"
   else match σ.cur.lookup x with
     | some v => pure v
-    | none => undef s!"the variable {x} where there is no state"
+    -- a state not given (TLA⁺ has no variable where there is none), or
+    -- one not complete yet, as enumeration gives (`Ref/Gen.lean`)
+    | none => unknown s!"the variable {x} in a state that does not give it"
 
 /-- An argument for a parameter: an operator for `LAMBDA` or an
 operator's name, else the expression, evaluated where it is used. -/
@@ -625,7 +627,11 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
              else c.ev (.mk σ.cur σ.nxt true) ρ e
     | "UNCHANGED" => do .bool <$> c.unchanged σ ρ e
     -- ENABLED A: some state of the universe is a next state A allows.
-    | "ENABLED" => if σ.primed then undef "ENABLED under a prime" else match c.w.states with
+    -- (ENABLED A)': ENABLED A where the next state is the current one.
+    | "ENABLED" => if σ.primed then match σ.nxt with
+        | some t => c.ev (.mk t none false) ρ (.op "ENABLED" [e])
+        | none => undef "ENABLED primed where there is no next state"
+      else match c.w.states with
       | some ts => .bool <$> anyOf (ts.map fun t => c.ev (.mk σ.cur (some t) false) ρ e >>= asBool)
       | none => match c.w.enabled with
         | some f => .bool <$> f σ.cur ρ e
