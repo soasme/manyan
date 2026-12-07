@@ -12,6 +12,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py live ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
        fuzz.py prove ENGINE --tlapm TLAPM [--runs N] [--seed S]
        fuzz.py ref ENGINE --ref REF [--runs N] [--seed S]
+       fuzz.py modules ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -81,6 +82,14 @@ sets, out-of-domain EXCEPT, nested @, empty lazy sets, and AssertError
 recovery) and small CONSTANT/Init/Next/SYMMETRY models (errors of the
 next state, applied at once or kept in its value), checking them
 with the engine and with TLC; they must print the same.
+
+modules: makes worlds of modules that extend and instantiate each
+other (LOCAL definitions under names the main module defines too,
+constants substituted by instances with and without a name and inside
+LET, a RECURSIVE that is not LOCAL, a configuration's D = [N] e and
+D <- [N] E) whose main module prints a tuple of numbers. The engine must
+print what TLC prints, and REF find the tuple equal to it. A world SANY
+rejects is left out.
 """
 import argparse
 import collections
@@ -1766,9 +1775,151 @@ def workers(engine, runs, seed):
     return failed
 
 
+LEAVES = ["LA", "LB", "LC"]
+POOL = ["H", "G"]   # names LOCAL definitions and the main module share
+
+
+def closure(parent, m):
+    return {m} | (closure(parent, parent[m]) if parent[m] else set())
+
+
+def module_world(rng):
+    """Modules that extend and instantiate each other: LOCAL definitions
+    under names the main module also defines, constants substituted by
+    instances with and without a name and inside LET, a RECURSIVE that is
+    not LOCAL, configuration overrides of one module. Returns the files,
+    the configuration, and the expressions the main module prints."""
+    files, exports, has_c, parent = {}, {}, {}, {}
+    for k, name in enumerate(LEAVES):
+        parent[name] = rng.choice(LEAVES[:k]) if k and rng.random() < 0.5 else None
+        p = parent[name]
+        has_c[name] = has_c[p] if p else rng.random() < 0.6
+        body = ["EXTENDS Naturals" + (f", {p}" if p else "")]
+        if has_c[name] and not p:
+            body.append("CONSTANT c")
+        exp = list(exports[p]) if p else []
+        base = "c" if has_c[name] else str(rng.randrange(1, 5))
+        terms = [base] + exp[:2]
+        for h in rng.sample(POOL, rng.randrange(0, 3)):
+            body.append(f"LOCAL {h} == {rng.choice(terms)} + {rng.randrange(10)}")
+            terms.append(h)
+        if rng.random() < 0.3:   # LOCAL, yet public: the RECURSIVE that declares it is not LOCAL
+            body += [f"RECURSIVE {name}r(_)", f"LOCAL {name}r(n) == IF n = 0 THEN {rng.choice(terms)} ELSE {name}r(n - 1) + 1"]
+            exp.append(f"{name}r(2)")
+        for j in range(rng.randrange(1, 3)):
+            body.append(f"{name}{j} == " + " + ".join(rng.sample(terms, rng.randrange(1, min(3, len(terms)) + 1))))
+            exp.append(f"{name}{j}")
+        body.append(f"{name}f(x) == x + {rng.choice(terms)}")
+        exp.append(f"{name}f(1)")
+        if k and rng.random() < 0.5:   # two LET instances under one name
+            t = rng.choice(LEAVES[:k])
+            for j in range(2):
+                w = f" WITH c <- {rng.choice(['c + 1', '1']) if has_c[name] else rng.randrange(1, 9)}" if has_c[t] else ""
+                # not M!D of a D an override may name: TLC ignores the override there,
+                # though not in a definition M!E that uses D
+                e = rng.choice([x for x in exports[t] if not re.fullmatch(r"L[ABC]0", x)])
+                body.append(f"{name}L{j} == LET M == INSTANCE {t}{w} IN M!{e}")
+                exp.append(f"{name}L{j}")
+        exports[name] = exp
+        files[name] = f"---- MODULE {name} ----\n" + "\n".join(body) + "\n====\n"
+
+    main, prints, cfg, taken, mc = ["EXTENDS Naturals, TLC"], [], [], set(), False
+    extended = []
+    for m in rng.sample(LEAVES, rng.randrange(0, 3)):
+        if not closure(parent, m) & taken:
+            taken |= closure(parent, m)
+            extended.append(m)
+            prints += rng.sample(exports[m], min(2, len(exports[m])))
+            mc |= has_c[m]
+    if extended:
+        main[0] += ", " + ", ".join(extended)
+    for m in LEAVES:   # an instance without a name
+        if rng.random() < 0.3 and not closure(parent, m) & taken:
+            taken |= closure(parent, m)
+            main.append(f"INSTANCE {m}" + (f" WITH c <- {rng.randrange(1, 9)}" if has_c[m] else ""))
+            prints += rng.sample(exports[m], min(2, len(exports[m])))
+    for j in range(rng.randrange(0, 3)):   # instances with names
+        m = rng.choice(LEAVES)
+        # not of one that extends a module this one extends: TLC evaluates that
+        # module's constant definitions once, with this module's constants
+        if (closure(parent, m) - {m}) & taken:
+            continue
+        main.append(f"I{j} == INSTANCE {m}" + (f" WITH c <- {rng.randrange(1, 9)}" if has_c[m] else ""))
+        prints += [f"I{j}!{e}" for e in rng.sample(exports[m], min(2, len(exports[m])))]
+    for h in POOL:
+        if rng.random() < 0.7:
+            main.append(f"{h} == {rng.randrange(20, 30)}")
+            prints.append(h)
+    if mc:
+        cfg.append(f"CONSTANT c = {rng.randrange(1, 9)}")
+    visible = sorted(taken)
+    if visible and rng.random() < 0.4:   # a definition of one module overridden
+        m = rng.choice(visible)
+        d = f"{m}0"
+        if "H" in prints and rng.random() < 0.5:
+            cfg.append(f"CONSTANT {d} <- [{m}] H")
+        else:
+            cfg.append(f"CONSTANT {d} = [{m}] {rng.randrange(40, 50)}")
+    if not prints:
+        prints = ["0"]
+    main.append("ASSUME PrintT(<<" + ", ".join(prints) + ">>)")
+    files["M"] = "---- MODULE M ----\n" + "\n".join(main) + "\n====\n"
+    return files, "\n".join(cfg) + "\n", prints
+
+
+def printed(out):
+    return next((l for l in out.splitlines() if l.startswith("<<")), None)
+
+
+def modules(engine, tlc, reference, runs, seed, keep=None):
+    rng = random.Random(seed)
+    counts = {"agree": 0, "rejected by SANY": 0, "left out": 0}
+    failed = 0
+    for _ in range(runs):
+        files, cfg, prints = module_world(rng)
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            for n, t in files.items():
+                (d / f"{n}.tla").write_text(t)
+            (d / "M.cfg").write_text(cfg)
+            run = lambda cmd: subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=120).stdout
+            theirs = printed(run(spec_runner.oracle_command(tlc) + ["-config", "M.cfg", "M"]))
+            if theirs is None:
+                counts["rejected by SANY"] += 1
+                continue
+            ours = printed(run(engine + ["-config", "M.cfg", "M.tla"]))
+            (d / "M.tla").write_text(files["M"].replace("ASSUME PrintT(<<" + ", ".join(prints) + ">>)",
+                                                         "ASSUME <<" + ", ".join(prints) + ">> = " + theirs))
+            verdict = run([reference, "model", "M.tla", "M.cfg"]).strip()
+            bad = []
+            if ours != theirs:
+                bad.append(f"manyan prints {ours}")
+            if verdict == "assume FALSE":
+                bad.append("ref: assume FALSE")
+            elif verdict != "assumptions hold":
+                counts["left out"] += 1
+            if bad:
+                failed += 1
+                print(f"FAIL ({'; '.join(bad)}), TLC prints {theirs}")
+                for n, t in files.items():
+                    print(t, end="")
+                print(cfg)
+                if keep:
+                    k = Path(keep) / f"modules{seed}_{failed}"
+                    k.mkdir(parents=True, exist_ok=True)
+                    for n, t in files.items():
+                        (k / f"{n}.tla").write_text(t)
+                    (k / "M.cfg").write_text(cfg)
+            elif verdict == "assumptions hold":
+                counts["agree"] += 1
+    print(f"{runs - failed}/{runs} random module worlds print as TLC prints them, by manyan and by lean/; "
+          + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    return failed
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -1797,6 +1948,10 @@ def main():
         if not args.tlapm:
             parser.error("prove needs --tlapm")
         return 1 if prove(engine, str(Path(args.tlapm).resolve()), args.runs, args.seed) else 0
+    if args.mode == "modules":
+        if not (args.tlc and args.ref):
+            parser.error("modules needs --tlc and --ref")
+        return 1 if modules(engine, args.tlc, str(Path(args.ref).resolve()), args.runs, args.seed, args.keep) else 0
     if args.mode in ("ref", "model"):
         if not args.ref:
             parser.error(args.mode + " needs --ref")

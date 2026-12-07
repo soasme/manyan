@@ -19499,7 +19499,7 @@ static void evaluate_instance(Module *m, Unit *u) {
         int npath = 0;
         Def *d = instance_def(m, name.s, path, &npath);
         xfree(name.s);
-        if (!d || d->replacement || d->native || d->nparams || !npath) continue;
+        if (!d || d->replacement || d->value || d->native || d->nparams || !npath) continue;   /* D = [M] v: v */
         Expr call = {0};
         call.kind = K_INSTCALL, call.def = d, call.defs = path, call.ndefs = call.nseg = npath, call.segs = (Seg[32]){{0}};
         if (expr_level(&call) || (d->kind == D_OP && level_bound(d->body)) || (d->kind == D_FCN && d->self)) continue;
