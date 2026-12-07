@@ -77,9 +77,15 @@ it does reachable states where the universe's are such (`searched_inj`,
 value kept unevaluated. They are not yet proved:
 - that the successors `Model.explore` gives are states of the universe
   (`Model.steps` filters it);
-- that a property is decided correctly: the tableau's product with the
-  graph has a fair cycle exactly where some behavior satisfies the
-  fairness and violates the property, as `Ltl.Sat` defines it;
+- that a property that holds is decided correctly: the tableau's
+  product with the graph has a fair cycle wherever some behavior
+  satisfies the fairness and violates the property. A property reported
+  violated is: the tableau gives its counterexample as a lasso, and
+  `ref model` reports the violation only if the lasso passes
+  `Model.validate`, the check `ref trace` makes. A lasso that passes is a
+  behavior of the specification, it satisfies the fairness and it
+  violates the property, as `Ltl.Sat` defines them
+  (`Model.validate_sound`). A lasso that does not pass is `unknown`;
 - how the graph is built from the levels, and the states outside the
   constraints.
 
@@ -122,13 +128,14 @@ with why and at which state, and the others are still answered.
 
 `make test-ref` runs `ref trace` and `ref model` on `tests/ref`, each
 case a module with what a checker may get wrong about it: weak against
-strong fairness (`Weak`, `Strong`), each form TLC enumerates (`Gen`), a
-condition it cannot (`Ungen`, `Guarded`), state and action constraints
-(`Constrained`), stuttering forever (`Stutter`), a function applied
-outside its domain (`Partial`), an operator of a module not extended
-(`NoExt`), and traces with a wrong initial state, step, loop or
-`-difftrace` state. `make mutants-ref` builds `ref` with a plausible bug
-in each of its parts and checks that some case catches each one.
+strong fairness (`Weak`, `Strong`), a violation only a fair behavior
+shows (`Flip`), each form TLC enumerates (`Gen`), a condition it cannot
+(`Ungen`, `Guarded`), state and action constraints (`Constrained`),
+stuttering forever (`Stutter`), a function applied outside its domain
+(`Partial`), an operator of a module not extended (`NoExt`), and traces
+with a wrong initial state, step, loop or `-difftrace` state. `make
+mutants-ref` builds `ref` with a plausible bug in each of its parts and
+checks that some case catches each one.
 
 `make test-ref` also runs `ref trace` on the 427 traces TLC prints in
 `tests/spec`: 385 are behaviors. The rest are `unknown` where TLC
