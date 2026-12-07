@@ -170,6 +170,8 @@ MUTANTS = [
      '        let caps : List String := []\n'),
     ("$capture: M!D alone applied, though D has parameters", 'Ref/Check.lean',
      '        if k == 0 then .op z caps else\n', '        if true then .op z caps else\n'),
+    ("an instance's parameters named as those of the instances in its module", 'Ref/Check.lean',
+     '    let fresh := (List.range i.params.length).map (s!"#{p}{·}")', '    let fresh := (List.range i.params.length).map (s!"#{·}")'),
 ]
 
 def failing():

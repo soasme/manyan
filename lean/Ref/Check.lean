@@ -203,7 +203,7 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
       if !declared.contains x || p.isEmpty && trivial x then p ++ x
       else (if p.isEmpty then i.module else p) ++ "$" ++ x
     -- The instance's parameters, passed on under names no module uses.
-    let fresh := (List.range i.params.length).map (s!"#{·}")
+    let fresh := (List.range i.params.length).map (s!"#{p}{·}")   -- apart from those of instances in `N`
     let pre := fresh.map Expr.name
     -- `Op(a)` where `Op <- D`: `D(a)`, D a name of the instancing module
     let named (x : String) : Option String :=

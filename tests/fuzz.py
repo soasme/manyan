@@ -1790,7 +1790,7 @@ def module_world(rng):
     instances with and without a name and inside LET, a RECURSIVE that is
     not LOCAL, configuration overrides of one module. Returns the files,
     the configuration, and the expressions the main module prints."""
-    files, exports, has_c, parent = {}, {}, {}, {}
+    files, exports, has_c, parent, let_targets = {}, {}, {}, {}, set()
     for k, name in enumerate(LEAVES):
         parent[name] = rng.choice(LEAVES[:k]) if k and rng.random() < 0.5 else None
         p = parent[name]
@@ -1814,6 +1814,7 @@ def module_world(rng):
         exp.append(f"{name}f(1)")
         if k and rng.random() < 0.5:   # two LET instances under one name
             t = rng.choice(LEAVES[:k])
+            let_targets |= closure(parent, t)
             for j in range(2):
                 w = f" WITH c <- {rng.choice(['c + 1', '1']) if has_c[name] else rng.randrange(1, 9)}" if has_c[t] else ""
                 # not M!D of a D an override may name: TLC ignores the override there,
@@ -1831,7 +1832,9 @@ def module_world(rng):
     main, prints, cfg, taken, mc = ["EXTENDS Naturals, TLC"], [], [], set(), False
     extended = []
     for m in rng.sample(LEAVES, rng.randrange(0, 3)):
-        if not closure(parent, m) & taken:
+        # not one a LET instances: TLC gives that instance the constant
+        # definitions of the module computed with this module's constants
+        if not closure(parent, m) & (taken | let_targets):
             taken |= closure(parent, m)
             extended.append(m)
             prints += rng.sample(exports[m], min(2, len(exports[m])))
