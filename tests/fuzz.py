@@ -83,6 +83,7 @@ next state, applied at once or kept in its value), checking them
 with the engine and with TLC; they must print the same.
 """
 import argparse
+import collections
 import random
 import re
 import shlex
@@ -533,6 +534,14 @@ def prove(engine, tlapm, runs, seed):
     return failed
 
 
+def left_out(answers):
+    """How many of lean/'s answers say why it gave none (`unknown: ...`,
+    `undefined: ...`), by the word before the colon: a rate that grows is
+    lean/ checking less, which no test fails for."""
+    why = collections.Counter(a.split(":")[0] for a in answers if a.startswith(("unknown:", "undefined:", "error:", "ref ")))
+    return ", ".join(f"{n} {k}" for k, n in why.most_common()) or "none"
+
+
 def ref(engine, reference, runs, seed):
     rng = random.Random(seed)
     exprs = standard(rng, runs)
@@ -547,7 +556,7 @@ def ref(engine, reference, runs, seed):
             failed += 1
             print(f"FAIL {e}\n--- manyan\n{v}\n--- lean/\n{a}")
     same = sum(a == "same" for a in answers)
-    print(f"{same}/{runs} random expressions have manyan's value by lean/, {failed} another")
+    print(f"{same}/{runs} random expressions have manyan's value by lean/, {failed} another; {left_out(answers)}")
     # An expression's value cannot depend on how its values are written.
     for gen in Unevaluated, Recursive:
         twins = standard(random.Random(seed), runs, gen)
@@ -559,7 +568,8 @@ def ref(engine, reference, runs, seed):
         for t, a in wrong:
             print(f"FAIL {t}\n--- lean/, written as {gen.__name__}\n{a}")
         same = sum(a == "same" for a in answers)
-        print(f"{same}/{runs} have that value by lean/ written as {gen.__name__}, {len(wrong)} another")
+        print(f"{same}/{runs} have that value by lean/ written as {gen.__name__}, {len(wrong)} another; "
+              f"{left_out(answers)}")
         failed += len(wrong)
     return failed
 
@@ -943,7 +953,8 @@ def judge(out, code, ref, reference, directory, name, cfg, length=None, simulate
 def models(engine, reference, runs, seed, symbolic=False, simulate=False, keep=None):
     """keep: a directory to copy each failing model into, with the options Manyan ran with."""
     rng = random.Random(seed)
-    failed = skipped = refused = slow = 0
+    failed = refused = slow = 0
+    skips = []
     for i in range(runs):
         if symbolic:
             module, cfg, files = Machine(rng, symbolic=True).model() + ({},)
@@ -958,7 +969,7 @@ def models(engine, reference, runs, seed, symbolic=False, simulate=False, keep=N
             (directory / f"{name}.cfg").write_text(cfg)
             ref_v = model_verdict(reference, directory, name)
             if "skip" in ref_v:
-                skipped += 1
+                skips.append(ref_v["skip"])
                 continue
             length = rng.randint(1, 8) if symbolic else None
             options = (["-symbolic", "-length", str(length)] if symbolic else
@@ -984,8 +995,9 @@ def models(engine, reference, runs, seed, symbolic=False, simulate=False, keep=N
                 kept.mkdir(parents=True, exist_ok=True)
                 for f, text in {f"{name}.tla": module, f"{name}.cfg": cfg, "options": " ".join(options) + "\n", **files}.items():
                     (kept / f).write_text(text)
-    print(f"{runs - failed - skipped - slow}/{runs} random models have TLA+'s verdict by lean/, "
-          f"{failed} another; {skipped} left out, {refused} refused by manyan" + (f", {slow} too slow" if symbolic else ""))
+    print(f"{runs - failed - len(skips) - slow}/{runs} random models have TLA+'s verdict by lean/, "
+          f"{failed} another; left out {left_out(skips)}; {refused} refused by manyan" +
+          (f", {slow} too slow" if symbolic else ""))
     return failed
 
 
