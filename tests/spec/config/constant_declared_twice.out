@@ -1,0 +1,11 @@
+*** Warnings: 1
+
+line 3, col 10 to line 3, col 10 of module CB
+
+Warning: the declaration of 'c' conflicts with
+its declaration at line 3, col 10 to line 3, col 10 of module CA.
+
+Error: Evaluating assumption line 5, col 8 to line 5, col 26 of module constant_declared_twice failed.
+In evaluation, the identifier c is either undefined or not an operator.
+line 4, col 6 to line 4, col 6 of module CB
+exit 10
