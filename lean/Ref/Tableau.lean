@@ -4,12 +4,15 @@ import Ref.Check
 # The tableau's steps
 
 `number` numbers a formula by its subformulas, each operand before the
-formula it is of (`number_rep`). `expand` lists the ways a step can meet
+formula it is of (`number_spec`). `expand` lists the ways a step can meet
 obligations so numbered. Where a behavior satisfies the obligations, one
 of the ways is met by its first step (`expand_complete`): its atoms hold
 of the step, what it leaves to the next step holds from the next state on,
-and each `<>` it puts off is not met now. This is the local half of the
-argument that the tableau leaves out no behavior that violates a property.
+and each `<>` it puts off is not met now. So a behavior that satisfies a
+formula meets one of its ways at each step (`tableau_first`,
+`tableau_next`). This is the local half of the argument that the tableau
+leaves out no behavior that violates a property; the other is its search
+of the product with the state graph.
 -/
 namespace Ref
 
