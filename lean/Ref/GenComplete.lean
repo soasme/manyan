@@ -250,6 +250,46 @@ theorem mapM_some_get {α β} {f : α → Option β} : ∀ {l : List α} {r}, l.
         | zero => simpa using ha
         | succ i => simpa using hi i (by simpa using hi')
 
+theorem filter_mem_sublists (p : Val → Bool) : ∀ l : List Val, l.filter p ∈ sublists l
+  | [] => by simp [sublists]
+  | v :: l => by
+    have ih := filter_mem_sublists p l
+    have hs : sublists (v :: l) = sublists l ++ (sublists l).map (v :: ·) := by simp [sublists]
+    rw [hs, List.filter_cons]
+    split
+    · exact List.mem_append_right _ (List.mem_map_of_mem ih)
+    · exact List.mem_append_left _ ih
+
+/-- Two lists in order, of values with nothing kept unevaluated, with
+the same members are one. -/
+theorem sorted_eq : ∀ {l1 l2 : List Val}, (∀ a ∈ l1, a.ground) →
+    l1.Pairwise (fun a b => Before a.code b.code) → l2.Pairwise (fun a b => Before a.code b.code) →
+    (∀ a, a ∈ l1 ↔ a ∈ l2) → l1 = l2
+  | [], [], _, _, _, _ => rfl
+  | [], b :: _, _, _, _, h => absurd ((h b).2 (.head _)) (by simp)
+  | a :: _, [], _, _, _, h => absurd ((h a).1 (.head _)) (by simp)
+  | a :: r1, b :: r2, hg, h1, h2, h => by
+    have gb : b.ground := hg b ((h b).2 (.head _))
+    have hab : a = b := by
+      rcases List.mem_cons.1 ((h a).1 (.head _)) with e | ha
+      · exact e
+      · rcases List.mem_cons.1 ((h b).2 (.head _)) with e | hb
+        · exact e.symm
+        · have x1 := lt_of_before gb (List.rel_of_pairwise_cons h2 ha)
+          have x2 := lt_of_before (hg a (.head _)) (List.rel_of_pairwise_cons h1 hb)
+          exact absurd (List.lt_trans x1 x2) (List.lt_irrefl _)
+    subst hab
+    have ga := hg a (.head _)
+    congr 1
+    refine sorted_eq (fun x hx => hg x (.tail _ hx)) (List.Pairwise.of_cons h1) (List.Pairwise.of_cons h2)
+      fun z => ⟨fun hz => ?_, fun hz => ?_⟩
+    · rcases List.mem_cons.1 ((h z).1 (.tail _ hz)) with e | e
+      · subst e; exact absurd (lt_of_before ga (List.rel_of_pairwise_cons h1 hz)) (List.lt_irrefl _)
+      · exact e
+    · rcases List.mem_cons.1 ((h z).2 (.tail _ hz)) with e | e
+      · subst e; exact absurd (lt_of_before ga (List.rel_of_pairwise_cons h2 hz)) (List.lt_irrefl _)
+      · exact e
+
 theorem int_ground (m : Int) : (Val.int m).ground = true := by simp [Val.ground]
 
 /-- A tuple in order gives each component in order. -/
@@ -740,6 +780,19 @@ theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> c.m
   unfold Ctx.strict Ctx.strict2; simp
 
 omit hO in
+theorem strict_sub (c : Ctx) (a b : Val) : c.strict "\\subseteq" [a, b] = .bool <$> c.subseteq a b := by
+  unfold Ctx.strict Ctx.strict2; simp
+
+omit hO in
+theorem subseteq_true (c : Ctx) {u : Val} {l} (hu : u.ground) (h : c.subseteq u (.set l) = .ok true) :
+    ∃ la, u = .set la ∧ ∀ y ∈ la, c.mem y (.set l) = .ok true := by
+  unfold Ctx.subseteq Ctx.all at h
+  cases u with
+  | set la => exact ⟨la, rfl, (strictAll_ok h).1 rfl⟩
+  | lazy z => simp [Val.ground] at hu
+  | _ => simp at h
+
+omit hO in
 theorem asSet_ok {v : Val} {l} (h : asSet v = .ok l) : v = .set l := by
   unfold asSet at h; split at h
   · cases h; rfl
@@ -1189,7 +1242,80 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                         · exact put_ordered_tie _ _ _ _ _
                 next => cases h
           next => exact guard h
-        next l S => (trace_state; sorry)
+        next l S =>
+          dsimp only at h
+          split at h
+          next x hx =>
+            split at h
+            next => exact guard h
+            next hnone =>
+              have hxn : t.lookup x = none := by
+                cases hq : t.lookup x with
+                | none => rfl
+                | some _ => simp [hq] at hnone
+              cases he : (Gen.mk (tie O w n) (some s)).eval t ρ S with
+              | error => rw [he] at h; cases h
+              | ok SV =>
+                rw [he] at h
+                simp only [bind, Except.bind] at h
+                cases SV with
+                | set vs =>
+                  dsimp only at h
+                  split at h
+                  next hgr =>
+                    cases h
+                    simp only [Bool.and_eq_true, decide_eq_true_eq] at hgr
+                    have gvs := (ground_set vs).1 hgr.1
+                    have cvs : Canon (.set vs) := sem_canon (show sem O w n _ ρ S = .ok _ from he)
+                    obtain ⟨k, hk⟩ := allows_eval hO ha
+                    unfold Ctx.eval at hk
+                    dsimp only at hk
+                    rw [op_strict _ (by rw [tie_lookup O w k n]; exact hl) (by simp [special])] at hk
+                    unfold Ctx.op.strictOp at hk
+                    cases hla : (tie O w k).ev (nextAt s t') ρ l with
+                    | error => simp [hla, bind, Except.bind] at hk
+                    | ok a =>
+                      cases hrb : (tie O w k).ev (nextAt s t') ρ S with
+                      | error => simp [hla, hrb, bind, Except.bind] at hk
+                      | ok b =>
+                        have hb : b = .set vs := (ok_ext hO hext he hrb).symm
+                        subst hb
+                        obtain ⟨u, hu, hau⟩ := target_sem hO n s t' fuel ρ l x hx k a hla
+                        have hmem := lookup_mem hu
+                        have hau := hau (hc' _ hmem) (hg' _ hmem)
+                        subst hau
+                        have hfs : (tie O w k).force (.set vs) = pure (.set vs) := by unfold Ctx.force; rfl
+                        simp [hla, hrb, bind, Except.bind, force_ground _ (hg' _ hmem), hfs,
+                          strict_sub, pure, Except.pure] at hk
+                        obtain ⟨la, rfl, hall⟩ := subseteq_true _ (hg' _ hmem) (map_bool hk)
+                        have hcla := hc' _ hmem
+                        have gla := (ground_set la).1 (hg' _ hmem)
+                        cases hcla with
+                        | set cla pla =>
+                        cases cvs with
+                        | set cv pv =>
+                        -- each element of the subset is one of `vs`
+                        have hin : ∀ y ∈ la, y ∈ vs := fun y hy => by
+                          have hc := (eqSound_tie O w hA k).mem y vs true
+                            (ground_of_canon y (cla y hy) (gla y hy))
+                            (fun z hz => ground_of_canon z (cv z hz) (gvs z hz)) (hall y hy)
+                          obtain ⟨z, hz, hfz⟩ := List.any_eq_true.1 hc.symm
+                          rw [canon_eq (cla y hy) (cv z hz) (gla y hy) (gvs z hz) hfz]; exact hz
+                        classical
+                        let m := vs.filter fun z => decide (z ∈ la)
+                        have hm : m = la := by
+                          refine sorted_eq (fun z hz => gvs z (List.mem_filter.1 hz).1) (pv.filter _) pla
+                            fun z => ⟨fun hz => by simpa using (List.mem_filter.1 hz).2,
+                              fun hz => List.mem_filter.2 ⟨hin z hz, by simpa using hz⟩⟩
+                        have hcm : (Val.set m).canon = .set la := by
+                          rw [canon_idem _ (.set (fun z hz => cv z (List.mem_filter.1 hz).1) (pv.filter _))]
+                          exact congrArg Val.set hm
+                        refine ⟨_, List.mem_map.2 ⟨m, filter_mem_sublists _ vs, by rw [hcm]⟩,
+                          Gen.put_sub _ hs hu, Gen.sub_put _ ?_ hxn _, put_ordered_tie _ _ _ _ _⟩
+                        rw [show (Gen.mk (tie O w n) (some s)).c.w = w from tie_w]; exact ho
+                  next => cases h
+                | _ => cases h
+          next => exact guard h
         next l S =>
           dsimp only at h
           split at h

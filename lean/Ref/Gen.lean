@@ -17,6 +17,9 @@ allows is listed. Each state listed is checked against the predicate by
 -/
 namespace Ref
 
+/-- The sublists of `l`, each the elements of a subset of a set `l`. -/
+def sublists (l : List Val) : List (List Val) := l.foldr (fun v acc => acc ++ acc.map (v :: ·)) [[]]
+
 /-- An action's state, or the initial state: the variables given so far. -/
 structure Gen where
   c : Ctx
@@ -124,7 +127,15 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
           let v ← g.eval t ρ r
           if v.ground then pure [g.put t x v] else unknown s!"{x} given a value kept unevaluated"
         | none => guard
-      | "\\subseteq", [l, S] => if (g.target fuel ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
+      | "\\subseteq", [l, S] => match g.target fuel ρ l with
+        | some x => if (t.lookup x).isSome then guard else do
+          let SV ← g.eval t ρ S
+          match SV with
+          | .set vs =>
+            if (Val.set vs).ground && vs.length ≤ 16 then pure ((sublists vs).map fun m => g.put t x (Val.set m).canon)
+            else unknown s!"{x} given a subset of a set kept unevaluated or too large"
+          | _ => unknown s!"{x} given a subset of a value kept unevaluated"
+        | none => guard
       | "\\in", [l, S] => match g.target fuel ρ l with
         | some x => if (t.lookup x).isSome then guard else do
           let vs ← asSet (← g.eval t ρ S)

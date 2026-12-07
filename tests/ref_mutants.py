@@ -97,7 +97,7 @@ MUTANTS = [
     ("a module inside a module inside the spec seen from it", 'Ref/Parse.lean',
      'let mut m : Module := { name := path ++ name }', 'let mut m : Module := { name := name }'),
     ("x' \\subseteq S not enumerated", 'Ref/Gen.lean',
-     'if (g.target fuel ρ l).isSome then go t ρ (.op "\\\\in" [l, .op "SUBSET" [S]]) else guard', 'guard'),
+     '| "\\\\subseteq", [l, S] => match g.target fuel ρ l with', '| "\\\\subseteq", [l, S] => match (none : Option String) with'),
     ("a primed name behind a LET not a target", 'Ref/Gen.lean',
      '  | n + 1, ρ, .letIn x ps d body => target n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body\n', ''),
     ("LOCAL INSTANCE seen from a module extending it", 'Ref/Check.lean',
