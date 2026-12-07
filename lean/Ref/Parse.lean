@@ -63,6 +63,10 @@ where
     else if c == '=' && all.take 4 == ['=', '=', '=', '='] then
       let n := (all.takeWhile (· == '=')).length
       go (all.drop n) (col + n) (push out (.sym "====") col)
+    -- \b101, \o17, \h1F: a number in base 2, 8 or 16, as SANY reads it
+    else if let some (base, ds) := (if c == '\\' then radix cs else none) then
+      let n := ds.foldl (fun n d => n * base + digit d) 0
+      go (cs.drop (ds.length + 1)) (col + 2 + ds.length) (push out (.num n) col)
     else if c == '\\' && (cs.head?.map Char.isAlpha).getD false then
       let w := String.ofList (cs.takeWhile Char.isAlpha)
       let name := (words.lookup w).getD ("\\" ++ w)
@@ -72,6 +76,16 @@ where
       match symbols.find? (fun (t, _) => rest.startsWith t) with
       | some (t, name) => go (all.drop t.length) (col + t.length) (push out (.sym name) col)
       | none => go cs (col + 1) (push out (.sym (String.singleton c)) col)
+  digit (d : Char) : Nat :=
+    if d.isDigit then d.toNat - '0'.toNat else d.toLower.toNat - 'a'.toNat + 10
+  /-- After a backslash, a base and its digits. -/
+  radix : List Char → Option (Nat × List Char)
+    | k :: rest =>
+      let base := match k.toLower with | 'b' => 2 | 'o' => 8 | 'h' => 16 | _ => 0
+      let ds := rest.takeWhile fun d => (d.isDigit || (base == 16 && d.toLower ≥ 'a' && d.toLower ≤ 'f')) &&
+        digit d < base
+      if base == 0 || ds.isEmpty then none else some (base, ds)
+    | [] => none
   str : List Char → List Char → Nat → Nat → Array Token → Except String (Array Token)
   | '"' :: cs, acc, col, start, out => go cs (col + 1) (push out (.str (String.ofList acc.reverse)) start)
   | '\\' :: e :: cs, acc, col, start, out =>

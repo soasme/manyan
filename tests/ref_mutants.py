@@ -28,6 +28,8 @@ MUTANTS = [
     ("sets of the same size taken to differ", 'Ref/Sem.lean',
      'if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true',
      'if !(x.all Val.ground && y.all Val.ground) then pure true'),
+    ("hexadecimal numerals read in base 10", 'Ref/Parse.lean',
+     "| 'h' => 16 | _ => 0", "| 'h' => 10 | _ => 0"),
     ("a variable a state does not give undefined", 'Ref/Sem.lean',
      '| none => unknown s!"the variable {x} in a state that does not give it"', '| none => undef "no state"'),
     ("enumeration skips CASE's OTHER", 'Ref/Gen.lean',
