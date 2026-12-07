@@ -16,6 +16,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py layout ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py notation ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py config ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
+       fuzz.py traces ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -109,6 +110,11 @@ infix operators a module may, and prints chains of them, and of + * -
 
 config: as modules, worlds of a module of constants and a configuration
 that gives them values in the forms people write (see config_world).
+
+traces: counterexamples whose variable takes random values in turn (the
+values ref mode prints, strings with escapes), as TLC prints them, its
+module extending TLC or not: REF must read each as a behavior whose last
+state violates the invariant.
 """
 import argparse
 import collections
@@ -2017,6 +2023,43 @@ def notation_world(rng):
     return {"M": "---- MODULE M ----\n" + "\n".join(main) + "\n====\n"}, "", prints
 
 
+def traces(engine, tlc, reference, runs, seed):
+    """Counterexamples whose variable takes random values in turn, as TLC
+    prints them, read by REF: a behavior, the invariant violated last."""
+    rng = random.Random(seed)
+    values = [v for _, v in valued(engine, standard(rng, runs * 4))]
+    values += ['"a\\"b"', '"c\\\\d"', '""', '"t\\te"', '<<"x", {"y"}>>', '[s |-> "q\\"r"]'] * 3
+    counts, failed = collections.Counter(), 0
+    for _ in range(runs):
+        vs = rng.sample(values, rng.randint(2, 4))
+        arms = " [] ".join(f"i = {k} -> {v}" for k, v in enumerate(vs[1:]))
+        module = (f"---- MODULE T ----\nEXTENDS Integers, Sequences, FiniteSets{rng.choice(['', ', TLC'])}\n"
+                  f"VARIABLES i, x\nInit == i = 0 /\\ x = {vs[0]}\n"
+                  f"Next == i < {len(vs) - 1} /\\ i' = i + 1 /\\ x' = CASE {arms}\nInv == i < {len(vs) - 1}\n====\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "T.tla").write_text(module)
+            (d / "T.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+            out = subprocess.run(spec_runner.oracle_command(tlc) + ["-config", "T.cfg", "T"], cwd=d,
+                                 capture_output=True, text=True, timeout=120).stdout
+            if "Invariant Inv is violated" not in out:
+                counts["no trace from TLC"] += 1   # a value TLC cannot compute or print
+                continue
+            (d / "out.txt").write_text(out)
+            lines = subprocess.run([reference, "trace", "T.tla", "T.cfg", "out.txt"], cwd=d, capture_output=True,
+                                   text=True, timeout=120).stdout.strip().split("\n")
+            if "behavior" in lines and f"invariant Inv {len(vs)}" in (" ".join(l.split()[:3]) for l in lines):
+                counts["agree"] += 1
+            elif any(l.split()[:1] in (["unknown"], ["undefined"]) or "unknown" in l for l in lines):
+                counts["left out"] += 1
+            else:
+                failed += 1
+                print(f"FAIL\n{module}--- lean/\n" + "\n".join(lines) + "\n--- TLC\n" + out)
+    print(f"{runs - failed}/{runs} random traces TLC prints are read by lean/; "
+          + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    return failed
+
+
 def config_world(rng):
     """A module of constants and a configuration that gives them values as
     people write it: numbers, strings, Booleans, model values, sets of one
@@ -2119,7 +2162,7 @@ def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, k
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -2148,6 +2191,10 @@ def main():
         if not args.tlapm:
             parser.error("prove needs --tlapm")
         return 1 if prove(engine, str(Path(args.tlapm).resolve()), args.runs, args.seed) else 0
+    if args.mode == "traces":
+        if not (args.tlc and args.ref):
+            parser.error("traces needs --tlc and --ref")
+        return 1 if traces(engine, args.tlc, str(Path(args.ref).resolve()), args.runs, args.seed) else 0
     if args.mode in ("modules", "layout", "notation", "config"):
         if not (args.tlc and args.ref):
             parser.error(args.mode + " needs --tlc and --ref")
