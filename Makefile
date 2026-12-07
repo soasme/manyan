@@ -265,12 +265,13 @@ $(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
 # ref trace on traces TLC prints and ITF: each line of tests/ref/cases is
 # a module M, a trace T and maybe a universe U; M.TU.out what ref prints. ref model
 # on each line of tests/ref/models, a module M and maybe a universe U; MU.model.out.
+# ref on each expression of tests/ref/exprs; exprs.out its values.
 test-ref: $(REF)
 	@cd tests/ref && fail=0; while read -r m t u; do \
 	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$m.$$t$$u.out - || fail=1; \
 	done < cases; while read -r m u; do \
 	  ../../$(REF) model $$m.tla $$m.cfg $$u | diff -u $$m$$u.model.out - || fail=1; \
-	done < models; exit $$fail
+	done < models; ../../$(REF) < exprs | diff -u exprs.out - || fail=1; exit $$fail
 	python3 tests/ref_spec.py $(REF)
 
 # ref with a plausible bug in each mutant: tests/ref must catch each.

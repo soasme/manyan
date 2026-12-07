@@ -446,7 +446,11 @@ the reference gives both a value, it is the same.
   `1 = "a"`. TLA⁺ does not say that values of different kinds differ:
   a string might be a set, so the reference that runs leaves it open,
   though the definition takes them apart, one answer TLA⁺ allows. Applying a non-Boolean with logic is undefined
-  too, as in `FALSE /\ <<>>[1]`, even though TLC answers `FALSE`.
+  too, as in `FALSE /\ <<>>[1]`, even though TLC answers `FALSE`. But
+  `=`, `#`, `\in`, `\notin`, `\subseteq`, `UNCHANGED` and `ENABLED` are
+  Booleans whatever TLA⁺ leaves open, and so is logic of them, so
+  `q # <<>> /\ x' = Head(q)` is FALSE where `q = <<>>`: a side of `/\`,
+  `\/` or `=>` that decides it decides it, if the other is such a Boolean.
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among
   several values, whose value only the choice function knows.
