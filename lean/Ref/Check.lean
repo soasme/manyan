@@ -817,6 +817,18 @@ theorem Model.validate_sound {md : Model} {trace : List State} {j : Nat} {e : Ex
     simpa only [Nat.zero_add] using h
   · simp [hj, pure, Except.pure] at hv
 
+/-- Whether a fair behavior of `g` violates the property `e`. One the
+tableau finds is checked as a trace from any checker is (`validate`,
+which `validate_sound` proves), so a bug in the tableau is unknown, never
+a wrong violation; where it finds none, there is none
+(`Model.violatedIn_false`). -/
+def Model.violatedIn (md : Model) (g : Graph) (e : Expr) : M Bool := do
+  match ← satisfiable md.c g (md.fairness.foldl .and (← toLtl md.c [] false e)) with
+  | none => pure false
+  | some (run, j) =>
+    if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
+    else unknown "the tableau's counterexample does not check: a bug in ref"
+
 def Model.check (md : Model) : M Verdict := do
   let (levels, initOutside) ← md.explore
   let g := graph levels
@@ -847,15 +859,7 @@ def Model.check (md : Model) : M Verdict := do
           | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
           | (none, _, _) => pure false
       | none => pure false
-    -- A behavior the tableau finds is checked as a trace from any checker
-    -- is (`validate`, which `validate_sound` proves): a bug in the tableau
-    -- is unknown, never a wrong violation.
-    let violated ← if outsideViolates then pure true else
-      match ← satisfiable c g (md.fairness.foldl .and (← toLtl c [] false e)) with
-      | none => pure false
-      | some (run, j) =>
-        if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
-        else unknown "the tableau's counterexample does not check: a bug in ref"
+    let violated ← if outsideViolates then pure true else md.violatedIn g e
     properties := properties ++ [(x, !violated)]
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }

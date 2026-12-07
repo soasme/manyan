@@ -1,4 +1,5 @@
-import Ref.Check
+import Ref.Tableau
+import Ref.GenComplete
 
 /-!
 # The state graph
@@ -126,5 +127,59 @@ theorem graph_path {next : State → M (List State × List State)} {fuel : Nat} 
     obtain ⟨hk, hlt⟩ := state k
     rw [getElem!_pos _ _ (by simpa using hlt), Array.getElem_map, ← getElem!_pos vs _ hlt]
     exact hk
+
+/-- A formula's meaning on the images of a behavior's states is its
+meaning on the behavior of the images. -/
+theorem Ltl.sat_comp {α σ τ : Type} (I : α → τ → τ → Bool → Prop) (h : σ → τ) :
+    ∀ (f : Ltl α) (b : Nat → σ), f.Sat (fun a s t pos => I a (h s) (h t) pos) b ↔ f.Sat I (fun k => h (b k))
+  | .atom _ _, _ => Iff.rfl
+  | .tt, _ => Iff.rfl
+  | .ff, _ => Iff.rfl
+  | .and f g, b => by simp only [Ltl.Sat, sat_comp I h f b, sat_comp I h g b]
+  | .or f g, b => by simp only [Ltl.Sat, sat_comp I h f b, sat_comp I h g b]
+  | .always f, b => by simp only [Ltl.Sat]; exact forall_congr' fun i => sat_comp I h f _
+  | .eventually f, b => by simp only [Ltl.Sat]; exact exists_congr fun i => sat_comp I h f _
+
+/-- Where `ref model` finds no fair behavior that violates the property
+`e`, there is none in the system it searched: no run from its initial
+states, step by step, satisfies the fairness and violates `e`. -/
+theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
+    (hx : md.explore = .ok (levels, outside)) (hv : md.violatedIn (graph levels) e = .ok false) :
+    ∃ init f, md.initial = .ok (init, outside) ∧ toLtl md.c [] false e = .ok f ∧
+      ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
+        ¬ (md.fairness.foldl .and f).Sat (evalAtoms md.atom) run := by
+  obtain ⟨init, fuel, hi, he, hc⟩ := Model.explore_eq hx
+  unfold Model.violatedIn at hv
+  simp only [bind, Except.bind] at hv
+  split at hv
+  · cases hv
+  next f hf =>
+  refine ⟨init, f, hi, hf, fun run h0 hs hsat => ?_⟩
+  split at hv
+  · cases hv
+  next r hr =>
+  cases r with
+  | some p =>
+    obtain ⟨run', j⟩ := p
+    simp only at hv
+    split at hv
+    · cases hv
+    next v _ =>
+    cases v with
+    | true => cases hv
+    | false => simp [unknown, throw, throwThe, MonadExceptOf.throw] at hv
+  | none =>
+  -- the states the search reaches are plain, so their keys tell them apart
+  have plain : ∀ {n s}, (searched md.successors init).Reach n s → s.plain md.c.w.vars := by
+    intro n s r
+    induction r with
+    | init h => exact Model.initial_plain hi _ h
+    | step _ hst _ => obtain ⟨ts, x, hts, ht⟩ := hst; exact Model.successors_plain hts _ ht
+  obtain ⟨b, hb0, hbs, hbst⟩ := graph_path he hc
+    (fun s s' ⟨_, r⟩ ⟨_, r'⟩ e => plain_inj (plain r) (plain r') e) h0 hs
+  apply satisfiable_none hr hb0 hbs
+  have hrun : run = fun k => (graph levels).states[b k]! := funext fun k => (hbst k).symm
+  rw [hrun] at hsat
+  exact (Ltl.sat_comp (evalAtoms md.atom) (fun i => (graph levels).states[i]!) _ b).2 hsat
 
 end Ref

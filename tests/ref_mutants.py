@@ -130,7 +130,7 @@ MUTANTS = [
     ("the tableau accepting a cycle that leaves a <> unfulfilled", 'Ref/Check.lean',
      'cyclic[k]! && eventualities.all (fulfilled[k]!.contains ·)', 'cyclic[k]!'),
     ("the counterexample's loop one state late", 'Ref/Check.lean',
-     'pure (some (run.map (nodes[·]!.1), toK.length))', 'pure (some (run.map (nodes[·]!.1), toK.length + 1))'),
+     'pure (.lasso (run.map (nodes[·]!.1)) toK.length)', 'pure (.lasso (run.map (nodes[·]!.1)) (toK.length + 1))'),
     ("the counterexample's cycle without the edges fulfilling each <>", 'Ref/Check.lean',
      'for (a, b) in needed do', 'for (a, b) in needed.take 0 do'),
     ("an operator out of scope accepted", 'Ref/Check.lean',

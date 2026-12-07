@@ -113,17 +113,17 @@ the values Manyan prints for them. A checker can be tested the same way.
   initial states, are exactly the states the action or the initial
   predicate allows, each of values with nothing kept unevaluated: none
   left out, none added (`Model.steps_iff`, `Model.initStates_iff`).
-- **Properties that hold.** Where the tableau's search finds no fair
-  cycle, what it built is checked, and then no path of the state graph
-  from an initial state satisfies the formula (`tableau_none`). Tarjan's
-  algorithm is checked, not proved.
+- **Properties that hold.** Where `ref model` says a property holds, no
+  run of the system it searched, from an initial state and step by step,
+  satisfies the fairness and violates the property
+  (`Model.violatedIn_false`): each such run is a path of the state graph
+  (`graph_path`), and where the tableau's search finds no fair cycle,
+  what it built is checked, and then no path satisfies the formula
+  (`tableau_none`). Tarjan's algorithm is checked, not proved.
 
 ## What is trusted
 
 - The parser. Nothing proves it reads a module the way SANY does.
-- That the paths of the state graph `ref model` builds from the levels
-  of its search are the behaviors of the specification, which the
-  verdict that a property holds rests on (`tableau_none`).
 - Reading a trace: the values in TLC's output and in ITF.
 - The translation of a temporal formula into the logic `Ltl.Sat`
   interprets.

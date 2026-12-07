@@ -58,7 +58,7 @@ namespace Ref
 -- Where the search of the tableau's product finds no fair cycle, and what it built checks, no behavior satisfies the formula.
 #assert_axioms tableau_none satisfiable_none
 -- A run of the system the search explores is a path of the graph of its levels (`Ref/Graph.lean`).
-#assert_axioms graph_path
+#assert_axioms graph_path Model.violatedIn_false
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

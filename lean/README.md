@@ -92,7 +92,10 @@ built: the edges from every node, ranks no edge rises along, and for
 each rank a `<>` that its edges all put off. Then no path of the graph
 from an initial state satisfies the formula (`tableau_none`): one that
 did would keep to one rank from some step on, and put that `<>` off for
-ever. Tarjan's algorithm is checked, not proved. A property reported
+ever. Tarjan's algorithm is checked, not proved. Each run of the system
+the search explores is a path of that graph, through the same states
+(`graph_path`), so where `ref model` says a property holds, no run
+satisfies the fairness and violates it (`Model.violatedIn_false`). A property reported
 violated is: the tableau gives its counterexample as a lasso, and
 `ref model` reports the violation only if the lasso passes
 `Model.validate`, the check `ref trace` makes. A lasso that passes is a
@@ -101,9 +104,7 @@ violates the property, as `Ltl.Sat` defines them
 (`Model.validate_sound`). A lasso that does not pass, or a search
 `checkNone` rejects, is `unknown`.
 
-They are not yet proved:
-- how the graph is built from the levels, and the states outside the
-  constraints;
+Not yet proved is the treatment of the states outside the constraints.
 
 Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
 allows (`genStates_complete`): from a current state with nothing kept
