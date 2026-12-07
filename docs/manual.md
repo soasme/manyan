@@ -141,6 +141,23 @@ declared in the order Manyan made them, where TLC's order is that of
 their Java hash codes, and a missing `-teSpecOutDir` directory is made
 for the JSON too, where TLC's postcondition writing its `.bin` fails.
 
+### Where a module is found
+
+A module named in `EXTENDS` or `INSTANCE` is looked for as SANY looks
+for it, the first of:
+
+1. a module inside the one that names it, or inside one around that,
+   ended before the name: not one inside those, and not, for `EXTENDS`,
+   one after it;
+2. its file beside the spec, then in each directory of `-DTLA-Library`;
+3. a standard module;
+4. a module after the spec's own in the spec's file.
+
+So a file `Counter.tla` beside the spec is read before a module
+`Counter` after the spec in its file. Every binding (C, Python, Rust,
+JavaScript, whose files are a directory in memory) finds modules so, and
+so does `lean/`'s `ref` (`tests/ref/scope`).
+
 ## Model configuration
 
 The configuration file uses TLC's syntax (Standard §9):

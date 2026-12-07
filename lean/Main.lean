@@ -125,22 +125,30 @@ def ends (md : Model) (what : String) (s : State) : M Bool :=
     | none => pure false
   | _ => pure true
 
-/-- The modules `m` uses that are files beside it, and theirs. -/
+/-- The modules `m` uses that are files beside it, each with the modules
+inside it, and theirs. -/
 partial def uses (dir : System.FilePath) (m : Module) (seen : List Module := []) : IO (List Module) := do
   let mut seen := seen
   for x in m.extends_ ++ m.instances.map (·.module) do
     let path := dir / (x ++ ".tla")
     if seen.any (·.name == x) || !(← path.pathExists) then continue
-    match parseModule (← IO.FS.readFile path) with
-    | .ok n => seen ← uses dir n (n :: seen)
+    match parseModules (← IO.FS.readFile path) with
+    | .ok (n :: ns) =>
+      let ns := ns.filter (·.name.startsWith (n.name ++ "/"))   -- not those after it
+      seen ← (n :: ns).foldlM (fun seen n => uses dir n seen) (seen ++ n :: ns)
+    | .ok [] => throw (IO.userError s!"{path}: no module")
     | .error why => throw (IO.userError s!"{path}: {why}")
   pure seen
 
-/-- The modules `m` uses: those of its own file `own`, else of files in
-`dir`, and those they use. -/
+/-- The modules `m` uses, `own` the others of its file, in SANY's order:
+one inside a module where it is seen (`moduleP`), a file in `dir`, one
+of SANY's own, then one after `m` in its file. -/
 def modules (dir : System.FilePath) (m : Module) (own : List Module) : IO (List Module) := do
-  let seen ← own.foldlM (fun seen n => uses dir n seen) own
-  uses dir m seen
+  let inner := own.filter (·.name.startsWith (m.name ++ "/"))
+  let after := own.filter fun n => !inner.any (·.name == n.name)
+  let files ← (m :: inner ++ after).foldlM (fun seen n => uses dir n seen) inner
+  pure (files ++ after.filter fun n =>
+    !files.any (·.name == n.name) && !libraryModules.contains n.name)
 
 def model (args : List String) : IO UInt32 := do
   let (mPath, cPath, univ, trace) ← match args with
