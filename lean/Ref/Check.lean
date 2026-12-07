@@ -351,19 +351,40 @@ def insertSorted (x : Nat) : List Nat → List Nat
   | [] => [x]
   | y :: ys => if x < y then x :: y :: ys else if x == y then y :: ys else y :: insertSorted x ys
 
-/-- The ways to meet the obligations `todo`. -/
-partial def expand (ns : Array Node) (todo : List Nat) (w : Way) : List Way :=
+theorem pow3_lt {a i : Nat} (h : a < i) : 3 ^ a < 3 ^ i := Nat.pow_lt_pow_right (by omega) h
+
+theorem pow3_add_lt {a b i : Nat} (ha : a < i) (hb : b < i) : 3 ^ a + 3 ^ b < 3 ^ i := by
+  obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+  have h1 := Nat.pow_le_pow_right (show 0 < 3 by omega) (show a ≤ j by omega)
+  have h2 := Nat.pow_le_pow_right (show 0 < 3 by omega) (show b ≤ j by omega)
+  have h3 := Nat.pow_pos (show 0 < 3 by omega) (n := j)
+  rw [Nat.pow_succ]; omega
+
+/-- The ways to meet the obligations `todo`. `number` numbers each
+operand before the formula it is of, so each step puts obligations of
+smaller numbers in place of one: a node not so meets nothing. -/
+def expand (ns : Array Node) (todo : List Nat) (w : Way) : List Way :=
   match todo with
   | [] => [w]
   | i :: rest => match ns[i]! with
     | .atom .. => expand ns rest { w with atoms := insertSorted i w.atoms }
     | .tt => expand ns rest w
     | .ff => []
-    | .and a b => expand ns (a :: b :: rest) w
-    | .or a b => expand ns (a :: rest) w ++ expand ns (b :: rest) w
-    | .always a => expand ns (a :: rest) { w with next := insertSorted i w.next }
-    | .eventually a => expand ns (a :: rest) w ++
-        expand ns rest { w with next := insertSorted i w.next, deferred := insertSorted i w.deferred }
+    | .and a b => if h : a < i ∧ b < i then expand ns (a :: b :: rest) w else []
+    | .or a b => if h : a < i ∧ b < i then expand ns (a :: rest) w ++ expand ns (b :: rest) w else []
+    | .always a => if h : a < i then expand ns (a :: rest) { w with next := insertSorted i w.next } else []
+    | .eventually a => if h : a < i then expand ns (a :: rest) w ++
+        expand ns rest { w with next := insertSorted i w.next, deferred := insertSorted i w.deferred } else []
+termination_by (todo.map (3 ^ ·)).sum
+decreasing_by
+  all_goals simp only [List.map_cons, List.sum_cons]
+  all_goals have := Nat.pow_pos (n := i) (show 0 < 3 by omega)
+  all_goals first
+    | omega
+    | (have := pow3_add_lt h.1 h.2; omega)
+    | (have := pow3_lt h.1; omega)
+    | (have := pow3_lt h.2; omega)
+    | (have := pow3_lt h; omega)
 
 /-- A state graph: `succ[i]` are the states a step from state `i` may go to. -/
 structure Graph where
