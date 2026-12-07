@@ -10,7 +10,7 @@ or `undefined: ` (TLA⁺ does not say what EXPR is), `unknown: ` (the
 reference cannot compute it) or `error: ` (it does not parse), with why.
 
 `ref model M.tla M.cfg UNIVERSE [TRACE]` writes the verdict of a model,
-UNIVERSE the definition of the states its behaviors take:
+UNIVERSE the set of states its behaviors take, as `U` or `[x : 0..2]`:
 
     states N          the distinct reachable states
     init N            the initial ones
@@ -148,6 +148,7 @@ def model (args : List String) : IO UInt32 := do
   let mods ← uses ((System.FilePath.mk mPath).parent.getD ".") m
   let out : Except String String := do
     let cfg ← parseConfig cText
+    let univ ← parse univ
     pure <| answer do
       let m ← flatten mods m
       let md ← mkModel m cfg (some univ)
@@ -215,6 +216,7 @@ def checkTrace (args : List String) : IO UInt32 := do
   let mods ← uses ((System.FilePath.mk mPath).parent.getD ".") m
   let out : Except String String := do
     let cfg ← parseConfig cText
+    let univ ← univ.mapM parse
     pure <| answer do
       let m ← flatten mods m
       let md ← mkModel m cfg univ

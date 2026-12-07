@@ -373,11 +373,11 @@ def Ltl.holdsInit (c : Ctx) (s : State) : Formula → M Bool
 
 /-- The model a module, its configuration and a universe give: with no
 universe, one whose behaviors can be checked but not searched. -/
-def mkModel (m : Module) (cfg : Config) (univ : Option String) : M Model := do
+def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let w ← mkWorld m cfg
   let c0 := world .exec w
   let states ← match univ with
-    | some u => do (← asSet (← c0.ev .empty [] (.name u))).mapM (asState m.vars)
+    | some u => do (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
   let c := world .exec w
