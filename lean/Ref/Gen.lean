@@ -82,29 +82,39 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
   let go := states fuel
   let guard : M (List State) := do pure (if (← g.cond t ρ e) == some false then [] else [t])
   match e with
-  | .op "/\\" [a, b] => do (← go t ρ a).flatMapM (go · ρ b)
-  | .op "\\/" [a, b] => do pure ((← go t ρ a) ++ (← go t ρ b))
-  | .op "[A]_" [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))
-  | .op "<<A>>_" [a, _] => go t ρ a
-  | .op "IF" [p, a, b] => do match ← g.cond t ρ p with
-    | some true => go t ρ a
-    | some false => go t ρ b
-    | none => pure ((← go t ρ a) ++ (← go t ρ b))
-  | .op "=" [l, r] => match g.target fuel ρ l with
-    | some x => if (t.lookup x).isSome then guard else do pure [g.put t x (Val.canon (← g.eval t ρ r))]
-    | none => guard
-  | .op "\\subseteq" [l, S] => if (g.target fuel ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
-  | .op "\\in" [l, S] => match g.target fuel ρ l with
-    | some x => if (t.lookup x).isSome then guard else do
-      pure ((← asSet (← g.eval t ρ S)).map (g.put t x))
-    | none => guard
-  | .op "UNCHANGED" [v] => match v with
-    | .op "<<>>" vs => go t ρ (vs.foldr (fun v e => .op "/\\" [.op "UNCHANGED" [v], e]) (.bool true))
-    | .name x => match g.c.lookup ρ x with
-      | none => if g.cur.isSome && g.c.w.vars.contains x then go t ρ (.op "=" [.op "'" [.name x], .name x]) else guard
-      | some (.expr d ρ') | some (.op [] d ρ') => go t ρ' (.op "UNCHANGED" [d])
-      | _ => guard
-    | _ => guard
+  -- a definition first, as `sem` (`Ctx.op`): a module may name one as a built-in
+  | .op f args => match g.c.lookup ρ f with
+    | some (.op ps body ρ') =>
+      if ps.length == args.length then go t (ps.zip (args.map (g.c.arg ρ)) ++ ρ') body else guard
+    | some _ => guard
+    | none => match f, args with
+      | "/\\", [a, b] => do (← go t ρ a).flatMapM (go · ρ b)
+      | "\\/", [a, b] => do pure ((← go t ρ a) ++ (← go t ρ b))
+      | "[A]_", [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))
+      | "<<A>>_", [a, _] => go t ρ a
+      | "IF", [p, a, b] => do match ← g.cond t ρ p with
+        | some true => go t ρ a
+        | some false => go t ρ b
+        | none => pure ((← go t ρ a) ++ (← go t ρ b))
+      | "=", [l, r] => match g.target fuel ρ l with
+        | some x => if (t.lookup x).isSome then guard else do
+          let v := Val.canon (← g.eval t ρ r)
+          if v.ground then pure [g.put t x v] else unknown s!"{x} given a value kept unevaluated"
+        | none => guard
+      | "\\subseteq", [l, S] => if (g.target fuel ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
+      | "\\in", [l, S] => match g.target fuel ρ l with
+        | some x => if (t.lookup x).isSome then guard else do
+          let vs ← asSet (← g.eval t ρ S)
+          if vs.all Val.ground then pure (vs.map (g.put t x)) else unknown s!"{x} given a value kept unevaluated"
+        | none => guard
+      | "UNCHANGED", [v] => match v with
+        | .op "<<>>" vs => go t ρ (vs.foldr (fun v e => .op "/\\" [.op "UNCHANGED" [v], e]) (.bool true))
+        | .name x => match g.c.lookup ρ x with
+          | none => if g.cur.isSome && g.c.w.vars.contains x then go t ρ (.op "=" [.op "'" [.name x], .name x]) else guard
+          | some (.expr d ρ') | some (.op [] d ρ') => go t ρ' (.op "UNCHANGED" [d])
+          | _ => guard
+        | _ => guard
+      | _, _ => guard
   | .bind .ex x S body => do
     (← asSet (← g.eval t ρ S)).flatMapM fun v => go t ((x, .val v) :: ρ) body
   -- the arms whose guard may hold, and OTHER unless one surely does
@@ -118,10 +128,6 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
   | .letIn x ps d body => go t ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | .name x => match g.c.lookup ρ x with
     | some (.expr d ρ') | some (.op [] d ρ') => go t ρ' d
-    | _ => guard
-  | .op f args => match g.c.lookup ρ f with
-    | some (.op ps body ρ') =>
-      if ps.length == args.length then go t (ps.zip (args.map (g.c.arg ρ)) ++ ρ') body else guard
     | _ => guard
   | _ => guard
 
