@@ -13322,6 +13322,11 @@ typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps
 #define MAX_STATES (metadir ? INT_MAX : 1 << 29)
 #define STORE_BYTES ((size_t)1 << (metadir ? 38 : 36))
 
+/* The bytes of vals, the values states share, which are far fewer than
+   the states'; one that finds no room is kept whole. Every byte reserved
+   costs each worker's fork and exit. */
+#define VALS_BYTES (STORE_BYTES >> 4)
+
 static StateRec *states;
 
 static inline uint64_t state_fp(int s) { return (uint64_t)states[s].fp_hi << 32 | states[s].fp_lo; }
@@ -16562,11 +16567,15 @@ static size_t wv_at, wv_end;   /* and of vals */
 
 /* Where bytes n long go in region r, the store or vals: after the
    search's, or in a worker's chunk of its upper half, from *at to *end;
-   SIZE_MAX if there is no room. */
+   SIZE_MAX if there is no room, but in the store of the search. */
 static size_t region_put(Buf *r, atomic_size_t *encoded, size_t *at, size_t *end, const char *b, size_t n) {
     if (!in_worker) {
         size_t off = r->n;
-        if (store_mapped && off + n + 1 > r->cap) { fputs("manyan: too many states\n", stderr); stop(MANYAN_ERROR); }
+        if (store_mapped && off + n + 1 > r->cap) {
+            if (r == &vals) return SIZE_MAX;
+            fputs("manyan: too many states\n", stderr);
+            stop(MANYAN_ERROR);
+        }
         buf_add(r, b, n);
         return off;
     }
@@ -16603,14 +16612,15 @@ static void share_search(void) {
     int shift = 0;
 #ifdef __CYGWIN__
     size_t memory = (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE);
-    size_t all = 4 * STORE_BYTES + sizeof(StateRec) * (size_t)MAX_STATES + ((size_t)1 << 36) +
+    size_t all = 2 * STORE_BYTES + 2 * VALS_BYTES + sizeof(StateRec) * (size_t)MAX_STATES + ((size_t)1 << 36) +
                  sizeof(Batch) * (size_t)MAX_STATES / BATCH + sizeof(Claim) * ((size_t)1 << 27) +
                  (size_t)nworkers * ((size_t)1 << 34);
     while ((all >> shift) > memory / 4) shift++;
 #endif
-    store.cap = vals.cap = STORE_BYTES >> shift;   /* the search's half */
+    store.cap = STORE_BYTES >> shift, vals.cap = VALS_BYTES >> shift;   /* the search's halves */
     store.s = region("store", 2 * store.cap, 1);
     vals.s = region("values", 2 * vals.cap, 1);
+    store_mapped = 1;
     capstates = MAX_STATES >> shift;
     states = region("states", sizeof(StateRec) * (size_t)capstates, 1);
     fp_region_size = ((size_t)1 << 36) >> shift;
@@ -17335,13 +17345,13 @@ static int recover(void) {
     if (h.nstates > capstates && (states_mapped || nworkers > 1)) checkpoint_bad(path, "its states do not fit");
     if (h.nstates > capstates) states = xrealloc(states, sizeof(StateRec) * (size_t)(capstates = h.nstates));
     checkpoint_read(f, states, sizeof(StateRec) * (size_t)h.nstates, path);
-    if ((store_mapped || nworkers > 1) && h.store_n + 1 > store.cap) checkpoint_bad(path, "its store does not fit");
+    if (store_mapped && h.store_n + 1 > store.cap) checkpoint_bad(path, "its store does not fit");
     store.n = 0;
     buf_room(&store, h.store_n + 1);
     checkpoint_read(f, store.s, h.store_n, path);
     store.n = h.store_n;
     store.s[store.n] = 0;
-    if ((store_mapped || nworkers > 1) && h.vals_n + 1 > vals.cap) checkpoint_bad(path, "its values do not fit");
+    if (store_mapped && h.vals_n + 1 > vals.cap) checkpoint_bad(path, "its values do not fit");
     vals.n = 0;
     buf_room(&vals, h.vals_n + 1);
     checkpoint_read(f, vals.s, h.vals_n, path);
@@ -17704,11 +17714,11 @@ static int search(void) {
     if (nworkers > 1) share_search();
     else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_STATES, 0))) {
         capstates = MAX_STATES, states_mapped = 1;
-        char *s = region("store", STORE_BYTES, 0), *v = s ? region("values", STORE_BYTES, 0) : NULL;
+        char *s = region("store", STORE_BYTES, 0), *v = s ? region("values", VALS_BYTES, 0) : NULL;
         if (v) {
             if (store.s) memcpy(s, store.s, store.n + 1), xfree(store.s);
             if (vals.s) memcpy(v, vals.s, vals.n + 1), xfree(vals.s);
-            store.s = s, vals.s = v, store.cap = vals.cap = STORE_BYTES, store_mapped = 1;
+            store.s = s, vals.s = v, store.cap = STORE_BYTES, vals.cap = VALS_BYTES, store_mapped = 1;
         }
     }
     succ = NEWN(Value *, nvars);
