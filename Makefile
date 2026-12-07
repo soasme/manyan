@@ -268,6 +268,7 @@ test-ref: $(REF)
 	@cd tests/ref && fail=0; while read -r m t u; do \
 	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$t$$u.out - || fail=1; \
 	done < cases; exit $$fail
+	python3 tests/ref_spec.py $(REF)
 
 fuzz-ref: manyan $(REF)
 	python3 tests/fuzz.py ref ./manyan --ref $(REF) --runs $(RUNS) --seed $(SEED)

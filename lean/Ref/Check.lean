@@ -96,6 +96,10 @@ partial def Expr.rename (f : String → Option (Option (List Expr) → Expr)) (b
   | .case arms o => .case (arms.map fun (p, e) => (p.rename f bound, e.rename f bound)) (o.map (·.rename f bound))
   | e => e
 
+/-- The standard modules, whose operators the evaluator defines. -/
+def standardModules : List String :=
+  ["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "TLC", "Bags"]
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
@@ -110,6 +114,8 @@ partial def flatten (mods : List Module) (m : Module) : M Module := do
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   for i in m.instances do
+    -- a standard module's operators are the evaluator's own
+    if (find i.module).isNone && standardModules.contains i.module then continue
     let some n := find i.module | undef s!"INSTANCE {i.module}, a module not found"
     let n ← flatten mods n
     let p := if i.name.isEmpty then "" else i.name ++ "!"

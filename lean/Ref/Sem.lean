@@ -431,6 +431,7 @@ def seqArg (v : Val) : M (List Val) :=
 /-- An operator of one argument applied to its value. -/
 def strict1 (o : String) (S : Val) : M Val :=
   match o with
+  | "PrintT" => pure (.bool true)   -- TLC: PrintT(out) == TRUE
   | "~" => .bool <$> (! ·) <$> asBool S
   | "-." => do pure (.int (- (← asInt S)))
   | "DOMAIN" => domain S
@@ -472,6 +473,9 @@ def strict1 (o : String) (S : Val) : M Val :=
 /-- An operator of two arguments applied to their values. -/
 def strict2 (o : String) (A B : Val) : M Val :=
   match o with
+  -- TLC: Print(out, val) == val, and Assert(val, out) TRUE where val is.
+  | "Print" => pure B
+  | "Assert" => do if ← asBool A then pure (.bool true) else undef "Assert of FALSE"
   | "/\\" => .bool <$> strictAll [asBool A, asBool B]
   | "\\/" => do let x ← asBool A; let y ← asBool B; pure (.bool (x || y))
   | "=>" => do let x ← asBool A; let y ← asBool B; pure (.bool (!x || y))
