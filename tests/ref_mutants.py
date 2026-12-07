@@ -69,7 +69,7 @@ MUTANTS = [
     ("any ALIAS read as the state", 'Main.lean',
      '    pure (vars.all fun v => fs.any fun (f, e) => f == v && e.same (.name v))', '    pure true'),
     ("LAMBDA for an operator constant taken as nullary", 'Ref/Check.lean',
-     '        | .lambda qs body => (inner v, i.params ++ qs, body)\n', ''),
+     '        | .lambda qs body, _ => (inner v, i.params ++ qs, body)\n', ''),
     ("a string not a sequence for \\o", 'Ref/Sem.lean',
      '    | .str a, .str b => pure (.str (a ++ b))\n', ''),
     ("enumeration not through an instance's parameter", 'Ref/Gen.lean',
@@ -172,6 +172,10 @@ MUTANTS = [
      '        if k == 0 then .op z caps else\n', '        if true then .op z caps else\n'),
     ("an instance's parameters named as those of the instances in its module", 'Ref/Check.lean',
      '    let fresh := (List.range i.params.length).map (s!"#{p}{·}")', '    let fresh := (List.range i.params.length).map (s!"#{·}")'),
+    ("Op <- F, F an operator: Op(a) the value of F, not F(a)", 'Ref/Check.lean',
+     '          (inner v, i.params ++ qs, .op y (qs.map Expr.name))', '          (inner v, i.params, .name y)'),
+    ("an operator constant alone as an argument: its arity 0", 'Ref/Check.lean',
+     '.getD ((n.arities.lookup x).getD 0) with', '.getD 0 with'),
 ]
 
 def failing():

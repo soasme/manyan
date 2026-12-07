@@ -215,18 +215,21 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
         | some args => match named x with
           | some y => .op y args
           | none => .op (inner x) (pre ++ args)
-        | none => match pre, ((n.defs.find? (·.1 == x)).map (·.2.1.length)).getD 0 with
+        | none => match pre, ((n.defs.find? (·.1 == x)).map (·.2.1.length)).getD ((n.arities.lookup x).getD 0) with
           | [], _ => .name (inner x)
           | _, 0 => .op (inner x) pre
           | _, k =>   -- an operator as an argument
             let qs := (List.range k).map (s!"#q{·}")
-            .lambda qs (.op (p ++ x) (pre ++ qs.map Expr.name))
+            .lambda qs (.op (inner x) (pre ++ qs.map Expr.name))
     -- `Op <- LAMBDA x : e` for an operator constant `Op(_)`
     let substs := declared.filterMap fun v =>
       let e := (i.substs.lookup v).getD (.name v)
-      if p.isEmpty && trivial v then none else some <| match e with
-        | .lambda qs body => (inner v, i.params ++ qs, body)
-        | _ => (inner v, i.params, e)
+      if p.isEmpty && trivial v then none else some <| match e, (n.arities.lookup v).getD 0 with
+        | .lambda qs body, _ => (inner v, i.params ++ qs, body)
+        | .name y, k@(_ + 1) =>   -- `Op <- F`, `F` an operator: `Op(a)` is `F(a)`
+          let qs := (List.range k).map (s!"#q{·}")
+          (inner v, i.params ++ qs, .op y (qs.map Expr.name))
+        | _, _ => (inner v, i.params, e)
     out := { out with defs := out.defs ++ substs ++ n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps),
                       -- the configuration's names, the same in every instance
                       arities := out.arities ++ n.arities.filter (·.1.startsWith "$cfg!") }
