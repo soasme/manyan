@@ -404,6 +404,15 @@ partial def primary : P Expr := do
         expect "=="
         let i ← instanceP x
         modify fun s => { s with lifted := s.lifted.push i }
+      else if ← isId "RECURSIVE" then   -- LET RECURSIVE s(_): each definition is in scope in its body
+        let _ ← next
+        repeat
+          let _ ← declName
+          if ← isSym "(" then
+            while !(← isSym ")") do let _ ← next
+            let _ ← next
+          if !(← isSym ",") then break
+          let _ ← next
       else defs := defs.push (← definition)
     expect "IN"
     let body ← expr
