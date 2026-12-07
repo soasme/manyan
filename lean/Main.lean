@@ -38,6 +38,7 @@ without, over the states an action enumerates:
     not a behavior K  or not: state K (from 1) is not initial, or the step to it is not allowed
     invariant I K     I is violated, first by state K
     loop J            the last state goes back to state J (from 1)
+    not a lasso J     or there is no state J, or the step back to it is not allowed
     fair yes          the lasso satisfies the specification's fairness, or `no`
     property P holds  P holds of the lasso, or `violated`
 -/
@@ -170,40 +171,51 @@ def model (args : List String) : IO UInt32 := do
   | .error why => IO.println s!"error: {why}"
   pure 0
 
-/-- The first state of `trace` (from 1) that is not initial, or not a
-step from the one before, if any. -/
+/-- `r`, its error saying it came from state `k` (from 1). -/
+def atState (k : Nat) (r : M α) : M α :=
+  match r with
+  | .error (.undef why) => undef s!"{why}, at state {k}"
+  | .error (.unknown why) => unknown s!"{why}, at state {k}"
+  | ok => ok
+
+/-- The first state (from 1) that is not initial, or the step to it not
+allowed, if any. -/
 def firstWrong (md : Model) (trace : List State) : M (Option Nat) := do
   let some s0 := trace.head? | pure (some 1)
-  if !(← md.init.allM (·.holdsInit md.c s0)) then return some 1
+  if !(← atState 1 (md.init.allM (·.holdsInit md.c s0))) then return some 1
   for ((s, t), i) in (trace.zip trace.tail).zipIdx do
-    if !(← md.step s t) then return some (i + 2)
+    if !(← atState (i + 2) (md.step s t)) then return some (i + 2)
   pure none
 
 /-- What a trace is: a behavior or not, the invariants it violates, and,
 for a lasso, whether it is fair and the properties it satisfies, each
 line answered on its own. -/
-def traceReport (md : Model) (trace : List State) (loopTo : Option Nat) : M (List String) := do
+def traceReport (md : Model) (trace : List State) (loopTo : Option Nat) : List String := Id.run do
   let mut out := [s!"states {trace.length}"]
-  if let some k ← firstWrong md trace then return out ++ [s!"not a behavior {k}"]
-  out := out ++ ["behavior"]
+  match firstWrong md trace with
+  | .ok (some k) => return out ++ [s!"not a behavior {k}"]
+  | .ok none => out := out ++ ["behavior"]
+  | r => return out ++ [s!"behavior {answer (r.map fun _ => "")}"]
   for (x, e) in md.invariants do
-    let bad : M String := do
-      match ← trace.zipIdx.findM? fun (s, _) => do pure !(← holds md.c s none [] e) with
-      | some (_, k) => pure s!"invariant {x} {k + 1}"
-      | none => pure ""
-    out := out ++ [answer bad]
-  let some j := loopTo | return out.filter (· != "")
-  if h : ¬ j < trace.length then undef s!"loop {j}, past the trace's last state" else
+    let bad := trace.zipIdx.findM? fun (s, k) => do pure !(← atState (k + 1) (holds md.c s none [] e))
+    match bad with
+    | .ok none => pure ()
+    | .ok (some (_, k)) => out := out ++ [s!"invariant {x} {k + 1}"]
+    | r => out := out ++ [s!"invariant {x} {answer (r.map fun _ => "")}"]
+  let some j := loopTo | return out
+  if h : ¬ j < trace.length then return out ++ [s!"not a lasso {j + 1}"] else
   have h : j < trace.length := Classical.not_not.1 h
-  if !(← md.step trace.getLast! trace[j]) then return out ++ [s!"not a behavior {j + 1}"]
-  out := out ++ [s!"loop {j + 1}"]
+  match md.step trace.getLast! trace[j] with
+  | .ok false => return out ++ [s!"not a lasso {j + 1}"]
+  | .ok true => out := out ++ [s!"loop {j + 1}"]
+  | r => return out ++ [s!"loop {answer (r.map fun _ => "")}"]
   let on (f : Formula) (yes no : String) : M String := do
     pure (if ← holdsOnLasso md.atom trace j h f 0 then yes else no)
   if !md.fairness.isEmpty then
     out := out ++ [s!"fair {answer (on (md.fairness.foldl .and .tt) "yes" "no")}"]
   for (x, e) in md.properties do
     out := out ++ [s!"property {x} {answer do on (← toLtl md.c [] true e) "holds" "violated"}"]
-  pure (out.filter (· != ""))
+  pure out
 
 def checkTrace (args : List String) : IO UInt32 := do
   let (mPath, cPath, tPath, univ) ← match args with
@@ -223,7 +235,7 @@ def checkTrace (args : List String) : IO UInt32 := do
       let m ← flatten mods m
       let md ← mkModel m cfg univ
       let (trace, loopTo) ← readTraceText md m.vars tText
-      pure ("\n".intercalate (← traceReport md trace loopTo))
+      pure ("\n".intercalate (traceReport md trace loopTo))
   match out with
   | .ok s => IO.println s
   | .error why => IO.println s!"error: {why}"

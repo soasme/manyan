@@ -44,7 +44,12 @@ A safety counterexample is right if it says `behavior`, and the invariant
 the checker named is false at its last state. A liveness counterexample
 is a lasso. It is right if it says `behavior`, `fair yes` and `property P
 violated`. If it says `not a behavior K`, state K is not initial, or no
-step of the specification leads to it: the checker is wrong.
+step of the specification leads to it: the checker is wrong. So it is if
+it says `not a lasso J`: the lasso's last state cannot go back to state J.
+A line `ref` cannot answer says `undefined` (TLA⁺ gives it no meaning,
+such as a function applied outside its domain, or `+` in a module that
+does not extend `Naturals`) or `unknown` (`ref` cannot compute it), with
+why and at which state.
 
 `ENABLED`, which fairness uses, ranges over the states the action
 enumerates, as TLC enumerates them, or over `U` if given: a set of

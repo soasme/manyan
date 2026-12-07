@@ -56,8 +56,12 @@ for out in sorted(spec.rglob("*.out")):
         if key in NOT_BEHAVIORS:
             print(f"{key}: a behavior now; take it out of NOT_BEHAVIORS")
     else:
-        counts[got[0].split(":")[0]] += 1
+        # an answer about the whole trace, or about its steps (`behavior undefined: ...`)
+        why = got[1].removeprefix("behavior ") if len(got) > 1 else got[0]
+        counts[why.split(":")[0]] += 1
+        if "does not extend" in why:
+            failed.append(f"{key}: {why}")
 print(", ".join(f"{n} {k}" for k, n in counts.most_common()), f"of {sum(counts.values())} traces TLC prints")
 for f in failed:
-    print("NOT A BEHAVIOR", f)
+    print("WRONG", f)
 sys.exit(1 if failed else 0)

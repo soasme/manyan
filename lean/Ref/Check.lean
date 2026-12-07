@@ -101,12 +101,65 @@ partial def Expr.rename (f : String → Option (Option (List Expr) → Expr)) (b
 def standardModules : List String :=
   ["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "TLC", "Bags"]
 
+/-- The standard module that defines a built-in operator, if it is one
+that a module has to extend. -/
+def builtinModule : String → Option String
+  | "+" | "-" | "*" | "^" | "<" | ">" | "<=" | ">=" | "\\div" | "%" | ".." | "Nat" => some "Naturals"
+  | "-." | "Int" => some "Integers"
+  | "Seq" | "Len" | "\\o" | "Append" | "Head" | "Tail" | "SubSeq" => some "Sequences"
+  | "IsFiniteSet" | "Cardinality" => some "FiniteSets"
+  | ":>" | "@@" | "Print" | "PrintT" | "Assert" => some "TLC"
+  | _ => none
+
+/-- The standard modules whose operators extending (or instancing) the
+standard module `x` brings in. -/
+def stdExports : String → List String
+  | "Integers" => ["Integers", "Naturals"]
+  | "Reals" => ["Reals", "Integers", "Naturals"]
+  | "TLC" => ["TLC", "Naturals", "Sequences"]
+  | "Bags" => ["Bags", "TLC", "Naturals", "Sequences"]
+  | x => [x]
+
+/-- The standard modules whose operators `m` may use, or `none` if it
+uses a module not in `mods`, whose operators are not known. -/
+partial def stdScope (mods : List Module) (m : Module) : Option (List String) := do
+  let mut out := []
+  for x in m.extends_ ++ (m.instances.filter (·.name.isEmpty)).map (·.module) do
+    match mods.find? (·.name == x) with
+    | some n => out := out ++ (← stdScope mods n)
+    | none => if standardModules.contains x then out := out ++ stdExports x else none
+  pure out
+
+/-- The names `e` uses as operators or values, those it binds left out. -/
+partial def Expr.uses : Expr → List String
+  | .name x => [x]
+  | .op o args => o :: args.flatMap Expr.uses
+  | .bind _ x S body => S.uses ++ (body.uses.filter (· != x))
+  | .lambda ps body => body.uses.filter (!ps.contains ·)
+  | .record fs | .recordSet fs => fs.flatMap (·.2.uses)
+  | .except f us => f.uses ++ us.flatMap fun (ks, v) => ks.flatMap Expr.uses ++ v.uses
+  | .letIn x ps d body => (d.uses.filter (!ps.contains ·)) ++ (body.uses.filter (· != x))
+  | .case arms other => arms.flatMap (fun (p, a) => p.uses ++ a.uses) ++ (other.map Expr.uses).getD []
+  | _ => []
+
+/-- `m`'s definitions use no built-in operator of a standard module it
+does not extend: TLA⁺ gives such an operator no meaning there. -/
+def checkScope (mods : List Module) (m : Module) : M Unit := do
+  let some scope := stdScope mods m | pure ()
+  let own := m.consts ++ m.vars ++ m.defs.map (·.1)
+  for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
+    for o in e.uses do
+      if let some x := builtinModule o then
+        if !scope.contains x && !own.contains o && !ps.contains o then
+          undef s!"{o}, an operator of {x}, which {m.name} does not extend"
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
 constants `I!v(p)` the expressions substituted for them (by default, the
 names themselves). A module not in `mods` is a standard one. -/
 partial def flatten (mods : List Module) (m : Module) : M Module := do
+  checkScope mods m
   let find (x : String) := mods.find? (·.name == x)
   let mut out : Module := { m with extends_ := [], instances := [], defs := [] }
   for x in m.extends_ do
