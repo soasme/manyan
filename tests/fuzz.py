@@ -14,6 +14,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py ref ENGINE --ref REF [--runs N] [--seed S]
        fuzz.py modules ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py layout ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
+       fuzz.py notation ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -100,6 +101,10 @@ lists of /\\ and \\/, nested at columns a little apart, parenthesized and
 followed by an operator, with items on two lines, items that are IF, a
 quantifier, CASE or LET over lists: how SANY reads their layout decides
 what they are.
+
+notation: as modules, worlds of one module that defines a few of the
+infix operators a module may, and prints chains of them, and of + * -
+\\div, without parentheses: their precedence decides how they group.
 """
 import argparse
 import collections
@@ -1980,6 +1985,34 @@ def layout_world(rng):
     return {"M": "---- MODULE M ----\n" + "\n".join(main) + "\n====\n"}, "", prints
 
 
+# The infix operators a module may define (Specifying Systems, Table 6), but -
+USER_INFIX = ["!!", "##", "$$", "%%", "&&", "(+)", "(-)", "(.)", "(/)", "(\\X)", "**", "++", "--", "-|", "//",
+              "::=", ":=", "<:", "=|", "??", "\\approx", "\\asymp", "\\bigcirc", "\\bullet", "\\cong",
+              "\\doteq", "\\gg", "\\ll", "\\odot", "\\ominus", "\\oplus", "\\oslash", "\\otimes",
+              "\\prec", "\\preceq", "\\propto", "\\sim", "\\simeq", "\\sqcap", "\\sqcup", "\\sqsubset",
+              "\\sqsupset", "\\sqsubseteq", "\\sqsupseteq", "\\star", "\\succ", "\\succeq", "\\uplus",
+              "\\wr", "^^", "|-", "|=", "||", "&", "$", "|", "\\circ", "...", "=<"]
+
+
+def notation_world(rng):
+    """A module defining a few infix operators of Table 6, each its own
+    function of the numbers, that prints chains of them and of + * - \\div
+    without parentheses: how they group is their precedence."""
+    ops = rng.sample(USER_INFIX, rng.randint(2, 4))
+    defs = [f"a {o} b == {rng.randint(2, 5)} * a + b + {k}" for k, o in enumerate(ops)]
+
+    def chain():
+        e = str(rng.randint(0, 3))
+        for _ in range(rng.randint(2, 3)):
+            e += f" {rng.choice(ops + ['+', '*', '-', '\\div'][:rng.randint(3, 4)])} {rng.randint(0, 3)}"
+        return e
+
+    prints = ["E0", "E1"]
+    main = ["EXTENDS Integers, TLC"] + defs + [f"{e} == {chain()}" for e in prints]
+    main.append("ASSUME PrintT(<<" + ", ".join(prints) + ">>)")
+    return {"M": "---- MODULE M ----\n" + "\n".join(main) + "\n====\n"}, "", prints
+
+
 def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, kind="module"):
     rng = random.Random(seed)
     counts = {"agree": 0, "rejected by SANY": 0, "left out": 0}
@@ -2028,7 +2061,7 @@ def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, k
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -2057,10 +2090,11 @@ def main():
         if not args.tlapm:
             parser.error("prove needs --tlapm")
         return 1 if prove(engine, str(Path(args.tlapm).resolve()), args.runs, args.seed) else 0
-    if args.mode in ("modules", "layout"):
+    if args.mode in ("modules", "layout", "notation"):
         if not (args.tlc and args.ref):
             parser.error(args.mode + " needs --tlc and --ref")
-        world = {"modules": (module_world, "module"), "layout": (layout_world, "layout")}[args.mode]
+        world = {"modules": (module_world, "module"), "layout": (layout_world, "layout"),
+                 "notation": (notation_world, "notation")}[args.mode]
         return 1 if modules(engine, args.tlc, str(Path(args.ref).resolve()), args.runs, args.seed, args.keep, *world) else 0
     if args.mode in ("ref", "model"):
         if not args.ref:
