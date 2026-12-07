@@ -86,6 +86,9 @@ def leaves : (fuel : Nat) → Env → Expr → Option (List String)
     | _ => none
   | n + 1, ρ, .op "<<>>" vs =>
     if (g.c.lookup ρ "<<>>").isNone then List.flatten <$> vs.mapM (leaves n ρ) else none
+  | n + 1, ρ, .op f args => match g.c.lookup ρ f with   -- I!vars(p)
+    | some (.op ps d ρ') => if ps.length == args.length then leaves n (ps.zip (args.map (g.c.arg ρ)) ++ ρ') d else none
+    | _ => none
   | _ + 1, _, _ => none
 
 /-- `t` with each variable in `xs` it does not give the value it has in

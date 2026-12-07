@@ -940,7 +940,31 @@ theorem leaves_same (n s) : ∀ fuel ρ v xs, (Gen.mk (tie O w n) s).leaves fuel
             | nil => exact go d ρ' h ha' hb'
             | cons => cases h
       | op o vs =>
-        obtain rfl : o = "<<>>" := Classical.byContradiction fun ho => by simp [Gen.leaves, ho] at h
+        by_cases ho : o ≠ "<<>>"
+        · -- a definition with parameters, `I!vars(p)`
+          unfold Ctx.eval Ctx.op at ha' hb'
+          dsimp only at ha' hb'
+          rw [tie_lookup O w k n] at ha' hb'
+          cases hl : (tie O w n).lookup ρ o with
+          | none => simp [Gen.leaves, hl] at h
+          | some d =>
+            rw [hl] at ha' hb'
+            cases d with
+            | op ps d ρ' =>
+              simp only [Gen.leaves, hl] at h
+              dsimp only at ha' hb'
+              split at h
+              · rename_i hlen
+                simp only [show (ps.length != vs.length) = false by simpa using hlen] at ha' hb'
+                rw [tie_arg O w k n] at ha' hb'
+                obtain ⟨g1, g2, hsame⟩ := leaves_same n s fuel _ d xs h k σ1 σ2 a' b' ha' hb' hg1 hg2
+                refine ⟨ground_canon _ g1, ground_canon _ g2, fun e => hsame ?_⟩
+                rwa [canon_idem _ (sem_canon (show sem O w k σ1 _ d = .ok a' from ha')),
+                  canon_idem _ (sem_canon (show sem O w k σ2 _ d = .ok b' from hb'))] at e
+              · cases h
+            | val => simp [Gen.leaves, hl] at h
+            | expr => simp [Gen.leaves, hl] at h
+        obtain rfl : o = "<<>>" := Classical.byContradiction ho
         simp only [Gen.leaves] at h
         split at h
         · rename_i hl
