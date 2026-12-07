@@ -30,6 +30,26 @@ These preferences do not authorize sending messages, publishing, or pushing
 changes. Routine local implementation, testing, and documentation are authorized
 by the task and do not require repeated confirmation.
 
+## Verification is source
+
+`lean/` (the reference semantics, `ref`, and its proofs) is held to the
+same bar as Manyan's C code. Checking is only as good as what checks it:
+a wrong reference passes wrong checkers.
+
+* Changes to `lean/` get the same care, review, tests and commit discipline
+  as `manyan.c`.
+* Proofs must build. Any change to the evaluator, parser or search runs
+  them (`make test-ref`, which builds `proofs-ref`), and a commit that says
+  they build must have built them.
+* When the two disagree, neither wins by default: find which one is wrong
+  against TLA⁺'s semantics and SANY/TLC's documented behavior, then fix
+  that one and add a case that pins it.
+* A feature lands in both, or the gap is written down where readers will
+  see it (`lean/README.md`).
+* `ref` answers `unknown` rather than guess. Its tests (`tests/ref`,
+  `make mutants-ref`, `make fuzz-ref`, `make fuzz-model`) gate pushes as
+  Manyan's tests do.
+
 ## Workflow
 
 * Commit as often as you can when you made progress.
