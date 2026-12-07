@@ -497,9 +497,9 @@ theorem freshFast_eq : ∀ {hs : Std.HashSet κ} {ls : List κ} (ts : List σ), 
     have hc : hs.contains (key t) = decide (key t ∈ ls) := by
       rw [Bool.eq_iff_iff, Std.HashSet.contains_iff_mem, h]; simp
     by_cases ht : key t ∈ ls
-    · simp only [freshFast, fresh, hc, ht, decide_true, if_true]
+    · simp only [freshFast, fresh, hc, ht, decide_true, ite_true]
       exact freshFast_eq ts h
-    · simp only [freshFast, fresh, hc, ht, decide_false, Bool.false_eq_true, if_false]
+    · simp only [freshFast, fresh, hc, ht, decide_false, Bool.false_eq_true, ite_false]
       have ih := freshFast_eq (hs := hs.insert (key t)) (ls := key t :: ls) ts fun a => by
         rw [Std.HashSet.mem_insert, beq_iff_eq, h, List.mem_cons, eq_comm]
       refine ⟨by rw [ih.1], fun a => ?_⟩
