@@ -38,3 +38,4 @@ LetInstance
 Assumes
 AssumeFalse
 FunDef
+InstanceParams

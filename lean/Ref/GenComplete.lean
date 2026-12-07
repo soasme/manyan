@@ -713,6 +713,18 @@ theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) s).target fuel
           | (cases ‹Expr.op _ _ = Expr.letIn _ _ _ _›)
           | (cases ‹Expr.op _ _ = Expr.name _›)
           | skip
+        case h_5 =>   -- an initial predicate: `I!x(p)` names the variable
+          rename_i ρ' _ _ _ _ _ _ _ hfuel hop
+          cases hop; cases hfuel
+          dsimp only at h
+          split at h
+          · rename_i hn
+            obtain rfl : s = none := by simpa using hn
+            obtain ⟨t2, u, h1, h2, h3⟩ := var_sem n none fuel ρ' (.op f args) x h (k + 1) (nextAt none t)
+              r.canon rfl (show sem O w (k + 1) _ ρ' (.op f args) = .ok r.canon from hv)
+            cases h1
+            exact ⟨u, h2, h3⟩
+          · cases h
         rename_i e hfuel hop
         cases hop
         cases hfuel

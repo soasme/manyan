@@ -73,6 +73,7 @@ def target : (fuel : Nat) → Env → Expr → Option String
       | .op "'" _ => target n ρ' d
       | _ => if g.cur.isNone then g.var n ρ e else none
     | _ => if g.cur.isNone then g.var n ρ e else none
+  | n + 1, ρ, e@(.op _ _) => if g.cur.isNone then g.var n ρ e else none   -- I!x(p), x substituted
   | _ + 1, _, _ => none
 
 /-- The variables `UNCHANGED v` keeps: `v` a variable, a definition
