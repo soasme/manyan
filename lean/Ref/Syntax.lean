@@ -158,6 +158,18 @@ inductive Err where
 
 abbrev M := Except Err
 
+/-- The names `e` uses as operators or values, those it binds left out. -/
+partial def Expr.uses : Expr → List String
+  | .name x => [x]
+  | .op o args => o :: args.flatMap Expr.uses
+  | .bind _ x S body => S.uses ++ (body.uses.filter (· != x))
+  | .lambda ps body => body.uses.filter (!ps.contains ·)
+  | .record fs | .recordSet fs => fs.flatMap (·.2.uses)
+  | .except f us => f.uses ++ us.flatMap fun (ks, v) => ks.flatMap Expr.uses ++ v.uses
+  | .letIn x ps d body => (d.uses.filter (!ps.contains ·)) ++ (body.uses.filter (· != x))
+  | .case arms other => arms.flatMap (fun (p, a) => p.uses ++ a.uses) ++ (other.map Expr.uses).getD []
+  | _ => []
+
 def undef {α} (why : String) : M α := throw (.undef why)
 def unknown {α} (why : String) : M α := throw (.unknown why)
 
