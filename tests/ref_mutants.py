@@ -163,6 +163,8 @@ MUTANTS = [
     ("LOCAL after a RECURSIVE that is not: LOCAL", 'Ref/Parse.lean',
      '        if !recursive.contains x then m := { m with locals := m.locals ++ [x] }\n',
      '        m := { m with locals := m.locals ++ [x] }\n'),
+    ("INSTANCE N WITH c <- e without a name: c one name for all", 'Ref/Check.lean',
+     '      else (if p.isEmpty then i.module else p) ++ "$" ++ x\n', '      else p ++ "$" ++ x\n'),
 ]
 
 def failing():
