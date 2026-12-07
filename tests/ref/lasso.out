@@ -1,0 +1,4 @@
+states 2
+behavior
+loop 1
+property Never violated
