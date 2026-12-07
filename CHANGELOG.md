@@ -7,6 +7,14 @@ Unreleased:
   PROPERTY or an INVARIANT is an error, `The property T is a theorem
   that TLC cannot check.` An `ASSUME ... PROVE` theorem named as a
   PROPERTY crashed Manyan.
+- A theorem's or an assumption's name is not defined to the
+  configuration, as TLC has it, as an initial predicate, a constraint,
+  a view, a postcondition or anything else (but a theorem as above), and
+  is nothing to substitute for or with: Manyan took it as a definition.
+- An error in a Java method of Naturals names Naturals' class until TLC
+  has read Integers, as it does for the trace spec it writes, for
+  `-dumpTrace` or as it reports a behavior: with `-noGenerateSpecTE` or
+  `-tool`, Manyan named Integers' from the start.
 
 2026-12-08 0.22.0:
 

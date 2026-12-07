@@ -734,6 +734,10 @@ static int stackless;         /* TLC's error call stack is empty: 1, or 2 for it
    TLC wraps any error inside one, but an EvalException, in a preamble. */
 static const char *java_frames[64];
 static int java_depth;
+/* TLC has read Integers, for the trace spec it writes, for -dumpTrace's
+   modules or as it reports a behavior: it then takes Naturals' operators
+   from Integers' class. */
+static int integers_read;
 /* The values TLC made with a source being worked on, outermost first: the
    function constructors computed in full, and set operations it keeps as
    their definitions. An error raised inside one is one TLC cannot
@@ -821,8 +825,11 @@ static _Noreturn void vfail(Expr *e, int module, int status, const char *fmt, va
         if (!module || strstr(java_frames[i], "ExprOrOpArgNode[]")) {
             if (!wrapped) loc_line(&text, e);
             Buf outer = {0};
-            buf_printf(&outer, "Attempted to apply the operator overridden by the Java method\n%s,\n"
-                       "but it produced the following error:\n", java_frames[i]);
+            const char *frame = java_frames[i], *naturals = "tlc2.module.Naturals.", *at = strstr(frame, naturals);
+            buf_puts(&outer, "Attempted to apply the operator overridden by the Java method\n");
+            if (integers_read && at) buf_printf(&outer, "%.*stlc2.module.Integers.%s", (int)(at - frame), frame, at + strlen(naturals));
+            else buf_puts(&outer, frame);
+            buf_puts(&outer, ",\nbut it produced the following error:\n");
             exception_text(&outer, text.s);
             xfree(text.s);
             text = outer;
@@ -11697,13 +11704,10 @@ static void bind_natives(void) {
                     d->native = natives[k].fn;
                     d->lazy = native_arity(natives[k].method) < 0;
                     d->intop = native_intop(d->native);
-                    /* TLC loads Integers for the trace spec it sets up, which
-                       -continue skips, and for -dumpTrace's modules, and then
-                       takes Naturals' operators from its class; a method may
-                       name its own class in tlc2.module, or a class elsewhere
-                       in full. */
-                    const char *m = natives[k].method;
-                    const char *cls = !strcmp(natives[k].module, "Naturals") && (!keep_going || first_trace) ? "Integers" : natives[k].module;
+                    /* A method may name its own class in tlc2.module, or a
+                       class elsewhere in full; Naturals' may be printed as
+                       Integers' (integers_read). */
+                    const char *m = natives[k].method, *cls = natives[k].module;
                     int named = memchr(m, '.', (size_t)(strchr(m, '(') - m)) != NULL, full = !strncmp(m, "tlc2.", 5);
                     Buf b = {0};
                     buf_printf(&b, "public static %s %s%s%s%s", natives[k].ret, full ? "" : "tlc2.module.",
@@ -14451,7 +14455,7 @@ static int unchanged(Value *p, Value *v) {
    its error in why. */
 static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
-    Def *d = s && s->def->kind == D_OP ? s->def : NULL;
+    Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
     if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
     else if (d->cache || d->value) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));
     else if (d->nparams) buf_printf(why, "TLC requires %s not to take any argument, but one was given: %s", role, S(name));
@@ -14768,6 +14772,7 @@ static const char *trace_failure_java;
    ends the behavior there, reported as an exception: returns the exit
    status of that error, 0 if none. */
 static int trace_states(int s1, Value **s2, int action, int print) {
+    integers_read |= print;
     EvalState s = eval_save();
     ErrorState e = error_save();
     int failed = 0;
@@ -18965,7 +18970,9 @@ static Sym *root_sym(int name) { return module_lookup(root, name); }
    evaluates it. */
 /* The call of the definition s of name, as the configuration names it for what. */
 static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
-    if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN))
+    /* As TLC, a theorem's or an assumption's name is none, but a theorem's as a property or an invariant */
+    int checkable = s && s->def->thm == 2 && (strcmp(what, "property") == 0 || strcmp(what, "invariant") == 0);
+    if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN) || (s->def->thm && !checkable))
         config_error("The %s %s specified in the configuration file\nis not defined in the specification.", what, S(name));
     if (s->def->nparams && args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
     if (s->def->nparams && args == 's') config_error("TLC requires %s not to take any argument.", S(name));
@@ -20042,6 +20049,7 @@ static int setup_model(void) {
         if (pass == 0) {
             Module *m = it->module ? find_module(it->module) : root;
             Sym *s = m ? module_lookup(m, it->name) : NULL;
+            if (s && s->def->thm && it->op != '=') s = NULL;   /* as TLC, a theorem's or an assumption's name is none to substitute */
             int *missing = !m ? &no_module : it->module ? &module_stray : &stray;
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
@@ -20050,7 +20058,7 @@ static int setup_model(void) {
             else if (it->op == '=') d->value = it->value;
             else {
                 Sym *t = root_sym(it->target);
-                if (t) d->replacement = t->def;
+                if (t && !t->def->thm) d->replacement = t->def;
                 else d->bad_target = it->target;   /* reported with the constants, as TLC */
             }
         } else if (strcmp(k, "INIT") == 0 || strcmp(k, "NEXT") == 0) {
@@ -31608,7 +31616,7 @@ static void reset_check(void) {
     Z(behavior_all); Z(behavior_b); Z(sim_failed); Z(sim_bad); Z(sim_defers); Z(sim_defers_cap);
     Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_n); Z(sim_init_states); Z(sim_fresh);
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
-    Z(spec_def); Z(spec_call); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
+    Z(spec_def); Z(spec_call); Z(integers_read); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);
     Z(tnodes); Z(ntnodes); Z(captnodes); Z(tnode_ht); Z(tnode_ht_size); Z(tnode_quotient); Z(known); Z(nknown); Z(fair_parts); Z(nfair_parts); Z(eval_groups); Z(neval_groups); Z(print_groups); Z(nprint_groups); Z(atoms_quiet); Z(tlc_met); Z(tlc_room); Z(tlc_cut); Z(consistent); Z(consistent_cap); Z(tlc_succ); Z(tlc_succ_cap); Z(evals_missed); Z(known_states); Z(known_steps); Z(step_atoms); Z(atom_vals);
     Z(decoded); Z(capdecoded); Z(ndecoded); Z(decoded_arena); Z(live_step); Z(fairs);
@@ -31878,6 +31886,7 @@ static int check_model(const ManyanOptions *o) {
         if (!strcmp(traces[k], "tla")) intern("parameters");
     for (int k = 0; k < ntraces; k += 2) root->extends[root->nextends++] = intern(trace_module(traces[k])), json_traced |= !strcmp(traces[k], "json");
     first_trace = ntraces ? traces[0] : NULL;
+    integers_read = te_write || first_trace;
     json_traced |= o->load_trace != NULL;
     validating = o->validate_trace != NULL;
     if (validating) root->extends[root->nextends++] = intern("_TraceValidation");
