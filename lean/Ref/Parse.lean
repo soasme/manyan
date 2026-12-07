@@ -148,6 +148,9 @@ structure Parser where
   /-- The instances `LET I == INSTANCE M IN e` read, lifted to the module,
   each under a name of its own, `I$N$k` in the module `N`. -/
   lifted : Array Instance := #[]
+  /-- The definitions `LET RECURSIVE` declares, lifted to the module as the
+  instances are, each passed the names bound around it first. -/
+  liftedDefs : Array (String × List String × Expr) := #[]
   lets : Nat := 0
   /-- The module being read. -/
   module : String := ""
@@ -435,9 +438,14 @@ partial def primary : P Expr := do
     pure (.case arms.toList other)
   | .id "LET" => do
     let mut defs := #[]
-    -- I, the name it is lifted under, and the names bound here it uses, passed to it first
+    -- I, the name it is lifted under, and the names bound here, passed to it first: a
+    -- substitution may use them, and one by name, of a constant or variable of N, is one
     let mut named : Array (String × String × List String) := #[]
-    let mut values : List String := []   -- the LET's definitions of values so far
+    let mut values : List String := []   -- the LET's definitions so far
+    let mut recs : List String := []   -- of them, those RECURSIVE declares
+    -- each lifted: its name, the name it is lifted under, the names passed to it first
+    let mut lifts : Array (String × String × List String) := #[]
+    let start := (← get).liftedDefs.size
     while !(← isId "IN") do
       if (← peek 1) == .sym "==" && (← peek 2) == .id "INSTANCE" || (← instanceAhead) then
         let x ← ident
@@ -446,14 +454,14 @@ partial def primary : P Expr := do
         let i ← binding values (instanceP x ps)
         let y := s!"{x}${(← get).module}${(← get).lets}"
         let sc := values ++ (← get).scope
-        let caps := ((i.substs.flatMap (·.2.uses)).filter fun z => sc.contains z && !ps.contains z).eraseDups
+        let caps := (sc.filter (!ps.contains ·)).eraseDups
         named := named.push (x, y, caps)
         modify fun s => { s with lifted := s.lifted.push { i with name := y, params := caps ++ ps },
                                  lets := s.lets + 1 }
       else if ← isId "RECURSIVE" then   -- LET RECURSIVE s(_): each definition is in scope in its body
         let _ ← next
         repeat
-          let _ ← declName
+          recs := (← declName) :: recs
           if ← isSym "(" then
             while !(← isSym ")") do let _ ← next
             let _ ← next
@@ -461,18 +469,26 @@ partial def primary : P Expr := do
           let _ ← next
       else
         let (x, ps, d) ← binding values definition
-        defs := defs.push (x, ps, d)
-        if ps.isEmpty then values := x :: values
+        if recs.contains x then   -- a recursive definition: lifted, so that it is in scope in itself
+          let y := s!"{x}${(← get).module}${(← get).lets}"
+          -- not those RECURSIVE declares here: each is the lifted one
+          let caps := ((values ++ (← get).scope).filter fun z => !ps.contains z && !recs.contains z).eraseDups
+          lifts := lifts.push (x, y, caps)
+          modify fun s => { s with liftedDefs := s.liftedDefs.push (y, caps ++ ps, d), lets := s.lets + 1 }
+        else defs := defs.push (x, ps, d)
+        values := x :: values
     expect "IN"
     let body ← binding values expr
     let lifted (z : String) := named.findSome? fun (x, y, caps) =>
       if z.startsWith (x ++ "!") then some (y ++ (z.drop x.length).toString, caps) else none
     -- `M!D` alone, of a LET's instance passed names: `$capture`, which flatten
     -- applies to them, as an operator if `D` has parameters
-    pure <| (defs.foldr (fun (x, ps, d) e => .letIn x ps d e) body).rename fun z =>
-      (lifted z).map fun (z', caps) => fun
-        | some args => .op z' (caps.map .name ++ args)
-        | none => if caps.isEmpty then .name z' else .op "$capture" (.name z' :: caps.map .name)
+    let ren (z : String) := ((lifted z).orElse fun _ => (lifts.find? (·.1 == z)).map (·.2)).map fun (z', caps) => fun
+      | some args => .op z' (caps.map .name ++ args)
+      | none => if caps.isEmpty then .name z' else .op "$capture" (.name z' :: caps.map .name)
+    modify fun s => { s with liftedDefs := s.liftedDefs.extract 0 start ++
+      (s.liftedDefs.extract start s.liftedDefs.size).map fun (y, ps, d) => (y, ps, d.rename ren ps) }
+    pure <| (defs.foldr (fun (x, ps, d) e => .letIn x ps d e) body).rename ren
   | .id "LAMBDA" => do
     let mut ps := #[← ident]
     while ← isSym "," do
@@ -856,8 +872,8 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         let st ← get
         m := { m with defs := m.defs ++ (f, ps, d) :: st.labels.toList.map fun (l, e) => (f ++ "!" ++ l, ps, e) }
         modify fun s => { s with labels := #[] }
-    m := { m with instances := m.instances ++ (← get).lifted.toList }
-    modify fun s => { s with lifted := #[] }
+    m := { m with instances := m.instances ++ (← get).lifted.toList, defs := m.defs ++ (← get).liftedDefs.toList }
+    modify fun s => { s with lifted := #[], liftedDefs := #[] }
   let seen (i : Instance) := { i with module := (scope.lookup i.module).getD i.module }
   pure ({ m with instances := m.instances.map seen }, inner)
 

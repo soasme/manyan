@@ -243,7 +243,7 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
   let capture (x : String) : Option (Option (List Expr) → Expr) :=
     if x != "$capture" then none else some fun
       | some (.name z :: caps) =>
-        let k := ((out.defs.find? (·.1 == z)).map (·.2.1.length)).getD caps.length - caps.length
+        let k := (((out.defs ++ m.defs).find? (·.1 == z)).map (·.2.1.length)).getD caps.length - caps.length
         if k == 0 then .op z caps else
           let qs := (List.range k).map (s!"#q{·}")
           .lambda qs (.op z (caps ++ qs.map Expr.name))

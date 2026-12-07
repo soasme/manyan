@@ -87,7 +87,7 @@ modules: makes worlds of modules that extend and instantiate each
 other (LOCAL definitions under names the main module defines too,
 constants substituted by instances with and without a name, with
 parameters and inside LET, there using a definition's parameter, a
-RECURSIVE that is not LOCAL, a configuration's D = [N] e and
+RECURSIVE that is not LOCAL, a LET RECURSIVE, a configuration's D = [N] e and
 D <- [N] E) whose main module prints a tuple of numbers. The engine must
 print what TLC prints, and REF find the tuple equal to it. A world SANY
 rejects is left out.
@@ -1812,6 +1812,11 @@ def module_world(rng):
             exp.append(f"{name}{j}")
         body.append(f"{name}f(x) == x + {rng.choice(terms)}")
         exp.append(f"{name}f(1)")
+        if rng.random() < 0.3:   # a LET RECURSIVE using the parameter around it
+            body.append(f"{name}R(p) == LET RECURSIVE r(_)\n"
+                        f"               r(k) == IF k = 0 THEN p + {rng.choice(terms)} ELSE r(k - 1) + 1\n"
+                        f"           IN r({rng.randrange(4)})")
+            exp.append(f"{name}R({rng.randrange(1, 9)})")
         if k and rng.random() < 0.5:   # two LET instances under one name
             t = rng.choice(LEAVES[:k])
             let_targets |= closure(parent, t)
