@@ -94,12 +94,9 @@ value kept unevaluated. They are not yet proved:
   (`Model.validate_sound`). A lasso that does not pass is `unknown`;
 - how the graph is built from the levels, and the states outside the
   constraints;
-- that enumeration leaves out no initial state, as it leaves out no next
-  state (below).
-
-Enumeration (`Ref/Gen.lean`) leaves out no next state the action allows
-(`genStates_complete`): from a current state with nothing kept
-unevaluated, each state of the variables, in their order, with nothing
+Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
+allows (`genStates_complete`): from a current state with nothing kept
+unevaluated, or for an initial predicate from none, each state of the variables, in their order, with nothing
 kept unevaluated and each value in the evaluator's order (`Val.canon`),
 that the action allows (`sem` says `TRUE`) is one `genStates` lists,
 wherever it answers. Each state it lists, `sem` checks, so none is
@@ -116,7 +113,12 @@ Enumeration looks a name up before it takes it for a built-in, as `sem`
 does, and rewrites no form into names a module may define. So the
 successors the search takes from a state leave none out: each state a
 step of the specification may go to, of the kind above, is one
-`Model.steps` gives where it answers (`Model.steps_complete`).
+`Model.steps` gives where it answers (`Model.steps_complete`), and each
+the initial predicate allows one `Model.initStates` gives
+(`Model.initStates_complete`). An initial predicate is evaluated of a
+state as enumeration evaluates it, as the next state from none
+(`Ltl.holdsInit`): a state predicate means the same there as of the
+state current.
 
 ## Traces from any checker
 

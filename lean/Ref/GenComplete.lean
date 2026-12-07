@@ -71,7 +71,7 @@ theorem State.Sub.trans {t1 t2 t3 : State} (h1 : State.Sub t1 t2) (h2 : State.Su
   fun x v h => h2 x v (h1 x v h)
 
 /-- The next state of an action enumerated from `s`. -/
-abbrev nextAt (s t : State) : St := .mk s (some t) false
+abbrev nextAt (cur : Option State) (t : State) : St := .mk (cur.getD []) (some t) cur.isNone
 
 /-- An ordered state extending another: the same, or the first unfinished. -/
 theorem ext_of_sub {vars s} {t t' : State} (h : State.Ordered vars t) (h' : State.Ordered vars t')
@@ -338,11 +338,11 @@ theorem ok_ext {n k σ1 σ2 ρ e a b} (he : St.Ext w.vars σ1 σ2)
     rw [hb, h2] at this; cases this; rfl
 
 /-- What `e` allows from `s` holds at `t'`: at some depth `sem` has it `TRUE`. -/
-def Allows (s t' : State) (ρ : Env) (e : Expr) : Prop := ∃ k, sem O w k (nextAt s t') ρ e = .ok (.bool true)
+def Allows (s : Option State) (t' : State) (ρ : Env) (e : Expr) : Prop := ∃ k, sem O w k (nextAt s t') ρ e = .ok (.bool true)
 
 /-- A condition false at `t` is false at each state completing it. -/
 theorem cond_false {n s t t' ρ e} (hext : St.Ext w.vars (nextAt s t) (nextAt s t'))
-    (hc : (Gen.mk (tie O w n) (some s)).cond t ρ e = .ok (some false)) (ha : Allows (O := O) (w := w) s t' ρ e) :
+    (hc : (Gen.mk (tie O w n) s).cond t ρ e = .ok (some false)) (ha : Allows (O := O) (w := w) s t' ρ e) :
     False := by
   obtain ⟨k, hk⟩ := ha
   unfold Gen.cond at hc
@@ -356,10 +356,10 @@ theorem cond_false {n s t t' ρ e} (hext : St.Ext w.vars (nextAt s t) (nextAt s 
 
 /-- A condition keeps `t` where what it guards holds at a state completing `t`. -/
 theorem guard_complete {n s t t' ρ e ts} (hext : St.Ext w.vars (nextAt s t) (nextAt s t'))
-    (hts : (do pure (if (← (Gen.mk (tie O w n) (some s)).cond t ρ e) == some false then [] else [t]) :
+    (hts : (do pure (if (← (Gen.mk (tie O w n) s).cond t ρ e) == some false then [] else [t]) :
       M (List State)) = .ok ts)
     (ha : Allows (O := O) (w := w) s t' ρ e) : t ∈ ts := by
-  cases hc : (Gen.mk (tie O w n) (some s)).cond t ρ e with
+  cases hc : (Gen.mk (tie O w n) s).cond t ρ e with
   | error => rw [hc] at hts; cases hts
   | ok b =>
     rw [hc] at hts
@@ -422,7 +422,7 @@ theorem allows_ex {k0 s t t' ρ x S body vs} (hext : St.Ext w.vars (nextAt s t) 
 
 /-- A condition enumeration decides, it decides as at a state completing `t`. -/
 theorem cond_agree {n k s t t' ρ p gb b} (hext : St.Ext w.vars (nextAt s t) (nextAt s t'))
-    (hc : (Gen.mk (tie O w n) (some s)).cond t ρ p = .ok gb)
+    (hc : (Gen.mk (tie O w n) s).cond t ρ p = .ok gb)
     (hb : ((tie O w k).ev (nextAt s t') ρ p >>= asBool) = .ok b) : gb = some b ∨ gb = none := by
   unfold Gen.cond at hc
   split at hc
@@ -437,7 +437,7 @@ theorem cond_agree {n k s t t' ρ p gb b} (hext : St.Ext w.vars (nextAt s t) (ne
 and where it surely takes one, so does the CASE. -/
 theorem case_agree {n k s t t' ρ} (hext : St.Ext w.vars (nextAt s t) (nextAt s t')) :
     ∀ {arms : List (Expr × Expr)} {gens gs},
-    arms.mapM (fun (p, _) => (Gen.mk (tie O w n) (some s)).cond t ρ p) = .ok gens →
+    arms.mapM (fun (p, _) => (Gen.mk (tie O w n) s).cond t ρ p) = .ok gens →
     arms.mapM (fun x => (tie O w k).ev (nextAt s t') ρ x.1 >>= asBool) = .ok gs →
     (∀ a ∈ ((arms.zip gs).filter (·.2)).map (·.1.2),
       a ∈ (arms.zip gens).filterMap fun ((_, a), b) => if b == some false then none else some a) ∧
@@ -447,10 +447,10 @@ theorem case_agree {n k s t t' ρ} (hext : St.Ext w.vars (nextAt s t) (nextAt s 
   | (p, a) :: arms, gens, gs, h1, h2 => by
     rw [List.mapM_cons] at h1 h2
     dsimp only at h1 h2
-    cases hc : (Gen.mk (tie O w n) (some s)).cond t ρ p with
+    cases hc : (Gen.mk (tie O w n) s).cond t ρ p with
     | error => rw [hc] at h1; cases h1
     | ok gb =>
-      cases hr1 : arms.mapM (fun (p, _) => (Gen.mk (tie O w n) (some s)).cond t ρ p) with
+      cases hr1 : arms.mapM (fun (p, _) => (Gen.mk (tie O w n) s).cond t ρ p) with
       | error => rw [hc, hr1] at h1; cases h1
       | ok gens' =>
         rw [hc, hr1] at h1
@@ -588,7 +588,7 @@ theorem allows_if {n s t' ρ p a b} (hl : (tie O w n).lookup ρ "IF" = none)
 
 /-- What `var` names, `sem` reads at a primed state: the next state's
 value, the same where it is ground and in order. -/
-theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) (some s)).var fuel ρ e = some x →
+theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) s).var fuel ρ e = some x →
     ∀ k σ v, σ.primed = true → sem O w k σ ρ e = .ok v →
       ∃ t u, σ.nxt = some t ∧ t.lookup x = some u ∧ (Canon u → v = u)
   | 0, _, _, _, h, _, _, _, _, _ => by cases h
@@ -671,7 +671,7 @@ theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) (some s)).var fuel 
 
 /-- What `target` names, `sem` reads at the next state: its value there,
 the same where it is ground and in order. -/
-theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) (some s)).target fuel ρ l = some x →
+theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) s).target fuel ρ l = some x →
     ∀ k v, sem O w k (nextAt s t) ρ l = .ok v → ∃ u, t.lookup x = some u ∧ (Canon u → v = u)
   | 0, _, _, _, h, _, _, _ => by cases h
   | fuel + 1, ρ, l, x, h, k, v, hv => by
@@ -705,11 +705,13 @@ theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) (some s)).targ
         split at h
         · rename_i hc
           simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hc
+          obtain ⟨s0, rfl⟩ := Option.isSome_iff_exists.1 hc.1
           unfold Ctx.eval Ctx.op at hr
           dsimp only at hr
           rw [tie_lookup O w k n, hc.2] at hr
           simp only at hr
-          obtain ⟨t2, u, h1, h2, h3⟩ := var_sem hO n s fuel _ e x h k _ r rfl hr
+          rw [if_neg (by simp [nextAt, St.primed])] at hr
+          obtain ⟨t2, u, h1, h2, h3⟩ := var_sem hO n _ fuel _ e x h k _ r rfl hr
           cases h1
           exact done u h2 h3
         · cases h
@@ -721,24 +723,46 @@ theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) (some s)).targ
         unfold Ctx.eval at hr
         dsimp only at hr
         rw [tie_lookup O w k n] at hr
-        have through : ∀ d ρ', (Gen.mk (tie O w n) (some s)).target fuel ρ' d = some x →
+        have through : ∀ d ρ', (Gen.mk (tie O w n) s).target fuel ρ' d = some x →
             (tie O w k).ev (nextAt s t) ρ' d = .ok r → ∃ u, t.lookup x = some u ∧ (Canon u → r.canon = u) :=
           fun d ρ' ht he => (target_sem n s t fuel ρ' d x ht k r he).elim fun u ⟨hu, h3⟩ => done u hu h3
+        -- an initial predicate: `y` itself names the variable
+        have viaVar : (Gen.mk (tie O w n) s).var fuel ρ (.name y) = some x → s.isNone = true →
+            ∃ u, t.lookup x = some u ∧ (Canon u → r.canon = u) := fun hx hn => by
+          obtain rfl : s = none := by simpa using hn
+          obtain ⟨t2, u, h1, h2, h3⟩ := var_sem hO n none fuel ρ (.name y) x hx (k + 1) (nextAt none t)
+            r.canon rfl (show sem O w (k + 1) _ ρ (.name y) = .ok r.canon from hv)
+          cases h1
+          exact ⟨u, h2, h3⟩
         cases hl : (tie O w n).lookup ρ y with
-        | none => rw [hl] at h; simp at h
+        | none =>
+          rw [hl] at h
+          dsimp only at h
+          split at h
+          · exact viaVar h ‹_›
+          · cases h
         | some df =>
           rw [hl] at h hr
+          have other : (if s.isNone = true then (Gen.mk (tie O w n) s).var fuel ρ (.name y) else none) = some x →
+              ∃ u, t.lookup x = some u ∧ (Canon u → r.canon = u) := fun h => by
+            split at h
+            · exact viaVar h ‹_›
+            · cases h
           cases df with
-          | val => simp at h
+          | val => exact other h
           | expr d ρ' =>
             dsimp only at h hr
-            exact through d ρ' (by split at h; exact h; simp at h) hr
+            split at h
+            · exact through _ ρ' h hr
+            · exact other h
           | op ps d ρ' =>
             cases ps with
             | nil =>
               dsimp only at h hr
-              exact through d ρ' (by split at h; exact h; simp at h) hr
-            | cons => simp at h
+              split at h
+              · exact through _ ρ' h hr
+              · exact other h
+            | cons => exact other h
       | _ => simp [Gen.target] at h
 
 omit hO in
@@ -997,21 +1021,21 @@ omit hO in
 theorem unchanged_keeps (hA : O.Apart) {n s t' ρ v fuel xs k}
     (hl : (Gen.mk (tie O w n) (some s)).leaves fuel ρ v = some xs)
     (hgs : ∀ p ∈ s, p.2.ground) (hg' : ∀ p ∈ t', p.2.ground) (hc' : ∀ p ∈ t', Canon p.2)
-    (hu : (tie O w k).unchanged (nextAt s t') ρ v = .ok true) :
+    (hu : (tie O w k).unchanged (nextAt (some s) t') ρ v = .ok true) :
     ∀ x ∈ xs, ∀ u, s.lookup x = some u → t'.lookup x = some u.canon := by
   unfold Ctx.unchanged at hu
-  have hp : (nextAt s t').primed = false := rfl
+  have hp : (nextAt (some s) t').primed = false := rfl
   simp only [hp, Bool.false_eq_true, ite_false, bind, Except.bind] at hu
-  cases ha : (tie O w k).ev (St.mk (nextAt s t').cur (nextAt s t').nxt true) ρ v with
+  cases ha : (tie O w k).ev (St.mk (nextAt (some s) t').cur (nextAt (some s) t').nxt true) ρ v with
   | error => rw [ha] at hu; cases hu
   | ok a =>
-  cases hb : (tie O w k).ev (nextAt s t') ρ v with
+  cases hb : (tie O w k).ev (nextAt (some s) t') ρ v with
   | error => rw [ha, hb] at hu; cases hu
   | ok b =>
   rw [ha, hb] at hu
   have hg1 : ∀ x u, Ctx.var (.mk s (some t') true) x = .ok u → u.ground := fun x u h =>
     hg' _ (lookup_mem (var_primed_ok h))
-  have hg2 : ∀ x u, Ctx.var (nextAt s t') x = .ok u → u.ground := fun x u h =>
+  have hg2 : ∀ x u, Ctx.var (nextAt (some s) t') x = .ok u → u.ground := fun x u h =>
     hgs _ (lookup_mem (var_cur_ok h))
   obtain ⟨ga, gb, same⟩ := leaves_same n (some s) fuel ρ v xs hl k _ _ a b ha hb hg1 hg2
   have hab := computed_eq_eval hA (show sem O w k _ ρ v = .ok a from ha) (show sem O w k _ ρ v = .ok b from hb)
@@ -1019,7 +1043,7 @@ theorem unchanged_keeps (hA : O.Apart) {n s t' ρ v fuel xs k}
   intro x hx u hsu
   obtain ⟨u1, u2, h1, h2, hc⟩ := same hab x hx
   have h1 := var_primed_ok h1
-  have h2 := var_cur_ok h2
+  have h2 : s.lookup x = some u2 := var_cur_ok h2
   rw [hsu] at h2; cases h2
   rw [h1, ← hc, canon_idem _ (hc' _ (lookup_mem h1))]
 
@@ -1073,7 +1097,7 @@ theorem keeps_complete {n s t t' ρ e xs r} (ho : State.Ordered w.vars t) (ho' :
     (hs : t.Sub t') (hk : ∀ x ∈ xs, ∀ u, s.lookup x = some u → t'.lookup x = some u.canon)
     (hr : (do pure (if (← (Gen.mk (tie O w n) (some s)).cond (((Gen.mk (tie O w n) (some s)).keep s t xs).getD t) ρ e)
       == some false then [] else [((Gen.mk (tie O w n) (some s)).keep s t xs).getD t]) : M (List State)) = .ok r)
-    (ha : Allows (O := O) (w := w) s t' ρ e) :
+    (ha : Allows (O := O) (w := w) (some s) t' ρ e) :
     ∃ u ∈ r, u.Sub t' ∧ t.Sub u ∧ State.Ordered w.vars u := by
   cases hkp : (Gen.mk (tie O w n) (some s)).keep s t xs with
   | none =>
@@ -1086,15 +1110,16 @@ theorem keeps_complete {n s t t' ρ e xs r} (ho : State.Ordered w.vars t) (ho' :
 
 /-- Where a state an action allows extends `t`, enumeration from `t`
 lists one it extends. -/
-theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s, p.2.ground) : ∀ fuel t ρ e ts, State.Ordered w.vars t →
-    (Gen.mk (tie O w n) (some s)).states fuel t ρ e = .ok ts →
+theorem states_complete (hA : O.Apart) (n : Nat) (s : Option State)
+    (hgs : ∀ s0, s = some s0 → ∀ p ∈ s0, p.2.ground) : ∀ fuel t ρ e ts, State.Ordered w.vars t →
+    (Gen.mk (tie O w n) s).states fuel t ρ e = .ok ts →
     ∀ t', State.Ordered w.vars t' → (∀ p ∈ t', p.2.ground) → (∀ p ∈ t', Canon p.2) → State.Sub t t' →
     Allows (O := O) (w := w) s t' ρ e →
     ∃ u ∈ ts, State.Sub u t' ∧ State.Sub t u ∧ State.Ordered w.vars u
   | 0, _, _, _, _, _, h, _, _, _, _, _, _ => by cases h
   | fuel + 1, t, ρ, e, ts, ho, h, t', ho', hg', hc', hs, ha => by
     have hext := ext_of_sub (s := s) ho ho' hs
-    have guard : (do pure (if (← (Gen.mk (tie O w n) (some s)).cond t ρ e) == some false then [] else [t]) :
+    have guard : (do pure (if (← (Gen.mk (tie O w n) s).cond t ρ e) == some false then [] else [t]) :
         M (List State)) = .ok ts → ∃ u ∈ ts, State.Sub u t' ∧ State.Sub t u ∧ State.Ordered w.vars u :=
       fun hts => ⟨t, guard_complete hO hext hts ha, hs, State.Sub.refl t, ho⟩
     unfold Gen.states at h
@@ -1119,7 +1144,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
         next a b =>
           dsimp only at h
           obtain ⟨haa, hab⟩ := allows_and hO hl ha
-          cases ha1 : (Gen.mk (tie O w n) (some s)).states fuel t ρ a with
+          cases ha1 : (Gen.mk (tie O w n) s).states fuel t ρ a with
           | error => rw [ha1] at h; cases h
           | ok la =>
             rw [ha1] at h
@@ -1129,10 +1154,10 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
             exact ⟨u2, hsub u2 hu2, hs2, ht1.trans ht2, ho2⟩
         next a b =>
           dsimp only at h
-          cases ha1 : (Gen.mk (tie O w n) (some s)).states fuel t ρ a with
+          cases ha1 : (Gen.mk (tie O w n) s).states fuel t ρ a with
           | error => rw [ha1] at h; cases h
           | ok la =>
-            cases hb1 : (Gen.mk (tie O w n) (some s)).states fuel t ρ b with
+            cases hb1 : (Gen.mk (tie O w n) s).states fuel t ρ b with
             | error => rw [ha1, hb1] at h; cases h
             | ok lb =>
               rw [ha1, hb1] at h; cases h
@@ -1147,20 +1172,23 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
           rcases allows_box hO hl ha with haa | ⟨k, hu⟩
           · obtain ⟨u, hu, h'⟩ := states_complete hA n s hgs fuel t ρ a f ho hf t' ho' hg' hc' hs haa
             exact ⟨u, List.mem_append_left _ hu, h'⟩
-          · cases hlv : (Gen.mk (tie O w n) (some s)).leaves fuel ρ v with
+          · cases s with
+            | none => exact ⟨t, List.mem_append_right _ (guard_complete hO hext hr ha), hs, .refl _, ho⟩
+            | some s0 =>
+            cases hlv : (Gen.mk (tie O w n) (some s0)).leaves fuel ρ v with
             | none =>
               rw [hlv] at hr
               exact ⟨t, List.mem_append_right _ (guard_complete hO hext hr ha), hs, .refl _, ho⟩
             | some xs =>
               rw [hlv] at hr
               obtain ⟨u, hu', h'⟩ := keeps_complete hO ho ho' hs
-                (unchanged_keeps hA hlv hgs hg' hc' hu) hr ha
+                (unchanged_keeps hA hlv (hgs s0 rfl) hg' hc' hu) hr ha
               exact ⟨u, List.mem_append_right _ hu', h'⟩
         next a v => exact states_complete hA n s hgs fuel t ρ a ts ho h t' ho' hg' hc' hs (allows_angle hO hl ha)
         next p a b =>
           dsimp only at h
           obtain ⟨k, bp, hp, hab⟩ := allows_if hO hl ha
-          cases hc : (Gen.mk (tie O w n) (some s)).cond t ρ p with
+          cases hc : (Gen.mk (tie O w n) s).cond t ρ p with
           | error => rw [hc] at h; cases h
           | ok c =>
             rw [hc] at h
@@ -1174,10 +1202,10 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
               all_goals cases hc
             cases c with
             | none =>
-              cases ha1 : (Gen.mk (tie O w n) (some s)).states fuel t ρ a with
+              cases ha1 : (Gen.mk (tie O w n) s).states fuel t ρ a with
               | error => rw [ha1] at h; cases h
               | ok la =>
-                cases hb1 : (Gen.mk (tie O w n) (some s)).states fuel t ρ b with
+                cases hb1 : (Gen.mk (tie O w n) s).states fuel t ρ b with
                 | error => rw [ha1, hb1] at h; cases h
                 | ok lb =>
                   rw [ha1, hb1] at h; cases h
@@ -1203,7 +1231,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                 cases hq : t.lookup x with
                 | none => rfl
                 | some _ => simp [hq] at hnone
-              cases he : (Gen.mk (tie O w n) (some s)).eval t ρ r with
+              cases he : (Gen.mk (tie O w n) s).eval t ρ r with
               | error => rw [he] at h; cases h
               | ok rv =>
                 rw [he] at h
@@ -1239,7 +1267,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                         have heq := computed_eq_eval hA hla hrb (hg' _ hmem) hgr (map_bool hk)
                         subst heq
                         refine ⟨_, .head _, Gen.put_sub _ hs hu, Gen.sub_put _ ?_ hxn _, ?_⟩
-                        · rw [show (Gen.mk (tie O w n) (some s)).c.w = w from tie_w]; exact ho
+                        · rw [show (Gen.mk (tie O w n) s).c.w = w from tie_w]; exact ho
                         · exact put_ordered_tie _ _ _ _ _
                 next => cases h
           next => exact guard h
@@ -1254,7 +1282,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                 cases hq : t.lookup x with
                 | none => rfl
                 | some _ => simp [hq] at hnone
-              cases he : (Gen.mk (tie O w n) (some s)).eval t ρ S with
+              cases he : (Gen.mk (tie O w n) s).eval t ρ S with
               | error => rw [he] at h; cases h
               | ok SV =>
                 rw [he] at h
@@ -1313,7 +1341,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                           exact congrArg Val.set hm
                         refine ⟨_, List.mem_map.2 ⟨m, filter_mem_sublists _ vs, by rw [hcm]⟩,
                           Gen.put_sub _ hs hu, Gen.sub_put _ ?_ hxn _, put_ordered_tie _ _ _ _ _⟩
-                        rw [show (Gen.mk (tie O w n) (some s)).c.w = w from tie_w]; exact ho
+                        rw [show (Gen.mk (tie O w n) s).c.w = w from tie_w]; exact ho
                   next => cases h
                 | _ => cases h
           next => exact guard h
@@ -1328,7 +1356,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                 cases hq : t.lookup x with
                 | none => rfl
                 | some _ => simp [hq] at hnone
-              cases he : (Gen.mk (tie O w n) (some s)).eval t ρ S with
+              cases he : (Gen.mk (tie O w n) s).eval t ρ S with
               | error => rw [he] at h; cases h
               | ok SV =>
                 rw [he] at h
@@ -1378,20 +1406,23 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                         subst hay
                         refine ⟨_, List.mem_map_of_mem hy, Gen.put_sub _ hs hu, Gen.sub_put _ ?_ hxn _,
                           put_ordered_tie _ _ _ _ _⟩
-                        rw [show (Gen.mk (tie O w n) (some s)).c.w = w from tie_w]; exact ho
+                        rw [show (Gen.mk (tie O w n) s).c.w = w from tie_w]; exact ho
                   next => cases h
           next => exact guard h
         all_goals first | exact guard h | skip
         rename_i v
         dsimp only at h
         obtain ⟨k, hu⟩ := allows_unchanged hO hl ha
-        cases hlv : (Gen.mk (tie O w n) (some s)).leaves fuel ρ v with
+        cases s with
+        | none => exact guard h
+        | some s0 =>
+        cases hlv : (Gen.mk (tie O w n) (some s0)).leaves fuel ρ v with
         | none => rw [hlv] at h; exact guard h
         | some xs =>
           rw [hlv] at h
-          exact keeps_complete hO ho ho' hs (unchanged_keeps hA hlv hgs hg' hc' hu) h ha
+          exact keeps_complete hO ho ho' hs (unchanged_keeps hA hlv (hgs s0 rfl) hg' hc' hu) h ha
     next x S body =>
-      cases he : (Gen.mk (tie O w n) (some s)).eval t ρ S with
+      cases he : (Gen.mk (tie O w n) s).eval t ρ S with
       | error => simp [he, bind, Except.bind] at h
       | ok SV =>
         cases hset : asSet SV with
@@ -1407,7 +1438,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
           exact ⟨u, hsub u hu, h1, h2, h3⟩
     next arms other =>
       obtain ⟨k, gs, hgsem, hcase⟩ := allows_case hO ha
-      cases hg : arms.mapM (fun (p, _) => (Gen.mk (tie O w n) (some s)).cond t ρ p) with
+      cases hg : arms.mapM (fun (p, _) => (Gen.mk (tie O w n) s).cond t ρ p) with
       | error => rw [hg] at h; cases h
       | ok gens =>
         rw [hg] at h
@@ -1472,12 +1503,13 @@ theorem mapM_lookup {u : State} {f : String → M (String × Val)}
 
 /-- Every next state an action allows from `s`, each variable given a
 value with nothing kept unevaluated, in order, is one enumeration gives. -/
-theorem genStates_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s, p.2.ground) {ρ e us}
-    (h : genStates (tie O w n) (some s) ρ e = .ok us) (t' : State) (ho' : State.Ordered w.vars t')
+theorem genStates_complete (hA : O.Apart) (n : Nat) (s : Option State)
+    (hgs : ∀ s0, s = some s0 → ∀ p ∈ s0, p.2.ground) {ρ e us}
+    (h : genStates (tie O w n) s ρ e = .ok us) (t' : State) (ho' : State.Ordered w.vars t')
     (hw : State.Whole w.vars t') (hg' : ∀ p ∈ t', p.2.ground) (hc' : ∀ p ∈ t', Canon p.2)
     (ha : Allows (O := O) (w := w) s t' ρ e) : t' ∈ us := by
   unfold genStates at h
-  cases hts : (Gen.mk (tie O w n) (some s)).states 1000 [] ρ e with
+  cases hts : (Gen.mk (tie O w n) s).states 1000 [] ρ e with
   | error => rw [hts] at h; cases h
   | ok ts =>
     rw [hts] at h
@@ -1530,12 +1562,57 @@ theorem Model.steps_complete (hA : O.Apart) {md : Model} {n} (hc : md.c = tie O 
       | ok gs =>
         rw [hg] at hcs
         rw [hc] at hg
-        have hin := genStates_complete hO hA n s hgs hg t' ho' hw hg' hc' ha
+        have hin := genStates_complete hO hA n (some s) (fun _ e => by cases e; exact hgs) hg t' ho' hw hg' hc' ha
         by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
         · simp [hp, unknown] at hcs
         · simp [hp, pure, Except.pure] at hcs
           subst hcs
           exact (filterM_ok h t').2 ⟨hin, hst⟩
+
+/-- Every state the initial predicate allows, each variable given a value
+with nothing kept unevaluated, in order, is one `Model.initStates` gives,
+wherever it answers: enumerated, without a universe. -/
+theorem Model.initStates_complete (hA : O.Apart) {md : Model} {n} (hc : md.c = tie O w n)
+    (hu : md.univ = none) {ts} (h : md.initStates = .ok ts) (t' : State)
+    (ho' : State.Ordered w.vars t') (hw : State.Whole w.vars t') (hg' : ∀ p ∈ t', p.2.ground)
+    (hc' : ∀ p ∈ t', Canon p.2) (hi : md.init.allM (·.holdsInit md.c t') = .ok true) : t' ∈ ts := by
+  unfold Model.initStates at h
+  split at h
+  next a hf =>
+    simp only [bind, Except.bind] at h
+    have hmem := List.mem_of_find?_eq_some hf
+    have hall := allM_ok hi
+    simp only [ite_true] at hall
+    have ha : Allows (O := O) (w := w) none t' a.2 a.1 := ⟨n, by
+      have := hall _ hmem
+      simp only [Ltl.holdsInit] at this
+      rw [hc] at this
+      cases hx : (tie O w n).ev (.mk [] (some t') true) a.2 a.1 >>= asBool with
+      | error => rw [hx] at this; cases this
+      | ok b =>
+        rw [hx] at this
+        simp [bind, Except.bind, pure, Except.pure] at this
+        subst this
+        exact bind_asBool hx⟩
+    cases hcs : md.candidates none a with
+    | error => rw [hcs] at h; cases h
+    | ok cs =>
+      rw [hcs] at h
+      unfold Model.candidates at hcs
+      rw [hu] at hcs
+      simp only [bind, Except.bind] at hcs
+      cases hg : genStates md.c none a.2 a.1 with
+      | error => rw [hg] at hcs; cases hcs
+      | ok gs =>
+        rw [hg] at hcs
+        rw [hc] at hg
+        have hin := genStates_complete hO hA n none (fun _ e => by cases e) hg t' ho' hw hg' hc' ha
+        by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
+        · simp [hp, unknown] at hcs
+        · simp [hp, pure, Except.pure] at hcs
+          subst hcs
+          exact (filterM_ok h t').2 ⟨hin, hi⟩
+  next => cases h
 
 end
 

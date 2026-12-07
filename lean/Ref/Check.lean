@@ -554,8 +554,11 @@ structure Model where
 def holds (c : Ctx) (s : State) (t : Option State) (ρ : Env) (e : Expr) : M Bool :=
   c.ev (.mk s t false) ρ e >>= asBool
 
+/-- An initial predicate holds of `s`: `s` as the next state from none,
+as enumeration evaluates it (`Ref/Gen.lean`). A state predicate means the
+same of it as of `s` current; what is not one, as `x'`, is `undef`. -/
 def Ltl.holdsInit (c : Ctx) (s : State) : Formula → M Bool
-  | .atom (e, ρ) pos => do pure ((← holds c s none ρ e) == pos)
+  | .atom (e, ρ) pos => do pure ((← c.ev (.mk [] (some s) true) ρ e >>= asBool) == pos)
   | _ => unknown "a temporal formula about the initial state"
 
 /-- The model a module, its configuration and a universe give: with no

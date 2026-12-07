@@ -31,10 +31,8 @@ variable (g : Gen)
 
 /-- `e` evaluated where the variables given so far are `t`. -/
 def eval (t : State) (ρ : Env) (e : Expr) : M Val :=
-  match g.cur with
-  | some s => g.c.ev (.mk s (some t) false) ρ e
-  -- the initial state as a next state, which `sem` knows may be unfinished
-  | none => g.c.ev (.mk [] (some t) true) ρ e
+  -- the initial state as a next state from none, which `sem` knows may be unfinished
+  g.c.ev (.mk (g.cur.getD []) (some t) g.cur.isNone) ρ e
 
 /-- `e` as a condition: `none` where it cannot be decided yet, as where
 it needs a variable not given yet (`Sem.var`). The states it would keep
