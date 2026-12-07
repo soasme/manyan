@@ -136,7 +136,9 @@ successors the search takes from a state are, where `Model.steps`
 answers, exactly the states a step of the specification may go to, each
 variable given a value with nothing kept unevaluated, in order
 (`Model.steps_iff`), and the initial states exactly those the initial
-predicate allows (`Model.initStates_iff`). An initial predicate is
+predicate allows (`Model.initStates_iff`). A state is a deadlock, where
+`Model.moves` answers, exactly when the next-state action allows no step
+from it (`Model.moves_iff`). An initial predicate is
 evaluated of a state as enumeration evaluates it, as the next state from
 none
 (`Ltl.holdsInit`): a state predicate means the same there as of the

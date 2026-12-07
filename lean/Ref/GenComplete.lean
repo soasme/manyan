@@ -1524,6 +1524,29 @@ theorem genStates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) 
     rw [← this, ← hus]
     exact List.getElem_mem _
 
+/-- Every state the action `a` allows from `s`, each variable given a
+value with nothing kept unevaluated, in order, is a candidate. -/
+theorem Model.candidates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Model} {n}
+    (hc : md.c = tie O w n) (hu : md.univ = none) {s : State} (hgs : ∀ p ∈ s, p.2.ground) {a cs}
+    (h : md.candidates (some s) a = .ok cs) (t' : State) (ho' : State.Ordered w.vars t')
+    (hg' : ∀ p ∈ t', p.2.ground) (hc' : ∀ p ∈ t', Canon p.2)
+    (ha : holds md.c s (some t') a.2 a.1 = .ok true) : t' ∈ cs := by
+  have ha : Allows (O := O) (w := w) s t' a.2 a.1 := ⟨n, by unfold holds at ha; rw [hc] at ha; exact bind_asBool ha⟩
+  unfold Model.candidates at h
+  rw [hu] at h
+  simp only [bind, Except.bind] at h
+  cases hg : genStates md.c (some s) a.2 a.1 with
+  | error => rw [hg] at h; cases h
+  | ok gs =>
+    rw [hg] at h
+    rw [hc] at hg
+    have hin := genStates_complete hO hA n (some s) (fun _ e => by cases e; exact hgs) hg t' ho' hg' hc' ha
+    by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
+    · simp [hp, unknown] at h
+    · simp [hp, pure, Except.pure] at h
+      subst h
+      exact hin
+
 /-- Every state a step of the specification may go to from `s`, each
 variable given a value with nothing kept unevaluated, in order, is one
 `Model.steps` gives, wherever it answers: enumerated, without a universe. -/
@@ -1544,25 +1567,8 @@ theorem Model.steps_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Mo
       have hall := allM_ok hst
       simp only [ite_true] at hall
       rw [hb] at hall
-      have ha : Allows (O := O) (w := w) s t' a.2 a.1 := ⟨n, by
-        have := hall a (.head _)
-        unfold holds at this
-        rw [hc] at this
-        exact bind_asBool this⟩
-      unfold Model.candidates at hcs
-      rw [hu] at hcs
-      simp only [bind, Except.bind] at hcs
-      cases hg : genStates md.c (some s) a.2 a.1 with
-      | error => rw [hg] at hcs; cases hcs
-      | ok gs =>
-        rw [hg] at hcs
-        rw [hc] at hg
-        have hin := genStates_complete hO hA n (some s) (fun _ e => by cases e; exact hgs) hg t' ho' hg' hc' ha
-        by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
-        · simp [hp, unknown] at hcs
-        · simp [hp, pure, Except.pure] at hcs
-          subst hcs
-          exact (filterM_ok h t').2 ⟨hin, hst⟩
+      exact (filterM_ok h t').2 ⟨Model.candidates_complete hO hA hc hu hgs hcs t' ho' hg' hc'
+        (hall a (.head _)), hst⟩
 
 /-- Every state the initial predicate allows, each variable given a value
 with nothing kept unevaluated, in order, is one `Model.initStates` gives,
@@ -1920,6 +1926,35 @@ theorem Model.steps_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Model} 
       obtain ⟨hin, hst⟩ := (filterM_ok h t').1 ht
       exact ⟨(candidates_canon hc hu hcs t' hin).1, (candidates_canon hc hu hcs t' hin).2.1,
         (candidates_canon hc hu hcs t' hin).2.2, hst⟩
+
+/-- `Model.moves`, which the deadlock check asks, wherever it answers,
+says whether the action allows a step from `s` to some state of values
+with nothing kept unevaluated: enumerated, without a universe. -/
+theorem Model.moves_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Model} {n} (hc : md.c = tie O w n)
+    (hu : md.univ = none) {s : State} (hgs : ∀ p ∈ s, p.2.ground) {a b} (h : md.moves a s = .ok b) :
+    b = true ↔ ∃ t', State.Ordered w.vars t' ∧ (∀ p ∈ t', p.2.ground) ∧ (∀ p ∈ t', Canon p.2) ∧
+      holds md.c s (some t') a.2 a.1 = .ok true := by
+  unfold Model.moves at h
+  simp only [bind, Except.bind] at h
+  cases hcs : md.candidates (some s) a with
+  | error => rw [hcs] at h; cases h
+  | ok cs =>
+    rw [hcs] at h
+    have hp : ∀ t, (do pure ((← holds md.c s (some t) a.2 a.1) && (← (fun _ => pure true : State → M Bool) t)) :
+        M Bool) = .ok true ↔ holds md.c s (some t) a.2 a.1 = .ok true := by
+      intro t; cases holds md.c s (some t) a.2 a.1 <;> simp [bind, Except.bind, pure, Except.pure]
+    have := anyM_ok h
+    cases b
+    · simp only [Bool.false_eq_true, ite_false] at this
+      simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro t' ho' hg' hc' ht
+      have := (this t' (Model.candidates_complete hO hA hc hu hgs hcs t' ho' hg' hc' ht)).symm.trans
+        ((hp t').2 ht)
+      cases this
+    · simp only [ite_true] at this
+      obtain ⟨t, ht, hpt⟩ := this
+      have := candidates_canon hc hu hcs t ht
+      exact iff_of_true rfl ⟨t, this.1, this.2.1, this.2.2, (hp t).1 hpt⟩
 
 /-- `Model.initStates`, wherever it answers, gives exactly the states the
 initial predicate allows, each variable given a value with nothing kept

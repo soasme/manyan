@@ -115,7 +115,9 @@ the values Manyan prints for them. A checker can be tested the same way.
 - **Enumeration.** Where it answers, the successors of a state, and the
   initial states, are exactly the states the action or the initial
   predicate allows, each of values with nothing kept unevaluated: none
-  left out, none added (`Model.steps_iff`, `Model.initStates_iff`).
+  left out, none added (`Model.steps_iff`, `Model.initStates_iff`). A
+  state is a deadlock exactly when the next-state action allows no step
+  from it (`Model.moves_iff`).
 - **Properties that hold.** Where `ref model` says a property holds, no
   run of the system it searched, from an initial state and step by step,
   satisfies the fairness and violates the property
