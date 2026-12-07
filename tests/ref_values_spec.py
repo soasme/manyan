@@ -15,6 +15,7 @@ DIFFERS = {
 }
 
 PRINT = re.compile(r"^ASSUME\s+(?:\w+\s*==\s*)?PrintT\((.*)\)\s*$")
+WARNING = re.compile(r"^line \d+, col \d+ to line")
 TLC = re.compile(r"^(Finished computing|Error:|Warning:|Model checking|exit \d+|The |\d+ states generated)")
 
 
@@ -28,6 +29,8 @@ def cases(path):
     if not exprs or len(exprs) != len(assumes) or module.count("Print") != len(exprs):
         return []
     out = path.with_suffix(".out").read_text(errors="replace").split("\n")
+    while out and WARNING.match(out[0]):  # a SANY warning: where, a blank line, what, a blank line
+        out = out[out.index("", 2) + 1:]
     printed = out[:next(i for i, l in enumerate(out) if TLC.match(l))]
     return list(zip(exprs, printed)) if len(printed) == len(exprs) else []
 
