@@ -84,7 +84,13 @@ or enumerated, else `unknown` (`Model.candidates`); so the search is
 They are not yet proved:
 - that a property that holds is decided correctly: the tableau's
   product with the graph has a fair cycle wherever some behavior
-  satisfies the fairness and violates the property. A property reported
+  satisfies the fairness and violates the property. Its steps are: a
+  behavior that satisfies a formula meets, at its first step, one of the
+  ways `expand` lists for it, putting off a `<>` only where it is not met
+  then, and what that way leaves to the next step holds from there
+  (`tableau_first`, `tableau_next`, by `number_spec` and
+  `expand_complete`); what is left is the search of the product and its
+  cycles. A property reported
   violated is: the tableau gives its counterexample as a lasso, and
   `ref model` reports the violation only if the lasso passes
   `Model.validate`, the check `ref trace` makes. A lasso that passes is a

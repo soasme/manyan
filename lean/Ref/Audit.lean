@@ -11,6 +11,7 @@ import Ref.Twin
 import Ref.Fragment
 import Ref.Behavior
 import Ref.GenComplete
+import Ref.Tableau
 
 /-!
 # What is proved, and on what
@@ -51,6 +52,8 @@ namespace Ref
 #assert_axioms accepts_behaves lasso_behaves holdsOnLasso_iff wf_iff sf_iff
 -- A violation `ref model` reports is shown by a fair behavior (`Ref/Check.lean`).
 #assert_axioms Model.validate_sound
+-- The tableau's steps: a behavior satisfying a formula meets one of its ways, step after step (`Ref/Tableau.lean`).
+#assert_axioms number_spec expand_complete tableau_first tableau_next
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

@@ -373,10 +373,10 @@ def expand (ns : Array Node) (todo : List Nat) (w : Way) : List Way :=
     | .atom .. => expand ns rest { w with atoms := insertSorted i w.atoms }
     | .tt => expand ns rest w
     | .ff => []
-    | .and a b => if h : a < i ∧ b < i then expand ns (a :: b :: rest) w else []
-    | .or a b => if h : a < i ∧ b < i then expand ns (a :: rest) w ++ expand ns (b :: rest) w else []
-    | .always a => if h : a < i then expand ns (a :: rest) { w with next := insertSorted i w.next } else []
-    | .eventually a => if h : a < i then expand ns (a :: rest) w ++
+    | .and a b => if _h : a < i ∧ b < i then expand ns (a :: b :: rest) w else []
+    | .or a b => if _h : a < i ∧ b < i then expand ns (a :: rest) w ++ expand ns (b :: rest) w else []
+    | .always a => if _h : a < i then expand ns (a :: rest) { w with next := insertSorted i w.next } else []
+    | .eventually a => if _h : a < i then expand ns (a :: rest) w ++
         expand ns rest { w with next := insertSorted i w.next, deferred := insertSorted i w.deferred } else []
 termination_by (todo.map (3 ^ ·)).sum
 decreasing_by
@@ -384,10 +384,10 @@ decreasing_by
   all_goals have := Nat.pow_pos (n := i) (show 0 < 3 by omega)
   all_goals first
     | omega
-    | (have := pow3_add_lt h.1 h.2; omega)
-    | (have := pow3_lt h.1; omega)
-    | (have := pow3_lt h.2; omega)
-    | (have := pow3_lt h; omega)
+    | (have := pow3_add_lt _h.1 _h.2; omega)
+    | (have := pow3_lt _h.1; omega)
+    | (have := pow3_lt _h.2; omega)
+    | (have := pow3_lt _h; omega)
 
 /-- A state graph: `succ[i]` are the states a step from state `i` may go to. -/
 structure Graph where
