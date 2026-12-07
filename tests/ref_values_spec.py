@@ -1,17 +1,20 @@
 """ref on the values tests/spec prints: each `ASSUME PrintT(e)` of a test
 whose assumptions are all of that form, one line each, and whose output
 starts with as many lines, one for each. ref is asked whether e is the
-value printed. Those it answers `differs` for are listed in DIFFERS with
-why; any other fails. The rest are counted by what ref answers (an
-expression that uses the module's definitions is `unknown` to ref, which
-reads expressions alone); with -v, each with its answer."""
-import collections, re, subprocess, sys
+value printed: alone, and where it cannot tell, in the test's module,
+that assumption made `ASSUME e = value` and the others `ASSUME TRUE`
+(`assumptions hold` is the same, `assume FALSE` differs). Those it
+answers `differs` for are listed in DIFFERS with why; any other fails.
+The rest are counted by what ref answers; with -v, each with its answer."""
+import collections, re, subprocess, sys, tempfile
 from pathlib import Path
 
 import spec_runner
 
 # Expressions whose value ref and the test disagree on, and why.
 DIFFERS = {
+    "stdlib/bag_native: <<CopiesIn(2, 2 :> -1), BagIn(2, 2 :> -1), BagToSet(<<2, 2>>), SetToBag({3, 1, 2})>>":
+        "TLC's BagIn of 2 :> -1, not a bag, is FALSE; Bags defines BagIn(e, B) as e \\in DOMAIN B, TRUE",
 }
 
 PRINT = re.compile(r"^ASSUME\s+(?:\w+\s*==\s*)?PrintT\((.*)\)\s*$")
@@ -35,6 +38,25 @@ def cases(path):
     return list(zip(exprs, printed)) if len(printed) == len(exprs) else []
 
 
+def in_module(path, i, e, v):
+    """ref's answer for the i-th PrintT(e) of the test, printed v, in its module."""
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        spec_runner.stage(path, d)
+        lines, n = (d / path.name).read_text(errors="replace").split("\n"), 0
+        for k, l in enumerate(lines):
+            if PRINT.match(l):
+                lines[k] = f"ASSUME {e} = {v}" if n == i else "ASSUME TRUE"
+                n += 1
+        (d / path.name).write_text("\n".join(lines))
+        _, text, _, killed = spec_runner.guarded([str(ref), "model", path.name, path.stem + ".cfg"], d, 10, 1000)
+    out = (killed or text).strip().split("\n")
+    if out[0] == "assume FALSE":
+        return "differs: in the module"
+    # the assumptions checked, ref goes on to the behaviors the configuration names
+    return "same" if out[0] == "assumptions hold" or out[0].startswith("states ") else out[-1]
+
+
 ref = Path(sys.argv[1]).resolve()
 counts, failed = collections.Counter(), []
 for path in sorted(spec_runner.SPEC.rglob("*.tla")):
@@ -43,7 +65,9 @@ for path in sorted(spec_runner.SPEC.rglob("*.tla")):
         continue
     lines = "".join(f"{e}\t{v}\n" for e, v in pairs)
     got = subprocess.run([str(ref)], input=lines, capture_output=True, text=True, timeout=60).stdout.split("\n")
-    for (e, v), answer in zip(pairs, got):
+    for i, ((e, v), answer) in enumerate(zip(pairs, got)):
+        if answer.startswith("unknown"):
+            answer = in_module(path, i, e, v)
         key = f"{path.relative_to(spec_runner.SPEC).with_suffix('')}: {e}"
         kind = answer.split(":")[0]
         if "-v" in sys.argv and kind != "same":
