@@ -16491,10 +16491,13 @@ static int expand_state(int idx) {
            stops its temporal checks with an exception it reports; it
            replays the step, deadlocked again. */
         int again = check_posts(1) < 0;
-        if (!again && ntemporal_props && (note_expanded(idx), live_cut_in(idx + 1)) && keep_going) {
-            print_exception("tlc2.tool.INextStateFunctor$InvariantViolatedException", ": Invariant violated\n", "");
-            print_trace(idx, NULL, 0);
-            again = 1;
+        if (!again && ntemporal_props && (note_expanded(idx), live_cut_in(idx + 1))) {
+            check_posts(1);   /* as after any finite counterexample (cut_reported) */
+            if (keep_going) {
+                print_exception("tlc2.tool.INextStateFunctor$InvariantViolatedException", ": Invariant violated\n", "");
+                print_trace(idx, NULL, 0);
+                again = 1;
+            }
         }
         if (again) {
             message(2114, M_ERROR, "Deadlock reached.\n");

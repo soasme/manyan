@@ -15,6 +15,9 @@ Unreleased:
   has read Integers, as it does for the trace spec it writes, for
   `-dumpTrace` or as it reports a behavior: with `-noGenerateSpecTE` or
   `-tool`, Manyan named Integers' from the start.
+- After a deadlock, the property violated on the path to it is followed
+  by the postconditions, as TLC checks them after each error: with
+  `-dumpTrace`, the behavior is written again.
 
 2026-12-08 0.22.0:
 
