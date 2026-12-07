@@ -124,7 +124,8 @@ MUTANTS = [
     ("a label's part D!L not defined", 'Ref/Parse.lean',
      '(f, ps, d) :: st.labels.toList.map fun (l, e) => (f ++ "!" ++ l, ps, e)', '[(f, ps, d)]'),
     ("an instance in a LET not the module's", 'Ref/Parse.lean',
-     '    m := { m with instances := m.instances ++ (← get).lifted.toList }\n', ''),
+     '    m := { m with instances := m.instances ++ (← get).lifted.toList, defs := m.defs ++ (← get).liftedDefs.toList }\n',
+     '    m := { m with defs := m.defs ++ (← get).liftedDefs.toList }\n'),
     ("a module inside another without what the other has before it", 'Ref/Parse.lean',
      '        let n := within n\n', ''),
     ("the tableau accepting a cycle that leaves a <> unfulfilled", 'Ref/Check.lean',
@@ -157,7 +158,8 @@ MUTANTS = [
     ("C <- [N] D: N's own definition kept", 'Ref/Check.lean',
      '    if !over.contains (m.name, d) then (d, ps, e) else\n', '    if true then (d, ps, e) else\n'),
     ("LET I == INSTANCE N lifted under I itself", 'Ref/Parse.lean',
-     '        let y := s!"{x}${(← get).module}${(← get).lets}"\n', '        let y := x\n'),
+     '        let i ← binding values (instanceP x ps)\n        let y := s!"{x}${(← get).module}${(← get).lets}"\n',
+     '        let i ← binding values (instanceP x ps)\n        let y := x\n'),
     ("LOCAL definitions seen by the modules extending theirs", 'Ref/Check.lean',
      '      let e := hideLocals (← flatten mods e over)\n', '      let e ← flatten mods e over\n'),
     ("LOCAL after a RECURSIVE that is not: LOCAL", 'Ref/Parse.lean',
@@ -178,6 +180,10 @@ MUTANTS = [
      '.getD ((n.arities.lookup x).getD 0) with', '.getD 0 with'),
     ("THEOREM T == e defines nothing", 'Ref/Parse.lean',
      '          m := { m with defs := m.defs ++ [(x, [], ← expr)] }\n', '          let _ ← expr\n'),
+    ("LET RECURSIVE: not lifted, so not in scope in itself", 'Ref/Parse.lean',
+     '        if recs.contains x then   -- a recursive definition', '        if false then   -- a recursive definition'),
+    ("LET RECURSIVE: passed the others RECURSIVE declares, which hide them", 'Ref/Parse.lean',
+     'filter fun z => !ps.contains z && !recs.contains z).eraseDups', 'filter fun z => !ps.contains z).eraseDups'),
 ]
 
 def failing():

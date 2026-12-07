@@ -52,3 +52,4 @@ NestedParams
 OpSubst
 Theorems
 LetImplicit
+LetRecursive
