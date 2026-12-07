@@ -12,7 +12,6 @@ NOT_BEHAVIORS = {
     "liveness/dump_stuttering": "-dump states lists the states found, not a trace",
     "checking/view_tuple_names": "-view prints the view's tuple, not the state",
     "checking/view_trace_rebuilt": "under a VIEW TLC rebuilds the trace from fingerprints: hidden goes 2 to 4",
-    "checking/except_at_primed": "ref binds @ to f[d]'s value, so @' is @, not (f[d])'",
 }
 
 ref = pathlib.Path(sys.argv[1]).resolve()

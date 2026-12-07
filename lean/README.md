@@ -131,22 +131,21 @@ outside its domain (`Partial`), an operator of a module not extended
 in each of its parts and checks that some case catches each one.
 
 `make test-ref` also runs `ref trace` on the 427 traces TLC prints in
-`tests/spec`: 377 are behaviors. The rest are `unknown` where TLC
+`tests/spec`: 378 are behaviors. The rest are `unknown` where TLC
 prints an `ALIAS` or `VIEW` in place of states or uses what `ref` does
 not compute (`TLCGet`, `Trace`, Bags), `undefined` where TLC itself
-reports an error at that state, or do not parse (labels, `\cdot`). Five
+reports an error at that state, or do not parse (labels, `\cdot`). Four
 are not behaviors, each for a reason `tests/ref_spec.py` gives: TLC's
-`-dump` and `-view` print other things than traces, under a `VIEW` TLC
-rebuilds a trace from fingerprints that no step allows, and `ref` binds
-`@` in `EXCEPT` to `f[d]`'s value, so `@'` is `@` where TLA⁺ has `(f[d])'`.
+`-dump` and `-view` print other things than traces, and under a `VIEW`
+TLC rebuilds a trace from fingerprints that no step allows.
 
 It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
-of its trace (`tests/ref_model_spec.py`). 171 agree, and five differ,
+of its trace (`tests/ref_model_spec.py`). 185 agree, and three differ,
 each for a reason the script gives: TLC drops an initial predicate
-`TRUE` and finds no state where TLA⁺ has the empty one, counts a level
-of initial states its constraint drops, and the `@'` above. The rest are
+`TRUE` and finds no state where TLA⁺ has the empty one, and counts a
+level of initial states its constraint drops. The rest are
 answers `ref` cannot give, or tests without a verdict. And it asks `ref`
 for the values `tests/spec` prints with `ASSUME PrintT(e)`
 (`tests/ref_values_spec.py`), which found `(A \X B) \X C` read as
