@@ -350,9 +350,9 @@ with twins in its context:
 - Every other operator on twins: `\cup`, `\cap`, `\`, `\subset`,
   `\subseteq`, `Cardinality` and `IsFiniteSet` beyond sets of atoms;
   `SUBSET`, `UNION`, `\X`, `->`, `Seq`, `Len`, `Head`, `Tail`, `Append`,
-  `\o`, `SubSeq`, `:>`, `@@`, record and function constructors,
-  `EXCEPT`, and the binders building sets and functions (`{x \in S :
-  P}`, `{e : x \in S}`, `[x \in S |-> e]`). Each must take twins to
+  `\o`, `SubSeq`, `:>`, `@@`, `Permutations`, record and function
+  constructors, `EXCEPT`, and the binders building sets and functions
+  (`{x \in S : P}`, `{e : x \in S}`, `[x \in S |-> e]`). Each must take twins to
   twins, and for those that build a value kept unevaluated, `Twin` must
   hold of the results.
 - The evaluator itself: `eval` and `op` by induction, an environment of

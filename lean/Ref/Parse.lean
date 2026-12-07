@@ -458,6 +458,28 @@ partial def primary : P Expr := do
     | .lambda [x] p => suffix (.bind .select x s p)
     | .name g => suffix (.bind .select "$a" s (.op g [.name "$a"]))
     | _ => throw "SelectSeq with a test other than a LAMBDA or an operator's name"
+  | .id "SortSeq" => do
+    expect "("
+    let s ← expr
+    expect ","
+    let t ← expr   -- LAMBDA x, y : p, or an operator's name
+    expect ")"
+    -- TLC's: LET Perm == CHOOSE p \in Permutations(1..Len(s)) : \A i, j \in 1..Len(s) :
+    -- i < j => Op(s[p[i]], s[p[j]]) \/ s[p[i]] = s[p[j]] IN [i \in 1..Len(s) |-> s[Perm[i]]],
+    -- chosen among the sequences: where each such p gives one, it is that one.
+    let ord (a b : Expr) : Expr := match t with
+      | .name g => .op g [a, b]
+      | _ => .op "$Op" [a, b]
+    let at_ (i : String) : Expr := .op "app" [.name "$s", .op "app" [.name "$p", .name i]]
+    let dom := Expr.op ".." [.int 1, .op "Len" [.name "$s"]]
+    let sorted := .bind .all "$i" dom (.bind .all "$j" dom (.op "=>" [.op "<" [.name "$i", .name "$j"],
+      .op "\\/" [ord (at_ "$i") (at_ "$j"), .op "=" [at_ "$i", at_ "$j"]]]))
+    let seqs := .bind .map "$p" (.bind .filter "$p" (.op "Permutations" [dom]) sorted) (.bind .fcn "$i" dom (at_ "$i"))
+    let e := Expr.letIn "$s" [] s (.bind .choose "$t" seqs (.bool true))
+    match t with
+    | .lambda [x, y] p => suffix (.letIn "$Op" [x, y] p e)
+    | .name _ => suffix e
+    | _ => throw "SortSeq with an order other than a LAMBDA or an operator's name"
   | .id l =>
     if (← isSym ":") && (← peek 1) == .sym ":" then   -- L :: e, e named D!L
       let _ ← next; let _ ← next
