@@ -1,6 +1,6 @@
 # The reference semantics in lean/: each change checks its proofs, runs
-# ref trace on tests/ref and on the traces TLC prints in tests/spec, and keeps the ref binary for Linux and macOS as
-# an artifact.
+# ref trace on tests/ref and on the traces TLC prints in tests/spec, and
+# keeps the ref binary for Linux and macOS as an artifact.
 name: lean
 
 on:
