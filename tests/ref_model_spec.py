@@ -22,9 +22,11 @@ DIFFERS = {
     "config/spec_constant_true": "TLC drops the initial predicate TRUE, and finds no state; TLA+ has the empty one",
 }
 
-# Options that leave the verdict as it is; a test with any other is left out.
+# Options that leave the verdict as it is; a test with any other is left out. With
+# -messagesAsErrors a warning stops TLC before any verdict, and -tool frames the same lines.
 NEUTRAL = {"-workers", "-fp", "-seed", "-dumpTrace", "-dump", "-difftrace", "-coverage", "-terse", "-nowarning",
-           "-metadir", "-lncheck", "-deadlock", "-continue", "-checkpoint", "-gzip", "-noTE", "-cleanup"}
+           "-metadir", "-lncheck", "-deadlock", "-continue", "-checkpoint", "-gzip", "-noTE", "-cleanup",
+           "-messagesAsErrors", "-tool"}
 
 
 def expected(text, opts):
