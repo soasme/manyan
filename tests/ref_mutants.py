@@ -102,6 +102,8 @@ MUTANTS = [
      'List.flatten <$> vs.mapM (leaves n ρ)', 'List.flatten <$> (vs.take 1).mapM (leaves n ρ)'),
     ("x' \\subseteq S not enumerated", 'Ref/Gen.lean',
      '| "\\\\subseteq", [l, S] => match g.target fuel ρ l with', '| "\\\\subseteq", [l, S] => match (none : Option String) with'),
+    ("x' \\subseteq S given a subset out of order", 'Ref/Gen.lean',
+     'g.put t x (Val.set m).canon)', 'g.put t x (Val.set m))'),
     ("a primed name behind a LET not a target", 'Ref/Gen.lean',
      '  | n + 1, ρ, .letIn x ps d body => target n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body\n', ''),
     ("LOCAL INSTANCE seen from a module extending it", 'Ref/Check.lean',

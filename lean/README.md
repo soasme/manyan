@@ -110,12 +110,13 @@ it might. `x' = e`, `x' \in S`, `x' \subseteq S` and `UNCHANGED` give a
 variable the value `sem` computes, or each value, with nothing kept
 unevaluated (else `unknown`), in the order of the variables (`Gen.put`).
 Enumeration looks a name up before it takes it for a built-in, as `sem`
-does, and rewrites no form into names a module may define. So the
-successors the search takes from a state leave none out: each state a
-step of the specification may go to, of the kind above, is one
-`Model.steps` gives where it answers (`Model.steps_complete`), and each
-the initial predicate allows one `Model.initStates` gives
-(`Model.initStates_complete`). An initial predicate is evaluated of a
+does, and rewrites no form into names a module may define. Each state it
+gives is in order, and so is each value (`states_canon`). So the
+successors the search takes from a state are, where `Model.steps`
+answers, exactly the states a step of the specification may go to, each
+variable given a value with nothing kept unevaluated, in order
+(`Model.steps_iff`), and the initial states exactly those the initial
+predicate allows (`Model.initStates_iff`). An initial predicate is evaluated of a
 state as enumeration evaluates it, as the next state from none
 (`Ltl.holdsInit`): a state predicate means the same there as of the
 state current.

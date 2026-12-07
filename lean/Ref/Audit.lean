@@ -38,8 +38,8 @@ namespace Ref
 #assert_axioms sem_agree sem_mono
 -- An answer at a next state enumeration has unfinished is the answer once it is whole (`Ref/Ext.lean`).
 #assert_axioms sem_ext
--- Enumeration leaves out no next state an action allows (`Ref/GenComplete.lean`).
-#assert_axioms states_complete genStates_complete Model.steps_complete Model.initStates_complete
+-- Enumeration gives exactly the states an action or initial predicate allows (`Ref/GenComplete.lean`).
+#assert_axioms states_complete genStates_complete Model.steps_iff Model.initStates_iff
 -- `=` and `CHOOSE` on values written differently (`Ref/Choice.lean`, `Ref/Canon.lean`).
 #assert_axioms eqSound_tie choose_eq computed_eq canon_feq plain_inj
 -- `=` of sets of different sizes, whatever TLA⁺ leaves open of their members.

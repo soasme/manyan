@@ -106,10 +106,10 @@ the values Manyan prints for them. A checker can be tested the same way.
   deadlock is the least position at which some behavior violates it,
   and no behavior violates what is not reported (`explore_*`,
   `firstBad_*`).
-- **Enumeration.** The successors of a state, and the initial states,
-  are every state the action or the initial predicate allows, each of
-  values with nothing kept unevaluated: enumeration leaves none out
-  where it answers (`Model.steps_complete`, `Model.initStates_complete`).
+- **Enumeration.** Where it answers, the successors of a state, and the
+  initial states, are exactly the states the action or the initial
+  predicate allows, each of values with nothing kept unevaluated: none
+  left out, none added (`Model.steps_iff`, `Model.initStates_iff`).
 
 ## What is trusted
 

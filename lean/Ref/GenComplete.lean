@@ -6,13 +6,15 @@ import Ref.Behavior
 import Ref.Check
 
 /-!
-# Enumeration leaves out no state
+# Enumeration gives exactly the states allowed
 
 `Gen.states` lists, from a state `t` enumeration has given so far, the
 states an action allows. Each it lists, `sem` checks; this proves the
 other half: every whole state the action allows, and that extends `t`,
 extends one it lists (`states_complete`), so `genStates` lists it
-(`genStates_complete`). The tools are `sem_ext` (an answer at `t` is the
+(`genStates_complete`). Each it lists is in order (`states_canon`), so
+the model's steps and initial states are exactly those allowed
+(`Model.steps_iff`, `Model.initStates_iff`). The tools are `sem_ext` (an answer at `t` is the
 answer at each state completing it), `sem_mono` (and at every depth),
 `computed_eq_eval` (two values `=` finds equal, each with nothing kept
 unevaluated, are one) and `canon_idem` (a value in order is its own
@@ -154,6 +156,24 @@ theorem flatMapM_ok {α β} {f : α → M (List β)} : ∀ {l : List α} {r}, l.
         · exact ⟨ra, ha, fun y hy => List.mem_append_left _ hy⟩
         · obtain ⟨r', hr', hsub⟩ := flatMapM_ok hl x hx
           exact ⟨r', hr', fun y hy => List.mem_append_right _ (hsub y hy)⟩
+
+theorem flatMapM_mem {α β} {f : α → M (List β)} : ∀ {l : List α} {r}, l.flatMapM f = .ok r →
+    ∀ y ∈ r, ∃ x ∈ l, ∃ r', f x = .ok r' ∧ y ∈ r'
+  | [], r, h, y, hy => by
+    rw [show ([] : List α).flatMapM f = .ok [] from rfl] at h; cases h; cases hy
+  | a :: l, r, h, y, hy => by
+    rw [List.flatMapM_cons] at h
+    cases ha : f a with
+    | error => rw [ha] at h; cases h
+    | ok ra =>
+      cases hl : l.flatMapM f with
+      | error => rw [ha, hl] at h; cases h
+      | ok rl =>
+        rw [ha, hl] at h; cases h
+        rcases List.mem_append.1 hy with hy | hy
+        · exact ⟨a, .head _, ra, ha, hy⟩
+        · obtain ⟨x, hx, r', h1, h2⟩ := flatMapM_mem hl y hy
+          exact ⟨x, .tail _ hx, r', h1, h2⟩
 
 theorem strictAll_false {q : Val → M Bool} : ∀ {l : List Val},
     strictAll (l.map q) = .ok false → ∃ v ∈ l, q v = .ok false
@@ -1587,6 +1607,340 @@ theorem Model.initStates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md
         · simp [hp, pure, Except.pure] at hcs
           subst hcs
           exact (filterM_ok h t').2 ⟨hin, hi⟩
+  next => cases h
+
+
+/-! ## Each state enumeration gives is in order -/
+
+theorem Gen.put_canon (g : Gen) {t : State} (ht : ∀ p ∈ t, Canon p.2) {x v} (hv : Canon v) :
+    ∀ p ∈ g.put t x v, Canon p.2 := by
+  intro p hp
+  rw [g.put_eq, List.mem_filterMap] at hp
+  obtain ⟨y, _, hy⟩ := hp
+  split at hy
+  · cases hy; exact hv
+  · cases hl : t.lookup y with
+    | none => rw [hl] at hy; cases hy
+    | some u => rw [hl] at hy; cases hy; exact ht _ (lookup_mem hl)
+
+/-- A condition keeps `t` or nothing. -/
+theorem guard_sub {g : Gen} {t ρ e ts}
+    (h : (do pure (if (← g.cond t ρ e) == some false then [] else [t]) : M (List State)) = .ok ts) :
+    ∀ u ∈ ts, u = t := by
+  cases hc : g.cond t ρ e with
+  | error => rw [hc] at h; cases h
+  | ok b =>
+    rw [hc] at h; cases h
+    intro u hu
+    split at hu
+    · cases hu
+    · exact List.mem_singleton.1 hu
+
+theorem keep_canon (n s0 xs) : ∀ t t1, (∀ p ∈ t, Canon p.2) →
+    (Gen.mk (tie O w n) (some s0)).keep s0 t xs = some t1 → ∀ p ∈ t1, Canon p.2 := by
+  induction xs with
+  | nil => intro t t1 ht h; simp [Gen.keep, pure] at h; subst h; exact ht
+  | cons x xs ih =>
+    intro t t1 ht h
+    unfold Gen.keep at h
+    rw [List.foldlM_cons] at h
+    by_cases hx : (t.lookup x).isSome
+    · simp only [hx, ite_true] at h
+      exact ih t t1 ht h
+    · simp only [hx, Bool.false_eq_true, ite_false] at h
+      cases hu : s0.lookup x with
+      | none => rw [hu] at h; cases h
+      | some u =>
+        rw [hu] at h
+        simp only [Option.bind_some] at h
+        split at h
+        · exact ih _ t1 (Gen.put_canon _ ht (canon_canon u)) (by unfold Gen.keep; exact h)
+        · cases h
+
+/-- Each state enumeration gives from one in order is in order: each value
+it gives is one `sem` computes, or in order (`Val.canon`). -/
+theorem states_canon (n s) : ∀ fuel t ρ e ts, (∀ p ∈ t, Canon p.2) →
+    (Gen.mk (tie O w n) s).states fuel t ρ e = .ok ts → ∀ u ∈ ts, ∀ p ∈ u, Canon p.2
+  | 0, _, _, _, _, _, h => by cases h
+  | fuel + 1, t, ρ, e, ts, ht, h => by
+    have guard : ∀ {e'} {ts'},
+        (do pure (if (← (Gen.mk (tie O w n) s).cond t ρ e') == some false then [] else [t]) :
+          M (List State)) = .ok ts' → ∀ u ∈ ts', ∀ p ∈ u, Canon p.2 :=
+      fun h u hu => (guard_sub h u hu) ▸ ht
+    have go := fun {t ρ e ts} ht h => states_canon n s fuel t ρ e ts ht h
+    -- what `UNCHANGED` keeps, checked
+    have keeps : ∀ {e' t1 ts'}, (∀ p ∈ t1, Canon p.2) →
+        (do pure (if (← (Gen.mk (tie O w n) s).cond t1 ρ e') == some false then [] else [t1]) :
+          M (List State)) = .ok ts' → ∀ u ∈ ts', ∀ p ∈ u, Canon p.2 :=
+      fun h1 h u hu => (guard_sub h u hu) ▸ h1
+    have unch : ∀ {v r}, (match s, (Gen.mk (tie O w n) s).leaves fuel ρ v with
+        | some s0, some xs => (do pure (if (← (Gen.mk (tie O w n) s).cond
+            (((Gen.mk (tie O w n) s).keep s0 t xs).getD t) ρ e) == some false then []
+            else [((Gen.mk (tie O w n) s).keep s0 t xs).getD t]) : M (List State))
+        | _, _ => (do pure (if (← (Gen.mk (tie O w n) s).cond t ρ e) == some false then [] else [t]) :
+            M (List State))) = .ok r → ∀ u ∈ r, ∀ p ∈ u, Canon p.2 := by
+      intro v r hr
+      cases s with
+      | none => exact guard hr
+      | some s0 =>
+        cases hlv : (Gen.mk (tie O w n) (some s0)).leaves fuel ρ v with
+        | none => rw [hlv] at hr; exact guard hr
+        | some xs =>
+          rw [hlv] at hr
+          refine keeps ?_ hr
+          cases hk : (Gen.mk (tie O w n) (some s0)).keep s0 t xs with
+          | none => exact ht
+          | some t1 => exact keep_canon n s0 xs t t1 ht hk
+    unfold Gen.states at h
+    split at h
+    next f args =>
+      split at h
+      next ps body ρ' hl =>
+        split at h
+        next => exact go ht h
+        next => exact guard h
+      next => exact guard h
+      next hl =>
+        split at h
+        next a b =>
+          dsimp only at h
+          cases ha1 : (Gen.mk (tie O w n) s).states fuel t ρ a with
+          | error => rw [ha1] at h; cases h
+          | ok la =>
+            rw [ha1] at h
+            intro u hu
+            obtain ⟨u1, hu1, lb, hlb, hu'⟩ := flatMapM_mem h u hu
+            exact go (go ht ha1 u1 hu1) hlb u hu'
+        next a b =>
+          dsimp only at h
+          obtain ⟨f, r, hf, hr, rfl⟩ := append2_ok h
+          intro u hu
+          rcases List.mem_append.1 hu with hu | hu
+          · exact go ht hf u hu
+          · exact go ht hr u hu
+        next a v =>
+          dsimp only at h
+          obtain ⟨f, r, hf, hr, rfl⟩ := append2_ok h
+          intro u hu
+          rcases List.mem_append.1 hu with hu | hu
+          · exact go ht hf u hu
+          · exact unch hr u hu
+        next a v => exact go ht h
+        next p a b =>
+          dsimp only at h
+          cases hc : (Gen.mk (tie O w n) s).cond t ρ p with
+          | error => rw [hc] at h; cases h
+          | ok c =>
+            rw [hc] at h
+            simp only [bind, Except.bind] at h
+            split at h
+            · exact go ht h
+            · exact go ht h
+            · obtain ⟨f, r, hf, hr, rfl⟩ := append2_ok h
+              intro u hu
+              rcases List.mem_append.1 hu with hu | hu
+              · exact go ht hf u hu
+              · exact go ht hr u hu
+        next l r =>
+          dsimp only at h
+          split at h
+          next x hx =>
+            split at h
+            next => exact guard h
+            next =>
+              cases he : (Gen.mk (tie O w n) s).eval t ρ r with
+              | error => rw [he] at h; cases h
+              | ok rv =>
+                rw [he] at h
+                simp only [bind, Except.bind] at h
+                split at h
+                next =>
+                  cases h
+                  intro u hu
+                  rw [List.mem_singleton.1 hu]
+                  exact Gen.put_canon _ ht (sem_canon (show sem O w n _ ρ r = .ok rv from he))
+                next => cases h
+          next => exact guard h
+        next l S =>
+          dsimp only at h
+          split at h
+          next x hx =>
+            split at h
+            next => exact guard h
+            next =>
+              cases he : (Gen.mk (tie O w n) s).eval t ρ S with
+              | error => rw [he] at h; cases h
+              | ok SV =>
+                rw [he] at h
+                simp only [bind, Except.bind] at h
+                cases SV with
+                | set vs =>
+                  dsimp only at h
+                  split at h
+                  next =>
+                    cases h
+                    intro u hu
+                    obtain ⟨m, _, rfl⟩ := List.mem_map.1 hu
+                    exact Gen.put_canon _ ht (canon_canon _)
+                  next => cases h
+                | _ => cases h
+          next => exact guard h
+        next l S =>
+          dsimp only at h
+          split at h
+          next x hx =>
+            split at h
+            next => exact guard h
+            next =>
+              cases he : (Gen.mk (tie O w n) s).eval t ρ S with
+              | error => rw [he] at h; cases h
+              | ok SV =>
+                rw [he] at h
+                simp only [bind, Except.bind] at h
+                cases hset : asSet SV with
+                | error => rw [hset] at h; cases h
+                | ok vs =>
+                  rw [hset] at h
+                  simp only at h
+                  have hSV := asSet_ok hset
+                  subst hSV
+                  have hc : Canon (.set vs) := sem_canon (show sem O w n _ ρ S = .ok _ from he)
+                  split at h
+                  next =>
+                    cases h
+                    intro u hu
+                    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hu
+                    cases hc with
+                    | set hc _ => exact Gen.put_canon _ ht (hc v hv)
+                  next => cases h
+          next => exact guard h
+        all_goals first | exact guard h | skip
+        dsimp only at h
+        exact unch h
+    next x S body =>
+      cases he : (Gen.mk (tie O w n) s).eval t ρ S with
+      | error => simp [he, bind, Except.bind] at h
+      | ok SV =>
+        cases hset : asSet SV with
+        | error => simp [he, hset, bind, Except.bind] at h
+        | ok vs =>
+          simp only [he, hset, bind, Except.bind] at h
+          intro u hu
+          obtain ⟨v, _, r', hr', hu'⟩ := flatMapM_mem h u hu
+          exact go ht hr' u hu'
+    next arms other =>
+      cases hg : arms.mapM (fun (p, _) => (Gen.mk (tie O w n) s).cond t ρ p) with
+      | error => rw [hg] at h; cases h
+      | ok gens =>
+        rw [hg] at h
+        obtain ⟨f, r, hf, hr, rfl⟩ := append_ok h
+        intro u hu
+        rcases List.mem_append.1 hu with hu | hu
+        · obtain ⟨a, _, r', hr', hu'⟩ := flatMapM_mem hf u hu
+          exact go ht hr' u hu'
+        · split at hr
+          · cases hr; cases hu
+          · split at hr
+            · exact go ht hr u hu
+            · exact guard hr u hu
+    all_goals first | exact go ht h | exact guard h | skip
+    dsimp only at h
+    split at h
+    · exact go ht h
+    · exact go ht h
+    · exact guard h
+
+
+/-- Each state `genStates` gives is in order, its values in order. -/
+theorem genStates_canon (n : Nat) (s : Option State) {ρ e us}
+    (h : genStates (tie O w n) s ρ e = .ok us) : ∀ u ∈ us, State.Ordered w.vars u ∧ ∀ p ∈ u, Canon p.2 := by
+  unfold genStates at h
+  cases hts : (Gen.mk (tie O w n) s).states 1000 [] ρ e with
+  | error => rw [hts] at h; cases h
+  | ok ts =>
+    rw [hts] at h
+    intro u hu
+    obtain ⟨hlen, hi⟩ := mapM_ok_get h
+    obtain ⟨i, hi', rfl⟩ := List.mem_iff_getElem.1 hu
+    have hr := hi i (by omega)
+    rw [tie_w] at hr
+    obtain ⟨hr1, _⟩ := mapM_lookup (u := ts[i]) (fun x y hf => by
+      split at hf
+      · cases hf; exact ⟨by assumption, rfl⟩
+      · simp at hf
+      · cases hf) hr
+    have hc := states_canon n s 1000 [] ρ e ts (fun _ h => by cases h) hts ts[i] (List.getElem_mem _)
+    rw [hr1]
+    refine ⟨ordered_filterMap _ _, fun p hp => ?_⟩
+    obtain ⟨y, _, hy⟩ := List.mem_filterMap.1 hp
+    cases hl : ts[i].lookup y with
+    | none => rw [hl] at hy; cases hy
+    | some v => rw [hl] at hy; cases hy; exact hc _ (lookup_mem hl)
+
+theorem candidates_canon {md : Model} {n} (hc : md.c = tie O w n) (hu : md.univ = none) {s a cs}
+    (h : md.candidates s a = .ok cs) :
+    ∀ u ∈ cs, State.Ordered w.vars u ∧ (∀ p ∈ u, p.2.ground) ∧ ∀ p ∈ u, Canon p.2 := by
+  unfold Model.candidates at h
+  rw [hu] at h
+  simp only [bind, Except.bind] at h
+  cases hg : genStates md.c s a.2 a.1 with
+  | error => rw [hg] at h; cases h
+  | ok gs =>
+    rw [hg] at h
+    rw [hc] at hg
+    by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
+    · simp [hp, unknown] at h
+    · simp [hp, pure, Except.pure] at h
+      subst h
+      intro u hu
+      obtain ⟨ho, hcn⟩ := genStates_canon n s hg u hu
+      have hpl := List.all_eq_true.1 (by simpa using hp) u hu
+      simp only [State.plain, Bool.and_eq_true, List.all_eq_true] at hpl
+      exact ⟨ho, hpl.2, hcn⟩
+
+/-- `Model.steps`, wherever it answers, gives exactly the states a step of
+the specification may go to from `s`, each variable given a value with
+nothing kept unevaluated, in order: enumerated, without a universe. -/
+theorem Model.steps_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Model} {n} (hc : md.c = tie O w n)
+    (hu : md.univ = none) {s : State} (hgs : ∀ p ∈ s, p.2.ground) {ts} (h : md.steps s = .ok ts) (t' : State) :
+    t' ∈ ts ↔ State.Ordered w.vars t' ∧ (∀ p ∈ t', p.2.ground) ∧ (∀ p ∈ t', Canon p.2) ∧
+      md.step s t' = .ok true := by
+  refine ⟨fun ht => ?_, fun ⟨ho', hg', hc', hst⟩ =>
+    Model.steps_complete hO hA hc hu hgs h t' ho' hg' hc' hst⟩
+  unfold Model.steps at h
+  cases hb : md.box with
+  | nil => rw [hb] at h; cases h
+  | cons a rest =>
+    rw [hb] at h
+    simp only [List.head?, bind, Except.bind] at h
+    cases hcs : md.candidates (some s) a with
+    | error => rw [hcs] at h; cases h
+    | ok cs =>
+      rw [hcs] at h
+      obtain ⟨hin, hst⟩ := (filterM_ok h t').1 ht
+      exact ⟨(candidates_canon hc hu hcs t' hin).1, (candidates_canon hc hu hcs t' hin).2.1,
+        (candidates_canon hc hu hcs t' hin).2.2, hst⟩
+
+/-- `Model.initStates`, wherever it answers, gives exactly the states the
+initial predicate allows, each variable given a value with nothing kept
+unevaluated, in order: enumerated, without a universe. -/
+theorem Model.initStates_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Model} {n} (hc : md.c = tie O w n)
+    (hu : md.univ = none) {ts} (h : md.initStates = .ok ts) (t' : State) :
+    t' ∈ ts ↔ State.Ordered w.vars t' ∧ (∀ p ∈ t', p.2.ground) ∧ (∀ p ∈ t', Canon p.2) ∧
+      md.init.allM (·.holdsInit md.c t') = .ok true := by
+  refine ⟨fun ht => ?_, fun ⟨ho', hg', hc', hi⟩ =>
+    Model.initStates_complete hO hA hc hu h t' ho' hg' hc' hi⟩
+  unfold Model.initStates at h
+  split at h
+  next a hf =>
+    simp only [bind, Except.bind] at h
+    cases hcs : md.candidates none a with
+    | error => rw [hcs] at h; cases h
+    | ok cs =>
+      rw [hcs] at h
+      obtain ⟨hin, hi⟩ := (filterM_ok h t').1 ht
+      have := candidates_canon hc hu hcs t' hin
+      exact ⟨this.1, this.2.1, this.2.2, hi⟩
   next => cases h
 
 end
