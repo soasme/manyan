@@ -234,7 +234,7 @@ theorem whole_rel {α} {σ1 σ2} (hσ : E σ1 σ2) (why) {k1 k2 : St → M α} (
     r.R (c1.whole σ1 why k1) (c2.whole σ2 why k2) := by
   rcases h.S.whole hσ with rfl | ⟨hu, hr⟩
   · unfold Ctx.whole Ctx.unfinished; rw [h.w]; exact r.ite r.refl (hk _)
-  · unfold Ctx.whole; rw [if_pos (show c1.unfinished σ1 = true from hu)]; exact hr _ _
+  · unfold Ctx.whole; rw [ite_eq_left (show c1.unfinished σ1 = true from hu)]; exact hr _ _
 
 theorem mkSet_rel (vs) : r.R (c1.mkSet vs) (c2.mkSet vs) := by
   unfold Ctx.mkSet

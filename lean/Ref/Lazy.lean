@@ -493,7 +493,7 @@ theorem strictAll_ok {p : Val → M Bool} : ∀ {l : List Val} {x}, strictAll (l
         subst h
         simp [strictAll_ok hr, hp]
 
-theorem filterAuxM_ok {p : Val → M Bool} : ∀ {l acc r : List Val}, List.filterAuxM p l acc = .ok r →
+theorem filterAuxM_ok {α} {p : α → M Bool} : ∀ {l acc r : List α}, List.filterAuxM p l acc = .ok r →
     ∀ v, v ∈ r ↔ v ∈ acc ∨ (v ∈ l ∧ p v = .ok true)
   | [], acc, r, h, v => by
     simp [List.filterAuxM, pure, Except.pure] at h; subst h; simp
@@ -506,7 +506,7 @@ theorem filterAuxM_ok {p : Val → M Bool} : ∀ {l acc r : List Val}, List.filt
       rw [filterAuxM_ok h v]
       cases b <;> by_cases e : v = a <;> simp_all
 
-theorem filterM_ok {p : Val → M Bool} {l r : List Val} (h : l.filterM p = .ok r) (v) :
+theorem filterM_ok {α} {p : α → M Bool} {l r : List α} (h : l.filterM p = .ok r) (v) :
     v ∈ r ↔ v ∈ l ∧ p v = .ok true := by
   unfold List.filterM at h
   cases ha : List.filterAuxM p l [] with

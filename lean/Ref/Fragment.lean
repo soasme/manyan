@@ -279,7 +279,7 @@ theorem ofVal_rep : ∀ {κ : Kind} {v : Val} {d : Den κ}, Rep κ v d → eqv �
     refine ⟨fun a => ⟨fun ⟨q, hq, e⟩ => e ▸ (h1 q hq).1, fun ha => h2 a ha⟩, fun a ha => ?_⟩
     have ha' : ∃ q ∈ (Val.fcn g).pairs, q.1 = a := ha
     show eqv κ (if h : ∃ q ∈ (Val.fcn g).pairs, q.1 = a then ofVal κ h.choose.2 else none κ) (f.2 a)
-    rw [dif_pos ha']
+    rw [dite_eq_left ha']
     obtain ⟨hq, e⟩ := ha'.choose_spec
     have := ofVal_rep (h1 _ hq).2.2
     rw [e] at this
@@ -629,7 +629,7 @@ theorem filterAuxM_split {p : Val → M Bool} {Φ : Val → Bool → Prop} : ∀
     · rcases r1 v hv with h' | ⟨hl, hΦ⟩
       · cases b
         · exact .inl (by simpa using h')
-        · simp only [cond_true, List.mem_cons] at h'
+        · simp only [Bool.cond_true, List.mem_cons] at h'
           rcases h' with rfl | h'
           · exact .inr ⟨.head _, hb⟩
           · exact .inl h'
@@ -1871,7 +1871,7 @@ theorem Fits.eq_good {Lj Lk} : ∀ {κ} (k), k ≤ Lk → k ≤ Lj → EqAt χ w
     | zero => exact Good.unknown
     | succ j =>
       rw [tie_eq]
-      exact Good.pure (by simp only [Den.eqv]; rw [← ha, ← hb]; cases a <;> cases b <;> simp [Ctx.equal])
+      exact Good.pure (by simp only [Den.eqv]; rw [← ha, ← hb]; cases a <;> cases b <;> simp)
   | .set κ, k, hk, hkj, S, T, A, B, hA, hB => by
     by_cases hκ : κ = .atom
     · subst hκ
@@ -2012,7 +2012,7 @@ holds of. -/
 theorem Elems.closure {κ} {F : Den κ → Val → Prop} (hc : ∀ {y y' u}, F y' u → Den.eqv κ y y' → F y u)
     {l Q} (h : Elems F l Q) : Elems F l (Den.mem κ Q) :=
   ⟨fun u hu => let ⟨y, hy, hF⟩ := h.1 u hu; ⟨y, Den.mem_iff.2 ⟨y, hy, Den.eqv_refl κ y⟩, hF⟩,
-   fun y hy => let ⟨y', hy', e⟩ := Den.mem_iff.1 hy; let ⟨u, hu, hF⟩ := h.2 y' hy'; ⟨u, hu, hc hF e⟩⟩
+   fun _ hy => let ⟨y', hy', e⟩ := Den.mem_iff.1 hy; let ⟨u, hu, hF⟩ := h.2 y' hy'; ⟨u, hu, hc hF e⟩⟩
 
 /-- An enumerated set, its elements as the members of `Q` say. -/
 theorem Fits.of_elems' {j k κ Q l} (h : Elems (Fits χ w j k κ) l Q) : Fits χ w j k (.set κ) Q (.set l) :=
@@ -2571,7 +2571,7 @@ theorem choose_none_good {sat : Val → M Bool} {Q : Val → Prop}
   case isFalse => exact Good.unknown
   rename_i hd
   obtain ⟨v0, hv0⟩ := hex
-  rw [if_pos ⟨v0, (hQ hd v0).2 hv0⟩]
+  rw [ite_eq_left ⟨v0, (hQ hd v0).2 hv0⟩]
   exact Good.pure (congrArg χ (funext fun v => propext (hQ hd v)))
 
 /-- `CHOOSE` among the elements of an enumerated set of a kind a test
@@ -3171,10 +3171,10 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     refine (asBool_good (ihp n (by omega) σ)).bind fun c hc => ?_
     cases c
     · have h : ¬ (den δ' p).holds := by simpa using hc
-      have e : den δ' (.op "IF" [p, a, b]) = den δ' b := by simp only [den]; exact if_neg h
+      have e : den δ' (.op "IF" [p, a, b]) = den δ' b := by simp only [den]; exact ite_eq_right h
       exact (ihb h n (by omega) σ).imp fun R hR => (Holds.congr e).2 hR
     · have h : (den δ' p).holds := hc.1 rfl
-      have e : den δ' (.op "IF" [p, a, b]) = den δ' a := by simp only [den]; exact if_pos h
+      have e : den δ' (.op "IF" [p, a, b]) = den δ' a := by simp only [den]; exact ite_eq_left h
       exact (iha h n (by omega) σ).imp fun R hR => (Holds.congr e).2 hR
   | @recfcn _ _ ρ' δ' x s e κ _ hκ hk hG he ihs _ =>
     fragcase
@@ -3267,7 +3267,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
           obtain rfl := D.mk_inj dA
           obtain rfl := D.mk_inj dB
           rw [strict_two _ (by decide) (by decide) (by decide)]
-          exact Good.pure (holds_bool hd (by simp [D.arith]))
+          exact Good.pure (holds_bool hd (by simp))
   | range hl _ _ ha hb iha ihb =>
     fragcase
     refine sem_good fun n hnN σ => ?_
@@ -3385,8 +3385,8 @@ theorem den_exF_app {m : Int} (hm : m = 0 ∨ m = 1) :
   simp only [ite_true, D.get_mk] at h0
   have h1 := hfix (.int 1) (.inr rfl)
   rw [den_exBody] at h1
-  rw [if_neg (by decide), show (1 - 1 : Int) = 0 from rfl, D.get_mk] at h1
-  simp only [den, exF, den_recfcn (show (exδ .atom).kind exF = .fcn .atom from rfl), den_exSet, D.get_mk]
+  rw [ite_eq_right (by decide), show (1 - 1 : Int) = 0 from rfl, D.get_mk] at h1
+  simp only [den, exF, den_exSet, D.get_mk]
   rcases hm with rfl | rfl
   · exact congrArg _ h0
   · exact congrArg _ (h1.trans h0)
@@ -3410,7 +3410,7 @@ theorem exF_frag (hw : exBuiltins w) (j k) : Frag χ w j k [] (exδ .atom) (.fcn
   have hself : Frag χ w j' k' [("x", .val (.int 1)), ("$self", .val F)]
       (((exδ .atom).bind "$self" (den (exδ .atom) exF)).bind "x" ⟨.atom, .int 1⟩) (.fcn .atom) (.name "$self") :=
     .val (V := F) rfl hF
-  refine .app (bi (by simp) (by simp)) (.defn rfl hself (by simp only [DEnv.bind, if_pos]; rfl))
+  refine .app (bi (by simp) (by simp)) (.defn rfl hself (by simp only [DEnv.bind, ite_eq_left]; rfl))
     (.arith (bi (by simp) (by simp)) (by simp) (.val (V := .int 1) rfl ⟨.int 1, by simp [DEnv.bind], rfl, rfl⟩) (.int 1)
       ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith]⟩)
     ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith], ?_⟩
@@ -3504,7 +3504,7 @@ theorem exG_frag (hw : exGBuiltins w) (j k) : Frag χ w j k [] (exδ setκ) (.fc
       (((exδ setκ).bind "$self" (den (exδ setκ) exG)).bind "x" ⟨.atom, .int 1⟩) (.fcn setκ) (.name "$self") :=
     .val (V := F) rfl hF
   refine .cup (bi (by simp) (by simp))
-    (.app (bi (by simp) (by simp)) (.defn rfl hself (by simp only [DEnv.bind, if_pos]; rfl))
+    (.app (bi (by simp) (by simp)) (.defn rfl hself (by simp only [DEnv.bind, ite_eq_left]; rfl))
       (.arith (bi (by simp) (by simp)) (by simp) (.val (V := .int 1) rfl ⟨.int 1, by simp [DEnv.bind], rfl, rfl⟩)
         (.int 1) ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith]⟩)
       ⟨.int 0, by simp [den, DEnv.bind, D.intOps, D.arith], ?_⟩)

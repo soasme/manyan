@@ -10,6 +10,9 @@ import Ref.Ext
 import Ref.Twin
 import Ref.Fragment
 import Ref.Behavior
+import Ref.GenComplete
+import Ref.Tableau
+import Ref.Graph
 
 /-!
 # What is proved, and on what
@@ -37,17 +40,29 @@ namespace Ref
 #assert_axioms sem_agree sem_mono
 -- An answer at a next state enumeration has unfinished is the answer once it is whole (`Ref/Ext.lean`).
 #assert_axioms sem_ext
+-- Enumeration gives exactly the states an action or initial predicate allows (`Ref/GenComplete.lean`).
+#assert_axioms states_complete genStates_complete Model.steps_iff Model.initStates_iff Model.moves_iff
 -- `=` and `CHOOSE` on values written differently (`Ref/Choice.lean`, `Ref/Canon.lean`).
 #assert_axioms eqSound_tie choose_eq computed_eq canon_feq plain_inj
 -- `=` of sets of different sizes, whatever TLA⁺ leaves open of their members.
 #assert_axioms Ctx.equal_sound pigeon Fits.functional
 -- The search finds each reachable state at its least depth (`Ref/Behavior.lean`).
 #assert_axioms Sys.behaves_iff explore_sound explore_least explore_complete exploreFast_eq
-#assert_axioms firstBad_some firstBad_none searched_inj
+#assert_axioms firstBad_some firstBad_none searched_inj Model.explore_eq
 -- Traces and lassos, and temporal formulas on them.
 #assert_axioms accepts_behaves lasso_behaves holdsOnLasso_iff wf_iff sf_iff
 -- A violation `ref model` reports is shown by a fair behavior (`Ref/Check.lean`).
 #assert_axioms Model.validate_sound
+-- The tableau's steps: a behavior satisfying a formula meets one of its ways, step after step (`Ref/Tableau.lean`).
+#assert_axioms number_spec expand_complete tableau_first tableau_next
+-- Where the search of the tableau's product finds no fair cycle, and what it built checks, no behavior satisfies the formula.
+#assert_axioms tableau_none satisfiable_none
+-- A run of the system the search explores is a path of the graph of its levels (`Ref/Graph.lean`).
+#assert_axioms graph_path Model.violatedIn_false
+-- The states `ref model` counts are the reachable states, each once.
+#assert_axioms explore_nodup Model.states_exact
+-- The states outside the constraints are the initial states and steps they rule out.
+#assert_axioms Model.outside_exact
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

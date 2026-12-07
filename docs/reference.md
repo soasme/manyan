@@ -73,7 +73,10 @@ action means. Where an action cannot be enumerated, the answer is
 `unknown`, never a missing state. With `U`, a set of records of the
 variables, `ref` searches only the states of `U` instead, evaluating each
 step against every one of them. `ref` is naive and slow, so it is meant
-for small models.
+for small models. It checks the assumptions first, as TLC does, and prints
+`assume FALSE` if one is false; where the configuration names no
+behavior, they are all there is to check, and it prints
+`assumptions hold`.
 
 ## Values
 
@@ -102,23 +105,30 @@ the values Manyan prints for them. A checker can be tested the same way.
   `validate` accepts is a fair behavior that violates the property
   (`Model.validate_sound`), so is each violation `ref model` reports.
 - **Search.** Level `k` of the search holds the states reachable in `k`
-  steps and in no fewer. The depth reported for an invariant or a
-  deadlock is the least position at which some behavior violates it,
-  and no behavior violates what is not reported (`explore_*`,
-  `firstBad_*`).
+  steps and in no fewer. The states counted are the reachable states,
+  each once (`Model.states_exact`). The depth reported for an invariant
+  or a deadlock is the least position at which some behavior violates
+  it, and no behavior violates what is not reported (`explore_*`,
+  `firstBad_*`, `Model.explore_eq`). The states checked outside the
+  constraints are exactly the initial states and the steps the
+  constraints rule out (`Model.outside_exact`).
+- **Enumeration.** Where it answers, the successors of a state, and the
+  initial states, are exactly the states the action or the initial
+  predicate allows, each of values with nothing kept unevaluated: none
+  left out, none added (`Model.steps_iff`, `Model.initStates_iff`). A
+  state is a deadlock exactly when the next-state action allows no step
+  from it (`Model.moves_iff`).
+- **Properties that hold.** Where `ref model` says a property holds, no
+  run of the system it searched, from an initial state and step by step,
+  satisfies the fairness and violates the property
+  (`Model.violatedIn_false`): each such run is a path of the state graph
+  (`graph_path`), and where the tableau's search finds no fair cycle,
+  what it built is checked, and then no path satisfies the formula
+  (`tableau_none`). Tarjan's algorithm is checked, not proved.
 
 ## What is trusted
 
 - The parser. Nothing proves it reads a module the way SANY does.
-- That the successors the search is given are states of the universe.
-  States of the universe with the same key are the same state
-  (`plain_inj`).
-- The tableau behind `ref model`'s verdict that a temporal property
-  holds. A violation it finds is checked as `ref trace` checks a lasso,
-  so a violation reported is one some fair behavior shows
-  (`Model.validate_sound`); `ref trace` does not use the tableau.
-- That enumeration lists every state an action allows: by construction,
-  it answers `unknown` rather than leave one out (`Ref/Gen.lean`).
 - Reading a trace: the values in TLC's output and in ITF.
 - The translation of a temporal formula into the logic `Ltl.Sat`
   interprets.

@@ -173,9 +173,12 @@ def model (args : List String) : IO UInt32 := do
     let univ ← if univ == "-" then pure none else some <$> parse univ
     pure <| answer do
       let m ← flatten mods m
-      let md ← mkModel m cfg univ
+      -- The assumptions first, as TLC; with no behavior named, they are all there is to check.
+      let c := world .exec (← mkWorld m cfg)
       for a in m.assumes do
-        if !(← md.c.ev .empty [] a >>= asBool) then return "assume FALSE"
+        if !(← c.ev .empty [] a >>= asBool) then return "assume FALSE"
+      if cfg.spec.isNone && cfg.init.isNone && cfg.next.isNone then return "assumptions hold"
+      let md ← mkModel m cfg univ
       let mut text := report (← md.check)
       if let some t := tText then
         let (what, states, loopTo, prop) ← readTrace md m.vars t

@@ -144,7 +144,7 @@ def builtinModule : String → Option String
   | "-." | "Int" => some "Integers"
   | "Seq" | "Len" | "\\o" | "Append" | "Head" | "Tail" | "SubSeq" => some "Sequences"
   | "IsFiniteSet" | "Cardinality" => some "FiniteSets"
-  | ":>" | "@@" | "Print" | "PrintT" | "Assert" => some "TLC"
+  | ":>" | "@@" | "Print" | "PrintT" | "Assert" | "TLCEval" | "Permutations" => some "TLC"
   | _ => none
 
 /-- The standard modules whose operators extending (or instancing) the
@@ -189,7 +189,7 @@ partial def flatten (mods : List Module) (m : Module) : M Module := do
   for x in m.extends_ do
     if let some e := find x then
       let e ← flatten mods e
-      out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars,
+      out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
@@ -251,7 +251,12 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
     (f, Def.op ps body (modelValues defs body))
   let substs ← cfg.substs.mapM fun (x, y) => match (ops ++ defs).lookup y with
     | some d => pure (x, d)
-    | none => undef s!"{x} <- {y}, which nothing defines"
+    | none =>
+      -- an operator of the language or a standard module: Plus <- +, PLen <- Len
+      let binary := (infixes.lookup y).isSome
+      if !binary && (builtinModule y).isNone then undef s!"{x} <- {y}, which nothing defines" else
+      let ps := (List.range (if binary then 2 else (m.arities.lookup x).getD 0)).map (s!"${·}")
+      pure (x, if ps.isEmpty then Def.expr (.name y) [] else Def.op ps (.op y (ps.map .name)) [])
   pure { base with defs := consts ++ ops ++ substs ++ defs }
 
 /-! ## Linear-time temporal logic -/
@@ -351,19 +356,40 @@ def insertSorted (x : Nat) : List Nat → List Nat
   | [] => [x]
   | y :: ys => if x < y then x :: y :: ys else if x == y then y :: ys else y :: insertSorted x ys
 
-/-- The ways to meet the obligations `todo`. -/
-partial def expand (ns : Array Node) (todo : List Nat) (w : Way) : List Way :=
+theorem pow3_lt {a i : Nat} (h : a < i) : 3 ^ a < 3 ^ i := Nat.pow_lt_pow_right (by omega) h
+
+theorem pow3_add_lt {a b i : Nat} (ha : a < i) (hb : b < i) : 3 ^ a + 3 ^ b < 3 ^ i := by
+  obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+  have h1 := Nat.pow_le_pow_right (show 0 < 3 by omega) (show a ≤ j by omega)
+  have h2 := Nat.pow_le_pow_right (show 0 < 3 by omega) (show b ≤ j by omega)
+  have h3 := Nat.pow_pos (show 0 < 3 by omega) (n := j)
+  rw [Nat.pow_succ]; omega
+
+/-- The ways to meet the obligations `todo`. `number` numbers each
+operand before the formula it is of, so each step puts obligations of
+smaller numbers in place of one: a node not so meets nothing. -/
+def expand (ns : Array Node) (todo : List Nat) (w : Way) : List Way :=
   match todo with
   | [] => [w]
   | i :: rest => match ns[i]! with
     | .atom .. => expand ns rest { w with atoms := insertSorted i w.atoms }
     | .tt => expand ns rest w
     | .ff => []
-    | .and a b => expand ns (a :: b :: rest) w
-    | .or a b => expand ns (a :: rest) w ++ expand ns (b :: rest) w
-    | .always a => expand ns (a :: rest) { w with next := insertSorted i w.next }
-    | .eventually a => expand ns (a :: rest) w ++
-        expand ns rest { w with next := insertSorted i w.next, deferred := insertSorted i w.deferred }
+    | .and a b => if _h : a < i ∧ b < i then expand ns (a :: b :: rest) w else []
+    | .or a b => if _h : a < i ∧ b < i then expand ns (a :: rest) w ++ expand ns (b :: rest) w else []
+    | .always a => if _h : a < i then expand ns (a :: rest) { w with next := insertSorted i w.next } else []
+    | .eventually a => if _h : a < i then expand ns (a :: rest) w ++
+        expand ns rest { w with next := insertSorted i w.next, deferred := insertSorted i w.deferred } else []
+termination_by (todo.map (3 ^ ·)).sum
+decreasing_by
+  all_goals simp only [List.map_cons, List.sum_cons]
+  all_goals have := Nat.pow_pos (n := i) (show 0 < 3 by omega)
+  all_goals first
+    | omega
+    | (have := pow3_add_lt _h.1 _h.2; omega)
+    | (have := pow3_lt _h.1; omega)
+    | (have := pow3_lt _h.2; omega)
+    | (have := pow3_lt _h; omega)
 
 /-- A state graph: `succ[i]` are the states a step from state `i` may go to. -/
 structure Graph where
@@ -404,11 +430,45 @@ def pathTo (edges : Array (List Nat)) (inside : Nat → Bool) (x : Nat) (goal : 
     v := p
   return none
 
-/-- A behavior of the graph that satisfies `f`, if there is one: a run
-of the product reaching a cycle that fulfils every `<>`, as the states
-of a lasso and the position its last state goes back to. -/
-def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat)) := do
-  let (root, ns) := (number f).run #[]
+/-- An atom's answer on the step of `g` from state `s` to `t`. -/
+def Graph.atom (c : Ctx) (g : Graph) (a : Expr × Env) (s t : Nat) : M Bool :=
+  c.ev (.mk g.states[s]! (some g.states[t]!) false) a.2 a.1 >>= asBool
+
+/-- What `satisfiable` found where it finds no behavior, checked: from
+each initial state, the root's node (`find` says where); from each node,
+for each way to meet its obligations and each step the way's atoms allow,
+an edge to the node of the step's state and the way's obligations, with
+the `<>`s it puts off; and ranks `comp` that no edge rises along, each
+edge within a rank putting off the `<>` `block` names for it. Then a
+behavior of `g` keeps to one rank, and puts off that `<>` for ever, so
+none satisfies the formula (`tableau_none`). -/
+def checkNone (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat × List Nat → Option Nat)
+    (nodes : Array (Nat × List Nat)) (edges : Array (List (Nat × List Nat))) (comp : Array Nat)
+    (block : Array (Option Nat)) : M Bool := do
+  let n := nodes.size
+  let ranked := edges.size == n && (List.range n).all fun v => edges[v]!.all fun (u, d) =>
+    u < n && comp[u]! ≤ comp[v]! && (comp[u]! != comp[v]! || block[comp[v]!]!.any d.contains)
+  let rooted := g.init.all fun s => (find (s, [root])).any fun i => i < n && nodes[i]! == (s, [root])
+  if !(ranked && rooted) then return false
+  (List.range n).allM fun i =>
+    (expand ns nodes[i]!.2 ⟨[], [], []⟩).allM fun w => g.succ[nodes[i]!.1]!.allM fun t => do
+      let met ← w.atoms.allM fun a => match ns[a]! with
+        | .atom e pos => do pure ((← g.atom c e nodes[i]!.1 t) == pos)
+        | _ => pure true
+      pure (!met || edges[i]!.any fun (j, d) => d == w.deferred && j < n && nodes[j]! == (t, w.next))
+
+/-- What the search of the product of `g` and a formula's tableau finds:
+a lasso, as its states and the position its last state goes back to, or
+where it finds none, what it built, for `checkNone`. -/
+inductive Found where
+  | lasso (run : List Nat) (loop : Nat)
+  | none (find : Nat × List Nat → Option Nat) (nodes : Array (Nat × List Nat))
+      (edges : Array (List (Nat × List Nat))) (comp : Array Nat) (block : Array (Option Nat))
+
+/-- The search of the product of `g` and the tableau `ns`, `root` the
+formula's node: a run of the product reaching a cycle that fulfils every
+`<>`, or what it built where there is none. -/
+def productSearch (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) : M Found := do
   let eventualities := (List.range ns.size).filter fun i => match ns[i]! with | .eventually _ => true | _ => false
   let mut cache : Std.HashMap (Nat × Nat × Nat) Bool := {}
   -- The product: node (state, obligations), numbered as found.
@@ -431,9 +491,8 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
           let v ← match cache.get? (a, s, t) with
             | some v => pure v
             | none => do
-              let .atom (e, ρ) pos := ns[a]! | pure true
-              let b ← c.ev (.mk g.states[s]! (some g.states[t]!) false) ρ e >>= asBool
-              pure (b == pos)
+              let .atom e pos := ns[a]! | pure true
+              pure ((← g.atom c e s t) == pos)
           cache := cache.insert (a, s, t) v
           ok := v
         if ok then
@@ -500,7 +559,9 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
           if !deferred.contains e && !fulfilled[k]!.contains e then
             fulfilled := fulfilled.set! k (e :: fulfilled[k]!)
   let some k := (List.range comps).find? fun k => cyclic[k]! && eventualities.all (fulfilled[k]!.contains ·)
-    | return none
+    -- for each component, a <> each edge inside it puts off
+    | return .none ids.get? nodes edges comp ((Array.range comps).map fun k =>
+        eventualities.find? (!fulfilled[k]!.contains ·))
   -- A lasso through component k: a path to it from an initial node, then a
   -- cycle through it with, for each <>, an edge that does not put it off.
   let succ := edges.map (·.map (·.1))
@@ -524,7 +585,18 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
     let some p := pathTo succ inK cur (· == v0) | unknown "a component not strongly connected: a bug in ref"
     cycle := cycle ++ p
   let run := r :: toK ++ cycle.dropLast
-  pure (some (run.map (nodes[·]!.1), toK.length))
+  pure (.lasso (run.map (nodes[·]!.1)) toK.length)
+
+/-- A behavior of the graph that satisfies `f`, if there is one: a lasso,
+as its states and the position its last state goes back to. Where the
+search finds none, what it built is checked (`tableau_none`). -/
+def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat)) := do
+  let (root, ns) := (number f).run #[]
+  match ← productSearch c g ns root with
+  | .lasso run j => pure (some (run, j))
+  | .none find nodes edges comp block =>
+    if ← checkNone c g ns root find nodes edges comp block then pure none
+    else unknown "the tableau's search does not check: a bug in ref"
 
 /-! ## Checking a model -/
 
@@ -554,8 +626,11 @@ structure Model where
 def holds (c : Ctx) (s : State) (t : Option State) (ρ : Env) (e : Expr) : M Bool :=
   c.ev (.mk s t false) ρ e >>= asBool
 
+/-- An initial predicate holds of `s`: `s` as the next state from none,
+as enumeration evaluates it (`Ref/Gen.lean`). A state predicate means the
+same of it as of `s` current; what is not one, as `x'`, is `undef`. -/
 def Ltl.holdsInit (c : Ctx) (s : State) : Formula → M Bool
-  | .atom (e, ρ) pos => do pure ((← holds c s none ρ e) == pos)
+  | .atom (e, ρ) pos => do pure ((← c.ev (.mk [] (some s) true) ρ e >>= asBool) == pos)
   | _ => unknown "a temporal formula about the initial state"
 
 /-- The model a module, its configuration and a universe give: with no
@@ -564,11 +639,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let w ← mkWorld m cfg
   let c0 := world .exec w
   let states ← match univ with
-    | some u => do
-      let states ← (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
-      -- the search tells states apart by their keys (`plain_inj`)
-      if !states.all (State.plain m.vars) then unknown "a universe with a value kept unevaluated"
-      pure states
+    | some u => do (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
   -- With no universe, ENABLED A is whether A allows a state it enumerates.
@@ -613,12 +684,11 @@ def Model.atom (md : Model) (a : Expr × Env) (s t : State) : M Bool := holds md
 /-- States among which are all that `e` allows, from `s` or initial:
 the universe's, or those `e` enumerates, each plain (`plain_inj`). -/
 def Model.candidates (md : Model) (s : Option State) (e : Expr × Env) : M (List State) := do
-  match md.univ with
-  | some u => pure u
-  | none =>
-    let ts ← genStates md.c s e.2 e.1
-    if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
-    pure ts
+  let ts ← match md.univ with
+    | some u => pure u
+    | none => genStates md.c s e.2 e.1
+  if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
+  pure ts
 
 /-- The initial states. -/
 def Model.initStates (md : Model) : M (List State) := do
@@ -644,6 +714,23 @@ def Model.inModel (md : Model) (s : Option State) (t : State) : M Bool := do
           | some s => md.actionConstraints.allM (holds md.c s (some t) [] ·)
           | none => pure true))
 
+/-- The elements of a list `p` holds of, and the others, each in order. -/
+def partitionM {α} (p : α → M Bool) : List α → M (List α × List α)
+  | [] => pure ([], [])
+  | a :: l => do
+    let b ← p a
+    let (y, n) ← partitionM p l
+    pure (if b then (a :: y, n) else (y, a :: n))
+
+/-- The initial states in the constraints, and those outside. -/
+def Model.initial (md : Model) : M (List State × List State) := do
+  partitionM (md.inModel none) (← md.initStates)
+
+/-- The steps from `s` in the action constraints, and those outside. -/
+def Model.successors (md : Model) (s : State) : M (List State × List State) := do
+  -- TLC's behaviors may always stutter, whatever the action constraints.
+  partitionM (fun t => do pure (stateKey t == stateKey s || (← md.inModel (some s) t))) (← md.steps s)
+
 /-- The levels of the breadth-first search from the initial states
 (`exploreFast`, which is `explore`, which `Ref/Behavior.lean` proves
 finds each reachable state at its least depth), each state with the steps from it in the
@@ -651,27 +738,20 @@ constraints and those outside; and the initial states outside: TLC
 checks each state's invariants and each step's action properties as it
 finds them, and keeps only the states its constraints allow. -/
 def Model.explore (md : Model) : M (List (List (Visit State (List State))) × List State) := do
-  let mut init := []
-  let mut outside := []
-  for s in ← md.initStates do
-    if ← md.inModel none s then init := init ++ [s] else outside := outside ++ [s]
-  let next (s : State) : M (List State × List State) := do
-    let mut kept := []
-    let mut out := []
-    for t in ← md.steps s do
-      -- TLC's behaviors may always stutter, whatever the action constraints.
-      if stateKey t == stateKey s || (← md.inModel (some s) t) then kept := kept ++ [t] else out := out ++ [t]
-    pure (kept, out)
+  let (init, outside) ← md.initial
   -- each level has a state of its own: at most as many levels as states
   let fuel := match md.univ with | some u => u.length | none => 1000000
-  pure (← exploreFast stateKey next fuel init, outside)
+  pure (← exploreFast stateKey md.successors fuel init, outside)
 
-/-- The state graph of the levels. -/
+/-- The state graph of the levels: each state numbered by its place in
+them, and a state reached, initial or a successor, by the number of the
+state with its key (`graph_path`). -/
 def graph (levels : List (List (Visit State (List State)))) : Graph :=
-  let states := levels.flatten.toArray.map (·.1)
-  let ids : Std.HashMap (List (List Int)) Nat := states.zipIdx.foldl (fun m (s, i) => m.insert (stateKey s) i) {}
-  { states, init := List.range (levels.headD []).length,
-    succ := levels.flatten.toArray.map fun (_, ts, _) => ts.map fun t => ids.getD (stateKey t) 0 }
+  let vs := levels.flatten.toArray
+  let ids : Std.HashMap (List (List Int)) Nat :=
+    (List.range vs.size).foldl (fun m i => m.insert (stateKey vs[i]!.1) i) {}
+  let id (s : State) := ids.getD (stateKey s) 0
+  { states := vs.map (·.1), init := (levels.headD []).map (id ·.1), succ := vs.map (·.2.1.map id) }
 
 /-- `P` of a property `[]P`, `P` a state predicate or `[A]_v`, and
 whether it is an action. -/
@@ -737,6 +817,18 @@ theorem Model.validate_sound {md : Model} {trace : List State} {j : Nat} {e : Ex
     simpa only [Nat.zero_add] using h
   · simp [hj, pure, Except.pure] at hv
 
+/-- Whether a fair behavior of `g` violates the property `e`. One the
+tableau finds is checked as a trace from any checker is (`validate`,
+which `validate_sound` proves), so a bug in the tableau is unknown, never
+a wrong violation; where it finds none, there is none
+(`Model.violatedIn_false`). -/
+def Model.violatedIn (md : Model) (g : Graph) (e : Expr) : M Bool := do
+  match ← satisfiable md.c g (md.fairness.foldl .and (← toLtl md.c [] false e)) with
+  | none => pure false
+  | some (run, j) =>
+    if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
+    else unknown "the tableau's counterexample does not check: a bug in ref"
+
 def Model.check (md : Model) : M Verdict := do
   let (levels, initOutside) ← md.explore
   let g := graph levels
@@ -767,15 +859,7 @@ def Model.check (md : Model) : M Verdict := do
           | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
           | (none, _, _) => pure false
       | none => pure false
-    -- A behavior the tableau finds is checked as a trace from any checker
-    -- is (`validate`, which `validate_sound` proves): a bug in the tableau
-    -- is unknown, never a wrong violation.
-    let violated ← if outsideViolates then pure true else
-      match ← satisfiable c g (md.fairness.foldl .and (← toLtl c [] false e)) with
-      | none => pure false
-      | some (run, j) =>
-        if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
-        else unknown "the tableau's counterexample does not check: a bug in ref"
+    let violated ← if outsideViolates then pure true else md.violatedIn g e
     properties := properties ++ [(x, !violated)]
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }

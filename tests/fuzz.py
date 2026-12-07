@@ -1207,7 +1207,8 @@ def live_model(rng):
     succ = [some(0.4) for _ in range(n)]
     # Where a check evaluates what it need not, an error tells.
     bad = lambda e, error="Head(<<>>)": error if rng.random() < 0.08 else e
-    subscript = lambda: bad(rng.choice(["s", "s", "G", "TRUE", "FALSE", "BOOLEAN", "STRING"]))
+    # as a subscript, an application is parenthesized: _Head(<<>>) is Head's
+    subscript = lambda: bad(rng.choice(["s", "s", "G", "TRUE", "FALSE", "BOOLEAN", "STRING"]), "(Head(<<>>))")
     sub = rng.choice(["s", "<<s>>"])   # any other lets s change as it likes
     actions, spec = "", f"Init /\\ [][Next]_{sub}"
     for i in range(rng.randint(0, 2)):

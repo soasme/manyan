@@ -31,3 +31,11 @@ PrimedEnabled
 PrimedEnabled U
 Undecided
 Undecided U
+Lazy U
+OpConst
+Preamble
+LetInstance
+Assumes
+AssumeFalse
+FunDef
+InstanceParams

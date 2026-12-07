@@ -381,6 +381,11 @@ def domain : Val → M Val
   | .lazy (.fcn d ..) => pure d
   | _ => undef "DOMAIN of a value that is not a function"
 
+/-- The orders of a list: each `a :: l`'s puts `a` at each place of each of `l`'s. -/
+def orders {α} : List α → List (List α)
+  | [] => [[]]
+  | a :: l => (orders l).flatMap fun p => (List.range (p.length + 1)).map (p.insertIdx · a)
+
 /-- The tuples of factors, or `none` if there are more than `limit`. -/
 def tuples : List (List Val) → Option (List (List Val))
   | [] => some [[]]
@@ -493,6 +498,12 @@ def seqArg (v : Val) : M (List Val) :=
 def strict1 (o : String) (S : Val) : M Val :=
   match o with
   | "PrintT" => pure (.bool true)   -- TLC: PrintT(out) == TRUE
+  | "TLCEval" => pure S              -- TLC: TLCEval(v) == v
+  -- TLC: Permutations(S) == {f \in [S -> S] : \A w \in S : \E v \in S : f[v] = w}
+  | "Permutations" => match S with
+    | .set ks => if (List.range ks.length).foldl (fun n i => n * (i + 1)) 1 > limit then unknown "a set too large to enumerate"
+                 else pure (.set ((orders ks).map (.fcn <| ks.zip ·)))
+    | _ => if S.isSet then unknown "Permutations of a set not enumerated" else undef "Permutations of a value that is not a set"
   | "~" => .bool <$> (! ·) <$> asBool S
   | "-." => do pure (.int (- (← asInt S)))
   | "DOMAIN" => domain S
@@ -550,6 +561,8 @@ def strict2 (o : String) (A B : Val) : M Val :=
   | "\\notin" => .bool <$> (! ·) <$> c.mem A B
   | "\\subseteq" => .bool <$> c.subseteq A B
   | "\\subset" => do pure (.bool ((← c.subseteq A B) && !(← c.eq A B)))
+  | "\\supseteq" => .bool <$> c.subseteq B A
+  | "\\supset" => do pure (.bool ((← c.subseteq B A) && !(← c.eq A B)))
   | "app" => c.app A B
   | "\\cup" => match A, B with
     | .set a, .set b => c.mkSet (a ++ b)

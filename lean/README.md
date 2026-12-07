@@ -77,34 +77,72 @@ decided position by position (`holdsOnLasso`), which answers exactly as
 `Ltl.Sat` does wherever it answers (`holdsOnLasso_iff`). These theorems
 are about the steps the evaluator computes: `[][N]_v` evaluated by `sem`.
 The keys are as fine as the steps: `stateKey` tells apart states of the
-variables with nothing kept unevaluated (`plain_inj`, by `enc_inj`), so
-it does reachable states where the universe's are such (`searched_inj`,
-`Sys.cong_of_inj`), and `ref model` is `unknown` for a universe with a
-value kept unevaluated. They are not yet proved:
-- that the successors `Model.explore` gives are states of the universe
-  (`Model.steps` filters it);
-- that a property that holds is decided correctly: the tableau's
-  product with the graph has a fair cycle wherever some behavior
-  satisfies the fairness and violates the property. A property reported
-  violated is: the tableau gives its counterexample as a lasso, and
-  `ref model` reports the violation only if the lasso passes
-  `Model.validate`, the check `ref trace` makes. A lasso that passes is a
-  behavior of the specification, it satisfies the fairness and it
-  violates the property, as `Ltl.Sat` defines them
-  (`Model.validate_sound`). A lasso that does not pass is `unknown`;
-- how the graph is built from the levels, and the states outside the
-  constraints;
-- that enumeration (`Ref/Gen.lean`) leaves out no state the action
-  allows. Each state it lists is checked by `sem`, so none is wrong, but
-  a state it misses is missed silently. What the proof needs first is
-  proved: an answer known at a next state not complete yet is the
-  answer at each state completing it (`sem_ext`), as `sem` makes a
-  variable not given `unknown`, and what needs the state whole (a set or
-  function kept unevaluated, which keeps the state it is made at, and
-  `(ENABLED A)'`, `Ctx.whole`). Still to prove is enumeration itself,
-  form by form: a condition it cannot decide yet keeps the states it
-  might, and it gives variables their values in their order, so a state
-  it completes is the very state `sem` checks.
+variables with nothing kept unevaluated (`plain_inj`, by `enc_inj`), and
+every state the search of `ref model` is given is such, of the universe
+or enumerated, else `unknown` (`Model.candidates`); so the search is
+`explore`, with no assumption on its keys left (`Model.explore_eq`), and
+the states it counts are the reachable states, each once
+(`Model.states_exact`, by `explore_nodup`).
+
+A property's verdict comes from the tableau (`Ref/Tableau.lean`).
+`number` numbers a formula by its subformulas, each operand before the
+formula it is of (`number_spec`), and a behavior that satisfies a
+formula meets, at each step, one of the ways `expand` lists for it,
+putting off a `<>` only where it is not met then (`tableau_first`,
+`tableau_next`, by `expand_complete`). Where the search of the product
+with the state graph finds no fair cycle, `checkNone` checks what it
+built: the edges from every node, ranks no edge rises along, and for
+each rank a `<>` that its edges all put off. Then no path of the graph
+from an initial state satisfies the formula (`tableau_none`): one that
+did would keep to one rank from some step on, and put that `<>` off for
+ever. Tarjan's algorithm is checked, not proved. Each run of the system
+the search explores is a path of that graph, through the same states
+(`graph_path`), so where `ref model` says a property holds, no run
+satisfies the fairness and violates it (`Model.violatedIn_false`).
+Where it finds a fair cycle, the tableau gives its counterexample as a
+lasso, and `ref model` reports the violation only if the lasso passes
+`Model.validate`, the check `ref trace` makes. A lasso that passes is a
+behavior of the specification, it satisfies the fairness and it
+violates the property, as `Ltl.Sat` defines them
+(`Model.validate_sound`). A lasso that does not pass, or a search
+`checkNone` rejects, is `unknown`.
+
+The states `ref model` checks outside the constraints are exactly the
+initial states they rule out, and the steps they rule out from each
+reachable state (`Model.outside_exact`); as TLC, it checks the
+invariants on them and the action properties on the steps to them, and
+explores none of them.
+
+Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
+allows (`genStates_complete`): from a current state with nothing kept
+unevaluated, or for an initial predicate from none, each state of the
+variables, in their order, with nothing kept unevaluated and each value
+in the evaluator's order (`Val.canon`),
+that the action allows (`sem` says `TRUE`) is one `genStates` lists,
+wherever it answers. Each state it lists, `sem` checks, so none is
+wrong. The proof follows enumeration form by form (`states_complete`),
+with `sem_ext`: an answer known at a next state not complete yet is the
+answer at each state completing it, as `sem` makes a variable not given
+`unknown`, and what needs the state whole (a set or function kept
+unevaluated, which keeps the state it is made at, and `(ENABLED A)'`,
+`Ctx.whole`). A condition enumeration cannot decide yet keeps the states
+it might. `x' = e`, `x' \in S`, `x' \subseteq S` and `UNCHANGED` give a
+variable the value `sem` computes, or each value, with nothing kept
+unevaluated (else `unknown`), in the order of the variables (`Gen.put`).
+Enumeration looks a name up before it takes it for a built-in, as `sem`
+does, and rewrites no form into names a module may define. Each state it
+gives is in order, and so is each value (`states_canon`). So the
+successors the search takes from a state are, where `Model.steps`
+answers, exactly the states a step of the specification may go to, each
+variable given a value with nothing kept unevaluated, in order
+(`Model.steps_iff`), and the initial states exactly those the initial
+predicate allows (`Model.initStates_iff`). A state is a deadlock, where
+`Model.moves` answers, exactly when the next-state action allows no step
+from it (`Model.moves_iff`). An initial predicate is
+evaluated of a state as enumeration evaluates it, as the next state from
+none
+(`Ltl.holdsInit`): a state predicate means the same there as of the
+state current.
 
 ## Traces from any checker
 
@@ -168,7 +206,9 @@ TLC rebuilds a trace from fingerprints that no step allows.
 It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
-of its trace (`tests/ref_model_spec.py`). 201 agree, and three differ,
+of its trace, or an assumption false, or, where the configuration names
+no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 380
+agree, and three differ,
 each for a reason the script gives: TLC drops an initial predicate
 `TRUE` and finds no state where TLA⁺ has the empty one, and counts a
 level of initial states its constraint drops. The rest are
@@ -310,9 +350,9 @@ with twins in its context:
 - Every other operator on twins: `\cup`, `\cap`, `\`, `\subset`,
   `\subseteq`, `Cardinality` and `IsFiniteSet` beyond sets of atoms;
   `SUBSET`, `UNION`, `\X`, `->`, `Seq`, `Len`, `Head`, `Tail`, `Append`,
-  `\o`, `SubSeq`, `:>`, `@@`, record and function constructors,
-  `EXCEPT`, and the binders building sets and functions (`{x \in S :
-  P}`, `{e : x \in S}`, `[x \in S |-> e]`). Each must take twins to
+  `\o`, `SubSeq`, `:>`, `@@`, `Permutations`, record and function
+  constructors, `EXCEPT`, and the binders building sets and functions
+  (`{x \in S : P}`, `{e : x \in S}`, `[x \in S |-> e]`). Each must take twins to
   twins, and for those that build a value kept unevaluated, `Twin` must
   hold of the results.
 - The evaluator itself: `eval` and `op` by induction, an environment of

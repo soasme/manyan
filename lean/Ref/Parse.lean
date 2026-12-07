@@ -32,12 +32,21 @@ def symbols : List (String × String) :=
    ("::=", "::="), (":=", ":="),
    ("++", "++"), ("**", "**"), ("//", "//"), ("%%", "%%"), ("##", "##"), ("$$", "$$"), ("??", "??"),
    ("&&", "&&"), ("||", "||"), ("^^", "^^"), ("<:", "<:"), ("--", "--"), ("-|", "-|"), ("|-", "|-"),
-   ("|=", "|="), ("=|", "=|"), ("!!", "!!")]
+   ("|=", "|="), ("=|", "=|"), ("!!", "!!"), ("^+", "^+"), ("^*", "^*"), ("^#", "^#")]
+
+/-- Postfix operators a module may define. -/
+def postfixes : List String := ["^+", "^*", "^#"]
+
+/-- An operator of one argument the token is, prefix or postfix. -/
+def unary : Tok → Option String
+  | .sym o => if postfixes.contains o || ["[]", "<>", "~", "'"].contains o then some o else none
+  | .id o => if ["SUBSET", "UNION", "DOMAIN", "ENABLED", "UNCHANGED"].contains o then some o else none
+  | _ => none
 
 def words : List (String × String) :=
   [("lnot", "~"), ("neg", "~"), ("land", "/\\"), ("lor", "\\/"), ("leq", "<="), ("geq", ">="),
    ("union", "\\cup"), ("intersect", "\\cap"), ("circ", "\\o"), ("times", "\\X"), ("equiv", "<=>"),
-   ("neq", "#")]
+   ("neq", "#"), ("exists", "\\E"), ("forall", "\\A")]
 
 partial def tokenize (s : String) : Except String (Array Token) :=
   go s.toList 1 #[]
@@ -51,12 +60,11 @@ where
   | c :: cs, col, out =>
     let all := c :: cs
     if c.isWhitespace then go cs (col + 1) out
-    else if c.isDigit then
-      let ds := all.takeWhile Char.isDigit
-      go (all.drop ds.length) (col + ds.length) (push out (.num (String.ofList ds).toNat!) col)
-    else if c.isAlpha || c == '_' then
+    -- a word of letters, digits and _ is a name unless it is all digits: 1a is a name
+    else if c.isAlphanum || c == '_' then
       let w := all.takeWhile fun d => d.isAlphanum || d == '_'
-      go (all.drop w.length) (col + w.length) (push out (.id (String.ofList w)) col)
+      let t := if w.all Char.isDigit then .num (String.ofList w).toNat! else .id (String.ofList w)
+      go (all.drop w.length) (col + w.length) (push out t col)
     else if c == '"' then str cs [] (col + 1) col out
     else if c == '-' && all.take 4 == ['-', '-', '-', '-'] then
       let n := (all.takeWhile (· == '-')).length
@@ -116,7 +124,7 @@ def infixes : List (String × Nat) :=
    ("<:", 7), ("$$", 9), ("??", 9), ("##", 9), ("\\sqcup", 9), ("\\sqcap", 9), ("\\uplus", 9), ("\\wr", 9),
    ("++", 10), ("%%", 10), ("||", 10), ("\\oplus", 10), ("\\ominus", 11),
    ("**", 13), ("//", 13), ("&&", 13), ("\\otimes", 13), ("\\oslash", 13),
-   ("\\odot", 13), ("\\star", 13), ("\\bullet", 13), ("^^", 14),
+   ("\\odot", 13), ("\\star", 13), ("\\bullet", 13), ("\\bigcirc", 13), ("\\cdot", 5), ("^^", 14),
    ("-+->", 2), ("-|", 5), ("|-", 5), ("|=", 5), ("=|", 5), ("...", 9), ("!!", 9), ("$", 9), ("|", 10),
    ("--", 11), ("/", 13), ("&", 13)]
 
@@ -169,6 +177,16 @@ def ident : P String := do
   | .id x => pure x
   | t => throw s!"expected a name, not {repr t}"
 
+/-- A name declared, or an operator: `_++_` infix, `-._` prefix minus. -/
+def declName : P String := do
+  match ← peek, ← peek 1 with
+  | .id "_", .sym o =>
+    let _ ← next; let _ ← next
+    if !postfixes.contains o then let _ ← ident   -- _++_; _^+ has no second _
+    pure o
+  | .sym "-", .sym "." => let _ ← next; let _ ← next; let _ ← ident; pure "-."
+  | _, _ => ident
+
 /-- `e` with `@` the name `@e`, except where an `EXCEPT` inside binds `@`. -/
 partial def atExpr : Expr → Expr
   | .name "@" => .name "@e"
@@ -213,16 +231,23 @@ def product : List (Expr × Expr) → Expr → String × Expr × Expr
   | bounds, body => ("#t", .op "\\X" (bounds.map (·.2)),
       bounds.zipIdx.foldr (fun ((p, _), i) e => letPat p (.op "app" [.name "#t", .int (i + 1)]) e) body)
 
-/-- `a \supseteq b` is `b \subseteq a`. -/
-def infixExpr (o : String) (a b : Expr) : Expr :=
-  match o with
-  | "\\supseteq" => .op "\\subseteq" [b, a]
-  | "\\supset" => .op "\\subset" [b, a]
-  | _ => .op o [a, b]
-
 def isSubscript : Tok → Bool
   | .id s => s.startsWith "_"
   | _ => false
+
+/-- Whether `I(p, ...) == INSTANCE` comes next. -/
+def instanceAhead : P Bool := do
+  if (← peek 1) != .sym "(" then return false
+  let mut k := 2
+  let mut depth := 1
+  while depth > 0 do
+    match ← peek k with
+    | .sym "(" => depth := depth + 1
+    | .sym ")" => depth := depth - 1
+    | .sym "end" => return false
+    | _ => pure ()
+    k := k + 1
+  pure ((← peek k) == .sym "==" && (← peek (k + 1)) == .id "INSTANCE")
 
 mutual
 partial def expr (min : Nat := 0) : P Expr := do
@@ -234,11 +259,12 @@ partial def expr (min : Nat := 0) : P Expr := do
       | _ => none
     let some (o, prec) := found | break
     if prec < min then break
+    if o == "-" && (← peek 1) == .sym "." then break   -- -. a == e, a definition after this one
     let _ ← next
     let rhs ← expr (prec + 1)
     lhs := match o, lhs, product with
       | "\\X", .op "\\X" fs, true => .op "\\X" (fs ++ [rhs])  -- A \X B \X C has three factors
-      | _, _, _ => infixExpr o lhs rhs
+      | _, _, _ => .op o [lhs, rhs]
     product := o == "\\X"
   pure lhs
 
@@ -307,24 +333,43 @@ partial def junction (bullet : String) (col : Nat) : P Expr := do
 
 partial def primary : P Expr := do
   let col := ((← peekToken).map (·.col)).getD 0
+  -- An operator of one argument as an argument, as in F(SUBSET) or F(^+): LAMBDA a : SUBSET a;
+  -- a postfix one applied as a prefix one, as in ^+(4)
+  if let some o := unary (← peek) then
+    if (← peek 1) == .sym "," || (← peek 1) == .sym ")" then
+      let _ ← next
+      return .lambda ["$a"] (.op o [.name "$a"])
+    if postfixes.contains o && (← peek 1) == .sym "(" then
+      let _ ← next; let _ ← next
+      let [a] ← list ")" | throw s!"{o} applied to other than one argument"
+      return ← suffix (.op o [a])
   if let .sym o := ← peek then
     if (infixes.lookup o).isSome then
       -- An infix operator as an argument, as in F(+, 1): LAMBDA a, b : a + b
       if (← peek 1) == .sym "," || (← peek 1) == .sym ")" then
         let _ ← next
-        return .lambda ["$a", "$b"] (infixExpr o (.name "$a") (.name "$b"))
+        return .lambda ["$a", "$b"] (.op o [.name "$a", .name "$b"])
       -- applied as a prefix one, as in (+)(1, 2); -(1) negates, /\ (A) is a conjunction
       if !["-", "/\\", "\\/"].contains o && (← peek 1) == .sym "(" then
         let _ ← next; let _ ← next
         let [a, b] ← list ")" | throw s!"{o} applied to other than two arguments"
-        return ← suffix (infixExpr o a b)
+        return ← suffix (.op o [a, b])
   match ← next with
   | .num n => suffix (.int n)
   | .str s => suffix (.str s)
   | .sym "(" => do let e ← expr; expect ")"; suffix e
   | .sym "/\\" => junction "/\\" col
   | .sym "\\/" => junction "\\/" col
-  | .sym "-" => pure (.op "-." [← expr 12])
+  | .sym "-" =>
+    -- -. as an argument, as in F(-.): LAMBDA a : -a; or applied, as in -.(4)
+    if (← peek) == .sym "." && ((← peek 1) == .sym "," || (← peek 1) == .sym ")") then
+      let _ ← next
+      return .lambda ["$a"] (.op "-." [.name "$a"])
+    if (← peek) == .sym "." && (← peek 1) == .sym "(" then
+      let _ ← next; let _ ← next
+      let [a] ← list ")" | throw "-. applied to other than one argument"
+      return ← suffix (.op "-." [a])
+    pure (.op "-." [← expr 12])
   | .sym "--" => pure (.op "-." [.op "-." [← expr 12]])   -- --2, not the infix --
   | .sym "~" => pure (.op "~" [← expr 4])
   | .sym "[]" => pure (.op "[]" [← expr 4])
@@ -377,6 +422,21 @@ partial def primary : P Expr := do
         expect "=="
         let i ← instanceP x
         modify fun s => { s with lifted := s.lifted.push i }
+      else if ← instanceAhead then
+        let x ← ident
+        let ps ← params
+        expect "=="
+        let i ← instanceP x ps
+        modify fun s => { s with lifted := s.lifted.push i }
+      else if ← isId "RECURSIVE" then   -- LET RECURSIVE s(_): each definition is in scope in its body
+        let _ ← next
+        repeat
+          let _ ← declName
+          if ← isSym "(" then
+            while !(← isSym ")") do let _ ← next
+            let _ ← next
+          if !(← isSym ",") then break
+          let _ ← next
       else defs := defs.push (← definition)
     expect "IN"
     let body ← expr
@@ -392,12 +452,34 @@ partial def primary : P Expr := do
     expect "("
     let s ← expr
     expect ","
-    expect "LAMBDA"
-    let x ← ident
-    expect ":"
-    let p ← expr
+    let t ← expr   -- LAMBDA x : p, or an operator's name
     expect ")"
-    suffix (.bind .select x s p)
+    match t with
+    | .lambda [x] p => suffix (.bind .select x s p)
+    | .name g => suffix (.bind .select "$a" s (.op g [.name "$a"]))
+    | _ => throw "SelectSeq with a test other than a LAMBDA or an operator's name"
+  | .id "SortSeq" => do
+    expect "("
+    let s ← expr
+    expect ","
+    let t ← expr   -- LAMBDA x, y : p, or an operator's name
+    expect ")"
+    -- TLC's: LET Perm == CHOOSE p \in Permutations(1..Len(s)) : \A i, j \in 1..Len(s) :
+    -- i < j => Op(s[p[i]], s[p[j]]) \/ s[p[i]] = s[p[j]] IN [i \in 1..Len(s) |-> s[Perm[i]]],
+    -- chosen among the sequences: where each such p gives one, it is that one.
+    let ord (a b : Expr) : Expr := match t with
+      | .name g => .op g [a, b]
+      | _ => .op "$Op" [a, b]
+    let at_ (i : String) : Expr := .op "app" [.name "$s", .op "app" [.name "$p", .name i]]
+    let dom := Expr.op ".." [.int 1, .op "Len" [.name "$s"]]
+    let sorted := .bind .all "$i" dom (.bind .all "$j" dom (.op "=>" [.op "<" [.name "$i", .name "$j"],
+      .op "\\/" [ord (at_ "$i") (at_ "$j"), .op "=" [at_ "$i", at_ "$j"]]]))
+    let seqs := .bind .map "$p" (.bind .filter "$p" (.op "Permutations" [dom]) sorted) (.bind .fcn "$i" dom (at_ "$i"))
+    let e := Expr.letIn "$s" [] s (.bind .choose "$t" seqs (.bool true))
+    match t with
+    | .lambda [x, y] p => suffix (.letIn "$Op" [x, y] p e)
+    | .name _ => suffix e
+    | _ => throw "SortSeq with an order other than a LAMBDA or an operator's name"
   | .id l =>
     if (← isSym ":") && (← peek 1) == .sym ":" then   -- L :: e, e named D!L
       let _ ← next; let _ ← next
@@ -444,6 +526,8 @@ partial def suffix (e : Expr) : P Expr := do
   else if ← isSym "'" then
     let _ ← next
     suffix (.op "'" [e])
+  else if let .sym o := ← peek then
+    if postfixes.contains o then let _ ← next; suffix (.op o [e]) else pure e
   else pure e
 
 /-- `{a, b}`, `{x \in S : P}` or `{e : x \in S}`. -/
@@ -545,7 +629,7 @@ partial def params : P (List String) := do
   expect "("
   let mut ps := #[]
   repeat
-    ps := ps.push (← ident)
+    ps := ps.push (← declName)
     if ← isSym "(" then   -- Op(_, _): an operator parameter
       while !(← isSym ")") do let _ ← next
       let _ ← next
@@ -554,10 +638,18 @@ partial def params : P (List String) := do
   expect ")"
   pure ps.toList
 
-/-- `F == e`, `F(p, Op(_)) == e`, `a ++ b == e` or `f[x \in S] == e`. -/
+/-- `F == e`, `F(p, Op(_)) == e`, `a ++ b == e`, `-. a == e` or `f[x \in S] == e`. -/
 partial def definition : P (String × List String × Expr) := do
+  if (← peek) == .sym "-" && (← peek 1) == .sym "." then
+    let _ ← next; let _ ← next
+    let a ← ident
+    expect "=="
+    return ("-.", [a], ← expr)
   let f ← ident
   if let .sym o := ← peek then
+    if postfixes.contains o && (← peek 1) == .sym "==" then   -- a ^+ == e
+      let _ ← next; let _ ← next
+      return (o, [f], ← expr)
     if (infixes.lookup o).isSome && (← peek 2) == .sym "==" then
       let _ ← next
       let b ← ident
@@ -572,8 +664,13 @@ partial def definition : P (String × List String × Expr) := do
     let bs ← bounds false
     expect "]"
     expect "=="
-    -- The function, `$self` in its body, is recursive.
-    let (x, s, body) := product bs (.letIn f [] (.name "$self") (← expr))
+    -- The function, `$self` in its body, is recursive; where the body does not
+    -- apply it, it is `[x \in S |-> e]`, as TLA⁺ defines it.
+    let e ← expr
+    if !e.uses.contains f then
+      let (x, s, body) := product bs e
+      return (f, [], .bind .fcn x s body)
+    let (x, s, body) := product bs (.letIn f [] (.name "$self") e)
     return (f, [], .bind .recfcn x s body)
   expect "=="
   pure (f, [], ← expr)
@@ -611,34 +708,26 @@ structure Module where
   vars : List String := []
   defs : List (String × List String × Expr) := []
   assumes : List Expr := []
+  arities : List (String × Nat) := []   -- of the constants declared Op(_, _)
 
-def skipArity : P Unit := do
-  if ← isSym "(" then   -- CONSTANT Op(_, _)
-    while !(← isSym ")") do let _ ← next
-    let _ ← next
+/-- The arity a declaration gives, as `Op(_, _)`: 0 for a name alone. -/
+def arity : P Nat := do
+  if !(← isSym "(") then return 0
+  let _ ← next
+  let mut k := 1
+  while !(← isSym ")") do
+    if (← next) == .sym "," then k := k + 1
+  let _ ← next
+  pure k
 
-def names : P (List String) := do
-  let mut out := #[← ident]
-  skipArity
+def decls : P (List (String × Nat)) := do
+  let mut out := #[(← declName, ← arity)]
   while ← isSym "," do
     let _ ← next
-    out := out.push (← ident)
-    skipArity
+    out := out.push (← declName, ← arity)
   pure out.toList
 
-/-- Whether `I(p, ...) == INSTANCE` comes next. -/
-def instanceAhead : P Bool := do
-  if (← peek 1) != .sym "(" then return false
-  let mut k := 2
-  let mut depth := 1
-  while depth > 0 do
-    match ← peek k with
-    | .sym "(" => depth := depth + 1
-    | .sym ")" => depth := depth - 1
-    | .sym "end" => return false
-    | _ => pure ()
-    k := k + 1
-  pure ((← peek k) == .sym "==" && (← peek (k + 1)) == .id "INSTANCE")
+def names : P (List String) := return (← decls).map (·.1)
 
 /-- A module, and the modules inside it. A module inside another is
 named by the path to it, `A/B`, and seen, as SANY sees it, only from
@@ -667,16 +756,33 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         scope := ((n.name.splitOn "/").getLast!, n.name) :: scope
       else let _ ← next
     | .id "EXTENDS" => let _ ← next; m := { m with extends_ := (← names).map fun x => (scope.lookup x).getD x }
-    | .id "CONSTANT" | .id "CONSTANTS" => let _ ← next; m := { m with consts := m.consts ++ (← names) }
+    | .id "CONSTANT" | .id "CONSTANTS" =>
+      let _ ← next
+      let ds ← decls
+      m := { m with consts := m.consts ++ ds.map (·.1), arities := m.arities ++ ds.filter (·.2 > 0) }
     | .id "VARIABLE" | .id "VARIABLES" => let _ ← next; m := { m with vars := m.vars ++ (← names) }
     | .id "ASSUME" | .id "ASSUMPTION" | .id "AXIOM" =>
       let _ ← next
-      if (← peek 1) == .sym "==" then let _ ← next; let _ ← next
-      m := { m with assumes := m.assumes ++ [← expr] }
+      if (← peek 1) == .sym "==" then   -- ASSUME A == e defines A, as THEOREM does
+        let x ← ident
+        let _ ← next
+        m := { m with defs := m.defs ++ [(x, [], ← expr)], assumes := m.assumes ++ [.name x] }
+      else m := { m with assumes := m.assumes ++ [← expr] }
     | .id "THEOREM" | .id "LEMMA" | .id "PROPOSITION" | .id "COROLLARY" =>
+      -- ref checks no proofs: the statement and its proof are skipped, up to a token
+      -- no further in than the theorem that is not a step (<1>2) or of a proof
+      let c0 := ((← peekToken).map (·.col)).getD 0
       let _ ← next
-      if (← peek 1) == .sym "==" then let _ ← next; let _ ← next
-      let _ ← expr
+      repeat
+        let some t ← peekToken | break
+        let after ← peek 1
+        let proof := match t.tok with
+          | .sym "<" => true
+          | .id k => ["PROOF", "BY", "OBVIOUS", "OMITTED", "QED", "PROVE", "NEW"].contains k ||
+                     k == "ASSUME" && after == .id "NEW"
+          | _ => false
+        if [.sym "====", .sym "----", .sym "end"].contains (← peek) || t.col ≤ c0 && !proof then break
+        let _ ← next
     | .id "LOCAL" =>
       let _ ← next
       if ← isId "INSTANCE" then   -- seen in this module only
@@ -709,7 +815,8 @@ it, the text between them not read. -/
 partial def modulesP : P (List Module) := do
   let mut out := []
   repeat
-    while !(← isId "MODULE") && (← peek) != .sym "end" do let _ ← next
+    -- a module starts at ---- MODULE; a MODULE in the text between modules is text
+    while !((← peek) == .sym "----" && (← peek 1) == .id "MODULE") && (← peek) != .sym "end" do let _ ← next
     if (← peek) == .sym "end" then break
     let (m, inner) ← moduleP
     out := out ++ m :: inner
@@ -752,6 +859,12 @@ def sections : List String :=
    "CONSTANT", "CONSTANTS", "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS",
    "CHECK_DEADLOCK", "SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION", "POSTCONDITIONS", "_POSSIBLE", "_PERIODIC"]
 
+/-- What `C <- D` gives `C`: a definition, or an operator, as in `Plus <- +`. -/
+def substTarget : P String := do
+  match ← next with
+  | .id y | .sym y => pure y
+  | t => throw s!"expected a name, not {repr t}"
+
 partial def configP : P Config := do
   let mut c : Config := {}
   let mut part := ""
@@ -785,7 +898,7 @@ partial def configP : P Config := do
       | "CONSTANT" | "CONSTANTS" =>
         if ← isSym "<-" then
           let _ ← next
-          c := { c with substs := c.substs ++ [(w, ← ident)] }
+          c := { c with substs := c.substs ++ [(w, ← substTarget)] }
         else if ← isSym "(" then
           let _ ← next
           let args ← list ")"
@@ -795,6 +908,12 @@ partial def configP : P Config := do
           expect "="
           c := { c with consts := c.consts ++ [(w, ← expr 6)] }
       | _ => throw s!"{w} outside a section of the configuration"
+    -- ++ <- Plus: an operator a constant declares
+    | .sym o =>
+      if (part == "CONSTANT" || part == "CONSTANTS") && (← peek 1) == .sym "<-" then
+        let _ ← next; let _ ← next
+        c := { c with substs := c.substs ++ [(o, ← substTarget)] }
+      else throw s!"unexpected {repr (Tok.sym o)} in the configuration"
     | t => throw s!"unexpected {repr t} in the configuration"
   pure c
 

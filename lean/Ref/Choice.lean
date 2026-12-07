@@ -200,7 +200,7 @@ theorem bool_of_iff {a b : Bool} (h : a = true ↔ b = true) : a = b := by
 
 theorem pairwise_of_pairs {P : Val → Val → Prop} : ∀ {l : List Val}, (∀ p ∈ pairs l, P p.1 p.2) → l.Pairwise P
   | [], _ => .nil
-  | a :: l, h => List.pairwise_cons.2
+  | a :: _, h => List.pairwise_cons.2
       ⟨fun b hb => h (a, b) (List.mem_append_left _ (List.mem_map_of_mem hb)),
        pairwise_of_pairs fun p hp => h p (List.mem_append_right _ hp)⟩
 

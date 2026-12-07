@@ -42,3 +42,19 @@ undefined: = between values of different kinds
 <<5, 3, 15, 7, 31, 255>>
 <<1, 2>>
 <<3, -1, {1, 2}, 3, 7, <<1, 2>>, -1, 1>>
+TRUE
+FALSE
+13
+<<7, 0>>
+<<TRUE, FALSE, TRUE>>
+<<<<1, 2>>, 3>>
+<<3, 4, 5, 6, {{}, {{1}}, {{1}, {2}}, {{2}}}, {1, 2}>>
+<<<<2, 4>>, <<2, 3>>>>
+<<<<63, 4>>, <<63, 5>>>>
+{2, 3}
+<<{<<1, 2, 3>>, <<1, 3, 2>>, <<2, 1, 3>>, <<2, 3, 1>>, <<3, 1, 2>>, <<3, 2, 1>>}, {<<>>}, 120>>
+unknown: Permutations of a set not enumerated
+undefined: Permutations of a value that is not a set
+<<<<1, 2, 3>>, <<"a", "b">>, <<1, 1, 2, 2>>, <<>>>>
+<<5, 1>>
+unknown: CHOOSE among several values: that is the choice function's

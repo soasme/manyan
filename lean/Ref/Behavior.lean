@@ -362,6 +362,60 @@ theorem searched_inj {U : σ → Prop} (hi : ∀ s ∈ init, U s)
     | step _ h _ => obtain ⟨ts, x, e, ht⟩ := h; exact hn _ ts x _ e ht
   exact fun s s' ⟨_, r⟩ ⟨_, r'⟩ => hk s s' (hu r) (hu r')
 
+/-! ## Each key once -/
+
+theorem fresh_nodup {seen : List κ} : ∀ {ts : List σ}, ((fresh key seen ts).map key).Nodup
+  | [] => by simp [fresh]
+  | t :: ts => by
+    unfold fresh
+    split
+    · exact fresh_nodup
+    · rw [List.map_cons, List.nodup_cons]
+      refine ⟨fun hm => ?_, fresh_nodup⟩
+      obtain ⟨t', ht', e⟩ := List.mem_map.1 hm
+      exact (fresh_sub key ht').2 (by rw [e]; exact .head _)
+
+/-- A level holds each of its keys once, where its frontier does. -/
+theorem levels_nodup {next : σ → M (List σ × β)} :
+    ∀ {fuel seen frontier out}, (frontier.map key).Nodup →
+      levels key next fuel seen frontier = .ok out → ∀ l ∈ out, (l.map (key ·.1)).Nodup
+  | _, _, [], out, _, h => by
+    simp only [levels, pure, Except.pure, Except.ok.injEq] at h; subst h; intro l hl; cases hl
+  | 0, _, _ :: _, _, _, h => by simp [levels, unknown, throw, throwThe, MonadExceptOf.throw] at h
+  | fuel + 1, seen, s :: ss, out, hf, h => by
+    simp only [levels, bind, Except.bind] at h
+    split at h; · cases h
+    rename_i l hl
+    split at h; · cases h
+    rename_i ls hls
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    intro l' hl'
+    rcases List.mem_cons.1 hl' with rfl | hl'
+    · have e : l'.map (key ·.1) = (s :: ss).map key := by rw [← (visit_ok hl).1, List.map_map]; rfl
+      rw [e]; exact hf
+    · exact levels_nodup fresh_nodup hls l' hl'
+
+omit [DecidableEq κ] in
+theorem flatten_nodup {f : Visit σ β → κ} : ∀ {out : List (List (Visit σ β))},
+    (∀ l ∈ out, (l.map f).Nodup) → (∀ j k u v, j < k → At out j u → At out k v → f u ≠ f v) →
+    (out.flatten.map f).Nodup
+  | [], _, _ => by simp
+  | l :: out, h1, h2 => by
+    rw [List.flatten_cons, List.map_append, List.nodup_append]
+    refine ⟨h1 l (.head _), flatten_nodup (fun l' hl' => h1 l' (.tail _ hl'))
+      (fun j k u v hjk hu hv => h2 (j + 1) (k + 1) u v (by omega) (at_cons_succ.2 hu) (at_cons_succ.2 hv)), ?_⟩
+    intro a ha b hb
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ha
+    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hb
+    obtain ⟨l', hl', hvl⟩ := List.mem_flatten.1 hv
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hl'
+    exact h2 0 (k + 1) u v (by omega) (at_cons_zero.2 hu) (at_cons_succ.2 ⟨out[k], by simp [hk], hvl⟩)
+
+/-- The levels hold each key once: with `explore_sound` and
+`explore_complete`, one state for each key of a reachable state. -/
+theorem explore_nodup (h : explore key next fuel init = .ok out) : (out.flatten.map (key ·.1)).Nodup :=
+  flatten_nodup (levels_nodup fresh_nodup h) (explore_levels h).apart
+
 /-! ## The first level with a state a check fails on -/
 
 /-- The first level with a state `bad` holds of. -/
@@ -497,9 +551,9 @@ theorem freshFast_eq : ∀ {hs : Std.HashSet κ} {ls : List κ} (ts : List σ), 
     have hc : hs.contains (key t) = decide (key t ∈ ls) := by
       rw [Bool.eq_iff_iff, Std.HashSet.contains_iff_mem, h]; simp
     by_cases ht : key t ∈ ls
-    · simp only [freshFast, fresh, hc, ht, decide_true, if_true]
+    · simp only [freshFast, fresh, hc, ht, decide_true, ite_true]
       exact freshFast_eq ts h
-    · simp only [freshFast, fresh, hc, ht, decide_false, Bool.false_eq_true, if_false]
+    · simp only [freshFast, fresh, hc, ht, decide_false, Bool.false_eq_true, ite_false]
       have ih := freshFast_eq (hs := hs.insert (key t)) (ls := key t :: ls) ts fun a => by
         rw [Std.HashSet.mem_insert, beq_iff_eq, h, List.mem_cons, eq_comm]
       refine ⟨by rw [ih.1], fun a => ?_⟩

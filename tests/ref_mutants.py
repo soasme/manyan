@@ -35,7 +35,7 @@ MUTANTS = [
      'if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true',
      'if !(x.all Val.ground && y.all Val.ground) then pure true'),
     ("an operator argument's operands swapped", 'Ref/Parse.lean',
-     'infixExpr o (.name "$a") (.name "$b")', 'infixExpr o (.name "$b") (.name "$a")'),
+     '.op o [.name "$a", .name "$b"]', '.op o [.name "$b", .name "$a"]'),
     ("hexadecimal numerals read in base 10", 'Ref/Parse.lean',
      "| 'h' => 16 | _ => 0", "| 'h' => 10 | _ => 0"),
     ("a variable a state does not give undefined", 'Ref/Sem.lean',
@@ -46,8 +46,8 @@ MUTANTS = [
     ("enumeration takes one \\E witness", 'Ref/Gen.lean',
      '(← asSet (← g.eval t ρ S)).flatMapM fun v =>', '((← asSet (← g.eval t ρ S)).take 1).flatMapM fun v =>'),
     ("enumeration ignores the [A]_v stutter", 'Ref/Gen.lean',
-     '| .op "[A]_" [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))',
-     '| .op "[A]_" [a, _] => go t ρ a'),
+     '| "[A]_", [a, v] => do pure ((← go t ρ a) ++ (← unchanged v))',
+     '| "[A]_", [a, _] => go t ρ a'),
     ("ENABLED not enumerated", 'Ref/Check.lean',
      'let w := if univ.isSome then w else', 'let w := if true then w else'),
     ("action constraints ignored", 'Ref/Check.lean',
@@ -98,8 +98,23 @@ MUTANTS = [
      '        scope := ((n.name.splitOn "/").getLast!, n.name) :: scope\n', ''),
     ("a module inside a module inside the spec seen from it", 'Ref/Parse.lean',
      'let mut m : Module := { name := path ++ name }', 'let mut m : Module := { name := name }'),
+    ("x' = e given a value kept unevaluated", 'Ref/Gen.lean',
+     'if v.ground then pure [g.put t x v]', 'if true then pure [g.put t x v]'),
+    ("UNCHANGED keeps only a tuple's first component", 'Ref/Gen.lean',
+     'List.flatten <$> vs.mapM (leaves n ρ)', 'List.flatten <$> (vs.take 1).mapM (leaves n ρ)'),
     ("x' \\subseteq S not enumerated", 'Ref/Gen.lean',
-     'if (g.target fuel ρ l).isSome then go t ρ (.op "\\\\in" [l, .op "SUBSET" [S]]) else guard', 'guard'),
+     '| "\\\\subseteq", [l, S] => match g.target fuel ρ l with', '| "\\\\subseteq", [l, S] => match (none : Option String) with'),
+    ("x' \\subseteq S given a subset out of order", 'Ref/Gen.lean',
+     'g.put t x (Val.set m).canon)', 'g.put t x (Val.set m))'),
+    ("a state with a value kept unevaluated searched", 'Ref/Check.lean',
+     'if !ts.all (State.plain md.c.w.vars) then unknown', 'if false then unknown'),
+    ("a rank rising along an edge of the tableau's product accepted", 'Ref/Check.lean',
+     'u < n && comp[u]! ≤ comp[v]! && (comp[u]! != comp[v]!', 'u < n && (comp[u]! != comp[v]!'),
+    ("a component's blocking <> one an edge inside it fulfils", 'Ref/Check.lean',
+     'eventualities.find? (!fulfilled[k]!.contains ·)', 'eventualities.find? (fulfilled[k]!.contains ·)'),
+    ("a <> put off and not left to the next step", 'Ref/Check.lean',
+     'expand ns rest { w with next := insertSorted i w.next, deferred := insertSorted i w.deferred }',
+     'expand ns rest { w with deferred := insertSorted i w.deferred }'),
     ("a primed name behind a LET not a target", 'Ref/Gen.lean',
      '  | n + 1, ρ, .letIn x ps d body => target n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body\n', ''),
     ("LOCAL INSTANCE seen from a module extending it", 'Ref/Check.lean',
@@ -115,7 +130,7 @@ MUTANTS = [
     ("the tableau accepting a cycle that leaves a <> unfulfilled", 'Ref/Check.lean',
      'cyclic[k]! && eventualities.all (fulfilled[k]!.contains ·)', 'cyclic[k]!'),
     ("the counterexample's loop one state late", 'Ref/Check.lean',
-     'pure (some (run.map (nodes[·]!.1), toK.length))', 'pure (some (run.map (nodes[·]!.1), toK.length + 1))'),
+     'pure (.lasso (run.map (nodes[·]!.1)) toK.length)', 'pure (.lasso (run.map (nodes[·]!.1)) (toK.length + 1))'),
     ("the counterexample's cycle without the edges fulfilling each <>", 'Ref/Check.lean',
      'for (a, b) in needed do', 'for (a, b) in needed.take 0 do'),
     ("an operator out of scope accepted", 'Ref/Check.lean',
@@ -151,7 +166,7 @@ for name, f, a, b in MUTANTS:
     src = open(p).read()
     try:
         open(p, 'w').write(src.replace(a, b))
-        r = subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True, text=True)
+        r = subprocess.run(['lake', 'build', 'ref', 'Ref.Audit'], cwd=L, capture_output=True, text=True)
         if r.returncode != 0:
             # a theorem that no longer holds is a catch; an error in the mutated file, a bad mutant
             errors = re.findall(r'^error: (\S+?\.lean):', r.stdout + r.stderr, re.M)
@@ -163,6 +178,6 @@ for name, f, a, b in MUTANTS:
         print(f'{name}: ' + (', '.join(bad) if bad else 'SURVIVED'), flush=True)
     finally:
         open(p, 'w').write(src)
-subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True)
+subprocess.run(['lake', 'build', 'ref', 'Ref.Audit'], cwd=L, capture_output=True)
 print(f'{len(MUTANTS) - survived}/{len(MUTANTS)} mutants caught')
 sys.exit(1 if survived else 0)
