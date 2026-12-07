@@ -743,12 +743,15 @@ def Model.explore (md : Model) : M (List (List (Visit State (List State))) × Li
   let fuel := match md.univ with | some u => u.length | none => 1000000
   pure (← exploreFast stateKey md.successors fuel init, outside)
 
-/-- The state graph of the levels. -/
+/-- The state graph of the levels: each state numbered by its place in
+them, and a state reached, initial or a successor, by the number of the
+state with its key (`graph_path`). -/
 def graph (levels : List (List (Visit State (List State)))) : Graph :=
-  let states := levels.flatten.toArray.map (·.1)
-  let ids : Std.HashMap (List (List Int)) Nat := states.zipIdx.foldl (fun m (s, i) => m.insert (stateKey s) i) {}
-  { states, init := List.range (levels.headD []).length,
-    succ := levels.flatten.toArray.map fun (_, ts, _) => ts.map fun t => ids.getD (stateKey t) 0 }
+  let vs := levels.flatten.toArray
+  let ids : Std.HashMap (List (List Int)) Nat :=
+    (List.range vs.size).foldl (fun m i => m.insert (stateKey vs[i]!.1) i) {}
+  let id (s : State) := ids.getD (stateKey s) 0
+  { states := vs.map (·.1), init := (levels.headD []).map (id ·.1), succ := vs.map (·.2.1.map id) }
 
 /-- `P` of a property `[]P`, `P` a state predicate or `[A]_v`, and
 whether it is an action. -/

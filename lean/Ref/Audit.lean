@@ -12,6 +12,7 @@ import Ref.Fragment
 import Ref.Behavior
 import Ref.GenComplete
 import Ref.Tableau
+import Ref.Graph
 
 /-!
 # What is proved, and on what
@@ -56,6 +57,8 @@ namespace Ref
 #assert_axioms number_spec expand_complete tableau_first tableau_next
 -- Where the search of the tableau's product finds no fair cycle, and what it built checks, no behavior satisfies the formula.
 #assert_axioms tableau_none satisfiable_none
+-- A run of the system the search explores is a path of the graph of its levels (`Ref/Graph.lean`).
+#assert_axioms graph_path
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good
