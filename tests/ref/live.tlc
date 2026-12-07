@@ -1,0 +1,16 @@
+Error: Temporal property P was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 6, col 9 to line 6, col 24 of module Live>
+x = 1
+
+State 3: <Next line 6, col 9 to line 6, col 24 of module Live>
+x = 2
+
+Back to state 1: <Next line 6, col 9 to line 6, col 24 of module Live>
+
+Finished checking temporal properties in 00s at 2026-12-07 14:37:40

@@ -262,10 +262,11 @@ REF = lean/.lake/build/bin/ref
 $(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
 	cd lean && lake build && lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior
 
-# ref trace on ITF traces: each line of tests/ref/cases is a module, a trace and maybe a universe.
+# ref trace on traces TLC prints and ITF: each line of tests/ref/cases is
+# a module, a trace T and maybe a universe U; TU.out what ref prints.
 test-ref: $(REF)
 	@cd tests/ref && fail=0; while read -r m t u; do \
-	  ../../$(REF) trace $$m.tla $$m.cfg $$t.itf.json $$u | diff -u $$t$$u.out - || fail=1; \
+	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$t$$u.out - || fail=1; \
 	done < cases; exit $$fail
 
 fuzz-ref: manyan $(REF)
