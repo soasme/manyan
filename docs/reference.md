@@ -105,9 +105,10 @@ the values Manyan prints for them. A checker can be tested the same way.
   `validate` accepts is a fair behavior that violates the property
   (`Model.validate_sound`), so is each violation `ref model` reports.
 - **Search.** Level `k` of the search holds the states reachable in `k`
-  steps and in no fewer. The depth reported for an invariant or a
-  deadlock is the least position at which some behavior violates it,
-  and no behavior violates what is not reported (`explore_*`,
+  steps and in no fewer. The states counted are the reachable states,
+  each once (`Model.states_exact`). The depth reported for an invariant
+  or a deadlock is the least position at which some behavior violates
+  it, and no behavior violates what is not reported (`explore_*`,
   `firstBad_*`, `Model.explore_eq`).
 - **Enumeration.** Where it answers, the successors of a state, and the
   initial states, are exactly the states the action or the initial

@@ -128,6 +128,41 @@ theorem graph_path {next : State → M (List State × List State)} {fuel : Nat} 
     rw [getElem!_pos _ _ (by simpa using hlt), Array.getElem_map, ← getElem!_pos vs _ hlt]
     exact hk
 
+/-- The states `ref model` counts are the reachable states of the system
+it searched, each once. -/
+theorem Model.states_exact {md : Model} {levels outside} (hx : md.explore = .ok (levels, outside)) :
+    ∃ init, md.initial = .ok (init, outside) ∧ (graph levels).states.toList.Nodup ∧
+      ∀ s, s ∈ (graph levels).states.toList ↔ (searched md.successors init).Reachable s := by
+  obtain ⟨init, fuel, hi, he, hc⟩ := Model.explore_eq hx
+  have plain : ∀ {n s}, (searched md.successors init).Reach n s → s.plain md.c.w.vars := by
+    intro n s r
+    induction r with
+    | init h => exact Model.initial_plain hi _ h
+    | step _ hst _ => obtain ⟨ts, x, hts, ht⟩ := hst; exact Model.successors_plain hts _ ht
+  have hs : (graph levels).states.toList = levels.flatten.map (·.1) := by simp [graph]
+  have atOf : ∀ v ∈ levels.flatten, ∃ k, At levels k v := by
+    intro v hv
+    obtain ⟨l, hl, hvl⟩ := List.mem_flatten.1 hv
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hl
+    exact ⟨k, levels[k], by simp [hk], hvl⟩
+  refine ⟨init, hi, ?_, fun s => ?_⟩
+  · rw [hs]
+    have := explore_nodup he
+    rw [List.Nodup, List.pairwise_map] at this ⊢
+    exact this.imp fun h e => h (congrArg stateKey e)
+  · rw [hs]
+    constructor
+    · intro hm
+      obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm
+      obtain ⟨k, hk⟩ := atOf v hv
+      exact ⟨k, (explore_sound he k v hk).1⟩
+    · rintro ⟨n, r⟩
+      obtain ⟨m, _, v, ⟨l, hl, hvl⟩, e⟩ := explore_complete hc he r
+      have hvf : v ∈ levels.flatten := List.mem_flatten.2 ⟨l, List.mem_of_getElem? hl, hvl⟩
+      obtain ⟨k, hk⟩ := atOf v hvf
+      have := plain_inj (plain (explore_sound he k v hk).1) (plain r) e
+      exact List.mem_map.2 ⟨v, hvf, this⟩
+
 /-- A formula's meaning on the images of a behavior's states is its
 meaning on the behavior of the images. -/
 theorem Ltl.sat_comp {α σ τ : Type} (I : α → τ → τ → Bool → Prop) (h : σ → τ) :

@@ -80,7 +80,9 @@ The keys are as fine as the steps: `stateKey` tells apart states of the
 variables with nothing kept unevaluated (`plain_inj`, by `enc_inj`), and
 every state the search of `ref model` is given is such, of the universe
 or enumerated, else `unknown` (`Model.candidates`); so the search is
-`explore`, with no assumption on its keys left (`Model.explore_eq`).
+`explore`, with no assumption on its keys left (`Model.explore_eq`), and
+the states it counts are the reachable states, each once
+(`Model.states_exact`, by `explore_nodup`).
 A property that holds is decided by the tableau (`Ref/Tableau.lean`).
 `number` numbers a formula by its subformulas, each operand before the
 formula it is of (`number_spec`), and a behavior that satisfies a

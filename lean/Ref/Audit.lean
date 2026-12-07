@@ -59,6 +59,8 @@ namespace Ref
 #assert_axioms tableau_none satisfiable_none
 -- A run of the system the search explores is a path of the graph of its levels (`Ref/Graph.lean`).
 #assert_axioms graph_path Model.violatedIn_false
+-- The states `ref model` counts are the reachable states, each once.
+#assert_axioms explore_nodup Model.states_exact
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good
