@@ -131,13 +131,14 @@ outside its domain (`Partial`), an operator of a module not extended
 in each of its parts and checks that some case catches each one.
 
 `make test-ref` also runs `ref trace` on the 427 traces TLC prints in
-`tests/spec`: 350 are behaviors, the rest
-use what `ref` leaves `undefined` or `unknown` (`ALIAS`, `TLCGet`, an
-error TLC reports midway) or do not parse, and five are not behaviors,
-each for a reason `tests/ref_spec.py` gives: TLC's `-dump` and `-view`
-print other things than traces, under a `VIEW` TLC rebuilds a trace
-from fingerprints that no step allows, and `ref` binds `@` in `EXCEPT` to
-`f[d]`'s value, so `@'` is `@` where TLA⁺ has `(f[d])'`.
+`tests/spec`: 377 are behaviors. The rest are `unknown` where TLC
+prints an `ALIAS` or `VIEW` in place of states or uses what `ref` does
+not compute (`TLCGet`, `Trace`, Bags), `undefined` where TLC itself
+reports an error at that state, or do not parse (labels, `\cdot`). Five
+are not behaviors, each for a reason `tests/ref_spec.py` gives: TLC's
+`-dump` and `-view` print other things than traces, under a `VIEW` TLC
+rebuilds a trace from fingerprints that no step allows, and `ref` binds
+`@` in `EXCEPT` to `f[d]`'s value, so `@'` is `@` where TLA⁺ has `(f[d])'`.
 
 It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,

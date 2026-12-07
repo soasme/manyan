@@ -217,10 +217,18 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
   let base : World := { defs, vars := m.vars }
   let c := world .exec base
   let consts ← cfg.consts.mapM fun (x, e) => do pure (x, Def.val (← c.ev .empty (modelValues defs e) e))
-  let substs ← cfg.substs.mapM fun (x, y) => match defs.lookup y with
+  -- F(a) = e, F(b) = d: F(p) == CASE p = a -> e [] p = b -> d
+  let ops := (cfg.rows.map (·.1)).eraseDups.map fun f =>
+    let rows := cfg.rows.filter (·.1 == f)
+    let ps := (List.range ((rows.head?.map (·.2.1.length)).getD 0)).map (s!"#{·}")
+    let guard (args : List Expr) : Expr :=
+      (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
+    let body := Expr.case (rows.map fun (_, args, e) => (guard args, e)) none
+    (f, Def.op ps body (modelValues defs body))
+  let substs ← cfg.substs.mapM fun (x, y) => match (ops ++ defs).lookup y with
     | some d => pure (x, d)
     | none => undef s!"{x} <- {y}, which nothing defines"
-  pure { base with defs := consts ++ substs ++ defs }
+  pure { base with defs := consts ++ ops ++ substs ++ defs }
 
 /-! ## Linear-time temporal logic -/
 

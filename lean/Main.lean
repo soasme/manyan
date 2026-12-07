@@ -136,6 +136,12 @@ partial def uses (dir : System.FilePath) (m : Module) (seen : List Module := [])
     | .error why => throw (IO.userError s!"{path}: {why}")
   pure seen
 
+/-- The modules `m` uses: those of its own file `own`, else of files in
+`dir`, and those they use. -/
+def modules (dir : System.FilePath) (m : Module) (own : List Module) : IO (List Module) := do
+  let seen ← own.foldlM (fun seen n => uses dir n seen) own
+  uses dir m seen
+
 def model (args : List String) : IO UInt32 := do
   let (mPath, cPath, univ, trace) ← match args with
     | [m, c] => pure (m, c, "-", none)
@@ -145,10 +151,11 @@ def model (args : List String) : IO UInt32 := do
   let mText ← IO.FS.readFile mPath
   let cText ← IO.FS.readFile cPath
   let tText ← match trace with | some t => some <$> IO.FS.readFile t | none => pure none
-  let m ← match parseModule mText with
-    | .ok m => pure m
+  let (m, own) ← match parseModules mText with
+    | .ok (m :: own) => pure (m, own)
+    | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← uses ((System.FilePath.mk mPath).parent.getD ".") m
+  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
   let out : Except String String := do
     let cfg ← parseConfig cText
     let univ ← if univ == "-" then pure none else some <$> parse univ
@@ -240,10 +247,11 @@ def checkTrace (args : List String) : IO UInt32 := do
     | _ => throw (IO.userError "usage: ref trace M.tla M.cfg TRACE [UNIVERSE]")
   let cText ← IO.FS.readFile cPath
   let tText ← IO.FS.readFile tPath
-  let m ← match parseModule (← IO.FS.readFile mPath) with
-    | .ok m => pure m
+  let (m, own) ← match parseModules (← IO.FS.readFile mPath) with
+    | .ok (m :: own) => pure (m, own)
+    | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← uses ((System.FilePath.mk mPath).parent.getD ".") m
+  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
   let out : Except String String := do
     let cfg ← parseConfig cText
     let univ ← univ.mapM parse
@@ -252,8 +260,10 @@ def checkTrace (args : List String) : IO UInt32 := do
       let md ← mkModel m cfg univ
       let (trace, loopTo) ← match readTraceText md m.vars tText with
         | .error (.undef why) =>
-          if cfg.other.contains "VIEW" then unknown s!"a trace TLC prints under VIEW, the view's values in place of states ({why})"
-          else undef why
+          match cfg.alias, cfg.other.contains "VIEW" with
+          | some a, _ => unknown s!"a trace TLC prints under ALIAS {a}, its values in place of states ({why})"
+          | none, true => unknown s!"a trace TLC prints under VIEW, the view's values in place of states ({why})"
+          | none, false => undef why
         | r => r
       if let some a := cfg.alias then
         if !(← aliasShowsStates md m.vars a trace) then

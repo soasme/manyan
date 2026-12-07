@@ -191,7 +191,12 @@ partial def binder (b : Binder) : P Expr := do
 partial def subscript : P Expr := do
   match ← next with
   | .id "_" => primary
-  | .id s => pure (.name (s.drop 1).toString)
+  | .id s => do   -- _v, _I!v
+    let mut x := (s.drop 1).toString
+    while (← isSym "!") && (match ← peek 1 with | .id _ => true | _ => false) do
+      let _ ← next
+      x := x ++ "!" ++ (← ident)
+    pure (.name x)
   | t => throw s!"expected a subscript, not {repr t}"
 
 /-- An aligned list of `/\` or `\/` items, starting at its first bullet. -/
@@ -291,9 +296,16 @@ partial def primary : P Expr := do
     if f.startsWith "WF_" || f.startsWith "SF_" then do
       let v ← if f.length > 3 then pure (.name (f.drop 3).toString) else primary
       expect "("
-      let a ← expr
-      expect ")"
-      return .op (f.take 3).toString [v, a]
+      let a ← list ")"
+      -- WF_Op(x)(A): the subscript an operator applied, its arguments first
+      if ← isSym "(" then
+        let _ ← next
+        let act ← expr
+        expect ")"
+        let .name g := v | throw "a fairness subscript applied that is not an operator"
+        return .op (f.take 3).toString [.op g a, act]
+      let [act] := a | throw "a fairness condition of more than one action"
+      return .op (f.take 3).toString [v, act]
     if !(← isSym "(") then return ← suffix (.name f)
     let _ ← next
     let mut args ← list ")"
@@ -369,12 +381,33 @@ partial def brackets : P Expr := do
       let _ ← next
     expect "]"
     return .except e updates.toList
+  -- [x, y \in S, z \in T |-> e]: a function on S \X S \X T, each name the
+  -- tuple's part
+  let mut bounds := #[e]
+  while ← isSym "," do
+    let _ ← next
+    bounds := bounds.push (← expr)
   if ← isSym "|->" then
     let _ ← next
-    let some (x, s) := bound? e | throw "[e |-> ...] without a bound name"
     let body ← expr
     expect "]"
-    return .bind .fcn x s body
+    if let #[e] := bounds then
+      let some (x, s) := bound? e | throw "[e |-> ...] without a bound name"
+      return .bind .fcn x s body
+    let mut names := #[]
+    let mut sets := #[]
+    let mut waiting := 0
+    for b in bounds do
+      match b, bound? b with
+      | .name x, _ => names := names.push x; waiting := waiting + 1
+      | _, some (x, s) =>
+        names := names.push x
+        sets := sets ++ (List.replicate (waiting + 1) s).toArray
+        waiting := 0
+      | _, none => throw "[x, y \\in S |-> e] with a part not a bound name"
+    if waiting != 0 then throw "[x, y |-> e] without the set of x, y"
+    let parts := names.toList.zipIdx.foldr (fun (x, i) e => .letIn x [] (.op "app" [.name "#t", .int (i + 1)]) e) body
+    return .bind .fcn "#t" (.op "\\X" sets.toList) parts
   if ← isSym "]" then
     let _ ← next
     return .op "[A]_" [e, ← subscript]
@@ -497,14 +530,21 @@ def instanceAhead : P Bool := do
     k := k + 1
   pure ((← peek k) == .sym "==" && (← peek (k + 1)) == .id "INSTANCE")
 
-partial def moduleP : P Module := do
+/-- A module, and the modules inside it. -/
+partial def moduleP : P (Module × List Module) := do
   while !(← isId "MODULE") do let _ ← next
   let _ ← next
   let mut m : Module := { name := ← ident }
+  let mut inner := []
   repeat
     match ← peek with
     | .sym "====" | .sym "end" => break
-    | .sym "----" => let _ ← next
+    | .sym "----" =>
+      if (← peek 1) == .id "MODULE" then
+        let (n, ns) ← moduleP
+        if ← isSym "====" then let _ ← next
+        inner := inner ++ n :: ns
+      else let _ ← next
     | .id "EXTENDS" => let _ ← next; m := { m with extends_ := ← names }
     | .id "CONSTANT" | .id "CONSTANTS" => let _ ← next; m := { m with consts := m.consts ++ (← names) }
     | .id "VARIABLE" | .id "VARIABLES" => let _ ← next; m := { m with vars := m.vars ++ (← names) }
@@ -531,12 +571,30 @@ partial def moduleP : P Module := do
         m := { m with instances := m.instances ++ [← instanceP x ps] }
       else
         m := { m with defs := m.defs ++ [← definition] }
-  pure m
+  pure (m, inner)
+
+/-- The modules of a file: the first, those inside it, and those after
+it, the text between them not read. -/
+partial def modulesP : P (List Module) := do
+  let mut out := []
+  repeat
+    while !(← isId "MODULE") && (← peek) != .sym "end" do let _ ← next
+    if (← peek) == .sym "end" then break
+    let (m, inner) ← moduleP
+    out := out ++ m :: inner
+  pure out
+
+/-- The modules of a file, its first module first. -/
+def parseModules (s : String) : Except String (List Module) := do
+  let toks ← tokenize s
+  let (ms, _) ← modulesP.run { toks }
+  if ms.isEmpty then throw "no module" else pure ms
 
 def parseModule (s : String) : Except String Module := do
-  let toks ← tokenize s
-  let (m, _) ← moduleP.run { toks }
-  pure m
+  let ms ← parseModules s
+  match ms with
+  | m :: _ => pure m
+  | [] => throw "no module"
 
 /-- A model configuration: what TLC's `.cfg` file says. -/
 structure Config where
@@ -549,6 +607,8 @@ structure Config where
   actionConstraints : List String := []
   /-- `C = e`, a value whose other names are model values; `C <- D`. -/
   consts : List (String × Expr) := []
+  /-- `F(a, b) = e`: a constant operator, row by row. -/
+  rows : List (String × List Expr × Expr) := []
   substs : List (String × String) := []
   deadlock : Bool := true
   /-- The ALIAS, which TLC prints in place of a state. -/
@@ -573,8 +633,7 @@ partial def configP : P Config := do
         part := w
         if w == "CHECK_DEADLOCK" then c := { c with deadlock := (← ident) == "TRUE" }
         if ["SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION", "POSTCONDITIONS"].contains w then
-          let x ← ident
-          c := { c with other := c.other ++ [w], alias := if w == "ALIAS" then some x else c.alias }
+          c := { c with other := c.other ++ [w] }
         continue
       match part with
       | "INIT" | "NEXT" | "SPECIFICATION" =>
@@ -585,6 +644,8 @@ partial def configP : P Config := do
           | "NEXT" => { c with next := some w }
           | _ => { c with spec := some w }
       | "_POSSIBLE" | "_PERIODIC" => c := { c with other := c.other ++ [part] }
+      | "ALIAS" => c := { c with alias := some w }
+      | "SYMMETRY" | "VIEW" | "POSTCONDITION" | "POSTCONDITIONS" => pure ()
       | "INVARIANT" | "INVARIANTS" => c := { c with invariants := c.invariants ++ [w] }
       | "PROPERTY" | "PROPERTIES" => c := { c with properties := c.properties ++ [w] }
       | "CONSTRAINT" | "CONSTRAINTS" => c := { c with constraints := c.constraints ++ [w] }
@@ -594,6 +655,11 @@ partial def configP : P Config := do
         if ← isSym "<-" then
           let _ ← next
           c := { c with substs := c.substs ++ [(w, ← ident)] }
+        else if ← isSym "(" then
+          let _ ← next
+          let args ← list ")"
+          expect "="
+          c := { c with rows := c.rows ++ [(w, args, ← expr 6)] }
         else
           expect "="
           c := { c with consts := c.consts ++ [(w, ← expr 6)] }
