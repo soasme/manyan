@@ -187,8 +187,8 @@ end
 
 /-- At every depth, evaluating one level deeper answers alike where the
 shallower evaluation answers. -/
-theorem tie_mono (O w) (hO : ORel Refines.rel O O) : ∀ n, CRel Refines.rel (tie O w n) (tie O w (n + 1))
-  | 0 => ⟨rfl, hO, fun _ _ _ => trivial, fun _ _ => trivial,
+theorem tie_mono (O w) (hO : ORel Refines.rel O O) : ∀ n, CRel Refines.rel Eq (tie O w n) (tie O w (n + 1))
+  | 0 => ⟨rfl, SRel.eq _ _, hO, fun _ _ _ _ _ => trivial, fun _ _ => trivial,
           fun _ _ => trivial, fun _ _ => trivial⟩
   | n + 1 => (tie_mono O w hO n).succ hO
 
@@ -197,7 +197,7 @@ theorem sem_mono (O w) (hO : ORel Refines.rel O O) {n m} (hnm : n ≤ m) (σ ρ 
     Refines (sem O w n σ ρ e) (sem O w m σ ρ e) := by
   induction hnm with
   | refl => exact Refines.refl
-  | step _ ih => exact ih.trans ((tie_mono O w hO _).ev σ ρ e)
+  | step _ ih => exact ih.trans ((tie_mono O w hO _).ev σ σ rfl ρ e)
 
 /-- So the definition's value, where a depth gives one, is every deeper one's. -/
 theorem sem_classical_mono (χ w) {n m} (hnm : n ≤ m) {σ ρ e v}

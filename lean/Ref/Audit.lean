@@ -6,6 +6,7 @@ import Ref.Choice
 import Ref.Canon
 import Ref.Lazy
 import Ref.Mono
+import Ref.Ext
 import Ref.Twin
 import Ref.Fragment
 import Ref.Behavior
@@ -34,6 +35,8 @@ namespace Ref
 
 -- The definition: answers agree across oracles and depths (`Ref/Sound.lean`, `Ref/Mono.lean`).
 #assert_axioms sem_agree sem_mono
+-- An answer at a next state enumeration has unfinished is the answer once it is whole (`Ref/Ext.lean`).
+#assert_axioms sem_ext
 -- `=` and `CHOOSE` on values written differently (`Ref/Choice.lean`, `Ref/Canon.lean`).
 #assert_axioms eqSound_tie choose_eq computed_eq canon_feq plain_inj
 -- `=` of sets of different sizes, whatever TLA⁺ leaves open of their members.

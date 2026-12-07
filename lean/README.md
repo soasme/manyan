@@ -96,14 +96,15 @@ value kept unevaluated. They are not yet proved:
   constraints;
 - that enumeration (`Ref/Gen.lean`) leaves out no state the action
   allows. Each state it lists is checked by `sem`, so none is wrong, but
-  a state it misses is missed silently. What the proof needs is that an
-  answer known at a next state not complete yet is the answer at each
-  state completing it. `sem` is built for that: a variable not given is
-  `unknown`, and so is what needs the state whole (a set or function
-  kept unevaluated, which keeps the state it is made at, and `(ENABLED
-  A)'`); a condition enumeration cannot decide yet keeps the states it
-  might, and enumeration gives variables their values in their order, so
-  a state it completes is the very state `sem` checks.
+  a state it misses is missed silently. What the proof needs first is
+  proved: an answer known at a next state not complete yet is the
+  answer at each state completing it (`sem_ext`), as `sem` makes a
+  variable not given `unknown`, and what needs the state whole (a set or
+  function kept unevaluated, which keeps the state it is made at, and
+  `(ENABLED A)'`, `Ctx.whole`). Still to prove is enumeration itself,
+  form by form: a condition it cannot decide yet keeps the states it
+  might, and it gives variables their values in their order, so a state
+  it completes is the very state `sem` checks.
 
 ## Traces from any checker
 
@@ -206,10 +207,14 @@ among the elements of an enumerated set when exactly one satisfies it.
 `sem O w n` has a value, so does `sem O w m` for every `m ≥ n`, the same
 one, and where it is `undef`, so is the deeper one (`sem_mono`,
 `sem_classical_mono`), for both oracles. So the definition is one: the
-answer of any depth that answers. Both proofs are one walk over the
-evaluator, `Ref/Walk.lean`: contexts whose answers are related give
-related answers, for any relation that holds of a result and itself and
-is kept by `>>=` and `anyOf` (`Rel`); `Agree` and `Refines` are two.
+answer of any depth that answers. `Ref/Ext.lean` proves that a next
+state enumeration has not finished giving values answers as every state
+completing it, where it answers (`sem_ext`). The three proofs are one
+walk over the evaluator, `Ref/Walk.lean`: contexts whose answers are
+related give related answers, at states related, for any relation that
+holds of a result and itself and is kept by `>>=` and `anyOf` (`Rel`),
+`Agree` and `Refines` two, and any relation between states the
+evaluator keeps (`SRel`), the same state or one completing another.
 
 `CHOOSE` in an enumerated set is χ's choice of a value equal to one of
 the elements that satisfy it. `Ref/Choice.lean` proves that this depends
