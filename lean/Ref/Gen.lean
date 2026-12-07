@@ -121,9 +121,9 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
   | .case arms other => do
     let guards ← arms.mapM fun (p, _) => g.cond t ρ p
     let taken := (arms.zip guards).filterMap fun ((_, a), b) => if b == some false then none else some a
-    let rest ← if guards.contains (some true) then pure [] else match other with
+    let rest ← (if guards.contains (some true) then pure [] else match other with
       | some o => go t ρ o
-      | none => guard
+      | none => guard : M (List State))
     pure ((← taken.flatMapM (go t ρ ·)) ++ rest)
   | .letIn x ps d body => go t ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | .name x => match g.c.lookup ρ x with

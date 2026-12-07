@@ -150,6 +150,43 @@ theorem flatMapM_ok {α β} {f : α → M (List β)} : ∀ {l : List α} {r}, l.
         · obtain ⟨r', hr', hsub⟩ := flatMapM_ok hl x hx
           exact ⟨r', hr', fun y hy => List.mem_append_right _ (hsub y hy)⟩
 
+theorem strictAll_false {q : Val → M Bool} : ∀ {l : List Val},
+    strictAll (l.map q) = .ok false → ∃ v ∈ l, q v = .ok false
+  | [], h => by simp [strictAll, bind, Except.bind, pure, Except.pure] at h
+  | a :: l, h => by
+    rw [List.map_cons, strictAll_cons] at h
+    cases hq : q a with
+    | error => simp [hq, bind, Except.bind] at h
+    | ok b =>
+      cases b
+      · exact ⟨a, .head _, hq⟩
+      · cases hr : strictAll (l.map q) with
+        | error => simp [hq, hr, bind, Except.bind] at h
+        | ok r =>
+          simp [hq, hr, bind, Except.bind, pure, Except.pure] at h
+          subst h
+          obtain ⟨v, hv, h'⟩ := strictAll_false hr
+          exact ⟨v, .tail _ hv, h'⟩
+
+theorem strictAll_neg_true {p : Val → M Bool} {l : List Val}
+    (h : ((! ·) <$> strictAll (l.map fun v => (! ·) <$> p v)) = .ok true) : ∃ v ∈ l, p v = .ok true := by
+  cases hr : strictAll (l.map fun v => (! ·) <$> p v) with
+  | error => rw [hr] at h; cases h
+  | ok r =>
+    rw [hr] at h
+    simp only [Functor.map, Except.map, Except.ok.injEq, Bool.not_eq_true'] at h
+    subst h
+    obtain ⟨v, hv, h'⟩ := strictAll_false hr
+    refine ⟨v, hv, ?_⟩
+    cases hp : p v with
+    | error => rw [hp] at h'; cases h'
+    | ok b => rw [hp] at h'; simp [Functor.map, Except.map] at h'; rw [h']
+
+theorem any_set_true (c : Ctx) {l : List Val} {p : Val → M Bool} (h : c.any (.set l) p = .ok true) :
+    ∃ v ∈ l, p v = .ok true := by
+  unfold Ctx.any Ctx.all at h
+  exact strictAll_neg_true h
+
 section
 variable {O : Oracle} {w : World} (hO : ORel Refines.rel O O)
 include hO
@@ -228,6 +265,139 @@ theorem tie_arg (O w n k) : (tie O w n).arg = (tie O w k).arg := by
 omit hO in
 theorem map_bool {r : M Bool} {b} (h : (Val.bool <$> r) = .ok (.bool b)) : r = .ok b := by
   rcases r with _ | _ <;> simp [Functor.map, Except.map] at h ⊢; exact h
+
+/-- `\E x \in S : body` an action allows, at a set enumerated: some
+element allows `body`. -/
+theorem allows_ex {k0 s t t' ρ x S body vs} (hext : St.Ext w.vars (nextAt s t) (nextAt s t'))
+    (hS : sem O w k0 (nextAt s t) ρ S = .ok (.set vs))
+    (ha : Allows (O := O) (w := w) s t' ρ (.bind .ex x S body)) :
+    ∃ v ∈ vs, Allows (O := O) (w := w) s t' ((x, .val v) :: ρ) body := by
+  obtain ⟨k, hk⟩ := allows_eval hO ha
+  unfold Ctx.eval at hk
+  dsimp only at hk
+  cases hb : (tie O w k).ev (nextAt s t') ρ S with
+  | error => simp [hb, bind, Except.bind] at hk
+  | ok b =>
+    have hb' : b = .set vs := (ok_ext hO hext hS hb).symm
+    subst hb'
+    have hf : (tie O w k).force (.set vs) = pure (.set vs) := by unfold Ctx.force; rfl
+    simp only [hb, hf, bind, Except.bind, pure, Except.pure] at hk
+    unfold Ctx.binder at hk
+    obtain ⟨v, hv, ht⟩ := any_set_true _ (map_bool hk)
+    exact ⟨v, hv, k, bind_asBool ht⟩
+
+/-- A condition enumeration decides, it decides as at a state completing `t`. -/
+theorem cond_agree {n k s t t' ρ p gb b} (hext : St.Ext w.vars (nextAt s t) (nextAt s t'))
+    (hc : (Gen.mk (tie O w n) (some s)).cond t ρ p = .ok gb)
+    (hb : ((tie O w k).ev (nextAt s t') ρ p >>= asBool) = .ok b) : gb = some b ∨ gb = none := by
+  unfold Gen.cond at hc
+  split at hc
+  · rename_i b' hb'
+    cases hc
+    have := ok_ext hO hext (bind_asBool hb') (bind_asBool hb)
+    cases this; exact .inl rfl
+  · cases hc; exact .inr rfl
+  · cases hc
+
+/-- The arms a CASE takes at a state completing `t`, enumeration takes;
+and where it surely takes one, so does the CASE. -/
+theorem case_agree {n k s t t' ρ} (hext : St.Ext w.vars (nextAt s t) (nextAt s t')) :
+    ∀ {arms : List (Expr × Expr)} {gens gs},
+    arms.mapM (fun (p, _) => (Gen.mk (tie O w n) (some s)).cond t ρ p) = .ok gens →
+    arms.mapM (fun x => (tie O w k).ev (nextAt s t') ρ x.1 >>= asBool) = .ok gs →
+    (∀ a ∈ ((arms.zip gs).filter (·.2)).map (·.1.2),
+      a ∈ (arms.zip gens).filterMap fun ((_, a), b) => if b == some false then none else some a) ∧
+    (gens.contains (some true) = true → (arms.zip gs).filter (·.2) ≠ [])
+  | [], gens, gs, h1, h2 => by
+    simp [pure, Except.pure] at h1 h2; subst h1; subst h2; simp
+  | (p, a) :: arms, gens, gs, h1, h2 => by
+    rw [List.mapM_cons] at h1 h2
+    dsimp only at h1 h2
+    cases hc : (Gen.mk (tie O w n) (some s)).cond t ρ p with
+    | error => rw [hc] at h1; cases h1
+    | ok gb =>
+      cases hr1 : arms.mapM (fun (p, _) => (Gen.mk (tie O w n) (some s)).cond t ρ p) with
+      | error => rw [hc, hr1] at h1; cases h1
+      | ok gens' =>
+        rw [hc, hr1] at h1
+        cases h1
+        cases hb : ((tie O w k).ev (nextAt s t') ρ p >>= asBool) with
+        | error => rw [hb] at h2; cases h2
+        | ok b =>
+          cases hr2 : arms.mapM (fun x => (tie O w k).ev (nextAt s t') ρ x.1 >>= asBool) with
+          | error => rw [hb, hr2] at h2; cases h2
+          | ok gs' =>
+            rw [hb, hr2] at h2
+            cases h2
+            obtain ⟨ih1, ih2⟩ := case_agree hext hr1 hr2
+            have hag := cond_agree hO hext hc hb
+            constructor
+            · intro x hx
+              cases b
+              · simp only [List.zip_cons_cons, List.filter_cons, Bool.false_eq_true, ite_false] at hx
+                have := ih1 x hx
+                simp only [List.zip_cons_cons, List.filterMap_cons]
+                split <;> simp_all
+              · simp only [List.zip_cons_cons, List.filter_cons, ite_true, List.map_cons,
+                  List.mem_cons] at hx
+                have hgb : (gb == some false) = false := by rcases hag with rfl | rfl <;> rfl
+                simp only [List.zip_cons_cons, List.filterMap_cons, hgb]
+                rcases hx with rfl | hx
+                · exact .head _
+                · exact .tail _ (ih1 x hx)
+            · intro ht
+              cases b
+              · simp only [List.zip_cons_cons, List.filter_cons, Bool.false_eq_true, ite_false]
+                apply ih2
+                simp only [List.contains_cons, Bool.or_eq_true] at ht
+                rcases ht with ht | ht
+                · rcases hag with rfl | rfl <;> simp at ht
+                · exact ht
+              · simp
+
+/-- A CASE an action allows: an arm it takes allows its expression, or
+none is taken and OTHER allows. -/
+theorem allows_case {s t' ρ arms other}
+    (ha : Allows (O := O) (w := w) s t' ρ (.case arms other)) : ∃ k gs,
+    arms.mapM (fun x => (tie O w k).ev (nextAt s t') ρ x.1 >>= asBool) = .ok gs ∧
+    ((∃ a ∈ ((arms.zip gs).filter (·.2)).map (·.1.2), Allows (O := O) (w := w) s t' ρ a) ∨
+     ((arms.zip gs).filter (·.2) = [] ∧ ∃ o, other = some o ∧ Allows (O := O) (w := w) s t' ρ o)) := by
+  obtain ⟨k, hk⟩ := allows_eval hO ha
+  refine ⟨k, ?_⟩
+  unfold Ctx.eval at hk
+  dsimp only at hk
+  cases hg : arms.mapM (fun x => (tie O w k).ev (nextAt s t') ρ x.1 >>= asBool) with
+  | error => rw [hg] at hk; cases hk
+  | ok gs =>
+    rw [hg] at hk
+    refine ⟨gs, rfl, ?_⟩
+    simp only [bind, Except.bind] at hk
+    generalize htk : ((arms.zip gs).filter (·.2)).map (·.1.2) = taken at hk
+    have hnil : taken = [] → (arms.zip gs).filter (·.2) = [] := fun h => by
+      rw [h] at htk; exact List.map_eq_nil_iff.1 htk
+    split at hk
+    · exact .inr ⟨hnil rfl, _, rfl, k, hk⟩
+    · cases hk
+    · exact .inl ⟨_, by simp [htk], k, hk⟩
+    · rename_i e es _
+      refine .inl ⟨e, by simp [htk], k, ?_⟩
+      cases he : (tie O w k).ev (nextAt s t') ρ e with
+      | error => rw [he] at hk; cases hk
+      | ok v =>
+        rw [he] at hk
+        simp only at hk
+        cases hes : es.mapM ((tie O w k).ev (nextAt s t') ρ) with
+        | error => rw [hes] at hk; cases hk
+        | ok vs =>
+          rw [hes] at hk
+          simp only at hk
+          cases hall : allOf (vs.map ((tie O w k).eq v)) with
+          | error => rw [hall] at hk; cases hk
+          | ok b =>
+            rw [hall] at hk
+            cases b
+            · cases hk
+            · cases hk; exact he
 
 theorem allows_and {n s t' ρ a b} (hl : (tie O w n).lookup ρ "/\\" = none)
     (ha : Allows (O := O) (w := w) s t' ρ (.op "/\\" [a, b])) :
@@ -457,6 +627,17 @@ theorem strict_eq (c : Ctx) (a b : Val) : c.strict "=" [a, b] = .bool <$> c.eq a
   unfold Ctx.strict Ctx.strict2; simp
 
 omit hO in
+theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> c.mem a b := by
+  unfold Ctx.strict Ctx.strict2; simp
+
+omit hO in
+theorem asSet_ok {v : Val} {l} (h : asSet v = .ok l) : v = .set l := by
+  unfold asSet at h; split at h
+  · cases h; rfl
+  · split at h <;> cases h
+  · cases h
+
+omit hO in
 theorem lookup_mem {x : String} {u : Val} : ∀ {t : State}, t.lookup x = some u → (x, u) ∈ t
   | [], h => by cases h
   | (y, v) :: t, h => by
@@ -464,6 +645,16 @@ theorem lookup_mem {x : String} {u : Val} : ∀ {t : State}, t.lookup x = some u
     split at h
     · rename_i e; cases h; rw [eq_of_beq e]; exact .head _
     · exact .tail _ (lookup_mem h)
+
+omit hO in
+theorem append_ok {R F : M (List State)} {ts} (h : (do let r ← R; pure ((← F) ++ r)) = .ok ts) :
+    ∃ f r, F = .ok f ∧ R = .ok r ∧ ts = f ++ r := by
+  cases hR : R with
+  | error => rw [hR] at h; cases h
+  | ok r =>
+    cases hF : F with
+    | error => rw [hR, hF] at h; cases h
+    | ok f => rw [hR, hF] at h; cases h; exact ⟨f, r, rfl, rfl, rfl⟩
 
 /-- Where a state an action allows extends `t`, enumeration from `t`
 lists one it extends. -/
@@ -610,9 +801,106 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) : ∀ fuel t ρ e t
                         · exact put_ordered_tie _ _ _ _ _
                 next => cases h
           next => exact guard h
+        next l S => (trace_state; sorry)
+        next l S =>
+          dsimp only at h
+          split at h
+          next x hx =>
+            split at h
+            next => exact guard h
+            next hnone =>
+              have hxn : t.lookup x = none := by
+                cases hq : t.lookup x with
+                | none => rfl
+                | some _ => simp [hq] at hnone
+              cases he : (Gen.mk (tie O w n) (some s)).eval t ρ S with
+              | error => rw [he] at h; cases h
+              | ok SV =>
+                rw [he] at h
+                simp only [bind, Except.bind] at h
+                cases hset : asSet SV with
+                | error => rw [hset] at h; cases h
+                | ok vs =>
+                  rw [hset] at h
+                  simp only at h
+                  have hSV := asSet_ok hset
+                  subst hSV
+                  split at h
+                  next hgr =>
+                    cases h
+                    obtain ⟨k, hk⟩ := allows_eval hO ha
+                    unfold Ctx.eval Ctx.op Ctx.op.strictOp at hk
+                    dsimp only at hk
+                    rw [tie_lookup O w k n, hl] at hk
+                    simp only at hk
+                    cases hla : (tie O w k).ev (nextAt s t') ρ l with
+                    | error => simp [hla, bind, Except.bind] at hk
+                    | ok a =>
+                      cases hrb : (tie O w k).ev (nextAt s t') ρ S with
+                      | error => simp [hla, hrb, bind, Except.bind] at hk
+                      | ok b =>
+                        have hb : b = .set vs := (ok_ext hO hext he hrb).symm
+                        subst hb
+                        obtain ⟨u, hu, hau⟩ := target_sem hO n s t' fuel ρ l x hx k a hla
+                        have hmem := lookup_mem hu
+                        have hau := hau (hc' _ hmem) (hg' _ hmem)
+                        subst hau
+                        have hvs : ∀ y ∈ vs, y.ground := fun y hy => List.all_eq_true.1 hgr y hy
+                        have hfs : (tie O w k).force (.set vs) = pure (.set vs) := by unfold Ctx.force; rfl
+                        simp [hla, hrb, bind, Except.bind, force_ground _ (hg' _ hmem), hfs,
+                          strict_in, pure, Except.pure] at hk
+                        have hc := (eqSound_tie O w hA k).mem a vs true
+                          (ground_of_canon a (hc' _ hmem) (hg' _ hmem))
+                          (fun y hy => ground_of_canon y (by
+                            have := sem_canon hrb
+                            cases this; rename_i h1 _; exact h1 y hy) (hvs y hy))
+                          (map_bool hk)
+                        obtain ⟨y, hy, hfy⟩ := List.any_eq_true.1 hc.symm
+                        have hcy : Canon y := by
+                          have := sem_canon hrb
+                          cases this; rename_i h1 _; exact h1 y hy
+                        have hay := canon_eq (hc' _ hmem) hcy (hg' _ hmem) (hvs y hy) hfy
+                        subst hay
+                        refine ⟨_, List.mem_map_of_mem hy, Gen.put_sub _ hs hu, Gen.sub_put _ ?_ hxn _,
+                          put_ordered_tie _ _ _ _ _⟩
+                        rw [show (Gen.mk (tie O w n) (some s)).c.w = w from tie_w]; exact ho
+                  next => cases h
+          next => exact guard h
         all_goals first | exact guard h | (trace_state; sorry)
-    next x S body => (trace_state; sorry)
-    next arms other => (trace_state; sorry)
+    next x S body =>
+      cases he : (Gen.mk (tie O w n) (some s)).eval t ρ S with
+      | error => simp [he, bind, Except.bind] at h
+      | ok SV =>
+        cases hset : asSet SV with
+        | error => simp [he, hset, bind, Except.bind] at h
+        | ok vs =>
+          simp only [he, hset, bind, Except.bind] at h
+          have hSV := asSet_ok hset
+          subst hSV
+          obtain ⟨v, hv, hav⟩ := allows_ex hO hext he ha
+          obtain ⟨r', hr', hsub⟩ := flatMapM_ok h v hv
+          obtain ⟨u, hu, h1, h2, h3⟩ :=
+            states_complete hA n s fuel t _ body r' ho hr' t' ho' hg' hc' hs hav
+          exact ⟨u, hsub u hu, h1, h2, h3⟩
+    next arms other =>
+      obtain ⟨k, gs, hgs, hcase⟩ := allows_case hO ha
+      cases hg : arms.mapM (fun (p, _) => (Gen.mk (tie O w n) (some s)).cond t ρ p) with
+      | error => rw [hg] at h; cases h
+      | ok gens =>
+        rw [hg] at h
+        obtain ⟨hin, htrue⟩ := case_agree hO hext hg hgs
+        obtain ⟨f, r, hf, hr, rfl⟩ := append_ok h
+        rcases hcase with ⟨a, ha', haa⟩ | ⟨hnil, o, rfl, hao⟩
+        · obtain ⟨r', hr', hsub⟩ := flatMapM_ok hf a (hin a ha')
+          obtain ⟨u, hu, h1, h2, h3⟩ := states_complete hA n s fuel t ρ a r' ho hr' t' ho' hg' hc' hs haa
+          exact ⟨u, List.mem_append_left _ (hsub u hu), h1, h2, h3⟩
+        · have hnt : gens.contains (some true) = false := by
+            cases hc : gens.contains (some true)
+            · rfl
+            · exact absurd hnil (htrue hc)
+          simp only [hnt, Bool.false_eq_true, ite_false] at hr
+          obtain ⟨u, hu, h1, h2, h3⟩ := states_complete hA n s fuel t ρ o r ho hr t' ho' hg' hc' hs hao
+          exact ⟨u, List.mem_append_right _ hu, h1, h2, h3⟩
     next x ps d body =>
       obtain ⟨k, hk⟩ := allows_eval hO ha
       exact states_complete hA n s fuel t _ body ts ho h t' ho' hg' hc' hs ⟨k, hk⟩
