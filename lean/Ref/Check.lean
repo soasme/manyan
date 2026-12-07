@@ -236,6 +236,16 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
     (d, ps, if ps.isEmpty then .name y else .op y (ps.map .name))
   let given := m.defs.filterMap fun (d, ps, _) =>
     if over.contains (m.name, d) then some (s!"$cfg!{m.name}!{d}", ps.length) else none
+  -- `$capture`: `M!D` of a LET's instance, applied to the names passed to it
+  let capture (x : String) : Option (Option (List Expr) → Expr) :=
+    if x != "$capture" then none else some fun
+      | some (.name z :: caps) =>
+        let k := ((out.defs.find? (·.1 == z)).map (·.2.1.length)).getD caps.length - caps.length
+        if k == 0 then .op z caps else
+          let qs := (List.range k).map (s!"#q{·}")
+          .lambda qs (.op z (caps ++ qs.map Expr.name))
+      | args => .op x (args.getD [])
+  let mine := mine.map fun (d, ps, e) => (d, ps, e.rename capture)
   pure { out with defs := out.defs ++ mine, arities := given ++ out.arities }
 
 /-- The names of `e` that nothing in `defs` defines, as the model values

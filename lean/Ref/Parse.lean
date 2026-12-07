@@ -151,8 +151,23 @@ structure Parser where
   lets : Nat := 0
   /-- The module being read. -/
   module : String := ""
+  /-- The names bound where the parser is, each a value (not an operator
+  parameter): what a LET's instance may use and is passed. -/
+  scope : List String := []
 
 abbrev P := StateT Parser (Except String)
+
+/-- `p` read with the names `xs` bound too. -/
+def binding {α} (xs : List String) (p : P α) : P α := do
+  let saved := (← get).scope
+  modify fun s => { s with scope := xs ++ saved }
+  let r ← p
+  modify fun s => { s with scope := saved }
+  pure r
+
+/-- The names the bounds of a quantifier, set or function bind. -/
+def boundNames (bs : List (Expr × Expr)) : List String :=
+  bs.flatMap fun (x, _) => x.uses
 
 def peekToken (k : Nat := 0) : P (Option Token) := do
   let s ← get
@@ -308,7 +323,7 @@ partial def bounds (unbounded : Bool) : P (List (Expr × Expr)) := do
 partial def binder (b : Binder) : P Expr := do
   let bs ← bounds true
   expect ":"
-  pure (nest b bs (← expr))
+  pure (nest b bs (← binding (boundNames bs) expr))
 
 /-- The subscript of `[A]_v`, `<<A>>_v`, `WF_v(A)`. -/
 partial def subscript : P Expr := do
@@ -420,16 +435,21 @@ partial def primary : P Expr := do
     pure (.case arms.toList other)
   | .id "LET" => do
     let mut defs := #[]
-    let mut named : Array (String × String) := #[]   -- I, and the name it is lifted under
+    -- I, the name it is lifted under, and the names bound here it uses, passed to it first
+    let mut named : Array (String × String × List String) := #[]
+    let mut values : List String := []   -- the LET's definitions of values so far
     while !(← isId "IN") do
       if (← peek 1) == .sym "==" && (← peek 2) == .id "INSTANCE" || (← instanceAhead) then
         let x ← ident
         let ps ← if ← isSym "(" then params else pure []
         expect "=="
-        let i ← instanceP x ps
+        let i ← binding values (instanceP x ps)
         let y := s!"{x}${(← get).module}${(← get).lets}"
-        named := named.push (x, y)
-        modify fun s => { s with lifted := s.lifted.push { i with name := y }, lets := s.lets + 1 }
+        let sc := values ++ (← get).scope
+        let caps := ((i.substs.flatMap (·.2.uses)).filter fun z => sc.contains z && !ps.contains z).eraseDups
+        named := named.push (x, y, caps)
+        modify fun s => { s with lifted := s.lifted.push { i with name := y, params := caps ++ ps },
+                                 lets := s.lets + 1 }
       else if ← isId "RECURSIVE" then   -- LET RECURSIVE s(_): each definition is in scope in its body
         let _ ← next
         repeat
@@ -439,20 +459,27 @@ partial def primary : P Expr := do
             let _ ← next
           if !(← isSym ",") then break
           let _ ← next
-      else defs := defs.push (← definition)
+      else
+        let (x, ps, d) ← binding values definition
+        defs := defs.push (x, ps, d)
+        if ps.isEmpty then values := x :: values
     expect "IN"
-    let body ← expr
-    let lifted (z : String) := named.findSome? fun (x, y) =>
-      if z.startsWith (x ++ "!") then some (y ++ (z.drop x.length).toString) else none
+    let body ← binding values expr
+    let lifted (z : String) := named.findSome? fun (x, y, caps) =>
+      if z.startsWith (x ++ "!") then some (y ++ (z.drop x.length).toString, caps) else none
+    -- `M!D` alone, of a LET's instance passed names: `$capture`, which flatten
+    -- applies to them, as an operator if `D` has parameters
     pure <| (defs.foldr (fun (x, ps, d) e => .letIn x ps d e) body).rename fun z =>
-      (lifted z).map fun z' => fun | some args => .op z' args | none => .name z'
+      (lifted z).map fun (z', caps) => fun
+        | some args => .op z' (caps.map .name ++ args)
+        | none => if caps.isEmpty then .name z' else .op "$capture" (.name z' :: caps.map .name)
   | .id "LAMBDA" => do
     let mut ps := #[← ident]
     while ← isSym "," do
       let _ ← next
       ps := ps.push (← ident)
     expect ":"
-    pure (.lambda ps.toList (← expr))
+    pure (.lambda ps.toList (← binding ps.toList expr))
   | .id "SelectSeq" => do
     expect "("
     let s ← expr
@@ -629,19 +656,24 @@ partial def fields (sep : String) : P (List (String × Expr)) := do
   expect "]"
   pure out.toList
 
-/-- `(p, Op(_))`, the parameters of a definition. -/
-partial def params : P (List String) := do
+/-- `(p, Op(_))`, the parameters of a definition, each with whether it is an operator. -/
+partial def paramList : P (List (String × Bool)) := do
   expect "("
   let mut ps := #[]
   repeat
-    ps := ps.push (← declName)
-    if ← isSym "(" then   -- Op(_, _): an operator parameter
+    let x ← declName
+    let op ← isSym "("
+    if op then   -- Op(_, _): an operator parameter
       while !(← isSym ")") do let _ ← next
       let _ ← next
+    ps := ps.push (x, op)
     if !(← isSym ",") then break
     let _ ← next
   expect ")"
   pure ps.toList
+
+/-- `(p, Op(_))`, the parameters of a definition. -/
+partial def params : P (List String) := return (← paramList).map (·.1)
 
 /-- `F == e`, `F(p, Op(_)) == e`, `a ++ b == e`, `-. a == e` or `f[x \in S] == e`. -/
 partial def definition : P (String × List String × Expr) := do
@@ -649,21 +681,21 @@ partial def definition : P (String × List String × Expr) := do
     let _ ← next; let _ ← next
     let a ← ident
     expect "=="
-    return ("-.", [a], ← expr)
+    return ("-.", [a], ← binding [a] expr)
   let f ← ident
   if let .sym o := ← peek then
     if postfixes.contains o && (← peek 1) == .sym "==" then   -- a ^+ == e
       let _ ← next; let _ ← next
-      return (o, [f], ← expr)
+      return (o, [f], ← binding [f] expr)
     if (infixes.lookup o).isSome && (← peek 2) == .sym "==" then
       let _ ← next
       let b ← ident
       expect "=="
-      return (o, [f, b], ← expr)
+      return (o, [f, b], ← binding [f, b] expr)
   if ← isSym "(" then
-    let ps ← params
+    let ps ← paramList
     expect "=="
-    return (f, ps, ← expr)
+    return (f, ps.map (·.1), ← binding (ps.filterMap fun (x, op) => if op then none else some x) expr)
   if ← isSym "[" then
     let _ ← next
     let bs ← bounds false
@@ -671,7 +703,7 @@ partial def definition : P (String × List String × Expr) := do
     expect "=="
     -- The function, `$self` in its body, is recursive; where the body does not
     -- apply it, it is `[x \in S |-> e]`, as TLA⁺ defines it.
-    let e ← expr
+    let e ← binding (boundNames bs) expr
     if !e.uses.contains f then
       let (x, s, body) := product bs e
       return (f, [], .bind .fcn x s body)

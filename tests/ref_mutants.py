@@ -91,7 +91,7 @@ MUTANTS = [
     ("a product's bounds named each the first part", 'Ref/Parse.lean',
      'letPat p (.op "app" [.name "#t", .int (i + 1)]) e) body)', 'letPat p (.op "app" [.name "#t", .int 1]) e) body)'),
     ("a ++ b defined as b ++ a", 'Ref/Parse.lean',
-     'return (o, [f, b], ← expr)', 'return (o, [b, f], ← expr)'),
+     'return (o, [f, b], ← binding [f, b] expr)', 'return (o, [b, f], ← binding [f, b] expr)'),
     ("a module after the spec in its file read before the file beside it", 'Main.lean',
      '  pure (files ++ after.filter fun n =>', '  pure (after ++ files.filter fun n =>'),
     ("a module inside the spec not seen from it", 'Ref/Parse.lean',
@@ -165,6 +165,11 @@ MUTANTS = [
      '        m := { m with locals := m.locals ++ [x] }\n'),
     ("INSTANCE N WITH c <- e without a name: c one name for all", 'Ref/Check.lean',
      '      else (if p.isEmpty then i.module else p) ++ "$" ++ x\n', '      else p ++ "$" ++ x\n'),
+    ("LET instance: the names bound around it not passed", 'Ref/Parse.lean',
+     '        let caps := ((i.substs.flatMap (·.2.uses)).filter fun z => sc.contains z && !ps.contains z).eraseDups\n',
+     '        let caps : List String := []\n'),
+    ("$capture: M!D alone applied, though D has parameters", 'Ref/Check.lean',
+     '        if k == 0 then .op z caps else\n', '        if true then .op z caps else\n'),
 ]
 
 def failing():
