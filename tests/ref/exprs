@@ -46,3 +46,5 @@ LET Ap(F(_,_), a, b) == F(a, b) IN LET a (+) b == a + b IN LET a (\X) b == <<a, 
 \forall x \in {1,2} : x > 1
 LET 1a == 3 IN 1a + 10
 LET G(a, _--_) == a -- 0 IN <<G(7, +), G(7, *)>>
+<<{1, 2} \supseteq {1}, {1} \supset {1}, {1, 2} \supset {2}>>
+LET a \supseteq b == <<a, b>> IN LET a \bigcirc b == a + b IN <<1 \supseteq 2, 1 \bigcirc 2>>

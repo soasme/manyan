@@ -115,7 +115,7 @@ def infixes : List (String × Nat) :=
    ("<:", 7), ("$$", 9), ("??", 9), ("##", 9), ("\\sqcup", 9), ("\\sqcap", 9), ("\\uplus", 9), ("\\wr", 9),
    ("++", 10), ("%%", 10), ("||", 10), ("\\oplus", 10), ("\\ominus", 11),
    ("**", 13), ("//", 13), ("&&", 13), ("\\otimes", 13), ("\\oslash", 13),
-   ("\\odot", 13), ("\\star", 13), ("\\bullet", 13), ("^^", 14),
+   ("\\odot", 13), ("\\star", 13), ("\\bullet", 13), ("\\bigcirc", 13), ("\\cdot", 5), ("^^", 14),
    ("-+->", 2), ("-|", 5), ("|-", 5), ("|=", 5), ("=|", 5), ("...", 9), ("!!", 9), ("$", 9), ("|", 10),
    ("--", 11), ("/", 13), ("&", 13)]
 
@@ -219,13 +219,6 @@ def product : List (Expr × Expr) → Expr → String × Expr × Expr
   | bounds, body => ("#t", .op "\\X" (bounds.map (·.2)),
       bounds.zipIdx.foldr (fun ((p, _), i) e => letPat p (.op "app" [.name "#t", .int (i + 1)]) e) body)
 
-/-- `a \supseteq b` is `b \subseteq a`. -/
-def infixExpr (o : String) (a b : Expr) : Expr :=
-  match o with
-  | "\\supseteq" => .op "\\subseteq" [b, a]
-  | "\\supset" => .op "\\subset" [b, a]
-  | _ => .op o [a, b]
-
 def isSubscript : Tok → Bool
   | .id s => s.startsWith "_"
   | _ => false
@@ -245,7 +238,7 @@ partial def expr (min : Nat := 0) : P Expr := do
     let rhs ← expr (prec + 1)
     lhs := match o, lhs, product with
       | "\\X", .op "\\X" fs, true => .op "\\X" (fs ++ [rhs])  -- A \X B \X C has three factors
-      | _, _, _ => infixExpr o lhs rhs
+      | _, _, _ => .op o [lhs, rhs]
     product := o == "\\X"
   pure lhs
 
@@ -319,12 +312,12 @@ partial def primary : P Expr := do
       -- An infix operator as an argument, as in F(+, 1): LAMBDA a, b : a + b
       if (← peek 1) == .sym "," || (← peek 1) == .sym ")" then
         let _ ← next
-        return .lambda ["$a", "$b"] (infixExpr o (.name "$a") (.name "$b"))
+        return .lambda ["$a", "$b"] (.op o [.name "$a", .name "$b"])
       -- applied as a prefix one, as in (+)(1, 2); -(1) negates, /\ (A) is a conjunction
       if !["-", "/\\", "\\/"].contains o && (← peek 1) == .sym "(" then
         let _ ← next; let _ ← next
         let [a, b] ← list ")" | throw s!"{o} applied to other than two arguments"
-        return ← suffix (infixExpr o a b)
+        return ← suffix (.op o [a, b])
   match ← next with
   | .num n => suffix (.int n)
   | .str s => suffix (.str s)

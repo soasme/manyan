@@ -46,3 +46,5 @@ TRUE
 FALSE
 13
 <<7, 0>>
+<<TRUE, FALSE, TRUE>>
+<<<<1, 2>>, 3>>
