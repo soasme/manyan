@@ -360,6 +360,42 @@ theorem Model.check_invariant_witness {md : Model} {v} (h : md.check = .ok v) {x
       obtain ⟨h1, h2, h3⟩ := (hts t).1 ht
       exact .inr (.inr ⟨k, s.1, ss, t, rfl, hr, hss, h1, h2, h3, hf⟩)
 
+/-- A deadlock `ref model` reports at depth `d` is a state of level
+`d - 1` from which the next-state action allows no step. -/
+theorem Model.check_deadlock {md : Model} {v} (h : md.check = .ok v) {d} (hd : v.deadlock = some d) :
+    ∃ levels init n ρ, md.explore = .ok (levels, init) ∧ md.next = some (n, ρ) ∧
+      ∃ k s, d = k + 1 ∧ At levels k s ∧ md.moves (n, ρ) s.1 = .ok false := by
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  unfold Model.check at h
+  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
+  obtain ⟨invs, _, h⟩ := peel h
+  dsimp only at h
+  split at h
+  · rename_i n ρ _ hn
+    obtain ⟨found, hfb, h⟩ := peel h
+    obtain ⟨dl, hdl, h⟩ := peel h
+    try dsimp only at h
+    obtain ⟨ps, _, h⟩ := peel h
+    simp only [pure, Except.pure, Except.ok.injEq] at h hdl
+    subst h hdl
+    simp only [Option.map_eq_some_iff] at hd
+    obtain ⟨k, rfl, rfl⟩ := hd
+    obtain ⟨s, hs, hb⟩ := (firstBad_ok hfb k).1 rfl
+    refine ⟨levels, init, n, ρ, hx, hn, k, s, rfl, hs, ?_⟩
+    cases hm : md.moves (n, ρ) s.1 with
+    | error => simp [hm, bind, Except.bind] at hb
+    | ok b => cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
+  · obtain ⟨dl, hdl, h⟩ := peel h
+    try dsimp only at h
+    obtain ⟨ps, _, h⟩ := peel h
+    simp only [pure, Except.pure, Except.ok.injEq] at h hdl
+    subst h hdl
+    cases hd
+
 /-- A formula's meaning on the images of a behavior's states is its
 meaning on the behavior of the images. -/
 theorem Ltl.sat_comp {α σ τ : Type} (I : α → τ → τ → Bool → Prop) (h : σ → τ) :

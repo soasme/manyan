@@ -114,7 +114,9 @@ invariants on them and the action properties on the steps to them, and
 explores none of them. An invariant `Model.check` reports violated at
 depth `d` is false at a state reachable in `d - 1` steps, or at one of
 those found outside the constraints at `d`
-(`Model.check_invariant_witness`).
+(`Model.check_invariant_witness`). A deadlock it reports at depth `d` is
+a state of level `d - 1` from which `Model.moves` finds no step
+(`Model.check_deadlock`).
 
 Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
 allows (`genStates_complete`): from a current state with nothing kept

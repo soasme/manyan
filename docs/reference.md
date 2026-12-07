@@ -114,7 +114,9 @@ the values Manyan prints for them. A checker can be tested the same way.
   constraints rule out (`Model.outside_exact`). An invariant reported
   violated at depth `d` is false at a state reachable in `d - 1` steps,
   or at one of those outside the constraints found at `d`
-  (`Model.check_invariant_witness`).
+  (`Model.check_invariant_witness`). A deadlock reported at depth `d` is
+  a state of level `d - 1` the action allows no step from
+  (`Model.check_deadlock`, `Model.moves_iff`).
 - **Enumeration.** Where it answers, the successors of a state, and the
   initial states, are exactly the states the action or the initial
   predicate allows, each of values with nothing kept unevaluated: none
