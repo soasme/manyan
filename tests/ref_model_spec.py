@@ -23,10 +23,11 @@ DIFFERS = {
 }
 
 # Options that leave the verdict as it is; a test with any other is left out. With
-# -messagesAsErrors a warning stops TLC before any verdict, and -tool frames the same lines.
+# -messagesAsErrors a warning stops TLC before any verdict. (-tool drops the Error: that
+# marks a violation, so its tests would read as runs that found none.)
 NEUTRAL = {"-workers", "-fp", "-seed", "-dumpTrace", "-dump", "-difftrace", "-coverage", "-terse", "-nowarning",
            "-metadir", "-lncheck", "-deadlock", "-continue", "-checkpoint", "-gzip", "-noTE", "-cleanup",
-           "-messagesAsErrors", "-tool"}
+           "-messagesAsErrors"}
 
 
 def expected(text, opts):
