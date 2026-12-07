@@ -249,9 +249,33 @@ jobs:
           targets: x86_64-pc-windows-gnu
       - run: cargo test --manifest-path crates/Cargo.toml --workspace --target x86_64-pc-windows-gnu
 
+  # The reference semantics' checker, ref (lean/), its proofs checked.
+  ref:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x86_64 }
+          - { os: macos-latest, name: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: make test-ref
+      - run: |
+          dir=ref-${{ needs.version.outputs.version }}-${{ matrix.name }}
+          mkdir $dir && cp lean/.lake/build/bin/ref lean/README.md LICENSE $dir
+          tar -czf $dir.tar.gz $dir
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ref-${{ matrix.name }}
+          path: "*.tar.gz"
+
   publish:
     if: github.ref_type == 'tag'
-    needs: [version, macos, linux, windows, windows-arm]
+    needs: [version, macos, linux, windows, windows-arm, ref]
     runs-on: ubuntu-latest
     permissions:
       contents: write
