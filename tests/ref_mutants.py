@@ -188,6 +188,8 @@ MUTANTS = [
      'Def.val (← c.ev .empty (modelValues [] e) e)', 'Def.val (← c.ev .empty (modelValues defs e) e)'),
     ("a configuration's F(a) = e: a name in e the module defines, that definition", 'Ref/Check.lean',
      '    (f, Def.op ps body (modelValues [] body))', '    (f, Def.op ps body (modelValues defs body))'),
+    ("evaluation 2000 deep, not 10000", 'Ref/Check.lean',
+     'def fuel : Nat := 10000', 'def fuel : Nat := 2000'),
 ]
 
 def failing():

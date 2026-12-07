@@ -25,7 +25,7 @@ or not (a reachable cycle that fulfils every `<>`).
 -/
 namespace Ref
 
-def fuel : Nat := 2000
+def fuel : Nat := 10000
 
 def world (O : Oracle) (w : World) : Ctx := tie O w fuel
 
