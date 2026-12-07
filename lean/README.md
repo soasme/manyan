@@ -83,7 +83,8 @@ or enumerated, else `unknown` (`Model.candidates`); so the search is
 `explore`, with no assumption on its keys left (`Model.explore_eq`), and
 the states it counts are the reachable states, each once
 (`Model.states_exact`, by `explore_nodup`).
-A property that holds is decided by the tableau (`Ref/Tableau.lean`).
+
+A property's verdict comes from the tableau (`Ref/Tableau.lean`).
 `number` numbers a formula by its subformulas, each operand before the
 formula it is of (`number_spec`), and a behavior that satisfies a
 formula meets, at each step, one of the ways `expand` lists for it,
@@ -97,9 +98,9 @@ did would keep to one rank from some step on, and put that `<>` off for
 ever. Tarjan's algorithm is checked, not proved. Each run of the system
 the search explores is a path of that graph, through the same states
 (`graph_path`), so where `ref model` says a property holds, no run
-satisfies the fairness and violates it (`Model.violatedIn_false`). A property reported
-violated is: the tableau gives its counterexample as a lasso, and
-`ref model` reports the violation only if the lasso passes
+satisfies the fairness and violates it (`Model.violatedIn_false`).
+Where it finds a fair cycle, the tableau gives its counterexample as a
+lasso, and `ref model` reports the violation only if the lasso passes
 `Model.validate`, the check `ref trace` makes. A lasso that passes is a
 behavior of the specification, it satisfies the fairness and it
 violates the property, as `Ltl.Sat` defines them
