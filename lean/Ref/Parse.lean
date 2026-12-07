@@ -642,8 +642,13 @@ partial def definition : P (String × List String × Expr) := do
     let bs ← bounds false
     expect "]"
     expect "=="
-    -- The function, `$self` in its body, is recursive.
-    let (x, s, body) := product bs (.letIn f [] (.name "$self") (← expr))
+    -- The function, `$self` in its body, is recursive; where the body does not
+    -- apply it, it is `[x \in S |-> e]`, as TLA⁺ defines it.
+    let e ← expr
+    if !e.uses.contains f then
+      let (x, s, body) := product bs e
+      return (f, [], .bind .fcn x s body)
+    let (x, s, body) := product bs (.letIn f [] (.name "$self") e)
     return (f, [], .bind .recfcn x s body)
   expect "=="
   pure (f, [], ← expr)
