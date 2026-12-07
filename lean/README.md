@@ -77,12 +77,11 @@ decided position by position (`holdsOnLasso`), which answers exactly as
 `Ltl.Sat` does wherever it answers (`holdsOnLasso_iff`). These theorems
 are about the steps the evaluator computes: `[][N]_v` evaluated by `sem`.
 The keys are as fine as the steps: `stateKey` tells apart states of the
-variables with nothing kept unevaluated (`plain_inj`, by `enc_inj`), so
-it does reachable states where the universe's are such (`searched_inj`,
-`Sys.cong_of_inj`), and `ref model` is `unknown` for a universe with a
-value kept unevaluated. They are not yet proved:
-- that the successors `Model.explore` gives are states of the universe
-  (`Model.steps` filters it);
+variables with nothing kept unevaluated (`plain_inj`, by `enc_inj`), and
+every state the search of `ref model` is given is such, of the universe
+or enumerated, else `unknown` (`Model.candidates`); so the search is
+`explore`, with no assumption on its keys left (`Model.explore_eq`).
+They are not yet proved:
 - that a property that holds is decided correctly: the tableau's
   product with the graph has a fair cycle wherever some behavior
   satisfies the fairness and violates the property. A property reported

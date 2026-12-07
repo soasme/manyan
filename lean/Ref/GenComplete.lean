@@ -1943,6 +1943,124 @@ theorem Model.initStates_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Mo
       exact ⟨this.1, this.2.1, this.2.2, hi⟩
   next => cases h
 
+
+/-! ## The search tells its states apart -/
+
+theorem partitionM_sub {α} {p : α → M Bool} : ∀ {l : List α} {y n}, partitionM p l = .ok (y, n) →
+    (∀ x ∈ y, x ∈ l) ∧ ∀ x ∈ n, x ∈ l
+  | [], y, n, h => by cases h; exact ⟨fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
+  | a :: l, y, n, h => by
+    simp only [partitionM, bind, Except.bind] at h
+    cases hb : p a with
+    | error => rw [hb] at h; cases h
+    | ok b =>
+      cases hl : partitionM p l with
+      | error => rw [hb] at h; simp only [hl] at h; cases h
+      | ok r =>
+        obtain ⟨y', n'⟩ := r
+        rw [hb] at h; simp only [hl, pure, Except.pure] at h
+        obtain ⟨hy, hn⟩ := partitionM_sub hl
+        cases b
+        · simp only [Bool.false_eq_true, ite_false, Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact ⟨fun x hx => .tail _ (hy x hx), fun x hx => by
+            rcases List.mem_cons.1 hx with rfl | hx
+            · exact .head _
+            · exact .tail _ (hn x hx)⟩
+        · simp only [ite_true, Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact ⟨fun x hx => by
+            rcases List.mem_cons.1 hx with rfl | hx
+            · exact .head _
+            · exact .tail _ (hy x hx), fun x hx => .tail _ (hn x hx)⟩
+
+theorem Model.candidates_plain {md : Model} {s a cs} (h : md.candidates s a = .ok cs) :
+    ∀ t ∈ cs, t.plain md.c.w.vars := by
+  have key : ∀ X : M (List State), (do
+      let ts ← X
+      if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
+      pure ts) = .ok cs → ∀ t ∈ cs, t.plain md.c.w.vars := by
+    intro X h
+    cases hX : X with
+    | error => rw [hX] at h; cases h
+    | ok ts =>
+      rw [hX] at h
+      by_cases hp : ts.all (State.plain md.c.w.vars) = true
+      · simp [hp, bind, Except.bind, pure, Except.pure] at h
+        subst h
+        exact List.all_eq_true.1 hp
+      · simp [hp, bind, Except.bind, unknown] at h
+  unfold Model.candidates at h
+  cases hu : md.univ <;> simp only [hu] at h <;> exact key _ h
+
+theorem Model.initStates_plain {md : Model} {ts} (h : md.initStates = .ok ts) :
+    ∀ t ∈ ts, t.plain md.c.w.vars := by
+  unfold Model.initStates at h
+  split at h
+  · simp only [bind, Except.bind] at h
+    cases hc : md.candidates none _ with
+    | error => rw [hc] at h; cases h
+    | ok cs =>
+      rw [hc] at h
+      exact fun t ht => Model.candidates_plain hc t ((filterM_ok h t).1 ht).1
+  · cases h
+
+theorem Model.steps_plain {md : Model} {s ts} (h : md.steps s = .ok ts) :
+    ∀ t ∈ ts, t.plain md.c.w.vars := by
+  unfold Model.steps at h
+  split at h
+  · simp only [bind, Except.bind] at h
+    cases hc : md.candidates (some s) _ with
+    | error => rw [hc] at h; cases h
+    | ok cs =>
+      rw [hc] at h
+      exact fun t ht => Model.candidates_plain hc t ((filterM_ok h t).1 ht).1
+  · cases h
+
+theorem Model.initial_plain {md : Model} {init out} (h : md.initial = .ok (init, out)) :
+    ∀ t ∈ init, t.plain md.c.w.vars := by
+  unfold Model.initial at h
+  cases hi : md.initStates with
+  | error => rw [hi] at h; cases h
+  | ok is =>
+    rw [hi] at h
+    exact fun t ht => Model.initStates_plain hi t ((partitionM_sub h).1 t ht)
+
+theorem Model.successors_plain {md : Model} {s ts out} (h : md.successors s = .ok (ts, out)) :
+    ∀ t ∈ ts, t.plain md.c.w.vars := by
+  unfold Model.successors at h
+  cases hs : md.steps s with
+  | error => rw [hs] at h; cases h
+  | ok ss =>
+    rw [hs] at h
+    exact fun t ht => Model.steps_plain hs t ((partitionM_sub h).1 t ht)
+
+/-- The search `ref model` makes is `explore` from the initial states in
+the constraints, each state's successors those in the action
+constraints; and its keys tell apart the states it reaches as finely as
+its steps, so its levels are the states reachable in `k` steps and in no
+fewer (`explore_sound`, `explore_least`, `explore_complete`), with no
+assumption left. -/
+theorem Model.explore_eq {md : Model} {levels outside} (h : md.explore = .ok (levels, outside)) :
+    ∃ init fuel, md.initial = .ok (init, outside) ∧
+      Ref.explore stateKey md.successors fuel init = .ok levels ∧
+      (searched md.successors init).Cong stateKey := by
+  unfold Model.explore at h
+  cases hr : md.initial with
+  | error => rw [hr] at h; cases h
+  | ok r =>
+    obtain ⟨init, out⟩ := r
+    rw [hr] at h
+    simp only [bind, Except.bind, exploreFast_eq] at h
+    split at h
+    · cases h
+    · next ls he =>
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨init, _, rfl, he, Sys.cong_of_inj (searched_inj (U := fun t => t.plain md.c.w.vars)
+        (Model.initial_plain hr) (fun _ _ _ t hn ht => Model.successors_plain hn t ht)
+        (fun _ _ hs hs' e => plain_inj hs hs' e))⟩
+
 end
 
 end Ref

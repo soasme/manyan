@@ -105,7 +105,7 @@ the values Manyan prints for them. A checker can be tested the same way.
   steps and in no fewer. The depth reported for an invariant or a
   deadlock is the least position at which some behavior violates it,
   and no behavior violates what is not reported (`explore_*`,
-  `firstBad_*`).
+  `firstBad_*`, `Model.explore_eq`).
 - **Enumeration.** Where it answers, the successors of a state, and the
   initial states, are exactly the states the action or the initial
   predicate allows, each of values with nothing kept unevaluated: none
@@ -114,9 +114,6 @@ the values Manyan prints for them. A checker can be tested the same way.
 ## What is trusted
 
 - The parser. Nothing proves it reads a module the way SANY does.
-- That the successors the search is given are states of the universe.
-  States of the universe with the same key are the same state
-  (`plain_inj`).
 - The tableau behind `ref model`'s verdict that a temporal property
   holds. A violation it finds is checked as `ref trace` checks a lasso,
   so a violation reported is one some fair behavior shows

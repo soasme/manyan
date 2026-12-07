@@ -104,6 +104,8 @@ MUTANTS = [
      '| "\\\\subseteq", [l, S] => match g.target fuel ρ l with', '| "\\\\subseteq", [l, S] => match (none : Option String) with'),
     ("x' \\subseteq S given a subset out of order", 'Ref/Gen.lean',
      'g.put t x (Val.set m).canon)', 'g.put t x (Val.set m))'),
+    ("a state with a value kept unevaluated searched", 'Ref/Check.lean',
+     'if !ts.all (State.plain md.c.w.vars) then unknown', 'if false then unknown'),
     ("a primed name behind a LET not a target", 'Ref/Gen.lean',
      '  | n + 1, ρ, .letIn x ps d body => target n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body\n', ''),
     ("LOCAL INSTANCE seen from a module extending it", 'Ref/Check.lean',

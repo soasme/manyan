@@ -567,11 +567,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let w ← mkWorld m cfg
   let c0 := world .exec w
   let states ← match univ with
-    | some u => do
-      let states ← (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
-      -- the search tells states apart by their keys (`plain_inj`)
-      if !states.all (State.plain m.vars) then unknown "a universe with a value kept unevaluated"
-      pure states
+    | some u => do (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
   -- With no universe, ENABLED A is whether A allows a state it enumerates.
@@ -616,12 +612,11 @@ def Model.atom (md : Model) (a : Expr × Env) (s t : State) : M Bool := holds md
 /-- States among which are all that `e` allows, from `s` or initial:
 the universe's, or those `e` enumerates, each plain (`plain_inj`). -/
 def Model.candidates (md : Model) (s : Option State) (e : Expr × Env) : M (List State) := do
-  match md.univ with
-  | some u => pure u
-  | none =>
-    let ts ← genStates md.c s e.2 e.1
-    if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
-    pure ts
+  let ts ← match md.univ with
+    | some u => pure u
+    | none => genStates md.c s e.2 e.1
+  if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
+  pure ts
 
 /-- The initial states. -/
 def Model.initStates (md : Model) : M (List State) := do
@@ -647,6 +642,23 @@ def Model.inModel (md : Model) (s : Option State) (t : State) : M Bool := do
           | some s => md.actionConstraints.allM (holds md.c s (some t) [] ·)
           | none => pure true))
 
+/-- The elements of a list `p` holds of, and the others, each in order. -/
+def partitionM {α} (p : α → M Bool) : List α → M (List α × List α)
+  | [] => pure ([], [])
+  | a :: l => do
+    let b ← p a
+    let (y, n) ← partitionM p l
+    pure (if b then (a :: y, n) else (y, a :: n))
+
+/-- The initial states in the constraints, and those outside. -/
+def Model.initial (md : Model) : M (List State × List State) := do
+  partitionM (md.inModel none) (← md.initStates)
+
+/-- The steps from `s` in the action constraints, and those outside. -/
+def Model.successors (md : Model) (s : State) : M (List State × List State) := do
+  -- TLC's behaviors may always stutter, whatever the action constraints.
+  partitionM (fun t => do pure (stateKey t == stateKey s || (← md.inModel (some s) t))) (← md.steps s)
+
 /-- The levels of the breadth-first search from the initial states
 (`exploreFast`, which is `explore`, which `Ref/Behavior.lean` proves
 finds each reachable state at its least depth), each state with the steps from it in the
@@ -654,20 +666,10 @@ constraints and those outside; and the initial states outside: TLC
 checks each state's invariants and each step's action properties as it
 finds them, and keeps only the states its constraints allow. -/
 def Model.explore (md : Model) : M (List (List (Visit State (List State))) × List State) := do
-  let mut init := []
-  let mut outside := []
-  for s in ← md.initStates do
-    if ← md.inModel none s then init := init ++ [s] else outside := outside ++ [s]
-  let next (s : State) : M (List State × List State) := do
-    let mut kept := []
-    let mut out := []
-    for t in ← md.steps s do
-      -- TLC's behaviors may always stutter, whatever the action constraints.
-      if stateKey t == stateKey s || (← md.inModel (some s) t) then kept := kept ++ [t] else out := out ++ [t]
-    pure (kept, out)
+  let (init, outside) ← md.initial
   -- each level has a state of its own: at most as many levels as states
   let fuel := match md.univ with | some u => u.length | none => 1000000
-  pure (← exploreFast stateKey next fuel init, outside)
+  pure (← exploreFast stateKey md.successors fuel init, outside)
 
 /-- The state graph of the levels. -/
 def graph (levels : List (List (Visit State (List State)))) : Graph :=
