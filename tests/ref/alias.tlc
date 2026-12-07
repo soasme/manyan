@@ -1,0 +1,25 @@
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ sum = 0
+/\ y = 0
+/\ next = 1
+
+State 2: <Next line 7, col 9 to line 7, col 41 of module Alias>
+/\ x = 1
+/\ sum = 1
+/\ y = 0
+/\ next = 2
+
+State 3: <Next line 7, col 9 to line 7, col 41 of module Alias>
+/\ x = 2
+/\ sum = 3
+/\ y = 1
+/\ next = 3
+
+State 4: <Next line 7, col 9 to line 7, col 41 of module Alias>
+/\ x = 3
+/\ sum = 6
+/\ y = 3
+/\ next = 3

@@ -217,6 +217,22 @@ def traceReport (md : Model) (trace : List State) (loopTo : Option Nat) : List S
     out := out ++ [s!"property {x} {answer do on (← toLtl md.c [] true e) "holds" "violated"}"]
   pure out
 
+/-- Whether TLC prints the states of `trace` under the ALIAS `a`: it
+prints a state as it is where `a` is not defined or its value on the
+step to the next state (the last state's to itself) is not a record,
+and else the record, which is the state where it gives each variable
+as it is. -/
+def aliasShowsStates (md : Model) (vars : List String) (a : String) (trace : List State) : M Bool :=
+  match md.c.lookup [] a with
+  | none => pure true
+  | some (.expr (.record fs) _) | some (.op [] (.record fs) _) =>
+    pure (vars.all fun v => fs.any fun (f, e) => f == v && e.same (.name v))
+  | some _ => (trace.zip (trace.tail ++ trace.getLast?.toList)).allM fun (s, t) => do
+    match md.c.ev (.mk s (some t) false) [] (.name a) with
+    | .ok (.fcn g) => pure !(g.all fun | (.str _, _) => true | _ => false)
+    | .ok _ => pure true
+    | .error _ => pure false
+
 def checkTrace (args : List String) : IO UInt32 := do
   let (mPath, cPath, tPath, univ) ← match args with
     | [m, c, t] => pure (m, c, t, none)
@@ -234,7 +250,14 @@ def checkTrace (args : List String) : IO UInt32 := do
     pure <| answer do
       let m ← flatten mods m
       let md ← mkModel m cfg univ
-      let (trace, loopTo) ← readTraceText md m.vars tText
+      let (trace, loopTo) ← match readTraceText md m.vars tText with
+        | .error (.undef why) =>
+          if cfg.other.contains "VIEW" then unknown s!"a trace TLC prints under VIEW, the view's values in place of states ({why})"
+          else undef why
+        | r => r
+      if let some a := cfg.alias then
+        if !(← aliasShowsStates md m.vars a trace) then
+          unknown s!"a trace TLC prints under ALIAS {a}, which does not give each variable as it is"
       pure ("\n".intercalate (traceReport md trace loopTo))
   match out with
   | .ok s => IO.println s

@@ -20,3 +20,7 @@ FALSE
 FALSE
 TRUE
 undefined: a function applied outside its domain
+3
+"abc"
+TRUE
+undefined: a sequence operand that is not a sequence

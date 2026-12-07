@@ -504,7 +504,10 @@ def strict1 (o : String) (S : Val) : M Val :=
                  else undef "IsFiniteSet of a value that is not a set"
     | _ => undef "IsFiniteSet of a value that is not a set"
   -- Sequences.
-  | "Len" => do pure (.int (← seqArg S).length)
+  -- a string is a sequence of characters
+  | "Len" => match S with
+    | .str t => pure (.int t.length)
+    | _ => do pure (.int (← seqArg S).length)
   | "Head" => c.app S (.int 1)
   | "Tail" => do
     match ← seqArg S with
@@ -542,7 +545,9 @@ def strict2 (o : String) (A B : Val) : M Val :=
     | _ => if A.isSet && B.isSet then pure (.lazy (.diff A B)) else undef "\\ of a value that is not a set"
   | "->" => funSet A B
   | "Append" => do pure (tuple ((← seqArg A) ++ [B]))
-  | "\\o" => do pure (tuple ((← seqArg A) ++ (← seqArg B)))
+  | "\\o" => match A, B with
+    | .str a, .str b => pure (.str (a ++ b))
+    | _, _ => do pure (tuple ((← seqArg A) ++ (← seqArg B)))
   -- TLC: d :> e == [x \in {d} |-> e], and f @@ g, f's where both map.
   | ":>" => pure (.fcn [(A, B)])
   | "@@" => match A, B with
