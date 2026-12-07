@@ -1,0 +1,109 @@
+# Checking a model checker against TLA⁺
+
+`ref`, from [lean/](../lean/README.md), is a reference semantics of TLA⁺
+written in Lean 4 that runs. It follows *Specifying Systems* rather than
+any checker's code, so it can check what a checker prints, whether that
+checker is TLC, Apalache, Quint, Manyan or your own. Lean proves the
+parts of `ref` that make up a verdict. The rest is listed under
+[What is trusted](#what-is-trusted).
+
+## Getting it
+
+Each [release](https://github.com/soasme/manyan/releases) since 0.22.0
+has `ref` for Linux (x86-64) and macOS (arm64). To build it yourself,
+with [elan](https://github.com/leanprover/elan):
+
+```sh
+cd lean && lake build                # .lake/build/bin/ref
+lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior   # the proofs
+```
+
+## A counterexample
+
+```sh
+ref trace M.tla M.cfg TRACE [U]
+```
+
+`TRACE` is TLC's output as it is (the first trace in it), or a trace in
+ITF, the JSON format Apalache, Quint and Manyan's `-run-dir` write. In
+ITF, a variant is read as `Variant` of Apalache's `Variants` module
+where `#meta.varTypes` gives its type.
+
+```sh
+java -cp tla2tools.jar tlc2.TLC M.tla > out.txt
+ref trace M.tla M.cfg out.txt
+```
+
+It prints:
+
+    states 7
+    behavior                 the states start a behavior of the specification
+    invariant NotSolved 7    NotSolved is false, first in state 7
+
+A safety counterexample is right if it says `behavior`, and the invariant
+the checker named is false at its last state. A liveness counterexample
+is a lasso. It is right if it says `behavior`, `fair yes` and `property P
+violated`. If it says `not a behavior K`, state K is not initial, or no
+step of the specification leads to it: the checker is wrong.
+
+`U` is a set of records of the variables, such as `[x : 0..2]`, or the name
+of one in `M`. It is needed only for `ENABLED`, which fairness uses. Without
+it, the lines that need `ENABLED` say `unknown`.
+
+## A verdict
+
+```sh
+ref model M.tla M.cfg U
+```
+
+searches the states of `U` and prints the number of distinct reachable
+states, the search depth, the least depth at which each invariant is
+violated or a deadlock is reached, and whether each property holds. A
+checker should print the same counts and depths. Every behavior of the
+specification must stay inside `U`, and `ref` is naive: it evaluates each
+step from a state against every state of `U`, so `U` has to be small.
+
+## Values
+
+```sh
+echo '{x \in 1..5 : x % 2 = 1}' | ref                      # {1, 3, 5}
+printf '[f EXCEPT ![2] = 0]\t[f EXCEPT ![2] = 0]\n' | ref  # same, or differs: and the value
+```
+
+Lines on standard input are evaluated one at a time. `undefined` means
+TLA⁺ allows any value there, as with `<<>>[1]`, so a checker may print
+anything. `unknown` means TLA⁺ fixes the value but `ref` cannot compute
+it. Manyan's `make fuzz-ref` sends `ref` random expressions together with
+the values Manyan prints for them. A checker can be tested the same way.
+
+## What is proved
+
+- **Values.** The evaluator `ref` runs agrees with the definition of TLA⁺
+  wherever it answers (`sem_agree`). Its `=` is equality of sets and
+  functions, and `CHOOSE` depends on the set, not on how it is written
+  (`eqSound_tie`, `choose_eq`).
+- **Traces.** If a trace is accepted, it starts a behavior of
+  `Init /\ [][N]_v`, and a lasso is a behavior (`accepts_behaves`,
+  `lasso_behaves`). Formulas are decided on the lasso as their meaning
+  over behaviors says (`holdsOnLasso_iff`). `WF` and `SF` mean what
+  *Specifying Systems* says they mean (`wf_iff`, `sf_iff`).
+- **Search.** Level `k` of the search holds the states reachable in `k`
+  steps and in no fewer. The depth reported for an invariant or a
+  deadlock is the least position at which some behavior violates it,
+  and no behavior violates what is not reported (`explore_*`,
+  `firstBad_*`).
+
+## What is trusted
+
+- The parser. Nothing proves it reads a module the way SANY does.
+- That states with the same key are the same state, which the search
+  assumes (`Sys.Cong`).
+- The tableau behind `ref model`'s verdict on a temporal property.
+  `ref trace` does not use it.
+- Reading a trace: the values in TLC's output and in ITF.
+- The translation of a temporal formula into the logic `Ltl.Sat`
+  interprets.
+
+[lean/README.md](../lean/README.md) explains where `ref`'s answers
+differ from TLC's and why. When they differ on a verdict, the semantics
+is right.

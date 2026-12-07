@@ -200,7 +200,9 @@ Java (they download tla2tools 1.8.0 and Apalache 0.63.0 themselves):
   `make fuzz-ref` (`lean/`, a reference semantics in Lean 4) check
   Manyan's values against TLA⁺'s semantics, and `make fuzz-model` its
   verdicts and traces, which wins over TLC on a
-  verdict. What they find becomes a test.
+  verdict. What they find becomes a test. `ref`, the reference
+  semantics' checker, checks other checkers' counterexamples too
+  ([docs/reference.md](docs/reference.md)).
 - `tests/tla` models parts of `manyan`'s algorithms in TLA⁺, for TLC and `manyan` to
   check.
 - `tests/symbolic`: 290 models for `-symbolic`, 226 of them from Apalache's

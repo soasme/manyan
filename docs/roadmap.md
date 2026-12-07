@@ -153,6 +153,13 @@ never changes what a spec TLC can check prints. Each needs an oracle as
 TLC is for goal 1: another tool, a proof, or a spec TLC checks that means
 the same.
 
+A checker for any checker: `ref`, from `lean/`, checks a counterexample
+TLC, Apalache, Quint or Manyan prints against what TLA⁺ means, and finds
+a small model's verdict, with proofs ([reference.md](reference.md)).
+Left: a proof that the tableau decides temporal properties, a proof that
+the search's keys tell states apart (`Sys.Cong`), and a successor generator,
+so that a model needs no universe.
+
 TLA⁺ that TLC does not check:
 
 - **Unbounded models.** A variable over `Nat` with no constraint, a
