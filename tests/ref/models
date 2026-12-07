@@ -44,3 +44,4 @@ ConstrainedProps
 AssumeNamedFalse
 Keeps
 OverrideIn
+LetInstances

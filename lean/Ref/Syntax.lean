@@ -173,4 +173,25 @@ partial def Expr.uses : Expr → List String
 def undef {α} (why : String) : M α := throw (.undef why)
 def unknown {α} (why : String) : M α := throw (.unknown why)
 
+/-- `e` with each free name `x` that `f` renames written as `f x` says,
+alone (`none`) or applied to arguments. -/
+partial def Expr.rename (f : String → Option (Option (List Expr) → Expr)) (bound : List String := []) :
+    Expr → Expr
+  | .name x => match if bound.contains x then none else f x with
+    | some g => g none
+    | none => .name x
+  | .op o args =>
+    let args := args.map (·.rename f bound)
+    match if bound.contains o then none else f o with
+    | some g => g (some args)
+    | none => .op o args
+  | .bind b x s body => .bind b x (s.rename f bound) (body.rename f (x :: bound))
+  | .lambda ps body => .lambda ps (body.rename f (ps ++ bound))
+  | .record fs => .record (fs.map fun (k, e) => (k, e.rename f bound))
+  | .recordSet fs => .recordSet (fs.map fun (k, e) => (k, e.rename f bound))
+  | .except g us => .except (g.rename f bound) (us.map fun (p, e) => (p.map (·.rename f bound), e.rename f bound))
+  | .letIn x ps d body => .letIn x ps (d.rename f (ps ++ bound)) (body.rename f (x :: bound))
+  | .case arms o => .case (arms.map fun (p, e) => (p.rename f bound, e.rename f bound)) (o.map (·.rename f bound))
+  | e => e
+
 end Ref
