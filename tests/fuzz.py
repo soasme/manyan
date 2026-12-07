@@ -97,8 +97,9 @@ rejects is left out.
 
 layout: as modules, worlds of one module whose definitions are bulleted
 lists of /\\ and \\/, nested at columns a little apart, parenthesized and
-followed by an operator, with items on two lines: how SANY reads their
-layout decides what they are.
+followed by an operator, with items on two lines, items that are IF, a
+quantifier, CASE or LET over lists: how SANY reads their layout decides
+what they are.
 """
 import argparse
 import collections
@@ -1924,8 +1925,10 @@ def layout_world(rng):
     """A module of four definitions, each a bulleted list of /\\ or \\/ (nested a
     column or two in, parenthesized and followed by an operator, an item on
     two lines), that prints them."""
+    bound = []   # the variables of the quantifiers around
+
     def leaf():
-        a, b = rng.randint(0, 3), rng.randint(0, 3)
+        a, b = rng.choice([rng.randint(0, 3)] + bound), rng.randint(0, 3)
         return rng.choice([f"{a} < {b}", f"{a} = {b}", "TRUE", "FALSE", f"~({a} = {b})", f"{a} \\in {{{b}, 2}}"])
 
     def junction(col, depth):   # its lines, the first from column col
@@ -1943,6 +1946,29 @@ def layout_world(rng):
             elif rng.random() < 0.2:
                 lines.append(pad + op + " " + leaf() + " " + rng.choice(["/\\", "\\/"]))
                 lines.append(" " * (col + 3 + rng.randint(0, 2)) + leaf())
+            elif depth < 3 and rng.random() < 0.3:   # IF, a quantifier, CASE or LET, over lists
+                at = col + 3
+                form = rng.choice(["if", "quant", "case", "let"])
+                if form == "if":
+                    then, other = junction(at + 5, depth + 1), junction(at + 5, depth + 1)
+                    lines += [pad + op + f" IF {leaf()}", " " * at + "THEN " + then[0]] + then[1:]
+                    lines += [" " * at + "ELSE " + other[0]] + other[1:]
+                elif form == "quant":
+                    x = f"v{depth}"
+                    head = f"{rng.choice(['\\A', '\\E'])} {x} \\in {{0, 1, 2}} : "
+                    bound.append(x)
+                    body = junction(at + len(head), depth + 1)
+                    bound.pop()
+                    lines += [pad + op + " " + head + body[0]] + body[1:]
+                elif form == "case":
+                    head = f"{op} CASE {leaf()} -> "
+                    arm = junction(col + len(head), depth + 1)
+                    lines += [pad + head + arm[0]] + arm[1:]
+                    rest = junction(at + len("[] OTHER -> "), depth + 1)
+                    lines += [" " * at + "[] OTHER -> " + rest[0]] + rest[1:]
+                else:
+                    body = junction(at + 3, depth + 1)
+                    lines += [pad + op + f" LET w{depth} == {rng.randint(0, 3)}", " " * at + "IN " + body[0]] + body[1:]
             else:
                 tail = rng.choice(["", "", f" {rng.choice(['/\\', '\\/', '=>'])} {leaf()}"])
                 lines.append(pad + op + " " + leaf() + tail)
