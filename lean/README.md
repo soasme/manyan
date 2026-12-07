@@ -113,7 +113,10 @@ it might. `x' = e`, `x' \in S`, `x' \subseteq S` and `UNCHANGED` give a
 variable the value `sem` computes, or each value, with nothing kept
 unevaluated (else `unknown`), in the order of the variables (`Gen.put`).
 Enumeration looks a name up before it takes it for a built-in, as `sem`
-does, and rewrites no form into names a module may define.
+does, and rewrites no form into names a module may define. So the
+successors the search takes from a state leave none out: each state a
+step of the specification may go to, of the kind above, is one
+`Model.steps` gives where it answers (`Model.steps_complete`).
 
 ## Traces from any checker
 

@@ -2,6 +2,8 @@ import Ref.Ext
 import Ref.Gen
 import Ref.Canon
 import Ref.Fragment
+import Ref.Behavior
+import Ref.Check
 
 /-!
 # Enumeration leaves out no state
@@ -1494,6 +1496,46 @@ theorem genStates_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈
     have := State.Ordered.eq hou ho' hut hr2
     rw [← this, ← hus]
     exact List.getElem_mem _
+
+/-- Every state a step of the specification may go to from `s`, each
+variable given a value with nothing kept unevaluated, in order, is one
+`Model.steps` gives, wherever it answers: enumerated, without a universe. -/
+theorem Model.steps_complete (hA : O.Apart) {md : Model} {n} (hc : md.c = tie O w n) (hu : md.univ = none)
+    {s : State} (hgs : ∀ p ∈ s, p.2.ground) {ts} (h : md.steps s = .ok ts) (t' : State)
+    (ho' : State.Ordered w.vars t') (hw : State.Whole w.vars t') (hg' : ∀ p ∈ t', p.2.ground)
+    (hc' : ∀ p ∈ t', Canon p.2) (hst : md.step s t' = .ok true) : t' ∈ ts := by
+  unfold Model.steps at h
+  cases hb : md.box with
+  | nil => rw [hb] at h; cases h
+  | cons a rest =>
+    rw [hb] at h
+    simp only [List.head?, bind, Except.bind] at h
+    cases hcs : md.candidates (some s) a with
+    | error => rw [hcs] at h; cases h
+    | ok cs =>
+      rw [hcs] at h
+      have hall := allM_ok hst
+      simp only [ite_true] at hall
+      rw [hb] at hall
+      have ha : Allows (O := O) (w := w) s t' a.2 a.1 := ⟨n, by
+        have := hall a (.head _)
+        unfold holds at this
+        rw [hc] at this
+        exact bind_asBool this⟩
+      unfold Model.candidates at hcs
+      rw [hu] at hcs
+      simp only [bind, Except.bind] at hcs
+      cases hg : genStates md.c (some s) a.2 a.1 with
+      | error => rw [hg] at hcs; cases hcs
+      | ok gs =>
+        rw [hg] at hcs
+        rw [hc] at hg
+        have hin := genStates_complete hO hA n s hgs hg t' ho' hw hg' hc' ha
+        by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
+        · simp [hp, unknown] at hcs
+        · simp [hp, pure, Except.pure] at hcs
+          subst hcs
+          exact (filterM_ok h t').2 ⟨hin, hst⟩
 
 end
 
