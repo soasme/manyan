@@ -46,22 +46,29 @@ is a lasso. It is right if it says `behavior`, `fair yes` and `property P
 violated`. If it says `not a behavior K`, state K is not initial, or no
 step of the specification leads to it: the checker is wrong.
 
-`U` is a set of records of the variables, such as `[x : 0..2]`, or the name
-of one in `M`. It is needed only for `ENABLED`, which fairness uses. Without
-it, the lines that need `ENABLED` say `unknown`.
+`ENABLED`, which fairness uses, ranges over the states the action
+enumerates, as TLC enumerates them, or over `U` if given: a set of
+records of the variables, such as `[x : 0..2]`, or the name of one in
+`M`. Where an action cannot be enumerated, the lines that need it say
+`unknown`.
 
 ## A verdict
 
 ```sh
-ref model M.tla M.cfg U
+ref model M.tla M.cfg [U]
 ```
 
-searches the states of `U` and prints the number of distinct reachable
-states, the search depth, the least depth at which each invariant is
-violated or a deadlock is reached, and whether each property holds. A
-checker should print the same counts and depths. Every behavior of the
-specification must stay inside `U`, and `ref` is naive: it evaluates each
-step from a state against every state of `U`, so `U` has to be small.
+searches the states of the specification and prints the number of
+distinct reachable states, the search depth, the least depth at which
+each invariant is violated or a deadlock is reached, and whether each
+property holds, as `-continue` would find them. A checker should print
+the same counts and depths. The states are enumerated from `x = e` and
+`x \in S`, as TLC enumerates them, each one checked against what the
+action means. Where an action cannot be enumerated, the answer is
+`unknown`, never a missing state. With `U`, a set of records of the
+variables, `ref` searches only the states of `U` instead, evaluating each
+step against every one of them. `ref` is naive and slow, so it is meant
+for small models.
 
 ## Values
 
@@ -101,6 +108,8 @@ the values Manyan prints for them. A checker can be tested the same way.
   (`plain_inj`).
 - The tableau behind `ref model`'s verdict on a temporal property.
   `ref trace` does not use it.
+- That enumeration lists every state an action allows: by construction,
+  it answers `unknown` rather than leave one out (`Ref/Gen.lean`).
 - Reading a trace: the values in TLC's output and in ITF.
 - The translation of a temporal formula into the logic `Ltl.Sat`
   interprets.

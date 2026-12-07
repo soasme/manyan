@@ -9,8 +9,9 @@ import Ref.Trace
 or `undefined: ` (TLA⁺ does not say what EXPR is), `unknown: ` (the
 reference cannot compute it) or `error: ` (it does not parse), with why.
 
-`ref model M.tla M.cfg UNIVERSE [TRACE]` writes the verdict of a model,
-UNIVERSE the set of states its behaviors take, as `U` or `[x : 0..2]`:
+`ref model M.tla M.cfg [UNIVERSE] [TRACE]` writes the verdict of a model,
+UNIVERSE the set of states its behaviors take, as `U` or `[x : 0..2]`,
+or `-` (or none) to enumerate them (`Ref/Gen.lean`):
 
     states N          the distinct reachable states
     init N            the initial ones
@@ -29,8 +30,8 @@ state (a record of the variables), and for a property's lasso a line
 
 `ref trace M.tla M.cfg TRACE [UNIVERSE]` checks a behavior any checker
 prints, as TLC prints it or in ITF (as Apalache, Quint and Manyan's
-`-run-dir` write it), against what TLA⁺ means. It needs a universe only for `ENABLED`, as
-in fairness, which is `unknown` without one:
+`-run-dir` write it), against what TLA⁺ means. With a universe, `ENABLED` ranges over it;
+without, over the states an action enumerates:
 
     states N          the trace's states
     behavior          its states start a behavior of the specification
@@ -116,10 +117,10 @@ def ends (md : Model) (what : String) (s : State) : M Bool :=
   match what.splitOn " " with
   | ["invariant", x] => do pure !(← holds md.c s none [] (.name x))
   | ["deadlock"] => match md.next with
-    | some (n, ρ) => do pure !(← md.univ.anyM fun t => holds md.c s (some t) ρ n)
+    | some n => do pure !(← md.moves n s)
     | none => pure false
   | ["stuck"] => match md.next with   -- as TLC's simulator stops: no next state in the constraints
-    | some (n, ρ) => do pure !(← md.univ.anyM fun t => do pure ((← holds md.c s (some t) ρ n) && (← md.inModel (some s) t)))
+    | some n => do pure !(← md.moves n s (md.inModel (some s)))
     | none => pure false
   | _ => pure true
 
@@ -136,9 +137,10 @@ partial def uses (dir : System.FilePath) (m : Module) (seen : List Module := [])
 
 def model (args : List String) : IO UInt32 := do
   let (mPath, cPath, univ, trace) ← match args with
+    | [m, c] => pure (m, c, "-", none)
     | [m, c, u] => pure (m, c, u, none)
     | [m, c, u, t] => pure (m, c, u, some t)
-    | _ => throw (IO.userError "usage: ref model M.tla M.cfg UNIVERSE [TRACE]")
+    | _ => throw (IO.userError "usage: ref model M.tla M.cfg [UNIVERSE] [TRACE]")
   let mText ← IO.FS.readFile mPath
   let cText ← IO.FS.readFile cPath
   let tText ← match trace with | some t => some <$> IO.FS.readFile t | none => pure none
@@ -148,10 +150,10 @@ def model (args : List String) : IO UInt32 := do
   let mods ← uses ((System.FilePath.mk mPath).parent.getD ".") m
   let out : Except String String := do
     let cfg ← parseConfig cText
-    let univ ← parse univ
+    let univ ← if univ == "-" then pure none else some <$> parse univ
     pure <| answer do
       let m ← flatten mods m
-      let md ← mkModel m cfg (some univ)
+      let md ← mkModel m cfg univ
       for a in m.assumes do
         if !(← md.c.ev .empty [] a >>= asBool) then return "assume FALSE"
       let mut text := report (← md.check)

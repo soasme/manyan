@@ -1,0 +1,4 @@
+states 16
+init 1
+depth 8
+invariant NotSolved 7
