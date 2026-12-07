@@ -39,3 +39,4 @@ Assumes
 AssumeFalse
 FunDef
 InstanceParams
+InstanceDeclared

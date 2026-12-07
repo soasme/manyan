@@ -69,7 +69,7 @@ MUTANTS = [
     ("any ALIAS read as the state", 'Main.lean',
      '    pure (vars.all fun v => fs.any fun (f, e) => f == v && e.same (.name v))', '    pure true'),
     ("LAMBDA for an operator constant taken as nullary", 'Ref/Check.lean',
-     '        | .lambda qs body => (p ++ v, i.params ++ qs, body)\n', ''),
+     '        | .lambda qs body => (inner v, i.params ++ qs, body)\n', ''),
     ("a string not a sequence for \\o", 'Ref/Sem.lean',
      '    | .str a, .str b => pure (.str (a ++ b))\n', ''),
     ("enumeration not through an instance's parameter", 'Ref/Gen.lean',
