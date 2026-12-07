@@ -1,0 +1,4 @@
+states 1
+behavior
+loop 1
+property P violated

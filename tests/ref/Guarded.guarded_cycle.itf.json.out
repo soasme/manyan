@@ -1,0 +1,5 @@
+states 3
+behavior
+loop 1
+fair unknown: a condition on a variable not given a value yet
+property P holds

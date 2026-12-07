@@ -1,0 +1,78 @@
+"""Each mutant is ref with a plausible bug; tests/ref must catch each.
+
+A mutant is a change to lean/; it is built, and survives if every case
+of tests/ref/cases and tests/ref/models still prints what it should.
+The source is restored after each. Exits 1 if one survives."""
+import os, pathlib, subprocess, sys
+root = pathlib.Path(__file__).resolve().parent.parent
+L = str(root / 'lean')
+T = str(root / 'tests' / 'ref')
+R = L + '/.lake/build/bin/ref'
+
+MUTANTS = [
+    ("SF read as WF", 'Ref/Check.lean',
+     '| .op "SF_" [v, a] => rec_ pos (.op "=>" [.op "[]" [.op "<>" [.op "ENABLED"',
+     '| .op "SF_" [v, a] => rec_ pos (.op "=>" [.op "<>" [.op "[]" [.op "ENABLED"'),
+    ("WF read as SF", 'Ref/Check.lean',
+     '| .op "WF_" [v, a] => rec_ pos (.op "=>" [.op "<>" [.op "[]" [.op "ENABLED"',
+     '| .op "WF_" [v, a] => rec_ pos (.op "=>" [.op "[]" [.op "<>" [.op "ENABLED"'),
+    ("enumeration guesses a condition false", 'Ref/Gen.lean',
+     'unknown "a condition on a variable not given a value yet" else throw err',
+     'pure false else throw err'),
+    ("enumeration skips CASE's OTHER", 'Ref/Gen.lean',
+     '| [], some o => go t ρ o', '| [], some _ => guard'),
+    ("enumeration takes one \\E witness", 'Ref/Gen.lean',
+     '(← asSet (← g.eval t ρ S)).flatMapM fun v =>', '((← asSet (← g.eval t ρ S)).take 1).flatMapM fun v =>'),
+    ("enumeration ignores the [A]_v stutter", 'Ref/Gen.lean',
+     '| .op "[A]_" [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))',
+     '| .op "[A]_" [a, _] => go t ρ a'),
+    ("ENABLED not enumerated", 'Ref/Check.lean',
+     'let w := if univ.isSome then w else', 'let w := if true then w else'),
+    ("action constraints ignored", 'Ref/Check.lean',
+     '| some s => md.actionConstraints.allM (holds md.c s (some t) [] ·)', '| some _ => pure true'),
+    ("-difftrace: a missing variable is undefined", 'Ref/Trace.lean',
+     '| none, some v => pure (x, v)', '| none, some _ => undef "missing"'),
+    ("Stuttering line read as no lasso", 'Ref/Trace.lean',
+     'if l.endsWith ": Stuttering" then loopTo := some (states.size - 1); break',
+     'if l.endsWith ": Stuttering" then break'),
+    ("the step back to the loop not checked", 'Main.lean',
+     '| .ok false => return out ++ [s!"not a lasso {j + 1}"]', '| .ok false => out := out ++ [s!"loop {j + 1}"]'),
+    ("an operator out of scope accepted", 'Ref/Check.lean',
+     '  checkScope mods m\n', ''),
+    ("evaluation errors lose their state", 'Main.lean',
+     '  | .error (.undef why) => undef s!"{why}, at state {k}"', '  | .error (.undef why) => undef why'),
+]
+
+def failing():
+    bad = []
+    os.chdir(T)
+    for line in open('cases'):
+        m, t, *u = line.split()
+        out = f'{m}.{t}' + ''.join(u) + '.out'
+        got = subprocess.run([R, 'trace', f'{m}.tla', f'{m}.cfg', t] + u, capture_output=True, text=True).stdout
+        if got != open(out).read(): bad.append(f'{m} {t} {" ".join(u)}'.strip())
+    for line in open('models'):
+        m, *u = line.split()
+        out = m + ''.join(u) + '.model.out'
+        got = subprocess.run([R, 'model', f'{m}.tla', f'{m}.cfg'] + u, capture_output=True, text=True).stdout
+        if got != open(out).read(): bad.append(f'model {m} {" ".join(u)}'.strip())
+    return bad
+
+survived = 0
+for name, f, a, b in MUTANTS:
+    p = os.path.join(L, f)
+    src = open(p).read()
+    assert src.count(a) == 1, (name, a)
+    try:
+        open(p, 'w').write(src.replace(a, b))
+        r = subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f'{name}: does not build'); survived += 1; continue
+        bad = failing()
+        survived += not bad
+        print(f'{name}: ' + (', '.join(bad) if bad else 'SURVIVED'), flush=True)
+    finally:
+        open(p, 'w').write(src)
+subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True)
+print(f'{len(MUTANTS) - survived}/{len(MUTANTS)} mutants caught')
+sys.exit(1 if survived else 0)

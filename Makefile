@@ -56,7 +56,7 @@ TLAPS_URL = https://github.com/tlaplus/tlapm/releases/download/1.6.0-pre/tlapm-1
 TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 
-.PHONY: all lib test test-spec test-again test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove test-ref fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic bench full-bench full-bench-symbolic etcd-bench install clean
+.PHONY: all lib test test-spec test-again test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove test-ref mutants-ref fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic bench full-bench full-bench-symbolic etcd-bench install clean
 
 all: manyan
 
@@ -263,15 +263,19 @@ $(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
 	cd lean && lake build && lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior
 
 # ref trace on traces TLC prints and ITF: each line of tests/ref/cases is
-# a module, a trace T and maybe a universe U; TU.out what ref prints. ref model
-# on each module M of tests/ref/models, with no universe; M.model.out what it prints.
+# a module M, a trace T and maybe a universe U; M.TU.out what ref prints. ref model
+# on each line of tests/ref/models, a module M and maybe a universe U; MU.model.out.
 test-ref: $(REF)
 	@cd tests/ref && fail=0; while read -r m t u; do \
-	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$t$$u.out - || fail=1; \
-	done < cases; for m in $$(cat models); do \
-	  ../../$(REF) model $$m.tla $$m.cfg | diff -u $$m.model.out - || fail=1; \
-	done; exit $$fail
+	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$m.$$t$$u.out - || fail=1; \
+	done < cases; while read -r m u; do \
+	  ../../$(REF) model $$m.tla $$m.cfg $$u | diff -u $$m$$u.model.out - || fail=1; \
+	done < models; exit $$fail
 	python3 tests/ref_spec.py $(REF)
+
+# ref with a plausible bug in each mutant: tests/ref must catch each.
+mutants-ref: $(REF)
+	python3 tests/ref_mutants.py
 
 fuzz-ref: manyan $(REF)
 	python3 tests/fuzz.py ref ./manyan --ref $(REF) --runs $(RUNS) --seed $(SEED)

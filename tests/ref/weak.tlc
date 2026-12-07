@@ -1,0 +1,13 @@
+Error: Temporal property P was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = FALSE
+
+State 2: <A line 8, col 6 to line 8, col 30 of module Strong>
+/\ x = 1
+/\ y = FALSE
+
+Back to state 1: <A line 8, col 6 to line 8, col 30 of module Strong>

@@ -1,0 +1,26 @@
+Error: Invariant NotSolved is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ big = 0
+/\ small = 0
+
+State 2: <Next line 9, col 12 to line 9, col 37 of module DieHard>
+/\ big = 5
+
+State 3: <Next line 13, col 44 to line 13, col 79 of module DieHard>
+/\ big = 2
+/\ small = 3
+
+State 4: <Next line 10, col 12 to line 10, col 35 of module DieHard>
+/\ small = 0
+
+State 5: <Next line 13, col 44 to line 13, col 79 of module DieHard>
+/\ big = 0
+/\ small = 2
+
+State 6: <Next line 9, col 12 to line 9, col 37 of module DieHard>
+/\ big = 5
+
+State 7: <Next line 13, col 44 to line 13, col 79 of module DieHard>
+/\ big = 4
+/\ small = 3

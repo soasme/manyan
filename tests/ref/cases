@@ -8,3 +8,14 @@ DieHard diehard.tlc
 Rich rich.tlc
 Rich rich_wrong_value.tlc
 Live live.tlc U
+Fair fair_bad_init.itf.json
+Fair fair_bad_loop.itf.json
+Fair fair_loop_range.itf.json
+Rich rich_diff_stale.tlc
+Stutter stutter.tlc
+Weak weak.tlc
+Strong weak.tlc
+Guarded guarded_cycle.itf.json
+Guarded guarded_cycle.itf.json U
+Partial partial.itf.json
+DieHard diehard_diff.tlc

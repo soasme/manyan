@@ -1,0 +1,5 @@
+states 2
+behavior
+loop 1
+fair no
+property P violated

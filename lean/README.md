@@ -104,6 +104,7 @@ record `[T |-> v]` where `#meta.varTypes` gives its type. It prints:
     not a behavior K  or not: state K (from 1) is not initial, or no step leads to it
     invariant I K     I is violated, first by state K
     loop J            the last state goes back to state J
+    not a lasso J     or there is no state J, or no step leads back to it
     fair yes          the lasso satisfies the specification's fairness, or `no`
     property P holds  P holds of the lasso, or `violated`
 
@@ -115,8 +116,22 @@ P violated`, and a safety one where it says `behavior` and `invariant I`
 at its last state. It needs no universe: steps are evaluated, not
 searched for. `ENABLED`, which fairness uses, ranges over the states of
 the universe `U` if one is given, else over the states the action
-enumerates (`Ref/Gen.lean`), `unknown` where it cannot. `make test-ref` runs it on `tests/ref`, and on
-the 427 traces TLC prints in `tests/spec`: 350 are behaviors, the rest
+enumerates (`Ref/Gen.lean`), `unknown` where it cannot. Each line is
+answered on its own: one that cannot be says `undefined` or `unknown`,
+with why and at which state, and the others are still answered.
+
+`make test-ref` runs `ref trace` and `ref model` on `tests/ref`, each
+case a module with what a checker may get wrong about it: weak against
+strong fairness (`Weak`, `Strong`), each form TLC enumerates (`Gen`), a
+condition it cannot (`Ungen`, `Guarded`), state and action constraints
+(`Constrained`), stuttering forever (`Stutter`), a function applied
+outside its domain (`Partial`), an operator of a module not extended
+(`NoExt`), and traces with a wrong initial state, step, loop or
+`-difftrace` state. `make mutants-ref` builds `ref` with a plausible bug
+in each of its parts and checks that some case catches each one.
+
+`make test-ref` also runs `ref trace` on the 427 traces TLC prints in
+`tests/spec`: 350 are behaviors, the rest
 use what `ref` leaves `undefined` or `unknown` (`ALIAS`, `TLCGet`, an
 error TLC reports midway) or do not parse, and five are not behaviors,
 each for a reason `tests/ref_spec.py` gives: TLC's `-dump` and `-view`

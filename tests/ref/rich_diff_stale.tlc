@@ -1,0 +1,15 @@
+Error: Invariant NotAllDone is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ f = <<{}, {}>>
+/\ pc = (p1 :> "idle" @@ p2 :> "idle")
+/\ log = <<>>
+
+State 2: <Next line 10, col 11 to line 13, col 46 of module Rich>
+/\ f = <<{p2}, {}>>
+/\ pc = (p1 :> "idle" @@ p2 :> "done")
+/\ log = <<[who |-> p2, at |-> 0]>>
+
+State 3: <Next line 10, col 11 to line 13, col 46 of module Rich>
+/\ pc = (p1 :> "done" @@ p2 :> "done")
+/\ log = <<[who |-> p2, at |-> 0], [who |-> p1, at |-> 1]>>
