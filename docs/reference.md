@@ -139,7 +139,8 @@ the values Manyan prints for them. A checker can be tested the same way.
   is tested against TLC instead: `make fuzz-layout` (bulleted `/\` and
   `\/` lists under IF, CASE, LET and quantifiers), `make fuzz-notation`
   (the precedence of the infix operators a module may define),
-  `make fuzz-modules` (EXTENDS, INSTANCE, LOCAL, RECURSIVE) and
+  `make fuzz-modules` (EXTENDS, INSTANCE, LOCAL, RECURSIVE),
+  `make fuzz-config` (configurations in the forms people write) and
   `make fuzz-ref` (expressions with parentheses dropped, read as SANY
   reads them).
 - Reading a trace: the values in TLC's output and in ITF.
