@@ -700,7 +700,7 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
     | some (.op ..) => undef s!"the operator {x} without its arguments"
     | none => if c.w.vars.contains x then var σ x else constant x
   | .op o args => c.op σ ρ o args
-  | .lambda .. => undef "LAMBDA where a value is needed"
+  | .lambda .. => unknown "LAMBDA where a value is needed: an operator ref does not know"
   | .bind b x s body => do c.binder σ ρ b x (← c.ev σ ρ s >>= c.force) body
   | .record fields => do c.mkFcn (← fields.mapM fun (f, e) => do pure (.str f, ← c.ev σ ρ e))
   | .recordSet fields => do recordSet (← fields.mapM fun (f, e) => do pure (f, ← c.ev σ ρ e))
