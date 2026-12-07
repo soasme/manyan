@@ -135,7 +135,13 @@ the values Manyan prints for them. A checker can be tested the same way.
 
 ## What is trusted
 
-- The parser. Nothing proves it reads a module the way SANY does.
+- The parser. Nothing proves it reads a module the way SANY does. It
+  is tested against TLC instead: `make fuzz-layout` (bulleted `/\` and
+  `\/` lists under IF, CASE, LET and quantifiers), `make fuzz-notation`
+  (the precedence of the infix operators a module may define),
+  `make fuzz-modules` (EXTENDS, INSTANCE, LOCAL, RECURSIVE) and
+  `make fuzz-ref` (expressions with parentheses dropped, read as SANY
+  reads them).
 - Reading a trace: the values in TLC's output and in ITF.
 - The translation of a temporal formula into the logic `Ltl.Sat`
   interprets.
