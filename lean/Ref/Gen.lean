@@ -36,35 +36,38 @@ def eval (t : State) (ρ : Env) (e : Expr) : M Val :=
 def cond (t : State) (ρ : Env) (e : Expr) : M Bool := g.eval t ρ e >>= asBool
 
 /-- The variable `e` names, through the parameters and definitions
-that stand for it. -/
-partial def var (ρ : Env) : Expr → Option String
-  | .name x => match g.c.lookup ρ x with
+that stand for it, `fuel` bounding the definitions expanded. -/
+def var : (fuel : Nat) → Env → Expr → Option String
+  | 0, _, _ => none
+  | n + 1, ρ, .name x => match g.c.lookup ρ x with
     | none => if g.c.w.vars.contains x then some x else none
-    | some (.expr d ρ') | some (.op [] d ρ') => var ρ' d
+    | some (.expr d ρ') | some (.op [] d ρ') => var n ρ' d
     | _ => none
-  | .op f args => match g.c.lookup ρ f with
-    | some (.op ps d ρ') => if ps.length == args.length then var (ps.zip (args.map (g.c.arg ρ)) ++ ρ') d else none
+  | n + 1, ρ, .op f args => match g.c.lookup ρ f with
+    | some (.op ps d ρ') => if ps.length == args.length then var n (ps.zip (args.map (g.c.arg ρ)) ++ ρ') d else none
     | _ => none
-  | _ => none
+  | _ + 1, _, _ => none
 
 /-- The variable `x = e` or `x \in S` gives a value: `x'` for an action,
 `x` for an initial predicate, through the parameters and definitions
 that stand for `x` or `x'`. -/
-partial def target (ρ : Env) : Expr → Option String
-  | .op "'" [e] => if g.cur.isSome then g.var ρ e else none
-  | .letIn x ps d body => target ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
-  | e@(.name x) => match g.c.lookup ρ x with
+def target : (fuel : Nat) → Env → Expr → Option String
+  | 0, _, _ => none
+  | n + 1, ρ, .op "'" [e] => if g.cur.isSome then g.var n ρ e else none
+  | n + 1, ρ, .letIn x ps d body => target n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
+  | n + 1, ρ, e@(.name x) => match g.c.lookup ρ x with
     | some (.expr d ρ') | some (.op [] d ρ') => match d with
-      | .op "'" _ => target ρ' d
-      | _ => if g.cur.isNone then g.var ρ e else none
-    | _ => if g.cur.isNone then g.var ρ e else none
-  | _ => none
+      | .op "'" _ => target n ρ' d
+      | _ => if g.cur.isNone then g.var n ρ e else none
+    | _ => if g.cur.isNone then g.var n ρ e else none
+  | _ + 1, _, _ => none
 
 /-- The states extending `t` that `e` allows, `fuel` bounding the
 definitions expanded. -/
-partial def states (fuel : Nat) (t : State) (ρ : Env) (e : Expr) : M (List State) := do
-  if fuel == 0 then return ← unknown "definitions nested too deep to enumerate"
-  let go := states (fuel - 1)
+def states : (fuel : Nat) → State → Env → Expr → M (List State)
+  | 0, _, _, _ => unknown "definitions nested too deep to enumerate"
+  | fuel + 1, t, ρ, e =>
+  let go := states fuel
   let guard : M (List State) := do pure (if ← g.cond t ρ e then [t] else [])
   match e with
   | .op "/\\" [a, b] => do (← go t ρ a).flatMapM (go · ρ b)
@@ -72,11 +75,11 @@ partial def states (fuel : Nat) (t : State) (ρ : Env) (e : Expr) : M (List Stat
   | .op "[A]_" [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))
   | .op "<<A>>_" [a, _] => go t ρ a
   | .op "IF" [p, a, b] => do if ← g.cond t ρ p then go t ρ a else go t ρ b
-  | .op "=" [l, r] => match g.target ρ l with
+  | .op "=" [l, r] => match g.target fuel ρ l with
     | some x => if (t.lookup x).isSome then guard else do pure [t ++ [(x, Val.canon (← g.eval t ρ r))]]
     | none => guard
-  | .op "\\subseteq" [l, S] => if (g.target ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
-  | .op "\\in" [l, S] => match g.target ρ l with
+  | .op "\\subseteq" [l, S] => if (g.target fuel ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
+  | .op "\\in" [l, S] => match g.target fuel ρ l with
     | some x => if (t.lookup x).isSome then guard else do
       pure ((← asSet (← g.eval t ρ S)).map fun v => t ++ [(x, v)])
     | none => guard
