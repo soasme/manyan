@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-08 0.22.0:
 
 - `-validateTrace FILE` (`validate_trace` in ManyanOptions and the
   bindings): trace validation, as MongoDB, Azure CCF and etcd/raft check
@@ -33,7 +33,10 @@ Unreleased:
   a tuple, a record or an `EXCEPT`, through `IF` and `LET`
   (`f[x \in {0, 1}] == IF x = 0 THEN <<0>> ELSE <<f[x - 1][1] + 1>>`
   has `f[1][1]` `unknown` or `1`). Functions kept unevaluated that a
-  recursive function returns are not yet.
+  recursive function returns are not yet. `ref model M.tla M.cfg` checks
+  a model as TLA⁺ means it, its states enumerated as TLC's, and
+  `make test-ref` holds it to what tests/spec expects: its traces, its
+  models' verdicts and the values it prints.
 - With `-metadir`, and no temporal property, the states expanded leave
   the store's file, as TLC's DiskStateQueue holds only the states still
   to expand: a trace rebuilds them from their fingerprints and
