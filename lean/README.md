@@ -228,9 +228,10 @@ an initial predicate `TRUE` and finds no state where TLA⁺ has the empty
 one, and counts a level of initial states its constraint drops. The rest are
 answers `ref` cannot give, or tests without a verdict. And it asks `ref`
 for the values `tests/spec` prints with `ASSUME PrintT(e)`
-(`tests/ref_values_spec.py`): 56 are the value `ref` computes. That
-found `(A \X B) \X C` read as
-`A \X B \X C`.
+(`tests/ref_values_spec.py`), alone or, where it needs the module's
+definitions, in the module: 90 are the value `ref` computes. That found
+`(A \X B) \X C` read as `A \X B \X C`, and that TLC's `BagIn(2, 2 :> -1)`
+is `FALSE`, where `Bags` defines it `TRUE` for that function, not a bag.
 
 ## One definition, two oracles
 
