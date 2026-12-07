@@ -93,10 +93,12 @@ They are not yet proved:
   (`Model.validate_sound`). A lasso that does not pass is `unknown`;
 - how the graph is built from the levels, and the states outside the
   constraints;
+
 Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
 allows (`genStates_complete`): from a current state with nothing kept
-unevaluated, or for an initial predicate from none, each state of the variables, in their order, with nothing
-kept unevaluated and each value in the evaluator's order (`Val.canon`),
+unevaluated, or for an initial predicate from none, each state of the
+variables, in their order, with nothing kept unevaluated and each value
+in the evaluator's order (`Val.canon`),
 that the action allows (`sem` says `TRUE`) is one `genStates` lists,
 wherever it answers. Each state it lists, `sem` checks, so none is
 wrong. The proof follows enumeration form by form (`states_complete`),
@@ -115,8 +117,9 @@ successors the search takes from a state are, where `Model.steps`
 answers, exactly the states a step of the specification may go to, each
 variable given a value with nothing kept unevaluated, in order
 (`Model.steps_iff`), and the initial states exactly those the initial
-predicate allows (`Model.initStates_iff`). An initial predicate is evaluated of a
-state as enumeration evaluates it, as the next state from none
+predicate allows (`Model.initStates_iff`). An initial predicate is
+evaluated of a state as enumeration evaluates it, as the next state from
+none
 (`Ltl.holdsInit`): a state predicate means the same there as of the
 state current.
 
