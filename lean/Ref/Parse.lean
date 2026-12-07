@@ -24,9 +24,14 @@ structure Token where
 
 /-- Symbols longest first, each with the name the parser knows it by. -/
 def symbols : List (String × String) :=
-  [("<=>", "<=>"), ("|->", "|->"), ("<<", "<<"), (">>", ">>"), ("==", "=="), ("/\\", "/\\"),
+  [("-+->", "-+->"), ("...", "..."), ("<=>", "<=>"), ("|->", "|->"), ("<<", "<<"), (">>", ">>"), ("==", "=="), ("/\\", "/\\"),
    ("\\/", "\\/"), ("=>", "=>"), ("->", "->"), ("<-", "<-"), ("<=", "<="), ("=<", "<="), (">=", ">="),
-   ("/=", "#"), ("..", ".."), (":>", ":>"), ("@@", "@@"), ("[]", "[]"), ("<>", "<>"), ("~>", "~>")]
+   ("/=", "#"), ("..", ".."), (":>", ":>"), ("@@", "@@"), ("[]", "[]"), ("<>", "<>"), ("~>", "~>"),
+   -- operators a module may define
+   ("(+)", "(+)"), ("(-)", "(-)"), ("(.)", "(.)"), ("(/)", "(/)"), ("::=", "::="), (":=", ":="),
+   ("++", "++"), ("**", "**"), ("//", "//"), ("%%", "%%"), ("##", "##"), ("$$", "$$"), ("??", "??"),
+   ("&&", "&&"), ("||", "||"), ("^^", "^^"), ("<:", "<:"), ("--", "--"), ("-|", "-|"), ("|-", "|-"),
+   ("|=", "|="), ("=|", "=|"), ("!!", "!!")]
 
 def words : List (String × String) :=
   [("lnot", "~"), ("neg", "~"), ("land", "/\\"), ("lor", "\\/"), ("leq", "<="), ("geq", ">="),
@@ -88,7 +93,17 @@ def infixes : List (String × Nat) :=
    ("=", 5), ("#", 5), ("<", 5), (">", 5), ("<=", 5), (">=", 5),
    ("\\in", 5), ("\\notin", 5), ("\\subseteq", 5), ("\\subset", 5), ("\\supseteq", 5), ("\\supset", 5),
    ("@@", 6), (":>", 7), ("\\cup", 8), ("\\cap", 8), ("\\", 8), ("..", 9),
-   ("+", 10), ("-", 10), ("%", 10), ("\\X", 10), ("*", 13), ("\\div", 13), ("\\o", 13), ("^", 14)]
+   ("+", 10), ("-", 10), ("%", 10), ("\\X", 10), ("*", 13), ("\\div", 13), ("\\o", 13), ("^", 14),
+   -- operators a module may define, at TLA⁺'s precedence
+   (":=", 5), ("::=", 5), ("\\prec", 5), ("\\succ", 5), ("\\preceq", 5), ("\\succeq", 5), ("\\sim", 5),
+   ("\\simeq", 5), ("\\approx", 5), ("\\cong", 5), ("\\asymp", 5), ("\\doteq", 5), ("\\propto", 5),
+   ("\\sqsubseteq", 5), ("\\sqsupseteq", 5), ("\\sqsubset", 5), ("\\sqsupset", 5), ("\\ll", 5), ("\\gg", 5),
+   ("<:", 7), ("$$", 9), ("??", 9), ("##", 9), ("\\sqcup", 9), ("\\sqcap", 9), ("\\uplus", 9), ("\\wr", 9),
+   ("++", 10), ("%%", 10), ("||", 10), ("(+)", 10), ("\\oplus", 10), ("(-)", 11), ("\\ominus", 11),
+   ("**", 13), ("//", 13), ("&&", 13), ("(.)", 13), ("(/)", 13), ("\\otimes", 13), ("\\oslash", 13),
+   ("\\odot", 13), ("\\star", 13), ("\\bullet", 13), ("^^", 14),
+   ("-+->", 2), ("-|", 5), ("|-", 5), ("|=", 5), ("=|", 5), ("...", 9), ("!!", 9), ("$", 9), ("|", 10),
+   ("--", 11), ("/", 13), ("&", 13)]
 
 structure Parser where
   toks : Array Token
@@ -125,10 +140,49 @@ def ident : P String := do
   | .id x => pure x
   | t => throw s!"expected a name, not {repr t}"
 
-/-- `x \in S`, the bound of a binder. -/
-def bound? : Expr → Option (String × Expr)
-  | .op "\\in" [.name x, s] => some (x, s)
+/-- `e` with `@` the name `@e`, except where an `EXCEPT` inside binds `@`. -/
+partial def atExpr : Expr → Expr
+  | .name "@" => .name "@e"
+  | .op o args => .op o (args.map atExpr)
+  | .bind b x s body => .bind b x (atExpr s) (atExpr body)
+  | .lambda ps body => .lambda ps (atExpr body)
+  | .record fs => .record (fs.map fun (f, e) => (f, atExpr e))
+  | .recordSet fs => .recordSet (fs.map fun (f, e) => (f, atExpr e))
+  | .except f us => .except (atExpr f) (us.map fun (ks, v) => (ks.map atExpr, v))
+  | .letIn x ps d body => .letIn x ps (atExpr d) (atExpr body)
+  | .case arms other => .case (arms.map fun (p, a) => (atExpr p, atExpr a)) (other.map atExpr)
+  | e => e
+
+/-- `x \in S` or `<<x, y>> \in S`, the bound of a binder: what it binds,
+`x` or `<<x, y>>`, and the set. -/
+def bound? : Expr → Option (Expr × Expr)
+  | .op "\\in" [p@(.name _), s] => some (p, s)
+  | .op "\\in" [p@(.op "<<>>" xs), s] => if xs.all (· matches .name _) then some (p, s) else none
   | _ => none
+
+/-- `body` with what a bound binds given its parts of `v`. -/
+def letPat (p v body : Expr) : Expr :=
+  match p with
+  | .op "<<>>" xs => xs.zipIdx.foldr (fun (x, i) e => match x with
+      | .name x => .letIn x [] (.op "app" [v, .int (i + 1)]) e
+      | _ => e) body
+  | .name x => .letIn x [] v body
+  | _ => body
+
+/-- A quantifier over each bound in turn; `<<x, y>> \in S` binds a tuple
+of `S` and gives `x` and `y` its parts. -/
+def nest (b : Binder) (bounds : List (Expr × Expr)) (body : Expr) : Expr :=
+  bounds.foldr (fun (p, s) e => match p with
+    | .name x => .bind b x s e
+    | _ => .bind b "#t" s (letPat p (.name "#t") e)) body
+
+/-- One name over the bounds' product, and the body that names their
+parts: `{e : x \in S, y \in T}` is `{e : #t \in S \X T}`. -/
+def product : List (Expr × Expr) → Expr → String × Expr × Expr
+  | [(.name x, s)], body => (x, s, body)
+  | [(p, s)], body => ("#t", s, letPat p (.name "#t") body)
+  | bounds, body => ("#t", .op "\\X" (bounds.map (·.2)),
+      bounds.zipIdx.foldr (fun ((p, _), i) e => letPat p (.op "app" [.name "#t", .int (i + 1)]) e) body)
 
 /-- `a \supseteq b` is `b \subseteq a`. -/
 def infixExpr (o : String) (a b : Expr) : Expr :=
@@ -168,24 +222,34 @@ partial def list (close : String) : P (List Expr) := do
   expect close
   pure out.toList
 
-/-- `x, y \in S, z \in T`, the bounds of a quantifier, and its body. -/
-partial def binder (b : Binder) : P Expr := do
-  let mut bounds := #[]
+/-- `x, y \in S, <<z, w>> \in T`, the bounds of a quantifier, set map or
+function, without a set where `unbounded` allows. -/
+partial def bounds (unbounded : Bool) : P (List (Expr × Expr)) := do
+  let mut out := #[]
   repeat
-    let mut names := #[← ident]
-    while ← isSym "," do
+    let mut ps := #[]
+    repeat
+      if ← isSym "<<" then
+        let _ ← next
+        ps := ps.push (.op "<<>>" ((← list ">>").map id))
+      else ps := ps.push (.name (← ident))
+      if !(← isSym ",") then break
       let _ ← next
-      names := names.push (← ident)
     if ← isSym "\\in" then
       let _ ← next
       let s ← expr 6
-      bounds := bounds ++ names.map (·, s)
-    else bounds := bounds ++ names.map (·, Expr.name "$any")   -- unbounded
+      out := out ++ ps.map (·, s)
+    else if unbounded then out := out ++ ps.map (·, Expr.name "$any")
+    else throw "a bound without its set"
     if !(← isSym ",") then break
     let _ ← next
+  pure out.toList
+
+/-- A quantifier: its bounds and its body. -/
+partial def binder (b : Binder) : P Expr := do
+  let bs ← bounds true
   expect ":"
-  let body ← expr
-  pure (bounds.foldr (fun (x, s) e => .bind b x s e) body)
+  pure (nest b bs (← expr))
 
 /-- The subscript of `[A]_v`, `<<A>>_v`, `WF_v(A)`. -/
 partial def subscript : P Expr := do
@@ -221,6 +285,7 @@ partial def primary : P Expr := do
   | .sym "/\\" => junction "/\\" col
   | .sym "\\/" => junction "\\/" col
   | .sym "-" => pure (.op "-." [← expr 12])
+  | .sym "--" => pure (.op "-." [.op "-." [← expr 12]])   -- --2, not the infix --
   | .sym "~" => pure (.op "~" [← expr 4])
   | .sym "[]" => pure (.op "[]" [← expr 4])
   | .sym "<>" => pure (.op "<>" [← expr 4])
@@ -338,12 +403,11 @@ partial def braces : P Expr := do
   if ← isSym ":" then
     let _ ← next
     match bound? e with
-    | some (x, s) => let p ← expr; expect "}"; pure (.bind .filter x s p)
+    | some b => let p ← expr; expect "}"; let (x, s, p) := product [b] p; pure (.bind .filter x s p)
     | none =>
-      let x ← ident
-      expect "\\in"
-      let s ← expr
+      let bs ← bounds false
       expect "}"
+      let (x, s, e) := product bs e
       pure (.bind .map x s e)
   else
     let mut out := #[e]
@@ -376,7 +440,13 @@ partial def brackets : P Expr := do
           path := path.push (match args with | [a] => a | _ => .op "<<>>" args)
         else break
       expect "="
-      updates := updates.push (path.toList, ← expr)
+      let mut v ← expr
+      -- In `![d] = e`, `@` is `f[d]`, so `@'` is `(f[d])'`: where `e` primes,
+      -- `@` is that expression, `@e`, not its value (an `@` in `f[d]` is
+      -- the `@` of an `EXCEPT` around, whose `e` primes too).
+      if v.uses.any (· ∈ ["'", "UNCHANGED", "ENABLED", "[A]_", "<<A>>_"]) then
+        v := .letIn "@e" [] (atExpr (path.foldl (fun g k => .op "app" [g, k]) (.except e updates.toList))) (atExpr v)
+      updates := updates.push (path.toList, v)
       if !(← isSym ",") then break
       let _ ← next
     expect "]"
@@ -391,23 +461,16 @@ partial def brackets : P Expr := do
     let _ ← next
     let body ← expr
     expect "]"
-    if let #[e] := bounds then
-      let some (x, s) := bound? e | throw "[e |-> ...] without a bound name"
-      return .bind .fcn x s body
-    let mut names := #[]
-    let mut sets := #[]
-    let mut waiting := 0
+    let mut bs := #[]
+    let mut waiting := #[]
     for b in bounds do
       match b, bound? b with
-      | .name x, _ => names := names.push x; waiting := waiting + 1
-      | _, some (x, s) =>
-        names := names.push x
-        sets := sets ++ (List.replicate (waiting + 1) s).toArray
-        waiting := 0
+      | .name _, _ => waiting := waiting.push b
+      | _, some (p, s) => bs := bs ++ (waiting.push p).map (·, s); waiting := #[]
       | _, none => throw "[x, y \\in S |-> e] with a part not a bound name"
-    if waiting != 0 then throw "[x, y |-> e] without the set of x, y"
-    let parts := names.toList.zipIdx.foldr (fun (x, i) e => .letIn x [] (.op "app" [.name "#t", .int (i + 1)]) e) body
-    return .bind .fcn "#t" (.op "\\X" sets.toList) parts
+    if !waiting.isEmpty then throw "[x, y |-> e] without the set of x, y"
+    let (x, s, body) := product bs.toList body
+    return .bind .fcn x s body
   if ← isSym "]" then
     let _ ← next
     return .op "[A]_" [e, ← subscript]
@@ -441,22 +504,27 @@ partial def params : P (List String) := do
   expect ")"
   pure ps.toList
 
-/-- `F == e`, `F(p, Op(_)) == e` or `f[x \in S] == e`. -/
+/-- `F == e`, `F(p, Op(_)) == e`, `a ++ b == e` or `f[x \in S] == e`. -/
 partial def definition : P (String × List String × Expr) := do
   let f ← ident
+  if let .sym o := ← peek then
+    if (infixes.lookup o).isSome && (← peek 2) == .sym "==" then
+      let _ ← next
+      let b ← ident
+      expect "=="
+      return (o, [f, b], ← expr)
   if ← isSym "(" then
     let ps ← params
     expect "=="
     return (f, ps, ← expr)
   if ← isSym "[" then
     let _ ← next
-    let x ← ident
-    expect "\\in"
-    let s ← expr
+    let bs ← bounds false
     expect "]"
     expect "=="
     -- The function, `$self` in its body, is recursive.
-    return (f, [], .bind .recfcn x s (.letIn f [] (.name "$self") (← expr)))
+    let (x, s, body) := product bs (.letIn f [] (.name "$self") (← expr))
+    return (f, [], .bind .recfcn x s body)
   expect "=="
   pure (f, [], ← expr)
 end

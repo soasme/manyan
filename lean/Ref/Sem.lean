@@ -654,7 +654,7 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
   | .bool b => pure (.bool b)
   | .int n => pure (.int n)
   | .str s => pure (.str s)
-  | .name x => match c.lookup ρ (if x == "@" && σ.primed && (ρ.lookup "@e").isSome then "@e" else x) with
+  | .name x => match c.lookup ρ x with
     | some (.val v) => pure v
     | some (.expr d ρ') => c.ev σ ρ' d
     | some (.op [] d ρ') => c.ev σ ρ' d
@@ -665,13 +665,8 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
   | .bind b x s body => do c.binder σ ρ b x (← c.ev σ ρ s >>= c.force) body
   | .record fields => do c.mkFcn (← fields.mapM fun (f, e) => do pure (.str f, ← c.ev σ ρ e))
   | .recordSet fields => do recordSet (← fields.mapM fun (f, e) => do pure (f, ← c.ev σ ρ e))
-  -- `@` is the value replaced, `@e` the expression: under a prime, `@` is
-  -- `@e`, so `@'` is `(f[d])'`, not `f[d]`
   | .except f updates => do
-    let at_ (i : Nat) (path : List Expr) : Env :=
-      ("@e", .expr (path.foldl (fun g k => .op "app" [g, k]) (.except f (updates.take i))) ρ) :: ρ
-    updates.zipIdx.foldlM (fun v ((path, e), i) => do c.update σ (at_ i path) v (← path.mapM (c.ev σ ρ)) e)
-      (← c.ev σ ρ f >>= c.force)
+    updates.foldlM (fun v (path, e) => do c.update σ ρ v (← path.mapM (c.ev σ ρ)) e) (← c.ev σ ρ f >>= c.force)
   | .letIn x ps d body => c.ev σ ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | .case arms other => do
     let guards ← arms.mapM fun (p, _) => c.ev σ ρ p >>= asBool
