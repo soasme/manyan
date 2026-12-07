@@ -598,22 +598,28 @@ def instanceAhead : P Bool := do
     k := k + 1
   pure ((← peek k) == .sym "==" && (← peek (k + 1)) == .id "INSTANCE")
 
-/-- A module, and the modules inside it. -/
-partial def moduleP : P (Module × List Module) := do
+/-- A module, and the modules inside it. A module inside another is
+named by the path to it, `A/B`, and seen, as SANY sees it, only from
+where it ends on, in the module around it and the modules inside that:
+`scope` maps the names seen so to the paths. -/
+partial def moduleP (scope : List (String × String) := []) (path := "") : P (Module × List Module) := do
   while !(← isId "MODULE") do let _ ← next
   let _ ← next
-  let mut m : Module := { name := ← ident }
+  let name ← ident
+  let mut m : Module := { name := path ++ name }
   let mut inner := []
+  let mut scope := scope
   repeat
     match ← peek with
     | .sym "====" | .sym "end" => break
     | .sym "----" =>
       if (← peek 1) == .id "MODULE" then
-        let (n, ns) ← moduleP
+        let (n, ns) ← moduleP scope (m.name ++ "/")
         if ← isSym "====" then let _ ← next
         inner := inner ++ n :: ns
+        scope := ((n.name.splitOn "/").getLast!, n.name) :: scope
       else let _ ← next
-    | .id "EXTENDS" => let _ ← next; m := { m with extends_ := ← names }
+    | .id "EXTENDS" => let _ ← next; m := { m with extends_ := (← names).map fun x => (scope.lookup x).getD x }
     | .id "CONSTANT" | .id "CONSTANTS" => let _ ← next; m := { m with consts := m.consts ++ (← names) }
     | .id "VARIABLE" | .id "VARIABLES" => let _ ← next; m := { m with vars := m.vars ++ (← names) }
     | .id "ASSUME" | .id "ASSUMPTION" | .id "AXIOM" =>
@@ -639,7 +645,8 @@ partial def moduleP : P (Module × List Module) := do
         m := { m with instances := m.instances ++ [← instanceP x ps] }
       else
         m := { m with defs := m.defs ++ [← definition] }
-  pure (m, inner)
+  let seen (i : Instance) := { i with module := (scope.lookup i.module).getD i.module }
+  pure ({ m with instances := m.instances.map seen }, inner)
 
 /-- The modules of a file: the first, those inside it, and those after
 it, the text between them not read. -/

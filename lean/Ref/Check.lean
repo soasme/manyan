@@ -101,6 +101,11 @@ partial def Expr.rename (f : String → Option (Option (List Expr) → Expr)) (b
 def standardModules : List String :=
   ["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "TLC", "Bags"]
 
+/-- The modules SANY has of its own, after the files beside a module
+and before the modules after it in its file. -/
+def libraryModules : List String :=
+  standardModules ++ ["Json", "Randomization", "RealTime", "TLCExt", "Toolbox"]
+
 /-- The standard module that defines a built-in operator, if it is one
 that a module has to extend. -/
 def builtinModule : String → Option String
