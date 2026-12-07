@@ -3,6 +3,7 @@ import Ref.Sem
 import Ref.Parse
 import Ref.Behavior
 import Ref.Canon
+import Ref.Gen
 
 /-!
 # What a model's verdict is
@@ -393,7 +394,8 @@ structure Model where
   constraints : List Expr
   actionConstraints : List Expr
   deadlock : Bool
-  univ : List State
+  /-- The universe, if there is one; else states are enumerated (`Ref/Gen.lean`). -/
+  univ : Option (List State)
 
 def holds (c : Ctx) (s : State) (t : Option State) (ρ : Env) (e : Expr) : M Bool :=
   c.ev (.mk s t false) ρ e >>= asBool
@@ -415,6 +417,11 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
       pure states
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
+  -- With no universe, ENABLED A is whether A allows a state it enumerates.
+  let w := if univ.isSome then w else
+    let c0 := world .exec w
+    { w with enabled := some fun s ρ e => do
+        (← genStates c0 (some s) ρ e).anyM fun t => c0.ev (.mk s (some t) false) ρ e >>= asBool }
   let c := world .exec w
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
@@ -439,7 +446,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
          invariants := cfg.invariants.map (fun x => (x, .name x)),
          properties := cfg.properties.map (fun x => (x, .name x)),
          constraints := cfg.constraints.map .name, actionConstraints := cfg.actionConstraints.map .name,
-         univ := states }
+         univ := univ.map fun _ => states }
 
 /-- Whether the step from `s` to `t` is one of the specification's: each
 action under `[]` holds of it. -/
@@ -449,9 +456,31 @@ def Model.step (md : Model) (s t : State) : M Bool :=
 /-- An atom of a formula, of a step. -/
 def Model.atom (md : Model) (a : Expr × Env) (s t : State) : M Bool := holds md.c s (some t) a.2 a.1
 
-/-- The states of the universe a step of the specification from `s` may go to. -/
-def Model.steps (md : Model) (s : State) : M (List State) :=
-  md.univ.filterM fun t => md.box.allM fun (e, ρ) => holds md.c s (some t) ρ e
+/-- States among which are all that `e` allows, from `s` or initial:
+the universe's, or those `e` enumerates, each plain (`plain_inj`). -/
+def Model.candidates (md : Model) (s : Option State) (e : Expr × Env) : M (List State) := do
+  match md.univ with
+  | some u => pure u
+  | none =>
+    let ts ← genStates md.c s e.2 e.1
+    if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
+    pure ts
+
+/-- The initial states. -/
+def Model.initStates (md : Model) : M (List State) := do
+  let some (.atom a true) := md.init.find? fun | .atom _ true => true | _ => false
+    | unknown "an initial predicate to enumerate"
+  (← md.candidates none a).filterM fun s => md.init.allM (·.holdsInit md.c s)
+
+/-- The states a step of the specification from `s` may go to. -/
+def Model.steps (md : Model) (s : State) : M (List State) := do
+  let some a := md.box.head? | unknown "an action to enumerate"
+  (← md.candidates (some s) a).filterM (md.step s)
+
+/-- Whether the action `n` allows a step from `s` to a state `ok` holds of. -/
+def Model.moves (md : Model) (n : Expr × Env) (s : State) (ok : State → M Bool := fun _ => pure true) :
+    M Bool := do
+  (← md.candidates (some s) n).anyM fun t => do pure ((← holds md.c s (some t) n.2 n.1) && (← ok t))
 
 /-- Whether TLC keeps the state `t`, found by a step from `s` or initial:
 its constraints hold of `t`, and its action constraints of the step. -/
@@ -470,8 +499,7 @@ finds them, and keeps only the states its constraints allow. -/
 def Model.explore (md : Model) : M (List (List (Visit State (List State))) × List State) := do
   let mut init := []
   let mut outside := []
-  for s in md.univ do
-    if !(← md.init.allM (·.holdsInit md.c s)) then continue
+  for s in ← md.initStates do
     if ← md.inModel none s then init := init ++ [s] else outside := outside ++ [s]
   let next (s : State) : M (List State × List State) := do
     let mut kept := []
@@ -480,7 +508,9 @@ def Model.explore (md : Model) : M (List (List (Visit State (List State))) × Li
       -- TLC's behaviors may always stutter, whatever the action constraints.
       if stateKey t == stateKey s || (← md.inModel (some s) t) then kept := kept ++ [t] else out := out ++ [t]
     pure (kept, out)
-  pure (← Ref.explore stateKey next md.univ.length init, outside)
+  -- each level has a state of its own: at most as many levels as states
+  let fuel := match md.univ with | some u => u.length | none => 1000000
+  pure (← Ref.explore stateKey next fuel init, outside)
 
 /-- The state graph of the levels. -/
 def graph (levels : List (List (Visit State (List State)))) : Graph :=
@@ -515,7 +545,7 @@ def Model.check (md : Model) : M Verdict := do
   let mut deadlock := none
   if md.deadlock then
     if let some (n, ρ) := md.next then
-      let stuck (s : State) : M Bool := do pure !(← md.univ.anyM fun t => holds c s (some t) ρ n)
+      let stuck (s : State) : M Bool := do pure !(← md.moves (n, ρ) s)
       deadlock := (← firstBad stuck levels).map (· + 1)
   let mut properties := []
   for (x, e) in md.properties do

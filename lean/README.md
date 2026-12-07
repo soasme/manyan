@@ -22,10 +22,17 @@ with the values Manyan prints for them.
 ## Models
 
 ```sh
-.lake/build/bin/ref model M.tla M.cfg U [TRACE]
+.lake/build/bin/ref model M.tla M.cfg [U] [TRACE]
 ```
 
-checks the model `M.tla` with `M.cfg` as TLA⁺ means it, `U` an
+checks the model `M.tla` with `M.cfg` as TLA⁺ means it. With no `U` (or
+`-`), the states are enumerated as TLC enumerates them (`Ref/Gen.lean`):
+an initial predicate's and an action's `x = e` and `x \in S` (primed, for
+an action) give a variable its value through `/\`, `\/`, `\E`, `IF`,
+`CASE`, `LET` and definitions, anything else is a condition, and each
+state found is checked against what the predicate means; where a
+condition needs a variable not given yet, the answer is `unknown`, so
+no state the predicate allows is left out. Otherwise `U` is an
 expression of `M`, as a name or `[x : 0..2]`, for the universe, a set of records of the variables
 that every behavior stays in (`Ref/Check.lean`). Its initial states are
 those of `U` that the initial predicate holds of. A step is a pair of
@@ -107,8 +114,8 @@ liveness counterexample is right where it says `fair yes` and `property
 P violated`, and a safety one where it says `behavior` and `invariant I`
 at its last state. It needs no universe: steps are evaluated, not
 searched for. `ENABLED`, which fairness uses, ranges over the states of
-the universe `U` if one is given, and is `unknown` without one, so is
-each line that needs it. `make test-ref` runs it on `tests/ref`, and on
+the universe `U` if one is given, else over the states the action
+enumerates (`Ref/Gen.lean`), `unknown` where it cannot. `make test-ref` runs it on `tests/ref`, and on
 the 427 traces TLC prints in `tests/spec`: 350 are behaviors, the rest
 use what `ref` leaves `undefined` or `unknown` (`ALIAS`, `TLCGet`, an
 error TLC reports midway) or do not parse, and five are not behaviors,

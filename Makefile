@@ -263,11 +263,14 @@ $(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
 	cd lean && lake build && lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior
 
 # ref trace on traces TLC prints and ITF: each line of tests/ref/cases is
-# a module, a trace T and maybe a universe U; TU.out what ref prints.
+# a module, a trace T and maybe a universe U; TU.out what ref prints. ref model
+# on each module M of tests/ref/models, with no universe; M.model.out what it prints.
 test-ref: $(REF)
 	@cd tests/ref && fail=0; while read -r m t u; do \
 	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$t$$u.out - || fail=1; \
-	done < cases; exit $$fail
+	done < cases; for m in $$(cat models); do \
+	  ../../$(REF) model $$m.tla $$m.cfg | diff -u $$m.model.out - || fail=1; \
+	done; exit $$fail
 	python3 tests/ref_spec.py $(REF)
 
 fuzz-ref: manyan $(REF)
