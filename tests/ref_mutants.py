@@ -28,6 +28,8 @@ MUTANTS = [
     ("sets of the same size taken to differ", 'Ref/Sem.lean',
      'if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true',
      'if !(x.all Val.ground && y.all Val.ground) then pure true'),
+    ("an operator argument's operands swapped", 'Ref/Parse.lean',
+     'infixExpr o (.name "$a") (.name "$b")', 'infixExpr o (.name "$b") (.name "$a")'),
     ("hexadecimal numerals read in base 10", 'Ref/Parse.lean',
      "| 'h' => 16 | _ => 0", "| 'h' => 10 | _ => 0"),
     ("a variable a state does not give undefined", 'Ref/Sem.lean',

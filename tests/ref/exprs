@@ -41,3 +41,4 @@ Len("abc")
 {{1}, {{}}} = {"a"}
 <<\b101, \B11, \o17, \O7, \h1F, \Hff>>
 <<1>> \o <<2>>
+LET Ap(F(_,_), a, b) == F(a, b) IN LET a (+) b == a + b IN LET a (\X) b == <<a, b>> IN <<Ap(+, 1, 2), Ap(-, 1, 2), Ap(\cup, {1}, {2}), 1 \oplus 2, (+)(3, 4), 1 \otimes 2, -(1), 2 - (1)>>
