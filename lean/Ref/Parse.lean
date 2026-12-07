@@ -32,7 +32,16 @@ def symbols : List (String × String) :=
    ("::=", "::="), (":=", ":="),
    ("++", "++"), ("**", "**"), ("//", "//"), ("%%", "%%"), ("##", "##"), ("$$", "$$"), ("??", "??"),
    ("&&", "&&"), ("||", "||"), ("^^", "^^"), ("<:", "<:"), ("--", "--"), ("-|", "-|"), ("|-", "|-"),
-   ("|=", "|="), ("=|", "=|"), ("!!", "!!")]
+   ("|=", "|="), ("=|", "=|"), ("!!", "!!"), ("^+", "^+"), ("^*", "^*"), ("^#", "^#")]
+
+/-- Postfix operators a module may define. -/
+def postfixes : List String := ["^+", "^*", "^#"]
+
+/-- An operator of one argument the token is, prefix or postfix. -/
+def unary : Tok → Option String
+  | .sym o => if postfixes.contains o || ["[]", "<>", "~"].contains o then some o else none
+  | .id o => if ["SUBSET", "UNION", "DOMAIN", "ENABLED", "UNCHANGED"].contains o then some o else none
+  | _ => none
 
 def words : List (String × String) :=
   [("lnot", "~"), ("neg", "~"), ("land", "/\\"), ("lor", "\\/"), ("leq", "<="), ("geq", ">="),
@@ -171,7 +180,10 @@ def ident : P String := do
 /-- A name declared, or an operator: `_++_` infix, `-._` prefix minus. -/
 def declName : P String := do
   match ← peek, ← peek 1 with
-  | .id "_", .sym o => let _ ← next; let _ ← next; let _ ← ident; pure o
+  | .id "_", .sym o =>
+    let _ ← next; let _ ← next
+    if !postfixes.contains o then let _ ← ident   -- _++_; _^+ has no second _
+    pure o
   | .sym "-", .sym "." => let _ ← next; let _ ← next; let _ ← ident; pure "-."
   | _, _ => ident
 
@@ -307,6 +319,16 @@ partial def junction (bullet : String) (col : Nat) : P Expr := do
 
 partial def primary : P Expr := do
   let col := ((← peekToken).map (·.col)).getD 0
+  -- An operator of one argument as an argument, as in F(SUBSET) or F(^+): LAMBDA a : SUBSET a;
+  -- a postfix one applied as a prefix one, as in ^+(4)
+  if let some o := unary (← peek) then
+    if (← peek 1) == .sym "," || (← peek 1) == .sym ")" then
+      let _ ← next
+      return .lambda ["$a"] (.op o [.name "$a"])
+    if postfixes.contains o && (← peek 1) == .sym "(" then
+      let _ ← next; let _ ← next
+      let [a] ← list ")" | throw s!"{o} applied to other than one argument"
+      return ← suffix (.op o [a])
   if let .sym o := ← peek then
     if (infixes.lookup o).isSome then
       -- An infix operator as an argument, as in F(+, 1): LAMBDA a, b : a + b
@@ -449,6 +471,8 @@ partial def suffix (e : Expr) : P Expr := do
   else if ← isSym "'" then
     let _ ← next
     suffix (.op "'" [e])
+  else if let .sym o := ← peek then
+    if postfixes.contains o then let _ ← next; suffix (.op o [e]) else pure e
   else pure e
 
 /-- `{a, b}`, `{x \in S : P}` or `{e : x \in S}`. -/
@@ -568,6 +592,9 @@ partial def definition : P (String × List String × Expr) := do
     return ("-.", [a], ← expr)
   let f ← ident
   if let .sym o := ← peek then
+    if postfixes.contains o && (← peek 1) == .sym "==" then   -- a ^+ == e
+      let _ ← next; let _ ← next
+      return (o, [f], ← expr)
     if (infixes.lookup o).isSome && (← peek 2) == .sym "==" then
       let _ ← next
       let b ← ident
