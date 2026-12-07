@@ -130,12 +130,13 @@ with why and at which state, and the others are still answered.
 case a module with what a checker may get wrong about it: weak against
 strong fairness (`Weak`, `Strong`), a violation only a fair behavior
 shows (`Flip`), each form TLC enumerates (`Gen`), a condition it cannot
-(`Ungen`, `Guarded`), state and action constraints (`Constrained`),
-stuttering forever (`Stutter`), a function applied outside its domain
-(`Partial`), an operator of a module not extended (`NoExt`), and traces
-with a wrong initial state, step, loop or `-difftrace` state. `make
-mutants-ref` builds `ref` with a plausible bug in each of its parts and
-checks that some case catches each one.
+(`Ungen`, `Guarded`) or one that reads a variable before giving it
+(`Order`), `(ENABLED A)'` (`PrimedEnabled`), state and action
+constraints (`Constrained`), stuttering forever (`Stutter`), a function
+applied outside its domain (`Partial`), an operator of a module not
+extended (`NoExt`), and traces with a wrong initial state, step, loop or
+`-difftrace` state. `make mutants-ref` builds `ref` with a plausible bug
+in each of its parts and checks that some case catches each one.
 
 `make test-ref` also runs `ref trace` on the 427 traces TLC prints in
 `tests/spec`: 385 are behaviors. The rest are `unknown` where TLC
@@ -149,7 +150,7 @@ TLC rebuilds a trace from fingerprints that no step allows.
 It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
-of its trace (`tests/ref_model_spec.py`). 196 agree, and three differ,
+of its trace (`tests/ref_model_spec.py`). 199 agree, and three differ,
 each for a reason the script gives: TLC drops an initial predicate
 `TRUE` and finds no state where TLA⁺ has the empty one, and counts a
 level of initial states its constraint drops. The rest are

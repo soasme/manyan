@@ -1,5 +1,5 @@
 states 3
 behavior
 loop 1
-fair unknown: a condition on a variable not given a value yet (the variable x in the next state)
+fair unknown: the variable x in the next state
 property P holds
