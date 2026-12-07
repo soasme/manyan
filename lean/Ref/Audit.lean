@@ -68,7 +68,9 @@ namespace Ref
 -- A deadlock reported is a state found from which the action allows no step.
 #assert_axioms Model.check_deadlock
 -- A property reported to hold has no fair violating run.
-#assert_axioms Model.check_property Model.check_holds
+#assert_axioms Model.check_prop Model.check_property Model.check_holds
+-- A property reported violated: a state outside the constraints violates it, or a lasso `validate` accepts.
+#assert_axioms outsideViolates_true Model.violatedIn_true Model.check_violated
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

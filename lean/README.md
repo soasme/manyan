@@ -106,7 +106,9 @@ lasso, and `ref model` reports the violation only if the lasso passes
 behavior of the specification, it satisfies the fairness and it
 violates the property, as `Ltl.Sat` defines them
 (`Model.validate_sound`). A lasso that does not pass, or a search
-`checkNone` rejects, is `unknown`.
+`checkNone` rejects, is `unknown`. So each violation `ref model` reports
+is such a lasso, or a state outside the constraints at which the
+property's `[]P` or `[][A]_v` is false (`Model.check_violated`).
 
 The states `ref model` checks outside the constraints are exactly the
 initial states they rule out, and the steps they rule out from each

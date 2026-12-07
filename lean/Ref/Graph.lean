@@ -412,11 +412,14 @@ theorem mapM_mem {α β} {f : α → M β} : ∀ {l : List α} {r}, l.mapM f = .
         · obtain ⟨x, hx, e⟩ := mapM_mem hl y hy
           exact ⟨x, .tail _ hx, e⟩
 
-/-- A property `ref model` says holds is one the search of the product
-finds no fair violation of (`Model.violatedIn_false`). -/
-theorem Model.check_property {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, true) ∈ v.properties) :
+/-- Each property's verdict `ref model` prints: violated where a state
+outside the constraints violates it (`outsideViolates`), else where the
+search of the product finds a fair violation (`Model.violatedIn`). -/
+theorem Model.check_prop {md : Model} {v} (h : md.check = .ok v) {x b} (hm : (x, b) ∈ v.properties) :
     ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
-      md.violatedIn (graph levels) e = .ok false := by
+      (outsideViolates md.c (outsideOf levels init) e = .ok true ∧ b = false ∨
+       outsideViolates md.c (outsideOf levels init) e = .ok false ∧
+         md.violatedIn (graph levels) e = .ok !b) := by
   have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
     intro α β x f r h
     cases hx : x with
@@ -433,19 +436,28 @@ theorem Model.check_property {md : Model} {v} (h : md.check = .ok v) {x} (hm : (
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     obtain ⟨⟨x', e⟩, hxe, hf⟩ := mapM_mem hps _ hm
-    obtain ⟨bo, _, hf⟩ := peel hf
-    split at hf
-    all_goals
-      repeat (obtain ⟨_, _, hf⟩ := peel hf; try dsimp only at hf)
-      split at hf
-      all_goals
-        repeat (obtain ⟨_, _, hf⟩ := peel hf; try dsimp only at hf)
-        rename_i b hb
-        simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf hb
-        obtain ⟨rfl, hb'⟩ := hf
-        refine ⟨levels, init, e, hx, hxe, ?_⟩
-        cases b <;> simp at hb'
-        first | exact hb | simp at hb
+    obtain ⟨ov, hov, hf⟩ := peel hf
+    cases ov
+    · simp only [Bool.false_eq_true, ite_false] at hf
+      obtain ⟨r, hr, hf⟩ := peel hf
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf
+      obtain ⟨rfl, rfl⟩ := hf
+      exact ⟨levels, init, e, hx, hxe, .inr ⟨hov, by simpa using hr⟩⟩
+    · simp only [ite_true] at hf
+      obtain ⟨r, hr, hf⟩ := peel hf
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf hr
+      obtain ⟨rfl, rfl⟩ := hf
+      subst hr
+      exact ⟨levels, init, e, hx, hxe, .inl ⟨hov, rfl⟩⟩
+
+/-- A property `ref model` says holds is one the search of the product
+finds no fair violation of (`Model.violatedIn_false`). -/
+theorem Model.check_property {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, true) ∈ v.properties) :
+    ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
+      md.violatedIn (graph levels) e = .ok false := by
+  obtain ⟨levels, init, e, hx, hxe, ⟨_, hb⟩ | ⟨_, hv⟩⟩ := Model.check_prop h hm
+  · cases hb
+  · exact ⟨levels, init, e, hx, hxe, hv⟩
 
 /-- A formula's meaning on the images of a behavior's states is its
 meaning on the behavior of the images. -/
@@ -512,5 +524,68 @@ theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, 
   obtain ⟨levels, outside, e, hx, hxe, hv⟩ := Model.check_property h hm
   obtain ⟨init, f, hi, hf, hn⟩ := Model.violatedIn_false hx hv
   exact ⟨e, init, outside, f, hxe, hi, hf, hn⟩
+
+/-- A state outside the constraints violates `[]P` or `[][A]_v`: `P` is
+false at one, or `A` at the step to one. -/
+theorem outsideViolates_true {c : Ctx} {outside e} (h : outsideViolates c outside e = .ok true) :
+    (∃ p ρ, boxOf c e = .ok (some (p, ρ, false)) ∧ ∃ q t d, (q, t, d) ∈ outside ∧ holds c t none ρ p = .ok false) ∨
+    (∃ a ρ, boxOf c e = .ok (some (a, ρ, true)) ∧ ∃ s t d, (some s, t, d) ∈ outside ∧
+      holds c s (some t) ρ a = .ok false) := by
+  have neg : ∀ {x : M Bool}, (do pure !(← x) : M Bool) = .ok true → x = .ok false := by
+    intro x hx
+    cases x with
+    | error => cases hx
+    | ok b => cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
+  unfold outsideViolates at h
+  cases hb : boxOf c e with
+  | error => simp [hb, bind, Except.bind] at h
+  | ok r =>
+    simp only [hb, bind, Except.bind] at h
+    split at h
+    · rename_i p ρ
+      have := anyM_ok h
+      simp only [ite_true] at this
+      obtain ⟨⟨q, t, d⟩, hm, ht⟩ := this
+      exact .inl ⟨p, ρ, rfl, q, t, d, hm, neg ht⟩
+    · rename_i a ρ
+      have := anyM_ok h
+      simp only [ite_true] at this
+      obtain ⟨⟨q, t, d⟩, hm, ht⟩ := this
+      cases q with
+      | none => simp [pure, Except.pure] at ht
+      | some s => exact .inr ⟨a, ρ, rfl, s, t, d, hm, neg ht⟩
+    · simp [pure, Except.pure] at h
+
+/-- Where `violatedIn` finds a violation, the counterexample passed
+`validate`: `Model.validate_sound` says what it is. -/
+theorem Model.violatedIn_true {md : Model} {g e} (h : md.violatedIn g e = .ok true) :
+    ∃ trace j, md.validate trace (some j) (some e) true = .ok true := by
+  unfold Model.violatedIn at h
+  simp only [bind, Except.bind] at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · simp [pure, Except.pure] at h
+  rename_i run j _
+  cases hv : md.validate (run.map (g.states[·]!)) (some j) (some e) true with
+  | error => simp [hv] at h
+  | ok b =>
+    cases b
+    · simp [hv, unknown, throw, throwThe, MonadExceptOf.throw] at h
+    · exact ⟨_, j, hv⟩
+
+/-- Where `ref model` says a property is violated, a state outside the
+constraints violates its `[]P` or `[][A]_v`, or a fair behavior of the
+specification violates it: a lasso `validate` accepts
+(`Model.validate_sound`). -/
+theorem Model.check_violated {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, false) ∈ v.properties) :
+    ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
+      (outsideViolates md.c (outsideOf levels init) e = .ok true ∨
+       ∃ trace j, md.validate trace (some j) (some e) true = .ok true) := by
+  obtain ⟨levels, init, e, hx, hxe, ⟨ho, _⟩ | ⟨_, hv⟩⟩ := Model.check_prop h hm
+  · exact ⟨levels, init, e, hx, hxe, .inl ho⟩
+  · exact ⟨levels, init, e, hx, hxe, .inr (Model.violatedIn_true hv)⟩
 
 end Ref

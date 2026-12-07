@@ -103,7 +103,9 @@ the values Manyan prints for them. A checker can be tested the same way.
   over behaviors says (`holdsOnLasso_iff`). `WF` and `SF` mean what
   *Specifying Systems* says they mean (`wf_iff`, `sf_iff`). A lasso
   `validate` accepts is a fair behavior that violates the property
-  (`Model.validate_sound`), so is each violation `ref model` reports.
+  (`Model.validate_sound`). Each violation `ref model` reports is one,
+  or a state outside the constraints that violates the property's `[]P`
+  or `[][A]_v` (`Model.check_violated`).
 - **Search.** Level `k` of the search holds the states reachable in `k`
   steps and in no fewer. The states counted are the reachable states,
   each once (`Model.states_exact`). The depth reported for an invariant
