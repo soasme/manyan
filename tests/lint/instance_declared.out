@@ -1,0 +1,3 @@
+SEMANTIC ERROR
+line 6, col 19 to line 6, col 21 of module instance_declared
+Unknown operator: `I!c'.

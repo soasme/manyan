@@ -6484,7 +6484,8 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
             if (!d) sym = module_lookup(m, s->name);
         } else {
             sym = module_lookup(m, s->name);
-            if (sym && sym->local) sym = NULL;
+            /* as SANY, an instance gives its definitions, not its constants and variables */
+            if (sym && (sym->local || sym->def->kind == D_CONST || sym->def->kind == D_VAR)) sym = NULL;
         }
         int need = np + (sym ? sym->npath : 0) + 1;
         if (need > cap) {
