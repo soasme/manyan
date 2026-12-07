@@ -63,10 +63,13 @@ Systems* says they mean (`wf_iff`, `sf_iff`). On a lasso a formula is
 decided position by position (`holdsOnLasso`), which answers exactly as
 `Ltl.Sat` does wherever it answers (`holdsOnLasso_iff`). These theorems
 are about the steps the evaluator computes: `[][N]_v` evaluated by `sem`.
-They are not yet proved:
-- that `stateKey` and the evaluator satisfy `Sys.Cong`, and that an
-  invariant's value depends only on the key, for states with nothing
-  kept unevaluated (`Ref/Canon.lean` has the pieces);
+The keys are as fine as the steps: `stateKey` tells apart states of the
+variables with nothing kept unevaluated (`plain_inj`, by `enc_inj`), so
+it does reachable states where the universe's are such (`searched_inj`,
+`Sys.cong_of_inj`), and `ref model` is `unknown` for a universe with a
+value kept unevaluated. They are not yet proved:
+- that the successors `Model.explore` gives are states of the universe
+  (`Model.steps` filters it);
 - that a property is decided correctly: the tableau's product with the
   graph has a fair cycle exactly where some behavior satisfies the
   fairness and violates the property, as `Ltl.Sat` defines it;

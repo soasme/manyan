@@ -156,9 +156,8 @@ the same.
 A checker for any checker: `ref`, from `lean/`, checks a counterexample
 TLC, Apalache, Quint or Manyan prints against what TLA⁺ means, and finds
 a small model's verdict, with proofs ([reference.md](reference.md)).
-Left: a proof that the tableau decides temporal properties, a proof that
-the search's keys tell states apart (`Sys.Cong`), and a successor generator,
-so that a model needs no universe.
+Left: a proof that the tableau decides temporal properties, and a
+successor generator, so that a model needs no universe.
 
 TLA⁺ that TLC does not check:
 

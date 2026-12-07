@@ -87,10 +87,20 @@ theorem Sys.behaves_iff {S : Sys σ} {n : Nat} {s : σ} :
     obtain ⟨b, h, hs⟩ := reach_behaves r
     exact ⟨b, h, hs n hm⟩
 
-/-- Keys tell states apart no more finely than the steps: from states
-with one key, steps go to the same keys. -/
+/-- `s` is reachable. -/
+def Sys.Reachable (S : Sys σ) (s : σ) : Prop := ∃ n, S.Reach n s
+
+/-- Keys tell reachable states apart no more finely than the steps: from
+states with one key, steps go to the same keys. -/
 def Sys.Cong (S : Sys σ) (key : σ → κ) : Prop :=
-  ∀ s s' t, key s = key s' → S.step s t → ∃ t', S.step s' t' ∧ key t' = key t
+  ∀ s s' t, S.Reachable s → S.Reachable s' → key s = key s' → S.step s t →
+    ∃ t', S.step s' t' ∧ key t' = key t
+
+/-- Keys that tell reachable states apart tell them apart as finely as
+the steps. -/
+theorem Sys.cong_of_inj {S : Sys σ} {key : σ → κ}
+    (h : ∀ s s', S.Reachable s → S.Reachable s' → key s = key s' → s = s') : S.Cong key :=
+  fun s s' t hs hs' e st => ⟨t, h s s' hs hs' e ▸ st, rfl⟩
 
 /-! ## The search -/
 
@@ -316,9 +326,10 @@ theorem explore_complete (hc : (searched next init).Cong key) (h : explore key n
     · simp at h
     · obtain ⟨v, hv, rfl⟩ := L.first_all t' h1
       exact ⟨0, Nat.le_refl _, v, hv, h2⟩
-  | @step n s t _ hst ih =>
+  | @step n s t rs hst ih =>
     obtain ⟨m, hm, u, hu, e⟩ := ih
-    obtain ⟨t', ⟨ts, x, hn, ht'⟩, e'⟩ := hc s u.1 t e.symm hst
+    obtain ⟨t', ⟨ts, x, hn, ht'⟩, e'⟩ :=
+      hc s u.1 t ⟨n, rs⟩ ⟨m, (explore_sound h m u hu).1⟩ e.symm hst
     have hn' := L.next_ok m u hu
     rw [hn] at hn'; cases hn'
     rcases L.closed m u t' hu ht' with h | ⟨j, hj, v, hv, e''⟩
@@ -333,6 +344,22 @@ theorem explore_least (hc : (searched next init).Cong key) (h : explore key next
     {k v} (hv : At out k v) {m s} (hm : m < k) (r : (searched next init).Reach m s) : key s ≠ key v.1 := by
   obtain ⟨j, hj, u, hu, e⟩ := explore_complete hc h r
   exact e ▸ (explore_levels h).apart j k u v (by omega) hu hv
+
+omit [DecidableEq κ] in
+/-- The states reachable are in `U` where the initial states and the
+successors `next` gives are, so keys that tell apart the states of `U`
+tell apart the reachable ones. -/
+theorem searched_inj {U : σ → Prop} (hi : ∀ s ∈ init, U s)
+    (hn : ∀ s ts x t, next s = .ok (ts, x) → t ∈ ts → U t)
+    (hk : ∀ s s', U s → U s' → key s = key s' → s = s') :
+    ∀ s s', (searched next init).Reachable s → (searched next init).Reachable s' →
+      key s = key s' → s = s' := by
+  have hu : ∀ {n s}, (searched next init).Reach n s → U s := by
+    intro n s r
+    induction r with
+    | init h => exact hi _ h
+    | step _ h _ => obtain ⟨ts, x, e, ht⟩ := h; exact hn _ ts x _ e ht
+  exact fun s s' ⟨_, r⟩ ⟨_, r'⟩ => hk s s' (hu r) (hu r')
 
 /-! ## The first level with a state a check fails on -/
 
@@ -403,7 +430,8 @@ theorem firstBad_ok {bad : σ → M Bool} : ∀ {out : List (List (Visit σ β))
 /-- Where the first level with a state `bad` holds of is `k`, some behavior
 is in such a state at `k`, and none at any position before. -/
 theorem firstBad_some {bad : σ → M Bool} (hc : (searched next init).Cong key)
-    (hbad : ∀ s s', key s = key s' → bad s = bad s')
+    (hbad : ∀ s s', (searched next init).Reachable s → (searched next init).Reachable s' →
+      key s = key s' → bad s = bad s')
     (h : explore key next fuel init = .ok out) {k} (hf : firstBad bad out = .ok (some k)) :
     (∃ b, (searched next init).Behaves b ∧ bad (b k) = .ok true) ∧
     ∀ b, (searched next init).Behaves b → ∀ m < k, bad (b m) = .ok false := by
@@ -414,18 +442,19 @@ theorem firstBad_some {bad : σ → M Bool} (hc : (searched next init).Cong key)
     exact ⟨b, hb, hbk ▸ e⟩
   · obtain ⟨j, hj, r⟩ := Sys.behaves_reach hb m
     obtain ⟨i, hi, v, hv, e⟩ := explore_complete hc h r
-    rw [hbad _ _ e.symm]
+    rw [hbad _ _ ⟨j, r⟩ ⟨i, (explore_sound h i v hv).1⟩ e.symm]
     exact (F 0).2 i v (fun k' e' => by cases e'; omega) hv
 
 /-- Where no level has a state `bad` holds of, no behavior is ever in one. -/
 theorem firstBad_none {bad : σ → M Bool} (hc : (searched next init).Cong key)
-    (hbad : ∀ s s', key s = key s' → bad s = bad s')
+    (hbad : ∀ s s', (searched next init).Reachable s → (searched next init).Reachable s' →
+      key s = key s' → bad s = bad s')
     (h : explore key next fuel init = .ok out) (hf : firstBad bad out = .ok none) :
     ∀ b, (searched next init).Behaves b → ∀ m, bad (b m) = .ok false := by
   intro b hb m
   obtain ⟨j, hj, r⟩ := Sys.behaves_reach hb m
   obtain ⟨i, hi, v, hv, e⟩ := explore_complete hc h r
-  rw [hbad _ _ e.symm]
+  rw [hbad _ _ ⟨j, r⟩ ⟨i, (explore_sound h i v hv).1⟩ e.symm]
   exact (firstBad_ok hf 0).2 i v (fun _ e => by cases e) hv
 
 end Search

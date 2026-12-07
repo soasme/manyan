@@ -96,8 +96,9 @@ the values Manyan prints for them. A checker can be tested the same way.
 ## What is trusted
 
 - The parser. Nothing proves it reads a module the way SANY does.
-- That states with the same key are the same state, which the search
-  assumes (`Sys.Cong`).
+- That the successors the search is given are states of the universe.
+  States of the universe with the same key are the same state
+  (`plain_inj`).
 - The tableau behind `ref model`'s verdict on a temporal property.
   `ref trace` does not use it.
 - Reading a trace: the values in TLC's output and in ITF.

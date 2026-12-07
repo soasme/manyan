@@ -2,6 +2,7 @@ import Std.Data.HashMap
 import Ref.Sem
 import Ref.Parse
 import Ref.Behavior
+import Ref.Canon
 
 /-!
 # What a model's verdict is
@@ -42,6 +43,30 @@ partial def Expr.names : Expr → List String
 /-- A state as a key: the evaluator keeps each value one way
 (`Ref/Canon.lean`), so equal finite states have the same key. -/
 def stateKey (s : State) : List (List Int) := s.map (·.2.enc)
+
+/-- A state of the variables `vars`, each value with nothing kept
+unevaluated: such states have one key each (`stateKey_inj`). -/
+def State.plain (vars : List String) (s : State) : Bool := s.map (·.1) == vars && s.all (·.2.ground)
+
+theorem stateKey_inj : ∀ {s s' : State}, s.map (·.1) = s'.map (·.1) →
+    (∀ p ∈ s, p.2.ground) → (∀ p ∈ s', p.2.ground) → stateKey s = stateKey s' → s = s'
+  | [], [], _, _, _, _ => rfl
+  | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => by simp at h
+  | (x, a) :: s, (y, b) :: s', h, g, g', e => by
+    simp only [List.map_cons, List.cons.injEq, stateKey] at h e
+    have ga : a.ground := g (x, a) (List.mem_cons_self ..)
+    have gb : b.ground := g' (y, b) (List.mem_cons_self ..)
+    rw [h.1, enc_inj ga gb e.1,
+      stateKey_inj h.2 (fun p hp => g p (List.mem_cons_of_mem _ hp))
+        (fun p hp => g' p (List.mem_cons_of_mem _ hp)) e.2]
+
+/-- Plain states of the same variables have one key each: `stateKey`
+tells them apart, so the search's keys are as fine as its steps
+(`Sys.cong_of_inj`, `searched_inj`). -/
+theorem plain_inj {vars : List String} {s s' : State} (h : s.plain vars) (h' : s'.plain vars)
+    (e : stateKey s = stateKey s') : s = s' := by
+  simp only [State.plain, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h h'
+  exact stateKey_inj (h.1.trans h'.1.symm) h.2 h'.2 e
 
 def asState (vars : List String) (v : Val) : M State :=
   match v with
@@ -377,7 +402,11 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let w ← mkWorld m cfg
   let c0 := world .exec w
   let states ← match univ with
-    | some u => do (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
+    | some u => do
+      let states ← (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
+      -- the search tells states apart by their keys (`plain_inj`)
+      if !states.all (State.plain m.vars) then unknown "a universe with a value kept unevaluated"
+      pure states
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
   let c := world .exec w
