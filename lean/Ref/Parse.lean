@@ -746,7 +746,8 @@ it, the text between them not read. -/
 partial def modulesP : P (List Module) := do
   let mut out := []
   repeat
-    while !(← isId "MODULE") && (← peek) != .sym "end" do let _ ← next
+    -- a module starts at ---- MODULE; a MODULE in the text between modules is text
+    while !((← peek) == .sym "----" && (← peek 1) == .id "MODULE") && (← peek) != .sym "end" do let _ ← next
     if (← peek) == .sym "end" then break
     let (m, inner) ← moduleP
     out := out ++ m :: inner
