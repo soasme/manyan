@@ -58,3 +58,4 @@ Permutations(3)
 <<SortSeq(<<3, 1, 2>>, <), SortSeq(<<"b", "a">>, LAMBDA x, y : x # y /\ x = "a"), SortSeq(<<2, 1, 2, 1>>, <), SortSeq(<<>>, <)>>
 LET s == 5 IN SortSeq(<<s, 1>>, LAMBDA x, y : x > y)
 SortSeq(<<1, 2>>, LAMBDA x, y : TRUE)
+Fold(LAMBDA a, b : a * b, 2, 3)
