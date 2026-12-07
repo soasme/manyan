@@ -199,6 +199,10 @@ partial def flatten (mods : List Module) (m : Module) : M Module := do
     let p := if i.name.isEmpty then "" else i.name ++ "!"
     let declared := n.vars ++ n.consts
     let own := declared ++ n.defs.map (·.1)
+    -- what a constant or variable of `N` stands for, under a name no module can
+    -- write: as SANY, `I!v` names nothing (a trivial one of `INSTANCE N` is `v` itself)
+    let trivial (v : String) := match (i.substs.lookup v).getD (.name v) with | .name y => y == v | _ => false
+    let inner (x : String) := if declared.contains x && !(p.isEmpty && trivial x) then p ++ "$" ++ x else p ++ x
     -- The instance's parameters, passed on under names no module uses.
     let fresh := (List.range i.params.length).map (s!"#{·}")
     let pre := fresh.map Expr.name
@@ -211,19 +215,19 @@ partial def flatten (mods : List Module) (m : Module) : M Module := do
       if !own.contains x then none else some fun
         | some args => match named x with
           | some y => .op y args
-          | none => .op (p ++ x) (pre ++ args)
+          | none => .op (inner x) (pre ++ args)
         | none => match pre, ((n.defs.find? (·.1 == x)).map (·.2.1.length)).getD 0 with
-          | [], _ => .name (p ++ x)
-          | _, 0 => .op (p ++ x) pre
+          | [], _ => .name (inner x)
+          | _, 0 => .op (inner x) pre
           | _, k =>   -- an operator as an argument
             let qs := (List.range k).map (s!"#q{·}")
             .lambda qs (.op (p ++ x) (pre ++ qs.map Expr.name))
     -- `Op <- LAMBDA x : e` for an operator constant `Op(_)`
     let substs := declared.filterMap fun v =>
       let e := (i.substs.lookup v).getD (.name v)
-      if p.isEmpty && match e with | .name y => y == v | _ => false then none else some <| match e with
-        | .lambda qs body => (p ++ v, i.params ++ qs, body)
-        | _ => (p ++ v, i.params, e)
+      if p.isEmpty && trivial v then none else some <| match e with
+        | .lambda qs body => (inner v, i.params ++ qs, body)
+        | _ => (inner v, i.params, e)
     out := { out with defs := out.defs ++ substs ++ n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps) }
   pure { out with defs := out.defs ++ m.defs }
 
