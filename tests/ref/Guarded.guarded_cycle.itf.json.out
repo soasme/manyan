@@ -1,5 +1,5 @@
 states 3
 behavior
 loop 1
-fair unknown: the variable x in the next state
+fair yes
 property P holds

@@ -343,6 +343,11 @@ def pairs {α} : List α → List (α × α)
 namespace Ctx
 variable (c : Ctx)
 
+/-- A next state not complete yet: one enumeration is still giving
+values (`Ref/Gen.lean`). What needs it whole is `unknown` there, so
+that an answer at it is the answer at each state completing it. -/
+def unfinished (σ : St) : Bool := σ.nxt.any fun t => c.w.vars.any fun y => (t.lookup y).isNone
+
 /-- `{vs}`, each value once. -/
 def mkSet (vs : List Val) : M Val :=
   if vs.length > limit then unknown "a set too large to enumerate" else
@@ -430,6 +435,10 @@ def constant : String → M Val
 
 def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr) : M Val :=
   let at_ (v : Val) := c.ev σ ((x, .val v) :: ρ) body
+  -- A value kept unevaluated keeps the state it is made at, so it needs it whole.
+  let keep (v : Val) : M Val :=
+    if c.unfinished σ then unknown "a set or function kept unevaluated where the next state is not complete yet"
+    else pure v
   let test (v : Val) := at_ v >>= asBool
   match b with
   | .all => .bool <$> c.all S test
@@ -442,12 +451,12 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
            else undef "CHOOSE from a value that is not a set"
   | .filter => match S with
     | .set l => do c.mkSet (← l.filterM test)
-    | _ => if S.isSet then pure (.lazy (.filter S x body ρ σ)) else undef "{x \\in S : P} of a value that is not a set"
+    | _ => if S.isSet then keep (.lazy (.filter S x body ρ σ)) else undef "{x \\in S : P} of a value that is not a set"
   | .map => do c.mkSet (← (← asSet S).mapM at_)
   | .fcn => match S with
     | .set l => do c.mkFcn (← l.mapM fun v => do pure (v, ← at_ v))
-    | _ => if S.isSet then pure (.lazy (.fcn S x body ρ σ)) else undef "[x \\in S |-> e] of a value that is not a set"
-  | .recfcn => if S.isSet then pure (.lazy (.fcn S x body ρ σ)) else undef "f[x \\in S] == e of a value that is not a set"
+    | _ => if S.isSet then keep (.lazy (.fcn S x body ρ σ)) else undef "[x \\in S |-> e] of a value that is not a set"
+  | .recfcn => if S.isSet then keep (.lazy (.fcn S x body ρ σ)) else undef "f[x \\in S] == e of a value that is not a set"
   | .select => match S.seq? with
     | some l => tuple <$> l.filterM test
     | none => undef "SelectSeq of a value that is not a sequence"
@@ -586,7 +595,7 @@ def var (σ : St) (x : String) : M Val :=
   if σ.primed then match σ.nxt with
     | some t => match t.lookup x with
       | some v => pure v
-      | none => unknown s!"the variable {x} in the next state"
+      | none => unknown s!"the variable {x} in a state that does not give it"
     | none => undef s!"{x}' where there is no next state"
   else match σ.cur.lookup x with
     | some v => pure v
@@ -634,7 +643,8 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     -- ENABLED A: some state of the universe is a next state A allows.
     -- (ENABLED A)': ENABLED A where the next state is the current one.
     | "ENABLED" => if σ.primed then match σ.nxt with
-        | some t => c.ev (.mk t none false) ρ (.op "ENABLED" [e])
+        | some t => if c.unfinished σ then unknown "ENABLED primed where the next state is not complete yet"
+          else c.ev (.mk t none false) ρ (.op "ENABLED" [e])
         | none => undef "ENABLED primed where there is no next state"
       else match c.w.states with
       | some ts => .bool <$> anyOf (ts.map fun t => c.ev (.mk σ.cur (some t) false) ρ e >>= asBool)

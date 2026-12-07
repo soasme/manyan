@@ -18,11 +18,16 @@ MUTANTS = [
     ("WF read as SF", 'Ref/Check.lean',
      '| .op "WF_" [v, a] => rec_ pos (.op "=>" [.op "<>" [.op "[]" [.op "ENABLED"',
      '| .op "WF_" [v, a] => rec_ pos (.op "=>" [.op "[]" [.op "<>" [.op "ENABLED"'),
-    ("enumeration guesses a condition false", 'Ref/Gen.lean',
-     'def cond (t : State) (ρ : Env) (e : Expr) : M Bool := g.eval t ρ e >>= asBool',
-     'def cond (t : State) (ρ : Env) (e : Expr) : M Bool := (g.eval t ρ e >>= asBool) <|> pure false'),
+    ("enumeration guesses an undecided condition false", 'Ref/Gen.lean',
+     '| .error (.unknown _) => pure none', '| .error (.unknown _) => pure (some false)'),
+    ("enumeration takes one branch of an undecided IF", 'Ref/Gen.lean',
+     '| none => pure ((← go t ρ a) ++ (← go t ρ b))', '| none => go t ρ a'),
+    ("enumeration skips CASE's OTHER where no guard is decided", 'Ref/Gen.lean',
+     'if guards.contains (some true) then', 'if guards.any (· != some false) then'),
+    ("a set kept unevaluated at an unfinished state", 'Ref/Sem.lean',
+     'if c.unfinished σ then unknown "a set or function kept unevaluated', 'if false then unknown "a set or function kept unevaluated'),
     ("(ENABLED A)' read in the current state", 'Ref/Sem.lean',
-     '| some t => c.ev (.mk t none false) ρ (.op "ENABLED" [e])', '| some _ => c.ev (.mk σ.cur none false) ρ (.op "ENABLED" [e])'),
+     'else c.ev (.mk t none false) ρ (.op "ENABLED" [e])', 'else c.ev (.mk σ.cur none false) ρ (.op "ENABLED" [e])'),
     ("set sizes compared without each element apart from the others", 'Ref/Sem.lean',
      'if ← apart x then (! ·) <$> apart y else pure true', '(! ·) <$> apart y'),
     ("sets of the same size taken to differ", 'Ref/Sem.lean',
@@ -31,9 +36,10 @@ MUTANTS = [
     ("hexadecimal numerals read in base 10", 'Ref/Parse.lean',
      "| 'h' => 16 | _ => 0", "| 'h' => 10 | _ => 0"),
     ("a variable a state does not give undefined", 'Ref/Sem.lean',
-     '| none => unknown s!"the variable {x} in a state that does not give it"', '| none => undef "no state"'),
+     '      | none => unknown s!"the variable {x} in a state that does not give it"\n    | none => undef',
+     '      | none => undef "no state"\n    | none => undef'),
     ("enumeration skips CASE's OTHER", 'Ref/Gen.lean',
-     '| [], some o => go t ρ o', '| [], some _ => guard'),
+     '      | some o => go t ρ o\n', '      | some _ => guard\n'),
     ("enumeration takes one \\E witness", 'Ref/Gen.lean',
      '(← asSet (← g.eval t ρ S)).flatMapM fun v =>', '((← asSet (← g.eval t ρ S)).take 1).flatMapM fun v =>'),
     ("enumeration ignores the [A]_v stutter", 'Ref/Gen.lean',
@@ -132,11 +138,14 @@ def failing():
     if got != open('exprs.out').read(): bad.append('exprs')
     return bad
 
+# Every mutant applies, before any is built: a run that stops halfway leaves a mutant's ref.
+for name, f, a, b in MUTANTS:
+    assert open(os.path.join(L, f)).read().count(a) == 1, (name, a)
+
 survived = 0
 for name, f, a, b in MUTANTS:
     p = os.path.join(L, f)
     src = open(p).read()
-    assert src.count(a) == 1, (name, a)
     try:
         open(p, 'w').write(src.replace(a, b))
         r = subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True, text=True)

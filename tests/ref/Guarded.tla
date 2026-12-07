@@ -1,6 +1,7 @@
 ---- MODULE Guarded ----
-\* A condition on x' before x' is given: ENABLED cannot be enumerated,
-\* so fairness is unknown without a universe, and decided with one.
+\* A condition on x' before x' is given: TLC cannot enumerate it, so
+\* neither ENABLED; ref keeps it for when x' is given, and decides the
+\* fairness without a universe as with one.
 EXTENDS Integers
 VARIABLE x
 Init == x = 0

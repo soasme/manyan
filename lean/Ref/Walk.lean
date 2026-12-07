@@ -249,7 +249,8 @@ include h
 
 theorem binder_rel (σ ρ b x S body) :
     r.R (c1.binder σ ρ b x S body) (c2.binder σ ρ b x S body) := by
-  unfold Ctx.binder
+  unfold Ctx.binder Ctx.unfinished
+  rw [h.w]
   cases b <;> dsimp only
   case select => cases S.seq? <;> dsimp only <;> walk
   all_goals walk
@@ -294,7 +295,7 @@ variable {r : Rel} {c1 c2 : Ctx} (h : CRel r c1 c2)
 include h
 
 theorem op_rel (σ ρ o args) : r.R (c1.op σ ρ o args) (c2.op σ ρ o args) := by
-  unfold Ctx.op Ctx.op.strictOp
+  unfold Ctx.op Ctx.op.strictOp Ctx.unfinished
   rw [lookup_eq h, arg_eq h, h.w]
   walk
 
