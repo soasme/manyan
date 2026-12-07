@@ -184,6 +184,10 @@ MUTANTS = [
      '        if recs.contains x then   -- a recursive definition', '        if false then   -- a recursive definition'),
     ("LET RECURSIVE: passed the others RECURSIVE declares, which hide them", 'Ref/Parse.lean',
      'filter fun z => !ps.contains z && !recs.contains z).eraseDups', 'filter fun z => !ps.contains z).eraseDups'),
+    ("a configuration's value: a name the module defines, that definition", 'Ref/Check.lean',
+     'Def.val (← c.ev .empty (modelValues [] e) e)', 'Def.val (← c.ev .empty (modelValues defs e) e)'),
+    ("a configuration's F(a) = e: a name in e the module defines, that definition", 'Ref/Check.lean',
+     '    (f, Def.op ps body (modelValues [] body))', '    (f, Def.op ps body (modelValues defs body))'),
 ]
 
 def failing():
