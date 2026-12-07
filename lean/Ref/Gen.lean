@@ -65,7 +65,7 @@ def var : (fuel : Nat) → Env → Expr → Option String
 that stand for `x` or `x'`. -/
 def target : (fuel : Nat) → Env → Expr → Option String
   | 0, _, _ => none
-  | n + 1, ρ, .op "'" [e] => if g.cur.isSome then g.var n ρ e else none
+  | n + 1, ρ, .op "'" [e] => if g.cur.isSome && (g.c.lookup ρ "'").isNone then g.var n ρ e else none
   | n + 1, ρ, .letIn x ps d body => target n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | n + 1, ρ, e@(.name x) => match g.c.lookup ρ x with
     | some (.expr d ρ') | some (.op [] d ρ') => match d with
@@ -98,7 +98,7 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
         | none => pure ((← go t ρ a) ++ (← go t ρ b))
       | "=", [l, r] => match g.target fuel ρ l with
         | some x => if (t.lookup x).isSome then guard else do
-          let v := Val.canon (← g.eval t ρ r)
+          let v ← g.eval t ρ r
           if v.ground then pure [g.put t x v] else unknown s!"{x} given a value kept unevaluated"
         | none => guard
       | "\\subseteq", [l, S] => if (g.target fuel ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
