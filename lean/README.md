@@ -94,17 +94,26 @@ value kept unevaluated. They are not yet proved:
   (`Model.validate_sound`). A lasso that does not pass is `unknown`;
 - how the graph is built from the levels, and the states outside the
   constraints;
-- that enumeration (`Ref/Gen.lean`) leaves out no state the action
-  allows. Each state it lists is checked by `sem`, so none is wrong, but
-  a state it misses is missed silently. What the proof needs first is
-  proved: an answer known at a next state not complete yet is the
-  answer at each state completing it (`sem_ext`), as `sem` makes a
-  variable not given `unknown`, and what needs the state whole (a set or
-  function kept unevaluated, which keeps the state it is made at, and
-  `(ENABLED A)'`, `Ctx.whole`). Still to prove is enumeration itself,
-  form by form: a condition it cannot decide yet keeps the states it
-  might, and it gives variables their values in their order, so a state
-  it completes is the very state `sem` checks.
+- that enumeration leaves out no initial state, as it leaves out no next
+  state (below).
+
+Enumeration (`Ref/Gen.lean`) leaves out no next state the action allows
+(`genStates_complete`): from a current state with nothing kept
+unevaluated, each state of the variables, in their order, with nothing
+kept unevaluated and each value in the evaluator's order (`Val.canon`),
+that the action allows (`sem` says `TRUE`) is one `genStates` lists,
+wherever it answers. Each state it lists, `sem` checks, so none is
+wrong. The proof follows enumeration form by form (`states_complete`),
+with `sem_ext`: an answer known at a next state not complete yet is the
+answer at each state completing it, as `sem` makes a variable not given
+`unknown`, and what needs the state whole (a set or function kept
+unevaluated, which keeps the state it is made at, and `(ENABLED A)'`,
+`Ctx.whole`). A condition enumeration cannot decide yet keeps the states
+it might. `x' = e`, `x' \in S`, `x' \subseteq S` and `UNCHANGED` give a
+variable the value `sem` computes, or each value, with nothing kept
+unevaluated (else `unknown`), in the order of the variables (`Gen.put`).
+Enumeration looks a name up before it takes it for a built-in, as `sem`
+does, and rewrites no form into names a module may define.
 
 ## Traces from any checker
 

@@ -9,9 +9,12 @@ import Ref.Fragment
 `Gen.states` lists, from a state `t` enumeration has given so far, the
 states an action allows. Each it lists, `sem` checks; this proves the
 other half: every whole state the action allows, and that extends `t`,
-extends one it lists. The tools are `sem_ext` (an answer at `t` is the
+extends one it lists (`states_complete`), so `genStates` lists it
+(`genStates_complete`). The tools are `sem_ext` (an answer at `t` is the
 answer at each state completing it), `sem_mono` (and at every depth),
-and `computed_eq_eval` (a value `=` has equal to a ground one is it).
+`computed_eq_eval` (two values `=` finds equal, each with nothing kept
+unevaluated, are one) and `canon_idem` (a value in order is its own
+order).
 -/
 namespace Ref
 
@@ -581,15 +584,11 @@ theorem allows_if {n s t' ρ p a b} (hl : (tie O w n).lookup ρ "IF" = none)
     rw [hp] at hk
     exact ⟨k, bp, bind_asBool hp, k, hk⟩
 
-omit hO in
-theorem canon_self {u : Val} (hc : Canon u) (hg : u.ground) : u.canon = u :=
-  canon_eq (canon_canon u) hc (ground_canon u hg) hg (canon_feq u (ground_of_canon u hc hg))
-
 /-- What `var` names, `sem` reads at a primed state: the next state's
 value, the same where it is ground and in order. -/
 theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) (some s)).var fuel ρ e = some x →
     ∀ k σ v, σ.primed = true → sem O w k σ ρ e = .ok v →
-      ∃ t u, σ.nxt = some t ∧ t.lookup x = some u ∧ (Canon u → u.ground → v = u)
+      ∃ t u, σ.nxt = some t ∧ t.lookup x = some u ∧ (Canon u → v = u)
   | 0, _, _, _, h, _, _, _, _, _ => by cases h
   | fuel + 1, ρ, e, x, h, k, σ, v, hp, hv => by
     cases k with
@@ -630,7 +629,7 @@ theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) (some s)).var fuel 
               | some u =>
                 rw [hu] at hr
                 cases hr
-                exact ⟨t, _, rfl, hu, fun hc hg => canon_self hc hg⟩
+                exact ⟨t, _, rfl, hu, fun hc => canon_idem _ hc⟩
           · cases h
         | some d =>
           rw [hl] at h hr
@@ -638,12 +637,12 @@ theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) (some s)).var fuel 
           | val => cases h
           | expr d ρ' =>
             obtain ⟨t, u, h1, h2, h3⟩ := var_sem n s fuel ρ' d x h k σ r hp hr
-            exact ⟨t, u, h1, h2, fun hc hg => by rw [h3 hc hg, canon_self hc hg]⟩
+            exact ⟨t, u, h1, h2, fun hc => by rw [h3 hc, canon_idem _ hc]⟩
           | op ps d ρ' =>
             cases ps with
             | nil =>
               obtain ⟨t, u, h1, h2, h3⟩ := var_sem n s fuel ρ' d x h k σ r hp hr
-              exact ⟨t, u, h1, h2, fun hc hg => by rw [h3 hc hg, canon_self hc hg]⟩
+              exact ⟨t, u, h1, h2, fun hc => by rw [h3 hc, canon_idem _ hc]⟩
             | cons => cases h
       | op f args =>
         simp only [Gen.var] at h
@@ -662,7 +661,7 @@ theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) (some s)).var fuel 
               simp only [show (ps.length != args.length) = false by simpa using hlen] at hr
               rw [tie_arg O w k n] at hr
               obtain ⟨t, u, h1, h2, h3⟩ := var_sem n s fuel _ d x h k σ r hp hr
-              exact ⟨t, u, h1, h2, fun hc hg => by rw [h3 hc hg, canon_self hc hg]⟩
+              exact ⟨t, u, h1, h2, fun hc => by rw [h3 hc, canon_idem _ hc]⟩
             · cases h
           | val => cases h
           | expr => cases h
@@ -671,7 +670,7 @@ theorem var_sem (n s) : ∀ fuel ρ e x, (Gen.mk (tie O w n) (some s)).var fuel 
 /-- What `target` names, `sem` reads at the next state: its value there,
 the same where it is ground and in order. -/
 theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) (some s)).target fuel ρ l = some x →
-    ∀ k v, sem O w k (nextAt s t) ρ l = .ok v → ∃ u, t.lookup x = some u ∧ (Canon u → u.ground → v = u)
+    ∀ k v, sem O w k (nextAt s t) ρ l = .ok v → ∃ u, t.lookup x = some u ∧ (Canon u → v = u)
   | 0, _, _, _, h, _, _, _ => by cases h
   | fuel + 1, ρ, l, x, h, k, v, hv => by
     cases k with
@@ -685,9 +684,9 @@ theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) (some s)).targ
           rw [he] at hv
           simp only [Functor.map, Except.map, Except.ok.injEq] at hv
           exact ⟨r, rfl, hv.symm⟩
-      have done : ∀ u, t.lookup x = some u → (Canon u → u.ground → r = u) →
-          ∃ u, t.lookup x = some u ∧ (Canon u → u.ground → r.canon = u) :=
-        fun u hu h3 => ⟨u, hu, fun hc hg => by rw [h3 hc hg, canon_self hc hg]⟩
+      have done : ∀ u, t.lookup x = some u → (Canon u → r = u) →
+          ∃ u, t.lookup x = some u ∧ (Canon u → r.canon = u) :=
+        fun u hu h3 => ⟨u, hu, fun hc => by rw [h3 hc, canon_idem _ hc]⟩
       cases l with
       | op f args =>
         unfold Gen.target at h
@@ -721,7 +720,7 @@ theorem target_sem (n s t) : ∀ fuel ρ l x, (Gen.mk (tie O w n) (some s)).targ
         dsimp only at hr
         rw [tie_lookup O w k n] at hr
         have through : ∀ d ρ', (Gen.mk (tie O w n) (some s)).target fuel ρ' d = some x →
-            (tie O w k).ev (nextAt s t) ρ' d = .ok r → ∃ u, t.lookup x = some u ∧ (Canon u → u.ground → r.canon = u) :=
+            (tie O w k).ev (nextAt s t) ρ' d = .ok r → ∃ u, t.lookup x = some u ∧ (Canon u → r.canon = u) :=
           fun d ρ' ht he => (target_sem n s t fuel ρ' d x ht k r he).elim fun u ⟨hu, h3⟩ => done u hu h3
         cases hl : (tie O w n).lookup ρ y with
         | none => rw [hl] at h; simp at h
@@ -1020,7 +1019,7 @@ theorem unchanged_keeps (hA : O.Apart) {n s t' ρ v fuel xs k}
   have h1 := var_primed_ok h1
   have h2 := var_cur_ok h2
   rw [hsu] at h2; cases h2
-  rw [h1, ← hc, canon_self (hc' _ (lookup_mem h1)) (hg' _ (lookup_mem h1))]
+  rw [h1, ← hc, canon_idem _ (hc' _ (lookup_mem h1))]
 
 omit hO in
 /-- What `keep` gives, where each variable it may give has its current
@@ -1231,7 +1230,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                         subst hb
                         obtain ⟨u, hu, hau⟩ := target_sem hO n s t' fuel ρ l x hx k a hla
                         have hmem := lookup_mem hu
-                        have hau := hau (hc' _ hmem) (hg' _ hmem)
+                        have hau := hau (hc' _ hmem)
                         subst hau
                         simp [hla, hrb, bind, Except.bind, force_ground _ hgr, force_ground _ (hg' _ hmem),
                           strict_eq, pure, Except.pure] at hk
@@ -1282,7 +1281,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                         subst hb
                         obtain ⟨u, hu, hau⟩ := target_sem hO n s t' fuel ρ l x hx k a hla
                         have hmem := lookup_mem hu
-                        have hau := hau (hc' _ hmem) (hg' _ hmem)
+                        have hau := hau (hc' _ hmem)
                         subst hau
                         have hfs : (tie O w k).force (.set vs) = pure (.set vs) := by unfold Ctx.force; rfl
                         simp [hla, hrb, bind, Except.bind, force_ground _ (hg' _ hmem), hfs,
@@ -1357,7 +1356,7 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
                         subst hb
                         obtain ⟨u, hu, hau⟩ := target_sem hO n s t' fuel ρ l x hx k a hla
                         have hmem := lookup_mem hu
-                        have hau := hau (hc' _ hmem) (hg' _ hmem)
+                        have hau := hau (hc' _ hmem)
                         subst hau
                         have hvs : ∀ y ∈ vs, y.ground := fun y hy => List.all_eq_true.1 hgr y hy
                         have hfs : (tie O w k).force (.set vs) = pure (.set vs) := by unfold Ctx.force; rfl
@@ -1437,6 +1436,64 @@ theorem states_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s,
         rw [tie_lookup O w k n, hl] at hk
         exact states_complete hA n s hgs fuel t _ d ts ho h t' ho' hg' hc' hs ⟨k, hk⟩
     all_goals exact guard h
+
+omit hO in
+theorem ordered_nil : State.Ordered w.vars [] := by
+  unfold State.Ordered; simp
+
+omit hO in
+/-- Each variable's value, read from `u`: `u`'s variables in order, and
+`u` gives each. -/
+theorem mapM_lookup {u : State} {f : String → M (String × Val)}
+    (hf : ∀ x y, f x = .ok y → u.lookup x = some y.2 ∧ y.1 = x) : ∀ {vars : List String} {r},
+    vars.mapM f = .ok r → r = vars.filterMap (fun y => (u.lookup y).map (y, ·)) ∧ ∀ x ∈ vars, (u.lookup x).isSome
+  | [], r, h => by simp [pure, Except.pure] at h; subst h; simp
+  | x :: vars, r, h => by
+    rw [List.mapM_cons] at h
+    cases hx : f x with
+    | error => rw [hx] at h; cases h
+    | ok y =>
+      cases hl : vars.mapM f with
+      | error => rw [hx, hl] at h; cases h
+      | ok ys =>
+        rw [hx, hl] at h; cases h
+        obtain ⟨hy1, hy2⟩ := hf x y hx
+        obtain ⟨ih1, ih2⟩ := mapM_lookup hf hl
+        refine ⟨?_, ?_⟩
+        · rw [List.filterMap_cons, hy1, ih1]
+          obtain ⟨a, b⟩ := y
+          simp only at hy2; subst hy2; rfl
+        · intro z hz
+          rcases List.mem_cons.1 hz with rfl | hz
+          · rw [hy1]; rfl
+          · exact ih2 z hz
+
+/-- Every next state an action allows from `s`, each variable given a
+value with nothing kept unevaluated, in order, is one enumeration gives. -/
+theorem genStates_complete (hA : O.Apart) (n : Nat) (s : State) (hgs : ∀ p ∈ s, p.2.ground) {ρ e us}
+    (h : genStates (tie O w n) (some s) ρ e = .ok us) (t' : State) (ho' : State.Ordered w.vars t')
+    (hw : State.Whole w.vars t') (hg' : ∀ p ∈ t', p.2.ground) (hc' : ∀ p ∈ t', Canon p.2)
+    (ha : Allows (O := O) (w := w) s t' ρ e) : t' ∈ us := by
+  unfold genStates at h
+  cases hts : (Gen.mk (tie O w n) (some s)).states 1000 [] ρ e with
+  | error => rw [hts] at h; cases h
+  | ok ts =>
+    rw [hts] at h
+    obtain ⟨u, hu, hut, _, hou⟩ :=
+      states_complete hO hA n s hgs 1000 [] ρ e ts ordered_nil hts t' ho' hg' hc' (fun _ _ h => by cases h) ha
+    obtain ⟨hlen, hi⟩ := mapM_ok_get h
+    obtain ⟨i, hi', rfl⟩ := List.mem_iff_getElem.1 hu
+    have hr := hi i hi'
+    rw [tie_w] at hr
+    obtain ⟨hr1, hr2⟩ := mapM_lookup (u := ts[i]) (fun x y hf => by
+      split at hf
+      · cases hf; exact ⟨by assumption, rfl⟩
+      · simp at hf
+      · cases hf) hr
+    have hus : us[i]'(by omega) = ts[i] := by rw [hr1]; exact hou.symm
+    have := State.Ordered.eq hou ho' hut hr2
+    rw [← this, ← hus]
+    exact List.getElem_mem _
 
 end
 
