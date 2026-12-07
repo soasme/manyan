@@ -156,6 +156,17 @@ def checkScope (mods : List Module) (m : Module) : M Unit := do
         if !scope.contains x && !own.contains o && !ps.contains o then
           undef s!"{o}, an operator of {x}, which {m.name} does not extend"
 
+/-- `n` as a module that extends or instantiates it sees it: its `LOCAL`
+definitions under names no module can write, `N$x`. -/
+def hideLocals (n : Module) : Module :=
+  let hidden (x : String) := s!"{n.name}${x}"
+  let f (x : String) : Option (Option (List Expr) → Expr) :=
+    if !n.locals.contains x then none else some fun
+      | some args => .op (hidden x) args
+      | none => .name (hidden x)
+  { n with defs := n.defs.map fun (d, ps, e) => (if n.locals.contains d then hidden d else d, ps, e.rename f ps),
+           assumes := n.assumes.map (·.rename f), locals := [] }
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
@@ -173,14 +184,14 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
   let mut out : Module := { m with extends_ := [], instances := [], defs := [] }
   for x in m.extends_ do
     if let some e := find x then
-      let e ← flatten mods e over
+      let e := hideLocals (← flatten mods e over)
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
     if (find i.module).isNone && standardModules.contains i.module then continue
     let some n := find i.module | undef s!"INSTANCE {i.module}, a module not found"
-    let n ← flatten mods n over
+    let n := hideLocals (← flatten mods n over)
     let p := if i.name.isEmpty then "" else i.name ++ "!"
     let declared := n.vars ++ n.consts
     let own := declared ++ n.defs.map (·.1)
