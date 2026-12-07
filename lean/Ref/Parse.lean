@@ -39,7 +39,7 @@ def postfixes : List String := ["^+", "^*", "^#"]
 
 /-- An operator of one argument the token is, prefix or postfix. -/
 def unary : Tok → Option String
-  | .sym o => if postfixes.contains o || ["[]", "<>", "~"].contains o then some o else none
+  | .sym o => if postfixes.contains o || ["[]", "<>", "~", "'"].contains o then some o else none
   | .id o => if ["SUBSET", "UNION", "DOMAIN", "ENABLED", "UNCHANGED"].contains o then some o else none
   | _ => none
 
