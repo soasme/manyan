@@ -46,13 +46,22 @@ partial def var (ρ : Env) : Expr → Option String
     | none => if g.c.w.vars.contains x then some x else none
     | some (.expr d ρ') | some (.op [] d ρ') => var ρ' d
     | _ => none
+  | .op f args => match g.c.lookup ρ f with
+    | some (.op ps d ρ') => if ps.length == args.length then var (ps.zip (args.map (g.c.arg ρ)) ++ ρ') d else none
+    | _ => none
   | _ => none
 
 /-- The variable `x = e` or `x \in S` gives a value: `x'` for an action,
-`x` for an initial predicate. -/
-def target (ρ : Env) : Expr → Option String
+`x` for an initial predicate, through the parameters and definitions
+that stand for `x` or `x'`. -/
+partial def target (ρ : Env) : Expr → Option String
   | .op "'" [e] => if g.cur.isSome then g.var ρ e else none
-  | e => if g.cur.isNone then g.var ρ e else none
+  | e@(.name x) => match g.c.lookup ρ x with
+    | some (.expr d ρ') | some (.op [] d ρ') => match d with
+      | .op "'" _ => target ρ' d
+      | _ => if g.cur.isNone then g.var ρ e else none
+    | _ => if g.cur.isNone then g.var ρ e else none
+  | _ => none
 
 /-- The states extending `t` that `e` allows, `fuel` bounding the
 definitions expanded. -/

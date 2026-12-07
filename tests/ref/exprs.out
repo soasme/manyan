@@ -22,3 +22,7 @@ TRUE
 undefined: a function applied outside its domain
 {<<<<1, 2>>, 3>>}
 {<<1, 2, 3>>}
+3
+"abc"
+TRUE
+undefined: a sequence operand that is not a sequence

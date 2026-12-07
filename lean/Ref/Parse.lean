@@ -551,6 +551,8 @@ structure Config where
   consts : List (String × Expr) := []
   substs : List (String × String) := []
   deadlock : Bool := true
+  /-- The ALIAS, which TLC prints in place of a state. -/
+  alias : Option String := none
   /-- What the reference does not model: SYMMETRY, VIEW, ... -/
   other : List String := []
 
@@ -571,8 +573,8 @@ partial def configP : P Config := do
         part := w
         if w == "CHECK_DEADLOCK" then c := { c with deadlock := (← ident) == "TRUE" }
         if ["SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION", "POSTCONDITIONS"].contains w then
-          let _ ← ident
-          c := { c with other := c.other ++ [w] }
+          let x ← ident
+          c := { c with other := c.other ++ [w], alias := if w == "ALIAS" then some x else c.alias }
         continue
       match part with
       | "INIT" | "NEXT" | "SPECIFICATION" =>
