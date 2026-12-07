@@ -98,20 +98,28 @@ did would keep to one rank from some step on, and put that `<>` off for
 ever. Tarjan's algorithm is checked, not proved. Each run of the system
 the search explores is a path of that graph, through the same states
 (`graph_path`), so where `ref model` says a property holds, no run
-satisfies the fairness and violates it (`Model.violatedIn_false`).
+satisfies the fairness and violates it (`Model.check_holds`, by
+`Model.violatedIn_false`).
 Where it finds a fair cycle, the tableau gives its counterexample as a
 lasso, and `ref model` reports the violation only if the lasso passes
 `Model.validate`, the check `ref trace` makes. A lasso that passes is a
 behavior of the specification, it satisfies the fairness and it
 violates the property, as `Ltl.Sat` defines them
 (`Model.validate_sound`). A lasso that does not pass, or a search
-`checkNone` rejects, is `unknown`.
+`checkNone` rejects, is `unknown`. So each violation `ref model` reports
+is such a lasso, or a state outside the constraints at which the
+property's `[]P` or `[][A]_v` is false (`Model.check_violated`).
 
 The states `ref model` checks outside the constraints are exactly the
 initial states they rule out, and the steps they rule out from each
 reachable state (`Model.outside_exact`); as TLC, it checks the
 invariants on them and the action properties on the steps to them, and
-explores none of them.
+explores none of them. An invariant `Model.check` reports violated at
+depth `d` is false at a state reachable in `d - 1` steps, or at one of
+those found outside the constraints at `d`
+(`Model.check_invariant_witness`). A deadlock it reports at depth `d` is
+a state of level `d - 1` from which `Model.moves` finds no step
+(`Model.check_deadlock`).
 
 Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
 allows (`genStates_complete`): from a current state with nothing kept

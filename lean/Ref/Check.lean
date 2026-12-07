@@ -829,38 +829,46 @@ def Model.violatedIn (md : Model) (g : Graph) (e : Expr) : M Bool := do
     if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
     else unknown "the tableau's counterexample does not check: a bug in ref"
 
+/-- The states found outside the constraints, the state each is a step
+from, if any, and their depth: the initial ones at 1, a step from a
+state at level `d` at `d + 2`. -/
+def outsideOf (levels : List (List (Visit State (List State)))) (init : List State) :
+    List (Option State × State × Nat) :=
+  init.map (none, ·, 1) ++ (levels.zipIdx.flatMap fun (l, d) =>
+    l.flatMap fun (s, _, out) => out.map (some s, ·, d + 2))
+
+/-- The least of `found` and the depths of the states of `outside` that
+`bad` holds of. -/
+def leastBad (outside : List (Option State × State × Nat)) (found : Option Nat) (bad : State → M Bool) :
+    M (Option Nat) :=
+  outside.foldlM (init := found) fun l (_, t, d) => do pure (if ← bad t then some (min d (l.getD d)) else l)
+
+/-- Whether a state outside the constraints violates the property `e`:
+it is no behavior's, but TLC checks `[]P` on it, and `[][A]_v` on the
+step to it. -/
+def outsideViolates (c : Ctx) (outside : List (Option State × State × Nat)) (e : Expr) : M Bool := do
+  match ← boxOf c e with
+  | some (p, ρ, false) => outside.anyM fun (_, t, _) => do pure !(← holds c t none ρ p)
+  | some (a, ρ, true) => outside.anyM fun
+      | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
+      | (none, _, _) => pure false
+  | none => pure false
+
 def Model.check (md : Model) : M Verdict := do
   let (levels, initOutside) ← md.explore
   let g := graph levels
   let c := md.c
-  -- The states found outside the constraints, the state each is a step from, if any, and their depth.
-  let outside := initOutside.map (none, ·, 1) ++ (levels.zipIdx.flatMap fun (l, d) =>
-    l.flatMap fun (s, _, out) => out.map (some s, ·, d + 2))
-  -- The least of `found` and the depths of the states outside `bad` holds of.
-  let least (found : Option Nat) (bad : State → M Bool) : M (Option Nat) :=
-    outside.foldlM (init := found) fun l (_, t, d) => do pure (if ← bad t then some (min d (l.getD d)) else l)
+  let outside := outsideOf levels initOutside
+  let least := leastBad outside
   let violates (ρ : Env) (e : Expr) (s : State) : M Bool := do pure !(← holds c s none ρ e)
-  let mut invariants := []
-  for (x, e) in md.invariants do
+  let invariants ← md.invariants.filterMapM fun (x, e) => do
     let found := (← firstBad (violates [] e) levels).map (· + 1)
-    if let some d ← least found (violates [] e) then invariants := invariants ++ [(x, d)]
-  let mut deadlock := none
-  if md.deadlock then
-    if let some (n, ρ) := md.next then
-      let stuck (s : State) : M Bool := do pure !(← md.moves (n, ρ) s)
-      deadlock := (← firstBad stuck levels).map (· + 1)
-  let mut properties := []
-  for (x, e) in md.properties do
-    -- A state outside the constraints TLC finds is no behavior's, but TLC checks []P on
-    -- it, and [][A]_v on the step to it.
-    let outsideViolates ← match ← boxOf c e with
-      | some (p, ρ, false) => do pure (← least none (violates ρ p)).isSome
-      | some (a, ρ, true) => outside.anyM fun
-          | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
-          | (none, _, _) => pure false
-      | none => pure false
-    let violated ← if outsideViolates then pure true else md.violatedIn g e
-    properties := properties ++ [(x, !violated)]
+    pure ((← least found (violates [] e)).map (x, ·))
+  let deadlock ← match md.deadlock, md.next with
+    | true, some (n, ρ) => do pure ((← firstBad (fun s => do pure !(← md.moves (n, ρ) s)) levels).map (· + 1))
+    | _, _ => pure none
+  let properties ← md.properties.mapM fun (x, e) => do
+    pure (x, !(← if ← outsideViolates c outside e then pure true else md.violatedIn g e))
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }
 

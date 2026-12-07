@@ -103,7 +103,9 @@ the values Manyan prints for them. A checker can be tested the same way.
   over behaviors says (`holdsOnLasso_iff`). `WF` and `SF` mean what
   *Specifying Systems* says they mean (`wf_iff`, `sf_iff`). A lasso
   `validate` accepts is a fair behavior that violates the property
-  (`Model.validate_sound`), so is each violation `ref model` reports.
+  (`Model.validate_sound`). Each violation `ref model` reports is one,
+  or a state outside the constraints that violates the property's `[]P`
+  or `[][A]_v` (`Model.check_violated`).
 - **Search.** Level `k` of the search holds the states reachable in `k`
   steps and in no fewer. The states counted are the reachable states,
   each once (`Model.states_exact`). The depth reported for an invariant
@@ -111,7 +113,12 @@ the values Manyan prints for them. A checker can be tested the same way.
   it, and no behavior violates what is not reported (`explore_*`,
   `firstBad_*`, `Model.explore_eq`). The states checked outside the
   constraints are exactly the initial states and the steps the
-  constraints rule out (`Model.outside_exact`).
+  constraints rule out (`Model.outside_exact`). An invariant reported
+  violated at depth `d` is false at a state reachable in `d - 1` steps,
+  or at one of those outside the constraints found at `d`
+  (`Model.check_invariant_witness`). A deadlock reported at depth `d` is
+  a state of level `d - 1` the action allows no step from
+  (`Model.check_deadlock`, `Model.moves_iff`).
 - **Enumeration.** Where it answers, the successors of a state, and the
   initial states, are exactly the states the action or the initial
   predicate allows, each of values with nothing kept unevaluated: none
@@ -121,7 +128,7 @@ the values Manyan prints for them. A checker can be tested the same way.
 - **Properties that hold.** Where `ref model` says a property holds, no
   run of the system it searched, from an initial state and step by step,
   satisfies the fairness and violates the property
-  (`Model.violatedIn_false`): each such run is a path of the state graph
+  (`Model.check_holds`, by `Model.violatedIn_false`): each such run is a path of the state graph
   (`graph_path`), and where the tableau's search finds no fair cycle,
   what it built is checked, and then no path satisfies the formula
   (`tableau_none`). Tarjan's algorithm is checked, not proved.
