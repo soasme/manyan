@@ -92,7 +92,20 @@ value kept unevaluated. They are not yet proved:
   violates the property, as `Ltl.Sat` defines them
   (`Model.validate_sound`). A lasso that does not pass is `unknown`;
 - how the graph is built from the levels, and the states outside the
-  constraints.
+  constraints;
+- that enumeration (`Ref/Gen.lean`) leaves out no state the action
+  allows. Each state it lists is checked by `sem`, so none is wrong, but
+  a state it misses is missed silently. Its functions are total, so a
+  proof can follow them; what it needs is that an answer at a state not
+  complete yet is the answer at each completion. That fails for values
+  as they are: a set or function kept unevaluated keeps the state it is
+  made at, so the same expression gives values that differ in the state
+  they keep. The proof needs a relation between values equal but for
+  states kept, one extending the other, and that `sem` keeps it, operator
+  by operator. Refusing to keep a state not complete would make values
+  equal, but a recursive function is kept unevaluated wherever it is
+  used, so each guard applying one before every variable is given would
+  be `unknown`.
 
 ## Traces from any checker
 
