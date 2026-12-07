@@ -1,4 +1,4 @@
-import Ref.Itf
+import Ref.Trace
 
 /-!
 `ref` reads lines from its input and writes one line for each.
@@ -27,9 +27,9 @@ state (a record of the variables), and for a property's lasso a line
 `loop J`, the state (from 0) the last goes back to; `ref` adds
 `trace valid N` or `trace invalid N`, N its states.
 
-`ref trace M.tla M.cfg TRACE.itf.json [UNIVERSE]` checks a behavior any
-checker prints, in ITF (as Apalache, Quint and Manyan's `-run-dir` write
-it), against what TLA⁺ means. It needs a universe only for `ENABLED`, as
+`ref trace M.tla M.cfg TRACE [UNIVERSE]` checks a behavior any checker
+prints, as TLC prints it or in ITF (as Apalache, Quint and Manyan's
+`-run-dir` write it), against what TLA⁺ means. It needs a universe only for `ENABLED`, as
 in fairness, which is `unknown` without one:
 
     states N          the trace's states
@@ -206,7 +206,7 @@ def checkTrace (args : List String) : IO UInt32 := do
   let (mPath, cPath, tPath, univ) ← match args with
     | [m, c, t] => pure (m, c, t, none)
     | [m, c, t, u] => pure (m, c, t, some u)
-    | _ => throw (IO.userError "usage: ref trace M.tla M.cfg TRACE.itf.json [UNIVERSE]")
+    | _ => throw (IO.userError "usage: ref trace M.tla M.cfg TRACE [UNIVERSE]")
   let cText ← IO.FS.readFile cPath
   let tText ← IO.FS.readFile tPath
   let m ← match parseModule (← IO.FS.readFile mPath) with
@@ -218,7 +218,7 @@ def checkTrace (args : List String) : IO UInt32 := do
     pure <| answer do
       let m ← flatten mods m
       let md ← mkModel m cfg univ
-      let (trace, loopTo) ← readItf md m.vars tText
+      let (trace, loopTo) ← readTraceText md m.vars tText
       pure ("\n".intercalate (← traceReport md trace loopTo))
   match out with
   | .ok s => IO.println s

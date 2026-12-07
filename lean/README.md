@@ -76,12 +76,14 @@ They are not yet proved:
 ## Traces from any checker
 
 ```sh
-.lake/build/bin/ref trace M.tla M.cfg TRACE.itf.json [U]
+.lake/build/bin/ref trace M.tla M.cfg TRACE [U]
 ```
 
 checks a counterexample a model checker prints against what TLA⁺ means,
-without the checker: TLC, Apalache, Quint or Manyan. The trace is ITF,
-as Apalache, Quint and Manyan's `-run-dir` write it (`Ref/Itf.lean`):
+without the checker: TLC, Apalache, Quint or Manyan (`Ref/Trace.lean`).
+The trace is what TLC prints, its output as it is (the first trace in
+it, `Back to state K` or `Stuttering` ending a lasso), or ITF, as
+Apalache, Quint and Manyan's `-run-dir` write it:
 `#bigint`, `#set`, `#tup` and `#map` are what they encode, an array a
 sequence, an object a record, a string the model value of that name if
 the configuration has one, and a variant `{"tag": T, "value": v}` the

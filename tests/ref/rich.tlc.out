@@ -1,0 +1,3 @@
+states 3
+behavior
+invariant NotAllDone 3

@@ -1,6 +1,10 @@
-Values values
-Values values_wrong_step
-Lasso lasso
-Fair fair_stutter U
-Fair fair_cycle U
-Fair fair_cycle
+Values values.itf.json
+Values values_wrong_step.itf.json
+Lasso lasso.itf.json
+Fair fair_stutter.itf.json U
+Fair fair_cycle.itf.json U
+Fair fair_cycle.itf.json
+DieHard diehard.tlc
+Rich rich.tlc
+Rich rich_wrong_value.tlc
+Live live.tlc U
