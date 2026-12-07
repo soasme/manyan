@@ -191,7 +191,9 @@ TLC rebuilds a trace from fingerprints that no step allows.
 It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
-of its trace (`tests/ref_model_spec.py`). 201 agree, and three differ,
+of its trace, or an assumption false, or, where the configuration names
+no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 380
+agree, and three differ,
 each for a reason the script gives: TLC drops an initial predicate
 `TRUE` and finds no state where TLA⁺ has the empty one, and counts a
 level of initial states its constraint drops. The rest are

@@ -73,7 +73,10 @@ action means. Where an action cannot be enumerated, the answer is
 `unknown`, never a missing state. With `U`, a set of records of the
 variables, `ref` searches only the states of `U` instead, evaluating each
 step against every one of them. `ref` is naive and slow, so it is meant
-for small models.
+for small models. It checks the assumptions first, as TLC does, and prints
+`assume FALSE` if one is false; where the configuration names no
+behavior, they are all there is to check, and it prints
+`assumptions hold`.
 
 ## Values
 

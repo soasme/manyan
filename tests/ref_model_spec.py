@@ -4,7 +4,9 @@ should be the one TLA+'s meaning gives.
 Of a test's expected output: with no error, its distinct states and the
 depth of the search; with an invariant violated or a deadlock, that ref
 finds it at the length of the trace, and nothing before; with a temporal
-property violated, that ref finds one violated. A test whose options
+property violated, that ref finds one violated; with an assumption false,
+that ref finds one false; and where the configuration names no behavior,
+so TLC checks the assumptions alone, that they hold. A test whose options
 change what is checked (-simulate, -depth, -view, ...) is left out.
 Where ref cannot answer (undefined, unknown, an error, a timeout) the test
 is counted, not failed; with -v, each with why. Those ref and the test
@@ -40,6 +42,8 @@ def expected(text, opts):
         return {"deadlock": trace} if trace else None
     if re.search(r"^Error: Temporal properties were violated\.", text, re.M):
         return {"property": True}
+    if re.search(r"^Error: Assumption .* is false\.", text, re.M):
+        return {"assume": False}
     if re.search(r"^Error:", text, re.M) or "-continue" in opts:
         return None
     states = re.search(r"^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.", text, re.M)
@@ -51,6 +55,8 @@ def expected(text, opts):
 
 def verdict(lines):
     """ref model's answer: a dict, or why it gives none."""
+    if lines in (["assume FALSE"], ["assumptions hold"]):
+        return {"assume": lines == ["assumptions hold"]}
     got = {"invariants": {}, "properties": {}}
     for line in lines:
         w = line.split()
@@ -69,6 +75,12 @@ def verdict(lines):
 
 def compare(want, got, opts):
     """Why the verdicts disagree, or None."""
+    if "assume" in got:   # an assumption false, or the assumptions all TLC checks
+        if want == ({"states": 0, "depth": 0} if got["assume"] else {"assume": False}):
+            return None
+        return f"assumptions {'hold' if got['assume'] else 'false'}, the test {want}"
+    if "assume" in want:
+        return "the assumptions hold, the test's are false"
     if "states" in want:
         if (got.get("states"), got.get("depth")) != (want["states"], want["depth"]):
             return f"states {got.get('states')} depth {got.get('depth')}, the test {want['states']} and {want['depth']}"
