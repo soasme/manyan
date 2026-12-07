@@ -210,7 +210,7 @@ extended (`NoExt`), and traces with a wrong initial state, step, loop or
 in each of its parts and checks that some case catches each one.
 
 `make test-ref` also runs `ref trace` on the 427 traces TLC prints in
-`tests/spec`: 390 are behaviors. The rest are `unknown` where TLC
+`tests/spec`: 391 are behaviors. The rest are `unknown` where TLC
 prints an `ALIAS` or `VIEW` in place of states or uses what `ref` does
 not compute (`TLCGet`, `Trace`), `undefined` where TLC itself
 reports an error at that state, or do not parse (`\cdot`, positional subexpressions). Four
@@ -222,7 +222,7 @@ It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
 of its trace, or an assumption false, or, where the configuration names
-no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 400
+no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 411
 agree, and three differ, each for a reason the script gives: TLC drops
 an initial predicate `TRUE` and finds no state where TLA⁺ has the empty
 one, and counts a level of initial states its constraint drops. The rest are
