@@ -98,7 +98,9 @@ the values Manyan prints for them. A checker can be tested the same way.
   `Init /\ [][N]_v`, and a lasso is a behavior (`accepts_behaves`,
   `lasso_behaves`). Formulas are decided on the lasso as their meaning
   over behaviors says (`holdsOnLasso_iff`). `WF` and `SF` mean what
-  *Specifying Systems* says they mean (`wf_iff`, `sf_iff`).
+  *Specifying Systems* says they mean (`wf_iff`, `sf_iff`). A lasso
+  `validate` accepts is a fair behavior that violates the property
+  (`Model.validate_sound`), so is each violation `ref model` reports.
 - **Search.** Level `k` of the search holds the states reachable in `k`
   steps and in no fewer. The depth reported for an invariant or a
   deadlock is the least position at which some behavior violates it,
@@ -111,8 +113,10 @@ the values Manyan prints for them. A checker can be tested the same way.
 - That the successors the search is given are states of the universe.
   States of the universe with the same key are the same state
   (`plain_inj`).
-- The tableau behind `ref model`'s verdict on a temporal property.
-  `ref trace` does not use it.
+- The tableau behind `ref model`'s verdict that a temporal property
+  holds. A violation it finds is checked as `ref trace` checks a lasso,
+  so a violation reported is one some fair behavior shows
+  (`Model.validate_sound`); `ref trace` does not use the tableau.
 - That enumeration lists every state an action allows: by construction,
   it answers `unknown` rather than leave one out (`Ref/Gen.lean`).
 - Reading a trace: the values in TLC's output and in ITF.

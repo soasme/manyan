@@ -371,9 +371,43 @@ structure Graph where
   init : List Nat
   succ : Array (List Nat)
 
-/-- Whether some behavior of the graph satisfies `f`: a run of the
-product reaching a cycle that fulfils every `<>`. -/
-def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M Bool := do
+/-- The nodes after `x` on a shortest path along `edges` to a node `goal`
+holds of, through nodes `inside` holds of, the goal last; `none` if
+there is none. -/
+def pathTo (edges : Array (List Nat)) (inside : Nat → Bool) (x : Nat) (goal : Nat → Bool) :
+    Option (List Nat) := Id.run do
+  let mut parent : Array (Option Nat) := Array.replicate edges.size none
+  let mut queue := [x]
+  let mut next := []
+  let mut found := none
+  -- breadth first, a level at a time, at most as many levels as nodes
+  for _ in [0:edges.size + 1] do
+    if found.isSome || (queue.isEmpty && next.isEmpty) then break
+    for v in queue do
+      if found.isSome then break
+      for u in edges[v]! do
+        if found.isNone && inside u && parent[u]!.isNone && u != x then
+          parent := parent.set! u (some v)
+          if goal u then found := some u else next := next ++ [u]
+        else if found.isNone && u == x && goal x && parent[x]!.isNone then
+          parent := parent.set! x (some v); found := some x
+    queue := next
+    next := []
+  let some y := found | return none
+  -- back from `y` to `x`
+  let mut out := [y]
+  let mut v := y
+  for _ in [0:edges.size + 1] do
+    let some p := parent[v]! | return none
+    if p == x then return some out
+    out := p :: out
+    v := p
+  return none
+
+/-- A behavior of the graph that satisfies `f`, if there is one: a run
+of the product reaching a cycle that fulfils every `<>`, as the states
+of a lasso and the position its last state goes back to. -/
+def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat)) := do
   let (root, ns) := (number f).run #[]
   let eventualities := (List.range ns.size).filter fun i => match ns[i]! with | .eventually _ => true | _ => false
   let mut cache : Std.HashMap (Nat × Nat × Nat) Bool := {}
@@ -465,7 +499,32 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M Bool := do
         for e in eventualities do
           if !deferred.contains e && !fulfilled[k]!.contains e then
             fulfilled := fulfilled.set! k (e :: fulfilled[k]!)
-  pure ((List.range comps).any fun k => cyclic[k]! && eventualities.all (fulfilled[k]!.contains ·))
+  let some k := (List.range comps).find? fun k => cyclic[k]! && eventualities.all (fulfilled[k]!.contains ·)
+    | return none
+  -- A lasso through component k: a path to it from an initial node, then a
+  -- cycle through it with, for each <>, an edge that does not put it off.
+  let succ := edges.map (·.map (·.1))
+  let inK (v : Nat) := comp[v]! == k
+  let roots := (List.range nodes.size).filter fun v => g.init.contains nodes[v]!.1 && nodes[v]!.2 == [root]
+  let some (r, toK) := roots.findSome? fun r => if inK r then some (r, []) else (pathTo succ (fun _ => true) r inK).map (r, ·)
+    | unknown "no path to an accepting component: a bug in ref"
+  let v0 := (toK.getLast?).getD r
+  let inner := (List.range n).flatMap fun v => (edges[v]!.filter fun (u, _) => inK v && inK u).map fun (u, d) => (v, u, d)
+  let needed := eventualities.filterMap fun e => (inner.find? fun (_, _, d) => !d.contains e).map fun (v, u, _) => (v, u)
+  let needed := if needed.isEmpty then (inner.head?.map fun (v, u, _) => (v, u)).toList else needed
+  let mut cycle : List Nat := []
+  let mut cur := v0
+  for (a, b) in needed do
+    if cur != a then
+      let some p := pathTo succ inK cur (· == a) | unknown "a component not strongly connected: a bug in ref"
+      cycle := cycle ++ p
+    cycle := cycle ++ [b]
+    cur := b
+  if cur != v0 then
+    let some p := pathTo succ inK cur (· == v0) | unknown "a component not strongly connected: a bug in ref"
+    cycle := cycle ++ p
+  let run := r :: toK ++ cycle.dropLast
+  pure (some (run.map (nodes[·]!.1), toK.length))
 
 /-! ## Checking a model -/
 
@@ -622,6 +681,62 @@ def boxOf (c : Ctx) (e : Expr) : M (Option (Expr × Env × Bool)) := do
   | .always (.atom (p, ρ) true) => pure (some (p, ρ, false))
   | _ => pure none
 
+/-- Whether a behavior Manyan prints is one of the specification's: its
+first state initial, each step allowed (`accepts`, which `Ref/Behavior.lean`
+proves the start of a behavior), and, for a lasso (the last state going
+back to `loop`, a behavior too), one that violates the property `prop`,
+fair if `fair` (a prefix that violates a safety property is one
+stuttering at its end, which need not be fair), as `holdsOnLasso` decides
+it, which `Ref/Behavior.lean` proves. -/
+def Model.validate (md : Model) (trace : List State) (loop : Option Nat) (prop : Option Expr)
+    (fair : Bool) : M Bool := do
+  if !(← accepts (fun s => md.init.allM (·.holdsInit md.c s)) md.step trace) then return false
+  match loop, prop with
+  | some j, some e => do
+    if h : j < trace.length then
+      if !(← md.step trace.getLast! trace[j]) then return false
+      let f := (if fair then md.fairness else []).foldl .and (← toLtl md.c [] false e)
+      holdsOnLasso md.atom trace j h f 0
+    else pure false
+  | _, _ => pure true
+
+/-- A lasso `validate` accepts, fair, is a behavior of the specification
+(its first state initial, each step one of its steps) on which the
+fairness conditions hold and the property `e` does not: `e` is violated,
+and by that behavior. -/
+theorem Model.validate_sound {md : Model} {trace : List State} {j : Nat} {e : Expr}
+    (hv : md.validate trace (some j) (some e) true = .ok true) :
+    ∃ (hj : j < trace.length) (f : Formula), toLtl md.c [] false e = .ok f ∧
+      (checked (fun s => md.init.allM (·.holdsInit md.c s)) md.step).Behaves (lasso trace j hj) ∧
+      (∀ i (hi : i < trace.length), lasso trace j hj i = trace[i]) ∧
+      (md.fairness.foldl .and f).Sat (evalAtoms md.atom) (lasso trace j hj) := by
+  simp only [Model.validate, bind, Except.bind] at hv
+  split at hv; · cases hv
+  rename_i acc hacc
+  cases acc
+  · simp [pure, Except.pure] at hv
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false] at hv
+  by_cases hj : j < trace.length
+  · simp only [hj, dite_true] at hv
+    split at hv; · cases hv
+    rename_i st hst
+    cases st
+    · simp [pure, Except.pure] at hv
+    simp only [Bool.not_true, Bool.false_eq_true, ite_false, ite_true] at hv
+    split at hv; · cases hv
+    rename_i f hf
+    refine ⟨hj, f, hf, ?_⟩
+    have hlast : trace.getLast! = trace[trace.length - 1]'(by omega) := by
+      cases trace with
+      | nil => simp at hj
+      | cons a l => simp [List.getLast!_eq_getLast?_getD, List.getLast?_eq_getElem?]
+    rw [hlast] at hst
+    obtain ⟨hb, hat⟩ := lasso_behaves hj hacc hst
+    refine ⟨hb, hat, ?_⟩
+    have h := (holdsOnLasso_iff hj _ (by omega) hv).2 rfl
+    simpa only [Nat.zero_add] using h
+  · simp [hj, pure, Except.pure] at hv
+
 def Model.check (md : Model) : M Verdict := do
   let (levels, initOutside) ← md.explore
   let g := graph levels
@@ -652,28 +767,17 @@ def Model.check (md : Model) : M Verdict := do
           | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
           | (none, _, _) => pure false
       | none => pure false
-    let violated ← pure outsideViolates <||> satisfiable c g (md.fairness.foldl .and (← toLtl c [] false e))
+    -- A behavior the tableau finds is checked as a trace from any checker
+    -- is (`validate`, which `validate_sound` proves): a bug in the tableau
+    -- is unknown, never a wrong violation.
+    let violated ← if outsideViolates then pure true else
+      match ← satisfiable c g (md.fairness.foldl .and (← toLtl c [] false e)) with
+      | none => pure false
+      | some (run, j) =>
+        if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
+        else unknown "the tableau's counterexample does not check: a bug in ref"
     properties := properties ++ [(x, !violated)]
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }
-
-/-- Whether a behavior Manyan prints is one of the specification's: its
-first state initial, each step allowed (`accepts`, which `Ref/Behavior.lean`
-proves the start of a behavior), and, for a lasso (the last state going
-back to `loop`, a behavior too), one that violates the property `prop`,
-fair if `fair` (a prefix that violates a safety property is one
-stuttering at its end, which need not be fair), as `holdsOnLasso` decides
-it, which `Ref/Behavior.lean` proves. -/
-def Model.validate (md : Model) (trace : List State) (loop : Option Nat) (prop : Option Expr)
-    (fair : Bool) : M Bool := do
-  if !(← accepts (fun s => md.init.allM (·.holdsInit md.c s)) md.step trace) then return false
-  match loop, prop with
-  | some j, some e => do
-    if h : j < trace.length then
-      if !(← md.step trace.getLast! trace[j]) then return false
-      let f := (if fair then md.fairness else []).foldl .and (← toLtl md.c [] false e)
-      holdsOnLasso md.atom trace j h f 0
-    else pure false
-  | _, _ => pure true
 
 end Ref
