@@ -70,7 +70,9 @@ of lean/, whether each equals the value the engine prints. Another value
 is a finding; an expression whose value TLA+ leaves unspecified, or the
 reference cannot compute, is left out. The reference also compares each
 expression with twins written otherwise, its sets kept unevaluated or
-its functions recursive: where both have a value, it is one.
+its functions recursive: where both have a value, it is one. And with
+parentheses dropped at random: REF must read it as the engine does,
+whose parser is SANY's, so find it the value the engine prints.
 
 workers: checks random models of 10^4 to 3*10^5 states, past the
 thresholds where workers expand levels, compute fingerprints and
@@ -552,6 +554,20 @@ def left_out(answers):
     return ", ".join(f"{n} {k}" for k, n in why.most_common()) or "none"
 
 
+def unparenthesized(e, rng):
+    """e with each pair of parentheses, but an application's, dropped at even odds."""
+    stack, drop = [], set()
+    for i, ch in enumerate(e):
+        if ch == "(":
+            stack.append(i)
+        elif ch == ")" and stack:
+            a = stack.pop()
+            before = e[:a].rstrip()
+            if not (before and (before[-1].isalnum() or before[-1] in "_])")) and rng.random() < 0.5:
+                drop |= {a, i}
+    return " ".join("".join(" " if i in drop else ch for i, ch in enumerate(e)).split())
+
+
 def ref(engine, reference, runs, seed):
     rng = random.Random(seed)
     exprs = standard(rng, runs)
@@ -581,7 +597,17 @@ def ref(engine, reference, runs, seed):
         print(f"{same}/{runs} have that value by lean/ written as {gen.__name__}, {len(wrong)} another; "
               f"{left_out(answers)}")
         failed += len(wrong)
-    return failed
+    rng = random.Random(seed)
+    pairs = valued(engine, [unparenthesized(e, rng) for e in exprs])
+    done = subprocess.run([reference], input="".join(f"{e}\t{v}\n" for e, v in pairs),
+                          stdout=subprocess.PIPE, text=True, timeout=600, check=True)
+    answers = done.stdout.splitlines()
+    wrong = [(e, v, a) for (e, v), a in zip(pairs, answers) if not a.startswith(("same", "undefined:", "unknown:"))]
+    for e, v, a in wrong:
+        print(f"FAIL {e}\n--- manyan\n{v}\n--- lean/, with fewer parentheses\n{a}")
+    print(f"{sum(a == 'same' for a in answers)}/{len(pairs)} with fewer parentheses have manyan's value by lean/, "
+          f"{len(wrong)} another; {left_out(answers)}")
+    return failed + len(wrong)
 
 
 class Machine:
