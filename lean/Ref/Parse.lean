@@ -712,6 +712,8 @@ structure Module where
   defs : List (String × List String × Expr) := []
   assumes : List Expr := []
   arities : List (String × Nat) := []   -- of the constants declared Op(_, _)
+  /-- The names of its `LOCAL` definitions. -/
+  locals : List String := []
 
 /-- The arity a declaration gives, as `Op(_, _)`: 0 for a name alone. -/
 def arity : P Nat := do
@@ -741,6 +743,7 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
   let _ ← next
   let name ← ident
   let mut m : Module := { name := path ++ name }
+  let mut recursive : List String := []   -- the operators RECURSIVE declares
   let mut inner := []
   let mut scope := scope
   repeat
@@ -790,7 +793,10 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
       let _ ← next
       if ← isId "INSTANCE" then   -- seen in this module only
         m := { m with instances := m.instances ++ [{ ← instanceP "" with isLocal := true }] }
-    | .id "RECURSIVE" => let _ ← next; let _ ← names
+      -- as SANY: an operator a RECURSIVE that is not LOCAL declares is not LOCAL
+      else if let .id x ← peek then
+        if !recursive.contains x then m := { m with locals := m.locals ++ [x] }
+    | .id "RECURSIVE" => let _ ← next; recursive := recursive ++ (← names)
     | .id "INSTANCE" => m := { m with instances := m.instances ++ [← instanceP ""] }
     | _ =>
       if (← peek 1) == .sym "==" && (← peek 2) == .id "INSTANCE" then
