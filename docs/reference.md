@@ -106,6 +106,10 @@ the values Manyan prints for them. A checker can be tested the same way.
   deadlock is the least position at which some behavior violates it,
   and no behavior violates what is not reported (`explore_*`,
   `firstBad_*`).
+- **Enumeration.** The successors of a state, and the initial states,
+  are every state the action or the initial predicate allows, each of
+  values with nothing kept unevaluated: enumeration leaves none out
+  where it answers (`Model.steps_complete`, `Model.initStates_complete`).
 
 ## What is trusted
 
@@ -117,8 +121,6 @@ the values Manyan prints for them. A checker can be tested the same way.
   holds. A violation it finds is checked as `ref trace` checks a lasso,
   so a violation reported is one some fair behavior shows
   (`Model.validate_sound`); `ref trace` does not use the tableau.
-- That enumeration lists every state an action allows: by construction,
-  it answers `unknown` rather than leave one out (`Ref/Gen.lean`).
 - Reading a trace: the values in TLC's output and in ITF.
 - The translation of a temporal formula into the logic `Ltl.Sat`
   interprets.
