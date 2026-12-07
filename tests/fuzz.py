@@ -85,8 +85,9 @@ with the engine and with TLC; they must print the same.
 
 modules: makes worlds of modules that extend and instantiate each
 other (LOCAL definitions under names the main module defines too,
-constants substituted by instances with and without a name and inside
-LET, a RECURSIVE that is not LOCAL, a configuration's D = [N] e and
+constants substituted by instances with and without a name, with
+parameters and inside LET, there using a definition's parameter, a
+RECURSIVE that is not LOCAL, a configuration's D = [N] e and
 D <- [N] E) whose main module prints a tuple of numbers. The engine must
 print what TLC prints, and REF find the tuple equal to it. A world SANY
 rejects is left out.
@@ -1820,6 +1821,10 @@ def module_world(rng):
                 e = rng.choice([x for x in exports[t] if not re.fullmatch(r"L[ABC]0", x)])
                 body.append(f"{name}L{j} == LET M == INSTANCE {t}{w} IN M!{e}")
                 exp.append(f"{name}L{j}")
+            if has_c[t]:   # one whose substitution uses the definition's parameter
+                e = rng.choice([x for x in exports[t] if not re.fullmatch(r"L[ABC]0", x)])
+                body.append(f"{name}P(p) == LET M == INSTANCE {t} WITH c <- p + 1 IN M!{e}")
+                exp.append(f"{name}P({rng.randrange(1, 9)})")
         exports[name] = exp
         files[name] = f"---- MODULE {name} ----\n" + "\n".join(body) + "\n====\n"
 
@@ -1843,6 +1848,10 @@ def module_world(rng):
         # not of one that extends a module this one extends: TLC evaluates that
         # module's constant definitions once, with this module's constants
         if (closure(parent, m) - {m}) & taken:
+            continue
+        if has_c[m] and rng.random() < 0.4:   # with a parameter
+            main.append(f"I{j}(k) == INSTANCE {m} WITH c <- k + 1")
+            prints += [f"I{j}({rng.randrange(1, 9)})!{e}" for e in rng.sample(exports[m], min(2, len(exports[m])))]
             continue
         main.append(f"I{j} == INSTANCE {m}" + (f" WITH c <- {rng.randrange(1, 9)}" if has_c[m] else ""))
         prints += [f"I{j}!{e}" for e in rng.sample(exports[m], min(2, len(exports[m])))]
