@@ -37,7 +37,8 @@ def cond (t : State) (ρ : Env) (e : Expr) : M Bool :=
   match g.eval t ρ e >>= asBool with
   | .ok b => pure b
   | .error err => if t.length < g.c.w.vars.length then
-      unknown "a condition on a variable not given a value yet" else throw err
+      let why := match err with | .undef w | .unknown w => w
+      unknown s!"a condition on a variable not given a value yet ({why})" else throw err
 
 /-- The variable `e` names, through the parameters and definitions
 that stand for it. -/
@@ -56,6 +57,7 @@ partial def var (ρ : Env) : Expr → Option String
 that stand for `x` or `x'`. -/
 partial def target (ρ : Env) : Expr → Option String
   | .op "'" [e] => if g.cur.isSome then g.var ρ e else none
+  | .letIn x ps d body => target ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | e@(.name x) => match g.c.lookup ρ x with
     | some (.expr d ρ') | some (.op [] d ρ') => match d with
       | .op "'" _ => target ρ' d
@@ -78,6 +80,7 @@ partial def states (fuel : Nat) (t : State) (ρ : Env) (e : Expr) : M (List Stat
   | .op "=" [l, r] => match g.target ρ l with
     | some x => if (t.lookup x).isSome then guard else do pure [t ++ [(x, Val.canon (← g.eval t ρ r))]]
     | none => guard
+  | .op "\\subseteq" [l, S] => if (g.target ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
   | .op "\\in" [l, S] => match g.target ρ l with
     | some x => if (t.lookup x).isSome then guard else do
       pure ((← asSet (← g.eval t ρ S)).map fun v => t ++ [(x, v)])
