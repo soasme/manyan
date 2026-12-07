@@ -157,7 +157,7 @@ MUTANTS = [
     ("C <- [N] D: N's own definition kept", 'Ref/Check.lean',
      '    if !over.contains (m.name, d) then (d, ps, e) else\n', '    if true then (d, ps, e) else\n'),
     ("LET I == INSTANCE N lifted under I itself", 'Ref/Parse.lean',
-     '        let y := s!"{x}${(← get).lets}"\n', '        let y := x\n'),
+     '        let y := s!"{x}${(← get).module}${(← get).lets}"\n', '        let y := x\n'),
     ("LOCAL definitions seen by the modules extending theirs", 'Ref/Check.lean',
      '      let e := hideLocals (← flatten mods e over)\n', '      let e ← flatten mods e over\n'),
     ("LOCAL after a RECURSIVE that is not: LOCAL", 'Ref/Parse.lean',
