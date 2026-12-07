@@ -347,10 +347,14 @@ partial def primary : P Expr := do
   | .sym "/\\" => junction "/\\" col
   | .sym "\\/" => junction "\\/" col
   | .sym "-" =>
-    -- -. as an argument, as in F(-.): LAMBDA a : -a
+    -- -. as an argument, as in F(-.): LAMBDA a : -a; or applied, as in -.(4)
     if (← peek) == .sym "." && ((← peek 1) == .sym "," || (← peek 1) == .sym ")") then
       let _ ← next
       return .lambda ["$a"] (.op "-." [.name "$a"])
+    if (← peek) == .sym "." && (← peek 1) == .sym "(" then
+      let _ ← next; let _ ← next
+      let [a] ← list ")" | throw "-. applied to other than one argument"
+      return ← suffix (.op "-." [a])
     pure (.op "-." [← expr 12])
   | .sym "--" => pure (.op "-." [.op "-." [← expr 12]])   -- --2, not the infix --
   | .sym "~" => pure (.op "~" [← expr 4])
@@ -720,9 +724,20 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
       if (← peek 1) == .sym "==" then let _ ← next; let _ ← next
       m := { m with assumes := m.assumes ++ [← expr] }
     | .id "THEOREM" | .id "LEMMA" | .id "PROPOSITION" | .id "COROLLARY" =>
+      -- ref checks no proofs: the statement and its proof are skipped, up to a token
+      -- no further in than the theorem that is not a step (<1>2) or of a proof
+      let c0 := ((← peekToken).map (·.col)).getD 0
       let _ ← next
-      if (← peek 1) == .sym "==" then let _ ← next; let _ ← next
-      let _ ← expr
+      repeat
+        let some t ← peekToken | break
+        let after ← peek 1
+        let proof := match t.tok with
+          | .sym "<" => true
+          | .id k => ["PROOF", "BY", "OBVIOUS", "OMITTED", "QED", "PROVE", "NEW"].contains k ||
+                     k == "ASSUME" && after == .id "NEW"
+          | _ => false
+        if [.sym "====", .sym "----", .sym "end"].contains (← peek) || t.col ≤ c0 && !proof then break
+        let _ ← next
     | .id "LOCAL" =>
       let _ ← next
       if ← isId "INSTANCE" then   -- seen in this module only
