@@ -63,6 +63,8 @@ namespace Ref
 #assert_axioms explore_nodup Model.states_exact
 -- The states outside the constraints are the initial states and steps they rule out.
 #assert_axioms Model.outside_exact
+-- An invariant reported violated is false at a state the search found.
+#assert_axioms Model.check_invariant Model.check_invariant_witness
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

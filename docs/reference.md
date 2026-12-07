@@ -111,7 +111,10 @@ the values Manyan prints for them. A checker can be tested the same way.
   it, and no behavior violates what is not reported (`explore_*`,
   `firstBad_*`, `Model.explore_eq`). The states checked outside the
   constraints are exactly the initial states and the steps the
-  constraints rule out (`Model.outside_exact`).
+  constraints rule out (`Model.outside_exact`). An invariant reported
+  violated at depth `d` is false at a state reachable in `d - 1` steps,
+  or at one of those outside the constraints found at `d`
+  (`Model.check_invariant_witness`).
 - **Enumeration.** Where it answers, the successors of a state, and the
   initial states, are exactly the states the action or the initial
   predicate allows, each of values with nothing kept unevaluated: none

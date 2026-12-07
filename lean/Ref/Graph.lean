@@ -221,6 +221,145 @@ theorem Model.outside_exact {md : Model} {levels outside} (hx : md.explore = .ok
   obtain ⟨r, hn⟩ := explore_sound he k v hv
   exact ⟨init, hi, r, Model.successors_iff hn⟩
 
+/-! ## The invariants `ref model` reports violated -/
+
+theorem filterMapM_mem {α β} {f : α → M (Option β)} : ∀ {l : List α} {r}, l.filterMapM f = .ok r →
+    ∀ y ∈ r, ∃ x ∈ l, f x = .ok (some y)
+  | [], r, h, y, hy => by simp [pure, Except.pure] at h; subst h; cases hy
+  | a :: l, r, h, y, hy => by
+    rw [List.filterMapM_cons] at h
+    cases ha : f a with
+    | error => rw [ha] at h; cases h
+    | ok o =>
+      rw [ha] at h
+      cases o with
+      | none =>
+        obtain ⟨x, hx, e⟩ := filterMapM_mem h y hy
+        exact ⟨x, .tail _ hx, e⟩
+      | some b =>
+        cases hl : l.filterMapM f with
+        | error => simp [hl, bind, Except.bind] at h
+        | ok r' =>
+          simp [hl, bind, Except.bind, pure, Except.pure] at h; subst h
+          rcases List.mem_cons.1 hy with rfl | hy
+          · exact ⟨a, .head _, ha⟩
+          · obtain ⟨x, hx, e⟩ := filterMapM_mem hl y hy
+            exact ⟨x, .tail _ hx, e⟩
+
+/-- A depth `leastBad` gives is `found`'s, or that of a state outside
+`bad` holds of. -/
+theorem leastBad_some {bad : State → M Bool} : ∀ {o found d}, leastBad o found bad = .ok (some d) →
+    found = some d ∨ ∃ p t, (p, t, d) ∈ o ∧ bad t = .ok true
+  | [], found, d, h => by simp [leastBad, List.foldlM, pure, Except.pure] at h; exact .inl h
+  | (p, t, d') :: o, found, d, h => by
+    unfold leastBad at h
+    rw [List.foldlM_cons] at h
+    cases hb : bad t with
+    | error => simp [hb, bind, Except.bind] at h
+    | ok b =>
+      simp only [hb, bind, Except.bind, pure, Except.pure] at h
+      rcases leastBad_some (o := o) h with e | ⟨p', t', hm, ht⟩
+      · cases b
+        · exact .inl (by simpa using e)
+        · simp only [ite_true, Option.some.injEq] at e
+          cases found with
+          | none => exact .inr ⟨p, t, by simp at e; rw [← e]; exact .head _, hb⟩
+          | some f =>
+            simp only [Option.getD_some] at e
+            by_cases hle : d' ≤ f
+            · rw [Nat.min_eq_left hle] at e; subst e; exact .inr ⟨p, t, .head _, hb⟩
+            · rw [Nat.min_eq_right (by omega)] at e; subst e; exact .inl rfl
+      · exact .inr ⟨p', t', .tail _ hm, ht⟩
+
+/-- The states outside the constraints `ref model` checks: an initial
+one at depth 1, or one a step from a state of level `k` gives, at `k + 2`. -/
+theorem outsideOf_mem {levels init p t d} (h : (p, t, d) ∈ outsideOf levels init) :
+    (p = none ∧ d = 1 ∧ t ∈ init) ∨ ∃ k v, At levels k v ∧ p = some v.1 ∧ t ∈ v.2.2 ∧ d = k + 2 := by
+  unfold outsideOf at h
+  rcases List.mem_append.1 h with h | h
+  · obtain ⟨t', ht, e⟩ := List.mem_map.1 h
+    cases e
+    exact .inl ⟨rfl, rfl, ht⟩
+  · obtain ⟨⟨l, k⟩, hlk, h⟩ := List.mem_flatMap.1 h
+    obtain ⟨v, hv, h⟩ := List.mem_flatMap.1 h
+    obtain ⟨t', ht, e⟩ := List.mem_map.1 h
+    cases e
+    rw [List.mem_zipIdx_iff_getElem?] at hlk
+    exact .inr ⟨k, v, ⟨l, by simpa using hlk, hv⟩, rfl, ht, rfl⟩
+
+/-- An invariant `ref model` reports violated at depth `d` is false at a
+state it found there: one of level `d - 1`, or one outside the
+constraints found at `d`. -/
+theorem Model.check_invariant {md : Model} {v} (h : md.check = .ok v) {x d} (hm : (x, d) ∈ v.invariants) :
+    ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.invariants ∧
+      ((∃ k s, d = k + 1 ∧ At levels k s ∧ holds md.c s.1 none [] e = .ok false) ∨
+       ∃ p t, (p, t, d) ∈ outsideOf levels init ∧ holds md.c t none [] e = .ok false) := by
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  unfold Model.check at h
+  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
+  obtain ⟨invs, hinv, h⟩ := peel h
+  dsimp only at h
+  have hv : v.invariants = invs := by
+    split at h
+    all_goals
+      repeat (obtain ⟨_, _, h⟩ := peel h)
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      rw [← h]
+  rw [hv] at hm
+  obtain ⟨⟨x', e⟩, hxe, hf⟩ := filterMapM_mem hinv _ hm
+  obtain ⟨found, hfb, hf⟩ := peel hf
+  obtain ⟨least, hl, hf⟩ := peel hf
+  cases least with
+  | none => cases hf
+  | some d' =>
+    simp only [pure, Except.pure, Option.map_some, Except.ok.injEq, Option.some.injEq, Prod.mk.injEq] at hf
+    obtain ⟨rfl, rfl⟩ := hf
+    refine ⟨levels, init, e, hx, hxe, ?_⟩
+    have viol : ∀ {s}, (do pure !(← holds md.c s none [] e) : M Bool) = .ok true → holds md.c s none [] e = .ok false := by
+      intro s hs
+      cases hh : holds md.c s none [] e with
+      | error => rw [hh] at hs; cases hs
+      | ok b => rw [hh] at hs; cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
+    rcases leastBad_some hl with e1 | ⟨p, t, hmo, ht⟩
+    · cases hfound : found with
+      | none => rw [hfound] at e1; cases e1
+      | some k =>
+        rw [hfound] at e1
+        simp only [Option.map_some, Option.some.injEq] at e1
+        obtain ⟨s, hs, hb⟩ := ((firstBad_ok hfb) k).1 hfound
+        exact .inl ⟨k, s, e1.symm, hs, viol hb⟩
+    · exact .inr ⟨p, t, hmo, viol ht⟩
+
+/-- An invariant `ref model` reports violated at depth `d` is false at a
+state reachable in `d - 1` steps, or at one TLC finds outside the
+constraints at `d`: an initial state, or a step from a state reachable in
+`d - 2` steps, the constraints rule out. -/
+theorem Model.check_invariant_witness {md : Model} {v} (h : md.check = .ok v) {x d}
+    (hm : (x, d) ∈ v.invariants) :
+    ∃ e init outside, (x, e) ∈ md.invariants ∧ md.initial = .ok (init, outside) ∧
+      ((∃ k s, d = k + 1 ∧ (searched md.successors init).Reach k s ∧ holds md.c s none [] e = .ok false) ∨
+       (d = 1 ∧ ∃ t is, md.initStates = .ok is ∧ t ∈ is ∧ md.inModel none t = .ok false ∧
+          holds md.c t none [] e = .ok false) ∨
+       (∃ k s ss t, d = k + 2 ∧ (searched md.successors init).Reach k s ∧ md.steps s = .ok ss ∧ t ∈ ss ∧
+          stateKey t ≠ stateKey s ∧ md.inModel (some s) t = .ok false ∧ holds md.c t none [] e = .ok false)) := by
+  obtain ⟨levels, outside, e, hx, hxe, hw⟩ := Model.check_invariant h hm
+  obtain ⟨init, _, hi, he, _⟩ := Model.explore_eq hx
+  obtain ⟨⟨is, his, hout⟩, hstep⟩ := Model.outside_exact hx
+  refine ⟨e, init, outside, hxe, hi, ?_⟩
+  rcases hw with ⟨k, s, rfl, hs, hf⟩ | ⟨p, t, hmo, hf⟩
+  · exact .inl ⟨k, s.1, rfl, (explore_sound he k s hs).1, hf⟩
+  · rcases outsideOf_mem hmo with ⟨_, rfl, ht⟩ | ⟨k, s, hs, _, ht, rfl⟩
+    · exact .inr (.inl ⟨rfl, t, is, his, ((hout t).1 ht).1, ((hout t).1 ht).2, hf⟩)
+    · obtain ⟨init', hi', hr, ss, hss, hts⟩ := hstep k s hs
+      rw [hi] at hi'
+      cases hi'
+      obtain ⟨h1, h2, h3⟩ := (hts t).1 ht
+      exact .inr (.inr ⟨k, s.1, ss, t, rfl, hr, hss, h1, h2, h3, hf⟩)
+
 /-- A formula's meaning on the images of a behavior's states is its
 meaning on the behavior of the images. -/
 theorem Ltl.sat_comp {α σ τ : Type} (I : α → τ → τ → Bool → Prop) (h : σ → τ) :

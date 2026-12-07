@@ -111,7 +111,10 @@ The states `ref model` checks outside the constraints are exactly the
 initial states they rule out, and the steps they rule out from each
 reachable state (`Model.outside_exact`); as TLC, it checks the
 invariants on them and the action properties on the steps to them, and
-explores none of them.
+explores none of them. An invariant `Model.check` reports violated at
+depth `d` is false at a state reachable in `d - 1` steps, or at one of
+those found outside the constraints at `d`
+(`Model.check_invariant_witness`).
 
 Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
 allows (`genStates_complete`): from a current state with nothing kept

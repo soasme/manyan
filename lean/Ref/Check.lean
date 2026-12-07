@@ -829,16 +829,26 @@ def Model.violatedIn (md : Model) (g : Graph) (e : Expr) : M Bool := do
     if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
     else unknown "the tableau's counterexample does not check: a bug in ref"
 
+/-- The states found outside the constraints, the state each is a step
+from, if any, and their depth: the initial ones at 1, a step from a
+state at level `d` at `d + 2`. -/
+def outsideOf (levels : List (List (Visit State (List State)))) (init : List State) :
+    List (Option State × State × Nat) :=
+  init.map (none, ·, 1) ++ (levels.zipIdx.flatMap fun (l, d) =>
+    l.flatMap fun (s, _, out) => out.map (some s, ·, d + 2))
+
+/-- The least of `found` and the depths of the states of `outside` that
+`bad` holds of. -/
+def leastBad (outside : List (Option State × State × Nat)) (found : Option Nat) (bad : State → M Bool) :
+    M (Option Nat) :=
+  outside.foldlM (init := found) fun l (_, t, d) => do pure (if ← bad t then some (min d (l.getD d)) else l)
+
 def Model.check (md : Model) : M Verdict := do
   let (levels, initOutside) ← md.explore
   let g := graph levels
   let c := md.c
-  -- The states found outside the constraints, the state each is a step from, if any, and their depth.
-  let outside := initOutside.map (none, ·, 1) ++ (levels.zipIdx.flatMap fun (l, d) =>
-    l.flatMap fun (s, _, out) => out.map (some s, ·, d + 2))
-  -- The least of `found` and the depths of the states outside `bad` holds of.
-  let least (found : Option Nat) (bad : State → M Bool) : M (Option Nat) :=
-    outside.foldlM (init := found) fun l (_, t, d) => do pure (if ← bad t then some (min d (l.getD d)) else l)
+  let outside := outsideOf levels initOutside
+  let least := leastBad outside
   let violates (ρ : Env) (e : Expr) (s : State) : M Bool := do pure !(← holds c s none ρ e)
   let invariants ← md.invariants.filterMapM fun (x, e) => do
     let found := (← firstBad (violates [] e) levels).map (· + 1)
