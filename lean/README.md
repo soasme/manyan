@@ -98,7 +98,8 @@ did would keep to one rank from some step on, and put that `<>` off for
 ever. Tarjan's algorithm is checked, not proved. Each run of the system
 the search explores is a path of that graph, through the same states
 (`graph_path`), so where `ref model` says a property holds, no run
-satisfies the fairness and violates it (`Model.violatedIn_false`).
+satisfies the fairness and violates it (`Model.check_holds`, by
+`Model.violatedIn_false`).
 Where it finds a fair cycle, the tableau gives its counterexample as a
 lasso, and `ref model` reports the violation only if the lasso passes
 `Model.validate`, the check `ref trace` makes. A lasso that passes is a

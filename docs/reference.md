@@ -126,7 +126,7 @@ the values Manyan prints for them. A checker can be tested the same way.
 - **Properties that hold.** Where `ref model` says a property holds, no
   run of the system it searched, from an initial state and step by step,
   satisfies the fairness and violates the property
-  (`Model.violatedIn_false`): each such run is a path of the state graph
+  (`Model.check_holds`, by `Model.violatedIn_false`): each such run is a path of the state graph
   (`graph_path`), and where the tableau's search finds no fair cycle,
   what it built is checked, and then no path satisfies the formula
   (`tableau_none`). Tarjan's algorithm is checked, not proved.

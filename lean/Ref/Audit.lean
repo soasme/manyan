@@ -67,6 +67,8 @@ namespace Ref
 #assert_axioms Model.check_invariant Model.check_invariant_witness
 -- A deadlock reported is a state found from which the action allows no step.
 #assert_axioms Model.check_deadlock
+-- A property reported to hold has no fair violating run.
+#assert_axioms Model.check_property Model.check_holds
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

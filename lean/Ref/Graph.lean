@@ -396,6 +396,57 @@ theorem Model.check_deadlock {md : Model} {v} (h : md.check = .ok v) {d} (hd : v
     subst h hdl
     cases hd
 
+theorem mapM_mem {α β} {f : α → M β} : ∀ {l : List α} {r}, l.mapM f = .ok r → ∀ y ∈ r, ∃ x ∈ l, f x = .ok y
+  | [], r, h, y, hy => by simp [List.mapM_nil, pure, Except.pure] at h; subst h; cases hy
+  | a :: l, r, h, y, hy => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | error => simp [ha, bind, Except.bind] at h
+    | ok b =>
+      cases hl : l.mapM f with
+      | error => simp [ha, hl, bind, Except.bind] at h
+      | ok r' =>
+        simp [ha, hl, bind, Except.bind, pure, Except.pure] at h; subst h
+        rcases List.mem_cons.1 hy with rfl | hy
+        · exact ⟨a, .head _, ha⟩
+        · obtain ⟨x, hx, e⟩ := mapM_mem hl y hy
+          exact ⟨x, .tail _ hx, e⟩
+
+/-- A property `ref model` says holds is one the search of the product
+finds no fair violation of (`Model.violatedIn_false`). -/
+theorem Model.check_property {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, true) ∈ v.properties) :
+    ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
+      md.violatedIn (graph levels) e = .ok false := by
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  unfold Model.check at h
+  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
+  obtain ⟨invs, _, h⟩ := peel h
+  dsimp only at h
+  split at h
+  all_goals
+    repeat (obtain ⟨_, _, h⟩ := peel h; try dsimp only at h)
+    rename_i ps hps
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    obtain ⟨⟨x', e⟩, hxe, hf⟩ := mapM_mem hps _ hm
+    obtain ⟨bo, _, hf⟩ := peel hf
+    split at hf
+    all_goals
+      repeat (obtain ⟨_, _, hf⟩ := peel hf; try dsimp only at hf)
+      split at hf
+      all_goals
+        repeat (obtain ⟨_, _, hf⟩ := peel hf; try dsimp only at hf)
+        rename_i b hb
+        simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf hb
+        obtain ⟨rfl, hb'⟩ := hf
+        refine ⟨levels, init, e, hx, hxe, ?_⟩
+        cases b <;> simp at hb'
+        first | exact hb | simp at hb
+
 /-- A formula's meaning on the images of a behavior's states is its
 meaning on the behavior of the images. -/
 theorem Ltl.sat_comp {α σ τ : Type} (I : α → τ → τ → Bool → Prop) (h : σ → τ) :
@@ -449,5 +500,17 @@ theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
   have hrun : run = fun k => (graph levels).states[b k]! := funext fun k => (hbst k).symm
   rw [hrun] at hsat
   exact (Ltl.sat_comp (evalAtoms md.atom) (fun i => (graph levels).states[i]!) _ b).2 hsat
+
+/-- Where `ref model` says a property holds, no run of the system it
+searched, from an initial state and step by step, satisfies the fairness
+and violates the property. -/
+theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, true) ∈ v.properties) :
+    ∃ e init outside f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
+      toLtl md.c [] false e = .ok f ∧
+      ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
+        ¬ (md.fairness.foldl .and f).Sat (evalAtoms md.atom) run := by
+  obtain ⟨levels, outside, e, hx, hxe, hv⟩ := Model.check_property h hm
+  obtain ⟨init, f, hi, hf, hn⟩ := Model.violatedIn_false hx hv
+  exact ⟨e, init, outside, f, hxe, hi, hf, hn⟩
 
 end Ref
