@@ -76,27 +76,6 @@ def asState (vars : List String) (v : Val) : M State :=
     | none => undef s!"a state without the variable {x}"
   | _ => undef "a state that is not a record of the variables"
 
-/-- `e` with each free name `x` that `f` renames written as `f x` says,
-alone (`none`) or applied to arguments. -/
-partial def Expr.rename (f : String → Option (Option (List Expr) → Expr)) (bound : List String := []) :
-    Expr → Expr
-  | .name x => match if bound.contains x then none else f x with
-    | some g => g none
-    | none => .name x
-  | .op o args =>
-    let args := args.map (·.rename f bound)
-    match if bound.contains o then none else f o with
-    | some g => g (some args)
-    | none => .op o args
-  | .bind b x s body => .bind b x (s.rename f bound) (body.rename f (x :: bound))
-  | .lambda ps body => .lambda ps (body.rename f (ps ++ bound))
-  | .record fs => .record (fs.map fun (k, e) => (k, e.rename f bound))
-  | .recordSet fs => .recordSet (fs.map fun (k, e) => (k, e.rename f bound))
-  | .except g us => .except (g.rename f bound) (us.map fun (p, e) => (p.map (·.rename f bound), e.rename f bound))
-  | .letIn x ps d body => .letIn x ps (d.rename f (ps ++ bound)) (body.rename f (x :: bound))
-  | .case arms o => .case (arms.map fun (p, e) => (p.rename f bound, e.rename f bound)) (o.map (·.rename f bound))
-  | e => e
-
 /-- The standard modules, whose operators the evaluator defines. -/
 def standardModules : List String :=
   ["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "TLC", "Bags"]

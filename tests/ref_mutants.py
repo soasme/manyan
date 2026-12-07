@@ -156,6 +156,8 @@ MUTANTS = [
      "leaves n ρ' d"),
     ("C <- [N] D: N's own definition kept", 'Ref/Check.lean',
      '    if !over.contains (m.name, d) then (d, ps, e) else\n', '    if true then (d, ps, e) else\n'),
+    ("LET I == INSTANCE N lifted under I itself", 'Ref/Parse.lean',
+     '        let y := s!"{x}${(← get).lets}"\n', '        let y := x\n'),
 ]
 
 def failing():

@@ -145,8 +145,10 @@ structure Parser where
   fence : Nat := 0
   /-- The labels `L :: e` read in the definition being read. -/
   labels : Array (String × Expr) := #[]
-  /-- The instances `LET I == INSTANCE M IN e` read, lifted to the module. -/
+  /-- The instances `LET I == INSTANCE M IN e` read, lifted to the module,
+  each under a name of its own, `I$k`. -/
   lifted : Array Instance := #[]
+  lets : Nat := 0
 
 abbrev P := StateT Parser (Except String)
 
@@ -416,18 +418,16 @@ partial def primary : P Expr := do
     pure (.case arms.toList other)
   | .id "LET" => do
     let mut defs := #[]
+    let mut named : Array (String × String) := #[]   -- I, and the name it is lifted under
     while !(← isId "IN") do
-      if (← peek 1) == .sym "==" && (← peek 2) == .id "INSTANCE" then
+      if (← peek 1) == .sym "==" && (← peek 2) == .id "INSTANCE" || (← instanceAhead) then
         let x ← ident
-        expect "=="
-        let i ← instanceP x
-        modify fun s => { s with lifted := s.lifted.push i }
-      else if ← instanceAhead then
-        let x ← ident
-        let ps ← params
+        let ps ← if ← isSym "(" then params else pure []
         expect "=="
         let i ← instanceP x ps
-        modify fun s => { s with lifted := s.lifted.push i }
+        let y := s!"{x}${(← get).lets}"
+        named := named.push (x, y)
+        modify fun s => { s with lifted := s.lifted.push { i with name := y }, lets := s.lets + 1 }
       else if ← isId "RECURSIVE" then   -- LET RECURSIVE s(_): each definition is in scope in its body
         let _ ← next
         repeat
@@ -440,7 +440,10 @@ partial def primary : P Expr := do
       else defs := defs.push (← definition)
     expect "IN"
     let body ← expr
-    pure (defs.foldr (fun (x, ps, d) e => .letIn x ps d e) body)
+    let lifted (z : String) := named.findSome? fun (x, y) =>
+      if z.startsWith (x ++ "!") then some (y ++ (z.drop x.length).toString) else none
+    pure <| (defs.foldr (fun (x, ps, d) e => .letIn x ps d e) body).rename fun z =>
+      (lifted z).map fun z' => fun | some args => .op z' args | none => .name z'
   | .id "LAMBDA" => do
     let mut ps := #[← ident]
     while ← isSym "," do
