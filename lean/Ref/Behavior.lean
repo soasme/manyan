@@ -1,4 +1,5 @@
 import Ref.Syntax
+import Std.Data.HashSet
 
 /-!
 # Behaviors, and what a model checker's search finds
@@ -456,6 +457,78 @@ theorem firstBad_none {bad : σ → M Bool} (hc : (searched next init).Cong key)
   obtain ⟨i, hi, v, hv, e⟩ := explore_complete hc h r
   rw [hbad _ _ ⟨j, r⟩ ⟨i, (explore_sound h i v hv).1⟩ e.symm]
   exact (firstBad_ok hf 0).2 i v (fun _ e => by cases e) hv
+
+/-! ### The same search, its keys in a hash set
+
+`explore` keeps the keys found in a list, which makes it quadratic.
+`exploreFast` keeps them in a hash set, and gives what `explore` gives
+(`exploreFast_eq`), so what is proved of one holds of the other. -/
+
+section Fast
+variable [Hashable κ] (key : σ → κ)
+
+/-- `fresh` of `seen`'s keys, and those keys with the fresh ones'. -/
+def freshFast (seen : Std.HashSet κ) : List σ → List σ × Std.HashSet κ
+  | [] => ([], seen)
+  | t :: ts =>
+    if seen.contains (key t) then freshFast seen ts
+    else let r := freshFast (seen.insert (key t)) ts; (t :: r.1, r.2)
+
+def levelsFast (next : σ → M (List σ × β)) : Nat → Std.HashSet κ → List σ → M (List (List (Visit σ β)))
+  | _, _, [] => pure []
+  | 0, _, _ => unknown "more levels than the universe has states"
+  | fuel + 1, seen, frontier => do
+    let l ← visit next frontier
+    let r := freshFast key seen (l.flatMap (·.2.1))
+    let ls ← levelsFast next fuel r.2 r.1
+    pure (l :: ls)
+
+def exploreFast (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) : M (List (List (Visit σ β))) :=
+  let r := freshFast key ∅ init
+  levelsFast key next fuel r.2 r.1
+
+variable {key}
+
+theorem freshFast_eq : ∀ {hs : Std.HashSet κ} {ls : List κ} (ts : List σ), (∀ a, a ∈ hs ↔ a ∈ ls) →
+    (freshFast key hs ts).1 = fresh key ls ts ∧
+    ∀ a, a ∈ (freshFast key hs ts).2 ↔ a ∈ (fresh key ls ts).map key ++ ls
+  | _, _, [], h => ⟨rfl, by simpa [freshFast, fresh] using h⟩
+  | hs, ls, t :: ts, h => by
+    have hc : hs.contains (key t) = decide (key t ∈ ls) := by
+      rw [Bool.eq_iff_iff, Std.HashSet.contains_iff_mem, h]; simp
+    by_cases ht : key t ∈ ls
+    · simp only [freshFast, fresh, hc, ht, decide_true, if_true]
+      exact freshFast_eq ts h
+    · simp only [freshFast, fresh, hc, ht, decide_false, Bool.false_eq_true, if_false]
+      have ih := freshFast_eq (hs := hs.insert (key t)) (ls := key t :: ls) ts fun a => by
+        rw [Std.HashSet.mem_insert, beq_iff_eq, h, List.mem_cons, eq_comm]
+      refine ⟨by rw [ih.1], fun a => ?_⟩
+      rw [ih.2]
+      simp only [List.map_cons, List.mem_append, List.mem_cons]
+      constructor
+      · rintro (h | h | h) <;> simp_all
+      · rintro ((h | h) | h) <;> simp_all
+
+theorem levelsFast_eq (next : σ → M (List σ × β)) : ∀ fuel {hs : Std.HashSet κ} {ls : List κ}
+    (frontier : List σ), (∀ a, a ∈ hs ↔ a ∈ ls) →
+    levelsFast key next fuel hs frontier = levels key next fuel ls frontier
+  | 0, _, _, [], _ => rfl
+  | _ + 1, _, _, [], _ => rfl
+  | 0, _, _, _ :: _, _ => rfl
+  | fuel + 1, hs, ls, s :: ss, h => by
+    simp only [levelsFast, levels]
+    congr 1; funext l
+    have e := freshFast_eq (key := key) (l.flatMap (·.2.1)) h
+    rw [levelsFast_eq next fuel _ e.2, e.1]
+
+/-- `exploreFast` is `explore`. -/
+theorem exploreFast_eq (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) :
+    exploreFast key next fuel init = explore key next fuel init := by
+  have e := freshFast_eq (key := key) (hs := ∅) (ls := []) init (by simp)
+  simp only [exploreFast, explore]
+  rw [levelsFast_eq next fuel _ e.2, e.1, List.append_nil]
+
+end Fast
 
 end Search
 

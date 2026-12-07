@@ -562,8 +562,8 @@ def Model.inModel (md : Model) (s : Option State) (t : State) : M Bool := do
           | none => pure true))
 
 /-- The levels of the breadth-first search from the initial states
-(`explore`, which `Ref/Behavior.lean` proves finds each reachable state
-at its least depth), each state with the steps from it in the
+(`exploreFast`, which is `explore`, which `Ref/Behavior.lean` proves
+finds each reachable state at its least depth), each state with the steps from it in the
 constraints and those outside; and the initial states outside: TLC
 checks each state's invariants and each step's action properties as it
 finds them, and keeps only the states its constraints allow. -/
@@ -581,7 +581,7 @@ def Model.explore (md : Model) : M (List (List (Visit State (List State))) × Li
     pure (kept, out)
   -- each level has a state of its own: at most as many levels as states
   let fuel := match md.univ with | some u => u.length | none => 1000000
-  pure (← Ref.explore stateKey next fuel init, outside)
+  pure (← exploreFast stateKey next fuel init, outside)
 
 /-- The state graph of the levels. -/
 def graph (levels : List (List (Visit State (List State)))) : Graph :=
