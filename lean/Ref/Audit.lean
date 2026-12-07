@@ -36,6 +36,8 @@ namespace Ref
 #assert_axioms sem_agree sem_mono
 -- `=` and `CHOOSE` on values written differently (`Ref/Choice.lean`, `Ref/Canon.lean`).
 #assert_axioms eqSound_tie choose_eq computed_eq canon_feq plain_inj
+-- `=` of sets of different sizes, whatever TLA⁺ leaves open of their members.
+#assert_axioms Ctx.equal_sound pigeon Fits.functional
 -- The search finds each reachable state at its least depth (`Ref/Behavior.lean`).
 #assert_axioms Sys.behaves_iff explore_sound explore_least explore_complete exploreFast_eq
 #assert_axioms firstBad_some firstBad_none searched_inj

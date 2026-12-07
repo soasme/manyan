@@ -335,6 +335,11 @@ structure Ctx where
   eq : Val → Val → M Bool
   app : Val → Val → M Val
 
+/-- The pairs of a list's elements, each with one after it. -/
+def pairs {α} : List α → List (α × α)
+  | [] => []
+  | a :: l => l.map (a, ·) ++ pairs l
+
 namespace Ctx
 variable (c : Ctx)
 
@@ -741,7 +746,15 @@ def equal (a b : Val) : M Bool :=
   | .int x, .int y => pure (x == y)
   | .str x, .str y => pure (x == y)
   | .model x, .model y => pure (x == y)
-  | .set x, .set y => allOf ((x.map (c.mem · b)) ++ (y.map (c.mem · a)))
+  | .set x, .set y =>
+    -- Sets whose elements, with nothing kept unevaluated, each differ from
+    -- the others' have as many members: of different sizes, they differ,
+    -- whatever TLA⁺ leaves open about the members, as `{1} = SUBSET {1, 2}`,
+    -- which compares 1 with {} and {1}.
+    let apart (l : List Val) := allOf ((pairs l).map fun (u, v) => (! ·) <$> c.eq u v)
+    let sizes : M Bool := if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
+      if ← apart x then (! ·) <$> apart y else pure true
+    allOf (sizes :: (x.map (c.mem · b)) ++ (y.map (c.mem · a)))
   | .fcn x, .fcn y => do
     if !(← c.eq (.set (x.map Prod.fst)) (.set (y.map Prod.fst))) then return false
     allOf (x.map fun (k, v) => do c.eq v (← c.app b k))

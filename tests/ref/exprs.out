@@ -34,3 +34,8 @@ undefined: a sequence operand that is not a sequence
 FALSE
 (<<1, 2>> :> -1)
 2
+FALSE
+FALSE
+undefined: = between values of different kinds
+undefined: = between values of different kinds
+undefined: = between values of different kinds
