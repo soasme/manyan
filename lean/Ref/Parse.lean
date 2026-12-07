@@ -235,6 +235,20 @@ def isSubscript : Tok → Bool
   | .id s => s.startsWith "_"
   | _ => false
 
+/-- Whether `I(p, ...) == INSTANCE` comes next. -/
+def instanceAhead : P Bool := do
+  if (← peek 1) != .sym "(" then return false
+  let mut k := 2
+  let mut depth := 1
+  while depth > 0 do
+    match ← peek k with
+    | .sym "(" => depth := depth + 1
+    | .sym ")" => depth := depth - 1
+    | .sym "end" => return false
+    | _ => pure ()
+    k := k + 1
+  pure ((← peek k) == .sym "==" && (← peek (k + 1)) == .id "INSTANCE")
+
 mutual
 partial def expr (min : Nat := 0) : P Expr := do
   let mut lhs ← primary
@@ -407,6 +421,12 @@ partial def primary : P Expr := do
         let x ← ident
         expect "=="
         let i ← instanceP x
+        modify fun s => { s with lifted := s.lifted.push i }
+      else if ← instanceAhead then
+        let x ← ident
+        let ps ← params
+        expect "=="
+        let i ← instanceP x ps
         modify fun s => { s with lifted := s.lifted.push i }
       else if ← isId "RECURSIVE" then   -- LET RECURSIVE s(_): each definition is in scope in its body
         let _ ← next
@@ -675,20 +695,6 @@ def names : P (List String) := do
     out := out.push (← declName)
     skipArity
   pure out.toList
-
-/-- Whether `I(p, ...) == INSTANCE` comes next. -/
-def instanceAhead : P Bool := do
-  if (← peek 1) != .sym "(" then return false
-  let mut k := 2
-  let mut depth := 1
-  while depth > 0 do
-    match ← peek k with
-    | .sym "(" => depth := depth + 1
-    | .sym ")" => depth := depth - 1
-    | .sym "end" => return false
-    | _ => pure ()
-    k := k + 1
-  pure ((← peek k) == .sym "==" && (← peek (k + 1)) == .id "INSTANCE")
 
 /-- A module, and the modules inside it. A module inside another is
 named by the path to it, `A/B`, and seen, as SANY sees it, only from
