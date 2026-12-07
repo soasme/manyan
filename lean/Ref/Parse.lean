@@ -105,11 +105,25 @@ def infixes : List (String × Nat) :=
    ("-+->", 2), ("-|", 5), ("|-", 5), ("|=", 5), ("=|", 5), ("...", 9), ("!!", 9), ("$", 9), ("|", 10),
    ("--", 11), ("/", 13), ("&", 13)]
 
+/-- `name(params) == INSTANCE module WITH x <- e, ...`, `name` empty for
+an unnamed one. -/
+structure Instance where
+  name : String
+  params : List String := []
+  module : String
+  substs : List (String × Expr)
+  /-- `LOCAL INSTANCE`: seen in its module only. -/
+  isLocal : Bool := false
+
 structure Parser where
   toks : Array Token
   pos : Nat := 0
   /-- The column of the junction list being read: a token in or left of it ends an item. -/
   fence : Nat := 0
+  /-- The labels `L :: e` read in the definition being read. -/
+  labels : Array (String × Expr) := #[]
+  /-- The instances `LET I == INSTANCE M IN e` read, lifted to the module. -/
+  lifted : Array Instance := #[]
 
 abbrev P := StateT Parser (Except String)
 
@@ -332,7 +346,12 @@ partial def primary : P Expr := do
   | .id "LET" => do
     let mut defs := #[]
     while !(← isId "IN") do
-      defs := defs.push (← definition)
+      if (← peek 1) == .sym "==" && (← peek 2) == .id "INSTANCE" then
+        let x ← ident
+        expect "=="
+        let i ← instanceP x
+        modify fun s => { s with lifted := s.lifted.push i }
+      else defs := defs.push (← definition)
     expect "IN"
     let body ← expr
     pure (defs.foldr (fun (x, ps, d) e => .letIn x ps d e) body)
@@ -353,8 +372,13 @@ partial def primary : P Expr := do
     let p ← expr
     expect ")"
     suffix (.bind .select x s p)
-  | .id f₀ =>
-    let mut f := f₀
+  | .id l =>
+    if (← isSym ":") && (← peek 1) == .sym ":" then   -- L :: e, e named D!L
+      let _ ← next; let _ ← next
+      let e ← expr
+      modify fun s => { s with labels := s.labels.push (l, e) }
+      return e
+    let mut f := l
     while (← isSym "!") && (match ← peek 1 with | .id _ => true | _ => false) do   -- I!D
       let _ ← next
       f := f ++ "!" ++ (← ident)
@@ -527,6 +551,20 @@ partial def definition : P (String × List String × Expr) := do
     return (f, [], .bind .recfcn x s body)
   expect "=="
   pure (f, [], ← expr)
+
+partial def instanceP (name : String) (params : List String := []) : P Instance := do
+  expect "INSTANCE"
+  let module ← ident
+  let mut substs := []
+  if ← isId "WITH" then
+    let _ ← next
+    repeat
+      let x ← ident
+      expect "<-"
+      substs := substs ++ [(x, ← expr)]
+      if !(← isSym ",") then break
+      let _ ← next
+  pure { name, params, module, substs }
 end
 
 def runP {α} (p : P α) (s : String) : Except String α := do
@@ -538,16 +576,6 @@ def runP {α} (p : P α) (s : String) : Except String α := do
 def parse (s : String) : Except String Expr := runP (expr 0) s
 
 /-! ## Modules and models -/
-
-/-- `name(params) == INSTANCE module WITH x <- e, ...`, `name` empty for
-an unnamed one. -/
-structure Instance where
-  name : String
-  params : List String := []
-  module : String
-  substs : List (String × Expr)
-  /-- `LOCAL INSTANCE`: seen in its module only. -/
-  isLocal : Bool := false
 
 structure Module where
   name : String := ""
@@ -571,20 +599,6 @@ def names : P (List String) := do
     out := out.push (← ident)
     skipArity
   pure out.toList
-
-def instanceP (name : String) (params : List String := []) : P Instance := do
-  expect "INSTANCE"
-  let module ← ident
-  let mut substs := []
-  if ← isId "WITH" then
-    let _ ← next
-    repeat
-      let x ← ident
-      expect "<-"
-      substs := substs ++ [(x, ← expr)]
-      if !(← isSym ",") then break
-      let _ ← next
-  pure { name, params, module, substs }
 
 /-- Whether `I(p, ...) == INSTANCE` comes next. -/
 def instanceAhead : P Bool := do
@@ -618,7 +632,12 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
       if (← peek 1) == .id "MODULE" then
         let (n, ns) ← moduleP scope (m.name ++ "/")
         if ← isSym "====" then let _ ← next
-        inner := inner ++ n :: ns
+        -- it, and those inside it, have what this module has before it
+        let within (n : Module) : Module :=
+          { n with extends_ := m.extends_ ++ n.extends_, consts := m.consts ++ n.consts, vars := m.vars ++ n.vars,
+                   defs := m.defs ++ n.defs, instances := m.instances ++ n.instances }
+        let n := within n
+        inner := inner ++ n :: ns.map within
         scope := ((n.name.splitOn "/").getLast!, n.name) :: scope
       else let _ ← next
     | .id "EXTENDS" => let _ ← next; m := { m with extends_ := (← names).map fun x => (scope.lookup x).getD x }
@@ -649,7 +668,13 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         expect "=="
         m := { m with instances := m.instances ++ [← instanceP x ps] }
       else
-        m := { m with defs := m.defs ++ [← definition] }
+        modify fun s => { s with labels := #[] }
+        let (f, ps, d) ← definition
+        let st ← get
+        m := { m with defs := m.defs ++ (f, ps, d) :: st.labels.toList.map fun (l, e) => (f ++ "!" ++ l, ps, e) }
+        modify fun s => { s with labels := #[] }
+    m := { m with instances := m.instances ++ (← get).lifted.toList }
+    modify fun s => { s with lifted := #[] }
   let seen (i : Instance) := { i with module := (scope.lookup i.module).getD i.module }
   pure ({ m with instances := m.instances.map seen }, inner)
 

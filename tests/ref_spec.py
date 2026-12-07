@@ -37,7 +37,9 @@ for out in sorted(spec.rglob("*.out")):
                     shutil.copy(f, d / f.name)
         m = name.group(1)
         (d / f"{m}.tla").write_text("\n".join(lines[: ends[-1] + 1]) + "\n")
-        (d / f"{m}.cfg").write_text("\n".join(lines[ends[-1] + 1 :]))
+        # the configuration after the module, or one inside the file, as a TTrace spec has it
+        config = re.search(r"^-{4,}\s*CONFIG\s+\w+\s*-{4,}\s*$(.*?)^={4,}", "\n".join(lines), re.M | re.S)
+        (d / f"{m}.cfg").write_text(config.group(1) if config else "\n".join(lines[ends[-1] + 1 :]))
         (d / "trace.out").write_text(text)
         try:
             r = subprocess.run([str(ref), "trace", f"{m}.tla", f"{m}.cfg", "trace.out"], cwd=d,
