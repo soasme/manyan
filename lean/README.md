@@ -81,22 +81,27 @@ variables with nothing kept unevaluated (`plain_inj`, by `enc_inj`), and
 every state the search of `ref model` is given is such, of the universe
 or enumerated, else `unknown` (`Model.candidates`); so the search is
 `explore`, with no assumption on its keys left (`Model.explore_eq`).
+A property that holds is decided by the tableau (`Ref/Tableau.lean`).
+`number` numbers a formula by its subformulas, each operand before the
+formula it is of (`number_spec`), and a behavior that satisfies a
+formula meets, at each step, one of the ways `expand` lists for it,
+putting off a `<>` only where it is not met then (`tableau_first`,
+`tableau_next`, by `expand_complete`). Where the search of the product
+with the state graph finds no fair cycle, `checkNone` checks what it
+built: the edges from every node, ranks no edge rises along, and for
+each rank a `<>` that its edges all put off. Then no path of the graph
+from an initial state satisfies the formula (`tableau_none`): one that
+did would keep to one rank from some step on, and put that `<>` off for
+ever. Tarjan's algorithm is checked, not proved. A property reported
+violated is: the tableau gives its counterexample as a lasso, and
+`ref model` reports the violation only if the lasso passes
+`Model.validate`, the check `ref trace` makes. A lasso that passes is a
+behavior of the specification, it satisfies the fairness and it
+violates the property, as `Ltl.Sat` defines them
+(`Model.validate_sound`). A lasso that does not pass, or a search
+`checkNone` rejects, is `unknown`.
+
 They are not yet proved:
-- that a property that holds is decided correctly: the tableau's
-  product with the graph has a fair cycle wherever some behavior
-  satisfies the fairness and violates the property. Its steps are: a
-  behavior that satisfies a formula meets, at its first step, one of the
-  ways `expand` lists for it, putting off a `<>` only where it is not met
-  then, and what that way leaves to the next step holds from there
-  (`tableau_first`, `tableau_next`, by `number_spec` and
-  `expand_complete`); what is left is the search of the product and its
-  cycles. A property reported
-  violated is: the tableau gives its counterexample as a lasso, and
-  `ref model` reports the violation only if the lasso passes
-  `Model.validate`, the check `ref trace` makes. A lasso that passes is a
-  behavior of the specification, it satisfies the fairness and it
-  violates the property, as `Ltl.Sat` defines them
-  (`Model.validate_sound`). A lasso that does not pass is `unknown`;
 - how the graph is built from the levels, and the states outside the
   constraints;
 

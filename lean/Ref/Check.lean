@@ -430,6 +430,33 @@ def pathTo (edges : Array (List Nat)) (inside : Nat → Bool) (x : Nat) (goal : 
     v := p
   return none
 
+/-- An atom's answer on the step of `g` from state `s` to `t`. -/
+def Graph.atom (c : Ctx) (g : Graph) (a : Expr × Env) (s t : Nat) : M Bool :=
+  c.ev (.mk g.states[s]! (some g.states[t]!) false) a.2 a.1 >>= asBool
+
+/-- What `satisfiable` found where it finds no behavior, checked: from
+each initial state, the root's node (`find` says where); from each node,
+for each way to meet its obligations and each step the way's atoms allow,
+an edge to the node of the step's state and the way's obligations, with
+the `<>`s it puts off; and ranks `comp` that no edge rises along, each
+edge within a rank putting off the `<>` `block` names for it. Then a
+behavior of `g` keeps to one rank, and puts off that `<>` for ever, so
+none satisfies the formula (`tableau_none`). -/
+def checkNone (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat × List Nat → Option Nat)
+    (nodes : Array (Nat × List Nat)) (edges : Array (List (Nat × List Nat))) (comp : Array Nat)
+    (block : Array (Option Nat)) : M Bool := do
+  let n := nodes.size
+  let ranked := edges.size == n && (List.range n).all fun v => edges[v]!.all fun (u, d) =>
+    u < n && comp[u]! ≤ comp[v]! && (comp[u]! != comp[v]! || block[comp[v]!]!.any d.contains)
+  let rooted := g.init.all fun s => (find (s, [root])).any fun i => i < n && nodes[i]! == (s, [root])
+  if !(ranked && rooted) then return false
+  (List.range n).allM fun i =>
+    (expand ns nodes[i]!.2 ⟨[], [], []⟩).allM fun w => g.succ[nodes[i]!.1]!.allM fun t => do
+      let met ← w.atoms.allM fun a => match ns[a]! with
+        | .atom e pos => do pure ((← g.atom c e nodes[i]!.1 t) == pos)
+        | _ => pure true
+      pure (!met || edges[i]!.any fun (j, d) => d == w.deferred && j < n && nodes[j]! == (t, w.next))
+
 /-- A behavior of the graph that satisfies `f`, if there is one: a run
 of the product reaching a cycle that fulfils every `<>`, as the states
 of a lasso and the position its last state goes back to. -/
@@ -457,9 +484,8 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
           let v ← match cache.get? (a, s, t) with
             | some v => pure v
             | none => do
-              let .atom (e, ρ) pos := ns[a]! | pure true
-              let b ← c.ev (.mk g.states[s]! (some g.states[t]!) false) ρ e >>= asBool
-              pure (b == pos)
+              let .atom e pos := ns[a]! | pure true
+              pure ((← g.atom c e s t) == pos)
           cache := cache.insert (a, s, t) v
           ok := v
         if ok then
@@ -526,7 +552,11 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
           if !deferred.contains e && !fulfilled[k]!.contains e then
             fulfilled := fulfilled.set! k (e :: fulfilled[k]!)
   let some k := (List.range comps).find? fun k => cyclic[k]! && eventualities.all (fulfilled[k]!.contains ·)
-    | return none
+    | do
+      -- for each component, a <> each edge inside it puts off
+      let block := (Array.range comps).map fun k => eventualities.find? (!fulfilled[k]!.contains ·)
+      if ← checkNone c g ns root ids.get? nodes edges comp block then return none
+      unknown "the tableau's search does not check: a bug in ref"
   -- A lasso through component k: a path to it from an initial node, then a
   -- cycle through it with, for each <>, an edge that does not put it off.
   let succ := edges.map (·.map (·.1))

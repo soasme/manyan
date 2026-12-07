@@ -10,9 +10,9 @@ of the ways is met by its first step (`expand_complete`): its atoms hold
 of the step, what it leaves to the next step holds from the next state on,
 and each `<>` it puts off is not met now. So a behavior that satisfies a
 formula meets one of its ways at each step (`tableau_first`,
-`tableau_next`). This is the local half of the argument that the tableau
-leaves out no behavior that violates a property; the other is its search
-of the product with the state graph.
+`tableau_next`). Where the search of the product with the state graph
+finds no fair cycle, and what it built checks, no behavior of the graph
+satisfies the formula (`tableau_none`).
 -/
 namespace Ref
 
@@ -284,6 +284,284 @@ their ways is. -/
 theorem tableau_next {w} (hw : Way.Met ns I b w) :
     ∃ w' ∈ expand ns w.next ⟨[], [], []⟩, Way.Met ns I (fun k => b (1 + k)) w' :=
   expand_complete ns I _ _ _ hw.next ⟨fun _ h => (nomatch h), fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
+
+end
+
+/-! ## No behavior, checked
+
+`satisfiable` searches the product of the state graph and the tableau
+for a fair cycle. Where it finds none, `checkNone` checks what it built,
+and `tableau_none` shows that then no behavior of the graph satisfies the
+formula: a behavior that did would run through the product (by
+`expand_complete`, step after step), keep from some step on to one rank
+(no edge rises), and so put off the `<>` that rank's edges all put off at
+every step from there, though the `<>` holds. -/
+
+/-- A node is one formula. -/
+theorem rep_unique {ns : Array Node} {j f f'} (h : Rep ns j f) (h' : Rep ns j f') : f = f' := by
+  induction h generalizing f' with
+  | atom e => cases h' <;> simp_all
+  | tt e => cases h' <;> simp_all
+  | ff e => cases h' <;> simp_all
+  | and e _ _ _ _ ih1 ih2 =>
+    cases h' with
+    | and e' _ _ r1 r2 => rw [e] at e'; cases e'; rw [ih1 r1, ih2 r2]
+    | _ => simp_all
+  | or e _ _ _ _ ih1 ih2 =>
+    cases h' with
+    | or e' _ _ r1 r2 => rw [e] at e'; cases e'; rw [ih1 r1, ih2 r2]
+    | _ => simp_all
+  | always e _ _ ih =>
+    cases h' with
+    | always e' _ r1 => rw [e] at e'; cases e'; rw [ih r1]
+    | _ => simp_all
+  | eventually e _ _ ih =>
+    cases h' with
+    | eventually e' _ r1 => rw [e] at e'; cases e'; rw [ih r1]
+    | _ => simp_all
+
+theorem mem_insertSorted_self (x : Nat) : ∀ l, x ∈ insertSorted x l
+  | [] => by simp [insertSorted]
+  | y :: ys => by
+    unfold insertSorted
+    split
+    · exact .head _
+    · split
+      · next h => rw [beq_iff_eq.1 h]; exact .head _
+      · exact .tail _ (mem_insertSorted_self x ys)
+
+theorem mem_insertSorted_of_mem {x j : Nat} : ∀ {l : List Nat}, j ∈ l → j ∈ insertSorted x l
+  | [], h => nomatch h
+  | y :: ys, h => by
+    unfold insertSorted
+    split
+    · exact .tail _ h
+    · split
+      · exact h
+      · rcases List.mem_cons.1 h with rfl | h
+        · exact .head _
+        · exact .tail _ (mem_insertSorted_of_mem h)
+
+/-- A `<>` a way puts off it also leaves to the next step. -/
+theorem expand_deferred (ns : Array Node) : ∀ todo w, (∀ j ∈ w.deferred, j ∈ w.next) →
+    ∀ w' ∈ expand ns todo w, ∀ j ∈ w'.deferred, j ∈ w'.next := by
+  intro todo w
+  induction todo, w using expand.induct ns with
+  | case1 w => intro h w' hw'; simp [expand] at hw'; subst hw'; exact h
+  | case2 w y ys a pos hy ih => intro h; rw [expand, hy]; exact ih h
+  | case3 w y ys hy ih => intro h; rw [expand, hy]; exact ih h
+  | case4 w y ys hy => intro _ w' hw'; rw [expand, hy] at hw'; cases hw'
+  | case5 w y ys a c hy hlt ih => intro h; rw [expand, hy]; simp only [dite_eq_left hlt]; exact ih h
+  | case6 w y ys a c hy hlt => intro _ w' hw'; rw [expand, hy] at hw'; simp [hlt] at hw'
+  | case7 w y ys a c hy hlt ih1 ih2 =>
+    intro h w' hw'
+    rw [expand, hy] at hw'; simp only [dite_eq_left hlt] at hw'
+    rcases List.mem_append.1 hw' with hw' | hw'
+    · exact ih1 h w' hw'
+    · exact ih2 h w' hw'
+  | case8 w y ys a c hy hlt => intro _ w' hw'; rw [expand, hy] at hw'; simp [hlt] at hw'
+  | case9 w y ys a hy hlt ih =>
+    intro h; rw [expand, hy]; simp only [dite_eq_left hlt]
+    exact ih fun j hj => mem_insertSorted_of_mem (h j hj)
+  | case10 w y ys a hy hlt => intro _ w' hw'; rw [expand, hy] at hw'; simp [hlt] at hw'
+  | case11 w y ys a hy hlt ih1 ih2 =>
+    intro h w' hw'
+    rw [expand, hy] at hw'; simp only [dite_eq_left hlt] at hw'
+    rcases List.mem_append.1 hw' with hw' | hw'
+    · exact ih1 h w' hw'
+    · refine ih2 (fun j hj => ?_) w' hw'
+      rcases mem_insertSorted hj with rfl | hj
+      · exact mem_insertSorted_self _ _
+      · exact mem_insertSorted_of_mem (h j hj)
+  | case12 w y ys a hy hlt => intro _ w' hw'; rw [expand, hy] at hw'; simp [hlt] at hw'
+
+theorem allM_true {α : Type} {f : α → M Bool} {l : List α} (h : l.allM f = .ok true) :
+    ∀ x ∈ l, f x = .ok true := by
+  simpa using allM_ok h
+
+theorem allM_of {α} {f : α → M Bool} : ∀ {l : List α}, (∀ x ∈ l, f x = .ok true) → l.allM f = .ok true
+  | [], _ => rfl
+  | a :: l, h => by
+    simp only [List.allM, bind, Except.bind, h a (.head _)]
+    exact allM_of fun x hx => h x (.tail _ hx)
+
+/-- A sequence of numbers that never rises is constant from some point on. -/
+theorem stable : ∀ v (r : Nat → Nat), r 0 = v → (∀ k, r (k + 1) ≤ r k) → ∃ K, ∀ k ≥ K, r k = r K := by
+  intro v
+  induction v using Nat.strongRecOn with
+  | _ v ih =>
+    intro r h0 hr
+    have mono : ∀ k m, r (k + m) ≤ r k := by
+      intro k m
+      induction m with
+      | zero => exact Nat.le_refl _
+      | succ m ihm => exact Nat.le_trans (hr _) ihm
+    by_cases hc : ∀ k, r k = r 0
+    · exact ⟨0, fun k _ => hc k⟩
+    · simp only [Classical.not_forall] at hc
+      obtain ⟨k, hk⟩ := hc
+      have hlt : r k < v := by have := mono 0 k; simp at this; omega
+      obtain ⟨K, hK⟩ := ih (r k) hlt (fun m => r (k + m)) rfl (fun m => by
+        simpa [Nat.add_assoc] using hr (k + m))
+      refine ⟨k + K, fun m hm => ?_⟩
+      have := hK (m - k) (by omega)
+      simpa [show k + (m - k) = m by omega] using this
+
+section
+variable (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat × List Nat → Option Nat)
+  (nodes : Array (Nat × List Nat)) (edges : Array (List (Nat × List Nat))) (comp : Array Nat)
+  (block : Array (Option Nat))
+
+/-- What `checkNone` checks, as propositions. -/
+theorem checkNone_facts (h : checkNone c g ns root find nodes edges comp block = .ok true) :
+    (∀ v < nodes.size, ∀ p ∈ edges[v]!, p.1 < nodes.size ∧ comp[p.1]! ≤ comp[v]! ∧
+      (comp[p.1]! = comp[v]! → ∃ e, block[comp[v]!]! = some e ∧ e ∈ p.2)) ∧
+    (∀ s ∈ g.init, ∃ i < nodes.size, nodes[i]! = (s, [root])) ∧
+    (∀ i < nodes.size, ∀ w ∈ expand ns nodes[i]!.2 ⟨[], [], []⟩, ∀ t ∈ g.succ[nodes[i]!.1]!,
+      (∀ a ∈ w.atoms, ∀ e pos, ns[a]! = .atom e pos → g.atom c e nodes[i]!.1 t = .ok pos) →
+      ∃ j < nodes.size, (j, w.deferred) ∈ edges[i]! ∧ nodes[j]! = (t, w.next)) := by
+  unfold checkNone at h
+  dsimp only at h
+  split at h
+  · cases h
+  next hb =>
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at hb
+  obtain ⟨⟨_, hr⟩, ho⟩ := hb
+  refine ⟨fun v hv p hp => ?_, fun s hs => ?_, fun i hi w hw t ht hm => ?_⟩
+  · have := List.all_eq_true.1 hr v (List.mem_range.2 hv)
+    have := List.all_eq_true.1 this p hp
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, bne_iff_ne, ne_eq] at this
+    obtain ⟨⟨h1, h2⟩, h3⟩ := this
+    refine ⟨h1, h2, fun he => ?_⟩
+    rcases h3 with h3 | h3
+    · exact absurd he h3
+    · cases hb : block[comp[v]!]! with
+      | none => rw [hb] at h3; cases h3
+      | some e => rw [hb] at h3; exact ⟨e, rfl, List.elem_iff.1 (by simpa using h3)⟩
+  · have := List.all_eq_true.1 ho s hs
+    cases hf : find (s, [root]) with
+    | none => rw [hf] at this; cases this
+    | some i =>
+      rw [hf] at this
+      simp only [Option.any_some, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at this
+      exact ⟨i, this.1, this.2⟩
+  · have h1 := allM_true (allM_true (allM_true h i (List.mem_range.2 hi)) w hw) t ht
+    simp only [bind, Except.bind, pure, Except.pure] at h1
+    split at h1
+    · cases h1
+    next v hv =>
+    have : v = true := by
+      cases v with
+      | true => rfl
+      | false =>
+        obtain ⟨a, ha, hf⟩ := by simpa using allM_ok hv
+        revert hf
+        split
+        · next e pos hy => simp [hm a ha e pos hy]
+        · simp
+    subst this
+    simp only [Bool.not_true, Bool.false_or, Except.ok.injEq, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
+      decide_eq_true_eq] at h1
+    obtain ⟨⟨j, d⟩, hjd, ⟨hd, hj⟩, hn⟩ := h1
+    exact ⟨j, hj, hd ▸ hjd, hn⟩
+
+/-- Where `checkNone` accepts what `satisfiable` built for `f`, no
+behavior of `g` satisfies `f`, its atoms meaning what evaluation gives. -/
+theorem tableau_none {f : Formula} (hroot : Rep ns root f)
+    (hc : checkNone c g ns root find nodes edges comp block = .ok true)
+    {b : Nat → Nat} (h0 : b 0 ∈ g.init) (hstep : ∀ k, b (k + 1) ∈ g.succ[b k]!) :
+    ¬ f.Sat (fun a s t pos => g.atom c a s t = .ok pos) b := by
+  classical
+  intro hs
+  obtain ⟨ranked, rooted, closed⟩ := checkNone_facts c g ns root find nodes edges comp block hc
+  let I : Expr × Env → Nat → Nat → Bool → Prop := fun a s t pos => g.atom c a s t = .ok pos
+  have ways : ∀ k o, (∀ j ∈ o, HoldsAt ns I (fun m => b (k + m)) j) →
+      ∃ w ∈ expand ns o ⟨[], [], []⟩, Way.Met ns I (fun m => b (k + m)) w := fun k o h =>
+    expand_complete ns I _ o _ h ⟨fun _ h => (nomatch h), fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
+  -- the obligations at each step, and the way the behavior meets them
+  let W : Nat → List Nat → Way := fun k o =>
+    if h : ∀ j ∈ o, HoldsAt ns I (fun m => b (k + m)) j then Classical.choose (ways k o h) else ⟨[], [], []⟩
+  let O : Nat → List Nat := fun k => Nat.rec [root] (fun k o => (W k o).next) k
+  have hO : ∀ k, ∀ j ∈ O k, HoldsAt ns I (fun m => b (k + m)) j := by
+    intro k
+    induction k with
+    | zero =>
+      intro j hj
+      rw [List.mem_singleton.1 hj]
+      exact ⟨f, hroot, by simpa using hs⟩
+    | succ k ih =>
+      intro j hj
+      have hW := Classical.choose_spec (ways k (O k) ih)
+      have e : O (k + 1) = (Classical.choose (ways k (O k) ih)).next := by
+        show (W k (O k)).next = _
+        simp only [W]; rw [dite_eq_left ih]
+      rw [e] at hj
+      have := hW.2.next j hj
+      have hfun : (fun m => b (k + (1 + m))) = (fun m => b (k + 1 + m)) := by
+        funext m; congr 1; omega
+      simpa only [hfun] using this
+  have hW : ∀ k, W k (O k) ∈ expand ns (O k) ⟨[], [], []⟩ ∧ Way.Met ns I (fun m => b (k + m)) (W k (O k)) := by
+    intro k
+    simp only [W]; rw [dite_eq_left (hO k)]
+    exact Classical.choose_spec (ways k (O k) (hO k))
+  -- the behavior's run through the product
+  have adv : ∀ k i, i < nodes.size → nodes[i]! = (b k, O k) →
+      ∃ j < nodes.size, (j, (W k (O k)).deferred) ∈ edges[i]! ∧ nodes[j]! = (b (k + 1), O (k + 1)) := by
+    intro k i hi hn
+    obtain ⟨hmem, hmet⟩ := hW k
+    have := closed i hi (W k (O k)) (by rw [hn]; exact hmem) (b (k + 1)) (by rw [hn]; exact hstep k)
+      (fun a ha e pos hy => by
+        obtain ⟨f', hr, hsat⟩ := hmet.atoms a ha
+        have : f' = .atom e pos := by cases hr <;> simp_all
+        subst this
+        rw [hn]
+        simpa [Ltl.Sat, I] using hsat)
+    exact this
+  obtain ⟨i0, hi0, hn0⟩ := rooted (b 0) h0
+  let P : Nat → Nat := fun k => Nat.rec i0 (fun k i =>
+    if h : i < nodes.size ∧ nodes[i]! = (b k, O k) then Classical.choose (adv k i h.1 h.2) else 0) k
+  have hP : ∀ k, P k < nodes.size ∧ nodes[P k]! = (b k, O k) := by
+    intro k
+    induction k with
+    | zero => exact ⟨hi0, hn0⟩
+    | succ k ih =>
+      have := Classical.choose_spec (adv k (P k) ih.1 ih.2)
+      have e : P (k + 1) = Classical.choose (adv k (P k) ih.1 ih.2) := dite_eq_left ih
+      rw [e]
+      exact ⟨this.1, this.2.2⟩
+  have hE : ∀ k, (P (k + 1), (W k (O k)).deferred) ∈ edges[P k]! := by
+    intro k
+    have := Classical.choose_spec (adv k (P k) (hP k).1 (hP k).2)
+    have e : P (k + 1) = Classical.choose (adv k (P k) (hP k).1 (hP k).2) := dite_eq_left (hP k)
+    rw [e]
+    exact this.2.1
+  -- the ranks along it never rise, so settle
+  have hr : ∀ k, comp[P (k + 1)]! ≤ comp[P k]! := fun k => (ranked (P k) (hP k).1 _ (hE k)).2.1
+  obtain ⟨K, hK⟩ := stable _ (fun k => comp[P k]!) rfl hr
+  have blocked : ∀ k ≥ K, ∃ e, block[comp[P K]!]! = some e ∧ e ∈ (W k (O k)).deferred := by
+    intro k hk
+    obtain ⟨e, he, hd⟩ := (ranked (P k) (hP k).1 _ (hE k)).2.2 (by
+      have := hK (k + 1) (by omega); have := hK k hk; simp only at *; omega)
+    exact ⟨e, by rw [← hK k hk]; exact he, hd⟩
+  obtain ⟨e, he, hdK⟩ := blocked K (Nat.le_refl _)
+  have always : ∀ k ≥ K, e ∈ (W k (O k)).deferred := by
+    intro k hk
+    obtain ⟨e', he', hd⟩ := blocked k hk
+    rw [he] at he'; cases he'; exact hd
+  -- that <> holds from step K + 1, though put off at every step from K
+  obtain ⟨g0, r0, -⟩ := (hW K).2.deferred e hdK
+  have hn : e ∈ (W K (O K)).next :=
+    expand_deferred ns _ _ (fun _ h => by simp at h) _ (hW K).1 e hdK
+  obtain ⟨f1, r1, s1⟩ := hO (K + 1) e hn
+  rw [rep_unique r1 r0] at s1
+  obtain ⟨i, hi⟩ := s1
+  obtain ⟨g2, r2, n2⟩ := (hW (K + 1 + i)).2.deferred e (always _ (by omega))
+  have : Ltl.eventually g0 = .eventually g2 := rep_unique r0 r2
+  cases this
+  apply n2
+  have hfun : (fun m => b (K + 1 + i + m)) = (fun m => b (K + 1 + (i + m))) := by
+    funext m; congr 1; omega
+  rw [hfun]; exact hi
 
 end
 
