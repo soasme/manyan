@@ -8607,6 +8607,7 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
 /* The value of d through the substitutions of c's instances, or NULL if
    none substitutes it. */
 static Value *decl_value(Def *d, Ctx c, Expr *where);
+static Sym *root_sym(int name);
 static __attribute__((noinline)) Value *substituted_value(Def *d, Ctx c, Expr *where) {
     for (Inst *in = c.inst; in; in = in->parent) {
         if (in->def == &enabled_mark) {   /* before a substitution: by name, as ENABLED assigns it (§6.9) */
@@ -8641,6 +8642,8 @@ static Value *decl_value(Def *d, Ctx c, Expr *where) {
         return cur_state[d->var_index];
     }
     if (d->replacement) return call_def(d->replacement, NULL, 0, (Ctx){NULL, NULL}, where);
+    if (!d->value && root_sym(d->name) && root_sym(d->name)->def != d)   /* a declaration after the first of its name */
+        fail_runtime(where, MANYAN_ERROR_CONFIG, "In evaluation, the identifier %s is either undefined or not an operator.", S(d->name));
     if (!d->value) fail_at(where, "The constant parameter %s is not assigned a value by the configuration file.", S(d->name));
     return d->value;
 }
@@ -20016,7 +20019,8 @@ static int setup_model(void) {
         int n;
         Def **c = tlc_constants(&n);
         for (int i = 0; i < n; i++)
-            if (!c[i]->value && !c[i]->replacement && !c[i]->bad_target && !sym_cinit_name && (!symbolic_mode || names_const(c[i])))
+            if (!c[i]->value && !c[i]->replacement && !c[i]->bad_target && !sym_cinit_name && (!symbolic_mode || names_const(c[i]))
+                && root_sym(c[i]->name)->def == c[i])   /* declared again: TLC gives the first the value, and the rest none */
                 config_error("The constant parameter %s is not assigned a value by the configuration file.", S(c[i]->name));
         for (int i = 0; i < n; i++) check_substitution(c[i], 0);
         for (int i = 0; i < root->nsyms; i++) check_substitution(root->syms[i].def, 0);
