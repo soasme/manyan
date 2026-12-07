@@ -371,12 +371,15 @@ def Ltl.holdsInit (c : Ctx) (s : State) : Formula → M Bool
   | .atom (e, ρ) pos => do pure ((← holds c s none ρ e) == pos)
   | _ => unknown "a temporal formula about the initial state"
 
-/-- The model a module, its configuration and a universe give. -/
-def mkModel (m : Module) (cfg : Config) (univ : String) : M Model := do
+/-- The model a module, its configuration and a universe give: with no
+universe, one whose behaviors can be checked but not searched. -/
+def mkModel (m : Module) (cfg : Config) (univ : Option String) : M Model := do
   let w ← mkWorld m cfg
   let c0 := world .exec w
-  let states ← (← asSet (← c0.ev .empty [] (.name univ))).mapM (asState m.vars)
-  let w := { w with states }
+  let states ← match univ with
+    | some u => do (← asSet (← c0.ev .empty [] (.name u))).mapM (asState m.vars)
+    | none => pure []
+  let w := { w with states := univ.map fun _ => states }
   let c := world .exec w
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
@@ -403,11 +406,13 @@ def mkModel (m : Module) (cfg : Config) (univ : String) : M Model := do
          constraints := cfg.constraints.map .name, actionConstraints := cfg.actionConstraints.map .name,
          univ := states }
 
-/-- Whether the step from `s` to `t` is one of the specification's: `t`
-in the universe, and each action under `[]` holding of it. -/
+/-- Whether the step from `s` to `t` is one of the specification's: each
+action under `[]` holds of it. -/
 def Model.step (md : Model) (s t : State) : M Bool :=
-  if md.univ.any (stateKey · == stateKey t) then md.box.allM fun (e, ρ) => holds md.c s (some t) ρ e
-  else pure false
+  md.box.allM fun (e, ρ) => holds md.c s (some t) ρ e
+
+/-- An atom of a formula, of a step. -/
+def Model.atom (md : Model) (a : Expr × Env) (s t : State) : M Bool := holds md.c s (some t) a.2 a.1
 
 /-- The states of the universe a step of the specification from `s` may go to. -/
 def Model.steps (md : Model) (s : State) : M (List State) :=
@@ -497,18 +502,18 @@ first state initial, each step allowed (`accepts`, which `Ref/Behavior.lean`
 proves the start of a behavior), and, for a lasso (the last state going
 back to `loop`, a behavior too), one that violates the property `prop`,
 fair if `fair` (a prefix that violates a safety property is one
-stuttering at its end, which need not be fair). -/
+stuttering at its end, which need not be fair), as `holdsOnLasso` decides
+it, which `Ref/Behavior.lean` proves. -/
 def Model.validate (md : Model) (trace : List State) (loop : Option Nat) (prop : Option Expr)
     (fair : Bool) : M Bool := do
   if !(← accepts (fun s => md.init.allM (·.holdsInit md.c s)) md.step trace) then return false
   match loop, prop with
   | some j, some e => do
-    let n := trace.length
-    if !(j < n) then return false
-    if !(← md.step trace.getLast! trace[j]!) then return false
-    let g : Graph := { states := trace.toArray, init := [0],
-                       succ := (List.range n).toArray.map fun i => if i + 1 < n then [i + 1] else [j] }
-    satisfiable md.c g ((if fair then md.fairness else []).foldl .and (← toLtl md.c [] false e))
+    if h : j < trace.length then
+      if !(← md.step trace.getLast! trace[j]) then return false
+      let f := (if fair then md.fairness else []).foldl .and (← toLtl md.c [] false e)
+      holdsOnLasso md.atom trace j h f 0
+    else pure false
   | _, _ => pure true
 
 end Ref

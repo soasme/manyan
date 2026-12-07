@@ -1,0 +1,30 @@
+# The reference semantics in lean/: each change checks its proofs, runs
+# ref trace on tests/ref, and keeps the ref binary for Linux and macOS as
+# an artifact.
+name: lean
+
+on:
+  push:
+    branches: [main]
+    paths: ["lean/**", "tests/ref/**", ".github/workflows/lean.yml"]
+  pull_request:
+    paths: ["lean/**", "tests/ref/**", ".github/workflows/lean.yml"]
+  workflow_dispatch:
+
+jobs:
+  ref:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: make test-ref
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ref-${{ matrix.os }}
+          path: lean/.lake/build/bin/ref

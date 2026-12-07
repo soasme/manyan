@@ -59,9 +59,11 @@ violates it, and where nothing is reported, no behavior violates it
 behavior (`accepts_behaves`), and a lasso draws one
 (`lasso_behaves`). `Ltl.Sat` says when a formula holds of a behavior,
 and `WF` and `SF` as the checker writes them mean what *Specifying
-Systems* says they mean (`wf_iff`, `sf_iff`). These theorems are about
-the steps the evaluator computes: `[][N]_v` evaluated by `sem` over the
-universe. They are not yet proved:
+Systems* says they mean (`wf_iff`, `sf_iff`). On a lasso a formula is
+decided position by position (`holdsOnLasso`), which answers exactly as
+`Ltl.Sat` does wherever it answers (`holdsOnLasso_iff`). These theorems
+are about the steps the evaluator computes: `[][N]_v` evaluated by `sem`.
+They are not yet proved:
 - that `stateKey` and the evaluator satisfy `Sys.Cong`, and that an
   invariant's value depends only on the key, for states with nothing
   kept unevaluated (`Ref/Canon.lean` has the pieces);
@@ -70,6 +72,38 @@ universe. They are not yet proved:
   fairness and violates the property, as `Ltl.Sat` defines it;
 - how the graph is built from the levels, and the states outside the
   constraints.
+
+## Traces from any checker
+
+```sh
+.lake/build/bin/ref trace M.tla M.cfg TRACE.itf.json [U]
+```
+
+checks a counterexample a model checker prints against what TLA⁺ means,
+without the checker: TLC, Apalache, Quint or Manyan. The trace is ITF,
+as Apalache, Quint and Manyan's `-run-dir` write it (`Ref/Itf.lean`):
+`#bigint`, `#set`, `#tup` and `#map` are what they encode, an array a
+sequence, an object a record, a string the model value of that name if
+the configuration has one, and a variant `{"tag": T, "value": v}` the
+record `[T |-> v]` where `#meta.varTypes` gives its type. It prints:
+
+    states N          the trace's states
+    behavior          its states start a behavior of the specification
+    not a behavior K  or not: state K (from 1) is not initial, or no step leads to it
+    invariant I K     I is violated, first by state K
+    loop J            the last state goes back to state J
+    fair yes          the lasso satisfies the specification's fairness, or `no`
+    property P holds  P holds of the lasso, or `violated`
+
+A trace with `behavior` starts a behavior of `Init /\ [][N]_v`
+(`accepts_behaves`). With `loop` it draws one (`lasso_behaves`), and
+`fair` and `property` decide formulas on it (`holdsOnLasso_iff`). So a
+liveness counterexample is right where it says `fair yes` and `property
+P violated`, and a safety one where it says `behavior` and `invariant I`
+at its last state. It needs no universe: steps are evaluated, not
+searched for. `ENABLED`, which fairness uses, ranges over the states of
+the universe `U` if one is given, and is `unknown` without one, so is
+each line that needs it. `make test-ref` runs it on `tests/ref`.
 
 ## One definition, two oracles
 

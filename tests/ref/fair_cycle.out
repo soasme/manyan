@@ -1,0 +1,5 @@
+states 3
+behavior
+loop 1
+fair unknown: ENABLED without a universe of states
+property P holds

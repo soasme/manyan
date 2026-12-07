@@ -56,7 +56,7 @@ TLAPS_URL = https://github.com/tlaplus/tlapm/releases/download/1.6.0-pre/tlapm-1
 TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 
-.PHONY: all lib test test-spec test-again test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic bench full-bench full-bench-symbolic etcd-bench install clean
+.PHONY: all lib test test-spec test-again test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove test-ref fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic bench full-bench full-bench-symbolic etcd-bench install clean
 
 all: manyan
 
@@ -261,6 +261,12 @@ fuzz-prove: manyan $(TLAPS)
 REF = lean/.lake/build/bin/ref
 $(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
 	cd lean && lake build && lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior
+
+# ref trace on ITF traces: each line of tests/ref/cases is a module, a trace and maybe a universe.
+test-ref: $(REF)
+	@cd tests/ref && fail=0; while read -r m t u; do \
+	  ../../$(REF) trace $$m.tla $$m.cfg $$t.itf.json $$u | diff -u $$t$$u.out - || fail=1; \
+	done < cases; exit $$fail
 
 fuzz-ref: manyan $(REF)
 	python3 tests/fuzz.py ref ./manyan --ref $(REF) --runs $(RUNS) --seed $(SEED)

@@ -279,11 +279,11 @@ depth. -/
 
 /-- What a module and its model give: the definitions (constants
 included), the variables, and the universe, the states a behavior may
-take, which `ENABLED` ranges over. -/
+take, which `ENABLED` ranges over, if there is one. -/
 structure World where
   defs : Env := []
   vars : List String := []
-  states : List State := []
+  states : Option (List State) := none
 
 structure Ctx where
   O : Oracle
@@ -574,8 +574,9 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
              else c.ev (.mk σ.cur σ.nxt true) ρ e
     | "UNCHANGED" => do .bool <$> c.unchanged σ ρ e
     -- ENABLED A: some state of the universe is a next state A allows.
-    | "ENABLED" => if σ.primed then undef "ENABLED under a prime" else
-      .bool <$> anyOf (c.w.states.map fun t => c.ev (.mk σ.cur (some t) false) ρ e >>= asBool)
+    | "ENABLED" => if σ.primed then undef "ENABLED under a prime" else match c.w.states with
+      | some ts => .bool <$> anyOf (ts.map fun t => c.ev (.mk σ.cur (some t) false) ρ e >>= asBool)
+      | none => unknown "ENABLED without a universe of states"
     | "[]" | "<>" => unknown "a temporal formula where a value is needed"
     | _ => strictOp
   | none, [a, v] => match o with
