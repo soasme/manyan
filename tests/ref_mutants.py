@@ -137,6 +137,23 @@ MUTANTS = [
      '  checkScope mods m\n', ''),
     ("evaluation errors lose their state", 'Main.lean',
      '  | .error (.undef why) => undef s!"{why}, at state {k}"', '  | .error (.undef why) => undef why'),
+    ("Permutations: one order only", 'Ref/Sem.lean',
+     '  | a :: l => (orders l).flatMap fun p => (List.range (p.length + 1)).map (p.insertIdx · a)',
+     '  | a :: l => (orders l).map (a :: ·)'),
+    ("SortSeq: order reversed", 'Ref/Parse.lean',
+     '.op "<" [.name "$i", .name "$j"]', '.op ">" [.name "$i", .name "$j"]'),
+    ("SortSeq: ties not allowed", 'Ref/Parse.lean',
+     '.op "\\\\/" [ord (at_ "$i") (at_ "$j"), .op "=" [at_ "$i", at_ "$j"]]', 'ord (at_ "$i") (at_ "$j")'),
+    ("outside: []P read as P true", 'Ref/Check.lean',
+     '  | some (p, ρ, false) => outside.anyM fun (_, t, _) => do pure !(← holds c t none ρ p)',
+     '  | some (p, ρ, false) => outside.anyM fun (_, t, _) => holds c t none ρ p'),
+    ("outside: [][A]_v never violated", 'Ref/Check.lean',
+     '      | (some s, t, _) => do pure !(← holds c s (some t) ρ a)', '      | (some s, t, _) => pure false'),
+    ("named ASSUME not checked", 'Ref/Parse.lean',
+     'assumes := m.assumes ++ [.name x]', 'assumes := m.assumes'),
+    ("UNCHANGED Op(a): arguments dropped", 'Ref/Gen.lean',
+     "if ps.length == args.length then leaves n (ps.zip (args.map (g.c.arg ρ)) ++ ρ') d else none",
+     "leaves n ρ' d"),
 ]
 
 def failing():

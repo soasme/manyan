@@ -40,3 +40,6 @@ AssumeFalse
 FunDef
 InstanceParams
 InstanceDeclared
+ConstrainedProps
+AssumeNamedFalse
+Keeps

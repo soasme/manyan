@@ -1,0 +1,6 @@
+states 4
+init 2
+depth 2
+property Below violated
+property NoFour violated
+property Never6 holds
