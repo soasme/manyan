@@ -20,8 +20,6 @@ DIFFERS = {
     "checking/constraint_initial": "TLC counts the level of initial states the constraint drops: depth 1 of none",
     "config/missing_init_invariant": "TLC drops the initial predicate TRUE, and finds no state; TLA+ has the empty one",
     "config/spec_constant_true": "TLC drops the initial predicate TRUE, and finds no state; TLA+ has the empty one",
-    "checking/except_at_primed": "ref binds @ to f[d]'s value, so @' is @, not (f[d])'",
-    "checking/except_at_primed_forms": "ref binds @ to f[d]'s value, so @' is @, not (f[d])'",
 }
 
 # Options that leave the verdict as it is; a test with any other is left out.

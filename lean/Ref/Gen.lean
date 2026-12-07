@@ -111,11 +111,14 @@ partial def states (fuel : Nat) (t : State) (ρ : Env) (e : Expr) : M (List Stat
 end Gen
 
 /-- The states `e` allows: the next states from `s`, or with no `s` the
-initial states, each giving every variable a value. -/
-def genStates (c : Ctx) (s : Option State) (ρ : Env) (e : Expr) : M (List State) := do
+initial states, each giving every variable a value. With `any`, a
+variable `e` leaves alone, which no condition read, takes its value in
+`s`, as any value would do: for `ENABLED`. -/
+def genStates (c : Ctx) (s : Option State) (ρ : Env) (e : Expr) (any := false) : M (List State) := do
   let ts ← (Gen.mk c s).states 1000 [] ρ e
-  ts.mapM fun t => c.w.vars.mapM fun x => match t.lookup x with
-    | some v => pure (x, v)
-    | none => unknown s!"a state that leaves {x} with no value"
+  ts.mapM fun t => c.w.vars.mapM fun x => match t.lookup x, s.bind (·.lookup x) with
+    | some v, _ => pure (x, v)
+    | none, some v => if any then pure (x, v) else unknown s!"a state that leaves {x} with no value"
+    | none, none => unknown s!"a state that leaves {x} with no value"
 
 end Ref
