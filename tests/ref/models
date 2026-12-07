@@ -55,3 +55,4 @@ LetImplicit
 LetRecursive
 CfgNames
 Deep
+SubstConst
