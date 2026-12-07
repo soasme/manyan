@@ -55,7 +55,7 @@ namespace Ref
 -- The tableau's steps: a behavior satisfying a formula meets one of its ways, step after step (`Ref/Tableau.lean`).
 #assert_axioms number_spec expand_complete tableau_first tableau_next
 -- Where the search of the tableau's product finds no fair cycle, and what it built checks, no behavior satisfies the formula.
-#assert_axioms tableau_none
+#assert_axioms tableau_none satisfiable_none
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good

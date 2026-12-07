@@ -457,11 +457,18 @@ def checkNone (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat �
         | _ => pure true
       pure (!met || edges[i]!.any fun (j, d) => d == w.deferred && j < n && nodes[j]! == (t, w.next))
 
-/-- A behavior of the graph that satisfies `f`, if there is one: a run
-of the product reaching a cycle that fulfils every `<>`, as the states
-of a lasso and the position its last state goes back to. -/
-def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat)) := do
-  let (root, ns) := (number f).run #[]
+/-- What the search of the product of `g` and a formula's tableau finds:
+a lasso, as its states and the position its last state goes back to, or
+where it finds none, what it built, for `checkNone`. -/
+inductive Found where
+  | lasso (run : List Nat) (loop : Nat)
+  | none (find : Nat × List Nat → Option Nat) (nodes : Array (Nat × List Nat))
+      (edges : Array (List (Nat × List Nat))) (comp : Array Nat) (block : Array (Option Nat))
+
+/-- The search of the product of `g` and the tableau `ns`, `root` the
+formula's node: a run of the product reaching a cycle that fulfils every
+`<>`, or what it built where there is none. -/
+def productSearch (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) : M Found := do
   let eventualities := (List.range ns.size).filter fun i => match ns[i]! with | .eventually _ => true | _ => false
   let mut cache : Std.HashMap (Nat × Nat × Nat) Bool := {}
   -- The product: node (state, obligations), numbered as found.
@@ -552,11 +559,9 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
           if !deferred.contains e && !fulfilled[k]!.contains e then
             fulfilled := fulfilled.set! k (e :: fulfilled[k]!)
   let some k := (List.range comps).find? fun k => cyclic[k]! && eventualities.all (fulfilled[k]!.contains ·)
-    | do
-      -- for each component, a <> each edge inside it puts off
-      let block := (Array.range comps).map fun k => eventualities.find? (!fulfilled[k]!.contains ·)
-      if ← checkNone c g ns root ids.get? nodes edges comp block then return none
-      unknown "the tableau's search does not check: a bug in ref"
+    -- for each component, a <> each edge inside it puts off
+    | return .none ids.get? nodes edges comp ((Array.range comps).map fun k =>
+        eventualities.find? (!fulfilled[k]!.contains ·))
   -- A lasso through component k: a path to it from an initial node, then a
   -- cycle through it with, for each <>, an edge that does not put it off.
   let succ := edges.map (·.map (·.1))
@@ -580,7 +585,18 @@ def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat
     let some p := pathTo succ inK cur (· == v0) | unknown "a component not strongly connected: a bug in ref"
     cycle := cycle ++ p
   let run := r :: toK ++ cycle.dropLast
-  pure (some (run.map (nodes[·]!.1), toK.length))
+  pure (.lasso (run.map (nodes[·]!.1)) toK.length)
+
+/-- A behavior of the graph that satisfies `f`, if there is one: a lasso,
+as its states and the position its last state goes back to. Where the
+search finds none, what it built is checked (`tableau_none`). -/
+def satisfiable (c : Ctx) (g : Graph) (f : Formula) : M (Option (List Nat × Nat)) := do
+  let (root, ns) := (number f).run #[]
+  match ← productSearch c g ns root with
+  | .lasso run j => pure (some (run, j))
+  | .none find nodes edges comp block =>
+    if ← checkNone c g ns root find nodes edges comp block then pure none
+    else unknown "the tableau's search does not check: a bug in ref"
 
 /-! ## Checking a model -/
 

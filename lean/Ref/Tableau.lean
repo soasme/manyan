@@ -565,4 +565,32 @@ theorem tableau_none {f : Formula} (hroot : Rep ns root f)
 
 end
 
+/-- Where `satisfiable` says no behavior of `g` satisfies `f`, none does:
+no path of `g` from an initial state, its atoms meaning what evaluation
+gives. -/
+theorem satisfiable_none {c : Ctx} {g : Graph} {f : Formula} (h : satisfiable c g f = .ok none)
+    {b : Nat → Nat} (h0 : b 0 ∈ g.init) (hstep : ∀ k, b (k + 1) ∈ g.succ[b k]!) :
+    ¬ f.Sat (fun a s t pos => g.atom c a s t = .ok pos) b := by
+  unfold satisfiable at h
+  rcases e : (number f).run #[] with ⟨root, ns⟩
+  have hroot : Rep ns root f := by
+    have := (number_spec f #[]).1
+    rw [show number f #[] = (root, ns) from e] at this
+    exact this
+  simp only [e, bind, Except.bind] at h
+  split at h
+  · cases h
+  next r hr =>
+  cases r with
+  | lasso => cases h
+  | none find nodes edges comp block =>
+    dsimp only at h
+    split at h
+    · cases h
+    next v hv =>
+    cases v with
+    | false => simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+    | true =>
+      exact tableau_none c g ns root find nodes edges comp block hroot hv h0 hstep
+
 end Ref
