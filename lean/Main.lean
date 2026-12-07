@@ -131,8 +131,12 @@ partial def uses (dir : System.FilePath) (m : Module) (seen : List Module := [])
   let mut seen := seen
   for x in m.extends_ ++ m.instances.map (·.module) do
     let path := dir / (x ++ ".tla")
-    if seen.any (·.name == x) || !(← path.pathExists) then continue
-    match parseModules (← IO.FS.readFile path) with
+    if seen.any (·.name == x) then continue
+    -- the file beside, else a standard module ref reads as TLA⁺
+    let text ← if ← path.pathExists then IO.FS.readFile path else match libraryText x with
+      | some t => pure t
+      | none => continue
+    match parseModules text with
     | .ok (n :: ns) =>
       let ns := ns.filter (·.name.startsWith (n.name ++ "/"))   -- not those after it
       seen ← (n :: ns).foldlM (fun seen n => uses dir n seen) (seen ++ n :: ns)

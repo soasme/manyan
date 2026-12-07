@@ -546,6 +546,8 @@ structure Instance where
   params : List String := []
   module : String
   substs : List (String × Expr)
+  /-- `LOCAL INSTANCE`: seen in its module only. -/
+  isLocal : Bool := false
 
 structure Module where
   name : String := ""
@@ -630,7 +632,10 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
       let _ ← next
       if (← peek 1) == .sym "==" then let _ ← next; let _ ← next
       let _ ← expr
-    | .id "LOCAL" => let _ ← next
+    | .id "LOCAL" =>
+      let _ ← next
+      if ← isId "INSTANCE" then   -- seen in this module only
+        m := { m with instances := m.instances ++ [{ ← instanceP "" with isLocal := true }] }
     | .id "RECURSIVE" => let _ ← next; let _ ← names
     | .id "INSTANCE" => m := { m with instances := m.instances ++ [← instanceP ""] }
     | _ =>

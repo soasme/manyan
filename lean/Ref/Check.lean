@@ -101,6 +101,37 @@ partial def Expr.rename (f : String → Option (Option (List Expr) → Expr)) (b
 def standardModules : List String :=
   ["Naturals", "Integers", "Reals", "Sequences", "FiniteSets", "TLC", "Bags"]
 
+/-- Standard modules `ref` reads as TLA⁺, each definition the standard
+one, or one equal to it without `CHOOSE`: a bag's copies are counted as
+the pairs `<<e, i>>`, `i` in `1..B[e]`, where the standard module sums
+them by `CHOOSE`, which `ref` computes only where one value satisfies it. -/
+def libraryText : String → Option String
+  | "Bags" => some "---- MODULE Bags ----
+LOCAL INSTANCE Naturals
+LOCAL INSTANCE FiniteSets
+IsABag(B) == B \\in [DOMAIN B -> {n \\in Nat : n > 0}]
+BagToSet(B) == DOMAIN B
+SetToBag(S) == [e \\in S |-> 1]
+BagIn(e, B) == e \\in BagToSet(B)
+EmptyBag == SetToBag({})
+B1 (+) B2 == [e \\in (DOMAIN B1) \\cup (DOMAIN B2) |->
+  (IF e \\in DOMAIN B1 THEN B1[e] ELSE 0) + (IF e \\in DOMAIN B2 THEN B2[e] ELSE 0)]
+B1 (-) B2 ==
+  LET B == [e \\in DOMAIN B1 |-> IF e \\in DOMAIN B2 THEN B1[e] - B2[e] ELSE B1[e]]
+  IN [e \\in {d \\in DOMAIN B : B[d] > 0} |-> B[e]]
+BagUnion(S) == [e \\in UNION {BagToSet(B) : B \\in S} |->
+  Cardinality(UNION {{<<B, i>> : i \\in 1..CopiesIn(e, B)} : B \\in S})]
+B1 \\sqsubseteq B2 == /\\ (DOMAIN B1) \\subseteq (DOMAIN B2)
+                     /\\ \\A e \\in DOMAIN B1 : B1[e] <= B2[e]
+SubBag(B) == UNION {{SB \\in [S -> UNION {1..B[e] : e \\in S}] : \\A e \\in S : SB[e] <= B[e]} :
+  S \\in SUBSET DOMAIN B}
+BagOfAll(F(_), B) == [e \\in {F(d) : d \\in BagToSet(B)} |->
+  Cardinality(UNION {{<<d, i>> : i \\in 1..B[d]} : d \\in {d \\in BagToSet(B) : F(d) = e}})]
+BagCardinality(B) == Cardinality(UNION {{<<e, i>> : i \\in 1..B[e]} : e \\in DOMAIN B})
+CopiesIn(e, B) == IF BagIn(e, B) THEN B[e] ELSE 0
+===="
+  | _ => none
+
 /-- The modules SANY has of its own, after the files beside a module
 and before the modules after it in its file. -/
 def libraryModules : List String :=
@@ -122,16 +153,16 @@ def stdExports : String → List String
   | "Integers" => ["Integers", "Naturals"]
   | "Reals" => ["Reals", "Integers", "Naturals"]
   | "TLC" => ["TLC", "Naturals", "Sequences"]
-  | "Bags" => ["Bags", "TLC", "Naturals", "Sequences"]
   | x => [x]
 
 /-- The standard modules whose operators `m` may use, or `none` if it
-uses a module not in `mods`, whose operators are not known. -/
-partial def stdScope (mods : List Module) (m : Module) : Option (List String) := do
+uses a module not in `mods`, whose operators are not known; with `own`
+false, those a module extending `m` may use, not `m`'s `LOCAL` ones. -/
+partial def stdScope (mods : List Module) (m : Module) (own := true) : Option (List String) := do
   let mut out := []
-  for x in m.extends_ ++ (m.instances.filter (·.name.isEmpty)).map (·.module) do
+  for x in m.extends_ ++ (m.instances.filter fun i => i.name.isEmpty && (own || !i.isLocal)).map (·.module) do
     match mods.find? (·.name == x) with
-    | some n => out := out ++ (← stdScope mods n)
+    | some n => out := out ++ (← stdScope mods n false)
     | none => if standardModules.contains x then out := out ++ stdExports x else none
   pure out
 
