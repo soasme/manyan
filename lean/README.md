@@ -55,7 +55,12 @@ extends or instantiates are read too: `I!D` is `D` with the
 substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
 `I(k) == INSTANCE N WITH v <- e` with `p` for `k`. The configuration's
 `D <- [N] E` and `D = [N] e` replace the definition `D` of `N` alone, as
-TLC does. `CONSTRAINT` is TLC's, not TLA⁺'s:
+TLC does, though TLC leaves `D` as it is where an instance in a `LET`
+names it (`LET M == INSTANCE N IN M!D`, not `M!E` of an `E` that uses
+`D`). Where the specification extends `X` and instantiates `Y`, which
+extends `X` too, TLC gives the instance `X`'s constant definitions with
+the specification's constants, not the instance's; `ref` substitutes
+them. `CONSTRAINT` is TLC's, not TLA⁺'s:
 a state outside it is checked against the invariants, the step to it
 against the action properties, and it is not explored.
 
@@ -205,7 +210,7 @@ extended (`NoExt`), and traces with a wrong initial state, step, loop or
 in each of its parts and checks that some case catches each one.
 
 `make test-ref` also runs `ref trace` on the 427 traces TLC prints in
-`tests/spec`: 385 are behaviors. The rest are `unknown` where TLC
+`tests/spec`: 387 are behaviors. The rest are `unknown` where TLC
 prints an `ALIAS` or `VIEW` in place of states or uses what `ref` does
 not compute (`TLCGet`, `Trace`), `undefined` where TLC itself
 reports an error at that state, or do not parse (`\cdot`, positional subexpressions). Four
@@ -217,14 +222,15 @@ It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
 of its trace, or an assumption false, or, where the configuration names
-no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 380
+no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 395
 agree, and three differ,
 each for a reason the script gives: TLC drops an initial predicate
 `TRUE` and finds no state where TLA⁺ has the empty one, and counts a
 level of initial states its constraint drops. The rest are
 answers `ref` cannot give, or tests without a verdict. And it asks `ref`
 for the values `tests/spec` prints with `ASSUME PrintT(e)`
-(`tests/ref_values_spec.py`), which found `(A \X B) \X C` read as
+(`tests/ref_values_spec.py`): 56 are the value `ref` computes. That
+found `(A \X B) \X C` read as
 `A \X B \X C`.
 
 ## One definition, two oracles

@@ -146,9 +146,11 @@ structure Parser where
   /-- The labels `L :: e` read in the definition being read. -/
   labels : Array (String × Expr) := #[]
   /-- The instances `LET I == INSTANCE M IN e` read, lifted to the module,
-  each under a name of its own, `I$k`. -/
+  each under a name of its own, `I$N$k` in the module `N`. -/
   lifted : Array Instance := #[]
   lets : Nat := 0
+  /-- The module being read. -/
+  module : String := ""
 
 abbrev P := StateT Parser (Except String)
 
@@ -425,7 +427,7 @@ partial def primary : P Expr := do
         let ps ← if ← isSym "(" then params else pure []
         expect "=="
         let i ← instanceP x ps
-        let y := s!"{x}${(← get).lets}"
+        let y := s!"{x}${(← get).module}${(← get).lets}"
         named := named.push (x, y)
         modify fun s => { s with lifted := s.lifted.push { i with name := y }, lets := s.lets + 1 }
       else if ← isId "RECURSIVE" then   -- LET RECURSIVE s(_): each definition is in scope in its body
@@ -743,6 +745,7 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
   let _ ← next
   let name ← ident
   let mut m : Module := { name := path ++ name }
+  modify fun s => { s with module := m.name }
   let mut recursive : List String := []   -- the operators RECURSIVE declares
   let mut inner := []
   let mut scope := scope
@@ -752,6 +755,7 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
     | .sym "----" =>
       if (← peek 1) == .id "MODULE" then
         let (n, ns) ← moduleP scope (m.name ++ "/")
+        modify fun s => { s with module := m.name }
         if ← isSym "====" then let _ ← next
         -- it, and those inside it, have what this module has before it
         let within (n : Module) : Module :=

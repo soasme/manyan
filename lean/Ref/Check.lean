@@ -198,7 +198,10 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
     -- what a constant or variable of `N` stands for, under a name no module can
     -- write: as SANY, `I!v` names nothing (a trivial one of `INSTANCE N` is `v` itself)
     let trivial (v : String) := match (i.substs.lookup v).getD (.name v) with | .name y => y == v | _ => false
-    let inner (x : String) := if declared.contains x && !(p.isEmpty && trivial x) then p ++ "$" ++ x else p ++ x
+    -- (`N$v` for an instance without a name, as `N`'s LOCAL definitions are)
+    let inner (x : String) :=
+      if !declared.contains x || p.isEmpty && trivial x then p ++ x
+      else (if p.isEmpty then i.module else p) ++ "$" ++ x
     -- The instance's parameters, passed on under names no module uses.
     let fresh := (List.range i.params.length).map (s!"#{·}")
     let pre := fresh.map Expr.name
