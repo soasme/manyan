@@ -815,6 +815,12 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
       -- no further in than the theorem that is not a step (<1>2) or of a proof
       let c0 := ((← peekToken).map (·.col)).getD 0
       let _ ← next
+      if (← peek 1) == .sym "==" && (← peek 2) != .id "ASSUME" then
+        try   -- THEOREM T == e defines T, as ASSUME A == e does
+          let x ← ident
+          let _ ← next
+          m := { m with defs := m.defs ++ [(x, [], ← expr)] }
+        catch _ => pure ()
       repeat
         let some t ← peekToken | break
         let after ← peek 1

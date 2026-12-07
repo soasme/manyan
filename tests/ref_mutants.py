@@ -176,6 +176,8 @@ MUTANTS = [
      '          (inner v, i.params ++ qs, .op y (qs.map Expr.name))', '          (inner v, i.params, .name y)'),
     ("an operator constant alone as an argument: its arity 0", 'Ref/Check.lean',
      '.getD ((n.arities.lookup x).getD 0) with', '.getD 0 with'),
+    ("THEOREM T == e defines nothing", 'Ref/Parse.lean',
+     '          m := { m with defs := m.defs ++ [(x, [], ← expr)] }\n', '          let _ ← expr\n'),
 ]
 
 def failing():
