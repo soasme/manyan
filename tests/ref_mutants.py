@@ -190,6 +190,8 @@ MUTANTS = [
      '    (f, Def.op ps body (modelValues [] body))', '    (f, Def.op ps body (modelValues defs body))'),
     ("evaluation 2000 deep, not 10000", 'Ref/Check.lean',
      'def fuel : Nat := 10000', 'def fuel : Nat := 2000'),
+    ("D <- K in a configuration, K a constant: nothing defines K", 'Ref/Check.lean',
+     'match (consts ++ ops ++ defs).lookup y with', 'match (ops ++ defs).lookup y with'),
 ]
 
 def failing():

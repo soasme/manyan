@@ -274,7 +274,7 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
       (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
     let body := Expr.case (rows.map fun (_, args, e) => (guard args, e)) none
     (f, Def.op ps body (modelValues [] body))
-  let substs ← (cfg.substs ++ cfg.modSubsts.map fun ((n, x, y) : String × String × String) => (s!"$cfg!{n}!{x}", y)).mapM fun (x, y) => match (ops ++ defs).lookup y with
+  let substs ← (cfg.substs ++ cfg.modSubsts.map fun ((n, x, y) : String × String × String) => (s!"$cfg!{n}!{x}", y)).mapM fun (x, y) => match (consts ++ ops ++ defs).lookup y with
     | some d => pure (x, d)
     | none =>
       -- an operator of the language or a standard module: Plus <- +, PLen <- Len
