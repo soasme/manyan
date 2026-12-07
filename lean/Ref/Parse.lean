@@ -28,7 +28,8 @@ def symbols : List (String × String) :=
    ("\\/", "\\/"), ("=>", "=>"), ("->", "->"), ("<-", "<-"), ("<=", "<="), ("=<", "<="), (">=", ">="),
    ("/=", "#"), ("..", ".."), (":>", ":>"), ("@@", "@@"), ("[]", "[]"), ("<>", "<>"), ("~>", "~>"),
    -- operators a module may define
-   ("(+)", "(+)"), ("(-)", "(-)"), ("(.)", "(.)"), ("(/)", "(/)"), ("::=", "::="), (":=", ":="),
+   ("(\\X)", "\\otimes"), ("(+)", "\\oplus"), ("(-)", "\\ominus"), ("(.)", "\\odot"), ("(/)", "\\oslash"),
+   ("::=", "::="), (":=", ":="),
    ("++", "++"), ("**", "**"), ("//", "//"), ("%%", "%%"), ("##", "##"), ("$$", "$$"), ("??", "??"),
    ("&&", "&&"), ("||", "||"), ("^^", "^^"), ("<:", "<:"), ("--", "--"), ("-|", "-|"), ("|-", "|-"),
    ("|=", "|="), ("=|", "=|"), ("!!", "!!")]
@@ -113,8 +114,8 @@ def infixes : List (String × Nat) :=
    ("\\simeq", 5), ("\\approx", 5), ("\\cong", 5), ("\\asymp", 5), ("\\doteq", 5), ("\\propto", 5),
    ("\\sqsubseteq", 5), ("\\sqsupseteq", 5), ("\\sqsubset", 5), ("\\sqsupset", 5), ("\\ll", 5), ("\\gg", 5),
    ("<:", 7), ("$$", 9), ("??", 9), ("##", 9), ("\\sqcup", 9), ("\\sqcap", 9), ("\\uplus", 9), ("\\wr", 9),
-   ("++", 10), ("%%", 10), ("||", 10), ("(+)", 10), ("\\oplus", 10), ("(-)", 11), ("\\ominus", 11),
-   ("**", 13), ("//", 13), ("&&", 13), ("(.)", 13), ("(/)", 13), ("\\otimes", 13), ("\\oslash", 13),
+   ("++", 10), ("%%", 10), ("||", 10), ("\\oplus", 10), ("\\ominus", 11),
+   ("**", 13), ("//", 13), ("&&", 13), ("\\otimes", 13), ("\\oslash", 13),
    ("\\odot", 13), ("\\star", 13), ("\\bullet", 13), ("^^", 14),
    ("-+->", 2), ("-|", 5), ("|-", 5), ("|=", 5), ("=|", 5), ("...", 9), ("!!", 9), ("$", 9), ("|", 10),
    ("--", 11), ("/", 13), ("&", 13)]
@@ -306,6 +307,17 @@ partial def junction (bullet : String) (col : Nat) : P Expr := do
 
 partial def primary : P Expr := do
   let col := ((← peekToken).map (·.col)).getD 0
+  if let .sym o := ← peek then
+    if (infixes.lookup o).isSome then
+      -- An infix operator as an argument, as in F(+, 1): LAMBDA a, b : a + b
+      if (← peek 1) == .sym "," || (← peek 1) == .sym ")" then
+        let _ ← next
+        return .lambda ["$a", "$b"] (infixExpr o (.name "$a") (.name "$b"))
+      -- applied as a prefix one, as in (+)(1, 2); -(1) negates, /\ (A) is a conjunction
+      if !["-", "/\\", "\\/"].contains o && (← peek 1) == .sym "(" then
+        let _ ← next; let _ ← next
+        let [a, b] ← list ")" | throw s!"{o} applied to other than two arguments"
+        return ← suffix (infixExpr o a b)
   match ← next with
   | .num n => suffix (.int n)
   | .str s => suffix (.str s)
