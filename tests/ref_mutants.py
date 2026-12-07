@@ -154,6 +154,8 @@ MUTANTS = [
     ("UNCHANGED Op(a): arguments dropped", 'Ref/Gen.lean',
      "if ps.length == args.length then leaves n (ps.zip (args.map (g.c.arg ρ)) ++ ρ') d else none",
      "leaves n ρ' d"),
+    ("C <- [N] D: N's own definition kept", 'Ref/Check.lean',
+     '    if !over.contains (m.name, d) then (d, ps, e) else\n', '    if true then (d, ps, e) else\n'),
 ]
 
 def failing():
