@@ -115,9 +115,12 @@ the values Manyan prints for them. A checker can be tested the same way.
 
 - The parser. Nothing proves it reads a module the way SANY does.
 - The tableau behind `ref model`'s verdict that a temporal property
-  holds. A violation it finds is checked as `ref trace` checks a lasso,
-  so a violation reported is one some fair behavior shows
-  (`Model.validate_sound`); `ref trace` does not use the tableau.
+  holds. Its steps are proved: a behavior meets one of a formula's ways
+  at each step (`tableau_first`, `tableau_next`). Its search of the
+  product with the state graph is not. A violation it finds is checked
+  as `ref trace` checks a lasso, so a violation reported is one some fair
+  behavior shows (`Model.validate_sound`); `ref trace` does not use the
+  tableau.
 - Reading a trace: the values in TLC's output and in ITF.
 - The translation of a temporal formula into the logic `Ltl.Sat`
   interprets.
