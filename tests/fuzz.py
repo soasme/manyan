@@ -13,6 +13,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py prove ENGINE --tlapm TLAPM [--runs N] [--seed S]
        fuzz.py ref ENGINE --ref REF [--runs N] [--seed S]
        fuzz.py modules ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
+       fuzz.py layout ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -93,6 +94,11 @@ RECURSIVE that is not LOCAL, a LET RECURSIVE, a configuration's D = [N] e and
 D <- [N] E) whose main module prints a tuple of numbers. The engine must
 print what TLC prints, and REF find the tuple equal to it. A world SANY
 rejects is left out.
+
+layout: as modules, worlds of one module whose definitions are bulleted
+lists of /\\ and \\/, nested at columns a little apart, parenthesized and
+followed by an operator, with items on two lines: how SANY reads their
+layout decides what they are.
 """
 import argparse
 import collections
@@ -1914,12 +1920,46 @@ def printed(out):
     return next((l for l in out.splitlines() if l.startswith("<<")), None)
 
 
-def modules(engine, tlc, reference, runs, seed, keep=None):
+def layout_world(rng):
+    """A module of four definitions, each a bulleted list of /\\ or \\/ (nested a
+    column or two in, parenthesized and followed by an operator, an item on
+    two lines), that prints them."""
+    def leaf():
+        a, b = rng.randint(0, 3), rng.randint(0, 3)
+        return rng.choice([f"{a} < {b}", f"{a} = {b}", "TRUE", "FALSE", f"~({a} = {b})", f"{a} \\in {{{b}, 2}}"])
+
+    def junction(col, depth):   # its lines, the first from column col
+        op, lines = rng.choice(["/\\", "\\/"]), []
+        for k in range(rng.randint(1, 3)):
+            pad = "" if k == 0 else " " * col
+            if depth < 3 and rng.random() < 0.4:
+                gap = rng.choice([1, 1, 2])
+                inner = junction(col + 2 + gap, depth + 1)
+                lines += [pad + op + " " * gap + inner[0]] + inner[1:]
+            elif depth < 3 and rng.random() < 0.2:
+                inner = junction(col + 4, depth + 1)
+                lines += [pad + op + " (" + inner[0]] + inner[1:]
+                lines[-1] += f") {rng.choice(['/\\', '\\/', '=>', '='])} {leaf()}"
+            elif rng.random() < 0.2:
+                lines.append(pad + op + " " + leaf() + " " + rng.choice(["/\\", "\\/"]))
+                lines.append(" " * (col + 3 + rng.randint(0, 2)) + leaf())
+            else:
+                tail = rng.choice(["", "", f" {rng.choice(['/\\', '\\/', '=>'])} {leaf()}"])
+                lines.append(pad + op + " " + leaf() + tail)
+        return lines
+
+    prints = [f"E{k}" for k in range(4)]
+    defs = [f"{e} == " + "\n".join(junction(6, 0)) for e in prints]
+    main = ["EXTENDS Naturals, TLC"] + defs + ["ASSUME PrintT(<<" + ", ".join(prints) + ">>)"]
+    return {"M": "---- MODULE M ----\n" + "\n".join(main) + "\n====\n"}, "", prints
+
+
+def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, kind="module"):
     rng = random.Random(seed)
     counts = {"agree": 0, "rejected by SANY": 0, "left out": 0}
     failed = 0
     for _ in range(runs):
-        files, cfg, prints = module_world(rng)
+        files, cfg, prints = world(rng)
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             for n, t in files.items():
@@ -1948,21 +1988,21 @@ def modules(engine, tlc, reference, runs, seed, keep=None):
                     print(t, end="")
                 print(cfg)
                 if keep:
-                    k = Path(keep) / f"modules{seed}_{failed}"
+                    k = Path(keep) / f"{kind}{seed}_{failed}"
                     k.mkdir(parents=True, exist_ok=True)
                     for n, t in files.items():
                         (k / f"{n}.tla").write_text(t)
                     (k / "M.cfg").write_text(cfg)
             elif verdict == "assumptions hold":
                 counts["agree"] += 1
-    print(f"{runs - failed}/{runs} random module worlds print as TLC prints them, by manyan and by lean/; "
+    print(f"{runs - failed}/{runs} random {kind} worlds print as TLC prints them, by manyan and by lean/; "
           + ", ".join(f"{n} {k}" for k, n in counts.items()))
     return failed
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -1991,10 +2031,11 @@ def main():
         if not args.tlapm:
             parser.error("prove needs --tlapm")
         return 1 if prove(engine, str(Path(args.tlapm).resolve()), args.runs, args.seed) else 0
-    if args.mode == "modules":
+    if args.mode in ("modules", "layout"):
         if not (args.tlc and args.ref):
-            parser.error("modules needs --tlc and --ref")
-        return 1 if modules(engine, args.tlc, str(Path(args.ref).resolve()), args.runs, args.seed, args.keep) else 0
+            parser.error(args.mode + " needs --tlc and --ref")
+        world = {"modules": (module_world, "module"), "layout": (layout_world, "layout")}[args.mode]
+        return 1 if modules(engine, args.tlc, str(Path(args.ref).resolve()), args.runs, args.seed, args.keep, *world) else 0
     if args.mode in ("ref", "model"):
         if not args.ref:
             parser.error(args.mode + " needs --ref")
