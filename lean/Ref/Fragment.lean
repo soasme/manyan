@@ -142,7 +142,8 @@ end
 
 /-- The operators `op` treats apart from the rest. -/
 def special : List String :=
-  ["IF", "'", "UNCHANGED", "ENABLED", "[]", "<>", "=", "#", "[A]_", "<<A>>_", "~>", "WF_", "SF_"]
+  ["IF", "'", "UNCHANGED", "ENABLED", "[]", "<>", "=", "#", "[A]_", "<<A>>_", "~>", "WF_", "SF_",
+   "/\\", "\\/", "=>"]
 
 theorem op_strict (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o ∉ special) :
     c.op σ ρ o args = Ctx.op.strictOp c σ ρ o args := by
@@ -155,6 +156,13 @@ theorem op_strict (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o �
   · split <;> simp_all
   · split <;> simp_all
   · rfl
+
+/-- `/\`, `\/` and `=>` are `connective`. -/
+theorem op_conn (c : Ctx) {σ ρ o a v} (hl : c.lookup ρ o = none) (ho : o = "/\\" ∨ o = "\\/" ∨ o = "=>") :
+    c.op σ ρ o [a, v] = .bool <$>
+      connective o (c.w.boolish 20 ρ a) (c.w.boolish 20 ρ v) (c.ev σ ρ a >>= asBool) (c.ev σ ρ v >>= asBool) := by
+  unfold Ctx.op; rw [hl]
+  rcases ho with rfl | rfl | rfl <;> rfl
 
 /-! ## Kinds and denotations -/
 
@@ -550,6 +558,15 @@ theorem anyOf_good : ∀ l : List (M Bool × Prop), (∀ p ∈ l, Good p.1 (· =
             obtain ⟨p, hp, hp2⟩ := ha.1 rfl
             exact ⟨fun _ => ⟨p, .tail _ hp, hp2⟩, fun _ => rfl⟩)
       · rw [e]; exact Good.unknown
+
+/-- An operand of logic answering `P`, passed on answering it. -/
+theorem operand_good {b} {r : M Bool} {P : Prop} {k : M Bool → M Bool} {Ψ : Bool → Prop}
+    (hr : Good r (· = true ↔ P)) (hk : ∀ a : M Bool, Good a (· = true ↔ P) → Good (k a) Ψ) :
+    Good (operand b r k) Ψ := by
+  unfold operand
+  split
+  · exact hk r hr
+  · exact hr.bind fun x hx => hk _ (Good.pure hx)
 
 /-- `strictAll` of results each answering a proposition. -/
 theorem strictAll_good : ∀ l : List (M Bool × Prop), (∀ p ∈ l, Good p.1 (· = true ↔ p.2)) →
@@ -2665,25 +2682,29 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
     show Good ((tie _ w n).op σ _ _ _) _
-    rw [op_strict _ (hl.lookup n) (by simp [special])]
-    exact strictOp2_good (by decide) (ihp n hn σ) (ihq n hn σ) (fun _ h => h.force hn (by omega))
-      (fun _ h => h.force hn (by omega)) fun A B ⟨_, dp, a, ea, ha⟩ ⟨_, dq, b, eb, hb⟩ => by
-        subst ea eb
-        rw [strict_two _ (by decide) (by decide) (by decide)]
-        exact Good.pure ⟨_, by simp only [den]; exact rfl, a && b, by simp, by
-          rw [Bool.and_eq_true, D.holds, D.holds, D.get_of dp, D.get_of dq]; exact and_congr ha hb⟩
+    rw [op_conn _ (hl.lookup n) (by simp)]
+    unfold connective
+    refine Good.map (Φ := fun b => b = true ↔ (den δ' p).holds ∧ (den δ' q).holds)
+      (operand_good (asBool_good (ihp n hn σ)) fun x hx => operand_good (asBool_good (ihq n hn σ)) fun y hy => ?_)
+      fun b hb => holds_bool (δ := δ') (e := .op "/\\" [p, q]) (by simp only [den]; exact rfl) (by simpa [D.holds] using hb)
+    have := allOf_good [(x, (den δ' p).holds), (y, (den δ' q).holds)] (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]; exact ⟨hx, hy⟩)
+    simp only [List.map_cons, List.map_nil] at this
+    simpa using this
   | @or _ _ ρ' δ' p q hl _ _ ihp ihq =>
     fragcase
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
     show Good ((tie _ w n).op σ _ _ _) _
-    rw [op_strict _ (hl.lookup n) (by simp [special])]
-    exact strictOp2_good (by decide) (ihp n hn σ) (ihq n hn σ) (fun _ h => h.force hn (by omega))
-      (fun _ h => h.force hn (by omega)) fun A B ⟨_, dp, a, ea, ha⟩ ⟨_, dq, b, eb, hb⟩ => by
-        subst ea eb
-        rw [strict_two _ (by decide) (by decide) (by decide)]
-        exact Good.pure (holds_bool (δ := δ') (e := .op "\\/" [p, q]) (b := a || b) (by simp only [den]; exact rfl) (by
-          rw [Bool.or_eq_true, D.holds, D.holds, D.get_of dp, D.get_of dq]; exact or_congr ha hb))
+    rw [op_conn _ (hl.lookup n) (by simp)]
+    unfold connective
+    refine Good.map (Φ := fun b => b = true ↔ (den δ' p).holds ∨ (den δ' q).holds)
+      (operand_good (asBool_good (ihp n hn σ)) fun x hx => operand_good (asBool_good (ihq n hn σ)) fun y hy => ?_)
+      fun b hb => holds_bool (δ := δ') (e := .op "\\/" [p, q]) (by simp only [den]; exact rfl) (by simpa [D.holds] using hb)
+    have := anyOf_good [(x, (den δ' p).holds), (y, (den δ' q).holds)] (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]; exact ⟨hx, hy⟩)
+    simp only [List.map_cons, List.map_nil] at this
+    simpa using this
   | @not _ _ ρ' δ' p hl _ ihp =>
     fragcase
     refine sem_good fun n hnN σ => ?_

@@ -11,7 +11,9 @@ modules. Evaluation nests at most `n` deep.
 Where TLA⁺ does not say what a value is (`<<>>[1]`, `1 = "a"`,
 `CHOOSE x \in {} : TRUE`), the result is `undef`: any value is right.
 Logic is strict: a connective or quantifier whose operand is not known
-to be a Boolean is `undef`, though TLC may answer.
+to be a Boolean is `undef`, though TLC may answer. But `=`, `\in` and the
+like are Booleans whatever values TLA⁺ leaves open (`World.boolish`), so
+`FALSE /\ Head(<<>>) = 1` is FALSE, as is `FALSE /\ e` for any such `e`.
 
 Some questions have answers no program computes: whether `\A x \in Nat :
 P` holds, or which element `CHOOSE` takes. The oracle `O` answers them.
@@ -266,6 +268,17 @@ def anyOf : List (M Bool) → M Bool
 def allOf (l : List (M Bool)) : M Bool :=
   (! ·) <$> anyOf (l.map fun r => (! ·) <$> r)
 
+/-- `r` as an operand of logic: as it is if it is a Boolean whatever TLA⁺
+leaves open (`b`), else only once it is known to be one. -/
+def operand (b : Bool) (r : M Bool) (k : M Bool → M Bool) : M Bool :=
+  if b then k r else r >>= fun x => k (pure x)
+
+/-- `/\`, `\/` or `=>`: a side that decides it decides it, if the other
+side is a Boolean whatever TLA⁺ leaves open (`bx`, `by`); else strict. -/
+def connective (o : String) (bx by_ : Bool) (x y : M Bool) : M Bool :=
+  operand bx x fun x => operand by_ y fun y =>
+    if o == "/\\" then allOf [x, y] else if o == "\\/" then anyOf [x, y] else anyOf [(! ·) <$> x, y]
+
 /-- Strict: every operand must be a Boolean. -/
 def strictAll (l : List (M Bool)) : M Bool := do
   let bs ← l.mapM id
@@ -286,6 +299,33 @@ structure World where
   vars : List String := []
   states : Option (List State) := none
   enabled : Option (State → Env → Expr → M Bool) := none
+
+/-- Whether `e` is a Boolean whatever values TLA⁺ leaves open: `=`, `#`,
+`\\in`, `\\notin`, `\\subseteq`, `UNCHANGED` and `ENABLED` always are, and so
+are logic, `IF` and `CASE` with `OTHER` of such, through definitions `n`
+deep. -/
+def World.boolish (w : World) : Nat → Env → Expr → Bool
+  | 0, _, _ => false
+  | n + 1, ρ, e =>
+    let find (x : String) := ρ.lookup x <|> w.defs.lookup x
+    match e with
+    | .bool _ => true
+    | .op o args =>
+      if ["=", "#", "\\in", "\\notin", "\\subseteq", "UNCHANGED", "ENABLED"].contains o then true
+      else if ["/\\", "\\/", "~", "=>", "<=>", "IF"].contains o then args.all (w.boolish n ρ)
+      else match find o with
+        | some (.op ps body ρ') => ps.length == args.length &&
+          w.boolish n ((ps.zip (args.map fun a => Def.expr a ρ)) ++ ρ') body
+        | _ => false
+    | .name x => match find x with
+      | some (.expr d ρ') | some (.op [] d ρ') => w.boolish n ρ' d
+      | some (.val (.bool _)) => true
+      | _ => false
+    | .bind .all x _ body | .bind .ex x _ body => w.boolish n ((x, .val (.int 0)) :: ρ) body
+    | .letIn x ps d body => w.boolish n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
+    | .case arms other => arms.all (fun (p, a) => w.boolish n ρ p && w.boolish n ρ a) &&
+      (other.map (w.boolish n ρ)).getD false
+    | _ => false
 
 structure Ctx where
   O : Oracle
@@ -593,6 +633,10 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     | "[A]_" => do let x ← c.ev σ ρ a >>= asBool; let u ← c.unchanged σ ρ v; pure (.bool (x || u))
     | "<<A>>_" => do let x ← c.ev σ ρ a >>= asBool; let u ← c.unchanged σ ρ v; pure (.bool (x && !u))
     | "~>" | "WF_" | "SF_" => unknown "a temporal formula where a value is needed"
+    -- Of two Booleans, whichever TLA⁺ leaves open, `FALSE /\ e` is FALSE,
+    -- `TRUE \/ e` TRUE: a side that decides it decides it.
+    | "/\\" | "\\/" | "=>" => .bool <$>
+      connective o (c.w.boolish 20 ρ a) (c.w.boolish 20 ρ v) (c.ev σ ρ a >>= asBool) (c.ev σ ρ v >>= asBool)
     | _ => strictOp
   | none, _ => strictOp
 where

@@ -102,6 +102,23 @@ theorem allOf {l1 l2 : List (M Bool)} (h : Pointwise r.R l1 l2) : r.R (Ref.allOf
   | nil => exact .nil
   | cons hab _ ih => exact .cons (r.not hab) ih
 
+theorem operand (b) {r1 r2 : M Bool} {k1 k2 : M Bool → M Bool} (hr : r.R r1 r2)
+    (hk : ∀ {a1 a2}, r.R a1 a2 → r.R (k1 a1) (k2 a2)) : r.R (Ref.operand b r1 k1) (Ref.operand b r2 k2) := by
+  unfold Ref.operand
+  split
+  · exact hk hr
+  · exact r.bind hr fun _ => hk r.refl
+
+theorem connective (o bx by_) {x1 x2 y1 y2 : M Bool} (hx : r.R x1 x2) (hy : r.R y1 y2) :
+    r.R (Ref.connective o bx by_ x1 y1) (Ref.connective o bx by_ x2 y2) := by
+  unfold Ref.connective
+  refine r.operand bx hx fun hx => r.operand by_ hy fun hy => ?_
+  split
+  · exact r.allOf (.cons hx (.cons hy .nil))
+  split
+  · exact r.anyOf (.cons hx (.cons hy .nil))
+  · exact r.anyOf (.cons (r.not hx) (.cons hy .nil))
+
 theorem strictAll {l1 l2 : List (M Bool)} (h : Pointwise r.R l1 l2) :
     r.R (Ref.strictAll l1) (Ref.strictAll l2) := by
   unfold Ref.strictAll
@@ -156,6 +173,7 @@ macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible f
   | apply (Rel.anyOf _)
   | apply (Rel.allOf _)
   | apply (Rel.strictAll _)
+  | apply (Rel.connective _ _ _)
   | exact Pointwise.nil
   | apply Pointwise.cons
   | apply (Rel.pointwise_append _)

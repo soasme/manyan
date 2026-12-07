@@ -37,6 +37,13 @@ MUTANTS = [
      'if l.endsWith ": Stuttering" then break'),
     ("the step back to the loop not checked", 'Main.lean',
      '| .ok false => return out ++ [s!"not a lasso {j + 1}"]', '| .ok false => out := out ++ [s!"loop {j + 1}"]'),
+    ("logic strict again: FALSE /\\ Head(<<>>) = 1 undefined", 'Ref/Sem.lean',
+     'connective o (c.w.boolish 20 ρ a) (c.w.boolish 20 ρ v)', 'connective o false false'),
+    ("logic of any shape decided: FALSE /\\ <<>>[1] FALSE", 'Ref/Sem.lean',
+     'connective o (c.w.boolish 20 ρ a) (c.w.boolish 20 ρ v)', 'connective o true true'),
+    ("IF a Boolean whatever its condition", 'Ref/Sem.lean',
+     '"/\\\\", "\\\\/", "~", "=>", "<=>", "IF"].contains o then args.all (w.boolish n ρ)',
+     '"/\\\\", "\\\\/", "~", "=>", "<=>"].contains o then args.all (w.boolish n ρ)\n      else if o == "IF" then (args.drop 1).all (w.boolish n ρ)'),
     ("an operator out of scope accepted", 'Ref/Check.lean',
      '  checkScope mods m\n', ''),
     ("evaluation errors lose their state", 'Main.lean',
@@ -56,6 +63,8 @@ def failing():
         out = m + ''.join(u) + '.model.out'
         got = subprocess.run([R, 'model', f'{m}.tla', f'{m}.cfg'] + u, capture_output=True, text=True).stdout
         if got != open(out).read(): bad.append(f'model {m} {" ".join(u)}'.strip())
+    got = subprocess.run([R], stdin=open('exprs'), capture_output=True, text=True).stdout
+    if got != open('exprs.out').read(): bad.append('exprs')
     return bad
 
 survived = 0

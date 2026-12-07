@@ -1,0 +1,22 @@
+FALSE
+FALSE
+TRUE
+TRUE
+TRUE
+undefined: Tail of the empty sequence
+undefined: a function applied outside its domain
+undefined: a function applied outside its domain
+undefined: a function applied outside its domain
+undefined: a function applied outside its domain
+FALSE
+undefined: CASE with no true guard
+FALSE
+FALSE
+undefined: a Boolean operand that is not a Boolean
+FALSE
+FALSE
+unknown: a quantifier over a set not enumerated
+FALSE
+FALSE
+TRUE
+undefined: a function applied outside its domain
