@@ -428,12 +428,12 @@ partial def primary : P Expr := do
     expect "("
     let s ← expr
     expect ","
-    expect "LAMBDA"
-    let x ← ident
-    expect ":"
-    let p ← expr
+    let t ← expr   -- LAMBDA x : p, or an operator's name
     expect ")"
-    suffix (.bind .select x s p)
+    match t with
+    | .lambda [x] p => suffix (.bind .select x s p)
+    | .name g => suffix (.bind .select "$a" s (.op g [.name "$a"]))
+    | _ => throw "SelectSeq with a test other than a LAMBDA or an operator's name"
   | .id l =>
     if (← isSym ":") && (← peek 1) == .sym ":" then   -- L :: e, e named D!L
       let _ ← next; let _ ← next
