@@ -8,12 +8,17 @@ the definitions of the standard modules.
 
 ```sh
 lake build                       # .lake/build/bin/ref
-lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior  # checks the proofs below
+lake build Ref.Audit             # checks the proofs below, and what they rest on
 echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/ref
 {1, 3, 5}
 printf '<<>>[1]\n' | .lake/build/bin/ref
 undefined: a function applied outside its domain
 ```
+
+`Ref/Audit.lean` lists the headline theorems, the statements to read in
+full, and fails if one rests on an axiom beyond Lean's three
+(`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
+`native_decide` or `implemented_by` beneath it would add one.
 
 A line `EXPR<TAB>VALUE` asks whether `EXPR` equals `VALUE`: `same`, or
 `differs: ` and its value. `make fuzz-ref` sends it random expressions

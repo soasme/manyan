@@ -1,0 +1,50 @@
+import Lean.Elab.Command
+import Lean.Util.CollectAxioms
+import Ref.Check
+import Ref.Sound
+import Ref.Choice
+import Ref.Canon
+import Ref.Lazy
+import Ref.Mono
+import Ref.Twin
+import Ref.Fragment
+import Ref.Behavior
+
+/-!
+# What is proved, and on what
+
+The headline theorems, each to be read in full: the statements are what
+a reader trusts, the proofs what Lean checks. `#assert_axioms` fails the
+build if one rests on more than Lean's three axioms (`propext`,
+`Classical.choice`, `Quot.sound`): a `sorry`, `native_decide` or
+`implemented_by` anywhere beneath it would add one.
+-/
+
+open Lean Elab Command in
+/-- Fails unless the theorem rests only on `propext`, `Classical.choice`
+and `Quot.sound`. -/
+elab "#assert_axioms " ids:ident+ : command => do
+  for id in ids do
+    let n ← liftCoreM (realizeGlobalConstNoOverloadWithInfo id)
+    let axs ← liftCoreM (collectAxioms n)
+    let bad := axs.filter fun a => ![``propext, ``Classical.choice, ``Quot.sound].contains a
+    unless bad.isEmpty do throwErrorAt id "{n} rests on {bad.toList}"
+
+namespace Ref
+
+-- The definition: answers agree across oracles and depths (`Ref/Sound.lean`, `Ref/Mono.lean`).
+#assert_axioms sem_agree sem_mono
+-- `=` and `CHOOSE` on values written differently (`Ref/Choice.lean`, `Ref/Canon.lean`).
+#assert_axioms eqSound_tie choose_eq computed_eq canon_feq plain_inj
+-- The search finds each reachable state at its least depth (`Ref/Behavior.lean`).
+#assert_axioms Sys.behaves_iff explore_sound explore_least explore_complete exploreFast_eq
+#assert_axioms firstBad_some firstBad_none searched_inj
+-- Traces and lassos, and temporal formulas on them.
+#assert_axioms accepts_behaves lasso_behaves holdsOnLasso_iff wf_iff sf_iff
+-- A violation `ref model` reports is shown by a fair behavior (`Ref/Check.lean`).
+#assert_axioms Model.validate_sound
+-- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
+#assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
+#assert_axioms Frag.mono Fits.eq_good
+
+end Ref
