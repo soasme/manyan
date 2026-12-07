@@ -493,6 +493,7 @@ def seqArg (v : Val) : M (List Val) :=
 def strict1 (o : String) (S : Val) : M Val :=
   match o with
   | "PrintT" => pure (.bool true)   -- TLC: PrintT(out) == TRUE
+  | "TLCEval" => pure S              -- TLC: TLCEval(v) == v
   | "~" => .bool <$> (! ·) <$> asBool S
   | "-." => do pure (.int (- (← asInt S)))
   | "DOMAIN" => domain S

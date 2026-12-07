@@ -144,7 +144,7 @@ def builtinModule : String → Option String
   | "-." | "Int" => some "Integers"
   | "Seq" | "Len" | "\\o" | "Append" | "Head" | "Tail" | "SubSeq" => some "Sequences"
   | "IsFiniteSet" | "Cardinality" => some "FiniteSets"
-  | ":>" | "@@" | "Print" | "PrintT" | "Assert" => some "TLC"
+  | ":>" | "@@" | "Print" | "PrintT" | "Assert" | "TLCEval" => some "TLC"
   | _ => none
 
 /-- The standard modules whose operators extending (or instancing) the
