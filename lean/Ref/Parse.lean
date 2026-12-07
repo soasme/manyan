@@ -36,7 +36,7 @@ def symbols : List (String × String) :=
 def words : List (String × String) :=
   [("lnot", "~"), ("neg", "~"), ("land", "/\\"), ("lor", "\\/"), ("leq", "<="), ("geq", ">="),
    ("union", "\\cup"), ("intersect", "\\cap"), ("circ", "\\o"), ("times", "\\X"), ("equiv", "<=>"),
-   ("neq", "#")]
+   ("neq", "#"), ("exists", "\\E"), ("forall", "\\A")]
 
 partial def tokenize (s : String) : Except String (Array Token) :=
   go s.toList 1 #[]
@@ -50,12 +50,11 @@ where
   | c :: cs, col, out =>
     let all := c :: cs
     if c.isWhitespace then go cs (col + 1) out
-    else if c.isDigit then
-      let ds := all.takeWhile Char.isDigit
-      go (all.drop ds.length) (col + ds.length) (push out (.num (String.ofList ds).toNat!) col)
-    else if c.isAlpha || c == '_' then
+    -- a word of letters, digits and _ is a name unless it is all digits: 1a is a name
+    else if c.isAlphanum || c == '_' then
       let w := all.takeWhile fun d => d.isAlphanum || d == '_'
-      go (all.drop w.length) (col + w.length) (push out (.id (String.ofList w)) col)
+      let t := if w.all Char.isDigit then .num (String.ofList w).toNat! else .id (String.ofList w)
+      go (all.drop w.length) (col + w.length) (push out t col)
     else if c == '"' then str cs [] (col + 1) col out
     else if c == '-' && all.take 4 == ['-', '-', '-', '-'] then
       let n := (all.takeWhile (· == '-')).length

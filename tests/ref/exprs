@@ -41,3 +41,6 @@ Len("abc")
 {{1}, {{}}} = {"a"}
 <<\b101, \B11, \o17, \O7, \h1F, \Hff>>
 <<1>> \o <<2>>
+\exists x \in {1,2} : x = 2
+\forall x \in {1,2} : x > 1
+LET 1a == 3 IN 1a + 10

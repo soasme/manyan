@@ -41,3 +41,6 @@ undefined: = between values of different kinds
 undefined: = between values of different kinds
 <<5, 3, 15, 7, 31, 255>>
 <<1, 2>>
+TRUE
+FALSE
+13
