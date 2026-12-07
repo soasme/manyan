@@ -166,7 +166,7 @@ MUTANTS = [
     ("INSTANCE N WITH c <- e without a name: c one name for all", 'Ref/Check.lean',
      '      else (if p.isEmpty then i.module else p) ++ "$" ++ x\n', '      else p ++ "$" ++ x\n'),
     ("LET instance: the names bound around it not passed", 'Ref/Parse.lean',
-     '        let caps := ((i.substs.flatMap (·.2.uses)).filter fun z => sc.contains z && !ps.contains z).eraseDups\n',
+     '        let caps := (sc.filter (!ps.contains ·)).eraseDups\n',
      '        let caps : List String := []\n'),
     ("$capture: M!D alone applied, though D has parameters", 'Ref/Check.lean',
      '        if k == 0 then .op z caps else\n', '        if true then .op z caps else\n'),

@@ -435,7 +435,8 @@ partial def primary : P Expr := do
     pure (.case arms.toList other)
   | .id "LET" => do
     let mut defs := #[]
-    -- I, the name it is lifted under, and the names bound here it uses, passed to it first
+    -- I, the name it is lifted under, and the names bound here, passed to it first: a
+    -- substitution may use them, and one by name, of a constant or variable of N, is one
     let mut named : Array (String × String × List String) := #[]
     let mut values : List String := []   -- the LET's definitions of values so far
     while !(← isId "IN") do
@@ -446,7 +447,7 @@ partial def primary : P Expr := do
         let i ← binding values (instanceP x ps)
         let y := s!"{x}${(← get).module}${(← get).lets}"
         let sc := values ++ (← get).scope
-        let caps := ((i.substs.flatMap (·.2.uses)).filter fun z => sc.contains z && !ps.contains z).eraseDups
+        let caps := (sc.filter (!ps.contains ·)).eraseDups
         named := named.push (x, y, caps)
         modify fun s => { s with lifted := s.lifted.push { i with name := y, params := caps ++ ps },
                                  lets := s.lets + 1 }

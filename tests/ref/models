@@ -51,3 +51,4 @@ LetCapture
 NestedParams
 OpSubst
 Theorems
+LetImplicit
