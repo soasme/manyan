@@ -58,6 +58,8 @@ for out in sorted(spec.rglob("*.out")):
         # an answer about the whole trace, or about its steps (`behavior undefined: ...`)
         why = got[1].removeprefix("behavior ") if len(got) > 1 else got[0]
         counts[why.split(":")[0]] += 1
+        if "-v" in sys.argv:
+            print(f"{key} | {why}")
         if "does not extend" in why:
             failed.append(f"{key}: {why}")
 print(", ".join(f"{n} {k}" for k, n in counts.most_common()), f"of {sum(counts.values())} traces TLC prints")

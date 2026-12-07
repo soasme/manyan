@@ -22,3 +22,5 @@ scope/Trailing
 scope/Inside
 scope/Deep
 Assign
+Bag
+BagScope
