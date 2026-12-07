@@ -7,8 +7,9 @@ import Ref.Check
 A trace is read as TLC prints it (`readTlc`), or in ITF (`readItf`).
 
 TLC prints each state as `State N: <...>` and the conjunction of its
-variables' values, `/\ x = e`, up to a blank line; a lasso ends with
-`Back to state K` or `State N: Stuttering`. Manyan prints the same.
+variables' values, `/\ x = e`, up to a blank line (with `-difftrace`, of
+those that change); a lasso ends with `Back to state K` or `State N:
+Stuttering`. Manyan prints the same.
 
 ITF is the trace format Apalache, Quint and Manyan's `-run-dir` write: a
 JSON object whose `states` are records of the variables, and whose `loop`,
@@ -166,15 +167,17 @@ partial def conjunctsOf : Expr → List Expr
   | .op "/\\" [a, b] => conjunctsOf a ++ conjunctsOf b
   | e => [e]
 
-/-- The state a conjunction `/\ x = e` of each variable says. -/
-def tlcState (md : Model) (vars : List String) (text : String) : M State := do
+/-- The state a conjunction `/\ x = e` of the variables says, each one
+it leaves out as in `prev`, as TLC's `-difftrace` prints a state. -/
+def tlcState (md : Model) (vars : List String) (prev : Option State) (text : String) : M State := do
   let e ← match parse text with
     | .ok e => pure e
     | .error why => undef s!"a state that does not parse: {why}"
   let eqs := (conjunctsOf e).filterMap fun | .op "=" [.name x, v] => some (x, v) | _ => none
-  vars.mapM fun x => match eqs.lookup x with
-    | some v => do pure (x, Val.canon (← md.c.ev .empty (modelValues md.c.w.defs v) v))
-    | none => undef s!"a state without the variable {x}"
+  vars.mapM fun x => match eqs.lookup x, prev.bind (·.lookup x) with
+    | some v, _ => do pure (x, Val.canon (← md.c.ev .empty (modelValues md.c.w.defs v) v))
+    | none, some v => pure (x, v)
+    | none, none => undef s!"a state without the variable {x}"
 
 /-- The states of the first trace TLC prints in `text`, and the state its
 last goes back to. -/
@@ -185,7 +188,7 @@ def readTlc (md : Model) (vars : List String) (text : String) : M (List State ×
   for l in (text.splitOn "\n").map (·.trimAsciiEnd.toString) ++ [""] do
     let start := l.startsWith "State " || l.startsWith "Back to state "
     if start || l.isEmpty then
-      if let some ls := cur then states := states.push (← tlcState md vars (" ".intercalate ls))
+      if let some ls := cur then states := states.push (← tlcState md vars states.back? (" ".intercalate ls))
       cur := none
     if l.startsWith "Back to state " then
       loopTo := (((l.drop 14).takeWhile Char.isDigit).toString.toNat?).map (· - 1)
@@ -200,6 +203,6 @@ def readTlc (md : Model) (vars : List String) (text : String) : M (List State ×
 
 /-- A trace in ITF if it is JSON, else as TLC prints it. -/
 def readTraceText (md : Model) (vars : List String) (text : String) : M (List State × Option Nat) :=
-  if text.trimAsciiStart.startsWith "{" then readItf md vars text else readTlc md vars text
+  if (Lean.Json.parse text).isOk then readItf md vars text else readTlc md vars text
 
 end Ref

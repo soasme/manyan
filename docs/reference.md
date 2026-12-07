@@ -104,6 +104,8 @@ the values Manyan prints for them. A checker can be tested the same way.
 - Reading a trace: the values in TLC's output and in ITF.
 - The translation of a temporal formula into the logic `Ltl.Sat`
   interprets.
+- One known deviation: in `[f EXCEPT ![d] = e]`, `ref` binds `@` to the
+  value of `f[d]`, so `@'` is `@` where TLA⁺ has `(f[d])'`.
 
 [lean/README.md](../lean/README.md) explains where `ref`'s answers
 differ from TLC's and why. When they differ on a verdict, the semantics

@@ -555,7 +555,7 @@ structure Config where
 def sections : List String :=
   ["INIT", "NEXT", "SPECIFICATION", "INVARIANT", "INVARIANTS", "PROPERTY", "PROPERTIES",
    "CONSTANT", "CONSTANTS", "CONSTRAINT", "CONSTRAINTS", "ACTION_CONSTRAINT", "ACTION_CONSTRAINTS",
-   "CHECK_DEADLOCK", "SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION"]
+   "CHECK_DEADLOCK", "SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION", "POSTCONDITIONS", "_POSSIBLE", "_PERIODIC"]
 
 partial def configP : P Config := do
   let mut c : Config := {}
@@ -568,14 +568,19 @@ partial def configP : P Config := do
       if sections.contains w then
         part := w
         if w == "CHECK_DEADLOCK" then c := { c with deadlock := (← ident) == "TRUE" }
-        if ["SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION"].contains w then
+        if ["SYMMETRY", "VIEW", "ALIAS", "POSTCONDITION", "POSTCONDITIONS"].contains w then
           let _ ← ident
           c := { c with other := c.other ++ [w] }
         continue
       match part with
-      | "INIT" => c := { c with init := some w }
-      | "NEXT" => c := { c with next := some w }
-      | "SPECIFICATION" => c := { c with spec := some w }
+      | "INIT" | "NEXT" | "SPECIFICATION" =>
+        if (match part with | "INIT" => c.init | "NEXT" => c.next | _ => c.spec).isSome then
+          throw s!"{w}, a second name for {part}"
+        c := match part with
+          | "INIT" => { c with init := some w }
+          | "NEXT" => { c with next := some w }
+          | _ => { c with spec := some w }
+      | "_POSSIBLE" | "_PERIODIC" => c := { c with other := c.other ++ [part] }
       | "INVARIANT" | "INVARIANTS" => c := { c with invariants := c.invariants ++ [w] }
       | "PROPERTY" | "PROPERTIES" => c := { c with properties := c.properties ++ [w] }
       | "CONSTRAINT" | "CONSTRAINTS" => c := { c with constraints := c.constraints ++ [w] }

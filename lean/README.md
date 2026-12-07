@@ -108,7 +108,14 @@ P violated`, and a safety one where it says `behavior` and `invariant I`
 at its last state. It needs no universe: steps are evaluated, not
 searched for. `ENABLED`, which fairness uses, ranges over the states of
 the universe `U` if one is given, and is `unknown` without one, so is
-each line that needs it. `make test-ref` runs it on `tests/ref`.
+each line that needs it. `make test-ref` runs it on `tests/ref`, and on
+the 427 traces TLC prints in `tests/spec`: 350 are behaviors, the rest
+use what `ref` leaves `undefined` or `unknown` (`ALIAS`, `TLCGet`, an
+error TLC reports midway) or do not parse, and five are not behaviors,
+each for a reason `tests/ref_spec.py` gives: TLC's `-dump` and `-view`
+print other things than traces, under a `VIEW` TLC rebuilds a trace
+from fingerprints that no step allows, and `ref` binds `@` in `EXCEPT` to
+`f[d]`'s value, so `@'` is `@` where TLA⁺ has `(f[d])'`.
 
 ## One definition, two oracles
 

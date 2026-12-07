@@ -1,14 +1,14 @@
 # The reference semantics in lean/: each change checks its proofs, runs
-# ref trace on tests/ref, and keeps the ref binary for Linux and macOS as
+# ref trace on tests/ref and on the traces TLC prints in tests/spec, and keeps the ref binary for Linux and macOS as
 # an artifact.
 name: lean
 
 on:
   push:
     branches: [main]
-    paths: ["lean/**", "tests/ref/**", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", ".github/workflows/lean.yml"]
   pull_request:
-    paths: ["lean/**", "tests/ref/**", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", ".github/workflows/lean.yml"]
   workflow_dispatch:
 
 jobs:
