@@ -741,8 +741,11 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
     | .id "VARIABLE" | .id "VARIABLES" => let _ ← next; m := { m with vars := m.vars ++ (← names) }
     | .id "ASSUME" | .id "ASSUMPTION" | .id "AXIOM" =>
       let _ ← next
-      if (← peek 1) == .sym "==" then let _ ← next; let _ ← next
-      m := { m with assumes := m.assumes ++ [← expr] }
+      if (← peek 1) == .sym "==" then   -- ASSUME A == e defines A, as THEOREM does
+        let x ← ident
+        let _ ← next
+        m := { m with defs := m.defs ++ [(x, [], ← expr)], assumes := m.assumes ++ [.name x] }
+      else m := { m with assumes := m.assumes ++ [← expr] }
     | .id "THEOREM" | .id "LEMMA" | .id "PROPOSITION" | .id "COROLLARY" =>
       -- ref checks no proofs: the statement and its proof are skipped, up to a token
       -- no further in than the theorem that is not a step (<1>2) or of a proof
