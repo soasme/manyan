@@ -157,7 +157,7 @@ for name, f, a, b in MUTANTS:
     src = open(p).read()
     try:
         open(p, 'w').write(src.replace(a, b))
-        r = subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True, text=True)
+        r = subprocess.run(['lake', 'build', 'ref', 'Ref.Audit'], cwd=L, capture_output=True, text=True)
         if r.returncode != 0:
             # a theorem that no longer holds is a catch; an error in the mutated file, a bad mutant
             errors = re.findall(r'^error: (\S+?\.lean):', r.stdout + r.stderr, re.M)
@@ -169,6 +169,6 @@ for name, f, a, b in MUTANTS:
         print(f'{name}: ' + (', '.join(bad) if bad else 'SURVIVED'), flush=True)
     finally:
         open(p, 'w').write(src)
-subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True)
+subprocess.run(['lake', 'build', 'ref', 'Ref.Audit'], cwd=L, capture_output=True)
 print(f'{len(MUTANTS) - survived}/{len(MUTANTS)} mutants caught')
 sys.exit(1 if survived else 0)
