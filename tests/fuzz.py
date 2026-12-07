@@ -15,6 +15,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py modules ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py layout ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py notation ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
+       fuzz.py config ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -105,6 +106,9 @@ what they are.
 notation: as modules, worlds of one module that defines a few of the
 infix operators a module may, and prints chains of them, and of + * -
 \\div, without parentheses: their precedence decides how they group.
+
+config: as modules, worlds of a module of constants and a configuration
+that gives them values in the forms people write (see config_world).
 """
 import argparse
 import collections
@@ -2013,6 +2017,60 @@ def notation_world(rng):
     return {"M": "---- MODULE M ----\n" + "\n".join(main) + "\n====\n"}, "", prints
 
 
+def config_world(rng):
+    """A module of constants and a configuration that gives them values as
+    people write it: numbers, strings, Booleans, model values, sets of one
+    kind of them; F(1) = 2 rows; F <- G; D <- K for a constant K; sections
+    CONSTANT and CONSTANTS, comments of both kinds, spaces or none around =.
+    It prints each constant whose value has no model value, and what the
+    others make. (TLC's configuration has no negative numbers.)"""
+    consts, cfg, prints, defs, given = [], [], [], [], {}
+
+    def value(kind=None):
+        k = kind or rng.choice(["int", "str", "mv", "set", "bool"])
+        if k == "int":
+            return str(rng.randint(0, 9))
+        if k == "str":
+            return '"' + rng.choice(["", "x", "a b"]) + '"'
+        if k == "mv":
+            return rng.choice(["a", "b", "c"])
+        if k == "bool":
+            return rng.choice(["TRUE", "FALSE"])
+        of = rng.choice(["int", "str", "mv"])
+        return "{" + ", ".join(value(of) for _ in range(rng.randint(0, 3))) + "}"
+
+    for k in range(rng.randint(2, 4)):
+        consts.append(f"K{k}")
+        given[f"K{k}"] = value()
+        cfg.append(f"K{k}{rng.choice([' = ', '=', ' =  '])}{given[f'K{k}']}")
+    if rng.random() < 0.5:   # an operator constant given rows, or a definition
+        consts.append("F(_)")
+        if rng.random() < 0.5:
+            cfg += [f"F({i}) = {rng.randint(0, 9)}" for i in range(rng.randint(1, 3))]
+            prints.append("F(0)")
+        else:
+            defs.append("G(x) == x * 7")
+            cfg.append("F <- G")
+            prints.append("F(3)")
+    if rng.random() < 0.4:   # a definition replaced by a constant
+        defs.append("D == 1")
+        consts.append("Kd")
+        cfg += ["Kd = 5", "D <- Kd"]
+        prints.append("D")
+    for c in (c for c in consts if c[1:].isdigit()):
+        if not re.search(r"\b[abc]\b", given[c].replace('"a b"', "")):
+            prints.append(c)
+        prints.append(rng.choice([f"{c} = {c}", f"{{{c}}} = {{{c}, {c}}}", f"<<{c}, 1>>[2]", f"<<{c}>> # <<>>"]))
+    lines = []
+    for i, line in enumerate(cfg):
+        if i == 0 or rng.random() < 0.3:
+            lines.append(rng.choice(["CONSTANT", "CONSTANTS"]) + rng.choice(["", " \\* the constants"]))
+        lines.append("  " + line + rng.choice(["", "", " \\* a comment", " (* and another *)"]))
+    main = ["EXTENDS Integers, FiniteSets, TLC", "CONSTANT " + ", ".join(consts)] + defs
+    main.append("ASSUME PrintT(<<" + ", ".join(prints) + ">>)")
+    return {"M": "---- MODULE M ----\n" + "\n".join(main) + "\n====\n"}, "\n".join(lines) + "\n", prints
+
+
 def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, kind="module"):
     rng = random.Random(seed)
     counts = {"agree": 0, "rejected by SANY": 0, "left out": 0}
@@ -2061,7 +2119,7 @@ def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, k
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -2090,11 +2148,11 @@ def main():
         if not args.tlapm:
             parser.error("prove needs --tlapm")
         return 1 if prove(engine, str(Path(args.tlapm).resolve()), args.runs, args.seed) else 0
-    if args.mode in ("modules", "layout", "notation"):
+    if args.mode in ("modules", "layout", "notation", "config"):
         if not (args.tlc and args.ref):
             parser.error(args.mode + " needs --tlc and --ref")
         world = {"modules": (module_world, "module"), "layout": (layout_world, "layout"),
-                 "notation": (notation_world, "notation")}[args.mode]
+                 "notation": (notation_world, "notation"), "config": (config_world, "config")}[args.mode]
         return 1 if modules(engine, args.tlc, str(Path(args.ref).resolve()), args.runs, args.seed, args.keep, *world) else 0
     if args.mode in ("ref", "model"):
         if not args.ref:
