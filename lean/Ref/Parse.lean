@@ -144,6 +144,7 @@ def isSubscript : Tok → Bool
 mutual
 partial def expr (min : Nat := 0) : P Expr := do
   let mut lhs ← primary
+  let mut product := false   -- lhs is a \X this loop made, not (A \X B)
   repeat
     let found := match ← peek with
       | .sym o => (infixes.lookup o).map (o, ·)
@@ -152,9 +153,10 @@ partial def expr (min : Nat := 0) : P Expr := do
     if prec < min then break
     let _ ← next
     let rhs ← expr (prec + 1)
-    lhs := match o, lhs with
-      | "\\X", .op "\\X" fs => .op "\\X" (fs ++ [rhs])  -- A \X B \X C has three factors
-      | _, _ => infixExpr o lhs rhs
+    lhs := match o, lhs, product with
+      | "\\X", .op "\\X" fs, true => .op "\\X" (fs ++ [rhs])  -- A \X B \X C has three factors
+      | _, _, _ => infixExpr o lhs rhs
+    product := o == "\\X"
   pure lhs
 
 partial def list (close : String) : P (List Expr) := do

@@ -1,0 +1,128 @@
+"""ref model on every model tests/spec checks: the verdict the test expects
+should be the one TLA+'s meaning gives.
+
+Of a test's expected output: with no error, its distinct states and the
+depth of the search; with an invariant violated or a deadlock, that ref
+finds it at the length of the trace, and nothing before; with a temporal
+property violated, that ref finds one violated. A test whose options
+change what is checked (-simulate, -depth, -view, ...) is left out.
+Where ref cannot answer (undefined, unknown, an error, a timeout) the test
+is counted, not failed; with -v, each with why. Those ref and the test
+disagree on are listed in DIFFERS with why; any other fails. Arguments
+after ref keep only the tests whose paths hold one of them."""
+import collections, pathlib, re, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+import spec_runner
+
+# Tests whose verdict ref disagrees with, and why.
+DIFFERS = {
+    "checking/constraint_initial": "TLC counts the level of initial states the constraint drops: depth 1 of none",
+    "config/missing_init_invariant": "TLC drops the initial predicate TRUE, and finds no state; TLA+ has the empty one",
+    "config/spec_constant_true": "TLC drops the initial predicate TRUE, and finds no state; TLA+ has the empty one",
+    "checking/except_at_primed": "ref binds @ to f[d]'s value, so @' is @, not (f[d])'",
+    "checking/except_at_primed_forms": "ref binds @ to f[d]'s value, so @' is @, not (f[d])'",
+}
+
+# Options that leave the verdict as it is; a test with any other is left out.
+NEUTRAL = {"-workers", "-fp", "-seed", "-dumpTrace", "-dump", "-difftrace", "-coverage", "-terse", "-nowarning",
+           "-metadir", "-lncheck", "-deadlock", "-continue", "-checkpoint", "-gzip", "-noTE", "-cleanup"}
+
+
+def expected(text, opts):
+    """What the test's output says of the model: a dict, or None if it is no verdict."""
+    numbers = [int(n) for n in re.findall(r"^State (\d+):", text, re.M)]
+    trace = next((i for i, n in enumerate(numbers) if n != i + 1), len(numbers))   # the first trace's
+    if m := re.search(r"^Error: Invariant (\S+) is violated( by the initial state)?", text, re.M):
+        return {"invariant": (m.group(1), 1 if m.group(2) else trace)} if trace or m.group(2) else None
+    if re.search(r"^Error: Deadlock reached\.", text, re.M):
+        return {"deadlock": trace} if trace else None
+    if re.search(r"^Error: Temporal properties were violated\.", text, re.M):
+        return {"property": True}
+    if re.search(r"^Error:", text, re.M) or "-continue" in opts:
+        return None
+    states = re.search(r"^\d+ states generated, (\d+) distinct states found, 0 states left on queue\.", text, re.M)
+    depth = re.search(r"^The depth of the complete state graph search is (\d+)\.", text, re.M)
+    if not states or not depth:
+        return None
+    return {"states": int(states.group(1)), "depth": int(depth.group(1))}
+
+
+def verdict(lines):
+    """ref model's answer: a dict, or why it gives none."""
+    got = {"invariants": {}, "properties": {}}
+    for line in lines:
+        w = line.split()
+        if not w:
+            continue
+        if w[0] in ("states", "init", "depth", "deadlock") and len(w) == 2 and w[1].isdigit():
+            got[w[0]] = int(w[1])
+        elif w[0] == "invariant" and len(w) == 3:
+            got["invariants"][w[1]] = int(w[2])
+        elif w[0] == "property" and len(w) == 3:
+            got["properties"][w[1]] = w[2]
+        else:
+            return line.split(":")[0]
+    return got
+
+
+def compare(want, got, opts):
+    """Why the verdicts disagree, or None."""
+    if "states" in want:
+        if (got.get("states"), got.get("depth")) != (want["states"], want["depth"]):
+            return f"states {got.get('states')} depth {got.get('depth')}, the test {want['states']} and {want['depth']}"
+        return None
+    bad = dict(got["invariants"])
+    if "-deadlock" not in opts and "deadlock" in got:
+        bad["deadlock"] = got["deadlock"]
+    if "property" in want:
+        return None if "violated" in got["properties"].values() else f"no property violated: {got['properties']}"
+    name, at = want["invariant"] if "invariant" in want else ("deadlock", want["deadlock"])
+    if name not in bad and "violated" in got["properties"].values():   # TLC checks []P as an invariant, named P
+        return None
+    if bad.get(name) != at:
+        return f"{name} at {bad.get(name)}, the test's trace {at}"
+    if earlier := {k: v for k, v in bad.items() if v < at}:
+        return f"{earlier} before {name} at {at}"
+    return None
+
+
+def one(path):
+    opts = spec_runner.options(path)
+    config = path.read_text(errors="replace").split("\n====")[-1]
+    if (any(o.startswith("-") and o not in NEUTRAL for o in opts) or path.with_suffix(".in").exists()
+            or re.search(r"^\s*(SYMMETRY|VIEW)\b", config, re.M)):
+        return path, "left out", None
+    out = path.with_suffix(".out")
+    want = expected(out.read_text(errors="replace"), opts) if out.exists() else None
+    if want is None:
+        return path, "no verdict", None
+    with tempfile.TemporaryDirectory() as tmp:
+        d = pathlib.Path(tmp)
+        spec_runner.stage(path, d)
+        _, text, _, killed = spec_runner.guarded([str(ref), "model", path.name, path.stem + ".cfg"], d, 10, 1000)
+    if killed:
+        return path, killed.split()[0] + " " + killed.split()[-1], None
+    got = verdict(text.strip().split("\n"))
+    if isinstance(got, str):
+        if "-v" in sys.argv:
+            print(path.relative_to(spec_runner.SPEC), "|", text.strip().split("\n")[-1][:200], flush=True)
+        return path, got, None
+    return path, "agrees", compare(want, got, opts)
+
+
+ref, only = pathlib.Path(sys.argv[1]).resolve(), [a for a in sys.argv[2:] if a != "-v"]   # only: the tests whose names hold one of these
+tests = [p for p in sorted(spec_runner.SPEC.rglob("*.tla")) if not only or any(o in str(p) for o in only)]
+counts, failed = collections.Counter(), []
+with ThreadPoolExecutor(2) as pool:
+    for path, how, why in pool.map(one, tests):
+        key = str(path.relative_to(spec_runner.SPEC).with_suffix(""))
+        if why and key not in DIFFERS:
+            failed.append(f"{key}: {why}")
+        elif not why and key in DIFFERS:
+            print(f"{key}: agrees now; take it out of DIFFERS")
+        counts["differs" if why else how] += 1
+print(", ".join(f"{n} {k}" for k, n in counts.most_common()), "of the models tests/spec checks")
+for f in failed:
+    print("WRONG", f)
+sys.exit(1 if failed else 0)

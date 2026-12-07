@@ -139,6 +139,18 @@ print other things than traces, under a `VIEW` TLC rebuilds a trace
 from fingerprints that no step allows, and `ref` binds `@` in `EXCEPT` to
 `f[d]`'s value, so `@'` is `@` where TLA⁺ has `(f[d])'`.
 
+It runs `ref model` on the models `tests/spec` checks, too, whose options
+leave the verdict alone: the distinct states and depth a test expects,
+or the invariant, deadlock or property it finds violated, at the length
+of its trace (`tests/ref_model_spec.py`). 171 agree, and five differ,
+each for a reason the script gives: TLC drops an initial predicate
+`TRUE` and finds no state where TLA⁺ has the empty one, counts a level
+of initial states its constraint drops, and the `@'` above. The rest are
+answers `ref` cannot give, or tests without a verdict. And it asks `ref`
+for the values `tests/spec` prints with `ASSUME PrintT(e)`
+(`tests/ref_values_spec.py`), which found `(A \X B) \X C` read as
+`A \X B \X C`.
+
 ## One definition, two oracles
 
 `sem O n ρ e` (`Ref/Sem.lean`) is the value of `e`. Some questions
