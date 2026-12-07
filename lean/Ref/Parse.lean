@@ -681,20 +681,26 @@ structure Module where
   vars : List String := []
   defs : List (String × List String × Expr) := []
   assumes : List Expr := []
+  arities : List (String × Nat) := []   -- of the constants declared Op(_, _)
 
-def skipArity : P Unit := do
-  if ← isSym "(" then   -- CONSTANT Op(_, _)
-    while !(← isSym ")") do let _ ← next
-    let _ ← next
+/-- The arity a declaration gives, as `Op(_, _)`: 0 for a name alone. -/
+def arity : P Nat := do
+  if !(← isSym "(") then return 0
+  let _ ← next
+  let mut k := 1
+  while !(← isSym ")") do
+    if (← next) == .sym "," then k := k + 1
+  let _ ← next
+  pure k
 
-def names : P (List String) := do
-  let mut out := #[← declName]
-  skipArity
+def decls : P (List (String × Nat)) := do
+  let mut out := #[(← declName, ← arity)]
   while ← isSym "," do
     let _ ← next
-    out := out.push (← declName)
-    skipArity
+    out := out.push (← declName, ← arity)
   pure out.toList
+
+def names : P (List String) := return (← decls).map (·.1)
 
 /-- A module, and the modules inside it. A module inside another is
 named by the path to it, `A/B`, and seen, as SANY sees it, only from
@@ -723,7 +729,10 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         scope := ((n.name.splitOn "/").getLast!, n.name) :: scope
       else let _ ← next
     | .id "EXTENDS" => let _ ← next; m := { m with extends_ := (← names).map fun x => (scope.lookup x).getD x }
-    | .id "CONSTANT" | .id "CONSTANTS" => let _ ← next; m := { m with consts := m.consts ++ (← names) }
+    | .id "CONSTANT" | .id "CONSTANTS" =>
+      let _ ← next
+      let ds ← decls
+      m := { m with consts := m.consts ++ ds.map (·.1), arities := m.arities ++ ds.filter (·.2 > 0) }
     | .id "VARIABLE" | .id "VARIABLES" => let _ ← next; m := { m with vars := m.vars ++ (← names) }
     | .id "ASSUME" | .id "ASSUMPTION" | .id "AXIOM" =>
       let _ ← next

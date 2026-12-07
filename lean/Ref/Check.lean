@@ -189,7 +189,7 @@ partial def flatten (mods : List Module) (m : Module) : M Module := do
   for x in m.extends_ do
     if let some e := find x then
       let e ← flatten mods e
-      out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars,
+      out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
@@ -252,9 +252,11 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
   let substs ← cfg.substs.mapM fun (x, y) => match (ops ++ defs).lookup y with
     | some d => pure (x, d)
     | none =>
-      -- an operator of the language: Plus <- +
-      if (infixes.lookup y).isSome then pure (x, Def.op ["$a", "$b"] (.op y [.name "$a", .name "$b"]) [])
-      else undef s!"{x} <- {y}, which nothing defines"
+      -- an operator of the language or a standard module: Plus <- +, PLen <- Len
+      let binary := (infixes.lookup y).isSome
+      if !binary && (builtinModule y).isNone then undef s!"{x} <- {y}, which nothing defines" else
+      let ps := (List.range (if binary then 2 else (m.arities.lookup x).getD 0)).map (s!"${·}")
+      pure (x, if ps.isEmpty then Def.expr (.name y) [] else Def.op ps (.op y (ps.map .name)) [])
   pure { base with defs := consts ++ ops ++ substs ++ defs }
 
 /-! ## Linear-time temporal logic -/
