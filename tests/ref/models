@@ -53,3 +53,4 @@ OpSubst
 Theorems
 LetImplicit
 LetRecursive
+CfgNames
