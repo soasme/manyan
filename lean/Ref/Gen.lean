@@ -74,13 +74,36 @@ def target : (fuel : Nat) → Env → Expr → Option String
     | _ => if g.cur.isNone then g.var n ρ e else none
   | _ + 1, _, _ => none
 
+/-- The variables `UNCHANGED v` keeps: `v` a variable, a definition
+of one, or a tuple of those. -/
+def leaves : (fuel : Nat) → Env → Expr → Option (List String)
+  | 0, _, _ => none
+  | n + 1, ρ, .name x => match g.c.lookup ρ x with
+    | none => if g.c.w.vars.contains x then some [x] else none
+    | some (.expr d ρ') | some (.op [] d ρ') => leaves n ρ' d
+    | _ => none
+  | n + 1, ρ, .op "<<>>" vs =>
+    if (g.c.lookup ρ "<<>>").isNone then List.flatten <$> vs.mapM (leaves n ρ) else none
+  | _ + 1, _, _ => none
+
+/-- `t` with each variable in `xs` it does not give the value it has in
+the current state. -/
+def keep (s t : State) (xs : List String) : Option State :=
+  xs.foldlM (fun t x => if (t.lookup x).isSome then some t else
+    (s.lookup x).bind fun u => if u.canon.ground then some (g.put t x u.canon) else none) t
+
 /-- The states extending `t` that `e` allows, `fuel` bounding the
 definitions expanded. -/
 def states : (fuel : Nat) → State → Env → Expr → M (List State)
   | 0, _, _, _ => unknown "definitions nested too deep to enumerate"
   | fuel + 1, t, ρ, e =>
   let go := states fuel
-  let guard : M (List State) := do pure (if (← g.cond t ρ e) == some false then [] else [t])
+  let keeps (t : State) : M (List State) := do pure (if (← g.cond t ρ e) == some false then [] else [t])
+  let guard := keeps t
+  -- what `UNCHANGED v` keeps, then `e` checked at that state
+  let unchanged (v : Expr) : M (List State) := match g.cur, g.leaves fuel ρ v with
+    | some s, some xs => keeps ((g.keep s t xs).getD t)
+    | _, _ => guard
   match e with
   -- a definition first, as `sem` (`Ctx.op`): a module may name one as a built-in
   | .op f args => match g.c.lookup ρ f with
@@ -90,7 +113,7 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
     | none => match f, args with
       | "/\\", [a, b] => do (← go t ρ a).flatMapM (go · ρ b)
       | "\\/", [a, b] => do pure ((← go t ρ a) ++ (← go t ρ b))
-      | "[A]_", [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))
+      | "[A]_", [a, v] => do pure ((← go t ρ a) ++ (← unchanged v))
       | "<<A>>_", [a, _] => go t ρ a
       | "IF", [p, a, b] => do match ← g.cond t ρ p with
         | some true => go t ρ a
@@ -107,13 +130,7 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
           let vs ← asSet (← g.eval t ρ S)
           if vs.all Val.ground then pure (vs.map (g.put t x)) else unknown s!"{x} given a value kept unevaluated"
         | none => guard
-      | "UNCHANGED", [v] => match v with
-        | .op "<<>>" vs => go t ρ (vs.foldr (fun v e => .op "/\\" [.op "UNCHANGED" [v], e]) (.bool true))
-        | .name x => match g.c.lookup ρ x with
-          | none => if g.cur.isSome && g.c.w.vars.contains x then go t ρ (.op "=" [.op "'" [.name x], .name x]) else guard
-          | some (.expr d ρ') | some (.op [] d ρ') => go t ρ' (.op "UNCHANGED" [d])
-          | _ => guard
-        | _ => guard
+      | "UNCHANGED", [v] => unchanged v
       | _, _ => guard
   | .bind .ex x S body => do
     (← asSet (← g.eval t ρ S)).flatMapM fun v => go t ((x, .val v) :: ρ) body

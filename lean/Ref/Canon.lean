@@ -440,6 +440,56 @@ decreasing_by all_goals (simp_wf; simp at *; omega)
 /-! ## The values the evaluator computes -/
 
 /-- Every value the evaluator computes is in order. -/
+theorem nub_sorted {α} : ∀ {l : List (List Int × α)}, l.Pairwise (fun p q => Before p.1 q.1) →
+    sortBy.nub l = l
+  | [], _ => by simp [sortBy.nub]
+  | p :: l, h => by
+    rw [sortBy.nub]
+    have hd : l.dropWhile (fun q => q.1 == p.1 && p.1 != [6]) = l := by
+      cases l with
+      | nil => rfl
+      | cons q l =>
+        rw [List.dropWhile_cons_of_neg]
+        have hb := List.rel_of_pairwise_cons h (.head _)
+        simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq, not_and, Decidable.not_not]
+        exact fun e => hb.2 e.symm
+    rw [hd, nub_sorted (List.Pairwise.of_cons h)]
+
+theorem sortBy_sorted {α} (k : α → List Int) {l : List α} (h : l.Pairwise fun a b => Before (k a) (k b)) :
+    sortBy k l = l := by
+  unfold sortBy
+  rw [List.mergeSort_of_pairwise, nub_sorted]
+  · simp [List.map_map, Function.comp_def]
+  · rw [List.pairwise_map]; exact h
+  · rw [List.pairwise_map]; exact h.imp fun e => by simpa using e.1
+
+/-- A value in order is its own order. -/
+theorem canon_idem : ∀ v : Val, Canon v → v.canon = v
+  | .set l, .set hc hs => by
+    rw [canon_set]
+    have : (l.attach.map fun ⟨a, _⟩ => a.canon) = l := by
+      conv => rhs; rw [← List.map_id l, ← List.attach_map_subtype_val l, List.map_map]
+      apply List.map_congr_left
+      intro ⟨a, ha⟩ _
+      exact canon_idem a (hc a ha)
+    rw [this, sortBy_sorted _ hs]
+  | .fcn g, .fcn h1 h2 hs => by
+    rw [canon_fcn]
+    have : (g.attach.map fun ⟨p, _⟩ => (p.1.canon, p.2.canon)) = g := by
+      conv => rhs; rw [← List.map_id g, ← List.attach_map_subtype_val g, List.map_map]
+      apply List.map_congr_left
+      intro ⟨p, hp⟩ _
+      simp only [Function.comp, id]
+      rw [canon_idem p.1 (h1 p hp), canon_idem p.2 (h2 p hp)]
+    rw [this, sortBy_sorted _ hs]
+  | .bool _, _ | .int _, _ | .str _, _ | .model _, _ | .lazy _, _ => by rw [Val.canon] <;> simp
+termination_by v => sizeOf v
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ l›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹p ∈ g›; cases p; simp at *; omega)
+
 theorem sem_canon {O w n σ ρ e v} (h : sem O w n σ ρ e = .ok v) : Canon v := by
   cases n with
   | zero => simp [sem, tie, unknown, throw, throwThe, MonadExceptOf.throw] at h

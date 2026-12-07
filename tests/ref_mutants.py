@@ -44,7 +44,7 @@ MUTANTS = [
     ("enumeration takes one \\E witness", 'Ref/Gen.lean',
      '(← asSet (← g.eval t ρ S)).flatMapM fun v =>', '((← asSet (← g.eval t ρ S)).take 1).flatMapM fun v =>'),
     ("enumeration ignores the [A]_v stutter", 'Ref/Gen.lean',
-     '| "[A]_", [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))',
+     '| "[A]_", [a, v] => do pure ((← go t ρ a) ++ (← unchanged v))',
      '| "[A]_", [a, _] => go t ρ a'),
     ("ENABLED not enumerated", 'Ref/Check.lean',
      'let w := if univ.isSome then w else', 'let w := if true then w else'),

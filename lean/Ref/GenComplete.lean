@@ -187,6 +187,95 @@ theorem any_set_true (c : Ctx) {l : List Val} {p : Val → M Bool} (h : c.any (.
   unfold Ctx.any Ctx.all at h
   exact strictAll_neg_true h
 
+/-! ## Tuples -/
+
+theorem mem_tuple_graph {l : List Val} {p : Val × Val} :
+    p ∈ ((List.range l.length).map fun i => Val.int (i + 1 : Nat)).zip l ↔
+      ∃ j, ∃ hj : j < l.length, p = (.int (j + 1 : Nat), l[j]) := by
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨j, hj, rfl⟩
+    simp only [List.length_zip, List.length_map, List.length_range, Nat.min_self] at hj
+    exact ⟨j, hj, by simp⟩
+  · rintro ⟨j, hj, rfl⟩
+    exact ⟨j, by simp [hj], by simp⟩
+
+theorem mem_canon_graph {l : List Val} {p : Val × Val} :
+    p ∈ (((List.range l.length).map fun i => Val.int (i + 1 : Nat)).zip l).attach.map
+      (fun ⟨q, _⟩ => (q.1.canon, q.2.canon)) ↔
+      ∃ j, ∃ hj : j < l.length, p = (.int (j + 1 : Nat), l[j].canon) := by
+  simp only [List.mem_map, List.mem_attach, true_and, Subtype.exists]
+  constructor
+  · rintro ⟨q, hq, rfl⟩
+    obtain ⟨j, hj, rfl⟩ := mem_tuple_graph.1 hq
+    exact ⟨j, hj, by simp [Val.canon]⟩
+  · rintro ⟨j, hj, rfl⟩
+    exact ⟨_, mem_tuple_graph.2 ⟨j, hj, rfl⟩, by simp [Val.canon]⟩
+
+theorem mapM_ok_get {α β ε} {f : α → Except ε β} : ∀ {l : List α} {r}, l.mapM f = .ok r →
+    ∃ h : r.length = l.length, ∀ i (hi : i < l.length), f l[i] = .ok r[i]
+  | [], r, h => by
+    simp [pure, Except.pure] at h; subst h; exact ⟨rfl, fun i hi => by simp at hi⟩
+  | a :: l, r, h => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | error => rw [ha] at h; cases h
+    | ok b =>
+      cases hl : l.mapM f with
+      | error => rw [ha, hl] at h; cases h
+      | ok bs =>
+        rw [ha, hl] at h; cases h
+        obtain ⟨hlen, hi⟩ := mapM_ok_get hl
+        refine ⟨by simp [hlen], fun i hi' => ?_⟩
+        cases i with
+        | zero => simpa using ha
+        | succ i => simpa using hi i (by simpa using hi')
+
+theorem mapM_some_get {α β} {f : α → Option β} : ∀ {l : List α} {r}, l.mapM f = some r →
+    ∃ h : r.length = l.length, ∀ i (hi : i < l.length), f l[i] = some r[i]
+  | [], r, h => by
+    simp [pure] at h; subst h; exact ⟨rfl, fun i hi => by simp at hi⟩
+  | a :: l, r, h => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | none => rw [ha] at h; cases h
+    | some b =>
+      cases hl : l.mapM f with
+      | none => rw [ha, hl] at h; cases h
+      | some bs =>
+        rw [ha, hl] at h; cases h
+        obtain ⟨hlen, hi⟩ := mapM_some_get hl
+        refine ⟨by simp [hlen], fun i hi' => ?_⟩
+        cases i with
+        | zero => simpa using ha
+        | succ i => simpa using hi i (by simpa using hi')
+
+theorem int_ground (m : Int) : (Val.int m).ground = true := by simp [Val.ground]
+
+/-- A tuple in order gives each component in order. -/
+theorem canon_tuple {l1 l2 : List Val} (h : (tuple l1).canon = (tuple l2).canon) :
+    ∀ i (h1 : i < l1.length), ∃ h2 : i < l2.length, l1[i].canon = l2[i].canon := by
+  intro i h1
+  unfold tuple at h
+  rw [canon_fcn, canon_fcn] at h
+  simp only [Val.fcn.injEq] at h
+  have hm : ((Val.int (i + 1 : Nat)), l1[i].canon) ∈
+      (((List.range l1.length).map fun i => Val.int (i + 1 : Nat)).zip l1).attach.map
+        (fun ⟨q, _⟩ => (q.1.canon, q.2.canon)) := mem_canon_graph.2 ⟨i, h1, rfl⟩
+  obtain ⟨b, hb, hk⟩ := sortBy_complete (k := fun p : Val × Val => p.1.code) hm
+  obtain ⟨j, hj, rfl⟩ := mem_canon_graph.1 (mem_sortBy _ hb)
+  have hji : j = i := by
+    have := code_inj (int_ground _) (int_ground _) hk
+    simp only [Val.int.injEq] at this; omega
+  subst hji
+  rw [h] at hb
+  obtain ⟨j', hj', he⟩ := mem_canon_graph.1 (mem_sortBy _ hb)
+  simp only [Prod.mk.injEq, Val.int.injEq] at he
+  obtain ⟨hj'j, hv⟩ := he
+  have : j' = j := by omega
+  subst this
+  exact ⟨hj', hv⟩
+
 section
 variable {O : Oracle} {w : World} (hO : ORel Refines.rel O O)
 include hO
@@ -617,6 +706,26 @@ theorem put_ordered_tie (n s t x v) : State.Ordered w.vars ((Gen.mk (tie O w n) 
   rwa [show (Gen.mk (tie O w n) s).c.w = w from tie_w] at this
 
 omit hO in
+/-- `<<v1, ..., vn>>`, its components evaluated. -/
+theorem eval_tuple {k σ ρ vs r} (hl : (tie O w k).lookup ρ "<<>>" = none)
+    (he : (tie O w k).eval σ ρ (.op "<<>>" vs) = .ok r) : ∃ as fs,
+    vs.mapM ((tie O w k).ev σ ρ) = .ok as ∧ as.mapM (tie O w k).force = .ok fs ∧ r = tuple fs := by
+  unfold Ctx.eval at he
+  dsimp only at he
+  rw [op_strict _ hl (by simp [special])] at he
+  unfold Ctx.op.strictOp at he
+  cases hm : vs.mapM ((tie O w k).ev σ ρ) with
+  | error => rw [hm] at he; cases he
+  | ok as =>
+    rw [hm] at he
+    simp only [bind, Except.bind] at he
+    cases hf : as.mapM (tie O w k).force with
+    | error => simp [hf] at he
+    | ok fs =>
+      simp [hf, Ctx.strict, pure, Except.pure] at he
+      exact ⟨as, fs, rfl, hf, he.symm⟩
+
+omit hO in
 theorem force_ground (c : Ctx) {v : Val} (h : v.ground) : c.force v = pure v := by
   unfold Ctx.force; split
   · simp [Val.ground] at h
@@ -655,6 +764,127 @@ theorem append_ok {R F : M (List State)} {ts} (h : (do let r ← R; pure ((← F
     cases hF : F with
     | error => rw [hR, hF] at h; cases h
     | ok f => rw [hR, hF] at h; cases h; exact ⟨f, r, rfl, rfl, rfl⟩
+
+omit hO in
+theorem tuple_ground {l : List Val} (h : ∀ a ∈ l, a.ground) : (tuple l).ground := by
+  unfold tuple
+  rw [ground_fcn]
+  intro p hp
+  obtain ⟨j, hj, rfl⟩ := mem_tuple_graph.1 hp
+  exact ⟨int_ground _, h _ (List.getElem_mem hj)⟩
+
+omit hO in
+theorem mapM_force_ground (c : Ctx) : ∀ {l : List Val} {r}, (∀ a ∈ l, a.ground) → l.mapM c.force = .ok r → r = l
+  | [], r, _, h => by simp [pure, Except.pure] at h; exact h
+  | a :: l, r, hg, h => by
+    rw [List.mapM_cons, force_ground c (hg a (.head _))] at h
+    cases hl : l.mapM c.force with
+    | error => simp [hl, bind, Except.bind, pure, Except.pure] at h
+    | ok bs =>
+      simp [hl, bind, Except.bind, pure, Except.pure] at h
+      rw [← h, mapM_force_ground c (fun x hx => hg x (.tail _ hx)) hl]
+
+omit hO in
+/-- What `UNCHANGED v` keeps: its value at two states, each reading
+variables ground, is ground; and where the two are one, each variable it
+keeps has one value at both, in order. -/
+theorem leaves_same (n s) : ∀ fuel ρ v xs, (Gen.mk (tie O w n) s).leaves fuel ρ v = some xs →
+    ∀ k σ1 σ2 a b, (tie O w k).ev σ1 ρ v = .ok a → (tie O w k).ev σ2 ρ v = .ok b →
+    (∀ x u, Ctx.var σ1 x = .ok u → u.ground) → (∀ x u, Ctx.var σ2 x = .ok u → u.ground) →
+    a.ground ∧ b.ground ∧ (a = b → ∀ x ∈ xs, ∃ u1 u2, Ctx.var σ1 x = .ok u1 ∧ Ctx.var σ2 x = .ok u2 ∧
+      u1.canon = u2.canon)
+  | 0, _, _, _, h, _, _, _, _, _, _, _, _, _ => by cases h
+  | fuel + 1, ρ, v, xs, h, k, σ1, σ2, a, b, ha, hb, hg1, hg2 => by
+    cases k with
+    | zero => cases ha
+    | succ k =>
+      simp only [tie] at ha hb
+      cases ha' : (tie O w k).eval σ1 ρ v with
+      | error => rw [ha'] at ha; cases ha
+      | ok a' =>
+      cases hb' : (tie O w k).eval σ2 ρ v with
+      | error => rw [hb'] at hb; cases hb
+      | ok b' =>
+      rw [ha'] at ha; rw [hb'] at hb
+      simp only [Functor.map, Except.map, Except.ok.injEq] at ha hb
+      subst ha hb
+      cases v with
+      | name x =>
+        simp only [Gen.leaves] at h
+        unfold Ctx.eval at ha' hb'
+        dsimp only at ha' hb'
+        rw [tie_lookup O w k n] at ha' hb'
+        cases hl : (tie O w n).lookup ρ x with
+        | none =>
+          rw [hl] at h ha' hb'
+          dsimp only at h ha' hb'
+          rw [tie_w] at ha' hb'
+          split at h
+          · rename_i hc
+            cases h
+            rw [tie_w] at hc
+            rw [if_pos hc] at ha' hb'
+            refine ⟨ground_canon _ (hg1 _ _ ha'), ground_canon _ (hg2 _ _ hb'), fun e y hy => ?_⟩
+            simp only [List.mem_singleton] at hy
+            subst hy
+            exact ⟨_, _, ha', hb', e⟩
+          · cases h
+        | some d =>
+          rw [hl] at h ha' hb'
+          have go : ∀ d ρ', (Gen.mk (tie O w n) s).leaves fuel ρ' d = some xs →
+              (tie O w k).ev σ1 ρ' d = .ok a' → (tie O w k).ev σ2 ρ' d = .ok b' →
+              a'.canon.ground ∧ b'.canon.ground ∧ (a'.canon = b'.canon → ∀ x ∈ xs, ∃ u1 u2,
+                Ctx.var σ1 x = .ok u1 ∧ Ctx.var σ2 x = .ok u2 ∧ u1.canon = u2.canon) := by
+            intro d ρ' hd h1 h2
+            obtain ⟨g1, g2, hsame⟩ := leaves_same n s fuel ρ' d xs hd k σ1 σ2 a' b' h1 h2 hg1 hg2
+            refine ⟨ground_canon _ g1, ground_canon _ g2, fun e => hsame ?_⟩
+            rwa [canon_idem _ (sem_canon (show sem O w k σ1 ρ' d = .ok a' from h1)),
+              canon_idem _ (sem_canon (show sem O w k σ2 ρ' d = .ok b' from h2))] at e
+          cases d with
+          | val => cases h
+          | expr d ρ' => exact go d ρ' h ha' hb'
+          | op ps d ρ' =>
+            cases ps with
+            | nil => exact go d ρ' h ha' hb'
+            | cons => cases h
+      | op o vs =>
+        obtain rfl : o = "<<>>" := Classical.byContradiction fun ho => by simp [Gen.leaves, ho] at h
+        simp only [Gen.leaves] at h
+        split at h
+        · rename_i hl
+          simp only [Option.isNone_iff_eq_none] at hl
+          cases hm : vs.mapM ((Gen.mk (tie O w n) s).leaves fuel ρ) with
+          | none => rw [hm] at h; cases h
+          | some xss =>
+          rw [hm] at h
+          simp only [Functor.map, Option.map, Option.some.injEq] at h
+          subst h
+          have hl' : (tie O w k).lookup ρ "<<>>" = none := by rw [tie_lookup O w k n]; exact hl
+          obtain ⟨as1, fs1, hm1, hf1, rfl⟩ := eval_tuple hl' ha'
+          obtain ⟨as2, fs2, hm2, hf2, rfl⟩ := eval_tuple hl' hb'
+          obtain ⟨hlen1, hi1⟩ := mapM_ok_get hm1
+          obtain ⟨hlen2, hi2⟩ := mapM_ok_get hm2
+          obtain ⟨hlenx, hix⟩ := mapM_some_get hm
+          have IH : ∀ i (hi : i < vs.length), _ := fun i hi =>
+            leaves_same n s fuel ρ vs[i] (xss[i]'(by omega)) (hix i hi) k σ1 σ2 (as1[i]'(by omega))
+              (as2[i]'(by omega)) (hi1 i hi) (hi2 i hi) hg1 hg2
+          have gr : ∀ {l : List Val} (hl : l.length = vs.length), (∀ i (hi : i < vs.length), (l[i]'(by omega)).ground) →
+              ∀ a ∈ l, a.ground := fun hl h a ha => by
+            obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ha
+            exact h i (by omega)
+          have g1 := gr hlen1 fun i hi => (IH i hi).1
+          have g2 := gr hlen2 fun i hi => (IH i hi).2.1
+          rw [mapM_force_ground _ g1 hf1, mapM_force_ground _ g2 hf2]
+          refine ⟨ground_canon _ (tuple_ground g1), ground_canon _ (tuple_ground g2), fun e x hx => ?_⟩
+          obtain ⟨l, hl, hxl⟩ := List.mem_flatten.1 hx
+          obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hl
+          have hiv : i < vs.length := by omega
+          obtain ⟨_, hc⟩ := canon_tuple e i (by omega)
+          refine (IH i hiv).2.2 ?_ x hxl
+          rwa [canon_idem _ (sem_canon (show sem O w k σ1 ρ vs[i] = .ok _ from hi1 i hiv)),
+            canon_idem _ (sem_canon (show sem O w k σ2 ρ vs[i] = .ok _ from hi2 i hiv))] at hc
+        · cases h
+      | _ => simp [Gen.leaves] at h
 
 /-- Where a state an action allows extends `t`, enumeration from `t`
 lists one it extends. -/
