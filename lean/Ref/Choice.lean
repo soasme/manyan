@@ -198,6 +198,58 @@ theorem Ground.elems {l} (h : Ground (.set l)) : ∀ a ∈ l, Ground a := by cas
 theorem bool_of_iff {a b : Bool} (h : a = true ↔ b = true) : a = b := by
   cases a <;> cases b <;> simp_all
 
+theorem pairwise_of_pairs {P : Val → Val → Prop} : ∀ {l : List Val}, (∀ p ∈ pairs l, P p.1 p.2) → l.Pairwise P
+  | [], _ => .nil
+  | a :: l, h => List.pairwise_cons.2
+      ⟨fun b hb => h (a, b) (List.mem_append_left _ (List.mem_map_of_mem hb)),
+       pairwise_of_pairs fun p hp => h p (List.mem_append_right _ hp)⟩
+
+theorem mem_pairs {α} : ∀ {l : List α} {p : α × α}, p ∈ pairs l → p.1 ∈ l ∧ p.2 ∈ l
+  | [], _, h => by simp [pairs] at h
+  | a :: l, p, h => by
+    rcases List.mem_append.1 h with h | h
+    · obtain ⟨b, hb, rfl⟩ := List.mem_map.1 h; exact ⟨.head _, .tail _ hb⟩
+    · have := mem_pairs h; exact ⟨.tail _ this.1, .tail _ this.2⟩
+
+/-- Pigeonhole: elements apart from each other, each equal to one of `x`,
+are no more than `x`'s. -/
+theorem card_le : ∀ {x y : List Val}, (∀ a ∈ x, Ground a) → y.Pairwise (fun u v => u.feq v = false) →
+    (∀ b ∈ y, ∃ a ∈ x, Feq b a) → y.length ≤ x.length
+  | _, [], _, _, _ => Nat.zero_le _
+  | x, b :: y, gx, hy, h => by
+    obtain ⟨a, ha, eba⟩ := h b (.head _)
+    have ⟨hb, hy'⟩ := List.pairwise_cons.1 hy
+    -- `y` is equal, element by element, to `x` without what is equal to `a`
+    have sub : ∀ b' ∈ y, ∃ a' ∈ x.filter (fun a' => !a'.feq a), Feq b' a' := fun b' hb' => by
+      obtain ⟨a', ha', e⟩ := h b' (.tail _ hb')
+      refine ⟨a', List.mem_filter.2 ⟨ha', ?_⟩, e⟩
+      cases ea : a'.feq a
+      · rfl
+      · have : b.feq b' = true := feq_trans eba (feq_symm (feq_trans e ea))
+        rw [hb b' hb'] at this; cases this
+    have lt : (x.filter fun a' => !a'.feq a).length < x.length :=
+      List.length_filter_lt_length_iff_exists.2 ⟨a, ha, by simp [feq_refl (gx a ha)]⟩
+    have := card_le (fun a' h' => gx a' (List.mem_filter.1 h').1) hy' sub
+    simp only [List.length_cons]; omega
+
+open Classical in
+/-- Pigeonhole: where each element of `x` is `R` to one of `y`, and no
+two to the same, `x` is no longer than `y`. -/
+theorem pigeon {β} (R : β → β → Prop) : ∀ {x y : List β},
+    x.Pairwise (fun u u' => ∀ v ∈ y, R u v → R u' v → False) → (∀ u ∈ x, ∃ v ∈ y, R u v) →
+    x.length ≤ y.length
+  | [], _, _, _ => Nat.zero_le _
+  | u :: x, y, hx, h => by
+    obtain ⟨v0, hv0, r0⟩ := h u (.head _)
+    have ⟨hu, hx'⟩ := List.pairwise_cons.1 hx
+    have lt : (y.filter fun v => ¬ R u v).length < y.length :=
+      List.length_filter_lt_length_iff_exists.2 ⟨v0, hv0, by simp [r0]⟩
+    have := pigeon R (y := y.filter fun v => ¬ R u v)
+      (hx'.imp fun h v hv => h v (List.mem_filter.1 hv).1) fun u' hu' => by
+        obtain ⟨v, hv, r⟩ := h u' (.tail _ hu')
+        exact ⟨v, List.mem_filter.2 ⟨hv, by simpa using fun r' => hu u' hu' v hv r' r⟩, r⟩
+    simp only [List.length_cons]; omega
+
 namespace Ctx
 variable {c : Ctx} (hc : EqSound c)
 include hc
@@ -245,6 +297,21 @@ theorem feq_keys (x y : List (Val × Val)) : Feq (.set (x.map Prod.fst)) (.set (
     (∀ p ∈ x, ∃ q ∈ y, Feq p.1 q.1) ∧ (∀ q ∈ y, ∃ p ∈ x, Feq p.1 q.1) := by
   rw [feq_set]; simp
 
+theorem apart_ok {l : List Val} (gl : ∀ a ∈ l, Ground a)
+    (h : allOf ((pairs l).map fun (u, v) => (! ·) <$> c.eq u v) = .ok true) :
+    l.Pairwise (fun u v => u.feq v = false) := by
+  have hall := allOf_true h
+  refine pairwise_of_pairs fun p hp => ?_
+  have hm := hall _ (List.mem_map_of_mem (f := fun (u, v) => (! ·) <$> c.eq u v) hp)
+  obtain ⟨g1, g2⟩ := mem_pairs hp
+  cases e : c.eq p.1 p.2 with
+  | error => obtain ⟨u, v⟩ := p; simp [e, Functor.map, Except.map] at hm
+  | ok r =>
+    obtain ⟨u, v⟩ := p
+    simp only [e, Functor.map, Except.map, Except.ok.injEq, Bool.not_eq_true'] at hm
+    subst hm
+    exact (hc.eq u v false (gl u g1) (gl v g2) e).symm
+
 theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .ok r) : r = a.feq b := by
   cases ha <;> cases hb
   all_goals try (unfold Ctx.equal at h; simp [Val.isFcn, Val.isSet] at h; simp [Val.feq]; exact hc.apart _ _ h; done)
@@ -255,6 +322,28 @@ theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .
     cases r
     · obtain ⟨m, hm, e⟩ := allOf_false h
       symm; rw [Bool.eq_false_iff]; intro hf
+      rcases List.mem_cons.1 hm with rfl | hm
+      · -- the sizes: apart elements, as many on each side as members
+        have ⟨f, g⟩ := (feq_set x y).1 hf
+        split at e
+        · cases e
+        rename_i hlen
+        simp only [bind, Except.bind] at e
+        split at e; · cases e
+        rename_i dx hdx
+        cases dx
+        · cases e
+        simp only [ite_true] at e
+        cases ey : allOf ((pairs y).map fun (u, v) => (! ·) <$> c.eq u v) with
+        | error => rw [ey] at e; cases e
+        | ok dy =>
+          rw [ey] at e; cases dy
+          · cases e
+          have px := apart_ok hc hx hdx
+          have py := apart_ok hc hy ey
+          have l1 := card_le hy px fun a ha => f a ha
+          have l2 := card_le hx py fun b hb => let ⟨a, ha, e⟩ := g b hb; ⟨a, ha, feq_symm e⟩
+          exact hlen (by simp only [Bool.or_eq_true, beq_iff_eq]; exact .inl (by omega))
       rcases List.mem_append.1 hm with hm | hm <;> obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
       · have := hc.mem u y false (hx u hu) hy e
         obtain ⟨b, hb, e'⟩ := ((feq_set x y).1 hf).1 u hu
@@ -265,9 +354,9 @@ theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .
         exact this (feq_symm e')
     · have hall := allOf_true h
       refine Eq.symm ((feq_set x y).2 ⟨fun u hu => ?_, fun u hu => ?_⟩)
-      · have := hc.mem u y true (hx u hu) hy (hall _ (List.mem_append_left _ (List.mem_map_of_mem hu)))
+      · have := hc.mem u y true (hx u hu) hy (hall _ (.tail _ (List.mem_append_left _ (List.mem_map_of_mem hu))))
         exact List.any_eq_true.1 this.symm
-      · have := hc.mem u x true (hy u hu) hx (hall _ (List.mem_append_right _ (List.mem_map_of_mem hu)))
+      · have := hc.mem u x true (hy u hu) hx (hall _ (.tail _ (List.mem_append_right _ (List.mem_map_of_mem hu))))
         obtain ⟨b, hb, e⟩ := List.any_eq_true.1 this.symm
         exact ⟨b, hb, feq_symm e⟩
   · -- functions

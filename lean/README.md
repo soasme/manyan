@@ -155,7 +155,7 @@ TLC rebuilds a trace from fingerprints that no step allows.
 It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
-of its trace (`tests/ref_model_spec.py`). 199 agree, and three differ,
+of its trace (`tests/ref_model_spec.py`). 201 agree, and three differ,
 each for a reason the script gives: TLC drops an initial predicate
 `TRUE` and finds no state where TLA⁺ has the empty one, and counts a
 level of initial states its constraint drops. The rest are
@@ -468,14 +468,20 @@ the reference gives both a value, it is the same.
 - `undefined`: TLA⁺ does not say what the value is, so any value is
   right. This covers `<<>>[1]`, `Tail(<<>>)`, `CHOOSE x \in {} : TRUE`,
   `0 ^ 0`, `1 \div 0`, a set or function TLA⁺ leaves unspecified, and
-  `1 = "a"`. TLA⁺ does not say that values of different kinds differ:
-  a string might be a set, so the reference that runs leaves it open,
-  though the definition takes them apart, one answer TLA⁺ allows. Applying a non-Boolean with logic is undefined
-  too, as in `FALSE /\ <<>>[1]`, even though TLC answers `FALSE`. But
-  `=`, `#`, `\in`, `\notin`, `\subseteq`, `UNCHANGED` and `ENABLED` are
-  Booleans whatever TLA⁺ leaves open, and so is logic of them, so
-  `q # <<>> /\ x' = Head(q)` is FALSE where `q = <<>>`: a side of `/\`,
-  `\/` or `=>` that decides it decides it, if the other is such a Boolean.
+  `1 = "a"`. TLA⁺ does not say that values of different kinds differ: a
+  string might be a set, so the reference that runs leaves it open,
+  though the definition takes them apart, one answer TLA⁺ allows. What
+  TLA⁺ leaves open about members does not leave open sets of different
+  sizes: `{1} = SUBSET {1, 2}` is `FALSE`, as the members of each set,
+  with nothing kept unevaluated, differ from each other, and the sets
+  have as many members as elements, a different number (`pigeon`,
+  `Fits.functional`). `{1} = {{}}` is still undefined. Applying a
+  non-Boolean with logic is undefined too, as in `FALSE /\ <<>>[1]`,
+  even though TLC answers `FALSE`. But `=`, `#`, `\in`, `\notin`,
+  `\subseteq`, `UNCHANGED` and `ENABLED` are Booleans whatever TLA⁺
+  leaves open, and so is logic of them, so `q # <<>> /\ x' = Head(q)` is
+  FALSE where `q = <<>>`: a side of `/\`, `\/` or `=>` that decides it
+  decides it, if the other is such a Boolean.
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among
   several values, whose value only the choice function knows.

@@ -409,6 +409,58 @@ theorem anyOf_of_mem : ∀ {l : List (M Bool)}, .ok true ∈ l → anyOf l = .ok
     · have := anyOf_of_mem h
       rcases a with _ | ⟨_ | _⟩ <;> simp [anyStep, this]
 
+/-- At any depth, an atom is never apart from itself. -/
+theorem eq_atom_self (O w) (hO : O.Apart) (n) (u : Val) (hu : u.atom) : (tie O w n).eq u u ≠ .ok false := by
+  cases n with
+  | zero => simp [tie]
+  | succ n =>
+    have hO' : (tie O w n).O.Apart := by rw [tie_O]; exact hO
+    rw [tie_eq, (equal_atom _ hO' hu u).2 rfl]; simp
+
+/-- Atoms each apart from the others are distinct. -/
+theorem nodup_of_apart {c : Ctx} (hc : ∀ u : Val, u.atom → c.eq u u ≠ .ok false) {l : List Val}
+    (hl : ∀ u ∈ l, u.atom) (h : allOf ((pairs l).map fun (u, v) => (! ·) <$> c.eq u v) = .ok true) :
+    l.Nodup := by
+  have hall := allOf_true h
+  refine pairwise_of_pairs fun p hp e => ?_
+  have hm := hall _ (List.mem_map_of_mem (f := fun (u, v) => (! ·) <$> c.eq u v) hp)
+  obtain ⟨u, v⟩ := p
+  simp only at e; subst e
+  simp only at hm
+  have := hc u (hl u (mem_pairs hp).1)
+  cases e : c.eq u u with
+  | error => simp [e, Functor.map, Except.map] at hm
+  | ok r =>
+    cases r
+    · exact this e
+    · rw [e] at hm; simp [Functor.map, Except.map] at hm
+
+/-- `S = T` for enumerated sets of atoms is `FALSE` by their sizes only
+where they do not have the same atoms. -/
+theorem sizes_false {c : Ctx} (hc : ∀ u : Val, u.atom → c.eq u u ≠ .ok false) {x y : List Val}
+    (hx : ∀ u ∈ x, u.atom) (hy : ∀ u ∈ y, u.atom)
+    (e : (if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
+      if ← allOf ((pairs x).map fun (u, v) => (! ·) <$> c.eq u v)
+      then (! ·) <$> allOf ((pairs y).map fun (u, v) => (! ·) <$> c.eq u v) else pure true : M Bool) = .ok false) :
+    ¬ ∀ v, v ∈ x ↔ v ∈ y := by
+  intro hxy
+  split at e
+  · cases e
+  rename_i hlen
+  simp only [bind, Except.bind] at e
+  split at e; · cases e
+  rename_i dx hdx
+  cases dx
+  · cases e
+  simp only [ite_true] at e
+  cases ey : allOf ((pairs y).map fun (u, v) => (! ·) <$> c.eq u v) with
+  | error => rw [ey] at e; cases e
+  | ok dy =>
+    rw [ey] at e; cases dy
+    · cases e
+    exact hlen (by simp only [Bool.or_eq_true, beq_iff_eq]; exact .inl ((List.perm_ext_iff_of_nodup
+      (nodup_of_apart hc hx hdx) (nodup_of_apart hc hy ey)).2 hxy).length_eq)
+
 theorem mem_atoms (O w n) (hO : O.Apart) {l : List Val} (hl : ∀ u ∈ l, u.atom) (v) :
     (tie O w (n + 2)).mem v (.set l) = .ok true ↔ v ∈ l := by
   rw [tie_mem]; unfold Ctx.member; rw [tie_eq]
@@ -843,6 +895,8 @@ theorem equal_twin {v} (hv : Probe v) :
     rw [decide_eq_decide.2 key]
     cases b1
     · obtain ⟨m, hm', e⟩ := allOf_false h1
+      rcases List.mem_cons.1 hm' with rfl | hm'
+      · exact (decide_eq_false (sizes_false (eq_atom_self _ w (apart_classical χ) _) hx hy e)).symm
       rcases List.mem_append.1 hm' with h | h <;> obtain ⟨a, ha, rfl⟩ := List.mem_map.1 h
       · have : a ∉ y := fun h' => by
           have := (mem_atoms _ w n (apart_classical χ) hy a).2 h'; rw [e] at this; cases this
@@ -852,8 +906,8 @@ theorem equal_twin {v} (hv : Probe v) :
         exact (decide_eq_false fun h => this ((h a).2 ha)).symm
     · have h := allOf_true h1
       refine (decide_eq_true fun a => ⟨fun ha => ?_, fun ha => ?_⟩).symm
-      · exact (mem_atoms _ _ _ (apart_classical χ) hy a).1 (h _ (List.mem_append_left _ (List.mem_map_of_mem ha)))
-      · exact (mem_atoms _ _ _ (apart_classical χ) hx a).1 (h _ (List.mem_append_right _ (List.mem_map_of_mem ha)))
+      · exact (mem_atoms _ _ _ (apart_classical χ) hy a).1 (h _ (.tail _ (List.mem_append_left _ (List.mem_map_of_mem ha))))
+      · exact (mem_atoms _ _ _ (apart_classical χ) hx a).1 (h _ (.tail _ (List.mem_append_right _ (List.mem_map_of_mem ha))))
   · exact (equal_agree_lazy (tie_O ..) rfl hs hm hu hj).1
   · -- The definition does not answer `v = B`.
     rw [equal_lazy_right _ hs hi, tie_O]

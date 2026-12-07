@@ -1,9 +1,11 @@
 """Each mutant is ref with a plausible bug; tests/ref must catch each.
 
 A mutant is a change to lean/; it is built, and survives if every case
-of tests/ref/cases and tests/ref/models still prints what it should.
+of tests/ref/cases and tests/ref/models still prints what it should. A
+mutant the proofs reject (an error in another file than the one changed)
+is caught by them; one that breaks its own file is a bad mutant.
 The source is restored after each. Exits 1 if one survives."""
-import os, pathlib, subprocess, sys
+import os, pathlib, re, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 L = str(root / 'lean')
 T = str(root / 'tests' / 'ref')
@@ -21,6 +23,11 @@ MUTANTS = [
      'def cond (t : State) (ρ : Env) (e : Expr) : M Bool := (g.eval t ρ e >>= asBool) <|> pure false'),
     ("(ENABLED A)' read in the current state", 'Ref/Sem.lean',
      '| some t => c.ev (.mk t none false) ρ (.op "ENABLED" [e])', '| some _ => c.ev (.mk σ.cur none false) ρ (.op "ENABLED" [e])'),
+    ("set sizes compared without each element apart from the others", 'Ref/Sem.lean',
+     'if ← apart x then (! ·) <$> apart y else pure true', '(! ·) <$> apart y'),
+    ("sets of the same size taken to differ", 'Ref/Sem.lean',
+     'if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true',
+     'if !(x.all Val.ground && y.all Val.ground) then pure true'),
     ("a variable a state does not give undefined", 'Ref/Sem.lean',
      '| none => unknown s!"the variable {x} in a state that does not give it"', '| none => undef "no state"'),
     ("enumeration skips CASE's OTHER", 'Ref/Gen.lean',
@@ -132,6 +139,10 @@ for name, f, a, b in MUTANTS:
         open(p, 'w').write(src.replace(a, b))
         r = subprocess.run(['lake', 'build', 'ref'], cwd=L, capture_output=True, text=True)
         if r.returncode != 0:
+            # a theorem that no longer holds is a catch; an error in the mutated file, a bad mutant
+            errors = re.findall(r'^error: (\S+?\.lean):', r.stdout + r.stderr, re.M)
+            if errors and f not in errors:
+                print(f'{name}: the proofs ({", ".join(sorted(set(errors)))})', flush=True); continue
             print(f'{name}: does not build'); survived += 1; continue
         bad = failing()
         survived += not bad

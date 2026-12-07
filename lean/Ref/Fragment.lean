@@ -752,6 +752,65 @@ theorem eq_good (k) {u : Val} (hu : u.atom) (v) :
     rw [hb] at this ⊢
     exact Good.pure (by simpa using this)
 
+/-- No two elements of `l` are `E` as `F` has them, for any denotations. -/
+def Apart {α : Type} (F : α → Val → Prop) (E : α → α → Prop) (l : List Val) : Prop :=
+  ∀ p ∈ pairs l, ∀ a a', F a p.1 → F a' p.2 → ¬ E a a'
+
+/-- Whether each element of `l` differs from the others, at depth `k`,
+where `=` answers `E` as `F` says. -/
+theorem apart_good (k) {α : Type} {F : α → Val → Prop} {E : α → α → Prop}
+    (heq : ∀ a a' u v, F a u → F a' v → Good ((tie (.classical χ) w k).eq u v) (· = true ↔ E a a'))
+    {l : List Val} (wl : ∀ u ∈ l, ∃ a, F a u) :
+    Good (allOf ((pairs l).map fun (u, v) => (! ·) <$> (tie (.classical χ) w k).eq u v))
+      (· = true ↔ Apart F E l) := by
+  have term : ∀ p ∈ pairs l, Good ((! ·) <$> (tie (.classical χ) w k).eq p.1 p.2)
+      (· = true ↔ ∀ a a', F a p.1 → F a' p.2 → ¬ E a a') := by
+    intro p hp kn
+    obtain ⟨a0, f0⟩ := wl p.1 (mem_pairs hp).1
+    obtain ⟨a1, f1⟩ := wl p.2 (mem_pairs hp).2
+    have kn' : known ((tie (.classical χ) w k).eq p.1 p.2) := by
+      intro why h; apply kn why; rw [h]; rfl
+    obtain ⟨b, e, hb⟩ := heq a0 a1 _ _ f0 f1 kn'
+    refine ⟨!b, by rw [e]; rfl, ⟨fun hn a a' fa fa' he => ?_, fun h => ?_⟩⟩
+    · have := ((heq a a' _ _ fa fa').ok e).2 he; simp [this] at hn
+    · cases b
+      · rfl
+      · exact absurd (hb.1 rfl) (h a0 a1 f0 f1)
+  let L := (pairs l).map fun p => ((! ·) <$> (tie (.classical χ) w k).eq p.1 p.2,
+    ∀ a a', F a p.1 → F a' p.2 → ¬ E a a')
+  have := allOf_good L fun q hq => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact term p hp
+  have eL : L.map Prod.fst = (pairs l).map fun (u, v) => (! ·) <$> (tie (.classical χ) w k).eq u v := by
+    simp only [L, List.map_map]; exact List.map_congr_left fun ⟨_, _⟩ _ => rfl
+  rw [eL] at this
+  refine this.imp fun b hb => hb.trans ⟨fun h p hp => h _ (List.mem_map_of_mem hp), fun h q hq => ?_⟩
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq; exact h p hp
+
+/-- The sizes `S = T` compares sets of `x` and `y` by: `FALSE` only where
+both are no longer than their members, each element apart from the
+others, with nothing kept unevaluated, and of different lengths. -/
+theorem sizes_good (k) {α : Type} {F : α → Val → Prop} {E : α → α → Prop}
+    (heq : ∀ a a' u v, F a u → F a' v → Good ((tie (.classical χ) w k).eq u v) (· = true ↔ E a a'))
+    {x y : List Val} (wx : ∀ u ∈ x, ∃ a, F a u) (wy : ∀ u ∈ y, ∃ a, F a u) :
+    Good (if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
+      if ← allOf ((pairs x).map fun (u, v) => (! ·) <$> (tie (.classical χ) w k).eq u v)
+      then (! ·) <$> allOf ((pairs y).map fun (u, v) => (! ·) <$> (tie (.classical χ) w k).eq u v)
+      else pure true : M Bool)
+      (· = true ↔ ((x.length == y.length || !(x.all Val.ground && y.all Val.ground)) = true ∨
+        ¬ (Apart F E x ∧ Apart F E y))) := by
+  split
+  · rename_i h; exact Good.pure (iff_of_true rfl (.inl h))
+  · rename_i h
+    refine (apart_good k heq wx).bind fun dx hdx => ?_
+    cases dx
+    · exact Good.pure (iff_of_true rfl (.inr fun ⟨ax, _⟩ => absurd (hdx.2 ax) (by simp)))
+    · simp only [ite_true]
+      have ax := hdx.1 rfl
+      exact (apart_good k heq wy).map fun dy hdy => by
+        cases dy
+        · exact iff_of_true rfl (.inr fun ⟨_, ay⟩ => absurd (hdy.2 ay) (by simp))
+        · exact iff_of_false (by simp) (by rintro (h' | h'); exact h h'; exact h' ⟨ax, hdy.1 rfl⟩)
+
 theorem anyOf_eq_good (k) {l : List Val} (hl : ∀ u ∈ l, u.atom) (v) :
     Good (anyOf (l.map ((tie (.classical χ) w k).eq v))) (· = true ↔ v ∈ l) := by
   have := anyOf_good (l.map fun u => ((tie (.classical χ) w k).eq v u, v = u)) fun p hp => by
@@ -955,18 +1014,43 @@ theorem equal_good (k) (hk : k ≤ N) {S T P Q} (hS : Atoms χ w N S P) (hT : At
   case h_5 x y =>
     have hx := hS.2.2.2.1 x rfl
     have hy := hT.2.2.2.1 y rfl
-    have := allOf_good ((x.map fun u => ((tie (.classical χ) w k).mem u (.set y), Q u)) ++
-        (y.map fun u => ((tie (.classical χ) w k).mem u (.set x), P u))) (by
+    have ax : ∀ u ∈ x, u.atom := fun u hu => hS.2.2.1 u ((hx u).1 hu)
+    have ay : ∀ u ∈ y, u.atom := fun u hu => hT.2.2.1 u ((hy u).1 hu)
+    -- `=` between atoms answers whether they are the same
+    have heq : ∀ (a a' : Val) u v, (u.atom ∧ a = u) → (v.atom ∧ a' = v) →
+        Good ((tie (.classical χ) w k).eq u v) (· = true ↔ a = a') := by
+      rintro a a' u v ⟨-, rfl⟩ ⟨hv, rfl⟩; exact eq_good k hv a
+    have := allOf_good (((if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
+        if ← allOf ((pairs x).map fun (u, v) => (! ·) <$> (tie (.classical χ) w k).eq u v)
+        then (! ·) <$> allOf ((pairs y).map fun (u, v) => (! ·) <$> (tie (.classical χ) w k).eq u v)
+        else pure true : M Bool),
+        ((x.length == y.length || !(x.all Val.ground && y.all Val.ground)) = true ∨
+          ¬ (Apart (fun (a : Val) u => u.atom ∧ a = u) Eq x ∧ Apart (fun (a : Val) u => u.atom ∧ a = u) Eq y))) ::
+        ((x.map fun u => ((tie (.classical χ) w k).mem u (.set y), Q u)) ++
+        (y.map fun u => ((tie (.classical χ) w k).mem u (.set x), P u)))) (by
       intro p hp
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact sizes_good k heq (fun u hu => ⟨u, ax u hu, rfl⟩) (fun u hu => ⟨u, ay u hu, rfl⟩)
       rcases List.mem_append.1 hp with hp | hp <;> obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hp
       · exact hT.mem hk u
       · exact hS.mem hk u)
-    simp only [List.map_append, List.map_map] at this
+    simp only [List.map_cons, List.map_append, List.map_map] at this
     refine this.imp fun b hb => hb.trans ⟨fun h v => ?_, fun h p hp => ?_⟩
     · rw [← hx, ← hy]
-      exact ⟨fun hv => (hy v).2 (h _ (List.mem_append_left _ (List.mem_map.2 ⟨v, hv, rfl⟩))),
-        fun hv => (hx v).2 (h _ (List.mem_append_right _ (List.mem_map.2 ⟨v, hv, rfl⟩)))⟩
-    · rcases List.mem_append.1 hp with hp | hp <;> obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hp
+      exact ⟨fun hv => (hy v).2 (h _ (.tail _ (List.mem_append_left _ (List.mem_map.2 ⟨v, hv, rfl⟩)))),
+        fun hv => (hx v).2 (h _ (.tail _ (List.mem_append_right _ (List.mem_map.2 ⟨v, hv, rfl⟩))))⟩
+    · rcases List.mem_cons.1 hp with rfl | hp
+      · -- the same atoms: as many of them, where each is once
+        by_cases hl : x.length = y.length
+        · exact .inl (by simp [hl])
+        refine .inr fun ⟨px, py⟩ => hl ?_
+        have nodup : ∀ {l : List Val}, (∀ u ∈ l, u.atom) →
+            Apart (fun (a : Val) u => u.atom ∧ a = u) Eq l → l.Nodup := fun al pl =>
+          pairwise_of_pairs fun p hp e =>
+            pl p hp p.1 p.2 ⟨al _ (mem_pairs hp).1, rfl⟩ ⟨al _ (mem_pairs hp).2, rfl⟩ e
+        exact ((List.perm_ext_iff_of_nodup (nodup ax px) (nodup ay py)).2 fun v => by
+          rw [hx, hy]; exact h v).length_eq
+      rcases List.mem_append.1 hp with hp | hp <;> obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hp
       · exact (h u).1 ((hx u).1 hu)
       · exact (h u).2 ((hy u).1 hu)
   case h_7 =>
@@ -1590,6 +1674,39 @@ theorem Fits.isSet {j k κ S R} (h : Fits χ w j k (.set κ) S R) : R.isSet := b
   · rfl
   · exact Atoms.isSet h
 
+/-- A value with nothing kept unevaluated is as one denotation, up to `=`. -/
+theorem Fits.functional {j k} : ∀ {κ} {d d' : Den κ} {R : Val}, R.ground →
+    Fits χ w j k κ d R → Fits χ w j k κ d' R → Den.eqv κ d d'
+  | .atom, _, _, _, _, ⟨_, rfl⟩, ⟨_, rfl⟩ => rfl
+  | .bool, _, _, _, _, ⟨b, e, hb⟩, ⟨b', e', hb'⟩ => by
+    rw [e] at e'; cases e'; exact hb.symm.trans hb'
+  | .fcn κ, f, f', R, g, hf, hf' => by
+    rcases hf.2 with ⟨l, rfl, hl, hd⟩ | ⟨_, _, _, _, _, rfl, _⟩
+    · rcases hf'.2 with ⟨l', e, hl', hd'⟩ | ⟨_, _, _, _, _, e, _⟩
+      · cases e
+        have gl := (ground_fcn l).1 g
+        refine ⟨fun v => ⟨fun hv => ?_, fun hv => ?_⟩, fun v hv => ?_⟩
+        · obtain ⟨u, hu⟩ := hd v hv; exact (hl' v u hu).1
+        · obtain ⟨u, hu⟩ := hd' v hv; exact (hl v u hu).1
+        · obtain ⟨u, hu⟩ := hd v hv
+          exact Fits.functional (gl _ hu).2 (hl v u hu).2 (hl' v u hu).2
+      · cases e
+    · simp [Val.ground] at g
+  | .set κ, S, S', R, g, hS, hS' => by
+    rcases hS.cases_set with ⟨l, rfl⟩ | ⟨-, s, rfl⟩
+    · have gl := (ground_set l).1 g
+      have ex := Fits.elems hS
+      have ex' := Fits.elems hS'
+      -- a member of one is as an element is, and so a member of the other
+      have side : ∀ {S S' : Den (.set κ)}, Elems (Fits χ w j k κ) l (Den.mem κ S) →
+          Elems (Fits χ w j k κ) l (Den.mem κ S') → ∀ d, Den.mem κ S d → Den.mem κ S' d :=
+        fun ex ex' d hd =>
+          let ⟨u, hu, fu⟩ := ex.2 d hd
+          let ⟨d', hd', fu'⟩ := ex'.1 u hu
+          Den.mem_congr hd' (Den.eqv_symm (Fits.functional (gl u hu) fu fu'))
+      exact Den.eqv_set.2 fun d => ⟨side ex ex' d, side ex' ex d⟩
+    · simp [Val.ground] at g
+
 theorem Fits.canon {j k} : ∀ {κ d R}, Fits χ w j k κ d R → Fits χ w j k κ d R.canon
   | .atom, _, _, h => by rw [canon_atom h.1]; exact h
   | .bool, _, _, ⟨b, e, hb⟩ => ⟨b, by rw [e]; unfold Val.canon; rfl, hb⟩
@@ -1776,19 +1893,51 @@ theorem Fits.eq_good {Lj Lk} : ∀ {κ} (k), k ≤ Lk → k ≤ Lj → EqAt χ w
       exact fun kn => let ⟨b, e, hb⟩ := elems_mem j heq (Den.eqv_refl κ) hy closed h0 kn
         ⟨b, e, fun hb1 d hd _ => ((elems_mem j heq (Den.eqv_refl κ) hy closed hd).ok e).1 hb1,
           fun h => hb.2 (h d0 h0 q0)⟩
-    have := allOf_good ((x.map fun u => ((tie (.classical χ) w j).mem u (.set y),
+    have heqj : EqAt χ w j (Fits χ w Lj Lk κ) (Den.eqv κ) := Fits.eq_good j (by omega) (by omega)
+    have := allOf_good (((if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
+        if ← allOf ((pairs x).map fun (u, v) => (! ·) <$> (tie (.classical χ) w j).eq u v)
+        then (! ·) <$> allOf ((pairs y).map fun (u, v) => (! ·) <$> (tie (.classical χ) w j).eq u v)
+        else pure true : M Bool),
+        ((x.length == y.length || !(x.all Val.ground && y.all Val.ground)) = true ∨
+          ¬ (Apart (Fits χ w Lj Lk κ) (Den.eqv κ) x ∧ Apart (Fits χ w Lj Lk κ) (Den.eqv κ) y))) ::
+        ((x.map fun u => ((tie (.classical χ) w j).mem u (.set y),
         ∀ d, Fits χ w Lj Lk κ d u → Den.mem κ S d → Den.mem κ T d)) ++
         (y.map fun u => ((tie (.classical χ) w j).mem u (.set x),
-          ∀ d, Fits χ w Lj Lk κ d u → Den.mem κ T d → Den.mem κ S d)))
-      fun q hq => (List.mem_append.1 hq).elim (side hx hy q) (side hy hx q)
-    simp only [List.map_append, List.map_map] at this
+          ∀ d, Fits χ w Lj Lk κ d u → Den.mem κ T d → Den.mem κ S d))))
+      fun q hq => by
+        rcases List.mem_cons.1 hq with rfl | hq
+        · exact sizes_good j heqj (fun u hu => let ⟨a, _, f⟩ := hx.1 u hu; ⟨a, f⟩)
+            (fun u hu => let ⟨a, _, f⟩ := hy.1 u hu; ⟨a, f⟩)
+        exact (List.mem_append.1 hq).elim (side hx hy q) (side hy hx q)
+    simp only [List.map_cons, List.map_append, List.map_map] at this
     refine this.imp fun b hb => hb.trans (Iff.trans ?_ Den.eqv_set.symm)
     refine ⟨fun h d => ⟨fun hd => ?_, fun hd => ?_⟩, fun h q hq => ?_⟩
     · obtain ⟨u, hu, hA⟩ := hx.2 d hd
-      exact h _ (List.mem_append_left _ (List.mem_map.2 ⟨u, hu, rfl⟩)) d hA hd
+      exact h _ (.tail _ (List.mem_append_left _ (List.mem_map.2 ⟨u, hu, rfl⟩))) d hA hd
     · obtain ⟨u, hu, hA⟩ := hy.2 d hd
-      exact h _ (List.mem_append_right _ (List.mem_map.2 ⟨u, hu, rfl⟩)) d hA hd
-    · rcases List.mem_append.1 hq with hq | hq <;> obtain ⟨u, -, rfl⟩ := List.mem_map.1 hq
+      exact h _ (.tail _ (List.mem_append_right _ (List.mem_map.2 ⟨u, hu, rfl⟩))) d hA hd
+    · rcases List.mem_cons.1 hq with rfl | hq
+      · -- the same members: as many elements, where each is apart from the others
+        by_cases hc : (x.length == y.length || !(x.all Val.ground && y.all Val.ground)) = true
+        · exact .inl hc
+        refine .inr fun ⟨px, py⟩ => hc ?_
+        have g : (x.all Val.ground && y.all Val.ground) = true := by
+          cases e : (x.all Val.ground && y.all Val.ground) <;> simp_all
+        rw [Bool.and_eq_true, List.all_eq_true, List.all_eq_true] at g
+        obtain ⟨gx, gy⟩ := g
+        -- no two elements of one are as one element of the other is
+        have le : ∀ {x y : List Val} {S T : Den (.set κ)}, (∀ u ∈ y, u.ground) →
+            Apart (Fits χ w Lj Lk κ) (Den.eqv κ) x → Elems (Fits χ w Lj Lk κ) x (Den.mem κ S) →
+            Elems (Fits χ w Lj Lk κ) y (Den.mem κ T) → (∀ d, Den.mem κ S d → Den.mem κ T d) →
+            x.length ≤ y.length := fun gy px hx hy h =>
+          pigeon (fun u v => ∃ a, Fits χ w Lj Lk κ a u ∧ Fits χ w Lj Lk κ a v)
+            (pairwise_of_pairs fun p hp v hv ⟨a, fa, fav⟩ ⟨a', fa', fa'v⟩ =>
+              px p hp a a' fa fa' (Fits.functional (gy v hv) fav fa'v))
+            fun u hu => let ⟨a, ma, fa⟩ := hx.1 u hu; let ⟨v, hv, fv⟩ := hy.2 a (h a ma); ⟨v, hv, a, fa, fv⟩
+        have := le gy px hx hy fun d => (h d).1
+        have := le gx py hy hx fun d => (h d).2
+        simp only [Bool.or_eq_true, beq_iff_eq]; exact .inl (by omega)
+      rcases List.mem_append.1 hq with hq | hq <;> obtain ⟨u, -, rfl⟩ := List.mem_map.1 hq
       · exact fun d _ hd => (h d).1 hd
       · exact fun d _ hd => (h d).2 hd
   | .fcn κ, k, hk, hkj, f, f', F, H, hF, hH => by

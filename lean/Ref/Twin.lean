@@ -91,18 +91,19 @@ theorem equal_atomSet {χ w n} {S T : Val} {x y : List Val}
       rw [equal_lazy_right _ hTs (hTi t rfl), hSs, tie_O]; rfl
     | set y' =>
       cases hSx x' rfl; cases hTx y' rfl
-      change allOf ((x.map ((tie (.classical χ) w n).mem · (.set y))) ++
-        (y.map ((tie (.classical χ) w n).mem · (.set x)))) = .ok b at h
+      unfold Ctx.equal at h
       cases b
       · obtain ⟨m', hm', e⟩ := allOf_false h
+        rcases List.mem_cons.1 hm' with rfl | hm'
+        · exact (decide_eq_false (sizes_false (eq_atom_self _ w (apart_classical χ) _) hx hy e)).symm
         refine (decide_eq_false fun hxy => ?_).symm
         rcases List.mem_append.1 hm' with h' | h' <;> obtain ⟨a, ha, rfl⟩ := List.mem_map.1 h'
         · have := (hTm a).2 ((hxy a).1 ha); rw [e] at this; cases this
         · have := (hSm a).2 ((hxy a).2 ha); rw [e] at this; cases this
       · have h' := allOf_true h
         refine (decide_eq_true fun a => ⟨fun ha => ?_, fun ha => ?_⟩).symm
-        · exact (hTm a).1 (h' _ (List.mem_append_left _ (List.mem_map_of_mem ha)))
-        · exact (hSm a).1 (h' _ (List.mem_append_right _ (List.mem_map_of_mem ha)))
+        · exact (hTm a).1 (h' _ (.tail _ (List.mem_append_left _ (List.mem_map_of_mem ha))))
+        · exact (hSm a).1 (h' _ (.tail _ (List.mem_append_right _ (List.mem_map_of_mem ha))))
     | _ => cases hTs
   | _ => cases hSs
 
