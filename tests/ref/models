@@ -47,3 +47,5 @@ OverrideIn
 LetInstances
 Locals
 Unnamed
+LetCapture
+NestedParams

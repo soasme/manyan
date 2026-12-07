@@ -85,8 +85,9 @@ with the engine and with TLC; they must print the same.
 
 modules: makes worlds of modules that extend and instantiate each
 other (LOCAL definitions under names the main module defines too,
-constants substituted by instances with and without a name and inside
-LET, a RECURSIVE that is not LOCAL, a configuration's D = [N] e and
+constants substituted by instances with and without a name, with
+parameters and inside LET, there using a definition's parameter, a
+RECURSIVE that is not LOCAL, a configuration's D = [N] e and
 D <- [N] E) whose main module prints a tuple of numbers. The engine must
 print what TLC prints, and REF find the tuple equal to it. A world SANY
 rejects is left out.
@@ -1789,7 +1790,7 @@ def module_world(rng):
     instances with and without a name and inside LET, a RECURSIVE that is
     not LOCAL, configuration overrides of one module. Returns the files,
     the configuration, and the expressions the main module prints."""
-    files, exports, has_c, parent = {}, {}, {}, {}
+    files, exports, has_c, parent, let_targets = {}, {}, {}, {}, set()
     for k, name in enumerate(LEAVES):
         parent[name] = rng.choice(LEAVES[:k]) if k and rng.random() < 0.5 else None
         p = parent[name]
@@ -1813,6 +1814,7 @@ def module_world(rng):
         exp.append(f"{name}f(1)")
         if k and rng.random() < 0.5:   # two LET instances under one name
             t = rng.choice(LEAVES[:k])
+            let_targets |= closure(parent, t)
             for j in range(2):
                 w = f" WITH c <- {rng.choice(['c + 1', '1']) if has_c[name] else rng.randrange(1, 9)}" if has_c[t] else ""
                 # not M!D of a D an override may name: TLC ignores the override there,
@@ -1820,13 +1822,19 @@ def module_world(rng):
                 e = rng.choice([x for x in exports[t] if not re.fullmatch(r"L[ABC]0", x)])
                 body.append(f"{name}L{j} == LET M == INSTANCE {t}{w} IN M!{e}")
                 exp.append(f"{name}L{j}")
+            if has_c[t]:   # one whose substitution uses the definition's parameter
+                e = rng.choice([x for x in exports[t] if not re.fullmatch(r"L[ABC]0", x)])
+                body.append(f"{name}P(p) == LET M == INSTANCE {t} WITH c <- p + 1 IN M!{e}")
+                exp.append(f"{name}P({rng.randrange(1, 9)})")
         exports[name] = exp
         files[name] = f"---- MODULE {name} ----\n" + "\n".join(body) + "\n====\n"
 
     main, prints, cfg, taken, mc = ["EXTENDS Naturals, TLC"], [], [], set(), False
     extended = []
     for m in rng.sample(LEAVES, rng.randrange(0, 3)):
-        if not closure(parent, m) & taken:
+        # not one a LET instances: TLC gives that instance the constant
+        # definitions of the module computed with this module's constants
+        if not closure(parent, m) & (taken | let_targets):
             taken |= closure(parent, m)
             extended.append(m)
             prints += rng.sample(exports[m], min(2, len(exports[m])))
@@ -1843,6 +1851,10 @@ def module_world(rng):
         # not of one that extends a module this one extends: TLC evaluates that
         # module's constant definitions once, with this module's constants
         if (closure(parent, m) - {m}) & taken:
+            continue
+        if has_c[m] and rng.random() < 0.4:   # with a parameter
+            main.append(f"I{j}(k) == INSTANCE {m} WITH c <- k + 1")
+            prints += [f"I{j}({rng.randrange(1, 9)})!{e}" for e in rng.sample(exports[m], min(2, len(exports[m])))]
             continue
         main.append(f"I{j} == INSTANCE {m}" + (f" WITH c <- {rng.randrange(1, 9)}" if has_c[m] else ""))
         prints += [f"I{j}!{e}" for e in rng.sample(exports[m], min(2, len(exports[m])))]
