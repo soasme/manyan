@@ -172,7 +172,7 @@ def model (args : List String) : IO UInt32 := do
     let cfg ← parseConfig cText
     let univ ← if univ == "-" then pure none else some <$> parse univ
     pure <| answer do
-      let m ← flatten mods m
+      let m ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++ cfg.modConsts.map (fun (n, x, _) => (n, x)))
       -- The assumptions first, as TLC; with no behavior named, they are all there is to check.
       let c := world .exec (← mkWorld m cfg)
       for a in m.assumes do
@@ -271,7 +271,7 @@ def checkTrace (args : List String) : IO UInt32 := do
     let cfg ← parseConfig cText
     let univ ← univ.mapM parse
     pure <| answer do
-      let m ← flatten mods m
+      let m ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++ cfg.modConsts.map (fun (n, x, _) => (n, x)))
       let md ← mkModel m cfg univ
       let (trace, loopTo) ← match readTraceText md m.vars tText with
         | .error (.undef why) =>

@@ -181,21 +181,27 @@ def checkScope (mods : List Module) (m : Module) : M Unit := do
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
 constants `I!v(p)` the expressions substituted for them (by default, the
-names themselves). A module not in `mods` is a standard one. -/
-partial def flatten (mods : List Module) (m : Module) : M Module := do
+names themselves). A module not in `mods` is a standard one. A definition
+`D` of a module `N` with `(N, D)` in `over` is what the configuration gives it,
+under a name no module can write, `$cfg!N!D`. -/
+partial def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) :
+    M Module := do
   checkScope mods m
+  for (n, x) in over do
+    if !(m :: mods).any fun k => k.name == n && k.defs.any (·.1 == x) then
+      undef s!"[{n}] {x} in the configuration, where {n} defines no {x}"
   let find (x : String) := mods.find? (·.name == x)
   let mut out : Module := { m with extends_ := [], instances := [], defs := [] }
   for x in m.extends_ do
     if let some e := find x then
-      let e ← flatten mods e
+      let e ← flatten mods e over
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
     if (find i.module).isNone && standardModules.contains i.module then continue
     let some n := find i.module | undef s!"INSTANCE {i.module}, a module not found"
-    let n ← flatten mods n
+    let n ← flatten mods n over
     let p := if i.name.isEmpty then "" else i.name ++ "!"
     let declared := n.vars ++ n.consts
     let own := declared ++ n.defs.map (·.1)
@@ -228,8 +234,16 @@ partial def flatten (mods : List Module) (m : Module) : M Module := do
       if p.isEmpty && trivial v then none else some <| match e with
         | .lambda qs body => (inner v, i.params ++ qs, body)
         | _ => (inner v, i.params, e)
-    out := { out with defs := out.defs ++ substs ++ n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps) }
-  pure { out with defs := out.defs ++ m.defs }
+    out := { out with defs := out.defs ++ substs ++ n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps),
+                      -- the configuration's names, the same in every instance
+                      arities := out.arities ++ n.arities.filter (·.1.startsWith "$cfg!") }
+  let mine := m.defs.map fun (d, ps, e) =>
+    if !over.contains (m.name, d) then (d, ps, e) else
+    let y := s!"$cfg!{m.name}!{d}"
+    (d, ps, if ps.isEmpty then .name y else .op y (ps.map .name))
+  let given := m.defs.filterMap fun (d, ps, _) =>
+    if over.contains (m.name, d) then some (s!"$cfg!{m.name}!{d}", ps.length) else none
+  pure { out with defs := out.defs ++ mine, arities := given ++ out.arities }
 
 /-- The names of `e` that nothing in `defs` defines, as the model values
 they are in a configuration or a trace. -/
@@ -244,7 +258,7 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
   let defs : Env := m.defs.map fun (x, ps, e) => (x, if ps.isEmpty then .expr e [] else .op ps e [])
   let base : World := { defs, vars := m.vars }
   let c := world .exec base
-  let consts ← cfg.consts.mapM fun (x, e) => do pure (x, Def.val (← c.ev .empty (modelValues defs e) e))
+  let consts ← (cfg.consts ++ cfg.modConsts.map fun ((n, x, e) : String × String × Expr) => (s!"$cfg!{n}!{x}", e)).mapM fun (x, e) => do pure (x, Def.val (← c.ev .empty (modelValues defs e) e))
   -- F(a) = e, F(b) = d: F(p) == CASE p = a -> e [] p = b -> d
   let ops := (cfg.rows.map (·.1)).eraseDups.map fun f =>
     let rows := cfg.rows.filter (·.1 == f)
@@ -253,7 +267,7 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
       (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
     let body := Expr.case (rows.map fun (_, args, e) => (guard args, e)) none
     (f, Def.op ps body (modelValues defs body))
-  let substs ← cfg.substs.mapM fun (x, y) => match (ops ++ defs).lookup y with
+  let substs ← (cfg.substs ++ cfg.modSubsts.map fun ((n, x, y) : String × String × String) => (s!"$cfg!{n}!{x}", y)).mapM fun (x, y) => match (ops ++ defs).lookup y with
     | some d => pure (x, d)
     | none =>
       -- an operator of the language or a standard module: Plus <- +, PLen <- Len

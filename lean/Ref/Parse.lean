@@ -848,6 +848,10 @@ structure Config where
   /-- `F(a, b) = e`: a constant operator, row by row. -/
   rows : List (String × List Expr × Expr) := []
   substs : List (String × String) := []
+  /-- `C <- [N] D` and `C = [N] e`: as `C <- D` and `C = e`, for the
+  definition `C` of the module `N` alone. -/
+  modSubsts : List (String × String × String) := []
+  modConsts : List (String × String × Expr) := []
   deadlock : Bool := true
   /-- The ALIAS, which TLC prints in place of a state. -/
   alias : Option String := none
@@ -864,6 +868,14 @@ def substTarget : P String := do
   match ← next with
   | .id y | .sym y => pure y
   | t => throw s!"expected a name, not {repr t}"
+
+/-- `[N]`, the module a configuration line is for, if any. -/
+def inModule : P (Option String) := do
+  if !(← isSym "[") then return none
+  let _ ← next
+  let n ← ident
+  expect "]"
+  pure (some n)
 
 partial def configP : P Config := do
   let mut c : Config := {}
@@ -898,7 +910,9 @@ partial def configP : P Config := do
       | "CONSTANT" | "CONSTANTS" =>
         if ← isSym "<-" then
           let _ ← next
-          c := { c with substs := c.substs ++ [(w, ← substTarget)] }
+          match ← inModule with
+          | some n => c := { c with modSubsts := c.modSubsts ++ [(n, w, ← substTarget)] }
+          | none => c := { c with substs := c.substs ++ [(w, ← substTarget)] }
         else if ← isSym "(" then
           let _ ← next
           let args ← list ")"
@@ -906,7 +920,9 @@ partial def configP : P Config := do
           c := { c with rows := c.rows ++ [(w, args, ← expr 6)] }
         else
           expect "="
-          c := { c with consts := c.consts ++ [(w, ← expr 6)] }
+          match ← inModule with
+          | some n => c := { c with modConsts := c.modConsts ++ [(n, w, ← expr 6)] }
+          | none => c := { c with consts := c.consts ++ [(w, ← expr 6)] }
       | _ => throw s!"{w} outside a section of the configuration"
     -- ++ <- Plus: an operator a constant declares
     | .sym o =>
