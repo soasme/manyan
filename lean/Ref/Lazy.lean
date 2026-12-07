@@ -52,7 +52,6 @@ variable (O : Oracle) (w : World) (n : Nat)
 theorem tie_ev : (tie O w (n + 1)).ev = fun σ ρ e => Val.canon <$> (tie O w n).eval σ ρ e := rfl
 theorem tie_mem : (tie O w (n + 1)).mem = (tie O w n).member := rfl
 theorem tie_eq : (tie O w (n + 1)).eq = (tie O w n).equal := rfl
-theorem tie_w : (tie O w n).w = w := by cases n <;> rfl
 theorem tie_O : (tie O w n).O = O := by cases n <;> rfl
 end
 

@@ -8,9 +8,10 @@ initial states of an initial predicate, or the next states of an action
 from a state. It goes through `/\` in order, `\/`, `\E x \in S`, `IF`,
 `CASE`, `LET`, definitions and `[A]_v`, and gives a variable its value at
 `x = e` or `x \in S` (primed, for an action) where nothing has given it
-one yet. Anything else is a condition `sem` evaluates. Where a condition
-needs a variable not yet given, or a variable is left with no value, the
-answer is `unknown`, never a shorter list: so every state the predicate
+one yet. Anything else is a condition `sem` evaluates. A condition it
+cannot decide yet, as one on a variable not given yet, keeps every state
+it might; a value it cannot compute yet, or a variable left with no
+value, is `unknown`, never a shorter list: so every state the predicate
 allows is listed. Each state listed is checked against the predicate by
 `sem` after, so only those it allows are kept.
 -/
@@ -29,11 +30,22 @@ variable (g : Gen)
 def eval (t : State) (ρ : Env) (e : Expr) : M Val :=
   match g.cur with
   | some s => g.c.ev (.mk s (some t) false) ρ e
-  | none => g.c.ev (.mk t none false) ρ e
+  -- the initial state as a next state, which `sem` knows may be unfinished
+  | none => g.c.ev (.mk [] (some t) true) ρ e
 
-/-- `e` as a condition. A variable not given yet is `unknown`
-(`Sem.var`), so is any answer that needs it. -/
-def cond (t : State) (ρ : Env) (e : Expr) : M Bool := g.eval t ρ e >>= asBool
+/-- `e` as a condition: `none` where it cannot be decided yet, as where
+it needs a variable not given yet (`Sem.var`). The states it would keep
+are all kept then, and `sem` checks each. -/
+def cond (t : State) (ρ : Env) (e : Expr) : M (Option Bool) :=
+  match g.eval t ρ e >>= asBool with
+  | .ok b => pure (some b)
+  | .error (.unknown _) => pure none
+  | .error err => throw err
+
+/-- `t` with `x` given `v`, in the order of the variables, as each
+state `sem` checks has them. -/
+def put (t : State) (x : String) (v : Val) : State :=
+  g.c.w.vars.filterMap fun y => if y == x then some (y, v) else (t.lookup y).map (y, ·)
 
 /-- The variable `e` names, through the parameters and definitions
 that stand for it, `fuel` bounding the definitions expanded. -/
@@ -68,20 +80,23 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
   | 0, _, _, _ => unknown "definitions nested too deep to enumerate"
   | fuel + 1, t, ρ, e =>
   let go := states fuel
-  let guard : M (List State) := do pure (if ← g.cond t ρ e then [t] else [])
+  let guard : M (List State) := do pure (if (← g.cond t ρ e) == some false then [] else [t])
   match e with
   | .op "/\\" [a, b] => do (← go t ρ a).flatMapM (go · ρ b)
   | .op "\\/" [a, b] => do pure ((← go t ρ a) ++ (← go t ρ b))
   | .op "[A]_" [a, v] => do pure ((← go t ρ a) ++ (← go t ρ (.op "UNCHANGED" [v])))
   | .op "<<A>>_" [a, _] => go t ρ a
-  | .op "IF" [p, a, b] => do if ← g.cond t ρ p then go t ρ a else go t ρ b
+  | .op "IF" [p, a, b] => do match ← g.cond t ρ p with
+    | some true => go t ρ a
+    | some false => go t ρ b
+    | none => pure ((← go t ρ a) ++ (← go t ρ b))
   | .op "=" [l, r] => match g.target fuel ρ l with
-    | some x => if (t.lookup x).isSome then guard else do pure [t ++ [(x, Val.canon (← g.eval t ρ r))]]
+    | some x => if (t.lookup x).isSome then guard else do pure [g.put t x (Val.canon (← g.eval t ρ r))]
     | none => guard
   | .op "\\subseteq" [l, S] => if (g.target fuel ρ l).isSome then go t ρ (.op "\\in" [l, .op "SUBSET" [S]]) else guard
   | .op "\\in" [l, S] => match g.target fuel ρ l with
     | some x => if (t.lookup x).isSome then guard else do
-      pure ((← asSet (← g.eval t ρ S)).map fun v => t ++ [(x, v)])
+      pure ((← asSet (← g.eval t ρ S)).map (g.put t x))
     | none => guard
   | .op "UNCHANGED" [v] => match v with
     | .op "<<>>" vs => go t ρ (vs.foldr (fun v e => .op "/\\" [.op "UNCHANGED" [v], e]) (.bool true))
@@ -92,13 +107,14 @@ def states : (fuel : Nat) → State → Env → Expr → M (List State)
     | _ => guard
   | .bind .ex x S body => do
     (← asSet (← g.eval t ρ S)).flatMapM fun v => go t ((x, .val v) :: ρ) body
-  -- the arms whose guard holds, else OTHER: the states any may allow
+  -- the arms whose guard may hold, and OTHER unless one surely does
   | .case arms other => do
-    let taken ← arms.filterM fun (p, _) => g.cond t ρ p
-    match taken, other with
-    | [], some o => go t ρ o
-    | [], none => guard
-    | _, _ => taken.flatMapM fun (_, a) => go t ρ a
+    let guards ← arms.mapM fun (p, _) => g.cond t ρ p
+    let taken := (arms.zip guards).filterMap fun ((_, a), b) => if b == some false then none else some a
+    let rest ← if guards.contains (some true) then pure [] else match other with
+      | some o => go t ρ o
+      | none => guard
+    pure ((← taken.flatMapM (go t ρ ·)) ++ rest)
   | .letIn x ps d body => go t ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | .name x => match g.c.lookup ρ x with
     | some (.expr d ρ') | some (.op [] d ρ') => go t ρ' d

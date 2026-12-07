@@ -35,9 +35,10 @@ checks the model `M.tla` with `M.cfg` as TLA⁺ means it. With no `U` (or
 an initial predicate's and an action's `x = e` and `x \in S` (primed, for
 an action) give a variable its value through `/\`, `\/`, `\E`, `IF`,
 `CASE`, `LET` and definitions, anything else is a condition, and each
-state found is checked against what the predicate means; where a
-condition needs a variable not given yet, the answer is `unknown`, so
-no state the predicate allows is left out. Otherwise `U` is an
+state found is checked against what the predicate means. A condition
+that needs a variable not given yet keeps every state it might, for that
+check to decide; a value that needs one is `unknown`, so no state the
+predicate allows is left out. Otherwise `U` is an
 expression of `M`, as a name or `[x : 0..2]`, for the universe, a set of records of the variables
 that every behavior stays in (`Ref/Check.lean`). Its initial states are
 those of `U` that the initial predicate holds of. A step is a pair of
@@ -95,17 +96,15 @@ value kept unevaluated. They are not yet proved:
   constraints;
 - that enumeration (`Ref/Gen.lean`) leaves out no state the action
   allows. Each state it lists is checked by `sem`, so none is wrong, but
-  a state it misses is missed silently. Its functions are total, so a
-  proof can follow them; what it needs is that an answer at a state not
-  complete yet is the answer at each completion. That fails for values
-  as they are: a set or function kept unevaluated keeps the state it is
-  made at, so the same expression gives values that differ in the state
-  they keep. The proof needs a relation between values equal but for
-  states kept, one extending the other, and that `sem` keeps it, operator
-  by operator. Refusing to keep a state not complete would make values
-  equal, but a recursive function is kept unevaluated wherever it is
-  used, so each guard applying one before every variable is given would
-  be `unknown`.
+  a state it misses is missed silently. What the proof needs first is
+  proved: an answer known at a next state not complete yet is the
+  answer at each state completing it (`sem_ext`), as `sem` makes a
+  variable not given `unknown`, and what needs the state whole (a set or
+  function kept unevaluated, which keeps the state it is made at, and
+  `(ENABLED A)'`, `Ctx.whole`). Still to prove is enumeration itself,
+  form by form: a condition it cannot decide yet keeps the states it
+  might, and it gives variables their values in their order, so a state
+  it completes is the very state `sem` checks.
 
 ## Traces from any checker
 
@@ -147,8 +146,9 @@ with why and at which state, and the others are still answered.
 `make test-ref` runs `ref trace` and `ref model` on `tests/ref`, each
 case a module with what a checker may get wrong about it: weak against
 strong fairness (`Weak`, `Strong`), a violation only a fair behavior
-shows (`Flip`), each form TLC enumerates (`Gen`), a condition it cannot
-(`Ungen`, `Guarded`) or one that reads a variable before giving it
+shows (`Flip`), each form TLC enumerates (`Gen`), a condition TLC cannot
+enumerate, which ref decides once the state is whole (`Ungen`,
+`Guarded`, and `Undecided` for `IF` and `CASE`), an initial predicate that reads a variable before giving it
 (`Order`), `(ENABLED A)'` (`PrimedEnabled`), state and action
 constraints (`Constrained`), stuttering forever (`Stutter`), a function
 applied outside its domain (`Partial`), an operator of a module not
@@ -207,10 +207,14 @@ among the elements of an enumerated set when exactly one satisfies it.
 `sem O w n` has a value, so does `sem O w m` for every `m ≥ n`, the same
 one, and where it is `undef`, so is the deeper one (`sem_mono`,
 `sem_classical_mono`), for both oracles. So the definition is one: the
-answer of any depth that answers. Both proofs are one walk over the
-evaluator, `Ref/Walk.lean`: contexts whose answers are related give
-related answers, for any relation that holds of a result and itself and
-is kept by `>>=` and `anyOf` (`Rel`); `Agree` and `Refines` are two.
+answer of any depth that answers. `Ref/Ext.lean` proves that a next
+state enumeration has not finished giving values answers as every state
+completing it, where it answers (`sem_ext`). The three proofs are one
+walk over the evaluator, `Ref/Walk.lean`: contexts whose answers are
+related give related answers, at states related, for any relation that
+holds of a result and itself and is kept by `>>=` and `anyOf` (`Rel`),
+`Agree` and `Refines` two, and any relation between states the
+evaluator keeps (`SRel`), the same state or one completing another.
 
 `CHOOSE` in an enumerated set is χ's choice of a value equal to one of
 the elements that satisfy it. `Ref/Choice.lean` proves that this depends

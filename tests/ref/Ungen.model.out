@@ -1,1 +1,4 @@
-unknown: the variable x in the next state
+states 3
+init 1
+depth 3
+deadlock 3

@@ -524,6 +524,13 @@ theorem unknown {why} : Good (.error (.unknown why) : M α) Φ := fun k => absur
 
 theorem pure {a : α} (h : Φ a) : Good (Pure.pure a : M α) Φ := fun _ => ⟨a, rfl, h⟩
 
+/-- `k σ` where the state is whole (`Ctx.whole`). -/
+theorem whole {c : Ctx} {σ why} {k : St → M α} (h : Good (k σ) Φ) : Good (c.whole σ why k) Φ := by
+  unfold Ctx.whole
+  split
+  · exact unknown
+  · exact h
+
 theorem imp {r : M α} {Φ' : α → Prop} (h : Good r Φ) (f : ∀ a, Φ a → Φ' a) : Good r Φ' := by
   rcases h.cases with ⟨a, rfl, ha⟩ | ⟨why, rfl⟩
   · exact Good.pure (f a ha)
@@ -2916,7 +2923,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         exact ⟨p.2, e'' ▸ hp⟩
     · rename_i hne
       simp only [hS.isSet, ite_true]
-      exact Good.pure ⟨_, dF, hS.2.2.1, .inr ⟨S, x, e, ρ', σ, rfl, hS, fun l h => absurd h (hne l),
+      exact Good.whole <| Good.pure ⟨_, dF, hS.2.2.1, .inr ⟨S, x, e, ρ', σ, rfl, hS, fun l h => absurd h (hne l),
         fun i hi a ha => body a ha _ (self a _) i (by omega) σ,
         fun i hi a ha => deep a ha _ (self a _) i hi σ⟩⟩
   | @app _ _ ρ' δ' f a κ hl _ _ hd ihf iha =>
@@ -3030,7 +3037,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · unfold Ctx.binder
       simp only [hS.isSet, ite_true]
       -- Membership below `j`, one level down.
-      exact Good.pure ⟨_, dF, atoms_filter hS fun v hv i hi => asBool_good
+      exact Good.whole <| Good.pure ⟨_, dF, atoms_filter hS fun v hv i hi => asBool_good
         (ihj (j - 1) (by omega) (j - 1) (Nat.le_refl _)
           (hp (j - 1) (j - 1) (Below.down j k (by omega)) v v hv ⟨hS.2.2.1 v hv, rfl⟩) i (by omega) σ)⟩
   | @map _ _ ρ' δ' x s e κ κ' _ hk hb ihs ihe =>
@@ -3186,7 +3193,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     have hn : ∀ l, S = .set l → l.Nodup := fun l e => by
       subst e; exact nodup_atoms hc fun u hu => hS.2.2.1 u ((hS.2.2.2.1 _ rfl u).1 hu)
     -- Its body at each level and depth below, with the function as claimed there.
-    refine Good.pure ⟨_, dR, recfcn_fits (fun v hv => hS.2.2.1 v hv) hS hn
+    refine Good.whole <| Good.pure ⟨_, dR, recfcn_fits (fun v hv => hS.2.2.1 v hv) hS hn
       fun j' k' hb F hF hFe i hi a ha => ?_⟩
     subst hFe
     have hb' : Below j' k' j k := by rcases hb with ⟨rfl, h⟩ | h; exact .inl ⟨rfl, by omega⟩; exact .inr h

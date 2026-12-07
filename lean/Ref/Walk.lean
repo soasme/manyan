@@ -144,11 +144,41 @@ structure ORel (r : Rel) (O1 O2 : Oracle) : Prop where
   choose : ∀ s1 s2 h, (∀ v, r.R (s1 v) (s2 v)) → r.R (O1.choose s1 h) (O2.choose s2 h)
   apart : ∀ why, r.R (O1.apart why) (O2.apart why)
 
-/-- Two contexts: the same world, related oracles, and related answers. -/
-structure CRel (r : Rel) (c1 c2 : Ctx) : Prop where
+/-- A relation between the states two evaluations are at, which the
+evaluator keeps: the same current state, both primed or neither, kept
+by a prime, and a variable answers related. Where two related states
+differ, the first is unfinished (`Ctx.unfinished`), and `r` relates
+`unknown` to anything. `Eq` is one (`SRel.eq`), `St.Ext` another
+(`Ref/Ext.lean`). -/
+structure SRel (r : Rel) (vars : List String) (E : St → St → Prop) : Prop where
+  refl : ∀ σ, E σ σ
+  cur : ∀ {σ1 σ2}, E σ1 σ2 → σ1.cur = σ2.cur
+  primed : ∀ {σ1 σ2}, E σ1 σ2 → σ1.primed = σ2.primed
+  prime : ∀ {σ1 σ2}, E σ1 σ2 → E (.mk σ1.cur σ1.nxt true) (.mk σ2.cur σ2.nxt true)
+  var : ∀ {σ1 σ2}, E σ1 σ2 → ∀ x, r.R (Ctx.var σ1 x) (Ctx.var σ2 x)
+  whole : ∀ {σ1 σ2}, E σ1 σ2 → σ1 = σ2 ∨
+    (σ1.nxt.any fun t => vars.any fun y => (t.lookup y).isNone) ∧ ∀ {α} why (b : M α), r.R (.error (.unknown why)) b
+
+theorem SRel.eq (r : Rel) (vars) : SRel r vars Eq where
+  refl _ := rfl
+  cur h := h ▸ rfl
+  primed h := h ▸ rfl
+  prime h := h ▸ rfl
+  var h _ := h ▸ r.refl
+  whole h := .inl h
+
+/-- The current state, with any next state. -/
+theorem SRel.at_cur {r vars E} (hS : SRel r vars E) {σ1 σ2} (h : E σ1 σ2) (nxt p) :
+    E (.mk σ1.cur nxt p) (.mk σ2.cur nxt p) := by
+  rw [hS.cur h]; exact hS.refl _
+
+/-- Two contexts: the same world, related oracles, and related answers
+at related states. -/
+structure CRel (r : Rel) (E : St → St → Prop) (c1 c2 : Ctx) : Prop where
   w : c1.w = c2.w
+  S : SRel r c1.w.vars E
   O : ORel r c1.O c2.O
-  ev : ∀ σ ρ e, r.R (c1.ev σ ρ e) (c2.ev σ ρ e)
+  ev : ∀ σ1 σ2, E σ1 σ2 → ∀ ρ e, r.R (c1.ev σ1 ρ e) (c2.ev σ2 ρ e)
   mem : ∀ a b, r.R (c1.mem a b) (c2.mem a b)
   eq : ∀ a b, r.R (c1.eq a b) (c2.eq a b)
   app : ∀ a b, r.R (c1.app a b) (c2.app a b)
@@ -159,10 +189,15 @@ syntax "walk" : tactic
 macro_rules | `(tactic| walk) => `(tactic| repeat' walk_step)
 macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible first
   | exact (Rel.refl _)
-  | exact (‹CRel _ _ _›).ev _ _ _
-  | exact (‹CRel _ _ _›).mem _ _
-  | exact (‹CRel _ _ _›).eq _ _
-  | exact (‹CRel _ _ _›).app _ _
+  | exact (‹CRel _ _ _ _›).ev _ _ ((‹CRel _ _ _ _›).S.refl _) _ _
+  | exact (‹CRel _ _ _ _›).ev _ _ ‹_› _ _
+  | exact (‹CRel _ _ _ _›).ev _ _ ((‹CRel _ _ _ _›).S.prime ‹_›) _ _
+  | exact (‹CRel _ _ _ _›).ev _ _ ((‹CRel _ _ _ _›).S.at_cur ‹_› _ _) _ _
+  | exact (‹CRel _ _ _ _›).S.var ‹_› _
+  | (rw [(‹CRel _ _ _ _›).S.cur ‹_›]; exact Rel.refl _)
+  | exact (‹CRel _ _ _ _›).mem _ _
+  | exact (‹CRel _ _ _ _›).eq _ _
+  | exact (‹CRel _ _ _ _›).app _ _
   | (apply (Rel.bind _); intro _)
   | (apply (Rel.bind _))
   | apply (Rel.map _)
@@ -178,15 +213,15 @@ macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible f
   | apply Pointwise.cons
   | apply (Rel.pointwise_append _)
   | (apply (Rel.forall₂_map _); intro _ _)
-  | (apply (‹CRel _ _ _›).O.choose; intro _)
-  | exact (‹CRel _ _ _›).O.apart _
-  | (apply (‹CRel _ _ _›).O.same <;> intro _)
-  | exact (‹CRel _ _ _›).O.card _ _ _ _ (fun _ _ => (‹CRel _ _ _›).eq _ _) (fun _ => (‹CRel _ _ _›).mem _ _)
-  | exact (‹CRel _ _ _›).O.finite _ _ _ _ (fun _ _ => (‹CRel _ _ _›).eq _ _) (fun _ => (‹CRel _ _ _›).mem _ _)
+  | (apply (‹CRel _ _ _ _›).O.choose; intro _)
+  | exact (‹CRel _ _ _ _›).O.apart _
+  | (apply (‹CRel _ _ _ _›).O.same <;> intro _)
+  | exact (‹CRel _ _ _ _›).O.card _ _ _ _ (fun _ _ => (‹CRel _ _ _ _›).eq _ _) (fun _ => (‹CRel _ _ _ _›).mem _ _)
+  | exact (‹CRel _ _ _ _›).O.finite _ _ _ _ (fun _ _ => (‹CRel _ _ _ _›).eq _ _) (fun _ => (‹CRel _ _ _ _›).mem _ _)
   | (intro _; skip))
 
 namespace Ctx
-variable {r : Rel} {c1 c2 : Ctx} (h : CRel r c1 c2)
+variable {r : Rel} {E : St → St → Prop} {c1 c2 : Ctx} (h : CRel r E c1 c2)
 include h
 
 theorem lookup_eq : c1.lookup = c2.lookup := by
@@ -194,6 +229,12 @@ theorem lookup_eq : c1.lookup = c2.lookup := by
 
 theorem arg_eq : c1.arg = c2.arg := by
   funext ρ e; unfold Ctx.arg; rw [h.w]
+
+theorem whole_rel {α} {σ1 σ2} (hσ : E σ1 σ2) (why) {k1 k2 : St → M α} (hk : ∀ σ, r.R (k1 σ) (k2 σ)) :
+    r.R (c1.whole σ1 why k1) (c2.whole σ2 why k2) := by
+  rcases h.S.whole hσ with rfl | ⟨hu, hr⟩
+  · unfold Ctx.whole Ctx.unfinished; rw [h.w]; exact r.ite r.refl (hk _)
+  · unfold Ctx.whole; rw [if_pos (show c1.unfinished σ1 = true from hu)]; exact hr _ _
 
 theorem mkSet_rel (vs) : r.R (c1.mkSet vs) (c2.mkSet vs) := by
   unfold Ctx.mkSet
@@ -222,7 +263,7 @@ theorem any_rel (S) {p1 p2 : Val → M Bool} (hp : ∀ v, r.R (p1 v) (p2 v)) :
 theorem subseteq_rel (A B) : r.R (c1.subseteq A B) (c2.subseteq A B) :=
   all_rel h A fun v => h.mem v B
 
-theorem update_rel (σ ρ) : ∀ f path e, r.R (c1.update σ ρ f path e) (c2.update σ ρ f path e)
+theorem update_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ) : ∀ f path e, r.R (c1.update σ1 ρ f path e) (c2.update σ2 ρ f path e)
   | f, [], e => by unfold Ctx.update; walk
   | f, k :: path, e => by
     unfold Ctx.update
@@ -230,25 +271,26 @@ theorem update_rel (σ ρ) : ∀ f path e, r.R (c1.update σ ρ f path e) (c2.up
     · apply r.map; apply r.mapM; intro _ _
       apply r.bind (h.eq _ _); intro b
       apply r.ite
-      · exact r.bind (update_rel σ ρ _ path e) fun _ => r.refl
+      · exact r.bind (update_rel hσ ρ _ path e) fun _ => r.refl
       · exact r.refl
     · exact r.refl
 
 end Ctx
 
 macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
-  | exact Ctx.mkSet_rel ‹CRel _ _ _› _
-  | exact Ctx.mkFcn_rel ‹CRel _ _ _› _
-  | exact Ctx.subseteq_rel ‹CRel _ _ _› _ _
-  | (apply Ctx.all_rel ‹CRel _ _ _›; intro _)
-  | (apply Ctx.any_rel ‹CRel _ _ _›; intro _))
+  | exact Ctx.mkSet_rel ‹CRel _ _ _ _› _
+  | exact Ctx.mkFcn_rel ‹CRel _ _ _ _› _
+  | exact Ctx.subseteq_rel ‹CRel _ _ _ _› _ _
+  | (apply Ctx.all_rel ‹CRel _ _ _ _›; intro _)
+  | (apply Ctx.any_rel ‹CRel _ _ _ _›; intro _)
+  | (apply Ctx.whole_rel ‹CRel _ _ _ _› ‹_›; intro _))
 
 namespace Ctx
-variable {r : Rel} {c1 c2 : Ctx} (h : CRel r c1 c2)
+variable {r : Rel} {E : St → St → Prop} {c1 c2 : Ctx} (h : CRel r E c1 c2)
 include h
 
-theorem binder_rel (σ ρ b x S body) :
-    r.R (c1.binder σ ρ b x S body) (c2.binder σ ρ b x S body) := by
+theorem binder_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ b x S body) :
+    r.R (c1.binder σ1 ρ b x S body) (c2.binder σ2 ρ b x S body) := by
   unfold Ctx.binder
   cases b <;> dsimp only
   case select => cases S.seq? <;> dsimp only <;> walk
@@ -269,8 +311,8 @@ theorem strict_rel (o vs) : r.R (c1.strict o vs) (c2.strict o vs) := by
     | exact strict2_rel h _ _ _
     | walk
 
-theorem unchanged_rel (σ ρ e) : r.R (c1.unchanged σ ρ e) (c2.unchanged σ ρ e) := by
-  unfold Ctx.unchanged; walk
+theorem unchanged_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ e) : r.R (c1.unchanged σ1 ρ e) (c2.unchanged σ2 ρ e) := by
+  unfold Ctx.unchanged; rw [← h.S.primed hσ]; walk
 
 theorem force_rel (v) : r.R (c1.force v) (c2.force v) := by
   unfold Ctx.force; walk
@@ -282,28 +324,28 @@ theorem lookupIn_rel (a) : ∀ g, r.R (c1.lookupIn a g) (c2.lookupIn a g)
 end Ctx
 
 macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
-  | exact Ctx.strict_rel ‹CRel _ _ _› _ _
-  | exact Ctx.binder_rel ‹CRel _ _ _› _ _ _ _ _ _
-  | exact Ctx.update_rel ‹CRel _ _ _› _ _ _ _ _
-  | exact Ctx.unchanged_rel ‹CRel _ _ _› _ _ _
-  | exact Ctx.force_rel ‹CRel _ _ _› _
-  | exact Ctx.lookupIn_rel ‹CRel _ _ _› _ _)
+  | exact Ctx.strict_rel ‹CRel _ _ _ _› _ _
+  | exact Ctx.binder_rel ‹CRel _ _ _ _› ‹_› _ _ _ _ _
+  | exact Ctx.update_rel ‹CRel _ _ _ _› ‹_› _ _ _ _
+  | exact Ctx.unchanged_rel ‹CRel _ _ _ _› ‹_› _ _
+  | exact Ctx.force_rel ‹CRel _ _ _ _› _
+  | exact Ctx.lookupIn_rel ‹CRel _ _ _ _› _ _)
 
 namespace Ctx
-variable {r : Rel} {c1 c2 : Ctx} (h : CRel r c1 c2)
+variable {r : Rel} {E : St → St → Prop} {c1 c2 : Ctx} (h : CRel r E c1 c2)
 include h
 
-theorem op_rel (σ ρ o args) : r.R (c1.op σ ρ o args) (c2.op σ ρ o args) := by
+theorem op_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ o args) : r.R (c1.op σ1 ρ o args) (c2.op σ2 ρ o args) := by
   unfold Ctx.op Ctx.op.strictOp
-  rw [lookup_eq h, arg_eq h, h.w]
+  rw [lookup_eq h, arg_eq h, h.w, ← h.S.primed hσ]
   walk
 
-theorem eval_rel (σ ρ e) : r.R (c1.eval σ ρ e) (c2.eval σ ρ e) := by
+theorem eval_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ e) : r.R (c1.eval σ1 ρ e) (c2.eval σ2 ρ e) := by
   unfold Ctx.eval
   rw [lookup_eq h, h.w]
   cases e <;> dsimp only
   all_goals first
-    | exact op_rel h _ _ _ _
+    | exact op_rel h hσ _ _ _
     | walk
 
 theorem member_rel (v S) : r.R (c1.member v S) (c2.member v S) := by
@@ -317,10 +359,12 @@ theorem apply_rel (f a) : r.R (c1.apply f a) (c2.apply f a) := by
 
 end Ctx
 
+theorem tie_w {O w n} : (tie O w n).w = w := by cases n <;> rfl
+
 /-- Depths whose answers are related give related answers one level deeper. -/
-theorem CRel.succ {r : Rel} {O1 O2 w n1 n2} (h : CRel r (tie O1 w n1) (tie O2 w n2))
-    (hO : ORel r O1 O2) : CRel r (tie O1 w (n1 + 1)) (tie O2 w (n2 + 1)) :=
-  ⟨rfl, hO, fun σ ρ e => r.map _ (Ctx.eval_rel h σ ρ e), Ctx.member_rel h, Ctx.equal_rel h,
-   Ctx.apply_rel h⟩
+theorem CRel.succ {r : Rel} {E} {O1 O2 w n1 n2} (h : CRel r E (tie O1 w n1) (tie O2 w n2))
+    (hO : ORel r O1 O2) : CRel r E (tie O1 w (n1 + 1)) (tie O2 w (n2 + 1)) :=
+  ⟨rfl, (tie_w (O := O1) (w := w) (n := n1)) ▸ h.S, hO, fun _ _ hσ ρ e => r.map _ (Ctx.eval_rel h hσ ρ e), Ctx.member_rel h,
+   Ctx.equal_rel h, Ctx.apply_rel h⟩
 
 end Ref

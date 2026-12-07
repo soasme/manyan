@@ -64,14 +64,14 @@ theorem exec_classical (χ) : ORel Agree.rel Oracle.exec (Oracle.classical χ) w
     | none => simp [Oracle.exec] at h1
 
 /-- At every depth, evaluating with `exec` agrees with the definition. -/
-theorem tie_agree (χ w) : ∀ n, CRel Agree.rel (tie .exec w n) (tie (.classical χ) w n)
-  | 0 => ⟨_root_.rfl, exec_classical χ, fun _ _ _ => Agree.err_left, fun _ _ => Agree.err_left,
+theorem tie_agree (χ w) : ∀ n, CRel Agree.rel Eq (tie .exec w n) (tie (.classical χ) w n)
+  | 0 => ⟨_root_.rfl, SRel.eq _ _, exec_classical χ, fun _ _ _ _ _ => Agree.err_left, fun _ _ => Agree.err_left,
           fun _ _ => Agree.err_left, fun _ _ => Agree.err_left⟩
   | n + 1 => (tie_agree χ w n).succ (exec_classical χ)
 
 /-- Where the reference to run has a value, the definition has no other,
 whatever the choice function. -/
 theorem sem_agree (χ w n σ ρ e) : Agree (sem .exec w n σ ρ e) (sem (.classical χ) w n σ ρ e) :=
-  (tie_agree χ w n).ev σ ρ e
+  (tie_agree χ w n).ev σ σ _root_.rfl ρ e
 
 end Ref

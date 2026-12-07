@@ -1,6 +1,7 @@
 ---- MODULE Ungen ----
 \* A condition on x' before anything gives x' a value: TLC cannot
-\* enumerate it, and ref says unknown, never a state left out.
+\* enumerate it; ref keeps it for when x' is given, and leaves no state
+\* out: as with the universe U.
 EXTENDS Naturals
 VARIABLE x
 Init == x = 0
