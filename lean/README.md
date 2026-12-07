@@ -25,8 +25,8 @@ with the values Manyan prints for them.
 .lake/build/bin/ref model M.tla M.cfg U [TRACE]
 ```
 
-checks the model `M.tla` with `M.cfg` as TLA⁺ means it, `U` a
-definition of `M` naming the universe, a set of records of the variables
+checks the model `M.tla` with `M.cfg` as TLA⁺ means it, `U` an
+expression of `M`, as a name or `[x : 0..2]`, for the universe, a set of records of the variables
 that every behavior stays in (`Ref/Check.lean`). Its initial states are
 those of `U` that the initial predicate holds of. A step is a pair of
 them that the specification's `[][N]_v` allows, so `ENABLED`, `x' \in S`
