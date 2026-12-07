@@ -178,18 +178,28 @@ partial def flatten (mods : List Module) (m : Module) : M Module := do
     -- The instance's parameters, passed on under names no module uses.
     let fresh := (List.range i.params.length).map (s!"#{·}")
     let pre := fresh.map Expr.name
+    -- `Op(a)` where `Op <- D`: `D(a)`, D a name of the instancing module
+    let named (x : String) : Option String :=
+      if !declared.contains x then none else match (i.substs.lookup x).getD (.name x) with
+        | .name y => if i.params.contains y then none else some y
+        | _ => none
     let f (x : String) : Option (Option (List Expr) → Expr) :=
       if !own.contains x then none else some fun
-        | some args => .op (p ++ x) (pre ++ args)
+        | some args => match named x with
+          | some y => .op y args
+          | none => .op (p ++ x) (pre ++ args)
         | none => match pre, ((n.defs.find? (·.1 == x)).map (·.2.1.length)).getD 0 with
           | [], _ => .name (p ++ x)
           | _, 0 => .op (p ++ x) pre
           | _, k =>   -- an operator as an argument
             let qs := (List.range k).map (s!"#q{·}")
             .lambda qs (.op (p ++ x) (pre ++ qs.map Expr.name))
+    -- `Op <- LAMBDA x : e` for an operator constant `Op(_)`
     let substs := declared.filterMap fun v =>
       let e := (i.substs.lookup v).getD (.name v)
-      if p.isEmpty && match e with | .name y => y == v | _ => false then none else some (p ++ v, i.params, e)
+      if p.isEmpty && match e with | .name y => y == v | _ => false then none else some <| match e with
+        | .lambda qs body => (p ++ v, i.params ++ qs, body)
+        | _ => (p ++ v, i.params, e)
     out := { out with defs := out.defs ++ substs ++ n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps) }
   pure { out with defs := out.defs ++ m.defs }
 
