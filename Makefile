@@ -320,8 +320,8 @@ fuzz-itf: manyan $(REF)
 fuzz-oracle: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/fuzz.py diff ./manyan --tlc "$(TLC)" --runs $(RUNS) --seed $(SEED)
 
-fuzz-sim: manyan $(TLA_JAR) $(COMMUNITY)
-	python3 tests/fuzz.py sim ./manyan --tlc "$(TLC)" --runs $(RUNS) --seed $(SEED)
+fuzz-sim: manyan $(REF) $(TLA_JAR) $(COMMUNITY)
+	python3 tests/fuzz.py sim ./manyan --tlc "$(TLC)" --ref $(REF) --runs $(RUNS) --seed $(SEED)
 
 fuzz-check: manyan $(TLA_JAR) $(COMMUNITY)
 	python3 tests/fuzz.py check ./manyan --tlc "$(TLC)" --runs $(RUNS) --seed $(SEED)
