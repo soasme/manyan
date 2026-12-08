@@ -456,14 +456,14 @@ the names `ρ` binds their denotations):
   OTHER -> e`, its guards in the fragment and the arms whose guards hold
   (`OTHER`'s where none does, else some must), their values equal, as
   TLA⁺ makes `CASE` a `CHOOSE` among them (`denArms`); names `ρ` binds to values of the kind; `f[a]` for `a` in
-  `DOMAIN f`; and `CHOOSE x \in S : p`, some member of `S` satisfying
+  `DOMAIN f`; `Head(s)` of a sequence (a function on `1..n`) not empty; and `CHOOSE x \in S : p`, some member of `S` satisfying
   `p`, each member a value's (`Den.Rep`: trivial for atoms, an
   enumeration for a set), for χ a choice function: the reference takes
   χ's choice among the values of the members that satisfy `p` (as
   `den`, through `δ.choose`), whether `S` is enumerated or kept
   unevaluated, not the enumeration's first (TLC takes the least in its
   order: that is one choice function);
-- atoms: literals; `Cardinality(S)` of a set of any kind with a
+- atoms: literals; `Len(s)` of a sequence; `Cardinality(S)` of a set of any kind with a
   number of members (`Den.Count`: as FiniteSets counts them, `=` telling
   them apart); and `+`, `-`, `*`, `\div`, `%`, `^` and the minus of
   integers where they have a value (not `\div` or `%` by a number not
@@ -483,7 +483,9 @@ the names `ρ` binds their denotations):
   (`Table`: a tuple, a record, or an `EXCEPT` down paths of a key at
   least, through `IF` and `LET`), where some function solves `e` for `f`
   (its denotation is one, `D.fix`), and `e` is in the fragment with `f`
-  bound to a function as claimed at each level and depth below;
+  bound to a function as claimed at each level and depth below; and of
+  sequences, `Append(s, e)`, `Tail(s)` of one not empty, and `s \o t`
+  (each as Sequences defines it: `Den.append`, `Den.tail`, `Den.concat`);
 - Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
   `A \in SUBSET S`, `f \in [S -> T]`, `r \in [f1 : S1, ...]`,
   `t \in S1 \X ... \X Sn` and `s \in Seq(S)` (each set enumerated, or
