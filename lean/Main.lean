@@ -41,7 +41,9 @@ name some of the variables, as `-validateTrace` does: `states N`, then
 `behavior` if some behavior's states are as its states have them, each
 after the first a step of the next-state relation (`Ref/Validate.lean`),
 or `not a behavior K` if some behavior has its first K − 1 states and
-none its first K.
+none its first K. `ref next M.tla M.cfg TRACE` prints, in ITF, a line
+each, the states that follow the trace one step further, or the initial
+states, of a trace of no states (`Model.reachedNext_iff`).
 
 `ref trace M.tla M.cfg TRACE [UNIVERSE]` checks a behavior any checker
 prints, as TLC prints it or in ITF (as Apalache, Quint and Manyan's
@@ -336,11 +338,27 @@ def printBack : List String → IO UInt32
     IO.println s!"read back {n}, {unread} files not read"
     pure (if bad == 0 then 0 else 1)
 
-/-- `ref validate`: how many of a trace's states some behavior has. -/
-def validateTrace (args : List String) : IO UInt32 := do
+/-- A value in ITF: a sequence an array, a record an object. -/
+partial def Ref.Val.itf : Val → Lean.Json
+  | .bool b => .bool b
+  | .int n => Lean.Json.mkObj [("#bigint", .str (toString n))]
+  | .str s => .str s
+  | .model m => .str m
+  | .set l => Lean.Json.mkObj [("#set", .arr (l.map Val.itf).toArray)]
+  | v@(.fcn g) => match v.seq? with
+    | some l => .arr (l.map Val.itf).toArray
+    | none =>
+      if g.all (fun (k, _) => k matches .str _) then
+        Lean.Json.mkObj (g.map fun (k, x) => (match k with | .str f => f | _ => "", x.itf))
+      else Lean.Json.mkObj [("#map", .arr (g.map fun (k, x) => Lean.Json.arr #[k.itf, x.itf]).toArray)]
+  | _ => .null
+
+/-- `ref validate` and `ref next`: `f` of the model of M.tla and M.cfg, its
+variables, and the ITF trace TRACE's states. -/
+def onTrace (cmd : String) (args : List String) (f : Model → List Event → M String) : IO UInt32 := do
   let (mPath, cPath, tPath) ← match args with
     | [m, c, t] => pure (m, c, t)
-    | _ => throw (IO.userError "usage: ref validate M.tla M.cfg TRACE")
+    | _ => throw (IO.userError s!"usage: ref {cmd} M.tla M.cfg TRACE")
   let cText ← IO.FS.readFile cPath
   let tText ← IO.FS.readFile tPath
   let (m, own) ← match parseModules (← IO.FS.readFile mPath) with
@@ -353,18 +371,29 @@ def validateTrace (args : List String) : IO UInt32 := do
     pure <| answer do
       let m ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++ cfg.modConsts.map (fun (n, x, _) => (n, x)))
       let md ← mkModel m cfg none
-      let trace ← readEvents md m.vars tText
-      let k ← md.followed trace
-      pure s!"states {trace.length}\n{if k == trace.length then "behavior" else s!"not a behavior {k + 1}"}"
+      f md (← readEvents md m.vars tText)
   match out with
   | .ok s => IO.println s
   | .error why => IO.println s!"error: {why}"
   pure 0
+
+/-- `ref validate`: how many of a trace's states some behavior has. -/
+def validateTrace (args : List String) : IO UInt32 :=
+  onTrace "validate" args fun md trace => do
+    let k ← md.followed trace
+    pure s!"states {trace.length}\n{if k == trace.length then "behavior" else s!"not a behavior {k + 1}"}"
+
+/-- `ref next`: the states that follow a trace one step further, in ITF. -/
+def nextStates (args : List String) : IO UInt32 :=
+  onTrace "next" args fun md trace => do
+    let ts ← md.reachedNext trace
+    pure ("\n".intercalate (ts.map fun t => (Lean.Json.mkObj (t.map fun (x, v) => (x, v.itf))).compress))
 
 def main (args : List String) : IO UInt32 := do
   match args with
   | "model" :: rest => model rest
   | "trace" :: rest => checkTrace rest
   | "validate" :: rest => validateTrace rest
+  | "next" :: rest => nextStates rest
   | "print" :: rest => printBack rest
   | _ => loop (← IO.getStdin) (← IO.getStdout); pure 0

@@ -26,9 +26,12 @@ with the values Manyan prints for them.
 
 `ref print` writes an expression back as TLA⁺, with only the parentheses
 the precedence table needs (`Ref/Print.lean`), and checks that the
-parser reads the writing back as the same expression. The parser is not
-proved: `make test-ref` checks this of every definition in the specs of
-`tests/`, about ten thousand.
+parser reads the writing back as the same expression. The parser is
+`partial`, which Lean does not reason about, so that round trip is
+checked, not proved: `make test-ref` reads back the 10556 definitions of
+the specs in `tests/`, `tests/fuzz.py ref` writes back each random
+expression (2000 runs, none read back otherwise), and `tests/ref/prints`
+pins the precedence cases neither reaches.
 
 ## Models
 
@@ -265,6 +268,13 @@ trace is found at its level (`follows_found`).
 `tests/fuzz.py validate` checks `-validateTrace` against it on behaviors
 Manyan's simulator walks, some changed (a value, two states swapped, a
 state repeated, cut short), and some naming only some variables.
+
+`ref next M.tla M.cfg TRACE` prints, in ITF, the states that follow a
+trace of whole states one step further, or the initial states, of a
+trace of none: the same search, of the trace and a state after it that
+names no variable (`Model.reachedNext_iff`). `tests/fuzz.py mbt` checks
+the initial states and successors Python's `manyan.mbt` gives, walking
+random models, against it.
 
 ## One definition, two oracles
 
@@ -614,6 +624,17 @@ unevaluated (`Ref/Sets.lean`):
   `+`, `-`, `*`, `^` and the comparisons are Lean's `Int`'s
   (`arith_int`), and `a..b` lists the integers from `a` to `b`, each once
   (`range_mem`).
+
+## Checked, not proved
+
+What the proofs rest on but do not cover, each checked another way:
+
+- The parser (`Ref/Parse.lean`) is `partial`: each expression it reads
+  is written back and read again (`ref print`, above).
+- Tarjan's algorithm, a loop, is not proved to find each fair cycle;
+  where it finds none, `checkNone` checks a certificate of that.
+- A set kept unevaluated is decided only where one depth decides it:
+  `make fuzz-ref` compares each random expression with its twins.
 
 ## What it decides
 
