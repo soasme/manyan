@@ -1,3 +1,18 @@
+Unreleased:
+
+- `UNCHANGED e` and `e' = v` find e's variables through a LET, as TLC
+  does: `UNCHANGED (LET y == x IN y)` and `(LET y == x IN y)' = x`, in
+  the next-state relation and under ENABLED, failed with "identifier x
+  is either undefined" (FuzzTLA's everystate-001, found in Manyan too).
+- A record applied outside its domain, as `[a |-> 1]["c"]`, a UNION
+  sought in, as `3 \in UNION {1, 2}`, and DOMAIN of a function over an
+  overridden set, as `DOMAIN [i \in Nat |-> x] = {}`, are reported as
+  TLC reports them: unable to fingerprint, with its stack trace.
+- `x \in S \cup T`, S written as a set, seeks x as TLC does in the union
+  it makes of S, which it has not sorted: S's elements as written, then
+  T's not among them, each compared for equality, so an error names
+  the element TLC names (manyan-006's last row).
+
 2026-12-09 0.23.0:
 
 - With -metadir and several workers, a temporal property's search could

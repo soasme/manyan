@@ -1,0 +1,19 @@
+Error: Attempted to check equality of the function <<0, 0>> with the value:
+0
+While working on the initial state:
+x = 0
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 7, column 9 to line 7, column 13 in member_union_kinds
+1. Line 10, column 8 to line 10, column 36 in member_union_kinds
+2. Line 10, column 14 to line 10, column 36 in member_union_kinds
+3. Line 10, column 15 to line 10, column 22 in member_union_kinds
+
+Reason:
+Attempted to check equality of the function <<0, 0>> with the value:
+0
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

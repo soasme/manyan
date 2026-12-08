@@ -1514,7 +1514,8 @@ static Value *fcn_key(Value *f, int i) { return f->kind == V_TUPLE ? mk_int(i + 
 /* The expression that made a value, as TLC keeps it to name in a
    fingerprint stack trace when an error arises in one of its methods. */
 static Expr *value_source(Value *v) {
-    return v->kind == V_SET ? v->u.set.source : v->kind == V_TUPLE || (v->kind == V_FCN && !v->anew) ? v->u.fcn.source : NULL;
+    return v->kind == V_SET ? v->u.set.source : v->kind == V_TUPLE || (v->kind == V_FCN && !v->anew) ? v->u.fcn.source
+         : user_set(v) ? v->u.l.expr : NULL;
 }
 
 /* A set as TLC compares it with a value of another kind: a set it keeps
@@ -2411,9 +2412,14 @@ static int set_member(Value *v, Value *s) {
             if (s->u.l.b) return set_member(v, s->u.l.b);
             return set_member(v, s->u.l.a) && filter_member_test(s, v, 1) == TRUEV;
         case L_UNION:
+        {
             union_sets(s);
-            for (int i = 0; i < s->u.l.a->n; i++) if (set_member(v, s->u.l.a->u.set.elems[i])) return 1;
-            return 0;
+            int in = 0;
+            fp_enter(s->u.l.expr);   /* TLC cannot fingerprint the UNION */
+            for (int i = 0; i < s->u.l.a->n && !in; i++) in = set_member(v, s->u.l.a->u.set.elems[i]);
+            fp_leave(s->u.l.expr);
+            return in;
+        }
         case L_ENUM: {   /* as TLC, each element in turn compared for equality */
             int in = 0;
             fp_enter(s->u.l.expr);
@@ -2687,15 +2693,18 @@ static void interval_arg(Value *f, Value *a) {
 static Value *fcn_apply(Value *f, Value *a, Expr *where) {
     if (f->kind == V_LAMBDA) return lambda_apply(f, a);
     if (!is_fcn(f)) fail_at(where, "A non-function (%s) was applied as a function.", kind_string(f));
-    if (f->made == MADE_RECORD && a->kind != V_STR) fail("Attempted to access record by a non-string argument: %s", pretty(a));
-    int i = fcn_index(f, a);
+    int i = f->made == MADE_RECORD && a->kind != V_STR ? -1 : fcn_index(f, a);
     if (i >= 0) return f->u.fcn.vals[i];
+    if (f->made == MADE_RECORD) {
+        fp_enter(value_source(f));   /* TLC cannot fingerprint the record */
+        if (a->kind != V_STR) fail("Attempted to access record by a non-string argument: %s", pretty(a));
+        fail("Attempted to access nonexistent field '%s' of record\n%s", S(a->u.i), pretty(f));
+    }
     if (f->kind == V_TUPLE) {
         fp_enter(f->u.fcn.source);   /* TLC cannot fingerprint the tuple */
         if (a->kind != V_INT) fail("Attempted to access tuple at a non integral index: %s", pretty(a));
         fail("Attempted to access index %lld of tuple\n%s\nwhich is out of bounds.", (long long)a->u.i, pretty(f));
     }
-    if (f->made == MADE_RECORD) fail("Attempted to access nonexistent field '%s' of record\n%s", S(a->u.i), pretty(f));
     interval_arg(f, a);
     if (f->made >= MADE_LAMBDA)
         fail("In applying the function\n%s,\nthe first argument is:\n%s\nwhich is not in its domain.\n", pretty(f), pretty(a));
@@ -9307,12 +9316,46 @@ static __attribute__((noinline)) int literal_member(Value *v, Expr *set, Ctx c) 
     return in;
 }
 
+/* The elements of set, in the order written if it is written as a set. */
+static void written_elements(List *l, Expr *set, Value *s, Ctx c) {
+    if (set->kind == X_SETENUM) for (int i = 0; i < set->n; i++) list_add(l, eval(set->args[i], c));
+    else for (int i = 0; i < s->n; i++) list_add(l, s->u.set.elems[i]);
+}
+
+/* v \in S \cup T, S written as a set: TLC's union of it is a set it has
+   not sorted either (SetEnumValue.cup), S's elements then those of T not
+   among them, each compared for equality; and so is v sought in it. */
+static int cup_member(Value *v, Expr *e, Ctx c) {
+    Expr *sx = e->args[0], *tx = e->args[1];
+    if (sx->kind != X_SETENUM || !sx->n || (literal(sx) && literal(tx))) return set_member(v, eval(e, c));
+    Value *t = eval(tx, c);
+    if (!reducible(t) || unsorted(t)) return set_member(v, eval(e, c));
+    t = enumerate(t);
+    List l = {0};
+    written_elements(&l, sx, NULL, c);
+    int n = l.n;
+    List tl = {0};
+    written_elements(&tl, tx, t, c);
+    for (int j = 0; j < tl.n; j++) {
+        int i = 0;
+        while (i < n && !veq(l.v[i], tl.v[j])) i++;
+        if (i == n) list_add(&l, tl.v[j]);
+    }
+    int in = 0;
+    fp_enter(source(e));
+    for (int i = 0; i < l.n && !in; i++) in = veq(l.v[i], v);
+    fp_leave(source(e));
+    return in;
+}
+
 static __attribute__((noinline)) Value *ev_in(Expr *e, Ctx c) {
     Expr *x = e->args[0];
     Value *v, *s, *xs[4];
     int in = -1;
     if (e->args[1]->kind == X_SETENUM) {
         in = literal_member(eval(x, c), e->args[1], c);
+    } else if (e->args[1]->kind == K_CUP) {
+        in = cup_member(eval(x, c), e->args[1], c);
     } else if (x->kind == X_TUPLE && x->n <= 4) {
         int atoms = 1;
         for (int i = 0; i < x->n; i++) atoms &= (xs[i] = eval(x->args[i], c))->kind <= V_MODEL;
@@ -9410,7 +9453,14 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
 static __attribute__((noinline)) Value *ev_domain(Expr *e, Ctx c) {
     Value *f = eval(e->args[0], c);
     if (!is_fcn(f) && f->kind != V_LAMBDA) fail_at(e, "Attempted to apply the operator DOMAIN to a non-function\n(%s)", kind_string(f));
-    return fcn_domain(f);
+    Value *d = fcn_domain(f);
+    if (user_set(d) && source(e)) {   /* TLC gives the overridden set DOMAIN's source */
+        Value *t = NEW(Value);
+        *t = *d;
+        t->u.l.expr = source(e);
+        d = t;
+    }
+    return d;
 }
 
 /* Evaluates e in the next state, moving it into the current state as TLC
@@ -12185,12 +12235,8 @@ static int assignable(Expr *lhs, Ctx c) {
         } else if (lhs->kind == K_INSTCALL && lhs->n == 0 && d->kind == D_OP && !d->native) {
             c = instance_ctx(lhs, c);
             lhs = d->body;
-        } else if (lhs->kind == X_LET && !prime) {
-            Env *env = c.env;
-            for (int i = 0; i < lhs->ndefs; i++)
-                if (!lhs->defs[i]->nparams) env = mk_thunk(lhs->defs[i], lhs->defs[i]->body, c, env);
-            for (Env *t = env; t != c.env; t = t->next) t->ctx_env = env;
-            c.env = env;
+        } else if (lhs->kind == X_LET) {
+            c = let_env(lhs, c);
             lhs = lhs->args[0];
         } else if (lhs->kind == K_DECL && prime) {
             Expr *sub = NULL;
@@ -12321,6 +12367,7 @@ static int gen_unchanged(Expr *e, Ctx c, Cont *k) {
             return gen_unchanged(e->def->body, (Ctx){NULL, c.inst}, k);
         }
     }
+    if (e->kind == X_LET) return gen_unchanged(e->args[0], let_env(e, c), k);
     if (e->kind == K_BOUND) {   /* a parameter: of its argument */
         Env *b = env_find(c.env, e->def);
         if (b && b->e) return gen_unchanged(b->e, (Ctx){b->ctx_env, b->ctx_inst}, k);
