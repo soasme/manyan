@@ -804,6 +804,7 @@ theorem eval_tuple {k σ ρ vs r} (hl : (tie O w k).lookup ρ "<<>>" = none)
   dsimp only at he
   rw [op_strict _ hl (by simp [special])] at he
   unfold Ctx.op.strictOp at he
+  simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at he
   cases hm : vs.mapM ((tie O w k).ev σ ρ) with
   | error => rw [hm] at he; cases he
   | ok as =>
@@ -1280,6 +1281,7 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     rw [hxn] at hu; cases hu
                   next =>
                     unfold Ctx.op.strictOp at hk
+                    simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
                     | error => simp [hla, bind, Except.bind] at hk
                     | ok a =>
@@ -1331,6 +1333,7 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     dsimp only at hk
                     rw [op_strict _ (by rw [tie_lookup O w k n]; exact hl) (by simp [special])] at hk
                     unfold Ctx.op.strictOp at hk
+                    simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
                     | error => simp [hla, bind, Except.bind] at hk
                     | ok a =>
@@ -1405,7 +1408,7 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     unfold Ctx.eval Ctx.op Ctx.op.strictOp at hk
                     dsimp only at hk
                     rw [tie_lookup O w k n, hl] at hk
-                    simp only at hk
+                    simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
                     | error => simp [hla, bind, Except.bind] at hk
                     | ok a =>

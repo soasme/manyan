@@ -64,7 +64,7 @@ theorem lt_two (O n j) : (tie O {} (n + 3)).ev St.empty [("x", .val (.int j))] (
   have h3 : (tie O {} (n + 2)).strict "<" [.int j, .int 2] = .ok (.bool (decide (j < 2))) := rfl
   unfold Ctx.op.strictOp
   simp only [List.mapM_cons, List.mapM_nil, tie_ev, h1, h2]
-  simp [Val.canon, Ctx.force, h3, bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
+  simp [Val.canon, Ctx.force, h3, bind, Except.bind, pure, Except.pure, Functor.map, Except.map, Ctx.strictOps]
 
 open Classical in
 theorem classical_same (χ a b) : (Oracle.classical χ).same a b =

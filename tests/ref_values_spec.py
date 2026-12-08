@@ -2,7 +2,7 @@
 whose assumptions are all of that form, one line each, and whose output
 starts with as many lines, one for each. ref is asked whether e is the
 value printed: alone, and where it cannot tell, in the test's module,
-that assumption made `ASSUME e = value` and the others `ASSUME TRUE`
+that assumption made `ASSUME (e) = (value)` and the others `ASSUME TRUE`
 (`assumptions hold` is the same, `assume FALSE` differs). Those it
 answers `differs` for are listed in DIFFERS with why; any other fails.
 The rest are counted by what ref answers; with -v, each with its answer."""
@@ -46,7 +46,7 @@ def in_module(path, i, e, v):
         lines, n = (d / path.name).read_text(errors="replace").split("\n"), 0
         for k, l in enumerate(lines):
             if PRINT.match(l):
-                lines[k] = f"ASSUME {e} = {v}" if n == i else "ASSUME TRUE"
+                lines[k] = f"ASSUME ({e}) = ({v})" if n == i else "ASSUME TRUE"
                 n += 1
         (d / path.name).write_text("\n".join(lines))
         _, text, _, killed = spec_runner.guarded([str(ref), "model", path.name, path.stem + ".cfg"], d, 10, 1000)

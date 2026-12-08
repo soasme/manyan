@@ -58,9 +58,10 @@ undefined: Permutations of a value that is not a set
 <<<<1, 2, 3>>, <<"a", "b">>, <<1, 1, 2, 2>>, <<>>>>
 <<5, 1>>
 unknown: CHOOSE among several values: that is the choice function's
-unknown: LAMBDA where a value is needed: an operator ref does not know
+unknown: the operator Fold
 unknown: a function on a set not enumerated where its graph is needed
 unknown: a function on a set not enumerated where its graph is needed
 undefined: a sequence operand that is not a sequence
 unknown: a set not enumerated where its elements are needed
 unknown: a set not enumerated where its elements are needed
+unknown: the operator Foo
