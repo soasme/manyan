@@ -28,8 +28,8 @@ The fragment:
   sets of a plain kind), or to functions to one that `e` builds
   enumerated (`Table`: a tuple, a record, an `EXCEPT`), where a function
   solves `e` for `f` (`D.fix`);
-- Booleans: `=` and `\in` of any kind, `\subseteq` of sets of atoms,
-  `/\`, `\/`, `~`, `\A x \in S : p` and `\E x \in S : p` over a set of
+- Booleans: `=`, `#`, `\in` and `\notin` of any kind, `\subseteq` of
+  sets of atoms, `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p` and `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 
 A binder's body is in the fragment for each member of its set and each
@@ -443,6 +443,10 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "/\\" [p, q] => ⟨.bool, (den δ p).holds ∧ (den δ q).holds⟩
   | .op "\\/" [p, q] => ⟨.bool, (den δ p).holds ∨ (den δ q).holds⟩
   | .op "~" [p] => ⟨.bool, ¬ (den δ p).holds⟩
+  | .op "=>" [p, q] => ⟨.bool, (den δ p).holds → (den δ q).holds⟩
+  | .op "<=>" [p, q] => ⟨.bool, (den δ p).holds ↔ (den δ q).holds⟩
+  | .op "#" [a, b] => ⟨.bool, ¬ Den.eqv (den δ a).κ (den δ a).d ((den δ b).get (den δ a).κ)⟩
+  | .op "\\notin" [a, b] => ⟨.bool, ¬ Den.mem (den δ a).κ ((den δ b).get (.set (den δ a).κ)) (den δ a).d⟩
   | .op "-." [a] => match (den δ a).get .atom with
     | .int m => ⟨.atom, .int (-m)⟩
     | _ => ⟨.bool, False⟩
@@ -2090,6 +2094,13 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | or {j k ρ δ p q} : Builtin w ρ "\\/" → Frag j k ρ δ .bool p → Frag j k ρ δ .bool q →
       Frag j k ρ δ .bool (.op "\\/" [p, q])
   | not {j k ρ δ p} : Builtin w ρ "~" → Frag j k ρ δ .bool p → Frag j k ρ δ .bool (.op "~" [p])
+  | imp {j k ρ δ p q} : Builtin w ρ "=>" → Frag j k ρ δ .bool p → Frag j k ρ δ .bool q →
+      Frag j k ρ δ .bool (.op "=>" [p, q])
+  | iff {j k ρ δ p q} : Builtin w ρ "<=>" → Frag j k ρ δ .bool p → Frag j k ρ δ .bool q →
+      Frag j k ρ δ .bool (.op "<=>" [p, q])
+  | neq {j k ρ δ a b κ} : Builtin w ρ "#" → Frag j k ρ δ κ a → Frag j k ρ δ κ b → Frag j k ρ δ .bool (.op "#" [a, b])
+  | notin {j k ρ δ a b κ} : Builtin w ρ "\\notin" → Frag j k ρ δ κ a → Frag j k ρ δ (.set κ) b →
+      Frag j k ρ δ .bool (.op "\\notin" [a, b])
   | fcn {j k ρ δ x s e κ} : Frag j k ρ δ (.set .atom) s → δ.kind (.bind .fcn x s e) = .fcn κ →
       (∀ v, (den δ s).get (.set .atom) v → ∀ ρ', (∀ y, y ≠ "$self" → ρ'.lookup y = ((x, .val v) :: ρ).lookup y) →
         Frag j k ρ' (δ.bind x ⟨.atom, v⟩) κ e) →
@@ -2160,6 +2171,10 @@ theorem Frag.mono {j k ρ δ κ e} (h : Frag χ w j k ρ δ κ e) : ∀ {j' k'},
   | and hl _ _ iha ihb => exact fun hb => .and hl (iha hb) (ihb hb)
   | or hl _ _ iha ihb => exact fun hb => .or hl (iha hb) (ihb hb)
   | not hl _ ih => exact fun hb => .not hl (ih hb)
+  | imp hl _ _ iha ihb => exact fun hb => .imp hl (iha hb) (ihb hb)
+  | iff hl _ _ iha ihb => exact fun hb => .iff hl (iha hb) (ihb hb)
+  | neq hl _ _ iha ihb => exact fun hb => .neq hl (iha hb) (ihb hb)
+  | notin hl _ _ iha ihb => exact fun hb => .notin hl (iha hb) (ihb hb)
   | fcn _ hk _ ihs ihe => exact fun hb => .fcn (ihs hb) hk fun v hv ρ' hρ => ihe v hv ρ' hρ hb
   | app hl _ _ hd ihf iha => exact fun hb => .app hl (ihf hb) (iha hb) hd
   | domain hl _ ih => exact fun hb => .domain hl (ih hb)
@@ -2283,6 +2298,10 @@ theorem op_if (c : Ctx) {σ ρ p a b} (hl : c.lookup ρ "IF" = none) :
 
 theorem op_eq_same (c : Ctx) {σ ρ a b} (hl : c.lookup ρ "=" = none) :
     c.op σ ρ "=" [a, b] = if a.same b then pure (.bool true) else Ctx.op.strictOp c σ ρ "=" [a, b] := by
+  unfold Ctx.op; rw [hl]; simp
+
+theorem op_neq_same (c : Ctx) {σ ρ a b} (hl : c.lookup ρ "#" = none) :
+    c.op σ ρ "#" [a, b] = if a.same b then pure (.bool false) else Ctx.op.strictOp c σ ρ "#" [a, b] := by
   unfold Ctx.op; rw [hl]; simp
 
 
@@ -2879,6 +2898,67 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
           cases a
           · rfl
           · exact absurd (ha.1 rfl) h⟩))
+  | @imp _ _ ρ' δ' p q hl _ _ ihp ihq =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_conn _ (hl.lookup n) (by simp)]
+    unfold connective
+    refine Good.map (Φ := fun b => b = true ↔ ((den δ' p).holds → (den δ' q).holds))
+      (operand_good (asBool_good (ihp n hn σ)) fun x hx => operand_good (asBool_good (ihq n hn σ)) fun y hy => ?_)
+      fun b hb => holds_bool (δ := δ') (e := .op "=>" [p, q]) (by simp only [den]; exact rfl) (by simpa [D.holds] using hb)
+    have := anyOf_good [((! ·) <$> x, ¬ (den δ' p).holds), (y, (den δ' q).holds)] (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+      exact ⟨hx.map fun b hb => by cases b <;> simp_all, hy⟩)
+    simp only [List.map_cons, List.map_nil] at this
+    exact this.imp fun b hb => by rw [hb]; simp only [List.mem_cons, List.not_mem_nil, or_false,
+      exists_eq_or_imp, exists_eq_left]; exact ⟨fun h hp => h.resolve_left (Classical.not_not.2 hp),
+        fun h => (Classical.em _).elim (fun hp => .inr (h hp)) .inl⟩
+  | @iff _ _ ρ' δ' p q hl _ _ ihp ihq =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp2_good (by decide) (ihp n hn σ) (ihq n hn σ) (fun _ h => h.force hn (by omega))
+      (fun _ h => h.force hn (by omega)) fun A B ⟨_, dp, a, ea, ha⟩ ⟨_, dq, b, eb, hb⟩ => by
+        subst ea eb
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        exact Good.pure (holds_bool (δ := δ') (e := .op "<=>" [p, q]) (b := a == b) (by simp only [den]; exact rfl) (by
+          rw [D.holds, D.get_of dp, D.holds, D.get_of dq]
+          cases a <;> cases b <;> simp_all))
+  | @neq _ _ ρ' δ' a b κ hl _ _ iha ihb =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_neq_same _ (hl.lookup n)]
+    split
+    · rename_i hs
+      cases Expr.eq_of_same _ hs
+      exact Good.pure (holds_bool (p := ¬ Den.eqv _ (den δ' a).d ((den δ' a).get (den δ' a).κ))
+        (by simp only [den]) (by simp [Den.eqv_refl]))
+    · exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
+        (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨d', dB, hB⟩ => by
+          rw [strict_two _ (by decide) (by decide) (by decide)]
+          simp only [Ctx.strict2]
+          refine ((Fits.eq_good n hn (by omega) d d' A B hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.eqv κ d d')
+            fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
+            simp only [den]; generalize den δ' a = X at dA; subst dA; simp only [dB, D.get_mk]) hc
+  | notin hl _ _ iha ihb =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
+      (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨S, dB, hB⟩ => by
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        simp only [Ctx.strict2]
+        refine ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
+          fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
+          simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
   | @fcn _ _ ρ' δ' x s e κ _ hk hbody ihs ihe =>
     fragcase
     refine sem_good fun n hnN σ => ?_

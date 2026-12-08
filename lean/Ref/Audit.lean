@@ -83,7 +83,7 @@ namespace Ref
 #assert_axioms outsideViolates_true Model.violatedIn_true Model.check_violated
 -- Sets kept unevaluated and their twins (`Ref/Lazy.lean`, `Ref/Twin.lean`, `Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
-#assert_axioms Frag.mono Fits.eq_good
+#assert_axioms Frag.mono Fits.eq_good Frag.good Frag.twins
 -- Sequences as the Sequences module defines them, by domain and application (`Ref/Seqs.lean`).
 #assert_axioms app_tuple seq?_tuple len_tuple domain_tuple head_tuple tail_tuple append_tuple concat_tuple subseq_tuple
 -- Sets as TLA⁺ defines them, where `=` is `Val.feq` (`Ref/Sets.lean`).
