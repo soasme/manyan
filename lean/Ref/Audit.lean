@@ -17,6 +17,7 @@ import Ref.Seqs
 import Ref.Sets
 import Ref.Fcns
 import Ref.Enabled
+import Ref.Ints
 
 /-!
 # What is proved, and on what
@@ -84,5 +85,7 @@ namespace Ref
 #assert_axioms Ctx.mkSet_sound Ctx.cup_mem Ctx.cap_mem Ctx.diff_mem Ctx.card_mkSet
 -- Functions and ENABLED as TLA⁺ defines them (`Ref/Fcns.lean`, `Ref/Enabled.lean`).
 #assert_axioms Ctx.mkFcn_sound fcn_app fcn_app_elem enabled_sem
+-- \div and % as the Integers module defines them (`Ref/Ints.lean`).
+#assert_axioms divmod
 
 end Ref

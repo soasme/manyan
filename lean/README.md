@@ -569,6 +569,8 @@ unevaluated (`Ref/Sets.lean`):
   of `S` (`fcn_app_elem`);
 - `ENABLED A` is `TRUE` where some state of the universe is a next state
   `A` allows, and `FALSE` where none is (`enabled_sem`).
+- `a \div b` and `a % b`, for `b > 0`, are the only `q` and `r` with
+  `a = b * q + r` and `0 <= r < b`, and `undef` for `b <= 0` (`divmod`).
 
 ## What it decides
 
