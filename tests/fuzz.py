@@ -18,6 +18,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py config ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py traces ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S]
        fuzz.py itf ENGINE --ref REF [--runs N] [--seed S]
+       fuzz.py validate ENGINE --ref REF [--runs N] [--seed S]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -128,9 +129,13 @@ state or stuttering, as one that violates a liveness property.
 itf: as traces, of a variable of a random type (sets, sequences, tuples,
 functions, records of numbers, strings, Booleans), as manyan -symbolic
 -run-dir writes them in ITF: manyan's writer against ref's reader.
+
+validate: behaviors manyan's simulator walks in random models, some of
+them changed, in ITF: -validateTrace against ref's reading of each.
 """
 import argparse
 import collections
+import json
 import random
 import re
 import shlex
@@ -2220,6 +2225,88 @@ def itf(engine, reference, runs, seed):
     return failed
 
 
+def validate(engine, reference, runs, seed):
+    """Behaviors manyan's simulator walks in a random Machine, written in
+    ITF, half of them changed (a value, two states swapped, or cut short):
+    -validateTrace and REF agree whether one is a behavior, and if not, at
+    which state it stops being one. A trace that repeats a state is left
+    out: TLA+ has it a behavior by stuttering, which the trace's steps,
+    each a step of the next-state relation, do not take (docs/manual.md)."""
+    rng = random.Random(seed)
+    counts, failed = collections.Counter(), 0
+    for _ in range(runs):
+        m = Machine(rng)
+        module, cfg = m.model()
+        k = rng.randint(2, 6)
+        module = module.replace("Sequences\n", "Sequences, TLC\n", 1).replace(
+            "\n====\n", f'\nLvl == TLCGet("level") < {k}\n====\n')
+        kept = "".join(line + "\n" for line in cfg.splitlines()
+                       if line.split()[0] in ("INIT", "NEXT", "SPECIFICATION", "CONSTANTS"))
+        procs = re.search(r"Procs = \{(.*?)\}", cfg).group(1).split(", ")
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "M.tla").write_text(module)
+            (d / "G.cfg").write_text(kept + "INVARIANT Lvl\nCHECK_DEADLOCK TRUE\n")
+            (d / "V.cfg").write_text(kept)
+            spec_runner.guarded(engine + ["-simulate", "num=1", "-depth", str(k + 1), "-seed", str(rng.randint(0, 999)),
+                                          "-dumpTrace", "json", "t.json", "-config", "G.cfg", "M.tla"], d, 120, MEMORY)
+            if not (d / "t.json").exists():
+                counts["no behavior walked"] += 1
+                continue
+            states = [itf_state(m, s) for _, s in json.loads((d / "t.json").read_text())["counterexample"]["state"]]
+            change = rng.choice([None, None, None, "value", "swap", "cut"])
+            if change == "value":
+                i, v = rng.randrange(len(states)), rng.choice(list(m.vars))
+                states[i][v] = rng.choice(itf_domain(m, v, procs))
+            elif change == "swap" and len(states) > 1:
+                i = rng.randrange(len(states) - 1)
+                states[i], states[i + 1] = states[i + 1], states[i]
+            elif change == "cut" and len(states) > 1:
+                states = states[:rng.randint(1, len(states) - 1)]
+            if any(a == b for a, b in zip(states, states[1:])):
+                counts["a state repeated"] += 1
+                continue
+            (d / "t.itf.json").write_text(json.dumps({"vars": list(m.vars), "states": states}))
+            _, out, _, killed = spec_runner.guarded(engine + ["-validateTrace", "t.itf.json", "-config", "V.cfg", "M.tla"],
+                                                    d, 120, MEMORY)
+            ok = re.search(r"^The trace's (\d+) states are a behavior", out, re.M)
+            stop = re.search(r"^Error: No behavior of the specification has the trace's first (\d+) states", out, re.M)
+            first = re.search(r"^Error: No initial state of the specification is the trace's first state", out, re.M)
+            ours = ("behavior" if ok else f"not a behavior {stop.group(1)}" if stop else "not a behavior 1" if first
+                    else None)
+            try:
+                lines = subprocess.run([reference, "trace", "M.tla", "V.cfg", "t.itf.json"], cwd=d, capture_output=True,
+                                       text=True, timeout=120).stdout.split("\n")
+            except subprocess.TimeoutExpired:
+                lines = ["unknown: over 120 s"]
+            theirs = next((line for line in lines if line == "behavior" or line.startswith("not a behavior")), None)
+            if theirs is None and any(line.startswith(("unknown", "behavior undefined")) for line in lines):
+                counts["left out"] += 1
+            elif ours is None or ours != theirs:
+                failed += 1
+                print(f"FAIL {killed or ''}\n{module}--- V.cfg\n{kept}--- trace\n{json.dumps(states)}\n"
+                      f"--- manyan\n{out}--- lean/\n" + "\n".join(lines))
+            else:
+                counts["agree, " + ("a behavior" if ours == "behavior" else "not one")] += 1
+    print(f"{runs - failed}/{runs} random traces -validateTrace and lean/ judge alike; "
+          + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
+    return failed
+
+
+def itf_state(m, state):
+    """A state -dumpTrace json writes, in ITF: a set is an array there."""
+    return {v: {"#set": state[v]} if m.vars[v] == "set" else state[v] for v in m.vars}
+
+
+def itf_domain(m, v, procs):
+    """The values of v's type in ITF."""
+    return {"int": list(range(m.k[v])), "bool": [True, False],
+            "set": [{"#set": s} for s in ([], [1], [2], [1, 2])],
+            "fcn": [[a, b] for a in (0, 1) for b in (0, 1)],
+            "rec": [{"a": a, "b": b} for a in (0, 1) for b in (True, False)],
+            "seq": [[], [1], [2], [1, 1], [1, 2], [2, 1], [2, 2]], "proc": procs}[m.vars[v]]
+
+
 def config_world(rng):
     """A module of constants and a configuration that gives them values as
     people write it: numbers, strings, Booleans, model values, sets of one
@@ -2322,7 +2409,7 @@ def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, k
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces", "itf"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces", "itf", "validate"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -2355,6 +2442,10 @@ def main():
         if not args.ref:
             parser.error("itf needs --ref")
         return 1 if itf(engine, str(Path(args.ref).resolve()), args.runs, args.seed) else 0
+    if args.mode == "validate":
+        if not args.ref:
+            parser.error("validate needs --ref")
+        return 1 if validate(engine, str(Path(args.ref).resolve()), args.runs, args.seed) else 0
     if args.mode == "traces":
         if not (args.tlc and args.ref):
             parser.error("traces needs --tlc and --ref")

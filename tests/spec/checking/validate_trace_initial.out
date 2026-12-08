@@ -1,0 +1,5 @@
+Finished computing initial states: 1 state generated, with 0 of them distinct.
+Error: No initial state of the specification is the trace's first state.
+1 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 12

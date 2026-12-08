@@ -17968,8 +17968,10 @@ static int search(void) {
     queue_only = metadir && !ntemporal_props && !validating;   /* the verdict reads the deepest states again */
     gen_emit = next_emit;
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
+    int last = validating ? trace_lines()->n : INT_MAX;   /* the trace's last level: no step of it leaves there */
     for (int lo = start; lo < nstates;) {
         int depth = state_depth(lo), hi = depth < nlevels ? level_at[depth] : nstates, status = 0;   /* its level's end */
+        if (depth >= last) break;
         if (nworkers > 1 && hi - lo >= PARALLEL_LEVEL && !exit_requested) status = expand_level(lo, hi);
         else for (int idx = lo; idx < hi && !status && !exit_requested; idx++)
             if (!(status = expand_state(idx)) && idx % 256 == 255) {
