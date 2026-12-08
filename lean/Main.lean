@@ -1,4 +1,5 @@
 import Ref.Trace
+import Ref.Validate
 import Ref.Print
 
 /-!
@@ -34,6 +35,13 @@ state (a record of the variables), and for a property's lasso a line
 of its input, the writing or `error: ` and why; of each definition and
 assumption of the modules given, each that does not, and `read back N,
 K files not read`, N those with a writing, K files `ref` does not read.
+
+`ref validate M.tla M.cfg TRACE` checks a trace in ITF whose states
+name some of the variables, as `-validateTrace` does: `states N`, then
+`behavior` if some behavior's states are as its states have them, each
+after the first a step of the next-state relation (`Ref/Validate.lean`),
+or `not a behavior K` if some behavior has its first K − 1 states and
+none its first K.
 
 `ref trace M.tla M.cfg TRACE [UNIVERSE]` checks a behavior any checker
 prints, as TLC prints it or in ITF (as Apalache, Quint and Manyan's
@@ -328,9 +336,35 @@ def printBack : List String → IO UInt32
     IO.println s!"read back {n}, {unread} files not read"
     pure (if bad == 0 then 0 else 1)
 
+/-- `ref validate`: how many of a trace's states some behavior has. -/
+def validateTrace (args : List String) : IO UInt32 := do
+  let (mPath, cPath, tPath) ← match args with
+    | [m, c, t] => pure (m, c, t)
+    | _ => throw (IO.userError "usage: ref validate M.tla M.cfg TRACE")
+  let cText ← IO.FS.readFile cPath
+  let tText ← IO.FS.readFile tPath
+  let (m, own) ← match parseModules (← IO.FS.readFile mPath) with
+    | .ok (m :: own) => pure (m, own)
+    | .ok [] => IO.println "error: no module"; return 0
+    | .error why => IO.println s!"error: {why}"; return 0
+  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
+  let out : Except String String := do
+    let cfg ← parseConfig cText
+    pure <| answer do
+      let m ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++ cfg.modConsts.map (fun (n, x, _) => (n, x)))
+      let md ← mkModel m cfg none
+      let trace ← readEvents md m.vars tText
+      let k ← md.followed trace
+      pure s!"states {trace.length}\n{if k == trace.length then "behavior" else s!"not a behavior {k + 1}"}"
+  match out with
+  | .ok s => IO.println s
+  | .error why => IO.println s!"error: {why}"
+  pure 0
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | "model" :: rest => model rest
   | "trace" :: rest => checkTrace rest
+  | "validate" :: rest => validateTrace rest
   | "print" :: rest => printBack rest
   | _ => loop (← IO.getStdin) (← IO.getStdout); pure 0

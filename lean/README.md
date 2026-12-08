@@ -239,6 +239,33 @@ definitions, in the module: 90 are the value `ref` computes. That found
 `(A \X B) \X C` read as `A \X B \X C`, and that TLC's `BagIn(2, 2 :> -1)`
 is `FALSE`, where `Bags` defines it `TRUE` for that function, not a bag.
 
+## Trace validation
+
+```sh
+.lake/build/bin/ref validate M.tla M.cfg TRACE
+```
+
+checks a trace in ITF whose states name some of the variables, as
+Manyan's `-validateTrace` does: whether some behavior's states are as the
+trace's have them, each after the first a step of the next-state action
+`A` of `[A]_v`, not a stutter where `A` does not allow one, as in TLC's
+trace validation, where each event is an action (`Ref/Validate.lean`).
+It prints `states N`, then `behavior`, or `not a behavior K` where some
+behavior has the trace's first K − 1 states and none its first K.
+
+The search is `explore` (`Ref/Behavior.lean`) of the states paired with
+their place in the trace, its steps the model's from a state that the
+trace's next state has. It finds as many of the trace's states, from the
+first, as some behavior has (`Model.followed_iff`): its first k + 1 are
+a behavior's just where `Model.Follows` holds of some state at k. Its
+steps are the model's (`traceNext_out`), and each such step from a state
+it visits is one of them (`traceNext_in`), so each state that follows the
+trace is found at its level (`follows_found`).
+
+`tests/fuzz.py validate` checks `-validateTrace` against it on behaviors
+Manyan's simulator walks, some changed (a value, two states swapped, a
+state repeated, cut short), and some naming only some variables.
+
 ## One definition, two oracles
 
 `sem O n ρ e` (`Ref/Sem.lean`) is the value of `e`. Some questions
