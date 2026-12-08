@@ -62,8 +62,9 @@ nested WF/SF, keyword subscripts, level-0 overrides, higher-order
 actions and properties, INSTANCE, nested ~>, the prime of a selected
 function of the variable, and now and then an expression that fails),
 sometimes with an invariant, of a random state graph under random
-fairness with the engine and with TLC, both with the same random
-fingerprint polynomial (-fp); they must print the same, but for a cycle
+fairness with the engine (one worker or four) and with TLC, both with
+the random options of check and the same random fingerprint polynomial
+(-fp); they must print the same, but for a cycle
 back into its first state, which TLC prints stuttering and the engine
 `Back to state i` (docs/standards/tla2.md §10.5).
 
@@ -1251,6 +1252,15 @@ def options_differ(engine, tlc):
     return found
 
 
+def checking_options(rng):
+    """Random options of model checking, as TLC takes them."""
+    options = [o for o in ["-deadlock", "-continue", "-difftrace", "-nowarning", "-view"] if rng.random() < 0.4]
+    options += ["-noGenerateSpecTE"] * (rng.random() < 0.2)
+    options += ["-metadir", rng.choice(["meta", "a/b/meta"])] * (rng.random() < 0.3) + ["-gzip"] * (rng.random() < 0.2)
+    return options + rng.choice([[], [], ["-dump", "states"], ["-dump", "dot", "states"], ["-fp", str(rng.randint(0, 130))],
+                                 ["-dumpTrace", "json", "trace.json"], ["-dumpTrace", "tla", "trace.tla"]])
+
+
 def check(engine, tlc, runs, seed):
     rng = random.Random(seed)
     models = spec_models()
@@ -1260,11 +1270,7 @@ def check(engine, tlc, runs, seed):
     failed = 0
     for _ in range(runs):
         path = rng.choice(models)
-        options = [o for o in ["-deadlock", "-continue", "-difftrace", "-nowarning", "-view"] if rng.random() < 0.4]
-        options += ["-noGenerateSpecTE"] * (rng.random() < 0.2)
-        options += ["-metadir", rng.choice(["meta", "a/b/meta"])] * (rng.random() < 0.3) + ["-gzip"] * (rng.random() < 0.2)
-        options += rng.choice([[], [], ["-dump", "states"], ["-dump", "dot", "states"], ["-fp", str(rng.randint(0, 130))],
-                               ["-dumpTrace", "json", "trace.json"], ["-dumpTrace", "tla", "trace.tla"]])
+        options = checking_options(rng)
         workers = rng.choice([[], ["-workers", "4"]])
         ours = spec_runner.run(engine + workers + options, path, MEMORY)
         theirs = spec_runner.run(spec_runner.oracle_command(tlc) + options, path, MEMORY)
@@ -1410,7 +1416,10 @@ def live(engine, tlc, runs, seed):
     failed = 0
     for _ in range(runs):
         model, extra_files = live_model(rng)
-        fp = ["-fp", str(rng.randrange(131))]   # which orders a state's successors
+        options = checking_options(rng)
+        if "-fp" not in options:
+            options += ["-fp", str(rng.randrange(131))]   # which orders a state's successors
+        workers = rng.choice([[], ["-workers", "4"]])
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             path = directory / "L.tla"
@@ -1420,11 +1429,11 @@ def live(engine, tlc, runs, seed):
                 fdir.mkdir()
                 for fname, ftext in extra_files.items():
                     (fdir / fname).write_text(ftext)
-            ours = spec_runner.run(engine + fp, path, MEMORY)
-            theirs = spec_runner.run(spec_runner.oracle_command(tlc) + fp, path, MEMORY)
+            ours = spec_runner.run(engine + workers + options, path, MEMORY)
+            theirs = spec_runner.run(spec_runner.oracle_command(tlc) + options, path, MEMORY)
         if differs(ours, theirs):
             failed += 1
-            print(f"DIFF {' '.join(fp)}\n{model}--- engine\n{ours}--- TLC\n{theirs}")
+            print(f"DIFF {' '.join(workers + options)}\n{model}--- engine\n{ours}--- TLC\n{theirs}")
     print(f"{runs - failed}/{runs} liveness checks printed what TLC prints")
     return failed
 
