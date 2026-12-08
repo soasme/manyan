@@ -2589,6 +2589,7 @@ static int fcn_domains(Value *s) {
    keeps another as its definition, the enumerated first, unless that is
    empty. */
 static Value *set_union(Value *a, Value *b) {
+    if (reducible(a) && !a->n) return b;   /* as it is */
     if (reducible(a) && reducible(b)) {
         if (unsorted(a) || unsorted(b)) return cup_unsorted(a, b);
         Value *ea = enumerate(a), *eb = enumerate(b);
@@ -2601,7 +2602,6 @@ static Value *set_union(Value *a, Value *b) {
         bounded(r->n);
         return r;
     }
-    if (reducible(a) && !a->n) return b;
     if (reducible(b) && !b->n) return a;
     return reducible(b) ? lazy_op(L_CUP, b, a) : lazy_op(L_CUP, a, b);
 }

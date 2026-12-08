@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 73 of module cup_empty_interval failed.
+Attempted to check if the value:
+(0 :> 1 @@ 2 :> 1)
+is an element of Seq(2..3).
+exit 10

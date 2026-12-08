@@ -712,6 +712,9 @@ named with an instance's prefix, `A!B!l(x) :: e`
 
 Known gaps, not decisions, each to be closed:
 
+- In a module with semantic errors, Manyan reports only the first one SANY
+  reports, and counts it as one; SANY goes on and reports every error it
+  finds, as the errors of each unresolved name.
 - Under symmetry, TLC evaluates a temporal property's conditions on
   each successor a state's actions make, and generates again from the
   successor itself, where Manyan takes the states it keeps, one of each

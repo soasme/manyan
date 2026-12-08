@@ -1298,17 +1298,23 @@ def check(engine, tlc, runs, seed):
     unknown = options_differ(engine, tlc)
     for o in unknown:
         print(f"OPTION {o}")
-    failed = 0
+    failed = varies = 0
     for _ in range(runs):
         path = rng.choice(models)
         options = checking_options(rng)
         workers = rng.choice([[], ["-workers", "4"]])
         ours = spec_runner.run(engine + workers + options, path, MEMORY)
         theirs = spec_runner.run(spec_runner.oracle_command(tlc) + options, path, MEMORY)
-        if differs(ours, theirs):
-            failed += 1
-            print(f"DIFF {path.relative_to(ROOT)} {' '.join(workers + options)}\n--- engine\n{ours}--- TLC\n{theirs}")
-    print(f"{runs - failed}/{runs} checks printed what TLC prints")
+        if not differs(ours, theirs):
+            continue
+        # What TLC prints otherwise on another run, as a constant it draws at
+        # random, Manyan cannot print.
+        if differs(theirs, spec_runner.run(spec_runner.oracle_command(tlc) + options, path, MEMORY)):
+            varies += 1
+            continue
+        failed += 1
+        print(f"DIFF {path.relative_to(ROOT)} {' '.join(workers + options)}\n--- engine\n{ours}--- TLC\n{theirs}")
+    print(f"{runs - failed}/{runs} checks printed what TLC prints" + (f", {varies} of them where TLC varies" if varies else ""))
     return failed + len(unknown)
 
 

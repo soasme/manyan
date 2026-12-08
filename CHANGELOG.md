@@ -60,6 +60,8 @@ Unreleased:
 - `S \cup T` with `S` written as a set literal looks up `T`'s elements by
   equality, as TLC does: a tuple and a function over strings fail with
   TLC's equality message there.
+- `{} \cup S` is `S` as it is, as in TLC: an interval stays an interval
+  where an error prints it.
 
 2026-12-08 0.22.0:
 
