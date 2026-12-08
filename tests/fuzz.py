@@ -2032,9 +2032,7 @@ def notation_world(rng):
 
 def traces(engine, tlc, reference, runs, seed):
     """Counterexamples whose variable takes random values in turn, as TLC
-    prints them, read by REF: a behavior whose last state violates the
-    invariant, or a lasso, back to an earlier state or stuttering, that
-    violates a liveness property."""
+    prints them, read by REF as walk says."""
     rng = random.Random(seed)
     values = [v for _, v in valued(engine, standard(rng, runs * 4))]
     values += ['"a\\"b"', '"c\\\\d"', '""', '"t\\te"', '<<"x", {"y"}>>', '[s |-> "q\\"r"]'] * 3
@@ -2045,20 +2043,12 @@ def traces(engine, tlc, reference, runs, seed):
     for _ in range(runs):
         some = rng.sample(values, rng.randint(1, 4))   # with fewer, x keeps its value some steps
         vs = [rng.choice(some) for _ in range(rng.randint(2, 4))]
-        n, back = len(vs), rng.randrange(len(vs) - 1)
-        lasso = rng.choice([None, None, "back", "stutter"])
-        options = rng.choice([[], ["-difftrace"]]) + (["-deadlock"] if lasso == "stutter" else [])
-        step = f"i' = (IF i = {n - 1} THEN {back} ELSE i + 1)" if lasso == "back" else f"i < {n - 1} /\\ i' = i + 1"
-        module = (f"---- MODULE T ----\nEXTENDS Integers, Sequences, FiniteSets{rng.choice(['', ', TLC'])}\n"
-                  f"VARIABLES i, x\nX(j) == CASE " + " [] ".join(f"j = {k} -> {v}" for k, v in enumerate(vs)) +
-                  f"\nInit == i = 0 /\\ x = X(0)\nNext == {step} /\\ x' = X(i')\n"
-                  f"Spec == Init /\\ [][Next]_<<i, x>> /\\ WF_<<i, x>>(Next)\nInv == i < {n - 1}\nP == <>(i = {n})\n====\n")
-        want = ({"behavior", f"loop {back + 1 if lasso == 'back' else n}", "fair yes", "property P violated"}
-                if lasso else {"behavior", f"invariant Inv {n}"})
+        module, cfg, want, options = walk(rng, vs, f"FiniteSets{rng.choice(['', ', TLC'])}", "VARIABLES i, x")
+        options += rng.choice([[], ["-difftrace"]])
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             (d / "T.tla").write_text(module)
-            (d / "T.cfg").write_text("SPECIFICATION Spec\n" + ("PROPERTY P\n" if lasso else "INVARIANT Inv\n"))
+            (d / "T.cfg").write_text(cfg)
             out = subprocess.run(spec_runner.oracle_command(tlc) + options + ["-config", "T.cfg", "T"], cwd=d,
                                  capture_output=True, text=True, timeout=120).stdout
             if not re.search(r"Invariant Inv is violated|Temporal property P was violated", out):
@@ -2074,6 +2064,27 @@ def traces(engine, tlc, reference, runs, seed):
     print(f"{runs - failed}/{runs} random traces TLC prints are read by lean/; "
           + ", ".join(f"{n} {k}" for k, n in counts.items()))
     return failed
+
+
+def walk(rng, vs, extends, variables, of=None):
+    """A module T whose x takes the values vs in turn, as i counts them,
+    and its configuration: Inv fails at the last, or a lasso, back to an
+    earlier state or stuttering, fails <>(i = n) under weak fairness.
+    With what REF must say of its trace, and the options it needs. of:
+    the values' type, in Apalache's syntax, for checkers that want it."""
+    n, back = len(vs), rng.randrange(len(vs) - 1)
+    lasso = rng.choice([None, None, "back", "stutter"])
+    step = f"i' = (IF i = {n - 1} THEN {back} ELSE i + 1)" if lasso == "back" else f"i < {n - 1} /\\ i' = i + 1"
+    tup = f"\\* @type: <<Int, {of}>>;\n" if of else ""   # else <<i, x>> may be a sequence
+    x = (f"\\* @type: Int => {of};\n" if of else "") + "X(j) == CASE " + " [] ".join(
+        f"j = {k} -> {v}" for k, v in enumerate(vs))
+    module = (f"---- MODULE T ----\nEXTENDS Integers, Sequences, {extends}\n{variables}\n{x}\n"
+              f"Init == i = 0 /\\ x = X(0)\nNext == {step} /\\ x' = X(i')\n"
+              f"{tup}vars == <<i, x>>\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Next)\nInv == i < {n - 1}\nP == <>(i = {n})\n====\n")
+    cfg = "SPECIFICATION Spec\n" + ("PROPERTY P\n" if lasso else "INVARIANT Inv\n")
+    want = ({"behavior", f"loop {back + 1 if lasso == 'back' else n}", "fair yes", "property P violated"}
+            if lasso else {"behavior", f"invariant Inv {n}"})
+    return module, cfg, want, ["-deadlock"] if lasso == "stutter" else []
 
 
 def read_back(reference, d, trace, want):
@@ -2118,30 +2129,26 @@ def typed(rng, depth=0):
 def itf(engine, reference, runs, seed):
     """Counterexamples whose variable, of a random type, takes random
     values in turn, as manyan -symbolic -run-dir writes them in ITF, read
-    by REF: a behavior violating the invariant at its last state."""
+    by REF as walk says."""
     rng = random.Random(seed)
     counts, failed = collections.Counter(), 0
     for _ in range(runs):
         t, value = typed(rng)
         vs = [value() for _ in range(rng.randint(2, 4))]
-        step = vs[-1]
-        for k in reversed(range(len(vs) - 2)):
-            step = f"IF i = {k} THEN {vs[k + 1]} ELSE {step}"
-        module = (f"---- MODULE T ----\nEXTENDS Integers, Sequences\nVARIABLES\n    \\* @type: Int;\n    i,\n"
-                  f"    \\* @type: {t};\n    x\nInit == i = 0 /\\ x = {vs[0]}\n"
-                  f"Next == i < {len(vs) - 1} /\\ i' = i + 1 /\\ x' = {step}\nInv == i < {len(vs) - 1}\n====\n")
+        module, cfg, want, options = walk(rng, vs, "FiniteSets",
+                                          f"VARIABLES\n    \\* @type: Int;\n    i,\n    \\* @type: {t};\n    x", t)
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             (d / "T.tla").write_text(module)
-            (d / "T.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
-            _, out, _, killed = spec_runner.guarded(engine + ["-symbolic", "-length", str(len(vs)), "-run-dir", "run",
-                                                              "-config", "T.cfg", "T.tla"], d, 120, MEMORY)
+            (d / "T.cfg").write_text(cfg)
+            _, out, _, killed = spec_runner.guarded(engine + options + ["-symbolic", "-length", str(len(vs) + 1),
+                                                    "-run-dir", "run", "-config", "T.cfg", "T.tla"], d, 120, MEMORY)
             found = sorted((d / "run").rglob("*.itf.json")) if (d / "run").is_dir() else []
             if killed or not found:
                 failed += 1
                 print(f"FAIL manyan wrote no ITF {killed or ''}\n{module}--- manyan\n{out}")
                 continue
-            verdict, lines = read_back(reference, d, str(found[0]), {"behavior", f"invariant Inv {len(vs)}"})
+            verdict, lines = read_back(reference, d, str(found[0]), want)
             if verdict == "FAIL":
                 failed += 1
                 print(f"FAIL\n{module}--- lean/\n{lines}\n--- ITF\n{found[0].read_text()}")
