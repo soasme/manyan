@@ -82,7 +82,7 @@ namespace Ref
 -- Sequences as the Sequences module defines them, by domain and application (`Ref/Seqs.lean`).
 #assert_axioms app_tuple seq?_tuple len_tuple domain_tuple head_tuple tail_tuple append_tuple concat_tuple subseq_tuple
 -- Sets as TLA⁺ defines them, where `=` is `Val.feq` (`Ref/Sets.lean`).
-#assert_axioms Ctx.mkSet_sound Ctx.cup_mem Ctx.cap_mem Ctx.diff_mem Ctx.card_mkSet
+#assert_axioms Ctx.mkSet_sound Ctx.cup_mem Ctx.cap_mem Ctx.diff_mem Ctx.card_mkSet Ctx.subseteq_iff Ctx.union_mem
 -- Functions and ENABLED as TLA⁺ defines them (`Ref/Fcns.lean`, `Ref/Enabled.lean`).
 #assert_axioms Ctx.mkFcn_sound fcn_app fcn_app_elem except_domain except_app enabled_sem
 -- Integers as the Integers module defines them (`Ref/Ints.lean`).

@@ -9,7 +9,9 @@ Where the evaluator answers, `v \in A \cup B` is `v \in A \/ v \in B`,
 unevaluated, in any context whose `=` is `Val.feq` where it answers
 (`EqSound`, as `tie O w n` is for each `n`). An enumerated set the
 evaluator builds lists each of its members once (`mkSet_sound`), so
-`Cardinality` of it is the number of its members.
+`Cardinality` of it is the number of its members. `A \subseteq B` is
+each member of `A` a member of `B` (`subseteq_iff`), and `v \in UNION S`
+is `v` a member of a member of `S` (`union_mem`).
 -/
 namespace Ref
 theorem filterAuxM_total {f : Val → M Bool} : ∀ {l acc out : List Val}, l.filterAuxM f acc = .ok out →
@@ -70,6 +72,19 @@ theorem card_cover {vs vs' : List Val} (hg' : ∀ u ∈ vs', Ground u)
     obtain ⟨u', hu', e⟩ := same u (h1 u hu)
     obtain ⟨u'', hu'', e'⟩ := h2' u' hu'
     exact ⟨u'', hu'', feq_trans e e'⟩
+
+theorem strictAll_total {p : Val → M Bool} : ∀ {l : List Val} {x}, strictAll (l.map p) = .ok x →
+    ∀ u ∈ l, ∃ t, p u = .ok t
+  | [], _, _, _, hu => by cases hu
+  | a :: l, x, h, u, hu => by
+    rw [List.map_cons, strictAll_cons] at h
+    rcases hp : p a with err | b
+    · rw [hp] at h; cases h
+    · rcases hr : strictAll (l.map p) with err | r
+      · rw [hp, hr] at h; cases h
+      · rcases List.mem_cons.1 hu with rfl | hu
+        · exact ⟨b, hp⟩
+        · exact strictAll_total hr u hu
 
 namespace Ctx
 variable {c : Ctx} (hc : EqSound c)
@@ -155,6 +170,51 @@ theorem card_mkSet {vs vs' : List Val} (hg : ∀ u ∈ vs, Ground u) (hg' : ∀ 
   obtain ⟨out', rfl, h1', h2', h3'⟩ := mkSet_sound hc hg' h'
   show pure (Val.int out.length) = pure (Val.int out'.length)
   rw [Nat.le_antisymm (card_cover hg' same.1 h1 h1' h2' h3) (card_cover hg same.2 h1' h1 h2 h3')]
+
+/-- `A \subseteq B` is each member of `A` a member of `B`, where it answers. -/
+theorem subseteq_iff {a b : List Val} (ha : ∀ u ∈ a, Ground u) (hb : ∀ u ∈ b, Ground u) {r : Bool}
+    (h : c.strict2 "\\subseteq" (.set a) (.set b) = .ok (.bool r)) :
+    r = true ↔ ∀ u ∈ a, b.any u.feq := by
+  rcases e : c.subseteq (.set a) (.set b) with err | t
+  · have : c.strict2 "\\subseteq" (.set a) (.set b) = .bool <$> c.subseteq (.set a) (.set b) := rfl
+    rw [this, e] at h; cases h
+  · have : c.strict2 "\\subseteq" (.set a) (.set b) = .bool <$> c.subseteq (.set a) (.set b) := rfl
+    rw [this, e] at h; cases h
+    have e : strictAll (a.map (c.mem · (.set b))) = .ok r := e
+    rw [strictAll_ok e]
+    constructor
+    · intro hall u hu
+      rw [← hc.mem u b true (ha u hu) hb (hall u hu)]
+    · intro hall u hu
+      obtain ⟨t, ht⟩ := strictAll_total e u hu
+      rw [ht, hc.mem u b t (ha u hu) hb ht, hall u hu]
+
+/-- `v \in UNION S` is `v` a member of a member of `S`, where it answers. -/
+theorem union_mem {ls : List (List Val)} (hg : ∀ l ∈ ls, ∀ u ∈ l, Ground u) {R : Val}
+    (h : c.strict1 "UNION" (.set (ls.map .set)) = .ok R) {v : Val} (hv : Ground v) {r : Bool}
+    (hr : c.mem v R = .ok r) : r = true ↔ ∃ l ∈ ls, l.any v.feq := by
+  have hsome : (ls.map Val.set).mapM (fun m => match m with | .set l => some l | _ => none) = some ls := by
+    clear h hg; induction ls with
+    | nil => rfl
+    | cons l ls ih => simp [List.mapM_cons, ih]
+  have h : c.mkSet ls.flatten = .ok R := by
+    have : c.strict1 "UNION" (.set (ls.map .set)) = (do
+        let members ← (pure (ls.map Val.set) : M (List Val))
+        if !members.all Val.isSet then undef "UNION of a set of values that are not sets" else
+        match members.mapM (fun m => match m with | .set l => some l | _ => none) with
+        | some ls => c.mkSet ls.flatten
+        | none => pure (.lazy (.union members))) := rfl
+    rw [this] at h
+    simp only [pure, Except.pure, bind, Except.bind, hsome] at h
+    split at h
+    · rename_i hc'
+      simp at hc'
+      obtain ⟨l, -, e⟩ := hc'
+      cases e
+    · exact h
+  rw [mem_mkSet hc (fun u hu => by
+    obtain ⟨l, hl, hu⟩ := List.mem_flatten.1 hu; exact hg l hl u hu) h hv hr]
+  simp [List.any_eq_true]
 
 variable {a b : List Val} (ha : ∀ u ∈ a, Ground u) (hb : ∀ u ∈ b, Ground u)
   {R : Val} {v : Val} (hv : Ground v) {r x y : Bool}
