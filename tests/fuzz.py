@@ -1234,9 +1234,10 @@ def sim(engine, tlc, runs, seed, reference=None):
 
 def fair_lasso(reference, path, ours, theirs):
     """Whether both violate the same temporal property, and REF reads the
-    engine's counterexample as a fair behavior that violates it."""
+    engine's counterexample as a fair behavior that violates it. TLC names
+    none where its lasso violates none (LiveCheck's post-hoc attribution)."""
     m = re.search(r"^Error: Temporal property (\S+) was violated", ours, re.M)
-    if not m or m.group(0) not in theirs:
+    if not m or (m.group(0) not in theirs and "Error: Temporal properties were violated." not in theirs):
         return False
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)

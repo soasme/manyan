@@ -729,7 +729,8 @@ Known gaps, not decisions, each to be closed:
 - Where TLC fails with a Java exception or hangs, Manyan reports what
   the model does instead. A simulation's counterexample is the lasso TLC's
   search finds; TLC prints the behavior's first states instead, as many
-  as the lasso has, which may not violate the property.
+  as the lasso has, which may not violate the property; it then names
+  none, "Temporal properties were violated."
 - With temporal properties, `-dump dot FILE` writes the state graph as
   TLC does; TLC also writes `FILE_liveness.dot`, its graph of states and
   tableau nodes named by its fingerprints, which Manyan does not. A
