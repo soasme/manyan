@@ -84,7 +84,7 @@ namespace Ref
 -- Sets as TLA⁺ defines them, where `=` is `Val.feq` (`Ref/Sets.lean`).
 #assert_axioms Ctx.mkSet_sound Ctx.cup_mem Ctx.cap_mem Ctx.diff_mem Ctx.card_mkSet
 -- Functions and ENABLED as TLA⁺ defines them (`Ref/Fcns.lean`, `Ref/Enabled.lean`).
-#assert_axioms Ctx.mkFcn_sound fcn_app fcn_app_elem enabled_sem
+#assert_axioms Ctx.mkFcn_sound fcn_app fcn_app_elem except_domain except_app enabled_sem
 -- \div and % as the Integers module defines them (`Ref/Ints.lean`).
 #assert_axioms divmod
 

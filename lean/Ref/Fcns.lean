@@ -7,7 +7,9 @@ import Ref.Sets
 where the evaluator answers, for an enumerated `S` of values with nothing
 kept unevaluated (`fcn_app`); so `[x \in S |-> e][u]` is `e[u/x]` for
 each element `u` of `S` (`fcn_app_elem`). The function it builds maps
-no value twice (`mkFcn_sound`).
+no value twice (`mkFcn_sound`). `[f EXCEPT ![k] = e]` has `f`'s domain,
+and maps `k` to `e` with `@` the value `f` maps it to, and every other
+value as `f` does (`except_domain`, `except_app`).
 -/
 namespace Ref
 
@@ -87,6 +89,7 @@ theorem mkFcn_sound {g : List (Val × Val)} {F : Val} (hg : ∀ p ∈ g, Ground 
 
 end Ctx
 
+section
 variable {O : Oracle} {w : World} {n : Nat} (hO : O.Apart) {σ : St} {ρ : Env} {x : String} {body : Expr}
   {l : List Val} (hl : ∀ u ∈ l, Ground u) {F : Val}
   (h : (tie O w (n + 1)).binder σ ρ .fcn x (.set l) body = .ok F)
@@ -122,5 +125,109 @@ theorem fcn_app_elem {u : Val} (hu : u ∈ l) {r : Val} (hr : (tie O w (n + 1)).
     obtain ⟨-, hp⟩ := Ctx.mkFcn_sound (eqSound_tie O w hO (n + 1)) hg (show (tie O w (n + 1)).mkFcn g = .ok F from h)
     rw [h1] at hp
     rwa [apart_eq hp hu hu' e]
+end
+
+/-! ## `EXCEPT` -/
+
+section
+variable {O : Oracle} {w : World} {n : Nat} {σ : St} {ρ : Env} {k : Val} {e : Expr}
+
+/-- What `EXCEPT` makes of each pair of the graph: the same key, and the
+value `e` gives with `@` the old one where the key is `k`, else the old. -/
+def Excepted (c : Ctx) (σ : St) (ρ : Env) (k : Val) (e : Expr) (p p' : Val × Val) : Prop :=
+  p'.1 = p.1 ∧ ∃ t, c.eq k p.1 = .ok t ∧ (t = true → c.ev σ (("@", .val p.2) :: ρ) e = .ok p'.2) ∧
+    (t = false → p'.2 = p.2)
+
+theorem mapM_each {α β} {f : α → M β} : ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' →
+    ∀ b ∈ l', ∃ a ∈ l, f a = .ok b
+  | [], l', h, b, hb => by cases h; cases hb
+  | a :: l, l', h, b, hb => by
+    rw [List.mapM_cons] at h
+    rcases ea : f a with err | b'
+    · rw [ea] at h; cases h
+    · rcases el : l.mapM f with err | l''
+      · rw [ea, el] at h; cases h
+      · rw [ea, el] at h; cases h
+        rcases List.mem_cons.1 hb with rfl | hb
+        · exact ⟨a, .head _, ea⟩
+        · obtain ⟨a', ha', e'⟩ := mapM_each el b hb; exact ⟨a', .tail _ ha', e'⟩
+
+theorem mapM_keys {f : Val × Val → M (Val × Val)} (hf : ∀ a b, f a = .ok b → b.1 = a.1) :
+    ∀ {l l' : List (Val × Val)}, l.mapM f = .ok l' → l'.map Prod.fst = l.map Prod.fst
+  | [], l', h => by cases h; rfl
+  | a :: l, l', h => by
+    rw [List.mapM_cons] at h
+    rcases ea : f a with err | b
+    · rw [ea] at h; cases h
+    · rcases el : l.mapM f with err | l''
+      · rw [ea, el] at h; cases h
+      · rw [ea, el] at h; cases h
+        simp [hf a b ea, mapM_keys hf el]
+
+/-- One step of `EXCEPT`, as the evaluator takes it. -/
+theorem except_step (c : Ctx) (g : List (Val × Val)) (path : List Val) :
+    c.update σ ρ (.fcn g) (k :: path) e = .fcn <$> g.mapM (fun (p : Val × Val) => do
+      if ← c.eq k p.1 then pure (p.1, ← c.update σ ρ p.2 path e) else pure (p.1, p.2)) := rfl
+
+theorem update_pair (c : Ctx) {p p' : Val × Val}
+    (h : (do if ← c.eq k p.1 then pure (p.1, ← c.update σ ρ p.2 [] e) else pure (p.1, p.2) : M (Val × Val)) = .ok p') :
+    Excepted c σ ρ k e p p' := by
+  rcases et : c.eq k p.1 with err | t
+  · rw [et] at h; cases h
+  · rw [et] at h
+    cases t
+    · cases h; exact ⟨rfl, false, et, by simp, fun _ => rfl⟩
+    · rcases eu : c.ev σ (("@", .val p.2) :: ρ) e with err | v'
+      · simp only [Ctx.update, eu] at h; cases h
+      · simp only [Ctx.update, eu] at h; cases h
+        exact ⟨rfl, true, et, fun _ => eu, by simp⟩
+
+theorem update_graph (c : Ctx) {g g' : List (Val × Val)}
+    (h : g.mapM (fun (p : Val × Val) => do
+      if ← c.eq k p.1 then pure (p.1, ← c.update σ ρ p.2 [] e) else pure (p.1, p.2)) = .ok g') :
+    g'.map Prod.fst = g.map Prod.fst ∧ ∀ p' ∈ g', ∃ p ∈ g, Excepted c σ ρ k e p p' :=
+  ⟨mapM_keys (fun _ _ h => (update_pair c h).1) h,
+   fun p' hp' => let ⟨p, hp, hr⟩ := mapM_each h p' hp'; ⟨p, hp, update_pair c hr⟩⟩
+
+/-- `DOMAIN [f EXCEPT ![k] = e] = DOMAIN f`. -/
+theorem except_domain {g : List (Val × Val)} {F : Val}
+    (h : (tie O w (n + 1)).update σ ρ (.fcn g) [k] e = .ok F) :
+    ∃ g', F = .fcn g' ∧ g'.map Prod.fst = g.map Prod.fst := by
+  rw [except_step] at h
+  rcases e' : g.mapM (fun (p : Val × Val) => do
+      if ← (tie O w (n + 1)).eq k p.1 then pure (p.1, ← (tie O w (n + 1)).update σ ρ p.2 [] e)
+      else pure (p.1, p.2)) with err | g'
+  · rw [e'] at h; cases h
+  · rw [e'] at h; cases h
+    exact ⟨g', rfl, (update_graph _ e').1⟩
+
+/-- `[f EXCEPT ![k] = e][b]` is `e` with `@` the value `f` maps `b` to where
+`b = k`, else that value, where the evaluator answers. -/
+theorem except_app (hO : O.Apart) {g : List (Val × Val)} (hg : ∀ p ∈ g, Ground p.1) (hk : Ground k)
+    {F : Val} (h : (tie O w (n + 1)).update σ ρ (.fcn g) [k] e = .ok F)
+    {b : Val} (hb : Ground b) {r : Val} (hr : (tie O w (n + 1)).app F b = .ok r) :
+    ∃ p ∈ g, Feq b p.1 ∧ (Feq b k → (tie O w (n + 1)).ev σ (("@", .val p.2) :: ρ) e = .ok r) ∧
+      (¬Feq b k → r = p.2) := by
+  rw [except_step] at h
+  rcases e' : g.mapM (fun (p : Val × Val) => do
+      if ← (tie O w (n + 1)).eq k p.1 then pure (p.1, ← (tie O w (n + 1)).update σ ρ p.2 [] e)
+      else pure (p.1, p.2)) with err | g'
+  · rw [e'] at h; cases h
+  · rw [e'] at h; cases h
+    obtain ⟨hkeys, hp⟩ := update_graph _ e'
+    have hg' : ∀ p ∈ g', Ground p.1 := fun p hp => by
+      have : p.1 ∈ g.map Prod.fst := hkeys ▸ List.mem_map_of_mem hp
+      obtain ⟨q, hq, e⟩ := List.mem_map.1 this
+      exact e ▸ hg q hq
+    obtain ⟨p', hp', ebp, rfl⟩ := Ctx.lookupIn_sound (eqSound_tie O w hO n) b g' r hg' hb hr
+    obtain ⟨p, hpg, hkey, t, et, h1, h2⟩ := hp p' hp'
+    rw [hkey] at ebp
+    have ht := (eqSound_tie O w hO (n + 1)).eq k p.1 t hk (hg p hpg) et
+    refine ⟨p, hpg, ebp, fun ebk => h1 ?_, fun nbk => h2 ?_⟩
+    · rw [ht]; exact feq_trans (feq_symm ebk) ebp
+    · rw [ht]; cases hf : k.feq p.1
+      · rfl
+      · exact absurd (feq_trans ebp (feq_symm hf)) nbk
+end
 
 end Ref
