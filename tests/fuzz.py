@@ -114,8 +114,8 @@ that gives them values in the forms people write (see config_world).
 
 traces: counterexamples whose variable takes random values in turn (the
 values ref mode prints, strings with escapes, values long enough that
-TLC breaks them over lines), as TLC prints them, its module extending
-TLC or not: REF must read each as a behavior whose last
+TLC breaks them over lines), as TLC prints them, with -difftrace or
+not, its module extending TLC or not: REF must read each as a behavior whose last
 state violates the invariant.
 
 itf: as traces, of a variable of a random type (sets, sequences, tuples,
@@ -2040,7 +2040,9 @@ def traces(engine, tlc, reference, runs, seed):
                for n in (rng.randint(8, 40) for _ in range(runs // 4))]   # longer than TLC prints on one line
     counts, failed = collections.Counter(), 0
     for _ in range(runs):
-        vs = rng.sample(values, rng.randint(2, 4))
+        some = rng.sample(values, rng.randint(1, 4))   # with fewer, x keeps its value some steps
+        vs = [rng.choice(some) for _ in range(rng.randint(2, 4))]
+        diff = rng.choice([[], ["-difftrace"]])   # only what changes, x left out where it stays
         arms = " [] ".join(f"i = {k} -> {v}" for k, v in enumerate(vs[1:]))
         module = (f"---- MODULE T ----\nEXTENDS Integers, Sequences, FiniteSets{rng.choice(['', ', TLC'])}\n"
                   f"VARIABLES i, x\nInit == i = 0 /\\ x = {vs[0]}\n"
@@ -2049,7 +2051,7 @@ def traces(engine, tlc, reference, runs, seed):
             d = Path(tmp)
             (d / "T.tla").write_text(module)
             (d / "T.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
-            out = subprocess.run(spec_runner.oracle_command(tlc) + ["-config", "T.cfg", "T"], cwd=d,
+            out = subprocess.run(spec_runner.oracle_command(tlc) + diff + ["-config", "T.cfg", "T"], cwd=d,
                                  capture_output=True, text=True, timeout=120).stdout
             if "Invariant Inv is violated" not in out:
                 counts["no trace from TLC"] += 1   # a value TLC cannot compute or print
@@ -2058,7 +2060,7 @@ def traces(engine, tlc, reference, runs, seed):
             verdict, lines = read_back(reference, d, "out.txt", len(vs))
             if verdict == "FAIL":
                 failed += 1
-                print(f"FAIL\n{module}--- lean/\n{lines}\n--- TLC\n{out}")
+                print(f"FAIL\n{module}--- lean/\n{lines}\n--- TLC {' '.join(diff)}\n{out}")
             else:
                 counts[verdict] += 1
     print(f"{runs - failed}/{runs} random traces TLC prints are read by lean/; "
@@ -2068,12 +2070,13 @@ def traces(engine, tlc, reference, runs, seed):
 
 def read_back(reference, d, trace, states):
     """REF's reading of the trace of T in d: "agree" if a behavior whose
-    last state, the states-th, violates Inv; "left out" if undecided."""
+    last state, the states-th, violates Inv; "left out" if unknown to REF.
+    The checker made the trace: undefined is as wrong as another verdict."""
     lines = subprocess.run([reference, "trace", "T.tla", "T.cfg", trace], cwd=d, capture_output=True,
                            text=True, timeout=120).stdout.strip().split("\n")
     if "behavior" in lines and any(line.split()[:3] == ["invariant", "Inv", str(states)] for line in lines):
         return "agree", lines
-    if any("unknown" in line or "undefined" in line for line in lines):
+    if any(line.startswith("unknown") for line in lines):
         return "left out", lines
     return "FAIL", "\n".join(lines)
 
