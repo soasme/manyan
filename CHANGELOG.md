@@ -18,6 +18,11 @@ Unreleased:
 - After a deadlock, the property violated on the path to it is followed
   by the postconditions, as TLC checks them after each error: with
   `-dumpTrace`, the behavior is written again.
+- A property's level is as TLC bounds it, a LET's by its definitions
+  too: `[](LET A == x' = x IN P)` is a temporal property, not an
+  invariant, violated as one, with its stuttering step dumped.
+- An initial state TLC cannot fingerprint leaves the `-dump` file as TLC
+  began it, unclosed.
 
 2026-12-08 0.22.0:
 

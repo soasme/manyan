@@ -8386,6 +8386,7 @@ static Env *env_find(Env *env, Def *d) {
 }
 
 static int level_in(Expr *e, Ctx c);
+static int level_in_bound(Expr *e, Ctx c);
 
 /* The level of a parameter op applied to args in c: that of the operator
    or argument it stands for, and of every argument, as TLC levels it
@@ -17767,6 +17768,7 @@ static int search(void) {
         }
         if (expanding < 0 && error_state && error_module != 1 && !live_init_failed && !prints(error_state)) {
             print_error_exception("java.lang.RuntimeException", ": ");   /* the error printing it */
+            if (dump_file) dump_unflushed();   /* thrown out of TLC, its dump left as it began */
             return MANYAN_ERROR;
         }
         if (expanding < 0) {
@@ -19451,7 +19453,7 @@ static void use_property(Expr *p) {
     for (int i = 0; i < n; i++) {
         Expr *e = parts[i].e, *call = parts[i].call;
         Ctx c = parts[i].c;
-        int name = parts[i].name, level = level_in(in_instance(call, e), c);
+        int name = parts[i].name, level = level_in_bound(in_instance(call, e), c);   /* TLC's getLevelBound */
         Def *in = NULL;
         if (call) instance_name(call, &in);
         Check **list = &temporal_props;
@@ -19461,7 +19463,7 @@ static void use_property(Expr *p) {
         else if (level == 2) action_property(e, name);
         else if (e->kind == K_ALWAYS) {
             Expr *body = unfold(e->args[0]);
-            if (level_in(in_instance(call, body), c) <= 1) list = &invariants, nlist = &ninvariants, x = body, where = e->args[0];
+            if (level_in_bound(in_instance(call, body), c) <= 1) list = &invariants, nlist = &ninvariants, x = body, where = e->args[0];
             else if (body->kind == X_SQACT) list = &action_props, nlist = &naction_props, x = where = body;
         }
         add_check(list, nlist, d, in_instance(call, x), c, name);
