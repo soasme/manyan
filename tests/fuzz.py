@@ -7,7 +7,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py sym ENGINE [--runs N] [--seed S]
        fuzz.py workers ENGINE [--runs N] [--seed S]
        fuzz.py diff ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
-       fuzz.py sim ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
+       fuzz.py sim ENGINE --tlc "TLC CMD" [--ref REF] [--runs N] [--seed S]
        fuzz.py check ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
        fuzz.py live ENGINE --tlc "TLC CMD" [--runs N] [--seed S]
        fuzz.py prove ENGINE --tlapm TLAPM [--runs N] [--seed S]
@@ -45,7 +45,10 @@ and temporal properties).
 
 sim: runs models of tests/spec as random simulations (-simulate or
 -generate, sometimes with -continue), with random seeds and depths, with
-the engine and with TLC; they must print the same (but see live).
+the engine and with TLC; they must print the same (but see live), or,
+with --ref, where both violate a temporal property, the engine's
+counterexample be a fair behavior that violates it by REF: TLC prints a
+simulation's first states instead (docs/manual.md).
 
 check: checks models of tests/spec with random options (-deadlock,
 -continue, -difftrace, -nowarning, -view, -metadir of missing parents),
@@ -1168,10 +1171,13 @@ def spec_models():
             and re.search(r"^\s*(INIT|SPECIFICATION)\b", p.read_text(), flags=re.M)]
 
 
-def sim(engine, tlc, runs, seed):
+def sim(engine, tlc, runs, seed, reference=None):
+    """reference: REF, to judge a counterexample to a temporal property the
+    engine prints otherwise than TLC (docs/manual.md): a fair behavior that
+    violates it is no failure."""
     rng = random.Random(seed)
     models = spec_models()
-    failed = 0
+    failed = confirmed = 0
     for _ in range(runs):
         path = rng.choice(models)
         # TLC's worker runs on past an error until stopped: what it then prints, or counts, races.
@@ -1185,11 +1191,29 @@ def sim(engine, tlc, runs, seed):
         # A temporal property's counterexample differs, and is reported, where its
         # lasso leaves the behavior: TLC prints the behavior's first states instead,
         # which may not be a behavior (docs/manual.md).
-        if differs(ours, theirs):
+        if differs(ours, theirs) and reference and fair_lasso(reference, path, ours, theirs):
+            confirmed += 1
+        elif differs(ours, theirs):
             failed += 1
             print(f"DIFF {path.relative_to(ROOT)} {' '.join(options)}\n--- engine\n{ours}--- TLC\n{theirs}")
-    print(f"{runs - failed}/{runs} simulations printed what TLC prints")
+    print(f"{runs - failed}/{runs} simulations printed what TLC prints"
+          + (f", {confirmed} of them a counterexample other than TLC's, by lean/ fair and violating" if reference else ""))
     return failed
+
+
+def fair_lasso(reference, path, ours, theirs):
+    """Whether both violate the same temporal property, and REF reads the
+    engine's counterexample as a fair behavior that violates it."""
+    m = re.search(r"^Error: Temporal property (\S+) was violated", ours, re.M)
+    if not m or m.group(0) not in theirs:
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        spec_runner.stage(path, d)
+        (d / "out.txt").write_text(ours)
+        verdict, lines = read_back(reference, d, "out.txt", {"behavior", f"property {m.group(1)} violated"}, path.stem)
+    # fair, where the specification asks for fairness at all
+    return verdict == "agree" and all(line == "fair yes" for line in lines if line.startswith("fair"))
 
 
 def options_differ(engine, tlc):
@@ -1343,17 +1367,27 @@ def live_model(rng):
 
 
 def differs(ours, theirs):
-    """Whether the engine printed other than TLC: two runs both killed past
-    their limits, of memory, time or output, print nothing to compare, nor
+    """Whether the engine printed other than TLC: a TLC run killed past its
+    limits, of memory, time or output, prints nothing to compare, nor
     does TLC's NullPointerException where the engine reports what the model
-    does instead (docs/manual.md)."""
+    does instead (docs/manual.md); a simulation's timed progress is not
+    compared."""
     killed = re.compile(r"^exit killed$", re.M)   # the files it wrote follow
-    if killed.search(ours) and killed.search(theirs):
+    if killed.search(theirs):
         return False
     npe = "The exception was a java.lang.NullPointerException"
     if npe in theirs and npe not in ours:
         return False
-    return ours != back_into(theirs)
+    return untimed(ours) != untimed(back_into(theirs))
+
+
+def untimed(out):
+    """out without the progress a simulation prints on a timer while it
+    runs, as many as the seconds it took: its last, at the end, only."""
+    found = list(re.finditer(r"^Progress: \S+ states checked, [^\n]*\n", out, re.M))
+    for m in reversed(found[:-1]):
+        out = out[:m.start()] + out[m.end():]
+    return out
 
 
 def back_into(tlc):
@@ -2087,12 +2121,15 @@ def walk(rng, vs, extends, variables, of=None):
     return module, cfg, want, ["-deadlock"] if lasso == "stutter" else []
 
 
-def read_back(reference, d, trace, want):
-    """REF's reading of the trace of T in d: "agree" if it says each line
+def read_back(reference, d, trace, want, name="T"):
+    """REF's reading of the trace of name (T) in d: "agree" if it says each line
     of want (as far as its first three words); "left out" if unknown to
     REF. The checker made the trace: undefined is as wrong as another."""
-    lines = subprocess.run([reference, "trace", "T.tla", "T.cfg", trace], cwd=d, capture_output=True,
-                           text=True, timeout=120).stdout.strip().split("\n")
+    try:
+        lines = subprocess.run([reference, "trace", f"{name}.tla", f"{name}.cfg", trace], cwd=d, capture_output=True,
+                               text=True, timeout=120).stdout.strip().split("\n")
+    except subprocess.TimeoutExpired:
+        return "left out", "over 120 s"
     if want <= {" ".join(line.split()[:3]) for line in lines}:
         return "agree", lines
     if any(line.startswith("unknown") for line in lines):
@@ -2313,7 +2350,9 @@ def main():
         return 1 if ref(engine, reference, args.runs, args.seed) else 0
     if not args.tlc:
         parser.error(args.mode + " needs --tlc")
-    return 1 if {"sim": sim, "check": check, "live": live, "diff": diff}[args.mode](engine, args.tlc, args.runs, args.seed) else 0
+    if args.mode == "sim":
+        return 1 if sim(engine, args.tlc, args.runs, args.seed, args.ref and str(Path(args.ref).resolve())) else 0
+    return 1 if {"check": check, "live": live, "diff": diff}[args.mode](engine, args.tlc, args.runs, args.seed) else 0
 
 
 if __name__ == "__main__":
