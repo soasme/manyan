@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 57 of module cup_interval_strings failed.
+Attempted to compare an integer with non-integer:
+"a".
+exit 10

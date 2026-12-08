@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 101 of module cup_interval_strings_normalized failed.
+Attempted to compare integer with non-integer
+"a".
+exit 10

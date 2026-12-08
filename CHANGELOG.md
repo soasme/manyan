@@ -57,6 +57,9 @@ Unreleased:
   a fingerprint stack trace, as TLC's does not; with `-dump` it did.
 - An operand of `\cup`, `\cap` or `\` that is not a set prints without
   parentheses, as in TLC.
+- `S \cup T` with `S` written as a set literal looks up `T`'s elements by
+  equality, as TLC does: a tuple and a function over strings fail with
+  TLC's equality message there.
 
 2026-12-08 0.22.0:
 

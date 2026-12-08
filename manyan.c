@@ -2572,6 +2572,19 @@ static Value *cup_unsorted(Value *a, Value *b) {
     return enum_set(&l, NULL);
 }
 
+/* Of a set's elements: 1 if one is a function over an interval, 2 if one
+   is over keys that are not integers, which do not compare. */
+static int fcn_domains(Value *s) {
+    int d = 0;
+    for (int i = 0; i < s->n; i++) {
+        Value *e = s->u.set.elems[i];
+        if (e->kind == V_LAMBDA) e = realize(e);
+        if (!(e->kind == V_TUPLE || e->kind == V_FCN) || !e->n) continue;
+        d |= e->kind == V_TUPLE || (e->range && e->made != MADE_RECORD) ? 1 : fcn_key(e, 0)->kind != V_INT ? 2 : 0;
+    }
+    return d;
+}
+
 /* TLC enumerates S \cup T only of two sets it holds as their elements; it
    keeps another as its definition, the enumerated first, unless that is
    empty. */
@@ -9324,6 +9337,16 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
     if (e->kind == K_SUBSETEQ) {
         if (!is_set(a) || user_set(a)) fail_at(e, "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.");
         return BOOLV(subseteq(a, b));
+    }
+    /* S written as a set TLC has not normalized: it seeks each of T's
+       elements in it by equality (SetEnumValue.member), which fails
+       between a function over an interval and one over other keys */
+    if (e->kind == K_CUP && e->args[0]->kind == X_SETENUM && reducible(a) && reducible(b) && !unsorted(a) && !unsorted(b)) {
+        Value *ea = enumerate(a), *eb = enumerate(b);
+        int da = fcn_domains(ea), db = da ? fcn_domains(eb) : 0;
+        if ((da & 1 && db & 2) || (da & 2 && db & 1))
+            for (int j = 0; j < eb->n; j++)
+                for (int i = 0; i < ea->n && !veq(ea->u.set.elems[i], eb->u.set.elems[j]); i++) ;
     }
     Value *r = e->kind == K_CUP ? set_union(a, b) : e->kind == K_CAP ? set_inter(a, b) : set_minus(a, b);
     if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(e);
