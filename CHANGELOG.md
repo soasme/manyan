@@ -41,10 +41,16 @@ Unreleased:
   `[][A]_v` (tlc-008, -010, -013).
 - An error in the bound or body of an `\E` around a temporal formula is
   one TLC cannot handle, whatever the exception, as in TLC (tlc-011).
-- An invariant that fails to evaluate on a successor outside the
-  CONSTRAINT leaves no state on the queue, where Manyan counted -1, and
-  exits as TLC's replay of it does: 75, or 255 for a module's error
-  (tlc-002, -007).
+- After an invariant fails to evaluate on a successor, TLC's worker does
+  the state's step again, and so does Manyan: the new successors it finds
+  count as distinct and, their invariants holding, as left on the queue;
+  an error it meets is the exit status, 75, or 255 for a module's error.
+  Outside the CONSTRAINT the failing state is met again, and no state is
+  left on the queue, where Manyan counted -1 (tlc-002, -007,
+  warpspec-005).
+- An initial state that TLC cannot fingerprint counts all the initial
+  states as generated, as TLC's functor goes on counting them
+  (warpspec-005).
 - An initial state that fails to fingerprint, comparing values whose
   evaluation fails, prints TLC's call stack replaying Init, as TLC
   fingerprints each initial state in Init's frame (tlc-001).

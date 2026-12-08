@@ -14427,6 +14427,13 @@ static int replay_found;
 static Value **replay_match;   /* the state found */
 static int replay_checks;     /* also evaluate the properties and invariants, as TLC does replaying Init */
 static int check_list(Check *list, int n, Value **st);
+static int check_actions(Check *list, int n, Value **from, Value **to);
+/* TLC's worker, after an invariant fails to evaluate, does the state's
+   step again: a new successor is found, kept and, its invariants holding,
+   queued; one seen is skipped; an error is the run's; a violation ends it. */
+static int replay_counting, replay_violated;
+static int replay_fresh, replay_queued;   /* the states it finds and queues */
+static uint64_t *replay_fps;
 static void live_init_lits(void);
 static void live_init(Value **st);
 static void eval_init_lits(Value **st);
@@ -14443,6 +14450,19 @@ static int replay_emit(void) {
             replay_match = memcpy(NEWN(Value *, nvars), gen_target, sizeof(Value *) * (size_t)nvars);
             for (int i = 0; i < nvars; i++) materialize(replay_match[i]);
         }
+    }
+    if (replay_counting && complete) {
+        int inside = check_list(constraints, nconstraints, gen_target) < 0 &&
+                     check_actions(action_constraints, naction_constraints, cur_state, gen_target) < 0;
+        if (inside) {
+            uint64_t fp = fingerprint(gen_target, cur_level + 1);
+            if (fp_find(fp) >= 0) return 0;
+            for (int i = 0; i < replay_fresh; i++) if (replay_fps[i] == fp) return 0;
+            replay_fps = xrealloc(replay_fps, sizeof(uint64_t) * (size_t)(replay_fresh + 1));
+            replay_fps[replay_fresh++] = fp;
+        }
+        if (check_list(invariants, ninvariants, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+        replay_queued += inside;
     }
     if (replay_checks && complete) {
         /* TLC fingerprints the state in Init's frame: an error a value's
@@ -14467,6 +14487,32 @@ static int replay_emit(void) {
         else check_list(invariants, ninvariants, gen_target);
     }
     return 0;
+}
+
+/* The initial states, counted: TLC's functor counts each, after a value
+   it cannot fingerprint, doing nothing else with it. */
+static int64_t initial_count;
+static int initial_emit(void) { initial_count++; return 0; }
+static int64_t count_initial(void) {
+    Value **saved_cur = cur_state, **saved_next = next_state, **saved_target = gen_target;
+    int (*saved_emit)(void) = gen_emit;
+    int saved_init = gen_init;
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    sigjmp_buf *outer = handler, here;
+    handler = &here;
+    initial_count = 0;
+    gen_target = cur_state = NEWN(Value *, nvars);
+    next_state = NULL;
+    gen_init = 1;
+    gen_emit = initial_emit;
+    if (!sigsetjmp(here, 0)) gen(init_expr, root_ctx, NULL);
+    handler = outer;
+    eval_restore(es);
+    error_restore(&er);
+    cur_state = saved_cur; next_state = saved_next; gen_target = saved_target;
+    gen_emit = saved_emit; gen_init = saved_init;
+    return initial_count;
 }
 
 /* The step from `from`, at level `level` (Init's 0 if from is NULL), to
@@ -15118,7 +15164,7 @@ static void print_counts(int queued) {
         fflush(stdout);
         return;
     }
-    report_counts(generated, nstates + npicked_explored, queued, generated ? max_depth : 0);
+    report_counts(generated, nstates + npicked_explored + replay_fresh, queued + replay_queued, generated ? max_depth : 0);
     fflush(stdout);
 }
 
@@ -17987,6 +18033,7 @@ static int search(void) {
             /* After an error in a property TLC went on as it replays Init. */
             replay_error(NULL);
             if (over != 2) print_unfingerprinted(fps, nfp);
+            if (nfp) { int64_t all = count_initial(); if (all > generated) generated = all; }
             print_counts(nstates);
             return MANYAN_FAILURE_EVAL;   /* TLC: a failed Assert too */
         }
@@ -18088,10 +18135,15 @@ static int search(void) {
                 print_next_failure(expanding, error_state, cur_action, status);
                 if (replay_error(expanding_state)) print_next_failure(expanding, NULL, 0, failed = eval_failure_status());
             }
+            int again = 0;
+            if (!failed && !keep_going && dfid_max < 0) {
+                replay_counting = 1;
+                again = replay_error(decode_state(expanding)) && !replay_violated;
+                replay_counting = 0;
+            }
             if (failed) evaluating_left_out();
             print_counts(nstates - expanded - violation_fresh);
-            if (!violation_fresh && !failed && !keep_going)   /* outside the model, TLC's replay fails as an evaluation */
-                return error_module == 1 ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
+            if (again) return error_module == 1 ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
             return failed ? failed : keep_going ? MANYAN_ERROR : MANYAN_FAILURE_SAFETY_EVAL;
         }
         Value **from = decode_state(expanding);
@@ -31914,7 +31966,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(live_init_failed); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
