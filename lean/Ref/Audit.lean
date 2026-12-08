@@ -89,6 +89,6 @@ namespace Ref
 -- Integers as the Integers module defines them (`Ref/Ints.lean`).
 #assert_axioms divmod arith_int range_mem
 -- -validateTrace's search finds as many of a trace's states as some behavior has (`Ref/Validate.lean`).
-#assert_axioms levels_ne traceNext_out traceNext_in reach_follows trace_inj follows_found Model.followed_iff
+#assert_axioms levels_ne traceNext_out traceNext_in reach_follows trace_inj follows_found Model.followed_iff Model.reachedNext_iff
 
 end Ref

@@ -19,6 +19,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py traces ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S]
        fuzz.py itf ENGINE --ref REF [--runs N] [--seed S]
        fuzz.py validate ENGINE --ref REF [--runs N] [--seed S]
+       fuzz.py mbt LIB --ref REF [--runs N] [--seed S]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -133,6 +134,9 @@ functions, records of numbers, strings, Booleans), as manyan -symbolic
 validate: behaviors manyan's simulator walks in random models, some of
 them changed, some naming only some variables, in ITF: -validateTrace
 against `ref validate`, whose search Ref/Validate.lean proves.
+
+mbt: the initial states and successors manyan.mbt's Model gives, walking
+random models breadth first, against `ref next` of the path walked.
 """
 import argparse
 import collections
@@ -2295,6 +2299,91 @@ def validate(engine, reference, runs, seed):
     return failed
 
 
+def mbt(lib, reference, runs, seed):
+    """The initial states manyan.mbt's Model gives of a random Machine, and
+    the successors it gives of each state it walks to, breadth first: those
+    `REF next` gives of the path to that state (Ref/Validate.lean, proved).
+    LIB is the library manyan.c builds to link, libmanyan."""
+    sys.path.insert(0, str(ROOT / "python"))
+    import manyan
+    from manyan import mbt as mbt_
+    manyan.find_manyan_lib = lambda: lib
+    rng = random.Random(seed)
+    counts, failed = collections.Counter(), 0
+    for _ in range(runs):
+        m = Machine(rng)
+        module, cfg = m.model()
+        kept = "".join(line + "\n" for line in cfg.splitlines()
+                       if line.split()[0] in ("INIT", "NEXT", "SPECIFICATION", "CONSTANTS"))
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "M.tla").write_text(module)
+            (d / "M.cfg").write_text(kept + "CHECK_DEADLOCK FALSE\n")
+            try:
+                model = mbt_.Model(str(d / "M.tla"), config=str(d / "M.cfg"))
+            except RuntimeError as e:
+                counts["not loaded"] += 1
+                continue
+
+            def theirs(path):
+                (d / "t.itf.json").write_text(json.dumps({"vars": list(m.vars), "states": [mbt_._itf(s) for s in path]}))
+                out = subprocess.run([reference, "next", "M.tla", "M.cfg", "t.itf.json"], cwd=d, capture_output=True,
+                                     text=True, timeout=120).stdout.strip()
+                if out.startswith(("unknown", "undefined", "error")):
+                    return out
+                return {itf_key(json.loads(line)) for line in out.split("\n") if line}
+
+            frontier, seen, asked, wrong = [([], None)], set(), 0, None
+            while frontier and asked < 12 and not wrong:
+                path, step = frontier.pop(0)
+                try:
+                    steps = model.initial() if step is None else model.next(step)
+                except ValueError as e:
+                    counts["an error in mbt"] += 1
+                    break
+                ours = {itf_key(mbt_._itf(s.state)): s for s in steps}
+                ref = theirs(path)
+                asked += 1
+                if isinstance(ref, str):
+                    counts["left out"] += 1
+                    break
+                if set(ours) != ref:
+                    wrong = (path, sorted(map(repr, set(ours) - ref)), sorted(map(repr, ref - set(ours))))
+                    break
+                for k, s in ours.items():
+                    if k not in seen and len(path) < 3:
+                        seen.add(k)
+                        frontier.append((path + [s.state], s))
+            if wrong:
+                failed += 1
+                path, only_ours, only_theirs = wrong
+                print(f"FAIL\n{module}--- M.cfg\n{kept}--- after\n{path}\n--- only mbt\n{only_ours}\n--- only lean/\n{only_theirs}")
+            elif asked:
+                counts["agree"] += 1
+                counts["states asked of"] += asked
+    print(f"{runs - failed}/{runs} random models manyan.mbt and lean/ step alike; "
+          + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
+    return failed
+
+
+def itf_key(x):
+    """A value in ITF, as one value is one key: a sequence, a record and a
+    #map each a function, a set its members in order."""
+    if isinstance(x, list):
+        return ("fcn", tuple(sorted(((i + 1, itf_key(v)) for i, v in enumerate(x)), key=repr)))
+    if isinstance(x, dict):
+        if "#bigint" in x:
+            return int(x["#bigint"])
+        if "#set" in x:
+            return ("set", tuple(sorted({itf_key(v) for v in x["#set"]}, key=repr)))
+        if "#map" in x:
+            return ("fcn", tuple(sorted(((itf_key(k), itf_key(v)) for k, v in x["#map"]), key=repr)))
+        if "#tup" in x:
+            return itf_key(x["#tup"])
+        return ("fcn", tuple(sorted(((k, itf_key(v)) for k, v in x.items()), key=repr)))
+    return x
+
+
 def itf_state(m, state):
     """A state -dumpTrace json writes, in ITF: a set is an array there."""
     return {v: {"#set": state[v]} if m.vars[v] == "set" else state[v] for v in m.vars}
@@ -2411,7 +2500,7 @@ def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, k
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces", "itf", "validate"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces", "itf", "validate", "mbt"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -2444,6 +2533,10 @@ def main():
         if not args.ref:
             parser.error("itf needs --ref")
         return 1 if itf(engine, str(Path(args.ref).resolve()), args.runs, args.seed) else 0
+    if args.mode == "mbt":
+        if not args.ref:
+            parser.error("mbt needs --ref")
+        return 1 if mbt(str(Path(args.engine).resolve()), str(Path(args.ref).resolve()), args.runs, args.seed) else 0
     if args.mode == "validate":
         if not args.ref:
             parser.error("validate needs --ref")

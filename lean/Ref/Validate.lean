@@ -67,6 +67,17 @@ def Model.followed (md : Model) (trace : List Event) : M Nat := do
   let (init, _) ← md.initial
   pure (← exploreFast traceKey (md.traceNext trace) (trace.length + 1) (traceFirst trace init)).length
 
+/-- The states that follow the trace one step further: the search of the
+trace and a state after it that names no variable, at its last level;
+the initial states, of no trace. -/
+def Model.reachedNext (md : Model) (trace : List Event) : M (List State) := do
+  let (init, _) ← md.initial
+  let levels ← exploreFast traceKey (md.traceNext (trace ++ [[]])) ((trace ++ [[]]).length + 1)
+    (traceFirst (trace ++ [[]]) init)
+  pure (match levels[trace.length]? with
+    | some l => l.map (·.1.2)
+    | none => [])
+
 /-- `s` is state `k` of a behavior whose states to `k` are as the
 trace's first `k + 1` have them: the first one of `init`, each next one
 a step the model keeps and a step of its next-state action `A`, where
@@ -239,6 +250,34 @@ theorem Model.followed_iff {m} (h : md.followed trace = .ok m) :
         exact ⟨v.1.2, (reach_follows (explore_sound he k v hv).1).2⟩
       · obtain ⟨v, ⟨l, hl, _⟩, _⟩ := follows_found hi he f
         exact (List.getElem?_eq_some_iff.1 hl).1
+
+/-- What follows a trace one step further is each state a behavior has
+after the trace's states, as `-validateTrace` takes them. -/
+theorem Model.reachedNext_iff {ts} (h : md.reachedNext trace = .ok ts) :
+    ∃ init out, md.initial = .ok (init, out) ∧
+      ∀ t, t ∈ ts ↔ md.Follows (trace ++ [[]]) init trace.length t := by
+  unfold Model.reachedNext at h
+  cases hi : md.initial with
+  | error => rw [hi] at h; cases h
+  | ok r =>
+    obtain ⟨init, out⟩ := r
+    rw [hi] at h
+    simp only [bind, Except.bind, exploreFast_eq] at h
+    split at h
+    · cases h
+    · next levels he =>
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      refine ⟨init, out, rfl, fun t => ⟨fun ht => ?_, fun f => ?_⟩⟩
+      · split at ht
+        · next l hl =>
+          obtain ⟨v, hv, rfl⟩ := List.mem_map.1 ht
+          have r := reach_follows (explore_sound he _ v ⟨l, hl, hv⟩).1
+          exact r.1 ▸ r.2
+        · cases ht
+      · obtain ⟨v, ⟨l, hl, hv⟩, e⟩ := follows_found hi he f
+        rw [hl]
+        exact List.mem_map.2 ⟨v, hv, by rw [e]⟩
 
 end
 
