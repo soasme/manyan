@@ -24,7 +24,7 @@ The fragment:
   them apart); and `+`, `-`, `*`, `\div`, `%`, `^` and the minus of
   integers where they have a value;
 - sets of any kind: set literals, `\cup`, `\cap`, `\`, `{x \in S : p}`
-  and `{e : x \in S}`; and of atoms, `a..b` and `DOMAIN f`;
+  and `{e : x \in S}`, `UNION S`; and of atoms, `a..b` and `DOMAIN f`;
 - functions from atoms: `[x \in S |-> e]`, records and tuples (`r.f` is
   `r["f"]`), and `[f EXCEPT !p = e, ...]`, each path `p` of atoms down
   functions, its `e` of the kind there for each `@`; and recursive
@@ -474,6 +474,9 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "\\notin" [a, b] => ⟨.bool, ¬ Den.mem (den δ a).κ ((den δ b).get (.set (den δ a).κ)) (den δ a).d⟩
   | .op "-." [a] => match (den δ a).get .atom with
     | .int m => ⟨.atom, .int (-m)⟩
+    | _ => ⟨.bool, False⟩
+  | .op "UNION" [s] => match den δ s with
+    | ⟨.set (.set κ), S⟩ => ⟨.set κ, fun y => ∃ T, Den.mem (.set κ) S T ∧ Den.mem κ T y⟩
     | _ => ⟨.bool, False⟩
   | .op "Cardinality" [s] => match den δ s with
     | ⟨.set κ, S⟩ => ⟨.atom, .int (Den.card κ S)⟩
@@ -2195,6 +2198,124 @@ theorem Fits.card_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ P A} (hA : Fits χ 
   · exact elems_card_good n hn hk (Fits.elems hA)
   · exact atoms_card_good n (by omega) hA hN
 
+/-! ## UNION -/
+
+/-- The elements of enumerated sets. -/
+def setList : Val → Option (List Val)
+  | .set l => some l
+  | _ => none
+
+theorem setLists_spec : ∀ {l : List Val} {ls : List (List Val)}, l.mapM setList = some ls →
+    ∀ x, x ∈ ls.flatten ↔ ∃ m, Val.set m ∈ l ∧ x ∈ m
+  | [], ls, h => by simp at h; subst h; simp
+  | a :: l, ls, h => by
+    rw [List.mapM_cons] at h
+    cases a with
+    | set m =>
+      cases e : l.mapM setList with
+      | none => simp [setList, e] at h
+      | some bs =>
+        simp [setList, e] at h; subst h
+        intro x
+        simp only [List.flatten_cons, List.mem_append, setLists_spec e x, List.mem_cons]
+        constructor
+        · rintro (h | ⟨m', h, hx⟩)
+          · exact ⟨m, .inl rfl, h⟩
+          · exact ⟨m', .inr h, hx⟩
+        · rintro ⟨m', h | h, hx⟩
+          · cases h; exact .inl hx
+          · exact .inr ⟨m', h, hx⟩
+    | _ => simp [setList] at h
+
+theorem setLists_some : ∀ {l : List Val}, (∀ u ∈ l, ∃ m, u = .set m) → ∃ ls, l.mapM setList = some ls
+  | [], _ => ⟨[], rfl⟩
+  | a :: l, h => by
+    obtain ⟨m, rfl⟩ := h a (.head _)
+    obtain ⟨bs, e⟩ := setLists_some fun u hu => h u (.tail _ hu)
+    exact ⟨m :: bs, by rw [List.mapM_cons]; simp [setList, e]⟩
+
+theorem setLists_set : ∀ {l : List Val} {ls : List (List Val)}, l.mapM setList = some ls →
+    ∀ u ∈ l, ∃ m, u = .set m
+  | [], _, _, _, h => nomatch h
+  | a :: l, ls, h, u, hu => by
+    rw [List.mapM_cons] at h
+    cases a with
+    | set m =>
+      cases e : l.mapM setList with
+      | none => simp [setList, e] at h
+      | some bs =>
+        rcases List.mem_cons.1 hu with rfl | hu
+        · exact ⟨m, rfl⟩
+        · exact setLists_set e u hu
+    | _ => simp [setList] at h
+
+/-- `UNION` of sets of atoms, some kept unevaluated. -/
+theorem atoms_union {S : Den (.set (.set .atom))} {l : List Val}
+    (hE : Elems (fun T u => Atoms χ w N u T) l (Den.mem (.set .atom) S)) :
+    Atoms χ w N (.lazy (.union l)) fun v => ∃ T, Den.mem (.set .atom) S T ∧ Den.mem .atom T v := by
+  refine ⟨rfl, fun _ h => by cases h; rfl, fun v ⟨T, hT, hv⟩ => ?_, (fun _ h => nomatch h), fun k hk v => ?_⟩
+  · obtain ⟨T', hT', e⟩ := Den.mem_iff.1 hT
+    obtain ⟨u, -, hu⟩ := hE.2 T' (Den.mem_iff.2 ⟨T', hT', Den.eqv_refl _ _⟩)
+    exact hu.2.2.1 v (Den.eqv_set.1 e v |>.1 hv)
+  · cases k with
+    | zero => exact Good.unknown
+    | succ i =>
+      rw [tie_mem]
+      show Good (anyOf (l.map ((tie (.classical χ) w i).mem v))) _
+      have := anyOf_good (l.map fun u => ((tie (.classical χ) w i).mem v u,
+        ∀ T, Atoms χ w N u T → T v)) fun q hq => by
+          obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hq
+          obtain ⟨T0, -, h0⟩ := hE.1 u hu
+          exact fun kn => let ⟨b, e, hb⟩ := h0.mem (by omega) v kn
+            ⟨b, e, fun hb1 T hT => ((hT.mem (by omega) v).ok e).1 hb1, fun h => hb.2 (h T0 h0)⟩
+      simp only [List.map_map, Function.comp_def] at this
+      refine fun kn => let ⟨b, e, hb⟩ := this kn; ⟨b, e, ?_⟩
+      cases b
+      · refine ⟨fun h => (nomatch h), ?_⟩
+        rintro ⟨T, hT, hv⟩
+        obtain ⟨T', hT', eT⟩ := Den.mem_iff.1 hT
+        obtain ⟨u, hu, h'⟩ := hE.2 T' (Den.mem_iff.2 ⟨T', hT', Den.eqv_refl _ _⟩)
+        have hf := anyOf_false e _ (List.mem_map.2 ⟨u, hu, rfl⟩)
+        exact absurd (((h'.mem (by omega) v).ok hf).2 ((Den.eqv_set.1 eT v).1 hv)) Bool.false_ne_true
+      · refine ⟨fun _ => ?_, fun _ => rfl⟩
+        obtain ⟨_, hq, hall⟩ := hb.1 rfl
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hq
+        obtain ⟨T0, hT0, h0⟩ := hE.1 u hu
+        exact ⟨T0, hT0, hall T0 h0⟩
+
+theorem strict1_union (c : Ctx) {l : List Val} (h : l.all Val.isSet = true) :
+    c.strict1 "UNION" (.set l) = match l.mapM setList with
+      | some ls => c.mkSet ls.flatten
+      | none => pure (.lazy (.union l)) := by
+  simp only [Ctx.strict1, asSet, h, pure_bind, Bool.not_true, Bool.false_eq_true, ite_false]
+  rfl
+
+/-- `UNION S` of a set of sets: the members of its members. -/
+theorem Fits.union_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S A} (hA : Fits χ w j k (.set (.set κ)) S A) :
+    Good ((tie (.classical χ) w n).strict1 "UNION" A)
+      (Fits χ w j k (.set κ) fun y => ∃ T, Den.mem (.set κ) S T ∧ Den.mem κ T y) := by
+  obtain ⟨l, rfl, hE⟩ := hA
+  have hset : l.all Val.isSet = true := List.all_eq_true.2 fun u hu => let ⟨_, _, h⟩ := hE.1 u hu; h.isSet
+  rw [strict1_union _ hset]
+  split
+  · rename_i ls e
+    refine fits_mkSet n hn hk ⟨fun u hu => ?_, fun y ⟨T, hT, hy⟩ => ?_⟩
+    · obtain ⟨m, hm, hu⟩ := (setLists_spec e u).1 hu
+      obtain ⟨T, hT, hF⟩ := hE.1 _ hm
+      obtain ⟨y, hy, hF'⟩ := (Fits.elems hF).1 u hu
+      exact ⟨y, ⟨T, hT, hy⟩, hF'⟩
+    · obtain ⟨u0, hu0, hF⟩ := hE.2 T hT
+      obtain ⟨m, rfl⟩ := setLists_set e u0 hu0
+      obtain ⟨u, hu, hF'⟩ := (Fits.elems hF).2 y hy
+      exact ⟨u, (setLists_spec e u).2 ⟨m, hu0, hu⟩, hF'⟩
+  · rename_i e
+    by_cases hκ : κ = .atom
+    · subst hκ
+      exact Good.pure (atoms_union hE)
+    · obtain ⟨ls, e'⟩ := setLists_some fun u hu =>
+        let ⟨_, _, h⟩ := hE.1 u hu; h.cases_set.resolve_right fun h => hκ h.1
+      rw [e'] at e; cases e
+
 /-! ## The fragment -/
 
 variable (χ w) in
@@ -2268,6 +2389,8 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | neq {j k ρ δ a b κ} : Builtin w ρ "#" → Frag j k ρ δ κ a → Frag j k ρ δ κ b → Frag j k ρ δ .bool (.op "#" [a, b])
   | notin {j k ρ δ a b κ} : Builtin w ρ "\\notin" → Frag j k ρ δ κ a → Frag j k ρ δ (.set κ) b →
       Frag j k ρ δ .bool (.op "\\notin" [a, b])
+  | union {j k ρ δ s κ} : Builtin w ρ "UNION" → Frag j k ρ δ (.set (.set κ)) s →
+      Frag j k ρ δ (.set κ) (.op "UNION" [s])
   | card {j k ρ δ s κ} : Builtin w ρ "Cardinality" → Frag j k ρ δ (.set κ) s →
       (∃ n, Den.Count κ ((den δ s).get (.set κ)) n) → Frag j k ρ δ .atom (.op "Cardinality" [s])
   | case {j k ρ δ arms o κ} : (∀ pa ∈ arms, Frag j k ρ δ .bool pa.1) →
@@ -2351,6 +2474,7 @@ theorem Frag.mono {j k ρ δ κ e} (h : Frag χ w j k ρ δ κ e) : ∀ {j' k'},
   | iff hl _ _ iha ihb => exact fun hb => .iff hl (iha hb) (ihb hb)
   | neq hl _ _ iha ihb => exact fun hb => .neq hl (iha hb) (ihb hb)
   | notin hl _ _ iha ihb => exact fun hb => .notin hl (iha hb) (ihb hb)
+  | union hl _ ih => exact fun hb => .union hl (ih hb)
   | card hl _ hn ih => exact fun hb => .card hl (ih hb) hn
   | case _ _ _ hn he ihg iha iho =>
     exact fun hb => .case (fun pa h => ihg pa h hb) (fun pa h hp => iha pa h hp hb) (fun e h hn => iho e h hn hb) hn he
@@ -3193,6 +3317,15 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         refine ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
           fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
+  | @union _ _ ρ' δ' s κ hl _ ihs =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp1_good (by decide) (ihs n hn σ) (fun _ h => h.force hn (by omega)) fun A ⟨S, dS, hA⟩ => by
+      rw [strict_one _ (by decide) (by decide) (by decide)]
+      exact (Fits.union_good n hn hkj hA).imp fun R hR => ⟨_, by simp only [den, dS], hR⟩
   | @card _ _ ρ' δ' s κ hl _ hfin ihs =>
     fragcase
     refine sem_good fun n hnN σ => ?_
