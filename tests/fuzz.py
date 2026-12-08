@@ -17,6 +17,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py notation ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py config ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S] [--keep DIR]
        fuzz.py traces ENGINE --tlc "TLC CMD" --ref REF [--runs N] [--seed S]
+       fuzz.py itf ENGINE --ref REF [--runs N] [--seed S]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -116,6 +117,10 @@ values ref mode prints, strings with escapes, values long enough that
 TLC breaks them over lines), as TLC prints them, its module extending
 TLC or not: REF must read each as a behavior whose last
 state violates the invariant.
+
+itf: as traces, of a variable of a random type (sets, sequences, tuples,
+functions, records of numbers, strings, Booleans), as manyan -symbolic
+-run-dir writes them in ITF: manyan's writer against ref's reader.
 """
 import argparse
 import collections
@@ -2050,16 +2055,88 @@ def traces(engine, tlc, reference, runs, seed):
                 counts["no trace from TLC"] += 1   # a value TLC cannot compute or print
                 continue
             (d / "out.txt").write_text(out)
-            lines = subprocess.run([reference, "trace", "T.tla", "T.cfg", "out.txt"], cwd=d, capture_output=True,
-                                   text=True, timeout=120).stdout.strip().split("\n")
-            if "behavior" in lines and f"invariant Inv {len(vs)}" in (" ".join(l.split()[:3]) for l in lines):
-                counts["agree"] += 1
-            elif any(l.split()[:1] in (["unknown"], ["undefined"]) or "unknown" in l for l in lines):
-                counts["left out"] += 1
-            else:
+            verdict, lines = read_back(reference, d, "out.txt", len(vs))
+            if verdict == "FAIL":
                 failed += 1
-                print(f"FAIL\n{module}--- lean/\n" + "\n".join(lines) + "\n--- TLC\n" + out)
+                print(f"FAIL\n{module}--- lean/\n{lines}\n--- TLC\n{out}")
+            else:
+                counts[verdict] += 1
     print(f"{runs - failed}/{runs} random traces TLC prints are read by lean/; "
+          + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    return failed
+
+
+def read_back(reference, d, trace, states):
+    """REF's reading of the trace of T in d: "agree" if a behavior whose
+    last state, the states-th, violates Inv; "left out" if undecided."""
+    lines = subprocess.run([reference, "trace", "T.tla", "T.cfg", trace], cwd=d, capture_output=True,
+                           text=True, timeout=120).stdout.strip().split("\n")
+    if "behavior" in lines and any(line.split()[:3] == ["invariant", "Inv", str(states)] for line in lines):
+        return "agree", lines
+    if any("unknown" in line or "undefined" in line for line in lines):
+        return "left out", lines
+    return "FAIL", "\n".join(lines)
+
+
+def typed(rng, depth=0):
+    """A random type in Apalache's syntax, and a generator of its values."""
+    kinds = ["Int", "Str", "Bool"] + (["Set", "Seq", "Tup", "Fun", "Rec"] if depth < 2 else [])
+    k = rng.choice(kinds)
+    if k == "Int":
+        return k, lambda: str(rng.randint(-5, 20))
+    if k == "Str":
+        return k, lambda: rng.choice(['"s"', '""', '"a\\"b"', '"c\\\\d"', '"x y"'])
+    if k == "Bool":
+        return k, lambda: rng.choice(["TRUE", "FALSE"])
+    if k in ("Set", "Seq"):
+        t, v = typed(rng, depth + 1)
+        o, c = ("{", "}") if k == "Set" else ("<<", ">>")
+        return f"{k}({t})", lambda: o + ", ".join(v() for _ in range(rng.randint(k == "Seq", 3))) + c
+    if k == "Tup":
+        ts = [typed(rng, depth + 1) for _ in range(rng.randint(2, 3))]
+        return "<<" + ", ".join(t for t, _ in ts) + ">>", lambda: "<<" + ", ".join(v() for _, v in ts) + ">>"
+    if k == "Fun":
+        (a, va), (b, vb) = typed(rng, 2), typed(rng, depth + 1)
+        return (f"({a} -> {b})",
+                lambda: f"[k{depth} \\in {{{', '.join(va() for _ in range(rng.randint(1, 3)))}}} |-> {vb()}]")
+    fs = [(f, typed(rng, depth + 1)) for f in rng.sample("abc", rng.randint(1, 3))]
+    return ("{ " + ", ".join(f"{f}: {t}" for f, (t, _) in fs) + " }",
+            lambda: "[" + ", ".join(f"{f} |-> {v()}" for f, (_, v) in fs) + "]")
+
+
+def itf(engine, reference, runs, seed):
+    """Counterexamples whose variable, of a random type, takes random
+    values in turn, as manyan -symbolic -run-dir writes them in ITF, read
+    by REF: a behavior violating the invariant at its last state."""
+    rng = random.Random(seed)
+    counts, failed = collections.Counter(), 0
+    for _ in range(runs):
+        t, value = typed(rng)
+        vs = [value() for _ in range(rng.randint(2, 4))]
+        step = vs[-1]
+        for k in reversed(range(len(vs) - 2)):
+            step = f"IF i = {k} THEN {vs[k + 1]} ELSE {step}"
+        module = (f"---- MODULE T ----\nEXTENDS Integers, Sequences\nVARIABLES\n    \\* @type: Int;\n    i,\n"
+                  f"    \\* @type: {t};\n    x\nInit == i = 0 /\\ x = {vs[0]}\n"
+                  f"Next == i < {len(vs) - 1} /\\ i' = i + 1 /\\ x' = {step}\nInv == i < {len(vs) - 1}\n====\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "T.tla").write_text(module)
+            (d / "T.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+            _, out, _, killed = spec_runner.guarded(engine + ["-symbolic", "-length", str(len(vs)), "-run-dir", "run",
+                                                              "-config", "T.cfg", "T.tla"], d, 120, MEMORY)
+            found = sorted((d / "run").rglob("*.itf.json")) if (d / "run").is_dir() else []
+            if killed or not found:
+                failed += 1
+                print(f"FAIL manyan wrote no ITF {killed or ''}\n{module}--- manyan\n{out}")
+                continue
+            verdict, lines = read_back(reference, d, str(found[0]), len(vs))
+            if verdict == "FAIL":
+                failed += 1
+                print(f"FAIL\n{module}--- lean/\n{lines}\n--- ITF\n{found[0].read_text()}")
+            else:
+                counts[verdict] += 1
+    print(f"{runs - failed}/{runs} random ITF traces manyan writes are read by lean/; "
           + ", ".join(f"{n} {k}" for k, n in counts.items()))
     return failed
 
@@ -2166,7 +2243,7 @@ def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, k
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces", "itf"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -2195,6 +2272,10 @@ def main():
         if not args.tlapm:
             parser.error("prove needs --tlapm")
         return 1 if prove(engine, str(Path(args.tlapm).resolve()), args.runs, args.seed) else 0
+    if args.mode == "itf":
+        if not args.ref:
+            parser.error("itf needs --ref")
+        return 1 if itf(engine, str(Path(args.ref).resolve()), args.runs, args.seed) else 0
     if args.mode == "traces":
         if not (args.tlc and args.ref):
             parser.error("traces needs --tlc and --ref")
