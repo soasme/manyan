@@ -9,7 +9,8 @@ Where the evaluator answers, `v \in A \cup B` is `v \in A \/ v \in B`,
 unevaluated, in any context whose `=` is `Val.feq` where it answers
 (`EqSound`, as `tie O w n` is for each `n`). An enumerated set the
 evaluator builds lists each of its members once (`mkSet_sound`), so
-`Cardinality` of it is the number of its members. `A \subseteq B` is
+`Cardinality` of it is the number of its members, as FiniteSets
+defines it (`card_mkSet`, `card_cup_single`). `A \subseteq B` is
 each member of `A` a member of `B` (`subseteq_iff`), and `v \in UNION S`
 is `v` a member of a member of `S` (`union_mem`).
 -/
@@ -170,6 +171,34 @@ theorem card_mkSet {vs vs' : List Val} (hg : ∀ u ∈ vs, Ground u) (hg' : ∀ 
   obtain ⟨out', rfl, h1', h2', h3'⟩ := mkSet_sound hc hg' h'
   show pure (Val.int out.length) = pure (Val.int out'.length)
   rw [Nat.le_antisymm (card_cover hg' same.1 h1 h1' h2' h3) (card_cover hg same.2 h1' h1 h2 h3')]
+
+/-- `Cardinality({}) = 0`, and `Cardinality(S \cup {x}) = Cardinality(S) + 1`
+for `x \notin S`, `S` listing each member once: FiniteSets' definition,
+by induction. -/
+theorem card_cup_single {a : List Val} (ha : ∀ u ∈ a, Ground u) (hp : a.Pairwise (fun u w => ¬Feq u w))
+    {x : Val} (hx : Ground x) (hout : a.any x.feq = false) {R : Val}
+    (h : c.strict2 "\\cup" (.set a) (.set [x]) = .ok R) :
+    c.strict1 "Cardinality" (.set []) = .ok (.int 0) ∧
+    c.strict1 "Cardinality" (.set a) = .ok (.int a.length) ∧
+    c.strict1 "Cardinality" R = .ok (.int (a.length + 1)) := by
+  refine ⟨rfl, rfl, ?_⟩
+  have hg : ∀ u ∈ a ++ [x], Ground u := fun u hu => by
+    rcases List.mem_append.1 hu with hu | hu
+    · exact ha u hu
+    · rw [List.mem_singleton.1 hu]; exact hx
+  have hp' : (a ++ [x]).Pairwise (fun u w => ¬Feq u w) :=
+    List.pairwise_append.2 ⟨hp, by simp, fun u hu w hw => by
+      rw [List.mem_singleton.1 hw]
+      intro e
+      have : a.any x.feq = true := List.any_eq_true.2 ⟨u, hu, feq_symm e⟩
+      rw [hout] at this; cases this⟩
+  obtain ⟨out, rfl, h1, h2, h3⟩ := mkSet_sound hc hg (show c.mkSet (a ++ [x]) = .ok R from h)
+  have self : ∀ v ∈ a ++ [x], ∃ u ∈ a ++ [x], Feq v u := fun v hv => ⟨v, hv, feq_refl (hg v hv)⟩
+  have le1 := card_cover hg self h1 (fun _ h => h) self h3
+  have le2 := card_cover hg self (fun _ h => h) h1 h2 hp'
+  show pure (Val.int out.length) = _
+  simp only [List.length_append, List.length_singleton] at le1 le2
+  rw [show out.length = a.length + 1 by omega]; rfl
 
 /-- `A \subseteq B` is each member of `A` a member of `B`, where it answers. -/
 theorem subseteq_iff {a b : List Val} (ha : ∀ u ∈ a, Ground u) (hb : ∀ u ∈ b, Ground u) {r : Bool}
