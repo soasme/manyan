@@ -11,8 +11,9 @@ unevaluated, in any context whose `=` is `Val.feq` where it answers
 evaluator builds lists each of its members once (`mkSet_sound`), so
 `Cardinality` of it is the number of its members, as FiniteSets
 defines it (`card_mkSet`, `card_cup_single`). `A \subseteq B` is
-each member of `A` a member of `B` (`subseteq_iff`), and `v \in UNION S`
-is `v` a member of a member of `S` (`union_mem`).
+each member of `A` a member of `B` (`subseteq_iff`), `X \in SUBSET S` is
+`X \subseteq S` (`subset_mem`), and `v \in UNION S` is `v` a member of a
+member of `S` (`union_mem`).
 -/
 namespace Ref
 theorem filterAuxM_total {f : Val → M Bool} : ∀ {l acc out : List Val}, l.filterAuxM f acc = .ok out →
@@ -86,6 +87,25 @@ theorem strictAll_total {p : Val → M Bool} : ∀ {l : List Val} {x}, strictAll
       · rcases List.mem_cons.1 hu with rfl | hu
         · exact ⟨b, hp⟩
         · exact strictAll_total hr u hu
+
+/-- The subsets `SUBSET` enumerates. -/
+def pow (l : List Val) : List Val :=
+  l.foldr (fun v acc => acc ++ acc.map (fun s => match s with | .set m => .set (v :: m) | s => s)) [.set []]
+
+/-- `SUBSET` enumerates the sublists of the set's list. -/
+theorem pow_mem : ∀ (l : List Val) (X : Val), X ∈ pow l ↔ ∃ m, X = .set m ∧ m.Sublist l
+  | [], X => by simp [pow]
+  | v :: l, X => by
+    have ih := pow_mem l
+    show X ∈ pow l ++ (pow l).map _ ↔ _
+    simp only [List.mem_append, List.mem_map, List.sublist_cons_iff]
+    constructor
+    · rintro (hx | ⟨Y, hY, rfl⟩)
+      · obtain ⟨m, rfl, hm⟩ := (ih X).1 hx; exact ⟨m, rfl, .inl hm⟩
+      · obtain ⟨m, rfl, hm⟩ := (ih Y).1 hY; exact ⟨v :: m, rfl, .inr ⟨m, rfl, hm⟩⟩
+    · rintro ⟨m, rfl, hm | ⟨r, rfl, hr⟩⟩
+      · exact .inl ((ih _).2 ⟨m, rfl, hm⟩)
+      · exact .inr ⟨.set r, (ih _).2 ⟨r, rfl, hr⟩, rfl⟩
 
 namespace Ctx
 variable {c : Ctx} (hc : EqSound c)
@@ -217,6 +237,32 @@ theorem subseteq_iff {a b : List Val} (ha : ∀ u ∈ a, Ground u) (hb : ∀ u �
     · intro hall u hu
       obtain ⟨t, ht⟩ := strictAll_total e u hu
       rw [ht, hc.mem u b t (ha u hu) hb ht, hall u hu]
+
+/-- `X \in SUBSET S` is `X \subseteq S`, where it answers, for a set of up
+to 16 elements, whose subsets the evaluator enumerates. -/
+theorem subset_mem {l : List Val} (hl : ∀ u ∈ l, Ground u) (h16 : l.length ≤ 16) {xs : List Val}
+    (hx : ∀ u ∈ xs, Ground u) {R : Val} (hR : c.strict1 "SUBSET" (.set l) = .ok R) {r : Bool}
+    (hr : c.mem (.set xs) R = .ok r) : r = true ↔ ∀ x ∈ xs, l.any x.feq := by
+  have : c.strict1 "SUBSET" (.set l) = if l.length > 16 then pure (.lazy (.subset (.set l))) else pure (.set (pow l)) := rfl
+  rw [this, ite_eq_right_iff.2 (fun h => absurd h (by omega))] at hR
+  cases hR
+  have hg : ∀ Y ∈ pow l, Ground Y := fun Y hY => by
+    obtain ⟨m, rfl, hm⟩ := (pow_mem l Y).1 hY
+    exact .set fun u hu => hl u (hm.subset hu)
+  rw [hc.mem _ _ r (.set hx) hg hr, List.any_eq_true]
+  constructor
+  · rintro ⟨Y, hY, e⟩ x hxs
+    obtain ⟨m, rfl, hm⟩ := (pow_mem l Y).1 hY
+    obtain ⟨u, hu, e'⟩ := ((feq_set xs m).1 e).1 x hxs
+    exact List.any_eq_true.2 ⟨u, hm.subset hu, e'⟩
+  · intro hall
+    refine ⟨.set (l.filter fun u => xs.any u.feq), (pow_mem l _).2 ⟨_, rfl, List.filter_sublist⟩, ?_⟩
+    refine (feq_set _ _).2 ⟨fun x hxs => ?_, fun u hu => ?_⟩
+    · obtain ⟨u, hu, e⟩ := List.any_eq_true.1 (hall x hxs)
+      exact ⟨u, List.mem_filter.2 ⟨hu, List.any_eq_true.2 ⟨x, hxs, feq_symm e⟩⟩, e⟩
+    · obtain ⟨-, h⟩ := List.mem_filter.1 hu
+      obtain ⟨x, hxs, e⟩ := List.any_eq_true.1 h
+      exact ⟨x, hxs, feq_symm e⟩
 
 /-- `v \in UNION S` is `v` a member of a member of `S`, where it answers. -/
 theorem union_mem {ls : List (List Val)} (hg : ∀ l ∈ ls, ∀ u ∈ l, Ground u) {R : Val}

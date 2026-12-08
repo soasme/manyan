@@ -571,8 +571,9 @@ unevaluated (`Ref/Sets.lean`):
   `v \in A \/ v \in B`, `v \in A /\ v \in B` and
   `v \in A /\ v \notin B`, where each answers (`cup_mem`, `cap_mem`,
   `diff_mem`); `A \subseteq B` is each member of `A` a member of `B`
-  (`subseteq_iff`), and `v \in UNION S` is `v` a member of a member of
-  `S` (`union_mem`).
+  (`subseteq_iff`), `X \in SUBSET S` is `X \subseteq S`, of the subsets
+  it enumerates (`subset_mem`), and `v \in UNION S` is `v` a member of a
+  member of `S` (`union_mem`).
 - a function the evaluator builds maps no value twice (`mkFcn_sound`),
   and `[x \in S |-> e][a]` is `e` with `x` the element of `S` equal to
   `a` (`fcn_app`), so `[x \in S |-> e][u] = e[u/x]` for each element `u`
