@@ -34,6 +34,9 @@ Unreleased:
   one that cannot be sorted, as `{1, "a"}`, is TLC's unexpected exception.
 - A simulated behavior's temporal counterexample prints its states as the
   behavior made them, as TLC does: `SUBSET S` as written.
+- `-dump` writes each state as it was made, and its successors as made
+  from it, as TLC keeps them: `SUBSET S` carried into a successor is
+  written as written, not enumerated.
 
 2026-12-08 0.22.0:
 

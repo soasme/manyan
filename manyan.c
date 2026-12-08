@@ -13704,6 +13704,7 @@ static Value **decode_state(int idx) {
     return st;
 }
 
+
 /* ---------------------------------------------------------------- the model */
 
 /* expr, in ctx; possible: 1 + its _POSSIBLE's index; where: a property's
@@ -15123,6 +15124,28 @@ static void add_edge(int from, int to, int action) {
    it is found, an initial one filled, and each step as it is taken; then
    by depth the initial states and those a step was taken from. */
 static FILE *dump_file;
+
+/* With -dump, each state as it was made, which TLC keeps and writes, as
+   its successors made from it: SUBSET S as written. */
+static Value ***made_states;
+static int nmade;
+static Value *kept_for_good(Value *v);
+static void keep_made(int idx, Value **st) {
+    if (!dump_file) return;
+    if (idx >= nmade) {
+        int n = nmade ? nmade : 64;
+        while (n <= idx) n *= 2;
+        made_states = xrealloc(made_states, sizeof(Value **) * (size_t)n);
+        memset(made_states + nmade, 0, sizeof(Value **) * (size_t)(n - nmade));
+        nmade = n;
+    }
+    Arena *saved = arena;
+    arena = &perm_arena;
+    made_states[idx] = NEWN(Value *, nvars);
+    for (int i = 0; i < nvars; i++) made_states[idx][i] = kept_for_good(st[i]);
+    arena = saved;
+}
+static Value **expanded_state(int idx) { return idx < nmade && made_states[idx] ? made_states[idx] : decode_state(idx); }
 static int dump_actions, dump_text;   /* dump_text: -dump FILE, each state as a trace prints it */
 static int *dump_ranked, dump_nranked, dump_written, dump_unclosed;
 static const char DUMP_HEAD[] = "strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor=\"white\";\n";
@@ -15295,6 +15318,7 @@ static int init_emit(void) {
     error_state = NULL;
     if (fp_find(fp) >= 0) return 0;
     int idx = add_state(st, fp, -1, -1, 1);
+    keep_made(idx, st);
     if (dump_file) dump_node(idx, st, NULL);
     Region *r = region_open();   /* what checking the state made: one of many */
     if (ntemporal_props) live_init(st);
@@ -15476,6 +15500,7 @@ static int next_emit(void) {
     if (found < 0) {
         int depth = expanding_depth + 1;
         int idx = add_state(st, fp, expanding, cur_action, depth);
+        keep_made(idx, st);
         if (dump_file) dump_edge(expanding, fp, cur_action), dump_node(idx, st, cur_state);
         if (depth > max_depth) max_depth = depth;
         int bad = check_list(invariants, ninvariants, st);
@@ -16476,7 +16501,7 @@ static int expand_state(int idx) {
     expanding = idx;
     expanded = idx + 1;
     cur_level = expanding_depth = state_depth(idx);
-    cur_state = expanding_state = decode_state(idx);
+    cur_state = expanding_state = expanded_state(idx);
     draw_restart(cur_state);
     succ_count = 0;
     dump_nredo = 0;
@@ -31648,7 +31673,7 @@ static void reset_check(void) {
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
-    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
+    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
     Z(dump_ranked); Z(dump_nranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
