@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 5, col 14 to line 5, col 25 of module level_error_infix
+Level error in applying operator %:
+The level of argument 1 exceeds the maximum level allowed by the operator.

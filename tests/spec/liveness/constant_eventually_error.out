@@ -1,0 +1,6 @@
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a tlc2.tool.EvalException
+: Attempted to apply Head to the empty sequence.
+exit 255

@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+step = 0
+
+State 2: <Next line 11, col 58 to line 11, col 85 of module apalache_fold_subset>
+step = 1
+
+State 3: <Next line 11, col 58 to line 11, col 85 of module apalache_fold_subset>
+step = 2
+
+16 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
