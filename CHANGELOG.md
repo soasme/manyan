@@ -48,6 +48,15 @@ Unreleased:
   `_ALIASEvalError` in the label naming TLC's worker count.
 - A function over an interval, such as a tuple, compared with one over
   strings fails with TLC's message, which names the first string key.
+- A successor TLC can neither fingerprint nor compare is reported as TLC
+  reports it. With `-continue`, the error printing the behavior is
+  followed by the behavior again and TLC's `FingerprintException`. Past
+  the initial states, TLC's own bug message is printed with the state,
+  and the run exits with code 1.
+- A record changed by EXCEPT no longer names the record it came from in
+  a fingerprint stack trace, as TLC's does not; with `-dump` it did.
+- An operand of `\cup`, `\cap` or `\` that is not a set prints without
+  parentheses, as in TLC.
 
 2026-12-08 0.22.0:
 

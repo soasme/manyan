@@ -938,7 +938,11 @@ struct ManyanValue {
         unsigned char made;  /* Made of a V_FCN or V_SET */
         unsigned char keep;  /* V_LAMBDA: TLC's KeepLazy when it was made, which it is computed in full with */
     };
-    unsigned char perm;      /* a V_LAZY made in the permanent arena */
+    union {
+        unsigned char perm;      /* a V_LAZY made in the permanent arena */
+        unsigned char anew;      /* a record EXCEPT made, which TLC makes anew, without a source; its
+                                    fields as written still */
+    };
     unsigned char range;     /* a V_FCN whose domain TLC keeps as the interval of its keys; a record of
                                 a state, of Trace or CounterExample, whose fields TLC keeps in the order
                                 of the variables */
@@ -1202,10 +1206,10 @@ static void print_string(Buf *b, int id) {
 }
 
 static void print_value(Buf *b, Value *v);
-/* An operand of \cup, \cap or \, which TLC parenthesizes unless it is
+/* An operand of \cup, \cap or \, which TLC parenthesizes if it is a set, but
    Nat, Int, STRING or Seq(S). */
 static void print_operand(Buf *b, Value *v) {
-    if (user_set(v)) { print_value(b, v); return; }
+    if (user_set(v) || !is_set(v)) { print_value(b, v); return; }   /* only an EnumerableValue parenthesized */
     buf_puts(b, "(");
     print_value(b, v);
     buf_puts(b, ")");
@@ -1510,7 +1514,7 @@ static Value *fcn_key(Value *f, int i) { return f->kind == V_TUPLE ? mk_int(i + 
 /* The expression that made a value, as TLC keeps it to name in a
    fingerprint stack trace when an error arises in one of its methods. */
 static Expr *value_source(Value *v) {
-    return v->kind == V_SET ? v->u.set.source : v->kind == V_TUPLE || v->kind == V_FCN ? v->u.fcn.source : NULL;
+    return v->kind == V_SET ? v->u.set.source : v->kind == V_TUPLE || (v->kind == V_FCN && !v->anew) ? v->u.fcn.source : NULL;
 }
 
 /* A set as TLC compares it with a value of another kind: a set it keeps
@@ -2728,7 +2732,8 @@ static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     g->u.fcn.vals = alloc_raw(sizeof(Value *) * (size_t)f->n);
     memcpy(g->u.fcn.vals, f->u.fcn.vals, sizeof(Value *) * (size_t)f->n);
     g->u.fcn.vals[i] = val;
-    if (f->made != MADE_RECORD) g->u.fcn.source = NULL;   /* a tuple TLC makes anew, a record as written */
+    if (f->made == MADE_RECORD) g->anew = 1;
+    else g->u.fcn.source = NULL;   /* a tuple TLC makes anew */
     /* Kept up to date only with a hash known: TLC hashes a set when it
        fingerprints the state, where an error is its own. */
     int known = val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
@@ -13173,9 +13178,9 @@ static uint64_t value_hash(Value *v) {
     case V_TUPLE: case V_FCN:
         if (v->made >= MADE_LAMBDA) v->made = MADE_PLAIN;   /* TLC normalizes what it fingerprints */
         if (!(sum = v->u.fcn.hash)) {
-            fp_enter(v->u.fcn.source);
+            fp_enter(value_source(v));
             for (int i = 0; i < v->n; i++) sum += pair_hash(v, i, v->u.fcn.vals[i]);
-            fp_leave(v->u.fcn.source);
+            fp_leave(value_source(v));
             v->u.fcn.hash = sum;
         }
         return fmix(sum ^ (0x06 | (uint64_t)v->n << 8));
@@ -17245,6 +17250,28 @@ static int comparable(Value *v) {
     return 1;
 }
 
+/* The Java stack of TLC's FingerprintException comparing v, of a successor
+   it cannot compare, with its copy: from the equals of the first value
+   with a source, v or, in a function, record or tuple made anew, the part
+   that fails, to that of the state's (TLCTrace.printTrace seeking it again). */
+static void compare_stack(Buf *b, Value *v) {
+    static const struct { const char *cls; int line; } caught[] = {
+        {"SetEnumValue", 154}, {"SetCupValue", 57}, {"SetCapValue", 51}, {"SetDiffValue", 51},
+        {"TupleValue", 113}, {"RecordValue", 370}, {"FcnRcdValue", 337}, {"FcnLambdaValue", 120},
+        {"SubsetValue", 88}, {"SetOfFcnsValue", 99}, {"SetOfRcdsValue", 86}, {"SetOfTuplesValue", 96},
+        {"SetPredValue", 102}, {"UnionValue", 63}, {"IntervalValue", 69}};
+    int anew = (v->kind == V_FCN || v->kind == V_TUPLE) && !value_source(v) && v->n, line = 0;
+    if (anew) {
+        int i = 0;
+        while (i < v->n - 1 && comparable(v->u.fcn.vals[i])) i++;
+        compare_stack(b, v->u.fcn.vals[i]);
+        line = v->kind == V_TUPLE ? 107 : v->made == MADE_RECORD ? 363 : v->range ? 278 : 327;   /* the call of its part's */
+    }
+    const char *cls = java_class(v);
+    for (size_t i = 0; !line && i < sizeof caught / sizeof *caught; i++) if (!strcmp(caught[i].cls, cls)) line = caught[i].line;
+    buf_printf(b, "\tat tlc2.value.impl.%s.equals(%s.java:%d)\n", cls, cls, line);
+}
+
 /* After an error, the function constructors that were being computed in
    full, innermost first, which TLC reports it cannot fingerprint (§11.3);
    else a blank line. */
@@ -17855,19 +17882,53 @@ static int search(void) {
                successor. A successor TLC cannot fingerprint it seeks again
                among the state's, by equality: it fails again on one it finds,
                and on one it cannot compare finds none, to its NullPointerException. */
-            for (int k = 0; k <= keep_going; k++) {   /* with -continue, again as TLC replays the step */
+            int bad = -1;   /* the variable whose value TLC cannot compare with its copy */
+            for (int i = 0; outside && i < nvars && bad < 0 && !unfingerprintable; i++) if (!comparable(succ[i])) bad = i;
+            /* with -continue, again as TLC replays the step; where it cannot
+               compare, the second time with the error that printing it threw */
+            for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
                 print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside) print_trace(expanding, NULL, 0);
                 else print_trace(expanding, error_state, cur_action);
             }
+            if (bad >= 0 && states[expanding].parent >= 0) {   /* past Init, TLC gives up finding it (TLCTrace) */
+                message(2123, M_ERROR, "Failed to recover the initial state from its fingerprint.\n");
+                message(2128, M_ERROR, "This is probably a TLC bug(5).\n");
+                Buf b = {0};
+                state_text(&b, succ);
+                message(2216, M_STATE, ":\n%s\n", b.s);
+                xfree(b.s);
+                if (dump_file) dump_unflushed();
+                te_write = 0;   /* TLC exits there */
+                return MANYAN_ERROR_SYSTEM;
+            }
             if (outside) {
-                int again = 1;   /* found again by equality, it fails again */
-                for (int i = 0; i < nvars && again && !unfingerprintable; i++) again = comparable(succ[i]);
                 replay_error(decode_state(expanding));
-                if (again) {
+                if (bad < 0) {   /* found again by equality, it fails again */
                     print_error_exception("java.lang.RuntimeException", ": ");
                 } else {
                     print_exception("java.lang.NullPointerException", ": ", "Cannot read field \"state\" because \"currentStateInfo\" is null\n");
+                    if (keep_going) {   /* and printing the behavior again, comparing fails */
+                        print_trace(expanding, NULL, 0);
+                        Buf b = {0};
+                        buf_puts(&b, "tlc2.tool.FingerprintException\n"
+                                     "\tat tlc2.tool.FingerprintException.prependNewHead(FingerprintException.java:66)\n"
+                                     "\tat tlc2.tool.FingerprintException.getNewHead(FingerprintException.java:49)\n");
+                        compare_stack(&b, succ[bad]);
+                        buf_puts(&b, "\tat tlc2.tool.TLCStateMut.equals(TLCStateMut.java:94)\n"
+                                     "\tat tlc2.tool.impl.Tool.getState(Tool.java:3853)\n"
+                                     "\tat tlc2.tool.TLCTrace.printTrace(TLCTrace.java:364)\n"
+                                     "\tat tlc2.tool.ConcurrentTLCTrace.printTrace(ConcurrentTLCTrace.java:210)\n"
+                                     "\tat tlc2.tool.ModelChecker.printTraceAndStop(ModelChecker.java:692)\n"
+                                     "\tat tlc2.tool.ModelChecker.doNextFailed(ModelChecker.java:680)\n"
+                                     "\tat tlc2.tool.ModelChecker.doNext(ModelChecker.java:481)\n"
+                                     "\tat tlc2.tool.ModelChecker.modelCheckImpl(ModelChecker.java:308)\n"
+                                     "\tat tlc2.tool.AbstractChecker.modelCheck(AbstractChecker.java:619)\n"
+                                     "\tat tlc2.TLC.process(TLC.java:1415)\n"
+                                     "\tat tlc2.TLC.main(TLC.java:364)\n\n");
+                        print_exception("tlc2.tool.FingerprintException", b.s, "");
+                        xfree(b.s);
+                    }
                 }
             }
             if (!over) print_unfingerprinted(fps, nfp);

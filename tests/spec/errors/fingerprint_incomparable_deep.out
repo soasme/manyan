@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to enumerate S \cup T when S:
+{1}
+and T:
+1
+are not both enumerable
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 9 to line 7, col 46 of module fingerprint_incomparable_deep>
+x = 1
+
+Error: Failed to recover the initial state from its fingerprint.
+Error: This is probably a TLC bug(5).
+State :
+x = {({1}) \cup 1}
+exit 1

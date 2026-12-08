@@ -1,0 +1,59 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to enumerate S \cup T when S:
+{1}
+and T:
+0
+are not both enumerable
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = <<0, 0>>
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.NullPointerException
+: Cannot read field "state" because "currentStateInfo" is null
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = <<0, 0>>
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a tlc2.tool.FingerprintException
+tlc2.tool.FingerprintException
+	at tlc2.tool.FingerprintException.prependNewHead(FingerprintException.java:66)
+	at tlc2.tool.FingerprintException.getNewHead(FingerprintException.java:49)
+	at tlc2.value.impl.SetEnumValue.equals(SetEnumValue.java:154)
+	at tlc2.value.impl.TupleValue.equals(TupleValue.java:107)
+	at tlc2.tool.TLCStateMut.equals(TLCStateMut.java:94)
+	at tlc2.tool.impl.Tool.getState(Tool.java:3853)
+	at tlc2.tool.TLCTrace.printTrace(TLCTrace.java:364)
+	at tlc2.tool.ConcurrentTLCTrace.printTrace(ConcurrentTLCTrace.java:210)
+	at tlc2.tool.ModelChecker.printTraceAndStop(ModelChecker.java:692)
+	at tlc2.tool.ModelChecker.doNextFailed(ModelChecker.java:680)
+	at tlc2.tool.ModelChecker.doNext(ModelChecker.java:481)
+	at tlc2.tool.ModelChecker.modelCheckImpl(ModelChecker.java:308)
+	at tlc2.tool.AbstractChecker.modelCheck(AbstractChecker.java:619)
+	at tlc2.TLC.process(TLC.java:1415)
+	at tlc2.TLC.main(TLC.java:364)
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+1) line 7, col 32 to line 7, col 44 of module fingerprint_except_continue
+0) line 7, col 31 to line 7, col 45 of module fingerprint_except_continue
+
+Reason:
+Attempted to enumerate S \cup T when S:
+{1}
+and T:
+0
+are not both enumerable
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
