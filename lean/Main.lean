@@ -1,4 +1,5 @@
 import Ref.Trace
+import Ref.Print
 
 /-!
 `ref` reads lines from its input and writes one line for each.
@@ -27,6 +28,12 @@ reports as a deadlock),
 state (a record of the variables), and for a property's lasso a line
 `loop J`, the state (from 0) the last goes back to; `ref` adds
 `trace valid N` or `trace invalid N`, N its states.
+
+`ref print [M.tla ...]` writes each expression back as TLA⁺
+(`Ref/Print.lean`) and checks that it reads back as itself: of each line
+of its input, the writing or `error: ` and why; of each definition and
+assumption of the modules given, each that does not, and `read back N,
+K files not read`, N those with a writing, K files `ref` does not read.
 
 `ref trace M.tla M.cfg TRACE [UNIVERSE]` checks a behavior any checker
 prints, as TLC prints it or in ITF (as Apalache, Quint and Manyan's
@@ -289,8 +296,41 @@ def checkTrace (args : List String) : IO UInt32 := do
   | .error why => IO.println s!"error: {why}"
   pure 0
 
+def printBack : List String → IO UInt32
+  | [] => do
+    let stdin ← IO.getStdin
+    let mut bad := 0
+    repeat
+      let s ← stdin.getLine
+      if s.isEmpty then break
+      match parse (s.dropEndWhile (· == '\n')).toString with
+      | .error why => IO.println s!"error: {why}"
+      | .ok e =>
+        match readsBack e, print e with
+        | some (.error why), _ => bad := bad + 1; IO.println s!"error: {why}"; IO.eprintln why
+        | _, some w => IO.println w
+        | _, none => IO.println "error: an expression with a name the parser makes for itself"
+    pure (if bad == 0 then 0 else 1)
+  | files => do
+    let mut n := 0
+    let mut bad := 0
+    let mut unread := 0
+    for f in files do
+      match parseModules (← IO.FS.readFile f) with
+      | .error _ => unread := unread + 1
+      | .ok ms =>
+        for m in ms do
+          for (x, e) in m.defs.map (fun (x, _, e) => (x, e)) ++ m.assumes.map ("ASSUME", ·) do
+            match readsBack e with
+            | none => pure ()
+            | some (.ok ()) => n := n + 1
+            | some (.error why) => IO.println s!"{f}: {m.name}!{x}: {why}"; bad := bad + 1
+    IO.println s!"read back {n}, {unread} files not read"
+    pure (if bad == 0 then 0 else 1)
+
 def main (args : List String) : IO UInt32 := do
   match args with
   | "model" :: rest => model rest
   | "trace" :: rest => checkTrace rest
+  | "print" :: rest => printBack rest
   | _ => loop (← IO.getStdin) (← IO.getStdout); pure 0
