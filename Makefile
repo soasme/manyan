@@ -278,7 +278,9 @@ test-ref: $(REF) proofs-ref
 	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$m.$$t$$u.out - || fail=1; \
 	done < cases; while read -r m u; do \
 	  ../../$(REF) model $$m.tla $$m.cfg $$u | diff -u $$m$$u.model.out - || fail=1; \
-	done < models; ../../$(REF) < exprs | diff -u exprs.out - || fail=1; exit $$fail
+	done < models; ../../$(REF) < exprs | diff -u exprs.out - || fail=1; \
+	cut -f1 exprs | ../../$(REF) print > /dev/null || fail=1; exit $$fail
+	$(REF) print $$(git ls-files '*.tla' ':!tests/lint')
 	python3 tests/ref_spec.py $(REF)
 	python3 tests/ref_model_spec.py $(REF)
 	python3 tests/ref_values_spec.py $(REF)

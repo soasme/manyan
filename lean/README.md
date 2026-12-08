@@ -24,6 +24,12 @@ A line `EXPR<TAB>VALUE` asks whether `EXPR` equals `VALUE`: `same`, or
 `differs: ` and its value. `make fuzz-ref` sends it random expressions
 with the values Manyan prints for them.
 
+`ref print` writes an expression back as TLA⁺, with only the parentheses
+the precedence table needs (`Ref/Print.lean`), and checks that the
+parser reads the writing back as the same expression. The parser is not
+proved: `make test-ref` checks this of every definition in the specs of
+`tests/`, about ten thousand.
+
 ## Models
 
 ```sh
