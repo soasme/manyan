@@ -131,7 +131,8 @@ functions, records of numbers, strings, Booleans), as manyan -symbolic
 -run-dir writes them in ITF: manyan's writer against ref's reader.
 
 validate: behaviors manyan's simulator walks in random models, some of
-them changed, in ITF: -validateTrace against ref's reading of each.
+them changed, some naming only some variables, in ITF: -validateTrace
+against `ref validate`, whose search Ref/Validate.lean proves.
 """
 import argparse
 import collections
@@ -2227,11 +2228,10 @@ def itf(engine, reference, runs, seed):
 
 def validate(engine, reference, runs, seed):
     """Behaviors manyan's simulator walks in a random Machine, written in
-    ITF, half of them changed (a value, two states swapped, or cut short):
-    -validateTrace and REF agree whether one is a behavior, and if not, at
-    which state it stops being one. A trace that repeats a state is left
-    out: TLA+ has it a behavior by stuttering, which the trace's steps,
-    each a step of the next-state relation, do not take (docs/manual.md)."""
+    ITF, half of them changed (a value, two states swapped, one repeated,
+    or cut short), half of them naming only some variables in each state:
+    -validateTrace and `REF validate` (Ref/Validate.lean, proved) agree
+    whether one is a behavior, and if not, at which state it stops."""
     rng = random.Random(seed)
     counts, failed = collections.Counter(), 0
     for _ in range(runs):
@@ -2254,18 +2254,20 @@ def validate(engine, reference, runs, seed):
                 counts["no behavior walked"] += 1
                 continue
             states = [itf_state(m, s) for _, s in json.loads((d / "t.json").read_text())["counterexample"]["state"]]
-            change = rng.choice([None, None, None, "value", "swap", "cut"])
+            change = rng.choice([None, None, None, None, "value", "swap", "repeat", "cut"])
             if change == "value":
                 i, v = rng.randrange(len(states)), rng.choice(list(m.vars))
                 states[i][v] = rng.choice(itf_domain(m, v, procs))
             elif change == "swap" and len(states) > 1:
                 i = rng.randrange(len(states) - 1)
                 states[i], states[i + 1] = states[i + 1], states[i]
+            elif change == "repeat":
+                i = rng.randrange(len(states))
+                states.insert(i, dict(states[i]))
             elif change == "cut" and len(states) > 1:
                 states = states[:rng.randint(1, len(states) - 1)]
-            if any(a == b for a, b in zip(states, states[1:])):
-                counts["a state repeated"] += 1
-                continue
+            if rng.random() < 0.5:   # what a log shows of each state
+                states = [{v: x for v, x in st.items() if rng.random() < 0.6} for st in states]
             (d / "t.itf.json").write_text(json.dumps({"vars": list(m.vars), "states": states}))
             _, out, _, killed = spec_runner.guarded(engine + ["-validateTrace", "t.itf.json", "-config", "V.cfg", "M.tla"],
                                                     d, 120, MEMORY)
@@ -2275,12 +2277,12 @@ def validate(engine, reference, runs, seed):
             ours = ("behavior" if ok else f"not a behavior {stop.group(1)}" if stop else "not a behavior 1" if first
                     else None)
             try:
-                lines = subprocess.run([reference, "trace", "M.tla", "V.cfg", "t.itf.json"], cwd=d, capture_output=True,
+                lines = subprocess.run([reference, "validate", "M.tla", "V.cfg", "t.itf.json"], cwd=d, capture_output=True,
                                        text=True, timeout=120).stdout.split("\n")
             except subprocess.TimeoutExpired:
                 lines = ["unknown: over 120 s"]
             theirs = next((line for line in lines if line == "behavior" or line.startswith("not a behavior")), None)
-            if theirs is None and any(line.startswith(("unknown", "behavior undefined")) for line in lines):
+            if theirs is None and any(line.startswith(("unknown", "undefined")) for line in lines):
                 counts["left out"] += 1
             elif ours is None or ours != theirs:
                 failed += 1
