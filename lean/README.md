@@ -536,6 +536,22 @@ instead: each random expression has twins, its sets kept unevaluated
 (`S \cup {u \in Nat : FALSE}`) or its functions recursive, and where
 the reference gives both a value, it is the same.
 
+## The standard modules' definitions
+
+`Ref/Sem.lean` computes an operator of a standard module directly, as
+`Append(s, e)`, the tuple of `s`'s elements and `e`. That it is the
+module's operator rests on proofs that it meets the module's
+definition, of the evaluator at any depth past the second and for any
+oracle (`Ref/Seqs.lean`):
+
+- a tuple of `n` elements maps each `i` in `1..n` to its `i`-th and is
+  `undef` elsewhere (`app_tuple`), and is the sequence of its elements
+  (`seq?_tuple`);
+- `Len`, `DOMAIN s = 1..Len(s)`, `Head`, `Tail`, `Append`, `\o` and
+  `SubSeq` are as Sequences.tla defines them, by their domain and what
+  each `i` maps to (`len_tuple`, `domain_tuple`, `head_tuple`,
+  `tail_tuple`, `append_tuple`, `concat_tuple`, `subseq_tuple`).
+
 ## What it decides
 
 - `undefined`: TLA⁺ does not say what the value is, so any value is
