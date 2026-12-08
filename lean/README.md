@@ -552,6 +552,18 @@ oracle (`Ref/Seqs.lean`):
   each `i` maps to (`len_tuple`, `domain_tuple`, `head_tuple`,
   `tail_tuple`, `append_tuple`, `concat_tuple`, `subseq_tuple`).
 
+And of sets, in any context whose `=` is `Val.feq` where it answers, as
+each depth's is (`eqSound_tie`), and of sets with nothing kept
+unevaluated (`Ref/Sets.lean`):
+
+- an enumerated set the evaluator builds lists each member once
+  (`mkSet_sound`), so `Cardinality` is of the set, not of how it is
+  written (`card_mkSet`);
+- `v \in A \cup B`, `v \in A \cap B` and `v \in A \ B` are
+  `v \in A \/ v \in B`, `v \in A /\ v \in B` and
+  `v \in A /\ v \notin B`, where each answers (`cup_mem`, `cap_mem`,
+  `diff_mem`).
+
 ## What it decides
 
 - `undefined`: TLA⁺ does not say what the value is, so any value is

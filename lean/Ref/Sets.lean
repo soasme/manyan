@@ -1,0 +1,200 @@
+import Ref.Lazy
+
+/-!
+# Sets, as TLA⁺ defines them
+
+Where the evaluator answers, `v \in A \cup B` is `v \in A \/ v \in B`,
+`v \in A \cap B` is `v \in A /\ v \in B` and `v \in A \ B` is
+`v \in A /\ v \notin B`, for enumerated sets of values with nothing kept
+unevaluated, in any context whose `=` is `Val.feq` where it answers
+(`EqSound`, as `tie O w n` is for each `n`). An enumerated set the
+evaluator builds lists each of its members once (`mkSet_sound`), so
+`Cardinality` of it is the number of its members.
+-/
+namespace Ref
+theorem filterAuxM_total {f : Val → M Bool} : ∀ {l acc out : List Val}, l.filterAuxM f acc = .ok out →
+    ∀ u ∈ l, ∃ t, f u = .ok t
+  | [], _, _, _, _, hu => by cases hu
+  | a :: l, acc, out, h, u, hu => by
+    simp only [List.filterAuxM] at h
+    rcases e : f a with err | b
+    · rw [e] at h; cases h
+    · rw [e] at h
+      rcases List.mem_cons.1 hu with rfl | hu
+      · exact ⟨b, e⟩
+      · exact filterAuxM_total h u hu
+
+/-- Filtering by a test that is `p` where it answers, `p` the same of
+equal values, keeps the members of the set that `p` holds of. -/
+theorem filter_any {f : Val → M Bool} {p : Val → Bool} {a kept : List Val}
+    (hp : ∀ u w, Feq u w → p u = p w) (hf : ∀ u ∈ a, ∀ t, f u = .ok t → t = p u)
+    (h : a.filterM f = .ok kept) (v : Val) : kept.any v.feq = (a.any v.feq && p v) := by
+  have total : ∀ u ∈ a, ∃ t, f u = .ok t := by
+    simp only [List.filterM] at h
+    rcases e : a.filterAuxM f [] with err | out'
+    · rw [e] at h; cases h
+    · exact filterAuxM_total e
+  apply bool_of_iff
+  simp only [List.any_eq_true, Bool.and_eq_true]
+  constructor
+  · rintro ⟨u, hu, e⟩
+    obtain ⟨hua, hfu⟩ := (filterM_ok h u).1 hu
+    exact ⟨⟨u, hua, e⟩, (hp v u e).trans (hf u hua true hfu).symm⟩
+  · rintro ⟨⟨u, hua, e⟩, hpv⟩
+    obtain ⟨t, ht⟩ := total u hua
+    have : t = true := (hf u hua t ht).trans ((hp v u e).symm.trans hpv)
+    subst this
+    exact ⟨u, (filterM_ok h u).2 ⟨hua, ht⟩, e⟩
+
+theorem any_mkSet {vs out : List Val} (h1 : ∀ u ∈ out, u ∈ vs) (h2 : ∀ v ∈ vs, ∃ u ∈ out, Feq v u)
+    (w : Val) : out.any w.feq = vs.any w.feq := by
+  apply bool_of_iff
+  simp only [List.any_eq_true]
+  constructor
+  · rintro ⟨u, hu, e⟩; exact ⟨u, h1 u hu, e⟩
+  · rintro ⟨u, hu, e⟩
+    obtain ⟨u', hu', e'⟩ := h2 u hu
+    exact ⟨u', hu', feq_trans e e'⟩
+
+theorem feq_any {b : List Val} (u w : Val) (e : Feq u w) : b.any u.feq = b.any w.feq := by
+  apply bool_of_iff
+  simp only [List.any_eq_true]
+  exact ⟨fun ⟨x, hx, e'⟩ => ⟨x, hx, feq_trans (feq_symm e) e'⟩,
+    fun ⟨x, hx, e'⟩ => ⟨x, hx, feq_trans e e'⟩⟩
+
+theorem card_cover {vs vs' : List Val} (hg' : ∀ u ∈ vs', Ground u)
+    (same : ∀ u ∈ vs, ∃ u' ∈ vs', Feq u u') {out out' : List Val}
+    (h1 : ∀ u ∈ out, u ∈ vs) (h1' : ∀ u ∈ out', u ∈ vs') (h2' : ∀ v ∈ vs', ∃ u ∈ out', Feq v u)
+    (h3 : out.Pairwise (fun u w => ¬Feq u w)) : out.length ≤ out'.length :=
+  card_le (fun u hu => hg' u (h1' u hu)) (h3.imp fun h => by simpa [Feq] using h) fun u hu => by
+    obtain ⟨u', hu', e⟩ := same u (h1 u hu)
+    obtain ⟨u'', hu'', e'⟩ := h2' u' hu'
+    exact ⟨u'', hu'', feq_trans e e'⟩
+
+namespace Ctx
+variable {c : Ctx} (hc : EqSound c)
+include hc
+
+theorem anyOf_eq_true {v : Val} {out : List Val} (hv : Ground v) (ho : ∀ u ∈ out, Ground u)
+    (h : anyOf (out.map (c.eq v)) = .ok true) : ∃ u ∈ out, Feq v u := by
+  obtain ⟨m, hm, e⟩ := anyOf_true h
+  obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
+  exact ⟨u, hu, (hc.eq v u true hv (ho u hu) e).symm⟩
+
+theorem anyOf_eq_false {v : Val} {out : List Val} (hv : Ground v) (ho : ∀ u ∈ out, Ground u)
+    (h : anyOf (out.map (c.eq v)) = .ok false) : ∀ u ∈ out, ¬Feq v u := by
+  intro u hu e
+  have := hc.eq v u false hv (ho u hu) (anyOf_false h _ (List.mem_map_of_mem hu))
+  rw [Feq] at e; simp_all
+
+theorem mkSet_fold : ∀ (vs out out' : List Val), (∀ u ∈ out ++ vs, Ground u) →
+    out.Pairwise (fun u w => ¬Feq u w) →
+    vs.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) out = .ok out' →
+    (∀ u ∈ out', u ∈ out ++ vs) ∧ (∀ v ∈ out ++ vs, ∃ u ∈ out', Feq v u) ∧
+      out'.Pairwise (fun u w => ¬Feq u w)
+  | [], out, out', hg, hp, h => by
+    cases h
+    exact ⟨fun u hu => by simpa using hu,
+      fun v hv => ⟨v, by simpa using hv, feq_refl (hg v hv)⟩, hp⟩
+  | v :: vs, out, out', hg, hp, h => by
+    have hv : Ground v := hg v (by simp)
+    have ho : ∀ u ∈ out, Ground u := fun u hu => hg u (by simp [hu])
+    rw [List.foldlM_cons] at h
+    rcases e : anyOf (out.map (c.eq v)) with err | b
+    · rw [e] at h; cases h
+    · rw [e] at h
+      cases b
+      · -- `v` is apart from what is kept so far: kept
+        have hap := anyOf_eq_false hc hv ho e
+        have hl : out ++ [v] ++ vs = out ++ v :: vs := by simp
+        have := mkSet_fold vs (out ++ [v]) out' (hl ▸ hg)
+          (List.pairwise_append.2 ⟨hp, by simp, fun a ha b hb => by
+            simp at hb; subst hb; exact fun e => hap a ha (feq_symm e)⟩) h
+        rwa [hl] at this
+      · -- `v` equals one kept: dropped
+        obtain ⟨u, hu, hvu⟩ := anyOf_eq_true hc hv ho e
+        have sub : ∀ w ∈ out ++ vs, w ∈ out ++ v :: vs := fun w hw => by
+          rcases List.mem_append.1 hw with hw | hw <;> simp [hw]
+        obtain ⟨h1, h2, h3⟩ := mkSet_fold vs out out' (fun u hu => hg u (sub u hu)) hp h
+        refine ⟨fun u hu => sub u (h1 u hu), fun w hw => ?_, h3⟩
+        rcases List.mem_append.1 hw with hw | hw
+        · exact h2 w (by simp [hw])
+        · rcases List.mem_cons.1 hw with rfl | hw
+          · obtain ⟨u', hu', e'⟩ := h2 u (by simp [hu]); exact ⟨u', hu', feq_trans hvu e'⟩
+          · exact h2 w (by simp [hw])
+
+/-- The evaluator's enumerated set lists each of its members once: each
+of its elements is one of those it is built from, each of those equals
+one of its elements, and no two of its elements are equal. -/
+theorem mkSet_sound {vs : List Val} {R : Val} (hg : ∀ u ∈ vs, Ground u) (h : c.mkSet vs = .ok R) :
+    ∃ out, R = .set out ∧ (∀ u ∈ out, u ∈ vs) ∧ (∀ v ∈ vs, ∃ u ∈ out, Feq v u) ∧
+      out.Pairwise (fun u w => ¬Feq u w) := by
+  unfold mkSet at h
+  split at h
+  · cases h
+  · rcases e : vs.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) [] with err | out
+    · rw [e] at h; cases h
+    · rw [e] at h; cases h
+      obtain ⟨h1, h2, h3⟩ := mkSet_fold hc vs [] out (by simpa using hg) .nil e
+      exact ⟨out, rfl, by simpa using h1, by simpa using h2, h3⟩
+
+/-- Membership in a set the evaluator builds from `vs`, filtered or not:
+`vs`'s. -/
+theorem mem_mkSet {vs : List Val} {R : Val} (hg : ∀ u ∈ vs, Ground u) (h : c.mkSet vs = .ok R)
+    {v : Val} (hv : Ground v) {r : Bool} (hr : c.mem v R = .ok r) : r = vs.any v.feq := by
+  obtain ⟨out, rfl, h1, h2, _⟩ := mkSet_sound hc hg h
+  rw [hc.mem v out r hv (fun u hu => hg u (h1 u hu)) hr, any_mkSet h1 h2]
+
+/-- `Cardinality` is of the set, not of how it is written: two sets the
+evaluator builds from lists with the same members have one. -/
+theorem card_mkSet {vs vs' : List Val} (hg : ∀ u ∈ vs, Ground u) (hg' : ∀ u ∈ vs', Ground u)
+    (same : (∀ u ∈ vs, ∃ u' ∈ vs', Feq u u') ∧ (∀ u ∈ vs', ∃ u' ∈ vs, Feq u u'))
+    {R R' : Val} (h : c.mkSet vs = .ok R) (h' : c.mkSet vs' = .ok R') :
+    c.strict1 "Cardinality" R = c.strict1 "Cardinality" R' := by
+  obtain ⟨out, rfl, h1, h2, h3⟩ := mkSet_sound hc hg h
+  obtain ⟨out', rfl, h1', h2', h3'⟩ := mkSet_sound hc hg' h'
+  show pure (Val.int out.length) = pure (Val.int out'.length)
+  rw [Nat.le_antisymm (card_cover hg' same.1 h1 h1' h2' h3) (card_cover hg same.2 h1' h1 h2 h3')]
+
+variable {a b : List Val} (ha : ∀ u ∈ a, Ground u) (hb : ∀ u ∈ b, Ground u)
+  {R : Val} {v : Val} (hv : Ground v) {r x y : Bool}
+  (hx : c.mem v (.set a) = .ok x) (hy : c.mem v (.set b) = .ok y)
+include ha hb hv hx hy
+
+/-- `v \in A \cup B = (v \in A \/ v \in B)`. -/
+theorem cup_mem (h : c.strict2 "\\cup" (.set a) (.set b) = .ok R) (hr : c.mem v R = .ok r) :
+    r = (x || y) := by
+  have h : c.mkSet (a ++ b) = .ok R := h
+  rw [mem_mkSet hc (fun u hu => (List.mem_append.1 hu).elim (ha u) (hb u)) h hv hr,
+    hc.mem v a x hv ha hx, hc.mem v b y hv hb hy, List.any_append]
+
+/-- `v \in A \cap B = (v \in A /\ v \in B)`. -/
+theorem cap_mem (h : c.strict2 "\\cap" (.set a) (.set b) = .ok R) (hr : c.mem v R = .ok r) :
+    r = (x && y) := by
+  have h : (do c.mkSet (← a.filterM (c.mem · (.set b)))) = .ok R := h
+  rcases e : a.filterM (c.mem · (.set b)) with err | kept
+  · rw [e] at h; cases h
+  · rw [e] at h
+    have hk : ∀ u ∈ kept, Ground u := fun u hu => ha u ((filterM_ok e u).1 hu).1
+    rw [mem_mkSet hc hk h hv hr, hc.mem v a x hv ha hx, hc.mem v b y hv hb hy,
+      filter_any (p := fun u => b.any u.feq) (fun u w e => feq_any u w e)
+        (fun u hu t ht => hc.mem u b t (ha u hu) hb ht) e]
+
+/-- `v \in A \ B = (v \in A /\ v \notin B)`. -/
+theorem diff_mem (h : c.strict2 "\\" (.set a) (.set b) = .ok R) (hr : c.mem v R = .ok r) :
+    r = (x && !y) := by
+  have h : (do c.mkSet (← a.filterM fun u => (! ·) <$> c.mem u (.set b))) = .ok R := h
+  rcases e : a.filterM (fun u => (! ·) <$> c.mem u (.set b)) with err | kept
+  · rw [e] at h; cases h
+  · rw [e] at h
+    have hk : ∀ u ∈ kept, Ground u := fun u hu => ha u ((filterM_ok e u).1 hu).1
+    rw [mem_mkSet hc hk h hv hr, hc.mem v a x hv ha hx, hc.mem v b y hv hb hy,
+      filter_any (p := fun u => !b.any u.feq) (fun u w e => by simp only [feq_any u w e])
+        (fun u hu t ht => ?_) e]
+    rcases e' : c.mem u (.set b) with err | t'
+    · rw [e'] at ht; cases ht
+    · rw [e'] at ht; cases ht
+      rw [hc.mem u b t' (ha u hu) hb e']
+
+end Ctx
+end Ref

@@ -14,6 +14,7 @@ import Ref.GenComplete
 import Ref.Tableau
 import Ref.Graph
 import Ref.Seqs
+import Ref.Sets
 
 /-!
 # What is proved, and on what
@@ -77,5 +78,7 @@ namespace Ref
 #assert_axioms Frag.mono Fits.eq_good
 -- Sequences as the Sequences module defines them, by domain and application (`Ref/Seqs.lean`).
 #assert_axioms app_tuple seq?_tuple len_tuple domain_tuple head_tuple tail_tuple append_tuple concat_tuple subseq_tuple
+-- Sets as TLA⁺ defines them, where `=` is `Val.feq` (`Ref/Sets.lean`).
+#assert_axioms Ctx.mkSet_sound Ctx.cup_mem Ctx.cap_mem Ctx.diff_mem Ctx.card_mkSet
 
 end Ref
