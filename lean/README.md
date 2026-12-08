@@ -463,7 +463,9 @@ the names `ρ` binds their denotations):
   `den`, through `δ.choose`), whether `S` is enumerated or kept
   unevaluated, not the enumeration's first (TLC takes the least in its
   order: that is one choice function);
-- atoms: literals, and `+`, `-`, `*`, `\div`, `%`, `^` and the minus of
+- atoms: literals; `Cardinality(S)` of a set of any kind with a
+  number of members (`Den.Count`: as FiniteSets counts them, `=` telling
+  them apart); and `+`, `-`, `*`, `\div`, `%`, `^` and the minus of
   integers where they have a value (not `\div` or `%` by a number not
   positive, nor a negative power or `0^0`);
 - sets of any kind (sets of sets, of functions, at any depth): set
