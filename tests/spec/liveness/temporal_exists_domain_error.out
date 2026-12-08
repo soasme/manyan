@@ -1,0 +1,2 @@
+Error: TLC cannot handle the temporal formula line 10, col 9 to line 10, col 40 of module temporal_exists_domain_error
+exit 255

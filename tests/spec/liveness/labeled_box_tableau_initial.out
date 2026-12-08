@@ -1,0 +1,9 @@
+Error: Attempted to access index 3 of tuple
+<<TRUE, FALSE>>
+which is out of bounds.
+While working on the initial state:
+x = 3
+
+3 states generated, 3 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 1.
+exit 255

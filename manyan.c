@@ -19715,7 +19715,7 @@ static void use_property(Expr *p) {
         Expr *x = e, *where = e;
         if (level <= 1) list = &implied_inits, nlist = &nimplied_inits;
         else if (level == 2) action_property(e, name);
-        else if (e->kind == K_ALWAYS) {
+        else if (e->kind == K_ALWAYS && !e->label) {   /* TLC's split sees no [] under a label: its tableau checks it */
             Expr *body = unfold(e->args[0]);
             if (level_in_bound(in_instance(call, body), c) <= 1) list = &invariants, nlist = &ninvariants, x = body, where = e->args[0];
             else if (body->kind == X_SQACT) list = &action_props, nlist = &naction_props, x = where = body;
@@ -20725,7 +20725,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         handler = &here;
         if (sigsetjmp(here, 0)) {
             eval_restore(es);
-            if (eval_exception()) raise_error();
+            if (eval_exception() && e->kind == X_FORALL) raise_error();   /* \E's, any error */
             Buf why = {0};
             buf_puts(&why, error_message.s ? error_message.s : "");
             loc_line(&why, error_expr);

@@ -36,6 +36,11 @@ Unreleased:
   predicate, not a constant that fails. Through a RECURSIVE operator,
   which TLC does not expand, it fails as in TLC, its own error, exit
   151 (tlc-015).
+- A labeled `[]P` or `[][A]_v` in a property is no invariant nor action
+  property: as in TLC, its tableau checks it, and rejects a labeled
+  `[][A]_v` (tlc-008, -010, -013).
+- An error in the bound or body of an `\E` around a temporal formula is
+  one TLC cannot handle, whatever the exception, as in TLC (tlc-011).
 
 2026-12-09 0.23.0:
 
