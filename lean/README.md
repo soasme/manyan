@@ -572,7 +572,9 @@ unevaluated (`Ref/Sets.lean`):
 - a function the evaluator builds maps no value twice (`mkFcn_sound`),
   and `[x \in S |-> e][a]` is `e` with `x` the element of `S` equal to
   `a` (`fcn_app`), so `[x \in S |-> e][u] = e[u/x]` for each element `u`
-  of `S` (`fcn_app_elem`);
+  of `S` (`fcn_app_elem`); `[f EXCEPT ![k] = e]` has `f`'s domain
+  (`except_domain`), and maps `k` to `e` with `@` the value `f` maps it
+  to, and every other value as `f` does (`except_app`);
 - `ENABLED A` is `TRUE` where some state of the universe is a next state
   `A` allows, and `FALSE` where none is (`enabled_sem`).
 - `a \div b` and `a % b`, for `b > 0`, are the only `q` and `r` with
