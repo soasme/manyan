@@ -1271,13 +1271,15 @@ theorem mapM_pairs {f : Val → M Val} {Φ : Val → Val → Prop} : ∀ {l : Li
 
 variable (χ w) in
 /-- `F` is a function on the atoms `P` holds of, mapping each `a` to a
-value related to `G a`: enumerated, its pairs are such (`V`); or kept
+value related to `G a`: enumerated, its pairs are such (`V`), each key
+once; or kept
 unevaluated over a set of atoms (enumerated, each once), its body is,
 at each depth below `k`, `unknown` or a value `V` relates, and below
 `j - 1` one `V'` relates. -/
 def Fcn {α : Type} (j k : Nat) (V V' : α → Val → Prop) (F : Val) (P : Val → Prop) (G : Val → α) : Prop :=
   (∀ v, P v → v.atom) ∧
-  ((∃ g, F = .fcn g ∧ (∀ v u, (v, u) ∈ g → P v ∧ V (G v) u) ∧ ∀ v, P v → ∃ u, (v, u) ∈ g) ∨
+  ((∃ g, F = .fcn g ∧ (∀ v u, (v, u) ∈ g → P v ∧ V (G v) u) ∧ (∀ v, P v → ∃ u, (v, u) ∈ g) ∧
+      (g.map Prod.fst).Nodup) ∨
    (∃ S x e ρ σ, F = .lazy (.fcn S x e ρ σ) ∧ Atoms χ w j S P ∧ (∀ l, S = .set l → l.Nodup) ∧
      (∀ i < k, ∀ a, P a → Good ((tie (.classical χ) w i).ev σ ((x, .val a) :: ("$self", .val F) :: ρ) e) (V (G a))) ∧
      ∀ i < j - 1, ∀ a, P a → Good ((tie (.classical χ) w i).ev σ ((x, .val a) :: ("$self", .val F) :: ρ) e) (V' (G a))))
@@ -1289,7 +1291,7 @@ theorem Fcn.app {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val �
   | zero => exact Good.unknown
   | succ i =>
     show Good ((tie (.classical χ) w i).apply F a) _
-    rcases h.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, e, ρ, σ, rfl, hS, -, hbody, -⟩
+    rcases h.2 with ⟨g, rfl, hg, hc, -⟩ | ⟨S, x, e, ρ, σ, rfl, hS, -, hbody, -⟩
     · unfold Ctx.apply
       obtain ⟨u, hu⟩ := hc a ha
       exact (lookupIn_good i (fun p hp => h.1 _ (hg p.1 p.2 hp).1) (List.mem_map.2 ⟨_, hu, rfl⟩)).imp
@@ -1319,7 +1321,7 @@ theorem Fcn.force' {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val
         (eg ▸ hn ks rfl)).imp fun R e' => ?_
       subst e'
       refine ⟨⟨h.1, .inl ⟨g, rfl, fun v u hvu => ⟨(hl v).1 (eg ▸ List.mem_map_of_mem (f := Prod.fst) hvu),
-        hg _ hvu⟩, fun v hv => ?_⟩⟩, fun _ _ _ _ _ e => nomatch e⟩
+        hg _ hvu⟩, fun v hv => ?_, eg ▸ hn ks rfl⟩⟩, fun _ _ _ _ _ e => nomatch e⟩
       obtain ⟨q, hq, e''⟩ := List.mem_map.1 (show v ∈ g.map Prod.fst from eg ▸ (hl v).2 hv)
       exact ⟨q.2, e'' ▸ hq⟩
     | _ => exact Good.pure ⟨h, fun _ _ _ _ _ e => nomatch e⟩
@@ -1341,7 +1343,7 @@ theorem Fcn.notFinite {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : 
 
 /-- An enumerated function's domain, the keys of its pairs. -/
 theorem Fcn.keys {α : Type} {j k} {V V' : α → Val → Prop} {g P} {G : Val → α} (h : Fcn χ w j k V V' (.fcn g) P G) : ∀ v, v ∈ g.map Prod.fst ↔ P v := by
-  rcases h.2 with ⟨_, e, hg, hc⟩ | ⟨_, _, _, _, _, e, -⟩ <;> cases e
+  rcases h.2 with ⟨_, e, hg, hc, -⟩ | ⟨_, _, _, _, _, e, -⟩ <;> cases e
   refine fun v => ⟨fun hv => ?_, fun hv => ?_⟩
   · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact (hg p.1 p.2 hp).1
   · obtain ⟨u, hu⟩ := hc v hv; exact List.mem_map.2 ⟨_, hu, rfl⟩
@@ -1356,7 +1358,7 @@ its values are so. -/
 theorem Fcn.canon {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val → α} (hV : ∀ d u, V d u → V d u.canon) (h : Fcn χ w j k V V' F P G) :
     Fcn χ w j k V V' F.canon P G := by
   refine ⟨h.1, ?_⟩
-  rcases h.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, e, ρ, σ, rfl, rest⟩
+  rcases h.2 with ⟨g, rfl, hg, hc, -⟩ | ⟨S, x, e, ρ, σ, rfl, rest⟩
   · have hm : ∀ q, q ∈ g.attach.map (fun ⟨p, _⟩ => (p.1.canon, p.2.canon)) ↔
         ∃ p ∈ g, q = (p.1, p.2.canon) := fun q => by
       simp only [List.mem_map, List.mem_attach, true_and, Subtype.exists]
@@ -1365,7 +1367,7 @@ theorem Fcn.canon {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val 
         exact ⟨p, hp, by rw [canon_atom (h.1 _ (hg p.1 p.2 hp).1)]⟩
       · rintro ⟨p, hp, rfl⟩
         exact ⟨p, hp, by rw [canon_atom (h.1 _ (hg p.1 p.2 hp).1)]⟩
-    refine .inl ⟨_, canon_fcn g, fun v u hvu => ?_, fun v hv => ?_⟩
+    refine .inl ⟨_, canon_fcn g, fun v u hvu => ?_, fun v hv => ?_, ?_⟩
     · obtain ⟨p, hp, e⟩ := (hm _).1 (mem_sortBy _ hvu)
       simp only [Prod.mk.injEq] at e
       obtain ⟨rfl, rfl⟩ := e
@@ -1375,6 +1377,15 @@ theorem Fcn.canon {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val 
       obtain ⟨p, hp, rfl⟩ := (hm b).1 (mem_sortBy _ hb)
       have := code_inj (ground_atom (h.1 _ (hg _ _ hp).1)) (ground_atom (h.1 v hv)) e
       exact ⟨p.2.canon, this ▸ hb⟩
+    · -- in order of their codes, each key once
+      have hat : ∀ q ∈ sortBy (·.1.code) (g.attach.map fun ⟨p, _⟩ => (p.1.canon, p.2.canon)), q.1.atom := fun q hq => by
+        obtain ⟨p, hp, rfl⟩ := (hm _).1 (mem_sortBy _ hq); exact h.1 _ (hg _ _ hp).1
+      rw [List.nodup_iff_pairwise_ne, List.pairwise_map]
+      exact (pairwise_sortBy _ _).imp_of_mem fun ha hb hab e => by
+        have h6 := hab.2 (congrArg Val.code e)
+        have := code_lt_six (ground_atom (hat _ ha))
+        rw [h6] at this
+        exact List.lt_irrefl _ this
   · have e' : (Val.lazy (.fcn S x e ρ σ)).canon = .lazy (.fcn S x e ρ σ) := by unfold Val.canon; rfl
     rw [e']
     exact .inr ⟨S, x, e, ρ, σ, rfl, rest⟩
@@ -1382,10 +1393,10 @@ theorem Fcn.canon {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val 
 /-- An enumerated function whose pairs are those of a table, each value
 as its denotation. -/
 theorem fcn_table {j k κ} {V V' : Den κ → Val → Prop} {l : List (Val × D)} {g : List (Val × Val)}
-    (hn : (l.map Prod.fst).Nodup) (hk : ∀ p ∈ l, p.1.atom)
+    (hgn : (g.map Prod.fst).Nodup) (hn : (l.map Prod.fst).Nodup) (hk : ∀ p ∈ l, p.1.atom)
     (hg : ∀ k u, (k, u) ∈ g → ∃ y, (k, D.mk κ y) ∈ l ∧ V y u)
     (hc : ∀ p ∈ l, ∃ u, (p.1, u) ∈ g) : Fcn χ w j k V V' (.fcn g) (· ∈ l.map Prod.fst) (D.tableG κ l) := by
-  refine ⟨fun v hv => ?_, .inl ⟨g, rfl, fun k u hku => ?_, fun v hv => ?_⟩⟩
+  refine ⟨fun v hv => ?_, .inl ⟨g, rfl, fun k u hku => ?_, fun v hv => ?_, hgn⟩⟩
   · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact hk p hp
   · obtain ⟨d, h1, h2⟩ := hg k u hku
     exact ⟨List.mem_map_of_mem (f := Prod.fst) h1, by rw [D.tableG_eq hn h1]; exact h2⟩
@@ -1749,9 +1760,9 @@ theorem Fcn.congr {α} {j k} {V V' : α → Val → Prop} {F P P'} {G G' : Val �
     (hP : ∀ v, P v ↔ P' v) (hV : ∀ v, P v → ∀ R, V (G v) R → V (G' v) R)
     (hV' : ∀ v, P v → ∀ R, V' (G v) R → V' (G' v) R) : Fcn χ w j k V V' F P' G' := by
   refine ⟨fun v hv => h.1 v ((hP v).2 hv), ?_⟩
-  rcases h.2 with ⟨g, e, hg, hc⟩ | ⟨S, x, b, ρ, σ, e, hS, hn, hb, hd⟩
+  rcases h.2 with ⟨g, e, hg, hc, hgn⟩ | ⟨S, x, b, ρ, σ, e, hS, hn, hb, hd⟩
   · exact .inl ⟨g, e, fun v u hvu => ⟨(hP v).1 (hg v u hvu).1, hV v (hg v u hvu).1 u (hg v u hvu).2⟩,
-      fun v hv => hc v ((hP v).2 hv)⟩
+      fun v hv => hc v ((hP v).2 hv), hgn⟩
   · exact .inr ⟨S, x, b, ρ, σ, e, hS.congr hP, hn,
       fun i hi a ha => (hb i hi a ((hP a).2 ha)).imp (hV a ((hP a).2 ha)),
       fun i hi a ha => (hd i hi a ((hP a).2 ha)).imp (hV' a ((hP a).2 ha))⟩
@@ -1819,8 +1830,8 @@ theorem Fits.functional {j k} : ∀ {κ} {d d' : Den κ} {R : Val}, R.ground →
   | .bool, _, _, _, _, ⟨b, e, hb⟩, ⟨b', e', hb'⟩ => by
     rw [e] at e'; cases e'; exact hb.symm.trans hb'
   | .fcn κ, f, f', R, g, hf, hf' => by
-    rcases hf.2 with ⟨l, rfl, hl, hd⟩ | ⟨_, _, _, _, _, rfl, _⟩
-    · rcases hf'.2 with ⟨l', e, hl', hd'⟩ | ⟨_, _, _, _, _, e, _⟩
+    rcases hf.2 with ⟨l, rfl, hl, hd, -⟩ | ⟨_, _, _, _, _, rfl, _⟩
+    · rcases hf'.2 with ⟨l', e, hl', hd', -⟩ | ⟨_, _, _, _, _, e, _⟩
       · cases e
         have gl := (ground_fcn l).1 g
         refine ⟨fun v => ⟨fun hv => ?_, fun hv => ?_⟩, fun v hv => ?_⟩
@@ -1863,8 +1874,8 @@ theorem Fits.mono : ∀ {κ j k j' k' d R}, Below j' k' j k → Fits χ w j k κ
     · exact Atoms.mono h hb.level
   | .fcn κ, j, k, j', k', _, _, hb, hF => by
     refine ⟨hF.1, ?_⟩
-    rcases hF.2 with ⟨g, e, hg, hc⟩ | ⟨S, x, b, ρ, σ, e, hS, hl, hsh, hdp⟩
-    · exact .inl ⟨g, e, fun v u h => ⟨(hg v u h).1, Fits.mono hb (hg v u h).2⟩, hc⟩
+    rcases hF.2 with ⟨g, e, hg, hc, hgn⟩ | ⟨S, x, b, ρ, σ, e, hS, hl, hsh, hdp⟩
+    · exact .inl ⟨g, e, fun v u h => ⟨(hg v u h).1, Fits.mono hb (hg v u h).2⟩, hc, hgn⟩
     rcases hb with ⟨rfl, hk⟩ | ⟨hj, hk⟩
     · exact .inr ⟨S, x, b, ρ, σ, e, hS, hl, fun i hi a ha' =>
         (hsh i (by omega) a ha').imp fun _ h => Fits.mono (.inl ⟨rfl, hk⟩) h, hdp⟩
@@ -1955,7 +1966,7 @@ theorem Fits.feq : ∀ {κ j k d u}, Fits χ w j k κ d u → u.ground → ∀ v
         exact ⟨a, ha, (Fits.feq hF (hgl b hb) a).2 hr⟩
   | .fcn κ, _, _, f, u, hF, hg, v => by
     have hF' : Fcn χ w _ _ _ _ u f.1 f.2 := hF
-    obtain ⟨g, rfl, hgp, hc⟩ := hF'.2.resolve_right fun ⟨_, _, _, _, _, e, _⟩ => by subst e; simp [Val.ground] at hg
+    obtain ⟨g, rfl, hgp, hc, -⟩ := hF'.2.resolve_right fun ⟨_, _, _, _, _, e, _⟩ => by subst e; simp [Val.ground] at hg
     have hgg := (ground_fcn g).1 hg
     have hk : ∀ q ∈ g, q.1.atom := fun q hq => hF.1 _ (hgp q.1 q.2 hq).1
     constructor
@@ -2550,7 +2561,8 @@ theorem fits_fcns {j k κ} {keys : List Val} {L : Val → List Val} {Ts : Val �
       simp only [G, hx, ↓reduceDIte]
       rw [zip_unique hnd (Classical.choose_spec hx) h]
     refine ⟨(fun v => v ∈ keys, G), Den.mem_recs.2 ⟨fun v => Iff.rfl, fun v hv => ?_⟩,
-      hat, .inl ⟨_, rfl, fun v u h => ⟨(List.of_mem_zip h).1, ?_⟩, fun v hv => zip_some hlen hv⟩⟩
+      hat, .inl ⟨_, rfl, fun v u h => ⟨(List.of_mem_zip h).1, ?_⟩, fun v hv => zip_some hlen hv,
+        by rw [List.map_fst_zip (by omega)]; exact hnd⟩⟩
     · obtain ⟨u, hu⟩ := zip_some hlen hv
       show Den.mem κ (Ts v) (G v); rw [hG v u hu]; exact (hpick v hv u (hp.zip hu)).1
     · show Fits χ w j k κ (G v) u; rw [hG v u h]; exact (hpick v (List.of_mem_zip h).1 u (hp.zip h)).2
@@ -2562,7 +2574,8 @@ theorem fits_fcns {j k κ} {keys : List Val} {L : Val → List Val} {Ts : Val �
       simp only [pickVal, h, ↓reduceDIte]; exact Classical.choose_spec h
     refine ⟨.fcn (keys.zip (keys.map pickVal)),
       List.mem_map.2 ⟨_, (hts _).2 (picks_map' fun v hv => (hval v hv).1), rfl⟩,
-      fun v h => hat v ((hg1 v).1 h), .inl ⟨_, rfl, fun v u h => ?_, fun v hv => ⟨_, mem_zip_map ((hg1 v).1 hv)⟩⟩⟩
+      fun v h => hat v ((hg1 v).1 h), .inl ⟨_, rfl, fun v u h => ?_, fun v hv => ⟨_, mem_zip_map ((hg1 v).1 hv)⟩,
+        by rw [List.map_fst_zip (by simp)]; exact hnd⟩⟩
     obtain ⟨hv, rfl⟩ := zip_map_mem h
     exact ⟨(hg1 v).2 hv, (hval v hv).2⟩
 
@@ -2592,10 +2605,10 @@ theorem Fits.funSet_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S T A B} (hA : Fi
     refine Good.pure (.inl (Fits.of_elems ⟨fun X hX => ?_, fun g hg => ?_⟩))
     · rw [List.mem_singleton.1 hX]
       exact ⟨f0, Den.mem_funs.2 ⟨fun v => ⟨False.elim, fun h => hks v h⟩, fun v h => (hks v h).elim⟩,
-        ⟨fun _ h => h.elim, .inl ⟨[], rfl, fun _ _ h => (nomatch h), fun _ h => h.elim⟩⟩⟩
+        ⟨fun _ h => h.elim, .inl ⟨[], rfl, fun _ _ h => (nomatch h), fun _ h => h.elim, .nil⟩⟩⟩
     · have h1 := (Den.mem_funs.1 hg).1
       exact ⟨.fcn [], .head _, fun v h => (hks v ((h1 v).1 h)).elim,
-        .inl ⟨[], rfl, fun _ _ h => (nomatch h), fun v h => (hks v ((h1 v).1 h)).elim⟩⟩
+        .inl ⟨[], rfl, fun _ _ h => (nomatch h), fun v h => (hks v ((h1 v).1 h)).elim, .nil⟩⟩
   · -- to the empty set, from a set with a member: none
     rename_i ks hne
     refine Good.pure (.inl (Fits.of_elems ⟨fun _ h => (nomatch h), fun g hg => ?_⟩))
@@ -3145,7 +3158,7 @@ theorem update_good {j₀ k₀ n σ ρ e} (hn : n ≤ k₀) {Fe : D → D} {κ'}
     exact (he F d hF).imp fun R hR => ⟨_, rfl, hR.get⟩
   | K :: ks, .fcn κ, f, F, ha, hd, hκ', he, hF => by
     have hF : Fcn χ w j₀ k₀ (Fits χ w j₀ k₀ κ) (Fits χ w (j₀ - 1) (j₀ - 1) κ) F f.1 f.2 := hF
-    rcases hF.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, b, ρ0, σ0, rfl, hS, -⟩
+    rcases hF.2 with ⟨g, rfl, hg, hc, hgn⟩ | ⟨S, x, b, ρ0, σ0, rfl, hS, -⟩
     · simp only [Ctx.update, List.map_cons]
       refine (mapM_good (Φ := fun p q => q.1 = p.1 ∧
           (p.1 = K → FitsD χ w j₀ k₀ κ ((D.mk κ (f.2 p.1)).update (ks.map (D.mk .atom)) Fe) q.2) ∧
@@ -3159,7 +3172,7 @@ theorem update_good {j₀ k₀ n σ ρ e} (hn : n ≤ k₀) {Fe : D → D} {κ'}
         · obtain rfl := hc.1 rfl
           exact (update_good hn (fun k hk => ha k (.tail _ hk)) hd hκ' he hv).bind fun R hR =>
             Good.pure ⟨rfl, fun _ => hR, fun h => absurd rfl h⟩
-      · refine ⟨hF.1, .inl ⟨g', rfl, fun v u hvu => ?_, fun v hv => ?_⟩⟩
+      · refine ⟨hF.1, .inl ⟨g', rfl, fun v u hvu => ?_, fun v hv => ?_, by rw [hz.map fun _ _ h => h.1]; exact hgn⟩⟩
         · obtain ⟨⟨k', v0⟩, hp, e1, h2, h3⟩ := hz.right _ hvu
           simp only at e1 h2 h3
           subst e1
@@ -4001,7 +4014,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       refine (mkFcn_good n (fun p hp => ha _ (eg ▸ List.mem_map_of_mem hp))
         (eg ▸ nodup_atoms hc ha)).imp fun R e' => ⟨_, dF, ?_⟩
       subst e'
-      refine ⟨hS.2.2.1, .inl ⟨g, rfl, fun v u hvu => ?_, fun v hv => ?_⟩⟩
+      refine ⟨hS.2.2.1, .inl ⟨g, rfl, fun v u hvu => ?_, fun v hv => ?_, eg ▸ nodup_atoms hc ha⟩⟩
       · have hv : v ∈ l := eg ▸ List.mem_map_of_mem (f := Prod.fst) hvu
         exact ⟨(hl v).1 hv, hg _ hvu⟩
       · obtain ⟨p, hp, e''⟩ := List.mem_map.1 (show v ∈ g.map Prod.fst from eg ▸ (hl v).2 hv)
@@ -4043,7 +4056,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     have hlen : (dens δ' ts).length = ts.length := by simp [dens_eq]
     refine Good.pure ⟨_, den_tuple hk, ?_⟩
     rw [tuple_keys, hz.1]
-    refine fcn_table ?_ (fun p hp => keys_atom (List.of_mem_zip hp).1) (fun k u hku => ?_) fun p hp => ?_
+    refine fcn_table (by rw [List.map_fst_zip (by simp [keys, hz.1])]; exact keys_nodup _) ?_ (fun p hp => keys_atom (List.of_mem_zip hp).1) (fun k u hku => ?_) fun p hp => ?_
     · rw [List.map_fst_zip (by simp [hlen, keys])]; exact keys_nodup _
     · obtain ⟨t, h1, h2⟩ := mem_zip3 (l₂ := ts) (by simp [keys]) hz.1 hku
       obtain ⟨y, dy, hy⟩ := hz.2 (t, u) h2
@@ -4066,7 +4079,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · obtain ⟨fe, -, h1, -⟩ := hz.right p hp; rw [h1]; rfl
     subst e'
     rw [denFields_eq]
-    refine fcn_table (by rw [List.map_map]; exact hkeys) (fun p hp => ?_) (fun k u hku => ?_) fun p hp => ?_
+    refine fcn_table (by rw [hz.map fun _ _ h => h.1]; exact hkeys) (by rw [List.map_map]; exact hkeys) (fun p hp => ?_) (fun k u hku => ?_) fun p hp => ?_
     · obtain ⟨fe, -, rfl⟩ := List.mem_map.1 hp; rfl
     · obtain ⟨fe, hfe, h1, y, dy, hy⟩ := hz.right _ hku
       simp only at h1
