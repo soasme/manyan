@@ -273,6 +273,11 @@ theorem update_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ) : ∀ f path e, r.R (c1.upda
       apply r.ite
       · exact r.bind (update_rel hσ ρ _ path e) fun _ => r.refl
       · exact r.refl
+    · apply r.ite r.refl
+      apply r.bind (h.mem _ _); intro b
+      apply r.ite r.refl
+      apply r.bind (h.app _ _); intro _
+      exact r.bind (update_rel hσ ρ _ path e) fun _ => r.refl
     · exact r.refl
 
 end Ctx

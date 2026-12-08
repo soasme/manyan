@@ -168,6 +168,12 @@ def Val.isFcn : Val → Bool
   | .fcn _ | .lazy (.fcn ..) => true
   | _ => false
 
+/-- Whether a product's factors make it infinite, as `Int \X {1}`: a
+factor `Nat`, `Int` or `STRING`, and none empty. -/
+def manyProduct (fs : List Val) : Bool :=
+  let many : Val → Bool | .lazy .nat | .lazy .int | .lazy .string => true | _ => false
+  fs.any many && fs.all fun f => many f || match f with | .set (_ :: _) => true | _ => false
+
 /-- A set the reference keeps unevaluated that is certainly infinite. -/
 def Lazy.infinite : Lazy → Bool
   | .nat | .int | .string => true
@@ -175,6 +181,7 @@ def Lazy.infinite : Lazy → Bool
   | .cup (.lazy a) _ | .cup _ (.lazy a) => a.infinite
   | .diff (.lazy a) (.set _) => a.infinite
   | .seq (.set (_ :: _)) => true
+  | .product fs => manyProduct fs
   | _ => false
 
 def tuple (vs : List Val) : Val :=
@@ -426,12 +433,19 @@ def recordSet (fields : List (String × Val)) : M Val := do
   | _ => pure (.lazy (.recordSet fields))
 
 /-- `[f EXCEPT !path = e]`, with `@` the value it replaces. Outside the
-domain the function is unchanged: `[x \in DOMAIN f |-> IF x = k ...]`. -/
+domain the function is unchanged: `[x \in DOMAIN f |-> IF x = k ...]`,
+kept unevaluated where `f` is, on an infinite set, its other values `f`'s. -/
 def update (σ : St) (ρ : Env) (f : Val) : List Val → Expr → M Val
   | [], e => c.ev σ (("@", .val f) :: ρ) e
   | k :: path, e => match f with
     | .fcn g => .fcn <$> g.mapM fun (k', v) => do
       if ← c.eq k k' then pure (k', ← update σ ρ v path e) else pure (k', v)
+    | .lazy (.fcn S@(.lazy d) x _ _ σ') => do
+      if !d.infinite then unknown "EXCEPT of a function on a set not enumerated" else
+      if !(← c.mem k S) then return f
+      let v ← update σ ρ (← c.app f k) path e
+      pure (.lazy (.fcn S x (.op "IF" [.op "=" [.name x, .name "$k"], .name "$v", .op "app" [.name "$f", .name x]])
+        [("$k", .val k), ("$v", .val v), ("$f", .val f)] σ'))
     | _ => unknown "EXCEPT of a function not enumerated"
 
 def constant : String → M Val
