@@ -1,0 +1,33 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ n = 1
+
+State 2: <Next line 9, col 9 to line 9, col 18 of module dump_alias_trace>
+/\ x = 1
+/\ n = 2
+
+State 3: <Next line 9, col 9 to line 9, col 18 of module dump_alias_trace>
+/\ x = 2
+/\ n = 3
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
+--- states.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
+s0 [label="/\\ x = 0\n/\\ n = 1",style = filled]
+s0 -> s1 [label="",color="black",fontcolor="black"];
+s1 [label="/\\ x = 1\n/\\ _ALIASEvalError = \"Attempted to apply the operator overridden by the Java method\\npublic static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException,\\nbut it produced the following error:\\nIndex 32767 out of bounds for length 2\"",tooltip="x = 1"];
+s1 -> s2 [label="",color="black",fontcolor="black"];
+s2 [label="/\\ x = 2\n/\\ _ALIASEvalError = \"Attempted to apply the operator overridden by the Java method\\npublic static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException,\\nbut it produced the following error:\\nIndex 32767 out of bounds for length 2\"",tooltip="x = 2"];
+{rank = same; s0;}
+{rank = same; s1;}
+}
+}

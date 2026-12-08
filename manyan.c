@@ -13392,6 +13392,7 @@ typedef struct { FpEntry *e; uint64_t *firsts; int n, file; } FpRun;   /* firsts
 #define FP_RUNS 64     /* each run over twice the next: fewer than 32, and one being merged */
 
 static int nworkers = 1;   /* processes expanding states; with more than one, the store is shared */
+static int tlc_nworkers = 1;   /* TLC's workers, as -workers asks, though Manyan may use fewer */
 static FpSlot *fp_table;
 static int fp_size;
 static int fp_cap;            /* the slots the table may grow to, then its states go to the file; 0 for no end */
@@ -15197,6 +15198,7 @@ static void dump_rank(int idx) {
 
 /* A state new after prev, or initial (prev NULL). */
 static Value **dump_labeling;   /* the initial state whose label is being written */
+static int dump_successor;      /* a successor's label is being written through the ALIAS */
 static void dump_node(int idx, Value **st, Value **prev) {
     if (dump_text) { dump_write(st); return; }
     /* TLC labels a state through its ALIAS, else under -difftrace a
@@ -15207,7 +15209,9 @@ static void dump_node(int idx, Value **st, Value **prev) {
     if (states[idx].parent < 0) dump_labeling = st;
     char *shown = dot_label(st, NULL, 0);
     Value **after = diff_trace ? prev : NULL;
+    dump_successor = alias_name && states[idx].parent >= 0;
     char *label = alias_name || after ? dot_label(st, after, alias_name ? state_depth(idx) : 0) : shown;
+    dump_successor = 0;
     dump_labeling = NULL;
     if (states[idx].parent < 0) fprintf(dump_file, "%s\",style = filled]\n", label);
     else fprintf(dump_file, "%s\",tooltip=\"%s\"];\n", label, shown);
@@ -18180,6 +18184,9 @@ static Value *state_record(Value **st) {
    Next again; there Trace is the behavior rebuilt so far. */
 static Value *trace_value(void) {
     if (in_worker) worker_cannot();
+    /* TLC writes a successor's label before the state is in its trace,
+       of no worker yet: Short.MAX_VALUE indexes its workers */
+    if (dump_successor) fail("Index 32767 out of bounds for length %d", tlc_nworkers);
     List l = {0};
     if (trace_path) {
         for (int i = 0; i < ntrace_path; i++) list_add(&l, (Value *)trace_path[i]);
@@ -31678,7 +31685,7 @@ static void reset_check(void) {
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
-    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
+    Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_successor); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
     Z(dump_ranked); Z(dump_nranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
@@ -31732,7 +31739,7 @@ static void reset_check(void) {
     eval_fns = eval_kind;
     drawing = &draw_model;
     check_deadlock = 1;
-    nworkers = 1;
+    nworkers = tlc_nworkers = 1;
     interned = &own_interned;
     max_depth = 1;
     expanding = -1;
@@ -32088,6 +32095,7 @@ static int check_model(const ManyanOptions *o) {
     }
     /* A simulation is TLC's with one worker; -continue reports in the search's order.
        A 32-bit build has one worker, which prints what any number print. */
+    tlc_nworkers = o->workers > 1 ? o->workers : 1;
     nworkers = o->workers > 1 && !o->simulate && !o->keep_going && coverage < 0 && FORKS ? o->workers : 1;
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);

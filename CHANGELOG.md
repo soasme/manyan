@@ -43,6 +43,9 @@ Unreleased:
   written as written, not enumerated.
 - `Trace` in the initial predicate of a simulation fails, as TLC's does:
   the state Init is making has no action to record.
+- `-dump dot` labels a successor through the ALIAS before TLC has the
+  state in its trace: `Trace` fails there, as TLC's does, an
+  `_ALIASEvalError` in the label naming TLC's worker count.
 
 2026-12-08 0.22.0:
 
