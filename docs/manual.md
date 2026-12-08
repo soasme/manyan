@@ -709,6 +709,9 @@ SANY also parses `\A <<>> \in S : P`, a tuple of no names, and a label
 named with an instance's prefix, `A!B!l(x) :: e`
 ([tlaplus#888](https://github.com/tlaplus/tlaplus/issues/888),
 [#885](https://github.com/tlaplus/tlaplus/issues/885)); Manyan rejects both.
+SANY rejects `[<< ... >> ...]` and `{<< ... >> ...}` whose tuple holds
+`<<A>>_v` when `\in` follows a later `>>`, its lookahead for a bound
+tuple not counting `>>_` as a closer; Manyan accepts them.
 
 Known gaps, not decisions, each to be closed:
 

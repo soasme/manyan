@@ -12,6 +12,18 @@ Unreleased:
   it makes of S, which it has not sorted: S's elements as written, then
   T's not among them, each compared for equality, so an error names
   the element TLC names (manyan-006's last row).
+- A temporal property `\A x \in S : P` over an empty `S` stops the run
+  with TLC's `Temporal formula is a tautology (its negation is
+  unsatisfiable).`, exit 77, whatever else is checked, where Manyan said
+  `The liveness formula is a tautology.`, exit 151 (apalache-temporal-003).
+- `{<< <<A>>_v >>} ...` with `\in` after a later `>>` parses: the
+  lookahead for a bound tuple counts `>>_` as a closer. SANY does not,
+  and rejects it (sany-004); the manual says so.
+- `-fmt` keeps the parentheses a set map's body needs when it begins
+  with `\in` or `\notin`, as `{(y \in S) : y \in T}`, which without
+  them is a filter or no TLA⁺, and those of a CASE arm whose value ends
+  in a CASE under CHOOSE, a quantifier, LET or ELSE, which would take
+  the arms after it (apalache-printer-006, -009 and -010).
 
 2026-12-09 0.23.0:
 

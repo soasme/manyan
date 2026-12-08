@@ -776,12 +776,12 @@ without parameters (`I!Spec`), through any number of instances
 (`Refinement == M!Spec` seen through `INSTANCE Mid`), and, outside
 instances, `LET`, calls of a definition that is not recursive with
 arguments (`I!P(a)` too), the arguments its parameters reach, and `\A x
-\in S : P` over a constant `S`, a part for each `x` (no element is the
-error `The liveness formula is a tautology.`). A parameter has the level
-of its argument, and an operator parameter applied that of the operator
-and of every argument. A part of several is named in messages by
-its location, as `Invariant line 3, col 7 to line 3, col 15 of module M is
-violated.`, the body of `\A` likewise, and a call's parts by the
+\in S : P` over a constant `S`, a part for each `x` (no element is TLC's
+error 2253, `Temporal formula is a tautology (its negation is
+unsatisfiable).`, exit 77). A parameter has the level of its argument, and
+an operator parameter applied that of the operator and of every argument.
+A part of several is named in messages by its location, as `Invariant
+line 3, col 7 to line 3, col 15 of module M is violated.`, the body of `\A` likewise, and a call's parts by the
 definition called; `[]N`, with `N` a name without arguments (a
 definition, constant, variable, parameter, `TRUE` or `FALSE`), is named
 `N`. A state whose step violates an action property is not left on

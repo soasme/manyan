@@ -3956,7 +3956,7 @@ static Expr *parse_primary(void) {
             int k = 0, names = 1, depth = 0, at = 0;
             if (is_op(peek(), "<<")) {
                 for (k = 1; peek_at(k)->kind != T_EOF && (depth || !is_op(peek_at(k), ">>")); k++) {
-                    depth += is_op(peek_at(k), "<<") - is_op(peek_at(k), ">>");
+                    depth += is_op(peek_at(k), "<<") - is_op(peek_at(k), ">>") - is_op(peek_at(k), ">>_");   /* <<A>>_v closes too */
                     at |= is_op(peek_at(k), "@");
                     if (!(k % 2 ? is_name(peek_at(k)) : is_op(peek_at(k), ","))) names = 0;
                 }
@@ -19646,7 +19646,10 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         eval_restore(es);
         error_restore(&er);
         if (failed) break;
-        if (!each.n) config_error("The liveness formula is a tautology.");
+        if (!each.n) {   /* TLC stops at once, whatever else it checks */
+            message(2253, M_ERROR, "Temporal formula is a tautology (its negation is unsatisfiable).\n");
+            stop(MANYAN_FAILURE_LIVENESS_EVAL);
+        }
         loc_text(&b, e->args[0]);
         for (int i = 0; i < each.n; i++) property_parts(e->args[0], call, *(Ctx *)each.v[i], intern(b.s), out, n);
         xfree(b.s);
@@ -30925,6 +30928,30 @@ static int is_open_ended(Expr *e) {
     return 0;
 }
 
+/* Whether e, printed without parentheses, ends in a CASE, which would
+   take the arms that follow it. */
+static int ends_in_case(Expr *e) {
+    for (;;) {
+        switch (e->kind) {
+        case X_CASE: return 1;
+        case X_IF: e = e->args[2]; break;
+        case X_LET: case X_FORALL: case X_EXISTS: case X_TFORALL: case X_TEXISTS: case X_CHOOSE: e = e->args[0]; break;
+        case X_OP: if (e->n && !e->bullet) { e = e->args[e->n - 1]; break; } return 0;
+        default: return 0;
+        }
+    }
+}
+
+/* Whether the body of {e : x \in S}, printed without parentheses, begins
+   as a filter does, {x \in or {<<...>> \in: SANY reads it as one. */
+static int map_body_is_bound(Expr *e) {
+    while (e->kind == X_OP && e->n == 2 && !e->label) {
+        if (!strcmp(S(e->op), "\\in") || !strcmp(S(e->op), "\\notin")) return 1;
+        e = e->args[0];
+    }
+    return 0;
+}
+
 static int is_bullet_list(Expr *e) {
     return is_junction_op(e) && e->bullet && e->n >= 2;
 }
@@ -31429,14 +31456,16 @@ static void fmt_expr_body(Fmt *f, Expr *e, int indent, int flat, int open_ok) {
         fmt_close_line(f, indent);
         fmt_puts(f, "}");
         return;
-    case X_MAP:
-        fmt_puts(f, "{");
+    case X_MAP: {
+        int par = map_body_is_bound(e->args[0]);
+        fmt_puts(f, par ? "{(" : "{");
         fmt_expr(f, e->args[0], indent, flat, 1);
-        fmt_puts(f, " : ");
+        fmt_puts(f, par ? ") : " : " : ");
         fmt_bounds(f, e->bounds, e->nb, indent, flat);
         fmt_close_line(f, indent);
         fmt_puts(f, "}");
         return;
+    }
     case X_FORALL: case X_EXISTS: case X_TFORALL: case X_TEXISTS: case X_CHOOSE: {
         const char *q = e->kind == X_FORALL ? "\\A " : e->kind == X_EXISTS ? "\\E " :
                         e->kind == X_TFORALL ? "\\AA " : e->kind == X_TEXISTS ? "\\EE " : "CHOOSE ";
@@ -31494,7 +31523,7 @@ static void fmt_expr_body(Fmt *f, Expr *e, int indent, int flat, int open_ok) {
             }
             fmt_close_line(f, c0 + 5);
             fmt_puts(f, " -> ");
-            int par = e->args[i + 1]->kind == X_CASE && i + 2 < e->n;
+            int par = ends_in_case(e->args[i + 1]) && i + 2 < e->n;
             if (par) fmt_puts(f, "(");
             fmt_expr(f, e->args[i + 1], is_bullet_list(e->args[i + 1]) ? f->col : c0 + 5, fits, 1);
             if (par) { fmt_close_line(f, c0 + 5); fmt_puts(f, ")"); }
