@@ -236,28 +236,34 @@ successor is kept in the constraints. `TLCGet("config").mode` is
 
 ## Trace validation
 
-`-validateTrace FILE` checks that the spec has a behavior whose states are
-a trace's, as MongoDB, Azure CCF and etcd/raft check the logs of their
-systems against their specs. FILE is a state a line in ndJSON, or ITF,
-as Apalache and Quint write it, if its name ends in `.itf.json`. Each
-state is a record of some of the variables, or none: `{}` is any state
-a step reaches. In ndJSON an array is a sequence, or a set where the
-variable has one there, and a string is a model value where the
-variable has that model value; in ITF `#set`, `#tup`, `#map` and
-`#bigint` are what they encode. Fields from `#` on, as ITF's `#meta`,
-are not variables; any other field must be one.
+`-validateTrace FILE` checks that the spec has a behavior whose states
+are a trace's, as MongoDB, Azure CCF and etcd/raft check the logs of
+their systems against their specs. FILE is a state a line in ndJSON, or
+ITF, as Apalache and Quint write it, if its name ends in `.itf.json`.
+Each state is a record of some of the variables, or none: `{}` is any
+state a step reaches. Each state after the first is a step of the
+next-state relation from the one before, as in TLC's trace validation,
+where each event is an action: a state repeated is a step only where
+`Next` allows it, though TLA⁺ has stuttering in every behavior. In
+ndJSON an array is a sequence, or a set where the variable has one
+there, and a string is a model value where the variable has that model
+value; in ITF `#set`, `#tup`, `#map` and `#bigint` are what they encode.
+Fields from `#` on, as ITF's `#meta`, are not variables; any other field
+must be one.
 
 The check is a search whose level n keeps only the states the trace's
 state n matches, each level's apart from the others' (by the view
 `<<level, state>>`, which replaces the configuration's), with deadlock
-not checked: it ends with
-`The trace's N states are a behavior of the specification.`, or with
-`Error: No behavior of the specification has the trace's first N states.`
-and a behavior that has its first N − 1 (exit 12). The configuration's
-invariants are checked on the states it keeps. A trace
-of events, not states, maps each event to the variables it shows; a
-mapping beyond that, as an event naming an action, is written in TLA⁺
-as TLC's trace validation does, with `Json`'s `ndJsonDeserialize`.
+not checked: it ends with `The trace's N states are a behavior of the
+specification.`, or with `Error: No behavior of the specification has
+the trace's first N states.` and a behavior that has its first N − 1,
+or, where N is 1, `Error: No initial state of the specification is the
+trace's first state.` (exit 12). No step is taken from the trace's last
+state. The configuration's invariants are checked on the states it
+keeps. A trace of events, not states, maps each event to the variables
+it shows; a mapping beyond that, as an event naming an action, is
+written in TLA⁺ as TLC's trace validation does, with `Json`'s
+`ndJsonDeserialize`.
 
 ## Model-based testing
 

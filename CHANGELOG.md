@@ -4,6 +4,10 @@ Unreleased:
   crash, or hang: the search, expanding a batch as a worker does while
   it waits, took files of a worker's own, which workers it forked later
   shared, each searching in another's stacks.
+- -validateTrace takes no step from the trace's last state, which no step
+  of the trace leaves: an error in the next-state relation there was
+  reported of a trace that is a behavior. `tests/fuzz.py validate` checks
+  it against lean/'s reading of random behaviors, some of them changed.
 - The oracle is TLC 1.8.0 at ee917f6, the v1.8.0 release's jar now. As
   it, a THEOREM `Spec => P` named as a PROPERTY, where `Spec` is the
   SPECIFICATION, is checked as `P` (`[]P` an invariant named after the
