@@ -10567,6 +10567,14 @@ static void sort_parts(Value *v) {
     }
 }
 
+/* TLC's deepNormalize of a value: each set in it sorted. */
+static void deep_normalize(Value *v) {
+    if (!v) return;
+    sort_parts(v);
+    if (v->kind == V_SET) for (int i = 0; i < v->n; i++) deep_normalize(v->u.set.elems[i]);
+    if (is_fcn(v)) for (int i = 0; i < v->n; i++) deep_normalize(v->u.fcn.vals[i]);
+}
+
 /* v, as TLC prints it: it sorts the sets that make it, then enumerates an
    infinite S \cup T or S \ T inside, or counts an infinite set it would
    print as written, which fails, and meets a variable a step left out
@@ -18357,8 +18365,10 @@ static void sim_print_stopped(States *b, int counted) {
     check_posts(1);
 }
 
-/* A simulated behavior: its states and the actions into them. */
+/* A simulated behavior: its states and the actions into them, and each
+   state's values as the behavior made them, which TLC prints. */
 static int *sim_order, *sim_acts, sim_n;
+static Value ***sim_made;
 static int known_states;   /* of the atoms' values kept */
 
 static void live_eval(int lo, int n, int own);
@@ -18382,13 +18392,14 @@ static int sim_violates(States *trace) {
     int prev = -1;
     sim_order = xrealloc(sim_order, sizeof(int) * (size_t)(trace->n + 1));
     sim_acts = xrealloc(sim_acts, sizeof(int) * (size_t)(trace->n + 1));
+    sim_made = xrealloc(sim_made, sizeof(Value **) * (size_t)(trace->n + 1));
     sim_n = 0;
     for (int i = 0; i < trace->n; i++) {
         Value **st = trace->a[i];
         uint64_t fp = fingerprint(st, i + 1);
         int s = fp_find(fp);
         if (s >= 0 && s == prev) continue;
-        if (s < 0) s = add_state(st, fp, prev, -1, sim_n + 1);
+        if (s < 0) s = add_state(st, fp, prev, -1, sim_n + 1), sim_made[s] = st;
         sim_acts[sim_n] = prev < 0 ? STUTTER : trace->act[i];
         if (prev >= 0) add_edge(prev, s, sim_acts[sim_n]);
         sim_order[sim_n++] = s;
@@ -18567,6 +18578,18 @@ static int sim_run(const ManyanOptions *o) {
     }
     sim_init_states.n = in_model;
     message(2190, M_INFO, "Finished computing initial states: %d distinct state generated%s.\n", sim_init_states.n, tool_at());
+    {   /* TLC normalizes them (deepNormalize): a set it cannot sort throws out of it */
+        sigjmp_buf here, *outer = handler;
+        handler = &here;
+        if (sigsetjmp(here, 0)) {
+            handler = outer;
+            print_error_exception("java.lang.RuntimeException", ": ");
+            return MANYAN_ERROR;
+        }
+        for (int i = 0; i < sim_init_states.n; i++)
+            for (int v = 0; v < nvars; v++) deep_normalize(sim_init_states.a[i][v]);
+        handler = outer;
+    }
     sim_reporting = 1;
     arena = &perm_arena;
     collect_fairnesses();
@@ -21769,7 +21792,7 @@ static int holds_on_lasso(TF *t, Value ***ls, int n, int cyc, int pos) {
 static Value ***lasso_values(int *ls, int n) {
     Value ***v = NEWN(Value **, n);
     for (int i = 0; i < n; i++) {
-        v[i] = state_values(ls[i]);
+        v[i] = simulating ? sim_made[ls[i]] : state_values(ls[i]);
         if (simulating) continue;
         replay(i ? v[i - 1] : NULL, v[i], i);
         if (!view_expr && !nsymmetry) v[i] = replay_match;
@@ -31630,7 +31653,7 @@ static void reset_check(void) {
     Z(w_at); Z(w_end); Z(wv_at); Z(wv_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
     Z(nforked); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
     Z(behavior_all); Z(behavior_b); Z(sim_failed); Z(sim_bad); Z(sim_defers); Z(sim_defers_cap);
-    Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_n); Z(sim_init_states); Z(sim_fresh);
+    Z(sim_printing); Z(sim_pems); Z(sim_models); Z(sim_nmodels); Z(sim_order); Z(sim_acts); Z(sim_made); Z(sim_n); Z(sim_init_states); Z(sim_fresh);
     Z(sim_init_arena); Z(cfg); Z(ncfg); Z(cfg_text); Z(cfg_len); Z(cfg_str); Z(cfg_scanning); Z(cfg_num);
     Z(spec_def); Z(spec_call); Z(integers_read); Z(sym_assumes); Z(nsym_assumes); Z(eventualities); Z(neventualities); Z(atoms); Z(natoms);
     Z(tf_ht); Z(tf_ht_size); Z(tf_count); Z(tf_no_intern);

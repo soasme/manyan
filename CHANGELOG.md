@@ -26,6 +26,10 @@ Unreleased:
 - After a successor violates an invariant, the state is still added to
   the temporal checks, as TLC's worker does: an error evaluating them
   there is reported as TLC reports any after the first, where it was.
+- The simulator normalizes its initial states, as TLC's does: a set in
+  one that cannot be sorted, as `{1, "a"}`, is TLC's unexpected exception.
+- A simulated behavior's temporal counterexample prints its states as the
+  behavior made them, as TLC does: `SUBSET S` as written.
 
 2026-12-08 0.22.0:
 
