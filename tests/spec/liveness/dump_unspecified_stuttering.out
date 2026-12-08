@@ -1,0 +1,48 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Successor state is not completely specified by action Next of the next-state relation. The following variable is not defined: y.
+
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Next line 8, col 12 to line 8, col 40 of module dump_unspecified_stuttering>
+/\ x = 1
+/\ y = 0
+
+State 3: <Next line 8, col 12 to line 8, col 40 of module dump_unspecified_stuttering>
+/\ x = 2
+/\ y = 0
+
+State 4: <Next line 9, col 12 to line 9, col 26 of module dump_unspecified_stuttering>
+/\ x = 3
+/\ y = null
+
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 75
+--- states.dump
+State 1:
+/\ x = 0
+/\ y = 0
+
+State 2:
+/\ x = 1
+/\ y = 0
+
+State 3:
+/\ x = 0
+/\ y = 0
+
+State 4:
+/\ x = 2
+/\ y = 0
+
+State 5:
+/\ x = 1
+/\ y = 0
+
+State 6:
+/\ x = 2
+/\ y = 0
+

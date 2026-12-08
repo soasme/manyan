@@ -16475,6 +16475,9 @@ static int expand_state(int idx) {
         gen_target = succ;
         gen(actions[a].e, actions[a].c, NULL);
         if (violation) {
+            /* TLC's worker takes the violation as an exception, then adds the
+               state to its temporal checks as ever: -dump writes its stuttering step */
+            if (dump_text && ntemporal_props) dump_write(cur_state);
             print_counts(nstates - expanded - violation_fresh);
             return violation;
         }
