@@ -29,3 +29,4 @@ ENABLED (A \/ B)
 SUBSET S \cup T
 SUBSET S \cup T
 DOMAIN f \cup g
+CASE (\E x \in {1} : x = 1) -> 2 [] OTHER -> 3

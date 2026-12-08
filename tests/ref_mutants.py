@@ -1,10 +1,12 @@
 """Each mutant is ref with a plausible bug; tests/ref must catch each.
 
 A mutant is a change to lean/; it is built, and survives if every case
-of tests/ref/cases and tests/ref/models still prints what it should. A
+of tests/ref/cases and tests/ref/models still prints what it should, and
+every expression of tests/ref/prints and of the specs still reads back. A
 mutant the proofs reject (an error in another file than the one changed)
 is caught by them; one that breaks its own file is a bad mutant.
-The source is restored after each. Exits 1 if one survives."""
+The source is restored after each. Arguments keep only the mutants whose
+names hold one of them. Exits 1 if one survives."""
 import os, pathlib, re, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 L = str(root / 'lean')
@@ -192,6 +194,21 @@ MUTANTS = [
      'def fuel : Nat := 10000', 'def fuel : Nat := 2000'),
     ("D <- K in a configuration, K a constant: nothing defines K", 'Ref/Check.lean',
      'match (consts ++ ops ++ defs).lookup y with', 'match (ops ++ defs).lookup y with'),
+    ("printing: a left operand that would read on unparenthesized", 'Ref/Print.lean',
+     'if x.top < p || x.absorb ≤ p then { s := x.paren } else x', 'if x.top < p then { s := x.paren } else x'),
+    ("printing: a right operand of the same precedence unparenthesized", 'Ref/Print.lean',
+     'if y.top ≤ p then { s := y.paren } else y', 'if y.top < p then { s := y.paren } else y'),
+    ("printing: a prefix operator's operand never parenthesized", 'Ref/Print.lean',
+     'if x.top < m then { s := x.paren } else x', 'x'),
+    ("printing: F(*x) opens a comment", 'Ref/Print.lean',
+     r"""let gap := if ['*', '+', '-', '/', '.', '\\'].any (a.startsWith ·.toString) then " " else "" """.strip(),
+     'let gap := ""'),
+    ("printing: a quote in a string unescaped", 'Ref/Print.lean',
+     r"""| '"' => "\\\"" """.strip(), r"""| '"' => "\"" """.strip()),
+    ("printing: a suffix's operand that would read on unparenthesized", 'Ref/Print.lean',
+     'if x.top == 100 && x.absorb == 100 then x.s else x.paren', 'if x.top == 100 then x.s else x.paren'),
+    ("printing: a CASE guard that would read on unparenthesized", 'Ref/Print.lean',
+     'pure ((← show_ p).shut, ← show_ a)', 'pure ((← show_ p).s, ← show_ a)'),
 ]
 
 def failing():
@@ -209,7 +226,14 @@ def failing():
         if got != open(out).read(): bad.append(f'model {m} {" ".join(u)}'.strip())
     got = subprocess.run([R], stdin=open('exprs'), capture_output=True, text=True).stdout
     if got != open('exprs.out').read(): bad.append('exprs')
+    got = subprocess.run([R, 'print'], stdin=open('prints'), capture_output=True, text=True).stdout
+    if got != open('prints.out').read(): bad.append('prints')
+    if subprocess.run([R, 'print'] + specs, cwd=root, capture_output=True).returncode: bad.append('the specs read back')
     return bad
+
+specs = subprocess.run(['git', 'ls-files', '*.tla', ':!tests/lint'], cwd=root, capture_output=True, text=True).stdout.split()
+only = sys.argv[1:]
+MUTANTS = [m for m in MUTANTS if not only or any(o in m[0] for o in only)]
 
 # Every mutant applies, before any is built: a run that stops halfway leaves a mutant's ref.
 for name, f, a, b in MUTANTS:
