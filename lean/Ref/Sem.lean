@@ -465,6 +465,22 @@ def constant : String → M Val
   | "$any" => unknown "a quantifier or CHOOSE over all values"
   | x => unknown s!"the name {x}"
 
+/-- `FALSE` for a value that is not a function on a finite set, as a
+sequence, a tuple and a record are. -/
+def notFinite : Val → M Bool
+  | .lazy (.fcn (.lazy d) ..) => if d.infinite then pure false
+                                 else unknown "a function on a set not enumerated where its graph is needed"
+  | _ => pure false
+
+/-- A sequence's elements. A function kept unevaluated over a set not
+enumerated may be one: `notFinite` tells. -/
+def seqArg (v : Val) : M (List Val) :=
+  match v.seq? with
+  | some l => pure l
+  | none => do
+    let _ ← notFinite v
+    undef "a sequence operand that is not a sequence"
+
 def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr) : M Val :=
   let at_ (v : Val) := c.ev σ ((x, .val v) :: ρ) body
   -- A value kept unevaluated keeps the state it is made at, so it needs it whole.
@@ -488,9 +504,7 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
     | .set l => do c.mkFcn (← l.mapM fun v => do pure (v, ← at_ v))
     | _ => if S.isSet then keep (.fcn S x body ρ) else undef "[x \\in S |-> e] of a value that is not a set"
   | .recfcn => if S.isSet then keep (.fcn S x body ρ) else undef "f[x \\in S] == e of a value that is not a set"
-  | .select => match S.seq? with
-    | some l => tuple <$> l.filterM test
-    | none => undef "SelectSeq of a value that is not a sequence"
+  | .select => do tuple <$> (← seqArg S).filterM test
 
 /-- An operator of Integers, if `o` is one. -/
 def arith (o : String) : Option (Int → Int → M Val) :=
@@ -509,11 +523,6 @@ def arith (o : String) : Option (Int → Int → M Val) :=
   | ".." => some fun a b => if b - a ≥ limit then unknown "a range too large to enumerate"
             else pure (.set ((List.range (b - a + 1).toNat).map fun (i : Nat) => .int (a + i)))
   | _ => none
-
-def seqArg (v : Val) : M (List Val) :=
-  match v.seq? with
-  | some l => pure l
-  | none => undef "a sequence operand that is not a sequence"
 
 /-- An operator of one argument applied to its value. -/
 def strict1 (o : String) (S : Val) : M Val :=
@@ -745,13 +754,6 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
       let v ← c.ev σ ρ e
       if ← allOf ((← es.mapM (c.ev σ ρ)).map (c.eq v)) then pure v
       else unknown "CASE among true arms of different values: that is the choice function's"
-
-/-- `FALSE` for a value that is not a function on a finite set, as a
-sequence, a tuple and a record are. -/
-def notFinite : Val → M Bool
-  | .lazy (.fcn (.lazy d) ..) => if d.infinite then pure false
-                                 else unknown "a function on a set not enumerated where its graph is needed"
-  | _ => pure false
 
 /-- `v \in S`. -/
 def member (v : Val) : Val → M Bool
