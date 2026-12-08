@@ -98,30 +98,30 @@ from TLC.
   a Linux cgroup's limit without swap, PaxosCommit (1.32M states, 164 MB
   in memory) is killed under 100 MB without it; with it, on a 4-core
   Linux, it checks in 68 s uncapped, 74 s under 50 MB, 109 s under
-  30 MB and 250 s under 20 MB. Still in memory, in order of what to move
-  next:
-  - A temporal property's check. Its product with the tableau, the
-    lists of each state's nodes, the cache of its conditions and its
-    arrays of an element per state are in files with `-metadir`, as the
-    states and steps, and with one worker the nodes' search fields and
-    the search's stacks too. Of 823K states, `[]<>P` under fairness
-    checks under a 45 MB limit with one worker in 17 s, as without a
-    limit, and under 30 MB in 364 s; under 110 MB with four. Of 5.76M
-    states (8 processes), under 200 MB in 191 s, 127 s without a limit.
-    Still in memory: with workers,
-    each worker's copy of the search fields (16 bytes a node) and stacks
-    (12), and the pages of the checker's heap it writes; the decoded
-    states, up to a sixteenth of the memory.
+  30 MB and 250 s under 20 MB. Without a temporal property, the states
+  expanded leave the store's file as TLC's `DiskStateQueue` lets them
+  go, and a trace rebuilds them from each state's fingerprint and
+  predecessor, as TLC's `TLCTrace` does: of 823K states (bench/counters),
+  the peak resident memory is 36 MB. The fingerprint file is runs merged
+  as they grow, and holds up to 2^31 states. Still in memory, in order of
+  what to move next:
   - The values states share, interned once (`vals`), which TLC does
-    not share: each of its states holds its own.
-  Done, unreleased: without a temporal property, the states expanded
-  leave the store's file as TLC's `DiskStateQueue` lets them go, and a
-  trace rebuilds them from each state's fingerprint and predecessor, as
-  TLC's `TLCTrace` does: of 823K states (bench/counters), the peak
-  resident memory is 36 MB, where it was 59.
-  Limits: up to 2^29 states (the fingerprint set's slots are 30 bits),
-  and each spill rewrites the whole file, as TLC's does, so a table far
-  smaller than the states costs time quadratic in them.
+    not share: each of its states holds its own, and goes to disk with
+    it. Most models have far fewer values than states, but one whose
+    states each make new values (a history, a growing sequence) is
+    bounded by them. `vals` could be mapped from a file in the run's
+    directory, as the states are, for the system to page; to do when a
+    model needs it.
+  - A little of a temporal property's check. Its product with the
+    tableau, the lists of each state's nodes, the cache of its
+    conditions, its arrays of an element per state, and each worker's
+    search fields and stacks are in files with `-metadir`, as TLC keeps
+    its behavior graph on disk. Of 823K states, `[]<>P` under fairness
+    checks under a 45 MB limit with one worker in 17 s, as without a
+    limit, and under 30 MB in 364 s; under 110 MB with four workers in
+    15.2 s. Of 5.76M states (8 processes), under 200 MB in 191 s, 127 s
+    without a limit. Still in memory: the pages of the checker's heap it
+    writes, and the decoded states, up to a sixteenth of the memory.
 - Checking should scale with cores, liveness checking included.
 - Since 6c39f84 liveness evaluates every condition of the properties and
   fairness on every state and step after the search, as TLC does as it
@@ -203,17 +203,13 @@ The core's API (goal 3) is where they meet: a language compiles to states,
 actions and the properties the core checks, as tanny's models of Rust and
 TypeScript code already do through `manyan.h`.
 
-## Next: 0.22.0
+## Next
 
-0.20 followed TLC 1.8.0 to 40a7882 and read `@` as TLA⁺ and SANY do:
-`@'` is `(f[d])'`, in model checking and `-symbolic`, and `@` is of the
-level of the function it updates.
-
-1. **Liveness on every core.** 0.20.4 has the workers evaluate a lone
-   error model's `<>[]` conditions on a large product; unreleased, they
-   also evaluate the conditions after the search, which since 6c39f84
-   are all that TLC evaluates, and compute the states' TLC fingerprints
-   and the order of their steps ([optimizations](optimizations.md)).
+1. **Liveness on every core.** The workers evaluate a lone error model's
+   `<>[]` conditions on a large product, and the conditions after the
+   search, which since 6c39f84 are all that TLC evaluates, and compute
+   the states' TLC fingerprints and the order of their steps
+   ([optimizations](optimizations.md)).
    Left on one process: building the product, its nodes' search and
    lookup, and the search of a lone error model's components. At N = 7
    with `[]<>(token = 0)`, of 5.7s with four workers, building takes
@@ -226,40 +222,13 @@ level of the function it updates.
    check, where Manyan is already over 20 times faster than TLC on the
    liveness bench.
 
-2. **Integers past 32 bits, opt-in** ([#48](https://github.com/soasme/manyan/issues/48)),
-   unreleased: `-integers 64`, for tanny's models of Rust and TypeScript
-   code, whose `u32`, `i64`, `u64` and `number` go past TLC's 32 bits.
+2. **Values past memory.** `vals` in a file of `-metadir`'s run
+   directory (goal 2), when a model's distinct values outgrow memory.
 
-3. **State spaces past memory.** With `-metadir`: each worker's search
-   fields and stacks of a temporal property's check in a file of its
-   own; the fingerprint file in runs merged as they grow, not rewritten
-   whole at each spill; more than 2^29 states. Done, unreleased.
-
-4. **The reference semantics.** In `lean/`: `e = e'` for `e'` written
-   otherwise, membership in sets of sets (`\A x \in SUBSET Nat : P`), and
-   recursive functions to functions. Unreleased: recursive functions to
-   functions the body builds enumerated (a tuple, a record, an `EXCEPT`);
-   left, functions kept unevaluated, `e = e'` and sets of sets, which
-   change `sem` itself ([lean/README.md](../lean/README.md)).
-
-5. **Trace validation.** Log events from the real system and check the
-   log against the spec, as MongoDB, Azure CCF and etcd/raft do: Manyan
-   checks that some behavior of the spec explains the trace, from
-   ndjson or ITF, and prints the first event none explains. Done,
-   unreleased: `-validateTrace`.
-
-6. **Model-based tests.** Tests from the spec's state graph, as
-   Modelator and Apalache's MBT do: behaviors that reach a test
-   predicate, written as ITF, and in Python and JavaScript an API as
-   Quint's and Modelator's, offline (replay each ITF trace on the
-   system under test) and online (step the spec with the system,
-   choosing among the enabled actions, constrained by what the system
-   did). Done, unreleased: `manyan.h`'s exploration, Python's
-   `manyan.mbt` and JavaScript's `Model`.
-
-7. **`-mcp`.** An MCP server over stdio exposing what Manyan checks:
-   parse, check and simulate a spec, validate a trace, generate tests.
-   Done, unreleased: `manyan -mcp`, with a loaded model to step too.
+3. **The reference semantics.** In `lean/`: functions kept unevaluated
+   that a recursive function returns, `e = e'` for `e'` written
+   otherwise, and membership in sets of sets, which change `sem` itself
+   ([lean/README.md](../lean/README.md)).
 
 ## Considering
 
