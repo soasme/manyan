@@ -470,7 +470,8 @@ the names `ρ` binds their denotations):
   positive, nor a negative power or `0^0`);
 - sets of any kind (sets of sets, of functions, at any depth): set
   literals, `\cup`, `\cap` and `\`, `{x \in S : p}` and
-  `{e : x \in S}`; and of atoms, kept unevaluated too, `a..b` and
+  `{e : x \in S}`, `UNION S` (its members' members, kept unevaluated
+  too where they are sets of atoms); and of atoms, kept unevaluated too, `a..b` and
   `DOMAIN f`;
 - functions from atoms to values of any kind: `[x \in S |-> e]`,
   records and tuples (`r.f` is `r["f"]`, so in the fragment where `"f"`
