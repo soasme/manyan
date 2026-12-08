@@ -31,7 +31,8 @@ parser reads the writing back as the same expression. The parser is
 checked, not proved: `make test-ref` reads back the 10556 definitions of
 the specs in `tests/`, `tests/fuzz.py ref` writes back each random
 expression (2000 runs, none read back otherwise), and `tests/ref/prints`
-pins the precedence cases neither reaches.
+pins the precedence cases neither reaches. `make mutants-ref` plants a
+bug in each rule of the printer, and `prints` or the specs catch each.
 
 ## Models
 
