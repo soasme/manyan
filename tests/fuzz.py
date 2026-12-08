@@ -115,8 +115,9 @@ that gives them values in the forms people write (see config_world).
 traces: counterexamples whose variable takes random values in turn (the
 values ref mode prints, strings with escapes, values long enough that
 TLC breaks them over lines), as TLC prints them, with -difftrace or
-not, its module extending TLC or not: REF must read each as a behavior whose last
-state violates the invariant.
+not, its module extending TLC or not: REF must read each as a behavior
+whose last state violates the invariant, or, a lasso back to an earlier
+state or stuttering, as one that violates a liveness property.
 
 itf: as traces, of a variable of a random type (sets, sequences, tuples,
 functions, records of numbers, strings, Booleans), as manyan -symbolic
@@ -2031,7 +2032,9 @@ def notation_world(rng):
 
 def traces(engine, tlc, reference, runs, seed):
     """Counterexamples whose variable takes random values in turn, as TLC
-    prints them, read by REF: a behavior, the invariant violated last."""
+    prints them, read by REF: a behavior whose last state violates the
+    invariant, or a lasso, back to an earlier state or stuttering, that
+    violates a liveness property."""
     rng = random.Random(seed)
     values = [v for _, v in valued(engine, standard(rng, runs * 4))]
     values += ['"a\\"b"', '"c\\\\d"', '""', '"t\\te"', '<<"x", {"y"}>>', '[s |-> "q\\"r"]'] * 3
@@ -2042,25 +2045,30 @@ def traces(engine, tlc, reference, runs, seed):
     for _ in range(runs):
         some = rng.sample(values, rng.randint(1, 4))   # with fewer, x keeps its value some steps
         vs = [rng.choice(some) for _ in range(rng.randint(2, 4))]
-        diff = rng.choice([[], ["-difftrace"]])   # only what changes, x left out where it stays
-        arms = " [] ".join(f"i = {k} -> {v}" for k, v in enumerate(vs[1:]))
+        n, back = len(vs), rng.randrange(len(vs) - 1)
+        lasso = rng.choice([None, None, "back", "stutter"])
+        options = rng.choice([[], ["-difftrace"]]) + (["-deadlock"] if lasso == "stutter" else [])
+        step = f"i' = (IF i = {n - 1} THEN {back} ELSE i + 1)" if lasso == "back" else f"i < {n - 1} /\\ i' = i + 1"
         module = (f"---- MODULE T ----\nEXTENDS Integers, Sequences, FiniteSets{rng.choice(['', ', TLC'])}\n"
-                  f"VARIABLES i, x\nInit == i = 0 /\\ x = {vs[0]}\n"
-                  f"Next == i < {len(vs) - 1} /\\ i' = i + 1 /\\ x' = CASE {arms}\nInv == i < {len(vs) - 1}\n====\n")
+                  f"VARIABLES i, x\nX(j) == CASE " + " [] ".join(f"j = {k} -> {v}" for k, v in enumerate(vs)) +
+                  f"\nInit == i = 0 /\\ x = X(0)\nNext == {step} /\\ x' = X(i')\n"
+                  f"Spec == Init /\\ [][Next]_<<i, x>> /\\ WF_<<i, x>>(Next)\nInv == i < {n - 1}\nP == <>(i = {n})\n====\n")
+        want = ({"behavior", f"loop {back + 1 if lasso == 'back' else n}", "fair yes", "property P violated"}
+                if lasso else {"behavior", f"invariant Inv {n}"})
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             (d / "T.tla").write_text(module)
-            (d / "T.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
-            out = subprocess.run(spec_runner.oracle_command(tlc) + diff + ["-config", "T.cfg", "T"], cwd=d,
+            (d / "T.cfg").write_text("SPECIFICATION Spec\n" + ("PROPERTY P\n" if lasso else "INVARIANT Inv\n"))
+            out = subprocess.run(spec_runner.oracle_command(tlc) + options + ["-config", "T.cfg", "T"], cwd=d,
                                  capture_output=True, text=True, timeout=120).stdout
-            if "Invariant Inv is violated" not in out:
+            if not re.search(r"Invariant Inv is violated|Temporal property P was violated", out):
                 counts["no trace from TLC"] += 1   # a value TLC cannot compute or print
                 continue
             (d / "out.txt").write_text(out)
-            verdict, lines = read_back(reference, d, "out.txt", len(vs))
+            verdict, lines = read_back(reference, d, "out.txt", want)
             if verdict == "FAIL":
                 failed += 1
-                print(f"FAIL\n{module}--- lean/\n{lines}\n--- TLC {' '.join(diff)}\n{out}")
+                print(f"FAIL\n{module}--- lean/\n{lines}\n--- TLC {' '.join(options)}\n{out}")
             else:
                 counts[verdict] += 1
     print(f"{runs - failed}/{runs} random traces TLC prints are read by lean/; "
@@ -2068,13 +2076,13 @@ def traces(engine, tlc, reference, runs, seed):
     return failed
 
 
-def read_back(reference, d, trace, states):
-    """REF's reading of the trace of T in d: "agree" if a behavior whose
-    last state, the states-th, violates Inv; "left out" if unknown to REF.
-    The checker made the trace: undefined is as wrong as another verdict."""
+def read_back(reference, d, trace, want):
+    """REF's reading of the trace of T in d: "agree" if it says each line
+    of want (as far as its first three words); "left out" if unknown to
+    REF. The checker made the trace: undefined is as wrong as another."""
     lines = subprocess.run([reference, "trace", "T.tla", "T.cfg", trace], cwd=d, capture_output=True,
                            text=True, timeout=120).stdout.strip().split("\n")
-    if "behavior" in lines and any(line.split()[:3] == ["invariant", "Inv", str(states)] for line in lines):
+    if want <= {" ".join(line.split()[:3]) for line in lines}:
         return "agree", lines
     if any(line.startswith("unknown") for line in lines):
         return "left out", lines
@@ -2133,7 +2141,7 @@ def itf(engine, reference, runs, seed):
                 failed += 1
                 print(f"FAIL manyan wrote no ITF {killed or ''}\n{module}--- manyan\n{out}")
                 continue
-            verdict, lines = read_back(reference, d, str(found[0]), len(vs))
+            verdict, lines = read_back(reference, d, str(found[0]), {"behavior", f"invariant Inv {len(vs)}"})
             if verdict == "FAIL":
                 failed += 1
                 print(f"FAIL\n{module}--- lean/\n{lines}\n--- ITF\n{found[0].read_text()}")
