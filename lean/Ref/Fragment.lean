@@ -19,7 +19,9 @@ The fragment:
   `DOMAIN f`; and `CHOOSE x \in S : p` where a member satisfies `p`
   and each member is a value's (`Den.Rep`), for χ a choice function
   (its choice among them, `δ.choose`);
-- atoms: literals, and `+`, `-`, `*`, `\div`, `%`, `^` and the minus of
+- atoms: literals; `Cardinality(S)` of a set of any kind with a
+  number of members (`Den.Count`: as FiniteSets counts them, `=` telling
+  them apart); and `+`, `-`, `*`, `\div`, `%`, `^` and the minus of
   integers where they have a value;
 - sets of any kind: set literals, `\cup`, `\cap`, `\`, `{x \in S : p}`
   and `{e : x \in S}`; and of atoms, `a..b` and `DOMAIN f`;
@@ -244,6 +246,27 @@ theorem mem_congr {κ} {S : Den (.set κ)} {d d'} (h : mem κ S d) (e : eqv κ d
 theorem eqv_set {κ} {S T : Den (.set κ)} : eqv (.set κ) S T ↔ ∀ d, mem κ S d ↔ mem κ T d := by
   simp only [eqv, mem_iff]
 
+/-- `S` has `n` members: `n` of them, no two `=`, one `=` to each. -/
+def Count (κ : Kind) (S : Den (.set κ)) (n : Nat) : Prop :=
+  ∃ ys : List (Den κ), ys.length = n ∧ (∀ y ∈ ys, mem κ S y) ∧ (∀ y, mem κ S y → ∃ y' ∈ ys, eqv κ y y') ∧
+    ys.Pairwise fun a b => ¬ eqv κ a b
+
+theorem Count.le {κ S n m} (h : Count κ S n) (h' : Count κ S m) : n ≤ m := by
+  obtain ⟨ys, rfl, hm, -, hp⟩ := h
+  obtain ⟨zs, rfl, -, hc, -⟩ := h'
+  exact pigeon (eqv κ) (hp.imp fun hn _ _ e1 e2 => hn (eqv_trans e1 (eqv_symm e2))) fun u hu => hc u (hm u hu)
+
+open Classical in
+/-- How many members `S` has, as FiniteSets' `Cardinality` counts them. -/
+noncomputable def card (κ : Kind) (S : Den (.set κ)) : Nat :=
+  if h : ∃ n, Count κ S n then Classical.choose h else 0
+
+theorem card_eq {κ S n} (h : Count κ S n) : card κ S = n := by
+  have hx : ∃ n, Count κ S n := ⟨n, h⟩
+  unfold card; rw [dif_pos hx]
+  have := Classical.choose_spec hx
+  exact Nat.le_antisymm (Count.le this h) (Count.le h this)
+
 /-- A function's pairs, a set's elements: none, of other values. -/
 def _root_.Ref.Val.pairs : Val → List (Val × Val)
   | .fcn g => g
@@ -452,6 +475,9 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "-." [a] => match (den δ a).get .atom with
     | .int m => ⟨.atom, .int (-m)⟩
     | _ => ⟨.bool, False⟩
+  | .op "Cardinality" [s] => match den δ s with
+    | ⟨.set κ, S⟩ => ⟨.atom, .int (Den.card κ S)⟩
+    | _ => ⟨.bool, False⟩
   | .op "DOMAIN" [f] => match den δ f with
     | ⟨.fcn _, g⟩ => ⟨.set .atom, g.1⟩
     | _ => ⟨.bool, False⟩
@@ -547,6 +573,11 @@ theorem whole {c : Ctx} {σ why} {k : St → M α} (h : Good (k σ) Φ) : Good (
 theorem imp {r : M α} {Φ' : α → Prop} (h : Good r Φ) (f : ∀ a, Φ a → Φ' a) : Good r Φ' := by
   rcases h.cases with ⟨a, rfl, ha⟩ | ⟨why, rfl⟩
   · exact Good.pure (f a ha)
+  · exact unknown
+
+theorem and {r : M α} {Φ' : α → Prop} (h : Good r Φ) (h' : Good r Φ') : Good r fun a => Φ a ∧ Φ' a := by
+  rcases h.cases with ⟨a, rfl, ha⟩ | ⟨why, rfl⟩
+  · exact Good.pure ⟨ha, h'.ok rfl⟩
   · exact unknown
 
 theorem bind {m : M α} {f : α → M β} (h : Good m Φ) (hf : ∀ a, Φ a → Good (f a) Ψ) : Good (m >>= f) Ψ := by
@@ -1455,13 +1486,11 @@ def EqAt {α : Type} (k : Nat) (F : α → Val → Prop) (E : α → α → Prop
 
 /-- Enumerating values: each kept is one of them, and what one is as, one
 kept is as. -/
-theorem mkSet_elems {α} (k) {F : α → Val → Prop} {E : α → α → Prop} (heq : EqAt χ w k F E)
+theorem distinct_elems {α} (k) {F : α → Val → Prop} {E : α → α → Prop} (heq : EqAt χ w k F E)
     (hc : ∀ {y y' u}, F y' u → E y y' → F y u) {vs : List Val} (hv : ∀ u ∈ vs, ∃ y, F y u) :
-    Good ((tie (.classical χ) w k).mkSet vs) fun R => ∃ z, R = .set z ∧ (∀ u ∈ z, u ∈ vs) ∧
+    Good ((tie (.classical χ) w k).distinct vs) fun z => (∀ u ∈ z, u ∈ vs) ∧
       ∀ v ∈ vs, ∀ y, F y v → ∃ u ∈ z, F y u := by
-  unfold Ctx.mkSet Ctx.distinct
-  split
-  · exact Good.unknown
+  unfold Ctx.distinct
   have : ∀ (vs out : List Val), (∀ u ∈ vs, ∃ y, F y u) → (∀ u ∈ out, ∃ y, F y u) →
       Good (vs.foldlM (fun out v => do
         pure (if ← anyOf (out.map ((tie (.classical χ) w k).eq v)) then out else out ++ [v])) out)
@@ -1511,8 +1540,58 @@ theorem mkSet_elems {α} (k) {F : α → Val → Prop} {E : α → α → Prop} 
         rcases List.mem_cons.1 hv with rfl | hv
         · obtain ⟨u, hu, hA⟩ := h3 y hy; exact ⟨u, g2 u hu, hA⟩
         · exact g3 v hv y hy
-  exact (this vs [] hv (fun _ h => nomatch h)).map fun r hr =>
-    ⟨r, rfl, fun u hu => (hr.1 u hu).resolve_left (fun h => nomatch h), hr.2.2⟩
+  exact (this vs [] hv (fun _ h => nomatch h)).imp fun r hr =>
+    ⟨fun u hu => (hr.1 u hu).resolve_left (fun h => nomatch h), hr.2.2⟩
+
+theorem mkSet_elems {α} (k) {F : α → Val → Prop} {E : α → α → Prop} (heq : EqAt χ w k F E)
+    (hc : ∀ {y y' u}, F y' u → E y y' → F y u) {vs : List Val} (hv : ∀ u ∈ vs, ∃ y, F y u) :
+    Good ((tie (.classical χ) w k).mkSet vs) fun R => ∃ z, R = .set z ∧ (∀ u ∈ z, u ∈ vs) ∧
+      ∀ v ∈ vs, ∀ y, F y v → ∃ u ∈ z, F y u := by
+  unfold Ctx.mkSet
+  split
+  · exact Good.unknown
+  exact (distinct_elems k heq hc hv).map fun z hz => ⟨z, rfl, hz⟩
+
+/-- The values `distinct` keeps: `=` answered `FALSE` between each two,
+so no two are as `E`-related ones. -/
+theorem distinct_apart_good {α} (k) {F : α → Val → Prop} {E : α → α → Prop} (heq : EqAt χ w k F E)
+    {vs : List Val} (hv : ∀ u ∈ vs, ∃ y, F y u) :
+    Good ((tie (.classical χ) w k).distinct vs) fun z =>
+      z.Pairwise fun u v => ∀ y y', F y u → F y' v → ¬ E y' y := by
+  unfold Ctx.distinct
+  have : ∀ (vs out : List Val), (∀ u ∈ vs, ∃ y, F y u) → (∀ u ∈ out, ∃ y, F y u) →
+      out.Pairwise (fun u v => ∀ y y', F y u → F y' v → ¬ E y' y) →
+      Good (vs.foldlM (fun out v => do
+        pure (if ← anyOf (out.map ((tie (.classical χ) w k).eq v)) then out else out ++ [v])) out)
+        fun z => z.Pairwise fun u v => ∀ y y', F y u → F y' v → ¬ E y' y := by
+    intro vs
+    induction vs with
+    | nil => intro out _ _ hp; exact Good.pure hp
+    | cons a vs ih =>
+      intro out hv ho hp
+      rw [List.foldlM_cons]
+      obtain ⟨ya, ha⟩ := hv a (.head _)
+      have hany := anyOf_good (out.map fun u => ((tie (.classical χ) w k).eq a u,
+        ∃ y y', F y a ∧ F y' u ∧ E y y')) fun q hq => by
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hq
+        obtain ⟨y0, h0⟩ := ho u hu
+        exact fun kn => let ⟨b, e, hb⟩ := heq _ _ _ _ ha h0 kn
+          ⟨b, e, fun hb1 => ⟨ya, y0, ha, h0, hb.1 hb1⟩,
+            fun ⟨y, y', hy, hy', hE⟩ => ((heq _ _ _ _ hy hy').ok e).2 hE⟩
+      rw [List.map_map] at hany
+      refine Good.bind (Φ := fun r : List Val => (∀ u ∈ r, ∃ y, F y u) ∧
+          r.Pairwise fun u v => ∀ y y', F y u → F y' v → ¬ E y' y)
+        (hany.bind fun b hb => Good.pure ?_) fun r ⟨h1, h2⟩ => ih r (fun u hu => hv u (.tail _ hu)) h1 h2
+      cases b
+      · refine ⟨fun u hu => ?_, ?_⟩
+        · rcases List.mem_append.1 hu with h | h
+          · exact ho u h
+          · rw [List.mem_singleton.1 h]; exact ⟨ya, ha⟩
+        · refine List.pairwise_append.2 ⟨hp, List.pairwise_singleton _ _, fun u hu v hv y y' hy hy' hE => ?_⟩
+          rw [List.mem_singleton.1 hv] at hy'
+          exact absurd (hb.2 ⟨_, List.mem_map.2 ⟨u, hu, rfl⟩, y', y, hy', hy, hE⟩) Bool.false_ne_true
+      · exact ⟨ho, hp⟩
+  exact this vs [] hv (fun _ h => nomatch h) .nil
 
 /-- Enumerating the elements of an enumeration, as a set. -/
 theorem elems_mkSet {α} (k) {F : α → Val → Prop} {E : α → α → Prop} (heq : EqAt χ w k F E)
@@ -2037,6 +2116,85 @@ theorem fits_mkSet (n) (hn : n ≤ k) (hk : k ≤ j) {κ vs} {Q : Den κ → Pro
   (elems_mkSet n (Fits.eq_good n (by omega) (by omega))
     (fun h e => Fits.congr (Den.eqv_symm e) h) h).imp fun _ ⟨z, e, hz⟩ => e ▸ Fits.of_elems' hz
 
+/-! ## Cardinality -/
+
+open Classical in
+/-- Values no two of which are of `=` members, each of members all `=`,
+together of each member: as many as the set has. -/
+theorem count_of_elems {κ} {F : Den κ → Val → Prop} {P : Den (.set κ)} {m : List Val}
+    (hE : Elems F m (Den.mem κ P)) (hap : m.Pairwise fun u v => ∀ y y', F y u → F y' v → ¬ Den.eqv κ y' y)
+    (hself : ∀ u ∈ m, ∀ y y', F y u → F y' u → Den.eqv κ y y') : Den.Count κ P m.length := by
+  let pick : Val → Den κ := fun u => if h : ∃ y, Den.mem κ P y ∧ F y u then Classical.choose h else Den.none κ
+  have hpick : ∀ u ∈ m, Den.mem κ P (pick u) ∧ F (pick u) u := fun u hu => by
+    have h : ∃ y, Den.mem κ P y ∧ F y u := hE.1 u hu
+    simp only [pick, dif_pos h]; exact Classical.choose_spec h
+  refine ⟨m.map pick, by simp, fun y hy => ?_, fun y hy => ?_, ?_⟩
+  · obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hy; exact (hpick u hu).1
+  · obtain ⟨u, hu, hF⟩ := hE.2 y hy
+    exact ⟨pick u, List.mem_map.2 ⟨u, hu, rfl⟩, hself u hu y _ hF (hpick u hu).2⟩
+  · exact List.pairwise_map.2 (hap.imp_of_mem fun hu hv h e =>
+      h _ _ (hpick _ hu).2 (hpick _ hv).2 (Den.eqv_symm e))
+
+/-- `Cardinality` of an enumerated set, where it answers: how many members. -/
+theorem elems_card_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ P l}
+    (hE : Elems (Fits χ w j k κ) l (Den.mem κ P)) :
+    Good ((tie (.classical χ) w n).strict1 "Cardinality" (.set l)) fun R => ∃ m : Nat, R = .int m ∧ Den.Count κ P m := by
+  have heq : EqAt χ w n (Fits χ w j k κ) (Den.eqv κ) := Fits.eq_good n (by omega) (by omega)
+  have hv : ∀ u ∈ l, ∃ y, Fits χ w j k κ y u := fun u hu => let ⟨y, _, h⟩ := hE.1 u hu; ⟨y, h⟩
+  show Good (do let m ← (tie (.classical χ) w n).distinct l
+                let _ ← m.mapM fun u => (tie (.classical χ) w n).eq u u
+                pure (Val.int m.length)) _
+  refine ((distinct_elems n heq (fun h e => Fits.congr (Den.eqv_symm e) h) hv).and
+    (distinct_apart_good n heq hv)).bind fun m ⟨⟨h1, h2⟩, hap⟩ => ?_
+  have hE' : Elems (Fits χ w j k κ) m (Den.mem κ P) :=
+    ⟨fun u hu => hE.1 u (h1 u hu), fun y hy => let ⟨v, hv, hF⟩ := hE.2 y hy; h2 v hv y hF⟩
+  refine (mapM_good (Φ := fun u _ => ∀ y y', Fits χ w j k κ y u → Fits χ w j k κ y' u → Den.eqv κ y y')
+    fun u hu => ?_).bind fun _ hz => Good.pure ⟨m.length, rfl, count_of_elems hE' hap fun u hu => ?_⟩
+  · obtain ⟨y0, -, h0⟩ := hE'.1 u hu
+    exact fun kn => let ⟨b, e, hb⟩ := heq _ _ _ _ h0 h0 kn
+      ⟨b, e, fun y y' hy hy' => ((heq _ _ _ _ hy hy').ok e).1 (hb.2 (Den.eqv_refl κ y0))⟩
+  · obtain ⟨_, -, h⟩ := hz.left u hu
+    exact h
+
+/-- `Cardinality` of a set of atoms kept unevaluated, where it answers. -/
+theorem atoms_card_good (n) (hn : n ≤ N) {s P} (hA : Atoms χ w N (.lazy s) P) (hN : ∃ N0, Den.Count .atom P N0) :
+    Good ((tie (.classical χ) w n).strict1 "Cardinality" (.lazy s)) fun R => ∃ m : Nat, R = .int m ∧ Den.Count .atom P m := by
+  rw [cardinality_lazy hA.1 (hA.2.1 s rfl), tie_O]
+  refine Good.map (Φ := Den.Count .atom P) ?_ fun m hm => ⟨m, rfl, hm⟩
+  simp only [Oracle.classical]
+  split
+  · rename_i hd
+    obtain ⟨hdm, hde⟩ := hd
+    have hm : ∀ v, (tie (.classical χ) w n).mem v (.lazy s) = .ok true ↔ P v := fun v => by
+      obtain ⟨b, e, hb⟩ := hA.mem hn v (hdm v); rw [e, ← hb]; simp
+    have he : ∀ v u, P v → P u → ((tie (.classical χ) w n).eq v u = .ok true ↔ v = u) ∧
+        ((tie (.classical χ) w n).eq v u = .ok false ↔ v ≠ u) := fun v u hv hu => by
+      obtain ⟨b, e, hb⟩ := eq_good n (hA.2.2.1 u hu) v (hde v u ((hm v).2 hv) ((hm u).2 hu))
+      rw [e]; cases b <;> simp_all
+    split
+    · rename_i h
+      refine Good.pure ?_
+      obtain ⟨l, hk, hin, hcov, hp⟩ := Classical.choose_spec h
+      have hl : ∀ y ∈ l, P y := fun y hy => (hm y).1 (hin y hy)
+      refine ⟨l, hk, hl, fun y hy => ?_, hp.imp_of_mem fun ha hb e => ((he _ _ (hl _ ha) (hl _ hb)).2.1 e)⟩
+      obtain ⟨y', hy', e⟩ := hcov y ((hm y).2 hy)
+      exact ⟨y', hy', (he y y' hy (hl y' hy')).1.1 e⟩
+    · rename_i h
+      exfalso; apply h
+      obtain ⟨N0, ys, hk, hin, hcov, hp⟩ := hN
+      exact ⟨N0, ys, hk, fun x hx => (hm x).2 (hin x hx), fun v hv =>
+        let ⟨y', hy', e⟩ := hcov v ((hm v).1 hv); ⟨y', hy', (he v y' ((hm v).1 hv) (hin y' hy')).1.2 e⟩,
+        hp.imp_of_mem fun ha hb hab => (he _ _ (hin _ ha) (hin _ hb)).2.2 hab⟩
+  · exact Good.unknown
+
+/-- `Cardinality` of a set of a kind with a number of members, where it answers. -/
+theorem Fits.card_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ P A} (hA : Fits χ w j k (.set κ) P A)
+    (hN : ∃ N0, Den.Count κ P N0) :
+    Good ((tie (.classical χ) w n).strict1 "Cardinality" A) fun R => ∃ m : Nat, R = .int m ∧ Den.Count κ P m := by
+  rcases hA.cases_set with ⟨l, rfl⟩ | ⟨rfl, s, rfl⟩
+  · exact elems_card_good n hn hk (Fits.elems hA)
+  · exact atoms_card_good n (by omega) hA hN
+
 /-! ## The fragment -/
 
 variable (χ w) in
@@ -2110,6 +2268,8 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | neq {j k ρ δ a b κ} : Builtin w ρ "#" → Frag j k ρ δ κ a → Frag j k ρ δ κ b → Frag j k ρ δ .bool (.op "#" [a, b])
   | notin {j k ρ δ a b κ} : Builtin w ρ "\\notin" → Frag j k ρ δ κ a → Frag j k ρ δ (.set κ) b →
       Frag j k ρ δ .bool (.op "\\notin" [a, b])
+  | card {j k ρ δ s κ} : Builtin w ρ "Cardinality" → Frag j k ρ δ (.set κ) s →
+      (∃ n, Den.Count κ ((den δ s).get (.set κ)) n) → Frag j k ρ δ .atom (.op "Cardinality" [s])
   | case {j k ρ δ arms o κ} : (∀ pa ∈ arms, Frag j k ρ δ .bool pa.1) →
       (∀ pa ∈ arms, (den δ pa.1).holds → Frag j k ρ δ κ pa.2) →
       (∀ e, o = some e → (∀ pa ∈ arms, ¬ (den δ pa.1).holds) → Frag j k ρ δ κ e) →
@@ -2191,6 +2351,7 @@ theorem Frag.mono {j k ρ δ κ e} (h : Frag χ w j k ρ δ κ e) : ∀ {j' k'},
   | iff hl _ _ iha ihb => exact fun hb => .iff hl (iha hb) (ihb hb)
   | neq hl _ _ iha ihb => exact fun hb => .neq hl (iha hb) (ihb hb)
   | notin hl _ _ iha ihb => exact fun hb => .notin hl (iha hb) (ihb hb)
+  | card hl _ hn ih => exact fun hb => .card hl (ih hb) hn
   | case _ _ _ hn he ihg iha iho =>
     exact fun hb => .case (fun pa h => ihg pa h hb) (fun pa h hp => iha pa h hp hb) (fun e h hn => iho e h hn hb) hn he
   | fcn _ hk _ ihs ihe => exact fun hb => .fcn (ihs hb) hk fun v hv ρ' hρ => ihe v hv ρ' hρ hb
@@ -3032,6 +3193,17 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         refine ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
           fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
+  | @card _ _ ρ' δ' s κ hl _ hfin ihs =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    exact strictOp1_good (by decide) (ihs n hn σ) (fun _ h => h.force hn (by omega)) fun A ⟨P, dP, hA⟩ => by
+      rw [strict_one _ (by decide) (by decide) (by decide)]
+      rw [D.get_of dP] at hfin
+      exact (Fits.card_good n hn hkj hA hfin).imp fun R ⟨m, e, hm⟩ =>
+        ⟨.int m, by simp only [den, dP, Den.card_eq hm], by subst e; exact ⟨rfl, rfl⟩⟩
   | @case _ _ ρ' δ' arms o κ hg ha hoth hnone heqv ihg iha iho =>
     fragcase
     refine sem_good fun n hnN σ => ?_
