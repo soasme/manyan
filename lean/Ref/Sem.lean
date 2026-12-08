@@ -420,7 +420,10 @@ def funSet (A B : Val) : M Val := do
   match A, B with
   | .set [], _ => pure (.set [.fcn []])
   | .set _, .set [] => pure (.set [])
-  | .set ks, .set vs => match tuples (ks.map fun _ => vs) with
+  | .set ks, .set vs => do
+    -- each key once
+    let ks ← c.distinct ks
+    match tuples (ks.map fun _ => vs) with
     | some ts => pure (.set (ts.map fun t => .fcn (ks.zip t)))
     | none => pure (.lazy (.funSet A B))
   | _, _ => pure (.lazy (.funSet A B))
@@ -596,7 +599,7 @@ def strict2 (o : String) (A B : Val) : M Val :=
   | "\\" => match A with
     | .set a => do if !B.isSet then undef "\\ of a value that is not a set" else c.mkSet (← a.filterM fun v => (! ·) <$> c.mem v B)
     | _ => if A.isSet && B.isSet then pure (.lazy (.diff A B)) else undef "\\ of a value that is not a set"
-  | "->" => funSet A B
+  | "->" => c.funSet A B
   | "Append" => do pure (tuple ((← seqArg A) ++ [B]))
   | "\\o" => match A, B with
     | .str a, .str b => pure (.str (a ++ b))

@@ -241,6 +241,12 @@ theorem distinct_rel (vs) : r.R (c1.distinct vs) (c2.distinct vs) := by
   apply r.foldlM; intro out v _
   apply r.bind (r.anyOf (r.forall₂_map fun y _ => h.eq v y)); intro _; exact r.refl
 
+theorem funSet_rel (A B) : r.R (c1.funSet A B) (c2.funSet A B) := by
+  unfold Ctx.funSet
+  apply r.ite r.refl
+  split
+  all_goals first | exact r.refl | (apply r.bind (distinct_rel h _); intro _; exact r.refl)
+
 theorem mkSet_rel (vs) : r.R (c1.mkSet vs) (c2.mkSet vs) := by
   unfold Ctx.mkSet
   apply r.ite r.refl
@@ -289,6 +295,7 @@ end Ctx
 macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
   | exact Ctx.mkSet_rel ‹CRel _ _ _ _› _
   | exact Ctx.distinct_rel ‹CRel _ _ _ _› _
+  | exact Ctx.funSet_rel ‹CRel _ _ _ _› _ _
   | exact Ctx.mkFcn_rel ‹CRel _ _ _ _› _
   | exact Ctx.subseteq_rel ‹CRel _ _ _ _› _ _
   | (apply Ctx.all_rel ‹CRel _ _ _ _›; intro _)
