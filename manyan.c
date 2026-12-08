@@ -780,6 +780,10 @@ static Expr *source(Expr *e) { return arena == &scratch_arena ? e : NULL; }
 /* TLC's exit status for an error evaluating the spec. */
 static int eval_failure_status(void) { return error_status == MANYAN_VIOLATION_ASSERT ? MANYAN_VIOLATION_ASSERT : MANYAN_FAILURE_EVAL; }
 
+/* Whether the error is TLC's EvalException, not one of its own
+   TLCRuntimeExceptions, which some of its callers catch. */
+static int eval_exception(void) { return error_status == MANYAN_VIOLATION_ASSERT || error_module == 1; }
+
 static void error_reset(void) {
     error_message.n = 0;
     if (error_message.s) error_message.s[0] = 0;
@@ -8432,6 +8436,7 @@ static int level_in_bound(Expr *e, Ctx c);
 /* The level of a parameter op applied to args in c: that of the operator
    or argument it stands for, and of every argument, as TLC levels it
    with its level parameters. */
+static Ctx call_ctx(Def *d, Env *env, Inst *inst, Expr **args, Ctx c);
 static int applied_level(Expr *op, Ctx oc, Expr **args, int n, Ctx c) {
     int l = 0;
     for (Env *b; op && (op->kind == K_PARAMCALL || op->kind == K_BOUND) && (b = env_find(oc.env, op->def));) {
@@ -8439,7 +8444,9 @@ static int applied_level(Expr *op, Ctx oc, Expr **args, int n, Ctx c) {
         if (b->v && b->v->kind == V_OPER) l = def_level(b->v->u.op.def);
         op = NULL;
     }
-    if (op) l = level_in(op, oc);   /* the expression it stands for: an operator's name, or a value */
+    if (op && every_argument && is_oparg(op) && op->kind != X_LAMBDA && op->def && op->def->kind == D_OP && !op->def->recursive)
+        l = def_level(op->def);   /* an operator's name: its body's bound */
+    else if (op) l = level_in(op, oc);   /* the expression it stands for: an operator's name, or a value */
     for (int i = 0; i < n; i++) { int a = level_in(args[i], c); if (a > l) l = a; }
     return l;
 }
@@ -8450,6 +8457,16 @@ static int level_in(Expr *e, Ctx c) {
     if (e->kind == K_ENABLED) return 1;
     if (every_argument && is_oparg(e)) return 0;
     int l = expr_level(e);
+    if (every_argument && l < 3 && e->kind == K_CALL && e->n) {
+        /* TLC bounds the level of a call by its body's with the arguments,
+           an operator argument applied there by its body's (Spec.getLevelBound) */
+        Def *d = e->def;
+        Env *b = d->local == 2 ? env_find(c.env, d) : NULL;
+        if (d->kind == D_OP && !d->native && d->body && !d->recursive && !d->replacement && (d->local != 2 || b)) {
+            int a = level_in(d->body, call_ctx(d, b ? b->ctx_env : NULL, c.inst, e->args, c));
+            if (a > l) l = a;
+        }
+    }
     if (l >= 3 || !c.env) return l;
     if ((e->kind == K_BOUND || e->kind == K_PARAMCALL) && env_find(c.env, e->def)) {
         int a = applied_level(e, c, e->args, e->n, c);
@@ -14894,7 +14911,7 @@ static int trace_states(int s1, Value **s2, int action, int print) {
         error_text(&trace_failure, 1);
         error_text(&trace_failure_own, 0);
         trace_failure_code = error_code();
-        trace_failure_java = error_java ? error_java : "tlc2.tool.EvalException";
+        trace_failure_java = error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException";
         if (print == 1) {
             print_exception(trace_failure_java, ": ", trace_failure.s);
         }
@@ -15106,9 +15123,6 @@ static Value **error_state;
 static int checking(Check *list, int n) { return error_check && n && error_check >= list && error_check < list + n; }
 static int checking_invariant(void) { return checking(invariants, ninvariants); }
 
-/* Whether the error is TLC's EvalException, not one of its own
-   TLCRuntimeExceptions, which some of its callers catch. */
-static int eval_exception(void) { return error_status == MANYAN_VIOLATION_ASSERT || error_module == 1; }
 
 /* A formula that is no boolean, an error TLC raises outside its evaluator. */
 static _Noreturn void not_boolean_formula(Expr *e) {
@@ -19871,7 +19885,7 @@ static int check_assumption(Unit *u) {
             message(1005, M_ERROR, "%s\n", stack_overflow);
         else {
             begin_message(2105, M_ERROR);
-            printf("Evaluating assumption %s failed.\n", loc_str(u->expr));
+            printf("Evaluating assumption %s failed.\n", node_str(u->expr));
             print_error_text();
             end_message(2105);
         }
@@ -19879,10 +19893,9 @@ static int check_assumption(Unit *u) {
         return stackless == 2 ? MANYAN_ERROR : MANYAN_VIOLATION_ASSUMPTION;
     }
     arena = &made;
-    Value *v = eval(u->expr, root_ctx);
+    int holds = expected_bool(eval(u->expr, root_ctx), u->expr);
     arena = saved;
     handler = NULL;
-    int holds = v->kind == V_BOOL && v->u.i;
     arena_free(&made);
     if (!holds) {
         message(2104, M_ERROR, "Assumption %s is false.\n", loc_str(u->expr));
@@ -24040,6 +24053,10 @@ static int check_temporal_forms(int simulating) {
     for (int p = 0; p < ntemporal_props; p++) {
         negated[p] = negation(&temporal_props[p]);
         if (!negated[p]) {   /* TLC fails building its tableau, evaluating its constants */
+            if (error_status == MANYAN_ERROR_CONFIG) {   /* a variable read without a state: its own error */
+                print_error();
+                return MANYAN_ERROR_CONFIG;
+            }
             report_exception(0);
             return MANYAN_ERROR;
         }

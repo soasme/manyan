@@ -24,6 +24,18 @@ Unreleased:
   them is a filter or no TLA⁺, and those of a CASE arm whose value ends
   in a CASE under CHOOSE, a quantifier, LET or ELSE, which would take
   the arms after it (apalache-printer-006, -009 and -010).
+- An assumption whose value is not a Boolean fails to evaluate, as in
+  TLC: `TLC expected a boolean value`, a numeral named by its value;
+  Manyan reported it false (tlc-004).
+- An error in Next while TLC rebuilds the behavior to a violation is a
+  `java.lang.RuntimeException` but for TLC's EvalExceptions, as in
+  TLC, where Manyan always named EvalException (tlc-024, warpspec-005).
+- In a temporal property, a call's level is bounded as TLC bounds it,
+  by the body's with the arguments, an operator argument applied there
+  by its own body's: `<>Apply(L, 1)` with `L(k) == k * x = 0` is a state
+  predicate, not a constant that fails. Through a RECURSIVE operator,
+  which TLC does not expand, it fails as in TLC, its own error, exit
+  151 (tlc-015).
 
 2026-12-09 0.23.0:
 

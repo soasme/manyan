@@ -1,0 +1,3 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 34 of module assume_not_boolean failed.
+TLC expected a boolean value, but did not find one. line 4, col 8 to line 4, col 34 of module assume_not_boolean
+exit 10
