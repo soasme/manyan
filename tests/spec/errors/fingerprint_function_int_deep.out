@@ -1,0 +1,21 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to compute the number of elements in the overridden value Int.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ n = 0
+/\ x = <<1>>
+
+State 2: <Next line 8, col 9 to line 10, col 58 of module fingerprint_function_int_deep>
+/\ n = 1
+/\ x = <<2>>
+
+Error: Failed to recover the initial state from its fingerprint.
+Error: This is probably a TLC bug(5).
+State :
+/\ n = 2
+/\ x = [i \in Int |-> <expression line 10, col 46 to line 10, col 46 of module fingerprint_function_int_deep>]
+exit 1

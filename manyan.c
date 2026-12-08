@@ -1437,7 +1437,7 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
 
 static void pp_format(Buf *b, Value *v, int width, int trailer, const char *pad) {
     if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
-    if (v->kind == V_LAZY && !terse && expandable(v)) v = normalize_set(v);
+    if (v->kind == V_LAZY && !terse && expandable(v) && (v->lazy < L_CUP || set_op_enumerable(v))) v = normalize_set(v);
     char *flat = value_str(v);
     if ((int)strlen(flat) <= width - trailer || pp_plain(v)) { buf_puts(b, flat); return; }
     if (v->kind == V_LAZY && v->lazy == L_SUBSET) {   /* SUBSET S, as written */
@@ -17405,27 +17405,30 @@ static int init_parallel(void) {
 /* Whether TLC, seeking an unfingerprintable successor again among the
    state's by equality, can compare v with its copy: SUBSET S, [S -> T]
    and S \X T by their parts, another set it keeps as its definition by
-   its elements, which may fail. */
+   its elements, and a lazy function by its pairs, which may fail. */
 static int comparable(Value *v) {
+    if (v->kind == V_LAMBDA && set_is_infinite(v->u.l.a)) return 0;   /* its pairs cannot be counted */
+    int whole = v->kind == V_LAMBDA;
     if (v->kind == V_LAZY && !user_set(v)) switch (v->lazy) {
     case L_SUBSET: return comparable(v->u.l.a);
     case L_FCNSET: return comparable(v->u.l.a) && comparable(v->u.l.b);
     case L_TIMES: case L_RCDSET:
         for (int i = 0; i < v->n; i++) if (!comparable(v->u.l.names[v->n + i])) return 0;
         return 1;
-    default: {
+    default: whole = 1;
+    }
+    if (whole) {
         EvalState es = eval_save();
         ErrorState er = error_save();
         sigjmp_buf *outer = handler, here;
         handler = &here;
-        Value *volatile set = NULL;
-        if (!sigsetjmp(here, 0)) set = enumerate(union_cache(v));
+        Value *volatile all = NULL;
+        if (!sigsetjmp(here, 0)) all = v->kind == V_LAMBDA ? realize(v) : enumerate(union_cache(v));
         handler = outer;
         eval_restore(es);
         error_restore(&er);
-        if (!set) return 0;
-        v = set;
-    }
+        if (!all) return 0;
+        v = all;
     }
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) if (!comparable(v->u.set.elems[i])) return 0;
     if (is_fcn(v)) for (int i = 0; i < v->n; i++) if (!comparable(v->u.fcn.vals[i])) return 0;
@@ -18114,7 +18117,7 @@ static int search(void) {
                     }
                 }
             }
-            if (!over) print_unfingerprinted(fps, nfp);
+            if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
             print_counts(outside ? nstates - expanded : 0);
             return error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }

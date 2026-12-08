@@ -1,0 +1,25 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to enumerate S \cup T when S:
+{[field |-> "value2"]}
+and T:
+[field |-> "value3"]
+are not both enumerable
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ n = 0
+/\ x = {[field |-> "value1"]}
+
+State 2: <Next line 8, col 9 to line 11, col 43 of module fingerprint_record_set_cup_deep>
+/\ n = 1
+/\ x = {[field |-> "value2"]}
+
+Error: Failed to recover the initial state from its fingerprint.
+Error: This is probably a TLC bug(5).
+State :
+/\ n = 2
+/\ x = ({[field |-> "value2"]}) \cup [field |-> "value3"]
+exit 1

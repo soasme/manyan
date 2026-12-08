@@ -59,6 +59,12 @@ Unreleased:
   end, as TLC's. `\E i \in 1..411248002` in an untaken disjunct, `{x \in
   1..411248002 : TRUE}` and `{1..479001600, 1..5}` took 0.7 to 3.1 GB and
   up to 30 s; now 3 to 330 MB, at once (tlc-005, -006).
+- A successor TLC cannot fingerprint that holds a function over an
+  infinite domain is one TLC cannot compare as it seeks it again: its
+  NullPointerException, or past the initial state its bug(5), as in TLC;
+  and such a state, or one with `S \cup T` TLC cannot enumerate, is
+  printed as it is defined, where Manyan failed printing it (tlc-021,
+  tlaplus#815).
 - An initial state that fails to fingerprint, comparing values whose
   evaluation fails, prints TLC's call stack replaying Init, as TLC
   fingerprints each initial state in Init's frame (tlc-001).
