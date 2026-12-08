@@ -1,5 +1,9 @@
 Unreleased:
 
+- With -metadir and several workers, a temporal property's search could
+  crash, or hang: the search, expanding a batch as a worker does while
+  it waits, took files of a worker's own, which workers it forked later
+  shared, each searching in another's stacks.
 - The oracle is TLC 1.8.0 at ee917f6, the v1.8.0 release's jar now. As
   it, a THEOREM `Spec => P` named as a PROPERTY, where `Spec` is the
   SPECIFICATION, is checked as `P` (`[]P` an invariant named after the

@@ -660,6 +660,7 @@ static uint64_t hash_bytes(const void *p, size_t n, uint64_t h) {
 }
 
 static int in_worker;   /* this process expands states for the search: it changes no shared data */
+static int forked;      /* this process is a worker the search forked */
 static int exit_requested;   /* TLCSet("exit", TRUE) */
 static _Noreturn void worker_cannot(void);
 
@@ -13558,13 +13559,14 @@ static void *backed(const char *name, size_t bytes) {
 }
 
 /* With -metadir, a worker's own file of the run, unlinked as it is
-   mapped: gone as the worker ends. */
+   mapped: gone as the worker ends. None for the search, though it
+   expands a batch as a worker: the workers it forks would share it. */
 static void *own_backed(const char *name, size_t bytes) {
 #if defined(__CYGWIN__) || defined(_WIN32) || !WIDE
     (void)name, (void)bytes;
     return NULL;
 #else
-    if (!metadir) return NULL;
+    if (!metadir || !forked) return NULL;
     char *path = xmalloc(strlen(run_dir()) + strlen(name) + 24);
     sprintf(path, "%s/%s.%ld", run_dir(), name, (long)getpid());
     void *p = map_file(path, bytes);
@@ -16889,7 +16891,7 @@ static int expand_batch(void) {
 }
 
 static _Noreturn void worker_main(int id) {
-    in_worker = 1;
+    in_worker = forked = 1;
     quit = NULL;
     gen_emit = worker_emit;
     w_id = id;
@@ -21562,6 +21564,7 @@ static int *search_ints(int n, const int *from, int nfrom) {
 static void search_mine(void) {
     if (!in_worker || !psearch_shared) return;
     PSearch *p = own_backed("psearch", sizeof(PSearch) << 28);
+    if (!p) p = mapped(sizeof(PSearch) << 28);
     memcpy(p, psearch, sizeof(PSearch) * (size_t)npnodes);
     psearch = p, psearch_shared = 0;
 }
