@@ -287,11 +287,12 @@ theorem outsideOf_mem {levels init p t d} (h : (p, t, d) ∈ outsideOf levels in
     rw [List.mem_zipIdx_iff_getElem?] at hlk
     exact .inr ⟨k, v, ⟨l, by simpa using hlk, hv⟩, rfl, ht, rfl⟩
 
-/-- An invariant `ref model` reports violated at depth `d` is false at a
-state it found there: one of level `d - 1`, or one outside the
+/-- An invariant `Model.errors` reports violated at depth `d` is false at
+a state of the levels there: one of level `d - 1`, or one outside the
 constraints found at `d`. -/
-theorem Model.check_invariant {md : Model} {v} (h : md.check = .ok v) {x d} (hm : (x, d) ∈ v.invariants) :
-    ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.invariants ∧
+theorem Model.errors_invariant {md : Model} {levels init invs dl} (h : md.errors levels init = .ok (invs, dl))
+    {x d} (hm : (x, d) ∈ invs) :
+    ∃ e, (x, e) ∈ md.invariants ∧
       ((∃ k s, d = k + 1 ∧ At levels k s ∧ holds md.c s.1 none [] e = .ok false) ∨
        ∃ p t, (p, t, d) ∈ outsideOf levels init ∧ holds md.c t none [] e = .ok false) := by
   have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
@@ -299,16 +300,15 @@ theorem Model.check_invariant {md : Model} {v} (h : md.check = .ok v) {x d} (hm 
     cases hx : x with
     | error => rw [hx] at h; cases h
     | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
-  unfold Model.check at h
-  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
-  obtain ⟨invs, hinv, h⟩ := peel h
+  unfold Model.errors at h
+  obtain ⟨invs', hinv, h⟩ := peel h
   dsimp only at h
-  have hv : v.invariants = invs := by
+  have hv : invs = invs' := by
     split at h
     all_goals
       repeat (obtain ⟨_, _, h⟩ := peel h)
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      rw [← h]
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      exact h.1.symm
   rw [hv] at hm
   obtain ⟨⟨x', e⟩, hxe, hf⟩ := filterMapM_mem hinv _ hm
   obtain ⟨found, hfb, hf⟩ := peel hf
@@ -318,7 +318,7 @@ theorem Model.check_invariant {md : Model} {v} (h : md.check = .ok v) {x d} (hm 
   | some d' =>
     simp only [pure, Except.pure, Option.map_some, Except.ok.injEq, Option.some.injEq, Prod.mk.injEq] at hf
     obtain ⟨rfl, rfl⟩ := hf
-    refine ⟨levels, init, e, hx, hxe, ?_⟩
+    refine ⟨e, hxe, ?_⟩
     have viol : ∀ {s}, (do pure !(← holds md.c s none [] e) : M Bool) = .ok true → holds md.c s none [] e = .ok false := by
       intro s hs
       cases hh : holds md.c s none [] e with
@@ -333,6 +333,34 @@ theorem Model.check_invariant {md : Model} {v} (h : md.check = .ok v) {x d} (hm 
         obtain ⟨s, hs, hb⟩ := ((firstBad_ok hfb) k).1 hfound
         exact .inl ⟨k, s, e1.symm, hs, viol hb⟩
     · exact .inr ⟨p, t, hmo, viol ht⟩
+
+/-- `Model.check`'s invariants and deadlock are `Model.errors`' of its
+levels. -/
+theorem Model.check_errors {md : Model} {v} (h : md.check = .ok v) :
+    ∃ levels init, md.explore = .ok (levels, init) ∧ md.errors levels init = .ok (v.invariants, v.deadlock) := by
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  unfold Model.check at h
+  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
+  obtain ⟨⟨invs, dl⟩, he, h⟩ := peel h
+  obtain ⟨_, _, h⟩ := peel h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  exact ⟨levels, init, hx, he⟩
+
+/-- An invariant `ref model` reports violated at depth `d` is false at a
+state it found there: one of level `d - 1`, or one outside the
+constraints found at `d`. -/
+theorem Model.check_invariant {md : Model} {v} (h : md.check = .ok v) {x d} (hm : (x, d) ∈ v.invariants) :
+    ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.invariants ∧
+      ((∃ k s, d = k + 1 ∧ At levels k s ∧ holds md.c s.1 none [] e = .ok false) ∨
+       ∃ p t, (p, t, d) ∈ outsideOf levels init ∧ holds md.c t none [] e = .ok false) := by
+  obtain ⟨levels, init, hx, he⟩ := Model.check_errors h
+  obtain ⟨e, hxe, hw⟩ := Model.errors_invariant he hm
+  exact ⟨levels, init, e, hx, hxe, hw⟩
 
 /-- An invariant `ref model` reports violated at depth `d` is false at a
 state reachable in `d - 1` steps, or at one TLC finds outside the
@@ -360,41 +388,104 @@ theorem Model.check_invariant_witness {md : Model} {v} (h : md.check = .ok v) {x
       obtain ⟨h1, h2, h3⟩ := (hts t).1 ht
       exact .inr (.inr ⟨k, s.1, ss, t, rfl, hr, hss, h1, h2, h3, hf⟩)
 
-/-- A deadlock `ref model` reports at depth `d` is a state of level
+/-- A deadlock `Model.errors` reports at depth `d` is a state of level
 `d - 1` from which the next-state action allows no step. -/
-theorem Model.check_deadlock {md : Model} {v} (h : md.check = .ok v) {d} (hd : v.deadlock = some d) :
-    ∃ levels init n ρ, md.explore = .ok (levels, init) ∧ md.next = some (n, ρ) ∧
-      ∃ k s, d = k + 1 ∧ At levels k s ∧ md.moves (n, ρ) s.1 = .ok false := by
+theorem Model.errors_deadlock {md : Model} {levels init invs d} (h : md.errors levels init = .ok (invs, some d)) :
+    ∃ n ρ, md.next = some (n, ρ) ∧ ∃ k s, d = k + 1 ∧ At levels k s ∧ md.moves (n, ρ) s.1 = .ok false := by
   have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
     intro α β x f r h
     cases hx : x with
     | error => rw [hx] at h; cases h
     | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
-  unfold Model.check at h
-  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
-  obtain ⟨invs, _, h⟩ := peel h
+  unfold Model.errors at h
+  obtain ⟨_, _, h⟩ := peel h
   dsimp only at h
   split at h
   · rename_i n ρ _ hn
     obtain ⟨found, hfb, h⟩ := peel h
     obtain ⟨dl, hdl, h⟩ := peel h
-    try dsimp only at h
-    obtain ⟨ps, _, h⟩ := peel h
-    simp only [pure, Except.pure, Except.ok.injEq] at h hdl
-    subst h hdl
-    simp only [Option.map_eq_some_iff] at hd
-    obtain ⟨k, rfl, rfl⟩ := hd
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h hdl
+    obtain ⟨_, rfl⟩ := h
+    obtain ⟨k, rfl, rfl⟩ := Option.map_eq_some_iff.1 hdl
     obtain ⟨s, hs, hb⟩ := (firstBad_ok hfb k).1 rfl
-    refine ⟨levels, init, n, ρ, hx, hn, k, s, rfl, hs, ?_⟩
+    refine ⟨n, ρ, hn, k, s, rfl, hs, ?_⟩
     cases hm : md.moves (n, ρ) s.1 with
     | error => simp [hm, bind, Except.bind] at hb
     | ok b => cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
   · obtain ⟨dl, hdl, h⟩ := peel h
-    try dsimp only at h
-    obtain ⟨ps, _, h⟩ := peel h
-    simp only [pure, Except.pure, Except.ok.injEq] at h hdl
-    subst h hdl
-    cases hd
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h hdl
+    obtain ⟨_, rfl⟩ := h
+    cases hdl
+
+/-- A deadlock `ref model` reports at depth `d` is a state of level
+`d - 1` from which the next-state action allows no step. -/
+theorem Model.check_deadlock {md : Model} {v} (h : md.check = .ok v) {d} (hd : v.deadlock = some d) :
+    ∃ levels init n ρ, md.explore = .ok (levels, init) ∧ md.next = some (n, ρ) ∧
+      ∃ k s, d = k + 1 ∧ At levels k s ∧ md.moves (n, ρ) s.1 = .ok false := by
+  obtain ⟨levels, init, hx, he⟩ := Model.check_errors h
+  rw [hd] at he
+  obtain ⟨n, ρ, hn, hw⟩ := Model.errors_deadlock he
+  exact ⟨levels, init, n, ρ, hx, hn, hw⟩
+
+/-! ## Errors of a search cut short
+
+Where the state space has more levels than the search can go, `ref
+model` reports the errors of the levels it found (`Model.exploreTo`),
+each state of them reachable at its level (`exploreTo_sound`), at its
+least depth (`exploreTo_least`). -/
+
+theorem Model.exploreTo_ok {md : Model} {fuel levels cut outside}
+    (h : md.exploreTo fuel = .ok (levels, cut, outside)) :
+    ∃ init, md.initial = .ok (init, outside) ∧ Ref.exploreTo stateKey md.successors fuel init = .ok (levels, cut) := by
+  unfold Model.exploreTo at h
+  cases hr : md.initial with
+  | error => rw [hr] at h; cases h
+  | ok r =>
+    obtain ⟨init, out⟩ := r
+    rw [hr] at h
+    simp only [bind, Except.bind, exploreToFast_eq] at h
+    split at h
+    · cases h
+    · next r he =>
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact ⟨init, rfl, he⟩
+
+/-- An invariant reported violated at depth `d` of the levels of a cut
+search is false at a state reachable in `d - 1` steps, or at one TLC
+finds outside the constraints at `d`. -/
+theorem Model.cut_invariant {md : Model} {fuel levels cut outside invs dl}
+    (hx : md.exploreTo fuel = .ok (levels, cut, outside)) (he : md.errors levels outside = .ok (invs, dl))
+    {x d} (hm : (x, d) ∈ invs) :
+    ∃ e init, (x, e) ∈ md.invariants ∧ md.initial = .ok (init, outside) ∧
+      ((∃ k s, d = k + 1 ∧ (searched md.successors init).Reach k s ∧ holds md.c s none [] e = .ok false) ∨
+       (d = 1 ∧ ∃ t is, md.initStates = .ok is ∧ t ∈ is ∧ md.inModel none t = .ok false ∧
+          holds md.c t none [] e = .ok false) ∨
+       (∃ k s ss t, d = k + 2 ∧ (searched md.successors init).Reach k s ∧ md.steps s = .ok ss ∧ t ∈ ss ∧
+          stateKey t ≠ stateKey s ∧ md.inModel (some s) t = .ok false ∧ holds md.c t none [] e = .ok false)) := by
+  obtain ⟨e, hxe, hw⟩ := Model.errors_invariant he hm
+  obtain ⟨init, hi, hs⟩ := Model.exploreTo_ok hx
+  obtain ⟨is, his, hout⟩ := Model.initial_iff hi
+  refine ⟨e, init, hxe, hi, ?_⟩
+  rcases hw with ⟨k, s, rfl, hk, hf⟩ | ⟨p, t, hmo, hf⟩
+  · exact .inl ⟨k, s.1, rfl, (exploreTo_sound hs k s hk).1, hf⟩
+  · rcases outsideOf_mem hmo with ⟨_, rfl, ht⟩ | ⟨k, s, hk, _, ht, rfl⟩
+    · exact .inr (.inl ⟨rfl, t, is, his, ((hout t).2.1 ht).1, ((hout t).2.1 ht).2, hf⟩)
+    · obtain ⟨r, hn⟩ := exploreTo_sound hs k s hk
+      obtain ⟨ss, hss, hts⟩ := Model.successors_iff hn
+      obtain ⟨h1, h2, h3⟩ := (hts t).1 ht
+      exact .inr (.inr ⟨k, s.1, ss, t, rfl, r, hss, h1, h2, h3, hf⟩)
+
+/-- A deadlock reported at depth `d` of the levels of a cut search is a
+state reachable in `d - 1` steps from which the next-state action
+allows no step. -/
+theorem Model.cut_deadlock {md : Model} {fuel levels cut outside invs d}
+    (hx : md.exploreTo fuel = .ok (levels, cut, outside)) (he : md.errors levels outside = .ok (invs, some d)) :
+    ∃ init n ρ, md.initial = .ok (init, outside) ∧ md.next = some (n, ρ) ∧
+      ∃ k s, d = k + 1 ∧ (searched md.successors init).Reach k s ∧ md.moves (n, ρ) s = .ok false := by
+  obtain ⟨n, ρ, hn, k, s, rfl, hk, hm⟩ := Model.errors_deadlock he
+  obtain ⟨init, hi, hs⟩ := Model.exploreTo_ok hx
+  exact ⟨init, n, ρ, hi, hn, k, s.1, rfl, (exploreTo_sound hs k s hk).1, hm⟩
 
 theorem mapM_mem {α β} {f : α → M β} : ∀ {l : List α} {r}, l.mapM f = .ok r → ∀ y ∈ r, ∃ x ∈ l, f x = .ok y
   | [], r, h, y, hy => by simp [List.mapM_nil, pure, Except.pure] at h; subst h; cases hy
@@ -427,28 +518,24 @@ theorem Model.check_prop {md : Model} {v} (h : md.check = .ok v) {x b} (hm : (x,
     | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
   unfold Model.check at h
   obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
-  obtain ⟨invs, _, h⟩ := peel h
-  dsimp only at h
-  split at h
-  all_goals
-    repeat (obtain ⟨_, _, h⟩ := peel h; try dsimp only at h)
-    rename_i ps hps
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    obtain ⟨⟨x', e⟩, hxe, hf⟩ := mapM_mem hps _ hm
-    obtain ⟨ov, hov, hf⟩ := peel hf
-    cases ov
-    · simp only [Bool.false_eq_true, ite_false] at hf
-      obtain ⟨r, hr, hf⟩ := peel hf
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf
-      obtain ⟨rfl, rfl⟩ := hf
-      exact ⟨levels, init, e, hx, hxe, .inr ⟨hov, by simpa using hr⟩⟩
-    · simp only [ite_true] at hf
-      obtain ⟨r, hr, hf⟩ := peel hf
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf hr
-      obtain ⟨rfl, rfl⟩ := hf
-      subst hr
-      exact ⟨levels, init, e, hx, hxe, .inl ⟨hov, rfl⟩⟩
+  obtain ⟨_, _, h⟩ := peel h
+  obtain ⟨ps, hps, h⟩ := peel h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  obtain ⟨⟨x', e⟩, hxe, hf⟩ := mapM_mem hps _ hm
+  obtain ⟨ov, hov, hf⟩ := peel hf
+  cases ov
+  · simp only [Bool.false_eq_true, ite_false] at hf
+    obtain ⟨r, hr, hf⟩ := peel hf
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf
+    obtain ⟨rfl, rfl⟩ := hf
+    exact ⟨levels, init, e, hx, hxe, .inr ⟨hov, by simpa using hr⟩⟩
+  · simp only [ite_true] at hf
+    obtain ⟨r, hr, hf⟩ := peel hf
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf hr
+    obtain ⟨rfl, rfl⟩ := hf
+    subst hr
+    exact ⟨levels, init, e, hx, hxe, .inl ⟨hov, rfl⟩⟩
 
 /-- A property `ref model` says holds is one the search of the product
 finds no fair violation of (`Model.violatedIn_false`). -/

@@ -134,11 +134,28 @@ def levels (next : σ → M (List σ × β)) : Nat → List κ → List σ → M
     let ls ← levels next fuel (new.map key ++ seen) new
     pure (l :: ls)
 
+/-- `levels`, but at most `fuel` of them, and whether there are more:
+where the fuel runs out, the levels found so far, cut. -/
+def levelsTo (next : σ → M (List σ × β)) : Nat → List κ → List σ → M (List (List (Visit σ β)) × Bool)
+  | _, _, [] => pure ([], false)
+  | 0, _, _ => pure ([], true)
+  | fuel + 1, seen, frontier => do
+    let l ← visit next frontier
+    let new := fresh key seen (l.flatMap (·.2.1))
+    let (ls, cut) ← levelsTo next fuel (new.map key ++ seen) new
+    pure (l :: ls, cut)
+
 /-- The levels of a breadth-first search from `init`: level `k`, the
 states first found at depth `k`, each with its successors. -/
 def explore (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) : M (List (List (Visit σ β))) :=
   let l := fresh key [] init
   levels key next fuel (l.map key) l
+
+/-- The first `fuel` levels of the search `explore` makes, and whether
+it has more. -/
+def exploreTo (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) : M (List (List (Visit σ β)) × Bool) :=
+  let l := fresh key [] init
+  levelsTo key next fuel (l.map key) l
 
 /-- The system `explore` searches: its initial states `init`, its steps
 from `s` those `next s` gives. -/
@@ -219,26 +236,47 @@ structure Levels (next : σ → M (List σ × β)) (seen : List κ) (frontier : 
   apart : ∀ j k u v, j < k → At out j u → At out k v → key u.1 ≠ key v.1
   closed : ∀ k u t, At out k u → t ∈ u.2.1 → key t ∈ seen ∨ ∃ j ≤ k + 1, ∃ v, At out j v ∧ key v.1 = key t
 
+/-- What `levelsTo` gives: as `Levels`, but where it is cut its last
+level's successors may be in no level, and its first level may be
+missing. -/
+structure LevelsTo (next : σ → M (List σ × β)) (seen : List κ) (frontier : List σ)
+    (out : List (List (Visit σ β))) (cut : Bool) : Prop where
+  next_ok : ∀ k v, At out k v → next v.1 = .ok (v.2.1, v.2.2)
+  first : ∀ v, At out 0 v → v.1 ∈ frontier
+  first_all : out ≠ [] → ∀ s ∈ frontier, ∃ v, At out 0 v ∧ v.1 = s
+  whole : cut = false → frontier ≠ [] → out ≠ []
+  from_prev : ∀ k v, At out (k + 1) v → ∃ u, At out k u ∧ v.1 ∈ u.2.1
+  unseen : ∀ k v, At out (k + 1) v → key v.1 ∉ seen
+  apart : ∀ j k u v, j < k → At out j u → At out k v → key u.1 ≠ key v.1
+  closed : ∀ k u t, At out k u → t ∈ u.2.1 → (cut = true → k + 1 < out.length) →
+    key t ∈ seen ∨ ∃ j ≤ k + 1, ∃ v, At out j v ∧ key v.1 = key t
+
 variable {key}
 
-theorem levels_ok {next : σ → M (List σ × β)} :
-    ∀ {fuel seen frontier out}, (∀ s ∈ frontier, key s ∈ seen) →
-      levels key next fuel seen frontier = .ok out → Levels key next seen frontier out
-  | _, seen, [], out, _, h => by
-    simp only [levels, pure, Except.pure, Except.ok.injEq] at h; subst h
-    exact ⟨by simp [At], by simp [At], by simp, by simp [At], by simp [At], by simp [At], by simp [At]⟩
-  | 0, _, _ :: _, _, _, h => by simp [levels, unknown, throw, throwThe, MonadExceptOf.throw] at h
-  | fuel + 1, seen, s :: ss, out, hseen, h => by
-    simp only [levels, bind, Except.bind] at h
+theorem levelsTo_ok {next : σ → M (List σ × β)} :
+    ∀ {fuel seen frontier out cut}, (∀ s ∈ frontier, key s ∈ seen) →
+      levelsTo key next fuel seen frontier = .ok (out, cut) → LevelsTo key next seen frontier out cut
+  | _, seen, [], out, cut, _, h => by
+    simp only [levelsTo, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨by simp [At], by simp [At], by simp, by simp, by simp [At], by simp [At], by simp [At], by simp [At]⟩
+  | 0, _, _ :: _, out, cut, _, h => by
+    simp only [levelsTo, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨by simp [At], by simp [At], by simp, by simp, by simp [At], by simp [At], by simp [At], by simp [At]⟩
+  | fuel + 1, seen, s :: ss, out, cut, hseen, h => by
+    simp only [levelsTo, bind, Except.bind] at h
     split at h; · cases h
     rename_i l hl
     split at h; · cases h
-    rename_i ls hls
-    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    rename_i r hls
+    obtain ⟨ls, cut'⟩ := r
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
     obtain ⟨hl1, hl2⟩ := visit_ok hl
     let new := fresh key seen (l.flatMap (·.2.1))
     have hnew : ∀ t ∈ new, key t ∈ new.map key ++ seen := fun t ht => by simp; exact .inl ⟨t, ht, rfl⟩
-    have R := levels_ok hnew hls
+    have R := levelsTo_ok hnew hls
     -- the states of `l` are the frontier's; `l`'s successors are in `new` or seen.
     have hmem : ∀ v ∈ l, v.1 ∈ s :: ss := fun v hv => hl1 ▸ List.mem_map_of_mem hv
     have hnew_fresh : ∀ v, At ls 0 v → key v.1 ∉ seen ∧ ∃ u ∈ l, v.1 ∈ u.2.1 := fun v hv => by
@@ -249,13 +287,13 @@ theorem levels_ok {next : σ → M (List σ × β)} :
       cases k with
       | zero => exact (hnew_fresh v hv).1
       | succ k => exact fun hm => R.unseen k v hv (List.mem_append_right _ hm)
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, by simp, ?_, ?_, ?_, ?_⟩
     · intro k v hv
       cases k with
       | zero => exact hl2 v (at_cons_zero.1 hv)
       | succ k => exact R.next_ok k v (at_cons_succ.1 hv)
     · intro v hv; exact hmem v (at_cons_zero.1 hv)
-    · intro t ht
+    · intro _ t ht
       have : t ∈ l.map (·.1) := hl1 ▸ ht
       obtain ⟨v, hv, rfl⟩ := List.mem_map.1 this
       exact ⟨v, at_cons_zero.2 hv, rfl⟩
@@ -279,22 +317,52 @@ theorem levels_ok {next : σ → M (List σ × β)} :
           intro e
           exact hunseen k v hv (e ▸ hseen u.1 (hmem u hu))
         | succ j => exact R.apart j k u v (by omega) (at_cons_succ.1 hu) hv
-    · intro k u t hu ht
+    · intro k u t hu ht hc
       cases k with
       | zero =>
         have hu := at_cons_zero.1 hu
         rcases fresh_cover key (seen := seen) ((List.mem_flatMap (f := fun v : Visit σ β => v.2.1)).2 ⟨u, hu, ht⟩) with h | ⟨t', h1, h2⟩
         · exact .inl h
-        · obtain ⟨v, hv, rfl⟩ := R.first_all t' h1
+        · -- the next level is there: the search goes on, or is cut after it
+          have hls : ls ≠ [] := by
+            cases cut' with
+            | true => intro e; have := hc rfl; simp [e] at this
+            | false => exact R.whole rfl (List.ne_nil_of_mem h1)
+          obtain ⟨v, hv, rfl⟩ := R.first_all hls t' h1
           exact .inr ⟨1, by omega, v, at_cons_succ.2 hv, h2⟩
       | succ k =>
-        rcases R.closed k u t (at_cons_succ.1 hu) ht with h | ⟨j, hj, v, hv, e⟩
+        have hc' : cut' = true → k + 1 < ls.length := fun e => by have := hc e; simp at this; omega
+        rcases R.closed k u t (at_cons_succ.1 hu) ht hc' with h | ⟨j, hj, v, hv, e⟩
         · rcases List.mem_append.1 h with h | h
           · obtain ⟨t', h1, h2⟩ := List.mem_map.1 h
-            obtain ⟨v, hv, rfl⟩ := R.first_all t' h1
+            have hls : ls ≠ [] := by intro e; simp [e, At] at hu
+            obtain ⟨v, hv, rfl⟩ := R.first_all hls t' h1
             exact .inr ⟨1, by omega, v, at_cons_succ.2 hv, h2⟩
           · exact .inl h
         · exact .inr ⟨j + 1, by omega, v, at_cons_succ.2 hv, e⟩
+
+/-- Where `levels` gives levels, `levelsTo` gives them, not cut. -/
+theorem levelsTo_of_levels {next : σ → M (List σ × β)} :
+    ∀ {fuel seen frontier out}, levels key next fuel seen frontier = .ok out →
+      levelsTo key next fuel seen frontier = .ok (out, false)
+  | 0, _, [], _, h | _ + 1, _, [], _, h => by
+    simp only [levels, pure, Except.pure, Except.ok.injEq] at h; subst h; rfl
+  | 0, _, _ :: _, _, h => by simp [levels, unknown, throw, throwThe, MonadExceptOf.throw] at h
+  | fuel + 1, seen, s :: ss, out, h => by
+    simp only [levels, bind, Except.bind] at h
+    split at h; · cases h
+    rename_i l hl
+    split at h; · cases h
+    rename_i ls hls
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    simp only [levelsTo, bind, Except.bind, hl, levelsTo_of_levels hls, pure, Except.pure]
+
+theorem levels_ok {next : σ → M (List σ × β)} {fuel seen frontier out} (hseen : ∀ s ∈ frontier, key s ∈ seen)
+    (h : levels key next fuel seen frontier = .ok out) : Levels key next seen frontier out :=
+  have L := levelsTo_ok hseen (levelsTo_of_levels h)
+  { next_ok := L.next_ok, first := L.first, from_prev := L.from_prev, unseen := L.unseen, apart := L.apart
+    first_all := fun s hs => L.first_all (L.whole rfl (List.ne_nil_of_mem hs)) s hs
+    closed := fun k u t hu ht => L.closed k u t hu ht (by simp) }
 
 variable {next : σ → M (List σ × β)} {fuel : Nat} {init : List σ} {out : List (List (Visit σ β))}
 
@@ -345,6 +413,68 @@ theorem explore_least (hc : (searched next init).Cong key) (h : explore key next
     {k v} (hv : At out k v) {m s} (hm : m < k) (r : (searched next init).Reach m s) : key s ≠ key v.1 := by
   obtain ⟨j, hj, u, hu, e⟩ := explore_complete hc h r
   exact e ▸ (explore_levels h).apart j k u v (by omega) hu hv
+
+/-! ### A search cut short
+
+`exploreTo` gives the first levels of the search, where `explore` would
+need more fuel than it has: what it finds is reachable at its level,
+and each state reachable in fewer steps than it has levels is found, at
+its least depth. -/
+
+theorem exploreTo_levels {cut} (h : exploreTo key next fuel init = .ok (out, cut)) :
+    LevelsTo key next ((fresh key [] init).map key) (fresh key [] init) out cut :=
+  levelsTo_ok (fun _ hs => List.mem_map_of_mem hs) h
+
+theorem at_lt {k} {v : Visit σ β} (h : At out k v) : k < out.length := by
+  obtain ⟨l, hl, _⟩ := h
+  exact (List.getElem?_eq_some_iff.1 hl).1
+
+/-- Each state of level `k` is reachable in `k` steps, with what `next`
+gives of it. -/
+theorem exploreTo_sound {cut} (h : exploreTo key next fuel init = .ok (out, cut)) :
+    ∀ k v, At out k v → (searched next init).Reach k v.1 ∧ next v.1 = .ok (v.2.1, v.2.2) := by
+  have L := exploreTo_levels h
+  intro k
+  induction k with
+  | zero => intro v hv; exact ⟨.init (fresh_sub key (L.first v hv)).1, L.next_ok 0 v hv⟩
+  | succ k ih =>
+    intro v hv
+    obtain ⟨u, hu, hvu⟩ := L.from_prev k v hv
+    obtain ⟨r, hn⟩ := ih u hu
+    exact ⟨.step r ⟨_, _, hn, hvu⟩, L.next_ok _ v hv⟩
+
+/-- Each state reachable in `n` steps, `n` less than the levels found,
+has its key in a level up to `n`. -/
+theorem exploreTo_complete {cut} (hc : (searched next init).Cong key) (h : exploreTo key next fuel init = .ok (out, cut)) :
+    ∀ {n s}, (searched next init).Reach n s → n < out.length → ∃ m ≤ n, ∃ v, At out m v ∧ key v.1 = key s := by
+  have L := exploreTo_levels h
+  intro n s r
+  induction r with
+  | init hs =>
+    intro hn
+    rcases fresh_cover key (seen := []) hs with h | ⟨t', h1, h2⟩
+    · simp at h
+    · obtain ⟨v, hv, rfl⟩ := L.first_all (List.ne_nil_of_length_pos hn) t' h1
+      exact ⟨0, Nat.le_refl _, v, hv, h2⟩
+  | @step n s t rs hst ih =>
+    intro hn
+    obtain ⟨m, hm, u, hu, e⟩ := ih (by omega)
+    obtain ⟨t', ⟨ts, x, hn', ht'⟩, e'⟩ :=
+      hc s u.1 t ⟨n, rs⟩ ⟨m, (exploreTo_sound h m u hu).1⟩ e.symm hst
+    have hn'' := L.next_ok m u hu
+    rw [hn'] at hn''; cases hn''
+    rcases L.closed m u t' hu ht' (fun _ => by omega) with h | ⟨j, hj, v, hv, e''⟩
+    · obtain ⟨t'', h1, h2⟩ := List.mem_map.1 h
+      obtain ⟨v, hv, rfl⟩ := L.first_all (List.ne_nil_of_length_pos (by omega)) t'' h1
+      exact ⟨0, by omega, v, hv, h2.trans e'⟩
+    · exact ⟨j, by omega, v, hv, e''.trans e'⟩
+
+/-- Level `k` is where each of its states is first found: no state with
+its key is reachable in fewer steps. -/
+theorem exploreTo_least {cut} (hc : (searched next init).Cong key) (h : exploreTo key next fuel init = .ok (out, cut))
+    {k v} (hv : At out k v) {m s} (hm : m < k) (r : (searched next init).Reach m s) : key s ≠ key v.1 := by
+  obtain ⟨j, hj, u, hu, e⟩ := exploreTo_complete hc h r (by have := at_lt hv; omega)
+  exact e ▸ (exploreTo_levels h).apart j k u v (by omega) hu hv
 
 omit [DecidableEq κ] in
 /-- The states reachable are in `U` where the initial states and the
@@ -541,6 +671,19 @@ def exploreFast (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) 
   let r := freshFast key ∅ init
   levelsFast key next fuel r.2 r.1
 
+def levelsToFast (next : σ → M (List σ × β)) : Nat → Std.HashSet κ → List σ → M (List (List (Visit σ β)) × Bool)
+  | _, _, [] => pure ([], false)
+  | 0, _, _ => pure ([], true)
+  | fuel + 1, seen, frontier => do
+    let l ← visit next frontier
+    let r := freshFast key seen (l.flatMap (·.2.1))
+    let (ls, cut) ← levelsToFast next fuel r.2 r.1
+    pure (l :: ls, cut)
+
+def exploreToFast (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) : M (List (List (Visit σ β)) × Bool) :=
+  let r := freshFast key ∅ init
+  levelsToFast key next fuel r.2 r.1
+
 variable {key}
 
 theorem freshFast_eq : ∀ {hs : Std.HashSet κ} {ls : List κ} (ts : List σ), (∀ a, a ∈ hs ↔ a ∈ ls) →
@@ -581,6 +724,25 @@ theorem exploreFast_eq (next : σ → M (List σ × β)) (fuel : Nat) (init : Li
   have e := freshFast_eq (key := key) (hs := ∅) (ls := []) init (by simp)
   simp only [exploreFast, explore]
   rw [levelsFast_eq next fuel _ e.2, e.1, List.append_nil]
+
+theorem levelsToFast_eq (next : σ → M (List σ × β)) : ∀ fuel {hs : Std.HashSet κ} {ls : List κ}
+    (frontier : List σ), (∀ a, a ∈ hs ↔ a ∈ ls) →
+    levelsToFast key next fuel hs frontier = levelsTo key next fuel ls frontier
+  | 0, _, _, [], _ => rfl
+  | _ + 1, _, _, [], _ => rfl
+  | 0, _, _, _ :: _, _ => rfl
+  | fuel + 1, hs, ls, s :: ss, h => by
+    simp only [levelsToFast, levelsTo]
+    congr 1; funext l
+    have e := freshFast_eq (key := key) (l.flatMap (·.2.1)) h
+    rw [levelsToFast_eq next fuel _ e.2, e.1]
+
+/-- `exploreToFast` is `exploreTo`. -/
+theorem exploreToFast_eq (next : σ → M (List σ × β)) (fuel : Nat) (init : List σ) :
+    exploreToFast key next fuel init = exploreTo key next fuel init := by
+  have e := freshFast_eq (key := key) (hs := ∅) (ls := []) init (by simp)
+  simp only [exploreToFast, exploreTo]
+  rw [levelsToFast_eq next fuel _ e.2, e.1, List.append_nil]
 
 end Fast
 

@@ -55,6 +55,8 @@ namespace Ref
 -- The search finds each reachable state at its least depth (`Ref/Behavior.lean`).
 #assert_axioms Sys.behaves_iff explore_sound explore_least explore_complete exploreFast_eq
 #assert_axioms firstBad_some firstBad_none searched_inj Model.explore_eq
+-- So does a search cut short, of the levels it has.
+#assert_axioms exploreTo_sound exploreTo_complete exploreTo_least exploreToFast_eq
 -- Traces and lassos, and temporal formulas on them.
 #assert_axioms accepts_behaves lasso_behaves holdsOnLasso_iff wf_iff sf_iff
 -- A violation `ref model` reports is shown by a fair behavior (`Ref/Check.lean`).
@@ -73,6 +75,8 @@ namespace Ref
 #assert_axioms Model.check_invariant Model.check_invariant_witness
 -- A deadlock reported is a state found from which the action allows no step.
 #assert_axioms Model.check_deadlock
+-- So are those reported of the levels of a cut search.
+#assert_axioms Model.cut_invariant Model.cut_deadlock
 -- A property reported to hold has no fair violating run.
 #assert_axioms Model.check_prop Model.check_property Model.check_holds
 -- A property reported violated: a state outside the constraints violates it, or a lasso `validate` accepts.
