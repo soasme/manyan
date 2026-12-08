@@ -305,13 +305,15 @@ partial def temporal (c : Ctx) (ρ : Env) (depth : Nat) : Expr → Bool
       (o.map (temporal c ρ depth)).getD false
   | _ => false
 
-/-- `e` (or `~e`, if not `pos`) in negation normal form. -/
-partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : M Formula := do
+/-- `e` (or `~e`, if not `pos`) in negation normal form; `depth` the
+definitions expanded to reach it. -/
+partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Formula := do
   if !temporal c ρ 64 e then return .atom (e, ρ) pos
-  let rec_ := toLtl c ρ
+  if depth > 1000 then unknown "a temporal formula nested too deep"
+  let rec_ (pos : Bool) (e : Expr) := toLtl c ρ pos e depth
   let both (f g : Formula → Formula → Formula) (a b : Formula) := if pos then f a b else g a b
   match e with
-  | .op "~" [a] => toLtl c ρ (!pos) a
+  | .op "~" [a] => rec_ (!pos) a
   | .op "/\\" [a, b] => do pure (both .and .or (← rec_ pos a) (← rec_ pos b))
   | .op "\\/" [a, b] => do pure (both .or .and (← rec_ pos a) (← rec_ pos b))
   | .op "=>" [a, b] => do pure (both .or .and (← rec_ (!pos) a) (← rec_ pos b))
@@ -324,21 +326,25 @@ partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : M Formula := do
                                           .op "[]" [.op "<>" [.op "<<A>>_" [a, v]]]])
   | .op "SF_" [v, a] => rec_ pos (.op "=>" [.op "[]" [.op "<>" [.op "ENABLED" [.op "<<A>>_" [a, v]]]],
                                           .op "[]" [.op "<>" [.op "<<A>>_" [a, v]]]])
-  | .op "IF" [p, a, b] => rec_ pos (.op "\\/" [.op "/\\" [p, a], .op "/\\" [.op "~" [p], b]])
-  | .letIn x ps d b => toLtl c ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) pos b
+  | .op "IF" [p, a, b] =>
+    -- a guard of no state is a constant: the formula is the branch it chooses
+    match c.ev .empty ρ p >>= asBool with
+    | .ok g => rec_ pos (if g then a else b)
+    | .error _ => rec_ pos (.op "\\/" [.op "/\\" [p, a], .op "/\\" [.op "~" [p], b]])
+  | .letIn x ps d b => toLtl c ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) pos b depth
   | .bind .all x s b | .bind .ex x s b => do
     let quantified := match e with | .bind .all .. => true | _ => false
     let vs ← asSet (← c.ev .empty ρ s)
-    let parts ← vs.mapM fun v => toLtl c ((x, .val v) :: ρ) pos b
+    let parts ← vs.mapM fun v => toLtl c ((x, .val v) :: ρ) pos b depth
     let conj := quantified == pos   -- \A, or ~\E
     pure (parts.foldl (fun a p => if conj then .and a p else .or a p) (if conj then .tt else .ff))
   | .name x => match c.lookup ρ x with
-    | some (.expr d ρ') | some (.op [] d ρ') => toLtl c ρ' pos d
+    | some (.expr d ρ') | some (.op [] d ρ') => toLtl c ρ' pos d (depth + 1)
     | _ => unknown s!"the temporal formula {x}"
   | .op f args => match c.lookup ρ f with
     | some (.op ps body ρ') =>
       if ps.length != args.length then undef s!"{f} applied to {args.length} arguments"
-      else toLtl c (ps.zip (args.map (c.arg ρ)) ++ ρ') pos body
+      else toLtl c (ps.zip (args.map (c.arg ρ)) ++ ρ') pos body (depth + 1)
     | _ => unknown s!"the temporal operator {f}"
   | _ => unknown "a temporal formula of this form"
 
