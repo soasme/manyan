@@ -1,0 +1,31 @@
+a - (b - c)
+(a - b) - c
+-(a ^ 2)
+(-a) ^ 2
+a * -b * c
+(a * -b) * c
+(A \X B) \X C
+A \X B \X C
+\E x \in (S = T) : P
+(\A x : P) /\ Q
+Q /\ \A x : P
+(IF a THEN b ELSE c) + 1
+(x')[1]
+(-x)'
+F(+, 1)
+F( *, -)
+{x \in S : x > 1}
+{x + y : x \in S, <<y, z>> \in T}
+[x \in S, y \in T |-> x + y]
+\E <<x, y>> \in S \X T : x = y
+CASE a -> (CASE b -> 1 [] c -> 2) [] OTHER -> 3
+LET f(x) == x IN f(1)
+LET a ++ b == a IN 1 ++ 2
+[f EXCEPT ![1].a = 2, !["b"] = @ + 1]
+"a\"b\\c"
+[A]_<<x, y>>
+WF_vars(Next)
+ENABLED (A \/ B)
+SUBSET S \cup T
+SUBSET (S \cup T)
+DOMAIN f \cup g
