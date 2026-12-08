@@ -3501,11 +3501,12 @@ values. -/
 theorem strictOp_good {σ ρ o args n} (hap : o ≠ "app") {Φ : Expr → Val → Prop} {Ψ : Val → Prop}
     (ha : ∀ a ∈ args, Good (sem (.classical χ) w n σ ρ a) (Φ a))
     (hp : ∀ a A, Φ a A → Good ((tie (.classical χ) w n).force A) (Φ a))
-    (hs : ∀ vs, Zip Φ args vs → Good ((tie (.classical χ) w n).strict o vs) Ψ) :
+    (hs : ∀ vs, Zip Φ args vs → Good ((tie (.classical χ) w n).strict o vs) Ψ)
+    (hk : Ctx.strictOps.contains o = true := by decide) :
     Good (Ctx.op.strictOp (tie (.classical χ) w n) σ ρ o args) Ψ := by
   unfold Ctx.op.strictOp
   have : (o == "app") = false := by simpa using hap
-  simp only [this]
+  simp only [this, hk, Bool.not_true, Bool.false_eq_true, ite_false]
   exact (mapM_good ha).bind fun vs hz => (mapM_force hp hz).bind hs
 
 /-- `strictOp` of two arguments, each as `force` leaves it. -/
@@ -3513,13 +3514,14 @@ theorem strictOp2_good' {σ ρ o a b n} (hap : o ≠ "app") {Φa Φb Φa' Φb' �
     (ha : Good (sem (.classical χ) w n σ ρ a) Φa) (hb : Good (sem (.classical χ) w n σ ρ b) Φb)
     (pa : ∀ A, Φa A → Good ((tie (.classical χ) w n).force A) Φa')
     (pb : ∀ B, Φb B → Good ((tie (.classical χ) w n).force B) Φb')
-    (hs : ∀ A B, Φa' A → Φb' B → Good ((tie (.classical χ) w n).strict o [A, B]) Ψ) :
+    (hs : ∀ A B, Φa' A → Φb' B → Good ((tie (.classical χ) w n).strict o [A, B]) Ψ)
+    (hk : Ctx.strictOps.contains o = true := by decide) :
     Good (Ctx.op.strictOp (tie (.classical χ) w n) σ ρ o [a, b]) Ψ := by
   unfold Ctx.op.strictOp
   have : (o == "app") = false := by simpa using hap
   have two : ∀ {f : Expr → M Val}, [a, b].mapM f = (do let A ← f a; let B ← f b; pure [A, B]) := by
     intro f; simp [List.mapM_cons]
-  simp only [this, two, bind_assoc]
+  simp only [this, two, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
   refine ha.bind fun A hA => hb.bind fun B hB => ?_
   simp only [pure_bind, Bool.false_eq_true, ite_false, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => (pb B hB).bind fun B' hB' => hs A' B' hA' hB'
@@ -3528,29 +3530,32 @@ theorem strictOp2_good {σ ρ o a b n} (hap : o ≠ "app") {Φa Φb Ψ : Val →
     (ha : Good (sem (.classical χ) w n σ ρ a) Φa) (hb : Good (sem (.classical χ) w n σ ρ b) Φb)
     (pa : ∀ A, Φa A → Good ((tie (.classical χ) w n).force A) Φa)
     (pb : ∀ B, Φb B → Good ((tie (.classical χ) w n).force B) Φb)
-    (hs : ∀ A B, Φa A → Φb B → Good ((tie (.classical χ) w n).strict o [A, B]) Ψ) :
+    (hs : ∀ A B, Φa A → Φb B → Good ((tie (.classical χ) w n).strict o [A, B]) Ψ)
+    (hk : Ctx.strictOps.contains o = true := by decide) :
     Good (Ctx.op.strictOp (tie (.classical χ) w n) σ ρ o [a, b]) Ψ :=
-  strictOp2_good' hap ha hb pa pb hs
+  strictOp2_good' hap ha hb pa pb hs hk
 
 /-- `strictOp` of one argument, as `force` leaves it. -/
 theorem strictOp1_good' {σ ρ o a n} (hap : o ≠ "app") {Φ Φ' Ψ : Val → Prop}
     (ha : Good (sem (.classical χ) w n σ ρ a) Φ) (pa : ∀ A, Φ A → Good ((tie (.classical χ) w n).force A) Φ')
-    (hs : ∀ A, Φ' A → Good ((tie (.classical χ) w n).strict o [A]) Ψ) :
+    (hs : ∀ A, Φ' A → Good ((tie (.classical χ) w n).strict o [A]) Ψ)
+    (hk : Ctx.strictOps.contains o = true := by decide) :
     Good (Ctx.op.strictOp (tie (.classical χ) w n) σ ρ o [a]) Ψ := by
   unfold Ctx.op.strictOp
   have : (o == "app") = false := by simpa using hap
   have one : ∀ {f : Expr → M Val}, [a].mapM f = (do let A ← f a; pure [A]) := by
     intro f; simp [List.mapM_cons]
-  simp only [this, one, bind_assoc]
+  simp only [this, one, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
   refine ha.bind fun A hA => ?_
   simp only [pure_bind, Bool.false_eq_true, ite_false, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => hs A' hA'
 
 theorem strictOp1_good {σ ρ o a n} (hap : o ≠ "app") {Φ Ψ : Val → Prop}
     (ha : Good (sem (.classical χ) w n σ ρ a) Φ) (pa : ∀ A, Φ A → Good ((tie (.classical χ) w n).force A) Φ)
-    (hs : ∀ A, Φ A → Good ((tie (.classical χ) w n).strict o [A]) Ψ) :
+    (hs : ∀ A, Φ A → Good ((tie (.classical χ) w n).strict o [A]) Ψ)
+    (hk : Ctx.strictOps.contains o = true := by decide) :
     Good (Ctx.op.strictOp (tie (.classical χ) w n) σ ρ o [a]) Ψ :=
-  strictOp1_good' hap ha pa hs
+  strictOp1_good' hap ha pa hs hk
 
 theorem strict_two (c : Ctx) {o A B} (h1 : o ≠ "{}") (h2 : o ≠ "<<>>") (h3 : o ≠ "\\X") :
     c.strict o [A, B] = c.strict2 o A B := by

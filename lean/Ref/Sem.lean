@@ -681,6 +681,16 @@ def force (v : Val) : M Val :=
   | .lazy (.fcn (.set ks) ..) => do c.mkFcn (← ks.mapM fun k => do pure (k, ← c.app v k))
   | v => pure v
 
+/-- The operators `strict` knows. Of any other, ref knows no value,
+whatever its arguments' are. -/
+def strictOps : List String :=
+  ["{}", "<<>>", "\\X", "SubSeq",
+   "PrintT", "TLCEval", "Permutations", "~", "-.", "DOMAIN", "UNION", "SUBSET", "Seq", "Cardinality",
+   "IsFiniteSet", "Len", "Head", "Tail",
+   "Print", "Assert", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "\\subseteq", "\\subset",
+   "\\supseteq", "\\supset", "app", "\\cup", "\\cap", "\\", "->", "Append", "\\o", ":>", "@@",
+   "+", "-", "*", "\\div", "%", "^", "<", ">", "<=", ">=", ".."]
+
 def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   match c.lookup ρ o, args with
   | some (.op ps body ρ'), _ =>
@@ -721,7 +731,7 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   | none, _ => strictOp
 where
   -- A function applied is not forced: a recursive one applies itself.
-  strictOp := do
+  strictOp := if !strictOps.contains o then unknown s!"the operator {o}" else do
     let vs ← args.mapM (c.ev σ ρ)
     c.strict o (← if o == "app" then pure vs else vs.mapM c.force)
 
