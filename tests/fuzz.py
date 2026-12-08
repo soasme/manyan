@@ -112,8 +112,9 @@ config: as modules, worlds of a module of constants and a configuration
 that gives them values in the forms people write (see config_world).
 
 traces: counterexamples whose variable takes random values in turn (the
-values ref mode prints, strings with escapes), as TLC prints them, its
-module extending TLC or not: REF must read each as a behavior whose last
+values ref mode prints, strings with escapes, values long enough that
+TLC breaks them over lines), as TLC prints them, its module extending
+TLC or not: REF must read each as a behavior whose last
 state violates the invariant.
 """
 import argparse
@@ -2029,6 +2030,9 @@ def traces(engine, tlc, reference, runs, seed):
     rng = random.Random(seed)
     values = [v for _, v in valued(engine, standard(rng, runs * 4))]
     values += ['"a\\"b"', '"c\\\\d"', '""', '"t\\te"', '<<"x", {"y"}>>', '[s |-> "q\\"r"]'] * 3
+    values += [rng.choice([f"[k \\in 1..{n} |-> [a |-> k, b |-> {{k, -k}}]]", f"{{<<k, \"s\">> : k \\in 1..{n}}}",
+                           f"[k \\in {{\"u\", \"v\"}} |-> 1..{n}]", f"SUBSET (1..{n % 5 + 2})"])
+               for n in (rng.randint(8, 40) for _ in range(runs // 4))]   # longer than TLC prints on one line
     counts, failed = collections.Counter(), 0
     for _ in range(runs):
         vs = rng.sample(values, rng.randint(2, 4))
