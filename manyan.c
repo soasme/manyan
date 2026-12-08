@@ -15230,8 +15230,10 @@ static void dump_close(void) {
    violation, which it reports, or 0. */
 
 static int check_initial(Value **st) {
-    int bad = check_list(invariants, ninvariants, st);
-    if (bad >= 0) {
+    /* Going on, TLC reports each invariant the initial state violates (of a
+       successor, only the first) */
+    for (int from = 0, bad; (bad = check_list(invariants + from, ninvariants - from, st)) >= 0; from = bad + 1) {
+        bad += from;
         begin_message(2107, M_ERROR), printf("Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
         if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
         end_message(2107);
@@ -15240,7 +15242,7 @@ static int check_initial(Value **st) {
         if (!keep_going || simulating) post_behavior(&st, (int[]){-1}, 1, 0, 0, 0);   /* going on, TLC's CounterExample is empty */
         if (!keep_going || simulating) return MANYAN_VIOLATION_SAFETY;
     }
-    bad = check_list(implied_inits, nimplied_inits, st);
+    int bad = check_list(implied_inits, nimplied_inits, st);
     if (bad >= 0) {
         begin_message(2108, M_ERROR), printf("Property %s is violated by the initial state:\n", S(implied_inits[bad].name)), found_violated(implied_inits[bad].name);
         if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
