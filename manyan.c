@@ -18205,6 +18205,9 @@ static Value *trace_value(void) {
     for (int i = 0; i < nvars; i++)
         if (!((Value **)l.v[l.n - 1])[i])
             fail("In evaluating TLCExt!Trace, the state is not completely specified yet (variable %s undefined).", S(vars[i]->name));
+    /* TLC's simulator records each state with its action, which a state
+       Init is making has none of */
+    if (simulating && gen_init) fail("Cannot invoke \"tlc2.tool.Action.getParameters()\" because \"action\" is null");
     Value *t = mk_tuple(l.n);
     for (int i = 0; i < l.n; i++) t->u.fcn.vals[i] = state_record((Value **)l.v[i]);
     return t;

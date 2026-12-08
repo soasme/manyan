@@ -1,0 +1,11 @@
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException,
+but it produced the following error:
+Cannot invoke "tlc2.tool.Action.getParameters()" because "action" is null
+The number of states generated: N
+Simulation using seed N and aril N
+exit 255

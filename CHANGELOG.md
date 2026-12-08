@@ -41,6 +41,8 @@ Unreleased:
 - `-dump` writes each state as it was made, and its successors as made
   from it, as TLC keeps them: `SUBSET S` carried into a successor is
   written as written, not enumerated.
+- `Trace` in the initial predicate of a simulation fails, as TLC's does:
+  the state Init is making has no action to record.
 
 2026-12-08 0.22.0:
 
