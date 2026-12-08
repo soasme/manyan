@@ -81,7 +81,9 @@ reference cannot compute, is left out. The reference also compares each
 expression with twins written otherwise, its sets kept unevaluated or
 its functions recursive: where both have a value, it is one. And with
 parentheses dropped at random: REF must read it as the engine does,
-whose parser is SANY's, so find it the value the engine prints.
+whose parser is SANY's, so find it the value the engine prints. And REF
+writes each back as TLA+ (`ref print`): its parser must read the
+writing back as the expression.
 
 workers: checks random models of 10^4 to 3*10^5 states, past the
 thresholds where workers expand levels, compute fingerprints and
@@ -617,8 +619,10 @@ def ref(engine, reference, runs, seed):
     same = sum(a == "same" for a in answers)
     print(f"{same}/{runs} random expressions have manyan's value by lean/, {failed} another; {left_out(answers)}")
     # An expression's value cannot depend on how its values are written.
+    every = list(exprs)
     for gen in Unevaluated, Recursive:
         twins = standard(random.Random(seed), runs, gen)
+        every += twins
         done = subprocess.run([reference], input="".join(f"{t}\t{e}\n" for t, e in zip(twins, exprs)),
                               stdout=subprocess.PIPE, text=True, timeout=600, check=True)
         answers = done.stdout.splitlines()
@@ -640,7 +644,18 @@ def ref(engine, reference, runs, seed):
         print(f"FAIL {e}\n--- manyan\n{v}\n--- lean/, with fewer parentheses\n{a}")
     print(f"{sum(a == 'same' for a in answers)}/{len(pairs)} with fewer parentheses have manyan's value by lean/, "
           f"{len(wrong)} another; {left_out(answers)}")
-    return failed + len(wrong)
+    # REF writes each expression back as TLA+, and its parser reads the writing back as it.
+    every += [e for e, _ in pairs]
+    done = subprocess.run([reference, "print"], input="".join(f"{e}\n" for e in every),
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=600)
+    answers = done.stdout.splitlines()
+    assert len(answers) == len(every), done.stdout
+    unread = [(e, a) for e, a in zip(every, answers) if " reads back as " in a or " does not read: " in a]
+    for e, a in unread:
+        print(f"FAIL {e}\n--- lean/, written back\n{a}")
+    written = sum(not a.startswith("error:") for a in answers)
+    print(f"{written}/{len(every)} written back by lean/ and read back as themselves, {len(unread)} not")
+    return failed + len(wrong) + len(unread)
 
 
 class Machine:
