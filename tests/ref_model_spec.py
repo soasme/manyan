@@ -3,7 +3,8 @@ should be the one TLA+'s meaning gives.
 
 Of a test's expected output: with no error, its distinct states and the
 depth of the search; with an invariant violated or a deadlock, that ref
-finds it at the length of the trace, and nothing before; with a temporal
+finds it at the length of the trace, and nothing before (where the
+levels never end, ref searches as far as the first error: `cut`); with a temporal
 property violated, that ref finds one violated; with an assumption false,
 that ref finds one false; and where the configuration names no behavior,
 so TLC checks the assumptions alone, that they hold. A test whose options
@@ -62,7 +63,7 @@ def verdict(lines):
         w = line.split()
         if not w:
             continue
-        if w[0] in ("states", "init", "depth", "deadlock") and len(w) == 2 and w[1].isdigit():
+        if w[0] in ("states", "init", "depth", "deadlock", "cut") and len(w) == 2 and w[1].isdigit():
             got[w[0]] = int(w[1])
         elif w[0] == "invariant" and len(w) == 3:
             got["invariants"][w[1]] = int(w[2])
@@ -71,6 +72,14 @@ def verdict(lines):
         else:
             return line.split(":")[0]
     return got
+
+
+def errors(got, opts):
+    """The invariants ref finds violated, and a deadlock where TLC checks for one: name to depth."""
+    bad = dict(got["invariants"])
+    if "-deadlock" not in opts and "deadlock" in got:
+        bad["deadlock"] = got["deadlock"]
+    return bad
 
 
 def compare(want, got, opts):
@@ -85,9 +94,9 @@ def compare(want, got, opts):
         if (got.get("states"), got.get("depth")) != (want["states"], want["depth"]):
             return f"states {got.get('states')} depth {got.get('depth')}, the test {want['states']} and {want['depth']}"
         return None
-    bad = dict(got["invariants"])
-    if "-deadlock" not in opts and "deadlock" in got:
-        bad["deadlock"] = got["deadlock"]
+    bad = errors(got, opts)
+    if "cut" in got and "invariant" not in want and "deadlock" not in want:
+        return f"in the first {got['cut']} levels {bad}, the test {want}"
     if "property" in want:
         return None if "violated" in got["properties"].values() else f"no property violated: {got['properties']}"
     name, at = want["invariant"] if "invariant" in want else ("deadlock", want["deadlock"])
@@ -115,12 +124,16 @@ def one(path):
         spec_runner.stage(path, d)
         _, text, _, killed = spec_runner.guarded([str(ref), "model", path.name, path.stem + ".cfg"], d, 10, 1000)
     if killed:
+        if "-v" in sys.argv:
+            print(path.relative_to(spec_runner.SPEC), "|", killed, flush=True)
         return path, killed.split()[0] + " " + killed.split()[-1], None
     got = verdict(text.strip().split("\n"))
     if isinstance(got, str):
         if "-v" in sys.argv:
             print(path.relative_to(spec_runner.SPEC), "|", text.strip().split("\n")[-1][:200], flush=True)
         return path, got, None
+    if "cut" in got and not errors(got, opts):
+        return path, "cut short", None   # its errors, a deadlock TLC does not check for
     return path, "agrees", compare(want, got, opts)
 
 

@@ -74,6 +74,13 @@ them. `CONSTRAINT` is TLC's, not TLA⁺'s:
 a state outside it is checked against the invariants, the step to it
 against the action properties, and it is not explored.
 
+With no universe the levels may never end. `ref model` then searches 16
+levels, then 256, 4096 and 65536, until the search ends or its levels
+show an invariant violated or a deadlock at a depth they cover; then it
+prints `cut N`, the levels searched, and the errors of those levels, no
+states, depth or properties. An error deeper than `N` may be missing,
+none shallower is.
+
 `Ref/Behavior.lean` says what these verdicts mean, over behaviors. A
 behavior is an infinite sequence of states, and a behavior of a system
 is one whose first state is initial and whose every step is a step of
@@ -85,7 +92,11 @@ known by its key, where keys tell states apart no more finely than steps
 do (`Sys.Cong`). So the least depth the checker reports for an invariant
 or a deadlock (`firstBad`) is the least position where some behavior
 violates it, and where nothing is reported, no behavior violates it
-(`firstBad_some`, `firstBad_none`). If `TRACE` is accepted, it starts a
+(`firstBad_some`, `firstBad_none`). A search cut short, `exploreTo`, has
+the first levels of `explore`: each state reachable in fewer steps than
+it has levels is found, at its least depth (`exploreTo_sound`,
+`exploreTo_complete`, `exploreTo_least`), and the errors `cut N` prints
+are of states reachable there (`Model.cut_invariant`, `Model.cut_deadlock`). If `TRACE` is accepted, it starts a
 behavior (`accepts_behaves`), and a lasso draws one
 (`lasso_behaves`). `Ltl.Sat` says when a formula holds of a behavior,
 and `WF` and `SF` as the checker writes them mean what *Specifying

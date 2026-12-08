@@ -879,22 +879,37 @@ def outsideViolates (c : Ctx) (outside : List (Option State × State × Nat)) (e
       | (none, _, _) => pure false
   | none => pure false
 
-def Model.check (md : Model) : M Verdict := do
-  let (levels, initOutside) ← md.explore
-  let g := graph levels
-  let c := md.c
-  let outside := outsideOf levels initOutside
-  let least := leastBad outside
-  let violates (ρ : Env) (e : Expr) (s : State) : M Bool := do pure !(← holds c s none ρ e)
+/-- The errors TLC reports as it finds states, of the levels: each
+invariant violated, with the least depth of a state that violates it,
+in the levels or outside the constraints; and the least depth of a
+deadlock. -/
+def Model.errors (md : Model) (levels : List (List (Visit State (List State)))) (initOutside : List State) :
+    M (List (String × Nat) × Option Nat) := do
+  let least := leastBad (outsideOf levels initOutside)
+  let violates (e : Expr) (s : State) : M Bool := do pure !(← holds md.c s none [] e)
   let invariants ← md.invariants.filterMapM fun (x, e) => do
-    let found := (← firstBad (violates [] e) levels).map (· + 1)
-    pure ((← least found (violates [] e)).map (x, ·))
+    let found := (← firstBad (violates e) levels).map (· + 1)
+    pure ((← least found (violates e)).map (x, ·))
   let deadlock ← match md.deadlock, md.next with
     | true, some (n, ρ) => do pure ((← firstBad (fun s => do pure !(← md.moves (n, ρ) s)) levels).map (· + 1))
     | _, _ => pure none
+  pure (invariants, deadlock)
+
+def Model.check (md : Model) : M Verdict := do
+  let (levels, initOutside) ← md.explore
+  let g := graph levels
+  let (invariants, deadlock) ← md.errors levels initOutside
   let properties ← md.properties.mapM fun (x, e) => do
-    pure (x, !(← if ← outsideViolates c outside e then pure true else md.violatedIn g e))
+    pure (x, !(← if ← outsideViolates md.c (outsideOf levels initOutside) e then pure true else md.violatedIn g e))
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }
+
+/-- The first `fuel` levels of the search `Model.explore` makes, whether
+it has more, and the initial states outside the constraints. -/
+def Model.exploreTo (md : Model) (fuel : Nat) :
+    M (List (List (Visit State (List State))) × Bool × List State) := do
+  let (init, outside) ← md.initial
+  let (levels, cut) ← exploreToFast stateKey md.successors fuel init
+  pure (levels, cut, outside)
 
 end Ref
