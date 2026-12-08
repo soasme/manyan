@@ -167,6 +167,25 @@ def hideLocals (n : Module) : Module :=
   { n with defs := n.defs.map fun (d, ps, e) => (if n.locals.contains d then hidden d else d, ps, e.rename f ps),
            assumes := n.assumes.map (·.rename f), locals := [] }
 
+/-- `mods`, each with a definition `D!p` for each name `…D!p` a module
+uses where `D` is a definition of it and `p` names a part of `D`
+(`select`): an instance's `I!D!p` is then its `D!p`. -/
+def withParts (mods : List Module) : List Module :=
+  let used := (mods.flatMap fun m => (m.defs.map (·.2.2) ++ m.assumes ++
+    m.instances.flatMap (·.substs.map (·.2))).flatMap Expr.uses).eraseDups.filter (·.contains '!')
+  mods.map fun m =>
+    let parts := m.surface.flatMap fun (d, ps, e) => used.filterMap fun u =>
+      let cs := u.splitOn "!"
+      (List.range cs.length).findSome? fun i =>
+        let path := cs.drop (i + 1)
+        if cs[i]! != d || path.isEmpty then none else
+        let x := "!".intercalate (d :: path)
+        if m.defs.any (·.1 == x) then none else
+        match select ps e path with
+        | .ok (qs, e) => some (x, qs, e)
+        | .error _ => none
+    { m with defs := m.defs ++ parts.foldl (fun out p => if out.any (·.1 == p.1) then out else out ++ [p]) [] }
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
@@ -174,7 +193,7 @@ constants `I!v(p)` the expressions substituted for them (by default, the
 names themselves). A module not in `mods` is a standard one. A definition
 `D` of a module `N` with `(N, D)` in `over` is what the configuration gives it,
 under a name no module can write, `$cfg!N!D`. -/
-partial def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) :
+partial def flattenParts (mods : List Module) (m : Module) (over : List (String × String) := []) :
     M Module := do
   checkScope mods m
   for (n, x) in over do
@@ -184,14 +203,14 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
   let mut out : Module := { m with extends_ := [], instances := [], defs := [] }
   for x in m.extends_ do
     if let some e := find x then
-      let e := hideLocals (← flatten mods e over)
+      let e := hideLocals (← flattenParts mods e over)
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
     if (find i.module).isNone && standardModules.contains i.module then continue
     let some n := find i.module | undef s!"INSTANCE {i.module}, a module not found"
-    let n := hideLocals (← flatten mods n over)
+    let n := hideLocals (← flattenParts mods n over)
     let p := if i.name.isEmpty then "" else i.name ++ "!"
     let declared := n.vars ++ n.consts
     let own := declared ++ n.defs.map (·.1)
@@ -250,6 +269,12 @@ partial def flatten (mods : List Module) (m : Module) (over : List (String × St
       | args => .op x (args.getD [])
   let mine := mine.map fun (d, ps, e) => (d, ps, e.rename capture)
   pure { out with defs := out.defs ++ mine, arities := given ++ out.arities }
+
+/-- `flattenParts` of the modules with the parts of definitions they name (`withParts`). -/
+def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) : M Module :=
+  match withParts (m :: mods) with
+  | m :: mods => flattenParts mods m over
+  | [] => flattenParts mods m over
 
 /-- The names of `e` that nothing in `defs` defines, as the model values
 they are in a trace; in a configuration, where `defs` is empty, every

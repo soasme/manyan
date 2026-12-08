@@ -38,9 +38,9 @@ def prefixes : List (String × Nat) :=
   [("-.", 12), ("~", 4), ("[]", 4), ("<>", 4), ("DOMAIN", 9), ("SUBSET", 8), ("UNION", 8),
    ("ENABLED", 16), ("UNCHANGED", 16)]
 
-/-- A name as TLA⁺ writes it, `I!D` for an instance's. -/
+/-- A name as TLA⁺ writes it, `I!D` for an instance's or a part's, as `D!lab!1`. -/
 def surface (x : String) : Bool :=
-  x.any Char.isAlpha && x.all fun c => c.isAlphanum || c == '_' || c == '!'
+  x.any Char.isAlpha && x.all (fun c => c.isAlphanum || c == '_' || c == '!') && !(x.splitOn "!").any (·.isEmpty)
 
 def strLit (s : String) : String :=
   "\"" ++ String.join (s.toList.map fun
@@ -96,6 +96,7 @@ partial def show_ : Expr → Option Shown
       pure s!"!{String.join keys} = {(← show_ v).s}"
     pure { s := s!"[{(← show_ f).s} EXCEPT {", ".intercalate us}]" }
   | .letIn x ps d body => do
+    if x.contains '!' then none   -- a definition of a part the parser makes, `D!1`
     let d ← show_ d
     let defn ← match ps with
       | [] => if surface x then pure x else none
