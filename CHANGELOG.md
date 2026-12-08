@@ -62,6 +62,10 @@ Unreleased:
   TLC's equality message there.
 - `{} \cup S` is `S` as it is, as in TLC: an interval stays an interval
   where an error prints it.
+- With `-dump`, a value taken from a stored state no longer names the
+  expression that made it in an error, as TLC's does not.
+- `-dump dot -difftrace` evaluates a successor's ALIAS before the state
+  it follows, as TLC does, so what the ALIAS prints comes in TLC's order.
 
 2026-12-08 0.22.0:
 

@@ -14590,10 +14590,16 @@ static int shown_was(Value *record, Value **st, int name, Value *v) {
     return unchanged(was, v);
 }
 
+static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff);
 static void trace_state_text(Buf *b, Value **st, Value **next, int level, int diff) {
     if (!alias_name) { state_text(b, st); return; }
     Buf why = {0};
     Value *v = alias_value(st, next, level, &why);
+    alias_text(b, st, v, why, diff);
+}
+
+/* State st as its ALIAS v shows it, or, v NULL, failed, why. */
+static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff) {
     Def *d = v ? late_def(alias_name, "alias", &why) : NULL;
     Value *was_record = shown_record;
     Value **was_state = shown_state;
@@ -15172,6 +15178,18 @@ static FILE *dump_file;
 static Value ***made_states;
 static int nmade;
 static Value *kept_for_good(Value *v);
+/* v without the expressions that made it and its parts. */
+static void drop_sources(Value *v) {
+    if (v->kind == V_SET) {
+        v->u.set.source = NULL;
+        for (int i = 0; i < v->n; i++) drop_sources(v->u.set.elems[i]);
+    } else if (v->kind == V_TUPLE || v->kind == V_FCN) {
+        v->u.fcn.source = NULL;
+        for (int i = 0; i < v->n; i++) drop_sources(v->u.fcn.vals[i]);
+    }
+}
+/* A state as made, which TLC's state queue gives back as written, but,
+   written out and read back, with no sources. */
 static void keep_made(int idx, Value **st) {
     if (!dump_file) return;
     if (idx >= nmade) {
@@ -15184,7 +15202,10 @@ static void keep_made(int idx, Value **st) {
     Arena *saved = arena;
     arena = &perm_arena;
     made_states[idx] = NEWN(Value *, nvars);
-    for (int i = 0; i < nvars; i++) made_states[idx][i] = kept_for_good(st[i]);
+    for (int i = 0; i < nvars; i++) {
+        made_states[idx][i] = kept_for_good(st[i]);
+        if (made_states[idx][i] != st[i]) drop_sources(made_states[idx][i]);
+    }
     arena = saved;
 }
 static Value **expanded_state(int idx) { return idx < nmade && made_states[idx] ? made_states[idx] : decode_state(idx); }
@@ -15206,9 +15227,13 @@ static char *dot_label(Value **st, Value **prev, int level) {
     size_t len = 0;
     if (level) {   /* an ALIAS may fail: the text in no stream left open */
         Value *was_record = shown_record, **was_state = shown_state;
-        Buf a = {0};
-        if (prev) trace_state_text(&a, prev, NULL, level - 1, 0), a.n = 0;   /* shown before it */
-        trace_state_text(&a, st, NULL, level, prev != NULL);
+        Buf a = {0}, why = {0};
+        /* TLC evaluates the state's ALIAS after its successor's, to diff
+           against, and not where the successor's is no record, but a value */
+        Value *v = alias_value(st, NULL, level, &why);
+        if (prev && (!v || fcn_is_record(v))) trace_state_text(&a, prev, NULL, level - 1, 0), a.n = 0;
+        else if (prev) shown_record = NULL, shown_state = prev;
+        alias_text(&a, st, v, why, prev != NULL);
         buf_puts(&a, "");
         shown_record = was_record, shown_state = was_state;
         text = a.s, len = a.n;
