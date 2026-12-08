@@ -184,6 +184,11 @@ def Lazy.infinite : Lazy → Bool
   | .product fs => manyProduct fs
   | _ => false
 
+/-- The elements of an enumerated set. -/
+def setList : Val → Option (List Val)
+  | .set l => some l
+  | _ => none
+
 def tuple (vs : List Val) : Val :=
   .fcn ((List.range vs.length).map (fun i => Val.int (i + 1 : Nat)) |>.zip vs)
 
@@ -404,12 +409,9 @@ def tuples : List (List Val) → Option (List (List Val))
     else some (f.flatMap fun v => rest.map (v :: ·))
 
 def product (factors : List Val) : M Val := do
-  let sets ← factors.mapM fun f => match f with
-    | .set l => pure (some l)
-    | .lazy _ => if f.isSet then pure none else undef "\\X of a value that is not a set"
-    | _ => undef "\\X of a value that is not a set"
-  if sets.any (fun s => match s with | some [] => true | _ => false) then return .set []
-  match sets.mapM id with
+  if !factors.all (·.isSet) then undef "\\X of a value that is not a set" else
+  if factors.any (fun | .set [] => true | _ => false) then return .set []
+  match factors.mapM setList with
   | some ls => match tuples ls with
     | some ts => pure (.set (ts.map tuple))
     | none => pure (.lazy (.product factors))
