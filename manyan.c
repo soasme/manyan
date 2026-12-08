@@ -1558,6 +1558,14 @@ static int as_record(Value *f);
 
 /* The standard order (§7.4). Model values come first; other values of
    different kinds cannot be compared. */
+/* The key of b, a function over keys that are not integers, where a is
+   over an interval, as TLC keeps the domains of each (FcnRcdValue's intv). */
+static Value *not_interval_key(Value *a, Value *b) {
+    int ia = a->kind == V_TUPLE || (a->range && a->made != MADE_RECORD);
+    int ib = b->kind == V_TUPLE || (b->range && b->made != MADE_RECORD);
+    Value *k = ia != ib && a->n ? fcn_key(ia ? b : a, 0) : NULL;
+    return k && k->kind != V_INT ? k : NULL;
+}
 static int vcmp(Value *a, Value *b) {
     if (a->kind == b->kind && a->kind <= V_MODEL) return (a->u.i > b->u.i) - (a->u.i < b->u.i);
     if (a == b) return 0;
@@ -1590,6 +1598,9 @@ static int vcmp(Value *a, Value *b) {
         if (a->made == MADE_RECORD && !as_record(b)) compare_error(a, b);
         if (a->n != b->n) return a->n < b->n ? -1 : 1;
         fp_enter(src);
+        Value *k = not_interval_key(a, b);
+        if (k) fail(a->kind == V_TUPLE || a->range ? "Attempted to compare integer with non-integer:\n%s."
+                                                   : "Attempted to compare integer with non-integer\n%s.", pretty(k));
         for (int i = 0; i < a->n && !c && (a->kind != V_TUPLE || b->kind != V_TUPLE); i++) {   /* the domains first, as TLC */
             Value *x = fcn_key(a, i), *y = fcn_key(b, i);
             c = x->kind == y->kind && x->kind <= V_MODEL ? (x->u.i > y->u.i) - (x->u.i < y->u.i) : vcmp(x, y);
@@ -1662,6 +1673,8 @@ static int veq(Value *a, Value *b) {
         if (a->made == MADE_RECORD && !as_record(b)) equality_error(a, b);
         if (a->n != b->n) return 0;
         fp_enter(src);
+        Value *k = not_interval_key(a, b);
+        if (k) fail("Attempted to compare an integer with non-integer:\n%s.", pretty(k));
         if (a->kind != V_TUPLE || b->kind != V_TUPLE)
             for (int i = 0; i < a->n && same; i++) same = veq(fcn_key(a, i), fcn_key(b, i));
         for (int i = 0; i < a->n && same; i++) same = veq(a->u.fcn.vals[i], b->u.fcn.vals[i]);

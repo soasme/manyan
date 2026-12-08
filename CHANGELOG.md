@@ -46,6 +46,8 @@ Unreleased:
 - `-dump dot` labels a successor through the ALIAS before TLC has the
   state in its trace: `Trace` fails there, as TLC's does, an
   `_ALIASEvalError` in the label naming TLC's worker count.
+- A function over an interval, such as a tuple, compared with one over
+  strings fails with TLC's message, which names the first string key.
 
 2026-12-08 0.22.0:
 

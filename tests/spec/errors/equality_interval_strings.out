@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 50 of module equality_interval_strings failed.
+Attempted to compare an integer with non-integer:
+"a".
+exit 10

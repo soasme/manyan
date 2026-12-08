@@ -1,0 +1,7 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 64 of module compare_interval_strings failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to compare integer with non-integer
+"a".
+exit 10
