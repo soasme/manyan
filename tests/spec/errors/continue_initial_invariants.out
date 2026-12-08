@@ -1,0 +1,19 @@
+Error: Invariant Inv1 is violated by the initial state:
+s = 1
+
+Error: Invariant Inv2 is violated by the initial state:
+s = 1
+
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv2 is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = 1
+
+State 2: <Next line 8, col 9 to line 8, col 27 of module continue_initial_invariants>
+s = 2
+
+Model checking completed. No error has been found.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0
