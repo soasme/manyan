@@ -578,7 +578,10 @@ unevaluated (`Ref/Sets.lean`):
 - `ENABLED A` is `TRUE` where some state of the universe is a next state
   `A` allows, and `FALSE` where none is (`enabled_sem`).
 - `a \div b` and `a % b`, for `b > 0`, are the only `q` and `r` with
-  `a = b * q + r` and `0 <= r < b`, and `undef` for `b <= 0` (`divmod`).
+  `a = b * q + r` and `0 <= r < b`, and `undef` for `b <= 0` (`divmod`);
+  `+`, `-`, `*`, `^` and the comparisons are Lean's `Int`'s
+  (`arith_int`), and `a..b` lists the integers from `a` to `b`, each once
+  (`range_mem`).
 
 ## What it decides
 

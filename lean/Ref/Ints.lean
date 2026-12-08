@@ -6,7 +6,9 @@ import Ref.Sem
 `a \div b` and `a % b`, for `b > 0`, are the `q` and `r` with
 `a = b * q + r` and `0 <= r < b`, of the evaluator at any depth and for
 any oracle; for `b <= 0` they are `undef`, which TLA⁺ leaves them
-(`divmod`).
+(`divmod`). `+`, `-`, `*`, `^` and the comparisons are Lean's `Int`'s
+(`arith_int`), and `a..b` lists the integers from `a` to `b`, each once
+(`range_mem`).
 -/
 namespace Ref
 
@@ -42,5 +44,34 @@ theorem divmod (c : Ctx) (a b : Int) :
       omega
   subst hq
   exact ⟨rfl, by omega⟩
+
+/-- `+`, `-`, `*`, `^` (to a positive power) and the comparisons, of the
+evaluator at any depth and for any oracle, are Lean's `Int`'s. -/
+theorem arith_int (c : Ctx) (a b : Int) :
+    c.strict2 "+" (.int a) (.int b) = .ok (.int (a + b)) ∧
+    c.strict2 "-" (.int a) (.int b) = .ok (.int (a - b)) ∧
+    c.strict2 "*" (.int a) (.int b) = .ok (.int (a * b)) ∧
+    (b > 0 → c.strict2 "^" (.int a) (.int b) = .ok (.int (a ^ b.toNat))) ∧
+    c.strict2 "<" (.int a) (.int b) = .ok (.bool (decide (a < b))) ∧
+    c.strict2 ">" (.int a) (.int b) = .ok (.bool (decide (a > b))) ∧
+    c.strict2 "<=" (.int a) (.int b) = .ok (.bool (decide (a ≤ b))) ∧
+    c.strict2 ">=" (.int a) (.int b) = .ok (.bool (decide (a ≥ b))) := by
+  refine ⟨rfl, rfl, rfl, fun hb => ?_, rfl, rfl, rfl, rfl⟩
+  show (if b > 0 || (b == 0 && a != 0) then pure (Val.int (a ^ b.toNat)) else undef _) = _
+  rw [ite_eq_left (by simp [hb])]; rfl
+
+/-- `a..b`, of fewer elements than a set may enumerate: the integers from
+`a` to `b`, each once. -/
+theorem range_mem (c : Ctx) (a b : Int) (h : b - a < limit) :
+    ∃ l, c.strict2 ".." (.int a) (.int b) = .ok (.set l) ∧ l.Nodup ∧
+      ∀ v, v ∈ l ↔ ∃ i, v = .int i ∧ a ≤ i ∧ i ≤ b := by
+  refine ⟨(List.range (b - a + 1).toNat).map fun (i : Nat) => .int (a + i), ?_, ?_, fun v => ?_⟩
+  · show (if b - a ≥ limit then unknown _ else pure _) = _
+    rw [ite_eq_right (by omega)]; rfl
+  · exact List.Pairwise.map _ (fun i j hij e => hij (by simp only [Val.int.injEq] at e; omega)) List.nodup_range
+  · simp only [List.mem_map, List.mem_range]
+    constructor
+    · rintro ⟨i, hi, rfl⟩; exact ⟨a + i, rfl, by omega, by omega⟩
+    · rintro ⟨i, rfl, h1, h2⟩; exact ⟨(i - a).toNat, by omega, by congr 1; omega⟩
 
 end Ref
