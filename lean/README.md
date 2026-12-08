@@ -452,7 +452,10 @@ the names `ρ` binds their denotations):
   for a `LAMBDA` or an operator's name, else the expression), so a
   parameter applied, `F(x)`, is a call too (`exApply_three`:
   `Apply(LAMBDA y : y + 1, 2)` is `unknown` or `3`); `IF p THEN a ELSE b`,
-  where the branch taken is in the fragment; names `ρ` binds to values of the kind; `f[a]` for `a` in
+  where the branch taken is in the fragment; `CASE p1 -> e1 [] ... []
+  OTHER -> e`, its guards in the fragment and the arms whose guards hold
+  (`OTHER`'s where none does, else some must), their values equal, as
+  TLA⁺ makes `CASE` a `CHOOSE` among them (`denArms`); names `ρ` binds to values of the kind; `f[a]` for `a` in
   `DOMAIN f`; and `CHOOSE x \in S : p`, some member of `S` satisfying
   `p`, each member a value's (`Den.Rep`: trivial for atoms, an
   enumeration for a set), for χ a choice function: the reference takes
@@ -478,8 +481,8 @@ the names `ρ` binds their denotations):
   least, through `IF` and `LET`), where some function solves `e` for `f`
   (its denotation is one, `D.fix`), and `e` is in the fragment with `f`
   bound to a function as claimed at each level and depth below;
-- Booleans: `=` and `\in` of any kind, `\subseteq` of sets of atoms,
-  `/\`, `\/`, `~`, `\A x \in S : p`, `\E x \in S : p` over a set of
+- Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
+  `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p`, `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 
 A kind (`Kind`) is atoms, Booleans, functions from atoms to a kind, or
