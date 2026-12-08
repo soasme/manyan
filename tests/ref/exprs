@@ -62,3 +62,5 @@ Fold(LAMBDA a, b : a * b, 2, 3)
 Len([i \in Nat \ Nat |-> i])
 SelectSeq([i \in Nat \ Nat |-> i], LAMBDA x : TRUE)
 Len([i \in Nat |-> i])
+4 \in {2 * x : x \in Nat}
+UNION {{x} : x \in Nat}

@@ -259,10 +259,11 @@ def asInt : Val → M Int
   | .int n => pure n
   | _ => undef "an integer operand that is not an integer"
 
+/-- A set's elements. One not enumerated, infinite or not, may still
+have a value where its elements are needed (`{e : x \in Nat}`). -/
 def asSet : Val → M (List Val)
   | .set l => pure l
-  | .lazy s => if s.infinite then undef "an infinite set where a finite one is needed"
-               else unknown "a set not enumerated where its elements are needed"
+  | .lazy _ => unknown "a set not enumerated where its elements are needed"
   | _ => undef "a set operand that is not a set"
 
 /-- `TRUE` if one is, `FALSE` if all are, else `unknown` if one is, else
