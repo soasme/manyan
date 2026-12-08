@@ -767,6 +767,7 @@ static int coverage = -1;   /* minutes between TLC's coverage statistics (-cover
 static void cov_report(void);
 static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
+static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
 
 static void frame_push(Expr *e) {
     if (nframes == capframes) frames = xrealloc(frames, sizeof(Expr *) * (size_t)(capframes = capframes ? 2 * capframes : 256));
@@ -797,7 +798,7 @@ static void error_reset(void) {
 static int silent_errors;      /* inside try_realize: error messages are discarded */
 
 static _Noreturn void raise_error(void) {
-    if (tracking == 1 && nfrozen < 0 && !silent_errors) {
+    if (tracking == 1 && nfrozen < 0 && !silent_errors && nframes > frame_floor) {
         int nfp = fp_depth < 64 ? fp_depth : 64;
         frozen = xmalloc(sizeof(Expr *) * (size_t)(nframes + nfp + 1));
         if (nframes) memcpy(frozen, frames, sizeof(Expr *) * (size_t)nframes);
@@ -14434,14 +14435,29 @@ static int check_initial(Value **st);
 static int sim_stopped;   /* TLC's simulator stopped by an exception, or a violation by an initial state */
 
 static int replay_emit(void) {
+    int complete = 1;
+    for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
     if (!replay_found) {
-        int complete = 1;
-        for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
         replay_found = complete && replay_target && fingerprint(gen_target, cur_level + 1) == replay_fp;
         if (replay_found) {   /* normalized, as a state TLC keeps */
             replay_match = memcpy(NEWN(Value *, nvars), gen_target, sizeof(Value *) * (size_t)nvars);
             for (int i = 0; i < nvars; i++) materialize(replay_match[i]);
         }
+    }
+    if (replay_checks && complete) {
+        /* TLC fingerprints the state in Init's frame: an error a value's
+           evaluation raises there is the error, with its call stack */
+        EvalState es = eval_save();
+        ErrorState er = error_save();
+        sigjmp_buf *outer = handler, here;
+        handler = &here;
+        frame_floor = nframes;
+        if (!sigsetjmp(here, 0)) fingerprint(gen_target, cur_level + 1);
+        frame_floor = -1;
+        handler = outer;
+        if (nfrozen > 0) raise_error();
+        eval_restore(es);
+        error_restore(&er);
     }
     if (replay_checks) {
         if (ntemporal_props && !live_init_failed) eval_init_lits(gen_target);   /* reported */
@@ -15602,8 +15618,8 @@ static int next_emit(void) {
     /* As TLC: a state outside the model is not kept, but its invariants
        are checked each time it is found. */
     if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, st) >= 0) {
-        int bad = check_list(invariants, ninvariants, st);
         violation_fresh = 0;
+        int bad = check_list(invariants, ninvariants, st);
         if (bad >= 0) {
             live_first();
             message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
@@ -18073,7 +18089,9 @@ static int search(void) {
                 if (replay_error(expanding_state)) print_next_failure(expanding, NULL, 0, failed = eval_failure_status());
             }
             if (failed) evaluating_left_out();
-            print_counts(nstates - expanded - 1);
+            print_counts(nstates - expanded - violation_fresh);
+            if (!violation_fresh && !failed && !keep_going)   /* outside the model, TLC's replay fails as an evaluation */
+                return error_module == 1 ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
             return failed ? failed : keep_going ? MANYAN_ERROR : MANYAN_FAILURE_SAFETY_EVAL;
         }
         Value **from = decode_state(expanding);
