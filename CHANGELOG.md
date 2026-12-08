@@ -65,6 +65,14 @@ Unreleased:
   and such a state, or one with `S \cup T` TLC cannot enumerate, is
   printed as it is defined, where Manyan failed printing it (tlc-021,
   tlaplus#815).
+- `-symbolic`: `x \div y` and `x % y` for `y < 0` are one value for each
+  `x` and `y`, floored, as in Apalache's solver, where each evaluation
+  was a fresh one and `Q = Q` was violated (apalache-bmc-008); a choice
+  between a finite set and one kept as defined, such as `[BOOLEAN ->
+  BOOLEAN]`, enumerates the latter (apalache-bmc-006); and an element of
+  `[D -> R]` with `R` empty is none, a key of `D` not in the domain
+  needing no value, where Manyan failed with "No element of an empty
+  set" (apalache-bmc-017, -018).
 - An initial state that fails to fingerprint, comparing values whose
   evaluation fails, prints TLC's call stack replaying Init, as TLC
   fingerprints each initial state in Init's frame (tlc-001).

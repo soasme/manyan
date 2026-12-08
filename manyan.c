@@ -24969,8 +24969,9 @@ static void bv_divmod_const(const int *a, int64_t k, int **q, int **r) {
     *r = bv_ite(sign, bv_sub(bv_const(k - 1), m), m);
 }
 
-/* a \div b and a % b for b > 0: a = q * b + r and 0 <= r < b. For other
-   b, as Apalache's solver leaves them, any. */
+/* a \div b and a % b for b > 0: a = q * b + r and 0 <= r < b; for b < 0,
+   floored, b < r <= 0: one value for each a and b, as Apalache's solver
+   has. For b = 0, as it leaves them, any. */
 static void bv_divmod(const int *a, const int *b, int **q, int **r) {
     int64_t k;
     if (bv_value(b, &k) && k > 0 && !(k & (k - 1))) {   /* a shift: floor, as an arithmetic one */
@@ -25001,8 +25002,9 @@ static void bv_divmod(const int *a, const int *b, int **q, int **r) {
     o1 = L_FALSE;
     for (int i = BW; i < w; i++) o1 = g_or(o1, g_xor(m[i], m[BW - 1]));
     int *sum = bv_add_carry(m, *r, L_FALSE, &o2);
-    int ok = g_and(g_and(bv_eq(sum, a), g_and(o1 ^ 1, o2 ^ 1)), g_and(bv_lt(*r, b), bv_lt(*r, zero) ^ 1));
-    sat_add2(bv_lt(zero, b) ^ 1, ok);
+    int fits = g_and(bv_eq(sum, a), g_and(o1 ^ 1, o2 ^ 1));
+    sat_add2(bv_lt(zero, b) ^ 1, g_and(fits, g_and(bv_lt(*r, b), bv_lt(*r, zero) ^ 1)));
+    sat_add2(bv_lt(b, zero) ^ 1, g_and(fits, g_and(bv_lt(b, *r), bv_lt(zero, *r) ^ 1)));   /* floor, b < r <= 0: one value */
 }
 
 /* ---------------------------------------------------------------- symbolic values */
@@ -25286,6 +25288,7 @@ static _Noreturn void kinds_mismatch(SVal *a, SVal *b) {
 }
 
 static SVal *sv_ite(int c, SVal *a, SVal *b);
+static SVal *sv_enum(SVal *s);
 
 /* The elements or pairs of a and b, those of a under c and those of b
    under not c; the same element or key once. */
@@ -25319,6 +25322,8 @@ static SVal *sv_ite(int c, SVal *a, SVal *b) {
     if (sv_class(a) != sv_class(b)) kinds_mismatch(a, b);
     a = sv_open(a);
     b = sv_open(b);
+    if (a->kind == SV_SET && b->kind == SV_INF) b = sv_enum(b);   /* a set kept as defined, by its elements */
+    if (b->kind == SV_SET && a->kind == SV_INF) a = sv_enum(a);
     switch (a->kind) {
     case SV_BOOL: return sv_bool(g_ite(c, a->u.lit, b->u.lit));
     case SV_INT: case SV_ATOM: return sv_bits(a->kind, bv_ite(c, a->u.bits, b->u.bits));
@@ -25347,7 +25352,6 @@ static int *sv_word(SVal *s, Expr *where) {
 static int sv_eq(SVal *a, SVal *b);
 static int sv_in(SVal *x, SVal *s);
 static int filter_holds(SVal *s, SVal *x);
-static SVal *sv_enum(SVal *s);
 
 static int sv_subseteq(SVal *a, SVal *b) {
     a = sv_open(a);
@@ -25659,15 +25663,15 @@ static SVal *sv_pick(SVal *s, int *g) {
         r = sv_fcn(d->n, 0);
         *g = L_TRUE;
         for (int i = 0; i < d->n; i++) {
-            int h;
+            int h, in = d->u.set.guards[i];
             SVal *v = sv_pick(s->u.inf.parts[1], &h);
-            fcn_add(r, d->u.set.elems[i], v, d->u.set.guards[i]);
-            *g = g_and(*g, g_implies(d->u.set.guards[i], h));
-            for (int p = 0; p < i; p++) {
-                int same_k = g_and(g_and(d->u.set.guards[i], d->u.set.guards[p]),
-                                   sv_eq(d->u.set.elems[i], d->u.set.elems[p]));
+            *g = g_and(*g, g_implies(in, h));
+            if (v->kind == SV_UNDEF) continue;   /* the range empty: in the domain, no function; else not a key */
+            for (int p = 0; p < r->n; p++) {
+                int same_k = g_and(g_and(in, r->u.fcn.guards[p]), sv_eq(d->u.set.elems[i], r->u.fcn.keys[p]));
                 if (same_k != L_FALSE) *g = g_and(*g, g_implies(same_k, sv_eq(v, r->u.fcn.vals[p])));
             }
+            fcn_add(r, d->u.set.elems[i], v, in);
         }
         return r;
     }
