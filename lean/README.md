@@ -481,8 +481,8 @@ the names `ρ` binds their denotations):
   least, through `IF` and `LET`), where some function solves `e` for `f`
   (its denotation is one, `D.fix`), and `e` is in the fragment with `f`
   bound to a function as claimed at each level and depth below;
-- Booleans: `=`, `#`, `\in` and `\notin` of any kind, `\subseteq` of
-  sets of atoms, `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p`, `\E x \in S : p` over a set of
+- Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
+  `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p`, `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 
 A kind (`Kind`) is atoms, Booleans, functions from atoms to a kind, or

@@ -30,8 +30,8 @@ The fragment:
   sets of a plain kind), or to functions to one that `e` builds
   enumerated (`Table`: a tuple, a record, an `EXCEPT`), where a function
   solves `e` for `f` (`D.fix`);
-- Booleans: `=`, `#`, `\in` and `\notin` of any kind, `\subseteq` of
-  sets of atoms, `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p` and `\E x \in S : p` over a set of
+- Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
+  `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p` and `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 
 A binder's body is in the fragment for each member of its set and each
@@ -440,8 +440,8 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "\\" [a, b] => D.setOp (fun p q => p ∧ ¬ q) (den δ a) (den δ b)
   | .op "=" [a, b] => ⟨.bool, Den.eqv (den δ a).κ (den δ a).d ((den δ b).get (den δ a).κ)⟩
   | .op "\\in" [a, b] => ⟨.bool, Den.mem (den δ a).κ ((den δ b).get (.set (den δ a).κ)) (den δ a).d⟩
-  | .op "\\subseteq" [a, b] =>
-    ⟨.bool, ∀ v, Den.mem .atom ((den δ a).get (.set .atom)) v → Den.mem .atom ((den δ b).get (.set .atom)) v⟩
+  | .op "\\subseteq" [a, b] => ⟨.bool, ∀ v, Den.mem (den δ a).κ.elem ((den δ a).get (.set (den δ a).κ.elem)) v →
+      Den.mem (den δ a).κ.elem ((den δ b).get (.set (den δ a).κ.elem)) v⟩
   | .op "/\\" [p, q] => ⟨.bool, (den δ p).holds ∧ (den δ q).holds⟩
   | .op "\\/" [p, q] => ⟨.bool, (den δ p).holds ∨ (den δ q).holds⟩
   | .op "~" [p] => ⟨.bool, ¬ (den δ p).holds⟩
@@ -2096,7 +2096,7 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | eq {j k ρ δ a b κ} : Builtin w ρ "=" → Frag j k ρ δ κ a → Frag j k ρ δ κ b → Frag j k ρ δ .bool (.op "=" [a, b])
   | mem {j k ρ δ a b κ} : Builtin w ρ "\\in" → Frag j k ρ δ κ a → Frag j k ρ δ (.set κ) b →
       Frag j k ρ δ .bool (.op "\\in" [a, b])
-  | sub {j k ρ δ a b} : Builtin w ρ "\\subseteq" → Frag j k ρ δ (.set .atom) a → Frag j k ρ δ (.set .atom) b →
+  | sub {j k ρ δ a b κ} : Builtin w ρ "\\subseteq" → Frag j k ρ δ (.set κ) a → Frag j k ρ δ (.set κ) b →
       Frag j k ρ δ .bool (.op "\\subseteq" [a, b])
   | and {j k ρ δ p q} : Builtin w ρ "/\\" → Frag j k ρ δ .bool p → Frag j k ρ δ .bool q →
       Frag j k ρ δ .bool (.op "/\\" [p, q])
@@ -2911,7 +2911,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         simp only [Ctx.strict2]
         exact (Fits.mem_good n hn (by omega) hA hB).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
-  | sub hl _ _ iha ihb =>
+  | @sub _ _ ρ' δ' a b κ hl _ _ iha ihb =>
     fragcase
     refine sem_good fun n hnN σ => ?_
     have hn := Nat.le_of_lt hnN
@@ -2921,8 +2921,13 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       (fun _ h => h.force hn (by omega)) fun A B ⟨P, dP, hA⟩ ⟨Q, dQ, hB⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
         simp only [Ctx.strict2, Ctx.subseteq]
-        exact (all_good n (by omega) hA fun v _ => Atoms.mem hB (by omega) v).map fun c hc =>
-          holds_bool (by simp only [den, dP, dQ, D.get_mk]; exact rfl) hc
+        have dS : den δ' (.op "\\subseteq" [a, b]) = ⟨.bool, ∀ v, Den.mem κ P v → Den.mem κ Q v⟩ := by
+          simp only [den]; generalize den δ' a = X at dP; subst dP; simp only [dQ, Kind.elem, D.get_mk]
+        rcases hA.cases_set with ⟨l, rfl⟩ | ⟨rfl, s, rfl⟩
+        · exact (elems_all n (Fits.elems hA) fun u y hF _ => Fits.mem_good n hn (by omega) hF hB).map
+            fun c hc => holds_bool dS hc
+        · exact (all_good n (by omega) hA fun v _ => Atoms.mem hB (by omega) v).map fun c hc =>
+            holds_bool dS hc
   | @and _ _ ρ' δ' p q hl _ _ ihp ihq =>
     fragcase
     refine sem_good fun n hnN σ => ?_
