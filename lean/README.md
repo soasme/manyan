@@ -627,10 +627,11 @@ each depth's is (`eqSound_tie`), and of sets with nothing kept
 unevaluated (`Ref/Sets.lean`):
 
 - an enumerated set the evaluator builds lists each member once
-  (`mkSet_sound`), so `Cardinality` is of the set, not of how it is
+  (`mkSet_sound`); `Cardinality` counts an enumeration's distinct
+  values, as `=` tells them apart, so it is of the set, not of how it is
   written (`card_mkSet`), and is as FiniteSets defines it:
   `Cardinality({}) = 0`, and `Cardinality(S \cup {x})` is one more than
-  `Cardinality(S)` for `x \notin S` (`card_cup_single`);
+  `Cardinality(S)` for `x \notin S` (`card_cup_single`), where they answer;
 - `v \in A \cup B`, `v \in A \cap B` and `v \in A \ B` are
   `v \in A \/ v \in B`, `v \in A /\ v \in B` and
   `v \in A /\ v \notin B`, where each answers (`cup_mem`, `cap_mem`,

@@ -165,7 +165,13 @@ theorem cardinality_atomSet {χ w n} {S : Val} {x : List Val} (hS : AtomSet (tie
     v = .int x.length := by
   obtain ⟨hx, hSs, hSi, hSx, hSm⟩ := hS
   cases S with
-  | set x' => cases hSx x' rfl; cases h; rfl
+  | set x' =>
+    cases hSx x' rfl
+    rw [cardinality_set _ (hn.imp_of_mem fun ha _ hab => by
+        rw [tie_eq]; exact equal_atoms_ne _ (tie_O ..) (hx _ ha) (Ne.symm hab))
+      fun u hu => by
+        rw [tie_eq]; exact (equal_atom _ (by rw [tie_O]; exact apart_classical χ) (hx u hu) u).2 rfl] at h
+    cases h; rfl
   | lazy s =>
     rw [cardinality_lazy hSs (hSi s rfl), tie_O] at h
     have hO : (tie (.classical χ) w n).O.Apart := by rw [tie_O]; exact apart_classical χ
@@ -179,11 +185,6 @@ theorem cardinality_atomSet {χ w n} {S : Val} {x : List Val} (hS : AtomSet (tie
 
 section
 variable {χ : (Val → Prop) → Val} {w : World} {n : Nat}
-
-theorem equal_atom_ok (c : Ctx) (hO : c.O = .classical χ) {u : Val} (hu : u.atom) (v) :
-    ∃ b, c.equal v u = .ok b := by
-  cases u <;> simp [Val.atom] at hu <;> cases v <;>
-    simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
 
 theorem anyOf_atoms (v : Val) : ∀ {out : List Val}, (∀ u ∈ out, u.atom) →
     ∃ b, anyOf (out.map ((tie (.classical χ) w n).equal v)) = .ok b ∧ (b = true ↔ v ∈ out)
@@ -223,7 +224,7 @@ theorem foldlM_atoms {f : List Val → Val → M (List Val)}
 theorem mkSet_atoms {vs : List Val} (hv : ∀ u ∈ vs, u.atom) {R}
     (h : (tie (.classical χ) w (n + 2)).mkSet vs = .ok R) :
     ∃ z, R = .set z ∧ (∀ u ∈ z, u.atom) ∧ ∀ v, v ∈ z ↔ v ∈ vs := by
-  unfold Ctx.mkSet at h
+  unfold Ctx.mkSet Ctx.distinct at h
   split at h
   · cases h
   cases e : vs.foldlM (fun out v => do

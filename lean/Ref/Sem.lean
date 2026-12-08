@@ -361,11 +361,13 @@ unfinished, so that an answer there is the answer once it is whole
 def whole {α} (σ : St) (why : String) (k : St → M α) : M α :=
   if c.unfinished σ then unknown why else k σ
 
+/-- The values of `vs`, each once, as `=` tells them apart. -/
+def distinct (vs : List Val) : M (List Val) :=
+  vs.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) []
+
 /-- `{vs}`, each value once. -/
 def mkSet (vs : List Val) : M Val :=
-  if vs.length > limit then unknown "a set too large to enumerate" else
-  .set <$> vs.foldlM (fun out v => do
-    pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) []
+  if vs.length > limit then unknown "a set too large to enumerate" else .set <$> c.distinct vs
 
 def mkFcn (g : List (Val × Val)) : M Val :=
   .fcn <$> g.foldlM (fun out (k, v) => do
@@ -536,7 +538,12 @@ def strict1 (o : String) (S : Val) : M Val :=
     | .set [] => pure (.set [tuple []])
     | _ => if S.isSet then pure (.lazy (.seq S)) else undef "Seq of a value that is not a set"
   | "Cardinality" => match S with
-    | .set l => pure (.int l.length)
+    -- Its distinct values, each known `=` to itself: one value, however
+    -- deeply it is kept unevaluated.
+    | .set l => do
+      let m ← c.distinct l
+      let _ ← m.mapM fun u => c.eq u u
+      pure (.int m.length)
     | .lazy s => if s.infinite then undef "the cardinality of an infinite set"
                  else if S.isSet then .int <$> c.O.card c.eq (c.mem · S)
                  else undef "Cardinality of a value that is not a set"

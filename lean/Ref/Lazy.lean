@@ -397,6 +397,19 @@ theorem equal_atom (c : Ctx) (hO : c.O.Apart) {u : Val} (hu : u.atom) (v) :
   cases u <;> simp [Val.atom] at hu <;> cases v <;>
     simp [Ctx.equal, Val.isFcn, Val.isSet, pure, Except.pure] <;> exact fun h => nomatch hO _ _ h
 
+theorem equal_atom_ok {χ} (c : Ctx) (hO : c.O = .classical χ) {u : Val} (hu : u.atom) (v) :
+    ∃ b, c.equal v u = .ok b := by
+  cases u <;> simp [Val.atom] at hu <;> cases v <;>
+    simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
+
+/-- `=` between different atoms is `FALSE`. -/
+theorem equal_atoms_ne {χ} (c : Ctx) (hO : c.O = .classical χ) {u v : Val} (hu : u.atom) (h : v ≠ u) :
+    c.equal v u = .ok false := by
+  obtain ⟨b, hb⟩ := equal_atom_ok c hO hu v
+  cases b
+  · exact hb
+  · exact absurd ((equal_atom c (hO ▸ apart_classical χ) hu v).1 hb) h
+
 theorem feq_atom_iff {u : Val} (hu : u.atom) (v) : v.feq u = true ↔ v = u := by
   cases u <;> simp [Val.atom] at hu <;> cases v <;> simp [Val.feq]
 
@@ -623,6 +636,9 @@ theorem isFiniteSet_atoms (hi : s.infinite = false) :
 theorem cardinality_atoms (hi : s.infinite = false) (hn : l.Nodup) :
     Agree ((tie (.classical χ) w (n + 2)).strict1 "Cardinality" (.set l))
       ((tie (.classical χ) w (n + 2)).strict1 "Cardinality" (.lazy s)) := by
+  rw [cardinality_set _ (hn.imp_of_mem fun ha _ hab => by
+      rw [tie_eq]; exact equal_atoms_ne _ (tie_O ..) (hl _ ha) (Ne.symm hab))
+    fun u hu => by rw [tie_eq]; exact (equal_atom _ (apart_classical χ) (hl u hu) u).2 rfl]
   rw [cardinality_lazy hs hi, tie_O, tie_eq]
   exact Agree.rel.map (fun k : Nat => Val.int k)
     (classical_card_list (mem_lazy_atoms hl hm) hl (fun v _ hu => equal_atom _ (apart_classical χ) hu v) hn)
