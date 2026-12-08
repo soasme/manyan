@@ -20,6 +20,7 @@ usage: fuzz.py crash ENGINE [--runs N] [--seed S]
        fuzz.py itf ENGINE --ref REF [--runs N] [--seed S]
        fuzz.py validate ENGINE --ref REF [--runs N] [--seed S]
        fuzz.py mbt LIB --ref REF [--runs N] [--seed S]
+       fuzz.py apalache "APALACHE CMD" --ref REF [--runs N] [--seed S]
 
 crash: mutates the models of tests/spec and runs the engine (a sanitizer
 build) on each, half of them as random simulations (-simulate or
@@ -137,6 +138,10 @@ against `ref validate`, whose search Ref/Validate.lean proves.
 
 mbt: the initial states and successors manyan.mbt's Model gives, walking
 random models breadth first, against `ref next` of the path walked.
+
+apalache: Apalache's verdicts on random models typed for it, of bounded
+length, against lean/: no error where lean/ has none that soon, and each
+ITF counterexample a behavior violating an invariant first at its end.
 """
 import argparse
 import collections
@@ -2388,6 +2393,71 @@ def itf_key(x):
     return x
 
 
+def apalache(command, reference, runs, seed):
+    """Apalache's verdicts on random Machines typed for it, of behaviors up
+    to a random length, judged by lean/: where it finds no invariant
+    violated, lean/ has none within that many steps; where it finds one,
+    its ITF counterexample is a behavior that violates an invariant first
+    at its last state, as early as any behavior does. COMMAND runs
+    Apalache's apalache-mc."""
+    rng = random.Random(seed)
+    counts, failed = collections.Counter(), 0
+    for _ in range(runs):
+        module, cfg = Machine(rng, symbolic=True).model()
+        # Init /\ [][Next]_vars and its fairness reach what Init and Next do
+        cfg = cfg.replace("SPECIFICATION Spec", "INIT Init\nNEXT Next")
+        kept = "".join(line + "\n" for line in cfg.splitlines()
+                       if line.split()[0] in ("INIT", "NEXT", "INVARIANT", "CONSTANTS"))
+        k = rng.randint(1, 6)
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "M.tla").write_text(module)
+            (d / "M.cfg").write_text(kept)
+            ref = model_verdict(reference, d, "M")
+            if "skip" in ref:
+                counts["left out by lean/"] += 1
+                continue
+            _, out, code, killed = spec_runner.guarded(shlex.split(command) + [
+                "check", f"--length={k}", "--no-deadlock", "--config=M.cfg", "--run-dir=out", "M.tla"], d, 300, MEMORY)
+            first = min(ref["invariants"].values(), default=None)
+            why = None
+            if killed:
+                counts[f"Apalache {killed}"] += 1
+            elif code == 0 and re.search(r"The outcome is: (NoError|ExecutionsTooShort)", out):   # the latter: every behavior stops sooner
+                if first is not None and first <= k + 1:   # a state k steps from an initial one
+                    why = f"no invariant violated in {k} steps, but lean/ has {ref['invariants']}"
+                else:
+                    counts["agree, no error"] += 1
+            elif code == 12 and "The outcome is: Error" in out:
+                itf = d / "out" / "violation1.itf.json"
+                n = len(json.loads(itf.read_text())["states"])
+                lines = subprocess.run([reference, "trace", "M.tla", "M.cfg", str(itf)], cwd=d, capture_output=True,
+                                       text=True, timeout=300).stdout.split("\n")
+                violated = {w[1]: int(w[2]) for w in map(str.split, lines) if w[:1] == ["invariant"] and w[2].isdigit()}
+                if any(line.startswith(("unknown", "undefined")) for line in lines):
+                    counts["left out by lean/"] += 1
+                elif "behavior" not in lines:
+                    why = f"Apalache's counterexample is not a behavior: {lines}"
+                elif n not in violated.values():
+                    why = f"Apalache's counterexample violates no invariant at its last state, {n}: {lines}"
+                elif "TypeOK" in violated:
+                    counts["leaves the universe"] += 1   # lean/ explores only the universe's states
+                elif n > k + 1 or n != first:
+                    why = f"a counterexample of {n} states in {k} steps, but lean/ has one of {first}"
+                else:
+                    counts["agree, an error"] += 1
+            elif re.search(r"unsupported expression|This is a known issue", out):
+                counts["Apalache refuses"] += 1   # ENABLED, 1..Len(s)
+            else:
+                why = f"Apalache exits {code}"
+            if why:
+                failed += 1
+                print(f"FAIL {why}\n{module}--- M.cfg, --length={k}\n{kept}--- Apalache\n{out[-1500:]}")
+    print(f"{runs - failed}/{runs} random models' Apalache verdicts are TLA+'s by lean/; "
+          + ", ".join(f"{n} {k}" for k, n in sorted(counts.items())))
+    return failed
+
+
 def itf_state(m, state):
     """A state -dumpTrace json writes, in ITF: a set is an array there."""
     return {v: {"#set": state[v]} if m.vars[v] == "set" else state[v] for v in m.vars}
@@ -2504,7 +2574,7 @@ def modules(engine, tlc, reference, runs, seed, keep=None, world=module_world, k
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces", "itf", "validate", "mbt"])
+    parser.add_argument("mode", choices=["crash", "fmt", "lint", "typecheck", "sym", "workers", "diff", "sim", "check", "live", "prove", "ref", "model", "modules", "layout", "notation", "config", "traces", "itf", "validate", "mbt", "apalache"])
     parser.add_argument("engine")
     parser.add_argument("--tlc")
     parser.add_argument("--sany")
@@ -2537,6 +2607,10 @@ def main():
         if not args.ref:
             parser.error("itf needs --ref")
         return 1 if itf(engine, str(Path(args.ref).resolve()), args.runs, args.seed) else 0
+    if args.mode == "apalache":
+        if not args.ref:
+            parser.error("apalache needs --ref")
+        return 1 if apalache(args.engine, str(Path(args.ref).resolve()), args.runs, args.seed) else 0
     if args.mode == "mbt":
         if not args.ref:
             parser.error("mbt needs --ref")
