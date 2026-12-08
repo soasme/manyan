@@ -485,6 +485,8 @@ the names `ρ` binds their denotations):
   (its denotation is one, `D.fix`), and `e` is in the fragment with `f`
   bound to a function as claimed at each level and depth below;
 - Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
+  `A \in SUBSET S` (`SUBSET S` enumerated, or kept unevaluated, for
+  sets of any kind: `SubsetVal`),
   `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p`, `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 

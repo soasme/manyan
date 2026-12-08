@@ -1,5 +1,6 @@
 import Ref.Twin
 import Ref.Canon
+import Ref.Sets
 
 /-!
 # A fragment of the language, by induction
@@ -33,6 +34,7 @@ The fragment:
   enumerated (`Table`: a tuple, a record, an `EXCEPT`), where a function
   solves `e` for `f` (`D.fix`);
 - Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
+  `A \in SUBSET S`,
   `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p` and `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 
@@ -474,6 +476,9 @@ noncomputable def den (δ : DEnv) : Expr → D
   | .op "\\notin" [a, b] => ⟨.bool, ¬ Den.mem (den δ a).κ ((den δ b).get (.set (den δ a).κ)) (den δ a).d⟩
   | .op "-." [a] => match (den δ a).get .atom with
     | .int m => ⟨.atom, .int (-m)⟩
+    | _ => ⟨.bool, False⟩
+  | .op "SUBSET" [s] => match den δ s with
+    | ⟨.set κ, S⟩ => ⟨.set (.set κ), fun T => ∀ y, Den.mem κ T y → Den.mem κ S y⟩
     | _ => ⟨.bool, False⟩
   | .op "UNION" [s] => match den δ s with
     | ⟨.set (.set κ), S⟩ => ⟨.set κ, fun y => ∃ T, Den.mem (.set κ) S T ∧ Den.mem κ T y⟩
@@ -2316,6 +2321,71 @@ theorem Fits.union_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S A} (hA : Fits χ
         let ⟨_, _, h⟩ := hE.1 u hu; h.cases_set.resolve_right fun h => hκ h.1
       rw [e'] at e; cases e
 
+/-! ## SUBSET, for membership -/
+
+/-- The subsets of a set of a kind, as denotations. -/
+def Den.subsets {κ} (S : Den (.set κ)) : Den (.set (.set κ)) := fun T => ∀ y, Den.mem κ T y → Den.mem κ S y
+
+variable (χ w) in
+/-- `SUBSET S`'s value: enumerated, as its subsets say; or kept
+unevaluated, of a value as `S` says. -/
+def SubsetVal (j k : Nat) (κ : Kind) (S : Den (.set κ)) (R : Val) : Prop :=
+  Fits χ w j k (.set (.set κ)) (Den.subsets S) R ∨ ∃ Sv, Fits χ w j k (.set κ) S Sv ∧ R = .lazy (.subset Sv)
+
+theorem SubsetVal.canon {j k κ S R} (h : SubsetVal χ w j k κ S R) : SubsetVal χ w j k κ S R.canon := by
+  rcases h with h | ⟨Sv, hS, rfl⟩
+  · exact .inl h.canon
+  · exact .inr ⟨Sv, hS, by unfold Val.canon; rfl⟩
+
+open Classical in
+/-- `SUBSET S` of a set of a kind. -/
+theorem Fits.subset_good (n) {j k κ S Sv} (hS : Fits χ w j k (.set κ) S Sv) :
+    Good ((tie (.classical χ) w n).strict1 "SUBSET" Sv) (SubsetVal χ w j k κ S) := by
+  rcases hS.cases_set with ⟨l, rfl⟩ | ⟨rfl, s, rfl⟩
+  · have hE := Fits.elems hS
+    show Good (if l.length > 16 then pure (Val.lazy (.subset (.set l))) else pure (Val.set (pow l))) _
+    split
+    · exact Good.pure (.inr ⟨_, hS, rfl⟩)
+    refine Good.pure (.inl (Fits.of_elems ⟨fun X hX => ?_, fun T hT => ?_⟩))
+    · obtain ⟨sub, rfl, hsub⟩ := (pow_mem l X).1 hX
+      let Q : Den (.set κ) := fun y => (∃ u ∈ sub, Fits χ w j k κ y u) ∧ Den.mem κ S y
+      refine ⟨Q, Den.mem_iff.2 ⟨Q, fun y hy => ?_, Den.eqv_refl _ _⟩, Fits.of_elems ⟨fun u hu => ?_, fun y hy => ?_⟩⟩
+      · obtain ⟨y', ⟨-, hy'⟩, e⟩ := Den.mem_iff.1 hy
+        exact Den.mem_congr hy' (Den.eqv_symm e)
+      · obtain ⟨y, hy, hF⟩ := hE.1 u (hsub.subset hu)
+        exact ⟨y, Den.mem_iff.2 ⟨y, ⟨⟨u, hu, hF⟩, hy⟩, Den.eqv_refl _ _⟩, hF⟩
+      · obtain ⟨y', ⟨⟨u, hu, hF⟩, -⟩, e⟩ := Den.mem_iff.1 hy
+        exact ⟨u, hu, Fits.congr (Den.eqv_symm e) hF⟩
+    · obtain ⟨T', hT', e⟩ := Den.mem_iff.1 hT
+      let sub := l.filter fun u => decide (∃ y, Den.mem κ T y ∧ Fits χ w j k κ y u)
+      refine ⟨.set sub, (pow_mem l _).2 ⟨sub, rfl, List.filter_sublist⟩, Fits.of_elems ⟨fun u hu => ?_, fun y hy => ?_⟩⟩
+      · simpa [sub] using (List.mem_filter.1 hu).2
+      · obtain ⟨u, hu, hF⟩ := hE.2 y (hT' y ((Den.eqv_set.1 e y).1 hy))
+        exact ⟨u, List.mem_filter.2 ⟨hu, by simpa using ⟨y, hy, hF⟩⟩, hF⟩
+  · show Good (if (Val.lazy s).isSet then pure (Val.lazy (.subset (.lazy s))) else _) _
+    rw [if_pos hS.isSet]
+    exact Good.pure (.inr ⟨_, hS, rfl⟩)
+
+/-- `A \in SUBSET S`: `A` a subset of `S`. -/
+theorem SubsetVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S T A R} (hA : Fits χ w j k (.set κ) T A)
+    (hR : SubsetVal χ w j k κ S R) :
+    Good ((tie (.classical χ) w n).mem A R) (· = true ↔ Den.mem (.set κ) (Den.subsets S) T) := by
+  rcases hR with hR | ⟨Sv, hS, rfl⟩
+  · exact Fits.mem_good n hn (by omega) hA hR
+  · have iff : (∀ y, Den.mem κ T y → Den.mem κ S y) ↔ Den.mem (.set κ) (Den.subsets S) T :=
+      ⟨fun h => Den.mem_iff.2 ⟨T, h, Den.eqv_refl _ _⟩, fun h => by
+        obtain ⟨T', hT', e⟩ := Den.mem_iff.1 h
+        exact fun y hy => hT' y ((Den.eqv_set.1 e y).1 hy)⟩
+    refine Good.imp (Φ := fun b => b = true ↔ ∀ y, Den.mem κ T y → Den.mem κ S y) ?_ fun b hb => hb.trans iff
+    cases n with
+    | zero => exact Good.unknown
+    | succ i =>
+      rw [tie_mem]; unfold Ctx.member
+      simp only [hA.isSet, ite_true, Ctx.subseteq]
+      rcases hA.cases_set with ⟨l, rfl⟩ | ⟨rfl, s, rfl⟩
+      · exact elems_all i (Fits.elems hA) fun u y hF _ => Fits.mem_good i (by omega) (by omega) hF hS
+      · exact all_good i (by omega) hA fun v _ => Atoms.mem hS (by omega) v
+
 /-! ## The fragment -/
 
 variable (χ w) in
@@ -2389,6 +2459,8 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | neq {j k ρ δ a b κ} : Builtin w ρ "#" → Frag j k ρ δ κ a → Frag j k ρ δ κ b → Frag j k ρ δ .bool (.op "#" [a, b])
   | notin {j k ρ δ a b κ} : Builtin w ρ "\\notin" → Frag j k ρ δ κ a → Frag j k ρ δ (.set κ) b →
       Frag j k ρ δ .bool (.op "\\notin" [a, b])
+  | memSubset {j k ρ δ a s κ} : Builtin w ρ "\\in" → Builtin w ρ "SUBSET" → Frag j k ρ δ (.set κ) a →
+      Frag j k ρ δ (.set κ) s → Frag j k ρ δ .bool (.op "\\in" [a, .op "SUBSET" [s]])
   | union {j k ρ δ s κ} : Builtin w ρ "UNION" → Frag j k ρ δ (.set (.set κ)) s →
       Frag j k ρ δ (.set κ) (.op "UNION" [s])
   | card {j k ρ δ s κ} : Builtin w ρ "Cardinality" → Frag j k ρ δ (.set κ) s →
@@ -2474,6 +2546,7 @@ theorem Frag.mono {j k ρ δ κ e} (h : Frag χ w j k ρ δ κ e) : ∀ {j' k'},
   | iff hl _ _ iha ihb => exact fun hb => .iff hl (iha hb) (ihb hb)
   | neq hl _ _ iha ihb => exact fun hb => .neq hl (iha hb) (ihb hb)
   | notin hl _ _ iha ihb => exact fun hb => .notin hl (iha hb) (ihb hb)
+  | memSubset hl hs _ _ iha ihs => exact fun hb => .memSubset hl hs (iha hb) (ihs hb)
   | union hl _ ih => exact fun hb => .union hl (ih hb)
   | card hl _ hn ih => exact fun hb => .card hl (ih hb) hn
   | case _ _ _ hn he ihg iha iho =>
@@ -3317,6 +3390,36 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         refine ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
           fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
+  | @memSubset _ _ ρ' δ' a s κ hl hs _ _ iha ihs =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    -- `SUBSET s`'s value, as `s`'s says
+    have hsub : ∀ i ≤ k, Good (sem (.classical χ) w i σ ρ' (.op "SUBSET" [s]))
+        fun R => ∃ S, den δ' s = ⟨.set κ, S⟩ ∧ SubsetVal χ w j k κ S R := fun i hi => by
+      cases i with
+      | zero => exact Good.unknown
+      | succ i =>
+        show Good (Val.canon <$> (tie _ w i).op σ ρ' "SUBSET" [s]) _
+        rw [op_strict _ (hs.lookup i) (by simp [special])]
+        refine Good.map (Φ := fun R => ∃ S, den δ' s = ⟨.set κ, S⟩ ∧ SubsetVal χ w j k κ S R) ?_
+          fun _ ⟨S, dS, h⟩ => ⟨S, dS, h.canon⟩
+        exact strictOp1_good (by decide) (ihs i (by omega) σ) (fun _ h => h.force (by omega) (by omega))
+          fun Sv ⟨S, dS, hS⟩ => by
+            rw [strict_one _ (by decide) (by decide) (by decide)]
+            exact (Fits.subset_good i hS).imp fun R h => ⟨S, dS, h⟩
+    exact strictOp2_good (by decide) (iha n hn σ) (hsub n hn) (fun _ h => h.force hn (by omega))
+      (fun R ⟨S, dS, hR⟩ => by
+        rcases hR with hR | ⟨Sv, hS, rfl⟩
+        · exact (hR.force hn (by omega)).imp fun _ h => ⟨S, dS, .inl h⟩
+        · exact Good.pure ⟨S, dS, .inr ⟨Sv, hS, rfl⟩⟩) fun A B ⟨T, dA, hA⟩ ⟨S, dS, hB⟩ => by
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        simp only [Ctx.strict2]
+        exact (SubsetVal.mem_good n hn hkj hA hB).map fun c hc => holds_bool (by
+          simp only [den]; generalize den δ' a = X at dA; subst dA
+          simp only [dS, D.get_mk]; rfl) hc
   | @union _ _ ρ' δ' s κ hl _ ihs =>
     fragcase
     refine sem_good fun n hnN σ => ?_
