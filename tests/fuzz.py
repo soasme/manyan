@@ -2338,8 +2338,12 @@ def mbt(lib, reference, runs, seed):
                 path, step = frontier.pop(0)
                 try:
                     steps = model.initial() if step is None else model.next(step)
-                except ValueError as e:
-                    counts["an error in mbt"] += 1
+                except ValueError as e:   # as TLC, an error: TLA+ should leave the state's steps open
+                    ref = theirs(path)
+                    open_ = isinstance(ref, str) and ref.startswith("undefined")
+                    counts["an error in mbt, undefined to lean/" if open_ else "an error in mbt, not undefined to lean/"] += 1
+                    if not open_:
+                        print(f"ERROR in mbt, {ref!r} to lean/: {e}\n{module}--- after\n{path}")
                     break
                 ours = {itf_key(mbt_._itf(s.state)): s for s in steps}
                 ref = theirs(path)
