@@ -34,7 +34,7 @@ The fragment:
   enumerated (`Table`: a tuple, a record, an `EXCEPT`), where a function
   solves `e` for `f` (`D.fix`);
 - Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
-  `A \in SUBSET S` and `f \in [S -> T]`,
+  `A \in SUBSET S`, `f \in [S -> T]` and `r \in [f1 : S1, ...]`,
   `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p` and `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 
@@ -449,6 +449,10 @@ theorem tuple_keys (vs : List Val) : tuple vs = .fcn ((keys vs.length).zip vs) :
 
 /-! ## Denotations -/
 
+/-- Functions on `keys`, each key's value of its set, as denotations. -/
+def Den.recs {κ} (keys : List Val) (Ts : Val → Den (.set κ)) : Den (.set (.fcn κ)) :=
+  fun f => (∀ v, f.1 v ↔ v ∈ keys) ∧ ∀ v ∈ keys, Den.mem κ (Ts v) (f.2 v)
+
 /-- The functions from `S` to `T`, as denotations. -/
 def Den.funs {κ} (S : Val → Prop) (T : Den (.set κ)) : Den (.set (.fcn κ)) :=
   fun f => (∀ v, f.1 v ↔ S v) ∧ ∀ v, S v → Den.mem κ T (f.2 v)
@@ -463,6 +467,8 @@ noncomputable def den (δ : DEnv) : Expr → D
   | e@(.op "{}" ts) => D.lit (δ.kind e).elem (dens δ ts)
   | e@(.op "<<>>" ts) => D.table (δ.kind e).elem ((keys ts.length).zip (dens δ ts))
   | e@(.record fields) => D.table (δ.kind e).elem (denFields δ fields)
+  | e@(.recordSet fields) => ⟨.set (.fcn (δ.kind e).elem.elem),
+      Den.recs (fields.map fun p => Val.str p.1) (D.tableG (.set (δ.kind e).elem.elem) (denFields δ fields))⟩
   | .except f us => denUpdates δ (den δ f) us
   | .op "\\cup" [a, b] => D.setOp Or (den δ a) (den δ b)
   | .op "\\cap" [a, b] => D.setOp And (den δ a) (den δ b)
@@ -1294,12 +1300,15 @@ theorem Fcn.app {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val �
       · exact absurd ha (by simpa using hb)
       · exact hbody i (by omega) a ha
 
+/-- A value `force` gives: none kept unevaluated over an enumerated set. -/
+def Forced (F : Val) : Prop := ∀ l x e ρ σ, F ≠ .lazy (.fcn (.set l) x e ρ σ)
+
 /-- `force` enumerates a function kept unevaluated over an enumerated
 set: still the same function. -/
-theorem Fcn.force {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val → α} (h : Fcn χ w j k V V' F P G) {i} (hi : i ≤ k) (hij : i ≤ j) :
-    Good ((tie (.classical χ) w i).force F) (Fcn χ w j k V V' · P G) := by
+theorem Fcn.force' {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val → α} (h : Fcn χ w j k V V' F P G) {i} (hi : i ≤ k) (hij : i ≤ j) :
+    Good ((tie (.classical χ) w i).force F) fun F' => Fcn χ w j k V V' F' P G ∧ Forced F' := by
   rcases h.2 with ⟨g, rfl, -⟩ | ⟨S, x, e, ρ, σ, rfl, hS, hn, -⟩
-  · exact Good.pure h
+  · exact Good.pure ⟨h, fun _ _ _ _ _ e => nomatch e⟩
   · cases S with
     | set ks =>
       have hl := hS.2.2.2.1 ks rfl
@@ -1309,11 +1318,26 @@ theorem Fcn.force {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val 
       refine (mkFcn_good i (fun p hp => h.1 _ ((hl _).1 (eg ▸ List.mem_map_of_mem hp)))
         (eg ▸ hn ks rfl)).imp fun R e' => ?_
       subst e'
-      refine ⟨h.1, .inl ⟨g, rfl, fun v u hvu => ⟨(hl v).1 (eg ▸ List.mem_map_of_mem (f := Prod.fst) hvu),
-        hg _ hvu⟩, fun v hv => ?_⟩⟩
+      refine ⟨⟨h.1, .inl ⟨g, rfl, fun v u hvu => ⟨(hl v).1 (eg ▸ List.mem_map_of_mem (f := Prod.fst) hvu),
+        hg _ hvu⟩, fun v hv => ?_⟩⟩, fun _ _ _ _ _ e => nomatch e⟩
       obtain ⟨q, hq, e''⟩ := List.mem_map.1 (show v ∈ g.map Prod.fst from eg ▸ (hl v).2 hv)
       exact ⟨q.2, e'' ▸ hq⟩
-    | _ => exact Good.pure h
+    | _ => exact Good.pure ⟨h, fun _ _ _ _ _ e => nomatch e⟩
+
+theorem Fcn.force {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val → α} (h : Fcn χ w j k V V' F P G) {i} (hi : i ≤ k) (hij : i ≤ j) :
+    Good ((tie (.classical χ) w i).force F) (Fcn χ w j k V V' · P G) :=
+  (h.force' hi hij).imp fun _ h => h.1
+
+/-- A function `force` gave and not enumerated: kept unevaluated over a
+set not enumerated, which `notFinite` cannot answer of. -/
+theorem Fcn.notFinite {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val → α} (h : Fcn χ w j k V V' F P G)
+    (hf : Forced F) (hg : ∀ g, F ≠ .fcn g) {Φ : Bool → Prop} : Good (Ctx.notFinite F) Φ := by
+  rcases h.2 with ⟨g, rfl, -⟩ | ⟨S, x, e, ρ, σ, rfl, hS, -⟩
+  · exact absurd rfl (hg g)
+  · cases S with
+    | set l => exact absurd rfl (hf l x e ρ σ)
+    | lazy s => simp only [Ctx.notFinite, hS.2.1 s rfl, Bool.false_eq_true, ite_false]; exact Good.unknown
+    | _ => simp [Atoms, Val.isSet] at hS
 
 /-- An enumerated function's domain, the keys of its pairs. -/
 theorem Fcn.keys {α : Type} {j k} {V V' : α → Val → Prop} {g P} {G : Val → α} (h : Fcn χ w j k V V' (.fcn g) P G) : ∀ v, v ∈ g.map Prod.fst ↔ P v := by
@@ -2212,11 +2236,6 @@ theorem Fits.card_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ P A} (hA : Fits χ 
 
 /-! ## UNION -/
 
-/-- The elements of enumerated sets. -/
-def setList : Val → Option (List Val)
-  | .set l => some l
-  | _ => none
-
 theorem setLists_spec : ∀ {l : List Val} {ls : List (List Val)}, l.mapM setList = some ls →
     ∀ x, x ∈ ls.flatten ↔ ∃ m, Val.set m ∈ l ∧ x ∈ m
   | [], ls, h => by simp at h; subst h; simp
@@ -2483,6 +2502,70 @@ theorem mem_zip_map {f : Val → Val} : ∀ {l : List Val} {v}, v ∈ l → (v, 
     · exact .head _
     · exact .tail _ (mem_zip_map hv)
 
+theorem picks_map' {f : Val → Val} {L : Val → List Val} : ∀ {l : List Val}, (∀ v ∈ l, f v ∈ L v) →
+    Picks (l.map f) (l.map L)
+  | [], _ => .nil
+  | _ :: _, h => .cons (h _ (.head _)) (picks_map' fun v hv => h v (.tail _ hv))
+
+theorem Picks.zip {L : Val → List Val} : ∀ {t l : List Val}, Picks t (l.map L) → ∀ {v u}, (v, u) ∈ l.zip t → u ∈ L v
+  | [], [], _, _, _, h => nomatch h
+  | _ :: _, _ :: _, .cons hv ht, _, _, h => by
+    rcases List.mem_cons.1 h with h | h
+    · cases h; exact hv
+    · exact Picks.zip ht h
+
+theorem Picks.length' {L : Val → List Val} : ∀ {t l : List Val}, Picks t (l.map L) → t.length = l.length
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, .cons _ ht => by simp [Picks.length' ht]
+
+theorem Den.mem_recs {κ keys Ts} {g : Den (.fcn κ)} :
+    Den.mem (.fcn κ) (Den.recs keys Ts) g ↔ (∀ v, g.1 v ↔ v ∈ keys) ∧ ∀ v ∈ keys, Den.mem κ (Ts v) (g.2 v) := by
+  constructor
+  · intro h
+    obtain ⟨f, ⟨h1, h2⟩, e⟩ := Den.mem_iff.1 h
+    exact ⟨fun v => (e.1 v).trans (h1 v), fun v hv =>
+      Den.mem_congr (h2 v hv) (Den.eqv_symm (e.2 v ((e.1 v).2 ((h1 v).2 hv))))⟩
+  · exact fun h => Den.mem_iff.2 ⟨g, h, Den.eqv_refl _ _⟩
+
+open Classical in
+/-- The functions on `keys` (atoms, each once) whose value at each key is
+an element of its list, as those whose value at each key is of its set say. -/
+theorem fits_fcns {j k κ} {keys : List Val} {L : Val → List Val} {Ts : Val → Den (.set κ)} {ts : List (List Val)}
+    (hat : ∀ v ∈ keys, v.atom) (hnd : keys.Nodup) (hE : ∀ v ∈ keys, Elems (Fits χ w j k κ) (L v) (Den.mem κ (Ts v)))
+    (hts : ∀ t, t ∈ ts ↔ Picks t (keys.map L)) :
+    Fits χ w j k (.set (.fcn κ)) (Den.recs keys Ts) (.set (ts.map fun t => .fcn (keys.zip t))) := by
+  let pickDen : Val → Val → Den κ := fun v u =>
+    if h : ∃ y, Den.mem κ (Ts v) y ∧ Fits χ w j k κ y u then Classical.choose h else Den.none κ
+  have hpick : ∀ v ∈ keys, ∀ u ∈ L v, Den.mem κ (Ts v) (pickDen v u) ∧ Fits χ w j k κ (pickDen v u) u :=
+    fun v hv u hu => by
+      have h : ∃ y, Den.mem κ (Ts v) y ∧ Fits χ w j k κ y u := (hE v hv).1 u hu
+      simp only [pickDen, h, ↓reduceDIte]; exact Classical.choose_spec h
+  refine Fits.of_elems ⟨fun X hX => ?_, fun g hg => ?_⟩
+  · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hX
+    have hp := (hts t).1 ht
+    have hlen := hp.length'
+    let G : Val → Den κ := fun v => if h : ∃ u, (v, u) ∈ keys.zip t then pickDen v (Classical.choose h) else Den.none κ
+    have hG : ∀ v u, (v, u) ∈ keys.zip t → G v = pickDen v u := fun v u h => by
+      have hx : ∃ u, (v, u) ∈ keys.zip t := ⟨u, h⟩
+      simp only [G, hx, ↓reduceDIte]
+      rw [zip_unique hnd (Classical.choose_spec hx) h]
+    refine ⟨(fun v => v ∈ keys, G), Den.mem_recs.2 ⟨fun v => Iff.rfl, fun v hv => ?_⟩,
+      hat, .inl ⟨_, rfl, fun v u h => ⟨(List.of_mem_zip h).1, ?_⟩, fun v hv => zip_some hlen hv⟩⟩
+    · obtain ⟨u, hu⟩ := zip_some hlen hv
+      show Den.mem κ (Ts v) (G v); rw [hG v u hu]; exact (hpick v hv u (hp.zip hu)).1
+    · show Fits χ w j k κ (G v) u; rw [hG v u h]; exact (hpick v (List.of_mem_zip h).1 u (hp.zip h)).2
+  · obtain ⟨hg1, hg2⟩ := Den.mem_recs.1 hg
+    let pickVal : Val → Val := fun v =>
+      if h : ∃ u ∈ L v, Fits χ w j k κ (g.2 v) u then Classical.choose h else .bool false
+    have hval : ∀ v ∈ keys, pickVal v ∈ L v ∧ Fits χ w j k κ (g.2 v) (pickVal v) := fun v hv => by
+      have h : ∃ u ∈ L v, Fits χ w j k κ (g.2 v) u := (hE v hv).2 _ (hg2 v hv)
+      simp only [pickVal, h, ↓reduceDIte]; exact Classical.choose_spec h
+    refine ⟨.fcn (keys.zip (keys.map pickVal)),
+      List.mem_map.2 ⟨_, (hts _).2 (picks_map' fun v hv => (hval v hv).1), rfl⟩,
+      fun v h => hat v ((hg1 v).1 h), .inl ⟨_, rfl, fun v u h => ?_, fun v hv => ⟨_, mem_zip_map ((hg1 v).1 hv)⟩⟩⟩
+    obtain ⟨hv, rfl⟩ := zip_map_mem h
+    exact ⟨(hg1 v).2 hv, (hval v hv).2⟩
+
 variable (χ w) in
 /-- `[S -> T]`'s value: enumerated, as the functions from `S` to `T` say;
 or kept unevaluated, of values as `S` and `T` say. -/
@@ -2533,38 +2616,12 @@ theorem Fits.funSet_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S T A B} (hA : Fi
     have hE := Fits.elems hB
     split
     · rename_i ts e
-      let pickDen : Val → Den κ := fun u =>
-        if h : ∃ y, Den.mem κ T y ∧ Fits χ w j k κ y u then Classical.choose h else Den.none κ
-      have hpick : ∀ u ∈ vs, Den.mem κ T (pickDen u) ∧ Fits χ w j k κ (pickDen u) u := fun u hu => by
-        have h : ∃ y, Den.mem κ T y ∧ Fits χ w j k κ y u := hE.1 u hu
-        simp only [pickDen, dif_pos h]; exact Classical.choose_spec h
-      refine Good.pure (.inl (Fits.of_elems ⟨fun X hX => ?_, fun g hg => ?_⟩))
-      · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hX
-        have hp := (tuples_spec e t).1 ht
-        have hlen := hp.length
-        let G : Val → Den κ := fun v => if h : ∃ u, (v, u) ∈ ks'.zip t then pickDen (Classical.choose h) else Den.none κ
-        have hG : ∀ v u, (v, u) ∈ ks'.zip t → G v = pickDen u := fun v u h => by
-          have hx : ∃ u, (v, u) ∈ ks'.zip t := ⟨u, h⟩
-          simp only [G, dif_pos hx]
-          rw [zip_unique hnd (Classical.choose_spec hx) h]
-        have hin : ∀ v u, (v, u) ∈ ks'.zip t → u ∈ vs := fun v u h => hp.mem u (List.of_mem_zip h).2
-        refine ⟨(S, G), Den.mem_funs.2 ⟨fun v => Iff.rfl, fun v hv => ?_⟩,
-          hat, .inl ⟨_, rfl, fun v u h => ⟨(hks' v).1 (List.of_mem_zip h).1, ?_⟩, fun v hv => ?_⟩⟩
-        · obtain ⟨u, hu⟩ := zip_some hlen ((hks' v).2 hv)
-          show Den.mem κ T (G v); rw [hG v u hu]; exact (hpick u (hin v u hu)).1
-        · show Fits χ w j k κ (G v) u; rw [hG v u h]; exact (hpick u (hin v u h)).2
-        · exact zip_some hlen ((hks' v).2 hv)
-      · obtain ⟨hg1, hg2⟩ := Den.mem_funs.1 hg
-        let pickVal : Val → Val := fun v =>
-          if h : ∃ u ∈ vs, Fits χ w j k κ (g.2 v) u then Classical.choose h else .bool false
-        have hval : ∀ v, S v → pickVal v ∈ vs ∧ Fits χ w j k κ (g.2 v) (pickVal v) := fun v hv => by
-          have h : ∃ u ∈ vs, Fits χ w j k κ (g.2 v) u := hE.2 _ (hg2 v hv)
-          simp only [pickVal, dif_pos h]; exact Classical.choose_spec h
-        refine ⟨.fcn (ks'.zip (ks'.map pickVal)),
-          List.mem_map.2 ⟨_, (tuples_spec e _).2 (picks_map fun v hv => (hval v ((hks' v).1 hv)).1), rfl⟩,
-          fun v h => hat v ((hg1 v).1 h), .inl ⟨_, rfl, fun v u h => ?_, fun v hv => ⟨_, mem_zip_map ((hks' v).2 ((hg1 v).1 hv))⟩⟩⟩
-        obtain ⟨hv, rfl⟩ := zip_map_mem h
-        exact ⟨(hg1 v).2 ((hks' v).1 hv), (hval v ((hks' v).1 hv)).2⟩
+      have h := fits_fcns (L := fun _ => vs) (Ts := fun _ => T) (fun v hv => hat v ((hks' v).1 hv)) hnd
+        (fun _ _ => hE) (tuples_spec e)
+      refine Good.pure (.inl (Fits.congr (Den.eqv_set.2 fun g => ?_) h))
+      rw [Den.mem_recs, Den.mem_funs]
+      exact ⟨fun ⟨h1, h2⟩ => ⟨fun v => (h1 v).trans (hks' v), fun v hv => h2 v ((hks' v).2 hv)⟩,
+        fun ⟨h1, h2⟩ => ⟨fun v => (h1 v).trans (hks' v).symm, fun v hv => h2 v ((hks' v).1 hv)⟩⟩
     · exact Good.pure (.inr ⟨_, _, hA, hB, rfl⟩)
   · exact Good.pure (.inr ⟨_, _, hA, hB, rfl⟩)
 
@@ -2604,6 +2661,133 @@ theorem FunVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S T g F R} (hF : F
           obtain ⟨-, rfl⟩ := hF
           exact test _ hy).imp fun c hc => hc.trans iff
       · exact (all_good i (by omega) hA fun v hv => test v hv).imp fun c hc => hc.trans iff
+
+/-! ## Record sets, for membership -/
+
+theorem setLists_eq : ∀ {l : List Val} {ls : List (List Val)}, l.mapM setList = some ls → l = ls.map .set
+  | [], ls, h => by simp at h; subst h; rfl
+  | a :: l, ls, h => by
+    rw [List.mapM_cons] at h
+    cases a with
+    | set m =>
+      cases e : l.mapM setList with
+      | none => simp [setList, e] at h
+      | some bs => simp [setList, e] at h; subst h; simp [setLists_eq e]
+    | _ => simp [setList] at h
+
+open Classical in
+theorem exists_map_eq {α β : Type} [Inhabited β] : ∀ {keys : List α} {ls : List β}, keys.Nodup →
+    ls.length = keys.length → ∃ L : α → β, keys.map L = ls
+  | [], [], _, _ => ⟨fun _ => default, rfl⟩
+  | a :: keys, b :: ls, hn, hl => by
+    obtain ⟨L, hL⟩ := exists_map_eq (List.nodup_cons.1 hn).2 (by simpa using hl)
+    refine ⟨fun v => if v = a then b else L v, ?_⟩
+    simp only [List.map_cons, ite_true, List.cons.injEq, true_and]
+    rw [← hL]
+    exact List.map_congr_left fun v hv => if_neg fun e => (List.nodup_cons.1 hn).1 (by subst e; exact hv)
+  | [], _ :: _, _, hl | _ :: _, [], _, hl => by simp at hl
+
+variable (χ w) in
+/-- A record set's value: enumerated, as the records of its fields' sets
+say; or kept unevaluated. -/
+def RecVal (j k : Nat) (κ : Kind) (fs : List (String × Val)) (Ts : Val → Den (.set κ)) (R : Val) : Prop :=
+  Fits χ w j k (.set (.fcn κ)) (Den.recs (fs.map fun p => Val.str p.1) Ts) R ∨ R = .lazy (.recordSet fs)
+
+theorem RecVal.canon {j k κ fs Ts R} (h : RecVal χ w j k κ fs Ts R) : RecVal χ w j k κ fs Ts R.canon := by
+  rcases h with h | rfl
+  · exact .inl h.canon
+  · exact .inr (by unfold Val.canon; rfl)
+
+theorem strKeys_nodup {α : Type} {fs : List (String × α)} (hn : (fs.map Prod.fst).Nodup) : (fs.map fun p => Val.str p.1).Nodup := by
+  rw [show (fs.map fun p => Val.str p.1) = (fs.map Prod.fst).map Val.str by simp]
+  exact nodup_map (fun a b e => by cases e; rfl) hn
+
+/-- A record set of fields each a set of a kind. -/
+theorem Fits.recordSet_good {j k κ} {fs : List (String × Val)} {Ts : Val → Den (.set κ)} (hnd : (fs.map Prod.fst).Nodup)
+    (hB : ∀ p ∈ fs, Fits χ w j k (.set κ) (Ts (.str p.1)) p.2) : Good (Ctx.recordSet fs) (RecVal χ w j k κ fs Ts) := by
+  have hkn := strKeys_nodup hnd
+  have hat : ∀ v ∈ fs.map (fun p => Val.str p.1), v.atom := fun v hv => by
+    obtain ⟨p, -, rfl⟩ := List.mem_map.1 hv; rfl
+  have hall : (fs.map Prod.snd).all (·.isSet) = true := List.all_eq_true.2 fun f hf => by
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hf; exact (hB p hp).isSet
+  unfold Ctx.recordSet Ctx.product
+  simp only [decide_eq_true hnd, hall, Bool.not_true, Bool.false_eq_true, ite_false]
+  split
+  · -- a field's set empty: none
+    rename_i hany
+    obtain ⟨f, hf, hf0⟩ := List.any_eq_true.1 hany
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hf
+    have h0 : p.2 = .set [] := by split at hf0 <;> first | rfl | (rename_i h; exact h) | cases hf0
+    have hE := Fits.elems (h0 ▸ hB p hp)
+    refine Good.pure (.inl (Fits.of_elems ⟨fun _ h => (nomatch h), fun g hg => ?_⟩))
+    obtain ⟨u, hu, -⟩ := hE.2 _ ((Den.mem_recs.1 hg).2 _ (List.mem_map.2 ⟨p, hp, rfl⟩))
+    exact nomatch hu
+  · split
+    · rename_i ls hls
+      split
+      · rename_i ts e
+        have hsets := setLists_eq hls
+        have hlen : ls.length = (fs.map fun p => Val.str p.1).length := by
+          simpa using (congrArg List.length hsets).symm
+        obtain ⟨L, hL⟩ := exists_map_eq hkn hlen
+        subst hL
+        have hval : ∀ p ∈ fs, p.2 = .set (L (.str p.1)) := fun p hp => by
+          simp [List.map_map, List.map_inj_left] at hsets; exact hsets p.1 p.2 hp
+        have h := fits_fcns (Ts := Ts) hat hkn (fun v hv => by
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv
+          exact Fits.elems (hval p hp ▸ hB p hp)) (tuples_spec e)
+        have key : ∀ f : Val → Val, (∀ t ∈ ts, f (tuple t) = .fcn ((fs.map fun p => Val.str p.1).zip t)) →
+            (ts.map tuple).map f = ts.map fun t => .fcn ((fs.map fun p => Val.str p.1).zip t) := fun f hf => by
+          rw [List.map_map]; exact List.map_congr_left fun t ht => hf t ht
+        simp only [pure_bind]
+        rw [key _ fun t ht => ?_]
+        · exact Good.pure (.inl h)
+        have hl := ((tuples_spec e t).1 ht).length'
+        simp only [tuple]
+        rw [List.map_snd_zip (by simp [hl])]
+      · simp only [pure_bind]; exact Good.pure (.inr rfl)
+    · simp only [pure_bind]; exact Good.pure (.inr rfl)
+
+/-- `F \in [f1 : S1, ...]`: `F` a record whose fields are as the sets say. -/
+theorem RecVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ fs Ts g F R}
+    (hB : ∀ p ∈ fs, Fits χ w j k (.set κ) (Ts (.str p.1)) p.2) (hF : Fits χ w j k (.fcn κ) g F)
+    (hR : RecVal χ w j k κ fs Ts R) :
+    Good ((tie (.classical χ) w n).mem F R) (· = true ↔ Den.mem (.fcn κ) (Den.recs (fs.map fun p => Val.str p.1) Ts) g) := by
+  rcases hR with hR | rfl
+  · exact Fits.mem_good n hn (by omega) hF hR
+  cases n with
+  | zero => exact Good.unknown
+  | succ i =>
+    have hF' : Fcn χ w j k (Fits χ w j k κ) (Fits χ w (j - 1) (j - 1) κ) F g.1 g.2 := hF
+    rw [tie_mem]; unfold Ctx.member
+    refine (hF'.force' (by omega) (by omega)).bind fun F' ⟨hF'', hf⟩ => ?_
+    split
+    · rename_i g' _
+      have hdom : Fits χ w j k (.set .atom) g.1 (.set (g'.map Prod.fst)) := atoms_set hF''.1 hF''.keys
+      have hkeys : Fits χ w j k (.set .atom) (· ∈ fs.map fun p => Val.str p.1) (.set (fs.map fun p => Val.str p.1)) := by
+        refine atoms_set (fun v hv => ?_) fun _ => Iff.rfl
+        obtain ⟨p, -, rfl⟩ := List.mem_map.1 hv; rfl
+      refine (Fits.eq_good (κ := .set .atom) i (by omega) (by omega) _ _ _ _ hdom (by simpa using hkeys)).bind fun b hb => ?_
+      have hd : ∀ X : Val → Prop, Den.eqv (.set .atom) g.1 X ↔ ∀ v, g.1 v ↔ X v := fun X => by
+        simp only [Den.eqv]
+        exact ⟨fun h v => by simpa using h v, fun h d => by simp [h]⟩
+      cases b
+      · refine Good.pure ⟨fun h => (nomatch h), fun h => ?_⟩
+        exact absurd (hb.2 ((hd _).2 (by simpa using (Den.mem_recs.1 h).1))) Bool.false_ne_true
+      · have h1 : ∀ v, g.1 v ↔ v ∈ fs.map fun p => Val.str p.1 := by simpa using (hd _).1 (hb.1 rfl)
+        simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+        have := allOf_good (fs.map fun p => ((do (tie (.classical χ) w i).mem (← (tie (.classical χ) w i).app (.fcn g') (.str p.1)) p.2),
+            Den.mem κ (Ts (.str p.1)) (g.2 (.str p.1)))) fun q hq => by
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
+          exact (hF''.app (by omega) (by omega) ((h1 _).2 (List.mem_map.2 ⟨p, hp, rfl⟩))).bind
+            fun u hu => Fits.mem_good i (by omega) (by omega) hu (hB p hp)
+        rw [List.map_map] at this
+        refine this.imp fun c hc => hc.trans ?_
+        rw [Den.mem_recs, List.forall_mem_map]
+        exact ⟨fun h => ⟨h1, fun v hv => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact h p hp⟩,
+          fun h p hp => h.2 _ (List.mem_map.2 ⟨p, hp, rfl⟩)⟩
+    · rename_i hne
+      exact hF''.notFinite hf fun g' e => hne g' e
 
 /-! ## The fragment -/
 
@@ -2678,6 +2862,9 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | neq {j k ρ δ a b κ} : Builtin w ρ "#" → Frag j k ρ δ κ a → Frag j k ρ δ κ b → Frag j k ρ δ .bool (.op "#" [a, b])
   | notin {j k ρ δ a b κ} : Builtin w ρ "\\notin" → Frag j k ρ δ κ a → Frag j k ρ δ (.set κ) b →
       Frag j k ρ δ .bool (.op "\\notin" [a, b])
+  | memRecordSet {j k ρ δ f fields κ} : Builtin w ρ "\\in" → (fields.map Prod.fst).Nodup →
+      δ.kind (.recordSet fields) = .set (.fcn κ) → Frag j k ρ δ (.fcn κ) f →
+      (∀ p ∈ fields, Frag j k ρ δ (.set κ) p.2) → Frag j k ρ δ .bool (.op "\\in" [f, .recordSet fields])
   | memFunSet {j k ρ δ f s t κ} : Builtin w ρ "\\in" → Builtin w ρ "->" → Frag j k ρ δ (.fcn κ) f →
       Frag j k ρ δ (.set .atom) s → Frag j k ρ δ (.set κ) t → Frag j k ρ δ .bool (.op "\\in" [f, .op "->" [s, t]])
   | memSubset {j k ρ δ a s κ} : Builtin w ρ "\\in" → Builtin w ρ "SUBSET" → Frag j k ρ δ (.set κ) a →
@@ -2767,6 +2954,7 @@ theorem Frag.mono {j k ρ δ κ e} (h : Frag χ w j k ρ δ κ e) : ∀ {j' k'},
   | iff hl _ _ iha ihb => exact fun hb => .iff hl (iha hb) (ihb hb)
   | neq hl _ _ iha ihb => exact fun hb => .neq hl (iha hb) (ihb hb)
   | notin hl _ _ iha ihb => exact fun hb => .notin hl (iha hb) (ihb hb)
+  | memRecordSet hl hn hk _ _ ihf ih => exact fun hb => .memRecordSet hl hn hk (ihf hb) fun p hp => ih p hp hb
   | memFunSet hl hs _ _ _ ihf ihs iht => exact fun hb => .memFunSet hl hs (ihf hb) (ihs hb) (iht hb)
   | memSubset hl hs _ _ iha ihs => exact fun hb => .memSubset hl hs (iha hb) (ihs hb)
   | union hl _ ih => exact fun hb => .union hl (ih hb)
@@ -3612,6 +3800,47 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         refine ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
           fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
+  | @memRecordSet _ _ ρ' δ' f fields κ hl hnd hk _ _ ihf ih =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    let Ts := D.tableG (.set κ) (denFields δ' fields)
+    -- the record set's value, as its fields' sets say
+    have hrs : ∀ i ≤ k, Good (sem (.classical χ) w i σ ρ' (.recordSet fields))
+        fun R => ∃ fs : List (String × Val), fs.map Prod.fst = fields.map Prod.fst ∧
+          (∀ p ∈ fs, Fits χ w j k (.set κ) (Ts (.str p.1)) p.2) ∧ RecVal χ w j k κ fs Ts R := fun i hi => by
+      cases i with
+      | zero => exact Good.unknown
+      | succ i =>
+        show Good (Val.canon <$> (tie _ w i).eval σ ρ' (.recordSet fields)) _
+        refine Good.map (Φ := fun R => ∃ fs : List (String × Val), fs.map Prod.fst = fields.map Prod.fst ∧
+          (∀ p ∈ fs, Fits χ w j k (.set κ) (Ts (.str p.1)) p.2) ∧ RecVal χ w j k κ fs Ts R) ?_
+          fun _ ⟨fs, h1, h2, h3⟩ => ⟨fs, h1, h2, h3.canon⟩
+        simp only [Ctx.eval]
+        refine (mapM_good (Φ := fun fe p => p.1 = fe.1 ∧ Holds χ w j k δ' (.set κ) fe.2 p.2)
+          fun fe hfe => ?_).bind fun fs hz => ?_
+        · exact (ih fe hfe i (by omega) σ).bind fun R hR => Good.pure ⟨rfl, hR⟩
+        have h1 : fs.map Prod.fst = fields.map Prod.fst := hz.map fun _ _ h => h.1
+        have h2 : ∀ p ∈ fs, Fits χ w j k (.set κ) (Ts (.str p.1)) p.2 := fun p hp => by
+          obtain ⟨fe, hfe, e1, y, dy, hy⟩ := hz.right p hp
+          have : Ts (.str p.1) = y := D.tableG_eq (by rw [denFields_eq, List.map_map]; exact strKeys_nodup hnd)
+            (by rw [denFields_eq, e1, ← dy]; exact List.mem_map.2 ⟨fe, hfe, rfl⟩)
+          rw [this]; exact hy
+        exact (Fits.recordSet_good (h1 ▸ hnd) h2).imp fun R h => ⟨fs, h1, h2, h⟩
+    exact strictOp2_good (by decide) (ihf n hn σ) (hrs n hn) (fun _ h => h.force hn (by omega))
+      (fun R ⟨fs, h1, h2, hR⟩ => by
+        rcases hR with hR | rfl
+        · exact (hR.force hn (by omega)).imp fun _ h => ⟨fs, h1, h2, .inl h⟩
+        · exact Good.pure ⟨fs, h1, h2, .inr rfl⟩) fun F R ⟨g, dF, hF⟩ ⟨fs, h1, h2, hR⟩ => by
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        simp only [Ctx.strict2]
+        have hkeys : (fs.map fun p => Val.str p.1) = fields.map fun p => Val.str p.1 := by
+          rw [show (fs.map fun p => Val.str p.1) = (fs.map Prod.fst).map Val.str by simp, h1]; simp
+        exact (RecVal.mem_good n hn hkj h2 hF hR).map fun c hc => holds_bool (by
+          simp only [den]; generalize den δ' f = X at dF; subst dF
+          rw [hk]; simp only [Kind.elem, D.get_mk, hkeys]; rfl) hc
   | @memFunSet _ _ ρ' δ' f s t κ hl hs _ _ _ ihf ihs iht =>
     fragcase
     refine sem_good fun n hnN σ => ?_
