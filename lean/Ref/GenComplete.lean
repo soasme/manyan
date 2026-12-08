@@ -838,10 +838,7 @@ theorem subseteq_true (c : Ctx) {u : Val} {l} (hu : u.ground) (h : c.subseteq u 
   | _ => simp at h
 
 theorem asSet_ok {v : Val} {l} (h : asSet v = .ok l) : v = .set l := by
-  unfold asSet at h; split at h
-  · cases h; rfl
-  · split at h <;> cases h
-  · cases h
+  unfold asSet at h; split at h <;> cases h; rfl
 
 theorem lookup_mem {x : String} {u : Val} : ∀ {t : State}, t.lookup x = some u → (x, u) ∈ t
   | [], h => by cases h

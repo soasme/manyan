@@ -62,3 +62,5 @@ unknown: LAMBDA where a value is needed: an operator ref does not know
 unknown: a function on a set not enumerated where its graph is needed
 unknown: a function on a set not enumerated where its graph is needed
 undefined: a sequence operand that is not a sequence
+unknown: a set not enumerated where its elements are needed
+unknown: a set not enumerated where its elements are needed
