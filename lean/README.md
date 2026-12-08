@@ -485,9 +485,10 @@ the names `ρ` binds their denotations):
   (its denotation is one, `D.fix`), and `e` is in the fragment with `f`
   bound to a function as claimed at each level and depth below;
 - Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
-  `A \in SUBSET S`, `f \in [S -> T]`, `r \in [f1 : S1, ...]` and
-  `t \in S1 \X ... \X Sn` (each set enumerated, or kept unevaluated, for
-  sets of any kind: `SubsetVal`, `FunVal`, `RecVal`, `ProdVal`),
+  `A \in SUBSET S`, `f \in [S -> T]`, `r \in [f1 : S1, ...]`,
+  `t \in S1 \X ... \X Sn` and `s \in Seq(S)` (each set enumerated, or
+  kept unevaluated, for sets of any kind: `SubsetVal`, `FunVal`, `RecVal`,
+  `ProdVal`, `SeqVal`),
   `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p`, `\E x \in S : p` over a set of
   any kind, and `<`, `<=`, `>`, `>=` of integers.
 

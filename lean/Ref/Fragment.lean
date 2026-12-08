@@ -33,11 +33,11 @@ The fragment:
   sets of a plain kind), or to functions to one that `e` builds
   enumerated (`Table`: a tuple, a record, an `EXCEPT`), where a function
   solves `e` for `f` (`D.fix`);
-- Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind,
-  `A \in SUBSET S`, `f \in [S -> T]`, `r \in [f1 : S1, ...]` and
-  `t \in S1 \X ... \X Sn`,
-  `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p` and `\E x \in S : p` over a set of
-  any kind, and `<`, `<=`, `>`, `>=` of integers.
+- Booleans: `=`, `#`, `\in`, `\notin` and `\subseteq` of any kind;
+  `\in` of `SUBSET S`, `[S -> T]`, `[f1 : S1, ...]`, `S1 \X ... \X Sn`
+  and `Seq(S)`;
+  `/\`, `\/`, `~`, `=>`, `<=>`, `\A x \in S : p` and `\E x \in S : p`
+  over a set of any kind; and `<`, `<=`, `>`, `>=` of integers.
 
 A binder's body is in the fragment for each member of its set and each
 value as the member, with the name bound to it (a function's body also
@@ -495,6 +495,9 @@ noncomputable def den (δ : DEnv) : Expr → D
     | _, _ => ⟨.bool, False⟩
   | .op "SUBSET" [s] => match den δ s with
     | ⟨.set κ, S⟩ => ⟨.set (.set κ), fun T => ∀ y, Den.mem κ T y → Den.mem κ S y⟩
+    | _ => ⟨.bool, False⟩
+  | .op "Seq" [s] => match den δ s with
+    | ⟨.set κ, S⟩ => ⟨.set (.fcn κ), fun f => ∃ n, Den.recs (keys n) (fun _ => S) f⟩
     | _ => ⟨.bool, False⟩
   | .op "UNION" [s] => match den δ s with
     | ⟨.set (.set κ), S⟩ => ⟨.set κ, fun y => ∃ T, Den.mem (.set κ) S T ∧ Den.mem κ T y⟩
@@ -3021,6 +3024,102 @@ theorem ProdVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ fs Ts g F R}
     · simp only [Val.seq?]
       exact hF''.notFinite hf fun g' e => nomatch e
 
+/-! ## Seq(S), for membership -/
+
+theorem Den.mem_seqs {κ S} {g : Den (.fcn κ)} :
+    Den.mem (.fcn κ) (fun f => ∃ n, Den.recs (keys n) (fun _ => S) f) g ↔
+      ∃ n, Den.mem (.fcn κ) (Den.recs (keys n) (fun _ => S)) g := by
+  constructor
+  · intro h
+    obtain ⟨f, ⟨n, hf⟩, e⟩ := Den.mem_iff.1 h
+    exact ⟨n, Den.mem_iff.2 ⟨f, hf, e⟩⟩
+  · rintro ⟨n, h⟩
+    obtain ⟨f, hf, e⟩ := Den.mem_iff.1 h
+    exact Den.mem_iff.2 ⟨f, ⟨n, hf⟩, e⟩
+
+variable (χ w) in
+/-- `Seq(S)`'s value: enumerated, as the sequences of `S` say (`S`
+empty); or kept unevaluated. -/
+def SeqVal (j k : Nat) (κ : Kind) (S : Den (.set κ)) (R : Val) : Prop :=
+  Fits χ w j k (.set (.fcn κ)) (fun f => ∃ n, Den.recs (keys n) (fun _ => S) f) R ∨
+    ∃ B, Fits χ w j k (.set κ) S B ∧ R = .lazy (.seq B)
+
+theorem SeqVal.canon {j k κ S R} (h : SeqVal χ w j k κ S R) : SeqVal χ w j k κ S R.canon := by
+  rcases h with h | ⟨B, hB, rfl⟩
+  · exact .inl h.canon
+  · exact .inr ⟨B, hB, by unfold Val.canon; rfl⟩
+
+/-- `Seq(S)` of a set of a kind. -/
+theorem Fits.seq_good (n) {κ S B} (hB : Fits χ w j k (.set κ) S B) :
+    Good ((tie (.classical χ) w n).strict1 "Seq" B) (SeqVal χ w j k κ S) := by
+  simp only [Ctx.strict1]
+  split
+  · -- `Seq({})`: the empty sequence alone
+    have hE := Fits.elems hB
+    let f0 : Den (.fcn κ) := ((fun _ => False, fun _ => Den.none κ) : (Val → Prop) × (Val → Den κ))
+    refine Good.pure (.inl (Fits.of_elems ⟨fun X hX => ?_, fun g hg => ?_⟩))
+    · rw [List.mem_singleton.1 hX]
+      refine ⟨f0, Den.mem_seqs.2 ⟨0, Den.mem_recs.2 ⟨fun v => ⟨False.elim, fun h => nomatch h⟩,
+        fun v h => nomatch h⟩⟩, fun _ h => h.elim, .inl ⟨[], rfl, fun _ _ h => (nomatch h), fun _ h => h.elim, .nil⟩⟩
+    · obtain ⟨m, hm⟩ := Den.mem_seqs.1 hg
+      obtain ⟨h1, h2⟩ := Den.mem_recs.1 hm
+      have hm0 : ∀ v, ¬ v ∈ keys m := fun v hv => by
+        obtain ⟨u, hu, -⟩ := hE.2 _ (h2 v hv); exact nomatch hu
+      exact ⟨tuple [], .head _, fun v h => (hm0 v ((h1 v).1 h)).elim,
+        .inl ⟨[], rfl, fun _ _ h => (nomatch h), fun v h => (hm0 v ((h1 v).1 h)).elim, .nil⟩⟩
+  · simp only [hB.isSet, ite_true]
+    exact Good.pure (.inr ⟨B, hB, rfl⟩)
+
+/-- `F \in Seq(S)`: `F` a sequence of members of `S`. -/
+theorem SeqVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S g F R} (hF : Fits χ w j k (.fcn κ) g F)
+    (hR : SeqVal χ w j k κ S R) :
+    Good ((tie (.classical χ) w n).mem F R) (· = true ↔ Den.mem (.fcn κ) (fun f => ∃ n, Den.recs (keys n) (fun _ => S) f) g) := by
+  rcases hR with hR | ⟨B, hB, rfl⟩
+  · exact Fits.mem_good n hn (by omega) hF hR
+  cases n with
+  | zero => exact Good.unknown
+  | succ i =>
+    have hF' : Fcn χ w j k (Fits χ w j k κ) (Fits χ w (j - 1) (j - 1) κ) F g.1 g.2 := hF
+    rw [tie_mem]; unfold Ctx.member
+    refine (hF'.force' (by omega) (by omega)).bind fun F' ⟨hF'', hf⟩ => ?_
+    rcases hF''.2 with ⟨g', rfl, hg, hc, hgn⟩ | ⟨S', x, e, ρ, σ, rfl, -⟩
+    · have hdom : ∀ v, g.1 v ↔ v ∈ g'.map Prod.fst := fun v => (hF''.keys v).symm
+      split
+      · rename_i l hl
+        have hk' : ∀ v, g.1 v ↔ v ∈ keys l.length := fun v => (hdom v).trans (seq?_keys hgn hl v)
+        have hL : (keys l.length).length = l.length := by simp [keys]
+        have := allOf_good (((keys l.length).zip l).map fun q =>
+            ((tie (.classical χ) w i).mem q.2 B, Den.mem κ S (g.2 q.1))) fun q hq => by
+          obtain ⟨⟨v, x⟩, hvx, rfl⟩ := List.mem_map.1 hq
+          exact Fits.mem_good i (by omega) (by omega) (hg v x ((seq?_spec hl).2 _ hvx)).2 hB
+        rw [List.map_map] at this
+        rw [show l.map (fun x => (tie (.classical χ) w i).mem x B) =
+            ((keys l.length).zip l).map (Prod.fst ∘ fun q =>
+              ((tie (.classical χ) w i).mem q.2 B, Den.mem κ S (g.2 q.1))) by
+          have hsnd : ((keys l.length).zip l).map Prod.snd = l := List.map_snd_zip (by simp [keys])
+          conv => lhs; rw [← hsnd]
+          rw [List.map_map]; rfl]
+        refine this.imp fun c hc => hc.trans ?_
+        rw [Den.mem_seqs, List.forall_mem_map]
+        have hfst : ((keys l.length).zip l).map Prod.fst = keys l.length := List.map_fst_zip (by simp [keys])
+        constructor
+        · intro h
+          refine ⟨l.length, Den.mem_recs.2 ⟨hk', fun v hv => ?_⟩⟩
+          obtain ⟨q, hq, rfl⟩ := List.mem_map.1 (hfst.symm ▸ hv)
+          exact h q hq
+        · rintro ⟨m, hm⟩ q hq
+          obtain ⟨h1, h2⟩ := Den.mem_recs.1 hm
+          have e := keys_inj fun v => (h1 v).symm.trans (hk' v)
+          subst e
+          exact h2 _ (hfst ▸ List.mem_map_of_mem hq)
+      · rename_i hl
+        refine Good.pure ⟨fun h => (nomatch h), fun h => ?_⟩
+        obtain ⟨m, hm⟩ := Den.mem_seqs.1 h
+        obtain ⟨l, hl'⟩ := seq?_some hgn fun v => (hdom v).symm.trans ((Den.mem_recs.1 hm).1 v)
+        exact absurd hl' (by rw [hl]; simp)
+    · simp only [Val.seq?]
+      exact hF''.notFinite hf fun g' e => nomatch e
+
 /-! ## The fragment -/
 
 variable (χ w) in
@@ -3094,6 +3193,8 @@ inductive Frag : Nat → Nat → Env → DEnv → Kind → Expr → Prop
   | neq {j k ρ δ a b κ} : Builtin w ρ "#" → Frag j k ρ δ κ a → Frag j k ρ δ κ b → Frag j k ρ δ .bool (.op "#" [a, b])
   | notin {j k ρ δ a b κ} : Builtin w ρ "\\notin" → Frag j k ρ δ κ a → Frag j k ρ δ (.set κ) b →
       Frag j k ρ δ .bool (.op "\\notin" [a, b])
+  | memSeq {j k ρ δ f s κ} : Builtin w ρ "\\in" → Builtin w ρ "Seq" → Frag j k ρ δ (.fcn κ) f →
+      Frag j k ρ δ (.set κ) s → Frag j k ρ δ .bool (.op "\\in" [f, .op "Seq" [s]])
   | memProduct {j k ρ δ f ts κ} : Builtin w ρ "\\in" → Builtin w ρ "\\X" →
       δ.kind (.op "\\X" ts) = .set (.fcn κ) → Frag j k ρ δ (.fcn κ) f →
       (∀ t ∈ ts, Frag j k ρ δ (.set κ) t) → Frag j k ρ δ .bool (.op "\\in" [f, .op "\\X" ts])
@@ -3189,6 +3290,7 @@ theorem Frag.mono {j k ρ δ κ e} (h : Frag χ w j k ρ δ κ e) : ∀ {j' k'},
   | iff hl _ _ iha ihb => exact fun hb => .iff hl (iha hb) (ihb hb)
   | neq hl _ _ iha ihb => exact fun hb => .neq hl (iha hb) (ihb hb)
   | notin hl _ _ iha ihb => exact fun hb => .notin hl (iha hb) (ihb hb)
+  | memSeq hl hs _ _ ihf ihs => exact fun hb => .memSeq hl hs (ihf hb) (ihs hb)
   | memProduct hl hx hk _ _ ihf ih => exact fun hb => .memProduct hl hx hk (ihf hb) fun t ht => ih t ht hb
   | memRecordSet hl hn hk _ _ ihf ih => exact fun hb => .memRecordSet hl hn hk (ihf hb) fun p hp => ih p hp hb
   | memFunSet hl hs _ _ _ ihf ihs iht => exact fun hb => .memFunSet hl hs (ihf hb) (ihs hb) (iht hb)
@@ -4036,6 +4138,36 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         refine ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
           fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
+  | @memSeq _ _ ρ' δ' f s κ hl hs _ _ ihf ihs =>
+    fragcase
+    refine sem_good fun n hnN σ => ?_
+    have hn := Nat.le_of_lt hnN
+    show Good ((tie _ w n).op σ _ _ _) _
+    rw [op_strict _ (hl.lookup n) (by simp [special])]
+    -- `Seq(s)`'s value, as `s`'s says
+    have hseq : ∀ i ≤ k, Good (sem (.classical χ) w i σ ρ' (.op "Seq" [s]))
+        fun R => ∃ S, den δ' s = ⟨.set κ, S⟩ ∧ SeqVal χ w j k κ S R := fun i hi => by
+      cases i with
+      | zero => exact Good.unknown
+      | succ i =>
+        show Good (Val.canon <$> (tie _ w i).op σ ρ' "Seq" [s]) _
+        rw [op_strict _ (hs.lookup i) (by simp [special])]
+        refine Good.map (Φ := fun R => ∃ S, den δ' s = ⟨.set κ, S⟩ ∧ SeqVal χ w j k κ S R) ?_
+          fun _ ⟨S, dS, h⟩ => ⟨S, dS, h.canon⟩
+        exact strictOp1_good (by decide) (ihs i (by omega) σ) (fun _ h => h.force (by omega) (by omega))
+          fun B ⟨S, dS, hB⟩ => by
+            rw [strict_one _ (by decide) (by decide) (by decide)]
+            exact (Fits.seq_good i hB).imp fun R h => ⟨S, dS, h⟩
+    exact strictOp2_good (by decide) (ihf n hn σ) (hseq n hn) (fun _ h => h.force hn (by omega))
+      (fun R ⟨S, dS, hR⟩ => by
+        rcases hR with hR | ⟨B, hB, rfl⟩
+        · exact (hR.force hn (by omega)).imp fun _ h => ⟨S, dS, .inl h⟩
+        · exact Good.pure ⟨S, dS, .inr ⟨B, hB, rfl⟩⟩) fun F R ⟨g, dF, hF⟩ ⟨S, dS, hR⟩ => by
+        rw [strict_two _ (by decide) (by decide) (by decide)]
+        simp only [Ctx.strict2]
+        exact (SeqVal.mem_good n hn hkj hF hR).map fun c hc => holds_bool (by
+          simp only [den]; generalize den δ' f = X at dF; subst dF
+          simp only [dS, D.get_mk]) hc
   | @memProduct _ _ ρ' δ' f ts κ hl hx hk _ _ ihf ih =>
     fragcase
     refine sem_good fun n hnN σ => ?_
