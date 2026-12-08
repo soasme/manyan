@@ -143,8 +143,6 @@ structure Parser where
   pos : Nat := 0
   /-- The column of the junction list being read: a token in or left of it ends an item. -/
   fence : Nat := 0
-  /-- The labels `L :: e` read in the definition being read. -/
-  labels : Array (String × Expr) := #[]
   /-- The instances `LET I == INSTANCE M IN e` read, lifted to the module,
   each under a name of its own, `I$N$k` in the module `N`. -/
   lifted : Array Instance := #[]
@@ -169,8 +167,11 @@ def binding {α} (xs : List String) (p : P α) : P α := do
   pure r
 
 /-- The names the bounds of a quantifier, set or function bind. -/
-def boundNames (bs : List (Expr × Expr)) : List String :=
-  bs.flatMap fun (x, _) => x.uses
+def boundNames (gs : List (List Expr × Expr)) : List String :=
+  gs.flatMap fun (ps, _) => ps.flatMap fun
+    | .name x => [x]
+    | .op _ xs => xs.flatMap Expr.uses
+    | _ => []
 
 def peekToken (k : Nat := 0) : P (Option Token) := do
   let s ← get
@@ -253,9 +254,168 @@ def product : List (Expr × Expr) → Expr → String × Expr × Expr
   | bounds, body => ("#t", .op "\\X" (bounds.map (·.2)),
       bounds.zipIdx.foldr (fun ((p, _), i) e => letPat p (.op "app" [.name "#t", .int (i + 1)]) e) body)
 
+/-! ### Subexpressions
+
+The parser reads an expression as written, its *surface*: a label, a
+junction list, a binder and a LET each marked as an operator of the
+parser's own (`$label`, `$junction`, `$bind`, `$let`); `lower` makes it
+what the reference evaluates. The surface of a definition `D` gives what
+`D!p` names, as TLA⁺ names the parts of an expression (*TLA⁺ 2*, section
+"Subexpression names"): `D!1` its first operand, `D!lab` its label, ... -/
+
+/-- `{e : x, y \in S, z \in T}` and the like, as read: `k` the binder
+(`all`, `ex`, `choose`, `filter`, `map`, `fcn`, `recfcn`, `EE`, `AA`), the bounds in
+groups, the body; a recursive function's name last. -/
+def bindE (k : String) (gs : List (List Expr × Expr)) (body : Expr) (rest : List Expr := []) : Expr :=
+  .op "$bind" (.str k :: .op "$groups" (gs.map fun (ps, s) => .op "$group" (s :: ps)) :: body :: rest)
+
+def groupsOf : List Expr → List (List Expr × Expr)
+  | [] => []
+  | .op "$group" (s :: ps) :: gs => (ps, s) :: groupsOf gs
+  | _ :: gs => groupsOf gs
+
+/-- An expression as the reference reads it: a label its expression, a
+junction list its items nested, a binder over each bound in turn (`nest`)
+or over their product (`product`). -/
+partial def lower : Expr → Expr
+  | .op "$label" [_, _, e] | .op "$let" [e] => lower e
+  | .op "$junction" (.str o :: e :: es) => es.foldl (fun a b => .op o [a, lower b]) (lower e)
+  | .op "$bind" (.str k :: .op "$groups" gs :: body :: rest) =>
+    let bs := (groupsOf gs).flatMap fun (ps, s) => ps.map (·, lower s)
+    let body := lower body
+    let over (b : Binder) (body : Expr) := let (x, s, e) := product bs body; Expr.bind b x s e
+    match k, rest with
+    | "all", _ => nest .all bs body
+    | "ex", _ => nest .ex bs body
+    | "choose", _ => nest .choose bs body
+    | "filter", _ => over .filter body
+    | "map", _ => over .map body
+    | "recfcn", [.name f] => over .recfcn (.letIn f [] (.name "$self") body)
+    | "fcn", _ => over .fcn body
+    | _, _ => .op ("\\" ++ k) [.lambda (boundNames (groupsOf gs)) body]   -- \EE x : F, \AA x : F
+  | .op o args => .op o (args.map lower)
+  | .bind b x s body => .bind b x (lower s) (lower body)
+  | .lambda ps body => .lambda ps (lower body)
+  | .record fs => .record (fs.map fun (f, e) => (f, lower e))
+  | .recordSet fs => .recordSet (fs.map fun (f, e) => (f, lower e))
+  | .except f us => .except (lower f) (us.map fun (ks, v) => (ks.map lower, lower v))
+  | .letIn x ps d body => .letIn x ps (lower d) (lower body)
+  | .case arms other => .case (arms.map fun (p, a) => (lower p, lower a)) (other.map lower)
+  | e => e
+
+/-- A LET's definitions, in order, and its body. -/
+partial def peel : Expr → List (String × List String × Expr) × Expr
+  | .letIn x ps d e => let (ds, b) := peel e; ((x, ps, d) :: ds, b)
+  | e => ([], e)
+
+partial def unlabel : Expr → Expr
+  | .op "$label" [_, _, e] => unlabel e
+  | e => e
+
+/-- The parts `!1`, `!2`, ... of an expression: of a binder, the sets of
+its groups; of a CASE, its arms, each its guard and value. -/
+def operands : Expr → List Expr
+  | .op "$junction" (_ :: es) => es
+  | .op "$bind" (_ :: .op "$groups" gs :: _) => (groupsOf gs).map (·.2)
+  | .op _ args => args
+  | .case arms other => arms.map (fun (p, a) => .op "$arm" [p, a]) ++ (other.map fun o => .op "$arm" [.op "$none" [], o]).toList
+  | .record fs | .recordSet fs => fs.map (·.2)
+  | .except f _ => [f]
+  | _ => []
+
+/-- The label `l` in `e`, not inside another label or a LET's definition:
+the names the binders around it bind, the LET definitions around it, the
+label's parameters, and its expression. -/
+partial def findLabel (l : String) (vars : List String) (ctx : List (String × List String × Expr)) :
+    Expr → Option (List String × List (String × List String × Expr) × List String × Expr)
+  | .op "$label" [.str m, .op _ qs, e] => if m == l then some (vars, ctx, qs.flatMap Expr.uses, e) else none
+  | .op "$let" [e] => let (ds, b) := peel e; findLabel l vars (ctx ++ ds) b
+  | .op "$bind" (_ :: .op "$groups" gs :: body :: _) =>
+    let gs := groupsOf gs
+    (gs.findSome? fun (_, s) => findLabel l vars ctx s).orElse fun _ => findLabel l (vars ++ boundNames gs) ctx body
+  | .op _ args => args.findSome? (findLabel l vars ctx)
+  | .case arms other => ((arms.flatMap fun (p, a) => [p, a]) ++ other.toList).findSome? (findLabel l vars ctx)
+  | .record fs | .recordSet fs => fs.findSome? (findLabel l vars ctx ·.2)
+  | .except f us => (f :: us.flatMap fun (ks, v) => ks ++ [v]).findSome? (findLabel l vars ctx)
+  | _ => none
+
+/-- What `D!c!…` names, of `D(ps) == e`, `e` as read: the parameters it
+takes, `D`'s first, then the names each step binds, and the expression. A
+step `c` is a number (`<<` is 1, `>>` 2), the part it counts; `:`, the
+expression itself; `@` or `()`, a binder's body, its names bound; a name,
+a LET's definition or a label. -/
+partial def select (ps : List String) (e : Expr) (path : List String) : Except String (List String × Expr) :=
+  go ps [] e path
+where
+  go (ps : List String) (ctx : List (String × List String × Expr)) (e : Expr) :
+      List String → Except String (List String × Expr)
+    | [] => pure (ps, lower (ctx.foldr (fun (x, qs, d) b => .letIn x qs d b) e))
+    | c :: cs => do
+      let n := if c == "<<" then some 1 else if c == ">>" then some 2 else c.toNat?
+      -- a label is its expression, except to its own name
+      let e := if n.isSome || ["@", "()", ":"].contains c then unlabel e else e
+      match c, n, e with
+      | ":", _, _ => go ps ctx e cs
+      | _, some n, .op "$let" [x] =>
+        if n != 1 then throw s!"!{c} of a LET"
+        let (ds, b) := peel x
+        go ps (ctx ++ ds) b cs
+      | _, some n, _ => match n, (operands e)[n - 1]? with
+        | n + 1, some p => go ps ctx p cs
+        | _, _ => throw s!"!{c} of an expression without that part"
+      | "@", _, .op "$bind" (_ :: .op "$groups" gs :: body :: _)
+      | "()", _, .op "$bind" (_ :: .op "$groups" gs :: body :: _) => go (ps ++ boundNames (groupsOf gs)) ctx body cs
+      | "@", _, _ | "()", _, _ => throw s!"!{c} of an expression that binds no names"
+      | _, none, _ =>
+        if let .op "$let" [x] := unlabel e then
+          let (ds, _) := peel x
+          if let some i := ds.findIdx? (·.1 == c) then
+            let (_, qs, d) := ds[i]!
+            return ← go (ps ++ qs) (ctx ++ ds.take i) d cs
+        let some (vars, ctx', qs, x) := findLabel c [] [] e | throw s!"!{c}, no such label"
+        -- the label's parameters are the names bound around it: those a step bound already, and the binders' between
+        if !(vars.all qs.contains && qs.all fun q => vars.contains q || ps.contains q) then
+          throw s!"!{c}, a label whose parameters are not the names bound around it"
+        go (ps ++ qs.filter (!ps.contains ·)) (ctx ++ ctx') x cs
+
 def isSubscript : Tok → Bool
   | .id s => s.startsWith "_"
   | _ => false
+
+/-- After a name `l`, whether `l ::` or `l(x, y) ::` comes next, a label:
+its parameters, read with the `::`. -/
+def labelAhead : P (Option (List String)) := do
+  let mut k := 0
+  let mut xs := #[]
+  if ← isSym "(" then
+    k := 1
+    repeat
+      let .id x ← peek k | return none
+      xs := xs.push x
+      match ← peek (k + 1) with
+      | .sym "," => k := k + 2
+      | .sym ")" => k := k + 2; break
+      | _ => return none
+  if (← peek k) != .sym ":" || (← peek (k + 1)) != .sym ":" then return none
+  for _ in [0:k + 2] do let _ ← next
+  pure (some xs.toList)
+
+/-- After a name, `!c`, a step of a subexpression's name or of an
+instance's: a name, an operator, a number, `<<`, `>>`, `:`, `@`, or `()`
+for `!(a, b)`, its `(` left to read with the arguments. -/
+def selector : P (Option String) := do
+  if !(← isSym "!") then return none
+  let c := match ← peek 1 with
+    | .id x => some x
+    | .num n => some (toString n)
+    | .sym "(" => some "()"
+    | .sym s => if ["<<", ">>", ":", "@"].contains s || (infixes.lookup s).isSome || postfixes.contains s then some s else none
+    | _ => none
+  let some c := c | return none
+  let _ ← next
+  if c != "()" then let _ ← next
+  if c == "-" && (← isSym ".") then let _ ← next; return some "-."   -- I!-.(a), prefix minus
+  pure (some c)
 
 /-- Whether `I(p, ...) == INSTANCE` comes next. -/
 def instanceAhead : P Bool := do
@@ -300,8 +460,9 @@ partial def list (close : String) : P (List Expr) := do
   pure out.toList
 
 /-- `x, y \in S, <<z, w>> \in T`, the bounds of a quantifier, set map or
-function, without a set where `unbounded` allows. -/
-partial def bounds (unbounded : Bool) : P (List (Expr × Expr)) := do
+function, without a set where `unbounded` allows: each group (`x, y \in S`
+one) the names or tuples it binds, and its set. -/
+partial def bounds (unbounded : Bool) : P (List (List Expr × Expr)) := do
   let mut out := #[]
   repeat
     let mut ps := #[]
@@ -315,18 +476,18 @@ partial def bounds (unbounded : Bool) : P (List (Expr × Expr)) := do
     if ← isSym "\\in" then
       let _ ← next
       let s ← expr 6
-      out := out ++ ps.map (·, s)
-    else if unbounded then out := out ++ ps.map (·, Expr.name "$any")
+      out := out.push (ps.toList, s)
+    else if unbounded then out := out.push (ps.toList, Expr.name "$any")
     else throw "a bound without its set"
     if !(← isSym ",") then break
     let _ ← next
   pure out.toList
 
 /-- A quantifier: its bounds and its body. -/
-partial def binder (b : Binder) : P Expr := do
-  let bs ← bounds true
+partial def binder (k : String) : P Expr := do
+  let gs ← bounds true
   expect ":"
-  pure (nest b bs (← binding (boundNames bs) expr))
+  pure (bindE k gs (← binding (boundNames gs) expr))
 
 /-- The subscript of `[A]_v`, `<<A>>_v`, `WF_v(A)`. -/
 partial def subscript : P Expr := do
@@ -351,7 +512,7 @@ partial def junction (bullet : String) (col : Nat) : P Expr := do
     modify fun s => { s with pos := s.pos + 1 }
     items := items.push (← expr)
   modify fun s => { s with fence := saved }
-  pure (items.toList.tail.foldl (fun a b => .op bullet [a, b]) items[0]!)
+  pure (.op "$junction" (.str bullet :: items.toList))
 
 partial def primary : P Expr := do
   let col := ((← peekToken).map (·.col)).getD 0
@@ -396,8 +557,10 @@ partial def primary : P Expr := do
   | .sym "~" => pure (.op "~" [← expr 4])
   | .sym "[]" => pure (.op "[]" [← expr 4])
   | .sym "<>" => pure (.op "<>" [← expr 4])
-  | .sym "\\A" => binder .all
-  | .sym "\\E" => binder .ex
+  | .sym "\\A" => binder "all"
+  | .sym "\\E" => binder "ex"
+  | .sym "\\EE" => binder "EE"
+  | .sym "\\AA" => binder "AA"
   | .sym "<<" => do
     let es ← list ">>"
     if isSubscript (← peek) then
@@ -409,7 +572,7 @@ partial def primary : P Expr := do
   | .sym "[" => suffix (← brackets)
   | .id "TRUE" => suffix (.bool true)
   | .id "FALSE" => suffix (.bool false)
-  | .id "CHOOSE" => binder .choose
+  | .id "CHOOSE" => binder "choose"
   | .id "DOMAIN" => pure (.op "DOMAIN" [← expr 9])
   | .id "SUBSET" => pure (.op "SUBSET" [← expr 8])
   | .id "UNION" => pure (.op "UNION" [← expr 8])
@@ -479,6 +642,15 @@ partial def primary : P Expr := do
         values := x :: values
     expect "IN"
     let body ← binding values expr
+    -- `D!p` of a definition `D` here, named where `D` is seen: a definition after `D`
+    let used := ((body :: defs.toList.map (·.2.2)).flatMap Expr.uses).eraseDups
+    let withParts ← defs.toList.flatMapM fun (x, ps, d) => do
+      let parts ← used.filterMapM fun u => do
+        if !u.startsWith (x ++ "!") then return none
+        match select ps d ((u.drop (x.length + 1)).toString.splitOn "!") with
+        | .ok (qs, e) => pure (some (u, qs, e))
+        | .error why => throw s!"{u}: {why}"
+      pure ((x, ps, d) :: parts)
     let lifted (z : String) := named.findSome? fun (x, y, caps) =>
       if z.startsWith (x ++ "!") then some (y ++ (z.drop x.length).toString, caps) else none
     -- `M!D` alone, of a LET's instance passed names: `$capture`, which flatten
@@ -488,7 +660,7 @@ partial def primary : P Expr := do
       | none => if caps.isEmpty then .name z' else .op "$capture" (.name z' :: caps.map .name)
     modify fun s => { s with liftedDefs := s.liftedDefs.extract 0 start ++
       (s.liftedDefs.extract start s.liftedDefs.size).map fun (y, ps, d) => (y, ps, d.rename ren ps) }
-    pure <| (defs.foldr (fun (x, ps, d) e => .letIn x ps d e) body).rename ren
+    pure <| .op "$let" [(withParts.foldr (fun (x, ps, d) e => .letIn x ps d e) body).rename ren]
   | .id "LAMBDA" => do
     let mut ps := #[← ident]
     while ← isSym "," do
@@ -529,11 +701,8 @@ partial def primary : P Expr := do
     | .name _ => suffix e
     | _ => throw "SortSeq with an order other than a LAMBDA or an operator's name"
   | .id l =>
-    if (← isSym ":") && (← peek 1) == .sym ":" then   -- L :: e, e named D!L
-      let _ ← next; let _ ← next
-      let e ← expr
-      modify fun s => { s with labels := s.labels.push (l, e) }
-      return e
+    if let some qs ← labelAhead then   -- l(x, y) :: e, which D!l(a, b) names
+      return .op "$label" [.str l, .op "<<>>" (qs.map .name), ← expr]
     let mut f := l
     while (← isSym "!") && (match ← peek 1 with | .id _ => true | _ => false) do   -- I!D
       let _ ← next
@@ -551,15 +720,14 @@ partial def primary : P Expr := do
         return .op (f.take 3).toString [.op g a, act]
       let [act] := a | throw "a fairness condition of more than one action"
       return .op (f.take 3).toString [v, act]
-    if !(← isSym "(") then return ← suffix (.name f)
-    let _ ← next
-    let mut args ← list ")"
-    -- I(p)!D(q): D of the instance I(p), whose parameters come first.
-    while (← isSym "!") && (match ← peek 1 with | .id _ => true | _ => false) do
-      let _ ← next
-      f := f ++ "!" ++ (← ident)
+    -- I(p)!D(q): D of the instance I(p), whose parameters come first; D(p)!lab(q)!1, a
+    -- part of D (`select`), the parameters of each step in turn
+    let mut args := #[]
+    repeat
       if ← isSym "(" then let _ ← next; args := args ++ (← list ")")
-    suffix (.op f args)
+      let some c ← selector | break
+      f := f ++ "!" ++ c
+    suffix (if args.isEmpty then .name f else .op f args.toList)
   | .sym "@" => suffix (.name "@")
   | t => throw s!"unexpected {repr t}"
 
@@ -585,12 +753,11 @@ partial def braces : P Expr := do
   if ← isSym ":" then
     let _ ← next
     match bound? e with
-    | some b => let p ← expr; expect "}"; let (x, s, p) := product [b] p; pure (.bind .filter x s p)
+    | some (x, s) => let p ← expr; expect "}"; pure (bindE "filter" [([x], s)] p)
     | none =>
-      let bs ← bounds false
+      let gs ← bounds false
       expect "}"
-      let (x, s, e) := product bs e
-      pure (.bind .map x s e)
+      pure (bindE "map" gs e)
   else
     let mut out := #[e]
     while ← isSym "," do
@@ -643,16 +810,15 @@ partial def brackets : P Expr := do
     let _ ← next
     let body ← expr
     expect "]"
-    let mut bs := #[]
+    let mut gs := #[]
     let mut waiting := #[]
     for b in bounds do
       match b, bound? b with
       | .name _, _ => waiting := waiting.push b
-      | _, some (p, s) => bs := bs ++ (waiting.push p).map (·, s); waiting := #[]
+      | _, some (p, s) => gs := gs.push ((waiting.push p).toList, s); waiting := #[]
       | _, none => throw "[x, y \\in S |-> e] with a part not a bound name"
     if !waiting.isEmpty then throw "[x, y |-> e] without the set of x, y"
-    let (x, s, body) := product bs.toList body
-    return .bind .fcn x s body
+    return bindE "fcn" gs.toList body
   if ← isSym "]" then
     let _ ← next
     return .op "[A]_" [e, ← subscript]
@@ -714,17 +880,13 @@ partial def definition : P (String × List String × Expr) := do
     return (f, ps.map (·.1), ← binding (ps.filterMap fun (x, op) => if op then none else some x) expr)
   if ← isSym "[" then
     let _ ← next
-    let bs ← bounds false
+    let gs ← bounds false
     expect "]"
     expect "=="
     -- The function, `$self` in its body, is recursive; where the body does not
     -- apply it, it is `[x \in S |-> e]`, as TLA⁺ defines it.
-    let e ← binding (boundNames bs) expr
-    if !e.uses.contains f then
-      let (x, s, body) := product bs e
-      return (f, [], .bind .fcn x s body)
-    let (x, s, body) := product bs (.letIn f [] (.name "$self") e)
-    return (f, [], .bind .recfcn x s body)
+    let e ← binding (boundNames gs) expr
+    return (f, [], if e.uses.contains f then bindE "recfcn" gs e [.name f] else bindE "fcn" gs e)
   expect "=="
   pure (f, [], ← expr)
 
@@ -737,7 +899,7 @@ partial def instanceP (name : String) (params : List String := []) : P Instance 
     repeat
       let x ← ident
       expect "<-"
-      substs := substs ++ [(x, ← expr)]
+      substs := substs ++ [(x, lower (← expr))]
       if !(← isSym ",") then break
       let _ ← next
   pure { name, params, module, substs }
@@ -749,7 +911,7 @@ def runP {α} (p : P α) (s : String) : Except String α := do
   if st.pos < toks.size then throw s!"unexpected {repr toks[st.pos]!.tok}"
   pure a
 
-def parse (s : String) : Except String Expr := runP (expr 0) s
+def parse (s : String) : Except String Expr := lower <$> runP (expr 0) s
 
 /-! ## Modules and models -/
 
@@ -764,6 +926,12 @@ structure Module where
   arities : List (String × Nat) := []   -- of the constants declared Op(_, _)
   /-- The names of its `LOCAL` definitions. -/
   locals : List String := []
+  /-- Its definitions as read (`lower`), whose parts `D!p` names (`select`). -/
+  surface : List (String × List String × Expr) := []
+
+/-- `m` with the definition `x(ps) == e`, `e` as read. -/
+def Module.define (m : Module) (x : String) (ps : List String) (e : Expr) : Module :=
+  { m with defs := m.defs ++ [(x, ps, lower e)], surface := m.surface ++ [(x, ps, e)] }
 
 /-- The arity a declaration gives, as `Op(_, _)`: 0 for a name alone. -/
 def arity : P Nat := do
@@ -808,7 +976,7 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         -- it, and those inside it, have what this module has before it
         let within (n : Module) : Module :=
           { n with extends_ := m.extends_ ++ n.extends_, consts := m.consts ++ n.consts, vars := m.vars ++ n.vars,
-                   defs := m.defs ++ n.defs, instances := m.instances ++ n.instances }
+                   defs := m.defs ++ n.defs, instances := m.instances ++ n.instances, surface := m.surface ++ n.surface }
         let n := within n
         inner := inner ++ n :: ns.map within
         scope := ((n.name.splitOn "/").getLast!, n.name) :: scope
@@ -824,8 +992,8 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
       if (← peek 1) == .sym "==" then   -- ASSUME A == e defines A, as THEOREM does
         let x ← ident
         let _ ← next
-        m := { m with defs := m.defs ++ [(x, [], ← expr)], assumes := m.assumes ++ [.name x] }
-      else m := { m with assumes := m.assumes ++ [← expr] }
+        m := { m.define x [] (← expr) with assumes := m.assumes ++ [.name x] }
+      else m := { m with assumes := m.assumes ++ [lower (← expr)] }
     | .id "THEOREM" | .id "LEMMA" | .id "PROPOSITION" | .id "COROLLARY" =>
       -- ref checks no proofs: the statement and its proof are skipped, up to a token
       -- no further in than the theorem that is not a step (<1>2) or of a proof
@@ -835,7 +1003,7 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         try   -- THEOREM T == e defines T, as ASSUME A == e does
           let x ← ident
           let _ ← next
-          m := { m with defs := m.defs ++ [(x, [], ← expr)] }
+          m := m.define x [] (← expr)
         catch _ => pure ()
       repeat
         let some t ← peekToken | break
@@ -867,12 +1035,9 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         expect "=="
         m := { m with instances := m.instances ++ [← instanceP x ps] }
       else
-        modify fun s => { s with labels := #[] }
         let (f, ps, d) ← definition
-        let st ← get
-        m := { m with defs := m.defs ++ (f, ps, d) :: st.labels.toList.map fun (l, e) => (f ++ "!" ++ l, ps, e) }
-        modify fun s => { s with labels := #[] }
-    m := { m with instances := m.instances ++ (← get).lifted.toList, defs := m.defs ++ (← get).liftedDefs.toList }
+        m := m.define f ps d
+    m := (← get).liftedDefs.foldl (fun m (x, ps, e) => m.define x ps e) { m with instances := m.instances ++ (← get).lifted.toList }
     modify fun s => { s with lifted := #[], liftedDefs := #[] }
   let seen (i : Instance) := { i with module := (scope.lookup i.module).getD i.module }
   pure ({ m with instances := m.instances.map seen }, inner)
@@ -984,12 +1149,12 @@ partial def configP : P Config := do
           let _ ← next
           let args ← list ")"
           expect "="
-          c := { c with rows := c.rows ++ [(w, args, ← expr 6)] }
+          c := { c with rows := c.rows ++ [(w, args, lower (← expr 6))] }
         else
           expect "="
           match ← inModule with
-          | some n => c := { c with modConsts := c.modConsts ++ [(n, w, ← expr 6)] }
-          | none => c := { c with consts := c.consts ++ [(w, ← expr 6)] }
+          | some n => c := { c with modConsts := c.modConsts ++ [(n, w, lower (← expr 6))] }
+          | none => c := { c with consts := c.consts ++ [(w, lower (← expr 6))] }
       | _ => throw s!"{w} outside a section of the configuration"
     -- ++ <- Plus: an operator a constant declares
     | .sym o =>

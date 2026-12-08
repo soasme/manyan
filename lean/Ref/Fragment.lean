@@ -1355,12 +1355,12 @@ theorem arg_eq (c : Ctx) {w} (hw : c.w = w) (ρ a) : c.arg ρ a = argDef w ρ a 
   subst hw; cases a <;> rfl
 
 /-- An expression whose value, where it has one, is a function
-enumerated: a tuple, a record, or an `EXCEPT` down paths of a key at
-least, through `IF` and `LET`. -/
+enumerated: a tuple, a record, or an `EXCEPT` of one down paths of a
+key at least, through `IF` and `LET`. -/
 inductive Table (w : World) : Env → Expr → Prop
   | tuple {ρ ts} : Builtin w ρ "<<>>" → Table w ρ (.op "<<>>" ts)
   | record {ρ fields} : Table w ρ (.record fields)
-  | except {ρ f us} : us ≠ [] → (∀ u ∈ us, u.1 ≠ []) → Table w ρ (.except f us)
+  | except {ρ f us} : Table w ρ f → us ≠ [] → (∀ u ∈ us, u.1 ≠ []) → Table w ρ (.except f us)
   | ite {ρ p a b} : Builtin w ρ "IF" → Table w ρ a → Table w ρ b → Table w ρ (.op "IF" [p, a, b])
   | letIn {ρ x d body} : Table w ((x, .expr d ρ) :: ρ) body → Table w ρ (.letIn x [] d body)
 
@@ -2340,7 +2340,7 @@ theorem update_good {j₀ k₀ n σ ρ e} (hn : n ≤ k₀) {Fe : D → D} {κ'}
     exact (he F d hF).imp fun R hR => ⟨_, rfl, hR.get⟩
   | K :: ks, .fcn κ, f, F, ha, hd, hκ', he, hF => by
     have hF : Fcn χ w j₀ k₀ (Fits χ w j₀ k₀ κ) (Fits χ w (j₀ - 1) (j₀ - 1) κ) F f.1 f.2 := hF
-    rcases hF.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, b, ρ0, σ0, rfl, -⟩
+    rcases hF.2 with ⟨g, rfl, hg, hc⟩ | ⟨S, x, b, ρ0, σ0, rfl, hS, -⟩
     · simp only [Ctx.update, List.map_cons]
       refine (mapM_good (Φ := fun p q => q.1 = p.1 ∧
           (p.1 = K → FitsD χ w j₀ k₀ κ ((D.mk κ (f.2 p.1)).update (ks.map (D.mk .atom)) Fe) q.2) ∧
@@ -2370,8 +2370,10 @@ theorem update_good {j₀ k₀ n σ ρ e} (hn : n ≤ k₀) {Fe : D → D} {κ'}
           obtain ⟨⟨k', u'⟩, hq, e1, -⟩ := hz.left _ hu
           simp only at e1
           exact ⟨u', e1 ▸ hq⟩
-    · simp only [Ctx.update]
-      exact Good.unknown
+    · -- kept unevaluated over a finite set: not one `update` keeps so
+      cases S with
+      | lazy d => simp only [Ctx.update, hS.2.1 d rfl]; exact Good.unknown
+      | _ => exact Good.unknown
   | _ :: _, .atom, _, _, _, hd, _, _, _ | _ :: _, .set _, _, _, _, hd, _, _, _
   | _ :: _, .bool, _, _, _, hd, _, _, _ => hd.elim
 
@@ -2428,14 +2430,15 @@ theorem sem_succ_ok {n σ ρ e R} (h : sem (.classical χ) w (n + 1) σ ρ e = .
   change Val.canon <$> (tie (.classical χ) w n).eval σ ρ e = _ at h
   exact ok_map h
 
-/-- `EXCEPT` down paths of a key at least, of a function enumerated or
-not: enumerated, where it has a value. -/
+/-- `EXCEPT` down paths of a key at least, of a function enumerated:
+enumerated, where it has a value. -/
 theorem update_fcn (c : Ctx) (σ ρ) : ∀ {us : List (List Expr × Expr)}, us ≠ [] → (∀ u ∈ us, u.1 ≠ []) →
-    ∀ {v R}, us.foldlM (fun v (path, e) => do c.update σ ρ v (← path.mapM (c.ev σ ρ)) e) v = .ok R →
+    ∀ {v R}, (∃ g, v = .fcn g) → us.foldlM (fun v (path, e) => do c.update σ ρ v (← path.mapM (c.ev σ ρ)) e) v = .ok R →
       ∃ g, R = .fcn g
   | [], h, _, _, _ => absurd rfl h
   | (p, e) :: us, _, hp, v, R => by
-    intro h
+    intro ⟨g, hg⟩ h
+    subst hg
     rw [List.foldlM_cons] at h
     obtain ⟨v', h1, h2⟩ := ok_bind h
     obtain ⟨ks, hks, h1⟩ := ok_bind h1
@@ -2448,15 +2451,12 @@ theorem update_fcn (c : Ctx) (σ ρ) : ∀ {us : List (List Expr × Expr)}, us �
       obtain ⟨K, -, hks⟩ := ok_bind hks
       obtain ⟨Ks, -, hks⟩ := ok_bind hks
       cases hks
-      cases v with
-      | fcn g =>
-        simp only [Ctx.update] at h1
-        obtain ⟨g', -, h1⟩ := ok_bind h1
-        cases h1; exact ⟨_, rfl⟩
-      | _ => simp [Ctx.update, unknown] at h1 <;> cases h1
+      simp only [Ctx.update] at h1
+      obtain ⟨g', -, h1⟩ := ok_bind h1
+      cases h1; exact ⟨_, rfl⟩
     cases us with
     | nil => cases h2; exact hv'
-    | cons u us => exact update_fcn c σ ρ (List.cons_ne_nil _ _) (fun u hu => hp u (.tail _ hu)) h2
+    | cons u us => exact update_fcn c σ ρ (List.cons_ne_nil _ _) (fun u hu => hp u (.tail _ hu)) hv' h2
 
 /-- A `Table`'s value, where it has one, is a function enumerated. -/
 theorem Table.fcn {ρ e} (h : Table w ρ e) : ∀ n σ R, sem (.classical χ) w n σ ρ e = .ok R → ∃ g, R = .fcn g := by
@@ -2484,14 +2484,17 @@ theorem Table.fcn {ρ e} (h : Table w ρ e) : ∀ n σ R, sem (.classical χ) w 
       unfold Ctx.mkFcn at h
       obtain ⟨g', -, rfl⟩ := ok_map h
       exact ⟨_, canon_fcn _⟩
-  | except hu hp =>
+  | except _ hu hp ihf =>
     intro n σ R hR
     cases n with
     | zero => cases hR
     | succ n =>
       obtain ⟨R', h, rfl⟩ := sem_succ_ok hR
-      obtain ⟨F, -, h⟩ := ok_bind h
-      obtain ⟨g, rfl⟩ := update_fcn _ _ _ hu hp h
+      obtain ⟨F, hF, h⟩ := ok_bind h
+      obtain ⟨F0, hF0, hF⟩ := ok_bind hF
+      obtain ⟨g0, rfl⟩ := ihf n σ F0 hF0
+      cases hF
+      obtain ⟨g, rfl⟩ := update_fcn _ _ _ hu hp ⟨g0, rfl⟩ h
       exact ⟨_, canon_fcn _⟩
   | @ite ρ p a b hb _ _ iha ihb =>
     intro n σ R hR

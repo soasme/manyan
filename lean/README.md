@@ -28,11 +28,23 @@ with the values Manyan prints for them.
 the precedence table needs (`Ref/Print.lean`), and checks that the
 parser reads the writing back as the same expression. The parser is
 `partial`, which Lean does not reason about, so that round trip is
-checked, not proved: `make test-ref` reads back the 10556 definitions of
+checked, not proved: `make test-ref` reads back the 10990 definitions of
 the specs in `tests/`, `tests/fuzz.py ref` writes back each random
 expression (2000 runs, none read back otherwise), and `tests/ref/prints`
 pins the precedence cases neither reaches. `make mutants-ref` plants a
 bug in each rule of the printer, and `prints` or the specs catch each.
+
+A part of a definition is named as TLA⁺ 2 names it: `D!1` its first
+operand (`!<<`, `!>>` the first and second), `D!lab(a)` its label `lab`
+with the label's names given `a`, `D!(a)` and `D!@` a binder's body,
+`D!:` the expression itself, `D!d` a LET's definition `d`, each step's
+parameters given in turn, `D(p)!lab(a)!:!d(b)`, through instances too
+(`I!D!1`). The parser keeps each definition as written beside what it
+evaluates (`lower`); each such name a module uses becomes a definition
+of `D`'s module (`select`, `withParts`), and of a LET where `D` is one of
+its definitions. `tests/ref/Parts.tla`, whose assumptions TLC finds true,
+names a part of each kind, and a mutant of each rule of `select` makes
+one of them false.
 
 ## Models
 
@@ -230,11 +242,11 @@ extended (`NoExt`), and traces with a wrong initial state, step, loop or
 `-difftrace` state. `make mutants-ref` builds `ref` with a plausible bug
 in each of its parts and checks that some case catches each one.
 
-`make test-ref` also runs `ref trace` on the 427 traces TLC prints in
-`tests/spec`: 391 are behaviors. The rest are `unknown` where TLC
+`make test-ref` also runs `ref trace` on the 446 traces TLC prints in
+`tests/spec`: 406 are behaviors. The rest are `unknown` where TLC
 prints an `ALIAS` or `VIEW` in place of states or uses what `ref` does
-not compute (`TLCGet`, `Trace`), `undefined` where TLC itself
-reports an error at that state, or do not parse (`\cdot`, positional subexpressions). Four
+not compute (`TLCGet`, `Trace`), or `undefined` where TLC itself
+reports an error at that state. Four
 are not behaviors, each for a reason `tests/ref_spec.py` gives: TLC's
 `-dump` and `-view` print other things than traces, and under a `VIEW`
 TLC rebuilds a trace from fingerprints that no step allows.
@@ -243,14 +255,14 @@ It runs `ref model` on the models `tests/spec` checks, too, whose options
 leave the verdict alone: the distinct states and depth a test expects,
 or the invariant, deadlock or property it finds violated, at the length
 of its trace, or an assumption false, or, where the configuration names
-no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 411
+no behavior, that the assumptions hold (`tests/ref_model_spec.py`). 448
 agree, and three differ, each for a reason the script gives: TLC drops
 an initial predicate `TRUE` and finds no state where TLA⁺ has the empty
 one, and counts a level of initial states its constraint drops. The rest are
 answers `ref` cannot give, or tests without a verdict. And it asks `ref`
 for the values `tests/spec` prints with `ASSUME PrintT(e)`
 (`tests/ref_values_spec.py`), alone or, where it needs the module's
-definitions, in the module: 90 are the value `ref` computes. That found
+definitions, in the module: 97 are the value `ref` computes. That found
 `(A \X B) \X C` read as `A \X B \X C`, and that TLC's `BagIn(2, 2 :> -1)`
 is `FALSE`, where `Bags` defines it `TRUE` for that function, not a bag.
 
