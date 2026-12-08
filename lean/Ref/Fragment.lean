@@ -846,7 +846,7 @@ theorem anyOf_eq_good (k) {l : List Val} (hl : ∀ u ∈ l, u.atom) (v) :
 /-- `mkSet` of atoms, where it answers, enumerates them. -/
 theorem mkSet_good (k) {vs : List Val} (hv : ∀ u ∈ vs, u.atom) :
     Good ((tie (.classical χ) w k).mkSet vs) (fun R => ∃ z, R = .set z ∧ ∀ v, v ∈ z ↔ v ∈ vs) := by
-  unfold Ctx.mkSet
+  unfold Ctx.mkSet Ctx.distinct
   split
   · exact Good.unknown
   have : ∀ (vs out : List Val), (∀ u ∈ vs, u.atom) → (∀ u ∈ out, u.atom) →
@@ -1459,7 +1459,7 @@ theorem mkSet_elems {α} (k) {F : α → Val → Prop} {E : α → α → Prop} 
     (hc : ∀ {y y' u}, F y' u → E y y' → F y u) {vs : List Val} (hv : ∀ u ∈ vs, ∃ y, F y u) :
     Good ((tie (.classical χ) w k).mkSet vs) fun R => ∃ z, R = .set z ∧ (∀ u ∈ z, u ∈ vs) ∧
       ∀ v ∈ vs, ∀ y, F y v → ∃ u ∈ z, F y u := by
-  unfold Ctx.mkSet
+  unfold Ctx.mkSet Ctx.distinct
   split
   · exact Good.unknown
   have : ∀ (vs out : List Val), (∀ u ∈ vs, ∃ y, F y u) → (∀ u ∈ out, ∃ y, F y u) →

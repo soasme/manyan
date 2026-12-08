@@ -152,6 +152,51 @@ theorem anyOf_false : ∀ {l : List (M Bool)}, anyOf l = .ok false → ∀ m ∈
       | tail _ hm => exact anyOf_false h m hm
     · cases h
 
+theorem anyOf_of_false : ∀ {l : List (M Bool)}, (∀ m ∈ l, m = .ok false) → anyOf l = .ok false
+  | [], _ => rfl
+  | a :: l, h => by
+    rw [anyOf_cons, h a (.head _)]
+    exact anyOf_of_false fun m hm => h m (.tail _ hm)
+
+/-- A list whose values `=` tells apart is its own distinct values. -/
+theorem distinct_apart (c : Ctx) {l : List Val} (hl : l.Pairwise fun a b => c.eq b a = .ok false) :
+    c.distinct l = .ok l := by
+  have : ∀ (l out : List Val), (∀ v ∈ l, ∀ u ∈ out, c.eq v u = .ok false) →
+      l.Pairwise (fun a b => c.eq b a = .ok false) →
+      l.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) out =
+        .ok (out ++ l) := by
+    intro l
+    induction l with
+    | nil => intro out _ _; simp; rfl
+    | cons a l ih =>
+      intro out ho hp
+      rw [List.foldlM_cons]
+      have e : anyOf (out.map (c.eq a)) = .ok false :=
+        anyOf_of_false fun m hm => by
+          obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm; exact ho a (.head _) u hu
+      have := ih (out ++ [a]) (fun v hv u hu => by
+        rcases List.mem_append.1 hu with hu | hu
+        · exact ho v (.tail _ hv) u hu
+        · rw [List.mem_singleton.1 hu]; exact (List.pairwise_cons.1 hp).1 v hv) (List.pairwise_cons.1 hp).2
+      simp only [List.append_assoc, List.singleton_append] at this
+      simp only [e, bind, Except.bind, pure, Except.pure, Bool.false_eq_true, ite_false]
+      exact this
+  unfold Ctx.distinct
+  simpa using this l [] (fun _ _ _ h => nomatch h) hl
+
+/-- `Cardinality` of a list `=` tells apart, each `=` to itself. -/
+theorem cardinality_set (c : Ctx) {l : List Val} (hl : l.Pairwise fun a b => c.eq b a = .ok false)
+    (hr : ∀ u ∈ l, c.eq u u = .ok true) : c.strict1 "Cardinality" (.set l) = .ok (.int l.length) := by
+  have : ∀ l' : List Val, (∀ u ∈ l', c.eq u u = .ok true) → l'.mapM (fun u => c.eq u u) = .ok (l'.map fun _ => true) := by
+    intro l' h
+    induction l' with
+    | nil => rfl
+    | cons a l' ih =>
+      rw [List.mapM_cons, h a (.head _), ih fun u hu => h u (.tail _ hu)]; rfl
+  simp only [Ctx.strict1, distinct_apart c hl]
+  show (do let _ ← List.mapM (fun u => c.eq u u) l; pure (Val.int l.length)) = _
+  rw [this l hr]; rfl
+
 theorem allOf_true {l : List (M Bool)} (h : allOf l = .ok true) : ∀ m ∈ l, m = .ok true := by
   unfold allOf at h
   cases ha : anyOf (l.map fun r => (! ·) <$> r) with

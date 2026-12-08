@@ -236,11 +236,15 @@ theorem whole_rel {α} {σ1 σ2} (hσ : E σ1 σ2) (why) {k1 k2 : St → M α} (
   · unfold Ctx.whole Ctx.unfinished; rw [h.w]; exact r.ite r.refl (hk _)
   · unfold Ctx.whole; rw [ite_eq_left (show c1.unfinished σ1 = true from hu)]; exact hr _ _
 
+theorem distinct_rel (vs) : r.R (c1.distinct vs) (c2.distinct vs) := by
+  unfold Ctx.distinct
+  apply r.foldlM; intro out v _
+  apply r.bind (r.anyOf (r.forall₂_map fun y _ => h.eq v y)); intro _; exact r.refl
+
 theorem mkSet_rel (vs) : r.R (c1.mkSet vs) (c2.mkSet vs) := by
   unfold Ctx.mkSet
   apply r.ite r.refl
-  apply r.map; apply r.foldlM; intro out v _
-  apply r.bind (r.anyOf (r.forall₂_map fun y _ => h.eq v y)); intro _; exact r.refl
+  apply r.map; exact distinct_rel h vs
 
 theorem mkFcn_rel (g) : r.R (c1.mkFcn g) (c2.mkFcn g) := by
   unfold Ctx.mkFcn
@@ -284,6 +288,7 @@ end Ctx
 
 macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
   | exact Ctx.mkSet_rel ‹CRel _ _ _ _› _
+  | exact Ctx.distinct_rel ‹CRel _ _ _ _› _
   | exact Ctx.mkFcn_rel ‹CRel _ _ _ _› _
   | exact Ctx.subseteq_rel ‹CRel _ _ _ _› _ _
   | (apply Ctx.all_rel ‹CRel _ _ _ _›; intro _)

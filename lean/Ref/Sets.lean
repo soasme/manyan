@@ -165,7 +165,7 @@ one of its elements, and no two of its elements are equal. -/
 theorem mkSet_sound {vs : List Val} {R : Val} (hg : ∀ u ∈ vs, Ground u) (h : c.mkSet vs = .ok R) :
     ∃ out, R = .set out ∧ (∀ u ∈ out, u ∈ vs) ∧ (∀ v ∈ vs, ∃ u ∈ out, Feq v u) ∧
       out.Pairwise (fun u w => ¬Feq u w) := by
-  unfold mkSet at h
+  unfold mkSet distinct at h
   split at h
   · cases h
   · rcases e : vs.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) [] with err | out
@@ -181,27 +181,78 @@ theorem mem_mkSet {vs : List Val} {R : Val} (hg : ∀ u ∈ vs, Ground u) (h : c
   obtain ⟨out, rfl, h1, h2, _⟩ := mkSet_sound hc hg h
   rw [hc.mem v out r hv (fun u hu => hg u (h1 u hu)) hr, any_mkSet h1 h2]
 
+/-- The distinct values of a list of values no two equal: the list. -/
+theorem distinct_apart_sound {l : List Val} (hg : ∀ u ∈ l, Ground u) (hp : l.Pairwise (fun u w => ¬Feq u w))
+    {m : List Val} (h : c.distinct l = .ok m) : m = l := by
+  have : ∀ (l out : List Val) {m}, (∀ u ∈ l, Ground u) → (∀ u ∈ out, Ground u) →
+      (∀ v ∈ l, ∀ u ∈ out, ¬Feq v u) → l.Pairwise (fun u w => ¬Feq u w) →
+      l.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) out = .ok m →
+      m = out ++ l := by
+    intro l
+    induction l with
+    | nil => intro out m _ _ _ _ h; simp [pure, Except.pure] at h; simp [h]
+    | cons a l ih =>
+      intro out m hl ho hd hp h
+      rw [List.foldlM_cons] at h
+      rcases e : anyOf (out.map (c.eq a)) with err | b
+      · rw [e] at h; cases h
+      · have hb : b = false := by
+          cases b
+          · rfl
+          · obtain ⟨r, hr, rt⟩ := anyOf_true e
+            obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hr
+            exact absurd (hc.eq a u true (hl a (.head _)) (ho u hu) rt).symm (hd a (.head _) u hu)
+        subst hb
+        rw [e] at h
+        simp only [bind, Except.bind, pure, Except.pure, Bool.false_eq_true, ite_false] at h
+        have := ih (out ++ [a]) (fun u hu => hl u (.tail _ hu)) (fun u hu => by
+            rcases List.mem_append.1 hu with hu | hu
+            · exact ho u hu
+            · rw [List.mem_singleton.1 hu]; exact hl a (.head _))
+          (fun v hv u hu => by
+            rcases List.mem_append.1 hu with hu | hu
+            · exact hd v (.tail _ hv) u hu
+            · rw [List.mem_singleton.1 hu]; exact fun e => (List.pairwise_cons.1 hp).1 v hv (feq_symm e))
+          (List.pairwise_cons.1 hp).2 h
+        simpa using this
+  unfold distinct at h
+  simpa using this l [] hg (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) hp h
+
+/-- `Cardinality` of a list of values no two equal, where it answers: its length. -/
+theorem card_apart {l : List Val} (hg : ∀ u ∈ l, Ground u) (hp : l.Pairwise (fun u w => ¬Feq u w))
+    {v : Val} (h : c.strict1 "Cardinality" (.set l) = .ok v) : v = .int l.length := by
+  simp only [strict1] at h
+  rcases e : c.distinct l with err | m
+  · rw [e] at h; cases h
+  · rw [e] at h
+    obtain rfl := distinct_apart_sound hc hg hp e
+    simp only [bind, Except.bind] at h
+    split at h
+    · cases h
+    · cases h; rfl
+
 /-- `Cardinality` is of the set, not of how it is written: two sets the
-evaluator builds from lists with the same members have one. -/
+evaluator builds from lists with the same members have one, where it
+answers. -/
 theorem card_mkSet {vs vs' : List Val} (hg : ∀ u ∈ vs, Ground u) (hg' : ∀ u ∈ vs', Ground u)
     (same : (∀ u ∈ vs, ∃ u' ∈ vs', Feq u u') ∧ (∀ u ∈ vs', ∃ u' ∈ vs, Feq u u'))
-    {R R' : Val} (h : c.mkSet vs = .ok R) (h' : c.mkSet vs' = .ok R') :
-    c.strict1 "Cardinality" R = c.strict1 "Cardinality" R' := by
+    {R R' v v' : Val} (h : c.mkSet vs = .ok R) (h' : c.mkSet vs' = .ok R')
+    (hv : c.strict1 "Cardinality" R = .ok v) (hv' : c.strict1 "Cardinality" R' = .ok v') : v = v' := by
   obtain ⟨out, rfl, h1, h2, h3⟩ := mkSet_sound hc hg h
   obtain ⟨out', rfl, h1', h2', h3'⟩ := mkSet_sound hc hg' h'
-  show pure (Val.int out.length) = pure (Val.int out'.length)
-  rw [Nat.le_antisymm (card_cover hg' same.1 h1 h1' h2' h3) (card_cover hg same.2 h1' h1 h2 h3')]
+  rw [card_apart hc (fun u hu => hg u (h1 u hu)) h3 hv, card_apart hc (fun u hu => hg' u (h1' u hu)) h3' hv',
+    Nat.le_antisymm (card_cover hg' same.1 h1 h1' h2' h3) (card_cover hg same.2 h1' h1 h2 h3')]
 
 /-- `Cardinality({}) = 0`, and `Cardinality(S \cup {x}) = Cardinality(S) + 1`
-for `x \notin S`, `S` listing each member once: FiniteSets' definition,
-by induction. -/
+for `x \notin S`, `S` listing each member once, where they answer:
+FiniteSets' definition, by induction. -/
 theorem card_cup_single {a : List Val} (ha : ∀ u ∈ a, Ground u) (hp : a.Pairwise (fun u w => ¬Feq u w))
     {x : Val} (hx : Ground x) (hout : a.any x.feq = false) {R : Val}
     (h : c.strict2 "\\cup" (.set a) (.set [x]) = .ok R) :
     c.strict1 "Cardinality" (.set []) = .ok (.int 0) ∧
-    c.strict1 "Cardinality" (.set a) = .ok (.int a.length) ∧
-    c.strict1 "Cardinality" R = .ok (.int (a.length + 1)) := by
-  refine ⟨rfl, rfl, ?_⟩
+    (∀ v, c.strict1 "Cardinality" (.set a) = .ok v → v = .int a.length) ∧
+    (∀ v, c.strict1 "Cardinality" R = .ok v → v = .int (a.length + 1)) := by
+  refine ⟨rfl, fun v hv => card_apart hc ha hp hv, fun v hv => ?_⟩
   have hg : ∀ u ∈ a ++ [x], Ground u := fun u hu => by
     rcases List.mem_append.1 hu with hu | hu
     · exact ha u hu
@@ -216,9 +267,9 @@ theorem card_cup_single {a : List Val} (ha : ∀ u ∈ a, Ground u) (hp : a.Pair
   have self : ∀ v ∈ a ++ [x], ∃ u ∈ a ++ [x], Feq v u := fun v hv => ⟨v, hv, feq_refl (hg v hv)⟩
   have le1 := card_cover hg self h1 (fun _ h => h) self h3
   have le2 := card_cover hg self (fun _ h => h) h1 h2 hp'
-  show pure (Val.int out.length) = _
+  rw [card_apart hc (fun u hu => hg u (h1 u hu)) h3 hv]
   simp only [List.length_append, List.length_singleton] at le1 le2
-  rw [show out.length = a.length + 1 by omega]; rfl
+  rw [show out.length = a.length + 1 by omega]; simp
 
 /-- `A \subseteq B` is each member of `A` a member of `B`, where it answers. -/
 theorem subseteq_iff {a b : List Val} (ha : ∀ u ∈ a, Ground u) (hb : ∀ u ∈ b, Ground u) {r : Bool}
