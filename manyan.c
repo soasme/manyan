@@ -16481,6 +16481,12 @@ static int expand_state(int idx) {
             /* TLC's worker takes the violation as an exception, then adds the
                state to its temporal checks as ever: -dump writes its stuttering step */
             if (dump_text && ntemporal_props) dump_write(cur_state);
+            /* an error there TLC reports as it does any after the first: where it was */
+            if (ntemporal_props) {
+                expanding = idx + 1;
+                if (live_fails_from(idx, 0)) evaluating_left_out();
+                expanding = idx;
+            }
             print_counts(nstates - expanded - violation_fresh);
             return violation;
         }

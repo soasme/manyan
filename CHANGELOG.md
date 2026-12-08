@@ -23,6 +23,9 @@ Unreleased:
   invariant, violated as one, with its stuttering step dumped.
 - An initial state TLC cannot fingerprint leaves the `-dump` file as TLC
   began it, unclosed.
+- After a successor violates an invariant, the state is still added to
+  the temporal checks, as TLC's worker does: an error evaluating them
+  there is reported as TLC reports any after the first, where it was.
 
 2026-12-08 0.22.0:
 
