@@ -1624,6 +1624,11 @@ static int vcmp(Value *a, Value *b) {
     }
     if (is_set(a) && is_set(b)) {
         if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == b->lazy && a->lazy <= L_STRING) return 0;
+        if (a->kind == V_INTERVAL && b->kind == V_INTERVAL) {   /* by size, then low end, as TLC: none enumerated */
+            int64_t m = interval_size(a), n = interval_size(b);
+            if (m != n) return m < n ? -1 : 1;
+            return a->n ? (a->u.range.lo > b->u.range.lo) - (a->u.range.lo < b->u.range.lo) : 0;
+        }
         if (a->kind == V_SET && user_set(b)) {   /* TLC's SetEnumValue cannot enumerate the other */
             fp_enter(src);
             fail("Attempted to compare the set %s with the value:\n%s", pretty(a), pretty(b));
@@ -2124,7 +2129,12 @@ static Value *enumerate_lazy(Value *s) {
         List out = {0};
         Value *in = s->u.l.a;
         if (in->kind == V_LAZY && (in->lazy == L_SUBSET || in->lazy == L_FCNSET)) each_filtered(s, bounded_keep, &out);
-        else {   /* a set held whole: in a loop, not a call for each element */
+        else if (in->kind == V_INTERVAL) {   /* its integers in turn, as TLC: none held but those kept */
+            for (int64_t i = in->u.range.lo; i <= in->u.range.hi; i++) {
+                Value *v = mk_int(i);
+                if (filter_member_test(s, v, 0) == TRUEV) list_add(&out, v), bounded(out.n);
+            }
+        } else {   /* a set held whole: in a loop, not a call for each element */
             Value *base = filter_base(s);
             for (int i = 0; i < base->n; i++)
                 if (filter_member_test(s, base->u.set.elems[i], 0) == TRUEV) list_add(&out, base->u.set.elems[i]), bounded(out.n);
@@ -12914,12 +12924,12 @@ static int bounds_constant(Expr *e) {
 
 /* Whether the bounds of e have more bindings than -symbolic splits an
    action into: past them it picks one, as Apalache does. */
-static int bindings_many(Expr *e, Ctx c) {
+static int bindings_many(Expr *e, Ctx c, int64_t limit) {
     int64_t total = 1;
     for (int i = 0; i < e->nb; i++) {
         int64_t n = set_size(union_cache(eval(e->bounds[i].set, c)));
         for (int j = 0; j < (e->bounds[i].tuple ? 1 : e->bounds[i].n); j++)
-            if (n < 0 || (total *= n) > 64) return 1;
+            if (n < 0 || (total *= n) > limit) return 1;
     }
     return 0;
 }
@@ -12942,7 +12952,8 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
             sigjmp_buf here;
             handler = &here;
             if (sigsetjmp(here, 0)) nactions = n;
-            else if (!symbolic_mode || !(many = bindings_many(e, c))) for_bindings(e->bounds, e->nb, c, split_fn, &s);
+            /* past TLC's bound on a set's size, one action: TLC, out of memory, splits none */
+            else if (!(many = bindings_many(e, c, symbolic_mode ? 64 : set_bound))) for_bindings(e->bounds, e->nb, c, split_fn, &s);
             eval_restore(es);
             error_restore(&er);
             if (many) { add_action(e, c, name, e->args[0], op); return; }   /* located as TLC's action of each binding */

@@ -51,6 +51,14 @@ Unreleased:
 - An initial state that TLC cannot fingerprint counts all the initial
   states as generated, as TLC's functor goes on counting them
   (warpspec-005).
+- Memory no longer grows with a quantifier's bound or an interval: an
+  `\E` of Next with more bindings than the set size bound is one action,
+  not one for each (TLC, out of memory there, splits none); a filter of
+  an interval takes its integers in turn, failing past the bound with
+  the interval never held whole; two intervals compare by size and low
+  end, as TLC's. `\E i \in 1..411248002` in an untaken disjunct, `{x \in
+  1..411248002 : TRUE}` and `{1..479001600, 1..5}` took 0.7 to 3.1 GB and
+  up to 30 s; now 3 to 330 MB, at once (tlc-005, -006).
 - An initial state that fails to fingerprint, comparing values whose
   evaluation fails, prints TLC's call stack replaying Init, as TLC
   fingerprints each initial state in Init's frame (tlc-001).
