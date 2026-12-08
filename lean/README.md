@@ -563,6 +563,12 @@ unevaluated (`Ref/Sets.lean`):
   `v \in A \/ v \in B`, `v \in A /\ v \in B` and
   `v \in A /\ v \notin B`, where each answers (`cup_mem`, `cap_mem`,
   `diff_mem`).
+- a function the evaluator builds maps no value twice (`mkFcn_sound`),
+  and `[x \in S |-> e][a]` is `e` with `x` the element of `S` equal to
+  `a` (`fcn_app`), so `[x \in S |-> e][u] = e[u/x]` for each element `u`
+  of `S` (`fcn_app_elem`);
+- `ENABLED A` is `TRUE` where some state of the universe is a next state
+  `A` allows, and `FALSE` where none is (`enabled_sem`).
 
 ## What it decides
 
