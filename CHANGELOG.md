@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-09 0.23.0:
 
 - With -metadir and several workers, a temporal property's search could
   crash, or hang: the search, expanding a batch as a worker does while
