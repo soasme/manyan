@@ -69,6 +69,17 @@ specification Apalache rejects.
   the constraints, or reached by a step outside the action constraints,
   has its invariants checked but no successors, and is no deadlock.
 
+### Not yet handled
+
+`-symbolic` stops with an error, where Apalache checks:
+
+- a union of an infinite set and a finite one, as `x \in Nat \union {-1}`;
+- `IsFiniteSet` of a filter of an infinite set, as
+  `IsFiniteSet({n \in Nat : n < x})`;
+- `EXTENDS Variants` or `Option` with no such module beside the
+  specification: their types are built in, as Apalache's are, but not
+  their definitions (`Apalache`'s are).
+
 ## tlaplus/ValidationTestSuite
 
 `tests/validation_port.py` ports to `tests/symbolic/validation` the

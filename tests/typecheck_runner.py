@@ -10,9 +10,10 @@ compute, or its typing input error; then the exit status. Manyan's
 error are not compared.
 
 With --oracle, Apalache must give NAME.out too; --bless writes NAME.out
-from it. Each run is killed past --memory MB resident (500, or 3000 with
-Apalache's JVM), and only as many run at once as keep to half the
-machine's memory.
+from it. The oracle does not run a test with a line `\\* semantics: WHY`:
+there Apalache's outcome is wrong, and NAME.out is Manyan's. Each run is
+killed past --memory MB resident (500, or 3000 with Apalache's JVM), and
+only as many run at once as keep to half the machine's memory.
 """
 import argparse
 import re
@@ -74,7 +75,7 @@ def main():
     def check(path):
         expected_path = path.with_suffix(".out")
         notes = []
-        if oracle:
+        if oracle and not re.search(r"^\\\* semantics: ", path.read_text(), flags=re.M):
             reference, log = run(oracle, path, True, memory)
             if args.bless:
                 expected_path.write_text(reference)

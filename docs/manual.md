@@ -712,8 +712,27 @@ named with an instance's prefix, `A!B!l(x) :: e`
 SANY rejects `[<< ... >> ...]` and `{<< ... >> ...}` whose tuple holds
 `<<A>>_v` when `\in` follows a later `>>`, its lookahead for a bound
 tuple not counting `>>_` as a closer; Manyan accepts them.
+Under a temporal operator, TLC evaluates each constant part of a formula
+as it builds its tableau, a conjunct after `FALSE` or an `IF` branch no
+state takes among them, and fails if one does: `<>(FALSE /\ Head(<<>>)
+= 1)` is violated, and `<>(IF x > 5 THEN Head(<<>>) = 1 ELSE x = 3)`
+holds where `x` reaches 3. Manyan evaluates them as TLA⁺ defines `/\`
+and `IF`.
 
 Known gaps, not decisions, each to be closed:
+
+- `ENABLED UNCHANGED e` with `e` neither a variable nor a tuple of
+  them, as `x + 1`, is TRUE, but neither checker computes it: TLC fails
+  with the message of a `WF_v(A)` whose `A` does not prime `v`, and
+  Manyan with `x` undefined.
+- With CommunityModules, TLC prints no warning for a constant-level
+  invariant that calls Functions' `Range` or `Inverse`; Manyan does.
+- An initial state holding a set filter under `UNION` whose predicate
+  fails, kept unevaluated: TLC fails again printing the state, an
+  unexpected exception, exit 255; Manyan reports it cannot fingerprint
+  the state, exit 75. Where `x \in {y \in S : P}` in `Init` holds too
+  many elements, TLC prints no blank line after the error; Manyan
+  prints one in place of the nested expressions.
 
 - In a module with semantic errors, Manyan reports only the first one SANY
   reports, and counts it as one; SANY goes on and reports every error it
