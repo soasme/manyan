@@ -32,37 +32,37 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
   | .memSet _ ca cs =>
     exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
       (den_local_set cs fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cs.not_lambda
-  | @Core.bind _ _ b _ s _ _ _ _ _ cs cb =>
+  | @Core.bind _ _ b y s _ _ _ _ _ cs cb =>
     have hS := den_local cs fun x hx => a x (.bindSet hx)
-    have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
+    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
+      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
     have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h _ => exact h (by simp)
     cases b <;> first | contradiction | (rw [den, den] <;> first | exact hany | simp only [hS, hB])
-  | .select _ _ cs cb =>
+  | @Core.select _ _ y s _ _ _ cs cb =>
     have hS := den_local cs fun x hx => a x (.bindSet hx)
-    have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
+    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
+      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
     rw [den, den]; simp only [hS, hB, a _ (.select rfl)]
-  | @Core.quant _ _ b _ s _ hb _ _ cs cb =>
+  | @Core.quant _ _ b y s _ hb _ _ cs cb =>
     have hS := den_local_set cs fun x hx => a x (.bindSet hx)
-    have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
+    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
+      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
     have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
     rcases hb with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
   | .letIn _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local cd fun x hx => a x (.letDef hx)]
-    exact den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.letBody hx)).cons _ _)
+    exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
   | .letSet _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local_set cd fun x hx => a x (.letDef hx)]
-    exact den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.letBody hx)).cons _ _)
+    exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
   | @Core.letOp _ _ _ ps d _ _ hps _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_iff, hps, ↓reduceIte]
     have hF : ∀ as, M.den (M.bindParams ps as ++ ρ) d = M.den (M.bindParams ps as ++ ρ') d := fun as =>
       den_local cd fun x hx => by rw [List.lookup_append, List.lookup_append, a x (.letDef hx)]
     simp only [hF]
-    exact den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.letBody hx)).cons _ _)
+    exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
   | .record cf =>
     rw [den, den, denFields_eq, denFields_eq,
       List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe => den_local (cf fe hfe) fun x hx => a x (.field hfe hx)]
@@ -87,7 +87,9 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
         (.letIn f [] (.name "$self") b) = M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
         (.letIn f [] (.name "$self") b) := fun F u => by
       rw [hL, hL]
-      exact den_local cb ((((show Agree ρ ρ' b from fun y hy => a y (.bindBody (.letBody hy))).cons _ _).cons _ _).cons _ _)
+      exact den_local cb (Agree.unders [(f, _), (x, _), ("$self", _)] fun z hz hn => by
+        simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
+        exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
     rw [den, den]; simp only [hS, hB]
   | @Core.letRecNat _ _ g y a' b' body _ hy _ _ cI _ _ cb =>
     have hsy : ("$self" == y) = false := by simp; rintro rfl; exact hy (by simp [reserved])
@@ -99,8 +101,9 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
         (.letIn g [] (.name "$self") (natIf y a' b')) = M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
         (.letIn g [] (.name "$self") (natIf y a' b')) := fun F u => by
       rw [hL, hL]
-      exact den_local cI ((((show Agree ρ ρ' (natIf y a' b') from
-        fun z hz => a z (.letDef (.bindBody (.letBody hz)))).cons _ _).cons _ _).cons _ _)
+      exact den_local cI (Agree.unders [(g, _), (y, _), ("$self", _)] fun z hz hn => by
+        simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
+        exact a z (.letDef (.bindBody hn.2.1 (.letBody hn.1 hz))))
     have hS : M.den ρ (.name "Nat") = M.den ρ' (.name "Nat") := by rw [den, den, a _ (.letDef (.bindSet .name))]
     have hD : M.den ρ (natRec g y a' b') = M.den ρ' (natRec g y a' b') := by
       unfold natRec
@@ -109,7 +112,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
       simp only [hS, hB]
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [hD]
-    exact den_local cb ((show Agree ρ ρ' body from fun z hz => a z (.letBody hz)).cons _ _)
+    exact den_local cb (Agree.unders [(g, _)] fun z hz hn => a z (.letBody (by simpa using hn) hz))
   | @Core.case _ _ arms other cg ca co =>
     have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
       (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by

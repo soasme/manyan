@@ -20,11 +20,11 @@ inductive Mentions (x : _root_.String) : Expr → Prop
   | op {args : List Expr} : Mentions x (.op x args)
   | arg {o : _root_.String} {args : List Expr} {a : Expr} : a ∈ args → Mentions x a → Mentions x (.op o args)
   | bindSet {b y s body} : Mentions x s → Mentions x (.bind b y s body)
-  | bindBody {b y s body} : Mentions x body → Mentions x (.bind b y s body)
+  | bindBody {b y s body} : x ≠ y → Mentions x body → Mentions x (.bind b y s body)
   | select {y s body} : x = "SelectSeq" → Mentions x (.bind .select y s body)
   | param {y ps d body} : x ∈ ps → Mentions x (.letIn y ps d body)
   | letDef {y ps d body} : Mentions x d → Mentions x (.letIn y ps d body)
-  | letBody {y ps d body} : Mentions x body → Mentions x (.letIn y ps d body)
+  | letBody {y ps d body} : x ≠ y → Mentions x body → Mentions x (.letIn y ps d body)
   | field {fs : List (_root_.String × Expr)} {fe} : fe ∈ fs → Mentions x fe.2 → Mentions x (.record fs)
   | fieldSet {fs : List (_root_.String × Expr)} {fe} : fe ∈ fs → Mentions x fe.2 → Mentions x (.recordSet fs)
   | exceptFcn {f us} : Mentions x f → Mentions x (.except f us)
@@ -45,6 +45,21 @@ theorem Agree.cons {ρ ρ' : Scope U} {e : Expr} (a : Agree ρ ρ' e) (y : _root
 theorem Agree.append {ρ ρ' : Scope U} {e : Expr} (a : Agree ρ ρ' e) (l : Scope U) :
     Agree (l ++ ρ) (l ++ ρ') e := fun x hx => by
   rw [List.lookup_append, List.lookup_append, a x hx]
+
+theorem lookup_append_congr {ρ ρ' : Scope U} {x : _root_.String} :
+    ∀ (l : Scope U), (x ∉ l.map (·.1) → ρ.lookup x = ρ'.lookup x) → (l ++ ρ).lookup x = (l ++ ρ').lookup x
+  | [], h => h (by simp)
+  | (y, m) :: l, h => by
+    simp only [List.cons_append, List.lookup]
+    cases hb : x == y
+    · exact lookup_append_congr l fun hl => h (by
+        simp only [List.map_cons, List.mem_cons, not_or]; exact ⟨by simpa using hb, hl⟩)
+    · rfl
+
+/-- Scopes alike under names bound alike, of the names `e` mentions but those. -/
+theorem Agree.unders {ρ ρ' : Scope U} {e : Expr} (l : Scope U)
+    (a : ∀ x, Mentions x e → x ∉ l.map (·.1) → ρ.lookup x = ρ'.lookup x) : Agree (l ++ ρ) (l ++ ρ') e :=
+  fun x hx => lookup_append_congr l (a x hx)
 
 theorem denArgs_congr {ρ ρ' : Scope U} : ∀ {args : List Expr}, (∀ a ∈ args, M.den ρ a = M.den ρ' a) →
     (∀ g, .name g ∈ args → ρ.lookup g = ρ'.lookup g) → (∀ a ∈ args, ∀ ps b, a ≠ .lambda ps b) →
