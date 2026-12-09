@@ -156,7 +156,7 @@ theorem den_local_set {O : List _root_.String} {e : Expr} (cs : SetE O e) {ρ ρ
     M.den ρ e = M.den ρ' e := by
   match cs with
   | .core ce => exact den_local ce a
-  | .nat | .int => rw [den, den, a _ .name]
+  | .name .. | .nat | .int => rw [den, den, a _ .name]
   | .subset ca | .seq ca =>
     exact den_op_congr1 a (den_local_set ca fun x hx => a x (.arg (.head _) hx)) ca.not_lambda
   | .funSet ca cb =>
@@ -201,9 +201,9 @@ def defsEnv (defs : List (_root_.String × List _root_.String × Expr)) : Env :=
 
 omit M in
 omit M in
-/-- Its operators. -/
-def opsOf (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String :=
-  (defs.filter fun q => !q.2.1.isEmpty).map (·.1)
+/-- Its operators, and the definitions `S` names, of set expressions. -/
+def opsOf (defs : List (_root_.String × List _root_.String × Expr)) (S : List _root_.String) : List _root_.String :=
+  (defs.filter fun q => !q.2.1.isEmpty || S.contains q.1).map (·.1)
 
 omit M in
 theorem defsEnv_none {y : _root_.String} : ∀ {defs : List (_root_.String × List _root_.String × Expr)},
@@ -305,14 +305,15 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     {defs : List (_root_.String × List _root_.String × Expr)}
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
-    (hc : ∀ q ∈ defs, Core (opsOf defs) q.2.2)
+    {S : List _root_.String}
+    (hc : ∀ q ∈ defs, Core (opsOf defs S) q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) q.2.2))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) :
-    DefsRep M ι (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs) := by
+    DefsRep M ι (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) := by
   have names : ∀ o ∈ reserved, o ∉ defs.map (·.1) := fun o ho h => by
     obtain ⟨q, hq, rfl⟩ := List.mem_map.1 h; exact (hr q hq).1 ho
   have cnames : ∀ o ∈ reserved, o ∉ Γ.map (·.1) := fun o ho h => by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 h; exact (hΓ p hp).1 ho
-  have ops : ∀ x ∈ opsOf defs, x ∈ defs.map (·.1) := fun x hx => by
+  have ops : ∀ x ∈ opsOf defs S, x ∈ defs.map (·.1) := fun x hx => by
     obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact List.mem_map_of_mem (List.mem_filter.1 hq).1
   have hΓl : ∀ x, (constEnv Γ).lookup x = (Γ.lookup x).map .val := fun x => lookup_map_snd _ x Γ
   have hκl : ∀ x, (M.constScope ι Γ).lookup x = (Γ.lookup x).map fun v => .exp fun _ => M.ofVal ι v :=
@@ -351,13 +352,18 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     have : (y == x') = false := by
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hy' y (.head _) hy
     simp only [List.lookup, this]
-  have cd := hc _ hq
+  rcases hc _ hq with cd | ⟨hps, hS, cd⟩
+  rotate_left
+  · simp only at hps hS cd; subst hps
+    refine .inr (.inr (.inr (.inr ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_⟩)))
+    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_set cd agree]
+    · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
   by_cases hps : ps = []
   · subst hps
     refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd⟩))
     rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local cd agree]
   · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
-    refine .inr (.inr (.inr ⟨ps, d, by rw [defsEnv_some hn hq, hne]; rfl, ?_, hps, (hr _ hq).2, cd, ?_⟩))
+    refine .inr (.inr (.inr (.inl ⟨ps, d, by rw [defsEnv_some hn hq, hne]; rfl, ?_, hps, (hr _ hq).2, cd, ?_⟩)))
     · rw [hl, meaningOf, hne]; simp only [Bool.false_eq_true, ↓reduceIte]
       congr 2; funext as; exact den_local cd (agree.append _)
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
@@ -368,18 +374,20 @@ its constants of values `Γ`, every model of TLAPS's axioms gives the
 expression, as `sem` means it in the module, that value at the step: an
 action ref finds TRUE holds in every model, one it finds FALSE in none.
 The module's definitions have distinct names none reserved, are of the
-fragment, and mention no definition made after them nor themselves; its
+fragment (those `S` names, without parameters, may be set expressions),
+and mention no definition made after them nor themselves; its
 constants' values stand for their elements. -/
 theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars : List _root_.String} (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int"], x ∉ vars)
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
-    (hc : ∀ q ∈ defs, Core (opsOf defs) q.2.2)
+    {S : List _root_.String}
+    (hc : ∀ q ∈ defs, Core (opsOf defs S) q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) q.2.2))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2)
     {s : State} {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
-    {e : Expr} (ce : Core (opsOf defs) e) {n : _root_.Nat} {v : Val}
+    {e : Expr} (ce : Core (opsOf defs S) e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec { defs := constEnv Γ ++ defsEnv defs, vars } n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
   sem_sound h hι (w := { defs := constEnv Γ ++ defsEnv defs, vars }) hv (defsRep_scopeOf hΓ hn hr hc hm) hs ht ce ev
