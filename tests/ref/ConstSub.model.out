@@ -3,3 +3,5 @@ init 1
 depth 4
 property P holds
 property Q holds
+property R violated
+property S holds

@@ -330,18 +330,33 @@ partial def temporal (c : Ctx) (ρ : Env) (depth : Nat) : Expr → Bool
       (o.map (temporal c ρ depth)).getD false
   | _ => false
 
+/-- `f /\ g`, a constant side deciding it or dropped. -/
+def Ltl.conj : Ltl α → Ltl α → Ltl α
+  | .ff, _ | _, .ff => .ff
+  | .tt, g | g, .tt => g
+  | f, g => .and f g
+
+/-- `f \/ g`, a constant side deciding it or dropped. -/
+def Ltl.disj : Ltl α → Ltl α → Ltl α
+  | .tt, _ | _, .tt => .tt
+  | .ff, g | g, .ff => g
+  | f, g => .or f g
+
 /-- `e` (or `~e`, if not `pos`) in negation normal form; `depth` the
-definitions expanded to reach it. -/
+definitions expanded to reach it. A part of no state is a constant: a
+side it decides decides `/\` or `\/`, whatever the other side is. -/
 partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Formula := do
-  if !temporal c ρ 64 e then return .atom (e, ρ) pos
+  if !temporal c ρ 64 e then return match c.ev .empty ρ e >>= asBool with
+    | .ok b => if b == pos then .tt else .ff
+    | .error _ => .atom (e, ρ) pos
   if depth > 1000 then unknown "a temporal formula nested too deep"
   let rec_ (pos : Bool) (e : Expr) := toLtl c ρ pos e depth
   let both (f g : Formula → Formula → Formula) (a b : Formula) := if pos then f a b else g a b
   match e with
   | .op "~" [a] => rec_ (!pos) a
-  | .op "/\\" [a, b] => do pure (both .and .or (← rec_ pos a) (← rec_ pos b))
-  | .op "\\/" [a, b] => do pure (both .or .and (← rec_ pos a) (← rec_ pos b))
-  | .op "=>" [a, b] => do pure (both .or .and (← rec_ (!pos) a) (← rec_ pos b))
+  | .op "/\\" [a, b] => do pure (both .conj .disj (← rec_ pos a) (← rec_ pos b))
+  | .op "\\/" [a, b] => do pure (both .disj .conj (← rec_ pos a) (← rec_ pos b))
+  | .op "=>" [a, b] => do pure (both .disj .conj (← rec_ (!pos) a) (← rec_ pos b))
   | .op "<=>" [a, b] => rec_ pos (.op "/\\" [.op "=>" [a, b], .op "=>" [b, a]])
   | .op "[]" [a] => do let x ← rec_ pos a; pure (if pos then .always x else .eventually x)
   | .op "<>" [a] => do let x ← rec_ pos a; pure (if pos then .eventually x else .always x)
@@ -362,7 +377,7 @@ partial def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0
     let vs ← asSet (← c.ev .empty ρ s)
     let parts ← vs.mapM fun v => toLtl c ((x, .val v) :: ρ) pos b depth
     let conj := quantified == pos   -- \A, or ~\E
-    pure (parts.foldl (fun a p => if conj then .and a p else .or a p) (if conj then .tt else .ff))
+    pure (parts.foldl (if conj then .conj else .disj) (if conj then .tt else .ff))
   | .name x => match c.lookup ρ x with
     | some (.expr d ρ') | some (.op [] d ρ') => toLtl c ρ' pos d (depth + 1)
     | _ => unknown s!"the temporal formula {x}"
@@ -715,6 +730,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
       for p in parts do
         match p with
         | .atom .. => init := init ++ [p]
+        | .ff => init := init ++ [.atom (.bool false, []) true]
         | .always (.atom (e, ρ) true) =>
           box := box ++ [(e, ρ)]
           if let .op "[A]_" [a, _] := e then nexts := nexts ++ [(a, ρ)]
@@ -746,16 +762,24 @@ def Model.candidates (md : Model) (s : Option State) (e : Expr × Env) : M (List
   if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
   pure ts
 
+/-- The initial predicate to enumerate: of none (a specification's
+`TRUE` is dropped, `Ref.toLtl`), `TRUE`. -/
+def Model.initAtom (md : Model) : Expr × Env :=
+  match md.init.find? fun | .atom _ true => true | _ => false with
+  | some (.atom a true) => a
+  | _ => (.bool true, [])
+
 /-- The initial states. -/
 def Model.initStates (md : Model) : M (List State) := do
-  let some (.atom a true) := md.init.find? fun | .atom _ true => true | _ => false
-    | unknown "an initial predicate to enumerate"
-  (← md.candidates none a).filterM fun s => md.init.allM (·.holdsInit md.c s)
+  (← md.candidates none md.initAtom).filterM fun s => md.init.allM (·.holdsInit md.c s)
+
+/-- The action to enumerate: of none (a specification's `[][TRUE]_v`
+is dropped, `Ref.toLtl`), `TRUE`. -/
+def Model.stepAtom (md : Model) : Expr × Env := md.box.head?.getD (.bool true, [])
 
 /-- The states a step of the specification from `s` may go to. -/
 def Model.steps (md : Model) (s : State) : M (List State) := do
-  let some a := md.box.head? | unknown "an action to enumerate"
-  (← md.candidates (some s) a).filterM (md.step s)
+  (← md.candidates (some s) md.stepAtom).filterM (md.step s)
 
 /-- Whether the action `n` allows a step from `s` to a state `ok` holds of. -/
 def Model.moves (md : Model) (n : Expr × Env) (s : State) (ok : State → M Bool := fun _ => pure true) :
