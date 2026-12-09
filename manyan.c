@@ -25408,8 +25408,9 @@ static void bv_divmod_const(const int *a, int64_t k, int **q, int **r) {
 
 /* a \div b and a % b for b > 0: a = q * b + r and 0 <= r < b; for b < 0,
    floored, b < r <= 0: one value for each a and b, as Apalache's solver
-   has. For b = 0, as it leaves them, any. */
-static void bv_divmod(const int *a, const int *b, int **q, int **r) {
+   has. For b = 0, as it leaves them, any. Returns when q needs more than
+   BW bits: a the least integer and b = -1, where r = 0. */
+static int bv_divmod(const int *a, const int *b, int **q, int **r) {
     int64_t k;
     if (bv_value(b, &k) && k > 0 && !(k & (k - 1))) {   /* a shift: floor, as an arithmetic one */
         int s = 0;
@@ -25417,9 +25418,10 @@ static void bv_divmod(const int *a, const int *b, int **q, int **r) {
         *q = NEWN(int, BW);
         *r = NEWN(int, BW);
         for (int i = 0; i < BW; i++) { (*q)[i] = i + s < BW ? a[i + s] : a[BW - 1]; (*r)[i] = i < s ? a[i] : L_FALSE; }
-        return;
+        return L_FALSE;
     }
-    if (bv_value(b, &k) && k > 0) { bv_divmod_const(a, k, q, r); return; }
+    if (bv_value(b, &k) && k > 0) { bv_divmod_const(a, k, q, r); return L_FALSE; }
+    int ovf = g_and(bv_eq(a, bv_const(INT64_MIN)), bv_eq(b, bv_const(-1)));
     *q = bv_fresh();
     *r = bv_fresh();
     int *zero = bv_const(0), o1, o2;
@@ -25441,7 +25443,8 @@ static void bv_divmod(const int *a, const int *b, int **q, int **r) {
     int *sum = bv_add_carry(m, *r, L_FALSE, &o2);
     int fits = g_and(bv_eq(sum, a), g_and(o1 ^ 1, o2 ^ 1));
     sat_add2(bv_lt(zero, b) ^ 1, g_and(fits, g_and(bv_lt(*r, b), bv_lt(*r, zero) ^ 1)));
-    sat_add2(bv_lt(b, zero) ^ 1, g_and(fits, g_and(bv_lt(b, *r), bv_lt(zero, *r) ^ 1)));   /* floor, b < r <= 0: one value */
+    sat_add2(bv_lt(b, zero) ^ 1, g_or(g_and(ovf, bv_eq(*r, zero)), g_and(fits, g_and(bv_lt(b, *r), bv_lt(zero, *r) ^ 1))));   /* floor, b < r <= 0: one value */
+    return ovf;
 }
 
 /* ---------------------------------------------------------------- symbolic values */
@@ -27162,7 +27165,8 @@ static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, Expr *call) {
     if (f == n_gt) return sv_bool(bv_lt(y, x));
     if (f == n_leq) return sv_bool(bv_le(x, y));
     if (f == n_geq) return sv_bool(bv_le(y, x));
-    if (f == n_mod || f == n_div) { bv_divmod(x, y, &q, &r); return sv_bits(SV_INT, f == n_div ? q : r); }
+    if (f == n_mod) return bv_divmod(x, y, &q, &r), sv_bits(SV_INT, r);
+    if (f == n_div) return no_overflow(bv_divmod(x, y, &q, &r)), sv_bits(SV_INT, q);
     if (f == n_pow) {
         int64_t k;
         if (!bv_value(y, &k) || k < 0) fail_at(call, "Symbolic checking supports a ^ b only for a constant b >= 0.");
