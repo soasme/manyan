@@ -1,0 +1,670 @@
+import Ref.Spec.Equal
+import Ref.Spec.Den
+import Ref.Canon
+import Ref.Fragment
+
+/-!
+# Ref's values, in order, in every model
+
+The evaluator gives each value in order (`Val.canon`): that is the same
+element of every model (`canon_sound`).
+-/
+namespace Ref.Spec.Model
+open Ref
+
+variable {U : Type _} {M : Model U} {ι : _root_.String → U}
+
+theorem inj_of_nodup_map {α β} {f : α → β} : ∀ {l : List α}, (l.map f).Nodup →
+    ∀ {a b}, a ∈ l → b ∈ l → f a = f b → a = b
+  | [], _, _, _, ha, _, _ => nomatch ha
+  | x :: l, n, a, b, ha, hb, e => by
+    rw [List.map_cons, List.nodup_cons] at n
+    rcases List.mem_cons.1 ha with rfl | ha' <;> rcases List.mem_cons.1 hb with rfl | hb'
+    · rfl
+    · exact absurd (by rw [e]; exact List.mem_map_of_mem hb') n.1
+    · exact absurd (by rw [← e]; exact List.mem_map_of_mem ha') n.1
+    · exact inj_of_nodup_map n.2 ha' hb' e
+
+variable (h : M.Axioms)
+include h
+
+theorem canon_sound_n : ∀ n (v : Val), sizeOf v < n → Ground v → M.Wf ι v →
+    M.Wf ι v.canon ∧ M.ofVal ι v.canon = M.ofVal ι v
+  | 0, _, hn, _, _ => absurd hn (Nat.not_lt_zero _)
+  | n + 1, v, hn, g, w => by
+    cases g with
+    | bool | int | str | model => unfold Val.canon; exact ⟨w, rfl⟩
+    | set hl =>
+      rename_i l
+      have ih : ∀ a ∈ l, M.Wf ι a.canon ∧ M.ofVal ι a.canon = M.ofVal ι a := fun a ha =>
+        canon_sound_n n a (by have := size_set ha; omega) (hl a ha) (wf_set.1 w a ha)
+      rw [canon_set]
+      have mem : ∀ b ∈ sortBy Val.code (l.attach.map fun ⟨a, _⟩ => a.canon), ∃ a ∈ l, b = a.canon :=
+        fun b hb => by
+          obtain ⟨⟨a, ha⟩, _, rfl⟩ := List.mem_map.1 (mem_sortBy _ hb); exact ⟨a, ha, rfl⟩
+      refine ⟨wf_set.2 fun b hb => ?_, ?_⟩
+      · obtain ⟨a, ha, rfl⟩ := mem b hb; exact (ih a ha).1
+      rw [ofVal_set, ofVal_set, enum_eq_iff h]
+      intro z; simp only [List.mem_map]
+      constructor
+      · rintro ⟨b, hb, rfl⟩
+        obtain ⟨a, ha, rfl⟩ := mem b hb
+        exact ⟨a, ha, (ih a ha).2.symm⟩
+      · rintro ⟨a, ha, rfl⟩
+        obtain ⟨b, hb, e⟩ := sortBy_complete Val.code
+          (List.mem_map.2 ⟨⟨a, ha⟩, List.mem_attach _ _, rfl⟩ :
+            a.canon ∈ l.attach.map fun ⟨a, _⟩ => a.canon)
+        obtain ⟨a', ha', rfl⟩ := mem b hb
+        have := code_inj (ground_canon _ (ground_of_Ground (hl a' ha')))
+          (ground_canon _ (ground_of_Ground (hl a ha))) e
+        exact ⟨_, hb, by rw [this, (ih a ha).2]⟩
+    | fcn hk hv hf =>
+      rename_i g
+      have ih1 : ∀ p ∈ g, M.Wf ι p.1.canon ∧ M.ofVal ι p.1.canon = M.ofVal ι p.1 := fun p hp =>
+        canon_sound_n n p.1 (by have := size_fst hp; omega) (hk p hp) ((wf_fcn.1 w).1 p hp).1
+      have ih2 : ∀ p ∈ g, M.Wf ι p.2.canon ∧ M.ofVal ι p.2.canon = M.ofVal ι p.2 := fun p hp =>
+        canon_sound_n n p.2 (by have := size_snd hp; omega) (hv p hp) ((wf_fcn.1 w).1 p hp).2
+      have nd := (wf_fcn.1 w).2
+      rw [canon_fcn]
+      generalize hg' : sortBy (·.1.code) (g.attach.map fun ⟨p, _⟩ => (p.1.canon, p.2.canon)) = g'
+      have mem : ∀ q ∈ g', ∃ p ∈ g, q = (p.1.canon, p.2.canon) := fun q hq => by
+        rw [← hg'] at hq
+        obtain ⟨⟨p, hp⟩, _, rfl⟩ := List.mem_map.1 (mem_sortBy _ hq); exact ⟨p, hp, rfl⟩
+      -- each pair of `g`'s is in `g'`, in order
+      have comp : ∀ p ∈ g, (p.1.canon, p.2.canon) ∈ g' := fun p hp => by
+        obtain ⟨q, hq, e⟩ := sortBy_complete (·.1.code)
+          (List.mem_map.2 ⟨⟨p, hp⟩, List.mem_attach _ _, rfl⟩ :
+            (p.1.canon, p.2.canon) ∈ g.attach.map fun ⟨p, _⟩ => (p.1.canon, p.2.canon))
+        rw [hg'] at hq
+        obtain ⟨p', hp', rfl⟩ := mem q hq
+        have e1 := code_inj (ground_canon _ (ground_of_Ground (hk p' hp')))
+          (ground_canon _ (ground_of_Ground (hk p hp))) e
+        have : p' = p := inj_of_nodup_map nd hp' hp (by
+          rw [← (ih1 p' hp').2, ← (ih1 p hp).2, e1])
+        subst this; exact hq
+      have nd' : (g'.map fun q => M.ofVal ι q.1).Nodup := by
+        have ps := pairwise_sortBy (·.1.code) (g.attach.map fun ⟨p, _⟩ => (p.1.canon, p.2.canon))
+        rw [hg'] at ps
+        refine List.pairwise_map.2 (ps.imp_of_mem fun {q1 q2} hq1 hq2 bef e => ?_)
+        obtain ⟨p1, hp1, rfl⟩ := mem q1 hq1
+        obtain ⟨p2, hp2, rfl⟩ := mem q2 hq2
+        have : p1 = p2 := inj_of_nodup_map nd hp1 hp2 (by
+          dsimp only at e ⊢; rw [← (ih1 p1 hp1).2, ← (ih1 p2 hp2).2, e])
+        subst this
+        exact List.lt_irrefl _ (lt_of_before (ground_canon _ (ground_of_Ground (hk p1 hp1))) bef)
+      refine ⟨wf_fcn.2 ⟨fun q hq => ?_, nd'⟩, ?_⟩
+      · obtain ⟨p, hp, rfl⟩ := mem q hq; exact ⟨(ih1 p hp).1, (ih2 p hp).1⟩
+      have hdom : M.enum (g'.map fun q => M.ofVal ι q.1) = M.enum (g.map fun p => M.ofVal ι p.1) := by
+        rw [enum_eq_iff h]
+        intro z; simp only [List.mem_map]
+        constructor
+        · rintro ⟨q, hq, rfl⟩
+          obtain ⟨p, hp, rfl⟩ := mem q hq
+          exact ⟨p, hp, (ih1 p hp).2.symm⟩
+        · rintro ⟨p, hp, rfl⟩
+          exact ⟨_, comp p hp, (ih1 p hp).2⟩
+      rw [ofVal_fcn, ofVal_fcn, hdom]
+      apply Fcn_congr h
+      intro x hx
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hx)
+      have l1 := lookup_ofVal nd' (comp p hp)
+      rw [(ih1 p hp).2, (ih2 p hp).2] at l1
+      rw [l1, lookup_ofVal nd hp]
+
+/-- The evaluator's order is the same element of every model. -/
+theorem canon_sound {v : Val} (g : Ground v) (w : M.Wf ι v) :
+    M.Wf ι v.canon ∧ M.ofVal ι v.canon = M.ofVal ι v :=
+  canon_sound_n h _ v (Nat.lt_succ_self _) g w
+
+omit h in
+@[simp] theorem ofVal_bool (b : Bool) : M.ofVal ι (.bool b) = if b then M.TRUE else M.FALSE := by rw [ofVal]
+omit h in
+@[simp] theorem ofVal_int (n : _root_.Int) : M.ofVal ι (.int n) = M.ofInt n := by rw [ofVal]
+omit h in
+@[simp] theorem ofVal_str (s : _root_.String) : M.ofVal ι (.str s) = M.str s := by rw [ofVal]
+
+/-! ## The evaluator -/
+
+/-- A value of ref's that stands for `u`: nothing kept unevaluated, its
+functions mapping no element twice. -/
+def Rep (M : Model U) (ι : _root_.String → U) (v : Val) (u : U) : Prop :=
+  Ground v ∧ M.Wf ι v ∧ u = M.ofVal ι v
+
+omit h in
+theorem rep_bool (b : Bool) : Rep M ι (.bool b) (if b then M.TRUE else M.FALSE) :=
+  ⟨.bool b, by rw [Wf] <;> simp, by simp⟩
+omit h in
+theorem rep_int (n : _root_.Int) : Rep M ι (.int n) (M.ofInt n) := ⟨.int n, by rw [Wf] <;> simp, by simp⟩
+
+/-- An element that is TRUE or FALSE, as each connective's is. -/
+def IsBool (M : Model U) (X : U) : Prop := X = M.TRUE ∨ X = M.FALSE
+
+omit h in
+theorem rep_of_holds {X : U} {b : Bool} (hX : M.IsBool X) (e : M.holds X ↔ b = true) :
+    Rep M ι (.bool b) X := by
+  refine ⟨.bool b, by rw [Wf] <;> simp, ?_⟩
+  rw [ofVal_bool]
+  cases b
+  · rcases hX with rfl | rfl
+    · exact absurd (e.1 rfl) (by simp)
+    · rfl
+  · exact (e.2 rfl : X = M.TRUE)
+
+omit h in
+@[simp] theorem holds_ofVal_bool {b : Bool} : M.holds (M.ofVal ι (.bool b)) ↔ b = true := by
+  rw [ofVal_bool]; cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte, iff_false]; exact not_holds_false
+  · simp [holds]
+
+omit h in
+theorem holds_of_rep {X : U} {b : Bool} (r : Rep M ι (.bool b) X) : M.holds X ↔ b = true := by
+  rw [r.2.2, ofVal_bool]; cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte, iff_false]; exact not_holds_false
+  · simp [holds]
+
+omit h in
+theorem isBool_cond {A : U} : M.IsBool (M.cond A M.TRUE M.FALSE) := by
+  by_cases ha : M.holds A
+  · exact .inl (cond_pos ha _ _)
+  · exact .inr (cond_neg ha _ _)
+
+omit h in
+theorem isBool_cond2 {A X Y : U} (hX : M.IsBool X) (hY : M.IsBool Y) : M.IsBool (M.cond A X Y) := by
+  by_cases ha : M.holds A
+  · rw [cond_pos ha]; exact hX
+  · rw [cond_neg ha]; exact hY
+
+omit h in
+theorem isBool_true : M.IsBool M.TRUE := .inl rfl
+omit h in
+theorem isBool_false : M.IsBool M.FALSE := .inr rfl
+omit h in
+theorem isBool_not {A : U} : M.IsBool (M.not A) := isBool_cond2 isBool_false isBool_true
+omit h in
+theorem isBool_conj {A B : U} : M.IsBool (M.conj A B) := isBool_cond2 isBool_cond isBool_false
+omit h in
+theorem isBool_disj {A B : U} : M.IsBool (M.disj A B) := isBool_cond2 isBool_true isBool_cond
+omit h in
+theorem isBool_imp {A B : U} : M.IsBool (M.imp A B) := isBool_cond2 isBool_cond isBool_true
+omit h in
+theorem isBool_iff {A B : U} : M.IsBool (M.iff A B) := isBool_conj
+omit h in
+theorem isBool_eq {a b : U} : M.IsBool (M.eq a b) := by
+  by_cases e : M.holds (M.eq a b)
+  · exact .inl e
+  · exact .inr (M.eqBoolean a b e)
+omit h in
+theorem isBool_Ex {P : U → U} : M.IsBool (M.Ex P) := isBool_eq
+omit h in
+theorem isBool_All {P : U → U} : M.IsBool (M.All P) := isBool_not
+theorem isBool_mem {x A : U} : M.IsBool (M.mem x A) := mem_bool h x A
+
+/-- The operators the theorem covers. -/
+def coreOps : List _root_.String :=
+  ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
+   "+", "-", "*", "<", "<=", ">", ">=", "-."]
+
+/-- Names bound to values, each standing for its element. -/
+inductive EnvRep (M : Model U) (ι : _root_.String → U) : Env → Scope U → Prop
+  | nil : EnvRep M ι [] []
+  | val {x v u ρ ρ'} : x ∉ coreOps → Rep M ι v u → EnvRep M ι ρ ρ' →
+      EnvRep M ι ((x, .val v) :: ρ) ((x, .exp fun _ => u) :: ρ')
+
+omit h in
+theorem EnvRep.lookup {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι ρ ρ') (x : _root_.String) :
+    (ρ.lookup x = none ∧ ρ'.lookup x = none) ∨
+    ∃ v u, ρ.lookup x = some (.val v) ∧ ρ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u := by
+  induction hr with
+  | nil => exact .inl ⟨rfl, rfl⟩
+  | @val y v u ρ ρ' _ r _ ih =>
+    simp only [List.lookup]
+    by_cases e : x = y
+    · subst e; exact .inr ⟨v, u, by simp, by simp, r⟩
+    · have : (x == y) = false := by simp [e]
+      simp only [this]; exact ih
+
+omit h in
+theorem EnvRep.lookup_op {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι ρ ρ') {o : _root_.String}
+    (ho : o ∈ coreOps) : ρ.lookup o = none ∧ ρ'.lookup o = none := by
+  induction hr with
+  | nil => exact ⟨rfl, rfl⟩
+  | @val y v u ρ ρ' hy _ _ ih =>
+    have : (o == y) = false := by simp; rintro rfl; exact hy ho
+    simp only [List.lookup, this]; exact ih
+
+/-- A list of values standing for a list's elements. -/
+theorem mapM_rep {α} {l : List α} {f : α → Ref.M Val} {g : α → U}
+    (hf : ∀ a ∈ l, ∀ v, f a = .ok v → Rep M ι v (g a)) :
+    ∀ {vs}, l.mapM f = .ok vs → (∀ v ∈ vs, Ground v ∧ M.Wf ι v) ∧ l.map g = vs.map (M.ofVal ι) := by
+  induction l with
+  | nil => intro vs e; cases e; simp
+  | cons a l ih =>
+    intro vs e
+    rw [List.mapM_cons] at e
+    rcases ea : f a with _ | v
+    · rw [ea] at e; cases e
+    rcases el : l.mapM f with _ | vs'
+    · rw [ea, el] at e; cases e
+    rw [ea, el] at e; cases e
+    have ⟨g1, g2⟩ := ih (fun a ha => hf a (.tail _ ha)) el
+    have r := hf a (.head _) v ea
+    refine ⟨fun u hu => ?_, by simp [r.2.2, g2]⟩
+    rcases List.mem_cons.1 hu with rfl | hu
+    · exact ⟨r.1, r.2.1⟩
+    · exact g1 u hu
+
+omit h in
+theorem prim_op {o : _root_.String} (ho : o ∉ ["'", "UNCHANGED", "[A]_", "<<A>>_", "ENABLED"])
+    (es : List (Exp U)) : M.prim o es = fun m => M.op o (es.map (· m)) := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at ho
+  unfold prim; split <;> simp_all
+
+omit h in
+theorem denList_eq (ρ : Scope U) : ∀ l : List Expr, M.denList ρ l = l.map (M.den ρ)
+  | [] => by rw [denList]; rfl
+  | e :: l => by rw [denList, denList_eq ρ l]; rfl
+
+/-! The strict operators the theorem covers, unfolded. -/
+section
+variable (c : Ctx) (a b : Val)
+omit h
+theorem strict1_not : c.strict1 "~" a = .bool <$> (! ·) <$> asBool a := by unfold Ctx.strict1; rfl
+theorem strict1_neg : c.strict1 "-." a = (do pure (.int (- (← asInt a))) : Ref.M Val) := by unfold Ctx.strict1; rfl
+theorem strict2_iff : c.strict2 "<=>" a b =
+    (do (fun x y => (pure (.bool (x == y)) : Ref.M Val)) (← asBool a) (← asBool b)) := by unfold Ctx.strict2; rfl
+theorem strict2_conn {o} (ho : o = "/\\" ∨ o = "\\/" ∨ o = "=>") :
+    c.strict2 o a b = .bool <$> connective o (asBool a) (asBool b) := by
+  rcases ho with rfl | rfl | rfl <;> (unfold Ctx.strict2; rfl)
+theorem strict2_eq : c.strict2 "=" a b = .bool <$> c.eq a b := by unfold Ctx.strict2; rfl
+theorem strict2_neq : c.strict2 "#" a b = .bool <$> (! ·) <$> c.eq a b := by unfold Ctx.strict2; rfl
+theorem strict2_in : c.strict2 "\\in" a b = .bool <$> c.mem a b := by unfold Ctx.strict2; rfl
+theorem strict2_notin : c.strict2 "\\notin" a b = .bool <$> (! ·) <$> c.mem a b := by unfold Ctx.strict2; rfl
+theorem strict2_plus : c.strict2 "+" a b =
+    (do (fun x y => (pure (.int (x + y)) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_minus : c.strict2 "-" a b =
+    (do (fun x y => (pure (.int (x - y)) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_times : c.strict2 "*" a b =
+    (do (fun x y => (pure (.int (x * y)) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_lt : c.strict2 "<" a b =
+    (do (fun x y => (pure (.bool (decide (x < y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_gt : c.strict2 ">" a b =
+    (do (fun x y => (pure (.bool (decide (x > y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_le : c.strict2 "<=" a b =
+    (do (fun x y => (pure (.bool (decide (x ≤ y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_ge : c.strict2 ">=" a b =
+    (do (fun x y => (pure (.bool (decide (x ≥ y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+end
+
+/-- A step of `Ctx.distinct`: `v` kept unless `=` to one kept. -/
+def distinctStep (c : Ctx) (out : List Val) (v : Val) : Ref.M (List Val) := do
+  pure (if ← settle (anyOf (out.map (c.eq v))) then out else out ++ [v])
+
+omit h in
+@[simp] theorem tie_O (O : Oracle) (w : World) : ∀ n, (tie O w n).O = O
+  | 0 | _ + 1 => rfl
+omit h in
+@[simp] theorem tie_w (O : Oracle) (w : World) : ∀ n, (tie O w n).w = w
+  | 0 | _ + 1 => rfl
+
+section
+variable {w : World} {n : _root_.Nat} (hι : ∀ x y, ι x = ι y → x = y)
+include hι
+
+theorem eq_rep {a b : Val} {A B : U} {r : Bool} (ra : Rep M ι a A) (rb : Rep M ι b B)
+    (e : (tie Oracle.exec w n).eq a b = .ok r) : Rep M ι (.bool r) (M.eq A B) := by
+  refine rep_of_holds isBool_eq ?_
+  rw [holds_eq, ra.2.2, rb.2.2]
+  exact (eq_sound h hι w n ra.1 rb.1 ra.2.1 rb.2.1 e).symm
+
+theorem mem_rep {a b : Val} {A B : U} {r : Bool} (ra : Rep M ι a A) (rb : Rep M ι b B)
+    (e : (tie Oracle.exec w n).mem a b = .ok r) : Rep M ι (.bool r) (M.mem A B) := by
+  obtain ⟨gb, wb, rfl⟩ := rb
+  cases gb with
+  | set gl =>
+    refine rep_of_holds (isBool_mem h) ?_
+    rw [ra.2.2]
+    exact (mem_sound h hι w n ra.1 gl ra.2.1 (wf_set.1 wb) e).symm
+  | _ => cases n <;> simp [tie, tie_O, Ctx.member, Oracle.exec, undef, unknown, throw, throwThe,
+      MonadExceptOf.throw] at e
+
+omit h hι in
+/-- A step of `distinct`. -/
+theorem distinct_eq (c : Ctx) (vs : List Val) : c.distinct vs = vs.foldlM (fun out v => distinctStep c out v) [] := rfl
+
+theorem distinct_rep {c : Ctx} (hc : c = tie Oracle.exec w n) : ∀ (vs acc out : List Val),
+    (∀ v ∈ acc ++ vs, Ground v ∧ M.Wf ι v) → vs.foldlM (fun out v => distinctStep c out v) acc = .ok out →
+    (∀ u ∈ out, u ∈ acc ∨ u ∈ vs) ∧ (∀ v ∈ acc ++ vs, ∃ u ∈ out, M.ofVal ι v = M.ofVal ι u)
+  | [], acc, out, _, e => by
+    cases e; exact ⟨fun u hu => .inl hu, fun v hv => ⟨v, by simpa using hv, rfl⟩⟩
+  | v :: vs, acc, out, hg, e => by
+    rw [List.foldlM_cons] at e
+    rcases es' : distinctStep c acc v with _ | acc'
+    · rw [es'] at e; cases e
+    rw [es'] at e; simp only [bind, Except.bind] at e
+    unfold distinctStep at es'
+    rcases es : settle (anyOf (acc.map (c.eq v))) with _ | b
+    · simp [es, bind, Except.bind] at es'
+    simp only [es, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at es'
+    subst es'
+    have gv := hg v (by simp)
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte] at e
+      have ih := distinct_rep hc vs (acc ++ [v]) out (fun u hu => hg u (by simpa [or_assoc] using hu)) e
+      refine ⟨fun u hu => ?_, fun u hu => ih.2 u (by simpa [or_assoc] using hu)⟩
+      rcases ih.1 u hu with h1 | h1
+      · simp at h1; rcases h1 with h1 | rfl
+        · exact .inl h1
+        · exact .inr (.head _)
+      · exact .inr (.tail _ h1)
+    · simp only [↓reduceIte] at e
+      have ih := distinct_rep hc vs acc out (fun u hu => hg u (by simp at hu ⊢; rcases hu with hu | hu <;> simp [hu])) e
+      refine ⟨fun u hu => (ih.1 u hu).imp id (.tail _), fun u hu => ?_⟩
+      -- `v` is `=` to one before it
+      obtain ⟨m, hm, em⟩ := anyOf_true (settle_ok es)
+      obtain ⟨u', hu', rfl⟩ := List.mem_map.1 hm
+      have gu' := hg u' (by simp [hu'])
+      have e' := (eq_sound h hι w n gv.1 gu'.1 gv.2 gu'.2 (hc ▸ em)).1 rfl
+      simp only [List.mem_append, List.mem_cons] at hu
+      rcases hu with hu | rfl | hu
+      · exact ih.2 u (by simp [hu])
+      · obtain ⟨x, hx, ex⟩ := ih.2 u' (by simp [hu']); exact ⟨x, hx, e'.trans ex⟩
+      · exact ih.2 u (by simp [hu])
+
+theorem mkSet_rep {vs : List Val} {r : Val} (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v)
+    (e : (tie Oracle.exec w n).mkSet vs = .ok r) : Rep M ι r (M.enum (vs.map (M.ofVal ι))) := by
+  unfold Ctx.mkSet at e
+  split at e
+  · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e
+  rcases ed : (tie Oracle.exec w n).distinct vs with _ | out
+  · rw [ed] at e; cases e
+  rw [ed] at e; cases e
+  rw [distinct_eq] at ed
+  have ⟨h1, h2⟩ := distinct_rep h hι rfl vs [] out (by simpa using hvs) ed
+  have h1 : ∀ u ∈ out, u ∈ vs := fun u hu => (h1 u hu).resolve_left (by simp)
+  refine ⟨.set fun u hu => (hvs u (h1 u hu)).1, wf_set.2 fun u hu => (hvs u (h1 u hu)).2, ?_⟩
+  rw [ofVal_set, enum_eq_iff h]
+  intro z; simp only [List.mem_map]
+  constructor
+  · rintro ⟨v, hv, rfl⟩
+    obtain ⟨u, hu, e⟩ := h2 v (by simpa using hv); exact ⟨u, hu, e.symm⟩
+  · rintro ⟨u, hu, rfl⟩; exact ⟨u, h1 u hu, rfl⟩
+
+omit h hι in
+theorem asBool_ok {v : Val} {b : Bool} (e : asBool v = .ok b) : v = .bool b := by
+  cases v <;> simp [asBool, undef, throw, throwThe, MonadExceptOf.throw, pure, Except.pure] at e ⊢; exact e
+
+omit h hι in
+theorem asInt_ok {v : Val} {z : _root_.Int} (e : asInt v = .ok z) : v = .int z := by
+  cases v <;> simp [asInt, undef, throw, throwThe, MonadExceptOf.throw, pure, Except.pure] at e ⊢; exact e
+
+omit h hι in
+/-- Integers `x`, `y` of `a` and `b`, where both are. -/
+theorem ints_ok {β} {a b : Val} {f : _root_.Int → _root_.Int → Ref.M β} {r : β}
+    (e : (do f (← asInt a) (← asInt b)) = .ok r) : ∃ x y, a = .int x ∧ b = .int y ∧ f x y = .ok r := by
+  rcases ha : asInt a with _ | x
+  · rw [ha] at e; cases e
+  rcases hb : asInt b with _ | y
+  · rw [ha, hb] at e; cases e
+  rw [ha, hb] at e
+  exact ⟨x, y, asInt_ok ha, asInt_ok hb, e⟩
+
+omit h hι in
+theorem bools_ok {β} {a b : Val} {f : Bool → Bool → Ref.M β} {r : β}
+    (e : (do f (← asBool a) (← asBool b)) = .ok r) : ∃ x y, a = .bool x ∧ b = .bool y ∧ f x y = .ok r := by
+  rcases ha : asBool a with _ | x
+  · rw [ha] at e; cases e
+  rcases hb : asBool b with _ | y
+  · rw [ha, hb] at e; cases e
+  rw [ha, hb] at e
+  exact ⟨x, y, asBool_ok ha, asBool_ok hb, e⟩
+
+omit h hι in
+theorem eq_of_holds_iff {X : U} {p : Prop} [Decidable p] (hX : M.IsBool X) (e : M.holds X ↔ p) :
+    X = if p then M.TRUE else M.FALSE := by
+  by_cases hp : p
+  · rw [if_pos hp]; exact e.2 hp
+  · rw [if_neg hp]; rcases hX with rfl | rfl
+    · exact absurd (e.1 rfl) hp
+    · rfl
+
+omit hι in
+theorem less_ofInt (a b : _root_.Int) : M.less (M.ofInt a) (M.ofInt b) = if a < b then M.TRUE else M.FALSE := by
+  refine eq_of_holds_iff isBool_conj ?_
+  rw [less, holds_conj, holds_leq_ofInt h, holds_not, holds_eq]
+  constructor
+  · rintro ⟨h1, h2⟩; have : a ≠ b := fun e => h2 (by rw [e]); omega
+  · intro h3; exact ⟨by omega, fun e => by have := ofInt_inj h e; omega⟩
+
+omit h hι in
+theorem rep_ofBool {X : U} {b : Bool} (hX : X = if b then M.TRUE else M.FALSE) : Rep M ι (.bool b) X := by
+  subst hX; exact rep_bool b
+
+end
+
+/-! ## The connectives, where a side decides them -/
+section
+variable {X Y : U}
+omit h in
+theorem conj_false_left : M.conj M.FALSE Y = M.FALSE := cond_neg not_holds_false _ _
+omit h in
+theorem conj_false_right : M.conj X M.FALSE = M.FALSE := by
+  unfold conj; rw [cond_neg not_holds_false]
+  by_cases hx : M.holds X
+  · rw [cond_pos hx]
+  · rw [cond_neg hx]
+omit h in
+theorem conj_true_true : M.conj M.TRUE M.TRUE = M.TRUE := by unfold conj; rw [cond_pos rfl, cond_pos rfl]
+omit h in
+theorem disj_true_left : M.disj M.TRUE Y = M.TRUE := cond_pos rfl _ _
+omit h in
+theorem disj_true_right : M.disj X M.TRUE = M.TRUE := by
+  unfold disj; rw [cond_pos (show M.holds M.TRUE from rfl)]
+  by_cases hx : M.holds X
+  · rw [cond_pos hx]
+  · rw [cond_neg hx]
+omit h in
+theorem disj_false_false : M.disj M.FALSE M.FALSE = M.FALSE := by
+  unfold disj; rw [cond_neg not_holds_false, cond_neg not_holds_false]
+omit h in
+theorem imp_false_left : M.imp M.FALSE Y = M.TRUE := cond_neg not_holds_false _ _
+omit h in
+theorem imp_true_right : M.imp X M.TRUE = M.TRUE := by
+  unfold imp; rw [cond_pos (show M.holds M.TRUE from rfl)]
+  by_cases hx : M.holds X
+  · rw [cond_pos hx]
+  · rw [cond_neg hx]
+omit h in
+theorem imp_true_false : M.imp M.TRUE M.FALSE = M.FALSE := by
+  unfold imp; rw [cond_pos rfl, cond_neg not_holds_false]
+end
+
+omit h in
+theorem map_not_ok {x : Ref.M Bool} {b : Bool} (e : ((! ·) <$> x) = .ok b) : x = .ok (!b) := by
+  rcases x with _ | y
+  · cases e
+  · cases e; simp
+
+omit h in
+theorem anyOf_two_true {x y : Ref.M Bool} (e : anyOf [x, y] = .ok true) : x = .ok true ∨ y = .ok true := by
+  obtain ⟨m, hm, em⟩ := anyOf_true e
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+  rcases hm with rfl | rfl
+  · exact .inl em
+  · exact .inr em
+
+omit h in
+theorem anyOf_two_false {x y : Ref.M Bool} (e : anyOf [x, y] = .ok false) : x = .ok false ∧ y = .ok false :=
+  ⟨anyOf_false e x (by simp), anyOf_false e y (by simp)⟩
+
+omit h in
+/-- `/\`, `\/` and `=>`, where a side that decides one decides it, as in every model. -/
+theorem connective_rep {o : _root_.String} (ho : o = "/\\" ∨ o = "\\/" ∨ o = "=>") {x y : Ref.M Bool}
+    (hx : ∀ b, x = .ok b → X = if b then M.TRUE else M.FALSE)
+    (hy : ∀ b, y = .ok b → Y = if b then M.TRUE else M.FALSE) {r : Bool}
+    (e : connective o x y = .ok r) : M.op o [X, Y] = if r then M.TRUE else M.FALSE := by
+  unfold connective at e
+  replace e := boolean_ok e
+  rcases ho with rfl | rfl | rfl
+  · show M.conj X Y = _
+    simp only [beq_self_eq_true, ↓reduceIte] at e
+    cases r
+    · obtain ⟨m, hm, em⟩ := allOf_false e
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl
+      · rw [hx _ em]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact conj_false_left
+      · rw [hy _ em]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact conj_false_right
+    · have := allOf_true e
+      rw [hx _ (this x (by simp)), hy _ (this y (by simp))]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact conj_true_true
+  · show M.disj X Y = _
+    simp only [show ("\\/" == "/\\") = false from rfl, beq_self_eq_true, ↓reduceIte, Bool.false_eq_true] at e
+    cases r
+    · have ⟨e1, e2⟩ := anyOf_two_false e
+      rw [hx _ e1, hy _ e2]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact disj_false_false
+    · rcases anyOf_two_true e with e1 | e1
+      · rw [hx _ e1]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact disj_true_left
+      · rw [hy _ e1]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact disj_true_right
+  · show M.imp X Y = _
+    simp only [show ("=>" == "/\\") = false from rfl, show ("=>" == "\\/") = false from rfl,
+      ↓reduceIte, Bool.false_eq_true] at e
+    cases r
+    · have ⟨e1, e2⟩ := anyOf_two_false e
+      rw [hx _ (map_not_ok e1), hy _ e2]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact imp_true_false
+    · rcases anyOf_two_true e with e1 | e1
+      · rw [hx _ (map_not_ok e1)]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact imp_false_left
+      · rw [hy _ e1]; simp only [Bool.false_eq_true, ↓reduceIte, if_true]; exact imp_true_right
+
+omit h in
+theorem bool_map_ok {x : Ref.M Bool} {r : Val} (e : Val.bool <$> x = .ok r) : ∃ b, x = .ok b ∧ r = .bool b := by
+  rcases x with _ | b
+  · cases e
+  · cases e; exact ⟨b, rfl, rfl⟩
+
+omit h in
+theorem bool_map_not_ok {x : Ref.M Bool} {r : Val} (e : Val.bool <$> (! ·) <$> x = .ok r) :
+    ∃ b, x = .ok b ∧ r = .bool (!b) := by
+  rcases x with _ | b
+  · cases e
+  · cases e; exact ⟨b, rfl, rfl⟩
+
+omit h in
+theorem neg_ok {a r : Val} (e : (do pure (.int (- (← asInt a))) : Ref.M Val) = .ok r) :
+    ∃ z, a = .int z ∧ r = .int (-z) := by
+  rcases ha : asInt a with _ | z
+  · rw [ha] at e; cases e
+  · rw [ha] at e; cases e; exact ⟨z, asInt_ok ha, rfl⟩
+
+omit h in
+theorem asBool_rep {a : Val} : ∀ b, asBool a = .ok b → M.ofVal ι a = if b then M.TRUE else M.FALSE :=
+  fun b e => by rw [asBool_ok e, ofVal_bool]
+
+section
+variable {w : World} {n : _root_.Nat} (hι : ∀ x y, ι x = ι y → x = y)
+include h hι
+
+variable {c : Ctx} (hc : c = tie Oracle.exec w n)
+include hc
+
+omit hι hc in
+theorem not_rep {a r : Val} (e : c.strict1 "~" a = .ok r) : Rep M ι r (M.op "~" [M.ofVal ι a]) := by
+  rw [strict1_not] at e
+  obtain ⟨x, ex, rfl⟩ := bool_map_not_ok e
+  cases asBool_ok ex
+  show Rep M ι _ (M.not _)
+  exact rep_of_holds isBool_not (by rw [holds_not, holds_ofVal_bool]; cases x <;> simp)
+
+omit hι hc in
+theorem neg_rep {a r : Val} (e : c.strict1 "-." a = .ok r) : Rep M ι r (M.op "-." [M.ofVal ι a]) := by
+  rw [strict1_neg] at e
+  obtain ⟨x, rfl, rfl⟩ := neg_ok e
+  show Rep M ι _ (M.uminus _); rw [ofVal_int, uminus_ofInt h]; exact rep_int _
+
+omit hι hc in
+theorem conn_rep {o : _root_.String} (ho : o = "/\\" ∨ o = "\\/" ∨ o = "=>") {a b r : Val}
+    (e : c.strict2 o a b = .ok r) : Rep M ι r (M.op o [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_conn _ _ _ ho] at e
+  obtain ⟨x, ec, rfl⟩ := bool_map_ok e
+  exact rep_ofBool (connective_rep ho asBool_rep asBool_rep ec)
+
+omit hι hc in
+theorem iff_rep {a b r : Val} (e : c.strict2 "<=>" a b = .ok r) :
+    Rep M ι r (M.op "<=>" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_iff] at e
+  obtain ⟨x, y, rfl, rfl, e⟩ := bools_ok e; cases e
+  show Rep M ι _ (M.iff _ _)
+  exact rep_of_holds isBool_iff (by
+    rw [holds_iff, holds_ofVal_bool, holds_ofVal_bool]
+    cases x <;> cases y <;> simp)
+
+theorem eq2_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "=" a b = .ok r) : Rep M ι r (M.op "=" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_eq] at e
+  obtain ⟨x, ee, rfl⟩ := bool_map_ok e
+  exact eq_rep h hι ra rb (hc ▸ ee)
+
+theorem neq_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "#" a b = .ok r) : Rep M ι r (M.op "#" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_neq] at e
+  obtain ⟨x, ee, rfl⟩ := bool_map_not_ok e
+  have := eq_rep h hι ra rb (hc ▸ ee)
+  show Rep M ι _ (M.not _)
+  exact rep_of_holds isBool_not (by rw [holds_not, holds_of_rep this]; cases x <;> simp)
+
+theorem in_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "\\in" a b = .ok r) : Rep M ι r (M.op "\\in" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_in] at e
+  obtain ⟨x, ee, rfl⟩ := bool_map_ok e
+  exact mem_rep h hι ra rb (hc ▸ ee)
+
+theorem notin_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "\\notin" a b = .ok r) : Rep M ι r (M.op "\\notin" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_notin] at e
+  obtain ⟨x, ee, rfl⟩ := bool_map_not_ok e
+  have := mem_rep h hι ra rb (hc ▸ ee)
+  show Rep M ι _ (M.not (M.mem _ _))
+  exact rep_of_holds isBool_not (by rw [holds_not, holds_of_rep this]; cases x <;> simp)
+
+omit hι hc in
+theorem arith_rep {o : _root_.String} (ho : o ∈ ["+", "-", "*", "<", ">", "<=", ">="]) {a b r : Val}
+    (e : c.strict2 o a b = .ok r) : Rep M ι r (M.op o [M.ofVal ι a, M.ofVal ι b]) := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · rw [strict2_plus] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
+    show Rep M ι _ (M.addint _ _); rw [ofVal_int, ofVal_int, addint_ofInt h]; exact rep_int _
+  · rw [strict2_minus] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
+    show Rep M ι _ (M.subint _ _); rw [ofVal_int, ofVal_int, subint_ofInt h]; exact rep_int _
+  · rw [strict2_times] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
+    show Rep M ι _ (M.multint _ _); rw [ofVal_int, ofVal_int, multint_ofInt h]; exact rep_int _
+  · rw [strict2_lt] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
+    show Rep M ι _ (M.less _ _); rw [ofVal_int, ofVal_int]; exact rep_ofBool (by rw [less_ofInt h]; simp)
+  · rw [strict2_gt] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
+    show Rep M ι _ (M.less _ _); rw [ofVal_int, ofVal_int]; exact rep_ofBool (by rw [less_ofInt h]; simp)
+  · rw [strict2_le] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
+    show Rep M ι _ (M.leq _ _); rw [ofVal_int, ofVal_int]; exact rep_ofBool (by rw [leq_ofInt h]; simp)
+  · rw [strict2_ge] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
+    show Rep M ι _ (M.leq _ _); rw [ofVal_int, ofVal_int]; exact rep_ofBool (by rw [leq_ofInt h]; simp)
+
+/-- The strict operators the theorem covers, of values that stand for their operands. -/
+theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ coreOps)
+    (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v)
+    (e : c.strict o vs = .ok r) : Rep M ι r (M.op o (vs.map (M.ofVal ι))) := by
+  have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
+  simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl
+  all_goals unfold Ctx.strict at e; split at e
+  all_goals first | contradiction | (simp at *; done) | skip
+  all_goals first
+    | exact mkSet_rep h hι hvs (hc ▸ e)
+    | exact not_rep h e
+    | exact neg_rep h e
+    | exact conn_rep h (of_decide_eq_true rfl) e
+    | exact iff_rep h e
+    | exact eq2_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact neq_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact in_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact notin_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact arith_rep h (of_decide_eq_true rfl) e
+
+end
+
+end Ref.Spec.Model
