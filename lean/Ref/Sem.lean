@@ -739,8 +739,10 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   | none, [a, v] => match o with
     -- Every expression has a value, if one TLA⁺ leaves open: `e = e`.
     | "=" | "#" => if a.same v then pure (.bool (o == "=")) else strictOp
-    | "[A]_" => do let x ← c.ev σ ρ a >>= asBool; let u ← c.unchanged σ ρ v; pure (.bool (x || u))
-    | "<<A>>_" => do let x ← c.ev σ ρ a >>= asBool; let u ← c.unchanged σ ρ v; pure (.bool (x && !u))
+    -- [A]_v is A \/ v' = v, <<A>>_v A /\ v' # v: a step that keeps v decides it.
+    | "[A]_" => .bool <$> connective "\\/" (c.w.boolish 20 ρ a) true (c.ev σ ρ a >>= asBool) (c.unchanged σ ρ v)
+    | "<<A>>_" => .bool <$>
+      connective "/\\" (c.w.boolish 20 ρ a) true (c.ev σ ρ a >>= asBool) ((! ·) <$> c.unchanged σ ρ v)
     | "~>" | "WF_" | "SF_" => unknown "a temporal formula where a value is needed"
     -- Of two Booleans, whichever TLA⁺ leaves open, `FALSE /\ e` is FALSE,
     -- `TRUE \/ e` TRUE: a side that decides it decides it.

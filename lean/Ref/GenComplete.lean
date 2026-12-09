@@ -578,13 +578,7 @@ theorem allows_angle {n s t' ρ a v} (hl : (tie O w n).lookup ρ "<<A>>_" = none
   dsimp only at hk
   rw [tie_lookup O w k n, hl] at hk
   simp only at hk
-  cases hx : (tie O w k).ev (nextAt s t') ρ a >>= asBool with
-  | error => rw [hx] at hk; cases hk
-  | ok x =>
-    rw [hx] at hk
-    cases x
-    · cases hu : (tie O w k).unchanged (nextAt s t') ρ v <;> rw [hu] at hk <;> simp [bind, Except.bind, pure, Except.pure] at hk
-    · exact ⟨k, bind_asBool hx⟩
+  exact ⟨k, bind_asBool (connective_and (map_bool hk)).1⟩
 
 theorem allows_if {n s t' ρ p a b} (hl : (tie O w n).lookup ρ "IF" = none)
     (ha : Allows (O := O) (w := w) s t' ρ (.op "IF" [p, a, b])) :
@@ -1020,16 +1014,9 @@ theorem allows_box {n s t' ρ a v} (hl : (tie O w n).lookup ρ "[A]_" = none)
   dsimp only at hk
   rw [tie_lookup O w k n, hl] at hk
   simp only at hk
-  cases hx : (tie O w k).ev (nextAt s t') ρ a >>= asBool with
-  | error => rw [hx] at hk; cases hk
-  | ok x =>
-    rw [hx] at hk
-    cases x
-    · refine .inr ⟨k, ?_⟩
-      cases hu : (tie O w k).unchanged (nextAt s t') ρ v with
-      | error => rw [hu] at hk; cases hk
-      | ok u => rw [hu] at hk; simp [bind, Except.bind, pure, Except.pure] at hk; rw [hk]
-    · exact .inl ⟨k, bind_asBool hx⟩
+  rcases connective_or (map_bool hk) with h1 | h2
+  · exact .inl ⟨k, bind_asBool h1⟩
+  · exact .inr ⟨k, h2⟩
 
 theorem var_primed_ok {s t' : State} {x u} (h : Ctx.var (St.mk s (some t') true) x = .ok u) :
     t'.lookup x = some u := by
