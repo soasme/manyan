@@ -14,7 +14,8 @@ Unreleased:
   it, `{s \in S : <expression ...> }`: an initial state holding one over
   `SUBSET S`, a function or record set or a product is printed, and
   reported as TLC's unable to fingerprint, not as an unexpected
-  exception (tlc-001).
+  exception. `UNION` of such a filter is kept unevaluated, as TLC keeps
+  it, until the state is fingerprinted or printed (tlc-001).
 - Too many elements for `-maxSetSize` in `Init` prints no blank line
   after the error, as TLC prints no positions for it (tlc-006).
 - `-symbolic` and `-typecheck` find `Variants` and `Option` as Apalache
