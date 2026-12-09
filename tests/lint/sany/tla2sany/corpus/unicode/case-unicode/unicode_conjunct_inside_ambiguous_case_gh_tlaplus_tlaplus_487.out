@@ -1,3 +1,43 @@
 SEMANTIC ERROR
 line 5, col 8 to line 5, col 8 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
 Unknown operator: `A'.
+line 6, col 12 to line 6, col 12 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `B'.
+line 6, col 16 to line 6, col 16 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `C'.
+line 7, col 10 to line 7, col 10 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `D'.
+line 7, col 14 to line 7, col 14 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `E'.
+line 8, col 5 to line 8, col 5 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `F'.
+line 8, col 9 to line 8, col 9 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `G'.
+line 11, col 8 to line 11, col 8 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `H'.
+line 12, col 12 to line 12, col 12 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `I'.
+line 12, col 16 to line 12, col 16 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `J'.
+line 13, col 18 to line 13, col 18 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `K'.
+line 14, col 5 to line 14, col 5 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `L'.
+line 14, col 9 to line 14, col 9 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `M'.
+line 17, col 8 to line 17, col 8 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `N'.
+line 18, col 12 to line 18, col 12 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `O'.
+line 18, col 16 to line 18, col 16 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `P'.
+line 19, col 10 to line 19, col 10 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `Q'.
+line 19, col 14 to line 19, col 14 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `R'.
+line 20, col 7 to line 20, col 7 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `S'.
+line 21, col 5 to line 21, col 5 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `T'.
+line 21, col 9 to line 21, col 9 of module unicode_conjunct_inside_ambiguous_case_gh_tlaplus_tlaplus_487
+Unknown operator: `U'.

@@ -1,3 +1,15 @@
 SEMANTIC ERROR
 line 5, col 4 to line 5, col 5 of module postfix_operator_application
 Could not find declaration or definition of symbol '^+'.
+line 5, col 3 to line 5, col 5 of module postfix_operator_application
+Couldn't resolve postfix operator symbol `^+'.
+line 6, col 4 to line 6, col 5 of module postfix_operator_application
+Could not find declaration or definition of symbol '^*'.
+line 6, col 3 to line 6, col 5 of module postfix_operator_application
+Couldn't resolve postfix operator symbol `^*'.
+line 7, col 4 to line 7, col 5 of module postfix_operator_application
+Could not find declaration or definition of symbol '^#'.
+line 7, col 3 to line 7, col 5 of module postfix_operator_application
+Couldn't resolve postfix operator symbol `^#'.
+line 8, col 3 to line 8, col 3 of module postfix_operator_application
+Unknown operator: `x'.

@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 8 to line 3, col 8 of module case_02512
 Unknown operator: `A'.
+line 3, col 15 to line 3, col 16 of module case_02512
+Could not find declaration or definition of symbol '\o'.
+line 3, col 13 to line 3, col 18 of module case_02512
+Couldn't resolve infix operator symbol `\o'.

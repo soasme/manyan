@@ -1,14 +1,15 @@
 """Run the lint tests (tests/lint) on Manyan, with SANY as the oracle.
 
-usage: lint_runner.py MANYAN [--oracle SANY] [--bless] [--only SUBSTRING] [--strict]
+usage: lint_runner.py MANYAN [--oracle SANY] [--bless] [--only SUBSTRING] [--strict] [--complete]
 
 A test is NAME.tla, a module, with the modules it uses in NAME.files.
 NAME.out is the outcome `tla2sany.SANY -error-codes` gives: normalized warnings
 and lint messages (if any), followed by `OK` or `PARSE ERROR` or `SEMANTIC ERROR`
-and the first semantic error, its location and message. Manyan's `-lint` must
+and the semantic errors, each its location and message. Manyan's `-lint` must
 give the same outcome (exit 0 on OK, 150 on error), the same warnings and
-record-field lint messages, and the same first error; where SANY gives none (it
-fails within), only that there is one.
+record-field lint messages, and SANY's errors, or the first of them: Manyan
+stops at some errors SANY goes on past (--complete asks for them all). Where
+SANY gives none (it fails within), only that there is one.
 
 With --oracle, SANY must give NAME.out too; --bless writes NAME.out from it.
 """
@@ -28,22 +29,27 @@ NOISE = re.compile(
     r"^(\*\*\*\*\*\* SANY2|manyan version|Parsing file|Semantic processing|Linting of module|GuardMalloc\[|Sysctl \(debug\.toggle_address_reuse\))")
 
 
-LOCATION = re.compile(r"^line \d+, col \d+ to line \d+, col \d+ of module |^Unknown location|^In module ")
-
-
-def first_error(output):
-    """The location and message of the first semantic error, a line each."""
+def errors(output):
+    """The semantic errors, each its location and message: SANY's last report
+    of them, which has every one so far."""
     if "Semantic errors:" not in output:
         return ""
-    lines = [line.rstrip() for line in output.split("Semantic errors:", 1)[1].splitlines()]
-    error = []
-    for line in lines:
-        if not line or line.startswith("*** Errors"):
-            continue
-        if error and (LOCATION.match(line) or line.startswith(("Error: Parsing", "Semantic errors", "*** Warnings"))):
+    found = []
+    for line in output.rsplit("Semantic errors:", 1)[1].splitlines():
+        if line.startswith(("Error: Parsing", "*** Warnings")):
             break
-        error.append(line)
-    return "".join(line + "\n" for line in error)
+        if line.strip() and not line.startswith("*** Errors"):
+            found.append(line.rstrip())
+    return "".join(line + "\n" for line in found)
+
+
+LOCATION = re.compile(r"^(line \d+, col \d+ to line \d+, col \d+ of module |Unknown location|In module )")
+
+
+def first_errors(actual, expected):
+    """Whether actual has the first of expected's errors, one or more, whole."""
+    a, e = actual.splitlines(), expected.splitlines()
+    return len(a) > 1 and a == e[:len(a)] and (len(a) == len(e) or bool(LOCATION.match(e[len(a)])))
 
 
 def outcome(output, code, oracle):
@@ -51,8 +57,8 @@ def outcome(output, code, oracle):
         if oracle:
             if "***Parse Error***" in output or "Fatal errors while parsing" in output:
                 return "PARSE ERROR\n"
-            return "SEMANTIC ERROR\n" + first_error(output)
-        return "SEMANTIC ERROR\n" + first_error(output) if "Semantic errors:" in output else "PARSE ERROR\n"
+            return "SEMANTIC ERROR\n" + errors(output)
+        return "SEMANTIC ERROR\n" + errors(output) if "Semantic errors:" in output else "PARSE ERROR\n"
     lines = []
     for line in output.splitlines():
         if NOISE.match(line):
@@ -88,6 +94,7 @@ def main():
     parser.add_argument("--bless", action="store_true")
     parser.add_argument("--only", default="")
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--complete", action="store_true")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--memory", type=int)
     args = parser.parse_args()
@@ -115,12 +122,12 @@ def main():
         expected = expected_path.read_text()
         if expected == "SEMANTIC ERROR\n":   # SANY failed within: only that there is one
             actual = actual.split("\n", 1)[0] + "\n"
-        if actual != expected:
+        if actual != expected and (args.complete or not first_errors(actual, expected)):
             notes.append("outcome differs: " + actual.replace("\n", " "))
         return path, not notes, notes, output
 
     failed = 0
-    with ThreadPoolExecutor(max_workers=1 if args.oracle else workers(memory)) as pool:
+    with ThreadPoolExecutor(max_workers=workers(memory)) as pool:
         for path, ok, notes, output in pool.map(check, tests):
             if not ok:
                 failed += 1

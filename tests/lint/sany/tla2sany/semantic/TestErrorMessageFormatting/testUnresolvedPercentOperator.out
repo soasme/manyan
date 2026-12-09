@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 9 to line 3, col 9 of module testUnresolvedPercentOperator
 Could not find declaration or definition of symbol '%'.
+line 3, col 7 to line 3, col 11 of module testUnresolvedPercentOperator
+Couldn't resolve infix operator symbol `%'.

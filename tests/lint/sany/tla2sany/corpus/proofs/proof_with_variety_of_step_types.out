@@ -1,3 +1,12 @@
 SEMANTIC ERROR
 line 10, col 11 to line 10, col 14 of module proof_with_variety_of_step_types
 Step number of non-expression step used as an expression.
+line 13, col 16 to line 13, col 16 of module proof_with_variety_of_step_types
+Multiply-defined symbol 'a': this definition or declaration conflicts
+with the one at line 9, col 16 to line 9, col 16 of module proof_with_variety_of_step_types.
+line 13, col 19 to line 13, col 19 of module proof_with_variety_of_step_types
+Multiply-defined symbol 'b': this definition or declaration conflicts
+with the one at line 9, col 19 to line 9, col 19 of module proof_with_variety_of_step_types.
+line 13, col 22 to line 13, col 22 of module proof_with_variety_of_step_types
+Multiply-defined symbol 'c': this definition or declaration conflicts
+with the one at line 9, col 22 to line 9, col 22 of module proof_with_variety_of_step_types.

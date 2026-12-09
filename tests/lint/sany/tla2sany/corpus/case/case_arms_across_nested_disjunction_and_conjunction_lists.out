@@ -1,3 +1,21 @@
 SEMANTIC ERROR
 line 5, col 8 to line 5, col 8 of module case_arms_across_nested_disjunction_and_conjunction_lists
 Unknown operator: `A'.
+line 6, col 13 to line 6, col 13 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `B'.
+line 7, col 17 to line 7, col 17 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `C'.
+line 7, col 22 to line 7, col 22 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `D'.
+line 8, col 15 to line 8, col 15 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `E'.
+line 8, col 20 to line 8, col 20 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `F'.
+line 9, col 10 to line 9, col 10 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `G'.
+line 9, col 15 to line 9, col 15 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `H'.
+line 10, col 6 to line 10, col 6 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `I'.
+line 10, col 11 to line 10, col 11 of module case_arms_across_nested_disjunction_and_conjunction_lists
+Unknown operator: `K'.

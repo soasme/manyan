@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 6, col 10 to line 6, col 17 of module proof_by_module_references
 Module `Naturals' used without being extended or instantiated.
+line 7, col 10 to line 7, col 17 of module proof_by_module_references
+Module `Integers' used without being extended or instantiated.
+line 9, col 12 to line 9, col 16 of module proof_by_module_references
+Module `Reals' used without being extended or instantiated.
+line 10, col 12 to line 10, col 20 of module proof_by_module_references
+Module `Sequences' used without being extended or instantiated.
+line 5, col 1 to line 10, col 20 of module proof_by_module_references
+Empty BY

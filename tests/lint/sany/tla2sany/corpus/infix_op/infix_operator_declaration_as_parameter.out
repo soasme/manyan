@@ -1,3 +1,70 @@
 SEMANTIC ERROR
 line 14, col 3 to line 14, col 16 of module infix_operator_declaration_as_parameter
 Symbol \intersect is a built-in operator, and cannot be redefined.
+line 15, col 3 to line 15, col 10 of module infix_operator_declaration_as_parameter
+Symbol \intersect is a built-in operator, and cannot be redefined.
+line 16, col 3 to line 16, col 11 of module infix_operator_declaration_as_parameter
+Symbol \cdot is a built-in operator, and cannot be redefined.
+line 18, col 3 to line 18, col 11 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\o': this definition or declaration conflicts
+with the one at line 17, col 3 to line 17, col 8 of module infix_operator_declaration_as_parameter.
+line 21, col 3 to line 21, col 12 of module infix_operator_declaration_as_parameter
+Symbol \union is a built-in operator, and cannot be redefined.
+line 22, col 3 to line 22, col 10 of module infix_operator_declaration_as_parameter
+Symbol \union is a built-in operator, and cannot be redefined.
+line 29, col 3 to line 29, col 7 of module infix_operator_declaration_as_parameter
+Symbol = is a built-in operator, and cannot be redefined.
+line 30, col 3 to line 30, col 12 of module infix_operator_declaration_as_parameter
+Symbol \equiv is a built-in operator, and cannot be redefined.
+line 33, col 3 to line 33, col 10 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\geq': this definition or declaration conflicts
+with the one at line 32, col 3 to line 32, col 8 of module infix_operator_declaration_as_parameter.
+line 37, col 3 to line 37, col 9 of module infix_operator_declaration_as_parameter
+Symbol \equiv is a built-in operator, and cannot be redefined.
+line 38, col 3 to line 38, col 8 of module infix_operator_declaration_as_parameter
+Symbol => is a built-in operator, and cannot be redefined.
+line 39, col 3 to line 39, col 9 of module infix_operator_declaration_as_parameter
+Symbol \in is a built-in operator, and cannot be redefined.
+line 40, col 3 to line 40, col 8 of module infix_operator_declaration_as_parameter
+Symbol \land is a built-in operator, and cannot be redefined.
+line 41, col 3 to line 41, col 11 of module infix_operator_declaration_as_parameter
+Symbol \land is a built-in operator, and cannot be redefined.
+line 43, col 3 to line 43, col 8 of module infix_operator_declaration_as_parameter
+Symbol ~> is a built-in operator, and cannot be redefined.
+line 45, col 3 to line 45, col 8 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\leq': this definition or declaration conflicts
+with the one at line 44, col 3 to line 44, col 8 of module infix_operator_declaration_as_parameter.
+line 46, col 3 to line 46, col 10 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\leq': this definition or declaration conflicts
+with the one at line 44, col 3 to line 44, col 8 of module infix_operator_declaration_as_parameter.
+line 48, col 3 to line 48, col 8 of module infix_operator_declaration_as_parameter
+Symbol \lor is a built-in operator, and cannot be redefined.
+line 49, col 3 to line 49, col 10 of module infix_operator_declaration_as_parameter
+Symbol \lor is a built-in operator, and cannot be redefined.
+line 60, col 3 to line 60, col 8 of module infix_operator_declaration_as_parameter
+Symbol /= is a built-in operator, and cannot be redefined.
+line 61, col 3 to line 61, col 7 of module infix_operator_declaration_as_parameter
+Symbol /= is a built-in operator, and cannot be redefined.
+line 62, col 3 to line 62, col 12 of module infix_operator_declaration_as_parameter
+Symbol \notin is a built-in operator, and cannot be redefined.
+line 64, col 3 to line 64, col 11 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\odot': this definition or declaration conflicts
+with the one at line 63, col 3 to line 63, col 9 of module infix_operator_declaration_as_parameter.
+line 66, col 3 to line 66, col 13 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\ominus': this definition or declaration conflicts
+with the one at line 65, col 3 to line 65, col 9 of module infix_operator_declaration_as_parameter.
+line 68, col 3 to line 68, col 12 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\oplus': this definition or declaration conflicts
+with the one at line 67, col 3 to line 67, col 9 of module infix_operator_declaration_as_parameter.
+line 70, col 3 to line 70, col 13 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\oslash': this definition or declaration conflicts
+with the one at line 69, col 3 to line 69, col 9 of module infix_operator_declaration_as_parameter.
+line 72, col 3 to line 72, col 13 of module infix_operator_declaration_as_parameter
+Multiply-defined symbol '\otimes': this definition or declaration conflicts
+with the one at line 71, col 3 to line 71, col 10 of module infix_operator_declaration_as_parameter.
+line 74, col 3 to line 74, col 10 of module infix_operator_declaration_as_parameter
+Symbol -+-> is a built-in operator, and cannot be redefined.
+line 84, col 3 to line 84, col 7 of module infix_operator_declaration_as_parameter
+Symbol \ is a built-in operator, and cannot be redefined.
+line 97, col 3 to line 97, col 15 of module infix_operator_declaration_as_parameter
+Symbol \subseteq is a built-in operator, and cannot be redefined.

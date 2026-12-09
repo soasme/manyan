@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 13 to line 3, col 17 of module case_12966
 Could not find declaration or definition of symbol '\star'.
+line 3, col 8 to line 3, col 19 of module case_12966
+Couldn't resolve infix operator symbol `\star'.

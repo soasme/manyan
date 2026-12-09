@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 21 to line 3, col 26 of module case_11924
 Could not find declaration or definition of symbol '\oplus'.
+line 3, col 8 to line 3, col 28 of module case_11924
+Couldn't resolve infix operator symbol `\oplus'.

@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 16 to line 3, col 17 of module case_01032
 Could not find declaration or definition of symbol '^*'.
+line 3, col 14 to line 3, col 17 of module case_01032
+Couldn't resolve postfix operator symbol `^*'.

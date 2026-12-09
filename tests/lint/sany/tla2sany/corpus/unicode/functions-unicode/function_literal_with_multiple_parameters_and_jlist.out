@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 5, col 10 to line 5, col 10 of module function_literal_with_multiple_parameters_and_jlist
 Unknown operator: `ℕ'.
+line 6, col 7 to line 6, col 7 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `A'.
+line 7, col 7 to line 7, col 7 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `B'.
+line 9, col 11 to line 9, col 11 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `A'.
+line 10, col 11 to line 10, col 11 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `B'.

@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 5, col 9 to line 5, col 11 of module set_of_records
 Unknown operator: `Nat'.
+line 6, col 9 to line 6, col 11 of module set_of_records
+Unknown operator: `Int'.
+line 7, col 9 to line 7, col 12 of module set_of_records
+Unknown operator: `Real'.

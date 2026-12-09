@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 5, col 12 to line 5, col 14 of module function_literal_with_multiple_parameters_and_jlist
 Unknown operator: `Nat'.
+line 6, col 8 to line 6, col 8 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `A'.
+line 7, col 8 to line 7, col 8 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `B'.
+line 9, col 12 to line 9, col 12 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `A'.
+line 10, col 12 to line 10, col 12 of module function_literal_with_multiple_parameters_and_jlist
+Unknown operator: `B'.

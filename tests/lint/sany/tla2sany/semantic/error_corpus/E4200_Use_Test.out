@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 9 to line 3, col 20 of module E4200_Use_Test
 Unknown operator: `DoesNotExist'.
+line 3, col 9 to line 3, col 20 of module E4200_Use_Test
+DEF clause entry should describe a defined operator.
+line 3, col 1 to line 3, col 20 of module E4200_Use_Test
+Empty USE or HIDE statement.

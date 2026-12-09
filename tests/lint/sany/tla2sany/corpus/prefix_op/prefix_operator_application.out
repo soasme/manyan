@@ -1,3 +1,25 @@
 SEMANTIC ERROR
 line 5, col 4 to line 5, col 4 of module prefix_operator_application
 Unknown operator: `x'.
+line 6, col 9 to line 6, col 9 of module prefix_operator_application
+Unknown operator: `x'.
+line 7, col 8 to line 7, col 8 of module prefix_operator_application
+Unknown operator: `x'.
+line 8, col 9 to line 8, col 9 of module prefix_operator_application
+Unknown operator: `x'.
+line 9, col 10 to line 9, col 10 of module prefix_operator_application
+Unknown operator: `x'.
+line 10, col 10 to line 10, col 10 of module prefix_operator_application
+Unknown operator: `x'.
+line 11, col 3 to line 11, col 3 of module prefix_operator_application
+Could not find declaration or definition of symbol '-.'.
+line 11, col 3 to line 11, col 4 of module prefix_operator_application
+Couldn't resolve prefix operator symbol `-.'.
+line 12, col 11 to line 12, col 11 of module prefix_operator_application
+Unknown operator: `x'.
+line 13, col 13 to line 13, col 13 of module prefix_operator_application
+Unknown operator: `x'.
+line 14, col 5 to line 14, col 5 of module prefix_operator_application
+Unknown operator: `x'.
+line 15, col 5 to line 15, col 5 of module prefix_operator_application
+Unknown operator: `x'.

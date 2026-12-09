@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 16 of module case_11171
 Could not find declaration or definition of symbol '\otimes'.
+line 3, col 8 to line 3, col 24 of module case_11171
+Couldn't resolve infix operator symbol `\otimes'.

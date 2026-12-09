@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 18 to line 3, col 23 of module case_12255
 Could not find declaration or definition of symbol '\doteq'.
+line 3, col 8 to line 3, col 25 of module case_12255
+Couldn't resolve infix operator symbol `\doteq'.

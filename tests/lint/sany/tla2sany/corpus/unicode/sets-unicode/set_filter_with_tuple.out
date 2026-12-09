@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 4, col 19 to line 4, col 19 of module set_filter_with_tuple
 Unknown operator: `ℕ'.
+line 4, col 23 to line 4, col 23 of module set_filter_with_tuple
+Unknown operator: `ℤ'.
+line 4, col 27 to line 4, col 27 of module set_filter_with_tuple
+Unknown operator: `ℝ'.
+line 4, col 31 to line 4, col 31 of module set_filter_with_tuple
+Unknown operator: `P'.

@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 5, col 3 to line 5, col 8 of module nonfix_postfix_operators
 Unknown operator: `A!B!^+'.
+line 6, col 3 to line 6, col 8 of module nonfix_postfix_operators
+Unknown operator: `A!B!^*'.
+line 7, col 3 to line 7, col 8 of module nonfix_postfix_operators
+Unknown operator: `A!B!^#'.
+line 8, col 3 to line 8, col 7 of module nonfix_postfix_operators
+Unknown operator: `A!B!''.

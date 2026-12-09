@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 17 to line 3, col 18 of module case_07477
 Could not find declaration or definition of symbol '|='.
+line 3, col 8 to line 3, col 20 of module case_07477
+Couldn't resolve infix operator symbol `|='.

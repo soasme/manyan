@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 15 to line 3, col 20 of module case_08540
 Could not find declaration or definition of symbol '\asymp'.
+line 3, col 8 to line 3, col 22 of module case_08540
+Couldn't resolve infix operator symbol `\asymp'.

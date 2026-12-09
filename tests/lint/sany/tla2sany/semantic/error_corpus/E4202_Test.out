@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 1 to line 3, col 13 of module E4202_Test
 Operator TRUE already defined or declared.
+line 3, col 1 to line 3, col 13 of module E4202_Test
+Symbol TRUE is a built-in operator, and cannot be redefined.

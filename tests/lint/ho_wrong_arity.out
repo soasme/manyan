@@ -1,3 +1,6 @@
 SEMANTIC ERROR
 line 4, col 12 to line 4, col 12 of module ho_wrong_arity
 Expected arity 1 but found operator of arity 2.
+line 4, col 6 to line 4, col 13 of module ho_wrong_arity
+Argument number 1 to operator 'Apply'
+should be a 1-parameter operator.

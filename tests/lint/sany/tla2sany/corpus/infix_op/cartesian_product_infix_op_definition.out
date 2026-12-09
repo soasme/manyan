@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 4, col 1 to line 4, col 11 of module cartesian_product_infix_op_definition
 Operator \times already defined or declared.
+line 4, col 1 to line 4, col 11 of module cartesian_product_infix_op_definition
+Symbol \times is a built-in operator, and cannot be redefined.
+line 5, col 1 to line 5, col 15 of module cartesian_product_infix_op_definition
+Operator \times already defined or declared.
+line 5, col 1 to line 5, col 15 of module cartesian_product_infix_op_definition
+Symbol \times is a built-in operator, and cannot be redefined.

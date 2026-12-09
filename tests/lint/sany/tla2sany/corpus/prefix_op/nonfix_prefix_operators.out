@@ -1,3 +1,23 @@
 SEMANTIC ERROR
 line 5, col 3 to line 5, col 7 of module nonfix_prefix_operators
 Unknown operator: `A!B!\lnot'.
+line 6, col 3 to line 6, col 11 of module nonfix_prefix_operators
+Unknown operator: `A!B!\lnot'.
+line 7, col 3 to line 7, col 10 of module nonfix_prefix_operators
+Unknown operator: `A!B!\lnot'.
+line 8, col 3 to line 8, col 11 of module nonfix_prefix_operators
+Unknown operator: `A!B!UNION'.
+line 9, col 3 to line 9, col 12 of module nonfix_prefix_operators
+Unknown operator: `A!B!SUBSET'.
+line 10, col 3 to line 10, col 12 of module nonfix_prefix_operators
+Unknown operator: `A!B!DOMAIN'.
+line 11, col 3 to line 11, col 8 of module nonfix_prefix_operators
+Unknown operator: `A!B!-.'.
+line 12, col 3 to line 12, col 13 of module nonfix_prefix_operators
+Unknown operator: `A!B!ENABLED'.
+line 13, col 3 to line 13, col 15 of module nonfix_prefix_operators
+Unknown operator: `A!B!UNCHANGED'.
+line 14, col 3 to line 14, col 8 of module nonfix_prefix_operators
+Unknown operator: `A!B![]'.
+line 15, col 3 to line 15, col 8 of module nonfix_prefix_operators
+Unknown operator: `A!B!<>'.

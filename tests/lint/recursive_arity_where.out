@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 5, col 15 to line 5, col 17 of module recursive_arity_where
 Unknown operator: `foo'.
+line 6, col 10 to line 6, col 21 of module recursive_arity_where
+Definition of F has different arity than its RECURSIVE declaration.

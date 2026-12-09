@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 8 to line 3, col 8 of module case_03088
 Unknown operator: `A'.
+line 3, col 14 to line 3, col 17 of module case_03088
+Could not find declaration or definition of symbol '(\X)'.
+line 3, col 12 to line 3, col 19 of module case_03088
+Couldn't resolve infix operator symbol `(\X)'.

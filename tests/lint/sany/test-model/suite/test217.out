@@ -2,3 +2,6 @@ SEMANTIC ERROR
 line 12, col 11 to line 12, col 19 of module test217
 Level error in applying operator I!Foo:
 The level of argument 1 exceeds the maximum level allowed by the operator.
+line 13, col 9 to line 13, col 19 of module test217
+Level error in applying operator I!Foo:
+The level of argument 1 exceeds the maximum level allowed by the operator.

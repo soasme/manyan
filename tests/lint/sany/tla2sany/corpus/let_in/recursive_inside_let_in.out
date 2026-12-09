@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 7, col 18 to line 7, col 19 of module recursive_inside_let_in
 Could not find declaration or definition of symbol '=<'.
+line 7, col 16 to line 7, col 21 of module recursive_inside_let_in
+Couldn't resolve infix operator symbol `=<'.
+line 7, col 37 to line 7, col 37 of module recursive_inside_let_in
+Could not find declaration or definition of symbol '*'.
+line 7, col 35 to line 7, col 44 of module recursive_inside_let_in
+Couldn't resolve infix operator symbol `*'.

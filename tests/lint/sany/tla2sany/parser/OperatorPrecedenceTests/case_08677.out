@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 15 of module case_08677
 Could not find declaration or definition of symbol '\sqcap'.
+line 3, col 8 to line 3, col 17 of module case_08677
+Couldn't resolve infix operator symbol `\sqcap'.
+line 3, col 29 to line 3, col 29 of module case_08677
+Unknown operator: `C'.

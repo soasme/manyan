@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 5, col 29 to line 5, col 29 of module assume_prove_with_new_constant
 Unknown operator: `S'.
+line 6, col 9 to line 6, col 9 of module assume_prove_with_new_constant
+Unknown operator: `C'.

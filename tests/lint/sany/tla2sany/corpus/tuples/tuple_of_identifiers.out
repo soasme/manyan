@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 9 to line 4, col 9 of module tuple_of_identifiers
 Unknown operator: `x'.
+line 4, col 12 to line 4, col 12 of module tuple_of_identifiers
+Unknown operator: `y'.
+line 4, col 15 to line 4, col 15 of module tuple_of_identifiers
+Unknown operator: `z'.

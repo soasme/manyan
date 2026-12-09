@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 10 of module case_11667
 Could not find declaration or definition of symbol '/'.
+line 3, col 8 to line 3, col 12 of module case_11667
+Couldn't resolve infix operator symbol `/'.
+line 3, col 24 to line 3, col 24 of module case_11667
+Unknown operator: `C'.

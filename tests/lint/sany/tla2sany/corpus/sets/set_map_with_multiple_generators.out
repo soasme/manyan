@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 27 to line 4, col 29 of module set_map_with_multiple_generators
 Unknown operator: `Int'.
+line 4, col 41 to line 4, col 44 of module set_map_with_multiple_generators
+Unknown operator: `Real'.
+line 4, col 8 to line 4, col 8 of module set_map_with_multiple_generators
+Unknown operator: `f'.

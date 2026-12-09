@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 16 to line 3, col 16 of module case_01009
 Could not find declaration or definition of symbol '-'.
+line 3, col 14 to line 3, col 18 of module case_01009
+Couldn't resolve infix operator symbol `-'.

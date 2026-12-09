@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 12 to line 3, col 18 of module case_01194
 Could not find declaration or definition of symbol '\propto'.
+line 3, col 8 to line 3, col 20 of module case_01194
+Couldn't resolve infix operator symbol `\propto'.

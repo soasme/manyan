@@ -2,3 +2,7 @@ SEMANTIC ERROR
 line 18, col 1 to line 18, col 35 of module E4247_Test
 Error in instantiating module 'Inner':
  A non-Leibniz operator substituted for 'F'.
+line 18, col 1 to line 18, col 35 of module E4247_Test
+Level error when instantiating module 'Inner':
+The level of the argument 0 of the operator F'
+must be at most 1.

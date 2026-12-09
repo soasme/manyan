@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 5, col 1 to line 5, col 10 of module recursive_undefined_last
 A VARIABLE declaration may not appear within a recursive definition section.
+line 4, col 11 to line 4, col 14 of module recursive_undefined_last
+Symbol F declared in RECURSIVE statement but not defined.

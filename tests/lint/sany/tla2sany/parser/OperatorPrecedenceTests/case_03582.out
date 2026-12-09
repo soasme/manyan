@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 14 of module case_03582
 Could not find declaration or definition of symbol '\cong'.
+line 3, col 8 to line 3, col 16 of module case_03582
+Couldn't resolve infix operator symbol `\cong'.
+line 3, col 21 to line 3, col 21 of module case_03582
+Unknown operator: `C'.

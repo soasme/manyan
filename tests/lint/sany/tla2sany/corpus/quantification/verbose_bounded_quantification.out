@@ -1,3 +1,13 @@
 SEMANTIC ERROR
 line 4, col 24 to line 4, col 26 of module verbose_bounded_quantification
 Unknown operator: `Nat'.
+line 4, col 35 to line 4, col 37 of module verbose_bounded_quantification
+Unknown operator: `Int'.
+line 4, col 52 to line 4, col 55 of module verbose_bounded_quantification
+Unknown operator: `Real'.
+line 5, col 1 to line 5, col 47 of module verbose_bounded_quantification
+Operator op already defined or declared.
+line 5, col 24 to line 5, col 26 of module verbose_bounded_quantification
+Unknown operator: `Nat'.
+line 5, col 38 to line 5, col 40 of module verbose_bounded_quantification
+Unknown operator: `Int'.

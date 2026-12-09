@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 8, col 7 to line 8, col 7 of module step_expressions_with_jlist
 Unknown operator: `x'.
+line 10, col 1 to line 13, col 8 of module step_expressions_with_jlist
+Operator op already defined or declared.
+line 13, col 8 to line 13, col 8 of module step_expressions_with_jlist
+Unknown operator: `x'.

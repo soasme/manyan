@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 6, col 12 to line 6, col 12 of module nested_assume_prove_with_label
 Unknown operator: `P'.
+line 7, col 11 to line 7, col 11 of module nested_assume_prove_with_label
+Unknown operator: `Q'.
+line 8, col 9 to line 8, col 9 of module nested_assume_prove_with_label
+Unknown operator: `C'.

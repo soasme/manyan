@@ -743,9 +743,12 @@ checks a property, Manyan splits it as TLC does.
 
 Known gaps, not decisions, each to be closed:
 
-- In a module with semantic errors, Manyan reports only the first one SANY
-  reports, and counts it as one; SANY goes on and reports every error it
-  finds, as the errors of each unresolved name.
+- In a module with semantic errors, Manyan reports them as SANY does, each
+  module's so far as it is processed, but stops at some kinds SANY goes on
+  past, as an illegal label parameter, a RECURSIVE declaration's arity, or a
+  level error in an instance, and reports only the errors before it. Of
+  SANY's own tests and Manyan's, 51 of 14638 end so (`tests/lint_runner.py
+  --complete` lists them).
 - Under symmetry, TLC evaluates a temporal property's conditions on
   each successor a state's actions make, and generates again from the
   successor itself, where Manyan takes the states it keeps, one of each

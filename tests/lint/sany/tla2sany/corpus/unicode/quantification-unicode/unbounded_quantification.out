@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 5, col 1 to line 5, col 19 of module unbounded_quantification
 Operator op already defined or declared.
+line 6, col 1 to line 6, col 23 of module unbounded_quantification
+Operator op already defined or declared.
+line 7, col 1 to line 7, col 27 of module unbounded_quantification
+Operator op already defined or declared.

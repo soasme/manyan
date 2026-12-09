@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 12 to line 4, col 12 of module unresolved_symbol
 Could not find declaration or definition of symbol '+'.
+line 4, col 6 to line 4, col 14 of module unresolved_symbol
+Couldn't resolve infix operator symbol `+'.

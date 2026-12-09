@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 17 to line 4, col 19 of module bounded_choose
 Unknown operator: `Nat'.
+line 5, col 1 to line 5, col 33 of module bounded_choose
+Operator op already defined or declared.
+line 5, col 25 to line 5, col 25 of module bounded_choose
+Unknown operator: `S'.

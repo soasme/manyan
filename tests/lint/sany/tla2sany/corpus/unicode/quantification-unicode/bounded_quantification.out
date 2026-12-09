@@ -1,3 +1,13 @@
 SEMANTIC ERROR
 line 4, col 15 to line 4, col 17 of module bounded_quantification
 Unknown operator: `Nat'.
+line 4, col 24 to line 4, col 26 of module bounded_quantification
+Unknown operator: `Int'.
+line 4, col 41 to line 4, col 44 of module bounded_quantification
+Unknown operator: `Real'.
+line 5, col 1 to line 5, col 38 of module bounded_quantification
+Operator op already defined or declared.
+line 5, col 17 to line 5, col 19 of module bounded_quantification
+Unknown operator: `Nat'.
+line 5, col 29 to line 5, col 31 of module bounded_quantification
+Unknown operator: `Int'.

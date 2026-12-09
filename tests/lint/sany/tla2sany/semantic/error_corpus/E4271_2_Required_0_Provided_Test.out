@@ -1,3 +1,6 @@
 SEMANTIC ERROR
 line 6, col 11 to line 6, col 13 of module E4271_2_Required_0_Provided_Test
 Expected arity 2 but found operator of arity 0.
+line 6, col 8 to line 6, col 14 of module E4271_2_Required_0_Provided_Test
+Argument number 1 to operator 'op'
+should be a 2-parameter operator.

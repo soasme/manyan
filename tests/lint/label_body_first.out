@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 23 to line 3, col 23 of module label_body_first
 Unknown operator: `b'.
+line 3, col 13 to line 3, col 13 of module label_body_first
+Illegal parameter b of label `lab'.
+line 3, col 9 to line 3, col 23 of module label_body_first
+Label lab declares extra parameter(s)  b

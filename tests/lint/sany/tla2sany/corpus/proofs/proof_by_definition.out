@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 5, col 14 to line 5, col 14 of module proof_by_definition
 Unknown operator: `>'.
+line 5, col 14 to line 5, col 14 of module proof_by_definition
+DEF clause entry should describe a defined operator.
+line 5, col 1 to line 5, col 14 of module proof_by_definition
+Empty BY

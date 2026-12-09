@@ -1,3 +1,35 @@
 SEMANTIC ERROR
 line 4, col 5 to line 4, col 5 of module use_hide_modules
 Unknown operator: `x'.
+line 4, col 15 to line 4, col 15 of module use_hide_modules
+Module `M' used without being extended or instantiated.
+line 4, col 20 to line 4, col 20 of module use_hide_modules
+Could not find declaration or definition of symbol '+'.
+line 4, col 18 to line 4, col 22 of module use_hide_modules
+Couldn't resolve infix operator symbol `+'.
+line 5, col 18 to line 5, col 18 of module use_hide_modules
+Module `M' used without being extended or instantiated.
+line 5, col 21 to line 5, col 22 of module use_hide_modules
+Unknown operator: `-.'.
+line 5, col 21 to line 5, col 22 of module use_hide_modules
+DEF clause entry should describe a defined operator.
+line 5, col 25 to line 5, col 25 of module use_hide_modules
+Unknown operator: `*'.
+line 5, col 25 to line 5, col 25 of module use_hide_modules
+DEF clause entry should describe a defined operator.
+line 5, col 28 to line 5, col 29 of module use_hide_modules
+Unknown operator: `^+'.
+line 5, col 28 to line 5, col 29 of module use_hide_modules
+DEF clause entry should describe a defined operator.
+line 5, col 1 to line 5, col 29 of module use_hide_modules
+Empty USE or HIDE statement.
+line 6, col 5 to line 6, col 5 of module use_hide_modules
+Unknown operator: `x'.
+line 6, col 15 to line 6, col 15 of module use_hide_modules
+Module `M' used without being extended or instantiated.
+line 6, col 28 to line 6, col 28 of module use_hide_modules
+Module `M' used without being extended or instantiated.
+line 6, col 31 to line 6, col 31 of module use_hide_modules
+Unknown operator: `x'.
+line 6, col 31 to line 6, col 31 of module use_hide_modules
+DEF clause entry should describe a defined operator.

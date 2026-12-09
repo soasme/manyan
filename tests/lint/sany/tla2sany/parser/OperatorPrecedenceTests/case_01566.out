@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 8 to line 3, col 8 of module case_01566
 Unknown operator: `A'.
+line 3, col 16 to line 3, col 18 of module case_01566
+Could not find declaration or definition of symbol '\gg'.
+line 3, col 14 to line 3, col 20 of module case_01566
+Couldn't resolve infix operator symbol `\gg'.

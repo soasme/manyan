@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 24 to line 4, col 24 of module set_map_with_multiple_generators
 Unknown operator: `ℤ'.
+line 4, col 34 to line 4, col 34 of module set_map_with_multiple_generators
+Unknown operator: `ℝ'.
+line 4, col 7 to line 4, col 7 of module set_map_with_multiple_generators
+Unknown operator: `f'.

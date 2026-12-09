@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 11 to line 4, col 11 of module set_filter
 Unknown operator: `ℕ'.
+line 4, col 15 to line 4, col 15 of module set_filter
+Unknown operator: `P'.

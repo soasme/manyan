@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 5, col 24 to line 5, col 25 of module proof_step_id_subexpression_tree_navigation
 Nonexistent operand specified by `<<'.
+line 5, col 49 to line 5, col 50 of module proof_step_id_subexpression_tree_navigation
+Nonexistent operand specified by `<<'.

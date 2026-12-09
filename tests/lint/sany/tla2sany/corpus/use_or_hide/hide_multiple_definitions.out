@@ -1,3 +1,18 @@
 SEMANTIC ERROR
 line 4, col 6 to line 4, col 6 of module hide_multiple_definitions
 Unknown operator: `X'.
+line 4, col 9 to line 4, col 9 of module hide_multiple_definitions
+Unknown operator: `Y'.
+In module --TLA+ BUILTINS--
+The only expression allowed as a fact in a HIDE is
+the name of a theorem, assumption, or step.
+line 5, col 11 to line 5, col 11 of module hide_multiple_definitions
+Unknown operator: `X'.
+line 5, col 11 to line 5, col 11 of module hide_multiple_definitions
+DEF clause entry should describe a defined operator.
+line 5, col 14 to line 5, col 14 of module hide_multiple_definitions
+Unknown operator: `Y'.
+line 5, col 14 to line 5, col 14 of module hide_multiple_definitions
+DEF clause entry should describe a defined operator.
+line 5, col 1 to line 5, col 14 of module hide_multiple_definitions
+Empty USE or HIDE statement.

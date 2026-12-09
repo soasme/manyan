@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 16 of module case_12027
 Could not find declaration or definition of symbol '\bullet'.
+line 3, col 8 to line 3, col 18 of module case_12027
+Couldn't resolve infix operator symbol `\bullet'.
+line 3, col 25 to line 3, col 25 of module case_12027
+Unknown operator: `C'.

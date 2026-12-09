@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 5, col 1 to line 5, col 16 of module bitfield_number_formats
 Operator op already defined or declared.
+line 6, col 1 to line 6, col 16 of module bitfield_number_formats
+Operator op already defined or declared.
+line 7, col 1 to line 7, col 16 of module bitfield_number_formats
+Operator op already defined or declared.
+line 8, col 1 to line 8, col 24 of module bitfield_number_formats
+Operator op already defined or declared.
+line 9, col 1 to line 9, col 24 of module bitfield_number_formats
+Operator op already defined or declared.

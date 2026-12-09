@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 6, col 2 to line 6, col 2 of module infix_op_terminated_unicode_disjlist
 Could not find declaration or definition of symbol '+'.
+line 5, col 2 to line 6, col 4 of module infix_op_terminated_unicode_disjlist
+Couldn't resolve infix operator symbol `+'.

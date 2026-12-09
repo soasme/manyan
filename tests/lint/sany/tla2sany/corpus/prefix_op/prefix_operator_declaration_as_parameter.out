@@ -1,3 +1,19 @@
 SEMANTIC ERROR
 line 7, col 3 to line 7, col 9 of module prefix_operator_declaration_as_parameter
 Symbol \lnot is a built-in operator, and cannot be redefined.
+line 8, col 3 to line 8, col 8 of module prefix_operator_declaration_as_parameter
+Symbol \neg is a built-in operator, and cannot be redefined.
+line 9, col 3 to line 9, col 9 of module prefix_operator_declaration_as_parameter
+Symbol UNION is a built-in operator, and cannot be redefined.
+line 10, col 3 to line 10, col 10 of module prefix_operator_declaration_as_parameter
+Symbol SUBSET is a built-in operator, and cannot be redefined.
+line 11, col 3 to line 11, col 10 of module prefix_operator_declaration_as_parameter
+Symbol DOMAIN is a built-in operator, and cannot be redefined.
+line 13, col 3 to line 13, col 11 of module prefix_operator_declaration_as_parameter
+Symbol ENABLED is a built-in operator, and cannot be redefined.
+line 14, col 3 to line 14, col 13 of module prefix_operator_declaration_as_parameter
+Symbol UNCHANGED is a built-in operator, and cannot be redefined.
+line 15, col 3 to line 15, col 6 of module prefix_operator_declaration_as_parameter
+Symbol [] is a built-in operator, and cannot be redefined.
+line 16, col 3 to line 16, col 6 of module prefix_operator_declaration_as_parameter
+Symbol <> is a built-in operator, and cannot be redefined.

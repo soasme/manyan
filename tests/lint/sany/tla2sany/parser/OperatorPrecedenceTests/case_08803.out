@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 15 of module case_08803
 Could not find declaration or definition of symbol '\sqcup'.
+line 3, col 8 to line 3, col 17 of module case_08803
+Couldn't resolve infix operator symbol `\sqcup'.
+line 3, col 21 to line 3, col 21 of module case_08803
+Unknown operator: `C'.

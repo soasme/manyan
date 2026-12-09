@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 4, col 13 to line 4, col 13 of module stepped_proof_by_definition
 Unknown operator: `P'.
+line 4, col 18 to line 4, col 18 of module stepped_proof_by_definition
+Unknown operator: `Q'.
+line 6, col 7 to line 6, col 7 of module stepped_proof_by_definition
+Unknown operator: `P'.
+line 7, col 7 to line 7, col 7 of module stepped_proof_by_definition
+Unknown operator: `Q'.
+line 8, col 14 to line 8, col 14 of module stepped_proof_by_definition
+Unknown operator: `P'.

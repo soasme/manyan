@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 15 to line 3, col 19 of module case_12743
 Could not find declaration or definition of symbol '\odot'.
+line 3, col 8 to line 3, col 21 of module case_12743
+Couldn't resolve infix operator symbol `\odot'.

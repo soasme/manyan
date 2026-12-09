@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 19 to line 3, col 24 of module case_09177
 Could not find declaration or definition of symbol '\simeq'.
+line 3, col 8 to line 3, col 26 of module case_09177
+Couldn't resolve infix operator symbol `\simeq'.

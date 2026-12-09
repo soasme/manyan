@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 8 to line 3, col 8 of module case_01291
 Unknown operator: `A'.
+line 3, col 13 to line 3, col 13 of module case_01291
+Unknown operator: `B'.
+line 3, col 17 to line 3, col 17 of module case_01291
+Unknown operator: `C'.

@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 5, col 8 to line 5, col 8 of module mistaken_set_filter_test
 Unknown operator: `x'.
+line 5, col 14 to line 5, col 16 of module mistaken_set_filter_test
+Unknown operator: `Nat'.
+line 6, col 1 to line 6, col 35 of module mistaken_set_filter_test
+Operator op already defined or declared.
+line 6, col 8 to line 6, col 8 of module mistaken_set_filter_test
+Unknown operator: `x'.
+line 6, col 23 to line 6, col 23 of module mistaken_set_filter_test
+Unknown operator: `y'.

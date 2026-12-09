@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 19 to line 4, col 21 of module label_with_parameters
 Unknown operator: `Nat'.
+line 4, col 38 to line 4, col 38 of module label_with_parameters
+Unknown operator: `P'.

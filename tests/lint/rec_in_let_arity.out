@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 2, col 25 to line 2, col 36 of module rec_in_let_arity
 Definition of F has different arity than its RECURSIVE declaration.
+line 2, col 42 to line 2, col 47 of module rec_in_let_arity
+The operator F requires 1 arguments.

@@ -1,3 +1,19 @@
 SEMANTIC ERROR
 line 4, col 9 to line 4, col 11 of module function_definition
 Unknown operator: `Nat'.
+line 5, col 12 to line 5, col 14 of module function_definition
+Unknown operator: `Nat'.
+line 5, col 1 to line 5, col 20 of module function_definition
+Function name `f' already defined or declared.
+line 6, col 12 to line 6, col 14 of module function_definition
+Unknown operator: `Nat'.
+line 6, col 23 to line 6, col 26 of module function_definition
+Unknown operator: `Real'.
+line 6, col 1 to line 6, col 32 of module function_definition
+Function name `f' already defined or declared.
+line 7, col 10 to line 7, col 12 of module function_definition
+Unknown operator: `Nat'.
+line 7, col 18 to line 7, col 20 of module function_definition
+Unknown operator: `Nat'.
+line 7, col 1 to line 7, col 28 of module function_definition
+Function name `f' already defined or declared.

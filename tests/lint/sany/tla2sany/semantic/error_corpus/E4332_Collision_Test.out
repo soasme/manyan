@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 7, col 11 to line 7, col 11 of module E4332_Collision_Test
 Illegal parameter x of label `lbl'.
+line 7, col 7 to line 7, col 17 of module E4332_Collision_Test
+Label lbl declares extra parameter(s)  x

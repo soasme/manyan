@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 9 to line 4, col 9 of module label_not_interfering_with_precedence
 Could not find declaration or definition of symbol '+'.
+line 4, col 7 to line 4, col 22 of module label_not_interfering_with_precedence
+Couldn't resolve infix operator symbol `+'.

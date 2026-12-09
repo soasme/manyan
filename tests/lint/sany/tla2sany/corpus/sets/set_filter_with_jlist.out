@@ -1,3 +1,13 @@
 SEMANTIC ERROR
 line 6, col 8 to line 6, col 8 of module set_filter_with_jlist
 Unknown operator: `A'.
+line 7, col 8 to line 7, col 8 of module set_filter_with_jlist
+Unknown operator: `B'.
+line 8, col 8 to line 8, col 8 of module set_filter_with_jlist
+Unknown operator: `C'.
+line 10, col 8 to line 10, col 8 of module set_filter_with_jlist
+Unknown operator: `D'.
+line 11, col 8 to line 11, col 8 of module set_filter_with_jlist
+Unknown operator: `E'.
+line 12, col 8 to line 12, col 8 of module set_filter_with_jlist
+Unknown operator: `F'.

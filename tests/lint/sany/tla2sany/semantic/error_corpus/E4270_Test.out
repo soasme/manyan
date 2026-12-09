@@ -1,3 +1,6 @@
 SEMANTIC ERROR
 line 5, col 11 to line 5, col 12 of module E4270_Test
 An expression appears as argument number 1 (counting from 1) to operator 'op', in a position an operator is required.
+line 5, col 8 to line 5, col 13 of module E4270_Test
+Argument number 1 to operator 'op'
+should be a 1-parameter operator.

@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 5, col 1 to line 5, col 16 of module E4292_Function_Test
 Function F has operator arguments in its RECURSIVE declaration.
+line 4, col 11 to line 4, col 14 of module E4292_Function_Test
+Symbol F declared in RECURSIVE statement but not defined.

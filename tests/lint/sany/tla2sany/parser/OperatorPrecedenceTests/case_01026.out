@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 16 to line 3, col 17 of module case_01026
 Could not find declaration or definition of symbol '\o'.
+line 3, col 14 to line 3, col 19 of module case_01026
+Couldn't resolve infix operator symbol `\o'.

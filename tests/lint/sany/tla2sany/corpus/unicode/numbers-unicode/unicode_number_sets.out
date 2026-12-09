@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 5, col 6 to line 5, col 8 of module unicode_number_sets
 Unknown operator: `A!ℕ'.
+line 7, col 1 to line 7, col 8 of module unicode_number_sets
+Operator op already defined or declared.
+line 7, col 6 to line 7, col 8 of module unicode_number_sets
+Unknown operator: `A!ℤ'.
+line 9, col 1 to line 9, col 8 of module unicode_number_sets
+Operator op already defined or declared.
+line 9, col 6 to line 9, col 8 of module unicode_number_sets
+Unknown operator: `A!ℝ'.

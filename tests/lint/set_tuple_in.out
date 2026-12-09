@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 7 to line 4, col 14 of module set_tuple_in
 Unexpected token found.
+line 4, col 7 to line 4, col 14 of module set_tuple_in
+Need name or step number here, not `N_IdentifierTuple'.

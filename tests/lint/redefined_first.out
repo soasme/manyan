@@ -1,3 +1,8 @@
 SEMANTIC ERROR
 line 4, col 1 to line 4, col 20 of module redefined_first
 Operator Init already defined or declared.
+line 4, col 9 to line 4, col 9 of module redefined_first
+Unknown operator: `x'.
+line 4, col 1 to line 4, col 20 of module redefined_first
+Multiply-defined symbol 'Init': this definition or declaration conflicts
+with the one at line 3, col 10 to line 3, col 13 of module redefined_first.

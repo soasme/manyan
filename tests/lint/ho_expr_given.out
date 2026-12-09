@@ -1,3 +1,6 @@
 SEMANTIC ERROR
 line 3, col 12 to line 3, col 12 of module ho_expr_given
 An expression appears as argument number 1 (counting from 1) to operator 'Apply', in a position an operator is required.
+line 3, col 6 to line 3, col 13 of module ho_expr_given
+Argument number 1 to operator 'Apply'
+should be a 1-parameter operator.

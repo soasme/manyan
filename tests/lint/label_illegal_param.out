@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 29 to line 3, col 29 of module label_illegal_param
 Illegal parameter a of label `l'.
+line 3, col 27 to line 3, col 37 of module label_illegal_param
+Label l declares extra parameter(s)  a

@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 7 to line 4, col 7 of module single_nested_record_update
 Unknown operator: `a'.
+line 4, col 33 to line 4, col 33 of module single_nested_record_update
+Could not find declaration or definition of symbol '+'.
+line 4, col 31 to line 4, col 35 of module single_nested_record_update
+Couldn't resolve infix operator symbol `+'.

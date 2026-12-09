@@ -1,3 +1,13 @@
 SEMANTIC ERROR
 line 4, col 12 to line 4, col 12 of module fairness_with_tuple_literal
 Unknown operator: `x'.
+line 4, col 15 to line 4, col 15 of module fairness_with_tuple_literal
+Unknown operator: `y'.
+line 4, col 19 to line 4, col 19 of module fairness_with_tuple_literal
+Unknown operator: `f'.
+line 5, col 1 to line 5, col 13 of module fairness_with_tuple_literal
+Operator op already defined or declared.
+line 5, col 10 to line 5, col 10 of module fairness_with_tuple_literal
+Unknown operator: `x'.
+line 5, col 12 to line 5, col 12 of module fairness_with_tuple_literal
+Unknown operator: `f'.

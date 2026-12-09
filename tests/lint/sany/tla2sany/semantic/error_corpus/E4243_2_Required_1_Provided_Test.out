@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 8, col 26 to line 8, col 27 of module E4243_2_Required_1_Provided_Test
 Expected arity 2 but found operator of arity 1.
+In module --TLA+ BUILTINS--
+An operator must be substituted for symbol 'F', and it must have arity 2.

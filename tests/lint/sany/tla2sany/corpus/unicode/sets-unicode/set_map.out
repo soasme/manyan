@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 18 to line 4, col 18 of module set_map
 Unknown operator: `ℕ'.
+line 4, col 7 to line 4, col 7 of module set_map
+Unknown operator: `f'.

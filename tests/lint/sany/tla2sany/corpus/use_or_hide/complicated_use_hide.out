@@ -1,3 +1,31 @@
 SEMANTIC ERROR
 line 4, col 5 to line 4, col 5 of module complicated_use_hide
 Unknown operator: `x'.
+line 4, col 10 to line 4, col 10 of module complicated_use_hide
+Could not find declaration or definition of symbol '+'.
+line 4, col 8 to line 4, col 12 of module complicated_use_hide
+Couldn't resolve infix operator symbol `+'.
+line 5, col 11 to line 5, col 12 of module complicated_use_hide
+Unknown operator: `-.'.
+line 5, col 11 to line 5, col 12 of module complicated_use_hide
+DEF clause entry should describe a defined operator.
+line 5, col 15 to line 5, col 15 of module complicated_use_hide
+Unknown operator: `*'.
+line 5, col 15 to line 5, col 15 of module complicated_use_hide
+DEF clause entry should describe a defined operator.
+line 5, col 18 to line 5, col 19 of module complicated_use_hide
+Unknown operator: `^+'.
+line 5, col 18 to line 5, col 19 of module complicated_use_hide
+DEF clause entry should describe a defined operator.
+line 5, col 1 to line 5, col 19 of module complicated_use_hide
+Empty USE or HIDE statement.
+line 6, col 5 to line 6, col 5 of module complicated_use_hide
+Unknown operator: `x'.
+line 6, col 11 to line 6, col 11 of module complicated_use_hide
+Unknown operator: `z'.
+line 6, col 11 to line 6, col 11 of module complicated_use_hide
+DEF clause entry should describe a defined operator.
+line 6, col 14 to line 6, col 14 of module complicated_use_hide
+Unknown operator: `x'.
+line 6, col 14 to line 6, col 14 of module complicated_use_hide
+DEF clause entry should describe a defined operator.

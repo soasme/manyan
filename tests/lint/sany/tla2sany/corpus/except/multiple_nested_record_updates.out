@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 4, col 7 to line 4, col 7 of module multiple_nested_record_updates
 Unknown operator: `a'.
+line 4, col 41 to line 4, col 41 of module multiple_nested_record_updates
+Unknown operator: `x'.
+line 4, col 51 to line 4, col 51 of module multiple_nested_record_updates
+Unknown operator: `y'.
+line 4, col 54 to line 4, col 54 of module multiple_nested_record_updates
+Unknown operator: `z'.

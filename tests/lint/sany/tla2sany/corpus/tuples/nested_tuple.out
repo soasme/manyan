@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 11 to line 4, col 11 of module nested_tuple
 Unknown operator: `x'.
+line 4, col 14 to line 4, col 14 of module nested_tuple
+Unknown operator: `y'.
+line 4, col 21 to line 4, col 21 of module nested_tuple
+Unknown operator: `z'.

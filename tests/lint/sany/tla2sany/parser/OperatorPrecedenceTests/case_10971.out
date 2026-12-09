@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 20 to line 3, col 22 of module case_10971
 Could not find declaration or definition of symbol '::='.
+line 3, col 8 to line 3, col 24 of module case_10971
+Couldn't resolve infix operator symbol `::='.

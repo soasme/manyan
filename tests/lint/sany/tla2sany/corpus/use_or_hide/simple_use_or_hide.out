@@ -1,3 +1,12 @@
 SEMANTIC ERROR
 line 4, col 5 to line 4, col 5 of module simple_use_or_hide
 Unknown operator: `X'.
+line 4, col 8 to line 4, col 8 of module simple_use_or_hide
+Unknown operator: `Y'.
+line 5, col 6 to line 5, col 6 of module simple_use_or_hide
+Unknown operator: `X'.
+In module --TLA+ BUILTINS--
+The only expression allowed as a fact in a HIDE is
+the name of a theorem, assumption, or step.
+line 6, col 6 to line 6, col 6 of module simple_use_or_hide
+Unknown operator: `Y'.

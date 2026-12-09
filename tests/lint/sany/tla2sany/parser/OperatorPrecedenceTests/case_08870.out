@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 15 of module case_08870
 Could not find declaration or definition of symbol '\uplus'.
+line 3, col 8 to line 3, col 17 of module case_08870
+Couldn't resolve infix operator symbol `\uplus'.
+line 3, col 22 to line 3, col 22 of module case_08870
+Unknown operator: `C'.

@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 8, col 11 to line 8, col 21 of module E4293_Test
 Recursive operator recDef defined at wrong LET/IN level.
+line 6, col 15 to line 6, col 20 of module E4293_Test
+Symbol recDef declared in RECURSIVE statement but not defined.

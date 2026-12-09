@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 5, col 1 to line 5, col 6 of module implicit_proof_steps_with_names
 <*> and <+> cannot be used for a named step.
+line 6, col 1 to line 6, col 6 of module implicit_proof_steps_with_names
+<*> and <+> cannot be used for a named step.

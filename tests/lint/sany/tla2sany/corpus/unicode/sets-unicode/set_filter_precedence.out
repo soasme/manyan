@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 11 to line 4, col 11 of module set_filter_precedence
 Unknown operator: `S'.
+line 4, col 19 to line 4, col 19 of module set_filter_precedence
+Unknown operator: `T'.

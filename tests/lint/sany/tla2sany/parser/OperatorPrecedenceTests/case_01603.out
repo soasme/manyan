@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 8 to line 3, col 8 of module case_01603
 Unknown operator: `A'.
+line 3, col 19 to line 3, col 25 of module case_01603
+Could not find declaration or definition of symbol '\succeq'.
+line 3, col 17 to line 3, col 27 of module case_01603
+Couldn't resolve infix operator symbol `\succeq'.

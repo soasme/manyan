@@ -2,3 +2,6 @@ SEMANTIC ERROR
 line 5, col 8 to line 5, col 9 of module E4274_1_Required_2_Provided_Test
 Lambda expression with arity 2 used as argument 1 of operator `op',
 but an operator of arity 1 is required.
+line 5, col 8 to line 5, col 26 of module E4274_1_Required_2_Provided_Test
+Argument number 1 to operator 'op'
+should be a 1-parameter operator.

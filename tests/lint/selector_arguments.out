@@ -1,3 +1,6 @@
 SEMANTIC ERROR
 line 5, col 8 to line 5, col 8 of module selector_arguments
 Selector `F' should not have argument(s).
+line 5, col 6 to line 5, col 14 of module selector_arguments
+Argument number 1 to operator 'G'
+should be a 1-parameter operator.

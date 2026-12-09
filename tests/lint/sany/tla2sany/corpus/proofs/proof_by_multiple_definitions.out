@@ -1,3 +1,15 @@
 SEMANTIC ERROR
 line 6, col 3 to line 6, col 3 of module proof_by_multiple_definitions
 Unknown operator: `P'.
+line 7, col 3 to line 7, col 3 of module proof_by_multiple_definitions
+Unknown operator: `Q'.
+line 9, col 5 to line 9, col 5 of module proof_by_multiple_definitions
+Unknown operator: `>'.
+line 9, col 5 to line 9, col 5 of module proof_by_multiple_definitions
+DEF clause entry should describe a defined operator.
+line 10, col 5 to line 10, col 5 of module proof_by_multiple_definitions
+Unknown operator: `R'.
+line 10, col 5 to line 10, col 5 of module proof_by_multiple_definitions
+DEF clause entry should describe a defined operator.
+line 11, col 5 to line 11, col 5 of module proof_by_multiple_definitions
+DEF clause entry should describe a defined operator.

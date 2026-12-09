@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 4, col 9 to line 4, col 9 of module step_expression_no_stuttering
 Unknown operator: `A'.
+line 4, col 15 to line 4, col 15 of module step_expression_no_stuttering
+Unknown operator: `x'.
+line 4, col 18 to line 4, col 18 of module step_expression_no_stuttering
+Unknown operator: `y'.
+line 4, col 21 to line 4, col 21 of module step_expression_no_stuttering
+Unknown operator: `z'.

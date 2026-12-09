@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 10 to line 3, col 16 of module case_10045
 Could not find declaration or definition of symbol '\ominus'.
+line 3, col 8 to line 3, col 18 of module case_10045
+Couldn't resolve infix operator symbol `\ominus'.
+line 3, col 23 to line 3, col 23 of module case_10045
+Unknown operator: `C'.

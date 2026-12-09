@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 7, col 7 to line 7, col 7 of module assume_prove_with_mixed_assumptions
 Could not find declaration or definition of symbol '+'.
+line 7, col 5 to line 7, col 9 of module assume_prove_with_mixed_assumptions
+Couldn't resolve infix operator symbol `+'.
+line 10, col 19 to line 10, col 19 of module assume_prove_with_mixed_assumptions
+Unknown operator: `P'.
+line 10, col 27 to line 10, col 27 of module assume_prove_with_mixed_assumptions
+Unknown operator: `Q'.
+line 11, col 9 to line 11, col 9 of module assume_prove_with_mixed_assumptions
+Unknown operator: `C'.

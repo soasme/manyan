@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 6, col 11 to line 6, col 13 of module nested_set_of_records
 Unknown operator: `Nat'.
+line 7, col 11 to line 7, col 13 of module nested_set_of_records
+Unknown operator: `Int'.
+line 8, col 11 to line 8, col 14 of module nested_set_of_records
+Unknown operator: `Real'.
+line 10, col 9 to line 10, col 11 of module nested_set_of_records
+Unknown operator: `Int'.
+line 11, col 9 to line 11, col 12 of module nested_set_of_records
+Unknown operator: `Real'.

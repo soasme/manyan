@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 3, col 8 to line 3, col 8 of module case_02286
 Unknown operator: `A'.
+line 3, col 18 to line 3, col 22 of module case_02286
+Could not find declaration or definition of symbol '\star'.
+line 3, col 16 to line 3, col 24 of module case_02286
+Couldn't resolve infix operator symbol `\star'.

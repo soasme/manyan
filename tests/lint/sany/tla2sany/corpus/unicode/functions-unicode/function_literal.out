@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 11 to line 4, col 11 of module function_literal
 Unknown operator: `ℕ'.
+line 4, col 16 to line 4, col 16 of module function_literal
+Could not find declaration or definition of symbol '*'.
+line 4, col 15 to line 4, col 17 of module function_literal
+Couldn't resolve infix operator symbol `*'.

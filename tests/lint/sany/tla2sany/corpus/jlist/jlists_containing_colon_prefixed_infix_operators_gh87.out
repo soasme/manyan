@@ -1,3 +1,21 @@
 SEMANTIC ERROR
 line 5, col 13 to line 5, col 13 of module jlists_containing_colon_prefixed_infix_operators_gh87
 Unknown operator: `A'.
+line 6, col 8 to line 6, col 9 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Could not find declaration or definition of symbol ':='.
+line 6, col 6 to line 6, col 11 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Couldn't resolve infix operator symbol `:='.
+line 7, col 8 to line 7, col 10 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Could not find declaration or definition of symbol '::='.
+line 7, col 6 to line 7, col 12 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Couldn't resolve infix operator symbol `::='.
+line 10, col 13 to line 10, col 13 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Unknown operator: `A'.
+line 11, col 8 to line 11, col 9 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Could not find declaration or definition of symbol ':='.
+line 11, col 6 to line 11, col 11 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Couldn't resolve infix operator symbol `:='.
+line 12, col 8 to line 12, col 10 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Could not find declaration or definition of symbol '::='.
+line 12, col 6 to line 12, col 12 of module jlists_containing_colon_prefixed_infix_operators_gh87
+Couldn't resolve infix operator symbol `::='.

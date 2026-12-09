@@ -1,3 +1,11 @@
 SEMANTIC ERROR
 line 4, col 7 to line 4, col 9 of module all_number_sets
 Unknown operator: `Nat'.
+line 5, col 1 to line 5, col 9 of module all_number_sets
+Operator op already defined or declared.
+line 5, col 7 to line 5, col 9 of module all_number_sets
+Unknown operator: `Int'.
+line 6, col 1 to line 6, col 10 of module all_number_sets
+Operator op already defined or declared.
+line 6, col 7 to line 6, col 10 of module all_number_sets
+Unknown operator: `Real'.

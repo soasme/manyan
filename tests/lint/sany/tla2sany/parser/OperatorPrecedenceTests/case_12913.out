@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 13 to line 3, col 19 of module case_12913
 Could not find declaration or definition of symbol '\supset'.
+line 3, col 8 to line 3, col 21 of module case_12913
+Couldn't resolve infix operator symbol `\supset'.

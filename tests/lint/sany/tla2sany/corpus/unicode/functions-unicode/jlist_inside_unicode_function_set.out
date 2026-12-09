@@ -1,3 +1,13 @@
 SEMANTIC ERROR
 line 5, col 5 to line 5, col 5 of module jlist_inside_unicode_function_set
 Unknown operator: `A'.
+line 6, col 5 to line 6, col 5 of module jlist_inside_unicode_function_set
+Unknown operator: `B'.
+line 7, col 5 to line 7, col 5 of module jlist_inside_unicode_function_set
+Unknown operator: `C'.
+line 9, col 9 to line 9, col 9 of module jlist_inside_unicode_function_set
+Unknown operator: `D'.
+line 10, col 9 to line 10, col 9 of module jlist_inside_unicode_function_set
+Unknown operator: `E'.
+line 11, col 9 to line 11, col 9 of module jlist_inside_unicode_function_set
+Unknown operator: `F'.

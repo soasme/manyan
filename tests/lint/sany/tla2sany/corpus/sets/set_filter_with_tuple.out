@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 4, col 24 to line 4, col 26 of module set_filter_with_tuple
 Unknown operator: `Nat'.
+line 4, col 31 to line 4, col 33 of module set_filter_with_tuple
+Unknown operator: `Int'.
+line 4, col 38 to line 4, col 41 of module set_filter_with_tuple
+Unknown operator: `Real'.
+line 4, col 45 to line 4, col 45 of module set_filter_with_tuple
+Unknown operator: `P'.

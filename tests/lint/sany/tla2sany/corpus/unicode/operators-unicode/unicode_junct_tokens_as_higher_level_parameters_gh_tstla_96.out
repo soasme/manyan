@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 4, col 7 to line 4, col 8 of module unicode_junct_tokens_as_higher_level_parameters_gh_tstla_96
 Unknown operator: `op'.
+line 5, col 1 to line 5, col 17 of module unicode_junct_tokens_as_higher_level_parameters_gh_tstla_96
+Operator op already defined or declared.
+line 5, col 9 to line 5, col 17 of module unicode_junct_tokens_as_higher_level_parameters_gh_tstla_96
+The operator op requires 0 arguments.

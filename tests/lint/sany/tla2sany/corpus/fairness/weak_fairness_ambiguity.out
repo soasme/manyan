@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 10 to line 4, col 13 of module weak_fairness_ambiguity
 Unknown operator: `vars'.
+line 4, col 15 to line 4, col 15 of module weak_fairness_ambiguity
+Unknown operator: `x'.

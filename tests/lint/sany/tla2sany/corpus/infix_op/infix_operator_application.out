@@ -1,3 +1,409 @@
 SEMANTIC ERROR
 line 6, col 5 to line 6, col 5 of module infix_operator_application
 Could not find declaration or definition of symbol '&'.
+line 6, col 3 to line 6, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `&'.
+line 7, col 5 to line 7, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '&&'.
+line 7, col 3 to line 7, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `&&'.
+line 8, col 5 to line 8, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\approx'.
+line 8, col 3 to line 8, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\approx'.
+line 9, col 5 to line 9, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol ':='.
+line 9, col 3 to line 9, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `:='.
+line 10, col 5 to line 10, col 10 of module infix_operator_application
+Could not find declaration or definition of symbol '\asymp'.
+line 10, col 3 to line 10, col 12 of module infix_operator_application
+Couldn't resolve infix operator symbol `\asymp'.
+line 11, col 5 to line 11, col 12 of module infix_operator_application
+Could not find declaration or definition of symbol '\bigcirc'.
+line 11, col 3 to line 11, col 14 of module infix_operator_application
+Couldn't resolve infix operator symbol `\bigcirc'.
+line 12, col 5 to line 12, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '::='.
+line 12, col 3 to line 12, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `::='.
+line 13, col 5 to line 13, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\bullet'.
+line 13, col 3 to line 13, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\bullet'.
+line 14, col 3 to line 14, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 14, col 16 to line 14, col 16 of module infix_operator_application
+Unknown operator: `y'.
+line 15, col 3 to line 15, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 15, col 10 to line 15, col 10 of module infix_operator_application
+Unknown operator: `y'.
+line 16, col 3 to line 16, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 16, col 11 to line 16, col 11 of module infix_operator_application
+Unknown operator: `y'.
+line 17, col 5 to line 17, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '\o'.
+line 17, col 3 to line 17, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `\o'.
+line 18, col 5 to line 18, col 9 of module infix_operator_application
+Could not find declaration or definition of symbol '\circ'.
+line 18, col 3 to line 18, col 11 of module infix_operator_application
+Couldn't resolve infix operator symbol `\circ'.
+line 19, col 5 to line 19, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '@@'.
+line 19, col 3 to line 19, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `@@'.
+line 20, col 5 to line 20, col 9 of module infix_operator_application
+Could not find declaration or definition of symbol '\cong'.
+line 20, col 3 to line 20, col 11 of module infix_operator_application
+Couldn't resolve infix operator symbol `\cong'.
+line 21, col 3 to line 21, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 21, col 12 to line 21, col 12 of module infix_operator_application
+Unknown operator: `y'.
+line 22, col 3 to line 22, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 22, col 10 to line 22, col 10 of module infix_operator_application
+Unknown operator: `y'.
+line 23, col 5 to line 23, col 8 of module infix_operator_application
+Could not find declaration or definition of symbol '\div'.
+line 23, col 3 to line 23, col 10 of module infix_operator_application
+Couldn't resolve infix operator symbol `\div'.
+line 24, col 5 to line 24, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '$'.
+line 24, col 3 to line 24, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `$'.
+line 25, col 5 to line 25, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '$$'.
+line 25, col 3 to line 25, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `$$'.
+line 26, col 5 to line 26, col 10 of module infix_operator_application
+Could not find declaration or definition of symbol '\doteq'.
+line 26, col 3 to line 26, col 12 of module infix_operator_application
+Couldn't resolve infix operator symbol `\doteq'.
+line 27, col 5 to line 27, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '..'.
+line 27, col 3 to line 27, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `..'.
+line 28, col 5 to line 28, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '...'.
+line 28, col 3 to line 28, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `...'.
+line 29, col 3 to line 29, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 29, col 7 to line 29, col 7 of module infix_operator_application
+Unknown operator: `y'.
+line 30, col 3 to line 30, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 30, col 12 to line 30, col 12 of module infix_operator_application
+Unknown operator: `y'.
+line 31, col 5 to line 31, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '!!'.
+line 31, col 3 to line 31, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `!!'.
+line 32, col 5 to line 32, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '>='.
+line 32, col 3 to line 32, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `>='.
+line 33, col 5 to line 33, col 8 of module infix_operator_application
+Could not find declaration or definition of symbol '\geq'.
+line 33, col 3 to line 33, col 10 of module infix_operator_application
+Couldn't resolve infix operator symbol `\geq'.
+line 34, col 5 to line 34, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '\gg'.
+line 34, col 3 to line 34, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `\gg'.
+line 35, col 5 to line 35, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '>'.
+line 35, col 3 to line 35, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `>'.
+line 36, col 5 to line 36, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '##'.
+line 36, col 3 to line 36, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `##'.
+line 37, col 3 to line 37, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 37, col 9 to line 37, col 9 of module infix_operator_application
+Unknown operator: `y'.
+line 38, col 3 to line 38, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 38, col 8 to line 38, col 8 of module infix_operator_application
+Unknown operator: `y'.
+line 39, col 3 to line 39, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 39, col 9 to line 39, col 9 of module infix_operator_application
+Unknown operator: `y'.
+line 40, col 3 to line 40, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 40, col 8 to line 40, col 8 of module infix_operator_application
+Unknown operator: `y'.
+line 41, col 3 to line 41, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 41, col 11 to line 41, col 11 of module infix_operator_application
+Unknown operator: `y'.
+line 42, col 5 to line 42, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '=|'.
+line 42, col 3 to line 42, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `=|'.
+line 43, col 3 to line 43, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 43, col 8 to line 43, col 8 of module infix_operator_application
+Unknown operator: `y'.
+line 44, col 5 to line 44, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '<='.
+line 44, col 3 to line 44, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `<='.
+line 45, col 5 to line 45, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '=<'.
+line 45, col 3 to line 45, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `=<'.
+line 46, col 5 to line 46, col 8 of module infix_operator_application
+Could not find declaration or definition of symbol '\leq'.
+line 46, col 3 to line 46, col 10 of module infix_operator_application
+Couldn't resolve infix operator symbol `\leq'.
+line 47, col 5 to line 47, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '\ll'.
+line 47, col 3 to line 47, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `\ll'.
+line 48, col 3 to line 48, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 48, col 8 to line 48, col 8 of module infix_operator_application
+Unknown operator: `y'.
+line 49, col 3 to line 49, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 49, col 10 to line 49, col 10 of module infix_operator_application
+Unknown operator: `y'.
+line 50, col 5 to line 50, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '-|'.
+line 50, col 3 to line 50, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `-|'.
+line 51, col 5 to line 51, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '<'.
+line 51, col 3 to line 51, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `<'.
+line 52, col 5 to line 52, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '<:'.
+line 52, col 3 to line 52, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `<:'.
+line 53, col 5 to line 53, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol ':>'.
+line 53, col 3 to line 53, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `:>'.
+line 54, col 5 to line 54, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '-'.
+line 54, col 3 to line 54, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `-'.
+line 55, col 5 to line 55, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '--'.
+line 55, col 3 to line 55, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `--'.
+line 56, col 5 to line 56, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '%'.
+line 56, col 3 to line 56, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `%'.
+line 57, col 5 to line 57, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '%%'.
+line 57, col 3 to line 57, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `%%'.
+line 58, col 5 to line 58, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '*'.
+line 58, col 3 to line 58, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `*'.
+line 59, col 5 to line 59, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '**'.
+line 59, col 3 to line 59, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `**'.
+line 60, col 3 to line 60, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 60, col 8 to line 60, col 8 of module infix_operator_application
+Unknown operator: `y'.
+line 61, col 3 to line 61, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 61, col 7 to line 61, col 7 of module infix_operator_application
+Unknown operator: `y'.
+line 62, col 3 to line 62, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 62, col 12 to line 62, col 12 of module infix_operator_application
+Unknown operator: `y'.
+line 63, col 5 to line 63, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '(.)'.
+line 63, col 3 to line 63, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `(.)'.
+line 64, col 5 to line 64, col 9 of module infix_operator_application
+Could not find declaration or definition of symbol '\odot'.
+line 64, col 3 to line 64, col 11 of module infix_operator_application
+Couldn't resolve infix operator symbol `\odot'.
+line 65, col 5 to line 65, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '(-)'.
+line 65, col 3 to line 65, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `(-)'.
+line 66, col 5 to line 66, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\ominus'.
+line 66, col 3 to line 66, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\ominus'.
+line 67, col 5 to line 67, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '(+)'.
+line 67, col 3 to line 67, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `(+)'.
+line 68, col 5 to line 68, col 10 of module infix_operator_application
+Could not find declaration or definition of symbol '\oplus'.
+line 68, col 3 to line 68, col 12 of module infix_operator_application
+Couldn't resolve infix operator symbol `\oplus'.
+line 69, col 5 to line 69, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '(/)'.
+line 69, col 3 to line 69, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `(/)'.
+line 70, col 5 to line 70, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\oslash'.
+line 70, col 3 to line 70, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\oslash'.
+line 71, col 5 to line 71, col 8 of module infix_operator_application
+Could not find declaration or definition of symbol '(\X)'.
+line 71, col 3 to line 71, col 10 of module infix_operator_application
+Couldn't resolve infix operator symbol `(\X)'.
+line 72, col 5 to line 72, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\otimes'.
+line 72, col 3 to line 72, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\otimes'.
+line 73, col 5 to line 73, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '+'.
+line 73, col 3 to line 73, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `+'.
+line 74, col 3 to line 74, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 74, col 10 to line 74, col 10 of module infix_operator_application
+Unknown operator: `y'.
+line 75, col 5 to line 75, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '++'.
+line 75, col 3 to line 75, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `++'.
+line 76, col 5 to line 76, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '^'.
+line 76, col 3 to line 76, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `^'.
+line 77, col 5 to line 77, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '^^'.
+line 77, col 3 to line 77, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `^^'.
+line 78, col 5 to line 78, col 9 of module infix_operator_application
+Could not find declaration or definition of symbol '\prec'.
+line 78, col 3 to line 78, col 11 of module infix_operator_application
+Couldn't resolve infix operator symbol `\prec'.
+line 79, col 5 to line 79, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\preceq'.
+line 79, col 3 to line 79, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\preceq'.
+line 80, col 5 to line 80, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\propto'.
+line 80, col 3 to line 80, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\propto'.
+line 81, col 5 to line 81, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '??'.
+line 81, col 3 to line 81, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `??'.
+line 82, col 5 to line 82, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '|='.
+line 82, col 3 to line 82, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `|='.
+line 83, col 5 to line 83, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '|-'.
+line 83, col 3 to line 83, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `|-'.
+line 84, col 3 to line 84, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 84, col 7 to line 84, col 7 of module infix_operator_application
+Unknown operator: `y'.
+line 85, col 5 to line 85, col 8 of module infix_operator_application
+Could not find declaration or definition of symbol '\sim'.
+line 85, col 3 to line 85, col 10 of module infix_operator_application
+Couldn't resolve infix operator symbol `\sim'.
+line 86, col 5 to line 86, col 10 of module infix_operator_application
+Could not find declaration or definition of symbol '\simeq'.
+line 86, col 3 to line 86, col 12 of module infix_operator_application
+Couldn't resolve infix operator symbol `\simeq'.
+line 87, col 5 to line 87, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '/'.
+line 87, col 3 to line 87, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `/'.
+line 88, col 5 to line 88, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '//'.
+line 88, col 3 to line 88, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `//'.
+line 89, col 5 to line 89, col 10 of module infix_operator_application
+Could not find declaration or definition of symbol '\sqcap'.
+line 89, col 3 to line 89, col 12 of module infix_operator_application
+Couldn't resolve infix operator symbol `\sqcap'.
+line 90, col 5 to line 90, col 10 of module infix_operator_application
+Could not find declaration or definition of symbol '\sqcup'.
+line 90, col 3 to line 90, col 12 of module infix_operator_application
+Couldn't resolve infix operator symbol `\sqcup'.
+line 91, col 5 to line 91, col 13 of module infix_operator_application
+Could not find declaration or definition of symbol '\sqsubset'.
+line 91, col 3 to line 91, col 15 of module infix_operator_application
+Couldn't resolve infix operator symbol `\sqsubset'.
+line 92, col 5 to line 92, col 15 of module infix_operator_application
+Could not find declaration or definition of symbol '\sqsubseteq'.
+line 92, col 3 to line 92, col 17 of module infix_operator_application
+Couldn't resolve infix operator symbol `\sqsubseteq'.
+line 93, col 5 to line 93, col 13 of module infix_operator_application
+Could not find declaration or definition of symbol '\sqsupset'.
+line 93, col 3 to line 93, col 15 of module infix_operator_application
+Couldn't resolve infix operator symbol `\sqsupset'.
+line 94, col 5 to line 94, col 15 of module infix_operator_application
+Could not find declaration or definition of symbol '\sqsupseteq'.
+line 94, col 3 to line 94, col 17 of module infix_operator_application
+Couldn't resolve infix operator symbol `\sqsupseteq'.
+line 95, col 5 to line 95, col 9 of module infix_operator_application
+Could not find declaration or definition of symbol '\star'.
+line 95, col 3 to line 95, col 11 of module infix_operator_application
+Couldn't resolve infix operator symbol `\star'.
+line 96, col 5 to line 96, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\subset'.
+line 96, col 3 to line 96, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\subset'.
+line 97, col 3 to line 97, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 97, col 15 to line 97, col 15 of module infix_operator_application
+Unknown operator: `y'.
+line 98, col 5 to line 98, col 9 of module infix_operator_application
+Could not find declaration or definition of symbol '\succ'.
+line 98, col 3 to line 98, col 11 of module infix_operator_application
+Couldn't resolve infix operator symbol `\succ'.
+line 99, col 5 to line 99, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\succeq'.
+line 99, col 3 to line 99, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\succeq'.
+line 100, col 5 to line 100, col 11 of module infix_operator_application
+Could not find declaration or definition of symbol '\supset'.
+line 100, col 3 to line 100, col 13 of module infix_operator_application
+Couldn't resolve infix operator symbol `\supset'.
+line 101, col 5 to line 101, col 13 of module infix_operator_application
+Could not find declaration or definition of symbol '\supseteq'.
+line 101, col 3 to line 101, col 15 of module infix_operator_application
+Couldn't resolve infix operator symbol `\supseteq'.
+line 102, col 3 to line 102, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 102, col 8 to line 102, col 8 of module infix_operator_application
+Unknown operator: `y'.
+line 103, col 3 to line 103, col 3 of module infix_operator_application
+Unknown operator: `x'.
+line 103, col 12 to line 103, col 12 of module infix_operator_application
+Unknown operator: `y'.
+line 104, col 5 to line 104, col 10 of module infix_operator_application
+Could not find declaration or definition of symbol '\uplus'.
+line 104, col 3 to line 104, col 12 of module infix_operator_application
+Couldn't resolve infix operator symbol `\uplus'.
+line 105, col 5 to line 105, col 5 of module infix_operator_application
+Could not find declaration or definition of symbol '|'.
+line 105, col 3 to line 105, col 7 of module infix_operator_application
+Couldn't resolve infix operator symbol `|'.
+line 106, col 5 to line 106, col 6 of module infix_operator_application
+Could not find declaration or definition of symbol '||'.
+line 106, col 3 to line 106, col 8 of module infix_operator_application
+Couldn't resolve infix operator symbol `||'.
+line 107, col 5 to line 107, col 7 of module infix_operator_application
+Could not find declaration or definition of symbol '\wr'.
+line 107, col 3 to line 107, col 9 of module infix_operator_application
+Couldn't resolve infix operator symbol `\wr'.

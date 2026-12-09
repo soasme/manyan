@@ -1,3 +1,15 @@
 SEMANTIC ERROR
 line 4, col 7 to line 4, col 8 of module minus_and_negative
 Unknown operator: `-.'.
+line 5, col 1 to line 5, col 11 of module minus_and_negative
+Operator op already defined or declared.
+line 5, col 7 to line 5, col 7 of module minus_and_negative
+Could not find declaration or definition of symbol '-.'.
+line 5, col 7 to line 5, col 11 of module minus_and_negative
+Couldn't resolve prefix operator symbol `-.'.
+line 6, col 1 to line 6, col 13 of module minus_and_negative
+Operator op already defined or declared.
+line 6, col 11 to line 6, col 11 of module minus_and_negative
+Could not find declaration or definition of symbol '-'.
+line 6, col 7 to line 6, col 13 of module minus_and_negative
+Couldn't resolve infix operator symbol `-'.

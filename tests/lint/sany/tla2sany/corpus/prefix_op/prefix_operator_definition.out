@@ -1,3 +1,41 @@
 SEMANTIC ERROR
 line 5, col 1 to line 5, col 7 of module prefix_operator_definition
 Operator \lnot already defined or declared.
+line 5, col 1 to line 5, col 7 of module prefix_operator_definition
+Symbol \lnot is a built-in operator, and cannot be redefined.
+line 6, col 1 to line 6, col 12 of module prefix_operator_definition
+Operator \lnot already defined or declared.
+line 6, col 1 to line 6, col 12 of module prefix_operator_definition
+Symbol \lnot is a built-in operator, and cannot be redefined.
+line 7, col 1 to line 7, col 11 of module prefix_operator_definition
+Operator \lnot already defined or declared.
+line 7, col 1 to line 7, col 11 of module prefix_operator_definition
+Symbol \lnot is a built-in operator, and cannot be redefined.
+line 8, col 1 to line 8, col 12 of module prefix_operator_definition
+Operator UNION already defined or declared.
+line 8, col 1 to line 8, col 12 of module prefix_operator_definition
+Symbol UNION is a built-in operator, and cannot be redefined.
+line 9, col 1 to line 9, col 13 of module prefix_operator_definition
+Operator SUBSET already defined or declared.
+line 9, col 1 to line 9, col 13 of module prefix_operator_definition
+Symbol SUBSET is a built-in operator, and cannot be redefined.
+line 10, col 1 to line 10, col 13 of module prefix_operator_definition
+Operator DOMAIN already defined or declared.
+line 10, col 1 to line 10, col 13 of module prefix_operator_definition
+Symbol DOMAIN is a built-in operator, and cannot be redefined.
+line 12, col 1 to line 12, col 14 of module prefix_operator_definition
+Operator ENABLED already defined or declared.
+line 12, col 1 to line 12, col 14 of module prefix_operator_definition
+Symbol ENABLED is a built-in operator, and cannot be redefined.
+line 13, col 1 to line 13, col 16 of module prefix_operator_definition
+Operator UNCHANGED already defined or declared.
+line 13, col 1 to line 13, col 16 of module prefix_operator_definition
+Symbol UNCHANGED is a built-in operator, and cannot be redefined.
+line 14, col 1 to line 14, col 10 of module prefix_operator_definition
+Operator [] already defined or declared.
+line 14, col 1 to line 14, col 10 of module prefix_operator_definition
+Symbol [] is a built-in operator, and cannot be redefined.
+line 15, col 1 to line 15, col 10 of module prefix_operator_definition
+Operator <> already defined or declared.
+line 15, col 1 to line 15, col 10 of module prefix_operator_definition
+Symbol <> is a built-in operator, and cannot be redefined.

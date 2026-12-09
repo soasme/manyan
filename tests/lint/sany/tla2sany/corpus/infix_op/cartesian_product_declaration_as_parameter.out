@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 4, col 4 to line 4, col 9 of module cartesian_product_declaration_as_parameter
 Symbol \times is a built-in operator, and cannot be redefined.
+line 4, col 12 to line 4, col 21 of module cartesian_product_declaration_as_parameter
+Symbol \times is a built-in operator, and cannot be redefined.

@@ -1,3 +1,9 @@
 SEMANTIC ERROR
 line 5, col 9 to line 5, col 10 of module proof_hide_fact
 Unknown operator: `zz'.
+line 5, col 6 to line 5, col 6 of module proof_hide_fact
+The only expression allowed as a fact in a HIDE is
+the name of a theorem, assumption, or step.
+In module --TLA+ BUILTINS--
+The only expression allowed as a fact in a HIDE is
+the name of a theorem, assumption, or step.

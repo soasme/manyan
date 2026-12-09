@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 7, col 12 to line 7, col 12 of module set_literal
 Could not find declaration or definition of symbol '*'.
+line 7, col 4 to line 7, col 14 of module set_literal
+Couldn't resolve infix operator symbol `*'.

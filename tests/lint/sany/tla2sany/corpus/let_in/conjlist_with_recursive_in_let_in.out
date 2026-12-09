@@ -1,3 +1,7 @@
 SEMANTIC ERROR
 line 5, col 20 to line 5, col 20 of module conjlist_with_recursive_in_let_in
 Symbol f declared in RECURSIVE statement but not defined.
+line 5, col 25 to line 5, col 25 of module conjlist_with_recursive_in_let_in
+Unknown operator: `P'.
+line 6, col 6 to line 6, col 6 of module conjlist_with_recursive_in_let_in
+Unknown operator: `Q'.

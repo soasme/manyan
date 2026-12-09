@@ -5,6 +5,11 @@ Unreleased:
   TLC's StackOverflowError, where it crashed the caller: the library
   knows its thread's stack on macOS, glibc Linux and Windows. Parsing an
   expression nested past the stack does too, without -stack.
+- A module's semantic errors are reported as SANY reports them, not only
+  the first: each unknown name, each wrong number of arguments, each name
+  defined again, the arguments of what is in error left alone, and each
+  module's errors so far as it is processed. Some kinds still stop the
+  report, as the manual says.
 - A property whose `CASE` has constant guards, one of them true, or none
   and an `OTHER`, is that arm, as an `IF` is its branch: TLC cannot
   handle it.

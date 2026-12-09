@@ -1,3 +1,199 @@
 SEMANTIC ERROR
 line 5, col 3 to line 5, col 7 of module nonfix_infix_operators
 Unknown operator: `A!B!&'.
+line 6, col 3 to line 6, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!&&'.
+line 7, col 3 to line 7, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\approx'.
+line 8, col 3 to line 8, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!:='.
+line 9, col 3 to line 9, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\asymp'.
+line 10, col 3 to line 10, col 14 of module nonfix_infix_operators
+Unknown operator: `A!B!\bigcirc'.
+line 11, col 3 to line 11, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!::='.
+line 12, col 3 to line 12, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\bullet'.
+line 13, col 3 to line 13, col 16 of module nonfix_infix_operators
+Unknown operator: `A!B!\intersect'.
+line 14, col 3 to line 14, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\intersect'.
+line 15, col 3 to line 15, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\cdot'.
+line 16, col 3 to line 16, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!\o'.
+line 17, col 3 to line 17, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\o'.
+line 18, col 3 to line 18, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!@@'.
+line 19, col 3 to line 19, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\cong'.
+line 20, col 3 to line 20, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\union'.
+line 21, col 3 to line 21, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\union'.
+line 22, col 3 to line 22, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\div'.
+line 23, col 3 to line 23, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!$'.
+line 24, col 3 to line 24, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!$$'.
+line 25, col 3 to line 25, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\doteq'.
+line 26, col 3 to line 26, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!..'.
+line 27, col 3 to line 27, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!...'.
+line 28, col 3 to line 28, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!='.
+line 29, col 3 to line 29, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\equiv'.
+line 30, col 3 to line 30, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!\geq'.
+line 31, col 3 to line 31, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\geq'.
+line 32, col 3 to line 32, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\gg'.
+line 33, col 3 to line 33, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!>'.
+line 34, col 3 to line 34, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!##'.
+line 35, col 3 to line 35, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\equiv'.
+line 36, col 3 to line 36, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!=>'.
+line 37, col 3 to line 37, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\in'.
+line 38, col 3 to line 38, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\land'.
+line 39, col 3 to line 39, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!=|'.
+line 40, col 3 to line 40, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!~>'.
+line 41, col 3 to line 41, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!\leq'.
+line 42, col 3 to line 42, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!\leq'.
+line 43, col 3 to line 43, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\leq'.
+line 44, col 3 to line 44, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\ll'.
+line 45, col 3 to line 45, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\lor'.
+line 46, col 3 to line 46, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!-|'.
+line 47, col 3 to line 47, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!<'.
+line 48, col 3 to line 48, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!<:'.
+line 49, col 3 to line 49, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!:>'.
+line 50, col 3 to line 50, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!-'.
+line 51, col 3 to line 51, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!--'.
+line 52, col 3 to line 52, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!%'.
+line 53, col 3 to line 53, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!%%'.
+line 54, col 3 to line 54, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!*'.
+line 55, col 3 to line 55, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!**'.
+line 56, col 3 to line 56, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!/='.
+line 57, col 3 to line 57, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!/='.
+line 58, col 3 to line 58, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\notin'.
+line 59, col 3 to line 59, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\odot'.
+line 60, col 3 to line 60, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\odot'.
+line 61, col 3 to line 61, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\ominus'.
+line 62, col 3 to line 62, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\ominus'.
+line 63, col 3 to line 63, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\oplus'.
+line 64, col 3 to line 64, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\oplus'.
+line 65, col 3 to line 65, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\oslash'.
+line 66, col 3 to line 66, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\oslash'.
+line 67, col 3 to line 67, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\otimes'.
+line 68, col 3 to line 68, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\otimes'.
+line 69, col 3 to line 69, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!+'.
+line 70, col 3 to line 70, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!-+->'.
+line 71, col 3 to line 71, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!++'.
+line 72, col 3 to line 72, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!^'.
+line 73, col 3 to line 73, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!^^'.
+line 74, col 3 to line 74, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\prec'.
+line 75, col 3 to line 75, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\preceq'.
+line 76, col 3 to line 76, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\propto'.
+line 77, col 3 to line 77, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!??'.
+line 78, col 3 to line 78, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!|='.
+line 79, col 3 to line 79, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!|-'.
+line 80, col 3 to line 80, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!\'.
+line 81, col 3 to line 81, col 10 of module nonfix_infix_operators
+Unknown operator: `A!B!\sim'.
+line 82, col 3 to line 82, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\simeq'.
+line 83, col 3 to line 83, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!/'.
+line 84, col 3 to line 84, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!//'.
+line 85, col 3 to line 85, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\sqcap'.
+line 86, col 3 to line 86, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\sqcup'.
+line 87, col 3 to line 87, col 15 of module nonfix_infix_operators
+Unknown operator: `A!B!\sqsubset'.
+line 88, col 3 to line 88, col 17 of module nonfix_infix_operators
+Unknown operator: `A!B!\sqsubseteq'.
+line 89, col 3 to line 89, col 15 of module nonfix_infix_operators
+Unknown operator: `A!B!\sqsupset'.
+line 90, col 3 to line 90, col 17 of module nonfix_infix_operators
+Unknown operator: `A!B!\sqsupseteq'.
+line 91, col 3 to line 91, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\star'.
+line 92, col 3 to line 92, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\subset'.
+line 93, col 3 to line 93, col 15 of module nonfix_infix_operators
+Unknown operator: `A!B!\subseteq'.
+line 94, col 3 to line 94, col 11 of module nonfix_infix_operators
+Unknown operator: `A!B!\succ'.
+line 95, col 3 to line 95, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\succeq'.
+line 96, col 3 to line 96, col 13 of module nonfix_infix_operators
+Unknown operator: `A!B!\supset'.
+line 97, col 3 to line 97, col 15 of module nonfix_infix_operators
+Unknown operator: `A!B!\supseteq'.
+line 98, col 3 to line 98, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!\times'.
+line 99, col 3 to line 99, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\times'.
+line 100, col 3 to line 100, col 12 of module nonfix_infix_operators
+Unknown operator: `A!B!\uplus'.
+line 101, col 3 to line 101, col 7 of module nonfix_infix_operators
+Unknown operator: `A!B!|'.
+line 102, col 3 to line 102, col 8 of module nonfix_infix_operators
+Unknown operator: `A!B!||'.
+line 103, col 3 to line 103, col 9 of module nonfix_infix_operators
+Unknown operator: `A!B!\wr'.

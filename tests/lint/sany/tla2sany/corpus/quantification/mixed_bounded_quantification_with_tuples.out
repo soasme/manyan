@@ -1,3 +1,13 @@
 SEMANTIC ERROR
 line 4, col 19 to line 4, col 21 of module mixed_bounded_quantification_with_tuples
 Unknown operator: `Nat'.
+line 4, col 34 to line 4, col 36 of module mixed_bounded_quantification_with_tuples
+Unknown operator: `Int'.
+line 4, col 51 to line 4, col 54 of module mixed_bounded_quantification_with_tuples
+Unknown operator: `Real'.
+line 5, col 1 to line 5, col 46 of module mixed_bounded_quantification_with_tuples
+Operator op already defined or declared.
+line 5, col 23 to line 5, col 25 of module mixed_bounded_quantification_with_tuples
+Unknown operator: `Nat'.
+line 5, col 37 to line 5, col 39 of module mixed_bounded_quantification_with_tuples
+Unknown operator: `Int'.

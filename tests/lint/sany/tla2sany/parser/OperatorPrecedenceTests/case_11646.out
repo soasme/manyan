@@ -1,3 +1,5 @@
 SEMANTIC ERROR
 line 3, col 14 to line 3, col 18 of module case_11646
 Could not find declaration or definition of symbol '\cong'.
+line 3, col 8 to line 3, col 20 of module case_11646
+Couldn't resolve infix operator symbol `\cong'.

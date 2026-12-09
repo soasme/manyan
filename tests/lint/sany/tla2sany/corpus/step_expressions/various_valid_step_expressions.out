@@ -1,3 +1,27 @@
 SEMANTIC ERROR
 line 4, col 12 to line 4, col 12 of module various_valid_step_expressions
 Unknown operator: `x'.
+line 4, col 24 to line 4, col 24 of module various_valid_step_expressions
+Unknown operator: `x'.
+line 5, col 1 to line 5, col 26 of module various_valid_step_expressions
+Operator Prop already defined or declared.
+line 5, col 26 to line 5, col 26 of module various_valid_step_expressions
+Unknown operator: `x'.
+line 6, col 1 to line 6, col 40 of module various_valid_step_expressions
+Operator Prop already defined or declared.
+line 6, col 31 to line 6, col 31 of module various_valid_step_expressions
+Unknown operator: `x'.
+line 6, col 40 to line 6, col 40 of module various_valid_step_expressions
+Unknown operator: `x'.
+line 7, col 1 to line 7, col 45 of module various_valid_step_expressions
+Operator Prop already defined or declared.
+line 7, col 31 to line 7, col 31 of module various_valid_step_expressions
+Unknown operator: `x'.
+line 7, col 45 to line 7, col 45 of module various_valid_step_expressions
+Unknown operator: `x'.
+line 8, col 1 to line 8, col 34 of module various_valid_step_expressions
+Operator Prop already defined or declared.
+line 8, col 20 to line 8, col 20 of module various_valid_step_expressions
+Unknown operator: `x'.
+line 8, col 34 to line 8, col 34 of module various_valid_step_expressions
+Unknown operator: `x'.
