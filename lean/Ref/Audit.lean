@@ -94,7 +94,7 @@ namespace Ref
 -- Integers as the Integers module defines them (`Ref/Ints.lean`).
 #assert_axioms divmod arith_int range_mem
 -- The built-ins' denotations are those of the standard modules' own definitions (`Ref/Modules.lean`).
-#assert_axioms len_def head_def tail_def append_def concat_def seq_def range_def div_def mod_def order_defs neg_def
+#assert_axioms len_def head_def tail_def append_def concat_def seq_def range_def div_def mod_def order_defs neg_def cardinality_def card_recurs
 -- -validateTrace's search finds as many of a trace's states as some behavior has (`Ref/Validate.lean`).
 #assert_axioms levels_ne traceNext_out traceNext_in reach_follows trace_inj follows_found Model.followed_iff Model.reachedNext_iff
 
