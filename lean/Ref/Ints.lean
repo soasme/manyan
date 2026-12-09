@@ -7,7 +7,7 @@ import Ref.Sem
 `a = b * q + r` and `0 <= r < b`, of the evaluator at any depth and for
 any oracle; for `b <= 0` they are `undef`, which TLA⁺ leaves them
 (`divmod`). `+`, `-`, `*`, `^` and the comparisons are Lean's `Int`'s
-(`arith_int`), and `a..b` lists the integers from `a` to `b`, each once
+(`arith_int`), `^` to a power not positive as ProtoReals has it (`pow_int`), and `a..b` lists the integers from `a` to `b`, each once
 (`range_mem`).
 -/
 namespace Ref
@@ -45,6 +45,16 @@ theorem divmod (c : Ctx) (a b : Int) :
   subst hq
   exact ⟨rfl, by omega⟩
 
+/-- `^`, as ProtoReals defines it: of `a # 0` to any integer power, of
+`0` to a positive one. A negative power of an integer other than `1` and
+`-1` is a real that is not an integer, which the evaluator cannot give;
+`0` to a power not positive is outside the domain. -/
+theorem pow_int (c : Ctx) (a b : Int) : c.strict2 "^" (.int a) (.int b) =
+    if b > 0 || (b == 0 && a != 0) then pure (.int (a ^ b.toNat))
+    else if a == 1 || a == -1 then pure (.int (a ^ b.natAbs))
+    else if a == 0 then undef "0 ^ b for b <= 0, outside ^'s domain"
+    else unknown "a negative power, a real number that is not an integer" := rfl
+
 /-- `+`, `-`, `*`, `^` (to a positive power) and the comparisons, of the
 evaluator at any depth and for any oracle, are Lean's `Int`'s. -/
 theorem arith_int (c : Ctx) (a b : Int) :
@@ -57,8 +67,7 @@ theorem arith_int (c : Ctx) (a b : Int) :
     c.strict2 "<=" (.int a) (.int b) = .ok (.bool (decide (a ≤ b))) ∧
     c.strict2 ">=" (.int a) (.int b) = .ok (.bool (decide (a ≥ b))) := by
   refine ⟨rfl, rfl, rfl, fun hb => ?_, rfl, rfl, rfl, rfl⟩
-  show (if b > 0 || (b == 0 && a != 0) then pure (Val.int (a ^ b.toNat)) else undef _) = _
-  rw [ite_eq_left (by simp [hb])]; rfl
+  rw [pow_int, ite_eq_left (by simp [hb])]; rfl
 
 /-- `a..b`, of fewer elements than a set may enumerate: the integers from
 `a` to `b`, each once. -/

@@ -703,7 +703,9 @@ unevaluated (`Ref/Sets.lean`):
 - `a \div b` and `a % b`, for `b > 0`, are the only `q` and `r` with
   `a = b * q + r` and `0 <= r < b`, and `undef` for `b <= 0` (`divmod`);
   `+`, `-`, `*`, `^` and the comparisons are Lean's `Int`'s
-  (`arith_int`), and `a..b` lists the integers from `a` to `b`, each once
+  (`arith_int`); `^` to a power not positive is as ProtoReals defines
+  it: `1 ^ -3` is 1, `0 ^ 0` undefined, `2 ^ -1`, a real, unknown
+  (`pow_int`); and `a..b` lists the integers from `a` to `b`, each once
   (`range_mem`).
 
 ## Checked, not proved

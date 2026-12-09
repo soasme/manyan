@@ -68,3 +68,7 @@ unknown: the operator Foo
 <<0, 1, 2>>
 <<>>
 <<>>
+1
+-1
+unknown: a negative power, a real number that is not an integer
+undefined: 0 ^ b for b <= 0, outside ^'s domain

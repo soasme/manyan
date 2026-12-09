@@ -411,7 +411,8 @@ def arith (o : String) (m n : Int) : D :=
   | "*" => ⟨.atom, .int (m * n)⟩
   | "\\div" => if 0 < n then ⟨.atom, .int (m / n)⟩ else ⟨.bool, False⟩
   | "%" => if 0 < n then ⟨.atom, .int (m % n)⟩ else ⟨.bool, False⟩
-  | "^" => if 0 < n ∨ n = 0 ∧ m ≠ 0 then ⟨.atom, .int (m ^ n.toNat)⟩ else ⟨.bool, False⟩
+  | "^" => if 0 < n ∨ n = 0 ∧ m ≠ 0 then ⟨.atom, .int (m ^ n.toNat)⟩
+           else if m = 1 ∨ m = -1 then ⟨.atom, .int (m ^ n.natAbs)⟩ else ⟨.bool, False⟩
   | "<" => ⟨.bool, m < n⟩
   | "<=" => ⟨.bool, m ≤ n⟩
   | ">" => ⟨.bool, m > n⟩
@@ -4990,7 +4991,13 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
             · rw [ite_eq_left (by omega)] at dv'
               exact Good.pure ⟨_, dv, rfl, by first | (subst dv'; rfl) | (simp at dv'; subst dv'; rfl)⟩
             · rw [ite_eq_right (by omega)] at dv'
-              cases dv'
+              first
+              | cases dv'
+              | split <;> rename_i h' <;> (try simp only [Bool.or_eq_true, beq_iff_eq] at h')
+                · rw [ite_eq_left (by omega)] at dv'
+                  exact Good.pure ⟨_, dv, rfl, by first | (subst dv'; rfl) | (simp at dv'; subst dv'; rfl)⟩
+                · rw [ite_eq_right (by omega)] at dv'
+                  cases dv'
   | neg hl _ hv iha =>
     fragcase
     refine sem_good fun n hnN σ => ?_
