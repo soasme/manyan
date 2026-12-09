@@ -454,6 +454,10 @@ structure Way where
   next : List Nat
   deferred : List Nat
 
+def Node.always? : Node → Option Nat
+  | .always a => some a
+  | _ => none
+
 def insertSorted (x : Nat) : List Nat → List Nat
   | [] => [x]
   | y :: ys => if x < y then x :: y :: ys else if x == y then y :: ys else y :: insertSorted x ys
@@ -481,7 +485,8 @@ def expand (ns : Array Node) (todo : List Nat) (w : Way) : List Way :=
     | .or a b => if _h : a < i ∧ b < i then expand ns (a :: rest) w ++ expand ns (b :: rest) w else []
     | .always a => if _h : a < i then expand ns (a :: rest) { w with next := insertSorted i w.next } else []
     | .eventually a => if _h : a < i then expand ns (a :: rest) w ++
-        expand ns rest { w with next := insertSorted i w.next, deferred := insertSorted i w.deferred } else []
+        expand ns rest { w with next := if w.next.any (fun j => ns[j]!.always? == some i) then w.next else insertSorted i w.next,
+                                deferred := insertSorted i w.deferred } else []
 termination_by (todo.map (3 ^ ·)).sum
 decreasing_by
   all_goals simp only [List.map_cons, List.sum_cons]
@@ -536,6 +541,12 @@ def pathTo (edges : Array (List Nat)) (inside : Nat → Bool) (x : Nat) (goal : 
 def Graph.atom (c : Ctx) (g : Graph) (a : Expr × Env) (s t : Nat) : M Bool :=
   c.ev (.mk g.states[s]! (some g.states[t]!) false) a.2 a.1 >>= asBool
 
+/-- Whether the step of `g` from `s` to `t` meets node `x`: as its atom
+says, if it is one. -/
+def nodeAt (c : Ctx) (g : Graph) (s t : Nat) : Node → M Bool
+  | .atom e pos => do pure ((← g.atom c e s t) == pos)
+  | _ => pure true
+
 /-- What `satisfiable` found where it finds no behavior, checked: from
 each initial state, the root's node (`find` says where); from each node,
 for each way to meet its obligations and each step the way's atoms allow,
@@ -552,11 +563,11 @@ def checkNone (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat �
     u < n && comp[u]! ≤ comp[v]! && (comp[u]! != comp[v]! || block[comp[v]!]!.any d.contains)
   let rooted := g.init.all fun s => (find (s, [root])).any fun i => i < n && nodes[i]! == (s, [root])
   if !(ranked && rooted) then return false
+  -- each node's answer on each step of `g`, evaluated once
+  let rows := g.succ.mapIdx fun s ts => ts.map fun t => (t, ns.map (nodeAt c g s t))
   (List.range n).allM fun i =>
-    (expand ns nodes[i]!.2 ⟨[], [], []⟩).allM fun w => g.succ[nodes[i]!.1]!.allM fun t => do
-      let met ← w.atoms.allM fun a => match ns[a]! with
-        | .atom e pos => do pure ((← g.atom c e nodes[i]!.1 t) == pos)
-        | _ => pure true
+    (expand ns nodes[i]!.2 ⟨[], [], []⟩).allM fun w => (rows.getD nodes[i]!.1 []).allM fun (t, row) => do
+      let met ← w.atoms.allM fun a => row.getD a (nodeAt c g nodes[i]!.1 t ns[a]!)
       pure (!met || edges[i]!.any fun (j, d) => d == w.deferred && j < n && nodes[j]! == (t, w.next))
 
 /-- What the search of the product of `g` and a formula's tableau finds:

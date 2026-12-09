@@ -154,6 +154,18 @@ theorem rep_eventually {j a f} (hr : Rep ns j f) (hy : ns[j]! = .eventually a) :
     ∃ f1, f = .eventually f1 ∧ Rep ns a f1 := by
   cases hr <;> simp_all
 
+theorem mem_insertSorted_of_mem {x j : Nat} : ∀ {l : List Nat}, j ∈ l → j ∈ insertSorted x l
+  | [], h => nomatch h
+  | y :: ys, h => by
+    unfold insertSorted
+    split
+    · exact .tail _ h
+    · split
+      · exact h
+      · rcases List.mem_cons.1 h with rfl | h
+        · exact .head _
+        · exact .tail _ (mem_insertSorted_of_mem h)
+
 /-- Where `b` satisfies the obligations `todo`, `b`'s first step meets one
 of the ways `expand` lists, from a way it meets. -/
 theorem expand_complete : ∀ todo w, (∀ j ∈ todo, HoldsAt ns I b j) → Way.Met ns I b w →
@@ -260,7 +272,10 @@ theorem expand_complete : ∀ todo w, (∀ j ∈ todo, HoldsAt ns I b j) → Way
         · rcases mem_insertSorted hj with rfl | hj
           · exact ⟨f1, hr, h0⟩
           · exact hw.deferred j hj
-      obtain ⟨w', hw', hm⟩ := ih2 (fun j hj => ht j (.tail _ hj)) hm0
+      obtain ⟨w', hw', hm⟩ := ih2 (fun j hj => ht j (.tail _ hj)) (by
+        split
+        · exact ⟨hm0.atoms, fun j hj => hm0.next j (mem_insertSorted_of_mem hj), hm0.deferred⟩
+        · exact hm0)
       exact ⟨w', List.mem_append_right _ hw', hm⟩
   | case12 w y ys a hy hlt =>
     intro ht _
@@ -330,21 +345,15 @@ theorem mem_insertSorted_self (x : Nat) : ∀ l, x ∈ insertSorted x l
       · next h => rw [beq_iff_eq.1 h]; exact .head _
       · exact .tail _ (mem_insertSorted_self x ys)
 
-theorem mem_insertSorted_of_mem {x j : Nat} : ∀ {l : List Nat}, j ∈ l → j ∈ insertSorted x l
-  | [], h => nomatch h
-  | y :: ys, h => by
-    unfold insertSorted
-    split
-    · exact .tail _ h
-    · split
-      · exact h
-      · rcases List.mem_cons.1 h with rfl | h
-        · exact .head _
-        · exact .tail _ (mem_insertSorted_of_mem h)
+/-- `j` is left to the next step by `next`: itself, or a `[]` of it. -/
+def Kept (ns : Array Node) (next : List Nat) (j : Nat) : Prop := j ∈ next ∨ ∃ i ∈ next, ns[i]!.always? = some j
 
-/-- A `<>` a way puts off it also leaves to the next step. -/
-theorem expand_deferred (ns : Array Node) : ∀ todo w, (∀ j ∈ w.deferred, j ∈ w.next) →
-    ∀ w' ∈ expand ns todo w, ∀ j ∈ w'.deferred, j ∈ w'.next := by
+theorem Kept.mono {ns : Array Node} {l l' : List Nat} {j} (h : Kept ns l j) (hl : ∀ x ∈ l, x ∈ l') : Kept ns l' j :=
+  h.imp (hl j) fun ⟨i, hi, e⟩ => ⟨i, hl i hi, e⟩
+
+/-- A `<>` a way puts off it also leaves to the next step, or a `[]` of it. -/
+theorem expand_deferred (ns : Array Node) : ∀ todo w, (∀ j ∈ w.deferred, Kept ns w.next j) →
+    ∀ w' ∈ expand ns todo w, ∀ j ∈ w'.deferred, Kept ns w'.next j := by
   intro todo w
   induction todo, w using expand.induct ns with
   | case1 w => intro h w' hw'; simp [expand] at hw'; subst hw'; exact h
@@ -362,7 +371,7 @@ theorem expand_deferred (ns : Array Node) : ∀ todo w, (∀ j ∈ w.deferred, j
   | case8 w y ys a c hy hlt => intro _ w' hw'; rw [expand, hy] at hw'; simp [hlt] at hw'
   | case9 w y ys a hy hlt ih =>
     intro h; rw [expand, hy]; simp only [dite_eq_left hlt]
-    exact ih fun j hj => mem_insertSorted_of_mem (h j hj)
+    exact ih fun j hj => (h j hj).mono fun _ h => mem_insertSorted_of_mem h
   | case10 w y ys a hy hlt => intro _ w' hw'; rw [expand, hy] at hw'; simp [hlt] at hw'
   | case11 w y ys a hy hlt ih1 ih2 =>
     intro h w' hw'
@@ -370,9 +379,16 @@ theorem expand_deferred (ns : Array Node) : ∀ todo w, (∀ j ∈ w.deferred, j
     rcases List.mem_append.1 hw' with hw' | hw'
     · exact ih1 h w' hw'
     · refine ih2 (fun j hj => ?_) w' hw'
-      rcases mem_insertSorted hj with rfl | hj
-      · exact mem_insertSorted_self _ _
-      · exact mem_insertSorted_of_mem (h j hj)
+      dsimp only
+      split
+      · next hk =>
+        rcases mem_insertSorted hj with rfl | hj
+        · obtain ⟨i, hi, e⟩ := List.any_eq_true.1 hk
+          exact .inr ⟨i, hi, beq_iff_eq.1 e⟩
+        · exact h j hj
+      · rcases mem_insertSorted hj with rfl | hj
+        · exact .inl (mem_insertSorted_self _ _)
+        · exact (h j hj).mono fun _ h => mem_insertSorted_of_mem h
   | case12 w y ys a hy hlt => intro _ w' hw'; rw [expand, hy] at hw'; simp [hlt] at hw'
 
 theorem allM_true {α : Type} {f : α → M Bool} {l : List α} (h : l.allM f = .ok true) :
@@ -445,7 +461,22 @@ theorem checkNone_facts (h : checkNone c g ns root find nodes edges comp block =
       rw [hf] at this
       simp only [Option.any_some, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at this
       exact ⟨i, this.1, this.2⟩
-  · have h1 := allM_true (allM_true (allM_true h i (List.mem_range.2 hi)) w hw) t ht
+  · have hrow : (t, ns.map (nodeAt c g nodes[i]!.1 t)) ∈
+        (g.succ.mapIdx fun s ts => ts.map fun t => (t, ns.map (nodeAt c g s t))).getD nodes[i]!.1 [] := by
+      by_cases hs : nodes[i]!.1 < g.succ.size
+      · rw [getElem!_pos g.succ _ hs] at ht
+        simp only [Array.getD, Array.size_mapIdx, hs, dite_true, Array.getInternal_eq_getElem,
+          Array.getElem_mapIdx]
+        exact List.mem_map.2 ⟨t, ht, rfl⟩
+      · rw [getElem!_neg g.succ _ hs] at ht; cases ht
+    have h1 := allM_true (allM_true (allM_true h i (List.mem_range.2 hi)) w hw) _ hrow
+    have hd : ∀ a, (ns.map (nodeAt c g nodes[i]!.1 t)).getD a (nodeAt c g nodes[i]!.1 t ns[a]!) =
+        nodeAt c g nodes[i]!.1 t ns[a]! := fun a => by
+      by_cases ha : a < ns.size
+      · rw [Array.getD, dif_pos (by simpa using ha), Array.getInternal_eq_getElem, Array.getElem_map,
+          getElem!_pos ns a ha]
+      · rw [Array.getD, dif_neg (by simpa using ha)]
+    simp only [hd] at h1
     simp only [bind, Except.bind, pure, Except.pure] at h1
     split at h1
     · cases h1
@@ -454,11 +485,12 @@ theorem checkNone_facts (h : checkNone c g ns root find nodes edges comp block =
       cases v with
       | true => rfl
       | false =>
-        obtain ⟨a, ha, hf⟩ := by simpa using allM_ok hv
+        obtain ⟨a, ha, hf⟩ := allM_ok hv
         revert hf
+        unfold nodeAt
         split
-        · next e pos hy => simp [hm a ha e pos hy]
-        · simp
+        · next e pos hy => simp [hm a ha e pos hy, bind, Except.bind, pure, Except.pure]
+        · simp [pure, Except.pure]
     subst this
     simp only [Bool.not_true, Bool.false_or, Except.ok.injEq, List.any_eq_true, Bool.and_eq_true, beq_iff_eq,
       decide_eq_true_eq] at h1
@@ -550,10 +582,18 @@ theorem tableau_none {f : Formula} (hroot : Rep ns root f)
     rw [he] at he'; cases he'; exact hd
   -- that <> holds from step K + 1, though put off at every step from K
   obtain ⟨g0, r0, -⟩ := (hW K).2.deferred e hdK
-  have hn : e ∈ (W K (O K)).next :=
+  have hn : Kept ns (W K (O K)).next e :=
     expand_deferred ns _ _ (fun _ h => by simp at h) _ (hW K).1 e hdK
-  obtain ⟨f1, r1, s1⟩ := hO (K + 1) e hn
-  rw [rep_unique r1 r0] at s1
+  have s1 : g0.eventually.Sat I (fun m => b (K + 1 + m)) := by
+    rcases hn with hn | ⟨i, hi, ha⟩
+    · obtain ⟨f1, r1, s1⟩ := hO (K + 1) e hn
+      rwa [rep_unique r1 r0] at s1
+    · obtain ⟨f1, r1, s1⟩ := hO (K + 1) i hi
+      have hy : ns[i]! = .always e := by
+        revert ha; cases ns[i]! <;> simp [Node.always?]
+      obtain ⟨f2, rfl, r2⟩ := rep_always ns r1 hy
+      rw [rep_unique r2 r0] at s1
+      simpa using s1 0
   obtain ⟨i, hi⟩ := s1
   obtain ⟨g2, r2, n2⟩ := (hW (K + 1 + i)).2.deferred e (always _ (by omega))
   have : Ltl.eventually g0 = .eventually g2 := rep_unique r0 r2
