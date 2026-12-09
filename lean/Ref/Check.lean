@@ -197,8 +197,11 @@ partial def flattenParts (mods : List Module) (m : Module) (over : List (String 
     M Module := do
   checkScope mods m
   for (n, x) in over do
-    if !(m :: mods).any fun k => k.name == n && k.defs.any (·.1 == x) then
-      undef s!"[{n}] {x} in the configuration, where {n} defines no {x}"
+    let ns := (m :: mods).filter (·.name == n)
+    if !ns.any (·.defs.any (·.1 == x)) then
+      if ns.any fun k => (k.extends_ ++ k.instances.map (·.module)).any standardModules.contains then
+        unknown s!"[{n}] {x} in the configuration, where {x} may be an operator of a standard module {n} uses"
+      else undef s!"[{n}] {x} in the configuration, where {n} defines no {x}"
   let find (x : String) := mods.find? (·.name == x)
   let mut out : Module := { m with extends_ := [], instances := [], defs := [] }
   for x in m.extends_ do
