@@ -379,4 +379,42 @@ theorem mod_def {δ : DEnv} {m n : Int} (ha : δ.val "a" = ⟨.atom, .int m⟩) 
   rw [modDef, den_arith "-" ha0 (den_arith "*" hb0 hd), den_arith "%" ha0 hb0]
   simp [D.arith, hn, Int.emod_def]
 
+/-- Naturals.tla: `a \geq b == b \leq a`, `a < b == (a \leq b) /\ (a # b)`,
+`a > b == b < a`. -/
+def geqDef (a b : Expr) : Expr := .op "<=" [b, a]
+def ltDef (a b : Expr) : Expr := .op "/\\" [.op "<=" [a, b], .op "#" [a, b]]
+def gtDef (a b : Expr) : Expr := .op "<" [b, a]
+
+#guard reads "b \\leq a" (geqDef (.name "a") (.name "b"))
+#guard reads "(a \\leq b) /\\ (a # b)" (ltDef (.name "a") (.name "b"))
+#guard reads "b < a" (gtDef (.name "a") (.name "b"))
+
+/-- `\geq`, `<` and `>` are their definitions, of integers `a` and `b`. -/
+theorem order_defs {δ : DEnv} {m n : Int} (ha : δ.val "a" = ⟨.atom, .int m⟩) (hb : δ.val "b" = ⟨.atom, .int n⟩) :
+    den δ (geqDef (.name "a") (.name "b")) = den δ (.op ">=" [.name "a", .name "b"]) ∧
+    den δ (ltDef (.name "a") (.name "b")) = den δ (.op "<" [.name "a", .name "b"]) ∧
+    den δ (gtDef (.name "a") (.name "b")) = den δ (.op ">" [.name "a", .name "b"]) := by
+  have ha0 : den δ (.name "a") = _ := ha
+  have hb0 : den δ (.name "b") = _ := hb
+  refine ⟨?_, ?_, ?_⟩
+  · rw [geqDef, den_arith "<=" hb0 ha0, den_arith ">=" ha0 hb0]; simp [D.arith]
+  · rw [ltDef, den, den_arith "<" ha0 hb0]
+    simp only [den_arith "<=" ha0 hb0, D.arith, D.holds, D.get_mk]
+    rw [den, ha0, hb0]
+    simp only [D.get_mk, Den.eqv, Val.int.injEq]
+    congr 1
+    exact propext ⟨fun ⟨_, _⟩ => by omega, fun _ => ⟨by omega, by omega⟩⟩
+  · rw [gtDef, den_arith "<" hb0 ha0, den_arith ">" ha0 hb0]; simp [D.arith]
+
+/-- Integers.tla: `-. a == 0 - a`. -/
+def negDef (a : Expr) : Expr := .op "-" [.int 0, a]
+
+#guard reads "0 - a" (negDef (.name "a"))
+
+/-- `-. a` is its definition, of an integer `a`. -/
+theorem neg_def {δ : DEnv} {m : Int} (ha : δ.val "a" = ⟨.atom, .int m⟩) :
+    den δ (negDef (.name "a")) = den δ (.op "-." [.name "a"]) := by
+  rw [negDef, den_arith "-" rfl (show den δ (.name "a") = _ from ha)]
+  simp [den, ha, D.arith]
+
 end Ref

@@ -648,7 +648,8 @@ are proved against *Specifying Systems*' own module
 (`tests/SpecifyingSystems/Naturals.tla`, from tlaplus/Examples), with
 `R!Int` the integers: `a \div b == CHOOSE n \in R!Int : \E r \in 0 ..
 (b-1) : a = b * n + r`, which makes it floor division, and `a % b == a -
-b * (a \div b)`, of `b > 0` (`range_def`, `div_def`, `mod_def`).
+b * (a \div b)`, of `b > 0` (`range_def`, `div_def`, `mod_def`); `\geq`, `<` and `>` from
+`\leq` (`order_defs`), and Integers' `-. a == 0 - a` (`neg_def`).
 
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
 each depth's is (`eqSound_tie`), and of sets with nothing kept
