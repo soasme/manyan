@@ -71,11 +71,9 @@ specification Apalache rejects.
 
 ### Not yet handled
 
-`-symbolic` stops with an error, where Apalache checks:
-
-- a union of an infinite set and a finite one, as `x \in Nat \union {-1}`;
-- `IsFiniteSet` of a filter of an infinite set, as
-  `IsFiniteSet({n \in Nat : n < x})`.
+`-symbolic` stops with an error on `IsFiniteSet` of a filter of an
+infinite set, as `IsFiniteSet({n \in Nat : n < x})`, where Apalache
+checks.
 
 ## tlaplus/ValidationTestSuite
 

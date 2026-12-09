@@ -25833,6 +25833,10 @@ static int sv_in(SVal *x, SVal *s) {
     if (s->kind == SV_UNDEF) return 2 * sat_var();
     Value *xv = sv_known(x), *sv = sv_known(s);
     if (xv && sv && sv->kind != V_LAZY) return set_member(xv, sv) ? L_TRUE : L_FALSE;
+    if (sv && sv->kind == V_LAZY && sv->lazy >= L_CUP && set_is_infinite(sv)) {   /* Nat \cup {-1}: by its operands, not enumerated */
+        int a = sv_in(x, sv_const(sv->u.l.a)), b = sv_in(x, sv_const(sv->u.l.b));
+        return sv->lazy == L_CUP ? g_or(a, b) : sv->lazy == L_CAP ? g_and(a, b) : g_and(a, b ^ 1);
+    }
     if (sv && sv->kind == V_INTERVAL && x->kind != SV_UNDEF && sv_class(x) == C_INT) {   /* by its bounds, not each element */
         int *b = sv_open(x)->u.bits;
         return g_and(bv_le(bv_const(sv->u.range.lo), b), bv_le(b, bv_const(sv->u.range.hi)));
