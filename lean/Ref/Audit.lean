@@ -28,6 +28,7 @@ import Ref.Spec.Arith
 import Ref.Spec.Tuples
 import Ref.Spec.Equal
 import Ref.Spec.Correct
+import Ref.Spec.Module
 import Ref.Modules
 import Ref.Temporal
 
@@ -131,5 +132,7 @@ namespace Ref
 #assert_axioms Spec.Model.eq_sound Spec.Model.mem_sound
 -- Where ref's evaluator gives a value of an expression of the fragment `Core`, every model agrees (`Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.canon_sound Spec.Model.ev_sound Spec.Model.sem_sound
+-- `den` reads of its scope only the names an expression mentions (`Ref/Spec/Module.lean`).
+#assert_axioms Spec.Model.den_local
 
 end Ref

@@ -288,12 +288,19 @@ def prelude : List (_root_.String × List _root_.String × Expr) := [
 namespace Model
 variable {U : Type u} (M : Model U)
 
-/-- The prelude's operators, each in the scope of those before it. -/
-noncomputable def preludeScope : Scope U :=
-  prelude.foldl (fun ρ (o, ps, d) => (o, .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) []
+/-- Definitions `x(ps) == d` above scope `ρ`, each in the scope of those
+before it: an expression if it has no parameters, else an operator. -/
+noncomputable def scopeOf (ρ : Scope U) (defs : List (_root_.String × List _root_.String × Expr)) : Scope U :=
+  defs.foldl (fun ρ (x, ps, d) =>
+    (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ
 
-/-- What `e` means in scope `ρ`, the prelude's operators beneath it. -/
-noncomputable def sem (ρ : Scope U) (e : Expr) : Exp U := M.den (ρ ++ M.preludeScope) e
+/-- The prelude's operators. -/
+noncomputable def preludeScope : Scope U := M.scopeOf [] prelude
+
+/-- What `e` means in a module whose definitions are `defs`, in the order
+it makes them, the prelude's operators beneath them. -/
+noncomputable def sem (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Exp U :=
+  M.den (M.scopeOf M.preludeScope defs) e
 
 end Model
 end Ref.Spec

@@ -122,11 +122,11 @@ theorem core_not_prelude : ∀ o ∈ coreOps, o ∉ prelude.map (·.1) := by dec
 
 omit h in
 theorem preludeScope_none {o : _root_.String} (ho : o ∉ prelude.map (·.1)) : M.preludeScope.lookup o = none := by
-  unfold Model.preludeScope
+  unfold Model.preludeScope Model.scopeOf
   generalize prelude = l at ho
-  suffices ∀ ρ : Scope U, ρ.lookup o = none →
-      (l.foldl (fun ρ (o, ps, d) => (o, .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ).lookup o = none from
-    this [] rfl
+  suffices ∀ ρ : Scope U, ρ.lookup o = none → (l.foldl (fun ρ (x, ps, d) =>
+      (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ).lookup o = none
+    from this [] rfl
   induction l with
   | nil => exact fun _ h => h
   | cons b l ih =>
@@ -159,7 +159,7 @@ theorem preludeScope_pre {o : _root_.String} {k : _root_.Nat} (ho : (o, k) ∈ p
         M.preludeOp o (As.map (· m)) := by
   simp only [preOps, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at ho
   rcases ho with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  all_goals refine ⟨_, _, _, by simp only [Model.preludeScope, prelude, List.foldl, List.lookup]; rfl, ?_⟩
+  all_goals refine ⟨_, _, _, by simp only [Model.preludeScope, Model.scopeOf, prelude, List.foldl, List.lookup]; rfl, ?_⟩
   · intro As m hl; match As, hl with | [_], _ => rfl
   · intro As m hl; match As, hl with | [_], _ => rfl
   · intro As m hl; match As, hl with | [_, _], _ => rfl
