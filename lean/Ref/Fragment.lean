@@ -1738,6 +1738,39 @@ theorem elems_all (k) {α} {F : α → Val → Prop} {l Q} (hl : Elems F l Q) {p
   · obtain ⟨u, -, rfl⟩ := List.mem_map.1 hq
     exact fun y _ hq => h y hq
 
+/-- `\A` over an enumeration, a member that decides it deciding it, where it answers. -/
+theorem elems_allOf {α} {F : α → Val → Prop} {l Q} (hl : Elems F l Q) {p : Val → M Bool} {R : α → Prop}
+    (hp : ∀ u y, F y u → Q y → Good (p u) (· = true ↔ R y)) :
+    Good (allOf (l.map p)) (· = true ↔ ∀ y, Q y → R y) := by
+  have := allOf_good (l.map fun u => (p u, ∀ y, F y u → Q y → R y)) fun q hq => by
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hq
+    obtain ⟨y0, q0, h0⟩ := hl.1 u hu
+    exact fun kn => let ⟨b, e, hb⟩ := hp u y0 h0 q0 kn
+      ⟨b, e, fun hb1 y hy hq => ((hp u y hy hq).ok e).1 hb1, fun h => hb.2 (h y0 h0 q0)⟩
+  rw [List.map_map] at this
+  refine this.imp fun b hb => hb.trans ⟨fun h y hq => ?_, fun h q hq => ?_⟩
+  · obtain ⟨u, hu, hA⟩ := hl.2 y hq
+    exact h _ (List.mem_map.2 ⟨u, hu, rfl⟩) y hA hq
+  · obtain ⟨u, -, rfl⟩ := List.mem_map.1 hq
+    exact fun y _ hq => h y hq
+
+/-- `\E` over an enumeration, a member that decides it deciding it, where it answers. -/
+theorem elems_anyOf {α} {F : α → Val → Prop} {l Q} (hl : Elems F l Q) {p : Val → M Bool} {R : α → Prop}
+    (hp : ∀ u y, F y u → Q y → Good (p u) (· = true ↔ R y)) :
+    Good (anyOf (l.map p)) (· = true ↔ ∃ y, Q y ∧ R y) := by
+  have := anyOf_good (l.map fun u => (p u, ∃ y, F y u ∧ Q y ∧ R y)) fun q hq => by
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hq
+    obtain ⟨y0, q0, h0⟩ := hl.1 u hu
+    exact fun kn => let ⟨b, e, hb⟩ := hp u y0 h0 q0 kn
+      ⟨b, e, fun hb1 => ⟨y0, h0, q0, hb.1 hb1⟩, fun ⟨y, hy, hq, hr⟩ => ((hp u y hy hq).ok e).2 hr⟩
+  rw [List.map_map] at this
+  refine this.imp fun b hb => hb.trans ⟨fun ⟨q, hq, h⟩ => ?_, fun ⟨y, hq, hr⟩ => ?_⟩
+  · obtain ⟨u, -, rfl⟩ := List.mem_map.1 hq
+    obtain ⟨y, -, hq, hr⟩ := h
+    exact ⟨y, hq, hr⟩
+  · obtain ⟨u, hu, hA⟩ := hl.2 y hq
+    exact ⟨_, List.mem_map.2 ⟨u, hu, rfl⟩, y, hA, hq, hr⟩
+
 /-- Membership in an enumeration, where it answers. -/
 theorem elems_mem (i) {α} {F : α → Val → Prop} {E : α → α → Prop} (heq : ∀ j < i, EqAt χ w j F E)
     (hr : ∀ y, E y y) {l Q} (hl : Elems F l Q) (hQ : ∀ y y', E y y' → Q y' → Q y) {y A} (hA : F y A) :
@@ -4847,7 +4880,11 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     unfold Ctx.binder
     simp only
     rcases hS.cases_set with ⟨l, rfl⟩ | ⟨rfl, s', rfl⟩
-    · exact (elems_all n (Fits.elems hS) test).map fun b hb => holds_bool dA hb
+    · split
+      · rename_i hl _
+        cases hl
+        exact (elems_allOf (Fits.elems hS) test).map fun b hb => holds_bool dA hb
+      · exact (elems_all n (Fits.elems hS) test).map fun b hb => holds_bool dA hb
     · exact (all_good n (by omega) hS fun v hv => test v v ⟨hS.2.2.1 v hv, rfl⟩ hv).map
         fun b hb => holds_bool dA hb
   | @ex _ _ ρ' δ' x s p κ _ hp ihs ihp =>
@@ -4871,8 +4908,12 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       rcases hS.cases_set with ⟨l, rfl⟩ | ⟨rfl, s', rfl⟩
       · exact elems_all n (Fits.elems hS) neg
       · exact all_good n (by omega) hS fun v hv => neg v v ⟨hS.2.2.1 v hv, rfl⟩ hv
-    unfold Ctx.binder Ctx.any
+    unfold Ctx.binder
     simp only
+    split
+    · exact (elems_anyOf (Fits.elems hS) fun u y hF hy =>
+      asBool_good (ihp j k (Below.refl j k) y u hy hF rfl rfl n hn σ)).map fun b hb => holds_bool dE hb
+    unfold Ctx.any
     refine (h.map (Ψ := fun b => b = true ↔ ∃ y, Den.mem κ P y ∧ (den (δ'.bind x ⟨κ, y⟩) p).holds)
       fun b hb => ?_).map fun b hb => holds_bool dE hb
     cases b

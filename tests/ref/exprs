@@ -72,3 +72,7 @@ SubSeq(3, 2, 1)
 (-1) ^ -1
 2 ^ -1
 0 ^ 0
+\E x \in {0, 1} : 1 \div x = 1
+\A x \in {0, 1, 2} : (1 \div x) = 7
+\A x \in {0, 1} : 1 \div x = 1
+\A x \in {0, 1} : IF x = 0 THEN 5 ELSE FALSE

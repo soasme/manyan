@@ -745,7 +745,9 @@ What the proofs rest on but do not cover, each checked another way:
   `\subseteq`, `UNCHANGED` and `ENABLED` are Booleans whatever TLA⁺
   leaves open, and so is logic of them, so `q # <<>> /\ x' = Head(q)` is
   FALSE where `q = <<>>`: a side of `/\`, `\/` or `=>` that decides it
-  decides it, if the other is such a Boolean.
+  decides it, if the other is such a Boolean; and a member of a set
+  enumerated that decides `\A` or `\E` decides it, if the body is such
+  a Boolean, so `\E x \in {0, 1} : 1 \div x = 1` is TRUE.
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among
   several values, whose value only the choice function knows.

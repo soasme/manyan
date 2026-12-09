@@ -318,6 +318,7 @@ include h
 theorem binder_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ b x S body) :
     r.R (c1.binder σ1 ρ b x S body) (c2.binder σ2 ρ b x S body) := by
   unfold Ctx.binder
+  rw [h.w]
   cases b <;> dsimp only <;> walk
 
 theorem strict1_rel (o S) : r.R (c1.strict1 o S) (c2.strict1 o S) := by
