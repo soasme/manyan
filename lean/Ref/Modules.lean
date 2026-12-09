@@ -268,4 +268,115 @@ theorem seq_def {δ : DEnv} (hδ : δ.Std) {κ} {S : Den (.set κ)} (hs : δ.val
   · rintro ⟨d', ⟨i, hi⟩, hd⟩
     exact ⟨d', ⟨_, ⟨_, ⟨.int i, ⟨i, rfl⟩, hb i⟩, Den.eqv_refl _ _⟩, ⟨d', hi, Den.eqv_refl _ _⟩⟩, hd⟩
 
+/-! ## Naturals, as *Specifying Systems* defines it
+
+The TLC jar's Naturals is a stub, TLC building arithmetic in. The book's
+(`SpecifyingSystems/Standard/Naturals.tla` in tlaplus/Examples, copied
+to `tests/ref/SpecifyingSystems`) defines `..`, `\div` and `%` over
+ProtoReals' integers, `R!Int`. -/
+
+/-- The integers, as `R!Int` denotes them. -/
+def IntsAt (δ : DEnv) : Prop := δ.val "R!Int" = ⟨.set .atom, fun v => ∃ i : Int, v = .int i⟩
+
+theorem den_arith {δ : DEnv} {a b : Expr} {m n : Int} (o : String) (ha : den δ a = ⟨.atom, .int m⟩)
+    (hb : den δ b = ⟨.atom, .int n⟩) (ho : o ∈ D.intOps := by simp [D.intOps]) :
+    den δ (.op o [a, b]) = D.arith o m n := den_int ho ha hb
+
+theorem den_bound (δ : DEnv) (x : String) (d : D) : den (δ.bind x d) (.name x) = d := by simp [den, DEnv.bind]
+
+theorem den_free {δ : DEnv} {y : String} {e : D} (x : String) {d : D} (h : den δ (.name y) = e)
+    (hxy : y ≠ x := by decide) : den (δ.bind x d) (.name y) = e := by simpa [den, DEnv.bind, hxy] using h
+
+/-- Naturals.tla: `a .. b == {i \in R!Int : (a \leq i) /\ (i \leq b)}`. -/
+def rangeDef (a b : Expr) : Expr :=
+  .bind .filter "i" (.name "R!Int") (.op "/\\" [.op "<=" [a, .name "i"], .op "<=" [.name "i", b]])
+
+#guard reads "{i \\in R!Int : (a \\leq i) /\\ (i \\leq b)}" (rangeDef (.name "a") (.name "b"))
+
+/-- `a .. b` is its definition, of integers `a` and `b`. -/
+theorem range_def {δ : DEnv} (hI : IntsAt δ) {m n : Int}
+    (ha : δ.val "a" = ⟨.atom, .int m⟩) (hb : δ.val "b" = ⟨.atom, .int n⟩) :
+    den δ (rangeDef (.name "a") (.name "b")) = den δ (.op ".." [.name "a", .name "b"]) := by
+  have ha0 : den δ (.name "a") = _ := ha
+  have hb0 : den δ (.name "b") = _ := hb
+  rw [den_arith ".." ha0 hb0]
+  have hab : ∀ i : Int, (den (δ.bind "i" ⟨.atom, .int i⟩)
+      (.op "/\\" [.op "<=" [.name "a", .name "i"], .op "<=" [.name "i", .name "b"]])).holds ↔ m ≤ i ∧ i ≤ n := by
+    intro i
+    rw [den]
+    simp only [den_arith "<=" (den_free "i" ha0) (den_bound _ _ _), den_arith "<=" (den_bound _ _ _) (den_free "i" hb0),
+      D.arith, D.holds, D.get_mk]
+  unfold rangeDef
+  simp only [den, show δ.val "R!Int" = _ from hI, D.arith, Den.mem]
+  congr 1
+  funext v
+  apply propext
+  constructor
+  · rintro ⟨⟨i, rfl⟩, h⟩; exact ⟨i, rfl, (hab i).1 h⟩
+  · rintro ⟨i, rfl, h⟩; exact ⟨⟨i, rfl⟩, (hab i).2 h⟩
+
+/-- Naturals.tla: `a \div b == CHOOSE n \in R!Int : \E r \in 0 .. (b-1) : a =  b * n + r`. -/
+def divDef (a b : Expr) : Expr :=
+  .bind .choose "n" (.name "R!Int") (.bind .ex "r" (.op ".." [.int 0, .op "-" [b, .int 1]])
+    (.op "=" [a, .op "+" [.op "*" [b, .name "n"], .name "r"]]))
+
+#guard reads "CHOOSE n \\in R!Int : \\E r \\in 0 .. (b-1) : a =  b * n + r" (divDef (.name "a") (.name "b"))
+
+/-- `a \div b` is its definition, of integers `a` and `b > 0`. (Of
+`b ≤ 0`, nothing satisfies it, and TLA⁺ leaves `a \div b` unspecified.) -/
+theorem div_def {δ : DEnv} (hI : IntsAt δ) (hc : ∀ P : Val → Prop, (∃ v, P v) → P (δ.choose P)) {m n : Int}
+    (ha : δ.val "a" = ⟨.atom, .int m⟩) (hb : δ.val "b" = ⟨.atom, .int n⟩) (hn : 0 < n) :
+    den δ (divDef (.name "a") (.name "b")) = den δ (.op "\\div" [.name "a", .name "b"]) := by
+  have ha0 : den δ (.name "a") = _ := ha
+  have hb0 : den δ (.name "b") = _ := hb
+  rw [den_arith "\\div" ha0 hb0]
+  simp only [D.arith, hn, ite_true]
+  -- the body holds of `q` and `r` just where `a = b * q + r`
+  have heq : ∀ q r : Int, (den (((δ.bind "n" ⟨.atom, .int q⟩).bind "r" ⟨.atom, .int r⟩))
+      (.op "=" [.name "a", .op "+" [.op "*" [.name "b", .name "n"], .name "r"]])).holds ↔ m = n * q + r := by
+    intro q r
+    rw [den, den_free "r" (den_free "n" ha0)]
+    simp only [den_arith "+" (den_arith "*" (den_free "r" (den_free "n" hb0)) (den_free "r" (den_bound _ _ _)))
+      (den_bound _ _ _), D.arith, D.holds, D.get_mk, Den.eqv, Val.int.injEq]
+  have hbody : ∀ q : Int, (den (δ.bind "n" ⟨.atom, .int q⟩) (.bind .ex "r" (.op ".." [.int 0, .op "-" [.name "b", .int 1]])
+      (.op "=" [.name "a", .op "+" [.op "*" [.name "b", .name "n"], .name "r"]]))).holds ↔ q = m / n := by
+    intro q
+    rw [den]
+    simp only [den_arith ".." (show den _ (.int 0) = ⟨.atom, .int 0⟩ from rfl)
+      (den_arith "-" (den_free "n" hb0) (show den _ (.int 1) = ⟨.atom, .int 1⟩ from rfl)), D.arith, D.holds, D.get_mk,
+      Den.mem]
+    constructor
+    · rintro ⟨_, ⟨r, rfl, h0, h1⟩, h⟩
+      exact ((Int.ediv_emod_unique hn).2 ⟨by have := (heq q r).1 h; omega, h0, by omega⟩).1.symm
+    · rintro rfl
+      exact ⟨.int (m % n), ⟨m % n, rfl, Int.emod_nonneg _ (by omega), by have := Int.emod_lt_of_pos m hn; omega⟩,
+        (heq _ _).2 (by rw [Int.emod_def]; omega)⟩
+  unfold divDef
+  simp only [den, show δ.val "R!Int" = _ from hI]
+  suffices h : ∀ P : Val → Prop, (∀ v, P v ↔ v = .int (m / n)) →
+      (⟨.atom, Den.ofVal .atom (δ.choose P)⟩ : D) = ⟨.atom, .int (m / n)⟩ by
+    apply h
+    intro v
+    constructor
+    · rintro ⟨y, ⟨q, rfl⟩, h, rfl⟩; rw [(hbody q).1 h]
+    · rintro rfl; exact ⟨_, ⟨m / n, rfl⟩, (hbody _).2 rfl, rfl⟩
+  intro P hP
+  rw [(hP _).1 (hc P ⟨_, (hP _).2 rfl⟩)]
+  rfl
+
+/-- Naturals.tla: `a % b == a  -  b * (a \div b)`. -/
+def modDef (a b : Expr) : Expr := .op "-" [a, .op "*" [b, .op "\\div" [a, b]]]
+
+#guard reads "a  -  b * (a \\div b)" (modDef (.name "a") (.name "b"))
+
+/-- `a % b` is its definition, of integers `a` and `b > 0`. -/
+theorem mod_def {δ : DEnv} {m n : Int} (ha : δ.val "a" = ⟨.atom, .int m⟩) (hb : δ.val "b" = ⟨.atom, .int n⟩)
+    (hn : 0 < n) : den δ (modDef (.name "a") (.name "b")) = den δ (.op "%" [.name "a", .name "b"]) := by
+  have ha0 : den δ (.name "a") = _ := ha
+  have hb0 : den δ (.name "b") = _ := hb
+  have hd : den δ (.op "\\div" [.name "a", .name "b"]) = ⟨.atom, .int (m / n)⟩ := by
+    rw [den_arith "\\div" ha0 hb0]; simp [D.arith, hn]
+  rw [modDef, den_arith "-" ha0 (den_arith "*" hb0 hd), den_arith "%" ha0 hb0]
+  simp [D.arith, hn, Int.emod_def]
+
 end Ref
