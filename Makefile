@@ -265,8 +265,9 @@ $(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
 # The proofs, built whenever ref is tested: lake rebuilds only what changed.
 # Ref/Audit.lean imports each proof and fails if a headline theorem rests on
 # an axiom beyond Lean's three (a sorry, native_decide or implemented_by).
-proofs-ref:
+proofs-ref: $(TLA_JAR)
 	cd lean && lake build Ref.Audit
+	python3 tests/ref_modules.py $(TLA_JAR)
 
 # ref trace on traces TLC prints and ITF: each line of tests/ref/cases is
 # a module M, a trace T and maybe a universe U; M.TU.out what ref prints. ref model
