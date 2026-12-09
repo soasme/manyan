@@ -154,7 +154,9 @@ holds, so defined, of every fair run of the system it searched along
 which its atoms have values (`Model.check_holds_tsat`); and the fairness
 of a specification is of its own conjuncts (`mkModel_fairness`), so of
 every run it searched that satisfies the specification, so defined
-(`Model.check_holds_spec`).
+(`Model.check_holds_spec`). And a lasso `Model.validate` passes violates the
+property, so defined, where its atoms have values along it
+(`Model.validate_violates`).
 Where it finds a fair cycle, the tableau gives its counterexample as a
 lasso, and `ref model` reports the violation only if the lasso passes
 `Model.validate`, the check `ref trace` makes. A lasso that passes is a

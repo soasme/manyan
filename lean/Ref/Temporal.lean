@@ -586,4 +586,22 @@ theorem Model.check_holds_spec {m cfg univ md s} (hm : mkModel m cfg univ = .ok 
   have := (toLtl_sat [] true (.name s) 0 run hF hvF).2 (by simpa using hspec)
   exact fun g hg => conjuncts_sat F this g (hfair g hg)
 
+/-- A violation `ref model` and `ref trace` report is of a lasso that
+violates the property, as *Specifying Systems* defines its temporal
+operators, where the property's atoms have values along it. -/
+theorem Model.validate_violates {md : Model} {O w n} (hc : md.c = tie O w n) {trace : List State} {j : Nat}
+    {e : Expr} (hv : md.validate trace (some j) (some e) true = .ok true) :
+    ∃ (hj : j < trace.length) (f : Formula), toLtl md.c [] false e = .ok f ∧
+      (checked (fun s => md.init.allM (·.holdsInit md.c s)) md.step).Behaves (lasso trace j hj) ∧
+      (∀ i (hi : i < trace.length), lasso trace j hj i = trace[i]) ∧
+      (∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) (lasso trace j hj)) ∧
+      (f.All (Valued md.c (lasso trace j hj)) → ¬ TSat md.c [] e 0 (lasso trace j hj)) := by
+  obtain ⟨hj, f, hf, hb, hl, hs⟩ := Model.validate_sound hv
+  rw [foldl_and_sat] at hs
+  refine ⟨hj, f, hf, hb, hl, hs.2, fun hval ht => ?_⟩
+  have hatom : md.atom = atomOf md.c := by funext a s t; simp [Model.atom, atomOf]
+  rw [hatom, hc] at hs
+  rw [hc] at hf hval ht
+  exact Bool.false_ne_true ((toLtl_sat [] false e 0 _ hf hval).1 hs.1 |>.1 ht)
+
 end Ref
