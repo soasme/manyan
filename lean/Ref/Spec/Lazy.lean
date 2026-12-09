@@ -459,4 +459,236 @@ theorem memRep_recordSet (hι : ∀ x y, ι x = ι y → x = y) {fields : List (
         exact fun i h1 h2 => (at_ i h1 h2 true (allOf_true e _ (mem i h1))).1 rfl
     | _ => simp only at e; exact absurd e (notFcn_not_ok rfl)
 
+/-! ## Sets ref enumerates -/
+
+/-- The subsets ref enumerates of the elements `l`, as `SUBSET` does. -/
+def subsets (l : List Val) : List Val :=
+  l.foldr (fun v acc => acc ++ acc.map (fun s => match s with | .set m => .set (v :: m) | s => s)) [.set []]
+
+omit h in
+theorem subsets_cons (v : Val) (l : List Val) :
+    subsets (v :: l) = subsets l ++ (subsets l).map (fun s => match s with | .set m => .set (v :: m) | s => s) := rfl
+
+omit h in
+/-- Each is a set of some of `l`, and each sublist `filter` keeps is one. -/
+theorem mem_subsets : ∀ {l : List Val} {s : Val}, s ∈ subsets l → ∃ m, s = .set m ∧ ∀ u ∈ m, u ∈ l
+  | [], s, hs => by simp [subsets] at hs; exact ⟨[], hs, by simp⟩
+  | v :: l, s, hs => by
+    rw [subsets_cons, List.mem_append, List.mem_map] at hs
+    rcases hs with hs | ⟨s', hs', rfl⟩
+    · obtain ⟨m, rfl, hm⟩ := mem_subsets hs
+      exact ⟨m, rfl, fun u hu => .tail _ (hm u hu)⟩
+    · obtain ⟨m, rfl, hm⟩ := mem_subsets hs'
+      refine ⟨v :: m, rfl, fun u hu => ?_⟩
+      rcases List.mem_cons.1 hu with rfl | hu
+      · exact .head _
+      · exact .tail _ (hm u hu)
+
+omit h in
+theorem filter_mem_subsets (q : Val → Bool) : ∀ l : List Val, .set (l.filter q) ∈ subsets l
+  | [] => by simp [subsets]
+  | v :: l => by
+    rw [subsets_cons, List.mem_append, List.filter_cons]
+    by_cases hq : q v = true
+    · simp only [hq, ↓reduceIte]
+      exact .inr (List.mem_map.2 ⟨_, filter_mem_subsets q l, rfl⟩)
+    · simp only [hq]; exact .inl (filter_mem_subsets q l)
+
+/-- `SUBSET` of an enumerated set, enumerated: every model's. -/
+theorem subsets_rep {l : List Val} (gl : ∀ u ∈ l, Ground u ∧ M.Wf ι u) :
+    Rep M ι (.set (subsets l)) (M.SUBSET (M.ofVal ι (.set l))) := by
+  refine ⟨.set fun s hs => ?_, wf_set.2 fun s hs => ?_, ?_⟩
+  · obtain ⟨m, rfl, hm⟩ := mem_subsets hs; exact .set fun u hu => (gl u (hm u hu)).1
+  · obtain ⟨m, rfl, hm⟩ := mem_subsets hs; exact wf_set.2 fun u hu => (gl u (hm u hu)).2
+  refine ext h fun x => ?_
+  simp only [holds_mem_SUBSET h, ofVal_set, holds_mem_enum h, List.mem_map]
+  constructor
+  · intro hx
+    classical
+    refine ⟨.set (l.filter fun v => decide (M.holds (M.mem (M.ofVal ι v) x))), filter_mem_subsets _ l, ?_⟩
+    rw [ofVal_set]
+    refine ext h fun y => ?_
+    rw [holds_mem_enum h, List.mem_map]
+    constructor
+    · rintro ⟨v, hv, rfl⟩; simpa using (List.mem_filter.1 hv).2
+    · intro hy
+      obtain ⟨v, hv, rfl⟩ := hx y hy
+      exact ⟨v, List.mem_filter.2 ⟨hv, by simpa using hy⟩, rfl⟩
+  · rintro ⟨s, hs, rfl⟩ y hy
+    obtain ⟨m, rfl, hm⟩ := mem_subsets hs
+    rw [ofVal_set, holds_mem_enum h, List.mem_map] at hy
+    obtain ⟨u, hu, rfl⟩ := hy
+    exact ⟨u, hm u hu, rfl⟩
+
+omit h in
+/-- The tuples `tuples` enumerates: one element of each list, in order. -/
+theorem mem_tuples : ∀ {ls : List (List Val)} {ts : List (List Val)}, Ctx.tuples ls = some ts →
+    ∀ t, t ∈ ts ↔ ∃ hl : t.length = ls.length, ∀ i (hi : i < t.length), t[i] ∈ ls[i]
+  | [], ts, e, t => by
+    simp only [Ctx.tuples, Option.some.injEq] at e; subst e
+    simp only [List.mem_singleton, List.length_nil]
+    constructor
+    · rintro rfl; exact ⟨rfl, fun i hi => by simp at hi⟩
+    · rintro ⟨hl, -⟩; exact List.length_eq_zero_iff.1 hl
+  | f :: fs, ts, e, t => by
+    simp only [Ctx.tuples] at e
+    rcases er : Ctx.tuples fs with _ | rest
+    · rw [er] at e; cases e
+    rw [er] at e
+    simp only [Option.bind_eq_bind, Option.bind_some] at e
+    split at e
+    · cases e
+    simp only [Option.some.injEq] at e; subst e
+    have ih := mem_tuples er
+    simp only [List.mem_flatMap, List.mem_map, List.length_cons]
+    constructor
+    · rintro ⟨v, hv, t', ht', rfl⟩
+      obtain ⟨hl, hall⟩ := (ih t').1 ht'
+      refine ⟨by simp [hl], fun i hi => ?_⟩
+      cases i with
+      | zero => simpa using hv
+      | succ i => simpa using hall i (by simpa using hi)
+    · rintro ⟨hl, hall⟩
+      cases t with
+      | nil => simp at hl
+      | cons v t' =>
+        have h0 := hall 0 (by simp)
+        rw [List.getElem_cons_zero, List.getElem_cons_zero] at h0
+        refine ⟨v, h0, t', (ih t').2 ⟨by simpa using hl, fun i hi => ?_⟩, rfl⟩
+        have hi' := hall (i + 1) (by simpa using hi)
+        rwa [List.getElem_cons_succ, List.getElem_cons_succ] at hi'
+
+/-- What `distinct` keeps, `=` told apart: distinct in every model. -/
+theorem distinct_nodup (hι : ∀ x y, ι x = ι y → x = y) {n : _root_.Nat} : ∀ (vs acc out : List Val),
+    (∀ v ∈ acc ++ vs, Ground v ∧ M.Wf ι v) → (acc.map (M.ofVal ι)).Nodup →
+    vs.foldlM (fun out v => distinctStep (tie Oracle.exec w n) out v) acc = .ok out → (out.map (M.ofVal ι)).Nodup
+  | [], acc, out, _, hn, e => by cases e; exact hn
+  | v :: vs, acc, out, hg, hn, e => by
+    rw [List.foldlM_cons] at e
+    rcases es' : distinctStep (tie Oracle.exec w n) acc v with _ | acc'
+    · rw [es'] at e; cases e
+    rw [es'] at e; simp only [bind, Except.bind] at e
+    unfold distinctStep at es'
+    rcases es : settle (anyOf (acc.map ((tie Oracle.exec w n).eq v))) with _ | b
+    · simp [es, bind, Except.bind] at es'
+    simp only [es, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at es'
+    subst es'
+    have gv := hg v (by simp)
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte] at e
+      refine distinct_nodup hι vs (acc ++ [v]) out (fun u hu => hg u (by simpa [or_assoc] using hu)) ?_ e
+      have hall := anyOf_false (settle_ok es)
+      rw [List.map_append, List.nodup_append]
+      refine ⟨hn, by simp, fun a ha b hb => ?_⟩
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ha
+      simp only [List.map_cons, List.map_nil, List.mem_singleton] at hb; subst hb
+      have gu := hg u (by simp [hu])
+      have e' := hall _ (List.mem_map_of_mem hu)
+      exact fun e'' => absurd ((eq_sound h hι w n gv.1 gu.1 gv.2 gu.2 e').2 e''.symm) (by simp)
+    · simp only [↓reduceIte] at e
+      exact distinct_nodup hι vs acc out (fun u hu => hg u (by simp at hu ⊢; rcases hu with hu | hu <;> simp [hu])) hn e
+
+omit h in
+theorem zip_mem {α β} {l : List α} {t : List β} (i : _root_.Nat) (h1 : i < l.length) (h2 : i < t.length) :
+    (l[i], t[i]) ∈ l.zip t :=
+  List.mem_iff_getElem.2 ⟨i, by simp; omega, by simp⟩
+
+omit h in
+theorem zip_mem_iff {α β} {l : List α} {t : List β} {p : α × β} :
+    p ∈ l.zip t ↔ ∃ i, ∃ (h1 : i < l.length) (h2 : i < t.length), p = (l[i], t[i]) := by
+  constructor
+  · intro hp
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+    simp only [List.length_zip] at hi
+    exact ⟨i, by omega, by omega, by simp⟩
+  · rintro ⟨i, h1, h2, rfl⟩; exact zip_mem i h1 h2
+
+/-- A function on distinct keys, each to a value: ground, and a function in every model. -/
+theorem zip_rep {ks t : List Val} (hl : t.length = ks.length) (gk : ∀ u ∈ ks, Ground u ∧ M.Wf ι u)
+    (gt : ∀ u ∈ t, Ground u ∧ M.Wf ι u) (nd : (ks.map (M.ofVal ι)).Nodup) :
+    Ground (.fcn (ks.zip t)) ∧ M.Wf ι (.fcn (ks.zip t)) := by
+  have keys : (ks.zip t).map Prod.fst = ks := List.map_fst_zip (by omega)
+  refine ⟨.fcn (fun p hp => (gk _ (List.of_mem_zip hp).1).1) (fun p hp => (gt _ (List.of_mem_zip hp).2).1)
+    fun p hp q hq hf => ?_, wf_fcn.2 ⟨fun p hp => ⟨(gk _ (List.of_mem_zip hp).1).2, (gt _ (List.of_mem_zip hp).2).2⟩, ?_⟩⟩
+  · obtain ⟨i, hi1, hi2, rfl⟩ := zip_mem_iff.1 hp
+    obtain ⟨j, hj1, hj2, rfl⟩ := zip_mem_iff.1 hq
+    have e := feq_sound h (gk _ (List.getElem_mem hi1)).2 (gk _ (List.getElem_mem hj1)).2 hf
+    have : i = j := nd.eq_of_getElem_eq (by simpa using hi1) (by simpa using hj1) (by simpa using e)
+    subst this
+    exact feq_refl (gt _ (List.getElem_mem hi2)).1
+  · rw [show ((ks.zip t).map fun p => M.ofVal ι p.1) = ((ks.zip t).map Prod.fst).map (M.ofVal ι) by simp, keys]
+    exact nd
+
+/-- `[A -> B]` of enumerated sets, enumerated: every model's. -/
+theorem funSet_rep (hι : ∀ x y, ι x = ι y → x = y) {n : _root_.Nat} {ks vs ks' : List Val}
+    {ts : List (List Val)} (gk : ∀ u ∈ ks, Ground u ∧ M.Wf ι u) (gv : ∀ u ∈ vs, Ground u ∧ M.Wf ι u)
+    (hd : (tie Oracle.exec w n).distinct ks = .ok ks') (ht : Ctx.tuples (ks'.map fun _ => vs) = some ts) :
+    Rep M ι (.set (ts.map fun t => .fcn (ks'.zip t))) (M.FuncSet (M.ofVal ι (.set ks)) (M.ofVal ι (.set vs))) := by
+  rw [distinct_eq] at hd
+  have ⟨c1, c2⟩ := distinct_rep h hι rfl ks [] ks' (by simpa using gk) hd
+  have c1 : ∀ u ∈ ks', u ∈ ks := fun u hu => (c1 u hu).resolve_left (by simp)
+  have nd := distinct_nodup h hι ks [] ks' (by simpa using gk) (by simp) hd
+  have gk' : ∀ u ∈ ks', Ground u ∧ M.Wf ι u := fun u hu => gk u (c1 u hu)
+  have hA : M.ofVal ι (.set ks) = M.enum (ks'.map (M.ofVal ι)) := by
+    rw [ofVal_set, enum_eq_iff h]; intro z; simp only [List.mem_map]
+    constructor
+    · rintro ⟨v, hv, rfl⟩; obtain ⟨u, hu, e⟩ := c2 v (by simpa using hv); exact ⟨u, hu, e.symm⟩
+    · rintro ⟨u, hu, rfl⟩; exact ⟨u, c1 u hu, rfl⟩
+  have mt := mem_tuples ht
+  have tmem : ∀ t ∈ ts, t.length = ks'.length ∧ ∀ u ∈ t, u ∈ vs := fun t htt => by
+    obtain ⟨hl, hall⟩ := (mt t).1 htt
+    simp only [List.length_map] at hl
+    refine ⟨hl, fun u hu => ?_⟩
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
+    simpa using hall i hi
+  have rt : ∀ t ∈ ts, Ground (.fcn (ks'.zip t)) ∧ M.Wf ι (.fcn (ks'.zip t)) := fun t htt =>
+    zip_rep h (tmem t htt).1 gk' (fun u hu => gv u ((tmem t htt).2 u hu)) nd
+  -- the value at each key
+  have at_ : ∀ t ∈ ts, ∀ i (h1 : i < ks'.length) (h2 : i < t.length),
+      M.fapply (M.ofVal ι (.fcn (ks'.zip t))) (M.ofVal ι ks'[i]) = M.ofVal ι t[i] := fun t htt i h1 h2 => by
+    have hp := zip_mem (l := ks') i h1 h2
+    rw [ofVal_fcn, Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) hp))]
+    exact lookup_ofVal (wf_fcn.1 (rt t htt).2).2 hp
+  have dom : ∀ t ∈ ts, M.DOMAIN (M.ofVal ι (.fcn (ks'.zip t))) = M.enum (ks'.map (M.ofVal ι)) := fun t htt => by
+    rw [ofVal_fcn, DOMAIN_Fcn h, show ((ks'.zip t).map fun p => M.ofVal ι p.1) =
+      ((ks'.zip t).map Prod.fst).map (M.ofVal ι) by simp, List.map_fst_zip (by have := (tmem t htt).1; omega)]
+  refine ⟨.set fun v hv => ?_, wf_set.2 fun v hv => ?_, ?_⟩
+  · obtain ⟨t, htt, rfl⟩ := List.mem_map.1 hv; exact (rt t htt).1
+  · obtain ⟨t, htt, rfl⟩ := List.mem_map.1 hv; exact (rt t htt).2
+  rw [hA]
+  refine ext h fun x => ?_
+  rw [holds_mem_FuncSet h, ofVal_set (ts.map _), holds_mem_enum h, List.map_map, List.mem_map]
+  constructor
+  · rintro ⟨hf, hdom, hval⟩
+    classical
+    have pick : ∀ k ∈ ks', ∃ v, v ∈ vs ∧ M.ofVal ι v = M.fapply x (M.ofVal ι k) := fun k hk => by
+      have := hval _ ((holds_mem_enum h).2 (List.mem_map_of_mem hk))
+      rw [ofVal_set, holds_mem_enum h, List.mem_map] at this
+      exact this
+    let t := ks'.attach.map fun k => Classical.choose (pick k.1 k.2)
+    have hlt : t.length = ks'.length := by simp [t]
+    have tspec : ∀ i (hi : i < t.length), t[i] ∈ vs ∧
+        M.ofVal ι t[i] = M.fapply x (M.ofVal ι (ks'[i]'(by omega))) := fun i hi => by
+      simp only [t, List.getElem_map, List.getElem_attach]
+      exact Classical.choose_spec (pick _ (List.getElem_mem _))
+    have htt : t ∈ ts := (mt t).2 ⟨by simp [t], fun i hi => by simpa using (tspec i hi).1⟩
+    refine ⟨t, htt, ?_⟩
+    simp only [Function.comp]
+    rw [ofVal_fcn]
+    apply h.fcnEqual _ _ (h.fcnIsAFcn _ _) hf
+    · rw [← ofVal_fcn, dom t htt, hdom]; exact holds_eq.2 rfl
+    · rw [holds_bAll, ← ofVal_fcn, hdom]
+      intro z hz
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hk
+      rw [at_ t htt i hi (by omega), (tspec i (by omega)).2]
+      exact holds_eq.2 rfl
+  · rintro ⟨t, htt, rfl⟩
+    simp only [Function.comp]
+    refine ⟨by rw [ofVal_fcn]; exact h.fcnIsAFcn _ _, dom t htt, fun y hy => ?_⟩
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hy)
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hk
+    rw [at_ t htt i hi (by rw [(tmem t htt).1]; exact hi), ofVal_set, holds_mem_enum h]
+    exact List.mem_map_of_mem ((tmem t htt).2 _ (List.getElem_mem _))
+
 end Ref.Spec.Model
