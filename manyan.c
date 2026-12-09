@@ -8209,6 +8209,7 @@ static int expr_level(Expr *e) {
 static int nvars;
 static Def **vars;              /* the state variables, in TLC's order */
 static Value **cur_state;       /* the state being read */
+static int unassigned_read;     /* the last error read a primed variable not yet assigned */
 static Value **next_state;      /* the next state an action assigns; NULL entries unassigned */
 static Value **gen_target;      /* the state being assigned */
 static int shifted;             /* cur_state is not the outer state: under ', in cdot, or in made_in */
@@ -8714,8 +8715,10 @@ static Value *decl_value(Def *d, Ctx c, Expr *where) {
         if (d->var_index < 0) fail_at(where, "The variable %s is not a variable of the specification.", S(d->name));
         state_reads++;
         if (shifted) moving_reads++;
-        if (!cur_state || !cur_state[d->var_index])
+        if (!cur_state || !cur_state[d->var_index]) {
+            unassigned_read = shifted > 0;
             fail_runtime(where, MANYAN_ERROR_CONFIG, "In evaluation, the identifier %s is either undefined or not an operator.", S(d->name));
+        }
         return cur_state[d->var_index];
     }
     if (d->replacement) return call_def(d->replacement, NULL, 0, (Ctx){NULL, NULL}, where);
@@ -11881,7 +11884,7 @@ static int rng_prime(void) {
 /* The generator enumerates the assignments an initial predicate or an
    action allows (§10.2, §10.3). Conjuncts still to be satisfied wait in a
    continuation. */
-typedef struct Cont { Expr *e; Ctx c; struct Cont *next; int unchanged; } Cont;   /* unchanged: the conjunct is UNCHANGED e */
+typedef struct Cont { Expr *e; Ctx c; struct Cont *next; int unchanged; } Cont;   /* unchanged: the conjunct is UNCHANGED e; 2, put last in ENABLED */
 
 static int (*gen_emit)(void);   /* called with each complete assignment; nonzero stops */
 static int64_t generated;          /* states generated, as TLC counts them */
@@ -11929,6 +11932,7 @@ static int choosing(void) { return generating && gen_emit == sim_succ_emit; }
 
 static inline int gen(Expr *e, Ctx c, Cont *k);
 static int gen_unchanged(Expr *e, Ctx c, Cont *k);
+static int gen_kept(Expr *e, Ctx c, Cont *k);
 
 static _Noreturn void not_boolean(Expr *e, Value *v);
 static int enabled_emit(void);
@@ -11937,6 +11941,7 @@ static int gen_cont(Cont *k) {
     if (!k) return gen_emit();
     int assigned = 1;
     for (int i = 0; i < nvars && assigned; i++) assigned = gen_target[i] != NULL;
+    if (k->unchanged == 2) return gen_kept(k->e, k->c, k->next);
     if (!assigned || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next) : gen(k->e, k->c, k->next);
     /* Once every variable has a value, TLC evaluates the remaining
        conjuncts as formulas, but not in ENABLED: a disjunction stops at
@@ -12418,7 +12423,44 @@ static int gen_unchanged(Expr *e, Ctx c, Cont *k) {
             return gen_assign(var, v, k);
         }
     }
-    return unchanged_now(e, c) ? gen_cont(k) : 0;
+    if (gen_emit != enabled_emit) return unchanged_now(e, c) ? gen_cont(k) : 0;
+    /* In ENABLED, e' may read a variable not yet assigned, as in
+       ENABLED UNCHANGED (x + 1), where TLC fails. The rest of the action
+       goes first: what is unassigned then is free, and keeping it is a
+       successor if one is. */
+    int volatile now = -1;
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    unassigned_read = 0;
+    if (!sigsetjmp(here, 0)) now = unchanged_now(e, c);
+    int deferred = now < 0 && unassigned_read;
+    eval_restore(es);
+    error_restore(&er);
+    if (now < 0 && !deferred) now = unchanged_now(e, c);   /* the error, raised */
+    if (now >= 0) return now ? gen_cont(k) : 0;
+    Cont *last = mk_cont(e, c, NULL), *head = last, **at = &head;
+    last->unchanged = 2;
+    for (; k; k = k->next) {   /* k, with e last */
+        *at = mk_cont(k->e, k->c, last);
+        (*at)->unchanged = k->unchanged;
+        at = &(*at)->next;
+    }
+    return gen_cont(head);
+}
+
+/* UNCHANGED e put last in ENABLED: each variable still unassigned keeps
+   its value. */
+static int gen_kept(Expr *e, Ctx c, Cont *k) {
+    Value **free = NEWN(Value *, nvars + 1);
+    int n = 0;
+    for (int i = 0; i < nvars; i++)
+        if (!gen_target[i]) gen_target[i] = cur_state[i], free[n++] = (Value *)(intptr_t)i;
+    int r = unchanged_now(e, c) ? gen_cont(k) : 0;
+    while (n--) gen_target[(intptr_t)free[n]] = NULL;
+    return r;
 }
 
 /* What TLC is computing, as its messages name it. */

@@ -718,13 +718,18 @@ state takes among them, and fails if one does: `<>(FALSE /\ Head(<<>>)
 = 1)` is violated, and `<>(IF x > 5 THEN Head(<<>>) = 1 ELSE x = 3)`
 holds where `x` reaches 3. Manyan evaluates them as TLA⁺ defines `/\`
 and `IF`.
+In `ENABLED`, TLC fails on `UNCHANGED e` where `e` is neither a variable
+nor a tuple of them, as `x + 1`, and reads a variable not yet primed,
+with the message of a `WF_v(A)` whose `A` does not prime `v`. Manyan
+takes the rest of the action first, then keeps what is still
+unassigned: `ENABLED UNCHANGED (x + 1)` is TRUE, and so is
+`ENABLED (UNCHANGED (x % 2) /\ x' = x + 2)`. Neither checker chooses a
+value for a variable no conjunct assigns, as `ENABLED <<x <= 1>>_y`
+needs; TLC's message there is the `WF_v(A)` one, Manyan's that `y` is
+undefined, TLC's own for `ENABLED (x <= 1 /\ y' # y)`.
 
 Known gaps, not decisions, each to be closed:
 
-- `ENABLED UNCHANGED e` with `e` neither a variable nor a tuple of
-  them, as `x + 1`, is TRUE, but neither checker computes it: TLC fails
-  with the message of a `WF_v(A)` whose `A` does not prime `v`, and
-  Manyan with `x` undefined.
 - With CommunityModules, TLC prints no warning for a constant-level
   invariant that calls Functions' `Range` or `Inverse`; Manyan does.
 - An initial state holding a set filter under `UNION` whose predicate
