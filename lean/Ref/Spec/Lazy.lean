@@ -1227,4 +1227,40 @@ theorem pow_rep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb
     rw [powOf_ofInt_neg h hy hx]; exact rep_int _
   split at e2 <;> simp [undef, unknown, throw, throwThe, MonadExceptOf.throw] at e2
 
+/-! ## `IsFiniteSet` -/
+
+/-- `IsFiniteSet(S)`, as FiniteSets defines it: some sequence of `S`'s
+elements has each. -/
+noncomputable def isFiniteOf (M : Model U) (S : U) : U :=
+  M.bEx (M.Seq S) fun sq => M.bAll S fun s => M.bEx (M.intvl (M.ofInt 1) (M.Len sq)) fun n => M.eq (M.fapply sq n) s
+
+/-- A set of a list's elements is finite: the list, as a sequence, has
+each. -/
+theorem isFinite_enum (l : List U) : M.holds (M.isFiniteOf (M.enum l)) := by
+  unfold isFiniteOf
+  rw [holds_bEx]
+  refine ⟨M.seqOf l, (holds_mem_Seq h).2 ⟨l.length, (holds_mem_FuncSet h).2 ⟨by unfold seqOf; exact h.fcnIsAFcn _ _,
+    by unfold seqOf; exact DOMAIN_Fcn h _ _, fun x hx => ?_⟩⟩, ?_⟩
+  · obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
+    rw [seqOf_apply h hi]; exact (holds_mem_enum h).2 (List.getElem_mem hi)
+  · rw [holds_bAll]
+    intro s hs
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ((holds_mem_enum h).1 hs)
+    rw [holds_bEx]
+    refine ⟨M.ofInt (i + 1), ?_, by rw [seqOf_apply h hi]; exact holds_eq.2 rfl⟩
+    rw [Len_seqOf h, ← one_eq h]; exact (holds_mem_seqDom h).2 ⟨i, hi, rfl⟩
+
+/-- `IsFiniteSet(S)` of an enumerated `S`: TRUE, in every model. -/
+theorem isFinite_rep {k : _root_.Nat} {a r : Val} {A : U} (ra : Rep M ι a A)
+    (e : (tie Oracle.exec w k).strict "IsFiniteSet" [a] = .ok r) : Rep M ι r (M.isFiniteOf A) := by
+  have e' : (tie Oracle.exec w k).strict1 "IsFiniteSet" a = .ok r := by rw [← e]; unfold Ctx.strict; rfl
+  obtain ⟨ga, wa, rfl⟩ := ra
+  cases ga with
+  | @set l gl =>
+    have : (tie Oracle.exec w k).strict1 "IsFiniteSet" (.set l) = .ok (.bool true) := by unfold Ctx.strict1; rfl
+    rw [this] at e'; cases e'
+    refine rep_of_holds (by unfold isFiniteOf bEx; exact isBool_Ex) ?_
+    rw [ofVal_set]; simp only [iff_true]; exact isFinite_enum h _
+  | _ => unfold Ctx.strict1 at e'; simp [boolean, undef, throw, throwThe, MonadExceptOf.throw] at e'
+
 end Ref.Spec.Model
