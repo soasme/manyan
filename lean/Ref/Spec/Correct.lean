@@ -1000,14 +1000,16 @@ noncomputable def moment (M : Model U) (ι : _root_.String → U) (s t : State) 
 
 omit hw in
 /-- Where ref (`sem Oracle.exec`) gives a value of an expression of the
-fragment at a step from `s` to `t`, states of the module's variables,
+fragment at a step from `s` to `t`, or in `s` alone, states of the module's variables,
 every model of TLAPS's axioms gives the expression, its definitions the
 module's, that value at the step: an action ref finds TRUE holds in
 every model, one it finds FALSE in none. -/
-theorem sem_sound {OD : List _root_.String} (hD : DefsRep M ι w.defs Δ' OD) {s t : State}
-    (hs : ∀ p ∈ s, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2) (ht : ∀ p ∈ t, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
+theorem sem_sound {OD : List _root_.String} (hD : DefsRep M ι w.defs Δ' OD) {s : State} {t : Option State}
+    (hs : ∀ p ∈ s, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
+    (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     {e : Expr} (ce : Core OD e) {n : _root_.Nat} {v : Val}
-    (ev : Ref.sem Oracle.exec w n (.mk s (some t) false) [] e = .ok v) : Rep M ι v (M.den Δ' e (M.moment ι s t)) := by
+    (ev : Ref.sem Oracle.exec w n (.mk s t false) [] e = .ok v) :
+    Rep M ι v (M.den Δ' e (M.moment ι s (t.getD s))) := by
   have rep : ∀ (r : State), (∀ p ∈ r, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2) → ∀ x v, r.lookup x = some v →
       Rep M ι v (((r.lookup x).map (M.ofVal ι)).getD M.default) := fun r hr x v e => by
     have := hr _ (mem_of_lookup e)
@@ -1017,11 +1019,14 @@ theorem sem_sound {OD : List _root_.String} (hD : DefsRep M ι w.defs Δ' OD) {s
     rcases e : r.lookup x with _ | v
     · rfl
     · exact absurd (hr _ (mem_of_lookup e)).1 hx
-  refine ev_sound h hι (Δ := w.defs) rfl hv n OD (.mk s (some t) false) (M.moment ι s t)
-    ⟨rfl, fun x v e => rep s hs x v (by simpa using e), fun t' et x v e => by cases et; exact rep t ht x v e,
+  refine ev_sound h hι (Δ := w.defs) rfl hv n OD (.mk s t false) (M.moment ι s (t.getD s))
+    ⟨rfl, fun x v e => rep s hs x v (by simpa using e), fun t' et x v e => by subst et; exact rep t' (ht t' rfl) x v e,
       fun x hx => ?_⟩ [] Δ' e v (.nil hD) ce ev
-  show ((t.lookup x).map (M.ofVal ι)).getD M.default = ((s.lookup x).map (M.ofVal ι)).getD M.default
-  rw [none_of t ht x hx, none_of s hs x hx]
+  cases t with
+  | none => rfl
+  | some t =>
+    show ((t.lookup x).map (M.ofVal ι)).getD M.default = ((s.lookup x).map (M.ofVal ι)).getD M.default
+    rw [none_of t (ht t rfl) x hx, none_of s hs x hx]
 end
 
 end Ref.Spec.Model

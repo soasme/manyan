@@ -330,7 +330,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
 
 /-- Where ref gives a value of an expression of the fragment at a step
-from `s` to `t` in a module of definitions `defs` and variables `vars`,
+from `s` to `t`, or in `s` alone, in a module of definitions `defs` and variables `vars`,
 its constants of values `Γ`, every model of TLAPS's axioms gives the
 expression, as `sem` means it in the module, that value at the step: an
 action ref finds TRUE holds in every model, one it finds FALSE in none.
@@ -344,10 +344,11 @@ theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, �
     (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
     (hc : ∀ q ∈ defs, Core (opsOf defs) q.2.2)
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2)
-    {s t : State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2) (ht : ∀ p ∈ t, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
+    {s : State} {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
+    (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     {e : Expr} (ce : Core (opsOf defs) e) {n : _root_.Nat} {v : Val}
-    (ev : Ref.sem Oracle.exec { defs := constEnv Γ ++ defsEnv defs, vars } n (.mk s (some t) false) [] e = .ok v) :
-    Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s t)) :=
+    (ev : Ref.sem Oracle.exec { defs := constEnv Γ ++ defsEnv defs, vars } n (.mk s t false) [] e = .ok v) :
+    Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
   sem_sound h hι (w := { defs := constEnv Γ ++ defsEnv defs, vars }) hv (defsRep_scopeOf hΓ hn hr hc hm) hs ht ce ev
 
 end Ref.Spec.Model
