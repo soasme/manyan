@@ -115,6 +115,12 @@ theorem den_local {O : List _root_.String} {e : Expr} (ce : Core O e) {ρ ρ' : 
       fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
     have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h => exact h (by simp)
     cases b <;> first | contradiction | (rw [den, den] <;> first | exact hany | simp only [hS, hB])
+  | @Core.quant _ b _ s _ hb _ cs cb =>
+    have hS := den_local_set cs fun x hx => a x (.bindSet hx)
+    have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
+      fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
+    have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+    rcases hb with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
   | .letIn _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local cd fun x hx => a x (.letDef hx)]

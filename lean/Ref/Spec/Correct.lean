@@ -242,7 +242,8 @@ mutual
 literals, names (`BOOLEAN`, or bound to values or definitions, not
 operators), the operators `coreOps`, operators defined by `LET` applied
 to expressions, and the binders over a set but recursive functions and
-`SelectSeq`. -/
+`SelectSeq`; `\A`, `\E`, `CHOOSE` and `{e : x \in S}` over set
+expressions too. -/
 inductive Core : List _root_.String → Expr → Prop
   | bool {O} (b : Bool) : Core O (.bool b)
   | int {O} (k : _root_.Int) : Core O (.int k)
@@ -252,6 +253,8 @@ inductive Core : List _root_.String → Expr → Prop
   | call {O o} {args : List Expr} : o ∈ O → (∀ a ∈ args, Core O a) → Core O (.op o args)
   | bind {O} {b : Binder} {x : _root_.String} {s body : Expr} : b ≠ .recfcn → b ≠ .select → x ∉ reserved →
       Core O s → Core O body → Core O (.bind b x s body)
+  | quant {O} {b : Binder} {x : _root_.String} {s body : Expr} : (b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map) →
+      x ∉ reserved → SetE O s → Core O body → Core O (.bind b x s body)
   | letIn {O} {x : _root_.String} {d body : Expr} : x ∉ reserved → Core O d → Core O body → Core O (.letIn x [] d body)
   | prime {O e} : Core O e → Core O (.op "'" [e])
   | unchanged {O e} : Core O e → Core O (.op "UNCHANGED" [e])
@@ -487,12 +490,18 @@ theorem den_pre {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ'
   simp [List.map_map]; rfl
 
 omit h in
-theorem Core.not_any {O} {e : Expr} (c : Core O e) : (e matches .name "$any") = false := by
+theorem Core.not_any {O} {e : Expr} : Core O e → (e matches .name "$any") = false := fun c => by
   cases c with
   | @name _ x _ hx _ =>
     by_cases e : x = "$any"
     · subst e; exact absurd (of_decide_eq_true rfl) hx
     · simp [e]
+  | _ => rfl
+
+omit h in
+theorem SetE.not_any {O} {e : Expr} : SetE O e → (e matches .name "$any") = false := fun c => by
+  cases c with
+  | core c => exact c.not_any
   | _ => rfl
 
 section
@@ -639,6 +648,54 @@ theorem rep_canon {v : Val} {u : U} (r : Rep M ι v u) : Rep M ι v.canon u := b
   have ⟨w', e'⟩ := canon_sound h r.1 r.2.1
   exact ⟨ground_of_canon _ (canon_canon _) (ground_canon _ (ground_of_Ground r.1)), w', by rw [e', r.2.2]⟩
 
+omit hw hv in
+/-- A binder over a set with nothing kept unevaluated, of its body's values. -/
+theorem binder_rep {n : _root_.Nat}
+    (ih : ∀ {O} σ m, StRep M ι w.vars σ m → ∀ ρ ρ' e v, EnvRep M ι Δ Δ' O ρ ρ' → Core O e →
+      (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
+    {O} {σ : St} {m : Moment U} (hs : StRep M ι w.vars σ m) {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ')
+    {b : Binder} {x : _root_.String} {s body : Expr} {S₀ v : Val} (hr1 : b ≠ .recfcn) (hr2 : b ≠ .select)
+    (hx : x ∉ reserved) (hany : (s matches .name "$any") = false) (cb : Core O body)
+    (rS : Rep M ι S₀ (M.den ρ' s m)) (ev : (tie Oracle.exec w n).binder σ ρ b x S₀ body = .ok v) :
+    Rep M ι v (M.den ρ' (.bind b x s body) m) := by
+  generalize hc : tie Oracle.exec w n = c at ih ev
+  have hB : ∀ u, Ground u → M.Wf ι u → ∀ r, c.ev σ ((x, .val u) :: ρ) body = .ok r →
+      Rep M ι r (M.den ((x, .exp fun _ => M.ofVal ι u) :: ρ') body m) := fun u gu wu r er =>
+    ih σ m hs _ _ body r (.val hx ⟨gu, wu, rfl⟩ hr) cb er
+  obtain ⟨gS, wS, eS⟩ := rS
+  simp only [den]
+  cases gS with
+  | @set l gl =>
+    have hl : ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩
+    unfold Ctx.binder at ev
+    cases b <;> simp only at ev ⊢
+    · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
+      split
+      · exfalso; simp_all
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [eS, ofVal_set]
+      exact rep_of_holds isBool_All ((all_holds h hB hl (boolean_ok er)))
+    · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
+      split
+      · exfalso; simp_all
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [eS, ofVal_set]
+      exact rep_of_holds isBool_Ex ((ex_holds h hB hl (boolean_ok er)))
+    · split
+      · exfalso; simp_all
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [eS, ofVal_set]
+      exact choose_rep h hc.symm hB hl ev
+    · rw [eS, ofVal_set]; exact filter_rep h hι hc.symm hB hl ev
+    · rw [eS, ofVal_set]; exact map_rep h hι hc.symm hB hl ev
+    · rw [eS, ofVal_set]; exact fcn_rep h hι hc.symm hB hl ev
+    · exact absurd rfl hr1
+    · exact absurd rfl hr2
+  | _ =>
+    cases b <;> simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
+      MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind] at ev hr1 hr2
+
+
 theorem eval_rep {n : _root_.Nat}
     (ih : ∀ {O} σ m, StRep M ι w.vars σ m → ∀ ρ ρ' e v, EnvRep M ι Δ Δ' O ρ ρ' → Core O e →
       (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
@@ -751,48 +808,26 @@ theorem eval_rep {n : _root_.Nat}
       exact rep_ofBool (connective_rep ho' (side a (by simp)) (side b (by simp)) ec)
   | bind hr1 hr2 hx cs cb =>
     rename_i b x s body
-    generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ih σ m hs ρ ρ' s S₀ hr cs es
-    rw [force_ground c rS.1] at ef; cases ef
-    have hB : ∀ u, Ground u → M.Wf ι u → ∀ r, c.ev σ ((x, .val u) :: ρ) body = .ok r →
-        Rep M ι r (M.den ((x, .exp fun _ => M.ofVal ι u) :: ρ') body m) := fun u gu wu r er =>
-      ih σ m hs _ _ body r (.val hx ⟨gu, wu, rfl⟩ hr) cb er
-    obtain ⟨gS, wS, eS⟩ := rS
-    simp only [den]
-    cases gS with
-    | @set l gl =>
-      have hl : ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩
-      unfold Ctx.binder at ev
-      cases b <;> simp only at ev ⊢
-      · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
-        split
-        · exfalso; cases cs with | name _ hx' _ => exact absurd (of_decide_eq_true rfl) hx'
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [eS, ofVal_set]
-        exact rep_of_holds isBool_All ((all_holds h hB hl (boolean_ok er)))
-      · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
-        split
-        · exfalso; cases cs with | name _ hx' _ => exact absurd (of_decide_eq_true rfl) hx'
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [eS, ofVal_set]
-        exact rep_of_holds isBool_Ex ((ex_holds h hB hl (boolean_ok er)))
-      · split
-        · exfalso; cases cs with | name _ hx' _ => exact absurd (of_decide_eq_true rfl) hx'
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [eS, ofVal_set]
-        exact choose_rep h hc.symm hB hl ev
-      · rw [eS, ofVal_set]; exact filter_rep h hι hc.symm hB hl ev
-      · rw [eS, ofVal_set]; exact map_rep h hι hc.symm hB hl ev
-      · rw [eS, ofVal_set]; exact fcn_rep h hι hc.symm hB hl ev
-      · exact absurd rfl hr1
-      · exact absurd rfl hr2
-    | _ =>
-      cases b <;> simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
-        MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind] at ev hr1 hr2
-
+    rw [force_ground _ rS.1] at ef; cases ef
+    exact binder_rep h hι ih hs hr hr1 hr2 hx cs.not_any cb rS ev
+  | quant hb hx cs cb =>
+    rename_i b x s body
+    simp only [Ctx.eval] at ev
+    obtain ⟨S, eS, ev⟩ := bind_ok ev
+    obtain ⟨S₀, es, ef⟩ := bind_ok eS
+    have rS := ihS σ m hs ρ ρ' s S₀ hr cs es
+    rw [rS.force] at ef; cases ef
+    have hr1 : b ≠ .recfcn := by rcases hb with rfl | rfl | rfl | rfl <;> nofun
+    have hr2 : b ≠ .select := by rcases hb with rfl | rfl | rfl | rfl <;> nofun
+    rcases rS with rS | ⟨⟨L, rfl⟩, -, -⟩
+    · exact binder_rep h hι ih hs hr hr1 hr2 hx cs.not_any cb rS ev
+    · rcases hb with rfl | rfl | rfl | rfl <;> cases L <;>
+        simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
+          MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind, tie_O, Oracle.exec] at ev
   | letIn hx cd cb =>
     rename_i x d body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
