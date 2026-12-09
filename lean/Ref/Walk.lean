@@ -172,6 +172,15 @@ theorem SRel.at_cur {r vars E} (hS : SRel r vars E) {σ1 σ2} (h : E σ1 σ2) (n
     E (.mk σ1.cur nxt p) (.mk σ2.cur nxt p) := by
   rw [hS.cur h]; exact hS.refl _
 
+/-- Whether an expression is of constant level depends on the world alone. -/
+theorem Ctx.constLevel_w {c1 c2 : Ctx} (hw : c1.w = c2.w) : c1.constLevel = c2.constLevel := by
+  have l : c1.lookup = c2.lookup := by funext ρ x; unfold Ctx.lookup; rw [hw]
+  have a : c1.arg = c2.arg := by funext ρ e; unfold Ctx.arg; rw [hw]
+  funext n
+  induction n with
+  | zero => funext ρ e; cases e <;> rfl
+  | succ n ih => funext ρ e; cases e <;> simp only [Ctx.constLevel, l, a, hw, ih]
+
 /-- Two contexts: the same world, related oracles, and related answers
 at related states. -/
 structure CRel (r : Rel) (E : St → St → Prop) (c1 c2 : Ctx) : Prop where
@@ -327,7 +336,7 @@ theorem strict_rel (o vs) : r.R (c1.strict o vs) (c2.strict o vs) := by
     | walk
 
 theorem unchanged_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ e) : r.R (c1.unchanged σ1 ρ e) (c2.unchanged σ2 ρ e) := by
-  unfold Ctx.unchanged; rw [← h.S.primed hσ]; walk
+  unfold Ctx.unchanged; rw [← h.S.primed hσ, Ctx.constLevel_w h.w]; walk
 
 theorem force_rel (v) : r.R (c1.force v) (c2.force v) := by
   unfold Ctx.force; walk

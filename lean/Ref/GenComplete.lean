@@ -804,7 +804,7 @@ theorem eval_tuple {k σ ρ vs r} (hl : (tie O w k).lookup ρ "<<>>" = none)
   dsimp only at he
   rw [op_strict _ hl (by simp [special])] at he
   unfold Ctx.op.strictOp at he
-  simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at he
+  simp only [Ctx.strictOps, List.contains, List.elem] at he
   cases hm : vs.mapM ((tie O w k).ev σ ρ) with
   | error => rw [hm] at he; cases he
   | ok as =>
@@ -1049,6 +1049,72 @@ theorem var_cur_ok {s : State} {nx x u} (h : Ctx.var (St.mk s nx false) x = .ok 
   | none => rw [hx] at h; cases h
   | some v => rw [hx] at h; cases h; rfl
 
+/-- A constant names no variable `UNCHANGED` keeps. -/
+theorem constLevel_leaves {n k s} : ∀ fuel m ρ e xs, (tie O w k).constLevel m ρ e = true →
+    (Gen.mk (tie O w n) s).leaves fuel ρ e = some xs → xs = []
+  | 0, _, _, _, _, _, hl => by simp [Gen.leaves] at hl
+  | _ + 1, 0, _, _, _, hc, _ => by simp [Ctx.constLevel] at hc
+  | fuel + 1, m + 1, ρ, e, xs, hc, hl => by
+    have hk := tie_lookup O w n k
+    cases e with
+    | name x =>
+      simp only [Gen.leaves, hk] at hl
+      simp only [Ctx.constLevel] at hc
+      cases hx : (tie O w k).lookup ρ x with
+      | none => simp only [hx] at hl hc; split at hl <;> simp_all [tie_w]
+      | some d => cases d with
+        | val v => simp [hx] at hl
+        | expr d ρ' => simp only [hx] at hl hc; exact constLevel_leaves fuel m _ _ xs hc hl
+        | op ps d ρ' => cases ps with
+          | nil => simp only [hx] at hl hc; exact constLevel_leaves fuel m _ _ xs hc hl
+          | cons => simp [hx] at hl
+    | op o args =>
+      simp only [Ctx.constLevel] at hc
+      by_cases ho : o = "<<>>"
+      · subst ho
+        simp only [Gen.leaves, hk] at hl
+        cases hx : (tie O w k).lookup ρ "<<>>" with
+        | some d => simp [hx] at hl
+        | none =>
+          simp only [hx, Option.isNone_none, ite_true] at hl
+          simp only [hx, Bool.and_eq_true, List.all_eq_true] at hc
+          have each : ∀ (as : List Expr) ys, (∀ a ∈ as, (tie O w k).constLevel m ρ a = true) →
+              as.mapM ((Gen.mk (tie O w n) s).leaves fuel ρ) = some ys → ∀ l ∈ ys, l = [] := by
+            intro as
+            induction as with
+            | nil => intro ys _ h; simp at h; subst h; simp
+            | cons a as ih =>
+              intro ys hs h
+              simp only [List.mapM_cons] at h
+              cases ha : (Gen.mk (tie O w n) s).leaves fuel ρ a with
+              | none => simp [ha] at h
+              | some la =>
+                cases hr : as.mapM ((Gen.mk (tie O w n) s).leaves fuel ρ) with
+                | none => simp [ha, hr] at h
+                | some lr =>
+                  simp [ha, hr] at h; subst h
+                  intro l hl
+                  rcases List.mem_cons.mp hl with rfl | hl
+                  · exact constLevel_leaves fuel m ρ a l (hs a (List.mem_cons_self ..)) ha
+                  · exact ih lr (fun b hb => hs b (List.mem_cons_of_mem _ hb)) hr l hl
+          cases hm : args.mapM ((Gen.mk (tie O w n) s).leaves fuel ρ) with
+          | none => simp [hm] at hl
+          | some ys =>
+            simp only [hm, Option.map_some, Option.some.injEq, Functor.map] at hl
+            subst hl
+            exact List.flatten_eq_nil_iff.mpr (each args ys hc.2 hm)
+      · simp only [Gen.leaves, hk, tie_arg O w n k] at hl
+        cases hx : (tie O w k).lookup ρ o with
+        | none => simp [hx] at hl
+        | some d => cases d with
+          | op ps d ρ' =>
+            simp only [hx, Bool.and_eq_true] at hl hc
+            split at hl
+            · exact constLevel_leaves fuel m _ _ xs hc.2 hl
+            · cases hl
+          | _ => simp [hx] at hl
+    | _ => simp [Gen.leaves] at hl
+
 /-- Each variable an `UNCHANGED v` that holds keeps, a state completing
 `t` gives the value of the current state. -/
 theorem unchanged_keeps (hA : O.Apart) {n s t' ρ v fuel xs k}
@@ -1059,6 +1125,8 @@ theorem unchanged_keeps (hA : O.Apart) {n s t' ρ v fuel xs k}
   unfold Ctx.unchanged at hu
   have hp : (nextAt (some s) t').primed = false := rfl
   simp only [hp, Bool.false_eq_true, ite_false, bind, Except.bind] at hu
+  split at hu
+  · rename_i hc; intro x hx; rw [constLevel_leaves fuel 100 ρ v xs hc hl] at hx; cases hx
   cases ha : (tie O w k).ev (St.mk (nextAt (some s) t').cur (nextAt (some s) t').nxt true) ρ v with
   | error => rw [ha] at hu; cases hu
   | ok a =>
@@ -1281,7 +1349,7 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     rw [hxn] at hu; cases hu
                   next =>
                     unfold Ctx.op.strictOp at hk
-                    simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at hk
+                    simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
                     | error => simp [hla, bind, Except.bind] at hk
                     | ok a =>
@@ -1333,7 +1401,7 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     dsimp only at hk
                     rw [op_strict _ (by rw [tie_lookup O w k n]; exact hl) (by simp [special])] at hk
                     unfold Ctx.op.strictOp at hk
-                    simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at hk
+                    simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
                     | error => simp [hla, bind, Except.bind] at hk
                     | ok a =>
@@ -1408,7 +1476,7 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     unfold Ctx.eval Ctx.op Ctx.op.strictOp at hk
                     dsimp only at hk
                     rw [tie_lookup O w k n, hl] at hk
-                    simp only [Ctx.strictOps, List.contains, List.elem, Bool.not_true, Bool.false_eq_true, ite_false] at hk
+                    simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
                     | error => simp [hla, bind, Except.bind] at hk
                     | ok a =>
