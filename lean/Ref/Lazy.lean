@@ -173,14 +173,21 @@ open Classical
 /-! What the definition's answers about a set are, where it answers. -/
 
 theorem all_ok {m p : Val → M Bool} {b} (h : (Oracle.classical χ).all m p = .ok b) :
-    (∀ v, m v = .ok true → p v = .ok true ∨ p v = .ok false) ∧
-      b = decide (∀ v, m v = .ok true → p v = .ok true) := by
+    b = decide (∀ v, m v = .ok true → p v = .ok true) ∧
+      (b = false → ∃ v, m v = .ok true ∧ p v = .ok false) := by
   simp only [Oracle.classical] at h
   split at h
   · split at h
-    · simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact ⟨‹_›, h.symm⟩
-    · cases h
+    · rename_i hf
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      obtain ⟨v, hv, e⟩ := hf
+      exact ⟨(decide_eq_false fun hall => by simp [hall v hv] at e).symm, fun _ => ⟨v, hv, e⟩⟩
+    · split at h
+      · simp only [pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        exact ⟨(decide_eq_true ‹_›).symm, fun h => by cases h⟩
+      · cases h
   · cases h
 
 theorem same_ok {a b : Val → M Bool} {r} (h : (Oracle.classical χ).same a b = .ok r) :
@@ -218,14 +225,15 @@ theorem choose_ok {sat : Val → M Bool} {r} (h : (Oracle.classical χ).choose s
 theorem classical_all {m1 m2 p1 p2 : Val → M Bool} (hm : ∀ v, m1 v = .ok true ↔ m2 v = .ok true)
     (hp : ∀ v, Agree (p1 v) (p2 v)) : Agree ((Oracle.classical χ).all m1 p1) ((Oracle.classical χ).all m2 p2) := by
   intro x y h1 h2
-  obtain ⟨c1, rfl⟩ := all_ok h1
-  obtain ⟨c2, rfl⟩ := all_ok h2
-  apply decide_eq_decide.2
-  have e : ∀ v, m1 v = .ok true → p1 v = p2 v := fun v hv => by
-    rcases c1 v hv with h | h <;> rcases c2 v ((hm v).1 hv) with h' | h' <;>
-      first | (rw [h, h']; done) | exact absurd (hp v _ _ h h') (by decide)
-  exact ⟨fun h v hv => (e v ((hm v).2 hv)) ▸ h v ((hm v).2 hv),
-         fun h v hv => (e v hv).symm ▸ h v ((hm v).1 hv)⟩
+  obtain ⟨e1, f1⟩ := all_ok h1
+  obtain ⟨e2, f2⟩ := all_ok h2
+  cases x <;> cases y
+  · rfl
+  · obtain ⟨v, hv, hp1⟩ := f1 rfl
+    exact absurd (hp v _ _ hp1 (of_decide_eq_true e2.symm v ((hm v).1 hv))) (by decide)
+  · obtain ⟨v, hv, hp2⟩ := f2 rfl
+    exact absurd (hp v _ _ (of_decide_eq_true e1.symm v ((hm v).2 hv)) hp2) (by decide)
+  · rfl
 
 theorem classical_same_left {a1 a2 b : Val → M Bool} (h : ∀ v, a1 v = .ok true ↔ a2 v = .ok true) :
     Agree ((Oracle.classical χ).same a1 b) ((Oracle.classical χ).same a2 b) := by
@@ -535,7 +543,7 @@ variable {χ : (Val → Prop) → Val} {l : List Val}
 theorem classical_all_list {m p : Val → M Bool} (hm : ∀ v, m v = .ok true ↔ v ∈ l) :
     Agree (strictAll (l.map p)) ((Oracle.classical χ).all m p) := by
   intro x y h1 h2
-  rw [(all_ok h2).2]
+  rw [(all_ok h2).1]
   apply bool_of_iff
   rw [strictAll_ok h1]
   simp only [decide_eq_true_eq, hm]
@@ -734,7 +742,7 @@ theorem all_natNoA : (tie (.classical χ) w (n + 4)).all natNoA (fun _ => .ok fa
   show (tie (.classical χ) w (n + 4)).O.all (fun v => (tie (.classical χ) w (n + 4)).mem v natNoA) _ = _
   simp only [tie_O, mem_natNoA]
   simp [Oracle.classical, decided, known, pure, Except.pure]
-  exact ⟨.int 0, rfl⟩
+  exact fun h => absurd (h (.int 0)) (by decide)
 
 theorem exists_above : ∀ l : List Val, ∃ k : Int, 0 ≤ k ∧ ∀ j, .int j ∈ l → j < k
   | [] => ⟨0, Int.le_refl 0, by simp⟩

@@ -117,10 +117,11 @@ agree: `Nat \ {"a"}` would have no members.
 It answers a question about a set where the answer cannot change with a
 deeper evaluation: `unknown` while membership or what it depends on is. -/
 noncomputable def Oracle.classical (χ : (Val → Prop) → Val) : Oracle where
+  -- A member that makes the body FALSE decides it, whatever the others do.
   all mem p :=
     if decided mem ∧ ∀ v, mem v = .ok true → known (p v) then
-      if ∀ v, mem v = .ok true → p v = .ok true ∨ p v = .ok false then
-        pure (decide (∀ v, mem v = .ok true → p v = .ok true))
+      if ∃ v, mem v = .ok true ∧ p v = .ok false then pure false
+      else if ∀ v, mem v = .ok true → p v = .ok true then pure true
       else undef "a quantifier whose body TLA⁺ leaves unspecified"
     else unknown "a quantifier over a set nested too deep"
   same a b :=
@@ -525,10 +526,10 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   -- where some value makes `p` TRUE, whatever `p` is elsewhere.
   | .all => match S with
     | .set l => .bool <$> boolean (allOf (l.map test))
-    | _ => .bool <$> c.all S test
+    | _ => .bool <$> boolean (c.all S test)
   | .ex => match S with
     | .set l => .bool <$> boolean (anyOf (l.map test))
-    | _ => .bool <$> c.any S test
+    | _ => .bool <$> boolean (c.any S test)
   | .choose => match S with
     | .set l => do
       let sat ← l.filterM test

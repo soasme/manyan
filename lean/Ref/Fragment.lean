@@ -998,17 +998,27 @@ theorem classical_all_good {mem p : Val → M Bool} {P Q : Val → Prop}
     have hpv : ∀ v, P v → ∃ b, p v = .ok b ∧ (b = true ↔ Q v) := fun v hv =>
       hp v hv (hk v ((hmem v).2 hv))
     split
-    rotate_left
-    · rename_i hn
-      exact absurd (fun v e => by
-        obtain ⟨b, e', -⟩ := hpv v ((hmem v).1 e); rw [e']; cases b <;> simp) hn
-    refine Good.pure ?_
-    simp only [decide_eq_true_eq]
-    refine forall_congr' fun v => ?_
-    rw [hmem v]
-    refine ⟨fun h hv => ?_, fun h hv => ?_⟩
-    · obtain ⟨b, e, hb⟩ := hpv v hv; rw [e] at h; cases h hv; exact hb.1 rfl
-    · obtain ⟨b, e, hb⟩ := hpv v hv; rw [e, hb.2 (h hv)]
+    · rename_i hf
+      obtain ⟨v, hv, e⟩ := hf
+      obtain ⟨b, e', hb⟩ := hpv v ((hmem v).1 hv)
+      rw [e] at e'; cases e'
+      refine Good.pure ?_
+      simp only [Bool.false_eq_true, false_iff, not_forall]
+      exact ⟨v, (hmem v).1 hv, fun hq => absurd (hb.2 hq) (by decide)⟩
+    · rename_i hf
+      split
+      · rename_i ht
+        refine Good.pure ?_
+        simp only [true_iff]
+        intro v hv
+        obtain ⟨b, e, hb⟩ := hpv v hv
+        rw [ht v ((hmem v).2 hv)] at e; cases e; exact hb.1 rfl
+      · rename_i hn
+        exact absurd (fun v e => by
+          obtain ⟨b, e', -⟩ := hpv v ((hmem v).1 e)
+          cases b
+          · exact absurd ⟨v, e, e'⟩ hf
+          · exact e') hn
   · exact Good.unknown
 
 open Classical in
@@ -4902,7 +4912,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     simp only
     rcases hS.cases_set with ⟨l, rfl⟩ | ⟨rfl, s', rfl⟩
     · exact (boolean_good (elems_allOf (Fits.elems hS) test)).map fun b hb => holds_bool dA hb
-    · exact (all_good n (by omega) hS fun v hv => test v v ⟨hS.2.2.1 v hv, rfl⟩ hv).map
+    · exact (boolean_good (all_good n (by omega) hS fun v hv => test v v ⟨hS.2.2.1 v hv, rfl⟩ hv)).map
         fun b hb => holds_bool dA hb
   | @ex _ _ ρ' δ' x s p κ _ hp ihs ihp =>
     fragcase
@@ -4932,8 +4942,8 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         asBool_good (ihp j k (Below.refl j k) y u hy hF rfl rfl n hn σ)
       exact (boolean_good ha).map fun b hb => holds_bool dE hb
     unfold Ctx.any
-    refine (h.map (Ψ := fun b => b = true ↔ ∃ y, Den.mem _ P y ∧ (den (δ'.bind x ⟨_, y⟩) p).holds)
-      fun b hb => ?_).map fun b hb => holds_bool dE hb
+    refine (boolean_good (h.map (Ψ := fun b => b = true ↔ ∃ y, Den.mem _ P y ∧ (den (δ'.bind x ⟨_, y⟩) p).holds)
+      fun b hb => ?_)).map fun b hb => holds_bool dE hb
     cases b
     · simp only [Bool.not_false, true_iff]
       exact Classical.byContradiction fun hne => by

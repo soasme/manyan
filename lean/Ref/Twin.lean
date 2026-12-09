@@ -131,7 +131,7 @@ theorem subseteq_atomSet {χ w n} {S T : Val} {x y : List Val}
     simp only [decide_eq_true_eq, hTm]
   | lazy s =>
     rw [all_lazy hSs, tie_O] at h
-    rw [(all_ok h).2]
+    rw [(all_ok h).1]
     exact decide_eq_decide.2 ⟨fun h v hv => (hTm v).1 (h v ((hSm v).2 hv)),
       fun h v hv => (hTm v).2 (h v ((hSm v).1 hv))⟩
   | _ => cases hSs
@@ -600,7 +600,7 @@ theorem equal_fcn_twin_left {g h : List (Val × Val)} {D : Lazy} {x e ρ σ}
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   rw [all_lazy hD, tie_O]
   intro b1 b2 h1 h2
-  obtain ⟨-, rfl⟩ := all_ok h2
+  obtain ⟨rfl, -⟩ := all_ok h2
   have mem3 v : (tie (.classical χ) w (m + 3)).mem v (.lazy D) = .ok true ↔ v ∈ g.map Prod.fst :=
     mem_lazy_atoms (n := m + 1) gk hm3 v
   have hp : ∀ p ∈ g, (part ((tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) p.1) >>= fun a =>

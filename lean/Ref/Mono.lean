@@ -145,9 +145,12 @@ theorem mono_classical (χ) : ORel Refines.rel (Oracle.classical χ) (Oracle.cla
     have em v : m1 v = .ok true ↔ m2 v = .ok true := (hm v).ok_iff (d v) true
     have ep v (hv : m1 v = .ok true) x : p1 v = .ok x ↔ p2 v = .ok x := (hp v).ok_iff (k v hv) x
     apply Refines.ite_iff
-    · exact forall_congr' fun v => imp_congr_ctx (em v) fun hv => by
-        rw [ep v ((em v).2 hv), ep v ((em v).2 hv)]
-    · exact Refines.decide (forall_congr' fun v => imp_congr_ctx (em v) fun hv => ep v ((em v).2 hv) true)
+    · exact exists_congr fun v => ⟨fun ⟨hv, e⟩ => ⟨(em v).1 hv, (ep v hv false).1 e⟩,
+        fun ⟨hv, e⟩ => ⟨(em v).2 hv, (ep v ((em v).2 hv) false).2 e⟩⟩
+    · exact Refines.refl
+    apply Refines.ite_iff
+    · exact forall_congr' fun v => imp_congr_ctx (em v) fun hv => ep v ((em v).2 hv) true
+    · exact Refines.refl
     · exact Refines.undef
   same a1 a2 b1 b2 ha hb := by
     simp only [Oracle.classical]
