@@ -22,7 +22,7 @@ record sets too), `\subseteq`, `\subset`, `\supseteq`, `\supset`,
 functions `f[x \in S] == e` over a set ref enumerates (`recfcn_rep`: ref's
 function is the one `CHOOSE` picks, the only one satisfying the
 definition, as ref finds `e`'s values with `f` applied only deeper);
-`SelectSeq(s, LAMBDA x : P)` of a sequence (`selectOf_seq`); records
+`SelectSeq(s, LAMBDA x : P)` of a sequence (`selectOf_seq`); `STRING` as a set; records
 `[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; and `CASE`,
 with `OTHER` or not. `sem_sound` states it at a step between two states.
 -/
@@ -116,7 +116,7 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
 def reserved : List _root_.String :=
-  "$self" :: "'" :: "UNCHANGED" :: "Nat" :: "Int" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: coreOps ++ prelude.map (·.1)
+  "$self" :: "'" :: "UNCHANGED" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: coreOps ++ prelude.map (·.1)
 
 omit h in
 theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
@@ -319,6 +319,7 @@ inductive SetE : List _root_.String → List _root_.String → Expr → Prop
   | name {O R x} : x ∉ reserved → x ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] → x ∉ R → SetE O R (.name x)
   | nat {O R} : SetE O R (.name "Nat")
   | int {O R} : SetE O R (.name "Int")
+  | string {O R} : SetE O R (.name "STRING")
   | subset {O R a} : SetE O R a → SetE O R (.op "SUBSET" [a])
   | seq {O R a} : SetE O R a → SetE O R (.op "Seq" [a])
   | funSet {O R a b} : Core O R a → SetE O R b → SetE O R (.op "->" [a, b])
@@ -819,6 +820,8 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
     rw [den, (hr.lookup_op (show "Nat" ∈ reserved by simp [reserved]) (by decide) (by decide)).2]; rfl
   | n + 1, _, .int =>
     rw [den, (hr.lookup_op (show "Int" ∈ reserved by simp [reserved]) (by decide) (by decide)).2]; rfl
+  | n + 1, _, .string =>
+    rw [den, (hr.lookup_op (show "STRING" ∈ reserved by simp [reserved]) (by decide) (by decide)).2]; rfl
   | n + 1, hk, .recordSet _ => simp [Ctx.constLevel] at hk
   | n + 1, hk, @SetE.subset _ _ _ ca =>
     refine const_set_args hw hr (show "SUBSET" ∈ setOps by decide) hk fun b hb hb' => ?_
@@ -841,7 +844,7 @@ end
 end
 
 section
-variable {w : World} (hι : ∀ x y, ι x = ι y → x = y) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int"], x ∉ w.vars)
+variable {w : World} (hι : ∀ x y, ι x = ι y → x = y) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ w.vars)
 include hι hw hv
 
 
@@ -1684,6 +1687,13 @@ theorem eval_set_rep {n N : _root_.Nat}
       Bool.false_eq_true, ↓reduceIte, Ctx.constant] at ev
     cases ev
     rw [den, l2]; exact setRep_lazy rfl (memRep_int h)
+  | string =>
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "STRING" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl : (tie Oracle.exec w n).lookup ρ "STRING" = none := by rw [lookup_eq, hw, l1]
+    simp only [Ctx.eval, hl, tie_w, show w.vars.contains "STRING" = false by simpa using hv "STRING" (by simp),
+      Bool.false_eq_true, ↓reduceIte, Ctx.constant] at ev
+    cases ev
+    rw [den, l2]; exact setRep_lazy rfl (memRep_string h)
   | @subset _ _ a ca =>
     obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (by decide) ev fun b hb => by
       simp only [List.mem_singleton] at hb; subst hb; exact fS _ ca

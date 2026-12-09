@@ -183,7 +183,7 @@ theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {�
     M.den ρ e = M.den ρ' e := by
   match cs with
   | .core ce => exact den_local ce a
-  | .name .. | .nat | .int => rw [den, den, a _ .name]
+  | .name .. | .nat | .int | .string => rw [den, den, a _ .name]
   | .subset ca | .seq ca =>
     exact den_op_congr1 a (den_local_set ca fun x hx => a x (.arg (.head _) hx)) ca.not_lambda
   | .funSet ca cb =>
@@ -406,7 +406,7 @@ and mention no definition made after them nor themselves; its
 constants' values stand for their elements. -/
 theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars : List _root_.String} (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int"], x ∉ vars)
+    {vars : List _root_.String} (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars)
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
     {S : List _root_.String}
