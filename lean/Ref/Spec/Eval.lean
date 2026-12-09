@@ -207,7 +207,8 @@ theorem isBool_mem {x A : U} : M.IsBool (M.mem x A) := mem_bool h x A
 def coreOps : List _root_.String :=
   ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
    "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app",
-   "\\subseteq", "\\cup", "\\cap", "\\", "Len", "\\div", "%", "\\supseteq", "\\subset", "\\supset"]
+   "\\subseteq", "\\cup", "\\cap", "\\", "Len", "\\div", "%", "\\supseteq", "\\subset", "\\supset",
+   "UNION"]
 
 omit h in
 /-- A list of values standing for a list's elements. -/
