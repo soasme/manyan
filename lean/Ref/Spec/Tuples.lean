@@ -11,6 +11,11 @@ each the tuple of its characters as pairs of nibbles (`str_inj`).
 namespace Ref.Spec.Model
 variable {U : Type _}
 
+/-- `s \o t`, as Sequences defines it. -/
+def concat (M : Model U) (A B : U) : U :=
+  M.Fcn (M.intvl (M.ofInt 1) (M.addint (M.Len A) (M.Len B)))
+    fun k => M.cond (M.leq k (M.Len A)) (M.fapply A k) (M.fapply B (M.subint k (M.Len A)))
+
 /-- `i + 1` to the `i`-th element of `l`. -/
 def seqGraph (M : Model U) (l : List U) : List (U × U) :=
   ((List.range l.length).map fun (i : _root_.Nat) => M.ofInt ((i : _root_.Int) + 1)).zip l
@@ -137,6 +142,33 @@ theorem seqOf_inj {l l' : List U} (e : M.seqOf l = M.seqOf l') : l = l' := by
   apply List.ext_getElem hn
   intro i h1 h2
   rw [← seqOf_apply h h1, ← seqOf_apply h h2, e]
+
+theorem seqOf_Len_apply (l : List U) : M.Len (M.seqOf l) = M.ofInt l.length ∧
+    ∀ i (hi : i < l.length), M.fapply (M.seqOf l) (M.ofInt (i + 1)) = l[i] :=
+  ⟨Len_seqOf h l, fun _ hi => seqOf_apply h hi⟩
+
+/-- `s \o t` as Sequences defines it, of sequences of `l₁` and `l₂`: the
+sequence of `l₁ ++ l₂`. -/
+theorem concat_seqOf {A B : U} {l₁ l₂ : List U} (hA : M.Len A = M.ofInt l₁.length)
+    (fA : ∀ i (hi : i < l₁.length), M.fapply A (M.ofInt (i + 1)) = l₁[i])
+    (hB : M.Len B = M.ofInt l₂.length) (fB : ∀ i (hi : i < l₂.length), M.fapply B (M.ofInt (i + 1)) = l₂[i]) :
+    M.concat A B = M.seqOf (l₁ ++ l₂) := by
+  unfold concat
+  rw [hA, hB, addint_ofInt h, ← one_eq h]
+  have hn : ((l₁ ++ l₂).length : _root_.Int) = l₁.length + l₂.length := by simp
+  unfold seqOf
+  rw [← hn]
+  apply Fcn_congr h
+  intro k hk
+  obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hk
+  rw [lookup_seq h hi]
+  by_cases e : i < l₁.length
+  · rw [cond_pos ((holds_leq_ofInt h).2 (by omega)), fA i e, List.getElem_append_left]
+  · rw [cond_neg (fun e' => e (by have := (holds_leq_ofInt h).1 e'; omega)), subint_ofInt h]
+    simp only [List.length_append] at hi
+    have := fB (i - l₁.length) (by omega)
+    rw [show ((i : _root_.Int) + 1 - l₁.length) = ((i - l₁.length : _root_.Nat) : _root_.Int) + 1 by omega, this,
+      List.getElem_append_right (by omega)]
 
 /-- Tuples with different elements differ. -/
 theorem tuple_inj {l l' : List U} (e : M.tuple l = M.tuple l') : l = l' := by

@@ -335,6 +335,22 @@ theorem filterM_total {α} {p : α → Ref.M Bool} {l r : List α} (e : l.filter
   exact filterAuxM_total e1
 
 omit h in
+theorem option_mapM_get {α β} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r →
+    ∀ i (hi : i < l.length) (hr : i < r.length), f l[i] = some r[i]
+  | [], _, _, _, hi, _ => absurd hi (by simp)
+  | a :: l, r, e, i, hi, hr => by
+    rw [List.mapM_cons] at e
+    rcases ea : f a with _ | b
+    · simp [ea, bind, Option.bind] at e
+    rcases el : l.mapM f with _ | r'
+    · simp [ea, el, bind, Option.bind] at e
+    simp only [ea, el, bind, Option.bind, pure, Option.some.injEq] at e
+    subst e
+    cases i with
+    | zero => exact ea
+    | succ i => exact option_mapM_get el i (by simpa using hi) (by simpa using hr)
+
+omit h in
 theorem option_mapM_some {α β} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r →
     r.length = l.length ∧ ∀ a ∈ l, ∃ b, f a = some b
   | [], r, e => by cases e; simp
@@ -397,6 +413,28 @@ theorem seq_dom {g : List (Val × Val)} {l : List Val} (e : (Val.fcn g).seq? = s
   have hKR := subset_of_nodup_length hR hRK (by simp)
   intro z; exact ⟨fun hz => hKR hz, fun hz => hRK hz⟩
 
+omit h in
+/-- A sequence's `i`-th element is its function's at `i + 1`. -/
+theorem seq_get {g : List (Val × Val)} {l : List Val} (e : (Val.fcn g).seq? = some l) {i : _root_.Nat}
+    (hi : i < l.length) : (Val.int (i + 1 : _root_.Nat), l[i]) ∈ g := by
+  unfold Val.seq? at e
+  obtain ⟨hlen, -⟩ := option_mapM_some e
+  simp only [List.length_range] at hlen
+  have := option_mapM_get e i (by simp; omega) hi
+  simp only [List.getElem_range] at this
+  obtain ⟨⟨k, v⟩, hp, rfl⟩ := Option.map_eq_some_iff.1 this
+  have hpk := List.find?_some hp
+  cases k <;> simp at hpk
+  subst hpk
+  exact List.mem_of_find?_eq_some hp
+
+theorem seq_apply {g : List (Val × Val)} {l : List Val} (wg : M.Wf ι (.fcn g)) (e : (Val.fcn g).seq? = some l)
+    {i : _root_.Nat} (hi : i < l.length) : M.fapply (M.ofVal ι (.fcn g)) (M.ofInt (i + 1)) = M.ofVal ι l[i] := by
+  have hp := seq_get e hi
+  have hk : M.ofInt ((i : _root_.Int) + 1) = M.ofVal ι (Val.int (i + 1 : _root_.Nat), l[i]).1 := by simp
+  rw [hk, ofVal_fcn, Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) hp)),
+    lookup_ofVal (wf_fcn.1 wg).2 hp]
+
 /-! The strict operators the theorem covers, unfolded. -/
 section
 variable (c : Ctx) (a b : Val)
@@ -456,6 +494,11 @@ theorem strict1_len : c.strict1 "Len" a = (match a with
     | .str t => pure (.int t.length)
     | _ => do pure (.int (← Ctx.seqArg a).length)) := by unfold Ctx.strict1; rfl
 theorem strict2_app : c.strict2 "app" a b = c.app a b := by unfold Ctx.strict2; rfl
+theorem strict2_concat : c.strict2 "\\o" a b = (match a, b with
+    | .str x, .str y => pure (.str (x ++ y))
+    | _, _ => do pure (Ref.tuple ((← Ctx.seqArg a) ++ (← Ctx.seqArg b)))) := by unfold Ctx.strict2; rfl
+theorem strict2_append : c.strict2 "Append" a b = (do pure (Ref.tuple ((← Ctx.seqArg a) ++ [b]))) := by
+  unfold Ctx.strict2; rfl
 theorem strict1_union : c.strict1 "UNION" a = (do
     let members ← asSet a
     if !members.all Val.isSet then unknown "UNION of values whose elements TLA⁺ leaves open" else
@@ -1132,6 +1175,71 @@ theorem union_rep {a r : Val} (ra : Rep M ι a (M.ofVal ι a)) (e : c.strict1 "U
     · rintro ⟨u, ⟨l, hl, hu⟩, rfl⟩
       exact ⟨_, ⟨l, hl, rfl⟩, (holds_mem_enum h).2 (List.mem_map_of_mem hu)⟩
   | _ => simp [asSet, bind, Except.bind, unknown, throw, throwThe, MonadExceptOf.throw] at e
+
+omit hι hc in
+/-- What `seqArg` takes apart is a sequence, of its elements. -/
+theorem seqArg_rep {a : Val} {l : List Val} (ga : Ground a) (wa : M.Wf ι a) (e : Ctx.seqArg a = .ok l) :
+    (∀ v ∈ l, Ground v ∧ M.Wf ι v) ∧ M.Len (M.ofVal ι a) = M.ofInt (l.map (M.ofVal ι)).length ∧
+    ∀ i (hi : i < (l.map (M.ofVal ι)).length), M.fapply (M.ofVal ι a) (M.ofInt (i + 1)) = (l.map (M.ofVal ι))[i] := by
+  unfold Ctx.seqArg at e
+  rcases hs : a.seq? with _ | l'
+  · rw [hs] at e
+    obtain ⟨_, _, e⟩ := bind_ok e
+    split at e <;> simp [bind, Except.bind, undef, unknown, throw, throwThe, MonadExceptOf.throw] at e
+  rw [hs] at e; cases e
+  cases ga with
+  | @fcn g hk hv =>
+    refine ⟨fun v hv' => ?_, by rw [List.length_map, Len_of_DOMAIN h (seq_dom h hs)], fun i hi => ?_⟩
+    · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hv'
+      have hp := seq_get hs hi
+      exact ⟨hv _ hp, ((wf_fcn.1 wa).1 _ hp).2⟩
+    · rw [List.getElem_map]; exact seq_apply h wa hs (by simpa using hi)
+  | _ => simp [Val.seq?] at hs
+
+omit hι hc in
+theorem concat_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "\\o" a b = .ok r) : Rep M ι r (M.concat (M.ofVal ι a) (M.ofVal ι b)) := by
+  rw [strict2_concat] at e
+  obtain ⟨ga, wa, -⟩ := ra
+  obtain ⟨gb, wb, -⟩ := rb
+  have chars : ∀ t : _root_.String, M.ofVal ι (.str t) = M.seqOf (t.toList.map fun c =>
+      M.char (M.numeral (c.toNat / 16)) (M.numeral (c.toNat % 16))) := fun t => by
+    rw [ofVal_str, str, tuple_eq h]
+  have gen : ∀ {l₁ l₂ : List Val}, Ctx.seqArg a = .ok l₁ → Ctx.seqArg b = .ok l₂ →
+      Rep M ι (Ref.tuple (l₁ ++ l₂)) (M.concat (M.ofVal ι a) (M.ofVal ι b)) := fun e1 e2 => by
+    obtain ⟨g1, n1, f1⟩ := seqArg_rep h ga wa e1
+    obtain ⟨g2, n2, f2⟩ := seqArg_rep h gb wb e2
+    have r := rep_tuple h (vs := _ ++ _) fun v hv => by
+      rcases List.mem_append.1 hv with hv | hv
+      · exact g1 v hv
+      · exact g2 v hv
+    rw [concat_seqOf h n1 f1 n2 f2, ← List.map_append, ← tuple_eq h]; exact r
+  split at e
+  · cases e
+    rename_i x y
+    refine ⟨.str _, by rw [Wf] <;> simp, ?_⟩
+    rw [chars, chars, chars, concat_seqOf h (seqOf_Len_apply h _).1 (seqOf_Len_apply h _).2
+      (seqOf_Len_apply h _).1 (seqOf_Len_apply h _).2]
+    simp
+  · obtain ⟨l₁, e1, e⟩ := bind_ok e
+    obtain ⟨l₂, e2, e⟩ := bind_ok e
+    cases e
+    exact gen e1 e2
+
+omit hι hc in
+theorem append_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "Append" a b = .ok r) : Rep M ι r (M.concat (M.ofVal ι a) (M.tuple [M.ofVal ι b])) := by
+  rw [strict2_append] at e
+  obtain ⟨l₁, e1, e⟩ := bind_ok e
+  cases e
+  obtain ⟨g1, n1, f1⟩ := seqArg_rep h ra.1 ra.2.1 e1
+  have r := rep_tuple h (vs := l₁ ++ [b]) fun v hv => by
+    rcases List.mem_append.1 hv with hv | hv
+    · exact g1 v hv
+    · simp at hv; subst hv; exact ⟨rb.1, rb.2.1⟩
+  rw [tuple_eq h, show [M.ofVal ι b] = [b].map (M.ofVal ι) from rfl,
+    concat_seqOf h n1 f1 (seqOf_Len_apply h _).1 (seqOf_Len_apply h _).2, ← List.map_append, ← tuple_eq h]
+  exact r
 
 /-- The strict operators the theorem covers, of values that stand for their operands. -/
 theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ coreOps)
