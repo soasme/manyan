@@ -39,7 +39,7 @@ structure Rel where
   refl : ∀ {α} {a : M α}, R a a
   bind : ∀ {α β} {a b : M α} {f g : α → M β}, R a b → (∀ x, R (f x) (g x)) → R (a >>= f) (b >>= g)
   anyStep : ∀ {a b r1 r2 : M Bool}, R a b → R r1 r2 → R (anyStep a r1) (anyStep b r2)
-  boolean : ∀ {a b : M Bool}, R a b → R (Ref.boolean a) (Ref.boolean b)
+  boolean : ∀ {α} {a b : M α}, R a b → R (Ref.boolean a) (Ref.boolean b)
   soft : ∀ {α} (what : String) {a b : M α}, R a b → R (Ref.soft what a) (Ref.soft what b)
   openBool : ∀ {α} {a b : M α}, R a b → R (Ref.openBool a) (Ref.openBool b)
 
@@ -50,6 +50,14 @@ theorem operand (o) {a b : M Val} (h : r.R a b) : r.R (Ref.operand o a) (Ref.ope
   unfold Ref.operand; apply r.openBool; split
   · exact r.soft _ h
   · exact h
+
+theorem predicate (o) {a b : M Val} (h : r.R a b) : r.R (Ref.predicate o a) (Ref.predicate o b) := by
+  unfold Ref.predicate; split
+  · exact r.boolean h
+  · exact h
+
+theorem guard {a b : M Val} (h : r.R a b) : r.R (Ref.guard a) (Ref.guard b) :=
+  r.soft _ (r.bind h fun _ => r.refl)
 
 theorem map {α β} {a b : M α} (f : α → β) (h : r.R a b) : r.R (f <$> a) (f <$> b) := by
   have : ∀ (c : M α), f <$> c = c >>= fun x => pure (f x) := fun c => by cases c <;> rfl
@@ -220,6 +228,8 @@ macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible f
   | apply (Rel.boolean _)
   | apply (Rel.soft _ _ _)
   | apply (Rel.openBool _ _)
+  | apply (Rel.guard _ _)
+  | apply (Rel.predicate _ _ _)
   | apply (Rel.operand _ _)
   | apply (Rel.strictAll _)
   | apply (Rel.connective _ _)

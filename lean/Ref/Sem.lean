@@ -282,9 +282,21 @@ def allOf (l : List (M Bool)) : M Bool :=
 
 /-- An answer of Booleans, each a Boolean whatever TLA⁺ leaves open: a
 Boolean whatever it leaves open. -/
-def boolean : M Bool → M Bool
+def boolean {α} : M α → M α
   | .error (.undef why) => .error (.undefBool why)
   | r => r
+
+/-- What `o` gives: a Boolean whatever its operands are, as TLAPS has it,
+for logic, `=`, `#`, `\in`, `\notin` and `\subseteq`. -/
+def predicate (o : String) (r : M Val) : M Val :=
+  if ["=", "#", "\\in", "\\notin", "\\subseteq", "~", "<=>", "/\\", "\\/", "=>"].contains o then boolean r else r
+
+@[simp] theorem predicate_pure {o v} : predicate o (.ok v) = .ok v := by unfold predicate; split <;> rfl
+
+theorem predicate_ok {o r v} (h : predicate o r = .ok v) : r = .ok v := by
+  unfold predicate at h; split at h
+  · rcases r with (_ | _ | _) | _ <;> simp_all [boolean]
+  · exact h
 
 /-- `/\`, `\/` or `=>`: a Boolean, which a side that decides it decides. -/
 def connective (o : String) (x y : M Bool) : M Bool :=
@@ -334,6 +346,10 @@ which the reference cannot list. -/
 abbrev settle : M Bool → M Bool := soft "a set whose elements TLA⁺ leaves open whether they are equal"
 
 theorem settle_ok {r : M Bool} {b} (h : settle r = .ok b) : r = .ok b := soft_ok h
+
+/-- The condition of `IF` or an arm of `CASE`: where TLA⁺ leaves it open,
+the value is still one of the arms', not any value. -/
+def guard (r : M Val) : M Bool := soft "a condition TLA⁺ leaves open" (r >>= asBool)
 
 /-- Strict: every operand must be a Boolean. -/
 def strictAll (l : List (M Bool)) : M Bool := do
@@ -561,7 +577,7 @@ def strict1 (o : String) (S : Val) : M Val :=
     | .set ks => if (List.range ks.length).foldl (fun n i => n * (i + 1)) 1 > limit then unknown "a set too large to enumerate"
                  else pure (.set ((orders ks).map (.fcn <| ks.zip ·)))
     | _ => if S.isSet then unknown "Permutations of a set not enumerated" else undef "Permutations of a value that is not a set"
-  | "~" => .bool <$> boolean ((! ·) <$> asBool S)
+  | "~" => .bool <$> (! ·) <$> asBool S
   | "-." => do pure (.int (- (← asInt S)))
   | "DOMAIN" => domain S
   | "UNION" => do
@@ -613,14 +629,13 @@ def strict2 (o : String) (A B : Val) : M Val :=
   -- TLC: Print(out, val) == val, and Assert(val, out) TRUE where val is.
   | "Print" => pure B
   | "Assert" => do if ← asBool A then pure (.bool true) else undef "Assert of FALSE"
-  -- Each a Boolean whatever its operands are, as TLAPS has it.
   | "/\\" | "\\/" | "=>" => .bool <$> connective o (asBool A) (asBool B)
-  | "<=>" => .bool <$> boolean (do let x ← asBool A; let y ← asBool B; pure (x == y))
-  | "=" => .bool <$> boolean (c.eq A B)
-  | "#" => .bool <$> boolean ((! ·) <$> c.eq A B)
-  | "\\in" => .bool <$> boolean (c.mem A B)
-  | "\\notin" => .bool <$> boolean ((! ·) <$> c.mem A B)
-  | "\\subseteq" => .bool <$> boolean (c.subseteq A B)
+  | "<=>" => do let x ← asBool A; let y ← asBool B; pure (.bool (x == y))
+  | "=" => .bool <$> c.eq A B
+  | "#" => .bool <$> (! ·) <$> c.eq A B
+  | "\\in" => .bool <$> c.mem A B
+  | "\\notin" => .bool <$> (! ·) <$> c.mem A B
+  | "\\subseteq" => .bool <$> c.subseteq A B
   | "\\subset" => do pure (.bool ((← c.subseteq A B) && !(← c.eq A B)))
   | "\\supseteq" => .bool <$> c.subseteq B A
   | "\\supset" => do pure (.bool ((← c.subseteq B A) && !(← c.eq A B)))
@@ -743,7 +758,7 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     else c.ev σ (ps.zip (args.map (c.arg ρ)) ++ ρ') body
   | some _, _ => undef s!"{o} applied to arguments, though it takes none"
   -- IF evaluates only the branch it takes.
-  | none, [p, a, b] => if o == "IF" then do c.ev σ ρ (if ← (openBool (c.ev σ ρ p) >>= asBool) then a else b)
+  | none, [p, a, b] => if o == "IF" then do c.ev σ ρ (if ← guard (c.ev σ ρ p) then a else b)
                        else strictOp
   | none, [e] => match o with
     | "'" => if σ.primed then undef "a primed expression primed again"
@@ -777,7 +792,7 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   | none, _ => strictOp
 where
   -- A function applied is not forced: a recursive one applies itself.
-  strictOp := if !strictOps.contains o then unknown s!"the operator {o}" else do
+  strictOp := if !strictOps.contains o then unknown s!"the operator {o}" else predicate o do
     let vs ← args.mapM fun a => operand o (c.ev σ ρ a)
     c.strict o (← if o == "app" then pure vs else vs.mapM c.force)
 
@@ -800,7 +815,7 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
     updates.foldlM (fun v (path, e) => do c.update σ ρ v (← path.mapM (c.ev σ ρ)) e) (← c.ev σ ρ f >>= c.force)
   | .letIn x ps d body => c.ev σ ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | .case arms other => do
-    let guards ← arms.mapM fun (p, _) => openBool (c.ev σ ρ p) >>= asBool
+    let guards ← arms.mapM fun (p, _) => guard (c.ev σ ρ p)
     let taken := (arms.zip guards).filter (·.2) |>.map (·.1.2)
     match taken, other with
     | [], some e => c.ev σ ρ e

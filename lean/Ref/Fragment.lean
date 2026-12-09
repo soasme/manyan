@@ -696,7 +696,7 @@ theorem operand_good {o} {r : M Val} {Φ : Val → Prop} (h : Good r Φ) : Good 
   · exact soft_good h
   · exact h
 
-theorem boolean_good {r : M Bool} {Φ : Bool → Prop} (h : Good r Φ) : Good (boolean r) Φ := by
+theorem boolean_good {α : Type} {r : M α} {Φ : α → Prop} (h : Good r Φ) : Good (boolean r) Φ := by
   rcases h.cases with ⟨x, rfl, hx⟩ | ⟨why, rfl⟩
   · exact Good.pure hx
   · exact Good.unknown
@@ -3541,6 +3541,11 @@ theorem mapM_force {f : Val → M Val} {Φ : Expr → Val → Prop} (hf : ∀ a 
 
 /-- The arguments of a built-in operator, evaluated one by one, then its
 values. -/
+theorem predicate_good {o} {r : M Val} {Ψ : Val → Prop} (h : Good r Ψ) : Good (predicate o r) Ψ := by
+  unfold predicate; split
+  · exact boolean_good h
+  · exact h
+
 theorem strictOp_good {σ ρ o args n} (hap : o ≠ "app") {Φ : Expr → Val → Prop} {Ψ : Val → Prop}
     (ha : ∀ a ∈ args, Good (sem (.classical χ) w n σ ρ a) (Φ a))
     (hp : ∀ a A, Φ a A → Good ((tie (.classical χ) w n).force A) (Φ a))
@@ -3550,6 +3555,7 @@ theorem strictOp_good {σ ρ o args n} (hap : o ≠ "app") {Φ : Expr → Val �
   unfold Ctx.op.strictOp
   have : (o == "app") = false := by simpa using hap
   simp only [this, hk, Bool.not_true, Bool.false_eq_true, ite_false]
+  refine predicate_good ?_
   exact (mapM_good fun a h => operand_good (ha a h)).bind fun vs hz => (mapM_force hp hz).bind hs
 
 /-- `strictOp` of two arguments, each as `force` leaves it. -/
@@ -3565,6 +3571,7 @@ theorem strictOp2_good' {σ ρ o a b n} (hap : o ≠ "app") {Φa Φb Φa' Φb' �
   have two : ∀ {f : Expr → M Val}, [a, b].mapM f = (do let A ← f a; let B ← f b; pure [A, B]) := by
     intro f; simp [List.mapM_cons]
   simp only [this, two, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
+  refine predicate_good ?_
   refine (operand_good ha).bind fun A hA => (operand_good hb).bind fun B hB => ?_
   simp only [pure_bind, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => (pb B hB).bind fun B' hB' => hs A' B' hA' hB'
@@ -3589,6 +3596,7 @@ theorem strictOp1_good' {σ ρ o a n} (hap : o ≠ "app") {Φ Φ' Ψ : Val → P
   have one : ∀ {f : Expr → M Val}, [a].mapM f = (do let A ← f a; pure [A]) := by
     intro f; simp [List.mapM_cons]
   simp only [this, one, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
+  refine predicate_good ?_
   refine (operand_good ha).bind fun A hA => ?_
   simp only [pure_bind, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => hs A' hA'
@@ -3620,7 +3628,7 @@ theorem op_call (c : Ctx) {σ ρ o args ps body ρ'} (hl : c.lookup ρ o = some 
   unfold Ctx.op; rw [hl]
 
 theorem op_if (c : Ctx) {σ ρ p a b} (hl : c.lookup ρ "IF" = none) :
-    c.op σ ρ "IF" [p, a, b] = (do c.ev σ ρ (if ← (openBool (c.ev σ ρ p) >>= asBool) then a else b)) := by
+    c.op σ ρ "IF" [p, a, b] = (do c.ev σ ρ (if ← guard (c.ev σ ρ p) then a else b)) := by
   unfold Ctx.op; rw [hl]; simp
 
 theorem op_eq_same (c : Ctx) {σ ρ a b} (hl : c.lookup ρ "=" = none) :
@@ -4205,7 +4213,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
         (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨d', dB, hB⟩ => by
           rw [strict_two _ (by decide) (by decide) (by decide)]
-          exact (boolean_good (Fits.eq_good n hn (by omega) d d' A B hA hB)).map fun c hc => holds_bool (by
+          exact (Fits.eq_good n hn (by omega) d d' A B hA hB).map fun c hc => holds_bool (by
             simp only [den]; generalize den δ' a = X at dA; subst dA; simp only [dB, D.get_mk]) hc
   | mem hl _ _ iha ihb =>
     fragcase
@@ -4216,7 +4224,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
       (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨S, dB, hB⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
-        exact (boolean_good (Fits.mem_good n hn (by omega) hA hB)).map fun c hc => holds_bool (by
+        exact (Fits.mem_good n hn (by omega) hA hB).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
   | @sub _ _ ρ' δ' a b κ hl _ _ iha ihb =>
     fragcase
@@ -4231,9 +4239,9 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         have dS : den δ' (.op "\\subseteq" [a, b]) = ⟨.bool, ∀ v, Den.mem κ P v → Den.mem κ Q v⟩ := by
           simp only [den]; generalize den δ' a = X at dP; subst dP; simp only [dQ, Kind.elem, D.get_mk]
         rcases hA.cases_set with ⟨l, rfl⟩ | ⟨rfl, s, rfl⟩
-        · exact (boolean_good (elems_all n (Fits.elems hA) fun u y hF _ => Fits.mem_good n hn (by omega) hF hB)).map
+        · exact (elems_all n (Fits.elems hA) fun u y hF _ => Fits.mem_good n hn (by omega) hF hB).map
             fun c hc => holds_bool dS hc
-        · exact (boolean_good (all_good n (by omega) hA fun v _ => Atoms.mem hB (by omega) v)).map fun c hc =>
+        · exact (all_good n (by omega) hA fun v _ => Atoms.mem hB (by omega) v).map fun c hc =>
             holds_bool dS hc
   | @and _ _ ρ' δ' p q hl _ _ ihp ihq =>
     fragcase
@@ -4334,8 +4342,8 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
         (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨d', dB, hB⟩ => by
           rw [strict_two _ (by decide) (by decide) (by decide)]
-          refine (boolean_good ((Fits.eq_good n hn (by omega) d d' A B hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.eqv κ d d')
-            fun c hc => by cases c <;> simp_all)).map fun c hc => holds_bool (by
+          refine ((Fits.eq_good n hn (by omega) d d' A B hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.eqv κ d d')
+            fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
             simp only [den]; generalize den δ' a = X at dA; subst dA; simp only [dB, D.get_mk]) hc
   | notin hl _ _ iha ihb =>
     fragcase
@@ -4346,8 +4354,8 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
       (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨S, dB, hB⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
-        refine (boolean_good ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
-          fun c hc => by cases c <;> simp_all)).map fun c hc => holds_bool (by
+        refine ((Fits.mem_good n hn (by omega) hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.mem _ S d)
+          fun c hc => by cases c <;> simp_all).map fun c hc => holds_bool (by
           simp only [den]; generalize den _ _ = X at dA; subst dA; simp only [dB, D.get_mk]) hc
   | @len _ _ ρ' δ' s κ hl _ hseq ihs =>
     fragcase
@@ -4477,7 +4485,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         · exact (hR.force hn (by omega)).imp fun _ h => ⟨S, dS, .inl h⟩
         · exact Good.pure ⟨S, dS, .inr ⟨B, hB, rfl⟩⟩) fun F R ⟨g, dF, hF⟩ ⟨S, dS, hR⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
-        exact (boolean_good (SeqVal.mem_good n hn hkj hF hR)).map fun c hc => holds_bool (by
+        exact (SeqVal.mem_good n hn hkj hF hR).map fun c hc => holds_bool (by
           simp only [den]; generalize den δ' f = X at dF; subst dF
           simp only [dS, D.get_mk]) hc
   | @memProduct _ _ ρ' δ' f ts κ hl hx hk _ _ ihf ih =>
@@ -4517,7 +4525,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         · exact (hR.force hn (by omega)).imp fun _ h => ⟨fs, h1, h2, .inl h⟩
         · exact Good.pure ⟨fs, h1, h2, .inr rfl⟩) fun F R ⟨g, dF, hF⟩ ⟨fs, h1, h2, hR⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
-        exact (boolean_good (ProdVal.mem_good n hn hkj h2 hF hR)).map fun c hc => holds_bool (by
+        exact (ProdVal.mem_good n hn hkj h2 hF hR).map fun c hc => holds_bool (by
           simp only [den]; generalize den δ' f = X at dF; subst dF
           rw [hk]; simp only [Kind.elem, D.get_mk, h1]; rfl) hc
   | @memRecordSet _ _ ρ' δ' f fields κ hl hnd hk _ _ ihf ih =>
@@ -4558,7 +4566,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         simp only [Ctx.strict2]
         have hkeys : (fs.map fun p => Val.str p.1) = fields.map fun p => Val.str p.1 := by
           rw [show (fs.map fun p => Val.str p.1) = (fs.map Prod.fst).map Val.str by simp, h1]; simp
-        exact (boolean_good (RecVal.mem_good n hn hkj h2 hF hR)).map fun c hc => holds_bool (by
+        exact (RecVal.mem_good n hn hkj h2 hF hR).map fun c hc => holds_bool (by
           simp only [den]; generalize den δ' f = X at dF; subst dF
           rw [hk]; simp only [Kind.elem, D.get_mk, hkeys]; rfl) hc
   | @memFunSet _ _ ρ' δ' f s t κ hl hs _ _ _ ihf ihs iht =>
@@ -4589,7 +4597,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         · exact (hR.force hn (by omega)).imp fun _ h => ⟨S, T, dS, dT, .inl h⟩
         · exact Good.pure ⟨S, T, dS, dT, .inr ⟨A, B, hA, hB, rfl⟩⟩) fun F R ⟨g, dF, hF⟩ ⟨S, T, dS, dT, hR⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
-        exact (boolean_good (FunVal.mem_good n hn hkj hF hR)).map fun c hc => holds_bool (by
+        exact (FunVal.mem_good n hn hkj hF hR).map fun c hc => holds_bool (by
           simp only [den]; generalize den δ' f = X at dF; subst dF
           simp only [dS, dT, D.get_mk]) hc
   | @memSubset _ _ ρ' δ' a s κ hl hs _ _ iha ihs =>
@@ -4618,7 +4626,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         · exact (hR.force hn (by omega)).imp fun _ h => ⟨S, dS, .inl h⟩
         · exact Good.pure ⟨S, dS, .inr ⟨Sv, hS, rfl⟩⟩) fun A B ⟨T, dA, hA⟩ ⟨S, dS, hB⟩ => by
         rw [strict_two _ (by decide) (by decide) (by decide)]
-        exact (boolean_good (SubsetVal.mem_good n hn hkj hA hB)).map fun c hc => holds_bool (by
+        exact (SubsetVal.mem_good n hn hkj hA hB).map fun c hc => holds_bool (by
           simp only [den]; generalize den δ' a = X at dA; subst dA
           simp only [dS, D.get_mk]; rfl) hc
   | @union _ _ ρ' δ' s κ hl _ ihs =>
@@ -4648,7 +4656,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     simp only [Ctx.eval]
     refine (mapM_good (Φ := fun pa b => b = true ↔ (den δ' pa.1).holds) fun pa hpa => ?_).bind fun gs hz => ?_
     · obtain ⟨p, a⟩ := pa
-      exact asBool_good (openBool_good (ihg _ hpa n hn σ))
+      exact soft_good (asBool_good (ihg _ hpa n hn σ))
     obtain ⟨T1, T2, T3⟩ := taken_spec arms gs hz
     have hden : ∀ e es, ((arms.zip gs).filter (·.2)).map (·.1.2) = e :: es → den δ' (.case arms o) = den δ' e :=
       fun e es h => by cases o <;> simp only [den] <;> exact T2 e es h _
@@ -4976,7 +4984,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     refine sem_good fun n hnN σ => ?_
     show Good ((tie _ w n).op σ ρ' "IF" [p, a, b]) _
     rw [op_if _ (hl.lookup n)]
-    refine (asBool_good (openBool_good (ihp n (by omega) σ))).bind fun c hc => ?_
+    refine (soft_good (asBool_good (ihp n (by omega) σ))).bind fun c hc => ?_
     cases c
     · have h : ¬ (den δ' p).holds := by simpa using hc
       have e : den δ' (.op "IF" [p, a, b]) = den δ' b := by simp only [den]; exact ite_eq_right h

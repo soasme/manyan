@@ -90,7 +90,7 @@ theorem trans {α} {a b c : M α} (h1 : Refines a b) (h2 : Refines b c) : Refine
   · obtain ⟨_, rfl⟩ := h1; exact h2
   · cases h1; exact h2
 
-theorem boolean {a b : M Bool} (h : Refines a b) : Refines (Ref.boolean a) (Ref.boolean b) := by
+theorem boolean {α} {a b : M α} (h : Refines a b) : Refines (Ref.boolean a) (Ref.boolean b) := by
   rcases a with (_ | _ | _) | _
   · obtain ⟨_, rfl⟩ := h; exact ⟨_, rfl⟩
   · exact unknown

@@ -751,8 +751,8 @@ What the proofs rest on but do not cover, each checked another way:
   set enumerated that decides `\A` or `\E` decides it, whatever the
   body is at the others: `\E x \in {0, 1} : 1 \div x = 1` is TRUE, and
   so is `\E x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0`. Where the
-  operands leave it open, as `TRUE /\ 42`, it is a Boolean TLA⁺ leaves
-  open, undefined.
+  operands leave it open, as `TRUE /\ 42` or `<<>>[1] \in {1}`, it is a
+  Boolean TLA⁺ leaves open, undefined.
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among
   several values, whose value only the choice function knows, and a set
@@ -764,8 +764,10 @@ What the proofs rest on but do not cover, each checked another way:
   is 2, but the reference cannot write the part; and a set some of whose
   members TLA⁺ leaves open, `{x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0}`,
   which has 1. So is what is made of a Boolean TLA⁺ leaves open, as
-  `(TRUE /\ 42) \in BOOLEAN` and `IF 1 = "a" THEN 1 ELSE 1`, which may
-  be known whichever Boolean it is. So are states TLA⁺ leaves open: from
+  `(TRUE /\ 42) \in BOOLEAN` and `(<<>>[1] \in {1}) \in BOOLEAN`, which
+  may be known whichever Boolean it is, and `IF` or `CASE` on a condition
+  TLA⁺ leaves open, whose value is one of the arms': `IF <<>>[1] THEN 1
+  ELSE 2` is 1 or 2. So are states TLA⁺ leaves open: from
   `x = 0`, `x' = 1 \/ x' = <<>>[1]` goes to 1 and to a state TLA⁺ leaves
   open, and `x # 1` fails at the first whatever the second is. A trace
   state the reference cannot read is unknown too.

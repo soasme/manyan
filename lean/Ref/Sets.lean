@@ -276,9 +276,9 @@ theorem subseteq_iff {a b : List Val} (ha : ∀ u ∈ a, Ground u) (hb : ∀ u �
     (h : c.strict2 "\\subseteq" (.set a) (.set b) = .ok (.bool r)) :
     r = true ↔ ∀ u ∈ a, b.any u.feq := by
   rcases e : c.subseteq (.set a) (.set b) with err | t
-  · have : c.strict2 "\\subseteq" (.set a) (.set b) = .bool <$> boolean (c.subseteq (.set a) (.set b)) := rfl
-    rw [this, e] at h; cases err <;> cases h
-  · have : c.strict2 "\\subseteq" (.set a) (.set b) = .bool <$> boolean (c.subseteq (.set a) (.set b)) := rfl
+  · have : c.strict2 "\\subseteq" (.set a) (.set b) = .bool <$> c.subseteq (.set a) (.set b) := rfl
+    rw [this, e] at h; cases h
+  · have : c.strict2 "\\subseteq" (.set a) (.set b) = .bool <$> c.subseteq (.set a) (.set b) := rfl
     rw [this, e] at h; cases h
     have e : strictAll (a.map (c.mem · (.set b))) = .ok r := e
     rw [strictAll_ok e]

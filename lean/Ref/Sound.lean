@@ -40,7 +40,7 @@ theorem anyStep_agree {a b r1 r2 : M Bool} (hab : Agree a b) (hr : Agree r1 r2) 
     rcases r1 with (_ | _) | ⟨_ | _⟩ <;> rcases r2 with (_ | _) | ⟨_ | _⟩ <;>
     simp_all [Ref.anyStep, Agree]
 
-theorem boolean {a b : M Bool} (h : Agree a b) : Agree (Ref.boolean a) (Ref.boolean b) := by
+theorem boolean {α} {a b : M α} (h : Agree a b) : Agree (Ref.boolean a) (Ref.boolean b) := by
   rcases a with (_ | _ | _) | x <;> first | exact err_left | (rcases b with (_ | _ | _) | y <;> first | exact err_right | exact h)
 
 theorem soft {α} (what) {a b : M α} (h : Agree a b) : Agree (Ref.soft what a) (Ref.soft what b) := by

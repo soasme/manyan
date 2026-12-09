@@ -88,3 +88,5 @@ Len(<<1 \div 0>>)
 1 \in {x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0}
 (TRUE /\ 42) \in BOOLEAN
 IF 1 = "a" THEN 1 ELSE 1
+IF <<>>[1] THEN 1 ELSE 2
+(<<>>[1] \in {1}) \in BOOLEAN

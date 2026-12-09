@@ -144,10 +144,9 @@ theorem mapM_of_ok {α β} {g f : α → M β} (hfg : ∀ a b, g a = .ok b → f
       | error => rw [e'] at h; cases h
       | ok bs' => rw [e'] at h; rw [mapM_of_ok hfg e']; exact h
 
-theorem openBool_asBool {r : M Val} {b} (h : (openBool r >>= asBool) = .ok b) : (r >>= asBool) = .ok b := by
-  rcases r with (_ | _ | _) | _ <;> first | cases h | exact h
+theorem guard_ok {r : M Val} {b} (h : guard r = .ok b) : (r >>= asBool) = .ok b := soft_ok h
 
-theorem boolean_ok {r : M Bool} {b} (h : boolean r = .ok b) : r = .ok b := by
+theorem boolean_ok {α} {r : M α} {b} (h : boolean r = .ok b) : r = .ok b := by
   rcases r with (_ | _ | _) | _ <;> simp_all [boolean]
 
 theorem connective_and {x y : M Bool} (h : connective "/\\" x y = .ok true) :
@@ -538,11 +537,11 @@ theorem allows_case {s t' ρ arms other}
   refine ⟨k, ?_⟩
   unfold Ctx.eval at hk
   dsimp only at hk
-  cases hg : arms.mapM (fun x => openBool ((tie O w k).ev (nextAt s t') ρ x.1) >>= asBool) with
+  cases hg : arms.mapM (fun x => guard ((tie O w k).ev (nextAt s t') ρ x.1)) with
   | error => rw [hg] at hk; cases hk
   | ok gs =>
     rw [hg] at hk
-    refine ⟨gs, mapM_of_ok (fun _ _ => openBool_asBool) hg, ?_⟩
+    refine ⟨gs, mapM_of_ok (fun _ _ => guard_ok) hg, ?_⟩
     simp only [bind, Except.bind] at hk
     generalize htk : ((arms.zip gs).filter (·.2)).map (·.1.2) = taken at hk
     have hnil : taken = [] → (arms.zip gs).filter (·.2) = [] := fun h => by
@@ -612,11 +611,11 @@ theorem allows_if {n s t' ρ p a b} (hl : (tie O w n).lookup ρ "IF" = none)
   dsimp only at hk
   rw [tie_lookup O w k n, hl] at hk
   simp only at hk
-  cases hp : openBool ((tie O w k).ev (nextAt s t') ρ p) >>= asBool with
+  cases hp : guard ((tie O w k).ev (nextAt s t') ρ p) with
   | error => rw [hp] at hk; cases hk
   | ok bp =>
     rw [hp] at hk
-    exact ⟨k, bp, bind_asBool (openBool_asBool hp), k, hk⟩
+    exact ⟨k, bp, bind_asBool (guard_ok hp), k, hk⟩
 
 /-- What `var` names, `sem` reads at a primed state: the next state's
 value, the same where it is in order. -/
@@ -833,9 +832,9 @@ theorem eval_tuple {k σ ρ vs r} (hl : (tie O w k).lookup ρ "<<>>" = none)
     rw [hm] at he
     simp only [bind, Except.bind] at he
     cases hf : as.mapM (tie O w k).force with
-    | error => simp [hf] at he
+    | error => simp [hf, predicate, boolean] at he
     | ok fs =>
-      simp [hf, Ctx.strict, pure, Except.pure] at he
+      simp [hf, Ctx.strict, pure, Except.pure, predicate, boolean] at he
       exact ⟨as, fs, mapM_operand _ _ hm, hf, he.symm⟩
 
 theorem force_ground (c : Ctx) {v : Val} (h : v.ground) : c.force v = pure v := by
@@ -843,13 +842,13 @@ theorem force_ground (c : Ctx) {v : Val} (h : v.ground) : c.force v = pure v := 
   · simp [Val.ground] at h
   · rfl
 
-theorem strict_eq (c : Ctx) (a b : Val) : c.strict "=" [a, b] = .bool <$> boolean (c.eq a b) := by
+theorem strict_eq (c : Ctx) (a b : Val) : c.strict "=" [a, b] = .bool <$> c.eq a b := by
   unfold Ctx.strict Ctx.strict2; simp
 
-theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> boolean (c.mem a b) := by
+theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> c.mem a b := by
   unfold Ctx.strict Ctx.strict2; simp
 
-theorem strict_sub (c : Ctx) (a b : Val) : c.strict "\\subseteq" [a, b] = .bool <$> boolean (c.subseteq a b) := by
+theorem strict_sub (c : Ctx) (a b : Val) : c.strict "\\subseteq" [a, b] = .bool <$> c.subseteq a b := by
   unfold Ctx.strict Ctx.strict2; simp
 
 theorem subseteq_true (c : Ctx) {u : Val} {l} (hu : u.ground) (h : c.subseteq u (.set l) = .ok true) :
@@ -1366,10 +1365,10 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     unfold Ctx.op.strictOp at hk
                     simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
-                    | error e => cases e <;> simp [hla, bind, Except.bind, operand, openBool] at hk
+                    | error e => cases e <;> simp [hla, bind, Except.bind, operand, openBool, predicate, boolean] at hk
                     | ok a =>
                       cases hrb : (tie O w k).ev (nextAt s t') ρ r with
-                      | error e => cases e <;> simp [hla, hrb, bind, Except.bind, operand, openBool] at hk
+                      | error e => cases e <;> simp [hla, hrb, bind, Except.bind, operand, openBool, predicate, boolean] at hk
                       | ok b =>
                         have hb : b = rv := (ok_ext hO hext he hrb).symm
                         subst hb
@@ -1378,8 +1377,8 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                         have hau := hau (hc' _ hmem)
                         subst hau
                         simp [hla, hrb, bind, Except.bind, force_ground _ hgr, force_ground _ (hg' _ hmem),
-                          strict_eq, pure, Except.pure] at hk
-                        have heq := computed_eq_eval hA hla hrb (hg' _ hmem) hgr (boolean_ok (map_bool hk))
+                          strict_eq, pure, Except.pure, predicate] at hk
+                        have heq := computed_eq_eval hA hla hrb (hg' _ hmem) hgr (map_bool (boolean_ok hk))
                         subst heq
                         refine ⟨_, .head _, Gen.put_sub _ hs hu, Gen.sub_put _ ?_ hxn _, ?_⟩
                         · rw [show (Gen.mk (tie O w n) s).c.w = w from tie_w]; exact ho
@@ -1418,10 +1417,10 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     unfold Ctx.op.strictOp at hk
                     simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
-                    | error e => cases e <;> simp [hla, bind, Except.bind, operand, openBool] at hk
+                    | error e => cases e <;> simp [hla, bind, Except.bind, operand, openBool, predicate, boolean] at hk
                     | ok a =>
                       cases hrb : (tie O w k).ev (nextAt s t') ρ S with
-                      | error e => cases e <;> simp [hla, hrb, bind, Except.bind, operand, openBool] at hk
+                      | error e => cases e <;> simp [hla, hrb, bind, Except.bind, operand, openBool, predicate, boolean] at hk
                       | ok b =>
                         have hb : b = .set vs := (ok_ext hO hext he hrb).symm
                         subst hb
@@ -1431,8 +1430,8 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                         subst hau
                         have hfs : (tie O w k).force (.set vs) = pure (.set vs) := by unfold Ctx.force; rfl
                         simp [hla, hrb, bind, Except.bind, force_ground _ (hg' _ hmem), hfs,
-                          strict_sub, pure, Except.pure] at hk
-                        obtain ⟨la, rfl, hall⟩ := subseteq_true _ (hg' _ hmem) (boolean_ok (map_bool hk))
+                          strict_sub, pure, Except.pure, predicate] at hk
+                        obtain ⟨la, rfl, hall⟩ := subseteq_true _ (hg' _ hmem) (map_bool (boolean_ok hk))
                         have hcla := hc' _ hmem
                         have gla := (ground_set la).1 (hg' _ hmem)
                         cases hcla with
@@ -1493,10 +1492,10 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     rw [tie_lookup O w k n, hl] at hk
                     simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
-                    | error e => cases e <;> simp [hla, bind, Except.bind, operand, openBool] at hk
+                    | error e => cases e <;> simp [hla, bind, Except.bind, operand, openBool, predicate, boolean] at hk
                     | ok a =>
                       cases hrb : (tie O w k).ev (nextAt s t') ρ S with
-                      | error e => cases e <;> simp [hla, hrb, bind, Except.bind, operand, openBool] at hk
+                      | error e => cases e <;> simp [hla, hrb, bind, Except.bind, operand, openBool, predicate, boolean] at hk
                       | ok b =>
                         have hb : b = .set vs := (ok_ext hO hext he hrb).symm
                         subst hb
@@ -1507,13 +1506,13 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                         have hvs : ∀ y ∈ vs, y.ground := fun y hy => List.all_eq_true.1 hgr y hy
                         have hfs : (tie O w k).force (.set vs) = pure (.set vs) := by unfold Ctx.force; rfl
                         simp [hla, hrb, bind, Except.bind, force_ground _ (hg' _ hmem), hfs,
-                          strict_in, pure, Except.pure] at hk
+                          strict_in, pure, Except.pure, predicate] at hk
                         have hc := (eqSound_tie O w hA k).mem a vs true
                           (ground_of_canon a (hc' _ hmem) (hg' _ hmem))
                           (fun y hy => ground_of_canon y (by
                             have := sem_canon hrb
                             cases this; rename_i h1 _; exact h1 y hy) (hvs y hy))
-                          (boolean_ok (map_bool hk))
+                          (map_bool (boolean_ok hk))
                         obtain ⟨y, hy, hfy⟩ := List.any_eq_true.1 hc.symm
                         have hcy : Canon y := by
                           have := sem_canon hrb

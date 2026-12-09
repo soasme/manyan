@@ -87,4 +87,6 @@ unknown: a value with a part TLA⁺ leaves open (\div by a number that is not po
 TRUE
 unknown: a set whose members TLA⁺ leaves open (\div by a number that is not positive)
 unknown: an operand that is a Boolean TLA⁺ leaves open (a Boolean operand that is not a Boolean)
-unknown: an operand that is a Boolean TLA⁺ leaves open (= between values of different kinds)
+unknown: a condition TLA⁺ leaves open (= between values of different kinds)
+unknown: a condition TLA⁺ leaves open (a function applied outside its domain)
+unknown: an operand that is a Boolean TLA⁺ leaves open (a function applied outside its domain)
