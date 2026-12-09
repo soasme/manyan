@@ -642,7 +642,13 @@ DOMAIN s = 1..n`, `Head(s) == s[1]`, `Tail`, `Append(s, e) == s \o
 at each element of it, and `Seq(S) == UNION {[1..n -> S] : n \in Nat}`
 with the same members (`len_def`, `head_def`, `tail_def`, `append_def`,
 `concat_def`, `seq_def`). `Tail(<< >>)` is a `CASE` with no arm to take, which TLA⁺
-leaves unspecified, and `tail_def` is of sequences not empty.
+leaves unspecified, and `tail_def` is of sequences not empty. The jar's
+Naturals is a stub, TLC building arithmetic in, so `..`, `\div` and `%`
+are proved against *Specifying Systems*' own module
+(`tests/SpecifyingSystems/Naturals.tla`, from tlaplus/Examples), with
+`R!Int` the integers: `a \div b == CHOOSE n \in R!Int : \E r \in 0 ..
+(b-1) : a = b * n + r`, which makes it floor division, and `a % b == a -
+b * (a \div b)`, of `b > 0` (`range_def`, `div_def`, `mod_def`).
 
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
 each depth's is (`eqSound_tie`), and of sets with nothing kept
