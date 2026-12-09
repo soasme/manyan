@@ -519,4 +519,68 @@ theorem card_recurs {κ} {S : Den (.set κ)} {n : Nat} (hS : Den.Count κ S n) (
       simp_all
     | succ m => rw [Den.card_eq hm, Den.card_eq (hm.erase (hc T hy)), Nat.add_comm]
 
+/-- FiniteSets.tla: `IsFiniteSet(S) == \E seq \in Seq(S) : \A s \in S : \E n \in 1..Len(seq) : seq[n] = s`. -/
+def isFiniteSetDef (S : Expr) : Expr :=
+  .bind .ex "seq" (.op "Seq" [S]) (.bind .all "s" S (.bind .ex "n" (.op ".." [.int 1, .op "Len" [.name "seq"]])
+    (.op "=" [.op "app" [.name "seq", .name "n"], .name "s"])))
+
+#guard reads "\\E seq \\in Seq(S) : \\A s \\in S : \\E n \\in 1..Len(seq) : seq[n] = s" (isFiniteSetDef (.name "S"))
+
+open Classical in
+/-- Of a list of members covering `S`, the members no earlier one is `=`
+to: `S` has as many. -/
+theorem Den.count_of_cover {κ} {S : Den (.set κ)} (l : List (Den κ)) (hm : ∀ y ∈ l, Den.mem κ S y)
+    (hc : ∀ y, Den.mem κ S y → ∃ y' ∈ l, Den.eqv κ y y') : ∃ n, Den.Count κ S n := by
+  have : ∀ l : List (Den κ), ∃ ys : List (Den κ), (∀ y ∈ ys, y ∈ l) ∧ (∀ a ∈ l, ∃ y ∈ ys, Den.eqv κ a y) ∧
+      ys.Pairwise fun a b => ¬ Den.eqv κ a b := by
+    intro l
+    induction l with
+    | nil => exact ⟨[], by simp, by simp, .nil⟩
+    | cons a l ih =>
+      obtain ⟨ys, hs, hcv, hp⟩ := ih
+      by_cases h : ∃ y ∈ ys, Den.eqv κ a y
+      · refine ⟨ys, fun y hy => List.mem_cons_of_mem _ (hs y hy), fun b hb => ?_, hp⟩
+        rcases List.mem_cons.1 hb with rfl | hb
+        · exact h
+        · exact hcv b hb
+      · refine ⟨a :: ys, fun y hy => ?_, fun b hb => ?_, List.pairwise_cons.2 ⟨fun y hy e => h ⟨y, hy, e⟩, hp⟩⟩
+        · rcases List.mem_cons.1 hy with rfl | hy
+          · exact List.mem_cons_self
+          · exact List.mem_cons_of_mem _ (hs y hy)
+        · rcases List.mem_cons.1 hb with rfl | hb
+          · exact ⟨b, List.mem_cons_self, Den.eqv_refl _ _⟩
+          · obtain ⟨y, hy, e⟩ := hcv b hb
+            exact ⟨y, List.mem_cons_of_mem _ hy, e⟩
+  obtain ⟨ys, hs, hcv, hp⟩ := this l
+  refine ⟨ys.length, ys, rfl, fun y hy => hm y (hs y hy), fun y hy => ?_, hp⟩
+  obtain ⟨y', hy', e⟩ := hc y hy
+  obtain ⟨y'', hy'', e'⟩ := hcv y' hy'
+  exact ⟨y'', hy'', Den.eqv_trans e e'⟩
+
+/-- `IsFiniteSet(S)` is its definition: `S` has a number of members
+just where some `seq` in `[1..k -> S]`, which is `Seq(S)`'s, has each
+member of `S` at some `n` in `1..k`, which is `1..Len(seq)`. -/
+theorem isFiniteSet_def {κ} (S : Den (.set κ)) :
+    (∃ n, Den.Count κ S n) ↔ ∃ k, ∃ g : Den (.fcn κ), Den.recs (keys k) (fun _ => S) g ∧
+      ∀ s, Den.mem κ S s → ∃ i ∈ keys k, Den.eqv κ (g.2 i) s := by
+  constructor
+  · rintro ⟨n, ys, rfl, hm, hc, -⟩
+    let at_ : Val → Den κ := fun v => match v with
+      | .int i => ys.getD (i - 1).toNat (Den.none κ)
+      | _ => Den.none κ
+    have hat : ∀ i (h : i < ys.length), at_ (.int ((i + 1 : Nat) : Int)) = ys[i] := by
+      intro i h; simp [at_, List.getD_eq_getElem?_getD, h]
+    refine ⟨ys.length, (fun v => v ∈ keys ys.length, at_), ⟨fun v => Iff.rfl, fun v hv => ?_⟩, fun s hs => ?_⟩
+    · obtain ⟨i, hi, rfl⟩ := mem_keys.1 hv
+      show Den.mem κ S (at_ (.int ((i + 1 : Nat) : Int))); rw [hat i hi]; exact hm _ (List.getElem_mem hi)
+    · obtain ⟨y, hy, e⟩ := hc s hs
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hy
+      exact ⟨_, mem_keys.2 ⟨i, hi, rfl⟩, by show Den.eqv κ (at_ (.int ((i + 1 : Nat) : Int))) s; rw [hat i hi]; exact Den.eqv_symm e⟩
+  · rintro ⟨k, g, ⟨-, hg⟩, hc⟩
+    refine Den.count_of_cover ((keys k).map g.2) (fun y hy => ?_) fun s hs => ?_
+    · obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hy
+      exact hg v hv
+    · obtain ⟨i, hi, e⟩ := hc s hs
+      exact ⟨g.2 i, List.mem_map_of_mem hi, Den.eqv_symm e⟩
+
 end Ref
