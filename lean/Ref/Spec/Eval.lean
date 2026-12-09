@@ -455,6 +455,12 @@ theorem strict1_len : c.strict1 "Len" a = (match a with
     | .str t => pure (.int t.length)
     | _ => do pure (.int (← Ctx.seqArg a).length)) := by unfold Ctx.strict1; rfl
 theorem strict2_app : c.strict2 "app" a b = c.app a b := by unfold Ctx.strict2; rfl
+theorem strict1_union : c.strict1 "UNION" a = (do
+    let members ← asSet a
+    if !members.all Val.isSet then unknown "UNION of values whose elements TLA⁺ leaves open" else
+    match members.mapM (fun m => match m with | .set l => some l | _ => none) with
+    | some ls => c.mkSet ls.flatten
+    | none => pure (.lazy (.union members))) := by unfold Ctx.strict1; rfl
 /-- `x..y`, as ref lists it. -/
 def rangeOf (x y : _root_.Int) : Ref.M Val :=
   if y - x ≥ limit then unknown "a range too large to enumerate"
@@ -1083,6 +1089,49 @@ theorem supset_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι
   cases e
   exact strictSubset_rep h hι hc rb ra ex (eq_rep h hι ra rb (hc ▸ ey)) (holds_eq.trans eq_comm)
 
+omit h hι hc in
+theorem sets_of : ∀ {x : List Val}, (∀ v ∈ x, Ground v) → x.all Val.isSet = true →
+    ∃ ls, x = ls.map .set ∧ x.mapM (fun m => match m with | .set l => some l | _ => none) = some ls
+  | [], _, _ => ⟨[], rfl, rfl⟩
+  | v :: x, g, hs => by
+    simp only [List.all_cons, Bool.and_eq_true] at hs
+    obtain ⟨ls, rfl, e⟩ := sets_of (fun u hu => g u (.tail _ hu)) hs.2
+    cases g v (.head _) with
+    | set => exact ⟨_ :: ls, rfl, by simp [List.mapM_cons, e]⟩
+    | _ => simp [Val.isSet] at hs
+
+theorem union_rep {a r : Val} (ra : Rep M ι a (M.ofVal ι a)) (e : c.strict1 "UNION" a = .ok r) :
+    Rep M ι r (M.op "UNION" [M.ofVal ι a]) := by
+  rw [strict1_union] at e
+  show Rep M ι r (M.UNION _)
+  obtain ⟨ga, wa, -⟩ := ra
+  cases ga with
+  | @set x gx =>
+    simp only [asSet, pure, Except.pure, bind, Except.bind] at e
+    split at e
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e
+    rename_i hs
+    obtain ⟨ls, rfl, hm⟩ := sets_of gx (by simpa using hs)
+    rw [hm] at e
+    have hu : ∀ u ∈ ls.flatten, Ground u ∧ M.Wf ι u := fun u hu => by
+      obtain ⟨l, hl, hu⟩ := List.mem_flatten.1 hu
+      have hl' : Val.set l ∈ ls.map Val.set := List.mem_map_of_mem hl
+      cases gx _ hl' with
+      | set g => exact ⟨g u hu, wf_set.1 (wf_set.1 wa _ hl') u hu⟩
+    have := mkSet_rep h hι hu (hc ▸ e)
+    refine ⟨this.1, this.2.1, ?_⟩
+    rw [← this.2.2]
+    apply ext h; intro z
+    rw [holds_mem_UNION h, ofVal_set, holds_mem_enum h, List.mem_map]
+    simp only [holds_mem_enum h, List.map_map, List.mem_map, List.mem_flatten, Function.comp_def, ofVal_set]
+    constructor
+    · rintro ⟨B, ⟨l, hl, rfl⟩, hz⟩
+      obtain ⟨u, hu, eu⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
+      exact ⟨u, ⟨l, hl, hu⟩, eu⟩
+    · rintro ⟨u, ⟨l, hl, hu⟩, rfl⟩
+      exact ⟨_, ⟨l, hl, rfl⟩, (holds_mem_enum h).2 (List.mem_map_of_mem hu)⟩
+  | _ => simp [asSet, bind, Except.bind, unknown, throw, throwThe, MonadExceptOf.throw] at e
+
 /-- The strict operators the theorem covers, of values that stand for their operands. -/
 theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ coreOps)
     (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v)
@@ -1090,7 +1139,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
   have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals unfold Ctx.strict at e; split at e
   all_goals first | contradiction | (simp at *; done) | skip
   all_goals first
@@ -1116,6 +1165,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
     | exact supseteq_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact subset_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact supset_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact union_rep h hι hc (rep _ (.head _)) e
 
 end
 
