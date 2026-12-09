@@ -1,0 +1,5 @@
+states 2
+init 2
+depth 1
+invariant Inv 1
+property P undefined: = between values of different kinds

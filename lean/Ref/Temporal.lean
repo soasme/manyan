@@ -523,7 +523,7 @@ Systems* defines its temporal operators (`TSat`), of every run of the
 system it searched that satisfies the fairness, from an initial state
 and step by step, along which the property's atoms have values. -/
 theorem Model.check_holds_tsat {md : Model} {O w n} (hc : md.c = tie O w n) {v} (h : md.check = .ok v) {x}
-    (hm : (x, true) ∈ v.properties) :
+    (hm : (x, .ok true) ∈ v.properties) :
     ∃ e init outside f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
       toLtl md.c [] false e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
@@ -570,7 +570,7 @@ as *Specifying Systems* defines its temporal operators, of every run of
 the system it searched that satisfies the specification, fairness and
 all, along which the atoms of both have values. -/
 theorem Model.check_holds_spec {m cfg univ md s} (hm : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s)
-    {v} (h : md.check = .ok v) {x} (hx : (x, true) ∈ v.properties) :
+    {v} (h : md.check = .ok v) {x} (hx : (x, .ok true) ∈ v.properties) :
     ∃ e init outside F f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
       toLtl md.c [] true (.name s) = .ok F ∧ toLtl md.c [] false e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →

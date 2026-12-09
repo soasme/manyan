@@ -346,7 +346,6 @@ theorem Model.check_errors {md : Model} {v} (h : md.check = .ok v) :
   unfold Model.check at h
   obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
   obtain ⟨⟨invs, dl⟩, he, h⟩ := peel h
-  obtain ⟨_, _, h⟩ := peel h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
   exact ⟨levels, init, hx, he⟩
@@ -506,7 +505,7 @@ theorem mapM_mem {α β} {f : α → M β} : ∀ {l : List α} {r}, l.mapM f = .
 /-- Each property's verdict `ref model` prints: violated where a state
 outside the constraints violates it (`outsideViolates`), else where the
 search of the product finds a fair violation (`Model.violatedIn`). -/
-theorem Model.check_prop {md : Model} {v} (h : md.check = .ok v) {x b} (hm : (x, b) ∈ v.properties) :
+theorem Model.check_prop {md : Model} {v} (h : md.check = .ok v) {x b} (hm : (x, .ok b) ∈ v.properties) :
     ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
       (outsideViolates md.c (outsideOf levels init) e = .ok true ∧ b = false ∨
        outsideViolates md.c (outsideOf levels init) e = .ok false ∧
@@ -519,27 +518,27 @@ theorem Model.check_prop {md : Model} {v} (h : md.check = .ok v) {x b} (hm : (x,
   unfold Model.check at h
   obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
   obtain ⟨_, _, h⟩ := peel h
-  obtain ⟨ps, hps, h⟩ := peel h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
-  obtain ⟨⟨x', e⟩, hxe, hf⟩ := mapM_mem hps _ hm
+  obtain ⟨⟨x', e⟩, hxe, hf⟩ := List.mem_map.1 hm
+  simp only [Prod.mk.injEq] at hf
+  obtain ⟨rfl, hf⟩ := hf
   obtain ⟨ov, hov, hf⟩ := peel hf
   cases ov
   · simp only [Bool.false_eq_true, ite_false] at hf
     obtain ⟨r, hr, hf⟩ := peel hf
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf
-    obtain ⟨rfl, rfl⟩ := hf
+    simp only [Except.ok.injEq] at hf
+    subst hf
     exact ⟨levels, init, e, hx, hxe, .inr ⟨hov, by simpa using hr⟩⟩
   · simp only [ite_true] at hf
     obtain ⟨r, hr, hf⟩ := peel hf
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hf hr
-    obtain ⟨rfl, rfl⟩ := hf
+    simp only [Except.ok.injEq] at hf hr
     subst hr
-    exact ⟨levels, init, e, hx, hxe, .inl ⟨hov, rfl⟩⟩
+    exact ⟨levels, init, e, hx, hxe, .inl ⟨hov, hf.symm⟩⟩
 
 /-- A property `ref model` says holds is one the search of the product
 finds no fair violation of (`Model.violatedIn_false`). -/
-theorem Model.check_property {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, true) ∈ v.properties) :
+theorem Model.check_property {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, .ok true) ∈ v.properties) :
     ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
       md.violatedIn (graph levels) e = .ok false := by
   obtain ⟨levels, init, e, hx, hxe, ⟨_, hb⟩ | ⟨_, hv⟩⟩ := Model.check_prop h hm
@@ -603,7 +602,7 @@ theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
 /-- Where `ref model` says a property holds, no run of the system it
 searched, from an initial state and step by step, satisfies the fairness
 and violates the property. -/
-theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, true) ∈ v.properties) :
+theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, .ok true) ∈ v.properties) :
     ∃ e init outside f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
       toLtl md.c [] false e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
@@ -667,7 +666,7 @@ theorem Model.violatedIn_true {md : Model} {g e} (h : md.violatedIn g e = .ok tr
 constraints violates its `[]P` or `[][A]_v`, or a fair behavior of the
 specification violates it: a lasso `validate` accepts
 (`Model.validate_sound`). -/
-theorem Model.check_violated {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, false) ∈ v.properties) :
+theorem Model.check_violated {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, .ok false) ∈ v.properties) :
     ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
       (outsideViolates md.c (outsideOf levels init) e = .ok true ∨
        ∃ trace j, md.validate trace (some j) (some e) true = .ok true) := by

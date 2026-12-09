@@ -110,7 +110,9 @@ def report (v : Verdict) : String :=
   "\n".intercalate ([s!"states {v.states}", s!"init {v.init}", s!"depth {v.depth}"] ++
     v.invariants.map (fun (x, d) => s!"invariant {x} {d}") ++
     (v.deadlock.map (fun d => [s!"deadlock {d}"])).getD [] ++
-    v.properties.map (fun (x, h) => s!"property {x} {if h then "holds" else "violated"}"))
+    v.properties.map fun (x, h) => s!"property {x} {match h with
+      | .ok true => "holds" | .ok false => "violated"
+      | .error (.undef why) => s!"undefined: {why}" | .error (.unknown why) => s!"unknown: {why}"}")
 
 /-- The behavior of a trace file, and what it shows violated. -/
 def readTrace (md : Model) (vars : List String) (text : String) :
