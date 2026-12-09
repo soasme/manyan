@@ -125,6 +125,10 @@ theorem den_local {O : List _root_.String} {e : Expr} (ce : Core O e) {ρ ρ' : 
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local cd fun x hx => a x (.letDef hx)]
     exact den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.letBody hx)).cons _ _)
+  | .letSet _ cd cb =>
+    rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
+    rw [den_local_set cd fun x hx => a x (.letDef hx)]
+    exact den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.letBody hx)).cons _ _)
   | @Core.letOp _ _ ps d _ _ hps _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_iff, hps, ↓reduceIte]
     have hF : ∀ as, M.den (M.bindParams ps as ++ ρ) d = M.den (M.bindParams ps as ++ ρ') d := fun as =>

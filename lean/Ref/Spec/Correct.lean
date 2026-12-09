@@ -257,6 +257,8 @@ inductive Core : List _root_.String → Expr → Prop
   | quant {O} {b : Binder} {x : _root_.String} {s body : Expr} : (b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map) →
       x ∉ reserved → SetE O s → Core O body → Core O (.bind b x s body)
   | letIn {O} {x : _root_.String} {d body : Expr} : x ∉ reserved → Core O d → Core O body → Core O (.letIn x [] d body)
+  | letSet {O} {x : _root_.String} {d body : Expr} : x ∉ reserved → SetE O d → Core (x :: O) body →
+      Core O (.letIn x [] d body)
   | prime {O e} : Core O e → Core O (.op "'" [e])
   | unchanged {O e} : Core O e → Core O (.op "UNCHANGED" [e])
   | memSet {O o a S} : (o = "\\in" ∨ o = "\\notin" ∨ o = "\\subseteq") → Core O a → SetE O S → Core O (.op o [a, S])
@@ -891,6 +893,11 @@ theorem eval_rep {n : _root_.Nat}
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ m hs _ _ body v (.expr hx cd hr hr) cb ev
+  | letSet hx cd cb =>
+    rename_i x d body
+    simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
+    rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
+    exact ih σ m hs _ _ body v (.setExpr hx cd hr hr) cb ev
   | record cf =>
     rename_i fs
     generalize hc : tie Oracle.exec w n = c at ih ev
