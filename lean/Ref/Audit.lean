@@ -153,6 +153,11 @@ namespace Ref
 -- ref has them (`Ref/Spec/Verdict.lean`).
 #assert_axioms Spec.Model.invariant_violated
 -- Checkers of the fragment answer true only of its expressions (`Ref/Spec/Decide.lean`).
-#assert_axioms Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound
+#assert_axioms Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
+#assert_axioms Spec.Model.mentions?_complete Spec.Model.laterOk?_sound Spec.Model.modOk?_sound Spec.Model.specOk?_sound
+-- An invariant `ref model` reports violated, of a configuration giving constants values, where the checkers find
+-- the module and what it checks of the fragment, is false at a state a run of the specification reaches
+-- (`Ref/Spec/Decide.lean`).
+#assert_axioms Spec.Model.mkModel_ctx Spec.Model.constsOf_eq Spec.Model.model_invariant_violated
 
 end Ref

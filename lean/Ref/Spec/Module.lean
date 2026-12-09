@@ -100,7 +100,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
     rw [List.map_congr_left fun k hk => den_local (ck q hq k hk) fun x hx => a x (.exceptKey hq hk hx)]
     congr 1; funext old
     rw [den_local (cv q hq) ((show Agree ρ ρ' _ from fun x hx => a x (.exceptVal hq hx)).cons _ _)]
-  | .appSelf _ ca =>
+  | .appSelf _ _ ca =>
     exact den_op_congr2 a (by rw [den, den, a _ (.arg (.head _) .name)])
       (den_local ca fun x hx => a x (.arg (.tail _ (.head _)) hx)) nofun ca.not_lambda
   | @Core.recfcn _ _ x f s b hx _ _ cs cb =>
@@ -289,15 +289,16 @@ theorem mkWorld_consts (m : Module) (cfg : Config) (h2 : cfg.modConsts = []) (h3
 fragment and mentioning no definition made after it nor itself, above a
 model's constants of values that stand for their elements, are as
 `sem`'s scope gives them. Those `Rs` are recursive functions over `Nat`
-(`natRec`), named only where they are applied. -/
+(`natRec`), named only where they are applied, and definitions not read. -/
 theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)}
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
-    (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ opsOf defs S)
+    (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1))
     (hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-      (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b))
+      (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b) ∨
+      (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) :
     DefsRep M ι (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S)
       Rs := by
@@ -311,7 +312,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
   have hκl : ∀ x, (M.constScope ι Γ).lookup x = (Γ.lookup x).map fun v => .exp fun _ => M.ofVal ι v :=
     fun x => lookup_map_snd (fun v => Meaning.exp fun _ => M.ofVal ι v) x Γ
   have hΓn : ∀ x, x ∉ Γ.map (·.1) → Γ.lookup x = none := fun x hx => lookup_of_not_mem hx
-  refine ⟨fun o ho => ⟨?_, ?_⟩, fun x hx hxr => names x hxr (ops x hx), hRs, fun x hx => ?_⟩
+  refine ⟨fun o ho => ⟨?_, ?_⟩, fun x hx hxr => names x hxr (ops x hx), fun x hx => ?_⟩
   · rw [List.lookup_append, hΓl, hΓn o (cnames o ho), defsEnv_none (names o ho)]; rfl
   · rw [scopeOf_lookup (names o ho), List.lookup_append, hκl, hΓn o (cnames o ho)]; rfl
   by_cases hg : x ∈ Γ.map (·.1)
@@ -319,7 +320,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     have hd : x ∉ defs.map (·.1) := by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hg; exact (hΓ p hp).2.1
     have hp := hΓ _ (mem_of_lookup hv)
-    refine .inr (.inl ⟨v, M.ofVal ι v, ?_, ?_, ⟨hp.2.2.1, hp.2.2.2, rfl⟩, fun h => hd (ops x (hRs x h))⟩)
+    refine .inr (.inl ⟨v, M.ofVal ι v, ?_, ?_, ⟨hp.2.2.1, hp.2.2.2, rfl⟩, fun h => hd (hRs x h)⟩)
     · rw [List.lookup_append, hΓl, hv]; rfl
     · rw [scopeOf_lookup hd, List.lookup_append, hκl, hv]; rfl
   have base : ∀ y, y ∉ Γ.map (·.1) → (M.constScope ι Γ ++ M.preludeScope).lookup y = M.preludeScope.lookup y :=
@@ -344,15 +345,26 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     have : (y == x') = false := by
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hy' y (.head _) hy
     simp only [List.lookup, this]
-  rcases hc _ hq with ⟨cd, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hxR, y, a, b, hdq, hnr⟩
+  rcases hc _ hq with ⟨cd, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hps, hS, hxR⟩
   rotate_left
   · simp only at hps hS cd hxR; subst hps
     refine .inr (.inr (.inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_, hxR⟩))))
     · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_set cd agree]
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
-  · simp only at hps hxR hdq hnr; subst hps hdq
-    refine .inr (.inr (.inr (.inr (.inr ⟨y, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, hnr, hRs _ hxR, hxR⟩))))
-    rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_natRec hnr agree]
+  · simp only at hps hS hxR hdq hnr; subst hps hdq
+    refine .inr (.inr (.inr (.inr (.inr (.inl ⟨y, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, hnr, ?_, hxR⟩)))))
+    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_natRec hnr agree]
+    · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
+  · simp only at hps hS hxR; subst hps
+    refine .inr (.inr (.inr (.inr (.inr (.inr ⟨d, by rw [defsEnv_some hn hq]; rfl, fun ho => hS ?_, hxR⟩)))))
+    obtain ⟨⟨x'', ps', d'⟩, hq', e⟩ := List.mem_map.1 ho
+    obtain ⟨hq', hf⟩ := List.mem_filter.1 hq'
+    simp only at e hf; subst e
+    have h1 := defsEnv_some hn hq
+    rw [defsEnv_some hn hq'] at h1
+    cases ps' with
+    | nil => simpa using hf
+    | cons => simp at h1
   by_cases hps : ps = []
   · subst hps
     refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, hxR⟩))
@@ -368,7 +380,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
 reserved, are of the fragment (those `S` names, without parameters, may
 be set expressions), and mention no definition made after them nor
 themselves (those `Rs`, recursive functions over `Nat`, are named only
-where applied); its constants, of values with nothing kept unevaluated,
+where applied; the rest of `Rs`, as a temporal formula, are not read); its constants, of values with nothing kept unevaluated,
 are named apart from them. -/
 structure ModOk (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Prop where
@@ -376,10 +388,11 @@ structure ModOk (Γ : List (_root_.String × Val)) (defs : List (_root_.String �
   hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
   hn : (defs.map (·.1)).Nodup
   hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs
-  hRs : ∀ x ∈ Rs, x ∈ opsOf defs S
+  hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1)
   hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-    (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b)
+    (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b) ∨
+    (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs)
   hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
 
 /-- The world ref makes of a module (`mkWorld_consts`). -/
