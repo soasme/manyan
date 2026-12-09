@@ -1,0 +1,73 @@
+Error: Attempted to access index 1 of tuple
+<<>>
+which is out of bounds.
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 10, column 9 to line 10, column 46 in apalache_fold_nested
+1. Line 10, column 13 to line 10, column 46 in apalache_fold_nested
+2. Line 140, column 5 to line 144, column 45 in Apalache
+3. Line 142, column 10 to line 144, column 45 in Apalache
+4. Line 143, column 10 to line 144, column 45 in Apalache
+5. Line 144, column 10 to line 144, column 45 in Apalache
+6. Line 140, column 5 to line 144, column 45 in Apalache
+7. Line 142, column 10 to line 144, column 45 in Apalache
+8. Line 143, column 10 to line 144, column 45 in Apalache
+9. Line 144, column 10 to line 144, column 45 in Apalache
+10. Line 140, column 5 to line 144, column 45 in Apalache
+11. Line 142, column 10 to line 144, column 45 in Apalache
+12. Line 143, column 10 to line 144, column 45 in Apalache
+13. Line 144, column 10 to line 144, column 45 in Apalache
+14. Line 140, column 5 to line 144, column 45 in Apalache
+15. Line 142, column 10 to line 144, column 45 in Apalache
+16. Line 143, column 10 to line 144, column 45 in Apalache
+17. Line 144, column 10 to line 144, column 45 in Apalache
+18. Line 140, column 5 to line 144, column 45 in Apalache
+19. Line 141, column 10 to line 141, column 12 in Apalache
+20. Line 144, column 27 to line 144, column 39 in Apalache
+21. Line 9, column 16 to line 9, column 50 in apalache_fold_nested
+22. Line 140, column 5 to line 144, column 45 in Apalache
+23. Line 142, column 10 to line 144, column 45 in Apalache
+24. Line 143, column 10 to line 144, column 45 in Apalache
+25. Line 144, column 10 to line 144, column 45 in Apalache
+26. Line 140, column 5 to line 144, column 45 in Apalache
+27. Line 142, column 10 to line 144, column 45 in Apalache
+28. Line 143, column 10 to line 144, column 45 in Apalache
+29. Line 144, column 10 to line 144, column 45 in Apalache
+30. Line 140, column 5 to line 144, column 45 in Apalache
+31. Line 142, column 10 to line 144, column 45 in Apalache
+32. Line 143, column 10 to line 144, column 45 in Apalache
+33. Line 144, column 10 to line 144, column 45 in Apalache
+34. Line 140, column 5 to line 144, column 45 in Apalache
+35. Line 142, column 10 to line 144, column 45 in Apalache
+36. Line 143, column 10 to line 144, column 45 in Apalache
+37. Line 144, column 10 to line 144, column 45 in Apalache
+38. Line 140, column 5 to line 144, column 45 in Apalache
+39. Line 141, column 10 to line 141, column 12 in Apalache
+40. Line 144, column 27 to line 144, column 39 in Apalache
+41. Line 8, column 17 to line 8, column 47 in apalache_fold_nested
+42. Line 140, column 5 to line 144, column 45 in Apalache
+43. Line 142, column 10 to line 144, column 45 in Apalache
+44. Line 143, column 10 to line 144, column 45 in Apalache
+45. Line 144, column 10 to line 144, column 45 in Apalache
+46. Line 140, column 5 to line 144, column 45 in Apalache
+47. Line 142, column 10 to line 144, column 45 in Apalache
+48. Line 143, column 10 to line 144, column 45 in Apalache
+49. Line 144, column 10 to line 144, column 45 in Apalache
+50. Line 140, column 5 to line 144, column 45 in Apalache
+51. Line 142, column 10 to line 144, column 45 in Apalache
+52. Line 143, column 10 to line 144, column 45 in Apalache
+53. Line 144, column 10 to line 144, column 45 in Apalache
+54. Line 140, column 5 to line 144, column 45 in Apalache
+55. Line 141, column 10 to line 141, column 12 in Apalache
+56. Line 144, column 27 to line 144, column 39 in Apalache
+57. Line 7, column 16 to line 7, column 22 in apalache_fold_nested
+58. Line 7, column 16 to line 7, column 19 in apalache_fold_nested
+
+Reason:
+Attempted to access index 1 of tuple
+<<>>
+which is out of bounds.
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75
