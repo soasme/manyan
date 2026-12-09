@@ -89,6 +89,27 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
       rw [hL, hL]
       exact den_local cb ((((show Agree ρ ρ' b from fun y hy => a y (.bindBody (.letBody hy))).cons _ _).cons _ _).cons _ _)
     rw [den, den]; simp only [hS, hB]
+  | @Core.letRecNat _ _ g y a' b' body _ hy _ _ cI _ _ cb =>
+    have hsy : ("$self" == y) = false := by simp; rintro rfl; exact hy (by simp [reserved])
+    have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
+        (.letIn g [] (.name "$self") (natIf y a' b')) =
+        M.den ((g, .exp fun _ => F) :: (y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) (natIf y a' b') :=
+      fun F u ρ₀ => by rw [den]; simp [den, List.lookup, hsy]
+    have hB : ∀ (F u : U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
+        (.letIn g [] (.name "$self") (natIf y a' b')) = M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
+        (.letIn g [] (.name "$self") (natIf y a' b')) := fun F u => by
+      rw [hL, hL]
+      exact den_local cI ((((show Agree ρ ρ' (natIf y a' b') from
+        fun z hz => a z (.letDef (.bindBody (.letBody hz)))).cons _ _).cons _ _).cons _ _)
+    have hS : M.den ρ (.name "Nat") = M.den ρ' (.name "Nat") := by rw [den, den, a _ (.letDef (.bindSet .name))]
+    have hD : M.den ρ (natRec g y a' b') = M.den ρ' (natRec g y a' b') := by
+      unfold natRec
+      conv => lhs; rw [den]
+      conv => rhs; rw [den]
+      simp only [hS, hB]
+    rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
+    rw [hD]
+    exact den_local cb ((show Agree ρ ρ' body from fun z hz => a z (.letBody hz)).cons _ _)
   | @Core.case _ _ arms other cg ca co =>
     have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
       (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by

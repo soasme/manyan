@@ -134,7 +134,7 @@ namespace Ref
 #assert_axioms Spec.Model.canon_sound Spec.Model.ev_sound Spec.Model.sem_sound
 #assert_axioms Spec.Model.recfcn_rep Spec.Model.recfcn_app Spec.Model.app_agree Spec.Model.isFinite_rep
 #assert_axioms Spec.Model.selectOf_seq Spec.Model.select_rep Spec.Model.preludeScope_select
-#assert_axioms Spec.Model.natRec_fix Spec.Model.den_pred
+#assert_axioms Spec.Model.natRec_fix Spec.Model.den_pred Spec.Model.natRec_rep Spec.Model.natRec_eval
 -- Of a set expression (`SetE`: `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets), what ref gives,
 -- enumerated or kept unevaluated, stands for the set (`Ref/Spec/Lazy.lean`, `Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.ev_set_sound Spec.Model.subseteq_memRep Spec.Model.subset_setRep Spec.Model.seq_setRep Spec.Model.funSet_setRep Spec.Model.product_setRep Spec.Model.recordSet_setRep
