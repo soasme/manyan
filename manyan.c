@@ -8160,10 +8160,24 @@ static int is_oparg(Expr *e) {
            ((e->kind == K_CALL || e->kind == K_PARAMCALL || e->kind == K_INSTCALL) && !e->n && def_arity(e->def) > 0);
 }
 
+/* Whether e names a parameter, a bound identifier or a LET definition
+   with a state variable's name, which TLC's bound on its level counts as
+   that variable (Tool.getLevelBound looks the name up among the
+   variables): Range(f) == {f[x] : x \in DOMAIN f} beside VARIABLE x. A
+   standard module's operators TLC computes in Java. */
+static Sym *root_sym(int name);
+static int variable_named(Expr *e) {
+    if (!e->def || !(e->kind == K_BOUND || e->kind == K_PARAMCALL || (e->kind == K_CALL && e->def->local))) return 0;
+    if (!e->mod || e->mod->standard) return 0;
+    Sym *s = root_sym(e->def->name);
+    return s && s->def && s->def->kind == D_VAR && s->def != e->def;
+}
+
 static int expr_level(Expr *e) {
     if ((e->kind == K_BOUND || e->kind == K_PARAMCALL || e->kind == X_OPREF) && level_probe && e->def == level_probe) return 4;
     if (every_argument && is_oparg(e)) return 0;
     int l = e->kind == K_CALL || e->kind == K_INSTCALL ? args_level(e->def, e->args, e->n) : max_level(e->args, e->n);
+    if (every_argument && !l && variable_named(e)) l = 1;
     for (int i = 0; i < e->nb; i++) if (e->bounds[i].set) { int b = expr_level(e->bounds[i].set); if (b > l) l = b; }
     switch (e->kind) {
     case K_DECL: return def_level(e->def);   /* a variable's, or NEW STATE, ACTION or TEMPORAL's */

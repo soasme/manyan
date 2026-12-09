@@ -730,8 +730,6 @@ undefined, TLC's own for `ENABLED (x <= 1 /\ y' # y)`.
 
 Known gaps, not decisions, each to be closed:
 
-- With CommunityModules, TLC prints no warning for a constant-level
-  invariant that calls Functions' `Range` or `Inverse`; Manyan does.
 - An initial state holding a set filter under `UNION` whose predicate
   fails, kept unevaluated: TLC fails again printing the state, an
   unexpected exception, exit 255; Manyan reports it cannot fingerprint
