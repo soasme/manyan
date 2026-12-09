@@ -168,6 +168,18 @@ def Val.isFcn : Val → Bool
   | .fcn _ | .lazy (.fcn ..) => true
   | _ => false
 
+def Val.isStr : Val → Bool
+  | .str _ => true
+  | _ => false
+
+@[simp] theorem Val.isStr_bool {b} : (Val.bool b).isStr = false := rfl
+@[simp] theorem Val.isStr_int {n} : (Val.int n).isStr = false := rfl
+@[simp] theorem Val.isStr_str {s} : (Val.str s).isStr = true := rfl
+@[simp] theorem Val.isStr_model {m} : (Val.model m).isStr = false := rfl
+@[simp] theorem Val.isStr_set {l} : (Val.set l).isStr = false := rfl
+@[simp] theorem Val.isStr_fcn {g} : (Val.fcn g).isStr = false := rfl
+@[simp] theorem Val.isStr_lazy {s} : (Val.lazy s).isStr = false := rfl
+
 /-- Whether a product's factors make it infinite, as `Int \X {1}`: a
 factor `Nat`, `Int` or `STRING`, and none empty. -/
 def manyProduct (fs : List Val) : Bool :=
@@ -540,7 +552,9 @@ def notFinite : Val → M Bool
 writes as a finite one: `FALSE` for a function, open for a value of
 another kind, which TLA⁺ may let be one, as a string is. -/
 def notFcn (v : Val) : M Bool :=
-  if v.isFcn then notFinite v else c.O.apart "\\in a set of functions of a value that is not one"
+  if v.isFcn then notFinite v else
+  let r := c.O.apart "\\in a set of functions of a value that is not one"
+  if v matches .str _ then soft "a string, which TLAPS has as the sequence of its characters" r else r
 
 /-- A function of a recursive definition on a finite domain, enumerated
 for an operator that needs its graph. -/
@@ -883,7 +897,9 @@ def member (v : Val) : Val → M Bool
     | .int => match v with | .int _ => pure true | _ => c.O.apart "\\in Int of a value that is not a number"
     | .string => match v with
       | .str _ | .fcn [] => pure true   -- `<<>>` is `""`
-      | _ => c.O.apart "\\in STRING of a value that is not a string"
+      | v =>
+        let r := c.O.apart "\\in STRING of a value that is not a string"
+        if v.isFcn then soft "a function, which TLAPS has a string if a sequence of pairs of nibbles" r else r
     | .filter S x p ρ σ => do
       if !(← c.mem v S) then return false
       c.ev σ ((x, .val v) :: ρ) p >>= asBool
@@ -924,8 +940,30 @@ def strDiffers : Val → Val → Bool
     g.length != s.length || g.any fun (k, _) => match k with | .int i => i < 1 || s.length < i | _ => false
   | _, _ => false
 
+/-- `a = b` for values of different kinds, as a string and a set, which
+TLA⁺ leaves open: `apart`. A string is a function to TLAPS, so equal to
+one whose values are its characters, each the pair of its nibbles. -/
+def kinds (a b : Val) : M Bool :=
+  if strDiffers a b then pure false else
+  let r := c.O.apart "= between values of different kinds"
+  if a.isStr && b.isFcn || b.isStr && a.isFcn then
+    soft "a string and a function, which TLAPS has equal if its values are the characters" r
+  else r
+
+theorem kinds_false {a b r} (h : ∀ why r, c.O.apart why = .ok r → r = false) (e : c.kinds a b = .ok r) :
+    r = false := by
+  unfold kinds at e; split at e
+  · cases e; rfl
+  · dsimp only at e
+    by_cases hc : (a.isStr && b.isFcn || b.isStr && a.isFcn) = true
+    · rw [if_pos hc] at e; exact h _ _ (soft_ok e)
+    · rw [if_neg hc] at e; exact h _ _ e
+
+theorem kinds_of {a b} (h : ∀ why, c.O.apart why = .ok false) : c.kinds a b = .ok false := by
+  unfold kinds; simp [h, pure, Except.pure]
+
 /-- `a = b`: extensional, and unspecified between values of different
-kinds, as a string and a set. -/
+kinds. -/
 def equal (a b : Val) : M Bool :=
   match a, b with
   | .bool x, .bool y => pure (x == y)
@@ -953,8 +991,7 @@ def equal (a b : Val) : M Bool :=
       | .lazy .nat, .lazy .nat | .lazy .int, .lazy .int | .lazy .string, .lazy .string => pure true
       | .lazy s, .set _ | .set _, .lazy s => if s.infinite then pure false else c.O.same (c.mem · a) (c.mem · b)
       | _, _ => c.O.same (c.mem · a) (c.mem · b)
-    else if strDiffers a b then pure false
-    else c.O.apart "= between values of different kinds"
+    else c.kinds a b
 
 /-- The value a function's graph maps `a` to. -/
 def lookupIn (a : Val) : List (Val × Val) → M Val
@@ -970,7 +1007,7 @@ def apply (f a : Val) : M Val :=
     if ← c.mem a S then c.ev σ ((x, .val a) :: ("$self", .val f) :: ρ) e
     else undef "a function applied outside its domain"
   | .str s => do
-    if ← c.mem a (← domain (.str s)) then undef "a character of a string, which TLA⁺ leaves open"
+    if ← c.mem a (← domain (.str s)) then unknown "a character of a string, which TLAPS has as the pair of its nibbles"
     else undef "a function applied outside its domain"
   | _ => undef "application of a value that is not a function"
 

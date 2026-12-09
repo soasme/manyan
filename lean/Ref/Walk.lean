@@ -300,7 +300,16 @@ theorem subseteq_rel (A B) : r.R (c1.subseteq A B) (c2.subseteq A B) :=
 theorem notFcn_rel (v) : r.R (c1.notFcn v) (c2.notFcn v) := by
   unfold Ctx.notFcn; split
   · exact r.refl
-  · exact h.O.apart _
+  · dsimp only; split
+    · exact r.soft _ (h.O.apart _)
+    · exact h.O.apart _
+
+theorem kinds_rel (a b) : r.R (c1.kinds a b) (c2.kinds a b) := by
+  unfold Ctx.kinds; split
+  · exact r.refl
+  · dsimp only; split
+    · exact r.soft _ (h.O.apart _)
+    · exact h.O.apart _
 
 theorem update_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ) : ∀ f path e, r.R (c1.update σ1 ρ f path e) (c2.update σ2 ρ f path e)
   | f, [], e => by unfold Ctx.update; walk
@@ -328,6 +337,7 @@ macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
   | exact Ctx.mkFcn_rel ‹CRel _ _ _ _› _
   | exact Ctx.subseteq_rel ‹CRel _ _ _ _› _ _
   | exact Ctx.notFcn_rel ‹CRel _ _ _ _› _
+  | exact Ctx.kinds_rel ‹CRel _ _ _ _› _ _
   | (apply Ctx.all_rel ‹CRel _ _ _ _›; intro _)
   | (apply Ctx.any_rel ‹CRel _ _ _ _›; intro _)
   | (apply Ctx.whole_rel ‹CRel _ _ _ _› ‹_›; intro _))

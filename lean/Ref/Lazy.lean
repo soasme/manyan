@@ -103,9 +103,9 @@ theorem mem_pair (χ w n v) : (tie (.classical χ) w (n + 2)).mem v pair =
   unfold pair Ctx.member
   simp only [tie_eq, List.map_cons, List.map_nil]
   cases v
-  case int j => simp only [Ctx.equal, pure, Except.pure]; cases j == 0 <;> cases j == 1 <;> rfl
-  case lazy s => cases s <;> simp [Ctx.equal, anyOf, Val.isFcn, Val.isSet, tie_O, Oracle.classical, pure, Except.pure]
-  all_goals simp [Ctx.equal, anyOf, Val.isFcn, Val.isSet, tie_O, Oracle.classical, pure, Except.pure]
+  case int j => simp only [Ctx.equal, Ctx.kinds, pure, Except.pure]; cases j == 0 <;> cases j == 1 <;> rfl
+  case lazy s => cases s <;> simp [Ctx.equal, Ctx.kinds, anyOf, Val.isFcn, Val.isSet, tie_O, Oracle.classical, pure, Except.pure]
+  all_goals simp [Ctx.equal, Ctx.kinds, anyOf, Val.isFcn, Val.isSet, tie_O, Oracle.classical, pure, Except.pure]
 
 /-- The definition has `{x \in Nat : x < 2} = {0, 1}`. -/
 theorem lt2_eq_pair (χ n) : (tie (.classical χ) {} (n + 5)).eq lt2 pair = .ok true := by
@@ -290,8 +290,8 @@ theorem equal_lazy {c : Ctx} {s} (C : Val) (h : (Val.lazy s).isSet) (hs : s.infi
   unfold Ctx.equal
   rw [isFcn_of_isSet h]
   cases C
-  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Ctx.strDiffers, Lazy.infinite]
-  all_goals cases s <;> simp_all [Val.isSet, Ctx.strDiffers, Lazy.infinite]
+  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Ctx.strDiffers, Ctx.kinds, Val.isFcn, Lazy.infinite]
+  all_goals cases s <;> simp_all [Val.isSet, Ctx.strDiffers, Ctx.kinds, Val.isFcn, Lazy.infinite]
 
 theorem equal_lazy_right {c : Ctx} {s} (C : Val) (h : (Val.lazy s).isSet) (hs : s.infinite = false) :
     c.equal C (.lazy s) = if C.isSet then c.O.same (c.mem · C) (c.mem · (.lazy s))
@@ -299,8 +299,8 @@ theorem equal_lazy_right {c : Ctx} {s} (C : Val) (h : (Val.lazy s).isSet) (hs : 
   unfold Ctx.equal
   rw [isFcn_of_isSet h]
   cases C
-  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Val.isFcn, Ctx.strDiffers, Lazy.infinite]
-  all_goals cases s <;> simp_all [Val.isSet, Val.isFcn, Ctx.strDiffers, Lazy.infinite]
+  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Val.isFcn, Ctx.strDiffers, Ctx.kinds, Lazy.infinite]
+  all_goals cases s <;> simp_all [Val.isSet, Val.isFcn, Ctx.strDiffers, Ctx.kinds, Lazy.infinite]
 
 /-- `v \in S`, whether `S` is kept unevaluated or not. -/
 theorem mem_agree {c : Ctx} {A B} (hm : SameMembers c A B) (v) : Agree (c.mem v A) (c.mem v B) :=
@@ -404,12 +404,12 @@ theorem equal_atom (c : Ctx) (hO : c.O.Apart) {u : Val} (hu : u.atom) (v) :
     c.equal v u = .ok true ↔ v = u := by
   cases u <;> simp [Val.atom] at hu <;> cases v <;>
     simp [Ctx.equal, Val.isFcn, Val.isSet, pure, Except.pure] <;>
-    first | exact fun h => nomatch hO _ _ h | (split <;> first | simp | exact fun h => nomatch hO _ _ h)
+    first | exact fun h => nomatch hO _ _ h | exact fun h => nomatch c.kinds_false hO h | (split <;> first | simp | exact fun h => nomatch hO _ _ h | exact fun h => nomatch c.kinds_false hO h)
 
 theorem equal_atom_ok {χ} (c : Ctx) (hO : c.O = .classical χ) {u : Val} (hu : u.atom) (v) :
     ∃ b, c.equal v u = .ok b := by
   cases u <;> simp [Val.atom] at hu <;> cases v <;>
-    simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
+    simp [Ctx.equal, Ctx.kinds, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
 
 /-- `=` between different atoms is `FALSE`. -/
 theorem equal_atoms_ne {χ} (c : Ctx) (hO : c.O = .classical χ) {u v : Val} (hu : u.atom) (h : v ≠ u) :
@@ -702,7 +702,7 @@ variable (χ : (Val → Prop) → Val) (w : World) (n : Nat)
 
 theorem equal_str (c : Ctx) (hO : c.O = .classical χ) (v t) :
     c.equal v (.str t) = .ok (match v with | .str s => s == t | _ => false) := by
-  cases v <;> simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
+  cases v <;> simp [Ctx.equal, Ctx.kinds, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure]
 
 theorem mem_natNoA (v) : (tie (.classical χ) w (n + 3)).mem v natNoA = .ok (natMem v) := by
   show (do pure ((← (tie (.classical χ) w (n + 1)).member v (.lazy .nat)) &&
@@ -775,7 +775,7 @@ theorem isFiniteSet_twin : (tie (.classical χ) w (n + 5)).strict1 "IsFiniteSet"
   rintro ⟨l, -, hcover⟩
   obtain ⟨k, hk, habove⟩ := exists_above l
   obtain ⟨u, hu, e⟩ := hcover (.int k) (by simp [mem_natNoA', natMem, hk])
-  cases u <;> simp [tie_eq, Ctx.equal, Val.isFcn, Val.isSet, tie_O, Oracle.classical, pure, Except.pure] at e
+  cases u <;> simp [tie_eq, Ctx.equal, Ctx.kinds, Val.isFcn, Val.isSet, tie_O, Oracle.classical, pure, Except.pure] at e
   subst e
   exact absurd (habove _ hu) (Int.lt_irrefl _)
 
@@ -908,7 +908,9 @@ unevaluated. -/
 theorem equal_twin {v} (hv : Probe v) :
     Agree ((tie (.classical χ) w (n + 2)).equal v (.set y)) ((tie (.classical χ) w (n + 2)).equal v (.lazy s)) := by
   rcases hv with hv | ⟨x, rfl, hx⟩ | ⟨u, rfl, hu, hj⟩ | ⟨x, rfl, a, ha, has⟩
-  · cases v <;> simp [Val.atom] at hv <;> simp [Ctx.equal, Val.isFcn, Val.isSet] <;> exact Agree.refl
+  · have hf := isFcn_of_isSet hs
+    cases v <;> simp [Val.atom] at hv <;> simp [Ctx.equal, Ctx.kinds, Ctx.strDiffers, Val.isFcn, Val.isSet] <;>
+      first | exact Agree.refl | (split <;> first | exact Agree.refl | (exfalso; cases s <;> simp_all [Val.isFcn]))
   · rw [equal_lazy_right _ hs hi, tie_O]
     simp only [Val.isSet, ite_true]
     intro b1 b2 h1 h2
@@ -1118,7 +1120,7 @@ theorem lookupIn_ok (c : Ctx) {a v} : ∀ {g : List (Val × Val)}, c.lookupIn a 
 theorem equal_atoms {χ} (c : Ctx) (hO : c.O = .classical χ) {u v : Val} (hu : u.atom) (hv : v.atom) :
     c.equal v u = .ok true ∨ c.equal v u = .ok false := by
   cases u <;> simp [Val.atom] at hu <;> cases v <;> simp [Val.atom] at hv <;>
-    simp [Ctx.equal, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure] <;> exact Classical.em _
+    simp [Ctx.equal, Ctx.kinds, Val.isFcn, Val.isSet, hO, Oracle.classical, pure, Except.pure] <;> exact Classical.em _
 
 /-- `DOMAIN f` is the keys enumerated, `DOMAIN F` the domain `F` keeps. -/
 theorem domain_twin (c : Ctx) (g D y e ρ σ) : c.strict1 "DOMAIN" (.fcn g) = .ok (.set (g.map Prod.fst)) ∧

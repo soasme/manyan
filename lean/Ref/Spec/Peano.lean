@@ -279,4 +279,43 @@ theorem peano : M.Peano M.Int M.Nat M.zero M.Succ M.intCplt := by
   subst hI
   exact p
 
+/-! ## Numerals -/
+
+theorem Nat_sub_Int {n : U} (hn : M.holds (M.mem n M.Nat)) : M.holds (M.mem n M.Int) := by
+  rw [(peano h).int, holds_mem_union h]; exact .inl hn
+
+theorem Succ_mem_Nat {n : U} (hn : M.holds (M.mem n M.Nat)) : M.holds (M.mem (M.fapply M.Succ n) M.Nat) :=
+  ((holds_mem_FuncSet h).1 (peano h).succ).2.2 n hn
+
+/-- `succ` is `Succ` on `Nat`. -/
+theorem succ_nat {n : U} (hn : M.holds (M.mem n M.Nat)) : M.fapply M.succ n = M.fapply M.Succ n := by
+  unfold succ; rw [Fcn_apply h (Nat_sub_Int h hn), cond_pos hn]
+
+theorem numeral_mem_Nat : ∀ n, M.holds (M.mem (M.numeral n) M.Nat)
+  | 0 => (peano h).zero
+  | n + 1 => by rw [numeral, succ_nat h (numeral_mem_Nat n)]; exact Succ_mem_Nat h (numeral_mem_Nat n)
+
+theorem numeral_succ (n : _root_.Nat) : M.numeral (n + 1) = M.fapply M.Succ (M.numeral n) := by
+  rw [numeral, succ_nat h (numeral_mem_Nat h n)]
+
+theorem numeral_inj : ∀ {n m : _root_.Nat}, M.numeral n = M.numeral m → n = m
+  | 0, 0, _ => rfl
+  | 0, m + 1, e => ((peano h).succ_ne _ (numeral_mem_Nat h m) (by rw [← numeral_succ h]; exact e.symm)).elim
+  | n + 1, 0, e => ((peano h).succ_ne _ (numeral_mem_Nat h n) (by rw [← numeral_succ h]; exact e)).elim
+  | n + 1, m + 1, e => by
+    rw [numeral_succ h, numeral_succ h] at e
+    rw [numeral_inj ((peano h).succ_inj _ (numeral_mem_Nat h n) _ (numeral_mem_Nat h m) e)]
+
+theorem uminus_numeral_not_mem_Nat (n : _root_.Nat) : ¬ M.holds (M.mem (M.uminus (M.numeral (n + 1))) M.Nat) :=
+  fun hm => nomatch numeral_inj (n := n + 1) (m := 0) h ((peano h).cpl_nat _ (numeral_mem_Nat h _) hm)
+
+/-- Distinct integers are distinct in every model. -/
+theorem ofInt_inj {a b : _root_.Int} (e : M.ofInt a = M.ofInt b) : a = b := by
+  cases a <;> cases b <;> simp only [ofInt] at e
+  · rw [numeral_inj h e]
+  · exact (uminus_numeral_not_mem_Nat h _ (e ▸ numeral_mem_Nat h _)).elim
+  · exact (uminus_numeral_not_mem_Nat h _ (e.symm ▸ numeral_mem_Nat h _)).elim
+  · have := (peano h).cpl_inj _ (Nat_sub_Int h (numeral_mem_Nat h _)) _ (Nat_sub_Int h (numeral_mem_Nat h _)) e
+    rw [Nat.succ_inj.1 (numeral_inj h this)]
+
 end Ref.Spec.Model

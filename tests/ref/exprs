@@ -106,3 +106,7 @@ IsFiniteSet(1) \/ TRUE
 LET f[x \in {1, 2}] == IF x = 1 THEN 7 ELSE 1 + f[2] IN f[1]
 LET f[x \in 0..2] == IF x = 0 THEN 0 ELSE 1 + f[x - 1] IN f[2]
 LET f[x \in {1, 2}] == IF x = 1 THEN 7 ELSE <<>>[1] IN f[1]
+"a"[1]
+"a" = <<<<6, 1>>>>
+<<<<6, 1>>>> \in STRING
+"ab" \in Seq({"x"})

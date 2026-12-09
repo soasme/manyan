@@ -523,15 +523,14 @@ variable {χ : (Val → Prop) → Val} {w : World} {m : Nat}
 
 /-- `v = f` for values of different kinds, one a function. -/
 theorem equal_kinds (c : Ctx) {v f : Val} (hv : v.isFcn = false) (hf : f.isFcn = true) (hs : f.isSet = false) :
-    let k := fun a b => if Ctx.strDiffers a b then pure false else c.O.apart "= between values of different kinds"
-    c.equal v f = k v f ∧ c.equal f v = k f v := by
+    c.equal v f = c.kinds v f ∧ c.equal f v = c.kinds f v := by
   cases v <;> cases f <;> simp_all [Ctx.equal, Val.isFcn, Val.isSet]
 
 theorem equal_apart (c : Ctx) (hO : c.O = .classical χ) {v f : Val} (hv : v.isFcn = false) (hf : f.isFcn = true)
     (hs : f.isSet = false) : c.equal v f = .ok false ∧ c.equal f v = .ok false := by
   obtain ⟨h1, h2⟩ := equal_kinds c hv hf hs
-  rw [h1, h2, hO]
-  constructor <;> (dsimp only; split <;> rfl)
+  have hk : ∀ why, c.O.apart why = .ok false := fun _ => by rw [hO]; rfl
+  exact ⟨h1 ▸ c.kinds_of hk, h2 ▸ c.kinds_of hk⟩
 
 /-- `v = A` and `v = B`, for twins `A` and `B` one level deep. -/
 theorem equal_lift {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
@@ -634,8 +633,8 @@ theorem equal_lift_left {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
   | same => exact Agree.refl
   | set hy hs hi hm =>
     rcases hv with (hv | ⟨x, rfl, hx⟩ | ⟨u, rfl, hu, hj⟩ | ⟨x, rfl, a, ha, has⟩) | ⟨h, rfl, -⟩
-    · cases v <;> simp [Val.atom] at hv <;> simp [Ctx.equal, Val.isFcn, Val.isSet] <;>
-        exact Agree.refl
+    · cases v <;> simp [Val.atom] at hv <;> simp [Ctx.equal, Ctx.kinds, Ctx.strDiffers, Val.isFcn, Val.isSet] <;>
+        first | exact Agree.refl | (split <;> first | exact Agree.refl | (exfalso; rename_i s _; cases s <;> simp_all [Val.isFcn]))
     · exact equal_atomSets (n := m + 3) (atomSet_set (n := m + 1) hy) (atomSet_lazy hy hs hi hm)
         (atomSet_set hx) (atomSet_set hx)
     · exact (equal_agree_lazy (tie_O ..) rfl hs hm hu hj).2

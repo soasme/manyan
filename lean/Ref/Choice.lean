@@ -359,14 +359,13 @@ theorem apart_ok {l : List Val} (gl : ∀ a ∈ l, Ground a)
 
 theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .ok r) : r = a.feq b := by
   cases ha <;> cases hb
-  all_goals try (unfold Ctx.equal at h; simp [Val.isFcn, Val.isSet] at h; simp [Val.feq]; exact hc.apart _ _ h; done)
+  all_goals try (unfold Ctx.equal at h; simp [Val.isFcn, Val.isSet] at h; simp [Val.feq]; exact c.kinds_false hc.apart h; done)
   all_goals try (unfold Ctx.equal at h; simp [pure, Except.pure] at h; subst h; rw [Val.feq]; done)
-  -- a string and a function: `FALSE`, or as `apart`
+  -- a string and a function
   all_goals try (unfold Ctx.equal at h
                  simp only [Val.isFcn, Val.isSet, Bool.false_and, Bool.and_false, Bool.false_eq_true, ite_false] at h
                  simp only [Val.feq]
-                 split at h <;> first | (cases h; rfl) | exact hc.apart _ _ h
-                 done)
+                 exact c.kinds_false hc.apart h)
   · -- sets
     rename_i x hx y hy
     unfold Ctx.equal at h
