@@ -106,6 +106,11 @@ the values Manyan prints for them. A checker can be tested the same way.
   (`Model.validate_sound`). Each violation `ref model` reports is one,
   or a state outside the constraints that violates the property's `[]P`
   or `[][A]_v` (`Model.check_violated`).
+- **Temporal formulas.** The formula a property is checked by holds of a
+  behavior just where the property does, with `[]`, `<>`, `~>`, `WF` and
+  `SF` as *Specifying Systems* defines them (`toLtl_sat`). Where `ref
+  model` says a property holds, it holds of every run it searched that
+  satisfies the specification (`Model.check_holds_spec`).
 - **Search.** Level `k` of the search holds the states reachable in `k`
   steps and in no fewer. The states counted are the reachable states,
   each once (`Model.states_exact`). The depth reported for an invariant

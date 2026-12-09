@@ -9,8 +9,9 @@ property violated, that ref finds one violated; with an assumption false,
 that ref finds one false; and where the configuration names no behavior,
 so TLC checks the assumptions alone, that they hold. A test whose options
 change what is checked (-simulate, -depth, -view, ...) is left out.
-Where ref cannot answer (undefined, unknown, an error, a timeout) the test
-is counted, not failed; with -v, each with why. Those ref and the test
+Where ref cannot answer (undefined, unknown, an error, a timeout), or
+leaves open a property the expected verdict rests on, the test is
+counted, not failed; with -v, each with why. Those ref and the test
 disagree on are listed in DIFFERS with why; any other fails. Arguments
 after ref keep only the tests whose paths hold one of them."""
 import collections, pathlib, re, sys, tempfile
@@ -67,8 +68,10 @@ def verdict(lines):
             got[w[0]] = int(w[1])
         elif w[0] == "invariant" and len(w) == 3:
             got["invariants"][w[1]] = int(w[2])
-        elif w[0] == "property" and len(w) == 3:
+        elif w[0] == "property" and len(w) == 3 and w[2] in ("holds", "violated"):
             got["properties"][w[1]] = w[2]
+        elif w[0] == "property" and len(w) > 3 and w[2] in ("undefined:", "unknown:"):
+            got["properties"][w[1]] = line   # open: why
         else:
             return line.split(":")[0]
     return got
@@ -134,6 +137,12 @@ def one(path):
         return path, got, None
     if "cut" in got and not errors(got, opts):
         return path, "cut short", None   # its errors, a deadlock TLC does not check for
+    props = got.get("properties", {}).values()
+    opens = [p for p in props if p not in ("holds", "violated")]
+    if opens and ("states" in want or "property" in want and "violated" not in props):
+        if "-v" in sys.argv:   # the verdict the test expects rests on a property ref leaves open
+            print(path.relative_to(spec_runner.SPEC), "|", opens[0][:200], flush=True)
+        return path, opens[0].split()[2].rstrip(":"), None
     return path, "agrees", compare(want, got, opts)
 
 

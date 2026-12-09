@@ -704,7 +704,8 @@ structure Verdict where
   /-- Each invariant violated, and the least depth of a state violating it. -/
   invariants : List (String × Nat)
   deadlock : Option Nat
-  properties : List (String × Bool)
+  /-- Each property, holds or violated, or why ref cannot say. -/
+  properties : List (String × M Bool)
 
 structure Model where
   c : Ctx
@@ -983,8 +984,8 @@ def Model.check (md : Model) : M Verdict := do
   let (levels, initOutside) ← md.explore
   let g := graph levels
   let (invariants, deadlock) ← md.errors levels initOutside
-  let properties ← md.properties.mapM fun (x, e) => do
-    pure (x, !(← if ← outsideViolates md.c (outsideOf levels initOutside) e then pure true else md.violatedIn g e))
+  let properties := md.properties.map fun (x, e) => (x, do
+    pure !(← if ← outsideViolates md.c (outsideOf levels initOutside) e then pure true else md.violatedIn g e))
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }
 

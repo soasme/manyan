@@ -165,7 +165,10 @@ violates the property, as `Ltl.Sat` defines them
 (`Model.validate_sound`). A lasso that does not pass, or a search
 `checkNone` rejects, is `unknown`. So each violation `ref model` reports
 is such a lasso, or a state outside the constraints at which the
-property's `[]P` or `[][A]_v` is false (`Model.check_violated`).
+property's `[]P` or `[][A]_v` is false (`Model.check_violated`). A
+property ref cannot decide is reported on its own, `property P
+undefined: why` or `unknown: why`, and the verdicts on the invariants,
+a deadlock and the other properties stand.
 
 The states `ref model` checks outside the constraints are exactly the
 initial states they rule out, and the steps they rule out from each
