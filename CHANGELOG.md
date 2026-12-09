@@ -1,3 +1,11 @@
+Unreleased:
+
+- A recursion or nesting deeper than the stack the check runs on, as a
+  thread of a Rust or Python caller with its 2 MB or less, stops with
+  TLC's StackOverflowError, where it crashed the caller: the library
+  knows its thread's stack on macOS, glibc Linux and Windows. Parsing an
+  expression nested past the stack does too, without -stack.
+
 2026-12-09 0.23.2:
 
 - A property whose `[][A]_v` sits under an `IF` with a constant guard, or

@@ -332,3 +332,44 @@ fn concurrent_checks_are_serialized() {
         h.join().unwrap();
     }
 }
+
+#[test]
+fn deep_recursion_on_a_small_stack() {
+    // A recursion without end stops with TLC's StackOverflowError however
+    // small the caller's stack, not with a crash.
+    let dir = tempfile::tempdir().unwrap();
+    let inv = write_spec(
+        dir.path(),
+        "Deep",
+        "EXTENDS Integers\nVARIABLE x\nRECURSIVE R(_)\nR(n) == IF n < 0 THEN TRUE ELSE R(n + 1)\nInv == R(x)\nInit == x = 0\nNext == x' = 1 - x",
+        "INIT Init\nNEXT Next\nINVARIANT Inv\n",
+    );
+    let prop = write_spec(
+        dir.path(),
+        "DeepProp",
+        "EXTENDS Integers\nVARIABLE x\nx0 == <<x>>\nRECURSIVE R(_)\nR(n) == IF n < 0 THEN TRUE ELSE [][x' = x]_x0 /\\ R(n + 1)\nProp == R(0)\nInit == x = 0\nNext == x' = 1 - x\nSpec == Init /\\ [][Next]_x",
+        "SPECIFICATION Spec\nPROPERTY Prop\n",
+    );
+    let n = 100_000;
+    let nested = write_spec(
+        dir.path(),
+        "Nested",
+        &format!("VARIABLE x\nInit == x = 0\nNext == x' = x\nInv == {}TRUE{}", "(".repeat(n), ")".repeat(n)),
+        "INIT Init\nNEXT Next\nINVARIANT Inv\n",
+    );
+    std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || {
+            let out = check(&inv, &Options::default()).unwrap();
+            assert_eq!(out.status, Status::Eval, "{}", out.output);
+            assert!(out.output.contains("StackOverflowError"), "{}", out.output);
+            for spec in [&prop, &nested] {
+                let out = check(spec, &Options::default()).unwrap();
+                assert_eq!(out.status, Status::Error(255), "{}", out.output);
+                assert!(out.output.contains("StackOverflowError"), "{}", out.output);
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

@@ -3290,6 +3290,41 @@ static Parser *P;
    to 5000. */
 static int stack_limit;
 
+/* The lowest address this thread's stack may reach, with room to spare;
+   NULL where the system does not say. Past it, as past stack_limit: a
+   caller's thread may hold far less than 5000 calls take, as Rust's 2 MB. */
+static char *stack_floor;
+
+#if defined(__APPLE__) || defined(__GLIBC__)
+#include <pthread.h>
+#endif
+#ifdef __GLIBC__
+int pthread_getattr_np(pthread_t, pthread_attr_t *);   /* declared only with _GNU_SOURCE */
+#endif
+
+/* Where this thread's stack ends, as a call into the API starts. */
+static void stack_measure(void) {
+    char *low = NULL;
+    size_t size = 0;
+#if defined(__APPLE__)
+    size = pthread_get_stacksize_np(pthread_self());
+    low = (char *)pthread_get_stackaddr_np(pthread_self()) - size;
+#elif defined(__GLIBC__)
+    pthread_attr_t a;
+    void *at;
+    if (!pthread_getattr_np(pthread_self(), &a)) {
+        if (pthread_attr_getstack(&a, &at, &size)) size = 0;
+        low = at;
+        pthread_attr_destroy(&a);
+    }
+#elif defined(_WIN32)
+    ULONG_PTR lo, hi;
+    GetCurrentThreadStackLimits(&lo, &hi);
+    low = (char *)lo, size = hi - lo;
+#endif
+    stack_floor = size ? low + (size / 4 < (256 << 10) ? size / 4 : (256 << 10)) : NULL;
+}
+
 static const char stack_overflow[] =
     "This was a Java StackOverflowError. It was probably the result\n"
     "of an incorrect recursive function definition that caused TLC to enter\n"
@@ -4306,7 +4341,8 @@ static Expr *parse_unary(int bound, const OpInfo **prefix) {
 static int binary_nesting;   /* every nesting of expressions passes here */
 /* An expression whose operators all bind tighter than `bound` (§6.1). */
 static Expr *parse_binary(int bound) {
-    if (++binary_nesting > stack_limit && stack_limit) {
+    char here;
+    if ((++binary_nesting > stack_limit && stack_limit) || (stack_floor && &here <= stack_floor)) {
         message(1005, M_ERROR, "%s\n", stack_overflow);
         stop(MANYAN_ERROR);
     }
@@ -8542,9 +8578,11 @@ static int64_t cur_level;       /* TLCGet("level") */
 static int eval_depth;
 
 /* A definition's body is entered: only calls nest without bound. Past
-   the bound, TLC's Java stack has overflowed. */
+   the bound, or near the end of this thread's stack, TLC's Java stack has
+   overflowed. */
 static void deeper(void) {
-    if (++eval_depth <= (stack_limit ? stack_limit : 5000)) return;
+    char here;
+    if (++eval_depth <= (stack_limit ? stack_limit : 5000) && (!stack_floor || &here > stack_floor)) return;
     eval_depth = 0;
     error_reset();
     buf_puts(&error_message, stack_overflow);
@@ -32956,6 +32994,7 @@ static const char *explore_expr;   /* the expression manyan_eval evaluates */
 static void explore_eval(long id);
 static const char *explore(void (*step)(long), long arg) {
     if (!exploring) return NULL;
+    stack_measure();   /* a step may come on another thread */
     explored_json.n = 0;
     EvalState s = eval_save();
     ErrorState e = error_save();
@@ -33272,6 +33311,7 @@ static void te_generate(void) {
 
 int manyan_check(const ManyanOptions *o) {
     reset_check();
+    stack_measure();
     exploring = 0;   /* a check ends manyan_explore's model */
     tool = o->tool;
     te_started = time(NULL);
