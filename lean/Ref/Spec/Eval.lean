@@ -335,6 +335,21 @@ theorem filterM_total {α} {p : α → Ref.M Bool} {l r : List α} (e : l.filter
   exact filterAuxM_total e1
 
 omit h in
+theorem mapM_getElem {α β} {f : α → Ref.M β} : ∀ {l : List α} {r : List β}, l.mapM f = .ok r →
+    ∃ hl : r.length = l.length, ∀ i (hi : i < l.length), f l[i] = .ok (r[i]'(hl ▸ hi))
+  | [], r, e => by cases e; exact ⟨rfl, fun _ hi => nomatch hi⟩
+  | a :: l, r, e => by
+    rw [List.mapM_cons] at e
+    obtain ⟨b, eb, e⟩ := bind_ok e
+    obtain ⟨r', er, e⟩ := bind_ok e
+    cases e
+    obtain ⟨hl, hr⟩ := mapM_getElem er
+    refine ⟨by simp [hl], fun i hi => ?_⟩
+    cases i with
+    | zero => exact eb
+    | succ i => exact hr i (by simpa using hi)
+
+omit h in
 theorem option_mapM_get {α β} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r →
     ∀ i (hi : i < l.length) (hr : i < r.length), f l[i] = some r[i]
   | [], _, _, _, hi, _ => absurd hi (by simp)
@@ -497,6 +512,11 @@ theorem strict2_app : c.strict2 "app" a b = c.app a b := by unfold Ctx.strict2; 
 theorem strict2_concat : c.strict2 "\\o" a b = (match a, b with
     | .str x, .str y => pure (.str (x ++ y))
     | _, _ => do pure (Ref.tuple ((← Ctx.seqArg a) ++ (← Ctx.seqArg b)))) := by unfold Ctx.strict2; rfl
+theorem strict_subseq (s : Val) : c.strict "SubSeq" [s, a, b] = (do
+    let m ← asInt a
+    let n ← asInt b
+    Ref.tuple <$> (List.range (1 + n - m).toNat).mapM fun (i : _root_.Nat) => part (c.app s (.int (i + m)))) := by
+  unfold Ctx.strict; rfl
 theorem strict1_tail : c.strict1 "Tail" a = (do
     match ← Ctx.seqArg a with
     | [] => undef "Tail of the empty sequence"
@@ -1243,6 +1263,31 @@ theorem tail_rep {a r : Val} (ra : Rep M ι a (M.ofVal ι a)) (e : c.strict1 "Ta
     rw [List.map_cons] at n1 f1
     rw [tail_seqOf h n1 f1, ← tuple_eq h]
     exact rep_tuple h fun v hv => g1 v (.tail _ hv)
+
+theorem subseq_rep {s a b r : Val} (rs : Rep M ι s (M.ofVal ι s)) (e : c.strict "SubSeq" [s, a, b] = .ok r) :
+    Rep M ι r (M.subseq (M.ofVal ι s) (M.ofVal ι a) (M.ofVal ι b)) := by
+  rw [strict_subseq] at e
+  obtain ⟨m, em, -⟩ := bind_ok e
+  cases asInt_ok em
+  simp only [asInt, pure, Except.pure, bind, Except.bind] at e
+  obtain ⟨n, en, -⟩ := bind_ok e
+  cases asInt_ok en
+  simp only at e
+  rcases ev : (List.range (1 + n - m).toNat).mapM fun (i : _root_.Nat) => part (c.app s (.int (i + m))) with _ | vs
+  · rw [ev] at e; cases e
+  rw [ev] at e; cases e
+  obtain ⟨hl, hv⟩ := mapM_getElem ev
+  have rv : ∀ i (hi : i < vs.length), Rep M ι vs[i] (M.fapply (M.ofVal ι s) (M.ofInt (i + m))) := fun i hi => by
+    have := hv i (by simpa [← hl] using hi)
+    simp only [List.getElem_range] at this
+    have r := app_rep h hι rs ⟨.int _, by rw [Wf] <;> simp, rfl⟩ (hc ▸ soft_ok this)
+    rwa [ofVal_int] at r
+  have g : ∀ v ∈ vs, Ground v ∧ M.Wf ι v := fun v hv' => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hv'
+    exact ⟨(rv i hi).1, (rv i hi).2.1⟩
+  rw [ofVal_int, ofVal_int, subseq_seqOf h (l := vs.map (M.ofVal ι)) (by simpa using hl)
+    fun i hi => by rw [List.getElem_map]; exact (rv i (by simpa using hi)).2.2, ← tuple_eq h]
+  exact rep_tuple h g
 
 omit hι hc in
 theorem append_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
