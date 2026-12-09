@@ -10,8 +10,8 @@ Where ref's evaluator gives a value of an expression of a fragment
 (`Core`), every model of TLAPS's axioms gives the expression, as `den`
 means it, that value (`ev_sound`). The fragment: literals, `BOOLEAN`,
 names bound to values, `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`,
-`\in`, `\notin`, `{...}`, `+`, `-`, `*`, `<`, `<=`, `>`, `>=`, unary
-`-`, and `\A`, `\E` over a set. A value stands for an element (`Rep`)
+`\in`, `\notin`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`,
+`*`, `<`, `<=`, `>`, `>=`, unary `-`, and `\A`, `\E` over a set. A value stands for an element (`Rep`)
 where nothing in it is kept unevaluated and its functions map no element
 twice; the evaluator's order is the same element (`canon_sound`).
 -/
@@ -208,7 +208,7 @@ theorem isBool_mem {x A : U} : M.IsBool (M.mem x A) := mem_bool h x A
 /-- The operators the theorem covers. -/
 def coreOps : List _root_.String :=
   ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
-   "+", "-", "*", "<", "<=", ">", ">=", "-."]
+   "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app"]
 
 /-- Names bound to values, each standing for its element. -/
 inductive EnvRep (M : Model U) (ι : _root_.String → U) : Env → Scope U → Prop
@@ -271,6 +271,72 @@ theorem denList_eq (ρ : Scope U) : ∀ l : List Expr, M.denList ρ l = l.map (M
   | [] => by rw [denList]; rfl
   | e :: l => by rw [denList, denList_eq ρ l]; rfl
 
+/-! ## Sequences and intervals -/
+
+omit h in
+theorem map_zip_pair {α β γ δ} (f : α → γ) (g : β → δ) (l₁ : List α) (l₂ : List β) :
+    (l₁.zip l₂).map (fun p => (f p.1, g p.2)) = (l₁.map f).zip (l₂.map g) := by
+  rw [List.zip_map]; rfl
+
+omit h in
+theorem map_fst_zip' {α β γ} (f : α → γ) {l₁ : List α} {l₂ : List β} (hl : l₁.length ≤ l₂.length) :
+    (l₁.zip l₂).map (fun p => f p.1) = l₁.map f := by
+  rw [show (fun p : α × β => f p.1) = f ∘ Prod.fst from rfl, ← List.map_map, List.map_fst_zip hl]
+
+omit h in
+theorem mem_zip_range {α β} {f : _root_.Nat → α} {l : List β} {p : α × β} :
+    p ∈ ((List.range l.length).map f).zip l ↔ ∃ i, ∃ hi : i < l.length, p = (f i, l[i]) := by
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    simp only [List.length_zip, List.length_map, List.length_range, Nat.min_self] at hi
+    exact ⟨i, hi, by simp⟩
+  · rintro ⟨i, hi, rfl⟩
+    exact ⟨i, by simp [hi], by simp⟩
+
+/-- `a..b`, the numbers ref lists. -/
+theorem enum_range (a b : _root_.Int) :
+    M.enum ((List.range (b - a + 1).toNat).map fun i : _root_.Nat => M.ofInt (a + i)) =
+      M.intvl (M.ofInt a) (M.ofInt b) := by
+  apply ext h; intro z
+  rw [holds_mem_enum h, holds_mem_intvl h, List.mem_map]
+  constructor
+  · rintro ⟨i, hi, rfl⟩; rw [List.mem_range] at hi; exact ⟨_, rfl, by omega, by omega⟩
+  · rintro ⟨r, rfl, h1, h2⟩; exact ⟨(r - a).toNat, List.mem_range.2 (by omega), by congr 1; omega⟩
+
+theorem enum_seqDom (n : _root_.Nat) :
+    M.enum ((List.range n).map fun i : _root_.Nat => M.ofInt ((i : _root_.Int) + 1)) =
+      M.intvl M.one (M.ofInt n) := by
+  have := enum_range h 1 n
+  rw [← one_eq h, show ((n : _root_.Int) - 1 + 1).toNat = n by omega] at this
+  rw [← this]; congr 1; apply List.map_congr_left; intro i _; congr 1; omega
+
+theorem rep_tuple {vs : List Val} (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v) :
+    Rep M ι (Ref.tuple vs) (M.tuple (vs.map (M.ofVal ι))) := by
+  unfold Ref.tuple
+  have keys : ∀ p ∈ ((List.range vs.length).map fun i => Val.int (i + 1 : _root_.Nat)).zip vs,
+      ∃ i, ∃ hi : i < vs.length, p = (Val.int (i + 1 : _root_.Nat), vs[i]) := fun p hp => mem_zip_range.1 hp
+  refine ⟨.fcn (fun p hp => ?_) (fun p hp => ?_) (fun p hp q hq e => ?_), wf_fcn.2 ⟨fun p hp => ?_, ?_⟩, ?_⟩
+  · obtain ⟨i, hi, rfl⟩ := keys p hp; exact .int _
+  · obtain ⟨i, hi, rfl⟩ := keys p hp; exact (hvs _ (List.getElem_mem hi)).1
+  · obtain ⟨i, hi, rfl⟩ := keys p hp
+    obtain ⟨j, hj, rfl⟩ := keys q hq
+    simp only [Feq, Val.feq, beq_iff_eq] at e
+    have : i = j := by omega
+    subst this; exact feq_refl (hvs _ (List.getElem_mem hi)).1
+  · obtain ⟨i, hi, rfl⟩ := keys p hp; exact ⟨by rw [Wf] <;> simp, (hvs _ (List.getElem_mem hi)).2⟩
+  · rw [map_fst_zip' _ (by simp), List.map_map]
+    refine List.Pairwise.map _ (fun i j hne e => hne ?_) List.nodup_range
+    have := ofInt_inj h (by simpa using e); omega
+  · rw [tuple_eq h, seqOf, ofVal_fcn, List.length_map]
+    have e1 : (((List.range vs.length).map fun i => Val.int (i + 1 : _root_.Nat)).zip vs).map
+        (fun p => (M.ofVal ι p.1, M.ofVal ι p.2)) = seqGraph M (vs.map (M.ofVal ι)) := by
+      unfold seqGraph
+      rw [map_zip_pair, List.map_map, List.length_map]
+      congr 1; apply List.map_congr_left; intro i _; simp
+    rw [e1, map_fst_zip' _ (by simp), List.map_map, ← enum_seqDom h]
+    congr 2; apply List.map_congr_left; intro i _; simp
+
 /-! The strict operators the theorem covers, unfolded. -/
 section
 variable (c : Ctx) (a b : Val)
@@ -298,6 +364,14 @@ theorem strict2_gt : c.strict2 ">" a b =
     (do (fun x y => (pure (.bool (decide (x > y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
 theorem strict2_le : c.strict2 "<=" a b =
     (do (fun x y => (pure (.bool (decide (x ≤ y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict1_domain : c.strict1 "DOMAIN" a = Ctx.domain a := by unfold Ctx.strict1; rfl
+theorem strict2_app : c.strict2 "app" a b = c.app a b := by unfold Ctx.strict2; rfl
+/-- `x..y`, as ref lists it. -/
+def rangeOf (x y : _root_.Int) : Ref.M Val :=
+  if y - x ≥ limit then unknown "a range too large to enumerate"
+  else pure (Val.set ((List.range (y - x + 1).toNat).map fun (i : _root_.Nat) => Val.int (x + i)))
+theorem strict2_range : c.strict2 ".." a b = (do rangeOf (← asInt a) (← asInt b)) := by
+  unfold Ctx.strict2; rfl
 theorem strict2_ge : c.strict2 ">=" a b =
     (do (fun x y => (pure (.bool (decide (x ≥ y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
 end
@@ -650,6 +724,86 @@ theorem arith_rep {o : _root_.String} (ho : o ∈ ["+", "-", "*", "<", ">", "<="
   · rw [strict2_ge] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
     show Rep M ι _ (M.leq _ _); rw [ofVal_int, ofVal_int]; exact rep_ofBool (by rw [leq_ofInt h]; simp)
 
+omit hι hc in
+theorem range_rep {a b r : Val} (e : c.strict2 ".." a b = .ok r) :
+    Rep M ι r (M.op ".." [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_range] at e
+  obtain ⟨x, y, rfl, rfl, e'⟩ := ints_ok e
+  unfold rangeOf at e'
+  split at e'
+  · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e'
+  cases e'
+  show Rep M ι _ (M.intvl _ _)
+  refine ⟨.set fun u hu => ?_, wf_set.2 fun u hu => ?_, ?_⟩
+  · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hu; exact .int _
+  · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hu; rw [Wf] <;> simp
+  · rw [ofVal_int, ofVal_int, ← enum_range h, ofVal_set, List.map_map]
+    congr 1; apply List.map_congr_left; intro i _; simp
+
+omit hι hc in
+theorem domain_rep {a r : Val} (ra : Rep M ι a (M.ofVal ι a)) (e : c.strict1 "DOMAIN" a = .ok r) :
+    Rep M ι r (M.op "DOMAIN" [M.ofVal ι a]) := by
+  rw [strict1_domain] at e
+  show Rep M ι r (M.DOMAIN _)
+  obtain ⟨ga, wa, -⟩ := ra
+  cases ga with
+  | fcn hk hv hf =>
+    rename_i g
+    cases e
+    refine ⟨.set fun u hu => ?_, wf_keys wa, (ofVal_keys h g).symm⟩
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact hk p hp
+  | str t =>
+    cases e
+    refine ⟨.set fun u hu => ?_, wf_set.2 fun u hu => ?_, ?_⟩
+    · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hu; exact .int _
+    · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hu; rw [Wf] <;> simp
+    · rw [ofVal_str, str, tuple_eq h, seqOf, DOMAIN_Fcn h, List.length_map, String.length_toList,
+        ← enum_seqDom h, ofVal_set, List.map_map]
+      congr 1; apply List.map_congr_left; intro i _; simp
+  | _ => simp [Ctx.domain, undef, throw, throwThe, MonadExceptOf.throw] at e
+
+omit hc in
+theorem lookupIn_rep {c' : Ctx} (hc' : c' = tie Oracle.exec w n) {a r : Val} (ga : Ground a) (wa : M.Wf ι a) :
+    ∀ g : List (Val × Val), (∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1) → c'.lookupIn a g = .ok r →
+      ∃ p ∈ g, M.ofVal ι a = M.ofVal ι p.1 ∧ r = p.2
+  | [], _, e => by simp [Ctx.lookupIn, undef, throw, throwThe, MonadExceptOf.throw] at e
+  | (k, v) :: g, hg, e => by
+    unfold Ctx.lookupIn at e
+    rcases ek : c'.eq a k with _ | b
+    · rw [ek] at e; cases e
+    rw [ek] at e
+    cases b
+    · obtain ⟨p, hp, e'⟩ := lookupIn_rep hc' ga wa g (fun p hp => hg p (.tail _ hp)) e
+      exact ⟨p, .tail _ hp, e'⟩
+    · have gk := hg (k, v) (.head _)
+      simp only [bind, Except.bind, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at e
+      exact ⟨(k, v), .head _, (eq_sound h hι w n ga gk.1 wa gk.2 (hc' ▸ ek)).1 rfl, e.symm⟩
+
+omit hc in
+theorem app_rep {f a r : Val} (rf : Rep M ι f (M.ofVal ι f)) (ra : Rep M ι a (M.ofVal ι a))
+    (e : (tie Oracle.exec w n).app f a = .ok r) : Rep M ι r (M.fapply (M.ofVal ι f) (M.ofVal ι a)) := by
+  cases n with
+  | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at e
+  | succ k =>
+    change (tie Oracle.exec w k).apply f a = .ok r at e
+    obtain ⟨gf, wf, -⟩ := rf
+    unfold Ctx.apply at e
+    cases gf with
+    | fcn hk hv hf =>
+      rename_i g
+      have nd := (wf_fcn.1 wf).2
+      obtain ⟨p, hp, ea, rfl⟩ := lookupIn_rep h hι (n := k) rfl ra.1 ra.2.1 g
+        (fun p hp => ⟨hk p hp, ((wf_fcn.1 wf).1 p hp).1⟩) e
+      refine ⟨hv p hp, ((wf_fcn.1 wf).1 p hp).2, ?_⟩
+      rw [ofVal_fcn, ea, Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) hp)),
+        lookup_ofVal nd hp]
+    | str t =>
+      simp only [Ctx.domain, bind, Except.bind, pure, Except.pure] at e
+      split at e
+      · cases e
+      · split at e <;> simp [unknown, undef, throw, throwThe, MonadExceptOf.throw] at e
+    | _ => simp [undef, throw, throwThe, MonadExceptOf.throw] at e
+
 /-- The strict operators the theorem covers, of values that stand for their operands. -/
 theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ coreOps)
     (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v)
@@ -657,7 +811,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
   have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals unfold Ctx.strict at e; split at e
   all_goals first | contradiction | (simp at *; done) | skip
   all_goals first
@@ -671,6 +825,10 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
     | exact in_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact notin_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact arith_rep h (of_decide_eq_true rfl) e
+    | (cases e; exact rep_tuple h hvs)
+    | exact range_rep h e
+    | exact domain_rep h (rep _ (.head _)) e
+    | (rw [strict2_app] at e; exact app_rep h hι (rep _ (.head _)) (rep _ (.tail _ (.head _))) (hc ▸ e))
 
 end
 
@@ -690,7 +848,7 @@ theorem op_shape (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o �
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   unfold Ctx.op; rw [hl]
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩
   all_goals first
     | (left; rfl)
@@ -699,9 +857,9 @@ theorem op_shape (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o �
     | (right; right; right; exact ⟨_, _, by decide, rfl, rfl⟩)
 
 omit h in
-theorem strictOp_ok {c : Ctx} {σ ρ o args v} (ho : o ≠ "app") (e : Ctx.op.strictOp c σ ρ o args = .ok v) :
-    ∃ vs vs', args.mapM (fun a => operand o (c.ev σ ρ a)) = .ok vs ∧ vs.mapM c.force = .ok vs' ∧
-      c.strict o vs' = .ok v := by
+theorem strictOp_ok {c : Ctx} {σ ρ o args v} (e : Ctx.op.strictOp c σ ρ o args = .ok v) :
+    ∃ vs, args.mapM (fun a => operand o (c.ev σ ρ a)) = .ok vs ∧
+      ((o = "app" ∧ c.strict o vs = .ok v) ∨ ∃ vs', vs.mapM c.force = .ok vs' ∧ c.strict o vs' = .ok v) := by
   unfold Ctx.op.strictOp at e
   split at e
   · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e
@@ -709,11 +867,14 @@ theorem strictOp_ok {c : Ctx} {σ ρ o args v} (ho : o ≠ "app") (e : Ctx.op.st
   rcases e1 : args.mapM (fun a => operand o (c.ev σ ρ a)) with _ | vs
   · rw [e1] at e; cases e
   rw [e1] at e
-  simp only [bind, Except.bind, beq_iff_eq, ho, ↓reduceIte] at e
-  rcases e2 : vs.mapM c.force with _ | vs'
-  · rw [e2] at e; cases e
-  rw [e2] at e
-  exact ⟨vs, vs', rfl, e2, e⟩
+  simp only [bind, Except.bind] at e
+  refine ⟨vs, rfl, ?_⟩
+  split at e
+  · rename_i ha; exact .inl ⟨by simpa using ha, e⟩
+  · rcases e2 : vs.mapM c.force with _ | vs'
+    · rw [e2] at e; cases e
+    rw [e2] at e
+    exact .inr ⟨vs', rfl, e⟩
 
 omit h in
 theorem force_ground (c : Ctx) {v : Val} (g : Ground v) : c.force v = pure v := by
@@ -804,10 +965,13 @@ theorem eval_rep {n : _root_.Nat}
     rw [dn]
     rcases op_shape c (σ := σ) (args := args) hl ho with e1 | ⟨p, a, b, rfl, rfl, e1⟩ | ⟨a, b, ho', rfl, e1⟩ | ⟨a, b, ho', rfl, e1⟩
     · rw [e1] at ev
-      obtain ⟨vs, vs', e2, e3, e4⟩ := strictOp_ok (by rintro rfl; simp [coreOps] at ho) ev
+      obtain ⟨vs, e2, e3⟩ := strictOp_ok ev
       have ⟨hg, hm⟩ := mapM_rep (g := fun a => M.den ρ' a m)
         (fun a ha v ea => ih σ ρ ρ' a v hr (hargs a ha) (operand_ok_iff.1 ea)) e2
-      rw [mapM_force c fun v hv => (hg v hv).1] at e3; cases e3
+      have e4 : c.strict o vs = .ok v := by
+        rcases e3 with ⟨-, e3⟩ | ⟨vs', e3, e4⟩
+        · exact e3
+        · rw [mapM_force c fun v hv => (hg v hv).1] at e3; cases e3; exact e4
       rw [hm]; exact strict_rep h hι hc.symm ho hg e4
     · -- IF evaluates the branch it takes
       rw [e1] at ev
