@@ -631,6 +631,18 @@ oracle (`Ref/Seqs.lean`):
   each `i` maps to (`len_tuple`, `domain_tuple`, `head_tuple`,
   `tail_tuple`, `append_tuple`, `concat_tuple`, `subseq_tuple`).
 
+Those proofs restate each definition by hand. `Ref/Modules.lean` takes
+the definitions as Sequences.tla writes them, the text ref's parser
+reads (`#guard`) and `tests/ref_modules.py` finds in the TLC jar's
+module, and proves the fragment's denotations of the built-ins are the
+denotations of their definitions, under any environment with `Nat` the
+naturals and a `CHOOSE` that chooses: `Len(s) == CHOOSE n \in Nat :
+DOMAIN s = 1..n`, `Head(s) == s[1]`, `Tail`, `Append(s, e) == s \o
+<<e>>` and `\o`, the last three with the same domain and the same value
+at each element of it (`len_def`, `head_def`, `tail_def`, `append_def`,
+`concat_def`). `Tail(<< >>)` is a `CASE` with no arm to take, which TLA⁺
+leaves unspecified, and `tail_def` is of sequences not empty.
+
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
 each depth's is (`eqSound_tie`), and of sets with nothing kept
 unevaluated (`Ref/Sets.lean`):

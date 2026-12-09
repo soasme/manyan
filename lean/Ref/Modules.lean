@@ -93,4 +93,136 @@ theorem head_def {δ : DEnv} {κ} {g : Den (.fcn κ)} (hs : δ.val "s" = ⟨.fcn
   rw [(den_seq1 δ _).2.1, headDef]
   simp [den, hs, D.op1]
 
+theorem den_len {δ : DEnv} {x κ} {g : Den (.fcn κ)} {n : Nat} (hs : δ.val x = ⟨.fcn κ, g⟩) (hg : g.IsSeq n) :
+    den δ (.op "Len" [.name x]) = ⟨.atom, .int n⟩ := by
+  rw [(den_seq1 δ _).1]; simp [den, hs, D.op1, Den.lenN_eq hg]
+
+theorem den_app_name {δ : DEnv} {x κ} {g : Den (.fcn κ)} (hs : δ.val x = ⟨.fcn κ, g⟩) (a : Expr) :
+    den δ (.op "app" [.name x, a]) = ⟨κ, g.2 ((den δ a).get .atom)⟩ := by
+  simp [den, hs]
+
+theorem den_if (δ : DEnv) (p a b : Expr) :
+    den δ (.op "IF" [p, a, b]) = @ite _ (den δ p).holds (Classical.propDecidable _) (den δ a) (den δ b) := by
+  rw [den] <;> first | exact fun h => absurd h (by decide) | rfl
+
+/-- Sequences.tla: `s \o t == [i \in 1..(Len(s) + Len(t)) |-> IF i \leq Len(s) THEN s[i] ELSE t[i-Len(s)]]`. -/
+def concatDef (s t : Expr) : Expr :=
+  .bind .fcn "i" (.op ".." [.int 1, .op "+" [.op "Len" [s], .op "Len" [t]]])
+    (.op "IF" [.op "<=" [.name "i", .op "Len" [s]], .op "app" [s, .name "i"],
+      .op "app" [t, .op "-" [.name "i", .op "Len" [s]]]])
+
+#guard reads "[i \\in 1..(Len(s) + Len(t)) |-> IF i \\leq Len(s) THEN s[i] ELSE t[i-Len(s)]]"
+  (concatDef (.name "s") (.name "t"))
+
+/-- `s \o t` is its definition, of sequences `s` and `t`: the same domain,
+and the same value at each element of it. -/
+theorem concat_def {δ : DEnv} {κ} {g h : Den (.fcn κ)} {m k : Nat}
+    (hs : δ.val "s" = ⟨.fcn κ, g⟩) (ht : δ.val "t" = ⟨.fcn κ, h⟩) (hg : g.IsSeq m) (hh : h.IsSeq k)
+    (hk : δ.kind (concatDef (.name "s") (.name "t")) = .fcn κ) :
+    Den.eqv (.fcn κ) ((den δ (concatDef (.name "s") (.name "t"))).get (.fcn κ))
+      ((den δ (.op "\\o" [.name "s", .name "t"])).get (.fcn κ)) := by
+  rw [(den_seq2 δ _ _).2]
+  simp only [den, hs, ht, D.op2, D.get_mk]
+  unfold concatDef at hk ⊢
+  rw [den_fcn hk, D.get_mk]
+  have hδ : ∀ v : Val, (δ.bind "i" ⟨.atom, v⟩).val "s" = ⟨.fcn κ, g⟩ ∧ (δ.bind "i" ⟨.atom, v⟩).val "t" = ⟨.fcn κ, h⟩ :=
+    fun v => ⟨by simp [DEnv.bind, hs], by simp [DEnv.bind, ht]⟩
+  have hsum : den δ (.op "+" [.op "Len" [.name "s"], .op "Len" [.name "t"]]) = ⟨.atom, .int ((m + k : Nat) : Int)⟩ := by
+    rw [den_int (by simp [D.intOps]) (den_len hs hg) (den_len ht hh)]; simp [D.arith]
+  rw [den_int (by simp [D.intOps]) (show den δ (.int 1) = ⟨.atom, .int 1⟩ from rfl) hsum]
+  simp only [Den.eqv, D.arith, D.get_mk, Den.concat, Den.lenN_eq hg, Den.lenN_eq hh]
+  refine ⟨fun v => range_keys _ v |>.trans (by simp), fun v hv => ?_⟩
+  obtain ⟨j, rfl, h1, h2⟩ := hv
+  have hi : den (δ.bind "i" ⟨.atom, .int j⟩) (.name "i") = ⟨.atom, .int j⟩ := by simp [den, DEnv.bind]
+  rw [den_if, den_app_name (hδ _).1, den_app_name (hδ _).2,
+    den_int (by simp [D.intOps]) hi (den_len (hδ _).1 hg),
+    den_int (by simp [D.intOps]) hi (den_len (hδ _).1 hg), hi]
+  have hj : (Val.int j ∈ keys m) ↔ j ≤ m := by rw [← range_keys]; simp; omega
+  by_cases hjm : j ≤ m
+  · simp only [D.arith, D.holds, D.get_mk, hjm, Den.lenN_eq hg, hj.2 hjm, ite_true]
+    exact Den.eqv_refl _ _
+  · simp only [D.arith, D.holds, D.get_mk, hjm, Den.lenN_eq hg, mt hj.1 hjm, ite_false, Val.shift,
+      ← Int.sub_eq_add_neg]
+    exact Den.eqv_refl _ _
+
+/-- Sequences.tla: `Append(s, e) == s \o <<e>>`. -/
+def appendDef (s e : Expr) : Expr := .op "\\o" [s, .op "<<>>" [e]]
+
+#guard reads "s \\o <<e>>" (appendDef (.name "s") (.name "e"))
+
+/-- `Append(s, e)` is `s \o <<e>>`, of a sequence `s`: the same domain, and
+the same value at each element of it. -/
+theorem append_def {δ : DEnv} {κ} {g : Den (.fcn κ)} {y : Den κ} {m : Nat}
+    (hs : δ.val "s" = ⟨.fcn κ, g⟩) (he : δ.val "e" = ⟨κ, y⟩) (hg : g.IsSeq m)
+    (hk : δ.kind (.op "<<>>" [.name "e"]) = .fcn κ) :
+    Den.eqv (.fcn κ) ((den δ (appendDef (.name "s") (.name "e"))).get (.fcn κ))
+      ((den δ (.op "Append" [.name "s", .name "e"])).get (.fcn κ)) := by
+  have hT : (den δ (.op "<<>>" [.name "e"])).get (.fcn κ) =
+      ((fun v => v ∈ [Val.int 1], D.tableG κ [(.int 1, ⟨κ, y⟩)]) : (Val → Prop) × (Val → Den κ)) := by
+    rw [den_tuple hk]; simp [D.table, dens, keys, den, he]
+  have h1 : Den.IsSeq (κ := κ) ((fun v => v ∈ [Val.int 1], D.tableG κ [(.int 1, ⟨κ, y⟩)]) :
+      (Val → Prop) × (Val → Den κ)) 1 := by
+    intro v; simp [keys]
+  have ht : D.tableG κ [(Val.int 1, (⟨κ, y⟩ : D))] (.int 1) = y := D.tableG_eq (by simp) (by simp)
+  rw [appendDef, (den_seq2 δ _ _).2, (den_seq2 δ _ _).1]
+  rw [show den δ (.name "s") = ⟨.fcn κ, g⟩ from hs, show den δ (.name "e") = ⟨κ, y⟩ from he]
+  simp only [D.op2, D.get_mk, hT]
+  simp only [Den.eqv, Den.concat, Den.append, Den.lenN_eq hg, Den.lenN_eq h1]
+  refine ⟨fun _ => trivial, fun v hv => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := mem_keys.1 hv
+  rw [Den.lenN_eq hg]
+  by_cases him : i < m
+  · have hin : Val.int ((i + 1 : Nat) : Int) ∈ keys m := mem_keys.2 ⟨i, him, rfl⟩
+    have hne : Val.int ((i + 1 : Nat) : Int) ≠ .int ((m + 1 : Nat) : Int) := by simp; omega
+    simp only [hin, hne, ite_true, ite_false]
+    exact Den.eqv_refl _ _
+  · have him' : i = m := by omega
+    subst him'
+    have hout : Val.int ((i + 1 : Nat) : Int) ∉ keys i := fun h => by
+      obtain ⟨j, hj, e⟩ := mem_keys.1 h; simp at e; omega
+    simp only [hout, ite_false, ite_true, Val.shift]
+    rw [show ((i + 1 : Nat) : Int) + -(i : Int) = 1 by omega, ht]
+    exact Den.eqv_refl _ _
+
+/-- Sequences.tla: `Tail(s) == CASE s # << >> -> [i \in 1..(Len(s)-1) |-> s[i+1]]`. -/
+def tailDef (s : Expr) : Expr :=
+  .case [(.op "#" [s, .op "<<>>" []],
+    .bind .fcn "i" (.op ".." [.int 1, .op "-" [.op "Len" [s], .int 1]]) (.op "app" [s, .op "+" [.name "i", .int 1]]))] none
+
+#guard reads "CASE s # << >> -> [i \\in 1..(Len(s)-1) |-> s[i+1]]" (tailDef (.name "s"))
+
+/-- `Tail(s)` is its definition, of a sequence `s` not empty: the same
+domain, and the same value at each element of it. (Of `<< >>`, the `CASE`
+has no arm to take, and TLA⁺ leaves `Tail(<< >>)` unspecified.) -/
+theorem tail_def {δ : DEnv} {κ} {g : Den (.fcn κ)} {m : Nat}
+    (hs : δ.val "s" = ⟨.fcn κ, g⟩) (hg : g.IsSeq (m + 1))
+    (hk0 : δ.kind (.op "<<>>" []) = .fcn κ)
+    (hk : δ.kind (.bind .fcn "i" (.op ".." [.int 1, .op "-" [.op "Len" [.name "s"], .int 1]])
+      (.op "app" [.name "s", .op "+" [.name "i", .int 1]])) = .fcn κ) :
+    Den.eqv (.fcn κ) ((den δ (tailDef (.name "s"))).get (.fcn κ))
+      ((den δ (.op "Tail" [.name "s"])).get (.fcn κ)) := by
+  have hsd : den δ (.name "s") = ⟨.fcn κ, g⟩ := hs
+  have hne : (den δ (.op "#" [.name "s", .op "<<>>" []])).holds := by
+    rw [den] <;> try exact fun h => absurd h (by decide)
+    rw [hsd, den_tuple hk0]
+    simp only [D.table, dens, keys, List.length_nil, List.range_zero, List.map_nil,
+      List.zip_nil_left, D.get_mk, D.holds, Den.eqv]
+    intro h
+    have := ((h.1 (.int 1)).1 ((hg _).2 (mem_keys.2 ⟨0, by omega, rfl⟩)))
+    simp at this
+  rw [(den_seq1 δ _).2.2, hsd, tailDef, den]
+  simp only [denArms, hne, ite_true, D.op1, D.get_mk]
+  rw [den_fcn hk, D.get_mk]
+  have hl : den δ (.op "-" [.op "Len" [.name "s"], .int 1]) = ⟨.atom, .int (m : Nat)⟩ := by
+    rw [den_int (by simp [D.intOps]) (den_len hs hg) rfl]; simp [D.arith]
+  rw [den_int (by simp [D.intOps]) (show den δ (.int 1) = ⟨.atom, .int 1⟩ from rfl) hl]
+  simp only [Den.eqv, D.arith, D.get_mk, Den.tail, Den.lenN_eq hg, Nat.add_sub_cancel]
+  refine ⟨fun v => range_keys _ v, fun v hv => ?_⟩
+  obtain ⟨j, rfl, -, -⟩ := hv
+  have hsi : (δ.bind "i" ⟨.atom, .int j⟩).val "s" = ⟨.fcn κ, g⟩ := by simp [DEnv.bind, hs]
+  have hi : den (δ.bind "i" ⟨.atom, .int j⟩) (.name "i") = ⟨.atom, .int j⟩ := by simp [den, DEnv.bind]
+  rw [den_app_name hsi, den_int (by simp [D.intOps]) hi rfl]
+  simp only [D.arith, D.get_mk, Val.shift]
+  exact Den.eqv_refl _ _
+
 end Ref
