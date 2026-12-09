@@ -669,7 +669,9 @@ FiniteSets' `Cardinality(S)` recurs, `CS[T \in SUBSET S]`, on sets of
 sets, which the fragment's recursive functions do not reach; of a finite
 `S`, every `CS` that recurs as the definition says, whatever `CHOOSE`
 chooses, is `Den.card` at `S` (`cardinality_def`), and `Den.card` so
-recurs (`card_recurs`).
+recurs (`card_recurs`). `IsFiniteSet(S) == \E seq \in Seq(S) : \A s \in
+S : \E n \in 1..Len(seq) : seq[n] = s` holds just where `S` has a number
+of members, `Den.Count` (`isFiniteSet_def`).
 
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
 each depth's is (`eqSound_tie`), and of sets with nothing kept
