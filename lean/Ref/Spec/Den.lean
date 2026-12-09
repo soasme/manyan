@@ -9,7 +9,7 @@ TLAPS's object logic, as tlapm translates TLA⁺ into it: each operator TLAPS
 has (Isabelle/TLA+'s constants and definitions, `Ref/Spec/Logic.lean`) is
 that operator; the standard modules' other operators (Sequences,
 FiniteSets, TLC, and `^`) are their definitions as the modules write them
-(`prelude`), read by ref's parser. This file and `Logic.lean` are what a
+(`preludeSrc`, `prelude`). This file and `Logic.lean` are what a
 reader trusts: what ref answers is proved of every model, by `den`.
 
 An expression means a value at a moment: a state, the next one, and
@@ -241,10 +241,49 @@ def preludeSrc : List (_root_.String × List _root_.String × _root_.String) := 
   ("Permutations", ["S"], "{f \\in [S -> S] : \\A w \\in S : \\E v \\in S : f[v]=w}"),
   ("^", ["a", "b"], "LET E[n \\in Nat] == IF n = 0 THEN 1 ELSE a * E[n-1] IN IF b \\in Nat /\\ (a # 0 \\/ b # 0) THEN E[b] ELSE CHOOSE c : FALSE")]
 
-#guard preludeSrc.all fun (_, _, src) => (parse src).toOption.isSome
+/-- `preludeSrc` as ref's parser reads it, written out so that Lean's
+kernel reads it too. -/
+def prelude : List (_root_.String × List _root_.String × Expr) := [
+  ("\\o", ["s", "t"], .bind .fcn "i" (.op ".." [.int 1, .op "+" [.op "Len" [.name "s"], .op "Len" [.name "t"]]])
+    (.op "IF" [.op "<=" [.name "i", .op "Len" [.name "s"]], .op "app" [.name "s", .name "i"],
+      .op "app" [.name "t", .op "-" [.name "i", .op "Len" [.name "s"]]]])),
+  ("Append", ["s", "e"], .op "\\o" [.name "s", .op "<<>>" [.name "e"]]),
+  ("Head", ["s"], .op "app" [.name "s", .int 1]),
+  ("Tail", ["s"], .case [(.op "#" [.name "s", .op "<<>>" []],
+    .bind .fcn "i" (.op ".." [.int 1, .op "-" [.op "Len" [.name "s"], .int 1]])
+      (.op "app" [.name "s", .op "+" [.name "i", .int 1]]))] none),
+  ("SubSeq", ["s", "m", "n"], .bind .fcn "i" (.op ".." [.int 1, .op "-" [.op "+" [.int 1, .name "n"], .name "m"]])
+    (.op "app" [.name "s", .op "-" [.op "+" [.name "i", .name "m"], .int 1]])),
+  ("SelectSeq", ["s", "Test"], .letIn "F" []
+    (.bind .recfcn "i" (.op ".." [.int 0, .op "Len" [.name "s"]]) (.letIn "F" [] (.name "$self")
+      (.op "IF" [.op "=" [.name "i", .int 0], .op "<<>>" [],
+        .op "IF" [.op "Test" [.op "app" [.name "s", .name "i"]],
+          .op "Append" [.op "app" [.name "F", .op "-" [.name "i", .int 1]], .op "app" [.name "s", .name "i"]],
+          .op "app" [.name "F", .op "-" [.name "i", .int 1]]]])))
+    (.op "app" [.name "F", .op "Len" [.name "s"]])),
+  ("IsFiniteSet", ["S"], .bind .ex "seq" (.op "Seq" [.name "S"]) (.bind .all "s" (.name "S")
+    (.bind .ex "n" (.op ".." [.int 1, .op "Len" [.name "seq"]]) (.op "=" [.op "app" [.name "seq", .name "n"], .name "s"])))),
+  ("Cardinality", ["S"], .letIn "CS" []
+    (.bind .recfcn "T" (.op "SUBSET" [.name "S"]) (.letIn "CS" [] (.name "$self")
+      (.op "IF" [.op "=" [.name "T", .op "{}" []], .int 0,
+        .op "+" [.int 1, .op "app" [.name "CS",
+          .op "\\" [.name "T", .op "{}" [.bind .choose "x" (.name "$any") (.op "\\in" [.name "x", .name "T"])]]]]])))
+    (.op "app" [.name "CS", .name "S"])),
+  ("Print", ["out", "val"], .name "val"),
+  ("PrintT", ["out"], .bool true),
+  ("Assert", ["val", "out"], .op "IF" [.op "=" [.name "val", .bool true], .bool true,
+    .bind .choose "v" (.name "$any") (.bool true)]),
+  ("TLCEval", ["v"], .name "v"),
+  ("Permutations", ["S"], .bind .filter "f" (.op "->" [.name "S", .name "S"])
+    (.bind .all "w" (.name "S") (.bind .ex "v" (.name "S") (.op "=" [.op "app" [.name "f", .name "v"], .name "w"])))),
+  ("^", ["a", "b"], .letIn "E" []
+    (.bind .recfcn "n" (.name "Nat") (.letIn "E" [] (.name "$self")
+      (.op "IF" [.op "=" [.name "n", .int 0], .int 1, .op "*" [.name "a", .op "app" [.name "E", .op "-" [.name "n", .int 1]]]])))
+    (.op "IF" [.op "/\\" [.op "\\in" [.name "b", .name "Nat"], .op "\\/" [.op "#" [.name "a", .int 0], .op "#" [.name "b", .int 0]]],
+      .op "app" [.name "E", .name "b"], .bind .choose "c" (.name "$any") (.bool false)]))]
 
-def prelude : List (_root_.String × List _root_.String × Expr) :=
-  preludeSrc.map fun (o, ps, src) => (o, ps, (parse src).toOption.getD (.bool false))
+#guard preludeSrc.length == prelude.length && (preludeSrc.zip prelude).all fun ((o, ps, src), (o', ps', e)) =>
+  o == o' && ps == ps' && (parse src).toOption.map reprStr == some (reprStr e)
 
 namespace Model
 variable {U : Type u} (M : Model U)
