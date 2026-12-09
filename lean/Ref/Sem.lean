@@ -489,8 +489,14 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
     c.whole σ "a set or function kept unevaluated where the next state is not complete yet" fun σ => pure (.lazy (l σ))
   let test (v : Val) := at_ v >>= asBool
   match b with
-  | .all => .bool <$> c.all S test
-  | .ex => .bool <$> c.any S test
+  -- Of a body that is a Boolean whatever TLA⁺ leaves open, one member
+  -- that decides the quantifier decides it, as a side decides `/\`.
+  | .all => match S, c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body with
+    | .set l, true => .bool <$> allOf (l.map test)
+    | _, _ => .bool <$> c.all S test
+  | .ex => match S, c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body with
+    | .set l, true => .bool <$> anyOf (l.map test)
+    | _, _ => .bool <$> c.any S test
   | .choose => match S with
     | .set l => do
       let sat ← l.filterM test

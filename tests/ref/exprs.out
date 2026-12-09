@@ -72,3 +72,7 @@ unknown: the operator Foo
 -1
 unknown: a negative power, a real number that is not an integer
 undefined: 0 ^ b for b <= 0, outside ^'s domain
+TRUE
+FALSE
+undefined: \div by a number that is not positive
+undefined: a Boolean operand that is not a Boolean
