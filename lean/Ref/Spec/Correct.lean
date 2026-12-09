@@ -1,6 +1,7 @@
 import Ref.Spec.Binders
 import Ref.Spec.Lazy
 import Ref.Mono
+import Ref.Spec.Local
 
 /-!
 # Ref's evaluator, in every model
@@ -573,6 +574,264 @@ theorem denUpdates_eq (ρ' : Scope U) : ∀ us : List (List Expr × Expr), M.den
   | _ :: us => by rw [denUpdates, denUpdates_eq ρ' us, denList_eq]; rfl
 
 omit h in
+theorem Core.not_lambda {O R : List _root_.String} {e : Expr} (ce : Core O R e) (ps : List _root_.String) (b : Expr) :
+    e ≠ .lambda ps b := by
+  cases ce <;> nofun
+
+omit h in
+theorem SetE.not_lambda {O R : List _root_.String} {e : Expr} (cs : SetE O R e) (ps : List _root_.String) (b : Expr) :
+    e ≠ .lambda ps b := by
+  cases cs with
+  | core ce => exact ce.not_lambda ps b
+  | _ => nofun
+
+omit h in
+theorem Core.not_any {O R} {e : Expr} : Core O R e → (e matches .name "$any") = false := fun c => by
+  cases c with
+  | @name _ _ x _ hx _ =>
+    by_cases e : x = "$any"
+    · subst e; exact absurd (of_decide_eq_true rfl) hx
+    · simp [e]
+  | _ => rfl
+
+omit h in
+theorem SetE.not_any {O R} {e : Expr} : SetE O R e → (e matches .name "$any") = false := fun c => by
+  cases c with
+  | core c => exact c.not_any
+  | @name _ _ x _ hx _ =>
+    by_cases e : x = "$any"
+    · subst e; exact absurd (of_decide_eq_true rfl) hx
+    · simp [e]
+  | _ => rfl
+
+omit h in
+theorem ne_of_reserved {y z : _root_.String} (hy : y ∉ reserved) (hz : z ∈ reserved) : y ≠ z := by
+  rintro rfl; exact hy hz
+
+/-- Scopes alike but at `f`, a function in each, and at `$self`; where
+`k`, the two functions alike at `x - 1`. -/
+structure PredAgree (M : Model U) (k : Bool) (f x : _root_.String) (ρ ρ' : Scope U) : Prop where
+  hf : f ∉ reserved
+  hx : x ∉ reserved
+  other : ∀ y, y ≠ f → y ≠ "$self" → ρ.lookup y = ρ'.lookup y
+  app : ρ.lookup "app" = none
+  sub : ρ.lookup "-" = none
+  fcn : ∃ F F' : U, ρ.lookup f = some (.exp fun _ => F) ∧ ρ'.lookup f = some (.exp fun _ => F') ∧
+    (k = true → x ≠ f ∧ ∃ u, ρ.lookup x = some (.exp fun _ => u) ∧
+      M.fapply F (M.subint u (M.ofInt 1)) = M.fapply F' (M.subint u (M.ofInt 1)))
+
+omit h in
+theorem PredAgree.cons {k f x} {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') {y : _root_.String} (m : Meaning U)
+    (h1 : y ≠ f) (h2 : y ≠ x) (h3 : y ≠ "app") (h4 : y ≠ "-") : PredAgree M k f x ((y, m) :: ρ) ((y, m) :: ρ') := by
+  obtain ⟨hf, hx, ho, ha, hm, F, F', l1, l2, hk⟩ := a
+  have ne : ∀ z, z ≠ y → ∀ (r : Scope U), ((y, m) :: r).lookup z = r.lookup z := fun z hz r => by
+    have : (z == y) = false := by simp only [beq_eq_false_iff_ne]; exact hz
+    simp only [List.lookup, this]
+  refine ⟨hf, hx, fun z hz hs => ?_, by rw [ne _ (Ne.symm h3)]; exact ha, by rw [ne _ (Ne.symm h4)]; exact hm,
+    F, F', by rw [ne _ (Ne.symm h1)]; exact l1, by rw [ne _ (Ne.symm h1)]; exact l2, fun hk' => ?_⟩
+  · by_cases e : z = y
+    · subst e; simp only [List.lookup, beq_self_eq_true]
+    · rw [ne _ e, ne _ e]; exact ho z hz hs
+  · obtain ⟨hxf, u, lu, hu⟩ := hk hk'; exact ⟨hxf, u, by rw [ne _ (Ne.symm h2)]; exact lu, hu⟩
+
+omit h in
+theorem PredAgree.append {k f x} {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') (ps : List _root_.String)
+    (as : List (Arg U)) (hps : ∀ p ∈ ps, p ∉ reserved) (h1 : f ∉ ps) (h2 : x ∉ ps) :
+    PredAgree M k f x (M.bindParams ps as ++ ρ) (M.bindParams ps as ++ ρ') := by
+  obtain ⟨hf, hx, ho, ha, hm, F, F', l1, l2, hk⟩ := a
+  have ne : ∀ z, z ∉ ps → ∀ (r : Scope U), (M.bindParams ps as ++ r).lookup z = r.lookup z := fun z hz r => by
+    rw [List.lookup_append]; unfold bindParams; rw [lookup_zip_none hz]; rfl
+  have nr : ∀ z ∈ reserved, z ∉ ps := fun z hz hp => hps z hp hz
+  refine ⟨hf, hx, fun z hz hs => ?_, by rw [ne _ (nr _ (reserved_of_core (by simp [coreOps])))]; exact ha,
+    by rw [ne _ (nr _ (reserved_of_core (by simp [coreOps])))]; exact hm,
+    F, F', by rw [ne _ h1]; exact l1, by rw [ne _ h1]; exact l2, fun hk' => ?_⟩
+  · rw [List.lookup_append, List.lookup_append, ho z hz hs]
+  · obtain ⟨hxf, u, lu, hu⟩ := hk hk'; exact ⟨hxf, u, by rw [ne _ h2]; exact lu, hu⟩
+
+omit h in
+theorem den_pred_app {f x} {ρ ρ' : Scope U} (a : PredAgree M true f x ρ ρ') :
+    M.den ρ (.op "app" [.name f, .op "-" [.name x, .int 1]]) = M.den ρ' (.op "app" [.name f, .op "-" [.name x, .int 1]]) := by
+  obtain ⟨hf, hx, ho, ha, hm, F, F', l1, l2, hk⟩ := a
+  obtain ⟨hxf, u, lu, hu⟩ := hk rfl
+  have ha' : ρ'.lookup "app" = none := by
+    rw [← ho _ (ne_of_reserved hf (reserved_of_core (by simp [coreOps]))).symm (by decide)]; exact ha
+  have hm' : ρ'.lookup "-" = none := by
+    rw [← ho _ (ne_of_reserved hf (reserved_of_core (by simp [coreOps]))).symm (by decide)]; exact hm
+  have lu' : ρ'.lookup x = some (.exp fun _ => u) := by
+    rw [← ho _ hxf (ne_of_reserved hx (by simp [reserved]))]; exact lu
+  funext m
+  rw [den, den, ha, ha']
+  simp only [denList_eq, List.map]
+  rw [den, den, den, den, l1, l2, hm, hm']
+  simp only [denList_eq, List.map]
+  have d1 : M.den ρ (.name x) = fun _ => u := by rw [den, lu]
+  have d2 : M.den ρ' (.name x) = fun _ => u := by rw [den, lu']
+  rw [d1, d2]
+  exact hu
+
+omit h in
+theorem den_pred_op {k f x} {ρ ρ' : Scope U} {o : _root_.String} {args : List Expr} (a : PredAgree M k f x ρ ρ')
+    (hp : PredOnly f x k (.op o args))
+    (hd : (∀ e ∈ args, PredOnly f x k e) → ∀ e ∈ args, M.den ρ e = M.den ρ' e)
+    (hn : ∀ e ∈ args, ∀ ps b, e ≠ .lambda ps b) : M.den ρ (.op o args) = M.den ρ' (.op o args) := by
+  cases hp with
+  | pred => exact den_pred_app a
+  | op ho hs hargs =>
+    refine den_op_congr' (a.other o ho hs) (fun g hg => ?_) (hd hargs) hn
+    cases hargs _ hg with | name h1 h2 => exact a.other g h1 h2
+
+omit h in
+theorem den_pred_op1 {k f x} {ρ ρ' : Scope U} {o : _root_.String} {e : Expr} (a : PredAgree M k f x ρ ρ')
+    (hp : PredOnly f x k (.op o [e])) (hd : PredOnly f x k e → M.den ρ e = M.den ρ' e)
+    (hn : ∀ ps b, e ≠ .lambda ps b) : M.den ρ (.op o [e]) = M.den ρ' (.op o [e]) :=
+  den_pred_op a hp (fun hps e' he => by
+    simp only [List.mem_singleton] at he; subst he; exact hd (hps _ (.head _)))
+    fun e' he => by simp only [List.mem_singleton] at he; subst he; exact hn
+
+omit h in
+theorem den_pred_op2 {k f x} {ρ ρ' : Scope U} {o : _root_.String} {e₁ e₂ : Expr} (a : PredAgree M k f x ρ ρ')
+    (hp : PredOnly f x k (.op o [e₁, e₂])) (hd₁ : PredOnly f x k e₁ → M.den ρ e₁ = M.den ρ' e₁)
+    (hd₂ : PredOnly f x k e₂ → M.den ρ e₂ = M.den ρ' e₂)
+    (hn₁ : ∀ ps b, e₁ ≠ .lambda ps b) (hn₂ : ∀ ps b, e₂ ≠ .lambda ps b) :
+    M.den ρ (.op o [e₁, e₂]) = M.den ρ' (.op o [e₁, e₂]) :=
+  den_pred_op a hp (fun hps e' he => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl
+      · exact hd₁ (hps _ (.head _))
+      · exact hd₂ (hps _ (.tail _ (.head _))))
+    fun e' he => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl
+      · exact hn₁
+      · exact hn₂
+
+omit h in
+mutual
+/-- Where `f` is applied only at `x - 1`, its meaning reads of `f` only
+its value there. -/
+theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core O R e) {k f x} (hp : PredOnly f x k e)
+    {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') : M.den ρ e = M.den ρ' e := by
+  have nr : ∀ {y}, y ∉ reserved → y ≠ "app" ∧ y ≠ "-" := fun hy =>
+    ⟨ne_of_reserved hy (reserved_of_core (by simp [coreOps])), ne_of_reserved hy (reserved_of_core (by simp [coreOps]))⟩
+  match ce with
+  | .bool _ | .int _ | .str _ => rfl
+  | .name .. => cases hp with | name h1 h2 => rw [den, den, a.other _ h1 h2]
+  | .op _ hargs | .call _ hargs | .pre _ hargs =>
+    exact den_pred_op a hp (fun hps e he => den_pred (hargs e he) (hps e he) a) fun e he => (hargs e he).not_lambda
+  | .prime ce | .unchanged ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
+  | .memSet _ ca cs =>
+    exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred_set cs h' a) ca.not_lambda cs.not_lambda
+  | .appSelf _ ca =>
+    exact den_pred_op2 a hp (fun h' => by cases h' with | name h1 h2 => rw [den, den, a.other _ h1 h2])
+      (fun h' => den_pred ca h' a) nofun ca.not_lambda
+  | @Core.bind _ _ b y s body hr1 _ hy _ cs cb =>
+    cases hp with
+    | recfcn => exact absurd rfl hr1
+    | bind h1 h2 hs hb =>
+      have hS := den_pred cs hs a
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+      have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h _ => exact h (by simp)
+      cases b <;> first | contradiction | (rw [den, den] <;> first | exact hany | simp only [hS, hB])
+  | @Core.select _ _ y s body hy _ cs cb =>
+    cases hp with
+    | bind h1 h2 hs hb =>
+      have hS := den_pred cs hs a
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+      rw [den, den]
+      simp only [hS, hB, a.other "SelectSeq" (ne_of_reserved a.hf (by simp [reserved, prelude])).symm (by decide)]
+  | @Core.quant _ _ b y s body hb' hy _ cs cb =>
+    cases hp with
+    | recfcn => rcases hb' with h | h | h | h <;> cases h
+    | bind h1 h2 hs hb =>
+      have hS := den_pred_set cs hs a
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+      have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
+      rcases hb' with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
+  | @Core.letIn _ _ y d body hy _ cd cb =>
+    cases hp with
+    | letIn h1 h2 _ _ hd hb =>
+      rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
+      rw [den_pred cd hd a]
+      exact den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+  | @Core.letSet _ _ y d body hy _ cd cb =>
+    cases hp with
+    | letIn h1 h2 _ _ hd hb =>
+      rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
+      rw [den_pred_set cd hd a]
+      exact den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+  | @Core.letOp _ _ y ps d body hy hps hpr _ cd cb =>
+    cases hp with
+    | letIn h1 h2 hfp hxp hd hb =>
+      rw [den, den]; simp only [List.isEmpty_iff, hps, ↓reduceIte]
+      have hF : ∀ as, M.den (M.bindParams ps as ++ ρ) d = M.den (M.bindParams ps as ++ ρ') d := fun as =>
+        den_pred cd hd (a.append ps as hpr hfp hxp)
+      simp only [hF]
+      exact den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+  | .record cf =>
+    cases hp with
+    | record hf =>
+      rw [den, den, denFields_eq, denFields_eq,
+        List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe => den_pred (cf fe hfe) (hf fe hfe) a]
+  | .except _ cf ck cv =>
+    cases hp with
+    | except h1 h2 hg hk hv =>
+      rw [den, den, denUpdates_eq, denUpdates_eq, den_pred cf hg a]
+      congr 1; funext m; congr 1
+      refine List.map_congr_left fun q hq => ?_
+      rw [List.map_congr_left fun k' hk' => den_pred (ck q hq k' hk') (hk q hq k' hk') a]
+      congr 1; funext old
+      rw [den_pred (cv q hq) (hv q hq) (a.cons _ h1 h2 (by decide) (by decide))]
+  | @Core.recfcn _ _ y g s b hy _ hg cs cb =>
+    cases hp with
+    | bind _ _ _ hb => cases hb with | letIn _ _ _ _ hd _ => cases hd with | name _ h => exact absurd rfl h
+    | recfcn h1 h2 h3 h4 hs hb =>
+      have hS := den_pred cs hs a
+      have hsy : ("$self" == y) = false := by simp; rintro rfl; exact hy (by simp [reserved])
+      have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
+          (.letIn g [] (.name "$self") b) =
+          M.den ((g, .exp fun _ => F) :: (y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) b := fun F u ρ₀ => by
+        rw [den]; simp [den, List.lookup, hsy]
+      have hB : ∀ (F u : U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
+          (.letIn g [] (.name "$self") b) = M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
+          (.letIn g [] (.name "$self") b) := fun F u => by
+        rw [hL, hL]
+        exact den_pred cb hb (((a.cons _ (ne_of_reserved a.hf (by simp [reserved])).symm
+          (ne_of_reserved a.hx (by simp [reserved])).symm (by decide) (by decide)).cons _ h1 h2 (nr hy).1 (nr hy).2).cons
+          _ h3 h4 (nr hg).1 (nr hg).2)
+      rw [den, den]; simp only [hS, hB]
+  | @Core.case _ _ arms other cg ca co =>
+    cases hp with
+    | case hg ha ho =>
+      have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
+        (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by
+          rw [den_pred (cg q hq) (hg q hq) a, den_pred (ca q hq) (ha q hq) a]
+      have hO : ∀ o (ho' : o ∈ other), M.den ρ o = M.den ρ' o := fun o ho' => den_pred (co o ho') (ho o ho') a
+      cases other with
+      | none => rw [den, den, denArms_eq, denArms_eq, hA]
+      | some o => rw [den, den, denArms_eq, denArms_eq, hA, hO o rfl]
+
+/-- So does a set expression's. -/
+theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {k f x} (hp : PredOnly f x k e)
+    {ρ ρ' : Scope U} (a : PredAgree M k f x ρ ρ') : M.den ρ e = M.den ρ' e := by
+  match cs with
+  | .core ce => exact den_pred ce hp a
+  | .name .. | .nat | .int | .string => cases hp with | name h1 h2 => rw [den, den, a.other _ h1 h2]
+  | .subset ca | .seq ca => exact den_pred_op1 a hp (fun h' => den_pred_set ca h' a) ca.not_lambda
+  | .funSet ca cb =>
+    exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred_set cb h' a) ca.not_lambda cb.not_lambda
+  | .product cargs =>
+    exact den_pred_op a hp (fun hps e he => den_pred_set (cargs e he) (hps e he) a) fun e he => (cargs e he).not_lambda
+  | .recordSet cf =>
+    cases hp with
+    | recordSet hf =>
+      rw [den, den, denFields_eq, denFields_eq,
+        List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe => den_pred_set (cf fe hfe) (hf fe hfe) a]
+end
+
+omit h in
 /-- Parameters bound to expressions, where the call is. -/
 theorem EnvRep.zip {w N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀ : Env} {ρ' ρ₀' : Scope U}
     (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') (r0 : EnvRep M ι Δ Δ' w N O₀ R₀ ρ₀ ρ₀') :
@@ -668,25 +927,6 @@ theorem den_pre {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w 
   rw [denArgs_exp hr hargs, show args.map (fun a => Arg.exp (M.den ρ' a)) = (args.map (M.den ρ')).map .exp by
     simp [List.map_map], hd _ m (by simp)]
   simp [List.map_map]; rfl
-
-omit h in
-theorem Core.not_any {O R} {e : Expr} : Core O R e → (e matches .name "$any") = false := fun c => by
-  cases c with
-  | @name _ _ x _ hx _ =>
-    by_cases e : x = "$any"
-    · subst e; exact absurd (of_decide_eq_true rfl) hx
-    · simp [e]
-  | _ => rfl
-
-omit h in
-theorem SetE.not_any {O R} {e : Expr} : SetE O R e → (e matches .name "$any") = false := fun c => by
-  cases c with
-  | core c => exact c.not_any
-  | @name _ _ x _ hx _ =>
-    by_cases e : x = "$any"
-    · subst e; exact absurd (of_decide_eq_true rfl) hx
-    · simp [e]
-  | _ => rfl
 
 section
 omit h
