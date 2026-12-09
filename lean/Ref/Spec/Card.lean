@@ -174,4 +174,79 @@ theorem powOf_ofInt_neg {a b : _root_.Int} (hb : b < 0) (ha : a = 1 ∨ a = -1) 
     exact ⟨ofInt_mem_Int h b, ha.imp (congrArg _) (congrArg _)⟩
   · rw [holds_conj, ofInt_mem_Nat h]; exact fun ⟨e, _⟩ => by omega
 
+/-- `F[i \in 0..Len(s)] == IF i = 0 THEN <<>> ELSE IF Test(s[i]) THEN
+Append(F[i-1], s[i]) ELSE F[i-1]`, `CHOOSE`n. -/
+noncomputable def selectFcn (M : Model U) (s : U) (T : U → U) : U :=
+  M.Choice fun f => M.eq f (M.Fcn (M.intvl (M.ofInt 0) (M.Len s)) fun i =>
+    M.cond (M.eq i (M.ofInt 0)) (M.tuple [])
+      (M.cond (T (M.fapply s i)) (M.concat (M.fapply f (M.subint i (M.ofInt 1))) (M.tuple [M.fapply s i]))
+        (M.fapply f (M.subint i (M.ofInt 1)))))
+
+/-- `SelectSeq(s, Test)`, as Sequences defines it. -/
+noncomputable def selectOf (M : Model U) (s : U) (T : U → U) : U := M.fapply (M.selectFcn s T) (M.Len s)
+
+theorem concat_seqOf' (a b : List U) : M.concat (M.seqOf a) (M.seqOf b) = M.seqOf (a ++ b) :=
+  concat_seqOf h (Len_seqOf h a) (fun _ hi => seqOf_apply h hi) (Len_seqOf h b) (fun _ hi => seqOf_apply h hi)
+
+attribute [local instance] Classical.propDecidable in
+/-- `SelectSeq` of a sequence: the elements `Test` holds of, in order. -/
+theorem selectOf_seq {s : U} {l : List U} (hL : M.Len s = M.ofInt l.length)
+    (hs : ∀ i (hi : i < l.length), M.fapply s (M.ofInt (i + 1)) = l[i]) (T : U → U) :
+    M.selectOf s T = M.seqOf (l.filter fun u => decide (M.holds (T u))) := by
+  let p : U → Bool := fun u => decide (M.holds (T u))
+  let idx : U → _root_.Nat := fun k => if hk : ∃ j : _root_.Nat, k = M.ofInt j then Classical.choose hk else 0
+  have hidx : ∀ j : _root_.Nat, idx (M.ofInt j) = j := fun j => by
+    have hk : ∃ i : _root_.Nat, M.ofInt (j : _root_.Int) = M.ofInt (i : _root_.Int) := ⟨j, rfl⟩
+    simp only [idx, hk, dite_true]
+    have := ofInt_inj h (Classical.choose_spec hk); omega
+  let D := M.intvl (M.ofInt 0) (M.ofInt l.length)
+  have hD : ∀ k, M.holds (M.mem k D) ↔ ∃ j : _root_.Nat, j ≤ l.length ∧ k = M.ofInt j := fun k => by
+    rw [holds_mem_intvl h]
+    constructor
+    · rintro ⟨r, rfl, h1, h2⟩; exact ⟨r.toNat, by omega, by congr 1; omega⟩
+    · rintro ⟨j, hj, rfl⟩; exact ⟨j, rfl, by omega, by omega⟩
+  let body : U → U → U := fun f i =>
+    M.cond (M.eq i (M.ofInt 0)) (M.tuple [])
+      (M.cond (T (M.fapply s i)) (M.concat (M.fapply f (M.subint i (M.ofInt 1))) (M.tuple [M.fapply s i]))
+        (M.fapply f (M.subint i (M.ofInt 1))))
+  have zero : ∀ f, body f (M.ofInt (0 : _root_.Nat)) = M.seqOf [] := fun f => by
+    simp only [body]; rw [cond_pos (A := M.eq (M.ofInt ((0 : _root_.Nat) : _root_.Int)) (M.ofInt 0)) (holds_eq.2 rfl), tuple_eq h]
+  have step : ∀ f (i : _root_.Nat) (hi : i < l.length), body f (M.ofInt (i + 1 : _root_.Nat)) =
+      M.cond (T l[i]) (M.concat (M.fapply f (M.ofInt (i : _root_.Nat))) (M.seqOf [l[i]])) (M.fapply f (M.ofInt (i : _root_.Nat))) := by
+    intro f i hi
+    simp only [body]
+    rw [cond_neg (A := M.eq (M.ofInt (i + 1 : _root_.Nat)) (M.ofInt 0)) (fun e => by have := ofInt_inj h (holds_eq.1 e); omega),
+      subint_ofInt h, show ((i + 1 : _root_.Nat) : _root_.Int) - 1 = (i : _root_.Nat) by omega,
+      show ((i + 1 : _root_.Nat) : _root_.Int) = (i : _root_.Int) + 1 by omega, hs i hi, tuple_eq h]
+  have next : ∀ (i : _root_.Nat) (hi : i < l.length) (A : U), A = M.seqOf ((l.take i).filter p) →
+      M.cond (T l[i]) (M.concat A (M.seqOf [l[i]])) A = M.seqOf ((l.take (i + 1)).filter p) := by
+    intro i hi A hA
+    rw [List.take_succ, List.getElem?_eq_getElem hi, Option.toList_some, List.filter_append, hA]
+    by_cases ht : M.holds (T l[i])
+    · rw [cond_pos ht, concat_seqOf' h]; simp [p, ht]
+    · rw [cond_neg ht]; simp [p, ht]
+  let g := M.Fcn D fun k => M.seqOf ((l.take (idx k)).filter p)
+  have hg : M.holds (M.eq g (M.Fcn D (body g))) := by
+    refine holds_eq.2 (Fcn_congr h fun k hk => ?_)
+    obtain ⟨j, hj, rfl⟩ := (hD k).1 hk
+    cases j with
+    | zero => rw [zero, hidx]; rfl
+    | succ i =>
+      rw [step g i (by omega), Fcn_apply h ((hD _).2 ⟨i, by omega, rfl⟩), hidx, hidx]
+      exact (next i (by omega) _ rfl).symm
+  have hf := M.chooseI (fun f => M.eq f (M.Fcn D (body f))) _ hg
+  unfold selectOf selectFcn
+  rw [hL]
+  show M.fapply (M.Choice fun f => M.eq f (M.Fcn D (body f))) (M.ofInt (l.length : _root_.Nat)) = _
+  generalize M.Choice (fun f => M.eq f (M.Fcn D (body f))) = f at hf ⊢
+  replace hf := holds_eq.1 hf
+  have key : ∀ j ≤ l.length, M.fapply f (M.ofInt (j : _root_.Nat)) = M.seqOf ((l.take j).filter p) := by
+    intro j hj
+    induction j with
+    | zero => rw [hf, Fcn_apply h ((hD _).2 ⟨0, hj, rfl⟩), zero]; rfl
+    | succ i ih =>
+      rw [hf, Fcn_apply h ((hD _).2 ⟨i + 1, hj, rfl⟩), step f i (by omega)]
+      exact next i (by omega) _ (ih (by omega))
+  rw [key _ (Nat.le_refl _), List.take_length]
+
 end Ref.Spec.Model

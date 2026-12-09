@@ -21,7 +21,8 @@ record sets too), `\subseteq`, `\subset`, `\supseteq`, `\supset`,
 `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; recursive
 functions `f[x \in S] == e` over a set ref enumerates (`recfcn_rep`: ref's
 function is the one `CHOOSE` picks, the only one satisfying the
-definition, as ref finds `e`'s values with `f` applied only deeper); records
+definition, as ref finds `e`'s values with `f` applied only deeper);
+`SelectSeq(s, LAMBDA x : P)` of a sequence (`selectOf_seq`); records
 `[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; and `CASE`,
 with `OTHER` or not. `sem_sound` states it at a step between two states.
 -/
@@ -176,6 +177,13 @@ theorem preludeScope_pre {o : _root_.String} {k : _root_.Nat} (ho : (o, k) ∈ p
   · intro As m hl; match As, hl with | [_], _ => rfl
 
 omit h in
+/-- `SelectSeq`, as Sequences defines it, of a test `LAMBDA x : body`. -/
+theorem preludeScope_select : ∃ F, M.preludeScope.lookup "SelectSeq" = some (.op F) ∧
+    ∀ (S : Exp U) (B : Moment U → U → U) m,
+      F [.exp S, .op fun es m => B m ((es.headD fun _ => M.default) m)] m = M.selectOf (S m) (B m) :=
+  ⟨_, by simp only [Model.preludeScope, Model.scopeOf, prelude, List.foldl, List.lookup]; rfl, fun _ _ _ => rfl⟩
+
+omit h in
 theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> c.mem a b := by
   unfold Ctx.strict; rfl
 
@@ -279,6 +287,8 @@ inductive Core : List _root_.String → List _root_.String → Expr → Prop
   | call {O R o} {args : List Expr} : o ∈ O → (∀ a ∈ args, Core O R a) → Core O R (.op o args)
   | bind {O R} {b : Binder} {x : _root_.String} {s body : Expr} : b ≠ .recfcn → b ≠ .select → x ∉ reserved →
       x ∉ R → Core O R s → Core O R body → Core O R (.bind b x s body)
+  | select {O R} {x : _root_.String} {s body : Expr} : x ∉ reserved → x ∉ R → Core O R s → Core O R body →
+      Core O R (.bind .select x s body)
   | quant {O R} {b : Binder} {x : _root_.String} {s body : Expr} : (b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map) →
       x ∉ reserved → x ∉ R → SetE O R s → Core O R body → Core O R (.bind b x s body)
   | letIn {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → Core O R d → Core O R body →
@@ -1195,6 +1205,26 @@ theorem eval_rep {n N : _root_.Nat}
     have rS := ih σ m hs ρ ρ' s S₀ hr cs es
     rw [force_ground _ rS.1] at ef; cases ef
     exact binder_rep h hι ih hs hr hr1 hr2 hx hxR cs.not_any cb rS ev
+  | select hx hxR cs cb =>
+    rename_i x s body
+    simp only [Ctx.eval] at ev
+    obtain ⟨S, eS, ev⟩ := bind_ok ev
+    obtain ⟨S₀, es, ef⟩ := bind_ok eS
+    have rS := ih σ m hs ρ ρ' s S₀ hr cs es
+    rw [force_ground _ rS.1] at ef; cases ef
+    unfold Ctx.binder at ev; simp only at ev
+    obtain ⟨l, el, ev⟩ := bind_ok ev
+    obtain ⟨gS, wS, eS⟩ := rS
+    obtain ⟨hl, hL, hf⟩ := seqArg_rep h gS wS el
+    have hB : ∀ u, Ground u → M.Wf ι u → ∀ r, (tie Oracle.exec w n).ev σ ((x, .val u) :: ρ) body = .ok r →
+        Rep M ι r (M.den ((x, .exp fun _ => M.ofVal ι u) :: ρ') body m) := fun u gu wu r er =>
+      ih σ m hs _ _ body r (.val hx hxR ⟨gu, wu, rfl⟩ hr) cb er
+    obtain ⟨F, hF, hFs⟩ := preludeScope_select (M := M)
+    obtain ⟨-, l2⟩ := hr.lookup_prelude (o := "SelectSeq") (by simp [reserved, prelude]) (by decide)
+    rw [den]; simp only [l2, hF]
+    rw [show F _ m = M.selectOf (M.den ρ' s m) fun u => M.den ((x, .exp fun _ => u) :: ρ') body m from
+      hFs (M.den ρ' s) (fun m u => M.den ((x, .exp fun _ => u) :: ρ') body m) m, eS, selectOf_seq h hL hf]
+    exact select_rep h hB hl ev
   | quant hb hx hxR cs cb =>
     rename_i b x s body
     simp only [Ctx.eval] at ev

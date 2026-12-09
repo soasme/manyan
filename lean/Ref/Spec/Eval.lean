@@ -335,6 +335,25 @@ theorem filterM_total {α} {p : α → Ref.M Bool} {l r : List α} (e : l.filter
   exact filterAuxM_total e1
 
 omit h in
+theorem filterAuxM_eq {α} {p : α → Ref.M Bool} {q : α → Bool} : ∀ {l acc : List α} {r : List α},
+    (∀ v ∈ l, ∀ b, p v = .ok b → b = q v) → List.filterAuxM p l acc = .ok r → r = (l.filter q).reverse ++ acc
+  | [], acc, r, _, e => by unfold List.filterAuxM at e; cases e; simp
+  | a :: l, acc, r, hq, e => by
+    unfold List.filterAuxM at e
+    obtain ⟨b, eb, e⟩ := bind_ok e
+    rw [filterAuxM_eq (fun v hv => hq v (.tail _ hv)) e, hq a (.head _) b eb]
+    cases hqa : q a <;> simp [List.filter_cons, hqa]
+
+omit h in
+/-- What `filterM` keeps, where each test answers as `q`. -/
+theorem filterM_eq {α} {p : α → Ref.M Bool} {q : α → Bool} {l r : List α}
+    (hq : ∀ v ∈ l, ∀ b, p v = .ok b → b = q v) (e : l.filterM p = .ok r) : r = l.filter q := by
+  unfold List.filterM at e
+  obtain ⟨r', e1, e⟩ := bind_ok e
+  cases e
+  rw [filterAuxM_eq hq e1]; simp
+
+omit h in
 theorem mapM_getElem {α β} {f : α → Ref.M β} : ∀ {l : List α} {r : List β}, l.mapM f = .ok r →
     ∃ hl : r.length = l.length, ∀ i (hi : i < l.length), f l[i] = .ok (r[i]'(hl ▸ hi))
   | [], r, e => by cases e; exact ⟨rfl, fun _ hi => nomatch hi⟩

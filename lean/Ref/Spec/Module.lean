@@ -18,13 +18,15 @@ open Ref
 variable {U : Type _} {M : Model U}
 
 /-- The names `den` may look up in `e`: its names and operators, an
-operator's parameters, and those of what it is made of. -/
+operator's parameters, `SelectSeq` of a `SelectSeq`, and those of what it
+is made of. -/
 inductive Mentions (x : _root_.String) : Expr → Prop
   | name : Mentions x (.name x)
   | op {args : List Expr} : Mentions x (.op x args)
   | arg {o : _root_.String} {args : List Expr} {a : Expr} : a ∈ args → Mentions x a → Mentions x (.op o args)
   | bindSet {b y s body} : Mentions x s → Mentions x (.bind b y s body)
   | bindBody {b y s body} : Mentions x body → Mentions x (.bind b y s body)
+  | select {y s body} : x = "SelectSeq" → Mentions x (.bind .select y s body)
   | param {y ps d body} : x ∈ ps → Mentions x (.letIn y ps d body)
   | letDef {y ps d body} : Mentions x d → Mentions x (.letIn y ps d body)
   | letBody {y ps d body} : Mentions x body → Mentions x (.letIn y ps d body)
@@ -115,6 +117,11 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
       fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
     have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h _ => exact h (by simp)
     cases b <;> first | contradiction | (rw [den, den] <;> first | exact hany | simp only [hS, hB])
+  | .select _ _ cs cb =>
+    have hS := den_local cs fun x hx => a x (.bindSet hx)
+    have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
+      fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
+    rw [den, den]; simp only [hS, hB, a _ (.select rfl)]
   | @Core.quant _ _ b _ s _ hb _ _ cs cb =>
     have hS := den_local_set cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=

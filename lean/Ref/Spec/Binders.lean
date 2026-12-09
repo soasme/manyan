@@ -207,6 +207,26 @@ theorem filter_rep {why : _root_.String} {r : Val}
     subst this
     exact List.mem_map_of_mem ((filterM_ok el u).2 ⟨hu, eb⟩)
 
+attribute [local instance] Classical.propDecidable in
+omit hι in
+/-- `SelectSeq(s, LAMBDA x : body)` of a sequence: those of its elements
+`body` holds of, in order. -/
+theorem select_rep {r : Val}
+    (e : Ref.tuple <$> l.filterM (fun v => c.ev σ ((x, .val v) :: ρ) body >>= asBool) = .ok r) :
+    Rep M ι r (M.seqOf ((l.map (M.ofVal ι)).filter fun u => decide (M.holds (B u)))) := by
+  rcases el : l.filterM (fun v => c.ev σ ((x, .val v) :: ρ) body >>= asBool) with _ | l'
+  · rw [el] at e; cases e
+  rw [el] at e; cases e
+  have := filterM_eq (q := fun v => decide (M.holds (B (M.ofVal ι v))))
+    (fun v hv b eb => by
+      have := test_holds hB hl hv eb
+      cases b
+      · simp only [Bool.false_eq_true, iff_false] at this; simp [this]
+      · simp only [iff_true] at this; simp [this]) el
+  subst this
+  rw [List.filter_map, ← tuple_eq h]
+  exact rep_tuple h fun v hv => hl v (List.mem_filter.1 hv).1
+
 include hc in
 theorem map_rep {r : Val}
     (e : (do c.mkSet (← l.mapM fun v => part (c.ev σ ((x, .val v) :: ρ) body))) = .ok r) :
