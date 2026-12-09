@@ -765,6 +765,49 @@ theorem ev_sound : ∀ (n : _root_.Nat) (O : List _root_.String) (σ : St) (m : 
     have ⟨w', e'⟩ := canon_sound h r.1 r.2.1
     exact ⟨ground_of_canon _ (canon_canon _) (ground_canon _ (ground_of_Ground r.1)), w', by rw [e', r.2.2]⟩
 
+
+omit h hι hw hv in
+theorem mem_of_lookup {α} {l : List (_root_.String × α)} {x : _root_.String} {a : α} (e : l.lookup x = some a) :
+    (x, a) ∈ l := by
+  induction l with
+  | nil => cases e
+  | cons p l ih =>
+    obtain ⟨y, b⟩ := p
+    by_cases hx : x = y
+    · subst hx; simp [List.lookup] at e; subst e; exact .head _
+    · have : (x == y) = false := by simp [hx]
+      simp only [List.lookup, this] at e
+      exact .tail _ (ih e)
+
+/-- The moment of a step from `s` to `t`: each variable's value in each. -/
+noncomputable def moment (M : Model U) (ι : _root_.String → U) (s t : State) : Moment U where
+  cur x := ((s.lookup x).map (M.ofVal ι)).getD M.default
+  nxt x := ((t.lookup x).map (M.ofVal ι)).getD M.default
+
+omit hw in
+/-- Where ref (`sem Oracle.exec`) gives a value of an expression of the
+fragment at a step from `s` to `t`, states of the module's variables,
+every model of TLAPS's axioms gives the expression, its definitions the
+module's, that value at the step: an action ref finds TRUE holds in
+every model, one it finds FALSE in none. -/
+theorem sem_sound {OD : List _root_.String} (hD : DefsRep M ι w.defs Δ' OD) {s t : State}
+    (hs : ∀ p ∈ s, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2) (ht : ∀ p ∈ t, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
+    {e : Expr} (ce : Core OD e) {n : _root_.Nat} {v : Val}
+    (ev : Ref.sem Oracle.exec w n (.mk s (some t) false) [] e = .ok v) : Rep M ι v (M.den Δ' e (M.moment ι s t)) := by
+  have rep : ∀ (r : State), (∀ p ∈ r, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2) → ∀ x v, r.lookup x = some v →
+      Rep M ι v (((r.lookup x).map (M.ofVal ι)).getD M.default) := fun r hr x v e => by
+    have := hr _ (mem_of_lookup e)
+    rw [e]; exact ⟨this.2.1, this.2.2, rfl⟩
+  have none_of : ∀ (r : State), (∀ p ∈ r, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2) → ∀ x, x ∉ w.vars →
+      r.lookup x = none := fun r hr x hx => by
+    rcases e : r.lookup x with _ | v
+    · rfl
+    · exact absurd (hr _ (mem_of_lookup e)).1 hx
+  refine ev_sound h hι (Δ := w.defs) rfl hv n OD (.mk s (some t) false) (M.moment ι s t)
+    ⟨rfl, fun x v e => rep s hs x v (by simpa using e), fun t' et x v e => by cases et; exact rep t ht x v e,
+      fun x hx => ?_⟩ [] Δ' e v (.nil hD) ce ev
+  show ((t.lookup x).map (M.ofVal ι)).getD M.default = ((s.lookup x).map (M.ofVal ι)).getD M.default
+  rw [none_of t ht x hx, none_of s hs x hx]
 end
 
 end Ref.Spec.Model

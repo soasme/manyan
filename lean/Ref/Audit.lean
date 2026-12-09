@@ -130,6 +130,6 @@ namespace Ref
 -- Where ref's `=` and `\in` an enumerated set answer, every model agrees (`Ref/Spec/Equal.lean`).
 #assert_axioms Spec.Model.eq_sound Spec.Model.mem_sound
 -- Where ref's evaluator gives a value of an expression of the fragment `Core`, every model agrees (`Ref/Spec/Correct.lean`).
-#assert_axioms Spec.Model.canon_sound Spec.Model.ev_sound
+#assert_axioms Spec.Model.canon_sound Spec.Model.ev_sound Spec.Model.sem_sound
 
 end Ref
