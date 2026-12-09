@@ -74,11 +74,6 @@ theorem lookup_ofVal {g : List (Val × Val)} {p : Val × Val} (hn : (g.map fun p
 variable (h : M.Axioms)
 include h
 
-theorem Fcn_apply {S : U} {e : U → U} {x : U} (hx : M.holds (M.mem x S)) : M.fapply (M.Fcn S e) x = e x :=
-  holds_eq.1 (h.fapply x S e hx)
-
-theorem DOMAIN_Fcn (S : U) (e : U → U) : M.DOMAIN (M.Fcn S e) = S := holds_eq.1 (h.DOMAIN S e)
-
 /-- What ref finds equal is equal in every model. -/
 theorem feq_sound : ∀ {v w : Val}, M.Wf ι v → M.Wf ι w → v.feq w = true → M.ofVal ι v = M.ofVal ι w
   | .bool _, .bool _, _, _, e | .int _, .int _, _, _, e | .str _, .str _, _, _, e

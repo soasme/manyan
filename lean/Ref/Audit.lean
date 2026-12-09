@@ -23,6 +23,7 @@ import Ref.Spec.Models
 import Ref.Spec.Den
 import Ref.Spec.Sets
 import Ref.Spec.Rep
+import Ref.Spec.Peano
 import Ref.Modules
 import Ref.Temporal
 
@@ -115,5 +116,7 @@ namespace Ref
 #assert_axioms Spec.Model.ext Spec.Model.holds_mem_upair Spec.Model.holds_mem_union Spec.Model.holds_mem_enum Spec.Model.enum_eq_iff
 -- What ref finds equal is equal in every model (`Ref/Spec/Rep.lean`).
 #assert_axioms Spec.Model.feq_sound
+-- What Integers.thy chooses satisfies the extended Peano axioms in every model (`Ref/Spec/Peano.lean`).
+#assert_axioms Spec.Model.peano
 
 end Ref

@@ -84,4 +84,18 @@ theorem enum_eq_iff {l l' : List U} : M.enum l = M.enum l' ↔ ∀ z, z ∈ l �
   · intro e z; rw [← holds_mem_enum h, ← holds_mem_enum h, e]
   · intro e; exact ext h fun z => by rw [holds_mem_enum h, holds_mem_enum h]; exact e z
 
+theorem Fcn_apply {S : U} {e : U → U} {x : U} (hx : M.holds (M.mem x S)) : M.fapply (M.Fcn S e) x = e x :=
+  holds_eq.1 (h.fapply x S e hx)
+
+theorem DOMAIN_Fcn (S : U) (e : U → U) : M.DOMAIN (M.Fcn S e) = S := holds_eq.1 (h.DOMAIN S e)
+
+theorem holds_mem_FuncSet {f S T : U} : M.holds (M.mem f (M.FuncSet S T)) ↔
+    M.holds (M.isAFcn f) ∧ M.DOMAIN f = S ∧ ∀ x, M.holds (M.mem x S) → M.holds (M.mem (M.fapply f x) T) := by
+  rw [holds_iff.1 (h.FuncSet f S T), holds_conj, holds_conj, holds_eq, holds_bAll]
+
+/-- `[x \in S |-> e] \in [S -> T]` where each value is in `T`. -/
+theorem Fcn_mem_FuncSet {S T : U} {e : U → U} (he : ∀ x, M.holds (M.mem x S) → M.holds (M.mem (e x) T)) :
+    M.holds (M.mem (M.Fcn S e) (M.FuncSet S T)) :=
+  (holds_mem_FuncSet h).2 ⟨h.fcnIsAFcn S e, DOMAIN_Fcn h S e, fun x hx => by rw [Fcn_apply h hx]; exact he x hx⟩
+
 end Ref.Spec.Model
