@@ -19,7 +19,7 @@ import Ref.Fcns
 import Ref.Enabled
 import Ref.Ints
 import Ref.Validate
-import Ref.Spec.Facts
+import Ref.Spec.Models
 import Ref.Modules
 import Ref.Temporal
 
@@ -106,5 +106,7 @@ namespace Ref
 
 -- The trusted core, TLAPS's object logic (`Ref/Spec/Logic.lean`): its connectives, quantifiers and `{}` as Isabelle/TLA+ proves them (`Ref/Spec/Facts.lean`).
 #assert_axioms Spec.Model.holds_eq Spec.Model.holds_not Spec.Model.holds_conj Spec.Model.holds_Ex Spec.Model.holds_All Spec.Model.emptysetEmpty
+-- It has a model, of sets built in Lean (`Ref/Spec/ZF.lean`, `Ref/Spec/Models.lean`): its axioms are consistent.
+#assert_axioms Spec.consistent
 
 end Ref

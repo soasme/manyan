@@ -6,16 +6,16 @@ has them (tlaplus/tlapm, `isabelle/PredicateLogic.thy`, `SetTheory.thy`,
 `Functions.thy`), ported line by line. Each axiom names its source.
 
 Isabelle/TLA+ has one sort `c` of values; a formula is a value, and it
-holds when it equals `TRUE`. Here a `Model` is a type `U` of values with
+holds when it equals `TRUE`. Here a `Model U` gives a type `U` of values
 the constants and axioms of those theories; `⊨ A` is `A = TRUE`. Meta-level
 `P(t)` premises read as `⊨ P t`, `A ⟹ FALSE` as `¬ ⊨ A`, and `t ≡ u` as
 Lean's equality. Nothing else is assumed: ref's answers are claims about
 every model.
 -/
 namespace Ref.Spec
+universe u
 
-structure Model where
-  U : Type
+structure Model (U : Type u) where
   -- PredicateLogic.thy
   eq : U → U → U
   TRUE : U
@@ -49,43 +49,43 @@ structure Model where
   div : U → U → U
 
 namespace Model
-variable (M : Model)
+variable {U : Type u} (M : Model U)
 
 /-! ## Connectives, from `IF` (PredicateLogic.thy) -/
 
-def holds (A : M.U) : Prop := A = M.TRUE
-def not (A : M.U) : M.U := M.cond A M.FALSE M.TRUE
-def conj (A B : M.U) : M.U := M.cond A (M.cond B M.TRUE M.FALSE) M.FALSE
-def disj (A B : M.U) : M.U := M.cond A M.TRUE (M.cond B M.TRUE M.FALSE)
-def imp (A B : M.U) : M.U := M.cond A (M.cond B M.TRUE M.FALSE) M.TRUE
-def iff (A B : M.U) : M.U := M.conj (M.imp A B) (M.imp B A)
-def Ex (P : M.U → M.U) : M.U := M.eq (P (M.Choice fun x => M.eq (P x) M.TRUE)) M.TRUE
-def All (P : M.U → M.U) : M.U := M.not (M.Ex fun x => M.not (P x))
-def boolify (x : M.U) : M.U := M.cond x M.TRUE M.FALSE
-def isBool (x : M.U) : M.U := M.eq (M.boolify x) x
+def holds (A : U) : Prop := A = M.TRUE
+def not (A : U) : U := M.cond A M.FALSE M.TRUE
+def conj (A B : U) : U := M.cond A (M.cond B M.TRUE M.FALSE) M.FALSE
+def disj (A B : U) : U := M.cond A M.TRUE (M.cond B M.TRUE M.FALSE)
+def imp (A B : U) : U := M.cond A (M.cond B M.TRUE M.FALSE) M.TRUE
+def iff (A B : U) : U := M.conj (M.imp A B) (M.imp B A)
+def Ex (P : U → U) : U := M.eq (P (M.Choice fun x => M.eq (P x) M.TRUE)) M.TRUE
+def All (P : U → U) : U := M.not (M.Ex fun x => M.not (P x))
+def boolify (x : U) : U := M.cond x M.TRUE M.FALSE
+def isBool (x : U) : U := M.eq (M.boolify x) x
 
 /-! ## Sets (SetTheory.thy) -/
 
-def notin (a S : M.U) : M.U := M.not (M.mem a S)
-def upair (a b : M.U) : M.U :=
+def notin (a S : U) : U := M.not (M.mem a S)
+def upair (a b : U) : U :=
   M.setOfAll (M.SUBSET (M.SUBSET M.emptyset)) fun x => M.cond (M.eq x M.emptyset) a b
-def union (A B : M.U) : M.U := M.UNION (M.upair A B)
-def addElt (a A : M.U) : M.U := M.union (M.upair a a) A
-def bEx (A : M.U) (P : M.U → M.U) : M.U := M.Ex fun x => M.conj (M.mem x A) (P x)
-def bAll (A : M.U) (P : M.U → M.U) : M.U := M.All fun x => M.imp (M.mem x A) (P x)
-def bChoose (A : M.U) (P : M.U → M.U) : M.U := M.Choice fun x => M.conj (M.mem x A) (P x)
-def subset (A B : M.U) : M.U := M.bAll A fun x => M.mem x B
-def inter (A B : M.U) : M.U := M.subsetOf A fun x => M.mem x B
-def setminus (A B : M.U) : M.U := M.subsetOf A fun x => M.notin x B
+def union (A B : U) : U := M.UNION (M.upair A B)
+def addElt (a A : U) : U := M.union (M.upair a a) A
+def bEx (A : U) (P : U → U) : U := M.Ex fun x => M.conj (M.mem x A) (P x)
+def bAll (A : U) (P : U → U) : U := M.All fun x => M.imp (M.mem x A) (P x)
+def bChoose (A : U) (P : U → U) : U := M.Choice fun x => M.conj (M.mem x A) (P x)
+def subset (A B : U) : U := M.bAll A fun x => M.mem x B
+def inter (A B : U) : U := M.subsetOf A fun x => M.mem x B
+def setminus (A B : U) : U := M.subsetOf A fun x => M.notin x B
 
 /-! ## Functions (Functions.thy) -/
 
-def isAFcn (f : M.U) : M.U := M.eq f (M.Fcn (M.DOMAIN f) fun x => M.fapply f x)
+def isAFcn (f : U) : U := M.eq f (M.Fcn (M.DOMAIN f) fun x => M.fapply f x)
 
 /-! ## Integers (Integers.thy): some structure the extended Peano axioms
 describe, chosen -/
 
-def ExtendedPeano (I N Z sc cp : M.U) : M.U :=
+def ExtendedPeano (I N Z sc cp : U) : U :=
   M.conj (M.mem Z N) <|
   M.conj (M.mem sc (M.FuncSet N N)) <|
   M.conj (M.bAll N fun n => M.not (M.eq (M.fapply sc n) Z)) <|
@@ -99,19 +99,19 @@ def ExtendedPeano (I N Z sc cp : M.U) : M.U :=
   M.conj (M.bAll I fun k => M.bAll I fun l => M.imp (M.eq (M.fapply cp k) (M.fapply cp l)) (M.eq k l))
     (M.bAll I fun k => M.eq (M.fapply cp (M.fapply cp k)) k)
 
-def Succ : M.U := M.Choice fun sc => M.Ex fun cp => M.Ex fun I => M.Ex fun N => M.Ex fun Z =>
+def Succ : U := M.Choice fun sc => M.Ex fun cp => M.Ex fun I => M.Ex fun N => M.Ex fun Z =>
   M.ExtendedPeano I N Z sc cp
-def Nat : M.U := M.DOMAIN M.Succ
-def zero : M.U := M.Choice fun Z => M.Ex fun cp => M.Ex fun I => M.ExtendedPeano I M.Nat Z M.Succ cp
-def intCplt : M.U := M.Choice fun cp => M.Ex fun I => M.ExtendedPeano I M.Nat M.zero M.Succ cp
-def Int : M.U := M.DOMAIN M.intCplt
-def uminus (z : M.U) : M.U := M.fapply M.intCplt z
-def succ : M.U := M.Fcn M.Int fun a =>
+def Nat : U := M.DOMAIN M.Succ
+def zero : U := M.Choice fun Z => M.Ex fun cp => M.Ex fun I => M.ExtendedPeano I M.Nat Z M.Succ cp
+def intCplt : U := M.Choice fun cp => M.Ex fun I => M.ExtendedPeano I M.Nat M.zero M.Succ cp
+def Int : U := M.DOMAIN M.intCplt
+def uminus (z : U) : U := M.fapply M.intCplt z
+def succ : U := M.Fcn M.Int fun a =>
   M.cond (M.mem a M.Nat) (M.fapply M.Succ a)
     (M.uminus (M.bChoose M.Nat fun m => M.eq a (M.uminus (M.fapply M.Succ m))))
-def pred : M.U := M.Fcn M.Int fun a => M.bChoose M.Int fun b => M.eq a (M.fapply M.succ b)
-def one : M.U := M.fapply M.succ M.zero
-def int_primrec (S base : M.U) (pstep nstep : M.U → M.U → M.U → M.U) : M.U :=
+def pred : U := M.Fcn M.Int fun a => M.bChoose M.Int fun b => M.eq a (M.fapply M.succ b)
+def one : U := M.fapply M.succ M.zero
+def int_primrec (S base : U) (pstep nstep : U → U → U → U) : U :=
   M.bChoose (M.FuncSet M.Int S) fun f =>
     M.conj (M.eq (M.fapply f M.zero) base) <|
     M.conj (M.bAll M.Nat fun n => M.eq (M.fapply f (M.fapply M.succ n))
@@ -121,23 +121,23 @@ def int_primrec (S base : M.U) (pstep nstep : M.U → M.U → M.U → M.U) : M.U
 
 /-! ## Arithmetic (IntegerArithmetic.thy, IntegerDivision.thy) -/
 
-def pr_addint (a : M.U) : M.U :=
+def pr_addint (a : U) : U :=
   M.int_primrec M.Int a (fun _ x _ => M.fapply M.succ x) (fun _ _ y => M.fapply M.pred y)
-def subint (a b : M.U) : M.U := M.addint a (M.uminus b)
-def pr_multint (a : M.U) : M.U :=
+def subint (a b : U) : U := M.addint a (M.uminus b)
+def pr_multint (a : U) : U :=
   M.int_primrec M.Int M.zero (fun _ x _ => M.addint x a) (fun _ _ y => M.subint y a)
-def less (a b : M.U) : M.U := M.conj (M.leq a b) (M.not (M.eq a b))
-def intvl (i j : M.U) : M.U := M.subsetOf M.Int fun k => M.conj (M.leq i k) (M.leq k j)
-def mod (a b : M.U) : M.U := M.subint a (M.multint b (M.div a b))
+def less (a b : U) : U := M.conj (M.leq a b) (M.not (M.eq a b))
+def intvl (i j : U) : U := M.subsetOf M.Int fun k => M.conj (M.leq i k) (M.leq k j)
+def mod (a b : U) : U := M.subint a (M.multint b (M.div a b))
 
 end Model
 
 /-- The axioms of TLAPS's object logic that mention its defined
 operators, each from its source. -/
-structure Model.Axioms (M : Model) : Prop where
+structure Model.Axioms {U : Type u} (M : Model U) : Prop where
   -- PredicateLogic.thy
   eqTrueI : ∀ A, M.holds A → M.holds (M.eq A M.TRUE)
-  choose_det : ∀ P Q : M.U → M.U, (∀ x, M.holds (M.iff (P x) (Q x))) → M.Choice P = M.Choice Q
+  choose_det : ∀ P Q : U → U, (∀ x, M.holds (M.iff (P x) (Q x))) → M.Choice P = M.Choice Q
   -- SetTheory.thy
   inIsBool : ∀ x A, M.holds (M.isBool (M.mem x A))
   extension : ∀ A B, M.holds (M.iff (M.eq A B) (M.All fun x => M.iff (M.mem x A) (M.mem x B)))
