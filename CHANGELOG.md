@@ -1,3 +1,27 @@
+Unreleased:
+
+- `ENABLED UNCHANGED e`, e neither a variable nor a tuple of them, as
+  `x + 1`, is computed: where e' reads a variable not yet assigned, the
+  rest of the action goes first, and what is still unassigned keeps its
+  value. It failed with "identifier x is either undefined", and TLC fails
+  with a WF_v(A) message (tlc-012).
+- An invariant calling an operator whose body uses a name a state
+  variable has, as Functions' `Range(f) == {f[x] : x \in DOMAIN f}`
+  beside `VARIABLE x`, is not warned of as constant-level, as TLC does
+  not: its bound on the level looks names up among the variables
+  (tlc-017).
+- A set filter whose predicate fails prints unevaluated, as TLC prints
+  it, `{s \in S : <expression ...> }`: an initial state holding one over
+  `SUBSET S`, a function or record set or a product is printed, and
+  reported as TLC's unable to fingerprint, not as an unexpected
+  exception (tlc-001).
+- Too many elements for `-maxSetSize` in `Init` prints no blank line
+  after the error, as TLC prints no positions for it (tlc-006).
+- `-symbolic` and `-typecheck` find `Variants` and `Option` as Apalache
+  does, with no file beside the specification.
+- `-symbolic` checks `x \in S \cup T`, `\cap` and `\`, with S infinite,
+  as `Nat \union {-1}`, by the operands, where it stopped.
+
 2026-12-09 0.23.1:
 
 - `UNCHANGED e` and `e' = v` find e's variables through a LET, as TLC
