@@ -134,5 +134,8 @@ namespace Ref
 #assert_axioms Spec.Model.canon_sound Spec.Model.ev_sound Spec.Model.sem_sound
 -- `den` reads of its scope only the names an expression mentions (`Ref/Spec/Module.lean`).
 #assert_axioms Spec.Model.den_local
+-- What ref gives an expression of the fragment in a module whose definitions mention only those
+-- before them, every model gives it, as `sem` means it in the module (`Ref/Spec/Module.lean`).
+#assert_axioms Spec.Model.module_sound
 
 end Ref

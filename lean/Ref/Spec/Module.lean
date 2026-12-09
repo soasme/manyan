@@ -4,7 +4,10 @@ import Ref.Spec.Correct
 # A module's definitions
 
 `den` reads of its scope only the names an expression mentions
-(`den_local`).
+(`den_local`). So a module's definitions, each mentioning only those
+made before it, mean in `sem`'s scope what they mean where they are made
+(`defsRep_scopeOf`), and what ref gives an expression of the fragment in
+the module every model gives it, as `sem` means it (`module_sound`).
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -131,5 +134,121 @@ theorem den_local {O : List _root_.String} {e : Expr} (ce : Core O e) :
     cases other with
     | none => rw [den, den, denArms_eq, denArms_eq, hA]
     | some o => rw [den, den, denArms_eq, denArms_eq, hA, iho o rfl fun x hx => a x (.other hx)]
+
+/-- A definition's meaning in scope `ρ`. -/
+noncomputable def meaningOf (M : Model U) (ρ : Scope U) (ps : List _root_.String) (d : Expr) : Meaning U :=
+  if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d
+
+theorem scopeOf_cons (ρ : Scope U) (x : _root_.String) (ps : List _root_.String) (d : Expr)
+    (defs : List (_root_.String × List _root_.String × Expr)) :
+    M.scopeOf ρ ((x, ps, d) :: defs) = M.scopeOf ((x, M.meaningOf ρ ps d) :: ρ) defs := rfl
+
+theorem scopeOf_append (ρ : Scope U) (pre post : List (_root_.String × List _root_.String × Expr)) :
+    M.scopeOf ρ (pre ++ post) = M.scopeOf (M.scopeOf ρ pre) post := by
+  unfold scopeOf; rw [List.foldl_append]
+
+/-- A name no definition makes is looked up beneath them. -/
+theorem scopeOf_lookup {y : _root_.String} : ∀ {ρ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)},
+    y ∉ defs.map (·.1) → (M.scopeOf ρ defs).lookup y = ρ.lookup y
+  | _, [], _ => rfl
+  | ρ, (x, ps, d) :: defs, hy => by
+    rw [scopeOf_cons, scopeOf_lookup fun h => hy (.tail _ h)]
+    have : (y == x) = false := by
+      rw [beq_eq_false_iff_ne]; rintro rfl; exact hy (.head _)
+    simp only [List.lookup, this]
+
+omit M in
+/-- A module's definitions as ref has them (`mkWorld`, of no model's
+values): each closed but for the module's. -/
+def defsEnv (defs : List (_root_.String × List _root_.String × Expr)) : Env :=
+  defs.map fun (x, ps, e) => (x, if ps.isEmpty then .expr e [] else .op ps e [])
+
+omit M in
+/-- Its operators. -/
+def opsOf (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String :=
+  (defs.filter fun q => !q.2.1.isEmpty).map (·.1)
+
+omit M in
+theorem defsEnv_none {y : _root_.String} : ∀ {defs : List (_root_.String × List _root_.String × Expr)},
+    y ∉ defs.map (·.1) → (defsEnv defs).lookup y = none
+  | [], _ => rfl
+  | (x, ps, d) :: defs, hy => by
+    have : (y == x) = false := by
+      rw [beq_eq_false_iff_ne]; rintro rfl; exact hy (.head _)
+    simp only [defsEnv, List.map_cons, List.lookup, this]
+    exact defsEnv_none fun h => hy (.tail _ h)
+
+omit M in
+theorem defsEnv_some {x : _root_.String} {ps : List _root_.String} {d : Expr} :
+    ∀ {defs : List (_root_.String × List _root_.String × Expr)}, (defs.map (·.1)).Nodup → (x, ps, d) ∈ defs →
+    (defsEnv defs).lookup x = some (if ps.isEmpty then .expr d [] else .op ps d [])
+  | (y, qs, e) :: defs, hn, hq => by
+    rcases List.mem_cons.1 hq with he | ht
+    · cases he; simp [defsEnv]
+    · have hy : (x == y) = false := by
+        rw [beq_eq_false_iff_ne]; intro e
+        exact (List.nodup_cons.1 hn).1 (e ▸ List.mem_map_of_mem (f := fun q => q.1) ht)
+      simp only [defsEnv, List.map_cons, List.lookup, hy]
+      exact defsEnv_some (List.nodup_cons.1 hn).2 ht
+
+/-- A module's definitions, of distinct names none reserved, each of the
+fragment and mentioning no definition made after it nor itself, are as
+`sem`'s scope gives them. -/
+theorem defsRep_scopeOf {ι : _root_.String → U} {defs : List (_root_.String × List _root_.String × Expr)}
+    (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
+    (hc : ∀ q ∈ defs, Core (opsOf defs) q.2.2)
+    (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) :
+    DefsRep M ι (defsEnv defs) (M.scopeOf M.preludeScope defs) (opsOf defs) := by
+  have names : ∀ o ∈ reserved, o ∉ defs.map (·.1) := fun o ho h => by
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 h; exact (hr q hq).1 ho
+  have ops : ∀ x ∈ opsOf defs, x ∈ defs.map (·.1) := fun x hx => by
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact List.mem_map_of_mem (List.mem_filter.1 hq).1
+  refine ⟨fun o ho => ⟨defsEnv_none (names o ho), scopeOf_lookup (names o ho)⟩,
+    fun x hx hxr => names x hxr (ops x hx), fun x hx => ?_⟩
+  rcases (Classical.em (x ∈ defs.map (·.1))).symm with hd | hd
+  · have hp : x ∉ prelude.map (·.1) := fun h => hx (by simp [reserved, h])
+    exact .inl ⟨defsEnv_none hd, by rw [scopeOf_lookup hd, preludeScope_none hp], fun h => hd (ops x h)⟩
+  obtain ⟨⟨x', ps, d⟩, hq, rfl⟩ := List.mem_map.1 hd
+  obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hq
+  have hn' := hsplit ▸ hn
+  simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
+  have hpost : x' ∉ post.map (·.1) := hn'.2.1.1
+  have hl : (M.scopeOf M.preludeScope defs).lookup x' = some (M.meaningOf (M.scopeOf M.preludeScope pre) ps d) := by
+    rw [hsplit, scopeOf_append, scopeOf_cons, scopeOf_lookup hpost]; simp [List.lookup]
+  have agree : Agree (M.scopeOf M.preludeScope pre) (M.scopeOf M.preludeScope defs) d := fun y hy => by
+    have hy' := hm pre _ post hsplit
+    rw [hsplit, scopeOf_append, scopeOf_cons, scopeOf_lookup fun h => hy' y (.tail _ h) hy]
+    have : (y == x') = false := by
+      rw [beq_eq_false_iff_ne]; rintro rfl; exact hy' y (.head _) hy
+    simp only [List.lookup, this]
+  have cd := hc _ hq
+  by_cases hps : ps = []
+  · subst hps
+    refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd⟩))
+    rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local cd agree]
+  · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
+    refine .inr (.inr (.inr ⟨ps, d, by rw [defsEnv_some hn hq, hne]; rfl, ?_, hps, (hr _ hq).2, cd, ?_⟩))
+    · rw [hl, meaningOf, hne]; simp only [Bool.false_eq_true, ↓reduceIte]
+      congr 2; funext as; exact den_local cd (agree.append _)
+    · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
+
+/-- Where ref gives a value of an expression of the fragment at a step
+from `s` to `t` in a module of definitions `defs` and variables `vars`,
+every model of TLAPS's axioms gives the expression, as `sem` means it in
+the module, that value at the step: an action ref finds TRUE holds in
+every model, one it finds FALSE in none. The module's definitions have
+distinct names none reserved, are of the fragment, and mention no
+definition made after them nor themselves. -/
+theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars : List _root_.String}
+    (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int"], x ∉ vars)
+    (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
+    (hc : ∀ q ∈ defs, Core (opsOf defs) q.2.2)
+    (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2)
+    {s t : State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2) (ht : ∀ p ∈ t, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
+    {e : Expr} (ce : Core (opsOf defs) e) {n : _root_.Nat} {v : Val}
+    (ev : Ref.sem Oracle.exec { defs := defsEnv defs, vars } n (.mk s (some t) false) [] e = .ok v) :
+    Rep M ι v (M.sem defs e (M.moment ι s t)) :=
+  sem_sound h hι (w := { defs := defsEnv defs, vars }) hv (defsRep_scopeOf hn hr hc hm) hs ht ce ev
 
 end Ref.Spec.Model
