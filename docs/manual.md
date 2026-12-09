@@ -730,6 +730,13 @@ unassigned: `ENABLED UNCHANGED (x + 1)` is TRUE, and so is
 value for a variable no conjunct assigns, as `ENABLED <<x <= 1>>_y`
 needs; TLC's message there is the `WF_v(A)` one, Manyan's that `y` is
 undefined, TLC's own for `ENABLED (x <= 1 /\ y' # y)`.
+A property TLC rejects because its tableau cannot take an action ("Temporal
+formulas containing actions must be of forms <>[]A or []<>A") is checked
+when deciding its `IF`s whose guards are constants, and expanding its
+`RECURSIVE` calls, leaves parts it can check: `IF FALSE THEN []TRUE ELSE
+[][x']_v` is the action property `[][x']_v`, as is `R(FALSE)` with
+`R(d) == IF d THEN [][x']_v ELSE R(~d)` ([tlaplus#1389](https://github.com/tlaplus/tlaplus/issues/1389)).
+Where TLC checks a property, Manyan splits it as TLC does.
 
 Known gaps, not decisions, each to be closed:
 

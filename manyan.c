@@ -20056,8 +20056,17 @@ static void check_theorem(Def *d, Expr *call, int name, int named) {
         theorem_error("property", name);
 }
 
+static Value *stateless_value(Expr *e, Ctx c);
+
+/* Whether property_parts decides an IF whose guard is a constant, and
+   expands a recursive call, and how many IFs it decided, negative if the
+   recursion does not end: TLC does neither, and its tableau cannot take
+   [][A]_v under them (tlaplus#1389). */
+static int deciding, decided;
+
 static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int *n) {
     Buf b = {0};
+    if (eval_depth >= 5000) decided = INT_MIN;
     switch (eval_depth < 5000 ? e->kind : -1) {
     case X_BOOL:   /* as TLC, a part it finds TRUE is dropped, FALSE an error */
         if (!e->num) config_error("The spec is trivially false because FALSE is false.");
@@ -20075,7 +20084,7 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
     }
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
-        if (d->kind != D_OP || d->native || d->nparams != e->n || (e->n && (call || d->recursive))) break;
+        if (d->kind != D_OP || d->native || d->nparams != e->n || (e->n && (call || (d->recursive && !deciding)))) break;
         check_theorem(d, call, e->def->name, 0);
         eval_depth++;
         property_parts(d->body, call, call_ctx(d, d->local == 2 ? c.env : NULL, c.inst, e->args, c), e->def->name, out, n);
@@ -20103,6 +20112,15 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         if (!names_spec(e->args[0], call)) break;
         property_parts(e->args[1], call, c, name, out, n);
         return;
+    case X_IF: {   /* a guard that evaluates without a state chooses its branch, as the tableau's does */
+        Value *g = deciding && !call ? stateless_value(e->args[0], c) : NULL;
+        if (!g || g->kind != V_BOOL) break;
+        decided++;
+        eval_depth++;
+        property_parts(e->args[g->u.i ? 1 : 2], call, c, name, out, n);
+        eval_depth--;
+        return;
+    }
     case X_LET: {
         if (call) break;
         Env *env = c.env;
@@ -20169,12 +20187,7 @@ static void action_property(Expr *e, int name) {
 
 /* A property: []P as an invariant, [][A]_v as an action property, the
    rest checked on the state graph (§10.5). */
-static void use_property(Expr *p) {
-    Def *d = p->def;
-    Part *parts = NULL;
-    int n = 0;
-    check_theorem(d, p->kind == K_INSTCALL ? p : NULL, d->name, 1);
-    property_parts(p->kind == K_INSTCALL ? d->body : p, p->kind == K_INSTCALL ? p : NULL, root_ctx, d->name, &parts, &n);
+static void use_parts(Def *d, Part *parts, int n) {
     for (int i = 0; i < n; i++) {
         Expr *e = parts[i].e, *call = parts[i].call;
         Ctx c = parts[i].c;
@@ -20194,7 +20207,35 @@ static void use_property(Expr *p) {
         add_check(list, nlist, d, in_instance(call, x), c, name);
         (*list)[*nlist - 1].where = in ? in->where : where;
     }
+}
+
+static void use_property(Expr *p) {
+    Def *d = p->def;
+    Part *parts = NULL;
+    int n = 0;
+    check_theorem(d, p->kind == K_INSTCALL ? p : NULL, d->name, 1);
+    property_parts(p->kind == K_INSTCALL ? d->body : p, p->kind == K_INSTCALL ? p : NULL, root_ctx, d->name, &parts, &n);
+    use_parts(d, parts, n);
     xfree(parts);
+}
+
+/* Temporal property p split again, its constant IFs decided and its
+   recursive calls expanded, the parts in its place; 0 if nothing is
+   decided. */
+static int decide_property(int p) {
+    Check k = temporal_props[p];
+    Part *parts = NULL;
+    int n = 0;
+    deciding = 1, decided = 0;
+    property_parts(k.expr, NULL, k.ctx, k.name, &parts, &n);
+    deciding = 0;
+    if (decided > 0) {
+        memmove(&temporal_props[p], &temporal_props[p + 1], sizeof(Check) * (size_t)(ntemporal_props - p - 1));
+        ntemporal_props--;
+        use_parts(k.def, parts, n);
+    }
+    xfree(parts);
+    return decided > 0;
 }
 
 static Value *def_body(Def *d, Ctx c) { return d->kind == D_FCN ? fcndef_value(d, c) : eval(d->body, c); }
@@ -21142,7 +21183,12 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
            which ends a recursion; else IF p THEN A ELSE B is
            (p /\ A) \/ (~p /\ B), negated in A and B. */
         Value *g = stateless_value(e->args[0], c);
-        if (g && g->kind == V_BOOL) return to_tf(e->args[g->u.i ? 1 : 2], c, neg);
+        if (g && g->kind == V_BOOL) {   /* counted as a call: a recursion passes here, a level of it deeper than the call's */
+            deeper();
+            TF *t = to_tf(e->args[g->u.i ? 1 : 2], c, neg);
+            eval_depth--;
+            return t;
+        }
         TF *then = tf_new(TF_AND, to_tf(e->args[0], c, 0), to_tf(e->args[1], c, neg));
         TF *other = tf_new(TF_AND, to_tf(e->args[0], c, 1), to_tf(e->args[2], c, neg));
         return tf_new(TF_OR, then, other);
@@ -24538,6 +24584,10 @@ static int check_temporal_forms(int simulating) {
     }
     for (int p = 0; p < ntemporal_props; p++) {
         if (tf_wrong_form(negated[p])) {
+            if (decide_property(p)) {   /* past TLC (tlaplus#1389): its parts, as [][A]_v, it can check */
+                tf_reset();
+                return check_temporal_forms(simulating);
+            }
             message(2214, M_ERROR, "Temporal formulas containing actions must be of forms <>[]A or []<>A.\n");
             return MANYAN_ERROR;
         }

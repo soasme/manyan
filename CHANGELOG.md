@@ -1,5 +1,9 @@
 Unreleased:
 
+- A property whose `[][A]_v` sits under an `IF` with a constant guard, or
+  a `RECURSIVE` operator, is checked: TLC rejects it, as its tableau
+  cannot take the action (tlaplus#1389, issue 122). Properties TLC checks
+  are split as before.
 - `-symbolic` no longer refuses a `LET` of a community module Apalache
   rewires, as `Folds`' `LET x`, named as a variable of the specification:
   Apalache checks its own module instead.
