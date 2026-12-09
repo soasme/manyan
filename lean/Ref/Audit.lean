@@ -24,6 +24,7 @@ import Ref.Spec.Den
 import Ref.Spec.Sets
 import Ref.Spec.Rep
 import Ref.Spec.Peano
+import Ref.Spec.Arith
 import Ref.Modules
 import Ref.Temporal
 
@@ -118,5 +119,8 @@ namespace Ref
 #assert_axioms Spec.Model.feq_sound
 -- What Integers.thy chooses satisfies the extended Peano axioms in every model (`Ref/Spec/Peano.lean`).
 #assert_axioms Spec.Model.peano
+-- Distinct integers are distinct, and `+`, `-`, `*`, `<=`, `\\div`, `%` of numerals are Lean's, in every model
+-- (`Ref/Spec/Peano.lean`, `Ref/Spec/Arith.lean`).
+#assert_axioms Spec.Model.ofInt_inj Spec.Model.primrec_ofInt Spec.Model.addint_ofInt Spec.Model.subint_ofInt Spec.Model.multint_ofInt Spec.Model.leq_ofInt Spec.Model.div_ofInt Spec.Model.mod_ofInt
 
 end Ref
