@@ -539,4 +539,51 @@ theorem Model.check_holds_tsat {md : Model} {O w n} (hc : md.c = tie O w n) {v} 
   rw [hc]
   exact Classical.byContradiction fun ht => this ⟨hsat.2 (by simpa using ht), hfair⟩
 
+theorem conjuncts_sat {σ} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ} :
+    ∀ (f : Formula), f.Sat I b → ∀ g ∈ f.conjuncts, g.Sat I b
+  | .and f g, h, x, hx => by
+    simp only [Ltl.conjuncts, List.mem_append] at hx
+    rcases hx with hx | hx
+    · exact conjuncts_sat f h.1 x hx
+    · exact conjuncts_sat g h.2 x hx
+  | .tt, _, x, hx => by simp [Ltl.conjuncts] at hx
+  | .atom .., h, x, hx | .ff, h, x, hx | .or .., h, x, hx | .always _, h, x, hx
+  | .eventually _, h, x, hx => by
+    simp only [Ltl.conjuncts, List.mem_singleton] at hx; exact hx ▸ h
+
+/-- The fairness of the model of a specification is of the conjuncts of
+the formula `toLtl` writes of it, in the model's context, which is the
+evaluator's. -/
+theorem mkModel_fairness {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s) :
+    (∃ w, md.c = world .exec w) ∧
+      ∃ F, toLtl md.c [] true (.name s) = .ok F ∧ ∀ g ∈ md.fairness, g ∈ F.conjuncts := by
+  unfold mkModel at h
+  simp only [bind, Except.bind, hs, pure, Except.pure] at h
+  repeat (split at h <;> try contradiction)
+  all_goals (try revert h; split <;> intro h <;> try contradiction)
+  all_goals
+    cases h
+    exact ⟨⟨_, rfl⟩, _, ‹toLtl _ _ _ _ _ = _›, fun g hg => (List.mem_filter.1 hg).1⟩
+
+/-- Where `ref model` says a property of a specification holds, it holds,
+as *Specifying Systems* defines its temporal operators, of every run of
+the system it searched that satisfies the specification, fairness and
+all, along which the atoms of both have values. -/
+theorem Model.check_holds_spec {m cfg univ md s} (hm : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s)
+    {v} (h : md.check = .ok v) {x} (hx : (x, true) ∈ v.properties) :
+    ∃ e init outside F f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
+      toLtl md.c [] true (.name s) = .ok F ∧ toLtl md.c [] false e = .ok f ∧
+      ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
+        TSat md.c [] (.name s) 0 run → F.All (Valued md.c run) → f.All (Valued md.c run) →
+        TSat md.c [] e 0 run := by
+  obtain ⟨⟨w, hc⟩, F, hF, hfair⟩ := mkModel_fairness hm hs
+  obtain ⟨e, init, outside, f, hxe, hi, hf, hn⟩ := Model.check_holds_tsat hc h hx
+  refine ⟨e, init, outside, F, f, hxe, hi, hF, hf, fun run h0 hst hspec hvF hvf => hn run h0 hst ?_ hvf⟩
+  have hatom : md.atom = atomOf md.c := by funext a s t; simp [Model.atom, atomOf]
+  have hc' : md.c = tie .exec w fuel := hc
+  rw [hatom, hc']
+  rw [hc'] at hF hvF hspec
+  have := (toLtl_sat [] true (.name s) 0 run hF hvF).2 (by simpa using hspec)
+  exact fun g hg => conjuncts_sat F this g (hfair g hg)
+
 end Ref
