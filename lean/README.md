@@ -714,6 +714,14 @@ What the proofs rest on but do not cover, each checked another way:
   where it finds none, `checkNone` checks a certificate of that.
 - A set kept unevaluated is decided only where one depth decides it:
   `make fuzz-ref` compares each random expression with its twins.
+- That each behavior of a specification is a run `ref model` searches.
+  Enumeration is proved complete (`Model.initStates_iff`,
+  `Model.steps_iff`), but the initial predicate is evaluated as the
+  next state from none (`Ltl.holdsInit`), as enumeration evaluates it,
+  and that is not proved to mean what the same predicate means of the
+  first state; so `Model.check_holds_spec` takes the run to be one the
+  search found. `tests/ref_model_spec.py` compares the distinct states
+  and the depth with TLC's.
 
 ## What it decides
 
