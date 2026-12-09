@@ -3319,9 +3319,8 @@ static void stack_measure(void) {
         pthread_attr_destroy(&a);
     }
 #elif defined(_WIN32)
-    ULONG_PTR lo, hi;
-    GetCurrentThreadStackLimits(&lo, &hi);
-    low = (char *)lo, size = hi - lo;
+    MEMORY_BASIC_INFORMATION m;   /* the stack's reservation, from its low end to here */
+    if (VirtualQuery(&m, &m, sizeof m)) low = m.AllocationBase, size = (size_t)((char *)&m - low);
 #endif
     stack_floor = size ? low + (size / 4 < (256 << 10) ? size / 4 : (256 << 10)) : NULL;
 }
