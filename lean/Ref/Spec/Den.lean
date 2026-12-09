@@ -224,7 +224,8 @@ end Model
 /-- The standard modules' operators TLAPS does not have, as the modules
 define them (Sequences.tla, FiniteSets.tla, TLC.tla, as in the TLA⁺
 tools); and `^` of integers, after Specifying Systems' ProtoReals: a
-natural power of an integer, `0 ^ 0` and negative powers left open. -/
+natural power of an integer, and a negative one of `1` or `-1`; `0 ^ 0`
+and other negative powers, not integers, left open. -/
 def preludeSrc : List (_root_.String × List _root_.String × _root_.String) := [
   ("\\o", ["s", "t"], "[i \\in 1..(Len(s) + Len(t)) |-> IF i \\leq Len(s) THEN s[i] ELSE t[i-Len(s)]]"),
   ("Append", ["s", "e"], "s \\o <<e>>"),
@@ -239,7 +240,7 @@ def preludeSrc : List (_root_.String × List _root_.String × _root_.String) := 
   ("Assert", ["val", "out"], "IF val = TRUE THEN TRUE ELSE CHOOSE v : TRUE"),
   ("TLCEval", ["v"], "v"),
   ("Permutations", ["S"], "{f \\in [S -> S] : \\A w \\in S : \\E v \\in S : f[v]=w}"),
-  ("^", ["a", "b"], "LET E[n \\in Nat] == IF n = 0 THEN 1 ELSE a * E[n-1] IN IF b \\in Nat /\\ (a # 0 \\/ b # 0) THEN E[b] ELSE CHOOSE c : FALSE")]
+  ("^", ["a", "b"], "LET E[n \\in Nat] == IF n = 0 THEN 1 ELSE a * E[n-1] IN IF b \\in Nat /\\ (a # 0 \\/ b # 0) THEN E[b] ELSE IF b \\in Int /\\ (a = 1 \\/ a = -1) THEN E[-b] ELSE CHOOSE c : FALSE")]
 
 /-- `preludeSrc` as ref's parser reads it, written out so that Lean's
 kernel reads it too. -/
@@ -280,7 +281,9 @@ def prelude : List (_root_.String × List _root_.String × Expr) := [
     (.bind .recfcn "n" (.name "Nat") (.letIn "E" [] (.name "$self")
       (.op "IF" [.op "=" [.name "n", .int 0], .int 1, .op "*" [.name "a", .op "app" [.name "E", .op "-" [.name "n", .int 1]]]])))
     (.op "IF" [.op "/\\" [.op "\\in" [.name "b", .name "Nat"], .op "\\/" [.op "#" [.name "a", .int 0], .op "#" [.name "b", .int 0]]],
-      .op "app" [.name "E", .name "b"], .bind .choose "c" (.name "$any") (.bool false)]))]
+      .op "app" [.name "E", .name "b"],
+      .op "IF" [.op "/\\" [.op "\\in" [.name "b", .name "Int"], .op "\\/" [.op "=" [.name "a", .int 1], .op "=" [.name "a", .op "-." [.int 1]]]],
+        .op "app" [.name "E", .op "-." [.name "b"]], .bind .choose "c" (.name "$any") (.bool false)]]))]
 
 #guard preludeSrc.length == prelude.length && (preludeSrc.zip prelude).all fun ((o, ps, src), (o', ps', e)) =>
   o == o' && ps == ps' && (parse src).toOption.map reprStr == some (reprStr e)

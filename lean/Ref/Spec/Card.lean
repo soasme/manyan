@@ -3,14 +3,15 @@ import Ref.Spec.Sets
 import Ref.Spec.Tuples
 
 /-!
-# Cardinality, in every model
+# Cardinality and `^`, in every model
 
 TLAPS's FiniteSets defines `Cardinality(S)` by a recursive function on
 `SUBSET S`, `CHOOSE`n: `CS[T \in SUBSET S] == IF T = {} THEN 0 ELSE
 1 + CS[T \ {CHOOSE x : x \in T}]`. Of a set of `n` distinct elements, every
 model of the axioms gives it `n` (`card_enum`): a function counting the
 elements of each subset satisfies the definition, so the one `CHOOSE`
-picks does, and any that does counts.
+picks does, and any that does counts. So with `^`, a recursive function
+on `Nat` (`powOf_ofInt`).
 -/
 namespace Ref.Spec.Model
 
@@ -98,5 +99,79 @@ theorem card_enum {xs : List U} (hn : xs.Nodup) : cardOf M (M.enum xs) = M.ofInt
   refine counts _ S ((holds_mem_SUBSET h).2 fun _ hx => hx) ?_
   simp only [cnt, S]
   rw [List.filter_eq_self.2 fun x hx => by simp [holds_mem_enum h, hx]]
+
+/-- `E[n \in Nat] == IF n = 0 THEN 1 ELSE a * E[n-1]`, `CHOOSE`n. -/
+noncomputable def powFcn (M : Model U) (a : U) : U :=
+  M.Choice fun f => M.eq f (M.Fcn M.Nat fun n =>
+    M.cond (M.eq n (M.ofInt 0)) (M.ofInt 1) (M.multint a (M.fapply f (M.subint n (M.ofInt 1)))))
+
+/-- `a ^ b`, as the prelude defines it after ProtoReals. -/
+noncomputable def powOf (M : Model U) (a b : U) : U :=
+  M.cond (M.conj (M.mem b M.Nat) (M.disj (M.not (M.eq a (M.ofInt 0))) (M.not (M.eq b (M.ofInt 0)))))
+    (M.fapply (M.powFcn a) b)
+    (M.cond (M.conj (M.mem b M.Int) (M.disj (M.eq a (M.ofInt 1)) (M.eq a (M.uminus (M.ofInt 1)))))
+      (M.fapply (M.powFcn a) (M.uminus b)) (M.Choice fun _ => M.FALSE))
+
+attribute [local instance] Classical.propDecidable in
+/-- The function `CHOOSE` picks is the powers. -/
+theorem powFcn_numeral (a : _root_.Int) (j : _root_.Nat) : M.fapply (M.powFcn (M.ofInt a)) (M.numeral j) = M.ofInt (a ^ j) := by
+  let idx : U → _root_.Nat := fun n => if hn : ∃ j, n = M.numeral j then Classical.choose hn else 0
+  have hidx : ∀ j, idx (M.numeral j) = j := fun j => by
+    have hn : ∃ i, M.numeral j = M.numeral i := ⟨j, rfl⟩
+    simp only [idx, hn, dite_true]
+    exact (numeral_inj h (Classical.choose_spec hn)).symm
+  let body : U → U → U := fun f n =>
+    M.cond (M.eq n (M.ofInt 0)) (M.ofInt 1) (M.multint (M.ofInt a) (M.fapply f (M.subint n (M.ofInt 1))))
+  have step : ∀ (f : U) (i : _root_.Nat), body f (M.numeral (i + 1)) =
+      M.multint (M.ofInt a) (M.fapply f (M.numeral i)) := fun f i => by
+    simp only [body]
+    rw [cond_neg (A := M.eq (M.numeral (i + 1)) (M.ofInt 0))
+      (fun e => Nat.succ_ne_zero i (numeral_inj h (m := 0) (holds_eq.1 e)))]
+    congr 2
+    show M.subint (M.ofInt (i + 1 : _root_.Nat)) (M.ofInt 1) = M.ofInt (i : _root_.Nat)
+    rw [subint_ofInt h]; congr 1; omega
+  have zero : ∀ f, body f (M.numeral 0) = M.ofInt 1 := fun f => cond_pos (holds_eq.2 rfl) _ _
+  have hg : M.holds (M.eq (M.Fcn M.Nat fun n => M.ofInt (a ^ idx n))
+      (M.Fcn M.Nat (body (M.Fcn M.Nat fun n => M.ofInt (a ^ idx n))))) := by
+    refine holds_eq.2 (Fcn_congr h fun n hn => ?_)
+    obtain ⟨j, rfl⟩ := Nat_numeral h hn
+    cases j with
+    | zero => rw [zero, hidx, Int.pow_zero]
+    | succ i =>
+      rw [step, Fcn_apply h (numeral_mem_Nat h i), hidx, hidx, multint_ofInt h, Int.pow_succ, Int.mul_comm]
+  have hf := M.chooseI (fun f => M.eq f (M.Fcn M.Nat (body f))) _ hg
+  show M.fapply (M.Choice fun f => M.eq f (M.Fcn M.Nat (body f))) (M.numeral j) = _
+  generalize M.Choice (fun f => M.eq f (M.Fcn M.Nat (body f))) = f at hf ⊢
+  replace hf := holds_eq.1 hf
+  induction j with
+  | zero => rw [hf, Fcn_apply h (numeral_mem_Nat h 0), zero, Int.pow_zero]
+  | succ i ih => rw [hf, Fcn_apply h (numeral_mem_Nat h _), step, ih, multint_ofInt h, Int.pow_succ, Int.mul_comm]
+
+/-- `a ^ b` of integers, a natural power but `0 ^ 0`, or a negative one of
+`1` or `-1`, is the integer. -/
+theorem powOf_ofInt {a b : _root_.Int} (hab : 0 < b ∨ (b = 0 ∧ a ≠ 0)) :
+    M.powOf (M.ofInt a) (M.ofInt b) = M.ofInt (a ^ b.toNat) := by
+  have hb : 0 ≤ b := by omega
+  unfold powOf
+  rw [cond_pos]
+  · obtain ⟨j, rfl⟩ : ∃ j : _root_.Nat, b = j := ⟨b.toNat, by omega⟩
+    exact powFcn_numeral h a j
+  rw [holds_conj, holds_disj, holds_not, holds_not, holds_eq, holds_eq, ofInt_mem_Nat h]
+  refine ⟨hb, ?_⟩
+  rcases hab with hab | ⟨rfl, hab⟩
+  · exact .inr fun e => by have := ofInt_inj h e; omega
+  · exact .inl fun e => hab (ofInt_inj h e)
+
+theorem powOf_ofInt_neg {a b : _root_.Int} (hb : b < 0) (ha : a = 1 ∨ a = -1) :
+    M.powOf (M.ofInt a) (M.ofInt b) = M.ofInt (a ^ b.natAbs) := by
+  unfold powOf
+  rw [cond_neg, cond_pos]
+  · rw [uminus_ofInt h]
+    obtain ⟨j, hj⟩ : ∃ j : _root_.Nat, -b = j := ⟨b.natAbs, by omega⟩
+    rw [hj, show b.natAbs = j by omega]
+    exact powFcn_numeral h a j
+  · rw [holds_conj, holds_disj, holds_eq, holds_eq, uminus_ofInt h]
+    exact ⟨ofInt_mem_Int h b, ha.imp (congrArg _) (congrArg _)⟩
+  · rw [holds_conj, ofInt_mem_Nat h]; exact fun ⟨e, _⟩ => by omega
 
 end Ref.Spec.Model

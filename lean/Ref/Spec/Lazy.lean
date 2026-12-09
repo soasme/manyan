@@ -1193,4 +1193,38 @@ theorem card_rep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r : 
     exact rep_int _
   | _ => rw [strict1_card_other _ _ (by nofun) (by nofun)] at e'; simp [undef, throw, throwThe, MonadExceptOf.throw] at e'
 
+/-! ## `^` -/
+
+omit h in
+theorem strict2_pow (c : Ctx) (a b : Val) : c.strict2 "^" a b =
+    (do (fun x y => (if y > 0 || (y == 0 && x != 0) then pure (.int (x ^ y.toNat))
+            else if x == 1 || x == -1 then pure (.int (x ^ y.natAbs))
+            else if x == 0 then undef "0 ^ b for b <= 0, outside ^'s domain"
+            else unknown "a negative power, a real number that is not an integer" : Ref.M Val))
+          (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+
+/-- `a ^ b` of integers, where ref answers, as the prelude defines it. -/
+theorem pow_rep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb : Rep M ι b B)
+    (e : (tie Oracle.exec w k).strict "^" [a, b] = .ok r) : Rep M ι r (M.powOf A B) := by
+  have e' : (tie Oracle.exec w k).strict2 "^" a b = .ok r := by rw [← e]; unfold Ctx.strict; rfl
+  rw [strict2_pow] at e'
+  obtain ⟨x, y, rfl, rfl, e2⟩ := ints_ok e'
+  obtain ⟨-, -, rfl⟩ := ra
+  obtain ⟨-, -, rfl⟩ := rb
+  rw [ofVal_int, ofVal_int]
+  split at e2
+  · rename_i hc
+    cases e2
+    rw [powOf_ofInt h (by simp at hc; omega)]; exact rep_int _
+  split at e2
+  · rename_i hc0 hc
+    cases e2
+    have hx : x = 1 ∨ x = -1 := by simpa using hc
+    have hy : y < 0 := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq,
+        not_or, not_and] at hc0
+      rcases hx with rfl | rfl <;> omega
+    rw [powOf_ofInt_neg h hy hx]; exact rep_int _
+  split at e2 <;> simp [undef, unknown, throw, throwThe, MonadExceptOf.throw] at e2
+
 end Ref.Spec.Model
