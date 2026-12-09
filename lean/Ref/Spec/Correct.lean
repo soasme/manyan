@@ -9,7 +9,8 @@ means it, that value (`ev_sound`). The fragment: literals, `BOOLEAN`,
 names bound to values or (`LET x == d`) to definitions, `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`,
 `\in`, `\notin`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`,
 `*`, `<`, `<=`, `>`, `>=`, unary `-`; and over a set, `\A`, `\E`,
-`CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`.
+`CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; and records
+`[h1 |-> e1, ...]`.
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -103,6 +104,7 @@ inductive Core : Expr → Prop
   | bind {b : Binder} {x : _root_.String} {s body : Expr} : b ≠ .recfcn → b ≠ .select → x ∉ coreOps →
       Core s → Core body → Core (.bind b x s body)
   | letIn {x : _root_.String} {d body : Expr} : x ∉ coreOps → Core d → Core body → Core (.letIn x [] d body)
+  | record {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, Core fe.2) → Core (.record fs)
 
 /-- Names bound as ref binds them, each to what it stands for: a value to
 its element, an expression (a definition, `LET x == d`) to its meaning
@@ -146,6 +148,11 @@ theorem EnvRep.lookup_op {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι ρ ρ') {o
   | @expr y d ρ₀ ρ₀' ρ ρ' hy _ _ _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
+
+omit h in
+theorem denFields_eq (ρ' : Scope U) : ∀ fs : List (_root_.String × Expr), M.denFields ρ' fs = fs.map (M.den ρ' ·.2)
+  | [] => by rw [denFields]; rfl
+  | _ :: fs => by rw [denFields, denFields_eq ρ' fs]; rfl
 
 omit h in
 theorem Core.not_any {e : Expr} (c : Core e) : (e matches .name "$any") = false := by
@@ -308,6 +315,45 @@ theorem eval_rep {n : _root_.Nat}
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
     rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
     exact ih σ _ _ body v (.expr hx cd hr hr) cb ev
+  | record cf =>
+    rename_i fs
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    simp only [Ctx.eval] at ev
+    obtain ⟨g, eg, e⟩ := bind_ok ev
+    obtain ⟨vs, evs, rfl⟩ := mapM_keyed (k := fun (fe : _root_.String × Expr) => Val.str fe.1)
+      (f := fun fe => part (c.ev σ ρ fe.2)) eg
+    have ⟨gv, hm⟩ := mapM_rep (g := fun (fe : _root_.String × Expr) => M.den ρ' fe.2 m)
+      (f := fun fe => part (c.ev σ ρ fe.2)) (fun fe hfe v' e' => ih σ ρ ρ' fe.2 v' hr (cf fe hfe) (soft_ok e')) evs
+    have hlen : vs.length = fs.length := by
+      have := congrArg List.length hm; simp only [List.length_map] at this; omega
+    have hval : ∀ i (hi : i < fs.length), M.den ρ' fs[i].2 m = M.ofVal ι (vs[i]'(hlen ▸ hi)) := fun i hi => by
+      have := congrArg (·[i]?) hm; simpa [hi, hlen] using this
+    let ks := fs.map fun fe => M.str fe.1
+    have hkeys : ((fs.map fun fe => Val.str fe.1).zip vs).map (fun p => M.ofVal ι p.1) = ks := by
+      rw [show (fun p : Val × Val => M.ofVal ι p.1) = M.ofVal ι ∘ Prod.fst from rfl, ← List.map_map,
+        List.map_fst_zip (by simp [hlen])]
+      simp [ks]
+    have := mkFcn_rep h hι hc.symm
+      (F := fun y => M.Case (M.tuple (ks.map (M.eq y))) (M.tuple ((M.denFields ρ' fs).map (· m))))
+      (fun p hp => by
+        obtain ⟨f, -, ef⟩ := List.mem_map.1 (List.of_mem_zip hp).1
+        rw [← ef]; exact ⟨.str _, by rw [Wf] <;> simp⟩)
+      (fun nd p hp => by
+        rw [hkeys] at nd
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+        have hi' : i < fs.length := by simpa [hlen] using hi
+        simp only [List.getElem_zip, List.getElem_map, ofVal_str]
+        refine ⟨(gv _ (List.getElem_mem _)).1, (gv _ (List.getElem_mem _)).2, ?_⟩
+        rw [Case_eq h (u := M.den ρ' fs[i].2 m) (by simp [ks, denFields_eq]) ⟨i, by simp [ks, hi'], by
+            simp only [List.getElem_map, ks]; exact holds_eq.2 rfl⟩ (fun j hj hp => ?_), hval i hi']
+        simp only [List.getElem_map, ks] at hp hj
+        have := nd.eq_of_getElem_eq (i := i) (j := j) (by simp [ks, hi']) (by simpa [ks] using hj)
+          (by simp only [List.getElem_map, ks]; exact holds_eq.1 hp)
+        subst this
+        simp only [denFields_eq, List.getElem_map])
+      e
+    rw [hkeys] at this
+    simp only [den]; exact this
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the

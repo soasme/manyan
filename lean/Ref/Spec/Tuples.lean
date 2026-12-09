@@ -154,4 +154,40 @@ theorem str_inj {s s' : _root_.String} (e : M.str s = M.str s') : s = s' := by
     omega
   exact eq_of_map_inj hc e
 
+/-- The values `CASE` chooses among are those of its true arms. -/
+theorem holds_mem_caseArms {ps es : List U} (hl : ps.length = es.length) {x : U} :
+    M.holds (M.mem x (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
+      fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))) ↔
+    ∃ i, ∃ hi : i < ps.length, M.holds ps[i] ∧ x = es[i]'(hl ▸ hi) := by
+  rw [holds_mem_UNION h]
+  constructor
+  · rintro ⟨B, hB, hx⟩
+    obtain ⟨k, hk, rfl⟩ := (holds_mem_setOfAll h).1 hB
+    rw [tuple_eq h, seqOf, DOMAIN_Fcn h, holds_mem_seqDom h] at hk
+    obtain ⟨i, hi, rfl⟩ := hk
+    rw [tuple_eq h, tuple_eq h, seqOf_apply h hi, seqOf_apply h (hl ▸ hi), CaseArm] at hx
+    by_cases hp : M.holds ps[i]
+    · rw [cond_pos hp, holds_mem_addElt h] at hx
+      exact ⟨i, hi, hp, hx.resolve_right (not_mem_empty h x)⟩
+    · rw [cond_neg hp] at hx; exact absurd hx (not_mem_empty h x)
+  · rintro ⟨i, hi, hp, rfl⟩
+    refine ⟨M.CaseArm (M.fapply (M.tuple ps) (M.ofInt (i + 1))) (M.fapply (M.tuple es) (M.ofInt (i + 1))),
+      (holds_mem_setOfAll h).2 ⟨_, ?_, rfl⟩, ?_⟩
+    · rw [tuple_eq h, seqOf, DOMAIN_Fcn h, holds_mem_seqDom h]; exact ⟨i, hi, rfl⟩
+    · rw [tuple_eq h, tuple_eq h, seqOf_apply h hi, seqOf_apply h (hl ▸ hi), CaseArm, cond_pos hp,
+        holds_mem_addElt h]
+      exact .inl rfl
+
+/-- `CASE` with a true arm, its true arms of one value, is that value. -/
+theorem Case_eq {ps es : List U} (hl : ps.length = es.length) {u : U}
+    (ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i])
+    (hu : ∀ i (hi : i < ps.length), M.holds ps[i] → es[i]'(hl ▸ hi) = u) :
+    M.Case (M.tuple ps) (M.tuple es) = u := by
+  obtain ⟨i, hi, hp⟩ := ht
+  have := M.chooseI (fun x => M.mem x (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
+    fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))) es[i]
+    ((holds_mem_caseArms h hl).2 ⟨i, hi, hp, rfl⟩)
+  obtain ⟨j, hj, hq, e⟩ := (holds_mem_caseArms h hl).1 this
+  unfold Case; rw [e]; exact hu j hj hq
+
 end Ref.Spec.Model

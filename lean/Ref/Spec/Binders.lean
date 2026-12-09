@@ -100,6 +100,45 @@ theorem mapM_pair {f : Val → Ref.M Val} : ∀ {l : List Val} {g : List (Val ×
     · exact er
     · exact h2 q hq
 
+/-- A function ref builds from a graph, its values standing for what `F`
+gives at its keys, stands for `F` on its keys: ref answers only where
+no two keys are equal, which in every model they are not. -/
+theorem mkFcn_rep {c : Ctx} (hc : c = tie Oracle.exec w n) {F : U → U} {g : List (Val × Val)} {r : Val}
+    (hk : ∀ p ∈ g, Ground p.1 ∧ M.Wf ι p.1)
+    (hv : (g.map fun p => M.ofVal ι p.1).Nodup → ∀ p ∈ g, Rep M ι p.2 (F (M.ofVal ι p.1)))
+    (e : c.mkFcn g = .ok r) : Rep M ι r (M.Fcn (M.enum (g.map fun p => M.ofVal ι p.1)) F) := by
+  rw [mkFcn_eq] at e
+  obtain ⟨g', eg', e⟩ := bind_ok (show (do let g' ← g.foldlM (fcnStep c) []; pure (Val.fcn g')) = .ok r from e)
+  cases e
+  obtain ⟨e', nd⟩ := fcn_fold h hι hc g [] g' (fun p hp => hk p (by simpa using hp)) (by simp) eg'
+  simp only [List.nil_append] at e'
+  subst e'
+  have rv := hv nd
+  refine ⟨.fcn (fun p hp => (hk p hp).1) (fun p hp => (rv p hp).1) (fun p hp q hq ef => ?_),
+    wf_fcn.2 ⟨fun p hp => ⟨(hk p hp).2, (rv p hp).2.1⟩, nd⟩, ?_⟩
+  · have := feq_sound h (hk p hp).2 (hk q hq).2 ef
+    cases inj_of_nodup_map nd hp hq this
+    exact feq_refl (rv p hp).1
+  · rw [ofVal_fcn]
+    apply Fcn_congr h
+    intro z hz
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
+    rw [lookup_ofVal nd hp, (rv p hp).2.2]
+
+omit h hι in
+theorem mapM_keyed {α} {k : α → Val} {f : α → Ref.M Val} : ∀ {l : List α} {g : List (Val × Val)},
+    l.mapM (fun a => do pure (k a, ← f a)) = .ok g → ∃ vs, l.mapM f = .ok vs ∧ g = (l.map k).zip vs
+  | [], g, e => by cases e; exact ⟨[], rfl, rfl⟩
+  | a :: l, g, e => by
+    rw [List.mapM_cons] at e
+    obtain ⟨p, e1, e⟩ := bind_ok e
+    obtain ⟨r, er, e1⟩ := bind_ok e1
+    cases e1
+    obtain ⟨g', e2, e⟩ := bind_ok e
+    cases e
+    obtain ⟨vs, ev, rfl⟩ := mapM_keyed e2
+    exact ⟨r :: vs, by rw [List.mapM_cons, er, ev]; rfl, rfl⟩
+
 section binders
 variable {c : Ctx} (hc : c = tie Oracle.exec w n) {σ : St} {ρ : Env} {x : _root_.String} {body : Expr}
   {B : U → U}
@@ -217,28 +256,9 @@ theorem fcn_rep {r : Val}
   obtain ⟨g, eg, e⟩ := bind_ok e
   have ⟨hk, hv⟩ := mapM_pair eg
   have hkl : ∀ p ∈ g, p.1 ∈ l := fun p hp => hk ▸ List.mem_map_of_mem hp
-  have rv : ∀ p ∈ g, Rep M ι p.2 (B (M.ofVal ι p.1)) := fun p hp =>
-    hB p.1 (hl _ (hkl p hp)).1 (hl _ (hkl p hp)).2 p.2 (soft_ok (hv p hp))
-  rw [mkFcn_eq] at e
-  obtain ⟨g', eg', e⟩ := bind_ok (show (do let g' ← g.foldlM (fcnStep c) []; pure (Val.fcn g')) = .ok r from e)
-  cases e
-  obtain ⟨e', nd⟩ := fcn_fold h hι hc g [] g' (fun p hp => hl _ (hkl p (by simpa using hp))) (by simp) eg'
-  simp only [List.nil_append] at e'
-  rw [e'] at nd ⊢
-  have hw : M.Wf ι (.fcn g) := wf_fcn.2 ⟨fun p hp => ⟨(hl _ (hkl p hp)).2, (rv p hp).2.1⟩, nd⟩
-  refine ⟨.fcn (fun p hp => (hl _ (hkl p hp)).1) (fun p hp => (rv p hp).1) (fun p hp q hq ef => ?_), hw, ?_⟩
-  · have := feq_sound h (hl _ (hkl p hp)).2 (hl _ (hkl q hq)).2 ef
-    cases inj_of_nodup_map nd hp hq this
-    exact feq_refl (rv p hp).1
-  · symm
-    rw [ofVal_fcn, show g.map (fun p => M.ofVal ι p.1) = l.map (M.ofVal ι) by rw [← hk, List.map_map]; rfl]
-    apply Fcn_congr h
-    intro z hz
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hk ▸ hu : u ∈ g.map Prod.fst)
-    rw [(rv p hp).2.2]
-    have nd' : (g.map fun p => M.ofVal ι p.1).Nodup := nd
-    rw [← lookup_ofVal nd' hp]
+  have := mkFcn_rep h hι hc (F := B) (fun p hp => hl _ (hkl p hp))
+    (fun _ p hp => hB p.1 (hl _ (hkl p hp)).1 (hl _ (hkl p hp)).2 p.2 (soft_ok (hv p hp))) e
+  rwa [show g.map (fun p => M.ofVal ι p.1) = l.map (M.ofVal ι) by rw [← hk, List.map_map]; rfl] at this
 
 end binders
 
