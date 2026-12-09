@@ -1,16 +1,37 @@
 # Roadmap
 
-Manyan aims to be the TLC people run every day. It should give the same answers
-and the same output, start instantly, need nothing installed, and be easy to
-embed. Past that, it can check what TLC cannot: TLA⁺ that TLC leaves out,
-and properties that are not TLA⁺-shaped, opt-in, on the same core.
+Manyan aims to be the TLC people run every day. It should give the answers
+TLA⁺ means and the output people know from TLC, start instantly, need
+nothing installed, and be easy to embed. Past that, it can check what TLC
+cannot: TLA⁺ that TLC leaves out, and properties that are not TLA⁺-shaped,
+opt-in, on the same core.
 
 The goals come in order. A later goal never costs an earlier one.
 
-## 1. Same as TLC
+## The oracles
+
+What a specification means is decided by `ref`, the reference semantics
+of TLA⁺ in Lean 4 (`lean/`, [reference.md](reference.md)), not by TLC or
+Apalache. A verdict, a count of states or a counterexample is right when
+`ref` says so; `ref` answers `unknown` rather than guess, and its proofs
+are what make it worth trusting.
+
+What Manyan prints is decided by its output specification
+([Next](#next)): the messages, their order, the traces and the exit
+statuses. It begins as TLC's output, so that people and tools that read
+TLC read Manyan, and may change where TLC's is wrong or unclear.
+
+TLC and Apalache are cross-checks and guides. Running them on the same
+specifications finds where Manyan, `ref` or they are wrong; a difference
+is settled against TLA⁺'s semantics, and one that stays is written down.
+Until the output specification exists, tests take their expected output
+from TLC, as before.
+
+## 1. Right, and known where it differs from TLC
 
 Every other goal relies on people trusting a result from Manyan as much as one
-from TLC.
+from TLC. Its answers are checked against `ref`; its output against TLC
+until the output specification, then against that.
 
 - Run the specs of [tlaplus/Examples](https://github.com/tlaplus/Examples)
   against TLC (`make full-bench`) and publish how many give identical
@@ -27,7 +48,7 @@ from TLC.
   worker, two and all, and with `-symbolic` in Apalache's, and publish
   how many pass, as the full benchmark does. Each difference becomes a
   test in `tests/spec`, then a fix, but for those its `explanation.yaml`
-  accepts of TLC. It pins TLC 1.7.2, where the oracle is 1.8.0.
+  accepts of TLC. It pins TLC 1.7.2, where Manyan is cross-checked with 1.8.0.
 - The [manual](manual.md#limitations) lists the gaps left by decision,
   each with its reason; one is reopened when a specification needs it.
   Its known gaps are to be closed. Two differences are TLC's threads'
@@ -35,7 +56,7 @@ from TLC.
   stops early, and the counts after an error stops a simulation, as
   TLC's worker runs on until stopped (the runners keep those lines but
   for their numbers).
-- Follow new TLC releases: re-pin the oracle and re-bless the tests that
+- Follow new TLC releases: re-pin the TLC jar and re-bless the tests that
   changed.
 - Give TLC's counterexample to a temporal property. Of 1200 random graphs
   `tests/fuzz.py live` makes on seeds 7, 11, 13 and 17, each checked with
@@ -150,7 +171,7 @@ from TLC.
 
 Everything here is opt-in, by an option or a module of Manyan's own, and
 never changes what a spec TLC can check prints. Each needs an oracle as
-TLC is for goal 1: another tool, a proof, or a spec TLC checks that means
+`ref` is for goal 1: another tool, a proof, or a spec TLC checks that means
 the same.
 
 A checker for any checker: `ref`, from `lean/`, checks a counterexample
@@ -205,7 +226,19 @@ TypeScript code already do through `manyan.h`.
 
 ## Next
 
-1. **Liveness on every core.** The workers evaluate a lone error model's
+1. **An output specification (0.24.0).** A document that says what
+   Manyan prints for each outcome of each mode (model checking,
+   simulation, `-symbolic`, `-typecheck`, `-lint`, `-fmt`): each message
+   and its wording, where it comes in the output, the form of a state, a
+   trace and a lasso, the counts, and the exit status. It starts as what
+   TLC and Apalache print, the differences already decided listed in it,
+   and changes by a new version of it, not by a new version of TLC. The
+   tests' expected outputs are then checked against it, by the runners,
+   instead of blessed from TLC; TLC and Apalache remain cross-checks, and
+   a difference from them is a decision written in the specification or
+   a bug.
+
+2. **Liveness on every core.** The workers evaluate a lone error model's
    `<>[]` conditions on a large product, and the conditions after the
    search, which since 6c39f84 are all that TLC evaluates, and compute
    the states' TLC fingerprints and the order of their steps
@@ -222,10 +255,10 @@ TypeScript code already do through `manyan.h`.
    check, where Manyan is already over 20 times faster than TLC on the
    liveness bench.
 
-2. **Values past memory.** `vals` in a file of `-metadir`'s run
+3. **Values past memory.** `vals` in a file of `-metadir`'s run
    directory (goal 2), when a model's distinct values outgrow memory.
 
-3. **The reference semantics.** In `lean/`: functions kept unevaluated
+4. **The reference semantics.** In `lean/`: functions kept unevaluated
    that a recursive function returns, `e = e'` for `e'` written
    otherwise, and membership in sets of sets, which change `sem` itself
    ([lean/README.md](../lean/README.md)).
@@ -243,9 +276,8 @@ TypeScript code already do through `manyan.h`.
 
 - The core language in one C file and one header, and the operators TLC
   computes in Java in another pair, on the core's API; no dependencies.
-- Every expected output comes from TLC, unless TLA⁺'s semantics says
-  TLC's verdict is wrong: then the semantics wins, and the manual says
-  where. How a result is printed stays TLC's.
+- A verdict is TLA⁺'s, as `ref` decides it; TLC and Apalache are checked
+  against it too, and where they differ the manual says so.
+- How a result is printed is the output specification's (TLC's until it
+  exists). It changes deliberately, by a new version, never by accident.
 - With any number of workers, the output is identical to a one-worker run.
-- An improvement over TLC that changes the output, such as a clearer error
-  message, is opt-in. The default output stays TLC's.
