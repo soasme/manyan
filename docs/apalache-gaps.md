@@ -72,12 +72,11 @@ manual defines `UNCHANGED x` as `x' = x`; Manyan gives TLC's verdict.
   state TLC never reaches. Manyan gives TLC's verdict: a state outside
   the constraints, or reached by a step outside the action constraints,
   has its invariants checked but no successors, and is no deadlock.
-
-### Not yet handled
-
-`-symbolic` stops with an error on `IsFiniteSet` of a filter of an
-infinite set, as `IsFiniteSet({n \in Nat : n < x})`, where Apalache
-checks.
+- `IsFiniteSet` of a filter of an infinite set, as
+  `IsFiniteSet({n \in Nat : n < x})`, stops `-symbolic` with "cannot
+  decide": whether some bound holds for every element is a quantifier
+  alternation it does not encode. Apalache answers `TRUE` for any set,
+  `Int` and `{n \in Nat : n > x}` too (apalache-bmc-007).
 
 ## tlaplus/ValidationTestSuite
 
