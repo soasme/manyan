@@ -345,8 +345,8 @@ theorem choose_agree (σ ρ x body) : Agree (c.binder σ ρ .choose x (.lazy s) 
 
 omit hO ht hm in
 theorem isFiniteSet_lazy (hi : s.infinite = false) : c.strict1 "IsFiniteSet" (.lazy s) =
-    .bool <$> c.O.finite c.eq (c.mem · (.lazy s)) := by
-  show (if s.infinite then _ else if (Val.lazy s).isSet then _ else _) = _
+    boolean (.bool <$> c.O.finite c.eq (c.mem · (.lazy s))) := by
+  show boolean (if s.infinite then _ else if (Val.lazy s).isSet then _ else _) = _
   simp [hi, hs]
 
 omit hO ht hm in
@@ -360,7 +360,7 @@ include hi hj
 
 theorem isFiniteSet_agree : Agree (c.strict1 "IsFiniteSet" (.lazy s)) (c.strict1 "IsFiniteSet" (.lazy t)) := by
   rw [isFiniteSet_lazy hs hi, isFiniteSet_lazy ht hj, hO]
-  exact Agree.rel.map _ (classical_finite hm)
+  exact Agree.rel.boolean (Agree.rel.map _ (classical_finite hm))
 
 theorem cardinality_agree : Agree (c.strict1 "Cardinality" (.lazy s)) (c.strict1 "Cardinality" (.lazy t)) := by
   rw [cardinality_lazy hs hi, cardinality_lazy ht hj, hO]
@@ -637,7 +637,7 @@ theorem isFiniteSet_atoms (hi : s.infinite = false) :
     Agree ((tie (.classical χ) w (n + 2)).strict1 "IsFiniteSet" (.set l))
       ((tie (.classical χ) w (n + 2)).strict1 "IsFiniteSet" (.lazy s)) := by
   rw [isFiniteSet_lazy hs hi, tie_O]
-  refine Agree.rel.map Val.bool (classical_finite_list (mem_lazy_atoms hl hm) fun v hv => ?_)
+  refine Agree.rel.boolean (Agree.rel.map Val.bool (classical_finite_list (mem_lazy_atoms hl hm) fun v hv => ?_))
   rw [tie_eq]
   exact (equal_atom _ (apart_classical χ) (hl v hv) v).2 rfl
 
@@ -761,8 +761,8 @@ theorem exists_above : ∀ l : List Val, ∃ k : Int, 0 ≤ k ∧ ∀ j, .int j 
 theorem isFiniteSet_natNoA : (tie (.classical χ) w n).strict1 "IsFiniteSet" natNoA = .ok (.bool false) := rfl
 
 theorem isFiniteSet_twin : (tie (.classical χ) w (n + 5)).strict1 "IsFiniteSet" natNoA' = .ok (.bool false) := by
-  show Val.bool <$> (tie (.classical χ) w (n + 5)).O.finite (tie (.classical χ) w (n + 5)).eq
-    (fun v => (tie (.classical χ) w (n + 5)).mem v natNoA') = _
+  show boolean (Val.bool <$> (tie (.classical χ) w (n + 5)).O.finite (tie (.classical χ) w (n + 5)).eq
+    (fun v => (tie (.classical χ) w (n + 5)).mem v natNoA')) = _
   have he : decidedOn (tie (.classical χ) w (n + 5)).eq (fun v => (tie (.classical χ) w (n + 5)).mem v natNoA') := by
     intro v u hv hu
     simp only [mem_natNoA', Except.ok.injEq] at hv hu
@@ -770,7 +770,8 @@ theorem isFiniteSet_twin : (tie (.classical χ) w (n + 5)).strict1 "IsFiniteSet"
     obtain ⟨k, rfl⟩ := natMem_int hu
     simp [known, tie_eq, Ctx.equal, pure, Except.pure]
   rw [tie_O, classical_finite_def, ite_eq_left ⟨fun v => by simp [mem_natNoA', known], he⟩]
-  simp only [Functor.map, Except.map, pure, Except.pure, Except.ok.injEq, Val.bool.injEq, decide_eq_false_iff_not]
+  simp only [Functor.map, Except.map, pure, Except.pure, boolean_pure, Except.ok.injEq, Val.bool.injEq,
+    decide_eq_false_iff_not]
   rintro ⟨l, -, hcover⟩
   obtain ⟨k, hk, habove⟩ := exists_above l
   obtain ⟨u, hu, e⟩ := hcover (.int k) (by simp [mem_natNoA', natMem, hk])

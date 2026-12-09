@@ -146,9 +146,6 @@ theorem mapM_of_ok {α β} {g f : α → M β} (hfg : ∀ a b, g a = .ok b → f
 
 theorem guard_ok {r : M Val} {b} (h : guard r = .ok b) : (r >>= asBool) = .ok b := soft_ok h
 
-theorem boolean_ok {α} {r : M α} {b} (h : boolean r = .ok b) : r = .ok b := by
-  rcases r with (_ | _ | _) | _ <;> simp_all [boolean]
-
 theorem connective_and {x y : M Bool} (h : connective "/\\" x y = .ok true) :
     x = .ok true ∧ y = .ok true := by
   rcases x with (_ | _ | _) | ⟨_ | _⟩ <;> rcases y with (_ | _ | _) | ⟨_ | _⟩ <;>

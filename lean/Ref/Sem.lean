@@ -287,6 +287,11 @@ def boolean {α} : M α → M α
   | .error (.undef why) => .error (.undefBool why)
   | r => r
 
+@[simp] theorem boolean_pure {α} (v : α) : boolean (.ok v) = .ok v := rfl
+
+theorem boolean_ok {α} {r : M α} {b} (h : boolean r = .ok b) : r = .ok b := by
+  rcases r with (_ | _ | _) | _ <;> simp_all [boolean]
+
 /-- What `o` gives: a Boolean whatever its operands are, as TLAPS has it,
 for logic, `=`, `#`, `\in`, `\notin` and `\subseteq`. -/
 def predicate (o : String) (r : M Val) : M Val :=
@@ -614,7 +619,8 @@ def strict1 (o : String) (S : Val) : M Val :=
                  else if S.isSet then .int <$> c.O.card c.eq (c.mem · S)
                  else undef "Cardinality of a value that is not a set"
     | _ => undef "Cardinality of a value that is not a set"
-  | "IsFiniteSet" => match S with
+  -- an `\E` of FiniteSets: a Boolean, where TLA⁺ leaves it open too
+  | "IsFiniteSet" => boolean <| match S with
     | .set _ => pure (.bool true)
     | .lazy s => if s.infinite then pure (.bool false)
                  else if S.isSet then .bool <$> c.O.finite c.eq (c.mem · S)

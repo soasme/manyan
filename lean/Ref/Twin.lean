@@ -150,6 +150,7 @@ theorem isFiniteSet_atomSet {χ w n} {S : Val} {x : List Val} (hS : AtomSet (tie
   | set _ => cases h; rfl
   | lazy s =>
     rw [isFiniteSet_lazy hSs (hSi s rfl), tie_O] at h
+    replace h := boolean_ok h
     have hO : (tie (.classical χ) w n).O.Apart := by rw [tie_O]; exact apart_classical χ
     cases e : (Oracle.classical χ).finite (tie (.classical χ) w (n + 1)).eq
         ((tie (.classical χ) w (n + 1)).mem · (.lazy s)) with

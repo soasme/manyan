@@ -101,3 +101,5 @@ DOMAIN "abc"
 "a" \in Nat
 1 \in SUBSET {1}
 Tail("abc")
+IsFiniteSet(1) \in BOOLEAN
+IsFiniteSet(1) \/ TRUE

@@ -101,3 +101,5 @@ TRUE
 undefined: \in Nat of a value that is not a number
 undefined: = between values of different kinds
 unknown: a string as the sequence of its characters, which the reference does not take apart
+unknown: an operand that is a Boolean TLA⁺ leaves open (IsFiniteSet of a value that is not a set)
+TRUE
