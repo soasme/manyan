@@ -1,0 +1,6 @@
+Warnings (1) during syntax parsing of pluscal_fair.tla:
+
+In module pluscal_fair
+
+The TLA+ translation in module pluscal_fair has changed since its last translation.
+OK

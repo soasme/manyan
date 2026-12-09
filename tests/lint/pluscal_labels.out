@@ -1,0 +1,12 @@
+Labels added.
+Warning: symbols were renamed.
+Warnings (2) during syntax parsing of pluscal_labels.tla:
+
+In module pluscal_labels
+
+The PlusCal algorithm in module pluscal_labels has changed since its last translation.
+
+In module pluscal_labels_base
+
+The PlusCal algorithm in module pluscal_labels_base has changed since its last translation.
+OK

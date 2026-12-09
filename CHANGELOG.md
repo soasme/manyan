@@ -1,5 +1,11 @@
 Unreleased:
 
+- A module's PlusCal translation is checked as SANY checks it: SANY's
+  warning that the algorithm or its translation changed since the one
+  was made from the other (4803 to 4805), and that the translator added
+  labels or renamed symbols. Where the translator fails on the algorithm,
+  nothing is said, as the manual notes.
+
 - A recursion or nesting deeper than the stack the check runs on, as a
   thread of a Rust or Python caller with its 2 MB or less, stops with
   TLC's StackOverflowError, where it crashed the caller: the library

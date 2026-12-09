@@ -1,0 +1,6 @@
+Warnings (1) during syntax parsing of pluscal_pcal.tla:
+
+In module pluscal_pcal
+
+The PlusCal algorithm in module pluscal_pcal has changed since its last translation.
+OK

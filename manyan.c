@@ -2997,6 +2997,8 @@ struct Module {
     int sany_seen;        /* the search for the next module to read has been through it */
     Expr *odd[3];         /* its first decimal or too big integer: in a definition, an assumption, a theorem */
     int pos, end, end_pos, hdr_end, line, hdr_eline, eline, ext_pos, ext_line, ext_eline;   /* source positions (for -fmt) */
+    char **pluscal;       /* its lines, where it may have a PlusCal algorithm */
+    int npluscal;
 };
 
 static Module *root;
@@ -5906,17 +5908,21 @@ static int sany_next(Module *m, int ext, Module **from) {
    interns their names and strings, and so orders them, as TLC does: each
    time the next one extended, else the next one instantiated. TLC extends
    the root with _TLCTrace last when it sets up a trace spec. */
+static void pluscal_validate(Module *m);
+static void pluscal_keep(Module *m, const char *text);
 static void read_in_sany_order(Module *root, int trace, int loaded) {
     /* room was left for them: _TLCTrace, read only for the names it interns, then -loadTrace's module */
     if (trace) root->extends[root->nextends++] = intern("_TLCTrace");
     for (int i = 0; loaded && i < root->nextends; i++) loaded = root->extends[i] != intern("_JsonTrace");   /* -dumpTrace json's */
     if (loaded) root->extends[root->nextends++] = intern("_JsonTrace");
+    pluscal_validate(NULL), pluscal_validate(root);
     for (;;) {
         Module *from = NULL;
-        int name = -1;
-        for (int ext = 1; ext >= 0 && name < 0; ext--) sany_stamp++, name = sany_next(root, ext, &from);
+        int name = -1, ext = 1;
+        for (; ext >= 0 && name < 0; ext--) sany_stamp++, name = sany_next(root, ext, &from);
         if (name < 0) break;
         Module *m = read_module(name, from);
+        if (ext == 0) pluscal_validate(m);
         ahead = xrealloc(ahead, sizeof *ahead * (size_t)(nahead + 1));
         ahead[nahead++] = (struct Ahead){name, m};
     }
@@ -5934,6 +5940,7 @@ static Module *parse_text(const char *text, const char *path) {
     P = saved;
     m->path = (char *)path;
     collect_nested(m);
+    pluscal_keep(m, text);
     return m;
 }
 
@@ -6106,6 +6113,2174 @@ static void sany_warning(Module *file, int code, const char *fmt, ...) {
     va_end(ap);
     if (raised) buf_puts(b, "\n"), nraised++;   /* as SANY logs an error */
     file->nwarnings++;
+}
+
+/* ---------------------------------------------------------------- PlusCal */
+
+/* SANY warns when a module's PlusCal translation is no longer its
+   algorithm's (pcal.Validator, 4803 to 4805): the translation's first line
+   records a checksum of the algorithm's syntax tree and one of the
+   translation's text. The tree is the one TLC's translator (pcal) leaves
+   once it has made the algorithm's steps, and it changes some of the tree
+   in place as it goes, so this is that translator as far as the tree:
+   its parser, symbol table and steps, with Java's vectors and records
+   shared as Java shares them. Where the translator fails, SANY reports
+   why; here the check says nothing. */
+
+typedef struct { void **v; int n; } PV;   /* a java.util.Vector */
+
+static PV *pv_new(void) { return NEW(PV); }
+static void pv_add(PV *p, void *x) { PUSH(p->v, p->n, x); }
+static void *pv_last(PV *p) { return p->v[p->n - 1]; }
+static void pv_insert(PV *p, int i, void *x) {
+    pv_add(p, x);
+    memmove(p->v + i + 1, p->v + i, sizeof(void *) * (size_t)(p->n - 1 - i));
+    p->v[i] = x;
+}
+static void pv_remove(PV *p, int i) { p->n--; memmove(p->v + i, p->v + i + 1, sizeof(void *) * (size_t)(p->n - i)); }
+static void pv_append(PV *p, PV *q) { for (int i = 0, n = q->n; i < n; i++) pv_add(p, q->v[i]); }
+static PV *pv_copy(PV *p) { PV *c = pv_new(); pv_append(c, p); return c; }
+static void pv_set(PV *out, PV *in) { out->n = 0; pv_append(out, in); }
+static int pv_has(PV *p, const char *s) { for (int i = 0; i < p->n; i++) if (!strcmp(p->v[i], s)) return 1; return 0; }
+static PV *pv_union(PV *s, PV *t) {
+    PV *u = pv_copy(s);
+    for (int i = 0; i < t->n; i++) if (!pv_has(u, t->v[i])) pv_add(u, t->v[i]);
+    return u;
+}
+static int pv_disjoint(PV *s, PV *t) { for (int i = 0; i < t->n; i++) if (pv_has(s, t->v[i])) return 0; return 1; }
+static int pc_in(const char *s, const char *const *words) { while (*words) if (!strcmp(s, *words++)) return 1; return 0; }
+
+static jmp_buf pc_jmp;
+static _Noreturn void pc_fail(void) { longjmp(pc_jmp, 1); }
+
+static char *pc_cat(const char *a, const char *b) {
+    char *s = alloc(strlen(a) + strlen(b) + 1);
+    return strcat(strcpy(s, a), b);
+}
+
+/* The translator's options, from the PlusCal options of each module SANY
+   checks; as in Java, they last from one module to the next. */
+static struct { int label, termination, version, specs; const char *fairness, *label_root; } pc_opt;
+
+/* -------- expressions: lines of tokens, with columns, as pcal.TLAExpr */
+
+enum { PT_BUILTIN = 1, PT_NUMBER, PT_STRING, PT_IDENT, PT_ADDED };
+typedef struct { const char *s; int col, type; } PTok;
+enum { P_EXPR = 1, P_UNI, P_MULTI, P_PROCEDURE, P_PROCESS, P_VARDECL, P_PVARDECL, P_LABELED, P_WHILE, P_ASSIGN,
+       P_SINGLE, P_LHS, P_IF, P_EITHER, P_WITH, P_WHEN, P_PRINT, P_ASSERT, P_SKIP, P_LABELIF, P_LABELEITHER,
+       P_CLAUSE, P_CALL, P_RETURN, P_CALLRETURN, P_CALLGOTO, P_GOTO, P_MACRO, P_MACROCALL };
+typedef struct { int kind; PV *lines; PTok **anchor; int *acol; } PExpr;   /* kind P_EXPR */
+typedef struct { int one, two; } PPos;   /* a line and a token in it; one < 0 for none */
+#define PX_LINE(e, i) ((PV *)(e)->lines->v[i])
+
+static int pt_len(const char *s) {   /* in UTF-16 units, as Java's length() */
+    int n = 0;
+    for (; *s; s++) n += ((*s & 0xC0) != 0x80) + ((unsigned char)*s >= 0xF0);
+    return n;
+}
+static int pt_width(PTok *t) { return pt_len(t->s) + 2 * (t->type == PT_STRING); }
+static PTok *pt_new(const char *s, int col, int type) { PTok *t = NEW(PTok); t->s = s, t->col = col, t->type = type; return t; }
+static PTok *px_at(PExpr *e, PPos p) {
+    if (p.one >= e->lines->n || p.two >= PX_LINE(e, p.one)->n) pc_fail();
+    return PX_LINE(e, p.one)->v[p.two];
+}
+static PExpr *px_new(PV *lines) { PExpr *e = NEW(PExpr); e->kind = P_EXPR, e->lines = lines ? lines : pv_new(); return e; }
+static int px_one_token(PExpr *e) { return e->lines->n == 1 && PX_LINE(e, 0)->n == 1; }
+
+/* Strips empty lines from the ends, moves the tokens to start at column 0
+   and notes, for each line, the token of a line above it is indented to. */
+static void px_normalize(PExpr *e) {
+    PV *l = e->lines;
+    while (l->n && !PX_LINE(e, 0)->n) pv_remove(l, 0);
+    while (l->n && !PX_LINE(e, l->n - 1)->n) l->n--;
+    int min = 999999;
+    for (int i = 0; i < l->n; i++) if (PX_LINE(e, i)->n && ((PTok *)PX_LINE(e, i)->v[0])->col < min) min = ((PTok *)PX_LINE(e, i)->v[0])->col;
+    for (int i = 0; i < l->n; i++) for (int j = 0; j < PX_LINE(e, i)->n; j++) ((PTok *)PX_LINE(e, i)->v[j])->col -= min;
+    e->anchor = NEWN(PTok *, l->n), e->acol = NEWN(int, l->n);
+    for (int i = 0; i < l->n; i++) {
+        if (!PX_LINE(e, i)->n) continue;
+        int first = ((PTok *)PX_LINE(e, i)->v[0])->col;
+        for (int j = i - 1; j >= 0; j--) {
+            PV *above = PX_LINE(e, j);
+            if (!above->n || ((PTok *)above->v[0])->col > first) continue;
+            int k = 0;
+            while (k + 1 < above->n && ((PTok *)above->v[k + 1])->col <= first) k++;
+            e->anchor[i] = above->v[k], e->acol[i] = e->anchor[i]->col;
+            break;
+        }
+    }
+}
+
+/* Moves each line as far right as its anchor has moved. */
+static void px_renormalize(PExpr *e) {
+    if (!e->anchor) pc_fail();
+    for (int i = 0; i < e->lines->n; i++) {
+        if (!e->anchor[i]) continue;
+        int k = e->anchor[i]->col - e->acol[i];
+        e->acol[i] = e->anchor[i]->col;
+        if (k < 0) pc_fail();
+        for (int j = 0; j < PX_LINE(e, i)->n; j++) ((PTok *)PX_LINE(e, i)->v[j])->col += k;
+    }
+}
+
+static PExpr *px_clone(PExpr *e) {
+    PExpr *c = px_new(NULL);
+    for (int i = 0; i < e->lines->n; i++) {
+        PV *line = pv_new();
+        for (int j = 0; j < PX_LINE(e, i)->n; j++) { PTok *t = NEW(PTok); *t = *(PTok *)PX_LINE(e, i)->v[j]; pv_add(line, t); }
+        pv_add(c->lines, line);
+    }
+    px_normalize(c);
+    return c;
+}
+
+/* e with x before it, spaces apart; x's lines and tokens become e's. */
+static void px_prepend(PExpr *e, PExpr *x, int spaces) {
+    int nx = x->lines->n, ne = e->lines->n, i = 0;
+    if (!nx || !ne || !x->anchor || !e->anchor || !PX_LINE(x, nx - 1)->n) pc_fail();
+    for (; i < nx - 1; i++) pv_insert(e->lines, i, x->lines->v[i]);
+    PV *xl = x->lines->v[i], *el = e->lines->v[i];
+    PTok *t = pv_last(xl);
+    int incr = t->col + pt_width(t) + spaces;
+    for (int j = 0; j < el->n; j++) ((PTok *)el->v[j])->col += incr;
+    for (int j = 0; j < xl->n; j++) pv_insert(el, j, xl->v[j]);
+    int n = e->lines->n;
+    PTok **a = NEWN(PTok *, n);
+    int *ac = NEWN(int, n);
+    for (int j = 0; j < n; j++) {
+        a[j] = j < nx ? x->anchor[j] : e->anchor[j - nx + 1];
+        ac[j] = j < nx ? x->acol[j] : e->acol[j - nx + 1];
+    }
+    e->anchor = a, e->acol = ac;
+    px_renormalize(e);
+}
+
+/* The position incr tokens on from p, or none. */
+static PPos px_step(PExpr *e, PPos p, int incr) {
+    px_at(e, p);
+    PV *line = PX_LINE(e, p.one);
+    for (int i = 0; i < incr; i++) {
+        if (++p.two < line->n) continue;
+        p.two = 0;
+        do p.one++; while (p.one < e->lines->n && !PX_LINE(e, p.one)->n);
+        if (p.one == e->lines->n) return (PPos){-1, 0};
+        line = PX_LINE(e, p.one);
+    }
+    return p;
+}
+
+/* The next token id from p that names something: not a string, a field
+   after `.', or a field a record or its set gives. */
+static PPos px_find(PExpr *e, const char *id, PPos p) {
+    if (!e->lines->n) return (PPos){-1, 0};
+    while (p.one >= 0) {
+        PTok *t = px_at(e, p);
+        PPos q;
+        if (t->type == PT_STRING) p = px_step(e, p, 1);
+        else if (!strcmp(t->s, ".")) p = px_step(e, p, 2);
+        else if ((!strcmp(t->s, "[") || !strcmp(t->s, ",")) && (q = px_step(e, p, 2)).one >= 0 && px_at(e, q)->type != PT_STRING
+                 && pc_in(px_at(e, q)->s, (const char *const[]){":", "|->", "↦", NULL}))
+            p = px_step(e, p, 3);
+        else if (!strcmp(t->s, id)) return p;
+        else p = px_step(e, p, 1);
+    }
+    return p;
+}
+
+/* Puts x for the token at c, parenthesized if par and x is more than a
+   token; the position after it, or none. */
+static PPos px_subst_at(PExpr *e, PExpr *x, PPos c, int par) {
+    PTok *tok = px_at(e, c);
+    if (px_one_token(e)) {
+        PExpr *cl = px_clone(x);
+        e->lines = cl->lines, e->anchor = cl->anchor, e->acol = cl->acol;
+        return (PPos){-1, 0};
+    }
+    PV *line = PX_LINE(e, c.one), *rest = pv_new();
+    int spaces = c.two + 1 < line->n ? ((PTok *)line->v[c.two + 1])->col - (tok->col + pt_width(tok)) : 0;
+    while (c.two + 1 < line->n) pv_add(rest, line->v[c.two + 1]), pv_remove(line, c.two + 1);
+    int cur = c.one;
+    if (px_one_token(x)) {
+        PTok *t = PX_LINE(x, 0)->v[0];
+        tok->s = t->s, tok->type = t->type;
+    } else {
+        int indent = par + tok->col, insert = !par;
+        if (par) tok->s = "(", tok->type = PT_BUILTIN;
+        PExpr *nx = px_clone(x);
+        for (int i = 0; i < nx->lines->n; ) {
+            PV *xl = PX_LINE(nx, i);
+            for (int j = 0; j < xl->n; j++) {
+                PTok *t = xl->v[j];
+                t->col += indent;
+                if (insert) tok->s = t->s, tok->type = t->type, insert = 0;
+                else pv_add(line, t);
+            }
+            if (++i == nx->lines->n) break;
+            indent = 0;
+            pv_insert(e->lines, ++cur, line = pv_new());
+            int n = e->lines->n;
+            PTok **a = NEWN(PTok *, n);
+            int *ac = NEWN(int, n);
+            for (int k = 0; k < n; k++) {
+                a[k] = k < cur ? e->anchor[k] : k == cur ? nx->anchor[i] : e->anchor[k - 1];
+                ac[k] = k < cur ? e->acol[k] : k == cur ? nx->acol[i] : e->acol[k - 1];
+            }
+            e->anchor = a, e->acol = ac;
+        }
+        PTok *last = pv_last(line);
+        if (par) pv_add(line, pt_new(")", last->col + pt_width(last), PT_BUILTIN));
+    }
+    PPos r = {cur, line->n - 1};
+    if (rest->n) {
+        PTok *prev = pv_last(line);
+        int indent = prev->col + pt_width(prev) + spaces - ((PTok *)rest->v[0])->col;
+        for (int i = 0; i < rest->n; i++) ((PTok *)rest->v[i])->col += indent, pv_add(line, rest->v[i]);
+    }
+    px_renormalize(e);
+    return px_step(e, r, 1);
+}
+
+/* Puts xs[i] for each ids[i] in e, left to right. */
+static void px_subst_all(PExpr *e, PExpr **xs, const char **ids, int n, int par) {
+    PPos *next = NEWN(PPos, n);
+    for (int i = 0; i < n; i++) next[i] = px_find(e, ids[i], (PPos){0, 0});
+    for (;;) {
+        int k = -1;
+        for (int i = 0; i < n; i++)
+            if (next[i].one >= 0 && (k < 0 || next[i].one < next[k].one || (next[i].one == next[k].one && next[i].two < next[k].two))) k = i;
+        if (k < 0) return;
+        PPos at = next[k], after = px_step(e, at, 1), np = px_subst_at(e, xs[k], at, par);
+        next[k] = np.one < 0 ? np : px_find(e, ids[k], np);
+        for (int i = 0; i < n; i++) {
+            if (i == k || next[i].one < 0) continue;
+            if (np.one < 0 || after.one < 0) pc_fail();
+            if (after.one == np.one) { if (next[i].one == at.one) next[i].two += np.two - after.two; }
+            else if (next[i].one == at.one) next[i].one += np.one - after.one, next[i].two += np.two - after.two;
+            else next[i].one += np.one - after.one;
+        }
+    }
+}
+
+static PExpr *px_subst(PExpr *e, PV *args, PV *params) {
+    PExpr *c = px_clone(e);
+    px_subst_all(c, (PExpr **)args->v, (const char **)params->v, args->n, 1);
+    return c;
+}
+
+/* -------- the algorithm's text, and reading it as pcal.PcalCharReader */
+
+typedef struct { int *c, n; } PLine;   /* a line, of code points */
+static PLine *pc_src;
+static int pc_nsrc;
+static struct { int line, column; } rd;
+
+static int rd_next(void) {   /* '\n' at a line's end, '\t' at the text's */
+    if (rd.line >= pc_nsrc) return '\t';
+    if (rd.column == pc_src[rd.line].n) { rd.line++, rd.column = 0; return '\n'; }
+    return pc_src[rd.line].c[rd.column++];
+}
+
+static void rd_back(void) {
+    if (rd.column) { rd.column--; return; }
+    if (!rd.line) pc_fail();
+    rd.line--, rd.column = pc_src[rd.line].n > 0 ? pc_src[rd.line].n - 1 : 0;
+}
+
+/* Character k of the rest of the line from the next one not a space, with
+   its '\n'; '\t' at the text's end. */
+static int rd_peek(int k) {
+    int c = rd_next();
+    while (c == ' ' || c == '\n') c = rd_next();
+    if (c == '\t') return '\t';
+    rd_back();
+    PLine *l = &pc_src[rd.line];
+    return rd.column + k < l->n ? l->c[rd.column + k] : '\n';
+}
+
+static int pc_letter(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+static int pc_digit(int c) { return c >= '0' && c <= '9'; }
+
+static char *pc_utf8(const int *c, int n) {
+    char *s = alloc((size_t)n * 4 + 1), *p = s;
+    for (int i = 0; i < n; i++) {
+        unsigned u = (unsigned)c[i];
+        if (u < 0x80) *p++ = (char)u;
+        else if (u < 0x800) *p++ = (char)(0xC0 | u >> 6), *p++ = (char)(0x80 | (u & 0x3F));
+        else if (u < 0x10000) *p++ = (char)(0xE0 | u >> 12), *p++ = (char)(0x80 | (u >> 6 & 0x3F)), *p++ = (char)(0x80 | (u & 0x3F));
+        else *p++ = (char)(0xF0 | u >> 18), *p++ = (char)(0x80 | (u >> 12 & 0x3F)), *p++ = (char)(0x80 | (u >> 6 & 0x3F)), *p++ = (char)(0x80 | (u & 0x3F));
+    }
+    *p = 0;
+    return s;
+}
+
+/* -------- tokens, as pcal.Tokenize and pcal.PcalBuiltInSymbols */
+
+static const char *const pc_symbols[] = {
+    "_", "ASSUME", "ASSUMPTION", "AXIOM", "BOOLEAN", "CASE", "CONSTANT", "CONSTANTS", "EXCEPT",
+    "EXTENDS", "FALSE", "IF", "INSTANCE", "LOCAL", "MODULE", "OTHER", "STRING", "THEOREM", "TRUE",
+    "VARIABLE", "VARIABLES", "WITH", "WF_", "SF_", ">>_", "⟩_", "]_", "(", "[", "{", "<<", "⟨", ")",
+    "}", "]", ">>", "⟩", "\\A", "∀", "\\forall", "\\E", "∃", "\\exists", "\\AA", "\\EE", "~", "¬",
+    "\\lnot", "\\neg", "<>", "◇", "CHOOSE", "ENABLED", "UNCHANGED", "SUBSET", "UNION", "DOMAIN", "'",
+    "^+", "⁺", "^*", "^#", "=>", "⇒", "\\cdot", "⋅", "<=>", "⇔", "\\equiv", "≡", "~>", "↝", "-+->",
+    "⇸", "\\subseteq", "⊆", "\\subset", "⊂", "\\supset", "⊃", "\\supseteq", "⊇", "\\ll", "≪", "\\gg",
+    "≫", "\\", "\\cap", "\\intersect", "∩", "\\cup", "\\union", "∪", "/\\", "∧", "\\/", "∨", "\\land",
+    "\\lor", "\\X", "×", "-", "+", "*", "/", "^", "|", "||", "‖", "&", "&&", "++", "--", "**", "//",
+    "^^", "|-", "⊢", "|=", "⊨", "-|", "⊣", "=|", "⫤", "<:", ":>", ":=", "≔", "::=", "⩴", "(+)", "⊕",
+    "(-)", "⊖", "\\oplus", "\\ominus", "(.)", "⊙", "\\odot", "(/)", "⊘", "\\oslash", "(\\X)", "⊗",
+    "\\otimes", "\\uplus", "⊎", "\\sqcap", "⊓", "\\sqcup", "⊔", "\\div", "÷", "\\star", "⋆", "\\o",
+    "∘", "\\circ", "\\bigcirc", "◯", "\\bullet", "●", "\\in", "∈", "\\notin", "∉", "=", "#", "/=", "≠",
+    "<", ">", "=<", "<=", "≤", ">=", "≥", "\\prec", "≺", "\\succ", "≻", "\\preceq", "⪯", "\\succeq",
+    "⪰", "\\sim", "∼", "\\simeq", "≃", "\\approx", "≈", "\\doteq", "≐", "\\asymp", "≍", "\\sqsubset",
+    "⊏", "\\sqsupset", "⊐", "\\sqsubseteq", "⊑", "\\sqsupseteq", "⊒", "\\propto", "∝", ":", "->", "→",
+    "|->", "↦", "<-", "←", "==", "≜", "ELSE", "THEN", "LET", "IN", "[]", "□", "..", "‥", "...", "…",
+    "$", "$$", "?", "??", "⁇", "%", "%%", "##", "@@", "!!", "‼", "\\times", "\\leq", "\\geq", "\\mod",
+    "\\wr", "≀", "≅", "!", ";", ",", ".", "-.", "@", NULL};
+
+static int pc_symbol(const char *s) { return pc_in(s, pc_symbols); }
+
+/* Whether s begins a symbol not spelled with letters. */
+static int pc_symbol_prefix(const char *s) {
+    size_t n = strlen(s);
+    for (const char *const *p = pc_symbols; *p; p++)
+        if (!pc_letter((unsigned char)**p) && !(**p == '\\' && pc_letter((unsigned char)(*p)[1])) && !strncmp(*p, s, n)) return 1;
+    return 0;
+}
+
+static PV *tz_lines, *tz_line;   /* the expression's lines of tokens, and its last */
+static char tz_tok[1024];        /* the token so far */
+static int tz_n, tz_next, tz_col, tz_ncol, tz_depth, tz_quant, tz_define, tz_expr, tz_end;
+static const char *tz_prev, *tz_delim = "";   /* the last token, and the one that ended the last read */
+
+static void tz_skip(void) { tz_ncol = rd.column, tz_next = rd_next(); }
+static void tz_put(int c) {
+    char *u = pc_utf8(&c, 1);
+    size_t n = strlen(u);
+    if (tz_n + n >= sizeof tz_tok) pc_fail();
+    memcpy(tz_tok + tz_n, u, n + 1), tz_n += (int)n;
+}
+static void tz_add(void) { tz_put(tz_next), tz_skip(); }
+static void tz_drop(void) { while (tz_n && (tz_tok[--tz_n] & 0xC0) == 0x80) {} tz_tok[tz_n] = 0; }
+static void tz_set(const char *s) { tz_n = (int)strlen(s), memcpy(tz_tok, s, (size_t)tz_n + 1); }
+
+/* The token read, of type: added to the expression, or the delimiter
+   ending it; or, reading the algorithm's tokens, the next one. */
+static void tz_out(int type) {
+    if (!tz_expr) { tz_end = 1, tz_delim = pc_cat(tz_tok, ""), tz_set(""); return; }
+    if (type < PT_BUILTIN || type > PT_IDENT) pc_fail();
+    static const char *const delimiters[] = {";", "do", "then", ":=", "≔", "begin", "variable", "variables", "||", "‖", "end",
+        "else", "elsif", "if", "either", "or", "while", "with", "call", "return", "goto", "print", "assert", "skip",
+        "procedure", "define", "process", "fair", NULL};
+    if (type != PT_STRING
+        && ((pc_in(tz_tok, delimiters) && !(type == PT_IDENT && pc_in(tz_prev, (const char *const[]){".", "[", ",", NULL})))
+            || ((( !strcmp(tz_tok, ",") && !tz_quant && !tz_define) || !strcmp(tz_tok, ")") || !strcmp(tz_tok, "}")) && !tz_depth))) {
+        if (tz_depth || tz_quant) pc_fail();
+        tz_end = 1, tz_delim = pc_cat(tz_tok, "");
+        if (tz_line->n) pv_add(tz_lines, tz_line), tz_line = pv_new(), tz_col = 0;
+        return;
+    }
+    if (type == PT_BUILTIN && pc_in(tz_tok, (const char *const[]){"(", "[", "{", "<<", "⟨", NULL})) tz_depth++;
+    if (type == PT_BUILTIN && pc_in(tz_tok, (const char *const[]){">>_", "⟩_", "]_", ")", "}", "]", ">>", "⟩", NULL}) && --tz_depth < 0) pc_fail();
+    tz_prev = type == PT_STRING ? " " : pc_cat(tz_tok, "");
+    if (pc_in(tz_tok, (const char *const[]){"\\A", "∀", "\\E", "∃", NULL}) && !tz_depth) tz_quant = 1;
+    if (tz_quant && !strcmp(tz_tok, ":") && !tz_depth) tz_quant = 0;
+    if (tz_n || type == PT_STRING) pv_add(tz_line, pt_new(pc_cat(tz_tok, ""), tz_col, type));
+    tz_set("");
+}
+
+/* Reads an expression, or, if not expr, the algorithm's next token: as
+   pcal.Tokenize, which comments, gone from the algorithm, need not be. */
+static PExpr *tokenize(int expr) {
+    enum { START, ID, NUM_OR_ID, BS, NUM, NUM_OR_BI, BSBUILT_IN, BUILT_IN, DASH1, DASH2, DASH3, DASHES,
+           EQ1, EQ2, EQ3, EQS, LEFT_PAREN, STRING, ESC_STRING, DONE };
+    tz_ncol = tz_col = rd.column;
+    tz_expr = expr, tz_prev = " ", tz_lines = pv_new(), tz_line = pv_new();
+    tz_set("");
+    tz_next = rd_next();
+    tz_depth = tz_quant = tz_end = 0;
+    int state = START;
+#define RESTART (state = START, tz_col = tz_ncol)
+    while (state != DONE && !tz_end) {
+        int c = tz_next;
+        switch (state) {
+        case START:
+            if (c == ' ' || c == '\f' || c == '\r') tz_skip(), RESTART;
+            else if (pc_letter(c)) tz_add(), state = ID;
+            else if (c == 0x2115 || c == 0x2124 || c == 0x211D) tz_add(), tz_out(PT_IDENT), RESTART;   /* ℕ ℤ ℝ */
+            else if (pc_digit(c)) tz_add(), state = NUM_OR_ID;
+            else if (c == '\\') tz_add(), state = BS;
+            else if (c == '-') tz_add(), state = DASH1;
+            else if (c == '=') tz_add(), state = EQ1;
+            else if (c == '(') tz_skip(), state = LEFT_PAREN;
+            else if (c == '"') tz_skip(), state = STRING;
+            else if (c == '\n') tz_skip(), pv_add(tz_lines, tz_line), tz_line = pv_new(), tz_col = 0, RESTART;
+            else if (c != '\t' && pc_symbol_prefix(pc_utf8(&c, 1))) tz_add(), state = BUILT_IN;
+            else if (c == '\t') state = DONE;
+            else pc_fail();
+            break;
+        case ID:
+            if (tz_n == 3 && (!strcmp(tz_tok, "WF_") || !strcmp(tz_tok, "SF_"))) tz_out(PT_BUILTIN), RESTART;
+            else if (pc_letter(c) || pc_digit(c)) tz_add();
+            else tz_out(pc_symbol(tz_tok) ? PT_BUILTIN : PT_IDENT), RESTART;
+            break;
+        case NUM_OR_ID:
+            if (pc_digit(c)) tz_add();
+            else if (pc_letter(c)) tz_add(), state = ID;
+            else tz_out(PT_NUMBER), RESTART;
+            break;
+        case BS:
+            if (c == '*') pc_fail();
+            state = c < 128 && c && strchr("bBoOhH", c) ? (tz_add(), NUM_OR_BI) : pc_letter(c) ? BSBUILT_IN : BUILT_IN;
+            break;
+        case NUM_OR_BI: state = pc_digit(c) ? NUM : BSBUILT_IN; break;
+        case NUM:
+            if (pc_digit(c)) tz_add();
+            else if (pc_letter(c)) { tz_add(); if (tz_tok[0] == '\\') pc_fail(); state = ID; }
+            else tz_out(PT_NUMBER), RESTART;
+            break;
+        case BSBUILT_IN:
+            if (pc_letter(c) && c != '_') tz_add();
+            else if (pc_symbol(tz_tok)) tz_out(PT_BUILTIN), RESTART;
+            else pc_fail();
+            break;
+        case BUILT_IN: {
+            char *longer = pc_cat(tz_tok, c == '\t' || c == '\n' ? "\t" : pc_utf8(&c, 1));
+            if (pc_symbol_prefix(longer)) { tz_add(); break; }
+            if (!pc_symbol(tz_tok)) {
+                rd_back();
+                while (!pc_symbol(tz_tok)) {
+                    rd_back();
+                    if (!tz_n) pc_fail();
+                    tz_drop();
+                }
+                tz_skip();
+            }
+            tz_out(PT_BUILTIN), RESTART;
+            break;
+        }
+        case DASH1: case DASH2: case EQ1: case EQ2:
+            if (c == tz_tok[0]) tz_add(), state++;
+            else state = BUILT_IN;
+            break;
+        case DASH3: case EQ3:
+            if (c != tz_tok[0]) pc_fail();
+            tz_add(), state++;
+            break;
+        case DASHES: case EQS:
+            if (c == tz_tok[0]) tz_add();
+            else tz_out(0), RESTART;
+            break;
+        case LEFT_PAREN:
+            if (c == '*') pc_fail();
+            tz_set("("), state = BUILT_IN;
+            break;
+        case STRING:
+            if (c == '\\') tz_add(), state = ESC_STRING;
+            else if (c == '"') tz_skip(), tz_out(PT_STRING), RESTART;
+            else if (c > 0 && c < 128 && (isalnum(c) || strchr(" ~!@#$%^&*()_-+={}[]|:;<,>.?/`'", c))) tz_add();
+            else pc_fail();
+            break;
+        case ESC_STRING:
+            if (!c || !strchr("\"\\tnfr", c)) pc_fail();
+            tz_add(), state = STRING;
+            break;
+        }
+    }
+#undef RESTART
+    if (tz_next != '\n') rd_back();
+    PExpr *e = px_new(tz_lines);
+    px_normalize(e);
+    return e;
+}
+
+/* -------- the syntax tree, as pcal.AST */
+
+typedef struct PcNode {
+    int kind;
+    const char *name;   /* the name, var, label or to */
+    const char *from;   /* from, returnTo or after */
+    const char *lbl;    /* a statement's label, or "" */
+    int eq, fair;       /* eqOrIn is =, and a process's fairness */
+    PExpr *x;           /* defs, id, val, test, exp, rhs or sub */
+    struct PcNode *lhs;
+    PV *decls, *macros, *prcds, *procs, *params, *args, *plus, *minus, *called;
+    PV *body;           /* body, stmts, unlabDo, ass, Then, ors, Do, unlabThen, clauses or unlabOr */
+    PV *lab;            /* labDo, labThen or labOr */
+    PV *els, *lab_els;  /* Else or unlabElse; labElse */
+} PcNode;
+
+static PExpr *pc_expr1(const char *s, int type) {
+    PV *line = pv_new(), *lines = pv_new();
+    pv_add(line, pt_new(s, 0, type)), pv_add(lines, line);
+    PExpr *e = px_new(lines);
+    px_normalize(e);
+    return e;
+}
+
+static PcNode *pc_node(int kind) {
+    PcNode *n = NEW(PcNode);
+    n->kind = kind, n->name = n->from = n->lbl = "", n->eq = 1;
+    if (kind == P_PROCEDURE || kind == P_PROCESS) n->plus = pv_new(), n->minus = pv_new(), n->called = pv_new();
+    if (kind == P_VARDECL || kind == P_PVARDECL) n->x = pc_expr1("defaultInitValue", 0);
+    if (kind == P_SINGLE) n->lhs = pc_node(P_LHS);
+    if (kind == P_LHS) n->x = px_new(NULL);
+    return n;
+}
+
+/* AST.toString, which the checksum is of: each Indent pushes the column
+   its text ends at, for the lines below. */
+static int pp_ind[100], pp_depth;
+static void pp_in(Buf *b, const char *s) {
+    if (pp_depth + 1 >= (int)(sizeof pp_ind / sizeof *pp_ind)) pc_fail();
+    pp_ind[pp_depth + 1] = pp_ind[pp_depth] + (int)strlen(s), pp_depth++;
+    buf_puts(b, s);
+}
+static void pp_nl(Buf *b) { buf_printf(b, "\n%*s", pp_ind[pp_depth], ""); }
+static void pp(Buf *b, void *o);
+
+static void pp_seq(Buf *b, PV *v) {
+    if (!v) { buf_puts(b, "null"); return; }
+    pp_in(b, "<<");
+    for (int i = 0; i < v->n; i++) { if (i) buf_puts(b, ", "), pp_nl(b); pp(b, v->v[i]); }
+    buf_puts(b, ">>"), pp_depth--;
+}
+static void pp_quoted(Buf *b, PV *v) {
+    pp_in(b, "<<");
+    for (int i = 0; i < v->n; i++) buf_printf(b, "%s\"%s\"", i ? ", " : "", (char *)v->v[i]);
+    buf_puts(b, ">>"), pp_depth--;
+}
+static void pp_field(Buf *b, const char *field, PV *v, const char *end) { pp_in(b, field), pp_seq(b, v), buf_puts(b, end), pp_depth--; }
+static const char *pp_eq(int eq) { return eq ? "\"=\"" : "\"\\\\in\""; }
+static const char *pp_s(const char *s) { return s ? s : "null"; }
+
+static void pp_expr(Buf *b, PExpr *e) {
+    buf_puts(b, "<< ");
+    for (int i = 0, any = 0; i < e->lines->n; i++) {
+        if (i) buf_puts(b, "\n");
+        for (int j = 0; j < PX_LINE(e, i)->n; j++, any = 1) {
+            PTok *t = PX_LINE(e, i)->v[j];
+            if (any) buf_puts(b, ", ");
+            if (t->type == PT_STRING) buf_printf(b, "\"\\\"\", \"%s\", \"\\\"\"", t->s);
+            else if (!strcmp(t->s, "\\/")) buf_printf(b, "\"(col%d) \\\\/\"", t->col);
+            else if (t->s[0] == '\\') buf_printf(b, "\"\\%s\"", t->s);
+            else if (!strcmp(t->s, "/\\")) buf_printf(b, "\"(col%d) /\\\\\"", t->col);
+            else buf_printf(b, "\"%s\"", t->s);
+        }
+    }
+    buf_puts(b, " >>");
+}
+
+static void pp(Buf *b, void *o) {
+    PcNode *n = o;
+    static const char *const fairness[] = {"unfair", "wf", "sf"};
+    int old = pc_opt.version < 1500;
+    switch (n->kind) {
+    case P_EXPR: pp_expr(b, o); return;
+    case P_LHS: buf_printf(b, "[var |-> \"%s\", sub |-> ", n->name), pp_expr(b, n->x), buf_puts(b, "]"); return;
+    case P_SKIP: buf_puts(b, "[type |-> \"skip\"]"); return;
+    case P_RETURN: buf_printf(b, "[type |-> \"return\", from |-> \"%s\"]", pp_s(n->from)); return;
+    case P_GOTO: buf_printf(b, "[type |-> \"goto\",  to |-> \"%s\"]", n->name); return;
+    case P_MACRO: case P_MACROCALL: pc_fail();
+    }
+    pp_in(b, "");
+    switch (n->kind) {
+    case P_UNI: case P_MULTI: {
+        int u = n->kind == P_UNI;
+        buf_printf(b, u ? "[type     |-> \"uniprocess\", " : "[type    |-> \"multiprocess\", "), pp_nl(b);
+        buf_printf(b, " name  |-> \"%s\", ", n->name), pp_nl(b);
+        pp_field(b, u ? " decls  |-> " : " decls |-> ", n->decls, ","), pp_nl(b);
+        pp_in(b, u ? " defs   |-> " : " defs  |-> "), pp_expr(b, n->x), buf_puts(b, ","), pp_depth--, pp_nl(b);
+        pp_field(b, u ? " prcds  |-> " : " prcds |-> ", n->prcds, ","), pp_nl(b);
+        pp_field(b, u ? " body  |-> " : " procs |-> ", u ? n->body : n->procs, "]");
+        break;
+    }
+    case P_PROCEDURE: case P_PROCESS:
+        buf_printf(b, "[name   |-> \"%s\",%s", n->name, n->kind == P_PROCEDURE || old ? " " : ""), pp_nl(b);
+        if (!old) {
+            if (n->kind == P_PROCESS) buf_printf(b, " fairness |-> \"%s\", ", fairness[n->fair]);
+            buf_puts(b, "minusLabels |-> "), pp_quoted(b, n->minus);
+            buf_puts(b, ", plusLabels |->"), pp_quoted(b, n->plus);
+            buf_puts(b, ", proceduresCalled |->"), pp_quoted(b, n->called), buf_puts(b, ","), pp_nl(b);
+        }
+        if (n->kind == P_PROCESS) {
+            buf_printf(b, " eqOrIn |-> %s,", pp_eq(n->eq)), pp_nl(b);
+            buf_puts(b, " id     |-> "), pp_expr(b, n->x), buf_puts(b, ","), pp_nl(b);
+        } else pp_field(b, " params |-> ", n->params, ","), pp_nl(b);
+        pp_field(b, " decls  |-> ", n->decls, ","), pp_nl(b);
+        pp_field(b, " body   |-> ", n->body, "]");
+        break;
+    case P_VARDECL: case P_PVARDECL:
+        buf_printf(b, "[var |-> \"%s\", eqOrIn |-> %s, val |-> ", n->name, pp_eq(n->eq)), pp_expr(b, n->x), buf_puts(b, "]");
+        break;
+    case P_LABELED: buf_printf(b, "[label |-> \"%s\",", n->name), pp_nl(b), pp_field(b, " stmts |-> ", n->body, "]"); break;
+    case P_WHILE:
+        buf_puts(b, "[type    |-> \"while\", "), pp_nl(b);
+        buf_puts(b, " test    |-> "), pp_expr(b, n->x), buf_puts(b, ","), pp_nl(b);
+        pp_field(b, " labDo   |-> ", n->lab, ","), pp_nl(b);
+        pp_field(b, " unlabDo |-> ", n->body, "]");
+        break;
+    case P_ASSIGN: buf_puts(b, "[type |-> \"assignment\","), pp_nl(b), pp_field(b, " ass  |-> ", n->body, "]"); break;
+    case P_SINGLE: buf_puts(b, "[lhs |-> "), pp(b, n->lhs), buf_puts(b, ","), pp_nl(b), buf_puts(b, " rhs |-> "), pp_expr(b, n->x), buf_puts(b, "]"); break;
+    case P_IF:
+        buf_puts(b, "[type    |-> \"if\", "), pp_nl(b);
+        buf_puts(b, " test    |-> "), pp_expr(b, n->x), buf_puts(b, ","), pp_nl(b);
+        pp_field(b, " then |-> ", n->body, ","), pp_nl(b);
+        pp_field(b, " else |-> ", n->els, "]");
+        break;
+    case P_EITHER:
+        buf_puts(b, "[type |-> \"either\", "), pp_nl(b);
+        pp_in(b, " ors  |-> "), pp_in(b, "<< ");
+        for (int i = 0; i < n->body->n; i++) { if (i) buf_puts(b, ", "), pp_nl(b); pp_seq(b, n->body->v[i]); }
+        buf_puts(b, " >>"), pp_depth--, buf_puts(b, "]"), pp_depth--;
+        break;
+    case P_WITH:
+        buf_puts(b, "[type   |-> \"with\", "), pp_nl(b);
+        buf_printf(b, " var    |-> \"%s\",", n->name), pp_nl(b);
+        buf_printf(b, " eqOrIn |-> %s,", pp_eq(n->eq)), pp_nl(b);
+        buf_puts(b, " exp    |-> "), pp_expr(b, n->x), buf_puts(b, ","), pp_nl(b);
+        pp_field(b, " do     |-> ", n->body, "]");
+        break;
+    case P_WHEN: case P_PRINT: case P_ASSERT:
+        buf_printf(b, "[type |-> \"%s\", ", n->kind == P_WHEN ? "when" : n->kind == P_PRINT ? "print" : "assert"), pp_nl(b);
+        buf_puts(b, " exp |-> "), pp_expr(b, n->x), buf_puts(b, "]");
+        break;
+    case P_LABELIF:
+        buf_puts(b, "[type      |-> \"labelIf\","), pp_nl(b);
+        buf_puts(b, " test      |-> "), pp_expr(b, n->x), buf_puts(b, ","), pp_nl(b);
+        pp_field(b, " unlabThen |-> ", n->body, ","), pp_nl(b);
+        pp_field(b, " labThen   |-> ", n->lab, ","), pp_nl(b);
+        pp_field(b, " unlabElse |-> ", n->els, ","), pp_nl(b);
+        pp_field(b, " labElse   |-> ", n->lab_els, "]"), pp_nl(b);
+        break;
+    case P_LABELEITHER: buf_puts(b, "[type    |-> \"labelEither\","), pp_nl(b), pp_field(b, " clauses |-> ", n->body, "]"), pp_nl(b); break;
+    case P_CLAUSE: pp_field(b, "[unlabOr |-> ", n->body, ","), pp_nl(b), pp_field(b, " labOr   |-> ", n->lab, "]"), pp_nl(b); break;
+    case P_CALL:
+        buf_puts(b, "[type     |-> \"call\","), pp_nl(b);
+        buf_printf(b, " returnTo |-> \"%s\",", n->from), pp_nl(b);
+        buf_printf(b, " to       |-> \"%s\",", n->name), pp_nl(b);
+        pp_field(b, " args     |-> ", n->args, "]");
+        break;
+    case P_CALLRETURN: case P_CALLGOTO:
+        buf_printf(b, "[type     |-> \"%s\",", n->kind == P_CALLRETURN ? "callReturn" : "callGoto"), pp_nl(b);
+        buf_printf(b, n->kind == P_CALLRETURN ? " from     |-> \"%s\"," : " after    |-> \"%s\",", pp_s(n->from)), pp_nl(b);
+        buf_printf(b, " to       |-> \"%s\",", n->name), pp_nl(b);
+        pp_in(b, "args     |-> "), pp_seq(b, n->args), buf_puts(b, "]"), pp_nl(b), pp_depth--;
+        break;
+    }
+    pp_depth--;
+}
+
+/* -------- parsing the algorithm, as pcal.ParseAlgorithm */
+
+static struct {
+    const char *lat[10];   /* the tokens looked ahead at */
+    int nlat;
+    PV *plus, *minus, *called;   /* the vectors labels and calls go to, which the last procedure or process takes */
+    PV *procedures, *labels;
+    const char *procedure;
+    int has_default, added, next_label, has_label, goto_used, goto_done, omit_pc, psyntax, csyntax, in_macro;
+} pa;
+
+static const char *pa_token(void) {
+    if (!pa.nlat) return tokenize(0), tz_delim;
+    const char *t = pa.lat[0];
+    memmove(pa.lat, pa.lat + 1, sizeof *pa.lat * (size_t)--pa.nlat);
+    return t;
+}
+
+static const char *pa_peek(int k) {
+    while (pa.nlat < k) {
+        if (rd_peek(0) == '\t') pc_fail();
+        tokenize(0), pa.lat[pa.nlat++] = tz_delim;
+    }
+    return pa.lat[k - 1];
+}
+
+static int pa_is(const char *s) { return !strcmp(pa_peek(1), s); }
+
+/* The character after the next k tokens. */
+static int pa_peek_past(int k) {
+    if (k < pa.nlat) pc_fail();
+    while (k > pa.nlat) tokenize(0), pa.lat[pa.nlat++] = tz_delim;
+    return rd_peek(0);
+}
+
+static PExpr *pa_expr(int define) {
+    if (pa.nlat) pc_fail();
+    tz_define = define;
+    PExpr *e = tokenize(1);
+    tz_define = 0;
+    pa.lat[pa.nlat++] = tz_delim;
+    return e;
+}
+
+static PExpr *pa_full_expr(void) { PExpr *e = pa_expr(0); if (!e->lines->n) pc_fail(); return e; }
+
+static void pa_must(const char *s) { if (strcmp(pa_token(), s)) pc_fail(); }
+
+/* Takes s; a `;' may be left out before what cannot follow one. */
+static void pa_gobble(const char *s) {
+    if (!strcmp(s, ";")) {
+        if (pc_in(pa_peek(1), (const char *const[]){"end", "begin", "else", "elsif", "or", "do", "macro", "procedure", "process",
+                                                    "fair", "define", "}", "{", NULL})) return;
+        if (pc_in(pa_peek(1), (const char *const[]){"if", "either", "while", "with", "call", "return", "goto", "print",
+                                                    "assert", "skip", NULL})) pc_fail();
+    }
+    pa_must(s);
+}
+
+static int pa_eq_or_in(void) {
+    const char *t = pa_token();
+    if (!strcmp(t, "=")) return 1;
+    if (!strcmp(t, "\\in") || !strcmp(t, "∈")) return 0;
+    pc_fail();
+}
+
+static void pa_comma_or_semi(void) { pa_gobble(pa_is(",") ? "," : ";"); }
+static void pa_begin(void) { pa_gobble(pa.psyntax ? "begin" : "{"); }
+static void pa_end(const char *s) { if (pa.psyntax) pa_gobble("end"), pa_gobble(s); else pa_gobble("}"); }
+
+static PcNode *pa_var_decl(int procedure) {
+    PcNode *v = pc_node(procedure ? P_PVARDECL : P_VARDECL);
+    v->name = pa_token();
+    if (procedure ? pa_is("=") : pc_in(pa_peek(1), (const char *const[]){"=", "\\in", "∈", NULL})) {
+        if (procedure) pa_gobble("=");
+        else v->eq = pa_eq_or_in();
+        v->x = pa_full_expr();
+    } else pa.has_default = 1;
+    if (!procedure) pa_comma_or_semi();
+    return v;
+}
+
+static PV *pa_var_decls(int procedure) {
+    if (pa_is("variables")) pa_must("variables");
+    else pa_gobble("variable");
+    PV *r = pv_new();
+    while (!pc_in(pa_peek(1), procedure ? (const char *const[]){"begin", "{", NULL}
+                                         : (const char *const[]){"begin", "{", "procedure", "process", "fair", "define", "macro", NULL})) {
+        pv_add(r, pa_var_decl(procedure));
+        if (procedure) pa_comma_or_semi();
+    }
+    return r;
+}
+
+static int pa_label_next(void) {
+    if (pc_in(pa_peek(1), (const char *const[]){"while", "if", "assert", "print", "else", "elsif", "either", "or", "end",
+                                                "with", "when", "await", "skip", "call", "return", "goto", NULL})) return 0;
+    return rd_peek(0) == ':' && rd_peek(1) != '=';
+}
+
+static const char *pa_label(void) {
+    if (!pa_label_next()) return "";
+    const char *l = pa_token();
+    if (pa.in_macro || !strcmp(l, "Done") || !strcmp(l, "Error")) pc_fail();
+    pa_gobble(":");
+    pa.has_label = 1, pv_add(pa.labels, (void *)l);
+    if (pa_is("+")) pa_gobble("+"), pv_add(pa.plus, (void *)l), pa.omit_pc = 0;
+    else if (pa_is("-")) pa_gobble("-"), pv_add(pa.minus, (void *)l), pa.omit_pc = 0;
+    return l;
+}
+
+static PV *pa_stmt_seq(void);
+static PcNode *pa_stmt(void);
+
+static PV *pa_cstmt_seq(const char *lbl) {
+    pa_must("{");
+    PV *s = pa_stmt_seq();
+    pa_gobble("}"), pa_gobble(";");
+    if (*lbl) {
+        if (*((PcNode *)s->v[0])->lbl) pc_fail();
+        ((PcNode *)s->v[0])->lbl = lbl;
+    }
+    return s;
+}
+
+static PV *pa_cstmt(void) {
+    const char *l = pa_label();
+    if (pa_is("{")) return pa_cstmt_seq(l);
+    PcNode *s = pa_stmt();
+    s->lbl = l;
+    PV *r = pv_new();
+    pv_add(r, s);
+    return r;
+}
+
+static PV *pa_stmt_seq(void) {
+    PV *r = pv_new();
+    while (!(pa.psyntax && pc_in(pa_peek(1), (const char *const[]){"end", "else", "elsif", "or", NULL})) && !(pa.csyntax && pa_is("}"))) {
+        const char *l = pa_label();
+        if (pa.csyntax && pa_is("{")) pv_append(r, pa_cstmt_seq(l));
+        else { PcNode *s = pa_stmt(); s->lbl = l; pv_add(r, s); }
+    }
+    if (pa.csyntax && !r->n) pc_fail();
+    return r;
+}
+
+static PcNode *pa_if(int depth) {
+    pa_must(depth ? "elsif" : "if");
+    PcNode *r = pc_node(P_LABELIF);
+    if (pa.csyntax) pa_gobble("(");
+    r->x = pa_full_expr();
+    if (pa.csyntax) pa_gobble(")");
+    if (pa.psyntax) pa_gobble("then"), r->body = pa_stmt_seq();
+    else r->body = pa_cstmt();
+    if (pa.psyntax) {
+        if (pa_is("else")) pa_must("else"), r->els = pa_stmt_seq();
+        else if (pa_is("elsif")) r->els = pv_new(), pv_add(r->els, pa_if(depth + 1));
+        else if (pa_is("end")) r->els = pv_new();
+        else pc_fail();
+        if (!depth) pa_gobble("end"), pa_gobble("if"), pa_gobble(";");
+    } else if (pa_is("else")) pa_must("else"), r->els = pa_cstmt();
+    else r->els = pv_new();
+    r->lab = pv_new(), r->lab_els = pv_new();
+    if (!r->body->n && !r->els->n) pc_fail();
+    return r;
+}
+
+static PcNode *pa_either(void) {
+    pa_must("either");
+    PcNode *r = pc_node(P_LABELEITHER);
+    r->body = pv_new();
+    for (int more = 1; more; ) {
+        PcNode *c = pc_node(P_CLAUSE);
+        c->lab = pv_new(), c->body = pa.psyntax ? pa_stmt_seq() : pa_cstmt();
+        if (!c->body->n) pc_fail();
+        pv_add(r->body, c);
+        if ((more = pa_is("or"))) pa_must("or");
+    }
+    if (pa.psyntax) pa_must("end"), pa_gobble("either"), pa_gobble(";");
+    if (r->body->n < 2) pc_fail();
+    return r;
+}
+
+static PcNode *pa_with(int depth) {
+    if (!depth) {
+        pa_gobble("with");
+        if (pa.csyntax) pa_gobble("(");
+    }
+    PcNode *r = pc_node(P_WITH);
+    r->name = pa_token(), r->eq = pa_eq_or_in(), r->x = pa_expr(0);
+    if (pa.psyntax || !pa_is(")")) pa_comma_or_semi();
+    if (!r->x->lines->n) pc_fail();
+    if (pa.psyntax && pa_is("do")) pa_gobble("do"), r->body = pa_stmt_seq(), pa_gobble("end"), pa_gobble("with"), pa_gobble(";");
+    else if (pa.csyntax && pa_is(")")) pa_must(")"), r->body = pa_cstmt();
+    else r->body = pv_new(), pv_add(r->body, pa_with(depth + 1));
+    if (!r->body->n) pc_fail();
+    return r;
+}
+
+static PcNode *pa_single_assign(void) {
+    PcNode *r = pc_node(P_SINGLE);
+    r->lhs->name = pa_token(), r->lhs->x = pa_expr(0);
+    const char *t = pa_token();
+    if (strcmp(t, ":=") && strcmp(t, "≔")) pc_fail();
+    r->x = pa_full_expr();
+    return r;
+}
+
+static PV *pa_args(void) {
+    PV *r = pv_new();
+    for (int more = pa_peek_past(0) != ')'; more; ) {
+        pv_add(r, pa_full_expr());
+        if (!pa_is(")")) pa_gobble(",");
+        else more = 0;
+    }
+    pa_gobble(")");
+    return r;
+}
+
+static PcNode *pa_call(void) {
+    pa_must("call");
+    PcNode *r = pc_node(P_CALL);
+    r->name = pa_token();
+    pa_gobble("(");
+    r->args = pa_args();
+    pa_gobble(";");
+    if (!pv_has(pa.called, r->name)) pv_add(pa.called, (void *)r->name);
+    if (pa_is("return")) {
+        pa_must("return"), pa_gobble(";");
+        r->kind = P_CALLRETURN, r->from = pa.procedure;
+    } else if (pa_is("goto")) {
+        pa_must("goto");
+        r->kind = P_CALLGOTO, r->from = pa_token();
+        pa.goto_used = 1, pa.goto_done |= !strcmp(r->name, "Done") || !strcmp(r->name, "\"Done\"");
+        pa_gobble(";");
+    }
+    return r;
+}
+
+static PcNode *pa_stmt(void) {
+    const char *t = pa_peek(1);
+    if (!strcmp(t, "if")) return pa_if(0);
+    if (!strcmp(t, "either")) return pa_either();
+    if (!strcmp(t, "with")) return pa_with(0);
+    if (!strcmp(t, "call")) return pa_call();
+    if (!strcmp(t, "while")) {
+        pa_must("while");
+        PcNode *r = pc_node(P_WHILE);
+        if (pa.csyntax) pa_gobble("(");
+        r->x = pa_full_expr();
+        if (pa.csyntax) pa_gobble(")");
+        if (pa.psyntax) pa_gobble("do"), r->body = pa_stmt_seq(), pa_gobble("end"), pa_gobble("while"), pa_gobble(";");
+        else r->body = pa_cstmt();
+        if (!r->body->n) pc_fail();
+        r->lab = pv_new();
+        return r;
+    }
+    if (pc_in(t, (const char *const[]){"when", "await", "print", "assert", NULL})) {
+        pa_must(t);
+        PcNode *r = pc_node(t[0] == 'p' ? P_PRINT : t[1] == 's' ? P_ASSERT : P_WHEN);
+        r->x = pa_full_expr();
+        pa_gobble(";");
+        return r;
+    }
+    if (pc_in(t, (const char *const[]){"skip", "return", "goto", NULL})) {
+        pa_must(t);
+        PcNode *r = pc_node(t[0] == 's' ? P_SKIP : t[0] == 'r' ? P_RETURN : P_GOTO);
+        if (r->kind == P_RETURN) r->from = pa.procedure;
+        if (r->kind == P_GOTO) r->name = pa_token(), pa.goto_used = 1, pa.goto_done |= !strcmp(r->name, "Done") || !strcmp(r->name, "\"Done\"");
+        pa_gobble(";");
+        return r;
+    }
+    if (pa_peek_past(1) == '(') {
+        PcNode *r = pc_node(P_MACROCALL);
+        r->name = pa_token();
+        pa_must("(");
+        r->args = pa_args();
+        pa_gobble(";");
+        return r;
+    }
+    PcNode *r = pc_node(P_ASSIGN);
+    r->body = pv_new();
+    pv_add(r->body, pa_single_assign());
+    while (pa_is("||") || pa_is("‖")) pa_token(), pv_add(r->body, pa_single_assign());
+    pa_gobble(";");
+    return r;
+}
+
+/* -------- macros, as ParseAlgorithm.SubstituteIn* */
+
+static PV *pa_subst_seq(PV *seq, PV *args, PV *params);
+
+static PV *pa_subst_labeled(PV *seq, PV *args, PV *params) {
+    PV *r = pv_new();
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i], *n = pc_node(P_LABELED);
+        n->name = s->name, n->body = pa_subst_seq(s->body, args, params);
+        pv_add(r, n);
+    }
+    return r;
+}
+
+static PcNode *pa_subst_single(PcNode *sa, PV *args, PV *params) {
+    PcNode *r = pc_node(P_SINGLE);
+    r->x = px_subst(sa->x, args, params);
+    r->lhs->x = sa->lhs->x->lines->n ? px_subst(sa->lhs->x, args, params) : sa->lhs->x;
+    r->lhs->name = sa->lhs->name;
+    int i = 0;
+    while (i < params->n && strcmp(r->lhs->name, params->v[i])) i++;
+    if (i == params->n) return r;
+    PExpr *arg = args->v[i];
+    PTok *var = px_at(arg, (PPos){0, 0});
+    if (var->type != PT_IDENT) pc_fail();
+    r->lhs->name = var->s;
+    if (px_step(arg, (PPos){0, 0}, 1).one < 0) return r;
+    PExpr *sub = px_clone(arg);
+    pv_remove(PX_LINE(sub, 0), 0);
+    px_normalize(sub);
+    if (!r->lhs->x->lines->n) r->lhs->x = sub;
+    else px_prepend(r->lhs->x, sub, 0);
+    return r;
+}
+
+static PcNode *pa_subst(PcNode *s, PV *args, PV *params) {
+    PcNode *r = pc_node(s->kind);
+    r->name = s->name, r->from = s->from, r->eq = s->eq;
+    switch (s->kind) {
+    case P_ASSIGN:
+        r->body = pv_new();
+        for (int i = 0; i < s->body->n; i++) pv_add(r->body, pa_subst_single(s->body->v[i], args, params));
+        break;
+    case P_EITHER:
+        r->body = pv_new();
+        for (int i = 0; i < s->body->n; i++) pv_add(r->body, pa_subst_seq(s->body->v[i], args, params));
+        break;
+    case P_LABELEITHER:
+        r->body = pv_new();
+        for (int i = 0; i < s->body->n; i++) {
+            PcNode *c = s->body->v[i], *nc = pc_node(P_CLAUSE);
+            nc->lab = pa_subst_labeled(c->lab, args, params), nc->body = pa_subst_seq(c->body, args, params);
+            pv_add(r->body, nc);
+        }
+        break;
+    case P_IF: case P_WITH: case P_WHILE: case P_LABELIF:
+        r->x = px_subst(s->x, args, params);
+        r->body = pa_subst_seq(s->body, args, params);
+        if (s->kind == P_WHILE || s->kind == P_LABELIF) r->lab = pa_subst_labeled(s->lab, args, params);
+        if (s->kind == P_IF || s->kind == P_LABELIF) r->els = pa_subst_seq(s->els, args, params);
+        if (s->kind == P_LABELIF) r->lab_els = pa_subst_labeled(s->lab_els, args, params);
+        break;
+    case P_WHEN: case P_ASSERT: case P_PRINT: r->x = px_subst(s->x, args, params); break;
+    case P_CALL: case P_CALLRETURN: case P_CALLGOTO:
+        r->args = pv_new();
+        for (int i = 0; i < s->args->n; i++) pv_add(r->args, px_subst(s->args->v[i], args, params));
+        break;
+    case P_SKIP: case P_RETURN: case P_GOTO: break;
+    default: pc_fail();
+    }
+    return r;
+}
+
+static PV *pa_subst_seq(PV *seq, PV *args, PV *params) {
+    PV *r = pv_new();
+    for (int i = 0; i < seq->n; i++) pv_add(r, pa_subst(seq->v[i], args, params));
+    return r;
+}
+
+static void pa_expand(PV *seq, PV *macros) {
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i];
+        if (s->kind == P_LABELIF) pa_expand(s->body, macros), pa_expand(s->els, macros);
+        else if (s->kind == P_LABELEITHER) for (int j = 0; j < s->body->n; j++) pa_expand(((PcNode *)s->body->v[j])->body, macros);
+        else if (s->kind == P_WITH || s->kind == P_WHILE) pa_expand(s->body, macros);
+        else if (s->kind == P_MACROCALL) {
+            PcNode *m = NULL;
+            for (int j = 0; j < macros->n; j++) if (!strcmp(((PcNode *)macros->v[j])->name, s->name)) m = macros->v[j];
+            if (!m || m->params->n != s->args->n) pc_fail();
+            PV *x = pa_subst_seq(m->body, s->args, m->params);
+            if (x->n) ((PcNode *)x->v[0])->lbl = s->lbl;
+            pv_remove(seq, i);
+            for (int j = x->n; j > 0; j--) pv_insert(seq, i, x->v[j - 1]);
+            i += x->n - 1;
+        }
+    }
+}
+
+static PcNode *pa_macro(PV *macros) {
+    pa.in_macro = 1;
+    pa_must("macro");
+    PcNode *r = pc_node(P_MACRO);
+    r->name = pa_token();
+    pa_gobble("(");
+    r->params = pv_new();
+    for (int comma = 0; !pa_is(")"); comma = 1) {
+        if (comma) pa_gobble(",");
+        pv_add(r->params, (void *)pa_token());
+    }
+    pa_must(")");
+    pa_begin(), r->body = pa_stmt_seq(), pa_end("macro");
+    if (pa_is(";")) pa_token();
+    pa_expand(r->body, macros);
+    pa.in_macro = 0;
+    return r;
+}
+
+/* -------- labels, as ParseAlgorithm.AddLabelsToStmtSeq and MakeLabeledStmtSeq */
+
+static void pa_needs_label(PcNode *s) {
+    if (*s->lbl) return;
+    char *l;
+    do {
+        l = alloc(strlen(pc_opt.label_root) + 16);
+        sprintf(l, "%s%d", pc_opt.label_root, pa.next_label++);
+    } while (pv_has(pa.labels, l));
+    s->lbl = l, pa.added++;
+}
+
+/* Labels what must start a step: what follows a call, return or goto, a
+   while, and an assignment to a variable already assigned in the step.
+   Whether the next statement must be labeled; out, the variables assigned. */
+static int pa_add_labels(PV *seq, int first, int in_with, PV *in, PV *out) {
+    pv_set(out, in);
+    int need = first, had = 0;
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i];
+        if (*s->lbl) {
+            had = 1, out->n = 0;
+            if (in_with) pc_fail();
+        }
+        if (need) {
+            if (in_with) pc_fail();
+            pa_needs_label(s), need = 0, had = 1, out->n = 0;
+        }
+        PV *assigned = pv_new();
+        switch (s->kind) {
+        case P_LABELIF: {
+            PV *then = pv_new(), *els = pv_new();
+            need = pa_add_labels(s->body, 0, in_with, out, then);
+            need = pa_add_labels(s->els, 0, in_with, out, els) || need;
+            pv_set(out, pv_union(then, els));
+            break;
+        }
+        case P_LABELEITHER:
+            for (int j = 0; j < s->body->n; j++) {
+                PV *or = pv_new();
+                need = pa_add_labels(((PcNode *)s->body->v[j])->body, 0, in_with, out, or) || need;
+                pv_set(assigned, pv_union(or, assigned));
+            }
+            pv_set(out, assigned);
+            break;
+        case P_WHILE:
+            if (in_with) pc_fail();
+            pa_needs_label(s), had = 1, out->n = 0;
+            pa_add_labels(s->body, 0, 0, out, pv_new());
+            need = 0;
+            break;
+        case P_WITH: {
+            PV *with_in = pv_new();
+            if (in_with) pv_set(with_in, in);
+            need = pa_add_labels(s->body, 0, 1, with_in, assigned);
+            pv_set(out, assigned);
+            if (!in_with && !pv_disjoint(in, out)) pa_needs_label(s), had = 1, out->n = 0;
+            break;
+        }
+        default:
+            need = s->kind == P_GOTO;
+            if (s->kind == P_ASSIGN)
+                for (int j = 0; j < s->body->n; j++) {
+                    const char *v = ((PcNode *)s->body->v[j])->lhs->name;
+                    if (!pv_has(assigned, v)) pv_add(assigned, (void *)v);
+                }
+            if (s->kind == P_CALL || s->kind == P_CALLGOTO || s->kind == P_RETURN || s->kind == P_CALLRETURN) {
+                need = 1;
+                pv_add(assigned, "stack");
+                if (s->kind == P_RETURN || s->kind == P_CALLRETURN || (pa.procedure && !strcmp(s->name, pa.procedure)))
+                    for (int j = 0; j < pa.procedures->n; j++) {
+                        PcNode *p = pa.procedures->v[j];
+                        for (int k = 0; k < p->params->n; k++) pv_add(assigned, (void *)((PcNode *)p->params->v[k])->name);
+                        for (int k = 0; k < p->decls->n; k++) pv_add(assigned, (void *)((PcNode *)p->decls->v[k])->name);
+                    }
+            }
+            if (pv_disjoint(out, assigned)) pv_set(out, pv_union(out, assigned));
+            else {
+                if (in_with) pc_fail();
+                pa_needs_label(s), had = 1, pv_set(out, assigned);
+            }
+        }
+    }
+    return had || need;
+}
+
+static PV *pa_labeled(PV *seq);
+static void pa_fix_seq(PV *seq);
+
+/* Splits off from *unlab the statements from its first labeled one, as
+   labeled statements. */
+static PV *pa_split(PV **unlab) {
+    PV *rest = *unlab;
+    *unlab = pv_new();
+    while (rest->n && !*((PcNode *)rest->v[0])->lbl) pv_add(*unlab, rest->v[0]), pv_remove(rest, 0);
+    pa_fix_seq(*unlab);
+    return pa_labeled(rest);
+}
+
+static void pa_fix_seq(PV *seq) {
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i];
+        if (s->kind == P_LABELIF) s->lab = pa_split(&s->body), s->lab_els = pa_split(&s->els);
+        else if (s->kind == P_LABELEITHER) for (int j = 0; j < s->body->n; j++) { PcNode *c = s->body->v[j]; c->lab = pa_split(&c->body); }
+        else if (s->kind == P_WHILE) s->lab = pa_split(&s->body);
+    }
+}
+
+/* seq, of statements the first of which is labeled, as labeled statements. */
+static PV *pa_labeled(PV *seq) {
+    PV *r = pv_new();
+    for (int next = 0; next < seq->n; ) {
+        PcNode *s = seq->v[next], *ls = pc_node(P_LABELED);
+        if (!*s->lbl) pc_fail();
+        ls->name = s->lbl, ls->body = pv_new();
+        do pv_add(ls->body, seq->v[next++]); while (next < seq->n && !*((PcNode *)seq->v[next])->lbl);
+        pa_fix_seq(ls->body);
+        pv_add(r, ls);
+    }
+    return r;
+}
+
+/* The If and Either with no labeled statements are made so: 2 if seq has
+   labeled statements, 1 if it ends in a call, return or goto, else 0. */
+static int pa_classify(PV *seq);
+static void pa_classify_labeled(PV *seq) { for (int i = 0; i < seq->n; i++) pa_classify(((PcNode *)seq->v[i])->body); }
+
+static int pa_classify(PV *seq) {
+    int result = 0;
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i];
+        switch (s->kind) {
+        case P_LABELIF: {
+            int then = pa_classify(s->body), labeled = s->lab->n || s->lab_els->n;
+            pa_classify_labeled(s->lab);
+            int els = pa_classify(s->els);
+            pa_classify_labeled(s->lab_els);
+            result = labeled || then == 2 || els == 2 ? 2 : then + els > 0;
+            if (result < 2) {
+                PcNode *n = pc_node(P_IF);
+                n->x = s->x, n->body = s->body, n->els = s->els;
+                seq->v[i] = n;
+            }
+            break;
+        }
+        case P_LABELEITHER:
+            result = 0;
+            for (int j = 0; j < s->body->n; j++) {
+                PcNode *c = s->body->v[j];
+                int class = pa_classify(c->body);
+                if (class > result) result = class;
+                if (c->lab->n) result = 2, pa_classify_labeled(c->lab);
+            }
+            if (result < 2) {
+                PcNode *n = pc_node(P_EITHER);
+                n->body = pv_new();
+                for (int j = 0; j < s->body->n; j++) pv_add(n->body, ((PcNode *)s->body->v[j])->body);
+                seq->v[i] = n;
+            }
+            break;
+        case P_WITH: if ((result = pa_classify(s->body)) == 2) pc_fail(); break;
+        case P_WHILE:
+            if (i) pc_fail();
+            pa_classify(s->body), pa_classify_labeled(s->lab);
+            break;
+        case P_CALL: if (!(i < seq->n - 1 && ((PcNode *)seq->v[i + 1])->kind == P_RETURN)) result = 1; break;
+        case P_RETURN: case P_CALLRETURN: if (!pa.procedure) pc_fail(); result = 1; break;
+        case P_GOTO: case P_CALLGOTO: result = 1; break;
+        case P_ASSIGN: case P_WHEN: case P_PRINT: case P_ASSERT: case P_SKIP: case P_MACROCALL: break;
+        default: pc_fail();
+        }
+        if (result > 0) {
+            if (i == seq->n - 1) return result;
+            pc_fail();
+        }
+    }
+    return result;
+}
+
+static PV *pa_steps(PV *body) {
+    pa_add_labels(body, 1, 0, pv_new(), pv_new());
+    PV *r = pa_labeled(body);
+    pa_classify_labeled(r);
+    return r;
+}
+
+/* Whether the body is a single `while TRUE' with no labels in it, which
+   needs no pc. */
+static void pa_check_body(PV *body) {
+    if (!body->n) return;
+    PcNode *ls = body->v[0];
+    if (body->n > 1 || ls->kind != P_LABELED) { pa.omit_pc = 0; return; }
+    if (!ls->body->n) return;
+    PcNode *w = ls->body->v[0];
+    if (ls->body->n > 1 || w->kind != P_WHILE || w->x->lines->n != 1 || PX_LINE(w->x, 0)->n != 1
+        || strcmp(((PTok *)PX_LINE(w->x, 0)->v[0])->s, "TRUE")) { pa.omit_pc = 0; return; }
+    if (w->lab->n) pa.omit_pc = 0;
+    for (int i = 0; i < w->body->n; i++)
+        if (((PcNode *)w->body->v[i])->kind == P_LABELIF
+            || ((PcNode *)w->body->v[i])->kind == P_LABELEITHER || ((PcNode *)w->body->v[i])->kind == P_LABELED) { pa.omit_pc = 0; return; }
+}
+
+static void pa_check_macros(PV *macros) {
+    for (int i = 0; i < macros->n; i++)
+        for (int j = i + 1; j < macros->n; j++)
+            if (!strcmp(((PcNode *)macros->v[i])->name, ((PcNode *)macros->v[j])->name)) pc_fail();
+}
+
+static PcNode *pa_algorithm(int fair, Buf *says) {
+    memset(&pa, 0, sizeof pa);
+    pa.next_label = 1, pa.omit_pc = pc_opt.version >= 1500;
+    pa.labels = pv_new(), pa.procedures = pv_new(), pa.plus = pv_new(), pa.minus = pv_new(), pa.called = pv_new();
+    if (fair) pa_must("algorithm");
+    const char *name = pa_token();
+    if (pa_is("{")) pa.csyntax = 1, pa_must("{");
+    else pa.psyntax = 1;
+    PV *decls = pa_is("variable") || pa_is("variables") ? pa_var_decls(0) : pv_new();
+    PExpr *defs = px_new(NULL);
+    if (pa_is("define")) {
+        pa_must("define");
+        if (pa.csyntax) pa_gobble("{");
+        defs = pa_expr(1);
+        if (pa.psyntax) pa_gobble("end"), pa_gobble("define");
+        else pa_gobble("}");
+        pa_gobble(";");
+    }
+    PV *macros = pv_new();
+    while (pa_is("macro")) pv_add(macros, pa_macro(macros));
+    while (pa_is("procedure")) {
+        PcNode *p = pc_node(P_PROCEDURE);
+        pa_gobble("procedure");
+        p->name = pa.procedure = pa_token();
+        pa.plus = pv_new(), pa.minus = pv_new(), pa.called = pv_new();
+        pa_gobble("(");
+        p->params = pv_new();
+        for (int comma = 0; !pa_is(")"); comma = 1) {
+            if (comma) pa_gobble(",");
+            pv_add(p->params, pa_var_decl(1));
+        }
+        pa_must(")");
+        p->decls = pa_is("begin") || pa_is("{") ? pv_new() : pa_var_decls(1);
+        pa_begin(), p->body = pa_stmt_seq(), pa_end("procedure");
+        if (pa_is(";")) pa_token();
+        pa.procedure = NULL;
+        p->plus = pa.plus, p->minus = pa.minus, p->called = pa.called;
+        pv_add(pa.procedures, p), pa.omit_pc = 0;
+    }
+    PcNode *a;
+    if ((pa_is("fair") && (!strcmp(pa_peek(2), "process") || (!strcmp(pa_peek(2), "+") && !strcmp(pa_peek(3), "process")))) || pa_is("process")) {
+        a = pc_node(P_MULTI);
+        a->procs = pv_new();
+        while (pa_is("fair") || pa_is("process")) {
+            int fairness = !strcmp(pc_opt.fairness, "wf") ? 1 : !strcmp(pc_opt.fairness, "sf") ? 2 : 0;
+            if (pa_is("fair")) {
+                pa_must("fair"), fairness = 1;
+                if (pa_is("+")) pa_must("+"), fairness = 2;
+            }
+            PcNode *p = pc_node(P_PROCESS);
+            pa_gobble("process");
+            if (pa.csyntax) pa_gobble("(");
+            p->name = pa_token(), p->eq = pa_eq_or_in(), p->x = pa_expr(0), p->fair = fairness;
+            pa.plus = pv_new(), pa.minus = pv_new(), pa.called = pv_new();
+            if (pa.csyntax) pa_gobble(")");
+            if (!p->x->lines->n) pc_fail();
+            p->decls = pa_is("begin") || pa_is("{") ? pv_new() : pa_var_decls(0);
+            pa_begin(), p->body = pa_stmt_seq(), pa_end("process");
+            if (pa_is(";")) pa_token();
+            p->plus = pa.plus, p->minus = pa.minus, p->called = pa.called;
+            pv_add(a->procs, p);
+        }
+        pa_end("algorithm");
+        pa_check_macros(macros);
+        for (int i = 0; i < a->procs->n; i++) {
+            PcNode *p = a->procs->v[i];
+            pa_expand(p->body, macros), p->body = pa_steps(p->body);
+            pa_check_body(p->body);
+        }
+        for (int i = 0; i < pa.procedures->n; i++) {
+            PcNode *p = pa.procedures->v[i];
+            pa.procedure = p->name, pa_expand(p->body, macros), p->body = pa_steps(p->body);
+        }
+        if (pa.added) {
+            if (!pc_opt.label) pc_fail();
+            buf_puts(says, "Labels added.\n");
+        }
+    } else {
+        a = pc_node(P_UNI);
+        if (pc_opt.version == 1500 && pa_is("fair")) {
+            pa_gobble("fair");
+            if (pa_is("+")) pa_gobble("+");
+            pc_opt.fairness = "wf";
+        }
+        if (fair) {
+            if (*pc_opt.fairness && strcmp(pc_opt.fairness, "wf") && strcmp(pc_opt.fairness, "wfNext"))
+                buf_printf(says, "Warning: Option `%s' specified for --fair algorithm.\n", pc_opt.fairness);
+            pc_opt.fairness = "wf";
+        }
+        pa_begin();
+        a->body = pa_stmt_seq();
+        pa_check_macros(macros);
+        pa_expand(a->body, macros);
+        for (int i = 0; i < pa.procedures->n; i++) {
+            PcNode *p = pa.procedures->v[i];
+            pa.procedure = p->name, pa_expand(p->body, macros), p->body = pa_steps(p->body);
+        }
+        if (pa.csyntax) pa_gobble("}"), pa_gobble("}");
+        else pa_gobble("end"), pa_gobble("algorithm");
+        a->body = pa_steps(a->body);
+        if (pa.added) {
+            if (pa.has_label && !pc_opt.label) pc_fail();
+            buf_puts(says, "Labels added.\n");
+        }
+        if (pa.goto_done) pa.omit_pc = 0;
+        else pa_check_body(a->body);
+    }
+    if (pa.goto_used || pa.goto_done) pa.omit_pc = 0;
+    a->name = name, a->decls = decls, a->x = defs, a->macros = macros, a->prcds = pa.procedures;
+    return a;
+}
+
+/* -------- names, as pcal.PcalSymTab and pcal.PcalFixIDs */
+
+enum { S_GLOBAL, S_LABEL, S_PROCEDURE, S_PROCESS, S_PROCESSVAR, S_PROCEDUREVAR, S_PARAMETER };
+typedef struct { int type; const char *id, *context, *use; } PSym;
+typedef struct { const char *name, *ipc; PcNode *ast; } PProc;
+static struct { PSym *syms; int nsyms; PProc *procs; int nprocs, renamed; } pst;
+
+/* The symbol of type (any if < 0), id and context, or pst.nsyms. */
+static int st_find(int type, const char *id, const char *context) {
+    int i = 0;
+    while (i < pst.nsyms && !(id && !strcmp(pst.syms[i].id, id) && !strcmp(pst.syms[i].context, context) && (type < 0 || pst.syms[i].type == type))) i++;
+    return i;
+}
+
+static int st_var(int type) { return type == S_GLOBAL || type >= S_PROCESSVAR; }
+
+static void st_insert(int type, const char *id, const char *context, int must) {
+    int taken = type >= S_PROCESSVAR ? st_find(S_GLOBAL, id, "") < pst.nsyms || st_find(-1, id, context) < pst.nsyms
+                                     : st_find(type, id, context) < pst.nsyms;
+    if (taken && must) pc_fail();
+    if (!taken) PUSH(pst.syms, pst.nsyms, ((PSym){type, id, context, id}));
+}
+
+static const char *st_use(int type, const char *id, const char *context) {
+    int i = st_find(type, id, context);
+    return i < pst.nsyms ? pst.syms[i].use : id;
+}
+
+/* As PcalSymTab.UseThisVar: a variable of the context only. */
+static const char *st_use_var(const char *id, const char *context) {
+    int i = st_find(-1, id, context);
+    return i < pst.nsyms && st_var(pst.syms[i].type) ? pst.syms[i].use : id;
+}
+
+static int st_proc(const char *name) {
+    int i = 0;
+    while (i < pst.nprocs && !(name && !strcmp(pst.procs[i].name, name))) i++;
+    return i;
+}
+
+static void st_labeled(PV *seq, const char *context);
+static void st_stmts(PV *seq, const char *context) {
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i];
+        switch (s->kind) {
+        case P_WHILE: st_stmts(s->body, context), st_labeled(s->lab, context); break;
+        case P_IF: st_stmts(s->body, context), st_stmts(s->els, context); break;
+        case P_WITH: st_stmts(s->body, context); break;
+        case P_LABELIF:
+            st_stmts(s->body, context), st_labeled(s->lab, context), st_stmts(s->els, context), st_labeled(s->lab_els, context);
+            break;
+        case P_EITHER: for (int j = 0; j < s->body->n; j++) st_stmts(s->body->v[j], context); break;
+        case P_LABELEITHER:
+            for (int j = 0; j < s->body->n; j++) st_stmts(((PcNode *)s->body->v[j])->body, context), st_labeled(((PcNode *)s->body->v[j])->lab, context);
+            break;
+        case P_MACROCALL: pc_fail();
+        }
+    }
+}
+static void st_labeled(PV *seq, const char *context) {
+    for (int i = 0; i < seq->n; i++) st_insert(S_LABEL, ((PcNode *)seq->v[i])->name, context, 1), st_stmts(((PcNode *)seq->v[i])->body, context);
+}
+
+static int st_ambiguous(const char *use) {
+    int n = 0;
+    for (int i = 0; i < pst.nsyms; i++) n += !strcmp(pst.syms[i].use, use);
+    return n > 1;
+}
+
+/* The table of a's names, each renamed apart from the others it shares
+   its name with, as PcalSymTab.Disambiguate. */
+static void st_build(PcNode *a) {
+    memset(&pst, 0, sizeof pst);
+    st_insert(S_GLOBAL, "pc", "", 1);
+    if (a->prcds->n) st_insert(S_GLOBAL, "stack", "", 1);
+    for (int i = 0; i < a->decls->n; i++) st_insert(S_GLOBAL, ((PcNode *)a->decls->v[i])->name, "", 1);
+    for (int i = 0; i < a->prcds->n; i++) {
+        PcNode *p = a->prcds->v[i];
+        if (st_proc(p->name) < pst.nprocs) pc_fail();
+        PUSH(pst.procs, pst.nprocs, ((PProc){p->name, p->body->n ? ((PcNode *)p->body->v[0])->name : NULL, p}));
+        st_insert(S_PROCEDURE, p->name, "", 0);
+        for (int j = 0; j < p->decls->n; j++) st_insert(S_PROCEDUREVAR, ((PcNode *)p->decls->v[j])->name, p->name, 1);
+        for (int j = 0; j < p->params->n; j++) st_insert(S_PARAMETER, ((PcNode *)p->params->v[j])->name, p->name, 1);
+        st_labeled(p->body, p->name);
+    }
+    if (a->kind == P_UNI) st_labeled(a->body, "");
+    for (int i = 0; a->kind == P_MULTI && i < a->procs->n; i++) {
+        PcNode *p = a->procs->v[i];
+        for (int j = 0; j < i; j++) if (!strcmp(((PcNode *)a->procs->v[j])->name, p->name)) pc_fail();
+        st_insert(S_PROCESS, p->name, "", 0);
+        for (int j = 0; j < p->decls->n; j++) st_insert(S_PROCESSVAR, ((PcNode *)p->decls->v[j])->name, p->name, 1);
+        st_labeled(p->body, p->name);
+    }
+    for (int type = 0; type <= 7; type++)
+        for (int i = 0; i < pst.nsyms; i++) {
+            PSym *s = &pst.syms[i];
+            if (s->type != type) continue;
+            s->use = s->id;
+            for (int k = 1; type > 0 && st_ambiguous(s->use); k++) {
+                char tail[16] = "_";
+                if (k > (int)strlen(s->context) + 1) sprintf(tail, "%d", type);
+                else if (k > 1) tail[0] = s->context[k - 2];
+                s->use = pc_cat(s->use, tail);
+            }
+            pst.renamed |= strcmp(s->id, s->use) != 0;
+        }
+}
+
+static void fx_expr(PExpr *e, const char *context) {
+    PV *xs = pv_new(), *ids = pv_new();
+    for (int i = 0; i < e->lines->n; i++)
+        for (int j = 0; j < PX_LINE(e, i)->n; j++) {
+            PTok *t = PX_LINE(e, i)->v[j];
+            if (t->type != PT_IDENT) continue;
+            const char *use = st_use_var(t->s, context);
+            if (pv_has(ids, t->s) || !strcmp(use, t->s)) continue;
+            pv_add(ids, (void *)t->s), pv_add(xs, pc_expr1(use, PT_IDENT));
+        }
+    if (xs->n) px_subst_all(e, (PExpr **)xs->v, (const char **)ids->v, xs->n, 0);
+}
+
+static void fx_labeled(PV *seq, const char *context);
+static void fx_label_to(const char **l, const char *context) {
+    if (st_find(S_LABEL, *l, context) == pst.nsyms && strcmp(*l, "Done")) pc_fail();
+    *l = st_use(S_LABEL, *l, context);
+}
+
+static void fx_stmts(PV *seq, const char *context) {
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i];
+        if (s->x) fx_expr(s->x, context);
+        if (s->args) for (int j = 0; j < s->args->n; j++) fx_expr(s->args->v[j], context);
+        switch (s->kind) {
+        case P_WHILE: fx_stmts(s->body, context), fx_labeled(s->lab, context); break;
+        case P_IF: fx_stmts(s->body, context), fx_stmts(s->els, context); break;
+        case P_WITH: fx_stmts(s->body, context); break;
+        case P_LABELIF:
+            fx_stmts(s->body, context), fx_labeled(s->lab, context), fx_stmts(s->els, context), fx_labeled(s->lab_els, context);
+            break;
+        case P_EITHER: for (int j = 0; j < s->body->n; j++) fx_stmts(s->body->v[j], context); break;
+        case P_LABELEITHER:
+            for (int j = 0; j < s->body->n; j++) fx_stmts(((PcNode *)s->body->v[j])->body, context), fx_labeled(((PcNode *)s->body->v[j])->lab, context);
+            break;
+        case P_ASSIGN:
+            for (int j = 0; j < s->body->n; j++) {
+                PcNode *sa = s->body->v[j];
+                sa->lhs->name = st_use_var(sa->lhs->name, context), fx_expr(sa->lhs->x, context), fx_expr(sa->x, context);
+            }
+            break;
+        case P_CALL: case P_RETURN: case P_CALLRETURN: s->from = st_use(S_PROCEDURE, s->from, context); break;
+        case P_CALLGOTO: fx_label_to(&s->from, context); break;
+        case P_GOTO: fx_label_to(&s->name, context); break;
+        }
+        if (s->kind == P_CALL || s->kind == P_CALLRETURN || s->kind == P_CALLGOTO) s->name = st_use(S_PROCEDURE, s->name, context);
+    }
+}
+static void fx_labeled(PV *seq, const char *context) {
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *ls = seq->v[i];
+        ls->name = st_use(S_LABEL, ls->name, context), fx_stmts(ls->body, context);
+    }
+}
+
+static void fx_decls(PV *decls, const char *context) {
+    for (int i = 0; i < decls->n; i++) {
+        PcNode *d = decls->v[i];
+        d->name = st_use_var(d->name, context), fx_expr(d->x, context);
+    }
+}
+
+static void fx_labels(PV *labels, const char *context) {
+    for (int i = 0; i < labels->n; i++) labels->v[i] = (void *)st_use(S_LABEL, labels->v[i], context);
+}
+
+/* Renames a's names as the table has them, as PcalFixIDs.Fix; a process
+   comes to call what the procedures it calls call. */
+static void fx_algorithm(PcNode *a) {
+    fx_decls(a->decls, "");
+    PV *names = pv_new(), *called = pv_new();
+    for (int i = 0; i < a->prcds->n; i++) {
+        PcNode *p = a->prcds->v[i];
+        PProc *e = &pst.procs[st_proc(p->name)];
+        fx_decls(p->decls, p->name), fx_decls(p->params, p->name), fx_labeled(p->body, p->name);
+        fx_labels(p->plus, p->name), fx_labels(p->minus, p->name);
+        e->ipc = st_use(S_LABEL, e->ipc, p->name);
+        e->name = p->name = st_use(S_PROCEDURE, p->name, "");
+        pv_add(names, (void *)p->name), pv_add(called, p->called);
+    }
+    if (a->kind == P_UNI) { fx_labeled(a->body, ""); return; }
+    int n = names->n;
+    char *path = NEWN(char, (size_t)(n * n + 1));
+    for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) path[i * n + j] = (char)pv_has(called->v[i], names->v[j]);
+    for (int k = 0; k < n; k++) for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) path[i * n + j] |= path[i * n + k] && path[k * n + j];
+    for (int i = 0; i < n; i++) {
+        PcNode *p = a->prcds->v[i];
+        p->called = pv_new();
+        for (int j = 0; j < n; j++) if (path[i * n + j]) pv_add(p->called, names->v[j]);
+    }
+    for (int i = 0; i < a->procs->n; i++) {
+        PcNode *p = a->procs->v[i];
+        const char *name = p->name;
+        fx_decls(p->decls, name), fx_labeled(p->body, name), fx_labels(p->plus, name), fx_labels(p->minus, name);
+        p->name = st_use(S_PROCESS, name, "");
+        for (int j = 0; j < p->called->n; j++) {
+            int k = 0;
+            while (k < n && strcmp(names->v[k], p->called->v[j])) k++;
+            if (k == n) pc_fail();
+            for (int m = 0; m < n; m++) if (path[k * n + m] && !pv_has(p->called, names->v[m])) pv_add(p->called, names->v[m]);
+        }
+    }
+}
+
+/* -------- steps, as pcal.PcalTranslate.Explode */
+
+static PExpr *xe_new(void) { PExpr *e = px_new(NULL); pv_add(e->lines, pv_new()); return e; }
+static void xe(PExpr *e, int type, const char *s) { pv_add(pv_last(e->lines), pt_new(s, 0, type)); }
+static void xe_line(PExpr *e) { pv_add(e->lines, pv_new()); }
+static PExpr *xe_stack(PExpr *e, const char *op) {
+    xe(e, PT_IDENT, op), xe(e, PT_BUILTIN, "("), xe(e, PT_ADDED, "stack"), xe(e, PT_BUILTIN, ")");
+    return e;
+}
+static PExpr *xe_head(const char *field) {
+    PExpr *e = xe_stack(xe_new(), "Head");
+    xe(e, PT_BUILTIN, "."), xe(e, PT_IDENT, field);
+    return e;
+}
+
+static PcNode *xp_single(const char *var, PExpr *x) { PcNode *sa = pc_node(P_SINGLE); sa->lhs->name = var, sa->x = x; return sa; }
+static PcNode *xp_assign(const char *var, PExpr *x) {
+    PcNode *a = pc_node(P_ASSIGN);
+    a->body = pv_new(), pv_add(a->body, xp_single(var, x));
+    return a;
+}
+static PcNode *xp_update_pc(const char *next) { return xp_assign("pc", pc_expr1(next ? next : "null", PT_STRING)); }
+static PcNode *xp_check_pc(const char *label) {
+    PcNode *w = pc_node(P_WHEN);
+    w->x = xe_new(), xe(w->x, PT_ADDED, "pc"), xe(w->x, PT_BUILTIN, "="), xe(w->x, PT_STRING, label);
+    return w;
+}
+
+static int xp_true(PExpr *e) {
+    if (e->lines->n > 1) return 0;
+    PV *l = PX_LINE(e, 0);
+    if (l->n == 1) return !strcmp(((PTok *)l->v[0])->s, "TRUE");
+    return l->n == 3 && !strcmp(((PTok *)l->v[0])->s, "(") && !strcmp(((PTok *)l->v[1])->s, "TRUE") && !strcmp(((PTok *)l->v[2])->s, ")");
+}
+
+static const char *xp_procedure;   /* the procedure being made steps of */
+
+/* The frame a call pushes: where to return, the callee's locals. */
+static PExpr *xp_frame(PProc *to, const char *after) {
+    PExpr *e = xe_new();
+    xe(e, PT_BUILTIN, "<<"), xe(e, PT_BUILTIN, "["), xe(e, PT_IDENT, "procedure"), xe(e, PT_BUILTIN, "|->"), xe(e, PT_STRING, to->name), xe(e, PT_BUILTIN, ",");
+    xe_line(e), xe(e, PT_IDENT, "pc"), xe(e, PT_BUILTIN, "|->");
+    if (after) xe(e, PT_STRING, after);
+    else pv_append(pv_last(e->lines), PX_LINE(xe_head("pc"), 0));
+    PV *locals[2] = {to->ast->decls, to->ast->params};
+    for (int k = 0; k < 2; k++)
+        for (int i = 0; i < locals[k]->n; i++) {
+            const char *v = ((PcNode *)locals[k]->v[i])->name;
+            xe(e, PT_BUILTIN, ","), xe_line(e), xe(e, PT_IDENT, v), xe(e, PT_BUILTIN, "|->"), xe(e, PT_IDENT, v);
+        }
+    xe(e, PT_BUILTIN, "]"), xe(e, PT_BUILTIN, ">>"), xe_line(e), xe(e, PT_BUILTIN, "\\o");
+    if (after) xe(e, PT_ADDED, "stack");
+    else xe_stack(e, "Tail");
+    return e;
+}
+
+/* A call: ass, which pushes the frame, then sets the parameters; the
+   procedure's variables; its first label. */
+static PV *xp_enter(PcNode *ass, PProc *to, PV *args) {
+    PV *r = pv_new();
+    if (to->ast->params->n != args->n) pc_fail();
+    for (int i = 0; i < args->n; i++) pv_add(ass->body, xp_single(((PcNode *)to->ast->params->v[i])->name, args->v[i]));
+    pv_add(r, ass);
+    for (int i = 0; i < to->ast->decls->n; i++) {
+        PcNode *d = to->ast->decls->v[i];
+        pv_add(r, xp_assign(d->name, d->x));
+    }
+    pv_add(r, xp_update_pc(to->ipc));
+    return r;
+}
+
+static PV *xp_call(const char *to, PV *args, const char *next) {
+    int k = st_proc(to);
+    if (k == pst.nprocs) pc_fail();
+    return xp_enter(xp_assign("stack", xp_frame(&pst.procs[k], next)), &pst.procs[k], args);
+}
+
+static PV *xp_return(PcNode *s) {
+    if (!s->from) s->from = xp_procedure;
+    int k = st_proc(s->from);
+    if (k == pst.nprocs) pc_fail();
+    PV *r = pv_new(), *locals[2] = {pst.procs[k].ast->decls, pst.procs[k].ast->params};
+    pv_add(r, xp_assign("pc", xe_head("pc")));
+    for (int j = 0; j < 2; j++)
+        for (int i = 0; i < locals[j]->n; i++) {
+            const char *v = ((PcNode *)locals[j]->v[i])->name;
+            pv_add(r, xp_assign(v, xe_head(v)));
+        }
+    pv_add(r, xp_assign("stack", xe_stack(xe_new(), "Tail")));
+    return r;
+}
+
+static PV *xp_call_return(PcNode *s) {
+    int from = st_proc(s->from), to = st_proc(s->name);
+    if (!s->from || from == pst.nprocs || to == pst.nprocs) pc_fail();
+    PcNode *ass = pc_node(P_ASSIGN);
+    ass->body = pv_new();
+    if (strcmp(s->from, s->name)) {
+        PV *decls = pst.procs[from].ast->decls;
+        for (int i = 0; i < decls->n; i++) {
+            const char *v = ((PcNode *)decls->v[i])->name;
+            pv_add(ass->body, xp_single(v, xe_head(v)));
+        }
+        pv_add(ass->body, xp_single("stack", xp_frame(&pst.procs[to], NULL)));
+    }
+    return xp_enter(ass, &pst.procs[to], s->args);
+}
+
+typedef struct { PV *stmts, *labeled; int go; } PSteps;
+static PV *xp_labeled(PcNode *ls, const char *next);
+
+static PV *xp_labeled_seq(PV *seq, const char *next) {
+    PV *r = pv_new();
+    for (int i = 0; i < seq->n; i++) pv_append(r, xp_labeled(seq->v[i], i < seq->n - 1 ? ((PcNode *)seq->v[i + 1])->name : next));
+    return r;
+}
+
+static PSteps xp_last(PV *stmts, const char *next);
+
+static PSteps xp_with_goto(PV *stmts, const char *next) {
+    PSteps r = xp_last(stmts, next);
+    if (r.go) pv_add(r.stmts, xp_update_pc(next));
+    return r;
+}
+
+/* stmts with its last statement made a step's end, as
+   CopyAndExplodeLastStmt: an If or Either with labels in it split into
+   steps, a call or return made assignments; whether it then needs to go
+   to next. stmts is changed in place. */
+static PSteps xp_last(PV *stmts, const char *next) {
+    PSteps r = {pv_new(), pv_new(), 0};
+    if (!stmts || !stmts->n) { r.go = !pa.omit_pc; return r; }
+    PcNode *last = pv_last(stmts);
+    r.stmts = stmts;
+    switch (last->kind) {
+    case P_LABELIF: {
+        PcNode *f = last->lab->n ? last->lab->v[0] : NULL, *g = last->lab_els->n ? last->lab_els->v[0] : NULL, *n = pc_node(P_IF);
+        PSteps t = xp_with_goto(last->body, f ? f->name : next), e = xp_with_goto(last->els, g ? g->name : next);
+        n->x = last->x, n->body = t.stmts, n->els = e.stmts;
+        stmts->n--, pv_add(stmts, n);
+        pv_append(r.labeled, xp_labeled_seq(last->lab, next)), pv_append(r.labeled, xp_labeled_seq(last->lab_els, next));
+        pv_append(r.labeled, t.labeled), pv_append(r.labeled, e.labeled);
+        break;
+    }
+    case P_LABELEITHER: {
+        PcNode *n = pc_node(P_EITHER);
+        n->body = pv_new();
+        for (int i = 0; i < last->body->n; i++) {
+            PcNode *c = last->body->v[i];
+            PSteps o = xp_with_goto(c->body, c->lab->n ? ((PcNode *)c->lab->v[0])->name : next);
+            pv_add(n->body, o.stmts), pv_append(r.labeled, o.labeled), pv_append(r.labeled, xp_labeled_seq(c->lab, next));
+        }
+        stmts->n--, pv_add(stmts, n);
+        break;
+    }
+    case P_GOTO: stmts->n--, pv_add(stmts, xp_update_pc(last->name)); break;
+    case P_CALL: stmts->n--, pv_append(stmts, xp_call(last->name, last->args, next)); break;
+    case P_CALLGOTO: stmts->n--, pv_append(stmts, xp_call(last->name, last->args, last->from)); break;
+    case P_RETURN: stmts->n--, pv_append(stmts, xp_return(last)); break;
+    case P_CALLRETURN: stmts->n--, pv_append(stmts, xp_call_return(last)); break;
+    case P_IF: {
+        PSteps t = xp_last(last->body, next), e = xp_last(last->els, next);
+        pv_append(r.labeled, t.labeled), pv_append(r.labeled, e.labeled);
+        last->body = t.stmts, last->els = e.stmts;
+        if (!pa.omit_pc && !(r.go = t.go && e.go)) {
+            if (t.go) pv_add(last->body, xp_update_pc(next));
+            if (e.go) pv_add(last->els, xp_update_pc(next));
+        }
+        break;
+    }
+    case P_EITHER: {
+        int *go = NEWN(int, last->body->n);
+        r.go = 1;
+        for (int i = 0; i < last->body->n; i++) {
+            PSteps o = xp_last(last->body->v[i], next);
+            last->body->v[i] = o.stmts, pv_append(r.labeled, o.labeled), r.go &= go[i] = o.go;
+        }
+        for (int i = 0; !pa.omit_pc && !r.go && i < last->body->n; i++) if (go[i]) pv_add(last->body->v[i], xp_update_pc(next));
+        break;
+    }
+    case P_WITH: {
+        PSteps o = xp_last(last->body, next);
+        last->body = o.stmts, pv_append(r.labeled, o.labeled), r.go = o.go;
+        break;
+    }
+    default: r.go = 1;
+    }
+    if (pa.omit_pc) r.go = 0;
+    return r;
+}
+
+static PV *xp_while(PcNode *ls, const char *next) {
+    PcNode *w = ls->body->v[0], *n = pc_node(P_LABELED), *first = w->lab->n ? w->lab->v[0] : NULL;
+    PV *r = pv_new(), *rest = pv_copy(ls->body);
+    n->name = ls->name, n->body = pv_new();
+    if (!pa.omit_pc) pv_add(n->body, xp_check_pc(ls->name));
+    PSteps body = xp_with_goto(pv_copy(w->body), first ? first->name : ls->name);
+    pv_remove(rest, 0);
+    PSteps after = xp_with_goto(rest, next);
+    if (xp_true(w->x)) pv_append(n->body, body.stmts);
+    else {
+        PcNode *f = pc_node(P_IF);
+        f->x = w->x, f->body = body.stmts, f->els = after.stmts;
+        pv_add(n->body, f);
+    }
+    pv_add(r, n);
+    pv_append(r, xp_labeled_seq(w->lab, ls->name));
+    pv_append(r, body.labeled);
+    if (!xp_true(w->x)) pv_append(r, after.labeled);
+    return r;
+}
+
+static PV *xp_labeled(PcNode *ls, const char *next) {
+    if (ls->body->n && ((PcNode *)ls->body->v[0])->kind == P_WHILE) return xp_while(ls, next);
+    PcNode *n = pc_node(P_LABELED);
+    PSteps s = xp_with_goto(pv_copy(ls->body), next);
+    PV *r = pv_new();
+    n->name = ls->name, n->body = s.stmts;
+    if (!pa.omit_pc) pv_insert(n->body, 0, xp_check_pc(n->name)), pv_add(r, n);
+    pv_append(r, s.labeled);
+    return r;
+}
+
+/* The translator sorts each step's assignments by variable as it writes
+   them out (PcalTLAGen.SortSass): the tree's too, where they are shared. */
+static void pc_sort(PV *seq) {
+    for (int i = 0; i < seq->n; i++) {
+        PcNode *s = seq->v[i];
+        if (s->kind == P_LABELED || s->kind == P_WITH) pc_sort(s->body);
+        else if (s->kind == P_IF) pc_sort(s->body), pc_sort(s->els);
+        else if (s->kind == P_EITHER) for (int j = 0; j < s->body->n; j++) pc_sort(s->body->v[j]);
+        else if (s->kind == P_ASSIGN) {
+            PV *v = pv_copy(s->body), *r = pv_new();
+            while (v->n) {
+                int k = 0;
+                for (int j = 1; j < v->n; j++) if (strcmp(((PcNode *)v->v[k])->lhs->name, ((PcNode *)v->v[j])->lhs->name) > 0) k = j;
+                pv_add(r, v->v[k]), pv_remove(v, k);
+            }
+            s->body = r;
+        }
+    }
+}
+
+static void pc_steps(PcNode *a) {
+    PV *steps = pv_new();
+    for (int i = 0; i < a->prcds->n; i++) {
+        PcNode *p = a->prcds->v[i];
+        xp_procedure = p->name;
+        pv_append(steps, xp_labeled_seq(p->body, st_use(S_LABEL, "Error", "")));
+        xp_procedure = NULL;
+    }
+    if (a->kind == P_UNI) pv_append(steps, xp_labeled_seq(a->body, "Done"));
+    for (int i = 0; a->kind == P_MULTI && i < a->procs->n; i++) pv_append(steps, xp_labeled_seq(((PcNode *)a->procs->v[i])->body, "Done"));
+    pc_sort(steps);
+}
+
+/* -------- the module's text, as pcal.Validator */
+
+static char *pc_strndup(const char *s, size_t n) {
+    char *c = alloc(n + 1);
+    memcpy(c, s, n), c[n] = 0;
+    return c;
+}
+
+/* The lines with tabs made spaces to the next column of 8, and a space
+   after each, as trans.removeTabs. */
+static char **pc_detab(char **raw, int n) {
+    char **l = NEWN(char *, n);
+    for (int i = 0; i < n; i++) {
+        Buf b = {0};
+        int col = 0;
+        for (const unsigned char *p = (const unsigned char *)raw[i]; *p; p++) {
+            if (*p == '\t') do buf_puts(&b, " "); while (++col % 8);
+            else buf_add(&b, (const char *)p, 1), col += ((*p & 0xC0) != 0x80) + (*p >= 0xF0);
+        }
+        buf_puts(&b, " ");
+        l[i] = pc_strndup(b.s, b.n);
+        xfree(b.s);
+    }
+    return l;
+}
+
+static int pc_idchar(int c) { return isalnum(c) || c == '_' || c >= 0x80; }
+
+/* Past spaces, to the next line if need be; the line, or "". */
+static const char *pc_nonspace(char **l, int n, int *one, int *two) {
+    while (*one < n) {
+        while (l[*one][*two] == ' ') ++*two;
+        if (l[*one][*two]) return l[*one];
+        ++*one, *two = 0;
+    }
+    return "";
+}
+
+static int pc_version(const char *s) {
+    int v = 0, after = 0, decimals = 0;
+    for (; *s; s++)
+        if (isdigit((unsigned char)*s)) { v = 10 * v + (*s - '0'); if (after && ++decimals > 3) return -1; }
+        else if (*s == '.') after = 1;
+        else return -1;
+    while (decimals++ < 3) v *= 10;
+    return v;
+}
+
+/* The options of `PlusCal options (...)', as trans.parseAndProcessArguments
+   takes them from a file. */
+static void pc_options(char **args, int n) {
+    int first = 1, nof = 0;
+    static const char *const fair[] = {"wf", "sf", "wfNext", "nof", NULL};
+    for (int i = 0; i < n; i++) {
+        const char *o = args[i], *bare = o + (*o == '-');
+        if (pc_in(bare, (const char *const[]){"spec", "myspec", NULL})) {
+            pc_opt.specs |= 1 << (bare[0] == 'm');
+            if (pc_opt.specs == 3 || ++i == n) pc_fail();
+        } else if (!strcmp(bare, "termination")) pc_opt.termination = 1;
+        else if (pc_in(o, (const char *const[]){"-noold", "-nocfg", "-noDoneDisjunct", "noDoneDisjunct", NULL})) {}
+        else if (pc_in(bare, fair)) {
+            if (first) pc_opt.fairness = "", first = 0;
+            if (*pc_opt.fairness) pc_fail();
+            pc_opt.fairness = bare, nof |= !strcmp(bare, "nof");
+        } else if (!strcmp(bare, "label")) pc_opt.label = 1;
+        else if (!strcmp(bare, "labelRoot")) {
+            const char *r = ++i < n ? args[i] : "";
+            if (!isalpha((unsigned char)*r)) pc_fail();
+            for (const char *p = r; *p; p++) if (!isalnum((unsigned char)*p) && *p != '_') pc_fail();
+            pc_opt.label_root = r;
+        } else if (!strcmp(bare, "version")) {
+            int v = ++i < n ? pc_version(args[i]) : -1;
+            if (v < 0 || v > 1903) pc_fail();
+            pc_opt.version = v;
+        } else if (!strcmp(o, "-lineWidth")) {
+            char *end;
+            if (++i == n) pc_fail();
+            long v = strtol(args[i], &end, 10);
+            if (!*args[i] || *end || v < 60) pc_fail();
+        } else pc_fail();
+    }
+    if (pc_opt.termination && !*pc_opt.fairness && !nof) pc_opt.fairness = "wf";
+}
+
+/* Finds `PlusCal options (...)' as the Validator does, and takes them. */
+static void pc_find_options(char **l, int n) {
+    int one = 0, two = 0;
+    for (;;) {
+        int found = 0;
+        while (!found && one < n) {
+            const char *line = pc_nonspace(l, n, &one, &two);
+            unsigned char after = (unsigned char)line[two + 7];
+            if (!strncmp(line + two, "PlusCal", 7) && !(isalpha(after) || after == '_' || after >= 0x80)) found = 1, two += 7;
+            while (line[two] && line[two] != ' ') two++;
+        }
+        if (!found) return;
+        const char *line = pc_nonspace(l, n, &one, &two);
+        if (strncmp(line + two, "options", 7) || pc_idchar((unsigned char)line[two + 7])) continue;
+        two += 7, line = pc_nonspace(l, n, &one, &two);
+        if (line[two] != '(') pc_fail();
+        two++, line = pc_nonspace(l, n, &one, &two);
+        PV *args = pv_new();
+        while (one < n && line[two] != ')') {
+            if (line[two] == ',') two++;
+            else {
+                size_t k = strcspn(line + two, " ,)");
+                pv_add(args, pc_strndup(line + two, k)), two += (int)k;
+            }
+            line = pc_nonspace(l, n, &one, &two);
+        }
+        if (one == n) pc_fail();
+        pc_options((char **)args->v, args->n);
+        return;
+    }
+}
+
+/* The first line from i with tok1, spaces, then tok2, as trans.findTokenPair. */
+static int pc_token_pair(char **l, int n, int i, const char *tok1, const char *tok2) {
+    for (; i < n; i++) {
+        const char *a = strstr(l[i], tok1), *b = strstr(l[i], tok2);
+        if (!a) continue;
+        a += strlen(tok1);
+        while (*a == ' ') a++;
+        if (*a && a == b) return i;
+    }
+    return -1;
+}
+
+/* The algorithm's lines from where it begins, its comments made spaces
+   up to the `*)' that ends it, as ParseAlgorithm.uncomment. */
+static void pc_uncomment(int line, int col) {
+    int depth = 0;
+    for (int done = 0; !done && line < pc_nsrc; line++, col = 0) {
+        PLine *l = &pc_src[line];
+        int *c = l->c, n = l->n, string = 0, out = col;
+        for (; !done && col < n; col++) {
+            int ch = c[col], next = col + 1 < n ? c[col + 1] : 0;
+            if (ch == '(' && !string && next == '*') depth++, c[out++] = ' ', c[out++] = ' ', col++;
+            else if (ch == '*' && !string && next == ')') {
+                if (!depth) c[out++] = '*', c[out++] = ')', done = 1;
+                else depth--, c[out++] = ' ', c[out++] = ' ';
+                col++;
+            } else if (depth) c[out++] = ' ';
+            else if (string) {
+                if (ch == '"') string = 0;
+                else if (ch == '\\' && next) c[out++] = ch, ch = next, col++;
+                c[out++] = ch;
+            } else if (ch == '\\' && next == '*') c[out++] = ' ', col = n;
+            else string = ch == '"', c[out++] = ch;
+        }
+        if (string) pc_fail();
+        l->n = out;
+    }
+}
+
+static PLine pc_codepoints(const char *s) {
+    PLine l = {NEWN(int, strlen(s) + 1), 0};
+    for (const unsigned char *p = (const unsigned char *)s; *p; ) {
+        int c = *p++, k = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+        c &= k ? 0x3F >> k : 0x7F;
+        while (k-- && (*p & 0xC0) == 0x80) c = c << 6 | (*p++ & 0x3F);
+        l.c[l.n++] = c;
+    }
+    return l;
+}
+
+static unsigned pc_crc(const char *s, size_t n, unsigned crc) {
+    crc = ~crc;
+    while (n--) {
+        crc ^= (unsigned char)*s++;
+        for (int k = 0; k < 8; k++) crc = crc >> 1 ^ (0xEDB88320u & -(crc & 1));
+    }
+    return ~crc;
+}
+
+/* Regex helpers for the checksums' pattern: spaces as Java's \s. */
+static void re_space(const char **p) { while (**p && strchr(" \t\n\x0B\f\r", **p)) ++*p; }
+static int re_lit(const char **p, const char *s, int fold) {
+    size_t n = strlen(s);
+    if (fold ? strncasecmp(*p, s, n) : strncmp(*p, s, n)) return 0;
+    return *p += n, 1;
+}
+/* = "hex" or \in STRING: the hex, or re_none, or NULL for no match. */
+static const char re_none[] = "";
+static const char *re_sum(const char **p) {
+    re_space(p);
+    if (re_lit(p, "\\in", 0)) return re_space(p), re_lit(p, "STRING", 0) ? re_none : NULL;
+    if (!re_lit(p, "=", 0)) return NULL;
+    re_space(p);
+    if (!re_lit(p, "\"", 0)) return NULL;
+    const char *h = *p;
+    while (isxdigit((unsigned char)**p)) ++*p;
+    char *hex = pc_strndup(h, (size_t)(*p - h));
+    return re_lit(p, "\"", 0) ? hex : NULL;
+}
+static int re_name(const char **p, const char *what) {
+    if (!re_lit(p, "ch", 1)) return 0;
+    re_lit(p, "ec", 1);
+    if (!re_lit(p, "ksum(", 1)) return 0;
+    if (!strcmp(what, "pcal")) {
+        if (!re_lit(p, "p", 1)) return 0;
+        re_lit(p, "lus", 1);
+        return re_lit(p, "cal)", 1);
+    }
+    if (!re_lit(p, "tla", 1)) return 0;
+    re_lit(p, "+", 0);
+    return re_lit(p, ")", 0);
+}
+
+/* The checksums the translation's first line records, as Validator's
+   CHECKSUM_PATTERN finds them: re_none where it records none; 0 if none. */
+static int pc_recorded(const char *line, const char **pcal, const char **tla) {
+    for (const char *at = line; (at = strstr(at, "\\* BEGIN TRANSLATION")); at++) {
+        const char *p = at + 20, *start = p;
+        re_space(&p);
+        if (p == start || !re_lit(&p, "(", 0)) continue;
+        re_space(&p);
+        if (!re_name(&p, "pcal") || !(*pcal = re_sum(&p))) continue;
+        re_space(&p);
+        if (!re_lit(&p, "/\\", 0)) continue;
+        re_space(&p);
+        if (!re_name(&p, "tla") || !(*tla = re_sum(&p))) continue;
+        re_space(&p);
+        if (re_lit(&p, ")", 0)) return 1;
+    }
+    return 0;
+}
+
+/* SANY's warning on a module's PlusCal translation (pcal.Validator): 4803
+   if the algorithm and its translation have changed since the one was
+   made from the other, 4804 the algorithm alone, 4805 the translation
+   alone, or 0. raw is the module's lines, from its MODULE line to its
+   ====, one with `algorithm' past its start; says has what the
+   translator prints as it goes. Where this is unsure of the
+   translator's verdict, as where it fails, 0. */
+static int pluscal_check(char **raw, int n, Buf *says) {
+    if (setjmp(pc_jmp)) return says->n = 0, 0;
+    char **l = pc_detab(raw, n);
+    pc_find_options(l, n);
+    int line = 0, col = -1, fair = 0;
+    for (; line < n; line++) {
+        const char *at = strstr(l[line], "--algorithm");
+        if (!at && (at = strstr(l[line], "--fair"))) fair = 1;
+        if (at) { col = (int)(at - l[line]) + (fair ? 6 : 11); break; }
+    }
+    int begin = pc_token_pair(l, n, 0, "BEGIN", "TRANSLATION"), end = pc_token_pair(l, n, begin + 1, "END", "TRANSLATION");
+    if (begin < 0 || end < 0 || col < 0) return 0;
+    pc_src = NEWN(PLine, n), pc_nsrc = n;
+    for (int i = 0; i < n; i++) pc_src[i] = pc_codepoints(l[i]);
+    int cp = pc_codepoints(pc_strndup(l[line], (size_t)col)).n;
+    pc_uncomment(line, cp);
+    rd.line = line, rd.column = cp;
+    PcNode *a = pa_algorithm(fair, says);
+    st_build(a);
+    if (pst.renamed) buf_puts(says, "Warning: symbols were renamed.\n");
+    fx_algorithm(a);
+    pc_steps(a);
+    for (int i = 0; i < pst.nsyms; i++) if (pa.has_default && !strcmp(pst.syms[i].id, "defaultInitValue")) pc_fail();
+    const char *pcal, *tla;
+    if (!pc_recorded(l[begin], &pcal, &tla)) return 0;
+    Buf b = {0};
+    pp_depth = 0;
+    if (fair) buf_puts(&b, "fair");
+    else pp(&b, a);
+    char sum[16];
+    snprintf(sum, sizeof sum, "%x", pc_crc(b.s, b.n, 0));
+    xfree(b.s);
+    int pcal_changed = pcal != re_none && strcmp(pcal, sum), tla_changed = 0;
+    if (tla != re_none) {
+        unsigned crc = 0;
+        for (int i = begin + 1; i < end; i++) crc = pc_crc(raw[i], strlen(raw[i]), crc);
+        snprintf(sum, sizeof sum, "%x", crc);
+        tla_changed = strcmp(tla, sum) != 0;
+    }
+    return pcal_changed && tla_changed ? 4803 : pcal_changed ? 4804 : tla_changed ? 4805 : 0;
+}
+
+/* SANY's warnings on the PlusCal of the modules it checks, which it
+   prints once it has read them all. */
+static Buf pc_warnings, pc_raised;
+static int npc_warnings;
+
+/* Checks m's PlusCal as SANY does the root's and each module it reaches
+   as an extension, in the order it reads them. */
+static void pluscal_validate(Module *m) {
+    if (!m) {   /* the translator's defaults, before SANY reads the root */
+        pc_opt.version = 1903, pc_opt.fairness = "", pc_opt.label_root = "Lbl_";
+        return;
+    }
+    Buf says = {0};
+    int code = m->npluscal ? pluscal_check(m->pluscal, m->npluscal, &says) : 0;
+    if (says.n) printf("%s", says.s);
+    xfree(says.s);
+    static const char *const what[] = {
+        "Both the PlusCal algorithm and its TLA+ translation in module %s have changed since the last translation.",
+        "The PlusCal algorithm in module %s has changed since its last translation.",
+        "The TLA+ translation in module %s has changed since its last translation."};
+    if (!code || has_code(suppressed, code)) return;
+    Buf *b = as_error(code) ? (nraised++, buf_puts(&pc_raised, "Warning treated as error: "), &pc_raised) : &pc_warnings;
+    buf_printf(b, "In module %s\n\n", S(m->name));
+    buf_printf(b, what[code - 4803], S(m->name));
+    buf_puts(b, "\n\n\n\n");
+    npc_warnings++;
+}
+
+/* The lines of m in text, from its MODULE line to its ====, kept if
+   they may have an algorithm. */
+static void pluscal_keep(Module *m, const char *text) {
+    const char *start = text, *end;
+    for (int line = 1; *start && line < m->line; line++) start += strcspn(start, "\n"), start += *start == '\n';
+    end = start;
+    for (int line = m->line; *end && line <= m->eline; line++) end += strcspn(end, "\n"), end += *end == '\n';
+    int seen = 0;
+    for (const char *a = start; !seen && (a = strstr(a, "algorithm")) && a < end; a++) seen = a > start && a[-1] != '\n';
+    for (const char *p = start; seen && p < end; p++) {
+        size_t n = strcspn(p, "\n");
+        PUSH(m->pluscal, m->npluscal, xstrndup(p, n - (n && p[n - 1] == '\r')));
+        p += n;
+    }
 }
 
 /* SANY's semantic errors so far: it goes on past most, to report them all. */
@@ -32579,7 +34754,7 @@ static void reset_check(void) {
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
-    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(semantic_found); Z(nsemantic_found); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
+    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);
@@ -32896,6 +35071,8 @@ static int check_model(const ManyanOptions *o) {
     validating = o->validate_trace != NULL;
     if (validating) root->extends[root->nextends++] = intern("_TraceValidation");
     read_in_sany_order(root, te_spec && !o->lint, o->load_trace != NULL);   /* SANY alone reads no trace module */
+    if (npc_warnings) printf("Warnings (%d) during syntax parsing of %.*s:\n\n\n%s%s", npc_warnings,
+                             (int)(strlen(path) - (o->lint ? 0 : 4)), path, pc_warnings.s ? pc_warnings.s : "", pc_raised.s ? pc_raised.s : "");
     load_references(root);
     finish_module(root);
     resolve_module(root);

@@ -1,0 +1,6 @@
+Warnings (1) during syntax parsing of pluscal_both.tla:
+
+In module pluscal_both
+
+Both the PlusCal algorithm and its TLA+ translation in module pluscal_both have changed since the last translation.
+OK

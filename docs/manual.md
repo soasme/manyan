@@ -814,6 +814,11 @@ Known gaps, not decisions, each to be closed:
   the [full benchmark](fullbench.md) gives.
 - `-symbolic` and `-typecheck`: what Apalache does that they do not is in
   [Apalache gaps](apalache-gaps.md).
-- `-lint` does not check a module's PlusCal translation. SANY translates
-  the algorithm again and reports a translation older than its algorithm
-  (4803, 4804, 4805), labels it would add, or symbols it would rename.
+- A module's PlusCal translation is checked as SANY checks it, for
+  `-lint` and a check alike: a translation older than its algorithm
+  (4803, 4804, 4805), labels the translator would add, symbols it would
+  rename. Where the translator fails on the algorithm, SANY prints why
+  (`Unrecoverable error`) and may still warn; Manyan says nothing for
+  that module. So too where SANY would fail as it writes the
+  translation, and for a module SANY reads first by `INSTANCE` and later
+  by `EXTENDS`, which SANY checks and Manyan does not.
