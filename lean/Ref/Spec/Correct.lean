@@ -11,8 +11,9 @@ means it, that value (`ev_sound`), its state standing for the moment
 The fragment: literals, `BOOLEAN`, state variables, primed or not, and
 `UNCHANGED e`; names bound to values or to definitions, the module's or
 `LET x == d`; operators, the module's or `LET F(x, ...) == d`, applied to
-expressions; `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in` and `\notin`
-(of `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X` and record sets too), `\subseteq`, `\subset`, `\supseteq`, `\supset`,
+expressions; `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in`, `\notin` and
+`\subseteq` (of `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X` and
+record sets too), `\subseteq`, `\subset`, `\supseteq`, `\supset`,
 `\cup`, `\cap`, `\`, `UNION`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`,
 `+`, `-`, `*`, `\div`, `%`, `<`, `<=`, `>`, `>=`, unary `-`; `Len`, `Head`,
 `Tail`, `\o`, `Append`, `SubSeq`; over a set, `\A`, `\E`, `CHOOSE`,
@@ -258,7 +259,7 @@ inductive Core : List _root_.String → Expr → Prop
   | letIn {O} {x : _root_.String} {d body : Expr} : x ∉ reserved → Core O d → Core O body → Core O (.letIn x [] d body)
   | prime {O e} : Core O e → Core O (.op "'" [e])
   | unchanged {O e} : Core O e → Core O (.op "UNCHANGED" [e])
-  | memSet {O o a S} : (o = "\\in" ∨ o = "\\notin") → Core O a → SetE O S → Core O (.op o [a, S])
+  | memSet {O o a S} : (o = "\\in" ∨ o = "\\notin" ∨ o = "\\subseteq") → Core O a → SetE O S → Core O (.op o [a, S])
   | pre {O o} {args : List Expr} : (o, args.length) ∈ preOps → (∀ a ∈ args, Core O a) → Core O (.op o args)
   | letOp {O} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → Core O d → Core (x :: O) body → Core O (.letIn x ps d body)
@@ -572,7 +573,7 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {O ρ ρ' e} (hr : EnvRep M 
       obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved]) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | @memSet _ o a S ho' ca cs =>
-      have ho : o ∈ coreOps := by rcases ho' with rfl | rfl <;> simp [coreOps]
+      have ho : o ∈ coreOps := by rcases ho' with rfl | rfl | rfl <;> simp [coreOps]
       have ⟨l1, l2⟩ := hr.lookup_core ho
       simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
       rw [den_coreOp ho l2, den_coreOp ho l2]
@@ -1060,7 +1061,7 @@ theorem eval_rep {n : _root_.Nat}
         exact eq_rep h hι r1 r2 eb
     · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
   | @memSet _ o a S ho' ca cs =>
-    have ho : o ∈ coreOps := by rcases ho' with rfl | rfl <;> simp [coreOps]
+    have ho : o ∈ coreOps := by rcases ho' with rfl | rfl | rfl <;> simp [coreOps]
     have ⟨l1, l2⟩ := hr.lookup_core ho
     generalize hc : tie Oracle.exec w n = c at ih ihS ev
     have hl : c.lookup ρ o = none := by rw [← hc, lookup_eq, hw, l1]
@@ -1069,11 +1070,11 @@ theorem eval_rep {n : _root_.Nat}
     simp only [List.map_cons, List.map_nil]
     rcases op_shape c (σ := σ) (args := [a, S]) hl ho with e1 | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ | ⟨_, _, h', -⟩
     rotate_left
-    · rcases ho' with rfl | rfl <;> exact absurd h' (by decide)
-    · rcases ho' with rfl | rfl <;> rcases h' with h' | h' <;> exact absurd h' (by decide)
-    · rcases ho' with rfl | rfl <;> rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
+    · rcases ho' with rfl | rfl | rfl <;> exact absurd h' (by decide)
+    · rcases ho' with rfl | rfl | rfl <;> rcases h' with h' | h' <;> exact absurd h' (by decide)
+    · rcases ho' with rfl | rfl | rfl <;> rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
     rw [e1] at ev
-    obtain ⟨vs, e2, e3⟩ := strictOp_vals (by rcases ho' with rfl | rfl <;> decide) ev fun b hb vb eb => by
+    obtain ⟨vs, e2, e3⟩ := strictOp_vals (by rcases ho' with rfl | rfl | rfl <;> decide) ev fun b hb vb eb => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
       rcases hb with rfl | rfl
       · exact force_ground c (ih σ m hs ρ ρ' b vb hr ca eb).1
@@ -1082,7 +1083,7 @@ theorem eval_rep {n : _root_.Nat}
     obtain ⟨ga, wa, ea'⟩ := ih σ m hs ρ ρ' a va hr ca ea
     have mS := (ihS σ m hs ρ ρ' S vS hr cs eS).memRep h hι
     subst hc
-    rcases ho' with rfl | rfl
+    rcases ho' with rfl | rfl | rfl
     · rw [strict_in] at e3
       obtain ⟨b, eb, rfl⟩ := bool_map_ok e3
       refine rep_of_holds (isBool_mem h) ?_
@@ -1095,6 +1096,7 @@ theorem eval_rep {n : _root_.Nat}
       refine rep_of_holds isBool_not ?_
       show M.holds (M.not (M.mem _ _)) ↔ _
       rw [holds_not, ea', ← mS n va b ga wa eb]; cases b <;> simp
+    · exact subseteq_memRep h ⟨ga, wa, ea'⟩ mS e3
   | @pre _ o args ho hargs =>
     obtain ⟨l1, -⟩ := hr.lookup_prelude (pre_reserved _ ho)
     generalize hc : tie Oracle.exec w n = c at ih ev

@@ -1134,4 +1134,23 @@ theorem recordSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {fields : List (
     · cases ep; cases e; exact lazy rfl
   · cases ep; cases e; exact lazy rfl
 
+/-- `A \subseteq S` of an enumerated `A`, as `\in` answers of `S`. -/
+theorem subseteq_memRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb : MemRep M ι w b B)
+    (e : (tie Oracle.exec w k).strict "\\subseteq" [a, b] = .ok r) : Rep M ι r (M.subset A B) := by
+  have e' : (tie Oracle.exec w k).strict2 "\\subseteq" a b = .ok r := by rw [← e]; unfold Ctx.strict; rfl
+  rw [strict2_subseteq] at e'
+  obtain ⟨t, et, rfl⟩ := bool_map_ok e'
+  obtain ⟨ga, wa, rfl⟩ := ra
+  show Rep M ι _ (M.bAll _ _)
+  refine rep_of_holds isBool_All ?_
+  cases ga with
+  | @set l gl =>
+    unfold Ctx.all at et
+    rw [all_memRep rb (fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩) et, holds_bAll, ofVal_set]
+    simp only [holds_mem_enum h, List.mem_map]
+    constructor
+    · intro hl u hu; exact hl _ ⟨u, hu, rfl⟩
+    · rintro hx x ⟨u, hu, rfl⟩; exact hx u hu
+  | _ => simp [Ctx.all, unknown, throw, throwThe, MonadExceptOf.throw] at et
+
 end Ref.Spec.Model
