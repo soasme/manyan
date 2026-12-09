@@ -427,6 +427,7 @@ def subseteq (A B : Val) : M Bool := c.all A (c.mem · B)
 def domain : Val → M Val
   | .fcn g => pure (.set (g.map Prod.fst))
   | .lazy (.fcn d ..) => pure d
+  | .str s => pure (.set ((List.range s.length).map fun (i : Nat) => .int (Int.ofNat i + 1)))
   | _ => undef "DOMAIN of a value that is not a function"
 
 /-- The orders of a list: each `a :: l`'s puts `a` at each place of each of `l`'s. -/
@@ -499,12 +500,18 @@ def constant : String → M Val
   | "$any" => unknown "a quantifier or CHOOSE over all values"
   | x => unknown s!"the name {x}"
 
-/-- `FALSE` for a value that is not a function on a finite set, as a
+/-- `FALSE` for a function that is not one on a finite set, as a
 sequence, a tuple and a record are. -/
 def notFinite : Val → M Bool
   | .lazy (.fcn (.lazy d) ..) => if d.infinite then pure false
                                  else unknown "a function on a set not enumerated where its graph is needed"
   | _ => pure false
+
+/-- `v \in S` for a set `S` of functions, `v` not one the reference
+writes as a finite one: `FALSE` for a function, open for a value of
+another kind, which TLA⁺ may let be one, as a string is. -/
+def notFcn (v : Val) : M Bool :=
+  if v.isFcn then notFinite v else c.O.apart "\\in a set of functions of a value that is not one"
 
 /-- A sequence's elements. A function kept unevaluated over a set not
 enumerated may be one: `notFinite` tells. -/
@@ -513,6 +520,7 @@ def seqArg (v : Val) : M (List Val) :=
   | some l => pure l
   | none => do
     let _ ← notFinite v
+    if v matches .str _ then unknown "a string as the sequence of its characters, which the reference does not take apart"
     undef "a sequence operand that is not a sequence"
 
 def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr) : M Val :=
@@ -832,29 +840,32 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
 def member (v : Val) : Val → M Bool
   | .set l => anyOf (l.map (c.eq v))
   | .lazy s => match s with
-    | .nat => pure (match v with | .int n => n ≥ 0 | _ => false)
-    | .int => pure (match v with | .int _ => true | _ => false)
-    | .string => pure (match v with | .str _ => true | _ => false)
+    -- A value of another kind may be one, as TLA⁺ leaves open: `apart`.
+    | .nat => match v with | .int n => pure (n ≥ 0) | _ => c.O.apart "\\in Nat of a value that is not a number"
+    | .int => match v with | .int _ => pure true | _ => c.O.apart "\\in Int of a value that is not a number"
+    | .string => match v with
+      | .str _ | .fcn [] => pure true   -- `<<>>` is `""`
+      | _ => c.O.apart "\\in STRING of a value that is not a string"
     | .filter S x p ρ σ => do
       if !(← c.mem v S) then return false
       c.ev σ ((x, .val v) :: ρ) p >>= asBool
     | .cup A B => anyOf [c.mem v A, c.mem v B]
     | .diff A B => do pure ((← c.mem v A) && !(← c.mem v B))
     | .union sets => anyOf (sets.map (c.mem v))
-    | .subset S => if v.isSet then c.subseteq v S else pure false
+    | .subset S => if v.isSet then c.subseteq v S else c.O.apart "\\in SUBSET S of a value that is not a set"
     -- A recursive function on an enumerated set is as its graph, which
     -- these sets need: a value is forced only here.
     | .product fs => do
       let v ← c.force v
       match v.seq? with
       | some l => if l.length == fs.length then allOf ((l.zip fs).map fun (x, F) => c.mem x F) else pure false
-      | none => notFinite v
+      | none => c.notFcn v
     | .seq S => do
       let v ← c.force v
       match v.seq? with
       | some l => allOf (l.map (c.mem · S))
-      | none => notFinite v
-    | .funSet A B => if !v.isFcn then pure false else do
+      | none => c.notFcn v
+    | .funSet A B => if !v.isFcn then c.notFcn v else do
       if !(← c.eq (← domain v) A) then return false
       c.all A fun k => do c.mem (← c.app v k) B
     | .recordSet fields => do
@@ -863,9 +874,17 @@ def member (v : Val) : Val → M Bool
       | .fcn g => do
         if !(← c.eq (.set (g.map Prod.fst)) (.set (fields.map (Val.str ·.1)))) then return false
         allOf (fields.map fun (f, S) => do c.mem (← c.app v (.str f)) S)
-      | _ => notFinite v
+      | _ => c.notFcn v
     | .fcn .. => c.O.apart "\\in a function"
   | _ => c.O.apart "\\in a value that is not a set"
+
+/-- A string is a sequence of characters, which TLA⁺ leaves open
+(*Specifying Systems* 16.1.10): it differs from a function enumerated
+with another number of keys or a key a number outside its domain. -/
+def strDiffers : Val → Val → Bool
+  | .str s, .fcn g | .fcn g, .str s =>
+    g.length != s.length || g.any fun (k, _) => match k with | .int i => i < 1 || s.length < i | _ => false
+  | _, _ => false
 
 /-- `a = b`: extensional, and unspecified between values of different
 kinds, as a string and a set. -/
@@ -896,6 +915,7 @@ def equal (a b : Val) : M Bool :=
       | .lazy .nat, .lazy .nat | .lazy .int, .lazy .int | .lazy .string, .lazy .string => pure true
       | .lazy s, .set _ | .set _, .lazy s => if s.infinite then pure false else c.O.same (c.mem · a) (c.mem · b)
       | _, _ => c.O.same (c.mem · a) (c.mem · b)
+    else if strDiffers a b then pure false
     else c.O.apart "= between values of different kinds"
 
 /-- The value a function's graph maps `a` to. -/
@@ -910,6 +930,9 @@ def apply (f a : Val) : M Val :=
   | .lazy (.fcn S x e ρ σ) => do
     -- `$self` is the function, in the body of a recursive definition.
     if ← c.mem a S then c.ev σ ((x, .val a) :: ("$self", .val f) :: ρ) e
+    else undef "a function applied outside its domain"
+  | .str s => do
+    if ← c.mem a (← domain (.str s)) then undef "a character of a string, which TLA⁺ leaves open"
     else undef "a function applied outside its domain"
   | _ => undef "application of a value that is not a function"
 

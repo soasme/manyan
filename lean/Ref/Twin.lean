@@ -521,10 +521,16 @@ section
 variable {χ : (Val → Prop) → Val} {w : World} {m : Nat}
 
 /-- `v = f` for values of different kinds, one a function. -/
-theorem equal_apart (c : Ctx) {v f : Val} (hv : v.isFcn = false) (hf : f.isFcn = true) (hs : f.isSet = false) :
-    c.equal v f = c.O.apart "= between values of different kinds" ∧
-      c.equal f v = c.O.apart "= between values of different kinds" := by
+theorem equal_kinds (c : Ctx) {v f : Val} (hv : v.isFcn = false) (hf : f.isFcn = true) (hs : f.isSet = false) :
+    let k := fun a b => if Ctx.strDiffers a b then pure false else c.O.apart "= between values of different kinds"
+    c.equal v f = k v f ∧ c.equal f v = k f v := by
   cases v <;> cases f <;> simp_all [Ctx.equal, Val.isFcn, Val.isSet]
+
+theorem equal_apart (c : Ctx) (hO : c.O = .classical χ) {v f : Val} (hv : v.isFcn = false) (hf : f.isFcn = true)
+    (hs : f.isSet = false) : c.equal v f = .ok false ∧ c.equal f v = .ok false := by
+  obtain ⟨h1, h2⟩ := equal_kinds c hv hf hs
+  rw [h1, h2, hO]
+  constructor <;> (dsimp only; split <;> rfl)
 
 /-- `v = A` and `v = B`, for twins `A` and `B` one level deep. -/
 theorem equal_lift {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
@@ -534,7 +540,7 @@ theorem equal_lift {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
   | set hy hs hi hm =>
     rcases hv with hv | ⟨h, rfl, -⟩
     · exact equal_twin (n := m + 1) hy hs hi hm hv
-    · rw [(equal_apart _ rfl rfl rfl).2, (equal_apart _ (isFcn_of_isSet hs) rfl rfl).2]
+    · rw [(equal_apart _ (tie_O ..) rfl rfl rfl).2, (equal_apart _ (tie_O ..) (isFcn_of_isSet hs) rfl rfl).2]
       exact Agree.refl
   | fcn hk hD hi hm _ happ =>
     rcases hv with hv | ⟨h, rfl, hh, hn⟩
@@ -544,7 +550,7 @@ theorem equal_lift {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
         · rfl
         · exact isFcn_of_isSet hu
         · rfl
-      rw [(equal_apart _ hvf rfl rfl).1, (equal_apart _ hvf rfl rfl).1]
+      rw [(equal_apart _ (tie_O ..) hvf rfl rfl).1, (equal_apart _ (tie_O ..) hvf rfl rfl).1]
       exact Agree.refl
     · exact equal_fcn_twin (n := m) hk happ hD hi hm rfl hh hn
 
@@ -636,7 +642,7 @@ theorem equal_lift_left {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
       simp only [Val.isSet, ite_true]
       rw [classical_same, ite_eq_right fun h => not_decided χ w (m + 1) ha has h.2]
       exact Agree.err_right
-    · rw [(equal_apart _ rfl rfl rfl).1, (equal_apart _ (isFcn_of_isSet hs) rfl rfl).1]
+    · rw [(equal_apart _ (tie_O ..) rfl rfl rfl).1, (equal_apart _ (tie_O ..) (isFcn_of_isSet hs) rfl rfl).1]
       exact Agree.refl
   | fcn hk hD hi hm hm3 happ =>
     rcases hv with hv | ⟨h, rfl, hh, -⟩
@@ -646,7 +652,7 @@ theorem equal_lift_left {A B : Val} (h : Twin0 χ w m A B) {v} (hv : Probe' v) :
         · rfl
         · exact isFcn_of_isSet hu
         · rfl
-      rw [(equal_apart _ hvf rfl rfl).2, (equal_apart _ hvf rfl rfl).2]
+      rw [(equal_apart _ (tie_O ..) hvf rfl rfl).2, (equal_apart _ (tie_O ..) hvf rfl rfl).2]
       exact Agree.refl
     · exact equal_fcn_twin_left hk hD hi hm hm3 happ hh
 

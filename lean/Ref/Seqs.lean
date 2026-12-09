@@ -138,7 +138,7 @@ theorem len_tuple (l : List Val) : (tie O w (n + 2)).strict1 "Len" (tuple l) = .
   rfl
 
 theorem seqArg_tuple (l : List Val) : Ctx.seqArg (tuple l) = .ok l := by
-  rw [Ctx.seqArg, seq?_tuple]; rfl
+  unfold Ctx.seqArg; rw [seq?_tuple]; rfl
 
 /-- `Head(s) == s[1]`. -/
 theorem head_tuple (l : List Val) :

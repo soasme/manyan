@@ -1412,6 +1412,11 @@ theorem Fcn.notFinite {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : 
     | lazy s => simp only [Ctx.notFinite, hS.2.1 s rfl, Bool.false_eq_true, ite_false]; exact Good.unknown
     | _ => simp [Atoms, Val.isSet] at hS
 
+theorem Fcn.notFcn {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val → α} (h : Fcn χ w j k V V' F P G)
+    (hf : Forced F) (hg : ∀ g, F ≠ .fcn g) {c : Ctx} {Φ : Bool → Prop} : Good (c.notFcn F) Φ := by
+  have : F.isFcn := by rcases h.2 with ⟨g, rfl, -⟩ | ⟨S, x, e, ρ, σ, rfl, -⟩ <;> rfl
+  simp only [Ctx.notFcn, this, ite_true]; exact h.notFinite hf hg
+
 /-- An enumerated function's domain, the keys of its pairs. -/
 theorem Fcn.keys {α : Type} {j k} {V V' : α → Val → Prop} {g P} {G : Val → α} (h : Fcn χ w j k V V' (.fcn g) P G) : ∀ v, v ∈ g.map Prod.fst ↔ P v := by
   rcases h.2 with ⟨_, e, hg, hc, -⟩ | ⟨_, _, _, _, _, e, -⟩ <;> cases e
@@ -2904,7 +2909,7 @@ theorem RecVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ fs Ts g F R}
         exact ⟨fun h => ⟨h1, fun v hv => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hv; exact h p hp⟩,
           fun h p hp => h.2 _ (List.mem_map.2 ⟨p, hp, rfl⟩)⟩
     · rename_i hne
-      exact hF''.notFinite hf fun g' e => hne g' e
+      exact hF''.notFcn hf fun g' e => hne g' e
 
 /-! ## Products, for membership -/
 

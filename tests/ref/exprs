@@ -91,3 +91,13 @@ IF 1 = "a" THEN 1 ELSE 1
 IF <<>>[1] THEN 1 ELSE 2
 (<<>>[1] \in {1}) \in BOOLEAN
 1 \in (3 \cup {1})
+DOMAIN "abc"
+"abc"[1] = "abc"[1]
+"abc"[4]
+"ab" = <<1>>
+"ab" = [x \in {0, 1} |-> 1]
+"ab" = <<1, 2>>
+<<>> \in STRING
+"a" \in Nat
+1 \in SUBSET {1}
+Tail("abc")

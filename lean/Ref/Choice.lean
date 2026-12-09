@@ -361,6 +361,12 @@ theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .
   cases ha <;> cases hb
   all_goals try (unfold Ctx.equal at h; simp [Val.isFcn, Val.isSet] at h; simp [Val.feq]; exact hc.apart _ _ h; done)
   all_goals try (unfold Ctx.equal at h; simp [pure, Except.pure] at h; subst h; rw [Val.feq]; done)
+  -- a string and a function: `FALSE`, or as `apart`
+  all_goals try (unfold Ctx.equal at h
+                 simp only [Val.isFcn, Val.isSet, Bool.false_and, Bool.and_false, Bool.false_eq_true, ite_false] at h
+                 simp only [Val.feq]
+                 split at h <;> first | (cases h; rfl) | exact hc.apart _ _ h
+                 done)
   · -- sets
     rename_i x hx y hy
     unfold Ctx.equal at h

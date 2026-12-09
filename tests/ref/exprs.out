@@ -25,7 +25,7 @@ FALSE
 3
 "abc"
 TRUE
-undefined: a sequence operand that is not a sequence
+unknown: a string as the sequence of its characters, which the reference does not take apart
 (<<1, 1>> :> 2 @@ <<1, 2>> :> 3 @@ <<2, 1>> :> 3 @@ <<2, 2>> :> 4)
 <<"b", 1>>
 {11, 12, 21, 22}
@@ -91,3 +91,13 @@ unknown: a condition TLA⁺ leaves open (= between values of different kinds)
 unknown: a condition TLA⁺ leaves open (a function applied outside its domain)
 unknown: an operand that is a Boolean TLA⁺ leaves open (a function applied outside its domain)
 unknown: \cup of a value whose elements TLA⁺ leaves open
+{1, 2, 3}
+TRUE
+undefined: a function applied outside its domain
+FALSE
+FALSE
+undefined: = between values of different kinds
+TRUE
+undefined: \in Nat of a value that is not a number
+undefined: = between values of different kinds
+unknown: a string as the sequence of its characters, which the reference does not take apart

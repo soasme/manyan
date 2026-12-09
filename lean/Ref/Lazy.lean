@@ -84,7 +84,7 @@ def lt2 : Val := .lazy (.filter (.lazy .nat) "x" (.op "<" [.name "x", .int 2]) [
 /-- `{0, 1}`. -/
 def pair : Val := .set [.int 0, .int 1]
 
-theorem mem_lt2 (O n v) : (tie O {} (n + 4)).mem v lt2 =
+theorem mem_lt2 (χ n v) : (tie (.classical χ) {} (n + 4)).mem v lt2 =
     .ok (match v with | .int j => decide (0 ≤ j) && decide (j < 2) | _ => false) := by
   rw [tie_mem]
   unfold lt2 Ctx.member
@@ -95,7 +95,7 @@ theorem mem_lt2 (O n v) : (tie O {} (n + 4)).mem v lt2 =
     by_cases hj : 0 ≤ j
     · simp [pure, Except.pure, bind, Except.bind, hj, lt_two, asBool]
     · simp [pure, Except.pure, bind, Except.bind, hj]
-  all_goals simp [Ctx.member, pure, Except.pure, bind, Except.bind]
+  all_goals simp [Ctx.member, tie_O, Oracle.classical, pure, Except.pure, bind, Except.bind]
 
 theorem mem_pair (χ w n v) : (tie (.classical χ) w (n + 2)).mem v pair =
     .ok (match v with | .int j => j == 0 || j == 1 | _ => false) := by
@@ -290,8 +290,8 @@ theorem equal_lazy {c : Ctx} {s} (C : Val) (h : (Val.lazy s).isSet) (hs : s.infi
   unfold Ctx.equal
   rw [isFcn_of_isSet h]
   cases C
-  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Lazy.infinite]
-  all_goals cases s <;> simp_all [Val.isSet, Lazy.infinite]
+  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Ctx.strDiffers, Lazy.infinite]
+  all_goals cases s <;> simp_all [Val.isSet, Ctx.strDiffers, Lazy.infinite]
 
 theorem equal_lazy_right {c : Ctx} {s} (C : Val) (h : (Val.lazy s).isSet) (hs : s.infinite = false) :
     c.equal C (.lazy s) = if C.isSet then c.O.same (c.mem · C) (c.mem · (.lazy s))
@@ -299,8 +299,8 @@ theorem equal_lazy_right {c : Ctx} {s} (C : Val) (h : (Val.lazy s).isSet) (hs : 
   unfold Ctx.equal
   rw [isFcn_of_isSet h]
   cases C
-  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Val.isFcn, Lazy.infinite]
-  all_goals cases s <;> simp_all [Val.isSet, Val.isFcn, Lazy.infinite]
+  case lazy t => cases s <;> cases t <;> simp_all [Val.isSet, Val.isFcn, Ctx.strDiffers, Lazy.infinite]
+  all_goals cases s <;> simp_all [Val.isSet, Val.isFcn, Ctx.strDiffers, Lazy.infinite]
 
 /-- `v \in S`, whether `S` is kept unevaluated or not. -/
 theorem mem_agree {c : Ctx} {A B} (hm : SameMembers c A B) (v) : Agree (c.mem v A) (c.mem v B) :=
@@ -403,7 +403,8 @@ def Val.atom : Val → Bool
 theorem equal_atom (c : Ctx) (hO : c.O.Apart) {u : Val} (hu : u.atom) (v) :
     c.equal v u = .ok true ↔ v = u := by
   cases u <;> simp [Val.atom] at hu <;> cases v <;>
-    simp [Ctx.equal, Val.isFcn, Val.isSet, pure, Except.pure] <;> exact fun h => nomatch hO _ _ h
+    simp [Ctx.equal, Val.isFcn, Val.isSet, pure, Except.pure] <;>
+    first | exact fun h => nomatch hO _ _ h | (split <;> first | simp | exact fun h => nomatch hO _ _ h)
 
 theorem equal_atom_ok {χ} (c : Ctx) (hO : c.O = .classical χ) {u : Val} (hu : u.atom) (v) :
     ∃ b, c.equal v u = .ok b := by
@@ -708,7 +709,8 @@ theorem mem_natNoA (v) : (tie (.classical χ) w (n + 3)).mem v natNoA = .ok (nat
     !(← anyOf [(tie (.classical χ) w n).equal v (.str "a")])) : M Bool) = _
   rw [equal_str χ _ (tie_O ..)]
   cases v <;> simp [Ctx.member, natMem, anyOf, bind, Except.bind, pure, Except.pure]
-  rename_i t; cases t == "a" <;> rfl
+  case str t => cases t == "a" <;> rfl
+  all_goals rfl
 
 theorem mem_natNoA' (v) : (tie (.classical χ) w (n + 4)).mem v natNoA' = .ok (natMem v) := by
   show (do
@@ -802,7 +804,9 @@ theorem mem_emptyAt (O n v) : (tie O {} (n + 3)).mem v
     if !(← (tie O {} (n + 2)).mem v (.lazy .nat)) then return false
     (tie O {} (n + 2)).ev St.empty [("x", .val v)] (.op "=" [emptyAt, emptyAt]) >>= asBool : M Bool) = _
   rw [h]
-  cases v <;> simp [tie_mem, Ctx.member, bind, Except.bind, pure, Except.pure, asBool] <;> split <;> simp <;> omega
+  cases v
+  case int => simp [tie_mem, Ctx.member, bind, Except.bind, pure, Except.pure, asBool]; split <;> simp <;> omega
+  all_goals simp only [tie_mem, Ctx.member, tie_O]; rcases O.apart _ with _ | ⟨_ | _⟩ <;> rfl
 
 /-! ## Sets of sets: membership no depth decides -/
 

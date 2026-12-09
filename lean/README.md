@@ -742,7 +742,12 @@ What the proofs rest on but do not cover, each checked another way:
   `0 ^ 0`, `1 \div 0`, a set or function TLA⁺ leaves unspecified, and
   `1 = "a"`. TLA⁺ does not say that values of different kinds differ: a
   string might be a set, so the reference that runs leaves it open,
-  though the definition takes them apart, one answer TLA⁺ allows. What
+  though the definition takes them apart, one answer TLA⁺ allows. So
+  `"a" \in Nat` and `1 \in SUBSET {1}` are undefined too. A string is
+  the sequence of its characters, which TLA⁺ leaves open: `DOMAIN "abc"`
+  is `{1, 2, 3}`, `"ab" = <<1>>` is `FALSE`, `"abc"[1]` and
+  `"ab" = <<1, 2>>` are undefined, and `Tail("abc")`, a string the
+  reference does not take apart, is unknown. What
   TLA⁺ leaves open about members does not leave open sets of different
   sizes: `{1} = SUBSET {1, 2}` is `FALSE`, as the members of each set,
   with nothing kept unevaluated, differ from each other, and the sets
