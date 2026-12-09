@@ -140,6 +140,18 @@ the search explores is a path of that graph, through the same states
 (`graph_path`), so where `ref model` says a property holds, no run
 satisfies the fairness and violates it (`Model.check_holds`, by
 `Model.violatedIn_false`).
+The formula is the one `toLtl` writes of the property, in negation
+normal form, its definitions expanded and its parts of constant level
+folded (`Ref/Temporal.lean`). It holds of a behavior just where the
+property means it does, `[]` as `Ltl.Sat` has it, and `<>F == ~[]~F`,
+`F ~> G == [](F => <>G)`, `WF_v(A) == []([]ENABLED <<A>>_v =>
+<><<A>>_v)` and `SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v` as
+*Specifying Systems* defines them (`TSat`), of a behavior along which
+its atoms have values (`toLtl_sat`). A part folded is the same in every
+state: an expression of constant level, of no variable, prime, `ENABLED`
+or `UNCHANGED`, evaluates alike in every state (`tie_const`). So where `ref model` says a property holds, it
+holds, so defined, of every fair run of the system it searched along
+which its atoms have values (`Model.check_holds_tsat`).
 Where it finds a fair cycle, the tableau gives its counterexample as a
 lasso, and `ref model` reports the violation only if the lasso passes
 `Model.validate`, the check `ref trace` makes. A lasso that passes is a

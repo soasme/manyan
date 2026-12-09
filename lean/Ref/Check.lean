@@ -342,53 +342,59 @@ def Ltl.disj : Ltl α → Ltl α → Ltl α
   | .ff, g | g, .ff => g
   | f, g => .or f g
 
-mutual
-/-- A size `toLtl` shrinks: `<=>`, `~>`, `WF_`, `SF_` and `IF` outweigh
-what it writes them as. -/
-def Expr.tsize : Expr → Nat
-  | .op o args => (if ["<=>", "~>", "WF_", "SF_", "IF"].contains o then 10 else 1) * (1 + Expr.tsizes args)
-  | .bind _ _ s b => 1 + s.tsize + b.tsize
-  | .letIn _ _ d b => 1 + d.tsize + b.tsize
-  | _ => 1
-def Expr.tsizes : List Expr → Nat
-  | [] => 0
-  | e :: es => e.tsize + Expr.tsizes es
-end
-
 /-- The value of an expression of constant level, the same in every
 state (`tie_const`), if it is a Boolean. -/
 def constBool (c : Ctx) (ρ : Env) (e : Expr) : Option Bool :=
   if c.constLevel 100 ρ e then (c.ev .empty ρ e >>= asBool).toOption else none
+
+/-- A part not temporal (or its negation, if not `pos`): its atom, or the
+constant it is, if of constant level. -/
+def leaf (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
+  match constBool c ρ e with
+  | some b => if b == pos then .tt else .ff
+  | none => .atom (e, ρ) pos
 
 /-- `e` (or `~e`, if not `pos`) in negation normal form; `depth` the
 definitions expanded to reach it. A part of constant level is a
 constant: a side it decides decides `/\` or `\/`, whatever the other
 side is. -/
 def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Formula := do
-  if !temporal c ρ 64 e then return match constBool c ρ e with
-    | some b => if b == pos then .tt else .ff
-    | none => .atom (e, ρ) pos
+  if !temporal c ρ 64 e then return leaf c ρ pos e
   if h : depth > 1000 then unknown "a temporal formula nested too deep" else
-  let both (f g : Formula → Formula → Formula) (a b : Formula) := if pos then f a b else g a b
+  -- `f /\ g` (`f \/ g`, if not `pos`), and its dual
+  let and (f g : Formula) := if pos then Ltl.conj f g else Ltl.disj f g
+  let or (f g : Formula) := if pos then Ltl.disj f g else Ltl.conj f g
+  let always (f : Formula) := if pos then Ltl.always f else Ltl.eventually f
+  let eventually (f : Formula) := if pos then Ltl.eventually f else Ltl.always f
   match e with
   | .op "~" [a] => toLtl c ρ (!pos) a depth
-  | .op "/\\" [a, b] => do pure (both .conj .disj (← toLtl c ρ pos a depth) (← toLtl c ρ pos b depth))
-  | .op "\\/" [a, b] => do pure (both .disj .conj (← toLtl c ρ pos a depth) (← toLtl c ρ pos b depth))
-  | .op "=>" [a, b] => do pure (both .disj .conj (← toLtl c ρ (!pos) a depth) (← toLtl c ρ pos b depth))
-  | .op "<=>" [a, b] => toLtl c ρ pos (.op "/\\" [.op "=>" [a, b], .op "=>" [b, a]]) depth
-  | .op "[]" [a] => do let x ← toLtl c ρ pos a depth; pure (if pos then .always x else .eventually x)
-  | .op "<>" [a] => do let x ← toLtl c ρ pos a depth; pure (if pos then .eventually x else .always x)
-  | .op "~>" [a, b] => toLtl c ρ pos (.op "[]" [.op "=>" [a, .op "<>" [b]]]) depth
-  -- WF_v(A) == <>[](ENABLED <<A>>_v) => []<><<A>>_v; SF_v(A): []<> in place of <>[].
-  | .op "WF_" [v, a] => toLtl c ρ pos (.op "=>" [.op "<>" [.op "[]" [.op "ENABLED" [.op "<<A>>_" [a, v]]]],
-                                         .op "[]" [.op "<>" [.op "<<A>>_" [a, v]]]]) depth
-  | .op "SF_" [v, a] => toLtl c ρ pos (.op "=>" [.op "[]" [.op "<>" [.op "ENABLED" [.op "<<A>>_" [a, v]]]],
-                                         .op "[]" [.op "<>" [.op "<<A>>_" [a, v]]]]) depth
+  | .op "/\\" [a, b] => do pure (and (← toLtl c ρ pos a depth) (← toLtl c ρ pos b depth))
+  | .op "\\/" [a, b] => do pure (or (← toLtl c ρ pos a depth) (← toLtl c ρ pos b depth))
+  | .op "=>" [a, b] => do pure (or (← toLtl c ρ (!pos) a depth) (← toLtl c ρ pos b depth))
+  -- (a => b) /\ (b => a)
+  | .op "<=>" [a, b] => do
+    let ab := or (← toLtl c ρ (!pos) a depth) (← toLtl c ρ pos b depth)
+    pure (and ab (or (← toLtl c ρ (!pos) b depth) (← toLtl c ρ pos a depth)))
+  | .op "[]" [a] => do pure (always (← toLtl c ρ pos a depth))
+  | .op "<>" [a] => do pure (eventually (← toLtl c ρ pos a depth))
+  -- [](a => <>b)
+  | .op "~>" [a, b] => do
+    let na ← toLtl c ρ (!pos) a depth
+    pure (always (or na (eventually (← toLtl c ρ pos b depth))))
+  -- WF_v(A) == <>[](ENABLED <<A>>_v) => []<><<A>>_v, its premise negated: []<>~ENABLED <<A>>_v.
+  -- SF_v(A): []<> in place of <>[], negated <>[]~.
+  | .op "WF_" [v, a] => pure (or (always (eventually (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
+                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a, v])))))
+  | .op "SF_" [v, a] => pure (or (eventually (always (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
+                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a, v])))))
   | .op "IF" [p, a, b] =>
     -- a guard of constant level is a constant: the formula is the branch it chooses
     match constBool c ρ p with
     | some g => toLtl c ρ pos (if g then a else b) depth
-    | none => toLtl c ρ pos (.op "\\/" [.op "/\\" [p, a], .op "/\\" [.op "~" [p], b]]) depth
+    | none => do
+      -- (p /\ a) \/ (~p /\ b)
+      let pa := and (leaf c ρ pos p) (← toLtl c ρ pos a depth)
+      pure (or pa (and (leaf c ρ (!pos) p) (← toLtl c ρ pos b depth)))
   | .letIn x ps d b => toLtl c ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) pos b depth
   | .bind .all x s b | .bind .ex x s b => do
     let quantified := match e with | .bind .all .. => true | _ => false
@@ -405,14 +411,8 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
       else toLtl c (ps.zip (args.map (c.arg ρ)) ++ ρ') pos body (depth + 1)
     | _ => unknown s!"the temporal operator {f}"
   | _ => unknown "a temporal formula of this form"
-termination_by (1001 - depth, e.tsize)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; omega)
-    | (apply Prod.Lex.right
-       first
-         | (split <;> simp [Expr.tsize, Expr.tsizes] <;> omega)
-         | (simp [Expr.tsize, Expr.tsizes] <;> omega))
+termination_by (1001 - depth, sizeOf e)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
 
 /-- A formula's conjuncts. -/
 def Ltl.conjuncts : Formula → List Formula
