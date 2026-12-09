@@ -225,4 +225,47 @@ theorem tail_def {δ : DEnv} {κ} {g : Den (.fcn κ)} {m : Nat}
   simp only [D.arith, D.get_mk, Val.shift]
   exact Den.eqv_refl _ _
 
+/-- Sequences.tla: `Seq(S) == UNION {[1..n -> S] : n \in Nat}`. -/
+def seqDef (S : Expr) : Expr :=
+  .op "UNION" [.bind .map "n" (.name "Nat") (.op "->" [.op ".." [.int 1, .name "n"], S])]
+
+#guard reads "UNION {[1..n -> S] : n \\in Nat}" (seqDef (.name "S"))
+
+/-- `Seq(S)` is its definition, of a set `S`: the same members. -/
+theorem seq_def {δ : DEnv} (hδ : δ.Std) {κ} {S : Den (.set κ)} (hs : δ.val "S" = ⟨.set κ, S⟩)
+    (hk : δ.kind (.bind .map "n" (.name "Nat") (.op "->" [.op ".." [.int 1, .name "n"], .name "S"])) =
+      .set (.set (.fcn κ))) :
+    Den.eqv (.set (.fcn κ)) ((den δ (seqDef (.name "S"))).get (.set (.fcn κ)))
+      ((den δ (.op "Seq" [.name "S"])).get (.set (.fcn κ))) := by
+  have hn : den δ (.name "Nat") = ⟨.set .atom, fun v => ∃ i : Nat, v = .int i⟩ := hδ.nat
+  have hb : ∀ i : Nat, den (δ.bind "n" ⟨.atom, .int i⟩) (.op "->" [.op ".." [.int 1, .name "n"], .name "S"]) =
+      ⟨.set (.fcn κ), Den.recs (keys i) fun _ => S⟩ := by
+    intro i
+    have hr : den (δ.bind "n" ⟨.atom, .int i⟩) (.op ".." [.int 1, .name "n"]) = D.arith ".." 1 i := by
+      rw [den_range]; simp [den, DEnv.bind]
+    have hS : (δ.bind "n" ⟨.atom, .int i⟩).val "S" = ⟨.set κ, S⟩ := by simp [DEnv.bind, hs]
+    simp only [den, hr, hS, D.arith]
+    congr 1
+    funext f
+    simp only [Den.funs, Den.recs, range_keys]
+  have hU : den δ (seqDef (.name "S")) = ⟨.set (.fcn κ), fun f => ∃ T, Den.mem (.set (.fcn κ))
+      (fun z => ∃ y, (∃ i : Nat, y = .int i) ∧ den (δ.bind "n" ⟨.atom, y⟩)
+        (.op "->" [.op ".." [.int 1, .name "n"], .name "S"]) = ⟨.set (.fcn κ), z⟩) T ∧
+      Den.mem (.fcn κ) T f⟩ := by
+    unfold seqDef; rw [den, den_map hn hk]; rfl
+  have hQ : den δ (.op "Seq" [.name "S"]) = ⟨.set (.fcn κ), fun f => ∃ n, Den.recs (keys n) (fun _ => S) f⟩ := by
+    rw [den]; simp only [den, hs]
+  rw [hU, hQ, D.get_mk, D.get_mk, Den.eqv_set]
+  intro d
+  simp only [Den.mem_iff]
+  constructor
+  · rintro ⟨d', ⟨T, ⟨T', ⟨y, ⟨i, rfl⟩, hy⟩, hT⟩, ⟨f, hf, hdf⟩⟩, hd⟩
+    rw [hb] at hy
+    simp only [D.mk.injEq, heq_eq_eq, true_and] at hy
+    subst hy
+    obtain ⟨x, hx, hfx⟩ := (hT f).1 ⟨f, hf, Den.eqv_refl _ _⟩
+    exact ⟨x, ⟨i, hx⟩, Den.eqv_trans hd (Den.eqv_trans hdf hfx)⟩
+  · rintro ⟨d', ⟨i, hi⟩, hd⟩
+    exact ⟨d', ⟨_, ⟨_, ⟨.int i, ⟨i, rfl⟩, hb i⟩, Den.eqv_refl _ _⟩, ⟨d', hi, Den.eqv_refl _ _⟩⟩, hd⟩
+
 end Ref
