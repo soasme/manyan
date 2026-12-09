@@ -691,4 +691,144 @@ theorem funSet_rep (hι : ∀ x y, ι x = ι y → x = y) {n : _root_.Nat} {ks v
     rw [at_ t htt i hi (by rw [(tmem t htt).1]; exact hi), ofVal_set, holds_mem_enum h]
     exact List.mem_map_of_mem ((tmem t htt).2 _ (List.getElem_mem _))
 
+theorem ofVal_tuple {vs : List Val} (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v) :
+    M.ofVal ι (Ref.tuple vs) = M.seqOf (vs.map (M.ofVal ι)) := by
+  rw [← (rep_tuple h hvs).2.2, tuple_eq h]
+
+/-- `S1 \X ... \X Sn` of enumerated sets, enumerated: every model's. -/
+theorem tuples_rep {ls : List (List Val)} {ts : List (List Val)} (gl : ∀ l ∈ ls, ∀ u ∈ l, Ground u ∧ M.Wf ι u)
+    (ht : Ctx.tuples ls = some ts) :
+    Rep M ι (.set (ts.map Ref.tuple)) (M.Product (M.tuple (ls.map fun l => M.ofVal ι (.set l)))) := by
+  have mt := mem_tuples ht
+  have tmem : ∀ t ∈ ts, ∀ u ∈ t, Ground u ∧ M.Wf ι u := fun t htt u hu => by
+    obtain ⟨hl, hall⟩ := (mt t).1 htt
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
+    exact gl _ (List.getElem_mem (by omega)) _ (hall i hi)
+  refine ⟨.set fun v hv => ?_, wf_set.2 fun v hv => ?_, ?_⟩
+  · obtain ⟨t, htt, rfl⟩ := List.mem_map.1 hv; exact (rep_tuple h (tmem t htt)).1
+  · obtain ⟨t, htt, rfl⟩ := List.mem_map.1 hv; exact (rep_tuple h (tmem t htt)).2.1
+  refine ext h fun x => ?_
+  rw [holds_mem_Product h, ofVal_set, holds_mem_enum h, List.map_map, List.mem_map]
+  constructor
+  · rintro ⟨hf, hdom, hval⟩
+    classical
+    have pick : ∀ i (hi : i < ls.length), ∃ v, v ∈ ls[i] ∧ M.ofVal ι v = M.fapply x (M.ofInt (i + 1)) :=
+      fun i hi => by
+      have := hval i (by simpa using hi)
+      rw [List.getElem_map, ofVal_set, holds_mem_enum h, List.mem_map] at this
+      exact this
+    let t := (List.range ls.length).attach.map fun i =>
+      Classical.choose (pick i.1 (List.mem_range.1 i.2))
+    have hlt : t.length = ls.length := by simp [t]
+    have tspec : ∀ i (hi : i < t.length), t[i] ∈ ls[i]'(by omega) ∧
+        M.ofVal ι t[i] = M.fapply x (M.ofInt (i + 1)) := fun i hi => by
+      simp only [t, List.getElem_map, List.getElem_attach, List.getElem_range]
+      exact Classical.choose_spec (pick i _)
+    have htt : t ∈ ts := (mt t).2 ⟨hlt, fun i hi => (tspec i hi).1⟩
+    refine ⟨t, htt, ?_⟩
+    simp only [Function.comp, ofVal_tuple h (tmem t htt)]
+    unfold seqOf
+    apply h.fcnEqual _ _ (h.fcnIsAFcn _ _) hf
+    · rw [DOMAIN_Fcn h, hdom]; simp only [List.length_map]
+      exact holds_eq.2 (by rw [hlt])
+    · rw [holds_bAll, hdom]
+      intro z hz
+      obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hz
+      have hi' : i < t.length := by simp at hi; omega
+      rw [← seqOf, seqOf_apply h (l := t.map (M.ofVal ι)) (by simpa using hi'), List.getElem_map, (tspec i hi').2]
+      exact holds_eq.2 rfl
+  · rintro ⟨t, htt, rfl⟩
+    obtain ⟨hl, hall⟩ := (mt t).1 htt
+    simp only [Function.comp, ofVal_tuple h (tmem t htt)]
+    refine ⟨by unfold seqOf; exact h.fcnIsAFcn _ _, by unfold seqOf; rw [DOMAIN_Fcn h, List.length_map, List.length_map, hl],
+      fun i hi => ?_⟩
+    rw [seqOf_apply h (by simpa [hl] using hi), List.getElem_map, List.getElem_map, ofVal_set, holds_mem_enum h]
+    exact List.mem_map_of_mem (hall i (by simpa [hl] using hi))
+
+/-- A product with an empty factor is empty. -/
+theorem product_empty {Ss : List U} (he : ∃ i, ∃ hi : i < Ss.length, Ss[i] = M.emptyset) :
+    M.Product (M.tuple Ss) = M.emptyset := by
+  refine ext h fun x => ?_
+  rw [holds_mem_Product h]
+  obtain ⟨i, hi, e⟩ := he
+  simp only [iff_false_intro (not_mem_empty h x), iff_false]
+  rintro ⟨-, -, hall⟩
+  exact not_mem_empty h _ (e ▸ hall i hi)
+
+/-- `[k1 : S1, ...]` of enumerated sets, enumerated: every model's. -/
+theorem records_rep {names : List _root_.String} (hn : names.Nodup) {ls : List (List Val)}
+    (hlen : names.length = ls.length) {ts : List (List Val)} (gl : ∀ l ∈ ls, ∀ u ∈ l, Ground u ∧ M.Wf ι u)
+    (ht : Ctx.tuples ls = some ts) :
+    Rep M ι (.set (ts.map fun t => .fcn ((names.map Val.str).zip t)))
+      (M.EnumFuncSet (M.tuple (names.map M.str)) (M.tuple (ls.map fun l => M.ofVal ι (.set l)))) := by
+  have mt := mem_tuples ht
+  let ks := names.map Val.str
+  have hks : ks.length = ls.length := by simp [ks, hlen]
+  have gk : ∀ u ∈ ks, Ground u ∧ M.Wf ι u := fun u hu => by
+    obtain ⟨s, -, rfl⟩ := List.mem_map.1 hu; exact ⟨.str s, by rw [Wf] <;> simp⟩
+  have nd : (ks.map (M.ofVal ι)).Nodup := by
+    simp only [ks, List.map_map]
+    refine List.Pairwise.map _ (fun a b hab e => hab ?_) hn
+    simpa using str_inj h (by simpa using e)
+  have hstr : ks.map (M.ofVal ι) = names.map M.str := by simp [ks]
+  have tmem : ∀ t ∈ ts, t.length = ks.length ∧ ∀ i (h1 : i < t.length) (h2 : i < ls.length), t[i] ∈ ls[i] :=
+    fun t htt => by
+    obtain ⟨hl, hall⟩ := (mt t).1 htt
+    exact ⟨by omega, fun i h1 _ => hall i h1⟩
+  have tgw : ∀ t ∈ ts, ∀ u ∈ t, Ground u ∧ M.Wf ι u := fun t htt u hu => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
+    exact gl _ (List.getElem_mem (by have := (tmem t htt).1; omega)) _ ((tmem t htt).2 i hi (by
+      have := (tmem t htt).1; omega))
+  have rt : ∀ t ∈ ts, Ground (.fcn (ks.zip t)) ∧ M.Wf ι (.fcn (ks.zip t)) := fun t htt =>
+    zip_rep h (tmem t htt).1 gk (tgw t htt) nd
+  have at_ : ∀ t ∈ ts, ∀ i (h1 : i < ks.length) (h2 : i < t.length),
+      M.fapply (M.ofVal ι (.fcn (ks.zip t))) (M.ofVal ι ks[i]) = M.ofVal ι t[i] := fun t htt i h1 h2 => by
+    have hp := zip_mem (l := ks) i h1 h2
+    rw [ofVal_fcn, Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) hp))]
+    exact lookup_ofVal (wf_fcn.1 (rt t htt).2).2 hp
+  have dom : ∀ t ∈ ts, M.DOMAIN (M.ofVal ι (.fcn (ks.zip t))) = M.enum (names.map M.str) := fun t htt => by
+    rw [ofVal_fcn, DOMAIN_Fcn h, show ((ks.zip t).map fun p => M.ofVal ι p.1) =
+      ((ks.zip t).map Prod.fst).map (M.ofVal ι) by simp, List.map_fst_zip (by have := (tmem t htt).1; omega), hstr]
+  refine ⟨.set fun v hv => ?_, wf_set.2 fun v hv => ?_, ?_⟩
+  · obtain ⟨t, htt, rfl⟩ := List.mem_map.1 hv; exact (rt t htt).1
+  · obtain ⟨t, htt, rfl⟩ := List.mem_map.1 hv; exact (rt t htt).2
+  refine ext h fun x => ?_
+  rw [holds_mem_EnumFuncSet h (by simpa using hlen), ofVal_set, holds_mem_enum h, List.map_map, List.mem_map]
+  have hk : ∀ i (hi : i < names.length), M.str names[i] = M.ofVal ι (ks[i]'(by simpa [ks] using hi)) :=
+    fun i hi => by simp [ks]
+  constructor
+  · rintro ⟨hf, hdom, hval⟩
+    classical
+    have pick : ∀ i (hi : i < ls.length), ∃ v, v ∈ ls[i] ∧ M.ofVal ι v = M.fapply x (M.str (names[i]'(by omega))) :=
+      fun i hi => by
+      have := hval i (by simpa using (show i < names.length by omega)) (by simpa using hi)
+      rw [List.getElem_map, List.getElem_map, ofVal_set, holds_mem_enum h, List.mem_map] at this
+      exact this
+    let t := (List.range ls.length).attach.map fun i => Classical.choose (pick i.1 (List.mem_range.1 i.2))
+    have hlt : t.length = ls.length := by simp [t]
+    have tspec : ∀ i (hi : i < t.length), t[i] ∈ ls[i]'(by omega) ∧
+        M.ofVal ι t[i] = M.fapply x (M.str (names[i]'(by omega))) := fun i hi => by
+      simp only [t, List.getElem_map, List.getElem_attach, List.getElem_range]
+      exact Classical.choose_spec (pick i _)
+    have htt : t ∈ ts := (mt t).2 ⟨hlt, fun i hi => (tspec i hi).1⟩
+    refine ⟨t, htt, ?_⟩
+    simp only [Function.comp]
+    rw [ofVal_fcn]
+    apply h.fcnEqual _ _ (h.fcnIsAFcn _ _) hf
+    · rw [← ofVal_fcn, dom t htt, hdom]; exact holds_eq.2 rfl
+    · rw [holds_bAll, hdom]
+      intro z hz
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ((holds_mem_enum h).1 hz)
+      simp only [List.length_map] at hi
+      rw [← ofVal_fcn, List.getElem_map, hk i hi, at_ t htt i (by simpa [ks] using hi) (by omega),
+        (tspec i (by omega)).2]
+      exact holds_eq.2 (by rw [hk i hi])
+  · rintro ⟨t, htt, rfl⟩
+    simp only [Function.comp]
+    refine ⟨by rw [ofVal_fcn]; exact h.fcnIsAFcn _ _, dom t htt, fun i h1 h2 => ?_⟩
+    simp only [List.length_map] at h1 h2
+    rw [List.getElem_map, List.getElem_map, hk i h1, at_ t htt i (by simpa [ks] using h1)
+      (by have := (tmem t htt).1; simp [ks] at this; omega), ofVal_set, holds_mem_enum h]
+    exact List.mem_map_of_mem ((tmem t htt).2 i _ h2)
+
 end Ref.Spec.Model
