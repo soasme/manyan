@@ -1247,7 +1247,7 @@ static void print_value(Buf *b, Value *v) {
         if (v->lazy == L_UNION && terse) { buf_puts(b, "UNION("); print_value(b, v->u.l.a); buf_puts(b, ")"); return; }
         if (v->lazy == L_UNION) {
             int infinite = 0;
-            for (int i = 0; i < v->u.l.a->n; i++) infinite |= is_set(v->u.l.a->u.set.elems[i]) && set_is_infinite(v->u.l.a->u.set.elems[i]);
+            for (int i = 0; v->u.l.a->kind == V_SET && i < v->u.l.a->n; i++) infinite |= is_set(v->u.l.a->u.set.elems[i]) && set_is_infinite(v->u.l.a->u.set.elems[i]);
             if (infinite) { buf_puts(b, "UNION "); print_value(b, v->u.l.a); return; }
         }
         if (v->lazy >= L_CUP && (terse || !set_op_enumerable(v))) {
@@ -2220,12 +2220,15 @@ static Value *union_sets(Value *s) {
     if (s->n) {   /* in place: in its own arena */
         Arena *saved = arena;
         if (s->perm) arena = &perm_arena;
-        Expr *sets = s->u.l.a->u.set.source;
         fp_enter(s->u.l.expr);
-        fp_enter(sets);
         held_by(s);
-        s->u.l.a = set_normalize(s->u.l.a);
-        fp_leave(sets);
+        if (s->n == 2) s->u.l.a = enumerate(s->u.l.a);
+        else {
+            Expr *sets = s->u.l.a->u.set.source;
+            fp_enter(sets);
+            s->u.l.a = set_normalize(s->u.l.a);
+            fp_leave(sets);
+        }
         fp_leave(s->u.l.expr);
         s->n = 0;
         arena = saved;
@@ -9766,6 +9769,13 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
     } else {
         s = eval(x, c);
         hold = s->kind != V_SET || s->made == MADE_HELD;
+        if (s->kind == V_LAZY && s->lazy == L_FILTER) {   /* TLC's SetPredValue, kept as it is until the UNION is used */
+            Value *u = mk_lazy(L_UNION);
+            u->u.l.a = s;
+            u->u.l.expr = source(e);
+            u->n = 2;
+            return u;
+        }
         s = enumerate(s);
     }
     for (int i = 0; i < s->n; i++) {
@@ -9776,7 +9786,7 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
         Value *u = mk_lazy(L_UNION);
         u->u.l.a = s;
         u->u.l.expr = source(e);
-        u->n = x->kind == X_SETENUM;   /* its sets, to be sorted */
+        u->n = x->kind == X_SETENUM;   /* its sets, to be sorted; 2, a filter of them, to be enumerated */
         return u;
     }
     List l = {0};

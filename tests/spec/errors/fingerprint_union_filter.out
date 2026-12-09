@@ -1,0 +1,8 @@
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to access index 1 of tuple
+<<>>
+which is out of bounds.
+exit 255
