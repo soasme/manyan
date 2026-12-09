@@ -75,10 +75,7 @@ specification Apalache rejects.
 
 - a union of an infinite set and a finite one, as `x \in Nat \union {-1}`;
 - `IsFiniteSet` of a filter of an infinite set, as
-  `IsFiniteSet({n \in Nat : n < x})`;
-- `EXTENDS Variants` or `Option` with no such module beside the
-  specification: their types are built in, as Apalache's are, but not
-  their definitions (`Apalache`'s are).
+  `IsFiniteSet({n \in Nat : n < x})`.
 
 ## tlaplus/ValidationTestSuite
 

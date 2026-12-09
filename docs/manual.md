@@ -423,7 +423,10 @@ polymorphic where nothing fixes a type. A type error names where it is
 and each definition whose type could not be computed, and exits with 120;
 a missing or unreadable annotation is a typing input error, and exits
 with 255. Apalache's modules (`Apalache`, `Variants`, `Option`) and the
-types it gives the standard and community modules are built in.
+types it gives the standard and community modules are built in; with
+`-typecheck` and `-symbolic`, `Variants` and `Option` are found as
+Apalache finds them, with no file beside the specification. Model
+checking finds them as TLC does, as files.
 
 `make test-typecheck` runs Apalache 0.63.0's 71 type checking tests, each
 with Apalache's outcome (`tests/typecheck/apalache`). Where several
