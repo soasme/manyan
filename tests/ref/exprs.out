@@ -90,3 +90,4 @@ unknown: an operand that is a Boolean TLA⁺ leaves open (a Boolean operand that
 unknown: a condition TLA⁺ leaves open (= between values of different kinds)
 unknown: a condition TLA⁺ leaves open (a function applied outside its domain)
 unknown: an operand that is a Boolean TLA⁺ leaves open (a function applied outside its domain)
+unknown: \cup of a value whose elements TLA⁺ leaves open

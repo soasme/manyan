@@ -767,7 +767,9 @@ What the proofs rest on but do not cover, each checked another way:
   `(TRUE /\ 42) \in BOOLEAN` and `(<<>>[1] \in {1}) \in BOOLEAN`, which
   may be known whichever Boolean it is, and `IF` or `CASE` on a condition
   TLA⁺ leaves open, whose value is one of the arms': `IF <<>>[1] THEN 1
-  ELSE 2` is 1 or 2. So are states TLA⁺ leaves open: from
+  ELSE 2` is 1 or 2. In TLA⁺ every value is a set, if one whose
+  elements it leaves open, so what a set operator makes of `3` is
+  unknown: `1 \in (3 \cup {1})` is TRUE. So are states TLA⁺ leaves open: from
   `x = 0`, `x' = 1 \/ x' = <<>>[1]` goes to 1 and to a state TLA⁺ leaves
   open, and `x # 1` fails at the first whatever the second is. A trace
   state the reference cannot read is unknown too.

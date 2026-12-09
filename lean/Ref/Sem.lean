@@ -263,7 +263,7 @@ have a value where its elements are needed (`{e : x \in Nat}`). -/
 def asSet : Val → M (List Val)
   | .set l => pure l
   | .lazy _ => unknown "a set not enumerated where its elements are needed"
-  | _ => undef "a set operand that is not a set"
+  | _ => unknown "a value whose elements TLA⁺ leaves open where its elements are needed"
 
 /-- `TRUE` if one is, `FALSE` if all are, else `unknown` if one is, else
 the first that is neither: an unspecified Boolean (as `<<>>[1] = 1`)
@@ -415,7 +415,7 @@ def mkFcn (g : List (Val × Val)) : M Val :=
 def all (S : Val) (p : Val → M Bool) : M Bool :=
   match S with
   | .set l => strictAll (l.map p)
-  | .lazy (.fcn ..) | .bool _ | .int _ | .str _ | .model _ | .fcn _ => undef "a quantifier over a value that is not a set"
+  | .lazy (.fcn ..) | .bool _ | .int _ | .str _ | .model _ | .fcn _ => unknown "a quantifier over a value whose elements TLA⁺ leaves open"
   | .lazy _ => c.O.all (c.mem · S) p
 
 def any (S : Val) (p : Val → M Bool) : M Bool :=
@@ -442,7 +442,7 @@ def tuples : List (List Val) → Option (List (List Val))
     else some (f.flatMap fun v => rest.map (v :: ·))
 
 def product (factors : List Val) : M Val := do
-  if !factors.all (·.isSet) then undef "\\X of a value that is not a set" else
+  if !factors.all (·.isSet) then unknown "\\X of a value whose elements TLA⁺ leaves open" else
   if factors.any (fun | .set [] => true | _ => false) then return .set []
   match factors.mapM setList with
   | some ls => match tuples ls with
@@ -451,7 +451,7 @@ def product (factors : List Val) : M Val := do
   | none => pure (.lazy (.product factors))
 
 def funSet (A B : Val) : M Val := do
-  if !A.isSet || !B.isSet then undef "[S -> T] of a value that is not a set" else
+  if !A.isSet || !B.isSet then unknown "[S -> T] of a value whose elements TLA⁺ leaves open" else
   match A, B with
   | .set [], _ => pure (.set [.fcn []])
   | .set _, .set [] => pure (.set [])
@@ -537,12 +537,12 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
            else undef "CHOOSE from a value that is not a set"
   | .filter => match S with
     | .set l => do c.mkSet (← l.filterM fun v => soft "a set whose members TLA⁺ leaves open" (test v))
-    | _ => if S.isSet then keep (.filter S x body ρ) else undef "{x \\in S : P} of a value that is not a set"
+    | _ => if S.isSet then keep (.filter S x body ρ) else unknown "{x \\in S : P} of a value whose elements TLA⁺ leaves open"
   | .map => do c.mkSet (← (← asSet S).mapM fun v => part (at_ v))
   | .fcn => match S with
     | .set l => do c.mkFcn (← l.mapM fun v => do pure (v, ← part (at_ v)))
-    | _ => if S.isSet then keep (.fcn S x body ρ) else undef "[x \\in S |-> e] of a value that is not a set"
-  | .recfcn => if S.isSet then keep (.fcn S x body ρ) else undef "f[x \\in S] == e of a value that is not a set"
+    | _ => if S.isSet then keep (.fcn S x body ρ) else unknown "[x \\in S |-> e] of a value whose elements TLA⁺ leaves open"
+  | .recfcn => if S.isSet then keep (.fcn S x body ρ) else unknown "f[x \\in S] == e of a value whose elements TLA⁺ leaves open"
   | .select => do tuple <$> (← seqArg S).filterM test
 
 /-- An operator of Integers, if `o` is one. -/
@@ -582,7 +582,7 @@ def strict1 (o : String) (S : Val) : M Val :=
   | "DOMAIN" => domain S
   | "UNION" => do
     let members ← asSet S
-    if !members.all Val.isSet then undef "UNION of a set of values that are not sets" else
+    if !members.all Val.isSet then unknown "UNION of values whose elements TLA⁺ leaves open" else
     match members.mapM (fun m => match m with | .set l => some l | _ => none) with
     | some ls => c.mkSet ls.flatten
     | none => pure (.lazy (.union members))
@@ -590,10 +590,10 @@ def strict1 (o : String) (S : Val) : M Val :=
     | .set l => if l.length > 16 then pure (.lazy (.subset S))
                 else pure (.set (l.foldr (fun v acc => acc ++ acc.map (fun s => match s with
                   | .set m => .set (v :: m) | s => s)) [.set []]))
-    | _ => if S.isSet then pure (.lazy (.subset S)) else undef "SUBSET of a value that is not a set"
+    | _ => if S.isSet then pure (.lazy (.subset S)) else unknown "SUBSET of a value whose elements TLA⁺ leaves open"
   | "Seq" => match S with
     | .set [] => pure (.set [tuple []])
-    | _ => if S.isSet then pure (.lazy (.seq S)) else undef "Seq of a value that is not a set"
+    | _ => if S.isSet then pure (.lazy (.seq S)) else unknown "Seq of a value whose elements TLA⁺ leaves open"
   | "Cardinality" => match S with
     -- Its distinct values, each known `=` to itself: one value, however
     -- deeply it is kept unevaluated.
@@ -642,15 +642,15 @@ def strict2 (o : String) (A B : Val) : M Val :=
   | "app" => c.app A B
   | "\\cup" => match A, B with
     | .set a, .set b => c.mkSet (a ++ b)
-    | _, _ => if A.isSet && B.isSet then pure (.lazy (.cup A B)) else undef "\\cup of a value that is not a set"
+    | _, _ => if A.isSet && B.isSet then pure (.lazy (.cup A B)) else unknown "\\cup of a value whose elements TLA⁺ leaves open"
   | "\\cap" => match A, B with
     | .set a, _ => do c.mkSet (← a.filterM (c.mem · B))
     | _, .set b => do c.mkSet (← b.filterM (c.mem · A))
     | _, _ => if A.isSet && B.isSet then pure (.lazy (.diff A (.lazy (.diff A B))))
-              else undef "\\cap of a value that is not a set"
+              else unknown "\\cap of a value whose elements TLA⁺ leaves open"
   | "\\" => match A with
-    | .set a => do if !B.isSet then undef "\\ of a value that is not a set" else c.mkSet (← a.filterM fun v => (! ·) <$> c.mem v B)
-    | _ => if A.isSet && B.isSet then pure (.lazy (.diff A B)) else undef "\\ of a value that is not a set"
+    | .set a => do if !B.isSet then unknown "\\ of a value whose elements TLA⁺ leaves open" else c.mkSet (← a.filterM fun v => (! ·) <$> c.mem v B)
+    | _ => if A.isSet && B.isSet then pure (.lazy (.diff A B)) else unknown "\\ of a value whose elements TLA⁺ leaves open"
   | "->" => c.funSet A B
   | "Append" => do pure (tuple ((← seqArg A) ++ [B]))
   | "\\o" => match A, B with
@@ -663,7 +663,7 @@ def strict2 (o : String) (A B : Val) : M Val :=
       let rest ← b.filterM fun (k, _) => (! ·) <$> anyOf (a.map fun (k', _) => c.eq k k')
       pure (.fcn (a ++ rest))
     | _, _ => if A.isFcn && B.isFcn then unknown "@@ of a function not enumerated"
-              else undef "@@ of a value that is not a function"
+              else unknown "@@ of a value whose domain TLA⁺ leaves open"
   | _ => match arith o with
     | some f => do f (← asInt A) (← asInt B)
     | none => unknown s!"the operator {o}"

@@ -90,3 +90,4 @@ Len(<<1 \div 0>>)
 IF 1 = "a" THEN 1 ELSE 1
 IF <<>>[1] THEN 1 ELSE 2
 (<<>>[1] \in {1}) \in BOOLEAN
+1 \in (3 \cup {1})

@@ -326,7 +326,7 @@ theorem union_mem {ls : List (List Val)} (hg : ∀ l ∈ ls, ∀ u ∈ l, Ground
   have h : c.mkSet ls.flatten = .ok R := by
     have : c.strict1 "UNION" (.set (ls.map .set)) = (do
         let members ← (pure (ls.map Val.set) : M (List Val))
-        if !members.all Val.isSet then undef "UNION of a set of values that are not sets" else
+        if !members.all Val.isSet then unknown "UNION of values whose elements TLA⁺ leaves open" else
         match members.mapM (fun m => match m with | .set l => some l | _ => none) with
         | some ls => c.mkSet ls.flatten
         | none => pure (.lazy (.union members))) := rfl
