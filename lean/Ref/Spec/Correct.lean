@@ -7,7 +7,7 @@ Where ref's evaluator gives a value of an expression of a fragment
 (`Core`), every model of TLAPS's axioms gives the expression, as `den`
 means it, that value (`ev_sound`), its state standing for the moment
 (`StRep`) and the module's definitions for their meanings (`DefsRep`).
-The fragment: literals, `BOOLEAN`, state variables, primed or not; names
+The fragment: literals, `BOOLEAN`, state variables, primed or not, and `UNCHANGED e`; names
 bound to values or to definitions, the module's or `LET x == d`;
 operators, the module's or `LET F(x, ...) == d`, applied to expressions;
 `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in`, `\notin`, `\subseteq`, `\cup`, `\cap`, `\`, `Len`,
@@ -50,6 +50,11 @@ omit h in
 theorem op_prime (c : Ctx) {σ ρ e} (hl : c.lookup ρ "'" = none) :
     c.op σ ρ "'" [e] = if σ.primed then undef "a primed expression primed again"
       else c.ev (.mk σ.cur σ.nxt true) ρ e := by
+  unfold Ctx.op; rw [hl]; rfl
+
+omit h in
+theorem op_unchanged (c : Ctx) {σ ρ e} (hl : c.lookup ρ "UNCHANGED" = none) :
+    c.op σ ρ "UNCHANGED" [e] = (do .bool <$> c.unchanged σ ρ e) := by
   unfold Ctx.op; rw [hl]; rfl
 
 omit h in
@@ -104,14 +109,16 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
-def reserved : List _root_.String := "'" :: coreOps
+def reserved : List _root_.String := "'" :: "UNCHANGED" :: coreOps
 
 /-- A state of ref's stands for a moment of `den`'s: each variable it gives
-for its element, under a prime the next state's. -/
-def StRep (M : Model U) (ι : _root_.String → U) : St → Moment U → Prop
+for its element, under a prime the next state's; and a name no variable
+(`vars`) the next moment keeps. -/
+def StRep (M : Model U) (ι : _root_.String → U) (vars : List _root_.String) : St → Moment U → Prop
   | .mk cur nxt p, m => p = m.primed ∧
     (∀ x v, (if p then nxt.bind (·.lookup x) else cur.lookup x) = some v → Rep M ι v (m.cur x)) ∧
-    (∀ t, nxt = some t → ∀ x v, t.lookup x = some v → Rep M ι v (m.nxt x))
+    (∀ t, nxt = some t → ∀ x v, t.lookup x = some v → Rep M ι v (m.nxt x)) ∧
+    (∀ x, x ∉ vars → m.nxt x = m.cur x)
 
 /-- The expressions the theorem covers, with `O` the operators in scope:
 literals, names (`BOOLEAN`, or bound to values or definitions, not
@@ -129,6 +136,7 @@ inductive Core : List _root_.String → Expr → Prop
       Core O s → Core O body → Core O (.bind b x s body)
   | letIn {O} {x : _root_.String} {d body : Expr} : x ∉ reserved → Core O d → Core O body → Core O (.letIn x [] d body)
   | prime {O e} : Core O e → Core O (.op "'" [e])
+  | unchanged {O e} : Core O e → Core O (.op "UNCHANGED" [e])
   | letOp {O} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → Core O d → Core (x :: O) body → Core O (.letIn x ps d body)
   | record {O} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, Core O fe.2) → Core O (.record fs)
@@ -286,6 +294,15 @@ theorem bindParams_exp (ps : List _root_.String) (es : List (Exp U)) :
   simp only [bindParams, List.map_map]; rfl
 
 omit h in
+theorem den_coreOp {ρ' : Scope U} {o : _root_.String} {args : List Expr} (ho : o ∈ coreOps)
+    (l2 : ρ'.lookup o = none) (m : Moment U) : M.den ρ' (.op o args) m = M.op o (args.map (M.den ρ' · m)) := by
+  rw [den, l2]; simp only
+  rw [prim_op (fun hm => by
+      simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl <;> simp at ho) _, denList_eq]
+  simp only [List.map_map]; rfl
+
+omit h in
 theorem Core.not_any {O} {e : Expr} (c : Core O e) : (e matches .name "$any") = false := by
   cases c with
   | @name _ x hx _ =>
@@ -298,10 +315,60 @@ section
 variable {w : World} (hι : ∀ x y, ι x = ι y → x = y) (hw : w.defs = Δ) (hv : "BOOLEAN" ∉ w.vars)
 include hι hw hv
 
+omit h hι hv in
+/-- An expression ref finds of constant level means the same at moments
+that agree on every name but the variables. -/
+theorem const_den {k : _root_.Nat} : ∀ (n : _root_.Nat) {O ρ ρ' e}, EnvRep M ι Δ Δ' O ρ ρ' → Core O e →
+    (tie Oracle.exec w k).constLevel n ρ e = true → ∀ m₁ m₂ : Moment U,
+    (∀ x, x ∉ w.vars → m₁.cur x = m₂.cur x) → M.den ρ' e m₁ = M.den ρ' e m₂
+  | 0, _, _, _, _, _, _, hk, _, _, _ => by simp [Ctx.constLevel] at hk
+  | n + 1, O, ρ, ρ', e, hr, ce, hk, m₁, m₂, hm => by
+    cases ce with
+    | bool => rfl
+    | int => rfl
+    | str => rfl
+    | @name _ x hx hxO =>
+      rcases hr.lookup x with ⟨h1, h2, -⟩ | ⟨v, u, h1, h2, -⟩ | ⟨O₀, d, ρ₀, ρ₀', h1, h2, cd, r0⟩ |
+        ⟨_, _, _, _, _, -, -, -, -, -, -, hx'⟩
+      · simp only [Ctx.constLevel, lookup_eq, hw, h1] at hk
+        rw [den, h2]; simp only
+        unfold free; split <;> first | rfl | exact hm x (by simpa using hk)
+      · rw [den, h2]
+      · simp only [Ctx.constLevel, lookup_eq, hw, h1] at hk
+        rw [den, h2]; exact const_den n r0 cd hk m₁ m₂ hm
+      · exact absurd hx' hxO
+    | @op _ o args ho hargs =>
+      have ⟨l1, l2⟩ := hr.lookup_op (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ho))
+      simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
+      rw [den_coreOp ho l2, den_coreOp ho l2]
+      congr 1
+      exact List.map_congr_left fun a ha => const_den n hr (hargs a ha) (hk.2 a ha) m₁ m₂ hm
+    | @call _ o args ho hargs =>
+      rcases hr.lookup o with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
+        ⟨O₀, ps, d, ρ₀, ρ₀', h1, h2, hps, hp, cd, r0, -⟩
+      · exact absurd ho hn
+      · simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
+      · simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
+      · simp only [Ctx.constLevel, lookup_eq, hw, h1, Bool.and_eq_true] at hk
+        have harg : args.map ((tie Oracle.exec w k).arg ρ) = args.map fun a => Def.expr a ρ :=
+          List.map_congr_left fun a ha => arg_expr hw hr (hargs a ha)
+        rw [harg] at hk
+        rw [den, h2]; simp only
+        rw [denArgs_exp hr hargs, show (args.map fun a => Arg.exp (M.den ρ' a)) = (args.map (M.den ρ')).map .exp by
+          simp [List.map_map], bindParams_exp, List.map_map]
+        exact const_den n (hr.zip r0 ps args hp hargs) cd hk.2 m₁ m₂ hm
+    | prime =>
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "'" ∈ reserved from .head _)
+      simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
+    | unchanged =>
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved from .tail _ (.head _))
+      simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
+    | _ => simp [Ctx.constLevel] at hk
+
 theorem eval_rep {n : _root_.Nat}
-    (ih : ∀ {O} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι Δ Δ' O ρ ρ' → Core O e →
+    (ih : ∀ {O} σ m, StRep M ι w.vars σ m → ∀ ρ ρ' e v, EnvRep M ι Δ Δ' O ρ ρ' → Core O e →
       (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
-    {O} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι Δ Δ' O ρ ρ') (ce : Core O e)
+    {O} {σ : St} {m : Moment U} (hs : StRep M ι w.vars σ m) {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι Δ Δ' O ρ ρ') (ce : Core O e)
     (ev : (tie Oracle.exec w n).eval σ ρ e = .ok v) : Rep M ι v (M.den ρ' e m) := by
   cases ce with
   | bool b => unfold Ctx.eval at ev; cases ev; rw [den]; exact rep_bool b
@@ -321,7 +388,7 @@ theorem eval_rep {n : _root_.Nat}
           unfold free; split <;> simp_all
         rw [den, h2]; simp only; rw [hf]
         obtain ⟨cur, nxt, p⟩ := σ
-        obtain ⟨-, hcur, -⟩ := hs
+        obtain ⟨-, hcur, -, -⟩ := hs
         apply hcur x v
         cases p <;> simp only [Ctx.var, St.primed, St.cur, St.nxt, Bool.false_eq_true, ↓reduceIte] at ev ⊢
         · split at ev <;> simp_all [unknown, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
@@ -337,17 +404,11 @@ theorem eval_rep {n : _root_.Nat}
     · exact absurd hx' hxO
   | op ho hargs =>
     rename_i o args
-    have ⟨l1, l2⟩ := hr.lookup_op (List.mem_cons_of_mem _ ho)
+    have ⟨l1, l2⟩ := hr.lookup_op (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ho))
     generalize hc : tie Oracle.exec w n = c at ih ev
     have hl : c.lookup ρ o = none := by rw [← hc, lookup_eq, hw, l1]
     simp only [Ctx.eval] at ev
-    have dn : M.den ρ' (.op o args) m = M.op o (args.map (M.den ρ' · m)) := by
-      rw [den, l2]; simp only
-      rw [prim_op (fun hm => by
-          simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho hm
-          rcases hm with rfl | rfl | rfl | rfl | rfl <;> simp at ho) _, denList_eq]
-      simp only [List.map_map]; rfl
-    rw [dn]
+    rw [den_coreOp ho l2]
     rcases op_shape c (σ := σ) (args := args) hl ho with e1 | ⟨p, a, b, rfl, rfl, e1⟩ | ⟨a, b, ho', rfl, e1⟩ | ⟨a, b, ho', rfl, e1⟩
     · rw [e1] at ev
       obtain ⟨vs, e2, e3⟩ := strictOp_ok ev
@@ -642,23 +703,56 @@ theorem eval_rep {n : _root_.Nat}
     simp only [Ctx.eval] at ev
     rw [op_prime c hl] at ev
     obtain ⟨cur, nxt, p⟩ := σ
-    obtain ⟨hp, -, hnxt⟩ := hs
+    obtain ⟨hp, -, hnxt, -⟩ := hs
     cases p
     · simp only [St.primed, St.cur, St.nxt, Bool.false_eq_true, ↓reduceIte] at ev
       rw [den, l.2]
       show Rep M ι v (M.prime (M.den ρ' e) m)
       unfold prime; rw [← hp]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ih (.mk cur nxt true) { m with cur := m.nxt, primed := true } ⟨rfl, fun x v' hx => ?_, hnxt⟩
+      refine ih (.mk cur nxt true) { m with cur := m.nxt, primed := true } ⟨rfl, fun x v' hx => ?_, hnxt,
+        fun _ _ => rfl⟩
         ρ ρ' e v hr ce ev
       simp only [↓reduceIte, Option.bind_eq_some_iff] at hx
       obtain ⟨t, ht, hx⟩ := hx
       exact hnxt t ht x v' hx
     · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at ev
+  | @unchanged _ e ce =>
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved from .tail _ (.head _))
+    have hl : c.lookup ρ "UNCHANGED" = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [op_unchanged c hl] at ev
+    obtain ⟨b, eb, rfl⟩ := bool_map_ok ev
+    rw [den, l2]
+    show Rep M ι _ (M.eq (M.prime (M.den ρ' e) m) (M.den ρ' e m))
+    obtain ⟨cur, nxt, p⟩ := σ
+    have hs' := hs
+    obtain ⟨hp, -, hnxt, hrig⟩ := hs'
+    unfold Ctx.unchanged at eb
+    cases p
+    · simp only [St.primed, St.cur, St.nxt, Bool.false_eq_true, ↓reduceIte] at eb
+      unfold prime; rw [← hp]; simp only [Bool.false_eq_true, ↓reduceIte]
+      split at eb
+      · rename_i hk
+        cases eb
+        rw [const_den hw 100 hr ce (hc ▸ hk) _ m (fun x hx => hrig x hx)]
+        exact rep_of_holds isBool_eq (by simp [holds_eq])
+      · obtain ⟨v1, e1, eb⟩ := bind_ok eb
+        obtain ⟨v2, e2, eb⟩ := bind_ok eb
+        have r1 := ih (.mk cur nxt true) { m with cur := m.nxt, primed := true }
+          ⟨rfl, fun x v' hx => by
+            simp only [↓reduceIte, Option.bind_eq_some_iff] at hx
+            obtain ⟨t, ht, hx⟩ := hx
+            exact hnxt t ht x v' hx, hnxt, fun _ _ => rfl⟩ ρ ρ' e v1 hr ce e1
+        have r2 := ih _ m hs ρ ρ' e v2 hr ce e2
+        subst hc
+        exact eq_rep h hι r1 r2 eb
+    · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
 expression that value. -/
-theorem ev_sound : ∀ (n : _root_.Nat) (O : List _root_.String) (σ : St) (m : Moment U), StRep M ι σ m →
+theorem ev_sound : ∀ (n : _root_.Nat) (O : List _root_.String) (σ : St) (m : Moment U), StRep M ι w.vars σ m →
     ∀ (ρ : Env) (ρ' : Scope U) (e : Expr) (v : Val), EnvRep M ι Δ Δ' O ρ ρ' → Core O e →
     (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m)
   | 0, _, _, _, _, _, _, _, _, _, _, ev => by simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
