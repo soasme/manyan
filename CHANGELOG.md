@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-09 0.23.1:
 
 - `UNCHANGED e` and `e' = v` find e's variables through a LET, as TLC
   does: `UNCHANGED (LET y == x IN y)` and `(LET y == x IN y)' = x`, in
