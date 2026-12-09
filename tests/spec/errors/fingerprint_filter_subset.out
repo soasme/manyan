@@ -1,0 +1,21 @@
+Error: Attempted to access index 1 of tuple
+<<>>
+which is out of bounds.
+While working on the initial state:
+value = {s \in {{}, {1}} : <expression line 8, col 37 to line 8, col 47 of module fingerprint_filter_subset> }
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 8, column 9 to line 8, column 48 in fingerprint_filter_subset
+1. Line 8, column 37 to line 8, column 47 in fingerprint_filter_subset
+2. Line 8, column 37 to line 8, column 43 in fingerprint_filter_subset
+3. Line 8, column 37 to line 8, column 40 in fingerprint_filter_subset
+
+Reason:
+Attempted to access index 1 of tuple
+<<>>
+which is out of bounds.
+1 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

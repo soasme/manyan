@@ -730,10 +730,11 @@ undefined, TLC's own for `ENABLED (x <= 1 /\ y' # y)`.
 
 Known gaps, not decisions, each to be closed:
 
-- An initial state holding a set filter under `UNION` whose predicate
-  fails, kept unevaluated: TLC fails again printing the state, an
-  unexpected exception, exit 255; Manyan reports it cannot fingerprint
-  the state, exit 75. Where `x \in {y \in S : P}` in `Init` holds too
+- An initial state holding `UNION` of a filter of `SUBSET S` or of a
+  function set whose predicate fails, as `UNION {s \in SUBSET {1} : P}`:
+  TLC fails with an unexpected exception, exit 255; Manyan reports it
+  cannot fingerprint the state, exit 75, as TLC does for a filter of a
+  set written out. Where `x \in {y \in S : P}` in `Init` holds too
   many elements, TLC prints no blank line after the error; Manyan
   prints one in place of the nested expressions.
 

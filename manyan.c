@@ -1125,6 +1125,7 @@ static inline Value *realize(Value *v) { return v->kind == V_LAMBDA ? realize_la
 static Value *try_realize(Value *f);
 static void print_lambda(Buf *b, Value *f);
 static void print_filter(Buf *b, Value *s);
+static Value *try_normalize(Value *s);
 static Value *normalize_set(Value *v);
 static __attribute__((noinline)) int lazy_is_infinite(Value *s);
 static inline int set_is_infinite(Value *s) { return s->kind == V_LAZY && lazy_is_infinite(s); }
@@ -1255,6 +1256,12 @@ static void print_value(Buf *b, Value *v) {
             print_operand(b, v->u.l.b);
             return;
         }
+        if (v->lazy == L_FILTER) {   /* TLC prints it unevaluated where evaluating it fails (SetPredValue.toString) */
+            Value *n = !terse && expandable(v) ? try_normalize(v) : NULL;
+            if (n) print_value(b, n);
+            else print_filter(b, v);
+            return;
+        }
         if (!terse && expandable(v)) { print_value(b, normalize_set(v)); return; }
         if (v->lazy == L_SUBSET) {
             int paren = subset_paren(v->u.l.a);
@@ -1289,7 +1296,6 @@ static void print_value(Buf *b, Value *v) {
             buf_puts(b, ")");
             return;
         }
-        if (v->lazy == L_FILTER && (terse || set_is_infinite(v->u.l.a))) { print_filter(b, v); return; }
         print_value(b, normalize_set(v));
         return;
     case V_SET:
@@ -1378,6 +1384,7 @@ static int pp_plain(Value *v) {
     if (v->kind == V_MODEL) return pp_odd_name((int)v->u.i);
     if (v->kind == V_STR) return strchr(S(v->u.i), '"') != NULL;   /* TLC cannot parse one with \" */
     if (v->kind == V_INTERVAL) return v->n && v->u.range.lo < 0;   /* TLC cannot parse -1..3 */
+    if (v->kind == V_LAZY && v->lazy == L_FILTER) { Value *n = try_normalize(v); return !n || pp_plain(n); }   /* nor <expression ...> */
     if (v->kind == V_LAZY) return pp_plain(normalize_set(v));
     if (v->kind == V_SET)
         for (int i = 0; i < v->n; i++) if (pp_plain(v->u.set.elems[i])) return 1;
@@ -1437,7 +1444,8 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
 
 static void pp_format(Buf *b, Value *v, int width, int trailer, const char *pad) {
     if (v->kind == V_LAMBDA && !terse) v = try_realize(v);
-    if (v->kind == V_LAZY && !terse && expandable(v) && (v->lazy < L_CUP || set_op_enumerable(v))) v = normalize_set(v);
+    if (v->kind == V_LAZY && v->lazy == L_FILTER && !terse && expandable(v)) { Value *n = try_normalize(v); if (n) v = n; }
+    else if (v->kind == V_LAZY && !terse && expandable(v) && (v->lazy < L_CUP || set_op_enumerable(v))) v = normalize_set(v);
     char *flat = value_str(v);
     if ((int)strlen(flat) <= width - trailer || pp_plain(v)) { buf_puts(b, flat); return; }
     if (v->kind == V_LAZY && v->lazy == L_SUBSET) {   /* SUBSET S, as written */
@@ -12171,6 +12179,21 @@ static Value *try_realize(Value *f) {
     silent_errors = 1;
     if (!sigsetjmp(here, 0)) r = realize(r);
     eval_restore(s);
+    error_restore(&e);
+    return r;
+}
+
+/* Set s normalized, or NULL where that fails. */
+static Value *try_normalize(Value *s) {
+    if (in_worker) return normalize_set(s);
+    EvalState es = eval_save();
+    ErrorState e = error_save();
+    Value *volatile r = NULL;
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) r = normalize_set(s);
+    eval_restore(es);
     error_restore(&e);
     return r;
 }
