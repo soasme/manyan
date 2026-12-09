@@ -190,4 +190,53 @@ theorem Case_eq {ps es : List U} (hl : ps.length = es.length) {u : U}
   obtain ⟨j, hj, hq, e⟩ := (holds_mem_caseArms h hl).1 this
   unfold Case; rw [e]; exact hu j hj hq
 
+theorem holds_none_tuple {ps : List U} :
+    M.holds (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) ↔
+    ∀ i (hi : i < ps.length), ¬ M.holds ps[i] := by
+  rw [holds_bAll, tuple_eq h, seqOf, DOMAIN_Fcn h]
+  constructor
+  · intro ha i hi
+    have := ha _ ((holds_mem_seqDom h).2 ⟨i, hi, rfl⟩)
+    rwa [← seqOf, seqOf_apply h hi, holds_not] at this
+  · intro ha k hk
+    obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hk
+    rw [← seqOf, seqOf_apply h hi, holds_not]; exact ha i hi
+
+/-- `CASE ... [] OTHER -> o`, no arm true, is `o`. -/
+theorem CaseOther_none {ps es : List U} (hl : ps.length = es.length) {o : U}
+    (hn : ∀ i (hi : i < ps.length), ¬ M.holds ps[i]) : M.CaseOther (M.tuple ps) (M.tuple es) o = o := by
+  have hc : M.holds (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) :=
+    (holds_none_tuple h).2 hn
+  have := M.chooseI (fun x => M.mem x (M.union (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
+    fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))
+    (M.CaseArm (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) o))) o
+    ((holds_mem_union h).2 (.inr (by rw [CaseArm, cond_pos hc, holds_mem_addElt h]; exact .inl rfl)))
+  unfold CaseOther
+  rcases (holds_mem_union h).1 this with hx | hx
+  · obtain ⟨i, hi, hp, -⟩ := (holds_mem_caseArms h hl).1 hx
+    exact absurd hp (hn i hi)
+  · have key : ∀ y, M.holds (M.mem y (M.CaseArm _ o)) → y = o := fun y hy => by
+      rw [CaseArm, cond_pos hc, holds_mem_addElt h] at hy; exact hy.resolve_right (not_mem_empty h _)
+    exact key _ hx
+
+/-- `CASE ... [] OTHER -> o` with a true arm, its true arms of one value, is that value. -/
+theorem CaseOther_eq {ps es : List U} (hl : ps.length = es.length) {o u : U}
+    (ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i])
+    (hu : ∀ i (hi : i < ps.length), M.holds ps[i] → es[i]'(hl ▸ hi) = u) :
+    M.CaseOther (M.tuple ps) (M.tuple es) o = u := by
+  obtain ⟨i, hi, hp⟩ := ht
+  have hc : ¬ M.holds (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) :=
+    fun hc => (holds_none_tuple h).1 hc i hi hp
+  have := M.chooseI (fun x => M.mem x (M.union (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
+    fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))
+    (M.CaseArm (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) o))) es[i]
+    ((holds_mem_union h).2 (.inl ((holds_mem_caseArms h hl).2 ⟨i, hi, hp, rfl⟩)))
+  unfold CaseOther
+  rcases (holds_mem_union h).1 this with hx | hx
+  · obtain ⟨j, hj, hq, e⟩ := (holds_mem_caseArms h hl).1 hx
+    rw [e]; exact hu j hj hq
+  · have key : ∀ y, ¬ M.holds (M.mem y (M.CaseArm _ o)) := fun y hy => by
+      rw [CaseArm, cond_neg hc] at hy; exact not_mem_empty h _ hy
+    exact absurd hx (key _)
+
 end Ref.Spec.Model

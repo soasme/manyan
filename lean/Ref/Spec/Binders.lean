@@ -139,6 +139,21 @@ theorem mapM_keyed {α} {k : α → Val} {f : α → Ref.M Val} : ∀ {l : List 
     obtain ⟨vs, ev, rfl⟩ := mapM_keyed e2
     exact ⟨r :: vs, by rw [List.mapM_cons, er, ev]; rfl, rfl⟩
 
+omit h hι in
+theorem mapM_getElem {α β} {f : α → Ref.M β} : ∀ {l : List α} {r : List β}, l.mapM f = .ok r →
+    ∃ hl : r.length = l.length, ∀ i (hi : i < l.length), f l[i] = .ok (r[i]'(hl ▸ hi))
+  | [], r, e => by cases e; exact ⟨rfl, fun _ hi => nomatch hi⟩
+  | a :: l, r, e => by
+    rw [List.mapM_cons] at e
+    obtain ⟨b, eb, e⟩ := bind_ok e
+    obtain ⟨r', er, e⟩ := bind_ok e
+    cases e
+    obtain ⟨hl, hr⟩ := mapM_getElem er
+    refine ⟨by simp [hl], fun i hi => ?_⟩
+    cases i with
+    | zero => exact eb
+    | succ i => exact hr i (by simpa using hi)
+
 section binders
 variable {c : Ctx} (hc : c = tie Oracle.exec w n) {σ : St} {ρ : Env} {x : _root_.String} {body : Expr}
   {B : U → U}

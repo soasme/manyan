@@ -9,8 +9,8 @@ means it, that value (`ev_sound`). The fragment: literals, `BOOLEAN`,
 names bound to values or (`LET x == d`) to definitions, `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`,
 `\in`, `\notin`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`,
 `*`, `<`, `<=`, `>`, `>=`, unary `-`; and over a set, `\A`, `\E`,
-`CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; and records
-`[h1 |-> e1, ...]`.
+`CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; records
+`[h1 |-> e1, ...]`; and `CASE`, with `OTHER` or not.
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -105,6 +105,8 @@ inductive Core : Expr → Prop
       Core s → Core body → Core (.bind b x s body)
   | letIn {x : _root_.String} {d body : Expr} : x ∉ coreOps → Core d → Core body → Core (.letIn x [] d body)
   | record {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, Core fe.2) → Core (.record fs)
+  | case {arms : List (Expr × Expr)} {other : Option Expr} : (∀ a ∈ arms, Core a.1) → (∀ a ∈ arms, Core a.2) →
+      (∀ o ∈ other, Core o) → Core (.case arms other)
 
 /-- Names bound as ref binds them, each to what it stands for: a value to
 its element, an expression (a definition, `LET x == d`) to its meaning
@@ -153,6 +155,12 @@ omit h in
 theorem denFields_eq (ρ' : Scope U) : ∀ fs : List (_root_.String × Expr), M.denFields ρ' fs = fs.map (M.den ρ' ·.2)
   | [] => by rw [denFields]; rfl
   | _ :: fs => by rw [denFields, denFields_eq ρ' fs]; rfl
+
+omit h in
+theorem denArms_eq (ρ' : Scope U) : ∀ arms : List (Expr × Expr),
+    M.denArms ρ' arms = arms.map fun a => (M.den ρ' a.1, M.den ρ' a.2)
+  | [] => by rw [denArms]; rfl
+  | _ :: arms => by rw [denArms, denArms_eq ρ' arms]; rfl
 
 omit h in
 theorem Core.not_any {e : Expr} (c : Core e) : (e matches .name "$any") = false := by
@@ -354,6 +362,85 @@ theorem eval_rep {n : _root_.Nat}
       e
     rw [hkeys] at this
     simp only [den]; exact this
+  | case cp ce co =>
+    rename_i arms other
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    simp only [Ctx.eval] at ev
+    obtain ⟨gs, egs, ev⟩ := bind_ok ev
+    obtain ⟨hlen, hgs⟩ := mapM_getElem egs
+    have hg : ∀ i (hi : i < arms.length), M.holds (M.den ρ' arms[i].1 m) ↔ gs[i]'(hlen ▸ hi) = true :=
+      fun i hi => by
+        obtain ⟨r, er, eb⟩ := bind_ok (soft_ok (hgs i hi))
+        cases asBool_ok eb
+        exact holds_of_rep (ih σ ρ ρ' _ _ hr (cp _ (List.getElem_mem hi)) er)
+    have htk : ∀ e, e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2) ↔
+        ∃ i, ∃ hi : i < arms.length, M.holds (M.den ρ' arms[i].1 m) ∧ arms[i].2 = e := fun e => by
+      simp only [List.mem_map, List.mem_filter]
+      constructor
+      · rintro ⟨q, ⟨hq, hb⟩, rfl⟩
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hq
+        have hi' : i < arms.length := by simp at hi; omega
+        simp only [List.getElem_zip] at hb ⊢
+        exact ⟨i, hi', (hg i hi').2 hb, rfl⟩
+      · rintro ⟨i, hi, hp, rfl⟩
+        exact ⟨(arms[i], gs[i]'(hlen ▸ hi)), ⟨List.mem_iff_getElem.2 ⟨i, by simp [hi, hlen], by simp⟩,
+          (hg i hi).1 hp⟩, rfl⟩
+    have fin : ∀ v' (r : Rep M ι v' (M.ofVal ι v')),
+        (∃ e, e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2)) →
+        (∀ e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2), M.den ρ' e m = M.ofVal ι v') →
+        Rep M ι v' (M.den ρ' (.case arms other) m) := fun v' r ⟨e, he⟩ hu => by
+      obtain ⟨i, hi, hp, -⟩ := (htk e).1 he
+      have hl : ((M.denArms ρ' arms).map (·.1 m)).length = ((M.denArms ρ' arms).map (·.2 m)).length := by simp
+      have ht : ∃ i, ∃ hi : i < ((M.denArms ρ' arms).map (·.1 m)).length,
+          M.holds ((M.denArms ρ' arms).map (·.1 m))[i] := ⟨i, by simp [denArms_eq, hi], by simpa [denArms_eq]⟩
+      have hu' : ∀ j (hj : j < ((M.denArms ρ' arms).map (·.1 m)).length),
+          M.holds ((M.denArms ρ' arms).map (·.1 m))[j] → ((M.denArms ρ' arms).map (·.2 m))[j]'(hl ▸ hj) =
+            M.ofVal ι v' := fun j hj hq => by
+        simp only [denArms_eq, List.getElem_map, List.length_map] at hq hj ⊢
+        exact hu _ ((htk _).2 ⟨j, hj, hq, rfl⟩)
+      refine ⟨r.1, r.2.1, ?_⟩
+      cases other with
+      | none => simp only [den]; exact Case_eq h hl ht hu'
+      | some o => simp only [den]; exact CaseOther_eq h hl ht hu'
+    split at ev
+    · rename_i o heq _
+      have hn : ∀ i (hi : i < arms.length), ¬ M.holds (M.den ρ' arms[i].1 m) := fun i hi hp => by
+        have := (htk _).2 ⟨i, hi, hp, rfl⟩; rw [heq] at this; cases this
+      have r := ih σ ρ ρ' o v hr (co o rfl) ev
+      refine ⟨r.1, r.2.1, ?_⟩
+      simp only [den]
+      rw [CaseOther_none h (by simp) (fun i hi hp => hn i (by simpa [denArms_eq] using hi)
+        (by simpa [denArms_eq] using hp))]
+      exact r.2.2
+    · simp [undef, throw, throwThe, MonadExceptOf.throw] at ev
+    · rename_i e heq _
+      have he : e ∈ ((arms.zip gs).filter (·.2)).map (·.1.2) := by rw [heq]; exact .head _
+      obtain ⟨i, hi, -, rfl⟩ := (htk _).1 he
+      have r := ih σ ρ ρ' _ v hr (ce _ (List.getElem_mem hi)) ev
+      exact fin v ⟨r.1, r.2.1, rfl⟩ ⟨_, he⟩ fun e' he' => by
+        rw [heq] at he'; cases List.mem_singleton.1 he'; exact r.2.2
+    · rename_i e es _ heq _
+      obtain ⟨v₀, e0, ev⟩ := bind_ok ev
+      obtain ⟨vs, evs, ev⟩ := bind_ok ev
+      obtain ⟨b, eb, ev⟩ := bind_ok ev
+      cases b
+      · simp [unknown, throw, throwThe, MonadExceptOf.throw] at ev
+      simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at ev
+      subst ev
+      have hm : ∀ e' ∈ ((arms.zip gs).filter (·.2)).map (·.1.2), Core e' := fun e' he' => by
+        obtain ⟨i, hi, -, rfl⟩ := (htk _).1 he'
+        exact ce _ (List.getElem_mem hi)
+      have r := ih σ ρ ρ' e v₀ hr (hm e (by rw [heq]; exact .head _)) e0
+      refine fin v₀ ⟨r.1, r.2.1, rfl⟩ ⟨e, by rw [heq]; exact .head _⟩ fun e' he' => ?_
+      rw [heq] at he' hm
+      rcases List.mem_cons.1 he' with rfl | he'
+      · exact r.2.2
+      obtain ⟨hl, hv⟩ := mapM_getElem evs
+      obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 he'
+      have rk := ih σ ρ ρ' _ _ hr (hm _ (.tail _ (List.getElem_mem hk))) (hv k hk)
+      have := allOf_true eb _ (List.mem_map_of_mem (f := c.eq v₀) (List.getElem_mem (hl ▸ hk)))
+      subst hc
+      rw [rk.2.2, ← (eq_sound h hι w n r.1 rk.1 r.2.1 rk.2.1 this).1 rfl]
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
