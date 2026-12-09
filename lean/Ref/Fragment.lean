@@ -627,9 +627,10 @@ theorem ok {r : M α} (h : Good r Φ) {a} (e : r = .ok a) : Φ a := by
   rw [e] at e'; cases e'; exact hb
 
 theorem cases {r : M α} (h : Good r Φ) : (∃ a, r = .ok a ∧ Φ a) ∨ ∃ why, r = .error (.unknown why) := by
-  rcases r with (why | why) | a
+  rcases r with (why | why | why) | a
   · obtain ⟨_, e, _⟩ := h (fun _ h => nomatch h); cases e
   · exact .inr ⟨why, rfl⟩
+  · obtain ⟨_, e, _⟩ := h (fun _ h => nomatch h); cases e
   · exact .inl ⟨a, rfl, h.ok rfl⟩
 
 theorem unknown {why} : Good (.error (.unknown why) : M α) Φ := fun k => absurd rfl (k why)
@@ -690,7 +691,15 @@ theorem operand_good {b} {r : M Bool} {P : Prop} {k : M Bool → M Bool} {Ψ : B
   unfold operand
   split
   · exact hk r hr
-  · exact hr.bind fun x hx => hk _ (Good.pure hx)
+  · rcases hr.cases with ⟨x, rfl, hx⟩ | ⟨why, rfl⟩
+    · exact hk _ (Good.pure hx)
+    · exact Good.unknown
+
+/-- An answer of Booleans, passed on as one. -/
+theorem boolean_good {r : M Bool} {Φ : Bool → Prop} (h : Good r Φ) : Good (boolean r) Φ := by
+  rcases h.cases with ⟨x, rfl, hx⟩ | ⟨why, rfl⟩
+  · exact Good.pure hx
+  · exact Good.unknown
 
 /-- `strictAll` of results each answering a proposition. -/
 theorem strictAll_good : ∀ l : List (M Bool × Prop), (∀ p ∈ l, Good p.1 (· = true ↔ p.2)) →
@@ -4238,6 +4247,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     refine Good.map (Φ := fun b => b = true ↔ (den δ' p).holds ∧ (den δ' q).holds)
       (operand_good (asBool_good (ihp n hn σ)) fun x hx => operand_good (asBool_good (ihq n hn σ)) fun y hy => ?_)
       fun b hb => holds_bool (δ := δ') (e := .op "/\\" [p, q]) (by simp only [den]; exact rfl) (by simpa [D.holds] using hb)
+    refine boolean_good ?_
     have := allOf_good [(x, (den δ' p).holds), (y, (den δ' q).holds)] (by
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]; exact ⟨hx, hy⟩)
     simp only [List.map_cons, List.map_nil] at this
@@ -4252,6 +4262,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     refine Good.map (Φ := fun b => b = true ↔ (den δ' p).holds ∨ (den δ' q).holds)
       (operand_good (asBool_good (ihp n hn σ)) fun x hx => operand_good (asBool_good (ihq n hn σ)) fun y hy => ?_)
       fun b hb => holds_bool (δ := δ') (e := .op "\\/" [p, q]) (by simp only [den]; exact rfl) (by simpa [D.holds] using hb)
+    refine boolean_good ?_
     have := anyOf_good [(x, (den δ' p).holds), (y, (den δ' q).holds)] (by
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]; exact ⟨hx, hy⟩)
     simp only [List.map_cons, List.map_nil] at this
@@ -4281,6 +4292,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     refine Good.map (Φ := fun b => b = true ↔ ((den δ' p).holds → (den δ' q).holds))
       (operand_good (asBool_good (ihp n hn σ)) fun x hx => operand_good (asBool_good (ihq n hn σ)) fun y hy => ?_)
       fun b hb => holds_bool (δ := δ') (e := .op "=>" [p, q]) (by simp only [den]; exact rfl) (by simpa [D.holds] using hb)
+    refine boolean_good ?_
     have := anyOf_good [((! ·) <$> x, ¬ (den δ' p).holds), (y, (den δ' q).holds)] (by
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
       exact ⟨hx.map fun b hb => by cases b <;> simp_all, hy⟩)
@@ -4883,7 +4895,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · split
       · rename_i hl _
         cases hl
-        exact (elems_allOf (Fits.elems hS) test).map fun b hb => holds_bool dA hb
+        exact (boolean_good (elems_allOf (Fits.elems hS) test)).map fun b hb => holds_bool dA hb
       · exact (elems_all n (Fits.elems hS) test).map fun b hb => holds_bool dA hb
     · exact (all_good n (by omega) hS fun v hv => test v v ⟨hS.2.2.1 v hv, rfl⟩ hv).map
         fun b hb => holds_bool dA hb
@@ -4911,8 +4923,8 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     unfold Ctx.binder
     simp only
     split
-    · exact (elems_anyOf (Fits.elems hS) fun u y hF hy =>
-      asBool_good (ihp j k (Below.refl j k) y u hy hF rfl rfl n hn σ)).map fun b hb => holds_bool dE hb
+    · exact (boolean_good (elems_anyOf (Fits.elems hS) fun u y hF hy =>
+      asBool_good (ihp j k (Below.refl j k) y u hy hF rfl rfl n hn σ))).map fun b hb => holds_bool dE hb
     unfold Ctx.any
     refine (h.map (Ψ := fun b => b = true ↔ ∃ y, Den.mem κ P y ∧ (den (δ'.bind x ⟨κ, y⟩) p).holds)
       fun b hb => ?_).map fun b hb => holds_bool dE hb

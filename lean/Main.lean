@@ -81,7 +81,7 @@ partial def Ref.Val.show : Val → String
 def answer (r : M String) : String :=
   match r with
   | .ok s => s
-  | .error (.undef why) => s!"undefined: {why}"
+  | .error (.undef why) | .error (.undefBool why) => s!"undefined: {why}"
   | .error (.unknown why) => s!"unknown: {why}"
 
 def evalE (e : Expr) : M Val := (world .exec {}).ev .empty [] e
@@ -112,7 +112,8 @@ def report (v : Verdict) : String :=
     (v.deadlock.map (fun d => [s!"deadlock {d}"])).getD [] ++
     v.properties.map fun (x, h) => s!"property {x} {match h with
       | .ok true => "holds" | .ok false => "violated"
-      | .error (.undef why) => s!"undefined: {why}" | .error (.unknown why) => s!"unknown: {why}"}")
+      | .error (.undef why) | .error (.undefBool why) => s!"undefined: {why}"
+      | .error (.unknown why) => s!"unknown: {why}"}")
 
 /-- The behavior of a trace file, and what it shows violated. -/
 def readTrace (md : Model) (vars : List String) (text : String) :
@@ -226,6 +227,7 @@ def model (args : List String) : IO UInt32 := do
 def atState (k : Nat) (r : M α) : M α :=
   match r with
   | .error (.undef why) => undef s!"{why}, at state {k}"
+  | .error (.undefBool why) => .error (.undefBool s!"{why}, at state {k}")
   | .error (.unknown why) => unknown s!"{why}, at state {k}"
   | ok => ok
 

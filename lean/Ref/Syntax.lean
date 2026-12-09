@@ -154,6 +154,9 @@ but this reference cannot compute it (as `\A x \in Nat : x >= 0`). -/
 inductive Err where
   | undef (why : String)
   | unknown (why : String)
+  /-- `undef`, of a value TLA⁺ says is a Boolean (as `1 = "a"` is): which
+  Boolean it leaves open. -/
+  | undefBool (why : String)
   deriving Repr
 
 abbrev M := Except Err

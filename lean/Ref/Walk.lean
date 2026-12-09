@@ -39,6 +39,9 @@ structure Rel where
   refl : ∀ {α} {a : M α}, R a a
   bind : ∀ {α β} {a b : M α} {f g : α → M β}, R a b → (∀ x, R (f x) (g x)) → R (a >>= f) (b >>= g)
   anyStep : ∀ {a b r1 r2 : M Bool}, R a b → R r1 r2 → R (anyStep a r1) (anyStep b r2)
+  gate : ∀ {a b : M Bool} {k1 k2 : M Bool → M Bool}, R a b → (∀ {a1 a2}, R a1 a2 → R (k1 a1) (k2 a2)) →
+    R (Ref.gate a k1) (Ref.gate b k2)
+  boolean : ∀ {a b : M Bool}, R a b → R (Ref.boolean a) (Ref.boolean b)
 
 namespace Rel
 variable (r : Rel)
@@ -107,12 +110,12 @@ theorem operand (b) {r1 r2 : M Bool} {k1 k2 : M Bool → M Bool} (hr : r.R r1 r2
   unfold Ref.operand
   split
   · exact hk hr
-  · exact r.bind hr fun _ => hk r.refl
+  · exact r.gate hr hk
 
 theorem connective (o bx by_) {x1 x2 y1 y2 : M Bool} (hx : r.R x1 x2) (hy : r.R y1 y2) :
     r.R (Ref.connective o bx by_ x1 y1) (Ref.connective o bx by_ x2 y2) := by
   unfold Ref.connective
-  refine r.operand bx hx fun hx => r.operand by_ hy fun hy => ?_
+  refine r.operand bx hx fun hx => r.operand by_ hy fun hy => r.boolean ?_
   split
   · exact r.allOf (.cons hx (.cons hy .nil))
   split
@@ -216,6 +219,7 @@ macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible f
   | (apply (Rel.foldlM _); intro _ _ _)
   | apply (Rel.anyOf _)
   | apply (Rel.allOf _)
+  | apply (Rel.boolean _)
   | apply (Rel.strictAll _)
   | apply (Rel.connective _ _ _)
   | exact Pointwise.nil
