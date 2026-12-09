@@ -16,16 +16,15 @@ Apalache. A verdict, a count of states or a counterexample is right when
 `ref` says so; `ref` answers `unknown` rather than guess, and its proofs
 are what make it worth trusting.
 
-What Manyan prints is decided by its output specification
-([Next](#next)): the messages, their order, the traces and the exit
-statuses. It begins as TLC's output, so that people and tools that read
-TLC read Manyan, and may change where TLC's is wrong or unclear.
+What Manyan prints is decided by its [Output
+Specification](standards/output.md): the messages, their order, the
+traces and the exit statuses. It begins as TLC's output, so that people
+and tools that read TLC read Manyan, and may change where TLC's is wrong
+or unclear.
 
 TLC and Apalache are cross-checks and guides. Running them on the same
 specifications finds where Manyan, `ref` or they are wrong; a difference
 is settled against TLA⁺'s semantics, and one that stays is written down.
-Until the output specification exists, tests take their expected output
-from TLC, as before.
 
 ## 1. Right, and known where it differs from TLC
 
@@ -236,7 +235,10 @@ TypeScript code already do through `manyan.h`.
    tests' expected outputs are then checked against it, by the runners,
    instead of blessed from TLC; TLC and Apalache remain cross-checks, and
    a difference from them is a decision written in the specification or
-   a bug.
+   a bug. Version 0.1 is written ([output.md](standards/output.md)); left:
+   a runner's `--oracle` reporting a difference from TLC against §12's
+   decisions instead of failing, and blessing from Manyan once a change
+   is a new version of it.
 
 2. **Liveness on every core.** The workers evaluate a lone error model's
    `<>[]` conditions on a large product, and the conditions after the

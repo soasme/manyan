@@ -4,7 +4,8 @@ usage: spec_runner.py "ENGINE [ARGS]" [--oracle TLC] [--bless] [--only SUBSTRING
 
 A test is NAME.tla: a module, then, after the line that ends it, the model
 configuration (SANY ignores text after a module). NAME.out is the
-normalized output (docs/standards/tla2.md, 11.1) and exit status TLC gives.
+normalized output (docs/standards/output.md, 3.2) and exit status, first
+taken from TLC.
 Modules a test uses go in a sibling NAME.files directory. Each test is
 staged in a temporary directory and run as `ENGINE OPTIONS -config
 NAME.cfg NAME`, OPTIONS being those of a line `\\* options: ...` in it (which may give

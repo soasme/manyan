@@ -3,7 +3,8 @@
 Manyan checks TLA+ specifications the way TLC does: it reads a module and a
 model configuration, explores every reachable state breadth-first, and
 prints what TLC 1.8.0 prints. What Manyan accepts and what it must print are
-defined by [the Manyan TLA+ Standard](standards/tla2.md); this manual covers
+defined by [the Manyan TLA+ Standard](standards/tla2.md) and [the Output
+Specification](standards/output.md); this manual covers
 how to run it.
 
 ## Building
@@ -123,7 +124,7 @@ A run prints TLC's report on standard output: the initial states, then
 either `Model checking completed. No error has been found.` or the first
 error with its trace, then the state counts and the depth of the search.
 Manyan leaves out TLC's banner, timing and progress lines; everything else
-matches TLC's text (Standard §11).
+matches TLC's text ([Output Specification](standards/output.md)).
 
 At an error, model checking and simulation write a trace spec as TLC
 does, `M_TTrace_<seconds>.tla` beside the spec, and print `Trace
@@ -447,6 +448,7 @@ SANY's table of the root module's names.
 | 75 | an evaluation error |
 | 76 | an invariant is not a state predicate, or cannot be evaluated in a state the search reached |
 | 77 | a temporal property is a tautology |
+| 120 | `-typecheck`, `-symbolic`: a type error |
 | 150 | the spec does not parse or fails semantic checks |
 | 151 | the configuration names what the spec does not have, or a constant invariant that is not `TRUE` |
 | 255 | another error, such as a configuration that does not parse |

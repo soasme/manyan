@@ -42,6 +42,7 @@ REDIRECTS = {
     "playground.html": "playground/",
     "manual.html": "manual/building/",
     "standards/tla2.html": "reference/standard/",
+    "standards/output.html": "reference/output/",
     "std.html": "reference/std/",
     "benchmark.html": "benchmarks/",
     "fullbench.html": "benchmarks/full/",

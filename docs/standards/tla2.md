@@ -25,7 +25,8 @@ the model configuration language, the model-checking procedure, and the
 observable results. It follows *Specifying Systems* (Lamport, 2002) and the
 TLA⁺ Version 2 language changes. Where those leave a choice open (the order
 in which values print, which errors are reported, how many states are
-counted), TLC 1.8.0 (tla2tools v1.8.0, built from commit ee917f6) decides.
+counted), this version follows TLC 1.8.0 (tla2tools v1.8.0, built from
+commit ee917f6).
 
 The proof language (§12) is parsed only as far as needed to skip it.
 
@@ -33,20 +34,24 @@ The proof language (§12) is parsed only as far as needed to skip it.
 
 ### 2.1 Oracle
 
-TLC 1.8.0 is the oracle. A test of this Standard is a module, a model
-configuration, and the output TLC produces for them. An implementation
-conforms when, for every test, it produces the same normalized output (§11.1)
-and the same exit status (§11.3).
+What a module means is decided by `ref`, the reference semantics in Lean
+([reference.md](../reference.md)); what is printed for it, by the [Output
+Specification](output.md). TLC 1.8.0 is a cross-check: where it differs
+from `ref`, the difference is settled against TLA⁺'s semantics, and one
+that stays is written down. A test of this Standard is a module, a model
+configuration, and its expected output, first taken from TLC. An
+implementation conforms when, for every test, it produces the same
+normalized output (Output §3.2) and the same exit status (Output §4).
 
 ### 2.2 Requirements
 
 An implementation shall
 
 1. accept every module and configuration this Standard defines;
-2. produce, for a correct model, the result TLC produces: the same verdict,
-   the same counts of states, and the same error traces;
-3. report an error where TLC reports one, with the same first line of the
-   message for the errors listed in §11.3, and the same exit status;
+2. produce, for a correct model, the result this Standard gives: the same
+   verdict, the same counts of states, and the same error traces;
+3. report an error where this Standard has one, with the same first line of the
+   message for the errors listed in Output §5.2, and the same exit status;
 4. check models with one worker deterministically: the same inputs give the
    same output.
 
@@ -100,7 +105,7 @@ A numeral is a sequence of decimal digits. `\b`, `\o`, and `\h` (or `\B`,
 `\O`, `\H`) introduce binary, octal, and hexadecimal numerals. A decimal
 `d.d` is accepted by the grammar. As TLC cannot compute with either, a
 spec with a decimal, or with a numeral above 2^31 - 1, anywhere in a
-definition, assumption or theorem is an error before checking (§11.3),
+definition, assumption or theorem is an error before checking (Output §5.2),
 whether it is used or not. The first is reported: the modules in the
 order they are finished (dependencies first), and in each its
 definitions, its inner modules, its assumptions, then its theorems.
@@ -154,7 +159,7 @@ that starts with `====`, its lines numbered from that `MODULE` line.
 `ASSUME e` (or `ASSUMPTION`, `AXIOM`, optionally named `ASSUME N == e`)
 states that the constant expression `e` is `TRUE`. Each assumption is
 evaluated after the constants are bound (§10.1); a false one is an error
-(§11.3).
+(Output §5.2).
 
 ## 5 Declarations and definitions
 
@@ -185,7 +190,7 @@ appear in `e`, so the function is recursive. Several bound variables
 
 `RECURSIVE Op(_, _)` declares an operator that a later definition in the
 same unit list defines; the definition may then refer to itself. Evaluation
-that does not terminate is an error (§11.3).
+that does not terminate is an error (Output §5.2).
 
 ### 5.5 LET
 
@@ -278,7 +283,7 @@ and `[x \in S |-> e]` may be temporal. `/\`, `\/`, `=>` and `<=>` may not
 join a temporal formula and an action. A parameter of a definition allows,
 for its argument, the least level its uses allow, and a declaration of a
 module the same for what an `INSTANCE` substitutes for it; an argument or a
-substitute of higher level is an error (§11.3). A call's level is that of
+substitute of higher level is an error (Output §5.2). A call's level is that of
 its definition and of the arguments for the parameters it uses outside
 `ENABLED`, so `B(Next)` with `B(d) == ENABLED d` is a state predicate.
 
@@ -416,7 +421,7 @@ compared, fingerprinted, printed, or taken `DOMAIN` or `EXCEPT` of. One
 that cannot be, being over an infinite domain or failing, prints as
 `[x \in S |-> <expression LOC>]`: each bound's first name, or `<<a, b>>` for
 a tuple pattern, with its domain, then `e` as TLC names an expression:
-its location (§11.3), or, for a numeral, the numeral as written. A value
+its location (Output §5.2), or, for a numeral, the numeral as written. A value
 that holds such a function prints on one line. A function of several
 bounds is computed with the first bound varying fastest, and an error
 message prints it in that order; `Print` and `PrintT` print it sorted.
@@ -428,7 +433,7 @@ warning of a run adds `(Use the -nowarning option to disable this
 warning.)`, and a warning already printed is not printed again.
 `-nowarning` turns off TLC's warnings: these two, not SANY's.
 `-messagesAsErrors 2144` makes the warning an error, raised where the
-EXCEPT is evaluated (§11.3).
+EXCEPT is evaluated (Output §5.2).
 
 ### 6.7 Records
 
@@ -489,7 +494,7 @@ functions: `<<1, 2>> = [i \in 1..2 |-> i]` and
 ### 7.2 Integers
 
 Integers are the signed 32-bit range of TLC. A result outside it is an
-error (§11.3). `\div` and `%` are floor division and its non-negative
+error (Output §5.2). `\div` and `%` are floor division and its non-negative
 remainder; a zero divisor is an error.
 
 ### 7.3 Equality
@@ -596,7 +601,7 @@ a string equals no tuple: comparing them is an error (§7.3).
 
 `Print(out, val)` writes `out` and `val` and yields `val`; `PrintT(out)`
 writes `out` and yields `TRUE`; `Assert(c, out)` is `TRUE` when `c` is and
-otherwise an error (§11.3). Printing a value, and `ToString`, enumerate
+otherwise an error (Output §5.2). Printing a value, and `ToString`, enumerate
 the sets in it, so an infinite `S \cup T` or `S \ T` is an error there.
 `Any` is the set of every value; it prints as `ANY`. `TLCSet(i, v)`, for
 a natural number `i` or a string `i` that begins with `s:`, keeps `v` in
@@ -622,13 +627,13 @@ the record of them with `initial`, the initial states generated,
 `duration` and `worker |-> 0`.
 `TLCGet("spec")` is the specification as TLC processed it: the records
 of name and location of its initial predicates, of its actions as split
-(§11.2, `TLCGet("action")`'s), of its fairness conjuncts, its invariants
+(Output §5.1, `TLCGet("action")`'s), of its fairness conjuncts, its invariants
 and each `[]P` of its properties, the properties' other parts, its
 variables and its constraints. A part with no definition is named
 `UnnamedAction`, a property's part by the property, and one seen through
 an instance that substitutes is located by the instance. TLC's coverage,
 which `-coverage` adds to each, is left out. TLC implements `TLCGet` by an evaluation method, so
-its errors carry that method's preamble (§11.3). That method's level is
+its errors carry that method's preamble (Output §5.2). That method's level is
 1: a definition that uses `TLCGet` is not evaluated once as a constant,
 but each time it is used, and a substitution `C <- d` of one is
 evaluated as the model is read, an error there being that of a
@@ -682,7 +687,7 @@ would print.
 | `ACTION_CONSTRAINT`, `ACTION_CONSTRAINTS` | actions bounding the explored transitions |
 | `SYMMETRY` | a set of permutations of model values |
 | `VIEW` | the expression whose value identifies states |
-| `ALIAS` | the expression a trace's states are printed as (§11.2) |
+| `ALIAS` | the expression a trace's states are printed as (Output §5.1) |
 | `CHECK_DEADLOCK` | `TRUE` (the default) or `FALSE` |
 | `POSTCONDITION`, `POSTCONDITIONS` | constant formulas checked once the states are explored (§10.9) |
 
@@ -921,14 +926,14 @@ leaves a variable unassigned prints as in model checking, with the
 behavior to it, then the failure of TLC's postcondition that writes the
 behavior out, and exits with status 75. An evaluation error prints TLC's
 unexpected-exception report, but for an error TLC raises as a
-`TLCRuntimeException`, one with a preamble of §11.3 or an undefined primed
+`TLCRuntimeException`, one with a preamble of Output §5.2 or an undefined primed
 variable, in a behavior: that prints as `Error:` and its message, then
 the behavior, and exits with status 255 or 151; as the initial states are
 computed it is a `java.lang.RuntimeException` (exit 255). With `-continue` a violation ends its
 behavior and the simulation goes on, ending as if none was found.
 `TLCSet("exit", TRUE)` ends the simulation after the step that sets it,
 as if it were done. The
-state counts of a simulation are unspecified (§11.1).
+state counts of a simulation are unspecified (Output §3.2).
 
 ### 10.9 Postconditions
 
@@ -936,7 +941,7 @@ A `POSTCONDITION` is checked when the search or the simulation is done,
 after the liveness checking, and after an error is reported: a violated
 invariant, action property, property of an initial state, or temporal
 property, a deadlock, or a successor not completely specified, once its
-trace and the trace built again for it are printed (§11.2). The
+trace and the trace built again for it are printed (Output §5.1). The
 postconditions are checked in order, each evaluated with no state, so
 `TLCGet("level")` is 0 and a variable is undefined: the first that is
 false prints `Error: Postcondition P at line ... of module M is false.`,
@@ -957,193 +962,19 @@ initial state:` and the state, exit 255.
 
 ## 11 Output
 
-### 11.1 Normalized output
-
-Normalized output is the standard output with these lines removed: the
-version and start-up banner, `Parsing file`, `Semantic processing`,
-`Starting...`, `Computing initial states...`, `Computed N initial
-states...`, `Progress(...)`, `Checking temporal properties for`,
-`Finished checking temporal properties`, `Implied-temporal checking`,
-`Finished in`, a simulation's `Progress: N states checked.`, `The number
-of states generated:` and `Simulation using seed`, the average outdegree, the fingerprint-collision report,
-and the block that begins `Error: The error occurred when TLC was
-evaluating the nested expressions`. Timestamps are removed from `Finished
-computing initial states`, and runs of blank lines are one blank line.
-When parsing or semantic analysis fails, the normalized output is the
-single line `Error: Parsing or semantic analysis failed.`; the diagnostics
-before it are unspecified. The exit status follows as a final line
-`exit N`.
-
-### 11.2 Results
-
-Output printed by `Print` and `PrintT` while assumptions are checked comes
-first. Then
-
-```
-Finished computing initial states: N distinct states generated.
-```
-
-or, when the initial predicate produced some state more than once,
-`Finished computing initial states: G states generated, with N of them
-distinct.`
-
-and, for a correct model,
-
-```
-Model checking completed. No error has been found.
-N states generated, M distinct states found, 0 states left on queue.
-The depth of the complete state graph search is D.
-```
-
-A violation prints its error (§11.3), then, if there is a trace,
-`Error: The behavior up to this point is:` and the trace, then the counts.
-Each state of a trace is `State i: <Action line l1, col c1 to line l2, col
-c2 of module M>` (`<Initial predicate>` for the first) followed by the
-state as a junction list `/\ v = value` of its variables in TLC's order
-(below), a single variable without the bullet, and a blank line. The action
-is named by the definition the step's disjunct belongs to, with the
-values of its constant arguments, `<Inc(1,2) ...>`, and located by that
-disjunct. A definition seen through an instance that substitutes, as SANY
-substitutes each declared name it does not, is one action, `I!A`, located
-at the `INSTANCE` statement; a step of a specification's `[][N]_v` that
-is no definition is `Action`, there too through such an instance. In a
-simulation the initial predicate is named and located likewise.
-
-With an `ALIAS`, each state of a trace, a counterexample, a simulated
-behavior, or an initial state that violates an invariant or property is
-printed as the alias's value on the step from it to the state after it,
-the last state's to itself and a cycle's last to the state it goes back
-to, with `TLCGet("level")` the state's number: a record is printed as the
-state, its fields as variables in the order its constructor gives them,
-any other value leaves the state as it is. TLC resolves the alias as it
-prints a state, so an undefined name, a constant, or one with parameters
-is, like an error evaluating it, printed as a variable `_ALIASEvalError`,
-a string of the error's message, after the state's variables.
-
-A record's field `_format`, a string, is the Java format each other field
-is printed with, as `String.format(_format, name, value)` with the value
-as TLC prints it: `%s` and `%S`, with the flag `-`, a width, a precision
-and an argument index `n$`, `%b`, `%h`, `%n` and `%%`. Any other
-conversion, or a third argument, is Java's exception, which ends the
-trace before the state's number as an error building it does (below).
-
-TLC builds a trace by evaluating Init, and Next from each state, until it
-finds the state, so what they print is printed again as the trace is
-printed. After a deadlock, a violated invariant or action property, or a
-successor not completely specified, it builds the trace once more, for a
-postconditions (§10.9), before the counts; so too after an error in Next on a state
-with no successor generated before it, when deadlock is checked. An error
-building a state ends the trace there, reported as `Error: TLC threw an
-unexpected exception.` with `tlc2.tool.EvalException` and its message.
-
-TLC's order of the variables is the reverse of the order in which SANY's
-context of the root module, a `java.util.Hashtable`, enumerates them. The
-table holds the names of SANY's 72 built-in operators, put in reverse
-order of their definition, then the module's symbols in the order SANY
-meets them: those of each extended module that are not LOCAL, in that
-module's order; then, in the module's text, each declared or defined name,
-the name of a RECURSIVE operator where it is declared, the name of a named
-theorem or assumption, and the name of a nested module. An instance puts
-the definitions of the instantiated module, then its named theorems and
-assumptions, as that module's own table enumerates them; a named instance
-`I` puts each as `I!Op`, its module instances too, then `I`. A name's hash
-is Java's `String.hashCode`; the table starts with 11 buckets, puts a new
-entry at the head of its bucket, and when it holds three quarters of its
-capacity it grows to twice plus one, moving entries from the last bucket
-to the first, each to the head of its new bucket. It enumerates the
-buckets from the last to the first, each from its head.
-
-A liveness counterexample is introduced by `Error: Temporal property P was
-violated.` and `Error: The following behavior constitutes a
-counter-example:`; it ends with `Back to state i: <Action ...>` when it
-loops back to state `i`, or `State n: Stuttering` when it stutters forever.
-
-### 11.3 Errors
-
-| Situation | First line | Exit |
-|---|---|---|
-| assumption false | `Error: Assumption line l, col c to line l2, col c2 of module M is false.` | 10 |
-| assumption fails to evaluate | `Error: Evaluating assumption line ... of module M failed.` | 10 |
-| postcondition false, after the search | `Error: Postcondition P at line ... of module M is false.` | 10 |
-| postcondition fails to evaluate, after the search | `Error: Evaluating postcondition P at line ... of module M failed.` | 10 |
-| deadlock | `Error: Deadlock reached.` | 11 |
-| invariant fails in an initial state | `Error: Invariant Inv is violated by the initial state:` | 12 |
-| invariant fails | `Error: Invariant Inv is violated.` | 12 |
-| action property | `Error: Action property P is violated.` | 13 |
-| temporal property | `Error: Temporal property P was violated.`, P each PROPERTY the counterexample violates (`Temporal properties P and Q were violated.`) | 13 |
-| `Assert` | `Error: The first argument of Assert evaluated to FALSE; the second argument was:` | 14 |
-| successor not specified | `Error: Successor state is not completely specified by the next-state action. The following variable is not defined: v.`; with several actions, `by action A of the next-state relation` | 75 |
-| invariant not Boolean | `Error: TLC expected a boolean value, but did not find one. ...` | 75 |
-| constraint defined as a number or string | TLC's `ClassCastException`: `Error: class tla2sany.semantic.OpDefNode cannot be cast to class tlc2.value.impl.Value (...)`, then `While working on the initial state:` and the state | 75 |
-| error evaluating an invariant in an initial state | the evaluation message, then `While working on the initial state:` and the state | 75 |
-| error computing a function constructor in full (§6.6) | the evaluation message (and the trace, in an action), then `Error: TLC was unable to fingerprint.`, a blank line, `Fingerprint Stack Trace:`, TLC's call stack as it evaluates Init or Next again, outermost first, as `0. Line l1, column c1 to line l2, column c2 in M` (through an instance that substitutes, the `INSTANCE` statement after the call, the call left out for a part of the `SPECIFICATION`; `UNION {S}` with its set `{S}`), then the constructors entered within its innermost expression (without a call stack, the constructors being computed, innermost first, numbered down to `0) line l1, col c1 to line l2, col c2 of module M`), a blank line, `Reason:` and the message again | 75 |
-| fingerprinting an initial state that holds a function over an infinite domain | `Attempted to compute the number of elements in the overridden value Nat.` (TLC's error counting the domain), then `While working on the initial state:` and the state | 75 |
-| error evaluating a constraint or action constraint on a successor | `Error: TLC threw an unexpected exception.`, the evaluation message, and the trace to the successor | 75 |
-| error fingerprinting a successor | `Error: TLC threw an unexpected exception.`, the message, the trace to the state, then, seeking the successor again by equality, the exception again for a value TLC has no fingerprint for (`Nat`), or TLC's `NullPointerException` for a set it cannot compare | 75 |
-| error evaluating an invariant in a new state | `Error: Evaluating invariant Inv failed.`, the evaluation message, and the trace to the new state | 76 |
-| other error evaluating an action | the evaluation message (below), with the trace to the state | 255 |
-| no next-state action, and no invariant or property | `Finished computing initial states: ...`, then `Error: No next state actions defined to generate successor states from.` | 75 |
-| a property part that is an action not under `[]` | `Error: The formula P at L is an action-level formula (i.e., it contains no temporal operators). ...`, the part named as properties are (§10.5), advising `[]` for `[A]_v`, `[]<>` for `<<A>>_v`, `[][A]_v` otherwise | 151 |
-| the fairness and the negated properties' disjunction with more than 2^31 - 1 disjuncts in TLC's disjunctive normal form, which does not reach under temporal operators, an `SF` two and a `WF` one | `Error: TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.`, before checking | 255 |
-| every temporal property's negation FALSE by its constants alone (`<>P \/ (1 = 1)`), `FALSE` folded through `/\`, `\/` and `<>` but not `[]`, in model checking | `Error: Temporal formula is a tautology (its negation is unsatisfiable).`, before checking | 77 |
-| constant not assigned | `Error: The constant parameter K is not assigned a value by the configuration file.` | 151 |
-| an invariant with primes or temporal operators, checked before the configuration's other names | `Error: The invariant Inv is not a state predicate (one with no primes or temporal operators).` | 76 |
-| a constant invariant, property, constraint or action constraint, other than a literal, that is not `TRUE` (one that is is dropped); constant as TLC bounds levels, every argument of a call counting, used or not | `Error: The invariant of Inv is equal to v`, `property`, `constraint` or `action constraint` for the others | 151 |
-| a temporal formula evaluated as a predicate or action | `Error: TLC encountered a temporal formula ([]A) when evaluating a predicate or action.`, the operator as `[]A`, `<>A`, `a ~> b`, `a -+-> formula`, `WF`, `SF`, `\EE` or `\AA` | 75 |
-| action composition `A \cdot B` | `The current version of TLC does not support action composition.` | 75 |
-| configuration names an undefined operator | `Error: The initial predicate Op specified in the configuration file` | 151 |
-| parse or semantic error | `Error: Parsing or semantic analysis failed.` | 150 |
-| a decimal in the spec (§3.5) | `Error: TLC can't handle real numbers.` and the decimal as written | 151 |
-| a numeral above 2^31 - 1 (§3.5) | `Error: TLC can't handle a number this big.` and the numeral | 255 |
-| a property TLC cannot check, such as `\EE x : F` or `\AA x : F` | `Error: TLC cannot handle the temporal formula` and its location, before checking | 255 |
-
-The evaluation messages, as the line after `Error: Evaluating assumption`
-or as the first line of an action error:
-
-| Situation | Message |
-|---|---|
-| `a \div 0`, `a % 0` | `The second argument of \div is 0.` |
-| `0 ^ 0` | `0^0 is undefined.` |
-| result outside 32 bits | `Overflow when computing a+b` (the operator and operands) |
-| `f[a]` outside `DOMAIN f` | `Attempted to apply function:` / `f` / `to argument a, which is not in the domain of the function.` |
-| `t[i]` for a tuple `t` | `Attempted to apply tuple` / `t` / `to integer i which is out of domain.` |
-| `r["f"]` for a record `r` | `Attempted to apply the record` / `r` / `to nonexistent record field f.` |
-| `r.f` for a record `r` | `Attempted to select nonexistent field "f" from the record` / `r` / location |
-| `f[a]` for a lazy `f` (§6.6) | `In applying the function` / `f,` / `the first argument is:` / `a` / `which is not in its domain.`; with several bounds, `the argument number k is:`, or `the argument list is:` and `which does not match its formal parameter.` when `a` is not a tuple. Where `f[a]` is part of an action or the initial predicate (§10.2), TLC binds `a` itself and reports a RuntimeException: `which` follows `a` on its line, but on the next for a tuple pattern among several bounds, the location of `f` follows, and an `a` that is no tuple for several bounds is `Attempted to apply a function to an argument not in its domain.` |
-| `CHOOSE` with no witness | `Attempted to compute the value of an expression of form` / `CHOOSE x \in S: P, but no element of S satisfied P.` |
-| `CASE` with no true guard | `Attempted to evaluate a CASE with no conditions true.` |
-| `1 = "a"` | `Attempted to check equality of integer 1 with non-integer:` / `"a"` |
-| `<<>> = {}` | `Attempted to check equality of the function << >> with the value:` / `{}` |
-| a non-Boolean `/\` operand | `Attempted to evaluate an expression of form P /\ Q when P was` / `an integer.` |
-| quantifier over `Nat` | `TLC encountered a non-enumerable quantifier bound` / `Nat.` |
-| `+`, `-`, `*`, `\div`, `%`, `^`, `..` of a non-integer | `Cannot cast tlc2.value.impl.BoolValue to tlc2.value.impl.IntValue`, naming the class TLC keeps the value in |
-| `x \in v` for a value `v` that is not a set | `Attempted to check if the value:` / `x` / `is an element of the integer 2` (or `the string`, `the boolean`, `the function`); for a tuple, `Attempted to check set membership in a tuple value.`; for a record, `Attempted to check if element:` / `x` / `is in the record:` / `v` |
-| a value of the wrong kind in `Seq(S)`, `SUBSET S`, `[S -> T]`, `[a : S]`, `S \X T` | TLC's message for that set, such as `Attempted to check if non-record` / `x` / `is in the set of records:` / `S` |
-| comparing `Nat`, `Int`, `STRING` or `Seq(S)` with another set | `Attempted to compare overridden value Nat with non-overridden value:` / `S` |
-| enumerating or counting a set with an infinite part | TLC's message for the part, such as `Attempted to compute the number of elements in the overridden value Nat.` |
-
-An error inside an operator of §8, which TLC implements in Java, such as
-in the test of `SelectSeq`, follows a preamble for each such operator it is
-inside, outermost first: `Attempted to apply the operator overridden by the
-Java method` / its signature, as in `public static tlc2.value.impl.Value
-tlc2.module.Sequences.SelectSeq(tlc2.value.impl.Value,tlc2.value.impl.Value),`
-/ `but it produced the following error:`. The location of the inner error,
-if any, ends the message. Errors that TLC raises as `EvalException`s, which
-are those the operators of §8 raise about their own arguments, have no
-preamble.
-
-A message that names an expression is followed by its location, `line l,
-col c to line l2, col c2 of module M`.
+What Manyan prints, for each result and error, is the [Output
+Specification](output.md) ("Output §N" above): its normalized output
+(Output §3.2), the results of model checking (Output §5.1) and its errors
+(Output §5.2).
 
 ## 12 Exclusions
 
 Not covered: the proof language (`PROOF`, steps, `USE`, `BY`; skipped,
 except that a `HIDE` may name only theorems, assumptions, and steps, and a
 theorem's statement is kept for §5.7), computing with real numbers and
-with `\AA` and `\EE` (which TLC cannot either; §3.5, §11.3), `-generate`,
+with `\AA` and `\EE` (which TLC cannot either; §3.5, Output §5.2), `-generate`,
 the configuration's `_PERIODIC`, `_RL_REWARD` and `_POSSIBLE` (rejected),
 writing simulated behaviors to files (`-simulate file=`), simulation with
 several workers, the order of `Print` output in a simulation, the order
 of a record's fields in a simulated behavior (TLC's constructor order
-until it compares or fingerprints the record), checkpointing, multiple workers' scheduling, distributed TLC, and the
-TLA⁺ Toolbox outputs (`-tool`).
+until it compares or fingerprints the record), checkpointing, multiple workers' scheduling, and distributed TLC.

@@ -742,7 +742,7 @@ static int integers_read;
 /* The values TLC made with a source being worked on, outermost first: the
    function constructors computed in full, and set operations it keeps as
    their definitions. An error raised inside one is one TLC cannot
-   fingerprint (§11.3). */
+   fingerprint (Output §5.2). */
 static Expr *fp_trace[64];
 static int fp_depth;
 static int fp_frames[64];   /* the depth of TLC's call stack each was entered at */
@@ -13399,7 +13399,7 @@ static int enabled(Expr *a, Ctx c) {
 
 /* The next-state action split at its disjunctions, constant existential
    quantifiers, and the definitions it uses; each part is named by the
-   definition it belongs to and located by its expression (§11.2). */
+   definition it belongs to and located by its expression (Output §5.1). */
 typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; } Action;   /* op: the definition whose arguments label it; cov: its coverage */
 
 static Action *actions;
@@ -18000,7 +18000,7 @@ static void compare_stack(Buf *b, Value *v) {
 }
 
 /* After an error, the function constructors that were being computed in
-   full, innermost first, which TLC reports it cannot fingerprint (§11.3);
+   full, innermost first, which TLC reports it cannot fingerprint (Output §5.2);
    else a blank line. */
 /* TLC's fingerprint stack trace: its call stack replaying the error;
    without one, the values with a source, innermost first. */
@@ -24785,7 +24785,7 @@ static int check_temporal_forms(int simulating) {
 
 /* The literal TLC fails on first as it processes its constants: the
    definitions of a module, its inner modules, its assumptions, its
-   theorems (§11.3). */
+   theorems (Output §5.2). */
 static Expr *odd_literal(Module *m) {
     if (m->odd[0]) return m->odd[0];
     for (int i = 0; i < m->nnested; i++) {

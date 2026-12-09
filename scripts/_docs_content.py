@@ -77,8 +77,11 @@ MD_PAGES = [
      "What Manyan leaves out of TLC by decision, and why.",
      "manual.md", "Limitations"),
     ("reference/standard", "The Manyan TLA⁺ Standard", "Reference", "reference",
-     "The language Manyan accepts and the results it must produce, with TLC 1.8.0 as the oracle for every choice the language leaves open.",
+     "The language Manyan accepts and the results it must produce: what a specification means, with ref deciding and TLC 1.8.0 a cross-check.",
      "standards/tla2.md", None),
+    ("reference/output", "The Manyan Output Specification", "Reference", "reference",
+     "What Manyan prints for each outcome of each mode, and its exit statuses: TLC's output at first, changed only by a new version.",
+     "standards/output.md", None),
     ("reference/std", "Standard Modules", "Reference", "reference",
      "The operators of TLC's standard modules and CommunityModules that Manyan computes in C, and how to write one.",
      "std.md", None),
@@ -456,6 +459,7 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         # SECTION 3: REFERENCE
         # =====================================================================
         md["reference/standard"],
+        md["reference/output"],
         md["reference/std"],
         # =====================================================================
         # SECTION 4: BENCHMARKS
