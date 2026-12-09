@@ -76,3 +76,6 @@ SubSeq(3, 2, 1)
 \A x \in {0, 1, 2} : (1 \div x) = 7
 \A x \in {0, 1} : 1 \div x = 1
 \A x \in {0, 1} : IF x = 0 THEN 5 ELSE FALSE
+(1 < 3 /\ 3 = "s") \/ TRUE
+(1 < 3 /\ 3 = "s") /\ FALSE
+<<>>[1] \/ TRUE

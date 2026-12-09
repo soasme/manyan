@@ -20,6 +20,7 @@ namespace Ref
 def Refines {α} : M α → M α → Prop
   | .ok x, b => b = .ok x
   | .error (.undef _), b => ∃ why, b = .error (.undef why)
+  | .error (.undefBool _), b => ∃ why, b = .error (.undefBool why)
   | .error (.unknown _), _ => True
 
 namespace Refines
@@ -27,6 +28,7 @@ namespace Refines
 theorem refl {α} : ∀ {a : M α}, Refines a a
   | .ok _ => rfl
   | .error (.undef _) => ⟨_, rfl⟩
+  | .error (.undefBool _) => ⟨_, rfl⟩
   | .error (.unknown _) => trivial
 
 theorem unknown {α} {why} {b : M α} : Refines (.error (.unknown why)) b := trivial
@@ -35,22 +37,25 @@ theorem undef {α} {why why'} : Refines (.error (.undef why) : M α) (.error (.u
 
 /-- Where `a` answers, `b` has the same values. -/
 theorem ok_iff {α} {a b : M α} (h : Refines a b) (k : known a) (x) : a = .ok x ↔ b = .ok x := by
-  rcases a with (_ | _) | _
+  rcases a with (_ | _ | _) | _
   · obtain ⟨_, rfl⟩ := h; simp
   · exact absurd rfl (k _)
+  · obtain ⟨_, rfl⟩ := h; simp
   · cases h; simp
 
 theorem known {α} {a b : M α} (h : Refines a b) (k : Ref.known a) : Ref.known b := by
-  rcases a with (_ | _) | _
+  rcases a with (_ | _ | _) | _
   · obtain ⟨_, rfl⟩ := h; intro _; simp
   · exact absurd rfl (k _)
+  · obtain ⟨_, rfl⟩ := h; intro _; simp
   · cases h; intro _; simp
 
 theorem bind {α β} {a b : M α} {f g : α → M β} (h : Refines a b) (hf : ∀ x, Refines (f x) (g x)) :
     Refines (a >>= f) (b >>= g) := by
-  rcases a with (_ | _) | x
+  rcases a with (_ | _ | _) | x
   · obtain ⟨_, rfl⟩ := h; exact undef
   · exact unknown
+  · obtain ⟨_, rfl⟩ := h; exact ⟨_, rfl⟩
   · cases h; exact hf x
 
 /-- A question asked of `b` only where it is asked of `a`. -/
@@ -79,13 +84,29 @@ theorem anyStep {a b r1 r2 : M Bool} (hab : Refines a b) (hr : Refines r1 r2) :
     simp_all [Refines, Ref.anyStep]
 
 theorem trans {α} {a b c : M α} (h1 : Refines a b) (h2 : Refines b c) : Refines a c := by
-  rcases a with (_ | _) | _
+  rcases a with (_ | _ | _) | _
   · obtain ⟨_, rfl⟩ := h1; exact h2
   · exact unknown
+  · obtain ⟨_, rfl⟩ := h1; exact h2
   · cases h1; exact h2
 
+theorem gate {a b : M Bool} {k1 k2 : M Bool → M Bool} (h : Refines a b)
+    (hk : ∀ {a1 a2}, Refines a1 a2 → Refines (k1 a1) (k2 a2)) : Refines (Ref.gate a k1) (Ref.gate b k2) := by
+  rcases a with (_ | _ | _) | _
+  · obtain ⟨_, rfl⟩ := h; exact undef
+  · exact unknown
+  · obtain ⟨_, rfl⟩ := h; exact hk ⟨_, rfl⟩
+  · cases h; exact hk refl
+
+theorem boolean {a b : M Bool} (h : Refines a b) : Refines (Ref.boolean a) (Ref.boolean b) := by
+  rcases a with (_ | _ | _) | _
+  · obtain ⟨_, rfl⟩ := h; exact ⟨_, rfl⟩
+  · exact unknown
+  · obtain ⟨_, rfl⟩ := h; exact ⟨_, rfl⟩
+  · cases h; exact refl
+
 /-- `Refines` is kept by the evaluator. -/
-abbrev rel : Rel := ⟨Refines, refl, bind, anyStep⟩
+abbrev rel : Rel := ⟨Refines, refl, bind, anyStep, gate, boolean⟩
 
 end Refines
 

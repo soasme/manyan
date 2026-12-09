@@ -130,15 +130,19 @@ theorem bind_asBool {r : M Val} {b} (h : (r >>= asBool) = .ok b) : r = .ok (.boo
   · cases h
   · cases v <;> first | (simp [bind, Except.bind, asBool, pure, Except.pure] at h; subst h; rfl) | cases h
 
+theorem boolean_ok {r : M Bool} {b} (h : boolean r = .ok b) : r = .ok b := by
+  rcases r with (_ | _ | _) | _ <;> simp_all [boolean]
+
 theorem connective_and {bx by_} {x y : M Bool} (h : connective "/\\" bx by_ x y = .ok true) :
     x = .ok true ∧ y = .ok true := by
-  rcases x with (_ | _) | ⟨_ | _⟩ <;> rcases y with (_ | _) | ⟨_ | _⟩ <;> cases bx <;> cases by_ <;>
-    simp_all [connective, operand, allOf, anyOf, bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
+  rcases x with (_ | _ | _) | ⟨_ | _⟩ <;> rcases y with (_ | _ | _) | ⟨_ | _⟩ <;> cases bx <;> cases by_ <;>
+    simp_all [connective, operand, gate, boolean, allOf, anyOf, bind, Except.bind, pure, Except.pure, Functor.map,
+      Except.map]
 
 theorem connective_or {bx by_} {x y : M Bool} (h : connective "\\/" bx by_ x y = .ok true) :
     x = .ok true ∨ y = .ok true := by
-  rcases x with (_ | _) | ⟨_ | _⟩ <;> rcases y with (_ | _) | ⟨_ | _⟩ <;> cases bx <;> cases by_ <;>
-    simp_all [connective, operand, anyOf, bind, Except.bind, pure, Except.pure]
+  rcases x with (_ | _ | _) | ⟨_ | _⟩ <;> rcases y with (_ | _ | _) | ⟨_ | _⟩ <;> cases bx <;> cases by_ <;>
+    simp_all [connective, operand, gate, boolean, anyOf, bind, Except.bind, pure, Except.pure]
 
 theorem flatMapM_ok {α β} {f : α → M (List β)} : ∀ {l : List α} {r}, l.flatMapM f = .ok r →
     ∀ x ∈ l, ∃ r', f x = .ok r' ∧ ∀ y ∈ r', y ∈ r
@@ -436,7 +440,7 @@ theorem allows_ex (hO : ORel Refines.rel O O) {k0 s t t' ρ x S body vs} (hext :
     split at hk
     · rename_i hl _
       cases hl
-      obtain ⟨m, hm, ht⟩ := anyOf_true (map_bool hk)
+      obtain ⟨m, hm, ht⟩ := anyOf_true (boolean_ok (map_bool hk))
       obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm
       exact ⟨v, hv, k, bind_asBool ht⟩
     · obtain ⟨v, hv, ht⟩ := any_set_true _ (map_bool hk)

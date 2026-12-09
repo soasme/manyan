@@ -281,15 +281,27 @@ def anyOf : List (M Bool) → M Bool
 def allOf (l : List (M Bool)) : M Bool :=
   (! ·) <$> anyOf (l.map fun r => (! ·) <$> r)
 
+/-- `r` passed on once it is known to be a Boolean: one, or `undefBool`. -/
+def gate (r : M Bool) (k : M Bool → M Bool) : M Bool :=
+  match r with
+  | .error (.undefBool why) => k (.error (.undefBool why))
+  | r => r >>= fun x => k (pure x)
+
 /-- `r` as an operand of logic: as it is if it is a Boolean whatever TLA⁺
-leaves open (`b`), else only once it is known to be one. -/
+leaves open (`b`, or `r` is `undefBool`), else only once it is known to be one. -/
 def operand (b : Bool) (r : M Bool) (k : M Bool → M Bool) : M Bool :=
-  if b then k r else r >>= fun x => k (pure x)
+  if b then k r else gate r k
+
+/-- An answer of Booleans, each a Boolean whatever TLA⁺ leaves open: a
+Boolean whatever it leaves open. -/
+def boolean : M Bool → M Bool
+  | .error (.undef why) => .error (.undefBool why)
+  | r => r
 
 /-- `/\`, `\/` or `=>`: a side that decides it decides it, if the other
 side is a Boolean whatever TLA⁺ leaves open (`bx`, `by`); else strict. -/
 def connective (o : String) (bx by_ : Bool) (x y : M Bool) : M Bool :=
-  operand bx x fun x => operand by_ y fun y =>
+  operand bx x fun x => operand by_ y fun y => boolean <|
     if o == "/\\" then allOf [x, y] else if o == "\\/" then anyOf [x, y] else anyOf [(! ·) <$> x, y]
 
 /-- Strict: every operand must be a Boolean. -/
@@ -492,10 +504,10 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   -- Of a body that is a Boolean whatever TLA⁺ leaves open, one member
   -- that decides the quantifier decides it, as a side decides `/\`.
   | .all => match S, c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body with
-    | .set l, true => .bool <$> allOf (l.map test)
+    | .set l, true => .bool <$> boolean (allOf (l.map test))
     | _, _ => .bool <$> c.all S test
   | .ex => match S, c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body with
-    | .set l, true => .bool <$> anyOf (l.map test)
+    | .set l, true => .bool <$> boolean (anyOf (l.map test))
     | _, _ => .bool <$> c.any S test
   | .choose => match S with
     | .set l => do

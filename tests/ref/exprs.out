@@ -76,3 +76,6 @@ TRUE
 FALSE
 undefined: \div by a number that is not positive
 undefined: a Boolean operand that is not a Boolean
+TRUE
+FALSE
+undefined: a function applied outside its domain
