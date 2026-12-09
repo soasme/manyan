@@ -65,3 +65,6 @@ undefined: a sequence operand that is not a sequence
 unknown: a set not enumerated where its elements are needed
 unknown: a set not enumerated where its elements are needed
 unknown: the operator Foo
+<<0, 1, 2>>
+<<>>
+<<>>
