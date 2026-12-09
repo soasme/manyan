@@ -27,7 +27,7 @@ import Ref.Spec.Peano
 import Ref.Spec.Arith
 import Ref.Spec.Tuples
 import Ref.Spec.Equal
-import Ref.Spec.Eval
+import Ref.Spec.Correct
 import Ref.Modules
 import Ref.Temporal
 
@@ -129,7 +129,7 @@ namespace Ref
 #assert_axioms Spec.Model.tuple_eq Spec.Model.Len_seqOf Spec.Model.tuple_inj Spec.Model.str_inj
 -- Where ref's `=` and `\in` an enumerated set answer, every model agrees (`Ref/Spec/Equal.lean`).
 #assert_axioms Spec.Model.eq_sound Spec.Model.mem_sound
--- Where ref's evaluator gives a value of an expression of the fragment `Core`, every model agrees (`Ref/Spec/Eval.lean`).
+-- Where ref's evaluator gives a value of an expression of the fragment `Core`, every model agrees (`Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.canon_sound Spec.Model.ev_sound
 
 end Ref
