@@ -145,6 +145,22 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
     rw [List.map_congr_left fun k hk => den_local (ck q hq k hk) fun x hx => a x (.exceptKey hq hk hx)]
     congr 1; funext old
     rw [den_local (cv q hq) ((show Agree ρ ρ' _ from fun x hx => a x (.exceptVal hq hx)).cons _ _)]
+  | .appSelf _ ca =>
+    exact den_op_congr2 a (by rw [den, den, a _ (.arg (.head _) .name)])
+      (den_local ca fun x hx => a x (.arg (.tail _ (.head _)) hx)) nofun ca.not_lambda
+  | @Core.recfcn _ _ x f s b hx _ _ cs cb =>
+    have hS := den_local cs fun x hx => a x (.bindSet hx)
+    have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
+    have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
+        (.letIn f [] (.name "$self") b) =
+        M.den ((f, .exp fun _ => F) :: (x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) b := fun F u ρ₀ => by
+      rw [den]; simp [den, List.lookup, hsx]
+    have hB : ∀ (F u : U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
+        (.letIn f [] (.name "$self") b) = M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
+        (.letIn f [] (.name "$self") b) := fun F u => by
+      rw [hL, hL]
+      exact den_local cb ((((show Agree ρ ρ' b from fun y hy => a y (.bindBody (.letBody hy))).cons _ _).cons _ _).cons _ _)
+    rw [den, den]; simp only [hS, hB]
   | @Core.case _ _ arms other cg ca co =>
     have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
       (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by
