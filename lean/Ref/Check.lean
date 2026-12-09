@@ -788,6 +788,9 @@ def Model.step (md : Model) (s t : State) : M Bool :=
 /-- An atom of a formula, of a step. -/
 def Model.atom (md : Model) (a : Expr × Env) (s t : State) : M Bool := holds md.c s (some t) a.2 a.1
 
+/-- An outcome that rests on what TLA⁺ leaves open. -/
+abbrev outcome {α} : M α → M α := soft "an outcome that rests on what TLA⁺ leaves open"
+
 /-- States among which are all that `e` allows, from `s` or initial:
 the universe's, or those `e` enumerates, each plain (`plain_inj`).
 Where TLA⁺ leaves some open (`x' = <<>>[1]`), they are still states, one
@@ -988,11 +991,14 @@ def Model.errors (md : Model) (levels : List (List (Visit State (List State)))) 
     | _, _ => pure none
   pure (invariants, deadlock)
 
-def Model.check (md : Model) : M Verdict := do
+/-- The verdict on the model. One value TLA⁺ leaves open need not leave
+it open (`x' = 1 \/ x' = <<>>[1]` reaches 1 whatever the other is), and
+the reference does not tell, so such a verdict is `unknown`. -/
+def Model.check (md : Model) : M Verdict := outcome do
   let (levels, initOutside) ← md.explore
   let g := graph levels
   let (invariants, deadlock) ← md.errors levels initOutside
-  let properties := md.properties.map fun (x, e) => (x, do
+  let properties := md.properties.map fun (x, e) => (x, outcome do
     pure !(← if ← outsideViolates md.c (outsideOf levels initOutside) e then pure true else md.violatedIn g e))
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }

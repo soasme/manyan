@@ -344,7 +344,7 @@ theorem Model.check_errors {md : Model} {v} (h : md.check = .ok v) :
     | error => rw [hx] at h; cases h
     | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
   unfold Model.check at h
-  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
+  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel (soft_ok h)
   obtain ⟨⟨invs, dl⟩, he, h⟩ := peel h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
@@ -516,14 +516,14 @@ theorem Model.check_prop {md : Model} {v} (h : md.check = .ok v) {x b} (hm : (x,
     | error => rw [hx] at h; cases h
     | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
   unfold Model.check at h
-  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel h
+  obtain ⟨⟨levels, init⟩, hx, h⟩ := peel (soft_ok h)
   obtain ⟨_, _, h⟩ := peel h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
   obtain ⟨⟨x', e⟩, hxe, hf⟩ := List.mem_map.1 hm
   simp only [Prod.mk.injEq] at hf
   obtain ⟨rfl, hf⟩ := hf
-  obtain ⟨ov, hov, hf⟩ := peel hf
+  obtain ⟨ov, hov, hf⟩ := peel (soft_ok hf)
   cases ov
   · simp only [Bool.false_eq_true, ite_false] at hf
     obtain ⟨r, hr, hf⟩ := peel hf

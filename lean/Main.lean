@@ -231,14 +231,32 @@ def atState (k : Nat) (r : M α) : M α :=
   | .error (.unknown why) => unknown s!"{why}, at state {k}"
   | ok => ok
 
+/-- The first `k` (from 1) of `n` that `bad` holds of, if any. Where
+TLA⁺ leaves it open at one, a later one it holds of shows it holds of
+some, but not which is first: `unknown`, not `undef`. -/
+def firstBad (n : Nat) (bad : Nat → M Bool) : M (Option Nat) := go 1 none (n + 1)
+where
+  go (k : Nat) (opened : Option Err) : Nat → M (Option Nat)
+    | 0 => pure none
+    | fuel + 1 => if k > n then (match opened with | some e => .error e | none => pure none) else
+      match atState k (bad k) with
+      | .ok true => match opened with
+        | none => pure (some k)
+        | some (.undef why) | some (.undefBool why) | some (.unknown why) =>
+          unknown s!"which is first, as TLA⁺ leaves one before {k} open: {why}"
+      | .ok false => go (k + 1) opened fuel
+      | .error (.unknown why) => unknown why
+      | .error e => go (k + 1) (opened <|> some e) fuel
+
 /-- The first state (from 1) that is not initial, or the step to it not
 allowed, if any. -/
 def firstWrong (md : Model) (trace : List State) : M (Option Nat) := do
   let some s0 := trace.head? | pure (some 1)
-  if !(← atState 1 (md.init.allM (·.holdsInit md.c s0))) then return some 1
-  for ((s, t), i) in (trace.zip trace.tail).zipIdx do
-    if !(← atState (i + 2) (md.step s t)) then return some (i + 2)
-  pure none
+  let steps := (trace.zip trace.tail).toArray
+  firstBad trace.length fun k => if k == 1 then (! ·) <$> md.init.allM (·.holdsInit md.c s0)
+    else match steps[k - 2]? with
+      | some (s, t) => (! ·) <$> md.step s t
+      | none => pure false
 
 /-- What a trace is: a behavior or not, the invariants it violates, and,
 for a lasso, whether it is fair and the properties it satisfies, each
@@ -250,10 +268,13 @@ def traceReport (md : Model) (trace : List State) (loopTo : Option Nat) : List S
   | .ok none => out := out ++ ["behavior"]
   | r => return out ++ [s!"behavior {answer (r.map fun _ => "")}"]
   for (x, e) in md.invariants do
-    let bad := trace.zipIdx.findM? fun (s, k) => do pure !(← atState (k + 1) (holds md.c s none [] e))
+    let states := trace.toArray
+    let bad := firstBad trace.length fun k => match states[k - 1]? with
+      | some s => (! ·) <$> holds md.c s none [] e
+      | none => pure false
     match bad with
     | .ok none => pure ()
-    | .ok (some (_, k)) => out := out ++ [s!"invariant {x} {k + 1}"]
+    | .ok (some k) => out := out ++ [s!"invariant {x} {k}"]
     | r => out := out ++ [s!"invariant {x} {answer (r.map fun _ => "")}"]
   let some j := loopTo | return out
   if h : ¬ j < trace.length then return out ++ [s!"not a lasso {j + 1}"] else

@@ -166,9 +166,11 @@ violates the property, as `Ltl.Sat` defines them
 `checkNone` rejects, is `unknown`. So each violation `ref model` reports
 is such a lasso, or a state outside the constraints at which the
 property's `[]P` or `[][A]_v` is false (`Model.check_violated`). A
-property ref cannot decide is reported on its own, `property P
-undefined: why` or `unknown: why`, and the verdicts on the invariants,
-a deadlock and the other properties stand.
+property ref cannot decide is reported on its own, `property P unknown:
+why`, and the verdicts on the invariants, a deadlock and the other
+properties stand. A verdict that rests on a value TLA⁺ leaves open is
+`unknown`, not `undefined`: one open value need not leave the verdict
+open, as `x' = 1 \/ x' = <<>>[1]` reaches 1 whatever the other is.
 
 The states `ref model` checks outside the constraints are exactly the
 initial states they rule out, and the steps they rule out from each
@@ -247,7 +249,10 @@ searched for. `ENABLED`, which fairness uses, ranges over the states of
 the universe `U` if one is given, else over the states the action
 enumerates (`Ref/Gen.lean`), `unknown` where it cannot. Each line is
 answered on its own: one that cannot be says `undefined` or `unknown`,
-with why and at which state, and the others are still answered.
+with why and at which state, and the others are still answered. A state
+TLA⁺ leaves open does not hide a later one that decides: where the step
+to state 2 is open and the one to state 3 not allowed, the trace is not
+a behavior, but which step is first is open, so it says `unknown`.
 
 `make test-ref` runs `ref trace` and `ref model` on `tests/ref`, each
 case a module with what a checker may get wrong about it: weak against
