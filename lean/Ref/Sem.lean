@@ -669,18 +669,6 @@ def arg (ρ : Env) : Expr → Def
 /-- What a name stands for, or `none` for a variable or a built-in. -/
 def lookup (ρ : Env) (x : String) : Option Def := ρ.lookup x <|> c.w.defs.lookup x
 
-/-- `UNCHANGED e`, that is `e' = e`. -/
-def unchanged (σ : St) (ρ : Env) (e : Expr) : M Bool := do
-  if σ.primed then undef "UNCHANGED under a prime" else
-  c.eq (← c.ev (.mk σ.cur σ.nxt true) ρ e) (← c.ev σ ρ e)
-
-/-- A function of a recursive definition on a finite domain, enumerated
-for an operator that needs its graph. -/
-def force (v : Val) : M Val :=
-  match v with
-  | .lazy (.fcn (.set ks) ..) => do c.mkFcn (← ks.mapM fun k => do pure (k, ← c.app v k))
-  | v => pure v
-
 /-- The operators `strict` knows. Of any other, ref knows no value,
 whatever its arguments' are. -/
 def strictOps : List String :=
@@ -690,6 +678,37 @@ def strictOps : List String :=
    "Print", "Assert", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "\\subseteq", "\\subset",
    "\\supseteq", "\\supset", "app", "\\cup", "\\cap", "\\", "->", "Append", "\\o", ":>", "@@",
    "+", "-", "*", "\\div", "%", "^", "<", ">", "<=", ">=", ".."]
+
+/-- `e` is of constant level, `n` bounding the definitions expanded: it
+mentions no variable, and no operator but those whose value is the same
+in every state. -/
+def constLevel : Nat → Env → Expr → Bool
+  | 0, _, _ => false
+  | _ + 1, _, .bool _ | _ + 1, _, .int _ | _ + 1, _, .str _ => true
+  | n + 1, ρ, .name x => match c.lookup ρ x with
+    | none => !c.w.vars.contains x
+    | some (.val _) => true
+    | some (.expr d ρ') | some (.op [] d ρ') => constLevel n ρ' d
+    | some (.op ..) => false
+  | n + 1, ρ, .op o args => match c.lookup ρ o with
+    | some (.op ps d ρ') => ps.length == args.length && constLevel n (ps.zip (args.map (c.arg ρ)) ++ ρ') d
+    | some _ => false
+    | none => (o == "IF" || strictOps.contains o) && args.all (constLevel n ρ)
+  | _ + 1, _, _ => false
+
+/-- `UNCHANGED e`, that is `e' = e`: TRUE of a constant `e`, whose
+value, whatever it is, priming leaves alone. -/
+def unchanged (σ : St) (ρ : Env) (e : Expr) : M Bool := do
+  if σ.primed then undef "UNCHANGED under a prime" else
+  if c.constLevel 100 ρ e then pure true else
+  c.eq (← c.ev (.mk σ.cur σ.nxt true) ρ e) (← c.ev σ ρ e)
+
+/-- A function of a recursive definition on a finite domain, enumerated
+for an operator that needs its graph. -/
+def force (v : Val) : M Val :=
+  match v with
+  | .lazy (.fcn (.set ks) ..) => do c.mkFcn (← ks.mapM fun k => do pure (k, ← c.app v k))
+  | v => pure v
 
 def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   match c.lookup ρ o, args with

@@ -3523,7 +3523,7 @@ theorem strictOp2_good' {σ ρ o a b n} (hap : o ≠ "app") {Φa Φb Φa' Φb' �
     intro f; simp [List.mapM_cons]
   simp only [this, two, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
   refine ha.bind fun A hA => hb.bind fun B hB => ?_
-  simp only [pure_bind, Bool.false_eq_true, ite_false, List.mapM_cons, List.mapM_nil, bind_assoc]
+  simp only [pure_bind, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => (pb B hB).bind fun B' hB' => hs A' B' hA' hB'
 
 theorem strictOp2_good {σ ρ o a b n} (hap : o ≠ "app") {Φa Φb Ψ : Val → Prop}
@@ -3547,7 +3547,7 @@ theorem strictOp1_good' {σ ρ o a n} (hap : o ≠ "app") {Φ Φ' Ψ : Val → P
     intro f; simp [List.mapM_cons]
   simp only [this, one, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
   refine ha.bind fun A hA => ?_
-  simp only [pure_bind, Bool.false_eq_true, ite_false, List.mapM_cons, List.mapM_nil, bind_assoc]
+  simp only [pure_bind, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => hs A' hA'
 
 theorem strictOp1_good {σ ρ o a n} (hap : o ≠ "app") {Φ Ψ : Val → Prop}
