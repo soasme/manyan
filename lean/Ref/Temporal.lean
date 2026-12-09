@@ -52,6 +52,10 @@ def TSat (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat) (b : Nat → State) : Pro
   | .op "SF_" [v, a] => (∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (i + (j + k))) →
       ∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "<<A>>_" [a, v]) fun k => b (i + (j + k))
   | .op "IF" [p, a, g] => (Atom c ρ p b → TSat c ρ a depth b) ∧ (¬ Atom c ρ p b → TSat c ρ g depth b)
+  -- `CASE` on guards of constant level: the arm of the one guard TRUE, or `OTHER`.
+  | .case arms other => match caseArm c ρ arms other, @caseArm_lt c ρ arms other with
+    | some a, lt => have := lt rfl; TSat c ρ a depth b
+    | none, _ => False
   | .letIn x ps d body => TSat c ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body depth b
   | .bind .all x s body => ∀ vs, (c.ev .empty ρ s >>= asSet) = .ok vs → ∀ v ∈ vs, TSat c ((x, .val v) :: ρ) body depth b
   | .bind .ex x s body => ∀ vs, (c.ev .empty ρ s >>= asSet) = .ok vs → ∃ v ∈ vs, TSat c ((x, .val v) :: ρ) body depth b
@@ -63,7 +67,7 @@ def TSat (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat) (b : Nat → State) : Pro
     | _ => False
   | _ => False
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; simp; omega)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; simp; omega)
 
 section
 variable {α σ : Type} {I : α → σ → σ → Bool → Prop} {b : Nat → σ} {P : α → Prop}
@@ -230,6 +234,14 @@ theorem sf_logic (E A : Nat → Prop) :
 behavior just where `e` means it does (does not), as *Specifying
 Systems* defines the temporal operators: of a behavior along which its
 atoms have values. -/
+theorem TSat_case {c ρ arms other a depth b} (ht : temporal c ρ 64 (.case arms other) = true)
+    (hd : ¬ depth > 1000) (ha : caseArm c ρ arms other = some a) :
+    TSat c ρ (.case arms other) depth b ↔ TSat c ρ a depth b := by
+  rw [TSat]; simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+  split
+  · next h _ => rw [ha] at h; cases h; rfl
+  · next h _ => rw [ha] at h; cases h
+
 theorem toLtl_sat {O w n} (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat) {f : Formula} (b : Nat → State)
     (h : toLtl (tie O w n) ρ pos e depth = .ok f) (hv : f.All (Valued (tie O w n) b)) :
     f.Sat (evalAtoms (atomOf (tie O w n))) b ↔ (TSat (tie O w n) ρ e depth b ↔ pos) := by
@@ -427,6 +439,15 @@ theorem toLtl_sat {O w n} (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat) {f : 
       · simp only [ite_true, Bool.not_true] at hv iA iG ⊢
         rw [disj_iff (fun h => conj_iff (iP _) iA h) (fun h => conj_iff (iP _) iG h) hv]
         by_cases hq : Atom (tie O w n) ρ p b <;> simp [hq]
+  · -- CASE, its arm
+    next arms other =>
+    split at h
+    · next a ha =>
+      have := caseArm_lt ha
+      rw [toLtl_sat ρ pos a depth b h hv, ← TSat_case ht hd ha]
+      conv => lhs; lhs; rw [TSat]
+      simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
   · -- LET
     next x ps d body =>
     exact toLtl_sat _ pos body depth b h hv
@@ -511,7 +532,7 @@ theorem toLtl_sat {O w n} (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat) {f : 
       simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
   · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals (subst_vars; first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega))
+decreasing_by all_goals (subst_vars; first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega))
 
 theorem foldl_and_sat {α σ} {I : α → σ → σ → Bool → Prop} {b : Nat → σ} :
     ∀ (l : List (Ltl α)) (f : Ltl α), (l.foldl .and f).Sat I b ↔ f.Sat I b ∧ ∀ g ∈ l, g.Sat I b

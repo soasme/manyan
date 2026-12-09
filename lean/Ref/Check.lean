@@ -359,6 +359,34 @@ def leaf (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
   | some b => if b == pos then .tt else .ff
   | none => .atom (e, ρ) pos
 
+/-- The arm a `CASE` whose guards are of constant level takes: that of
+the one guard TRUE, else `OTHER` if none is. (Of several TRUE, `CASE`
+chooses among them.) -/
+def caseArm (c : Ctx) (ρ : Env) (arms : List (Expr × Expr)) (other : Option Expr) : Option Expr :=
+  let gs := arms.map fun (p, a) => (constBool c ρ p, a)
+  if gs.any (·.1.isNone) then none else
+  match gs.filter (·.1 == some true), other with
+  | [(_, a)], _ => some a
+  | [], some o => some o
+  | _, _ => none
+
+theorem caseArm_lt {c ρ arms other a} (h : caseArm c ρ arms other = some a) :
+    sizeOf a < sizeOf (Expr.case arms other) := by
+  unfold caseArm at h
+  dsimp only at h
+  split at h; · simp at h
+  split at h
+  · next p _ heq =>
+    cases h
+    have hm : (p, a) ∈ (arms.map fun (p, a) => (constBool c ρ p, a)) :=
+      (List.mem_filter.1 (heq ▸ List.mem_singleton_self _)).1
+    obtain ⟨⟨q, a'⟩, hq, e⟩ := List.mem_map.1 hm
+    cases e
+    have := List.sizeOf_lt_of_mem hq
+    simp at this ⊢; omega
+  · cases h; simp; omega
+  · simp at h
+
 /-- `e` (or `~e`, if not `pos`) in negation normal form; `depth` the
 definitions expanded to reach it. A part of constant level is a
 constant: a side it decides decides `/\` or `\/`, whatever the other
@@ -400,6 +428,9 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
       -- (p /\ a) \/ (~p /\ b)
       let pa := and (leaf c ρ pos p) (← toLtl c ρ pos a depth)
       pure (or pa (and (leaf c ρ (!pos) p) (← toLtl c ρ pos b depth)))
+  | .case arms other => match h : caseArm c ρ arms other with
+    | some a => have := caseArm_lt h; toLtl c ρ pos a depth
+    | none => unknown "a CASE in a temporal formula whose guards are not constant, or of several TRUE"
   | .letIn x ps d b => toLtl c ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) pos b depth
   | .bind .all x s b | .bind .ex x s b => do
     let quantified := match e with | .bind .all .. => true | _ => false
@@ -417,7 +448,7 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
     | _ => unknown s!"the temporal operator {f}"
   | _ => unknown "a temporal formula of this form"
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
 
 /-- A formula's conjuncts. -/
 def Ltl.conjuncts : Formula → List Formula

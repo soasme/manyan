@@ -1,0 +1,7 @@
+states 3
+init 1
+depth 3
+property Prop violated
+property Two unknown: a CASE in a temporal formula whose guards are not constant, or of several TRUE
+property None unknown: a CASE in a temporal formula whose guards are not constant, or of several TRUE
+property Oth holds

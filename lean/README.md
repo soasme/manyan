@@ -149,7 +149,11 @@ property means it does, `[]` as `Ltl.Sat` has it, and `<>F == ~[]~F`,
 *Specifying Systems* defines them (`TSat`), of a behavior along which
 its atoms have values (`toLtl_sat`). A part folded is the same in every
 state: an expression of constant level, of no variable, prime, `ENABLED`
-or `UNCHANGED`, evaluates alike in every state (`tie_const`). So where `ref model` says a property holds, it
+or `UNCHANGED`, evaluates alike in every state (`tie_const`). An `IF`
+on such a guard is the branch it takes, and a `CASE` on such guards the
+arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
+`CASE` of several guards TRUE, which chooses among their arms, or of
+guards not constant, is unknown. So where `ref model` says a property holds, it
 holds, so defined, of every fair run of the system it searched along
 which its atoms have values (`Model.check_holds_tsat`); and the fairness
 of a specification is of its own conjuncts (`mkModel_fairness`), so of
