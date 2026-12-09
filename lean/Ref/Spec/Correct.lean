@@ -9,7 +9,7 @@ means it, that value (`ev_sound`). The fragment: literals, `BOOLEAN`,
 names bound to values or (`LET x == d`) to definitions, operators
 `LET F(x, ...) == d` applied to expressions, `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`,
 `\in`, `\notin`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`,
-`*`, `<`, `<=`, `>`, `>=`, unary `-`; and over a set, `\A`, `\E`,
+`*`, `<`, `<=`, `>`, `>=`, unary `-`, `\subseteq`, `\cup`, `\cap`, `\`; and over a set, `\A`, `\E`,
 `CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; records
 `[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; and `CASE`,
 with `OTHER` or not.
@@ -36,7 +36,7 @@ theorem op_shape (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o �
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   unfold Ctx.op; rw [hl]
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩
   all_goals first
     | (left; rfl)

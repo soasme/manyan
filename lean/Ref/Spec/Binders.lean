@@ -12,28 +12,6 @@ namespace Ref.Spec.Model
 open Ref
 variable {U : Type _} {M : Model U} {ι : _root_.String → U}
 
-theorem bind_ok {α β} {x : Ref.M α} {f : α → Ref.M β} {r : β} (e : x >>= f = .ok r) :
-    ∃ a, x = .ok a ∧ f a = .ok r := by
-  rcases x with _ | a
-  · cases e
-  · exact ⟨a, rfl, e⟩
-
-theorem filterAuxM_total {α} {p : α → Ref.M Bool} : ∀ {l acc : List α} {r}, List.filterAuxM p l acc = .ok r →
-    ∀ v ∈ l, ∃ b, p v = .ok b
-  | [], _, _, _, v, hv => nomatch hv
-  | a :: l, acc, r, e, v, hv => by
-    unfold List.filterAuxM at e
-    obtain ⟨b, eb, e⟩ := bind_ok e
-    rcases List.mem_cons.1 hv with rfl | hv
-    · exact ⟨b, eb⟩
-    · exact filterAuxM_total e v hv
-
-theorem filterM_total {α} {p : α → Ref.M Bool} {l r : List α} (e : l.filterM p = .ok r) :
-    ∀ v ∈ l, ∃ b, p v = .ok b := by
-  unfold List.filterM at e
-  obtain ⟨r', e1, -⟩ := bind_ok e
-  exact filterAuxM_total e1
-
 theorem exec_choose_ok {p : Val → Ref.M Bool} {sat : List Val} {r : Val}
     (e : Oracle.exec.choose p (some sat) = .ok r) : sat = [r] := by
   simp only [Oracle.exec] at e

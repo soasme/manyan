@@ -206,7 +206,8 @@ theorem isBool_mem {x A : U} : M.IsBool (M.mem x A) := mem_bool h x A
 /-- The operators the theorem covers. -/
 def coreOps : List _root_.String :=
   ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
-   "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app"]
+   "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app",
+   "\\subseteq", "\\cup", "\\cap", "\\"]
 
 omit h in
 /-- A list of values standing for a list's elements. -/
@@ -307,6 +308,31 @@ theorem rep_tuple {vs : List Val} (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v) :
     rw [e1, map_fst_zip' _ (by simp), List.map_map, ← enum_seqDom h]
     congr 2; apply List.map_congr_left; intro i _; simp
 
+omit h in
+theorem bind_ok {α β} {x : Ref.M α} {f : α → Ref.M β} {r : β} (e : x >>= f = .ok r) :
+    ∃ a, x = .ok a ∧ f a = .ok r := by
+  rcases x with _ | a
+  · cases e
+  · exact ⟨a, rfl, e⟩
+
+omit h in
+theorem filterAuxM_total {α} {p : α → Ref.M Bool} : ∀ {l acc : List α} {r}, List.filterAuxM p l acc = .ok r →
+    ∀ v ∈ l, ∃ b, p v = .ok b
+  | [], _, _, _, v, hv => nomatch hv
+  | a :: l, acc, r, e, v, hv => by
+    unfold List.filterAuxM at e
+    obtain ⟨b, eb, e⟩ := bind_ok e
+    rcases List.mem_cons.1 hv with rfl | hv
+    · exact ⟨b, eb⟩
+    · exact filterAuxM_total e v hv
+
+omit h in
+theorem filterM_total {α} {p : α → Ref.M Bool} {l r : List α} (e : l.filterM p = .ok r) :
+    ∀ v ∈ l, ∃ b, p v = .ok b := by
+  unfold List.filterM at e
+  obtain ⟨r', e1, -⟩ := bind_ok e
+  exact filterAuxM_total e1
+
 /-! The strict operators the theorem covers, unfolded. -/
 section
 variable (c : Ctx) (a b : Val)
@@ -318,6 +344,21 @@ theorem strict2_iff : c.strict2 "<=>" a b =
 theorem strict2_conn {o} (ho : o = "/\\" ∨ o = "\\/" ∨ o = "=>") :
     c.strict2 o a b = .bool <$> connective o (asBool a) (asBool b) := by
   rcases ho with rfl | rfl | rfl <;> (unfold Ctx.strict2; rfl)
+theorem strict2_subseteq : c.strict2 "\\subseteq" a b = .bool <$> c.all a (c.mem · b) := by
+  unfold Ctx.strict2; rfl
+theorem strict2_cup : c.strict2 "\\cup" a b = match a, b with
+    | .set x, .set y => c.mkSet (x ++ y)
+    | _, _ => if a.isSet && b.isSet then pure (.lazy (.cup a b))
+      else unknown "\\cup of a value whose elements TLA⁺ leaves open" := by unfold Ctx.strict2; rfl
+theorem strict2_cap : c.strict2 "\\cap" a b = match a, b with
+    | .set x, _ => do c.mkSet (← x.filterM (c.mem · b))
+    | _, .set y => do c.mkSet (← y.filterM (c.mem · a))
+    | _, _ => if a.isSet && b.isSet then pure (.lazy (.diff a (.lazy (.diff a b))))
+      else unknown "\\cap of a value whose elements TLA⁺ leaves open" := by unfold Ctx.strict2; rfl
+theorem strict2_setminus : c.strict2 "\\" a b = match a with
+    | .set x => do if !b.isSet then unknown "\\ of a value whose elements TLA⁺ leaves open" else c.mkSet (← x.filterM fun v => (! ·) <$> c.mem v b)
+    | _ => if a.isSet && b.isSet then pure (.lazy (.diff a b))
+      else unknown "\\ of a value whose elements TLA⁺ leaves open" := by unfold Ctx.strict2; rfl
 theorem strict2_eq : c.strict2 "=" a b = .bool <$> c.eq a b := by unfold Ctx.strict2; rfl
 theorem strict2_neq : c.strict2 "#" a b = .bool <$> (! ·) <$> c.eq a b := by unfold Ctx.strict2; rfl
 theorem strict2_in : c.strict2 "\\in" a b = .bool <$> c.mem a b := by unfold Ctx.strict2; rfl
@@ -591,6 +632,12 @@ theorem bool_map_ok {x : Ref.M Bool} {r : Val} (e : Val.bool <$> x = .ok r) : �
   · cases e; exact ⟨b, rfl, rfl⟩
 
 omit h in
+theorem bool_map_not_ok' {x : Ref.M Bool} {t : Bool} (e : (! ·) <$> x = .ok t) : ∃ t', x = .ok t' ∧ t = !t' := by
+  rcases x with _ | b
+  · cases e
+  · cases e; exact ⟨b, rfl, rfl⟩
+
+omit h in
 theorem bool_map_not_ok {x : Ref.M Bool} {r : Val} (e : Val.bool <$> (! ·) <$> x = .ok r) :
     ∃ b, x = .ok b ∧ r = .bool (!b) := by
   rcases x with _ | b
@@ -673,6 +720,120 @@ theorem notin_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι 
   have := mem_rep h hι ra rb (hc ▸ ee)
   show Rep M ι _ (M.not (M.mem _ _))
   exact rep_of_holds isBool_not (by rw [holds_not, holds_of_rep this]; cases x <;> simp)
+
+/-- `{v \in x : p(v)}`, `p` a test every model agrees with. -/
+theorem filter_set_rep {x l : List Val} {p : Val → Ref.M Bool} {P : U → U} {r : Val}
+    (hx : ∀ v ∈ x, Ground v ∧ M.Wf ι v) (hp : ∀ v ∈ x, ∀ t, p v = .ok t → (M.holds (P (M.ofVal ι v)) ↔ t = true))
+    (el : x.filterM p = .ok l) (e : c.mkSet l = .ok r) : Rep M ι r (M.subsetOf (M.enum (x.map (M.ofVal ι))) P) := by
+  have := mkSet_rep h hι (fun v hv => hx v ((filterM_ok el v).1 hv).1) (hc ▸ e)
+  refine ⟨this.1, this.2.1, ?_⟩
+  rw [← this.2.2]
+  apply ext h; intro z
+  rw [holds_mem_enum h, holds_mem_subsetOf h, holds_mem_enum h]
+  constructor
+  · rintro ⟨hz, hpz⟩
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hz
+    obtain ⟨t, et⟩ := filterM_total el u hu
+    cases (hp u hu t et).1 hpz
+    exact List.mem_map_of_mem ((filterM_ok el u).2 ⟨hu, et⟩)
+  · intro hz
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hz
+    have := (filterM_ok el u).1 hu
+    exact ⟨List.mem_map_of_mem this.1, (hp u this.1 true this.2).2 rfl⟩
+
+theorem cup_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "\\cup" a b = .ok r) : Rep M ι r (M.op "\\cup" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_cup] at e
+  show Rep M ι r (M.union _ _)
+  obtain ⟨ga, wa, -⟩ := ra
+  obtain ⟨gb, wb, -⟩ := rb
+  cases ga with
+  | @set x gx =>
+    cases gb with
+    | @set y gy =>
+      have := mkSet_rep h hι (fun v hv => by
+        rcases List.mem_append.1 hv with hv | hv
+        · exact ⟨gx v hv, wf_set.1 wa v hv⟩
+        · exact ⟨gy v hv, wf_set.1 wb v hv⟩) (hc ▸ e)
+      refine ⟨this.1, this.2.1, ?_⟩
+      rw [← this.2.2]
+      apply ext h; intro z
+      rw [holds_mem_union h, ofVal_set, ofVal_set, holds_mem_enum h, holds_mem_enum h, holds_mem_enum h,
+        List.map_append, List.mem_append]
+    | _ => simp [Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e
+  | _ => simp [Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e
+
+theorem cap_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "\\cap" a b = .ok r) : Rep M ι r (M.op "\\cap" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_cap] at e
+  show Rep M ι r (M.subsetOf _ _)
+  have side : ∀ {x : List Val} {B : Val}, Ground (.set x) → M.Wf ι (.set x) → Rep M ι B (M.ofVal ι B) →
+      (do c.mkSet (← x.filterM (c.mem · B))) = .ok r →
+      Rep M ι r (M.subsetOf (M.ofVal ι (.set x)) fun z => M.mem z (M.ofVal ι B)) := fun gx wx rB e => by
+    obtain ⟨l, el, e⟩ := bind_ok e
+    have hx : ∀ v ∈ _, Ground v ∧ M.Wf ι v := fun v hv => by
+      cases gx with | set g => exact ⟨g v hv, wf_set.1 wx v hv⟩
+    rw [ofVal_set]
+    exact filter_set_rep h hι hc hx
+      (fun v hv t et => holds_of_rep (mem_rep h hι ⟨(hx v hv).1, (hx v hv).2, rfl⟩ rB (hc ▸ et))) el e
+  obtain ⟨ga, wa, -⟩ := ra
+  cases ga with
+  | set gx => exact side (.set gx) wa rb e
+  | _ =>
+    obtain ⟨gb, wb, -⟩ := rb
+    cases gb with
+    | set gy =>
+      have := side (.set gy) wb ⟨by constructor <;> assumption, wa, rfl⟩ e
+      refine ⟨this.1, this.2.1, ?_⟩
+      rw [← this.2.2]
+      apply ext h; intro z
+      rw [holds_mem_subsetOf h, holds_mem_subsetOf h, and_comm]
+    | _ => simp [Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e
+
+theorem setminus_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "\\" a b = .ok r) : Rep M ι r (M.op "\\" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_setminus] at e
+  show Rep M ι r (M.subsetOf _ _)
+  obtain ⟨ga, wa, -⟩ := ra
+  cases ga with
+  | @set x gx =>
+    dsimp only at e
+    have hx : ∀ v ∈ x, Ground v ∧ M.Wf ι v := fun v hv => ⟨gx v hv, wf_set.1 wa v hv⟩
+    split at e
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e
+    obtain ⟨l, el, e⟩ := bind_ok e
+    have := filter_set_rep h hι hc (P := fun z => M.notin z (M.ofVal ι b)) hx
+      (fun v hv t et => by
+        obtain ⟨t', et', rfl⟩ := bool_map_not_ok' et
+        have := holds_of_rep (mem_rep h hι ⟨(hx v hv).1, (hx v hv).2, rfl⟩ rb (hc ▸ et'))
+        show M.holds (M.not _) ↔ _
+        rw [holds_not, this]; cases t' <;> simp) el e
+    rwa [ofVal_set]
+  | _ => simp [Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e
+
+theorem subseteq_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "\\subseteq" a b = .ok r) : Rep M ι r (M.op "\\subseteq" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_subseteq] at e
+  obtain ⟨t, et, rfl⟩ := bool_map_ok e
+  show Rep M ι _ (M.bAll _ _)
+  cases ra.1 with
+  | @set x g =>
+    have hx : ∀ v ∈ x, Ground v ∧ M.Wf ι v := fun v hv => ⟨g v hv, wf_set.1 ra.2.1 v hv⟩
+    unfold Ctx.all at et
+    refine rep_of_holds isBool_All ?_
+    rw [holds_bAll, ofVal_set, strictAll_ok et]
+    constructor
+    · intro hall u hu
+      obtain ⟨t', et'⟩ := strictAll_total et u hu
+      have := holds_of_rep (mem_rep h hι ⟨(hx u hu).1, (hx u hu).2, rfl⟩ rb (hc ▸ et'))
+      rw [et', this.1 (hall _ ((holds_mem_enum h).2 (List.mem_map_of_mem hu)))]
+    · intro hall z hz
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
+      obtain ⟨t', et'⟩ := strictAll_total et u hu
+      have := holds_of_rep (mem_rep h hι ⟨(hx u hu).1, (hx u hu).2, rfl⟩ rb (hc ▸ et'))
+      rw [hall u hu] at et'; cases et'
+      exact this.2 rfl
+  | _ => simp [Ctx.all, unknown, throw, throwThe, MonadExceptOf.throw] at et
 
 omit hι hc in
 theorem arith_rep {o : _root_.String} (ho : o ∈ ["+", "-", "*", "<", ">", "<=", ">="]) {a b r : Val}
@@ -781,7 +942,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
   have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals unfold Ctx.strict at e; split at e
   all_goals first | contradiction | (simp at *; done) | skip
   all_goals first
@@ -799,6 +960,10 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
     | exact range_rep h e
     | exact domain_rep h (rep _ (.head _)) e
     | (rw [strict2_app] at e; exact app_rep h hι (rep _ (.head _)) (rep _ (.tail _ (.head _))) (hc ▸ e))
+    | exact subseteq_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact cup_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact cap_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact setminus_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
 
 end
 
