@@ -39,16 +39,15 @@ structure Rel where
   refl : ∀ {α} {a : M α}, R a a
   bind : ∀ {α β} {a b : M α} {f g : α → M β}, R a b → (∀ x, R (f x) (g x)) → R (a >>= f) (b >>= g)
   anyStep : ∀ {a b r1 r2 : M Bool}, R a b → R r1 r2 → R (anyStep a r1) (anyStep b r2)
-  gate : ∀ {a b : M Bool} {k1 k2 : M Bool → M Bool}, R a b → (∀ {a1 a2}, R a1 a2 → R (k1 a1) (k2 a2)) →
-    R (Ref.gate a k1) (Ref.gate b k2)
   boolean : ∀ {a b : M Bool}, R a b → R (Ref.boolean a) (Ref.boolean b)
   soft : ∀ {α} (what : String) {a b : M α}, R a b → R (Ref.soft what a) (Ref.soft what b)
+  openBool : ∀ {α} {a b : M α}, R a b → R (Ref.openBool a) (Ref.openBool b)
 
 namespace Rel
 variable (r : Rel)
 
-theorem ofPart (o) {a b : M Val} (h : r.R a b) : r.R (Ref.ofPart o a) (Ref.ofPart o b) := by
-  unfold Ref.ofPart; split
+theorem operand (o) {a b : M Val} (h : r.R a b) : r.R (Ref.operand o a) (Ref.operand o b) := by
+  unfold Ref.operand; apply r.openBool; split
   · exact r.soft _ h
   · exact h
 
@@ -111,17 +110,10 @@ theorem allOf {l1 l2 : List (M Bool)} (h : Pointwise r.R l1 l2) : r.R (Ref.allOf
   | nil => exact .nil
   | cons hab _ ih => exact .cons (r.not hab) ih
 
-theorem operand (b) {r1 r2 : M Bool} {k1 k2 : M Bool → M Bool} (hr : r.R r1 r2)
-    (hk : ∀ {a1 a2}, r.R a1 a2 → r.R (k1 a1) (k2 a2)) : r.R (Ref.operand b r1 k1) (Ref.operand b r2 k2) := by
-  unfold Ref.operand
-  split
-  · exact hk hr
-  · exact r.gate hr hk
-
-theorem connective (o bx by_) {x1 x2 y1 y2 : M Bool} (hx : r.R x1 x2) (hy : r.R y1 y2) :
-    r.R (Ref.connective o bx by_ x1 y1) (Ref.connective o bx by_ x2 y2) := by
+theorem connective (o) {x1 x2 y1 y2 : M Bool} (hx : r.R x1 x2) (hy : r.R y1 y2) :
+    r.R (Ref.connective o x1 y1) (Ref.connective o x2 y2) := by
   unfold Ref.connective
-  refine r.operand bx hx fun hx => r.operand by_ hy fun hy => r.boolean ?_
+  refine r.boolean ?_
   split
   · exact r.allOf (.cons hx (.cons hy .nil))
   split
@@ -227,9 +219,10 @@ macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible f
   | apply (Rel.allOf _)
   | apply (Rel.boolean _)
   | apply (Rel.soft _ _ _)
-  | apply (Rel.ofPart _ _)
+  | apply (Rel.openBool _ _)
+  | apply (Rel.operand _ _)
   | apply (Rel.strictAll _)
-  | apply (Rel.connective _ _ _)
+  | apply (Rel.connective _ _)
   | exact Pointwise.nil
   | apply Pointwise.cons
   | apply (Rel.pointwise_append _)
@@ -330,7 +323,6 @@ include h
 theorem binder_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ b x S body) :
     r.R (c1.binder σ1 ρ b x S body) (c2.binder σ2 ρ b x S body) := by
   unfold Ctx.binder
-  rw [h.w]
   cases b <;> dsimp only <;> walk
 
 theorem strict1_rel (o S) : r.R (c1.strict1 o S) (c2.strict1 o S) := by

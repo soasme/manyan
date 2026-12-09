@@ -10,10 +10,9 @@ modules. Evaluation nests at most `n` deep.
 
 Where TLA⁺ does not say what a value is (`<<>>[1]`, `1 = "a"`,
 `CHOOSE x \in {} : TRUE`), the result is `undef`: any value is right.
-Logic is strict: a connective or quantifier whose operand is not known
-to be a Boolean is `undef`, though TLC may answer. But `=`, `\in` and the
-like are Booleans whatever values TLA⁺ leaves open (`World.boolish`), so
-`FALSE /\ Head(<<>>) = 1` is FALSE, as is `FALSE /\ e` for any such `e`.
+Logic is as TLAPS has it: `/\`, `\/`, `=>` and the quantifiers are
+Booleans whatever their operands are, and a side that decides one
+decides it, so `FALSE /\ e` is FALSE and `FALSE => e` TRUE for any `e`.
 
 Some questions have answers no program computes: whether `\A x \in Nat :
 P` holds, or which element `CHOOSE` takes. The oracle `O` answers them.
@@ -281,27 +280,15 @@ def anyOf : List (M Bool) → M Bool
 def allOf (l : List (M Bool)) : M Bool :=
   (! ·) <$> anyOf (l.map fun r => (! ·) <$> r)
 
-/-- `r` passed on once it is known to be a Boolean: one, or `undefBool`. -/
-def gate (r : M Bool) (k : M Bool → M Bool) : M Bool :=
-  match r with
-  | .error (.undefBool why) => k (.error (.undefBool why))
-  | r => r >>= fun x => k (pure x)
-
-/-- `r` as an operand of logic: as it is if it is a Boolean whatever TLA⁺
-leaves open (`b`, or `r` is `undefBool`), else only once it is known to be one. -/
-def operand (b : Bool) (r : M Bool) (k : M Bool → M Bool) : M Bool :=
-  if b then k r else gate r k
-
 /-- An answer of Booleans, each a Boolean whatever TLA⁺ leaves open: a
 Boolean whatever it leaves open. -/
 def boolean : M Bool → M Bool
   | .error (.undef why) => .error (.undefBool why)
   | r => r
 
-/-- `/\`, `\/` or `=>`: a side that decides it decides it, if the other
-side is a Boolean whatever TLA⁺ leaves open (`bx`, `by`); else strict. -/
-def connective (o : String) (bx by_ : Bool) (x y : M Bool) : M Bool :=
-  operand bx x fun x => operand by_ y fun y => boolean <|
+/-- `/\`, `\/` or `=>`: a Boolean, which a side that decides it decides. -/
+def connective (o : String) (x y : M Bool) : M Bool :=
+  boolean <|
     if o == "/\\" then allOf [x, y] else if o == "\\/" then anyOf [x, y] else anyOf [(! ·) <$> x, y]
 
 /-- A part of a value TLA⁺ leaves open: the value is still one, as
@@ -317,14 +304,27 @@ theorem soft_ok {α} {what} {r : M α} {b} (h : soft what r = .ok b) : r = .ok b
 /-- A part of a value: an element, a component, a function's value. -/
 abbrev part {α} : M α → M α := soft "a value with a part TLA⁺ leaves open"
 
-/-- An argument of `o`: a part of the value `o` builds, for `{}`, `<<>>`
+/-- An operand TLA⁺ leaves open which Boolean it is: what is made of it
+may be known whichever it is (`(1 = "a") \in BOOLEAN` is TRUE), so
+`unknown`, not `undef`. -/
+def openBool {α} : M α → M α
+  | .error (.undefBool why) => .error (.unknown s!"an operand that is a Boolean TLA⁺ leaves open ({why})")
+  | r => r
+
+theorem openBool_ok {α} {r : M α} {b} (h : openBool r = .ok b) : r = .ok b := by
+  rcases r with (_ | _ | _) | _ <;> simp_all [openBool]
+
+@[simp] theorem openBool_pure {α} {v : α} : openBool (.ok v) = .ok v := rfl
+
+/-- An operand of `o`, a part of the value `o` builds for `{}`, `<<>>`
 and `Append`. -/
-def ofPart (o : String) (r : M Val) : M Val := if ["{}", "<<>>", "Append"].contains o then part r else r
+def operand (o : String) (r : M Val) : M Val := openBool (if ["{}", "<<>>", "Append"].contains o then part r else r)
 
-@[simp] theorem ofPart_ok {o v} : ofPart o (.ok v) = .ok v := by unfold ofPart; split <;> rfl
+@[simp] theorem operand_ok {o v} : operand o (.ok v) = .ok v := by unfold operand; split <;> rfl
 
-theorem ofPart_ok_iff {o r v} : ofPart o r = .ok v ↔ r = .ok v :=
-  ⟨fun h => by unfold ofPart at h; split at h; exact soft_ok h; exact h, fun h => by rw [h]; exact ofPart_ok⟩
+theorem operand_ok_iff {o r v} : operand o r = .ok v ↔ r = .ok v :=
+  ⟨fun h => by unfold operand at h; split at h; exact soft_ok (openBool_ok h); exact openBool_ok h,
+   fun h => by rw [h]; exact operand_ok⟩
 
 /-- Whether a value is one of a set's elements listed so far: where TLA⁺
 leaves it open, the set is still a value, `{1, "a"}` as much as `{1, 2}`,
@@ -353,33 +353,6 @@ structure World where
   vars : List String := []
   states : Option (List State) := none
   enabled : Option (State → Env → Expr → M Bool) := none
-
-/-- Whether `e` is a Boolean whatever values TLA⁺ leaves open: `=`, `#`,
-`\\in`, `\\notin`, `\\subseteq`, `UNCHANGED` and `ENABLED` always are, and so
-are logic, `IF` and `CASE` with `OTHER` of such, through definitions `n`
-deep. -/
-def World.boolish (w : World) : Nat → Env → Expr → Bool
-  | 0, _, _ => false
-  | n + 1, ρ, e =>
-    let find (x : String) := ρ.lookup x <|> w.defs.lookup x
-    match e with
-    | .bool _ => true
-    | .op o args =>
-      if ["=", "#", "\\in", "\\notin", "\\subseteq", "UNCHANGED", "ENABLED"].contains o then true
-      else if ["/\\", "\\/", "~", "=>", "<=>", "IF"].contains o then args.all (w.boolish n ρ)
-      else match find o with
-        | some (.op ps body ρ') => ps.length == args.length &&
-          w.boolish n ((ps.zip (args.map fun a => Def.expr a ρ)) ++ ρ') body
-        | _ => false
-    | .name x => match find x with
-      | some (.expr d ρ') | some (.op [] d ρ') => w.boolish n ρ' d
-      | some (.val (.bool _)) => true
-      | _ => false
-    | .bind .all x _ body | .bind .ex x _ body => w.boolish n ((x, .val (.int 0)) :: ρ) body
-    | .letIn x ps d body => w.boolish n ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
-    | .case arms other => arms.all (fun (p, a) => w.boolish n ρ p && w.boolish n ρ a) &&
-      (other.map (w.boolish n ρ)).getD false
-    | _ => false
 
 structure Ctx where
   O : Oracle
@@ -529,16 +502,14 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   let keep (l : St → Lazy) : M Val :=
     c.whole σ "a set or function kept unevaluated where the next state is not complete yet" fun σ => pure (.lazy (l σ))
   let test (v : Val) := at_ v >>= asBool
-  let open_ (r : M Bool) := if c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body then boolean r else r
   match b with
   -- One member that decides a quantifier decides it: `\E x : p` is TRUE
-  -- where some value makes `p` TRUE, whatever `p` is elsewhere. What is
-  -- left open is a Boolean if the body is one whatever TLA⁺ leaves open.
+  -- where some value makes `p` TRUE, whatever `p` is elsewhere.
   | .all => match S with
-    | .set l => .bool <$> open_ (allOf (l.map test))
+    | .set l => .bool <$> boolean (allOf (l.map test))
     | _ => .bool <$> c.all S test
   | .ex => match S with
-    | .set l => .bool <$> open_ (anyOf (l.map test))
+    | .set l => .bool <$> boolean (anyOf (l.map test))
     | _ => .bool <$> c.any S test
   | .choose => match S with
     | .set l => do
@@ -588,7 +559,7 @@ def strict1 (o : String) (S : Val) : M Val :=
     | .set ks => if (List.range ks.length).foldl (fun n i => n * (i + 1)) 1 > limit then unknown "a set too large to enumerate"
                  else pure (.set ((orders ks).map (.fcn <| ks.zip ·)))
     | _ => if S.isSet then unknown "Permutations of a set not enumerated" else undef "Permutations of a value that is not a set"
-  | "~" => .bool <$> (! ·) <$> asBool S
+  | "~" => .bool <$> boolean ((! ·) <$> asBool S)
   | "-." => do pure (.int (- (← asInt S)))
   | "DOMAIN" => domain S
   | "UNION" => do
@@ -640,15 +611,14 @@ def strict2 (o : String) (A B : Val) : M Val :=
   -- TLC: Print(out, val) == val, and Assert(val, out) TRUE where val is.
   | "Print" => pure B
   | "Assert" => do if ← asBool A then pure (.bool true) else undef "Assert of FALSE"
-  | "/\\" => .bool <$> strictAll [asBool A, asBool B]
-  | "\\/" => do let x ← asBool A; let y ← asBool B; pure (.bool (x || y))
-  | "=>" => do let x ← asBool A; let y ← asBool B; pure (.bool (!x || y))
-  | "<=>" => do let x ← asBool A; let y ← asBool B; pure (.bool (x == y))
-  | "=" => .bool <$> c.eq A B
-  | "#" => .bool <$> (! ·) <$> c.eq A B
-  | "\\in" => .bool <$> c.mem A B
-  | "\\notin" => .bool <$> (! ·) <$> c.mem A B
-  | "\\subseteq" => .bool <$> c.subseteq A B
+  -- Each a Boolean whatever its operands are, as TLAPS has it.
+  | "/\\" | "\\/" | "=>" => .bool <$> connective o (asBool A) (asBool B)
+  | "<=>" => .bool <$> boolean (do let x ← asBool A; let y ← asBool B; pure (x == y))
+  | "=" => .bool <$> boolean (c.eq A B)
+  | "#" => .bool <$> boolean ((! ·) <$> c.eq A B)
+  | "\\in" => .bool <$> boolean (c.mem A B)
+  | "\\notin" => .bool <$> boolean ((! ·) <$> c.mem A B)
+  | "\\subseteq" => .bool <$> boolean (c.subseteq A B)
   | "\\subset" => do pure (.bool ((← c.subseteq A B) && !(← c.eq A B)))
   | "\\supseteq" => .bool <$> c.subseteq B A
   | "\\supset" => do pure (.bool ((← c.subseteq B A) && !(← c.eq A B)))
@@ -771,7 +741,7 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     else c.ev σ (ps.zip (args.map (c.arg ρ)) ++ ρ') body
   | some _, _ => undef s!"{o} applied to arguments, though it takes none"
   -- IF evaluates only the branch it takes.
-  | none, [p, a, b] => if o == "IF" then do c.ev σ ρ (if ← (c.ev σ ρ p >>= asBool) then a else b)
+  | none, [p, a, b] => if o == "IF" then do c.ev σ ρ (if ← (openBool (c.ev σ ρ p) >>= asBool) then a else b)
                        else strictOp
   | none, [e] => match o with
     | "'" => if σ.primed then undef "a primed expression primed again"
@@ -794,20 +764,19 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     -- Every expression has a value, if one TLA⁺ leaves open: `e = e`.
     | "=" | "#" => if a.same v then pure (.bool (o == "=")) else strictOp
     -- [A]_v is A \/ v' = v, <<A>>_v A /\ v' # v: a step that keeps v decides it.
-    | "[A]_" => .bool <$> connective "\\/" (c.w.boolish 20 ρ a) true (c.ev σ ρ a >>= asBool) (c.unchanged σ ρ v)
+    | "[A]_" => .bool <$> connective "\\/" (c.ev σ ρ a >>= asBool) (c.unchanged σ ρ v)
     | "<<A>>_" => .bool <$>
-      connective "/\\" (c.w.boolish 20 ρ a) true (c.ev σ ρ a >>= asBool) ((! ·) <$> c.unchanged σ ρ v)
+      connective "/\\" (c.ev σ ρ a >>= asBool) ((! ·) <$> c.unchanged σ ρ v)
     | "~>" | "WF_" | "SF_" => unknown "a temporal formula where a value is needed"
-    -- Of two Booleans, whichever TLA⁺ leaves open, `FALSE /\ e` is FALSE,
-    -- `TRUE \/ e` TRUE: a side that decides it decides it.
+    -- `FALSE /\ e` is FALSE, `TRUE \/ e` TRUE: a side that decides it decides it.
     | "/\\" | "\\/" | "=>" => .bool <$>
-      connective o (c.w.boolish 20 ρ a) (c.w.boolish 20 ρ v) (c.ev σ ρ a >>= asBool) (c.ev σ ρ v >>= asBool)
+      connective o (c.ev σ ρ a >>= asBool) (c.ev σ ρ v >>= asBool)
     | _ => strictOp
   | none, _ => strictOp
 where
   -- A function applied is not forced: a recursive one applies itself.
   strictOp := if !strictOps.contains o then unknown s!"the operator {o}" else do
-    let vs ← args.mapM fun a => ofPart o (c.ev σ ρ a)
+    let vs ← args.mapM fun a => operand o (c.ev σ ρ a)
     c.strict o (← if o == "app" then pure vs else vs.mapM c.force)
 
 def eval (σ : St) (ρ : Env) : Expr → M Val
@@ -829,7 +798,7 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
     updates.foldlM (fun v (path, e) => do c.update σ ρ v (← path.mapM (c.ev σ ρ)) e) (← c.ev σ ρ f >>= c.force)
   | .letIn x ps d body => c.ev σ ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body
   | .case arms other => do
-    let guards ← arms.mapM fun (p, _) => c.ev σ ρ p >>= asBool
+    let guards ← arms.mapM fun (p, _) => openBool (c.ev σ ρ p) >>= asBool
     let taken := (arms.zip guards).filter (·.2) |>.map (·.1.2)
     match taken, other with
     | [], some e => c.ev σ ρ e

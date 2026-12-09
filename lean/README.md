@@ -742,20 +742,17 @@ What the proofs rest on but do not cover, each checked another way:
   sizes: `{1} = SUBSET {1, 2}` is `FALSE`, as the members of each set,
   with nothing kept unevaluated, differ from each other, and the sets
   have as many members as elements, a different number (`pigeon`,
-  `Fits.functional`). `{1} = {{}}` is still undefined. Applying a
-  non-Boolean with logic is undefined too, as in `FALSE /\ <<>>[1]`,
-  even though TLC answers `FALSE`. But `=`, `#`, `\in`, `\notin`,
-  `\subseteq`, `UNCHANGED` and `ENABLED` are Booleans whatever TLA⁺
-  leaves open, and so is logic of them, so `q # <<>> /\ x' = Head(q)` is
-  FALSE where `q = <<>>`: a side of `/\`, `\/` or `=>` that decides it
-  decides it, if the other is such a Boolean; and a member of a set
-  enumerated that decides `\A` or `\E` decides it, whatever the body is
-  at the others: `\E x : p` is TRUE where some value makes `p` TRUE. So
-  `\E x \in {0, 1} : 1 \div x = 1` is TRUE, and so is
-  `\E x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0`. Logic of
-  such Booleans is one too, where TLA⁺ leaves it open (`undefBool`),
-  though no one can tell by looking: `(1 < 3 /\ 3 = "s") \/ TRUE` is
-  TRUE, as `1 < 3` is a Boolean there.
+  `Fits.functional`). `{1} = {{}}` is still undefined. Logic follows
+  TLAPS, not the older text of *Specifying Systems*: `/\`, `\/`, `~`,
+  `=>`, `<=>` and the quantifiers are Booleans whatever their operands
+  are, and so are `=`, `#`, `\in`, `\notin` and `\subseteq`. A side
+  that decides `/\`, `\/` or `=>` decides it, so `FALSE /\ <<>>[1]` is
+  FALSE and `(c # -1) => SA[c]` TRUE where `c = -1`; and a member of a
+  set enumerated that decides `\A` or `\E` decides it, whatever the
+  body is at the others: `\E x \in {0, 1} : 1 \div x = 1` is TRUE, and
+  so is `\E x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0`. Where the
+  operands leave it open, as `TRUE /\ 42`, it is a Boolean TLA⁺ leaves
+  open, undefined.
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among
   several values, whose value only the choice function knows, and a set
@@ -766,7 +763,10 @@ What the proofs rest on but do not cover, each checked another way:
   `<<1 \div 0>>` is a sequence of length 1, and `[a |-> 1 \div 0, b |-> 2].b`
   is 2, but the reference cannot write the part; and a set some of whose
   members TLA⁺ leaves open, `{x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0}`,
-  which has 1. A trace state the reference cannot read is unknown too.
+  which has 1. So is what is made of a Boolean TLA⁺ leaves open, as
+  `(TRUE /\ 42) \in BOOLEAN` and `IF 1 = "a" THEN 1 ELSE 1`, which may
+  be known whichever Boolean it is. A trace state the reference cannot
+  read is unknown too.
 - Where the semantics is exact and TLC is stricter, the reference gives
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`

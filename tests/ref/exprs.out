@@ -5,21 +5,21 @@ TRUE
 TRUE
 undefined: Tail of the empty sequence
 undefined: a function applied outside its domain
-undefined: a function applied outside its domain
-undefined: a function applied outside its domain
-undefined: a function applied outside its domain
 FALSE
-undefined: CASE with no true guard
+TRUE
 FALSE
 FALSE
-undefined: a Boolean operand that is not a Boolean
 FALSE
 FALSE
-unknown: a quantifier over a set not enumerated
+FALSE
+FALSE
+FALSE
+FALSE
+FALSE
 FALSE
 FALSE
 TRUE
-undefined: a function applied outside its domain
+FALSE
 {<<<<1, 2>>, 3>>}
 {<<1, 2, 3>>}
 3
@@ -78,7 +78,7 @@ undefined: \div by a number that is not positive
 FALSE
 TRUE
 FALSE
-undefined: a function applied outside its domain
+TRUE
 unknown: a set whose elements TLA⁺ leaves open whether they are equal (= between values of different kinds)
 {1, 2}
 unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)
@@ -86,3 +86,5 @@ unknown: a value with a part TLA⁺ leaves open (\div by a number that is not po
 unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)
 TRUE
 unknown: a set whose members TLA⁺ leaves open (\div by a number that is not positive)
+unknown: an operand that is a Boolean TLA⁺ leaves open (a Boolean operand that is not a Boolean)
+unknown: an operand that is a Boolean TLA⁺ leaves open (= between values of different kinds)

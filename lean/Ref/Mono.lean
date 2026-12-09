@@ -90,14 +90,6 @@ theorem trans {α} {a b c : M α} (h1 : Refines a b) (h2 : Refines b c) : Refine
   · obtain ⟨_, rfl⟩ := h1; exact h2
   · cases h1; exact h2
 
-theorem gate {a b : M Bool} {k1 k2 : M Bool → M Bool} (h : Refines a b)
-    (hk : ∀ {a1 a2}, Refines a1 a2 → Refines (k1 a1) (k2 a2)) : Refines (Ref.gate a k1) (Ref.gate b k2) := by
-  rcases a with (_ | _ | _) | _
-  · obtain ⟨_, rfl⟩ := h; exact undef
-  · exact unknown
-  · obtain ⟨_, rfl⟩ := h; exact hk ⟨_, rfl⟩
-  · cases h; exact hk refl
-
 theorem boolean {a b : M Bool} (h : Refines a b) : Refines (Ref.boolean a) (Ref.boolean b) := by
   rcases a with (_ | _ | _) | _
   · obtain ⟨_, rfl⟩ := h; exact ⟨_, rfl⟩
@@ -112,8 +104,15 @@ theorem soft {α} (what) {a b : M α} (h : Refines a b) : Refines (Ref.soft what
   · obtain ⟨_, rfl⟩ := h; exact unknown
   · cases h; exact refl
 
+theorem openBool {α} {a b : M α} (h : Refines a b) : Refines (Ref.openBool a) (Ref.openBool b) := by
+  rcases a with (_ | _ | _) | _
+  · obtain ⟨_, rfl⟩ := h; exact ⟨_, rfl⟩
+  · exact unknown
+  · obtain ⟨_, rfl⟩ := h; exact unknown
+  · cases h; exact refl
+
 /-- `Refines` is kept by the evaluator. -/
-abbrev rel : Rel := ⟨Refines, refl, bind, anyStep, gate, boolean, soft⟩
+abbrev rel : Rel := ⟨Refines, refl, bind, anyStep, boolean, soft, openBool⟩
 
 end Refines
 

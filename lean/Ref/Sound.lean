@@ -40,24 +40,17 @@ theorem anyStep_agree {a b r1 r2 : M Bool} (hab : Agree a b) (hr : Agree r1 r2) 
     rcases r1 with (_ | _) | ⟨_ | _⟩ <;> rcases r2 with (_ | _) | ⟨_ | _⟩ <;>
     simp_all [Ref.anyStep, Agree]
 
-theorem gate {a b : M Bool} {k1 k2 : M Bool → M Bool} (h : Agree a b)
-    (hk : ∀ {a1 a2}, Agree a1 a2 → Agree (k1 a1) (k2 a2)) : Agree (Ref.gate a k1) (Ref.gate b k2) := by
-  rcases a with (_ | _ | _) | x <;> rcases b with (_ | _ | _) | y <;>
-    first
-    | exact err_left
-    | exact err_right
-    | exact hk err_left
-    | exact hk err_right
-    | (obtain rfl := h x y _root_.rfl _root_.rfl; exact hk refl)
-
 theorem boolean {a b : M Bool} (h : Agree a b) : Agree (Ref.boolean a) (Ref.boolean b) := by
   rcases a with (_ | _ | _) | x <;> first | exact err_left | (rcases b with (_ | _ | _) | y <;> first | exact err_right | exact h)
 
 theorem soft {α} (what) {a b : M α} (h : Agree a b) : Agree (Ref.soft what a) (Ref.soft what b) := by
   rcases a with (_ | _ | _) | x <;> first | exact err_left | (rcases b with (_ | _ | _) | y <;> first | exact err_right | exact h)
 
+theorem openBool {α} {a b : M α} (h : Agree a b) : Agree (Ref.openBool a) (Ref.openBool b) := by
+  rcases a with (_ | _ | _) | x <;> first | exact err_left | (rcases b with (_ | _ | _) | y <;> first | exact err_right | exact h)
+
 /-- `Agree` is kept by the evaluator. -/
-abbrev rel : Rel := ⟨Agree, refl, bind, anyStep_agree, gate, boolean, soft⟩
+abbrev rel : Rel := ⟨Agree, refl, bind, anyStep_agree, boolean, soft, openBool⟩
 
 end Agree
 
