@@ -33089,6 +33089,59 @@ static Type *tc_letdef_in(Def *d) {
     return principal;
 }
 
+/* The declarations e names, marked in uses: Apalache's DeclarationSorter's
+   findExprUses. A LET's or LAMBDA's definitions are walked, not counted. */
+static void tc_uses(Expr *e, char *uses) {
+    if (!e) return;
+    if (e->kind == X_LAMBDA) { tc_uses(e->def->body, uses); return; }
+    if (e->def)
+        for (int i = 0; i < tc_ndecls; i++) if (tc_decls[i].def == e->def) { uses[i] = 1; break; }
+    for (int i = 0; i < e->n; i++) tc_uses(e->args[i], uses);
+    for (int i = 0; i < e->nb; i++) tc_uses(e->bounds[i].set, uses);
+    if (e->kind == X_EXCEPT)
+        for (int i = 0; i < e->n - 1; i++)
+            for (int k = 0; k < e->paths[i].n; k++) if (e->paths[i].fields[k] < 0) tc_uses(e->paths[i].keys[k], uses);
+    for (int i = 0; e->kind == X_LET && i < e->ndefs; i++) {
+        tc_uses(e->defs[i]->body, uses);
+        for (int k = 0; k < e->defs[i]->nb; k++) tc_uses(e->defs[i]->bounds[k].set, uses);
+    }
+    for (int i = 0; i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) tc_uses(e->segs[i].args[k], uses);
+}
+
+/* The declarations in Apalache's order: its DeclarationSorter's stable
+   topological sort, layer by layer, each layer in the order before. So a
+   definition that uses no other comes first, and of two that fail, Apalache
+   reports that one. */
+static void tc_sort(void) {
+    int n = tc_ndecls;
+    char *uses = xcalloc((size_t)n * (size_t)n + 1, 1), *done = xcalloc((size_t)n + 1, 1), *layer = xcalloc((size_t)n + 1, 1);
+    for (int i = 0; i < n; i++) {
+        char *u = uses + (size_t)i * (size_t)n;
+        Def *d = tc_decls[i].def;
+        if (tc_decls[i].assume) tc_uses(tc_decls[i].assume, u);
+        else if (d->kind == D_OP || d->kind == D_FCN) {
+            tc_uses(d->body, u);
+            for (int k = 0; k < d->nb; k++) tc_uses(d->bounds[k].set, u);
+        }
+        u[i] = 0;    }
+    TDecl *sorted = NEWN(TDecl, n ? n : 1);
+    int m = 0;
+    for (int progress = 1; progress;) {
+        progress = 0;
+        for (int i = 0; i < n; i++) {
+            layer[i] = 0;
+            if (done[i]) continue;
+            int ready = 1;
+            for (int k = 0; k < n && ready; k++) ready = !uses[(size_t)i * (size_t)n + k] || done[k];
+            if (ready) layer[i] = 1, progress = 1;
+        }
+        for (int i = 0; i < n; i++) if (layer[i]) done[i] = 1, sorted[m++] = tc_decls[i];
+    }
+    for (int i = 0; i < n; i++) if (!done[i]) sorted[m++] = tc_decls[i];   /* a cycle: as they were */
+    memcpy(tc_decls, sorted, sizeof *sorted * (size_t)n);    xfree(uses), xfree(done), xfree(layer);
+}
+
 /* -typecheck: the root module's declarations, as Apalache's TypeCheckerTool checks them. */
 
 static int typecheck(Module *m) {
@@ -33105,6 +33158,7 @@ static int typecheck(Module *m) {
         int nseen = 0;
         tc_walk(m, NULL, &seen, &nseen, NULL);
         tc_annotations();
+        tc_sort();
         for (int i = 0; i < tc_ndecls; i++) {
             TDecl *x = &tc_decls[i];
             tc_frame = x->frame;

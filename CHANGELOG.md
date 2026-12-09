@@ -19,6 +19,9 @@ Unreleased:
 - A property whose `CASE` has constant guards, one of them true, or none
   and an `OTHER`, is that arm, as an `IF` is its branch: TLC cannot
   handle it.
+- `-typecheck` and `-symbolic` check a module's definitions in Apalache's
+  order, those that use no other first, so where several fail, the one
+  reported is Apalache's. Found by FuzzTLA's pbt corpus with `-symbolic`.
 
 2026-12-09 0.23.2:
 
