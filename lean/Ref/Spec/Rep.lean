@@ -16,10 +16,6 @@ model (`feq_sound`), of values whose functions map no element twice
 namespace Ref.Spec.Model
 variable {U : Type _} (M : Model U) (ι : _root_.String → U)
 
-/-- The value a function of graph `ps` takes at `x`: that of the first key `x` is. -/
-def lookup (ps : List (U × U)) (x : U) : U :=
-  ps.foldr (fun p r => M.cond (M.eq x p.1) p.2 r) M.emptyset
-
 def ofVal : Val → U
   | .bool b => if b then M.TRUE else M.FALSE
   | .int n => M.ofInt n
@@ -46,17 +42,6 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem h; rcases p with ⟨_, _⟩; simp at *; omega)
 
 variable {M ι}
-
-theorem lookup_of_mem {k v : U} : ∀ {ps : List (U × U)}, (ps.map Prod.fst).Nodup → (k, v) ∈ ps →
-    M.lookup ps k = v
-  | (k', v') :: ps, hn, hm => by
-    simp only [List.map_cons, List.nodup_cons] at hn
-    unfold lookup; simp only [List.foldr_cons]
-    rcases List.mem_cons.1 hm with he | hm
-    · cases he; exact cond_pos (holds_eq.2 rfl) _ _
-    · have hk : k ≠ k' := fun e => hn.1 (e ▸ List.mem_map_of_mem (f := Prod.fst) hm)
-      rw [cond_neg (fun e => hk (holds_eq.1 e))]
-      exact lookup_of_mem hn.2 hm
 
 @[simp] theorem ofVal_set (l : List Val) : M.ofVal ι (.set l) = M.enum (l.map (M.ofVal ι)) := by
   rw [ofVal]

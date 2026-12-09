@@ -1,0 +1,157 @@
+import Ref.Spec.Arith
+
+/-!
+# Tuples and strings, in every model
+
+`<<a1, ..., an>>` is `Append` folded over `<<>>` (Tuples.thy): the
+function on `1..n` that maps `i` to `ai` (`tuple_eq`). So tuples with
+different elements differ (`tuple_inj`), and so do different strings,
+each the tuple of its characters as pairs of nibbles (`str_inj`).
+-/
+namespace Ref.Spec.Model
+variable {U : Type _}
+
+/-- `i + 1` to the `i`-th element of `l`. -/
+def seqGraph (M : Model U) (l : List U) : List (U × U) :=
+  ((List.range l.length).map fun (i : _root_.Nat) => M.ofInt ((i : _root_.Int) + 1)).zip l
+
+/-- The sequence of `l`: the function on `1..n` that maps `i` to `l`'s `i`-th element. -/
+def seqOf (M : Model U) (l : List U) : U :=
+  M.Fcn (M.intvl M.one (M.ofInt l.length)) (M.lookup (seqGraph M l))
+
+theorem eq_of_map_inj {α β} {f : α → β} (hf : ∀ a b, f a = f b → a = b) :
+    ∀ {l l' : List α}, l.map f = l'.map f → l = l'
+  | [], [], _ => rfl
+  | a :: l, b :: l', e => by
+    simp only [List.map_cons, List.cons.injEq] at e; rw [hf _ _ e.1, eq_of_map_inj hf e.2]
+  | [], _ :: _, e | _ :: _, [], e => by simp at e
+
+variable {M : Model U} (h : M.Axioms)
+include h
+
+theorem one_eq : M.one = M.ofInt 1 := succ_ofInt h 0
+
+theorem Fcn_congr {S : U} {e e' : U → U} (he : ∀ x, M.holds (M.mem x S) → e x = e' x) : M.Fcn S e = M.Fcn S e' := by
+  apply h.fcnEqual _ _ (h.fcnIsAFcn _ _) (h.fcnIsAFcn _ _)
+  · rw [DOMAIN_Fcn h, DOMAIN_Fcn h]; exact holds_eq.2 rfl
+  · rw [holds_bAll, DOMAIN_Fcn h]
+    intro x hx; rw [Fcn_apply h hx, Fcn_apply h hx, he x hx]; exact holds_eq.2 rfl
+
+/-- `1..n`. -/
+theorem holds_mem_seqDom {k : U} {n : _root_.Nat} :
+    M.holds (M.mem k (M.intvl M.one (M.ofInt n))) ↔ ∃ i < n, k = M.ofInt (i + 1) := by
+  rw [one_eq h, holds_mem_intvl h]
+  constructor
+  · rintro ⟨r, rfl, h1, h2⟩
+    exact ⟨(r - 1).toNat, by omega, by congr 1; omega⟩
+  · rintro ⟨i, hi, rfl⟩
+    exact ⟨_, rfl, by omega, by omega⟩
+
+theorem seqGraph_nodup (l : List U) : ((seqGraph M l).map Prod.fst).Nodup := by
+  unfold seqGraph
+  rw [List.map_fst_zip (by simp)]
+  refine List.Pairwise.map _ (fun i j hne e => hne ?_) List.nodup_range
+  have := ofInt_inj h e
+  omega
+
+theorem lookup_seq {l : List U} {i : _root_.Nat} (hi : i < l.length) :
+    M.lookup (seqGraph M l) (M.ofInt (i + 1)) = l[i] := by
+  apply lookup_of_mem (seqGraph_nodup h l)
+  unfold seqGraph
+  have hl : i < (((List.range l.length).map fun (i : _root_.Nat) => M.ofInt ((i : _root_.Int) + 1)).zip l).length := by
+    simp [hi]
+  have := List.getElem_mem hl
+  simp only [List.getElem_zip, List.getElem_map, List.getElem_range] at this
+  exact this
+
+theorem seqOf_apply {l : List U} {i : _root_.Nat} (hi : i < l.length) :
+    M.fapply (M.seqOf l) (M.ofInt (i + 1)) = l[i] := by
+  unfold seqOf
+  rw [Fcn_apply h ((holds_mem_seqDom h).2 ⟨i, hi, rfl⟩), lookup_seq h hi]
+
+theorem seqDom_inj {n m : _root_.Nat} (e : M.intvl M.one (M.ofInt n) = M.intvl M.one (M.ofInt m)) : n = m := by
+  have k : ∀ {n m : _root_.Nat}, M.intvl M.one (M.ofInt n) = M.intvl M.one (M.ofInt m) → n < m → False := by
+    intro n m e hl
+    have : M.holds (M.mem (M.ofInt ((m - 1 : _root_.Nat) + 1)) (M.intvl M.one (M.ofInt m))) :=
+      (holds_mem_seqDom h).2 ⟨m - 1, by omega, rfl⟩
+    rw [← e, holds_mem_seqDom h] at this
+    obtain ⟨i, hi, e'⟩ := this
+    have := ofInt_inj h e'
+    omega
+  rcases Nat.lt_trichotomy n m with hl | rfl | hl
+  · exact (k e hl).elim
+  · rfl
+  · exact (k e.symm hl).elim
+
+theorem Len_seqOf (l : List U) : M.Len (M.seqOf l) = M.ofInt l.length := by
+  unfold Len seqOf
+  rw [DOMAIN_Fcn h]
+  refine bChoose_eq h ((ofInt_mem_Nat h).2 (by omega)) (holds_eq.2 rfl) fun y hy e => ?_
+  obtain ⟨m, rfl⟩ := Nat_numeral h hy
+  exact congrArg (fun n : _root_.Nat => M.ofInt n) (seqDom_inj h (m := m) (holds_eq.1 e)).symm
+
+omit h in
+theorem emptySeq_eq : M.emptySeq = M.seqOf [] := by
+  unfold emptySeq seqOf; congr
+
+theorem Append_seqOf (l : List U) (a : U) : M.Append (M.seqOf l) a = M.seqOf (l ++ [a]) := by
+  unfold Append
+  rw [Len_seqOf h, succ_ofInt h]
+  have hn : ((l ++ [a]).length : _root_.Int) = (l.length : _root_.Int) + 1 := by simp
+  unfold seqOf
+  rw [hn]
+  apply Fcn_congr h
+  intro k hk
+  have hk' := hk
+  rw [← hn, holds_mem_seqDom h] at hk'
+  obtain ⟨i, hi, rfl⟩ := hk'
+  simp only [List.length_append, List.length_cons, List.length_nil] at hi
+  have hlk := lookup_seq h (l := l ++ [a]) (i := i) (by simp; omega)
+  rw [hlk]
+  by_cases e : i = l.length
+  · subst e
+    rw [cond_pos (holds_eq.2 (by congr 1)), List.getElem_append_right (by simp)]; simp
+  · rw [cond_neg (fun e' => e (by have := ofInt_inj h (holds_eq.1 e'); omega)),
+      Fcn_apply h ((holds_mem_seqDom h).2 ⟨i, by omega, rfl⟩), lookup_seq h (by omega : i < l.length),
+      List.getElem_append_left]
+
+theorem foldl_Append (l₀ l : List U) : l.foldl M.Append (M.seqOf l₀) = M.seqOf (l₀ ++ l) := by
+  induction l generalizing l₀ with
+  | nil => simp
+  | cons a l ih => rw [List.foldl_cons, Append_seqOf h, ih]; simp
+
+/-- `<<a1, ..., an>>` is the function on `1..n` that maps `i` to `ai`. -/
+theorem tuple_eq (l : List U) : M.tuple l = M.seqOf l := by
+  unfold tuple; rw [emptySeq_eq, foldl_Append h]; rfl
+
+theorem seqOf_inj {l l' : List U} (e : M.seqOf l = M.seqOf l') : l = l' := by
+  have hn : l.length = l'.length := by
+    have := congrArg M.Len e
+    rw [Len_seqOf h, Len_seqOf h] at this
+    have := ofInt_inj h this; omega
+  apply List.ext_getElem hn
+  intro i h1 h2
+  rw [← seqOf_apply h h1, ← seqOf_apply h h2, e]
+
+/-- Tuples with different elements differ. -/
+theorem tuple_inj {l l' : List U} (e : M.tuple l = M.tuple l') : l = l' := by
+  rw [tuple_eq h, tuple_eq h] at e; exact seqOf_inj h e
+
+/-- Different strings differ. -/
+theorem str_inj {s s' : _root_.String} (e : M.str s = M.str s') : s = s' := by
+  unfold str at e
+  have e := tuple_inj h e
+  apply String.ext
+  have hc : ∀ c c' : _root_.Char, M.char (M.numeral (c.toNat / 16)) (M.numeral (c.toNat % 16)) =
+      M.char (M.numeral (c'.toNat / 16)) (M.numeral (c'.toNat % 16)) → c = c' := fun c c' e => by
+    have e := tuple_inj h e
+    simp only [List.cons.injEq, and_true] at e
+    have h1 := numeral_inj h e.1
+    have h2 := numeral_inj h e.2
+    apply Char.toNat_inj.1
+    have := Nat.div_add_mod c.toNat 16
+    have := Nat.div_add_mod c'.toNat 16
+    omega
+  exact eq_of_map_inj hc e
+
+end Ref.Spec.Model

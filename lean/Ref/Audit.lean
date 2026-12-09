@@ -25,6 +25,7 @@ import Ref.Spec.Sets
 import Ref.Spec.Rep
 import Ref.Spec.Peano
 import Ref.Spec.Arith
+import Ref.Spec.Tuples
 import Ref.Modules
 import Ref.Temporal
 
@@ -122,5 +123,7 @@ namespace Ref
 -- Distinct integers are distinct, and `+`, `-`, `*`, `<=`, `\\div`, `%` of numerals are Lean's, in every model
 -- (`Ref/Spec/Peano.lean`, `Ref/Spec/Arith.lean`).
 #assert_axioms Spec.Model.ofInt_inj Spec.Model.primrec_ofInt Spec.Model.addint_ofInt Spec.Model.subint_ofInt Spec.Model.multint_ofInt Spec.Model.leq_ofInt Spec.Model.div_ofInt Spec.Model.mod_ofInt
+-- `<<a1, ..., an>>` is the function on 1..n to its elements; different tuples and strings differ (`Ref/Spec/Tuples.lean`).
+#assert_axioms Spec.Model.tuple_eq Spec.Model.Len_seqOf Spec.Model.tuple_inj Spec.Model.str_inj
 
 end Ref

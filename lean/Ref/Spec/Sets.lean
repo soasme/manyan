@@ -8,7 +8,24 @@ proved again from the axioms: the ground on which ref's sets are shown to
 mean what `den` says.
 -/
 namespace Ref.Spec.Model
-variable {U : Type _} {M : Model U} (h : M.Axioms)
+variable {U : Type _}
+
+/-- The value a function of graph `ps` takes at `x`: that of the first key `x` is. -/
+def lookup (M : Model U) (ps : List (U × U)) (x : U) : U :=
+  ps.foldr (fun p r => M.cond (M.eq x p.1) p.2 r) M.emptyset
+
+theorem lookup_of_mem {M : Model U} {k v : U} : ∀ {ps : List (U × U)}, (ps.map Prod.fst).Nodup → (k, v) ∈ ps →
+    M.lookup ps k = v
+  | (k', v') :: ps, hn, hm => by
+    simp only [List.map_cons, List.nodup_cons] at hn
+    unfold lookup; simp only [List.foldr_cons]
+    rcases List.mem_cons.1 hm with he | hm
+    · cases he; exact cond_pos (holds_eq.2 rfl) _ _
+    · have hk : k ≠ k' := fun e => hn.1 (e ▸ List.mem_map_of_mem (f := Prod.fst) hm)
+      rw [cond_neg (fun e => hk (holds_eq.1 e))]
+      exact lookup_of_mem hn.2 hm
+
+variable {M : Model U} (h : M.Axioms)
 include h
 
 theorem holds_mem_subsetOf {y S : U} {P : U → U} :
