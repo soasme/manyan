@@ -1,0 +1,213 @@
+import Ref.Spec.Module
+import Ref.Graph
+
+/-!
+# Verdicts
+
+What `ref model` reports of a module of the fragment, its specification
+and invariants of the fragment too, holds in every model of TLAPS's
+axioms where the constants and the states it reports are as ref has them
+(`Wf`): an invariant it reports violated is false at a state a run of the
+specification reaches (`invariant_violated`).
+-/
+namespace Ref.Spec.Model
+open Ref
+
+variable {U : Type _} {M : Model U}
+
+/-- A module of the fragment, as `module_sound` asks of it but its
+constants' `Wf`, which is of a model. -/
+structure ModOk (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
+    (vars S Rs : List _root_.String) : Prop where
+  hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars
+  hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
+  hn : (defs.map (·.1)).Nodup
+  hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs
+  hRs : ∀ x ∈ Rs, x ∈ opsOf defs S
+  hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+    (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+    (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b)
+  hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
+
+/-- The world ref makes of a module (`mkWorld_consts`). -/
+def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
+    (vars : List _root_.String) : World :=
+  { defs := constEnv Γ ++ defsEnv defs, vars }
+
+/-- The moment ref reads an initial predicate at: `s` as the next state,
+of none. `den` reads `primed` only to make a prime under a prime
+`default`, so of an initial predicate, a state predicate, it is `s`. -/
+noncomputable def initMoment (M : Model U) (ι : _root_.String → U) (s : State) : Moment U :=
+  { M.moment ι s s with primed := true }
+
+/-- The specification of `md`, as `sem` means it in the module: its
+initial predicate's conjuncts true or false as they say, each step one
+every action of `md.box` allows. -/
+def specSys (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val))
+    (defs : List (_root_.String × List _root_.String × Expr)) (md : Ref.Model) : Sys State where
+  init s := ∀ e pos, Ltl.atom (e, ([] : Env)) pos ∈ md.init →
+    (M.holds (M.sem (M.constScope ι Γ) defs e (initMoment M ι s)) ↔ pos = true)
+  step s t := ∀ e, (e, ([] : Env)) ∈ md.box → M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι s t))
+
+section
+variable {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+  {vars S Rs : List _root_.String}
+
+/-- A state of the module's variables, its values as ref has them. -/
+def StateOk (M : Model U) (ι : _root_.String → U) (vars : List _root_.String) (s : State) : Prop :=
+  ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2
+
+theorem stateOk_lookup {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) {x v} (e : s.lookup x = some v) :
+    Rep M ι v (((s.lookup x).map (M.ofVal ι)).getD M.default) := by
+  have := hs _ (mem_of_lookup e)
+  rw [e]; exact ⟨this.2.1, this.2.2, rfl⟩
+
+theorem stateOk_none {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) {x} (hx : x ∉ vars) :
+    s.lookup x = none := by
+  rcases e : s.lookup x with _ | v
+  · rfl
+  · exact absurd (hs _ (mem_of_lookup e)).1 hx
+
+theorem stRep_step {ι : _root_.String → U} {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) :
+    StRep M ι vars (.mk s (some t) false) (M.moment ι s t) :=
+  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup ht e,
+    fun x hx => by
+      show ((t.lookup x).map (M.ofVal ι)).getD M.default = ((s.lookup x).map (M.ofVal ι)).getD M.default
+      rw [stateOk_none ht hx, stateOk_none hs hx]⟩
+
+theorem stRep_state {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) :
+    StRep M ι vars (.mk s none false) (M.moment ι s s) :=
+  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' (et : none = some t') => absurd et (by simp), fun _ _ => rfl⟩
+
+theorem stRep_init {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) :
+    StRep M ι vars (.mk [] (some s) true) (initMoment M ι s) :=
+  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup hs e,
+    fun _ _ => rfl⟩
+
+/-- What ref gives an expression of the fragment in the module, at a
+moment its state stands for, every model gives it. -/
+theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
+    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
+    {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
+    (ev : (tie Oracle.exec (modWorld Γ defs vars) n).ev σ [] e = .ok v) :
+    Rep M ι v (M.sem (M.constScope ι Γ) defs e m) :=
+  ev_sound h hι (w := modWorld Γ defs vars) (Δ := (modWorld Γ defs vars).defs) rfl mo.hv (N := n) hs
+    (.nil (defsRep_scopeOf (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr
+      mo.hRs mo.hc mo.hm)) (Nat.le_refl _) ce ev
+
+/-- Where ref finds an expression of the fragment TRUE or FALSE at a
+moment, every model does. -/
+theorem fragment_holds (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
+    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
+    {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {b : Bool}
+    (ev : ((tie Oracle.exec (modWorld Γ defs vars) n).ev σ [] e >>= asBool) = .ok b) :
+    M.holds (M.sem (M.constScope ι Γ) defs e m) ↔ b = true := by
+  obtain ⟨v, ev, eb⟩ := bind_ok ev
+  cases asBool_ok eb
+  exact holds_of_rep (fragment_rep h hι mo hw hs ce ev)
+
+end
+
+/-- A run ref's search finds: a state ref finds initial, then steps ref
+finds, to `s`. -/
+theorem reach_run {md : Ref.Model} {init outside : List State} (hi : md.initial = .ok (init, outside)) :
+    ∀ {k s}, (searched md.successors init).Reach k s → ∃ is, md.initStates = .ok is ∧
+      ∃ p : _root_.Nat → State, p 0 ∈ is ∧ (∀ i < k, ∃ ss, md.steps (p i) = .ok ss ∧ p (i + 1) ∈ ss) ∧ p k = s := by
+  unfold Model.initial at hi
+  obtain ⟨is, his, hp⟩ := bind_ok hi
+  intro k s r
+  refine ⟨is, his, ?_⟩
+  induction r with
+  | init hs => exact ⟨fun _ => _, (partitionM_sub hp).1 _ hs, fun _ h => absurd h (Nat.not_lt_zero _), rfl⟩
+  | @step n s t _ hst ih =>
+    obtain ⟨p, h0, hstep, hn⟩ := ih
+    obtain ⟨ts, x, hsx, ht⟩ := hst
+    unfold Model.successors at hsx
+    obtain ⟨ss, hss, hpart⟩ := bind_ok hsx
+    refine ⟨fun i => if i ≤ n then p i else t, by simpa using h0, fun i hi => ?_, show (if n + 1 ≤ n then p (n + 1) else t) = t from if_neg (by omega)⟩
+    by_cases e : i + 1 ≤ n
+    · simp only [Nat.le_of_succ_le e, e, ↓reduceIte]; exact hstep i (by omega)
+    · have : i = n := by omega
+      subst this
+      simp only [Nat.le_refl, ↓reduceIte, e, hn]
+      exact ⟨ss, hss, (partitionM_sub hpart).1 _ ht⟩
+
+theorem ordered_mem {vars : List _root_.String} {t : State} (h : State.Ordered vars t) {q : _root_.String × Val}
+    (hq : q ∈ t) : q.1 ∈ vars := by
+  rw [h] at hq
+  obtain ⟨y, hy, e⟩ := List.mem_filterMap.1 hq
+  cases hl : t.lookup y <;> simp [hl] at e
+  subst e; exact hy
+
+universe u in
+/-- Where `ref model` reports an invariant violated, a run of the
+specification ends at a state the invariant is false of, in every model
+where the module's constants and the run's states are as ref has them.
+The module, its initial predicate's conjuncts, its actions and the
+invariants are of the fragment. -/
+theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec (modWorld Γ defs vars) n) (hu : md.univ = none)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (he : ∀ x e, (x, e) ∈ md.invariants → Core (opsOf defs S) Rs e)
+    {r} (h : md.check = .ok r) {x d} (hx : (x, d) ∈ r.invariants) :
+    ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
+      M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ Γ, M.Wf ι q.2) →
+      (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
+      (specSys M ι Γ defs md).init (p 0) ∧ (∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1))) ∧
+      ¬ M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι (p k) (p k))) := by
+  obtain ⟨e, init, outside, hxe, hin, hw⟩ := Model.check_invariant_witness h hx
+  have run : ∃ is, md.initStates = .ok is ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), p 0 ∈ is ∧
+      (∀ i < k, ∃ ss, md.steps (p i) = .ok ss ∧ p (i + 1) ∈ ss) ∧ Ref.holds md.c (p k) none [] e = .ok false := by
+    rcases hw with ⟨k, s, -, hr, hf⟩ | ⟨-, t, is, his, ht, -, hf⟩ | ⟨k, s, ss, t, -, hr, hss, hts, -, -, hf⟩
+    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
+      exact ⟨is, his, k, p, h0, hs, hk ▸ hf⟩
+    · exact ⟨is, his, 0, fun _ => t, ht, fun _ h => absurd h (Nat.not_lt_zero _), hf⟩
+    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
+      refine ⟨is, his, k + 1, fun i => if i ≤ k then p i else t, by simpa using h0, fun i hi => ?_,
+        show Ref.holds md.c (if k + 1 ≤ k then p (k + 1) else t) none [] e = .ok false by rw [if_neg (by omega)]; exact hf⟩
+      by_cases e' : i + 1 ≤ k
+      · simp only [Nat.le_of_succ_le e', e', ↓reduceIte]; exact hs i (by omega)
+      · have : i = k := by omega
+        subst this
+        simp only [Nat.le_refl, ↓reduceIte, e', hk]
+        exact ⟨ss, hss, hts⟩
+  obtain ⟨is, his, k, p, h0, hs, hf⟩ := run
+  have good : ∀ i ≤ k, State.Ordered vars (p i) ∧ (∀ q ∈ p i, q.2.ground) ∧ (∀ q ∈ p i, Canon q.2) := by
+    intro i
+    induction i with
+    | zero =>
+      intro _
+      obtain ⟨a, b, c, -⟩ := (Model.initStates_iff mono_exec apart_exec hc hu his (p 0)).1 h0
+      exact ⟨a, b, c⟩
+    | succ i ih =>
+      intro hik
+      obtain ⟨ss, hss, hm⟩ := hs i (by omega)
+      obtain ⟨a, b, c, -⟩ := (Model.steps_iff mono_exec apart_exec hc hu (ih (by omega)).2.1 hss _).1 hm
+      exact ⟨a, b, c⟩
+  refine ⟨e, hxe, k, p, fun V M hM ι hι hΓw hpw => ?_⟩
+  have ok : ∀ i ≤ k, StateOk M ι vars (p i) := fun i hik q hq =>
+    ⟨ordered_mem (good i hik).1 hq, ground_of_canon _ ((good i hik).2.2 q hq) ((good i hik).2.1 q hq), hpw i hik q hq⟩
+  refine ⟨fun e' pos hat => ?_, fun i hik e' hbe => ?_, ?_⟩
+  · obtain ⟨-, -, -, hall⟩ := (Model.initStates_iff mono_exec apart_exec hc hu his (p 0)).1 h0
+    have h1 := allM_true hall _ hat
+    simp only [Ltl.holdsInit, hc] at h1
+    obtain ⟨b, eb, hpos⟩ := bind_ok h1
+    obtain ⟨e₀, pos₀, hf₀, ce⟩ := hi _ hat
+    cases hf₀
+    have hbp : b = pos := by simpa [pure, Except.pure] using hpos
+    subst hbp
+    exact fragment_holds hM hι mo hΓw (stRep_init (ok 0 (Nat.zero_le _))) ce eb
+  · obtain ⟨ss, hss, hm⟩ := hs i hik
+    obtain ⟨-, -, -, hst⟩ := (Model.steps_iff mono_exec apart_exec hc hu (good i (by omega)).2.1 hss _).1 hm
+    have h1 := allM_true hst _ hbe
+    simp only [Ref.holds, hc] at h1
+    exact (fragment_holds hM hι mo hΓw (stRep_step (ok i (by omega)) (ok (i + 1) (by omega)))
+      (hb _ hbe).2 h1).2 rfl
+  · simp only [Ref.holds, hc] at hf
+    intro hh
+    exact absurd ((fragment_holds hM hι mo hΓw (stRep_state (ok k (Nat.le_refl _))) (he _ _ hxe) hf).1 hh)
+      Bool.false_ne_true
+
+end Ref.Spec.Model
