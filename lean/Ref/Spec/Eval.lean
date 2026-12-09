@@ -207,7 +207,7 @@ theorem isBool_mem {x A : U} : M.IsBool (M.mem x A) := mem_bool h x A
 def coreOps : List _root_.String :=
   ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
    "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app",
-   "\\subseteq", "\\cup", "\\cap", "\\", "Len"]
+   "\\subseteq", "\\cup", "\\cap", "\\", "Len", "\\div", "%"]
 
 omit h in
 /-- A list of values standing for a list's elements. -/
@@ -432,6 +432,12 @@ theorem strict2_minus : c.strict2 "-" a b =
     (do (fun x y => (pure (.int (x - y)) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
 theorem strict2_times : c.strict2 "*" a b =
     (do (fun x y => (pure (.int (x * y)) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_div : c.strict2 "\\div" a b =
+    (do (fun x y => (if y > 0 then pure (.int (x / y)) else undef "\\div by a number that is not positive" :
+      Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
+theorem strict2_mod : c.strict2 "%" a b =
+    (do (fun x y => (if y > 0 then pure (.int (x % y)) else undef "% by a number that is not positive" :
+      Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
 theorem strict2_lt : c.strict2 "<" a b =
     (do (fun x y => (pure (.bool (decide (x < y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
 theorem strict2_gt : c.strict2 ">" a b =
@@ -932,10 +938,10 @@ theorem subseteq_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M 
   | _ => simp [Ctx.all, unknown, throw, throwThe, MonadExceptOf.throw] at et
 
 omit hι hc in
-theorem arith_rep {o : _root_.String} (ho : o ∈ ["+", "-", "*", "<", ">", "<=", ">="]) {a b r : Val}
+theorem arith_rep {o : _root_.String} (ho : o ∈ ["+", "-", "*", "<", ">", "<=", ">=", "\\div", "%"]) {a b r : Val}
     (e : c.strict2 o a b = .ok r) : Rep M ι r (M.op o [M.ofVal ι a, M.ofVal ι b]) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · rw [strict2_plus] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
     show Rep M ι _ (M.addint _ _); rw [ofVal_int, ofVal_int, addint_ofInt h]; exact rep_int _
   · rw [strict2_minus] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
@@ -950,6 +956,14 @@ theorem arith_rep {o : _root_.String} (ho : o ∈ ["+", "-", "*", "<", ">", "<="
     show Rep M ι _ (M.leq _ _); rw [ofVal_int, ofVal_int]; exact rep_ofBool (by rw [leq_ofInt h]; simp)
   · rw [strict2_ge] at e; obtain ⟨x, y, rfl, rfl, e⟩ := ints_ok e; cases e
     show Rep M ι _ (M.leq _ _); rw [ofVal_int, ofVal_int]; exact rep_ofBool (by rw [leq_ofInt h]; simp)
+  · rw [strict2_div] at e; obtain ⟨x, y, rfl, rfl, e'⟩ := ints_ok e
+    split at e'
+    · cases e'; show Rep M ι _ (M.div _ _); rw [ofVal_int, ofVal_int, div_ofInt h _ _ (by omega)]; exact rep_int _
+    · simp [undef, throw, throwThe, MonadExceptOf.throw] at e'
+  · rw [strict2_mod] at e; obtain ⟨x, y, rfl, rfl, e'⟩ := ints_ok e
+    split at e'
+    · cases e'; show Rep M ι _ (M.mod _ _); rw [ofVal_int, ofVal_int, mod_ofInt h _ _ (by omega)]; exact rep_int _
+    · simp [undef, throw, throwThe, MonadExceptOf.throw] at e'
 
 omit hι hc in
 theorem range_rep {a b r : Val} (e : c.strict2 ".." a b = .ok r) :
@@ -1038,7 +1052,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
   have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals unfold Ctx.strict at e; split at e
   all_goals first | contradiction | (simp at *; done) | skip
   all_goals first
