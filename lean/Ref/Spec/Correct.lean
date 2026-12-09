@@ -10,7 +10,7 @@ means it, that value (`ev_sound`), its state standing for the moment
 The fragment: literals, `BOOLEAN`, state variables, primed or not, and `UNCHANGED e`; names
 bound to values or to definitions, the module's or `LET x == d`;
 operators, the module's or `LET F(x, ...) == d`, applied to expressions;
-`IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in`, `\notin`, `\subseteq`, `\cup`, `\cap`, `\`, `Len`,
+`IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in` (`Nat` and `Int` too), `\notin`, `\subseteq`, `\cup`, `\cap`, `\`, `Len`,
 `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`, `*`, `<`, `<=`,
 `>`, `>=`, unary `-`; over a set, `\A`, `\E`, `CHOOSE`, `{x \in S : P}`,
 `{e : x \in S}` and `[x \in S |-> e]`; records `[h1 |-> e1, ...]`;
@@ -109,7 +109,14 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
-def reserved : List _root_.String := "'" :: "UNCHANGED" :: coreOps
+def reserved : List _root_.String := "'" :: "UNCHANGED" :: "Nat" :: "Int" :: coreOps
+
+omit h in
+theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
+
+omit h in
+theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> c.mem a b := by
+  unfold Ctx.strict; rfl
 
 /-- A state of ref's stands for a moment of `den`'s: each variable it gives
 for its element, under a prime the next state's; and a name no variable
@@ -137,6 +144,7 @@ inductive Core : List _root_.String → Expr → Prop
   | letIn {O} {x : _root_.String} {d body : Expr} : x ∉ reserved → Core O d → Core O body → Core O (.letIn x [] d body)
   | prime {O e} : Core O e → Core O (.op "'" [e])
   | unchanged {O e} : Core O e → Core O (.op "UNCHANGED" [e])
+  | memNum {O a K} : K = "Nat" ∨ K = "Int" → Core O a → Core O (.op "\\in" [a, .name K])
   | letOp {O} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → Core O d → Core (x :: O) body → Core O (.letIn x ps d body)
   | record {O} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, Core O fe.2) → Core O (.record fs)
@@ -312,7 +320,7 @@ theorem Core.not_any {O} {e : Expr} (c : Core O e) : (e matches .name "$any") = 
   | _ => rfl
 
 section
-variable {w : World} (hι : ∀ x y, ι x = ι y → x = y) (hw : w.defs = Δ) (hv : "BOOLEAN" ∉ w.vars)
+variable {w : World} (hι : ∀ x y, ι x = ι y → x = y) (hw : w.defs = Δ) (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int"], x ∉ w.vars)
 include hι hw hv
 
 omit h hι hv in
@@ -338,7 +346,7 @@ theorem const_den {k : _root_.Nat} : ∀ (n : _root_.Nat) {O ρ ρ' e}, EnvRep M
         rw [den, h2]; exact const_den n r0 cd hk m₁ m₂ hm
       · exact absurd hx' hxO
     | @op _ o args ho hargs =>
-      have ⟨l1, l2⟩ := hr.lookup_op (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ho))
+      have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
       simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
       rw [den_coreOp ho l2, den_coreOp ho l2]
       congr 1
@@ -358,11 +366,20 @@ theorem const_den {k : _root_.Nat} : ∀ (n : _root_.Nat) {O ρ ρ' e}, EnvRep M
           simp [List.map_map], bindParams_exp, List.map_map]
         exact const_den n (hr.zip r0 ps args hp hargs) cd hk.2 m₁ m₂ hm
     | prime =>
-      obtain ⟨l1, -⟩ := hr.lookup_op (show "'" ∈ reserved from .head _)
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "'" ∈ reserved by simp [reserved])
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | unchanged =>
-      obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved from .tail _ (.head _))
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved])
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
+    | @memNum _ a K hK ca =>
+      have ho : "\\in" ∈ coreOps := by simp [coreOps]
+      have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
+      obtain ⟨-, k2⟩ := hr.lookup_op (show K ∈ reserved by rcases hK with rfl | rfl <;> simp [reserved])
+      simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
+      rw [den_coreOp ho l2, den_coreOp ho l2]
+      simp only [List.map_cons, List.map_nil]
+      rw [const_den n hr ca (hk.2 a (by simp)) m₁ m₂ hm, den, k2]
+      rcases hK with rfl | rfl <;> rfl
     | _ => simp [Ctx.constLevel] at hk
 
 theorem eval_rep {n : _root_.Nat}
@@ -383,7 +400,7 @@ theorem eval_rep {n : _root_.Nat}
       simp only [tie_w] at ev
       split at ev
       · rename_i hvx
-        have hb : x ≠ "BOOLEAN" := fun e => hv (e ▸ List.contains_iff_mem.1 hvx)
+        have hb : x ≠ "BOOLEAN" := fun e => hv _ (by simp) (e ▸ List.contains_iff_mem.1 hvx)
         have hf : M.free x m = m.cur x := by
           unfold free; split <;> simp_all
         rw [den, h2]; simp only; rw [hf]
@@ -404,7 +421,7 @@ theorem eval_rep {n : _root_.Nat}
     · exact absurd hx' hxO
   | op ho hargs =>
     rename_i o args
-    have ⟨l1, l2⟩ := hr.lookup_op (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ ho))
+    have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
     generalize hc : tie Oracle.exec w n = c at ih ev
     have hl : c.lookup ρ o = none := by rw [← hc, lookup_eq, hw, l1]
     simp only [Ctx.eval] at ev
@@ -698,7 +715,7 @@ theorem eval_rep {n : _root_.Nat}
       exact ih σ m hs _ _ d v (hr.zip r0 ps args hp hargs) cd ev
   | @prime _ e ce =>
     generalize hc : tie Oracle.exec w n = c at ih ev
-    have l := hr.lookup_op (show "'" ∈ reserved from .head _)
+    have l := hr.lookup_op (show "'" ∈ reserved by simp [reserved])
     have hl : c.lookup ρ "'" = none := by rw [← hc, lookup_eq, hw, l.1]
     simp only [Ctx.eval] at ev
     rw [op_prime c hl] at ev
@@ -718,7 +735,7 @@ theorem eval_rep {n : _root_.Nat}
     · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at ev
   | @unchanged _ e ce =>
     generalize hc : tie Oracle.exec w n = c at ih ev
-    obtain ⟨l1, l2⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved from .tail _ (.head _))
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved])
     have hl : c.lookup ρ "UNCHANGED" = none := by rw [← hc, lookup_eq, hw, l1]
     simp only [Ctx.eval] at ev
     rw [op_unchanged c hl] at ev
@@ -748,6 +765,66 @@ theorem eval_rep {n : _root_.Nat}
         subst hc
         exact eq_rep h hι r1 r2 eb
     · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
+  | @memNum _ a K hK ca =>
+    have ho : "\\in" ∈ coreOps := by simp [coreOps]
+    have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
+    have ⟨k1, k2⟩ := hr.lookup_op (show K ∈ reserved by rcases hK with rfl | rfl <;> simp [reserved])
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    have hl : c.lookup ρ "\\in" = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [den_coreOp ho l2]
+    simp only [List.map_cons, List.map_nil]
+    rw [den, k2]
+    show Rep M ι v (M.mem _ _)
+    rcases op_shape c (σ := σ) (args := [a, .name K]) hl ho with e1 | ⟨_, _, _, h', -⟩ | ⟨_, _, h', -⟩ |
+      ⟨_, _, h', -⟩
+    · rw [e1] at ev
+      obtain ⟨vs, e2, e3⟩ := strictOp_ok ev
+      simp only [List.mapM_cons, List.mapM_nil] at e2
+      obtain ⟨va, ea, e2⟩ := bind_ok e2
+      obtain ⟨l2, e2', e2⟩ := bind_ok e2
+      obtain ⟨vK, eK, e2'⟩ := bind_ok e2'
+      simp only [pure, Except.pure, bind, Except.bind, Except.ok.injEq] at e2' e2
+      subst e2' e2
+      have ra := ih σ m hs ρ ρ' a va hr ca (operand_ok_iff.1 ea)
+      replace eK := operand_ok_iff.1 eK
+      subst hc
+      cases n with
+      | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at eK
+      | succ k =>
+        have hKv : K ∉ w.vars := hv K (by rcases hK with rfl | rfl <;> simp)
+        have k1' : (tie Oracle.exec w k).lookup ρ K = none := by rw [lookup_eq, hw, k1]
+        simp only [tie, Functor.map, Except.map] at eK
+        rcases ek : (tie Oracle.exec w k).eval σ ρ (.name K) with _ | vK'
+        · rw [ek] at eK; cases eK
+        rw [ek] at eK; cases eK
+        simp only [Ctx.eval, k1', tie_w] at ek
+        simp only [show (w.vars.contains K) = false by simpa using hKv, Bool.false_eq_true, ↓reduceIte] at ek
+        rcases e3 with ⟨h', -⟩ | ⟨vs', e3, e4⟩
+        · exact absurd h' (by decide)
+        obtain ⟨ga, wa, ea'⟩ := ra
+        rw [ea']
+        rcases hK with rfl | rfl
+        all_goals
+          simp only [Ctx.constant, pure, Except.pure, Except.ok.injEq] at ek
+          subst ek
+          simp only [Val.canon, List.mapM_cons, List.mapM_nil, force_ground _ ga] at e3
+          simp only [Ctx.force, pure, Except.pure, bind, Except.bind] at e3
+          cases e3
+          rw [strict_in] at e4
+          obtain ⟨b, eb, rfl⟩ := bool_map_ok e4
+          simp only [tie] at eb
+          cases ga <;> simp [Ctx.member, Oracle.exec, undef, throw, throwThe, MonadExceptOf.throw, pure,
+            Except.pure] at eb
+          subst eb
+          refine rep_of_holds (isBool_mem h) ?_
+        · show M.holds (M.mem (M.ofVal ι (.int _)) M.Nat) ↔ _
+          rw [ofVal_int, ofInt_mem_Nat h]; simp
+        · show M.holds (M.mem (M.ofVal ι (.int _)) M.Int) ↔ _
+          simp only [ofVal_int, ofInt_mem_Int h]
+    · exact absurd h' (by decide)
+    · rcases h' with h' | h' <;> exact absurd h' (by decide)
+    · rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
