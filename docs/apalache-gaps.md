@@ -50,7 +50,11 @@ finds assignments, by the syntax alone, though TLC never takes it. These 35 chec
 `tests/symbolic_runner.py` compares as `Refused`, without the message. Where the
 assignments go through an instance's variables or a `LAMBDA`, Manyan
 does not check that rule, so it may check a
-specification Apalache rejects.
+specification Apalache rejects. Nor does it refuse `UNCHANGED x`, `x`
+assigned, where it is no assignment: under `~`, in an `IF`'s condition
+or a `CASE` guard, or in `<<A>>_v`. Apalache 0.63.0 refuses those too
+("Illegal assignment inside an assignment-free expression"), though its
+manual defines `UNCHANGED x` as `x' = x`; Manyan gives TLC's verdict.
 
 ### Differences in what is checked
 
