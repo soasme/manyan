@@ -339,30 +339,6 @@ inductive SetE : List _root_.String → List _root_.String → Expr → Prop
   | recordSet {O R} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, SetE O R fe.2) → SetE O R (.recordSet fs)
 end
 
-/-- A module's definitions `Δ`, as ref has them (`mkWorld`: constants'
-values, definitions and operators closed but for `Δ`), each standing for
-what scope `Δ'` gives it; `OD` the operators'. `Δ'` gives the names ref
-reserves what the prelude does, as `sem`'s scope does. -/
-def DefsRep (M : Model U) (ι : _root_.String → U) (Δ : Env) (Δ' : Scope U) (OD : List _root_.String) : Prop :=
-  (∀ o ∈ reserved, Δ.lookup o = none ∧ Δ'.lookup o = M.preludeScope.lookup o) ∧ (∀ x ∈ OD, x ∉ reserved) ∧
-  ∀ x ∉ reserved, (Δ.lookup x = none ∧ Δ'.lookup x = none ∧ x ∉ OD) ∨
-    (∃ v u, Δ.lookup x = some (.val v) ∧ Δ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u) ∨
-    (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ Core OD [] d) ∨
-    (∃ ps d, Δ.lookup x = some (.op ps d []) ∧
-      Δ'.lookup x = some (.op fun as => M.den (M.bindParams ps as ++ Δ') d) ∧ ps ≠ [] ∧
-      (∀ p ∈ ps, p ∉ reserved) ∧ Core OD [] d ∧ x ∈ OD) ∨
-    (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ SetE OD [] d ∧ x ∈ OD)
-
-/-- A function ref keeps unevaluated, `L`, stands for `F` to depth `N`:
-where ref applies it, below that depth, to a value written its one way,
-it gives `F`'s value there. -/
-def FcnRep (M : Model U) (ι : _root_.String → U) (w : World) (N : _root_.Nat) (L : Val) (F : U) : Prop :=
-  ∀ k < N, ∀ a A r, Canon a → Rep M ι a A → (tie Oracle.exec w k).app L a = .ok r → Rep M ι r (M.fapply F A)
-
-omit h in
-theorem FcnRep.mono {w N N' L F} (hf : FcnRep M ι w N L F) (hN : N' ≤ N) : FcnRep M ι w N' L F :=
-  fun k hk => hf k (by omega)
-
 /-- What `LET f[x \in Nat] == IF x = 0 THEN a ELSE b` asks of `f`, `x`,
 `a` and `b`: `f` applied in `a` nowhere, in `b` only at `x - 1`. -/
 structure NatRecOk (O R : List _root_.String) (f x : _root_.String) (a b : Expr) : Prop where
@@ -374,6 +350,35 @@ structure NatRecOk (O R : List _root_.String) (f x : _root_.String) (a b : Expr)
   pa : PredOnly f x false a
   pb : PredOnly f x true b
 
+/-- A module's definitions `Δ`, as ref has them (`mkWorld`: constants'
+values, definitions and operators closed but for `Δ`), each standing for
+what scope `Δ'` gives it; `OD` the operators', `RD` the recursive
+functions'. `Δ'` gives the names ref reserves what the prelude does, as
+`sem`'s scope does. -/
+def DefsRep (M : Model U) (ι : _root_.String → U) (Δ : Env) (Δ' : Scope U) (OD RD : List _root_.String) : Prop :=
+  (∀ o ∈ reserved, Δ.lookup o = none ∧ Δ'.lookup o = M.preludeScope.lookup o) ∧ (∀ x ∈ OD, x ∉ reserved) ∧
+  (∀ x ∈ RD, x ∈ OD) ∧
+  ∀ x ∉ reserved, (Δ.lookup x = none ∧ Δ'.lookup x = none ∧ x ∉ OD) ∨
+    (∃ v u, Δ.lookup x = some (.val v) ∧ Δ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u ∧ x ∉ RD) ∨
+    (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ Core OD RD d ∧ x ∉ RD) ∨
+    (∃ ps d, Δ.lookup x = some (.op ps d []) ∧
+      Δ'.lookup x = some (.op fun as => M.den (M.bindParams ps as ++ Δ') d) ∧ ps ≠ [] ∧
+      (∀ p ∈ ps, p ∉ reserved) ∧ (∀ p ∈ ps, p ∉ RD) ∧ Core OD RD d ∧ x ∈ OD) ∨
+    (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ SetE OD RD d ∧ x ∈ OD ∧
+      x ∉ RD) ∨
+    (∃ y a b, Δ.lookup x = some (.expr (natRec x y a b) []) ∧ Δ'.lookup x = some (.exp (M.den Δ' (natRec x y a b))) ∧
+      NatRecOk OD RD x y a b ∧ x ∈ OD ∧ x ∈ RD)
+
+/-- A function ref keeps unevaluated, `L`, stands for `F` to depth `N`:
+where ref applies it, below that depth, to a value written its one way,
+it gives `F`'s value there. -/
+def FcnRep (M : Model U) (ι : _root_.String → U) (w : World) (N : _root_.Nat) (L : Val) (F : U) : Prop :=
+  ∀ k < N, ∀ a A r, Canon a → Rep M ι a A → (tie Oracle.exec w k).app L a = .ok r → Rep M ι r (M.fapply F A)
+
+omit h in
+theorem FcnRep.mono {w N N' L F} (hf : FcnRep M ι w N L F) (hN : N' ≤ N) : FcnRep M ι w N' L F :=
+  fun k hk => hf k (by omega)
+
 /-- Names bound as ref binds them, each to what it stands for: a value to
 its element, an expression (a definition, `LET x == d`) to its meaning
 where it is defined, an operator (`LET x(ps) == d`) to its body's meaning
@@ -382,7 +387,7 @@ beneath them the module's definitions; `O` the names of the operators,
 `R` of the recursive functions. -/
 inductive EnvRep (M : Model U) (ι : _root_.String → U) (Δ : Env) (Δ' : Scope U) (w : World) (N : _root_.Nat) :
     List _root_.String → List _root_.String → Env → Scope U → Prop
-  | nil {OD} : DefsRep M ι Δ Δ' OD → EnvRep M ι Δ Δ' w N OD [] [] Δ'
+  | nil {OD RD} : DefsRep M ι Δ Δ' OD RD → EnvRep M ι Δ Δ' w N OD RD [] Δ'
   | val {O R x v u ρ ρ'} : x ∉ reserved → x ∉ R → Rep M ι v u → EnvRep M ι Δ Δ' w N O R ρ ρ' →
       EnvRep M ι Δ Δ' w N O R ((x, .val v) :: ρ) ((x, .exp fun _ => u) :: ρ')
   | expr {O R O₀ R₀ x d ρ₀ ρ₀' ρ ρ'} : x ∉ reserved → x ∉ R → Core O₀ R₀ d → EnvRep M ι Δ Δ' w N O₀ R₀ ρ₀ ρ₀' →
@@ -436,18 +441,18 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ 
       ρ'.lookup x = some (.exp (M.den ρ₀' (natRec x y a b))) ∧ NatRecOk O₀ R₀ x y a b ∧
       EnvRep M ι Δ Δ' w N O₀ R₀ ρ₀ ρ₀' ∧ x ∈ O ∧ x ∈ R) := by
   induction hr with
-  | @nil OD hD =>
+  | @nil OD RD hD =>
     show (Δ.lookup x = none ∧ _) ∨ (∃ v u, Δ.lookup x = _ ∧ _) ∨ (∃ O₀ R₀ d ρ₀ ρ₀', Δ.lookup x = _ ∧ _) ∨
       (∃ O₀ R₀ ps d ρ₀ ρ₀', Δ.lookup x = _ ∧ _) ∨ (∃ O₀ R₀ d ρ₀ ρ₀', Δ.lookup x = _ ∧ _) ∨
       (∃ L F ρ₀, Δ.lookup x = _ ∧ _) ∨ (∃ O₀ R₀ y a b ρ₀ ρ₀', Δ.lookup x = _ ∧ _)
-    rcases hD.2.2 x hx with h0 | ⟨v, u, h1, h2, r⟩ | ⟨d, h1, h2, cd⟩ | ⟨ps, d, h1, h2, h3, h4, h5, h6⟩ |
-      ⟨d, h1, h2, cd, h3⟩
+    rcases hD.2.2.2 x hx with h0 | ⟨v, u, h1, h2, r, hR⟩ | ⟨d, h1, h2, cd, hR⟩ |
+      ⟨ps, d, h1, h2, h3, h4, hpR, h5, h6⟩ | ⟨d, h1, h2, cd, h3, hR⟩ | ⟨y, a, b, h1, h2, hn, h3, hR⟩
     · exact .inl h0
-    · exact .inr (.inl ⟨v, u, h1, h2, r, List.not_mem_nil⟩)
-    · exact .inr (.inr (.inl ⟨OD, [], d, [], Δ', h1, h2, cd, .nil hD, List.not_mem_nil⟩))
-    · exact .inr (.inr (.inr (.inl ⟨OD, [], ps, d, [], Δ', h1, h2, h3, h4, fun _ _ => List.not_mem_nil, h5, .nil hD,
-        h6⟩)))
-    · exact .inr (.inr (.inr (.inr (.inl ⟨OD, [], d, [], Δ', h1, h2, cd, .nil hD, h3, List.not_mem_nil⟩))))
+    · exact .inr (.inl ⟨v, u, h1, h2, r, hR⟩)
+    · exact .inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil hD, hR⟩))
+    · exact .inr (.inr (.inr (.inl ⟨OD, RD, ps, d, [], Δ', h1, h2, h3, h4, hpR, h5, .nil hD, h6⟩)))
+    · exact .inr (.inr (.inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil hD, h3, hR⟩))))
+    · exact .inr (.inr (.inr (.inr (.inr (.inr ⟨OD, RD, y, a, b, [], Δ', h1, h2, hn, .nil hD, h3, hR⟩)))))
   | @val O R y v u ρ ρ' _ hR r _ ih =>
     simp only [List.lookup]
     by_cases e : x = y
@@ -606,7 +611,7 @@ theorem EnvRep.ops {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ'
 omit h in
 theorem EnvRep.recs {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') : ∀ x ∈ R, x ∈ O := by
   induction hr with
-  | nil => intro x hx; cases hx
+  | nil hD => exact hD.2.2.1
   | val _ _ _ _ ih => exact ih
   | expr _ _ _ _ _ _ ih => exact ih
   | op _ _ _ _ _ _ _ _ ih => exact fun x hx => .tail _ (ih x hx)
@@ -2328,10 +2333,10 @@ fragment at a step from `s` to `t`, or in `s` alone, states of the module's vari
 every model of TLAPS's axioms gives the expression, its definitions the
 module's, that value at the step: an action ref finds TRUE holds in
 every model, one it finds FALSE in none. -/
-theorem sem_sound {OD : List _root_.String} (hD : DefsRep M ι w.defs Δ' OD) {s : State} {t : Option State}
+theorem sem_sound {OD RD : List _root_.String} (hD : DefsRep M ι w.defs Δ' OD RD) {s : State} {t : Option State}
     (hs : ∀ p ∈ s, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2)
-    {e : Expr} (ce : Core OD [] e) {n : _root_.Nat} {v : Val}
+    {e : Expr} (ce : Core OD RD e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec w n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.den Δ' e (M.moment ι s (t.getD s))) := by
   have rep : ∀ (r : State), (∀ p ∈ r, p.1 ∈ w.vars ∧ Ground p.2 ∧ M.Wf ι p.2) → ∀ x v, r.lookup x = some v →

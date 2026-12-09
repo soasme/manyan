@@ -17,6 +17,30 @@ open Ref
 
 variable {U : Type _} {M : Model U}
 
+/-- `natRec f x a b` means alike in scopes where `Nat` does and its body
+does beneath the names it binds. -/
+theorem den_natRec {ρ ρ' : Scope U} {f x : _root_.String} {a b : Expr} (hx : x ∉ reserved)
+    (hS : M.den ρ (.name "Nat") = M.den ρ' (.name "Nat"))
+    (hI : ∀ ρ₀ ρ₀' : Scope U, Agree ρ₀ ρ₀' (natIf x a b) → M.den ρ₀ (natIf x a b) = M.den ρ₀' (natIf x a b))
+    (ag : ∀ z, Mentions z (natIf x a b) → z ≠ f → z ≠ x → z ≠ "$self" → ρ.lookup z = ρ'.lookup z) :
+    M.den ρ (natRec f x a b) = M.den ρ' (natRec f x a b) := by
+  have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
+  have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
+      (.letIn f [] (.name "$self") (natIf x a b)) =
+      M.den ((f, .exp fun _ => F) :: (x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) (natIf x a b) :=
+    fun F u ρ₀ => by rw [den]; simp [den, List.lookup, hsx]
+  have hB : ∀ (F u : U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
+      (.letIn f [] (.name "$self") (natIf x a b)) = M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
+      (.letIn f [] (.name "$self") (natIf x a b)) := fun F u => by
+    rw [hL, hL]
+    exact hI _ _ (Agree.unders [(f, _), (x, _), ("$self", _)] fun z hz hn => by
+      simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
+      exact ag z hz hn.1 hn.2.1 hn.2.2)
+  unfold natRec
+  conv => lhs; rw [den]
+  conv => rhs; rw [den]
+  simp only [hS, hB]
+
 mutual
 /-- `den` reads of its scope only the names `e` mentions. -/
 theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
@@ -92,24 +116,8 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
         exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
     rw [den, den]; simp only [hS, hB]
   | @Core.letRecNat _ _ g y a' b' body _ hy _ _ cI _ _ cb =>
-    have hsy : ("$self" == y) = false := by simp; rintro rfl; exact hy (by simp [reserved])
-    have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
-        (.letIn g [] (.name "$self") (natIf y a' b')) =
-        M.den ((g, .exp fun _ => F) :: (y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) (natIf y a' b') :=
-      fun F u ρ₀ => by rw [den]; simp [den, List.lookup, hsy]
-    have hB : ∀ (F u : U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
-        (.letIn g [] (.name "$self") (natIf y a' b')) = M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
-        (.letIn g [] (.name "$self") (natIf y a' b')) := fun F u => by
-      rw [hL, hL]
-      exact den_local cI (Agree.unders [(g, _), (y, _), ("$self", _)] fun z hz hn => by
-        simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
-        exact a z (.letDef (.bindBody hn.2.1 (.letBody hn.1 hz))))
-    have hS : M.den ρ (.name "Nat") = M.den ρ' (.name "Nat") := by rw [den, den, a _ (.letDef (.bindSet .name))]
-    have hD : M.den ρ (natRec g y a' b') = M.den ρ' (natRec g y a' b') := by
-      unfold natRec
-      conv => lhs; rw [den]
-      conv => rhs; rw [den]
-      simp only [hS, hB]
+    have hD := den_natRec (M := M) hy (by rw [den, den, a _ (.letDef (.bindSet .name))])
+      (fun _ _ a' => den_local cI a') fun z hz h1 h2 _ => a z (.letDef (.bindBody h2 (.letBody h1 hz)))
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [hD]
     exact den_local cb (Agree.unders [(g, _)] fun z hz hn => a z (.letBody (by simpa using hn) hz))
@@ -142,6 +150,11 @@ theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {�
       List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe =>
         den_local_set (cf fe hfe) fun x hx => a x (.fieldSet hfe hx)]
 end
+
+theorem den_local_natRec {O R : List _root_.String} {f x : _root_.String} {a b : Expr} (hn : NatRecOk O R f x a b)
+    {ρ ρ' : Scope U} (ag : Agree ρ ρ' (natRec f x a b)) : M.den ρ (natRec f x a b) = M.den ρ' (natRec f x a b) :=
+  den_natRec hn.hx (by rw [den, den, ag _ (.bindSet .name)]) (fun _ _ a => den_local hn.core a)
+    fun z hz h1 h2 _ => ag z (.bindBody h2 (.letBody h1 hz))
 
 /-- A definition's meaning in scope `ρ`. -/
 noncomputable def meaningOf (M : Model U) (ρ : Scope U) (ps : List _root_.String) (d : Expr) : Meaning U :=
@@ -272,15 +285,19 @@ theorem mkWorld_consts (m : Module) (cfg : Config) (h2 : cfg.modConsts = []) (h3
 /-- A module's definitions, of distinct names none reserved, each of the
 fragment and mentioning no definition made after it nor itself, above a
 model's constants of values that stand for their elements, are as
-`sem`'s scope gives them. -/
+`sem`'s scope gives them. Those `Rs` are recursive functions over `Nat`
+(`natRec`), named only where they are applied. -/
 theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)}
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
-    (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
-    {S : List _root_.String}
-    (hc : ∀ q ∈ defs, Core (opsOf defs S) [] q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) [] q.2.2))
+    (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
+    (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ opsOf defs S)
+    (hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+      (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+      (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) :
-    DefsRep M ι (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) := by
+    DefsRep M ι (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S)
+      Rs := by
   have names : ∀ o ∈ reserved, o ∉ defs.map (·.1) := fun o ho h => by
     obtain ⟨q, hq, rfl⟩ := List.mem_map.1 h; exact (hr q hq).1 ho
   have cnames : ∀ o ∈ reserved, o ∉ Γ.map (·.1) := fun o ho h => by
@@ -291,7 +308,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
   have hκl : ∀ x, (M.constScope ι Γ).lookup x = (Γ.lookup x).map fun v => .exp fun _ => M.ofVal ι v :=
     fun x => lookup_map_snd (fun v => Meaning.exp fun _ => M.ofVal ι v) x Γ
   have hΓn : ∀ x, x ∉ Γ.map (·.1) → Γ.lookup x = none := fun x hx => lookup_of_not_mem hx
-  refine ⟨fun o ho => ⟨?_, ?_⟩, fun x hx hxr => names x hxr (ops x hx), fun x hx => ?_⟩
+  refine ⟨fun o ho => ⟨?_, ?_⟩, fun x hx hxr => names x hxr (ops x hx), hRs, fun x hx => ?_⟩
   · rw [List.lookup_append, hΓl, hΓn o (cnames o ho), defsEnv_none (names o ho)]; rfl
   · rw [scopeOf_lookup (names o ho), List.lookup_append, hκl, hΓn o (cnames o ho)]; rfl
   by_cases hg : x ∈ Γ.map (·.1)
@@ -299,7 +316,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     have hd : x ∉ defs.map (·.1) := by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hg; exact (hΓ p hp).2.1
     have hp := hΓ _ (mem_of_lookup hv)
-    refine .inr (.inl ⟨v, M.ofVal ι v, ?_, ?_, hp.2.2.1, hp.2.2.2, rfl⟩)
+    refine .inr (.inl ⟨v, M.ofVal ι v, ?_, ?_, ⟨hp.2.2.1, hp.2.2.2, rfl⟩, fun h => hd (ops x (hRs x h))⟩)
     · rw [List.lookup_append, hΓl, hv]; rfl
     · rw [scopeOf_lookup hd, List.lookup_append, hκl, hv]; rfl
   have base : ∀ y, y ∉ Γ.map (·.1) → (M.constScope ι Γ ++ M.preludeScope).lookup y = M.preludeScope.lookup y :=
@@ -324,18 +341,22 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     have : (y == x') = false := by
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hy' y (.head _) hy
     simp only [List.lookup, this]
-  rcases hc _ hq with cd | ⟨hps, hS, cd⟩
+  rcases hc _ hq with ⟨cd, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hxR, y, a, b, hdq, hnr⟩
   rotate_left
-  · simp only at hps hS cd; subst hps
-    refine .inr (.inr (.inr (.inr ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_⟩)))
+  · simp only at hps hS cd hxR; subst hps
+    refine .inr (.inr (.inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_, hxR⟩))))
     · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_set cd agree]
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
+  · simp only at hps hxR hdq hnr; subst hps hdq
+    refine .inr (.inr (.inr (.inr (.inr ⟨y, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, hnr, hRs _ hxR, hxR⟩))))
+    rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_natRec hnr agree]
   by_cases hps : ps = []
   · subst hps
-    refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd⟩))
+    refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, hxR⟩))
     rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local cd agree]
   · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
-    refine .inr (.inr (.inr (.inl ⟨ps, d, by rw [defsEnv_some hn hq, hne]; rfl, ?_, hps, (hr _ hq).2, cd, ?_⟩)))
+    refine .inr (.inr (.inr (.inl ⟨ps, d, by rw [defsEnv_some hn hq, hne]; rfl, ?_, hps, fun p hp => ((hr _ hq).2 p hp).1,
+      fun p hp => ((hr _ hq).2 p hp).2, cd, ?_⟩)))
     · rw [hl, meaningOf, hne]; simp only [Bool.false_eq_true, ↓reduceIte]
       congr 2; funext as; exact den_local cd (agree.append _)
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
@@ -347,21 +368,24 @@ expression, as `sem` means it in the module, that value at the step: an
 action ref finds TRUE holds in every model, one it finds FALSE in none.
 The module's definitions have distinct names none reserved, are of the
 fragment (those `S` names, without parameters, may be set expressions),
-and mention no definition made after them nor themselves; its
+and mention no definition made after them nor themselves (those `Rs`,
+recursive functions over `Nat`, are named only where applied); its
 constants' values stand for their elements. -/
 theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars : List _root_.String} (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars)
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
-    (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
-    {S : List _root_.String}
-    (hc : ∀ q ∈ defs, Core (opsOf defs S) [] q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) [] q.2.2))
+    (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
+    (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ opsOf defs S)
+    (hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+      (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+      (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2)
     {s : State} {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
-    {e : Expr} (ce : Core (opsOf defs S) [] e) {n : _root_.Nat} {v : Val}
+    {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec { defs := constEnv Γ ++ defsEnv defs, vars } n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
-  sem_sound h hι (w := { defs := constEnv Γ ++ defsEnv defs, vars }) hv (defsRep_scopeOf hΓ hn hr hc hm) hs ht ce ev
+  sem_sound h hι (w := { defs := constEnv Γ ++ defsEnv defs, vars }) hv (defsRep_scopeOf hΓ hn hr hRs hc hm) hs ht ce ev
 
 end Ref.Spec.Model
