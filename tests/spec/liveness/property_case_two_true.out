@@ -1,0 +1,2 @@
+Error: TLC cannot handle the temporal formula line 11, col 9 to line 12, col 31 of module property_case_two_true
+exit 255

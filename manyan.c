@@ -20164,6 +20164,20 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         eval_depth--;
         return;
     }
+    case X_CASE: {   /* so a CASE: the arm of its one guard true, or OTHER's; of several, TLA+ chooses none known */
+        int arm = -1, known = deciding && !call;
+        for (int i = 0; known && i + 1 < e->n; i += 2) {
+            Value *g = e->args[i] ? stateless_value(e->args[i], c) : arm < 0 ? TRUEV : FALSEV;
+            if (!g || g->kind != V_BOOL || (g->u.i && arm >= 0)) known = 0;
+            else if (g->u.i) arm = i + 1;
+        }
+        if (!known || arm < 0) break;
+        decided++;
+        eval_depth++;
+        property_parts(e->args[arm], call, c, name, out, n);
+        eval_depth--;
+        return;
+    }
     case X_LET: {
         if (call) break;
         Env *env = c.env;
@@ -24612,6 +24626,11 @@ static int check_temporal_forms(int simulating) {
     TF **negated = NEWN(TF *, ntemporal_props + 1);
     for (int p = 0; p < ntemporal_props; p++) {
         negated[p] = negation(&temporal_props[p]);
+        if (!negated[p] && decide_property(p)) {   /* past TLC: its parts, as a CASE's arm, it can take */
+            error_reset();
+            tf_reset();
+            return check_temporal_forms(simulating);
+        }
         if (!negated[p]) {   /* TLC fails building its tableau, evaluating its constants */
             if (error_status == MANYAN_ERROR_CONFIG) {   /* a variable read without a state: its own error */
                 print_error();

@@ -5,6 +5,9 @@ Unreleased:
   TLC's StackOverflowError, where it crashed the caller: the library
   knows its thread's stack on macOS, glibc Linux and Windows. Parsing an
   expression nested past the stack does too, without -stack.
+- A property whose `CASE` has constant guards, one of them true, or none
+  and an `OTHER`, is that arm, as an `IF` is its branch: TLC cannot
+  handle it.
 
 2026-12-09 0.23.2:
 
