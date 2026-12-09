@@ -19,6 +19,7 @@ import Ref.Fcns
 import Ref.Enabled
 import Ref.Ints
 import Ref.Validate
+import Ref.Modules
 
 /-!
 # What is proved, and on what
@@ -92,6 +93,8 @@ namespace Ref
 #assert_axioms Ctx.mkFcn_sound fcn_app fcn_app_elem except_domain except_app enabled_sem
 -- Integers as the Integers module defines them (`Ref/Ints.lean`).
 #assert_axioms divmod arith_int range_mem
+-- The built-ins' denotations are those of the standard modules' own definitions (`Ref/Modules.lean`).
+#assert_axioms len_def head_def
 -- -validateTrace's search finds as many of a trace's states as some behavior has (`Ref/Validate.lean`).
 #assert_axioms levels_ne traceNext_out traceNext_in reach_follows trace_inj follows_found Model.followed_iff Model.reachedNext_iff
 
