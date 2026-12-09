@@ -1,2 +1,2 @@
-Type checker [FAILED] Init
+Type checker [FAILED] Init at let_param_constraint.tla:11:1-11:50
 exit 120

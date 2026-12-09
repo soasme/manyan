@@ -21,7 +21,8 @@ Unreleased:
   handle it.
 - `-typecheck` and `-symbolic` check a module's definitions in Apalache's
   order, those that use no other first, so where several fail, the one
-  reported is Apalache's. Found by FuzzTLA's pbt corpus with `-symbolic`.
+  reported is Apalache's, located as Apalache locates it: from its name to
+  the end of its body. Found by FuzzTLA's pbt corpus with `-symbolic`.
 
 2026-12-09 0.23.2:
 

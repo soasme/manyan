@@ -1,2 +1,2 @@
-Type checker [FAILED] Optional
+Type checker [FAILED] Optional at Bug925.tla:7:1-7:24
 exit 120

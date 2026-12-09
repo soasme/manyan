@@ -1,2 +1,2 @@
-Type checker [FAILED] UnsafeAccess
+Type checker [FAILED] UnsafeAccess at TestUnsafeRecord.tla:6:1-6:19
 exit 120

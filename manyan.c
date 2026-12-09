@@ -33055,7 +33055,8 @@ static Type *tc_letdef_in(Def *d) {
     Type *def = ty_oper(np, params, body);
     tc_add((TClause){oper, def, NULL, 0, CL_DEF, 0, d->where, NULL, 0, d->name});
     if (!tc_solve(&inner)) {
-        tc_error(d->where, "Error when computing the type of %s", S(d->name));
+        Expr span = def_span(d);
+        tc_error(&span, "Error when computing the type of %s", S(d->name));
         tc_stop();
     }
     tc_solver = outer;

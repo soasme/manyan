@@ -1,2 +1,2 @@
-Type checker [FAILED] TestCtor
+Type checker [FAILED] TestCtor at TestRecordsNewIll1.tla:7:1-9:53
 exit 120

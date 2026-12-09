@@ -1,2 +1,2 @@
-Type checker [FAILED] B
+Type checker [FAILED] B at decl_order.tla:15:1-15:12
 exit 120

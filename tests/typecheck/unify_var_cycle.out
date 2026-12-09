@@ -1,2 +1,2 @@
-Type checker [FAILED] F
+Type checker [FAILED] F at unify_var_cycle.tla:3:1-3:41
 exit 120

@@ -1,2 +1,2 @@
-Type checker [FAILED] Init
+Type checker [FAILED] Init at Bug914.tla:21:1-21:26
 exit 120

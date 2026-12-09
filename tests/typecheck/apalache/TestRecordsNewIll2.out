@@ -1,2 +1,2 @@
-Type checker [FAILED] TestAccess
+Type checker [FAILED] TestAccess at TestRecordsNewIll2.tla:7:1-10:16
 exit 120

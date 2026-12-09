@@ -1,2 +1,2 @@
-Type checker [FAILED] r2
+Type checker [FAILED] r2 at TestRecordsNewIll3.tla:10:9-10:38
 exit 120

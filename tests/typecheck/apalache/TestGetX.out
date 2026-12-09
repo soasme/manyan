@@ -1,2 +1,2 @@
-Type checker [FAILED] GetX
+Type checker [FAILED] GetX at TestGetX.tla:2:1-2:14
 exit 120

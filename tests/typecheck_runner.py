@@ -5,7 +5,7 @@ usage: typecheck_runner.py MANYAN [--oracle APALACHE] [--bless] [--only SUBSTRIN
 A test is NAME.tla, a module, with the modules it uses in NAME.files.
 NAME.out is the outcome `apalache-mc typecheck` gives: Type checker [OK],
 Type checker [FAILED] with the definitions whose types it could not
-compute, or its typing input error; then the exit status. Manyan's
+compute and where each is, or its typing input error; then the exit status. Manyan's
 `-typecheck` prints the same lines; the messages that explain a type
 error are not compared.
 
@@ -35,9 +35,9 @@ def outcome(output, code):
         return f"{error.group(0)}\nexit {code}\n"
     if re.search(r"^Type checker \[OK\]$", output, flags=re.M):
         return f"Type checker [OK]\nexit {code}\n"
-    failed = re.findall(r"Error when computing the type of (\S+)$", output, flags=re.M)
+    failed = re.findall(r"^\[(\S+)\]: Error when computing the type of (\S+)$", output, flags=re.M)
     if re.search(r"^Type checker \[FAILED\]$", output, flags=re.M):
-        return f"Type checker [FAILED] {' '.join(failed)}\nexit {code}\n"
+        return f"Type checker [FAILED] {' '.join(f'{name} at {where}' for where, name in failed)}\nexit {code}\n"
     return f"Failure {output.strip()[-200:]}\nexit {code}\n"
 
 
