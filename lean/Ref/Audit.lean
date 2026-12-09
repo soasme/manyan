@@ -93,7 +93,7 @@ namespace Ref
 -- Functions and ENABLED as TLA⁺ defines them (`Ref/Fcns.lean`, `Ref/Enabled.lean`).
 #assert_axioms Ctx.mkFcn_sound fcn_app fcn_app_elem except_domain except_app enabled_sem
 -- Integers as the Integers module defines them (`Ref/Ints.lean`).
-#assert_axioms divmod arith_int range_mem
+#assert_axioms divmod arith_int pow_int range_mem
 -- A part of a temporal formula of constant level, which `toLtl` folds, is the same in every state (`Ref/Const.lean`).
 #assert_axioms tie_const
 -- The formula `toLtl` writes of a temporal formula holds of a behavior just where the formula means it does, `[]`, `<>`, `~>`, `WF` and `SF` as Specifying Systems defines them (`Ref/Temporal.lean`).

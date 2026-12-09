@@ -516,7 +516,11 @@ def arith (o : String) : Option (Int → Int → M Val) :=
   -- a \div b and a % b are defined for b > 0, rounding down.
   | "\\div" => some fun a b => if b > 0 then pure (.int (a / b)) else undef "\\div by a number that is not positive"
   | "%" => some fun a b => if b > 0 then pure (.int (a % b)) else undef "% by a number that is not positive"
-  | "^" => some fun a b => if b > 0 || (b == 0 && a != 0) then pure (.int (a ^ b.toNat)) else undef "^ to a negative power, or 0^0"
+  -- ProtoReals' `^`: of `a # 0` to any integer power, of `0` to a positive one
+  | "^" => some fun a b => if b > 0 || (b == 0 && a != 0) then pure (.int (a ^ b.toNat))
+            else if a == 1 || a == -1 then pure (.int (a ^ b.natAbs))
+            else if a == 0 then undef "0 ^ b for b <= 0, outside ^'s domain"
+            else unknown "a negative power, a real number that is not an integer"
   | "<" => some fun a b => pure (.bool (a < b))
   | ">" => some fun a b => pure (.bool (a > b))
   | "<=" => some fun a b => pure (.bool (a ≤ b))
