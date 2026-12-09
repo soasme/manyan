@@ -923,7 +923,10 @@ def member (v : Val) : Val → M Bool
     | .nat => match v with | .int n => pure (n ≥ 0) | _ => c.O.apart "\\in Nat of a value that is not a number"
     | .int => match v with | .int _ => pure true | _ => c.O.apart "\\in Int of a value that is not a number"
     | .string => match v with
-      | .str _ | .fcn [] => pure true   -- `<<>>` is `""`
+      -- TLAPS has a character a pair of nibbles: of a byte
+      | .str t => if t.toList.all (·.toNat < 256) then pure true
+                  else unknown "\\in STRING of a string with a character TLAPS has no pair of nibbles for"
+      | .fcn [] => pure true   -- `<<>>` is `""`
       | v =>
         let r := c.O.apart "\\in STRING of a value that is not a string"
         if v.isFcn then soft "a function, which TLAPS has a string if a sequence of pairs of nibbles" r else r

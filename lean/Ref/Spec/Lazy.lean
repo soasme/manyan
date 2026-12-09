@@ -1227,6 +1227,74 @@ theorem pow_rep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb
     rw [powOf_ofInt_neg h hy hx]; exact rep_int _
   split at e2 <;> simp [undef, unknown, throw, throwThe, MonadExceptOf.throw] at e2
 
+/-! ## `STRING` -/
+
+/-- A sequence of elements of `S` is in `Seq(S)`. -/
+theorem seqOf_mem_Seq {l : List U} {S : U} (hl : ∀ u ∈ l, M.holds (M.mem u S)) :
+    M.holds (M.mem (M.seqOf l) (M.Seq S)) :=
+  (holds_mem_Seq h).2 ⟨l.length, (holds_mem_FuncSet h).2 ⟨by unfold seqOf; exact h.fcnIsAFcn _ _,
+    by unfold seqOf; exact DOMAIN_Fcn h _ _, fun x hx => by
+      obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
+      rw [seqOf_apply h hi]; exact hl _ (List.getElem_mem hi)⟩⟩
+
+/-- A pair of nibbles is a character. -/
+theorem char_mem_Char {a b : _root_.Nat} (ha : a < 16) (hb : b < 16) :
+    M.holds (M.mem (M.char (M.numeral a) (M.numeral b)) M.Char) := by
+  have nib : ∀ {k : _root_.Nat}, k < 16 → M.holds (M.mem (M.numeral k) M.Nibble) := fun hk =>
+    (holds_mem_enum h).2 (List.mem_map.2 ⟨_, List.mem_range.2 hk, rfl⟩)
+  unfold Char prod
+  rw [holds_mem_setOfAll h]
+  refine ⟨M.tuple [M.numeral a, M.numeral b], (holds_mem_Product h).2 ⟨?_, ?_, fun i hi => ?_⟩, ?_⟩
+  · rw [tuple_eq h]; unfold seqOf; exact h.fcnIsAFcn _ _
+  · rw [tuple_eq h]; unfold seqOf; exact DOMAIN_Fcn h _ _
+  · rw [tuple_eq h, seqOf_apply h (show i < [M.numeral a, M.numeral b].length from hi)]
+    match i, hi with
+    | 0, _ => exact nib ha
+    | 1, _ => exact nib hb
+  · rw [tuple_eq h, one_eq h, show M.numeral 2 = M.ofInt (((1 : _root_.Nat) : _root_.Int) + 1) from rfl,
+      show M.ofInt 1 = M.ofInt (((0 : _root_.Nat) : _root_.Int) + 1) from rfl,
+      seqOf_apply h (show 0 < 2 by decide), seqOf_apply h (show 1 < 2 by decide)]
+    rfl
+
+/-- A string of bytes is in `STRING`. -/
+theorem str_mem_String {t : _root_.String} (ht : ∀ ch ∈ t.toList, ch.toNat < 256) :
+    M.holds (M.mem (M.str t) M.String) := by
+  unfold String str
+  rw [tuple_eq h]
+  refine seqOf_mem_Seq h fun u hu => ?_
+  obtain ⟨ch, hc, rfl⟩ := List.mem_map.1 hu
+  have := ht ch hc
+  exact char_mem_Char h (by omega) (Nat.mod_lt _ (by decide))
+
+theorem ofVal_empty_seq : M.ofVal ι (.fcn []) = M.seqOf [] := by
+  have := enum_seqDom (M := M) h 0
+  simp only [List.range_zero, List.map_nil] at this
+  rw [ofVal_fcn]; unfold seqOf seqGraph; simp [this]
+
+theorem memRep_string : MemRep M ι w (.lazy .string) M.String := fun n a r ga _ e => by
+  cases n with
+  | zero => exact (tie_mem_zero e).elim
+  | succ k =>
+    rw [tie_mem_succ] at e
+    unfold Ctx.member at e
+    cases ga with
+    | str t =>
+      simp only at e
+      split at e
+      · rename_i ht
+        simp only [pure, Except.pure, Except.ok.injEq] at e; subst e
+        simp only [ofVal_str, true_iff]
+        exact str_mem_String h fun ch hc => by simpa using List.all_eq_true.1 ht ch hc
+      · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e
+    | @fcn g _ _ _ =>
+      match g, e with
+      | [], e =>
+        simp only [pure, Except.pure, Except.ok.injEq] at e; subst e
+        rw [ofVal_empty_seq h]; simp only [true_iff]
+        exact seqOf_mem_Seq h nofun
+      | _ :: _, e => simp only [Val.isFcn, ↓reduceIte] at e; exact absurd (soft_ok e) apart_not_ok
+    | _ => exact absurd e apart_not_ok
+
 /-! ## `IsFiniteSet` -/
 
 /-- `IsFiniteSet(S)`, as FiniteSets defines it: some sequence of `S`'s
@@ -1239,16 +1307,13 @@ each. -/
 theorem isFinite_enum (l : List U) : M.holds (M.isFiniteOf (M.enum l)) := by
   unfold isFiniteOf
   rw [holds_bEx]
-  refine ⟨M.seqOf l, (holds_mem_Seq h).2 ⟨l.length, (holds_mem_FuncSet h).2 ⟨by unfold seqOf; exact h.fcnIsAFcn _ _,
-    by unfold seqOf; exact DOMAIN_Fcn h _ _, fun x hx => ?_⟩⟩, ?_⟩
-  · obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
-    rw [seqOf_apply h hi]; exact (holds_mem_enum h).2 (List.getElem_mem hi)
-  · rw [holds_bAll]
-    intro s hs
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ((holds_mem_enum h).1 hs)
-    rw [holds_bEx]
-    refine ⟨M.ofInt (i + 1), ?_, by rw [seqOf_apply h hi]; exact holds_eq.2 rfl⟩
-    rw [Len_seqOf h, ← one_eq h]; exact (holds_mem_seqDom h).2 ⟨i, hi, rfl⟩
+  refine ⟨M.seqOf l, seqOf_mem_Seq h fun u hu => (holds_mem_enum h).2 hu, ?_⟩
+  rw [holds_bAll]
+  intro s hs
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ((holds_mem_enum h).1 hs)
+  rw [holds_bEx]
+  refine ⟨M.ofInt (i + 1), ?_, by rw [seqOf_apply h hi]; exact holds_eq.2 rfl⟩
+  rw [Len_seqOf h, ← one_eq h]; exact (holds_mem_seqDom h).2 ⟨i, hi, rfl⟩
 
 /-- `IsFiniteSet(S)` of an enumerated `S`: TRUE, in every model. -/
 theorem isFinite_rep {k : _root_.Nat} {a r : Val} {A : U} (ra : Rep M ι a A)
