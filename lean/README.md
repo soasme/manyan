@@ -749,8 +749,10 @@ What the proofs rest on but do not cover, each checked another way:
   leaves open, and so is logic of them, so `q # <<>> /\ x' = Head(q)` is
   FALSE where `q = <<>>`: a side of `/\`, `\/` or `=>` that decides it
   decides it, if the other is such a Boolean; and a member of a set
-  enumerated that decides `\A` or `\E` decides it, if the body is such
-  a Boolean, so `\E x \in {0, 1} : 1 \div x = 1` is TRUE. Logic of
+  enumerated that decides `\A` or `\E` decides it, whatever the body is
+  at the others: `\E x : p` is TRUE where some value makes `p` TRUE. So
+  `\E x \in {0, 1} : 1 \div x = 1` is TRUE, and so is
+  `\E x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0`. Logic of
   such Booleans is one too, where TLA⁺ leaves it open (`undefBool`),
   though no one can tell by looking: `(1 < 3 /\ 3 = "s") \/ TRUE` is
   TRUE, as `1 < 3` is a Boolean there.
@@ -762,8 +764,9 @@ What the proofs rest on but do not cover, each checked another way:
   the reference cannot list `{{1, 2}, 3}`. So is a value with a part TLA⁺
   leaves open, an element, a component or a function's value:
   `<<1 \div 0>>` is a sequence of length 1, and `[a |-> 1 \div 0, b |-> 2].b`
-  is 2, but the reference cannot write the part. A trace state the
-  reference cannot read is unknown too.
+  is 2, but the reference cannot write the part; and a set some of whose
+  members TLA⁺ leaves open, `{x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0}`,
+  which has 1. A trace state the reference cannot read is unknown too.
 - Where the semantics is exact and TLC is stricter, the reference gives
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`

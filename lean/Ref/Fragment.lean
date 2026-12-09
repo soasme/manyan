@@ -4843,7 +4843,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     · unfold Ctx.binder
       simp only
       exact (elems_filter n (Fits.eq_good n hn (by omega)) (fun h e => Fits.congr (Den.eqv_symm e) h)
-        (Fits.elems hS) test).imp fun R ⟨z, e, hz⟩ => ⟨_, dF, e ▸ Fits.of_elems' hz⟩
+        (Fits.elems hS) fun u y hF hy => soft_good (test u y hF hy)).imp fun R ⟨z, e, hz⟩ => ⟨_, dF, e ▸ Fits.of_elems' hz⟩
     · unfold Ctx.binder
       simp only [hS.isSet, ite_true]
       -- Membership below `j`, one level down.
@@ -4900,11 +4900,10 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     unfold Ctx.binder
     simp only
     rcases hS.cases_set with ⟨l, rfl⟩ | ⟨rfl, s', rfl⟩
-    · split
-      · rename_i hl _
-        cases hl
-        exact (boolean_good (elems_allOf (Fits.elems hS) test)).map fun b hb => holds_bool dA hb
-      · exact (elems_all n (Fits.elems hS) test).map fun b hb => holds_bool dA hb
+    · dsimp only
+      split
+      · exact (boolean_good (elems_allOf (Fits.elems hS) test)).map fun b hb => holds_bool dA hb
+      · exact (elems_allOf (Fits.elems hS) test).map fun b hb => holds_bool dA hb
     · exact (all_good n (by omega) hS fun v hv => test v v ⟨hS.2.2.1 v hv, rfl⟩ hv).map
         fun b hb => holds_bool dA hb
   | @ex _ _ ρ' δ' x s p κ _ hp ihs ihp =>
@@ -4930,11 +4929,15 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       · exact all_good n (by omega) hS fun v hv => neg v v ⟨hS.2.2.1 v hv, rfl⟩ hv
     unfold Ctx.binder
     simp only
-    split
-    · exact (boolean_good (elems_anyOf (Fits.elems hS) fun u y hF hy =>
-      asBool_good (ihp j k (Below.refl j k) y u hy hF rfl rfl n hn σ))).map fun b hb => holds_bool dE hb
+    rcases hS.cases_set with ⟨l, rfl⟩ | ⟨rfl, s', rfl⟩
+    · have ha := elems_anyOf (Fits.elems hS) fun u y hF hy =>
+        asBool_good (ihp j k (Below.refl j k) y u hy hF rfl rfl n hn σ)
+      dsimp only
+      split
+      · exact (boolean_good ha).map fun b hb => holds_bool dE hb
+      · exact ha.map fun b hb => holds_bool dE hb
     unfold Ctx.any
-    refine (h.map (Ψ := fun b => b = true ↔ ∃ y, Den.mem κ P y ∧ (den (δ'.bind x ⟨κ, y⟩) p).holds)
+    refine (h.map (Ψ := fun b => b = true ↔ ∃ y, Den.mem _ P y ∧ (den (δ'.bind x ⟨_, y⟩) p).holds)
       fun b hb => ?_).map fun b hb => holds_bool dE hb
     cases b
     · simp only [Bool.not_false, true_iff]

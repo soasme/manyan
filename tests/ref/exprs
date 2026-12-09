@@ -84,3 +84,5 @@ SubSeq(3, 2, 1)
 Len(<<1 \div 0>>)
 [k \in {1, 2} |-> IF k = 1 THEN 5 ELSE 1 \div 0][1]
 [a |-> 1 \div 0, b |-> 2].b
+\E x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0
+1 \in {x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0}

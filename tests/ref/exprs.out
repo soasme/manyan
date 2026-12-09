@@ -75,7 +75,7 @@ undefined: 0 ^ b for b <= 0, outside ^'s domain
 TRUE
 FALSE
 undefined: \div by a number that is not positive
-undefined: a Boolean operand that is not a Boolean
+FALSE
 TRUE
 FALSE
 undefined: a function applied outside its domain
@@ -84,3 +84,5 @@ unknown: a set whose elements TLA⁺ leaves open whether they are equal (= betwe
 unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)
 unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)
 unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)
+TRUE
+unknown: a set whose members TLA⁺ leaves open (\div by a number that is not positive)

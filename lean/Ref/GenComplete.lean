@@ -437,14 +437,13 @@ theorem allows_ex (hO : ORel Refines.rel O O) {k0 s t t' ρ x S body vs} (hext :
     simp only [hb, hf, bind, Except.bind, pure, Except.pure] at hk
     unfold Ctx.binder at hk
     dsimp only at hk
-    split at hk
-    · rename_i hl _
-      cases hl
-      obtain ⟨m, hm, ht⟩ := anyOf_true (boolean_ok (map_bool hk))
-      obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm
-      exact ⟨v, hv, k, bind_asBool ht⟩
-    · obtain ⟨v, hv, ht⟩ := any_set_true _ (map_bool hk)
-      exact ⟨v, hv, k, bind_asBool ht⟩
+    have hany : anyOf (vs.map fun v => (tie O w k).ev (nextAt s t') ((x, .val v) :: ρ) body >>= asBool) = .ok true := by
+      split at hk
+      · exact boolean_ok (map_bool hk)
+      · exact map_bool hk
+    obtain ⟨m, hm, ht⟩ := anyOf_true hany
+    obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hm
+    exact ⟨v, hv, k, bind_asBool ht⟩
 
 /-- A condition enumeration decides, it decides as at a state completing `t`. -/
 theorem cond_agree (hO : ORel Refines.rel O O) {n k s t t' ρ p gb b} (hext : St.Ext w.vars (nextAt s t) (nextAt s t'))

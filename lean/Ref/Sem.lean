@@ -529,15 +529,17 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   let keep (l : St → Lazy) : M Val :=
     c.whole σ "a set or function kept unevaluated where the next state is not complete yet" fun σ => pure (.lazy (l σ))
   let test (v : Val) := at_ v >>= asBool
+  let open_ (r : M Bool) := if c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body then boolean r else r
   match b with
-  -- Of a body that is a Boolean whatever TLA⁺ leaves open, one member
-  -- that decides the quantifier decides it, as a side decides `/\`.
-  | .all => match S, c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body with
-    | .set l, true => .bool <$> boolean (allOf (l.map test))
-    | _, _ => .bool <$> c.all S test
-  | .ex => match S, c.w.boolish 20 ((x, .val (.int 0)) :: ρ) body with
-    | .set l, true => .bool <$> boolean (anyOf (l.map test))
-    | _, _ => .bool <$> c.any S test
+  -- One member that decides a quantifier decides it: `\E x : p` is TRUE
+  -- where some value makes `p` TRUE, whatever `p` is elsewhere. What is
+  -- left open is a Boolean if the body is one whatever TLA⁺ leaves open.
+  | .all => match S with
+    | .set l => .bool <$> open_ (allOf (l.map test))
+    | _ => .bool <$> c.all S test
+  | .ex => match S with
+    | .set l => .bool <$> open_ (anyOf (l.map test))
+    | _ => .bool <$> c.any S test
   | .choose => match S with
     | .set l => do
       let sat ← l.filterM test
@@ -545,7 +547,7 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
     | _ => if S.isSet then c.O.choose (fun v => do pure ((← c.mem v S) && (← test v))) none
            else undef "CHOOSE from a value that is not a set"
   | .filter => match S with
-    | .set l => do c.mkSet (← l.filterM test)
+    | .set l => do c.mkSet (← l.filterM fun v => soft "a set whose members TLA⁺ leaves open" (test v))
     | _ => if S.isSet then keep (.filter S x body ρ) else undef "{x \\in S : P} of a value that is not a set"
   | .map => do c.mkSet (← (← asSet S).mapM fun v => part (at_ v))
   | .fcn => match S with
