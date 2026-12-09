@@ -15,25 +15,6 @@ open Ref
 
 variable {U : Type _} {M : Model U}
 
-/-- A module of the fragment, as `module_sound` asks of it but its
-constants' `Wf`, which is of a model. -/
-structure ModOk (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
-    (vars S Rs : List _root_.String) : Prop where
-  hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars
-  hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
-  hn : (defs.map (·.1)).Nodup
-  hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs
-  hRs : ∀ x ∈ Rs, x ∈ opsOf defs S
-  hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-    (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-    (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b)
-  hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
-
-/-- The world ref makes of a module (`mkWorld_consts`). -/
-def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
-    (vars : List _root_.String) : World :=
-  { defs := constEnv Γ ++ defsEnv defs, vars }
-
 /-- The moment ref reads an initial predicate at: `s` as the next state,
 of none. `den` reads `primed` only to make a prime under a prime
 `default`, so of an initial predicate, a state predicate, it is `s`. -/
@@ -92,8 +73,7 @@ theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, �
     (ev : (tie Oracle.exec (modWorld Γ defs vars) n).ev σ [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e m) :=
   ev_sound h hι (w := modWorld Γ defs vars) (Δ := (modWorld Γ defs vars).defs) rfl mo.hv (N := n) hs
-    (.nil (defsRep_scopeOf (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr
-      mo.hRs mo.hc mo.hm)) (Nat.le_refl _) ce ev
+    (.nil (mo.defsRep hw)) (Nat.le_refl _) ce ev
 
 /-- Where ref finds an expression of the fragment TRUE or FALSE at a
 moment, every model does. -/

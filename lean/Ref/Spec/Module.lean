@@ -361,31 +361,51 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
       congr 2; funext as; exact den_local cd (agree.append _)
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
 
+/-- A module of the fragment: its definitions have distinct names none
+reserved, are of the fragment (those `S` names, without parameters, may
+be set expressions), and mention no definition made after them nor
+themselves (those `Rs`, recursive functions over `Nat`, are named only
+where applied); its constants, of values with nothing kept unevaluated,
+are named apart from them. -/
+structure ModOk (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
+    (vars S Rs : List _root_.String) : Prop where
+  hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars
+  hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
+  hn : (defs.map (·.1)).Nodup
+  hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs
+  hRs : ∀ x ∈ Rs, x ∈ opsOf defs S
+  hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+    (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+    (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b)
+  hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
+
+/-- The world ref makes of a module (`mkWorld_consts`). -/
+def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
+    (vars : List _root_.String) : World :=
+  { defs := constEnv Γ ++ defsEnv defs, vars }
+
+theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
+    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) :
+    DefsRep M ι (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) Rs :=
+  defsRep_scopeOf (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr mo.hRs mo.hc
+    mo.hm
+
 /-- Where ref gives a value of an expression of the fragment at a step
 from `s` to `t`, or in `s` alone, in a module of definitions `defs` and variables `vars`,
 its constants of values `Γ`, every model of TLAPS's axioms gives the
 expression, as `sem` means it in the module, that value at the step: an
 action ref finds TRUE holds in every model, one it finds FALSE in none.
-The module's definitions have distinct names none reserved, are of the
-fragment (those `S` names, without parameters, may be set expressions),
-and mention no definition made after them nor themselves (those `Rs`,
-recursive functions over `Nat`, are named only where applied); its
-constants' values stand for their elements. -/
+The module is of the fragment (`ModOk`), its constants' values standing
+for their elements. -/
 theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars : List _root_.String} (hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars)
-    (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
-    (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
-    (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ opsOf defs S)
-    (hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-      (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-      (q.2.1 = [] ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b))
-    (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2)
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
     {s : State} {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
-    (ev : Ref.sem Oracle.exec { defs := constEnv Γ ++ defsEnv defs, vars } n (.mk s t false) [] e = .ok v) :
+    (ev : Ref.sem Oracle.exec (modWorld Γ defs vars) n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
-  sem_sound h hι (w := { defs := constEnv Γ ++ defsEnv defs, vars }) hv (defsRep_scopeOf hΓ hn hr hRs hc hm) hs ht ce ev
+  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (mo.defsRep hw) hs ht ce ev
 
 end Ref.Spec.Model
