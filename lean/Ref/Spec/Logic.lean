@@ -81,6 +81,17 @@ def setminus (A B : U) : U := M.subsetOf A fun x => M.notin x B
 /-! ## Functions (Functions.thy) -/
 
 def isAFcn (f : U) : U := M.eq f (M.Fcn (M.DOMAIN f) fun x => M.fapply f x)
+def except (f v e : U) : U := M.Fcn (M.DOMAIN f) fun x => M.cond (M.eq x v) e (M.fapply f x)
+def oneArg (d e : U) : U := M.Fcn (M.addElt d M.emptyset) fun _ => e
+def extend (f g : U) : U :=
+  M.Fcn (M.union (M.DOMAIN f) (M.DOMAIN g)) fun x => M.cond (M.mem x (M.DOMAIN f)) (M.fapply f x) (M.fapply g x)
+def Image (f A : U) : U := M.setOfAll (M.inter A (M.DOMAIN f)) fun x => M.fapply f x
+def Range (f : U) : U := M.Image f (M.DOMAIN f)
+
+/-- `{a, b, c}` is `addElt(a, addElt(b, addElt(c, {})))`. -/
+def enum : List U → U
+  | [] => M.emptyset
+  | a :: as => M.addElt a (enum as)
 
 /-! ## Integers (Integers.thy): some structure the extended Peano axioms
 describe, chosen -/
@@ -129,6 +140,53 @@ def pr_multint (a : U) : U :=
 def less (a b : U) : U := M.conj (M.leq a b) (M.not (M.eq a b))
 def intvl (i j : U) : U := M.subsetOf M.Int fun k => M.conj (M.leq i k) (M.leq k j)
 def mod (a b : U) : U := M.subint a (M.multint b (M.div a b))
+
+/-- The numeral `n`: `1` is `succ[0]`, `2` is `succ[1]`, and so on. -/
+def numeral : _root_.Nat → U
+  | 0 => M.zero
+  | n + 1 => M.fapply M.succ (numeral n)
+def ofInt : _root_.Int → U
+  | .ofNat n => M.numeral n
+  | .negSucc n => M.uminus (M.numeral (n + 1))
+
+/-! ## Tuples (Tuples.thy) -/
+
+def Seq (S : U) : U := M.UNION (M.setOfAll M.Nat fun n => M.FuncSet (M.intvl M.one n) S)
+def isASeq (s : U) : U := M.conj (M.isAFcn s) (M.bEx M.Nat fun n => M.eq (M.DOMAIN s) (M.intvl M.one n))
+def Len (s : U) : U := M.bChoose M.Nat fun n => M.eq (M.DOMAIN s) (M.intvl M.one n)
+def emptySeq : U := M.Fcn (M.intvl M.one M.zero) fun _ => M.emptyset
+def Append (s e : U) : U :=
+  M.Fcn (M.intvl M.one (M.fapply M.succ (M.Len s))) fun k =>
+    M.cond (M.eq k (M.fapply M.succ (M.Len s))) e (M.fapply s k)
+/-- `<<a, b, c>>` is `Append(Append(Append(<<>>, a), b), c)`. -/
+def tuple (l : List U) : U := l.foldl M.Append M.emptySeq
+def EnumFuncSet (doms rngs : U) : U :=
+  M.subsetOf (M.FuncSet (M.Range doms) (M.UNION (M.Range rngs))) fun f =>
+    M.bAll (M.DOMAIN doms) fun i => M.mem (M.fapply f (M.fapply doms i)) (M.fapply rngs i)
+def Product (s : U) : U :=
+  M.subsetOf (M.FuncSet (M.intvl M.one (M.Len s)) (M.UNION (M.setOfAll (M.intvl M.one (M.Len s)) fun i => M.fapply s i)))
+    fun f => M.bAll (M.intvl M.one (M.Len s)) fun i => M.mem (M.fapply f i) (M.fapply s i)
+def prod (A B : U) : U := M.Product (M.tuple [A, B])
+
+/-! ## Strings (Strings.thy): a character a pair of nibbles -/
+
+def Nibble : U := M.enum ((List.range 16).map M.numeral)
+def char (a b : U) : U := M.tuple [a, b]
+def Char : U :=
+  M.setOfAll (M.prod M.Nibble M.Nibble) fun p => M.char (M.fapply p M.one) (M.fapply p (M.numeral 2))
+def String : U := M.Seq M.Char
+/-- A string literal, of ASCII characters as tlapm writes them. -/
+def str (s : _root_.String) : U :=
+  M.tuple (s.toList.map fun c => M.char (M.numeral (c.toNat / 16)) (M.numeral (c.toNat % 16)))
+
+/-! ## CASE (CaseExpressions.thy) -/
+
+def CaseArm (p e : U) : U := M.cond p (M.addElt e M.emptyset) M.emptyset
+def Case (ps es : U) : U :=
+  M.Choice fun x => M.mem x (M.UNION (M.setOfAll (M.DOMAIN ps) fun i => M.CaseArm (M.fapply ps i) (M.fapply es i)))
+def CaseOther (ps es oth : U) : U :=
+  M.Choice fun x => M.mem x (M.union (M.UNION (M.setOfAll (M.DOMAIN ps) fun i => M.CaseArm (M.fapply ps i) (M.fapply es i)))
+    (M.CaseArm (M.bAll (M.DOMAIN ps) fun i => M.not (M.fapply ps i)) oth))
 
 end Model
 
