@@ -298,9 +298,10 @@ noncomputable def scopeOf (ρ : Scope U) (defs : List (_root_.String × List _ro
 noncomputable def preludeScope : Scope U := M.scopeOf [] prelude
 
 /-- What `e` means in a module whose definitions are `defs`, in the order
-it makes them, the prelude's operators beneath them. -/
-noncomputable def sem (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Exp U :=
-  M.den (M.scopeOf M.preludeScope defs) e
+it makes them, its constants' values `κ` (as a model gives them) and the
+prelude's operators beneath them. -/
+noncomputable def sem (κ : Scope U) (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Exp U :=
+  M.den (M.scopeOf (κ ++ M.preludeScope) defs) e
 
 end Model
 end Ref.Spec

@@ -136,6 +136,6 @@ namespace Ref
 #assert_axioms Spec.Model.den_local
 -- What ref gives an expression of the fragment in a module whose definitions mention only those
 -- before them, every model gives it, as `sem` means it in the module (`Ref/Spec/Module.lean`).
-#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_plain
+#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_consts
 
 end Ref
