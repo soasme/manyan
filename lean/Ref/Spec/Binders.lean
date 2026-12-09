@@ -277,4 +277,93 @@ theorem fcn_rep {r : Val}
 
 end binders
 
+/-- A step of `[f EXCEPT ![k]... = e]` over `f`'s graph. -/
+def updStep (c : Ctx) (σ : St) (ρ : Env) (k : Val) (ks : List Val) (e : Expr) : Val × Val → Ref.M (Val × Val) :=
+  fun (k', v) => do if ← c.eq k k' then pure (k', ← c.update σ ρ v ks e) else pure (k', v)
+
+section updates
+variable {c : Ctx} (hc : c = tie Oracle.exec w n) {σ : St} {ρ : Env} {e : Expr} {E : U → U}
+  (hE : ∀ old u, Rep M ι old u → ∀ r, part (c.ev σ (("@", .val old) :: ρ) e) = .ok r → Rep M ι r (E u))
+include hc hE
+
+/-- `[f EXCEPT ![k1]...[kn] = e]`, of a function and keys that stand for
+their elements: what ref answers, every model gives. -/
+theorem update_rep : ∀ (ks : List Val) (f r : Val) (u : U), (∀ k ∈ ks, Ground k ∧ M.Wf ι k) →
+    Rep M ι f u → c.update σ ρ f ks e = .ok r → Rep M ι r (M.update u (ks.map (M.ofVal ι)) E)
+  | [], f, r, u, _, rf, ev => by
+    rw [Ctx.update] at ev
+    rw [List.map_nil, update]; exact hE f u rf r ev
+  | k :: ks, f, r, u, hk, rf, ev => by
+    obtain ⟨gf, wf, rfl⟩ := rf
+    have gk := hk k (.head _)
+    cases gf with
+    | @fcn g g1 g2 _ =>
+      rw [Ctx.update] at ev
+      change Val.fcn <$> g.mapM (updStep c σ ρ k ks e) = .ok r at ev
+      obtain ⟨g', eg', ev⟩ := bind_ok (show (g.mapM (updStep c σ ρ k ks e) >>= fun g' => pure (Val.fcn g')) = .ok r
+        from ev)
+      cases ev
+      obtain ⟨hlen, hst⟩ := mapM_getElem eg'
+      obtain ⟨wk, nd⟩ := wf_fcn.1 wf
+      -- each pair: its key kept, its value the update's where the key is `k`
+      have step : ∀ i (hi : i < g.length), (g'[i]'(hlen ▸ hi)).1 = g[i].1 ∧
+          Rep M ι (g'[i]'(hlen ▸ hi)).2 (M.cond (M.eq (M.ofVal ι g[i].1) (M.ofVal ι k))
+            (M.update (M.fapply (M.ofVal ι (.fcn g)) (M.ofVal ι k)) (ks.map (M.ofVal ι)) E)
+            (M.fapply (M.ofVal ι (.fcn g)) (M.ofVal ι g[i].1))) := fun i hi => by
+        have hgi := hst i hi
+        unfold updStep at hgi
+        obtain ⟨b, eb, hgi⟩ := bind_ok hgi
+        have gq := g1 _ (List.getElem_mem hi)
+        have vq := g2 _ (List.getElem_mem hi)
+        have wq := wk _ (List.getElem_mem hi)
+        have hb := eq_sound h hι w n gk.1 gq gk.2 wq.1 (hc ▸ eb)
+        have hap : M.fapply (M.ofVal ι (.fcn g)) (M.ofVal ι g[i].1) = M.ofVal ι g[i].2 := by
+          rw [ofVal_fcn, Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem (List.getElem_mem hi))),
+            lookup_ofVal nd (List.getElem_mem hi)]
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at hgi
+          rw [← hgi]
+          refine ⟨rfl, vq, wq.2, ?_⟩
+          rw [cond_neg (fun e' => absurd (hb.2 (holds_eq.1 e').symm) Bool.false_ne_true), hap]
+          rfl
+        · simp only [↓reduceIte] at hgi
+          obtain ⟨r', er', hgi⟩ := bind_ok hgi
+          simp only [pure, Except.pure, Except.ok.injEq] at hgi
+          rw [← hgi]
+          have ek : M.ofVal ι k = M.ofVal ι g[i].1 := hb.1 rfl
+          refine ⟨rfl, ?_⟩
+          rw [cond_pos (holds_eq.2 ek.symm), ek, hap]
+          exact update_rep ks g[i].2 r' _ (fun k' hk' => hk k' (.tail _ hk')) ⟨vq, wq.2, rfl⟩ er'
+      have hkeys : g'.map Prod.fst = g.map Prod.fst :=
+        List.ext_getElem (by simp [hlen]) fun i h1 h2 => by simpa using (step i (by simpa using h2)).1
+      have hkeys' : (g'.map fun p => M.ofVal ι p.1) = g.map fun p => M.ofVal ι p.1 := by
+        rw [show (fun p : Val × Val => M.ofVal ι p.1) = M.ofVal ι ∘ Prod.fst from rfl, ← List.map_map,
+          hkeys, List.map_map]
+      have mem' : ∀ p ∈ g', ∃ i, ∃ hi : i < g.length, p = g'[i]'(hlen ▸ hi) := fun p hp => by
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+        exact ⟨i, hlen ▸ hi, rfl⟩
+      have nd' : (g'.map fun p => M.ofVal ι p.1).Nodup := hkeys' ▸ nd
+      have kg : ∀ p ∈ g', Ground p.1 ∧ M.Wf ι p.1 ∧ Rep M ι p.2 (M.ofVal ι p.2) := fun p hp => by
+        obtain ⟨i, hi, rfl⟩ := mem' p hp
+        obtain ⟨e1, r1⟩ := step i hi
+        rw [e1]
+        exact ⟨g1 _ (List.getElem_mem hi), (wk _ (List.getElem_mem hi)).1, r1.1, r1.2.1, rfl⟩
+      refine ⟨.fcn (fun p hp => (kg p hp).1) (fun p hp => (kg p hp).2.2.1) (fun p hp q hq ef => ?_),
+        wf_fcn.2 ⟨fun p hp => ⟨(kg p hp).2.1, (kg p hp).2.2.2.1⟩, nd'⟩, ?_⟩
+      · have := feq_sound h (kg p hp).2.1 (kg q hq).2.1 ef
+        cases inj_of_nodup_map nd' hp hq this
+        exact feq_refl (kg p hp).2.2.1
+      · rw [List.map_cons, update, except, ofVal_fcn (g := g), DOMAIN_Fcn h, ← ofVal_fcn, ofVal_fcn (g := g'), hkeys']
+        apply Fcn_congr h
+        intro x hx
+        obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ((holds_mem_enum h).1 hx)
+        have hi' : i < g.length := by simpa using hi
+        rw [List.getElem_map]
+        have := lookup_ofVal nd' (List.getElem_mem (hlen ▸ hi'))
+        rw [(step i hi').1] at this
+        rw [this, (step i hi').2.2.2]
+    | _ => simp [Ctx.update, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+
+end updates
+
 end Ref.Spec.Model

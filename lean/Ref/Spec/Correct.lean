@@ -10,7 +10,8 @@ names bound to values or (`LET x == d`) to definitions, `IF`, `~`, `/\`, `\/`, `
 `\in`, `\notin`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`,
 `*`, `<`, `<=`, `>`, `>=`, unary `-`; and over a set, `\A`, `\E`,
 `CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; records
-`[h1 |-> e1, ...]`; and `CASE`, with `OTHER` or not.
+`[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; and `CASE`,
+with `OTHER` or not.
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -105,6 +106,8 @@ inductive Core : Expr → Prop
       Core s → Core body → Core (.bind b x s body)
   | letIn {x : _root_.String} {d body : Expr} : x ∉ coreOps → Core d → Core body → Core (.letIn x [] d body)
   | record {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, Core fe.2) → Core (.record fs)
+  | except {f : Expr} {us : List (List Expr × Expr)} : Core f → (∀ q ∈ us, ∀ k ∈ q.1, Core k) →
+      (∀ q ∈ us, Core q.2) → Core (.except f us)
   | case {arms : List (Expr × Expr)} {other : Option Expr} : (∀ a ∈ arms, Core a.1) → (∀ a ∈ arms, Core a.2) →
       (∀ o ∈ other, Core o) → Core (.case arms other)
 
@@ -161,6 +164,12 @@ theorem denArms_eq (ρ' : Scope U) : ∀ arms : List (Expr × Expr),
     M.denArms ρ' arms = arms.map fun a => (M.den ρ' a.1, M.den ρ' a.2)
   | [] => by rw [denArms]; rfl
   | _ :: arms => by rw [denArms, denArms_eq ρ' arms]; rfl
+
+omit h in
+theorem denUpdates_eq (ρ' : Scope U) : ∀ us : List (List Expr × Expr), M.denUpdates ρ' us =
+    us.map fun q => (q.1.map (M.den ρ'), fun old => M.den (("@", .exp fun _ => old) :: ρ') q.2)
+  | [] => by rw [denUpdates]; rfl
+  | _ :: us => by rw [denUpdates, denUpdates_eq ρ' us, denList_eq]; rfl
 
 omit h in
 theorem Core.not_any {e : Expr} (c : Core e) : (e matches .name "$any") = false := by
@@ -441,6 +450,32 @@ theorem eval_rep {n : _root_.Nat}
       have := allOf_true eb _ (List.mem_map_of_mem (f := c.eq v₀) (List.getElem_mem (hl ▸ hk)))
       subst hc
       rw [rk.2.2, ← (eq_sound h hι w n r.1 rk.1 r.2.1 rk.2.1 this).1 rfl]
+  | except cf ck ce =>
+    rename_i f us
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    simp only [Ctx.eval] at ev
+    obtain ⟨F, eF, ev'⟩ := bind_ok ev
+    clear ev
+    obtain ⟨F₀, eF₀, ef⟩ := bind_ok eF
+    have rF := ih σ ρ ρ' f F₀ hr cf eF₀
+    rw [force_ground c rF.1] at ef; cases ef
+    simp only [den, denUpdates_eq]
+    clear eF eF₀
+    generalize M.den ρ' f m = u at rF
+    induction us generalizing F u with
+    | nil => cases ev'; exact rF
+    | cons q us ihu =>
+      rw [List.foldlM_cons] at ev'
+      obtain ⟨F', e1, ev'⟩ := bind_ok ev'
+      obtain ⟨ks, eks, e1⟩ := bind_ok e1
+      have ⟨gk, hk⟩ := mapM_rep (g := fun k => M.den ρ' k m) (f := c.ev σ ρ)
+        (fun k hk v' e' => ih σ ρ ρ' k v' hr (ck q (.head _) k hk) e') eks
+      have rF' := update_rep h hι hc.symm (E := fun old => M.den (("@", .exp fun _ => old) :: ρ') q.2 m)
+        (fun old u' r' r e' => ih σ _ _ q.2 r (.val (by decide) r' hr) (ce q (.head _)) (soft_ok e'))
+        ks F F' u gk rF e1
+      rw [List.map_cons, List.foldl_cons, List.map_map]
+      rw [← hk] at rF'
+      exact ihu (fun q' hq' => ck q' (.tail _ hq')) (fun q' hq' => ce q' (.tail _ hq')) F' ev' _ rF'
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
