@@ -83,12 +83,12 @@ theorem den_op_congr2 {ρ ρ' : Scope U} {o : _root_.String} {x y : Expr} (a : A
     fun e he => by simp only [List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> assumption
 
 omit M in
-theorem Core.not_lambda {O : List _root_.String} {e : Expr} (ce : Core O e) (ps : List _root_.String) (b : Expr) :
+theorem Core.not_lambda {O R : List _root_.String} {e : Expr} (ce : Core O R e) (ps : List _root_.String) (b : Expr) :
     e ≠ .lambda ps b := by
   cases ce <;> nofun
 
 omit M in
-theorem SetE.not_lambda {O : List _root_.String} {e : Expr} (cs : SetE O e) (ps : List _root_.String) (b : Expr) :
+theorem SetE.not_lambda {O R : List _root_.String} {e : Expr} (cs : SetE O R e) (ps : List _root_.String) (b : Expr) :
     e ≠ .lambda ps b := by
   cases cs with
   | core ce => exact ce.not_lambda ps b
@@ -96,7 +96,7 @@ theorem SetE.not_lambda {O : List _root_.String} {e : Expr} (cs : SetE O e) (ps 
 
 mutual
 /-- `den` reads of its scope only the names `e` mentions. -/
-theorem den_local {O : List _root_.String} {e : Expr} (ce : Core O e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
+theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
     M.den ρ e = M.den ρ' e := by
   match ce with
   | .bool _ | .int _ | .str _ => rfl
@@ -109,27 +109,27 @@ theorem den_local {O : List _root_.String} {e : Expr} (ce : Core O e) {ρ ρ' : 
   | .memSet _ ca cs =>
     exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
       (den_local_set cs fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cs.not_lambda
-  | @Core.bind _ b _ s _ _ _ _ cs cb =>
+  | @Core.bind _ _ b _ s _ _ _ _ _ cs cb =>
     have hS := den_local cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
       fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
-    have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h => exact h (by simp)
+    have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h _ => exact h (by simp)
     cases b <;> first | contradiction | (rw [den, den] <;> first | exact hany | simp only [hS, hB])
-  | @Core.quant _ b _ s _ hb _ cs cb =>
+  | @Core.quant _ _ b _ s _ hb _ _ cs cb =>
     have hS := den_local_set cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (y : _root_.String) (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
       fun y u => den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.bindBody hx)).cons y _)
     have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
     rcases hb with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
-  | .letIn _ cd cb =>
+  | .letIn _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local cd fun x hx => a x (.letDef hx)]
     exact den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.letBody hx)).cons _ _)
-  | .letSet _ cd cb =>
+  | .letSet _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local_set cd fun x hx => a x (.letDef hx)]
     exact den_local cb ((show Agree ρ ρ' _ from fun x hx => a x (.letBody hx)).cons _ _)
-  | @Core.letOp _ _ ps d _ _ hps _ cd cb =>
+  | @Core.letOp _ _ _ ps d _ _ hps _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_iff, hps, ↓reduceIte]
     have hF : ∀ as, M.den (M.bindParams ps as ++ ρ) d = M.den (M.bindParams ps as ++ ρ') d := fun as =>
       den_local cd fun x hx => by rw [List.lookup_append, List.lookup_append, a x (.letDef hx)]
@@ -138,14 +138,14 @@ theorem den_local {O : List _root_.String} {e : Expr} (ce : Core O e) {ρ ρ' : 
   | .record cf =>
     rw [den, den, denFields_eq, denFields_eq,
       List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe => den_local (cf fe hfe) fun x hx => a x (.field hfe hx)]
-  | .except cf ck cv =>
+  | .except _ cf ck cv =>
     rw [den, den, denUpdates_eq, denUpdates_eq, den_local cf fun x hx => a x (.exceptFcn hx)]
     congr 1; funext m; congr 1
     refine List.map_congr_left fun q hq => ?_
     rw [List.map_congr_left fun k hk => den_local (ck q hq k hk) fun x hx => a x (.exceptKey hq hk hx)]
     congr 1; funext old
     rw [den_local (cv q hq) ((show Agree ρ ρ' _ from fun x hx => a x (.exceptVal hq hx)).cons _ _)]
-  | @Core.case _ arms other cg ca co =>
+  | @Core.case _ _ arms other cg ca co =>
     have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
       (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by
         rw [den_local (cg q hq) fun x hx => a x (.guard hq hx), den_local (ca q hq) fun x hx => a x (.arm hq hx)]
@@ -156,7 +156,7 @@ theorem den_local {O : List _root_.String} {e : Expr} (ce : Core O e) {ρ ρ' : 
     | some o => rw [den, den, denArms_eq, denArms_eq, hA, hO o rfl]
 
 /-- So does a set expression's. -/
-theorem den_local_set {O : List _root_.String} {e : Expr} (cs : SetE O e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
+theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
     M.den ρ e = M.den ρ' e := by
   match cs with
   | .core ce => exact den_local ce a
@@ -310,7 +310,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
     {S : List _root_.String}
-    (hc : ∀ q ∈ defs, Core (opsOf defs S) q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) q.2.2))
+    (hc : ∀ q ∈ defs, Core (opsOf defs S) [] q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) [] q.2.2))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) :
     DefsRep M ι (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) := by
   have names : ∀ o ∈ reserved, o ∉ defs.map (·.1) := fun o ho h => by
@@ -387,11 +387,11 @@ theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, �
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved)
     {S : List _root_.String}
-    (hc : ∀ q ∈ defs, Core (opsOf defs S) q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) q.2.2))
+    (hc : ∀ q ∈ defs, Core (opsOf defs S) [] q.2.2 ∨ (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) [] q.2.2))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2)
     {s : State} {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
-    {e : Expr} (ce : Core (opsOf defs S) e) {n : _root_.Nat} {v : Val}
+    {e : Expr} (ce : Core (opsOf defs S) [] e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec { defs := constEnv Γ ++ defsEnv defs, vars } n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
   sem_sound h hι (w := { defs := constEnv Γ ++ defsEnv defs, vars }) hv (defsRep_scopeOf hΓ hn hr hc hm) hs ht ce ev
