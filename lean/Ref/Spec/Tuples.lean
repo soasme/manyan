@@ -83,12 +83,17 @@ theorem seqDom_inj {n m : _root_.Nat} (e : M.intvl M.one (M.ofInt n) = M.intvl M
   · rfl
   · exact (k e.symm hl).elim
 
-theorem Len_seqOf (l : List U) : M.Len (M.seqOf l) = M.ofInt l.length := by
-  unfold Len seqOf
-  rw [DOMAIN_Fcn h]
+/-- A function on `1..n` has length `n`. -/
+theorem Len_of_DOMAIN {s : U} {n : _root_.Nat} (e : M.DOMAIN s = M.intvl M.one (M.ofInt n)) :
+    M.Len s = M.ofInt n := by
+  unfold Len
+  rw [e]
   refine bChoose_eq h ((ofInt_mem_Nat h).2 (by omega)) (holds_eq.2 rfl) fun y hy e => ?_
   obtain ⟨m, rfl⟩ := Nat_numeral h hy
   exact congrArg (fun n : _root_.Nat => M.ofInt n) (seqDom_inj h (m := m) (holds_eq.1 e)).symm
+
+theorem Len_seqOf (l : List U) : M.Len (M.seqOf l) = M.ofInt l.length := by
+  unfold seqOf; exact Len_of_DOMAIN h (DOMAIN_Fcn h _ _)
 
 omit h in
 theorem emptySeq_eq : M.emptySeq = M.seqOf [] := by

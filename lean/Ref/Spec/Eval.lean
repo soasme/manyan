@@ -207,7 +207,7 @@ theorem isBool_mem {x A : U} : M.IsBool (M.mem x A) := mem_bool h x A
 def coreOps : List _root_.String :=
   ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
    "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app",
-   "\\subseteq", "\\cup", "\\cap", "\\"]
+   "\\subseteq", "\\cup", "\\cap", "\\", "Len"]
 
 omit h in
 /-- A list of values standing for a list's elements. -/
@@ -333,6 +333,69 @@ theorem filterM_total {α} {p : α → Ref.M Bool} {l r : List α} (e : l.filter
   obtain ⟨r', e1, -⟩ := bind_ok e
   exact filterAuxM_total e1
 
+omit h in
+theorem option_mapM_some {α β} {f : α → Option β} : ∀ {l : List α} {r : List β}, l.mapM f = some r →
+    r.length = l.length ∧ ∀ a ∈ l, ∃ b, f a = some b
+  | [], r, e => by cases e; simp
+  | a :: l, r, e => by
+    rw [List.mapM_cons] at e
+    rcases ea : f a with _ | b
+    · simp [ea, bind, Option.bind] at e
+    rcases el : l.mapM f with _ | r'
+    · simp [ea, el, bind, Option.bind] at e
+    simp only [ea, el, bind, Option.bind, pure, Option.some.injEq] at e
+    subst e
+    obtain ⟨h1, h2⟩ := option_mapM_some el
+    refine ⟨by simp [h1], fun x hx => ?_⟩
+    rcases List.mem_cons.1 hx with rfl | hx
+    · exact ⟨b, ea⟩
+    · exact h2 x hx
+
+omit h in
+theorem nodup_map_of_inj {α β} {f : α → β} (hf : ∀ a b, f a = f b → a = b) : ∀ {l : List α}, l.Nodup →
+    (l.map f).Nodup
+  | [], _ => .nil
+  | a :: l, n => by
+    rw [List.nodup_cons] at n
+    rw [List.map_cons, List.nodup_cons]
+    exact ⟨fun hm => by obtain ⟨b, hb, e⟩ := List.mem_map.1 hm; exact n.1 (hf _ _ e ▸ hb),
+      nodup_map_of_inj hf n.2⟩
+
+omit h in
+/-- A list `n` long of elements no two equal holds all of another such
+list's, if it holds all of it the other way. -/
+theorem subset_of_nodup_length {K R : List U} (hR : R.Nodup) (hRK : R ⊆ K) (hl : K.length ≤ R.length) :
+    K ⊆ R := fun k hk => Classical.byContradiction fun hn => by
+  have := List.Nodup.length_le_of_subset (l₁ := k :: R) (List.nodup_cons.2 ⟨hn, hR⟩)
+    (fun z hz => by
+      rcases List.mem_cons.1 hz with rfl | hz
+      · exact hk
+      · exact hRK hz)
+  simp at this; omega
+
+/-- A function whose keys are `1..n`, as `seq?` finds, is on `1..n`. -/
+theorem seq_dom {g : List (Val × Val)} {l : List Val} (e : (Val.fcn g).seq? = some l) :
+    M.DOMAIN (M.ofVal ι (.fcn g)) = M.intvl M.one (M.ofInt l.length) := by
+  unfold Val.seq? at e
+  obtain ⟨hlen, hk⟩ := option_mapM_some e
+  simp only [List.length_range] at hlen
+  rw [ofVal_fcn, DOMAIN_Fcn h, hlen, ← enum_seqDom h, enum_eq_iff h]
+  have hR : ((List.range g.length).map fun i : _root_.Nat => M.ofInt ((i : _root_.Int) + 1)).Nodup :=
+    nodup_map_of_inj (fun a b e => by have := ofInt_inj h e; omega) List.nodup_range
+  have hRK : ((List.range g.length).map fun i : _root_.Nat => M.ofInt ((i : _root_.Int) + 1)) ⊆
+      g.map fun p => M.ofVal ι p.1 := fun z hz => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hz
+    obtain ⟨b, hb⟩ := hk i hi
+    obtain ⟨p, hp, -⟩ := Option.map_eq_some_iff.1 hb
+    have hpg := List.mem_of_find?_eq_some hp
+    have hpk := List.find?_some hp
+    refine List.mem_map.2 ⟨p, hpg, ?_⟩
+    obtain ⟨k, v⟩ := p
+    cases k <;> simp at hpk
+    simp only [ofVal_int, hpk]
+  have hKR := subset_of_nodup_length hR hRK (by simp)
+  intro z; exact ⟨fun hz => hKR hz, fun hz => hRK hz⟩
+
 /-! The strict operators the theorem covers, unfolded. -/
 section
 variable (c : Ctx) (a b : Val)
@@ -376,6 +439,9 @@ theorem strict2_gt : c.strict2 ">" a b =
 theorem strict2_le : c.strict2 "<=" a b =
     (do (fun x y => (pure (.bool (decide (x ≤ y))) : Ref.M Val)) (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
 theorem strict1_domain : c.strict1 "DOMAIN" a = Ctx.domain a := by unfold Ctx.strict1; rfl
+theorem strict1_len : c.strict1 "Len" a = (match a with
+    | .str t => pure (.int t.length)
+    | _ => do pure (.int (← Ctx.seqArg a).length)) := by unfold Ctx.strict1; rfl
 theorem strict2_app : c.strict2 "app" a b = c.app a b := by unfold Ctx.strict2; rfl
 /-- `x..y`, as ref lists it. -/
 def rangeOf (x y : _root_.Int) : Ref.M Val :=
@@ -741,6 +807,36 @@ theorem filter_set_rep {x l : List Val} {p : Val → Ref.M Bool} {P : U → U} {
     have := (filterM_ok el u).1 hu
     exact ⟨List.mem_map_of_mem this.1, (hp u this.1 true this.2).2 rfl⟩
 
+omit hι hc in
+theorem len_rep {a r : Val} (ra : Rep M ι a (M.ofVal ι a)) (e : c.strict1 "Len" a = .ok r) :
+    Rep M ι r (M.op "Len" [M.ofVal ι a]) := by
+  rw [strict1_len] at e
+  show Rep M ι r (M.Len _)
+  obtain ⟨ga, wa, -⟩ := ra
+  cases ga with
+  | str t =>
+    cases e
+    rw [ofVal_str, str, tuple_eq h, Len_seqOf h, List.length_map, String.length_toList]
+    exact rep_int _
+  | @fcn g =>
+    obtain ⟨l, el, e⟩ := bind_ok e
+    cases e
+    unfold Ctx.seqArg at el
+    rcases hs : (Val.fcn g).seq? with _ | l'
+    · rw [hs] at el
+      obtain ⟨_, _, el⟩ := bind_ok el
+      simp [undef, throw, throwThe, MonadExceptOf.throw] at el
+    · rw [hs] at el
+      cases el
+      rw [Len_of_DOMAIN h (seq_dom h hs)]
+      exact rep_int _
+  | _ =>
+    obtain ⟨l, el, e⟩ := bind_ok e
+    unfold Ctx.seqArg at el
+    simp only [Val.seq?] at el
+    obtain ⟨_, _, el⟩ := bind_ok el
+    simp [undef, throw, throwThe, MonadExceptOf.throw] at el
+
 theorem cup_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
     (e : c.strict2 "\\cup" a b = .ok r) : Rep M ι r (M.op "\\cup" [M.ofVal ι a, M.ofVal ι b]) := by
   rw [strict2_cup] at e
@@ -942,7 +1038,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
   have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals unfold Ctx.strict at e; split at e
   all_goals first | contradiction | (simp at *; done) | skip
   all_goals first
@@ -964,6 +1060,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
     | exact cup_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact cap_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact setminus_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact len_rep h (rep _ (.head _)) e
 
 end
 
