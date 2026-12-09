@@ -49,8 +49,14 @@ theorem soft {α} (what) {a b : M α} (h : Agree a b) : Agree (Ref.soft what a) 
 theorem openBool {α} {a b : M α} (h : Agree a b) : Agree (Ref.openBool a) (Ref.openBool b) := by
   rcases a with (_ | _ | _) | x <;> first | exact err_left | (rcases b with (_ | _ | _) | y <;> first | exact err_right | exact h)
 
+theorem bothOpen {α β} {a1 a2 b1 b2 : M α} {k1 k2 : α → α → M β} (ha : Agree a1 a2) (hb : Agree b1 b2)
+    (hk : ∀ x y, Agree (k1 x y) (k2 x y)) : Agree (Ref.bothOpen a1 b1 k1) (Ref.bothOpen a2 b2 k2) := by
+  rcases a1 with (_ | _ | _) | x <;> rcases b1 with (_ | _ | _) | y <;> first | exact err_left | skip
+  rcases a2 with (_ | _ | _) | x' <;> rcases b2 with (_ | _ | _) | y' <;> first | exact err_right | skip
+  rw [ha _ _ rfl rfl, hb _ _ rfl rfl]; exact hk _ _
+
 /-- `Agree` is kept by the evaluator. -/
-abbrev rel : Rel := ⟨Agree, refl, bind, anyStep_agree, boolean, soft, openBool⟩
+abbrev rel : Rel := ⟨Agree, refl, bind, anyStep_agree, boolean, soft, openBool, bothOpen⟩
 
 end Agree
 

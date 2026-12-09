@@ -1359,8 +1359,18 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     obtain ⟨u, hu, _⟩ := target_sem n s t fuel ρ l x hx n rv he
                     rw [hxn] at hu; cases hu
                   next =>
-                    unfold Ctx.op.strictOp at hk
-                    simp only [Ctx.strictOps, List.contains, List.elem] at hk
+                    unfold eqOp at hk
+                    have e : bothOpen (operand "=" ((tie O w k).ev (nextAt s t') ρ l))
+                        (operand "=" ((tie O w k).ev (nextAt s t') ρ r))
+                        (fun x y => do (tie O w k).strict "=" (← [x, y].mapM (tie O w k).force)) =
+                        (do (tie O w k).strict "=" (← [← operand "=" ((tie O w k).ev (nextAt s t') ρ l),
+                          ← operand "=" ((tie O w k).ev (nextAt s t') ρ r)].mapM (tie O w k).force)) := by
+                      rcases bothOpen_eq (operand "=" ((tie O w k).ev (nextAt s t') ρ l))
+                        (operand "=" ((tie O w k).ev (nextAt s t') ρ r))
+                        (fun x y => do (tie O w k).strict "=" (← [x, y].mapM (tie O w k).force)) with e | ⟨_, e⟩
+                      · exact e
+                      · rw [e] at hk; simp [predicate, boolean] at hk
+                    rw [e] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
                     | error e => cases e <;> simp [hla, bind, Except.bind, operand, openBool, predicate, boolean] at hk
                     | ok a =>

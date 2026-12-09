@@ -110,3 +110,6 @@ unknown: a character of a string, which TLAPS has as the pair of its nibbles
 unknown: a string and a function, which TLAPS has equal if its values are the characters (= between values of different kinds)
 unknown: a function, which TLAPS has a string if a sequence of pairs of nibbles (\in STRING of a value that is not a string)
 unknown: a string, which TLAPS has as the sequence of its characters (\in a set of functions of a value that is not one)
+unknown: two values TLA⁺ leaves open, which may be one
+unknown: two values TLA⁺ leaves open, which may be one
+undefined: \div by a number that is not positive

@@ -111,8 +111,15 @@ theorem openBool {α} {a b : M α} (h : Refines a b) : Refines (Ref.openBool a) 
   · obtain ⟨_, rfl⟩ := h; exact unknown
   · cases h; exact refl
 
+theorem bothOpen {α β} {a1 a2 b1 b2 : M α} {k1 k2 : α → α → M β} (ha : Refines a1 a2) (hb : Refines b1 b2)
+    (hk : ∀ x y, Refines (k1 x y) (k2 x y)) : Refines (Ref.bothOpen a1 b1 k1) (Ref.bothOpen a2 b2 k2) := by
+  rcases a1 with (_ | _ | _) | x <;> rcases b1 with (_ | _ | _) | y
+  all_goals first | exact unknown | skip
+  all_goals (try obtain ⟨_, rfl⟩ := ha) <;> (try cases ha) <;> (try obtain ⟨_, rfl⟩ := hb) <;> (try cases hb)
+  all_goals first | exact hk _ _ | exact ⟨_, rfl⟩ | exact unknown
+
 /-- `Refines` is kept by the evaluator. -/
-abbrev rel : Rel := ⟨Refines, refl, bind, anyStep, boolean, soft, openBool⟩
+abbrev rel : Rel := ⟨Refines, refl, bind, anyStep, boolean, soft, openBool, bothOpen⟩
 
 end Refines
 

@@ -42,6 +42,8 @@ structure Rel where
   boolean : ∀ {α} {a b : M α}, R a b → R (Ref.boolean a) (Ref.boolean b)
   soft : ∀ {α} (what : String) {a b : M α}, R a b → R (Ref.soft what a) (Ref.soft what b)
   openBool : ∀ {α} {a b : M α}, R a b → R (Ref.openBool a) (Ref.openBool b)
+  bothOpen : ∀ {α β} {a1 a2 b1 b2 : M α} {k1 k2 : α → α → M β}, R a1 a2 → R b1 b2 →
+    (∀ x y, R (k1 x y) (k2 x y)) → R (Ref.bothOpen a1 b1 k1) (Ref.bothOpen a2 b2 k2)
 
 namespace Rel
 variable (r : Rel)
@@ -228,6 +230,7 @@ macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible f
   | apply (Rel.boolean _)
   | apply (Rel.soft _ _ _)
   | apply (Rel.openBool _ _)
+  | (apply (Rel.bothOpen _) <;> try intro _ _)
   | apply (Rel.guard _ _)
   | apply (Rel.predicate _ _ _)
   | apply (Rel.operand _ _)

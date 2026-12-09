@@ -3646,13 +3646,31 @@ theorem op_if (c : Ctx) {σ ρ p a b} (hl : c.lookup ρ "IF" = none) :
     c.op σ ρ "IF" [p, a, b] = (do c.ev σ ρ (if ← guard (c.ev σ ρ p) then a else b)) := by
   unfold Ctx.op; rw [hl]; simp
 
+/-- `a = b` and `a # b` past `e = e`: as the operator of their values, or unknown. -/
+def eqOp (c : Ctx) (σ : St) (ρ : Env) (o : String) (a b : Expr) : M Val :=
+  predicate o <| bothOpen (operand o (c.ev σ ρ a)) (operand o (c.ev σ ρ b)) fun x y => do
+    c.strict o (← [x, y].mapM c.force)
+
 theorem op_eq_same (c : Ctx) {σ ρ a b} (hl : c.lookup ρ "=" = none) :
-    c.op σ ρ "=" [a, b] = if a.same b then pure (.bool true) else Ctx.op.strictOp c σ ρ "=" [a, b] := by
-  unfold Ctx.op; rw [hl]; simp
+    c.op σ ρ "=" [a, b] = if a.same b then pure (.bool true) else eqOp c σ ρ "=" a b := by
+  unfold Ctx.op; rw [hl]; simp [eqOp]
 
 theorem op_neq_same (c : Ctx) {σ ρ a b} (hl : c.lookup ρ "#" = none) :
-    c.op σ ρ "#" [a, b] = if a.same b then pure (.bool false) else Ctx.op.strictOp c σ ρ "#" [a, b] := by
-  unfold Ctx.op; rw [hl]; simp
+    c.op σ ρ "#" [a, b] = if a.same b then pure (.bool false) else eqOp c σ ρ "#" a b := by
+  unfold Ctx.op; rw [hl]; simp [eqOp]
+
+/-- Where the operator of `a`'s and `b`'s values answers well, so does `eqOp`. -/
+theorem eqOp_good {c : Ctx} {σ ρ o a b} {Φ : Val → Prop} (hk : Ctx.strictOps.contains o = true) (hap : o ≠ "app")
+    (h : Good (Ctx.op.strictOp c σ ρ o [a, b]) Φ) : Good (eqOp c σ ρ o a b) Φ := by
+  unfold Ctx.op.strictOp at h
+  have hap' : (o == "app") = false := by simpa using hap
+  simp only [hk, Bool.not_true, Bool.false_eq_true, ite_false, hap', List.mapM_cons, List.mapM_nil, bind_assoc,
+    pure_bind] at h
+  unfold eqOp
+  rcases bothOpen_eq (operand o (c.ev σ ρ a)) (operand o (c.ev σ ρ b))
+    (fun x y => do c.strict o (← [x, y].mapM c.force)) with e | ⟨why, e⟩ <;> rw [e]
+  · simp only [List.mapM_cons, List.mapM_nil, bind_assoc, pure_bind]; exact h
+  · intro hkn; exact absurd (by unfold predicate; split <;> rfl) (hkn why)
 
 
 /-! ## Sets of any kind -/
@@ -4225,7 +4243,8 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       cases Expr.eq_of_same _ hs
       exact Good.pure (holds_bool (p := Den.eqv _ (den δ' a).d ((den δ' a).get (den δ' a).κ))
         (by simp only [den]) (by simp [Den.eqv_refl]))
-    · exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
+    · refine eqOp_good (by decide) (by decide) ?_
+      exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
         (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨d', dB, hB⟩ => by
           rw [strict_two _ (by decide) (by decide) (by decide)]
           exact (Fits.eq_good n hn (by omega) d d' A B hA hB).map fun c hc => holds_bool (by
@@ -4354,7 +4373,8 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       cases Expr.eq_of_same _ hs
       exact Good.pure (holds_bool (p := ¬ Den.eqv _ (den δ' a).d ((den δ' a).get (den δ' a).κ))
         (by simp only [den]) (by simp [Den.eqv_refl]))
-    · exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
+    · refine eqOp_good (by decide) (by decide) ?_
+      exact strictOp2_good (by decide) (iha n hn σ) (ihb n hn σ) (fun _ h => h.force hn (by omega))
         (fun _ h => h.force hn (by omega)) fun A B ⟨d, dA, hA⟩ ⟨d', dB, hB⟩ => by
           rw [strict_two _ (by decide) (by decide) (by decide)]
           refine ((Fits.eq_good n hn (by omega) d d' A B hA hB).map (Ψ := fun c => c = true ↔ ¬ Den.eqv κ d d')

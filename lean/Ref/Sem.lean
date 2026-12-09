@@ -343,6 +343,22 @@ def openBool {α} : M α → M α
   | .error (.undefBool why) => .error (.unknown s!"an operand that is a Boolean TLA⁺ leaves open ({why})")
   | r => r
 
+/-- `k a b`, where TLA⁺ leaves both `a` and `b` open: unknown, as two such
+values may be one (`1 \div 0` and `CHOOSE x \in {} : TRUE` are each the
+CHOOSE of a predicate never true). -/
+def bothOpen {α β} (a b : M α) (k : α → α → M β) : M β :=
+  match a, b with
+  | .ok x, .ok y => k x y
+  | .error (.unknown why), _ | _, .error (.unknown why) => .error (.unknown why)
+  | .error (.undef _), .error (.undef _) => unknown "two values TLA⁺ leaves open, which may be one"
+  | .error e, _ | _, .error e => .error e
+
+/-- `bothOpen` answers as `k` of both, or unknown. -/
+theorem bothOpen_eq {α β} (a b : M α) (k : α → α → M β) :
+    bothOpen a b k = (do k (← a) (← b)) ∨ ∃ why, bothOpen a b k = .error (.unknown why) := by
+  rcases a with (_ | _ | _) | x <;> rcases b with (_ | _ | _) | y <;>
+    simp [bothOpen, unknown, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+
 theorem openBool_ok {α} {r : M α} {b} (h : openBool r = .ok b) : r = .ok b := by
   rcases r with (_ | _ | _) | _ <;> simp_all [openBool]
 
@@ -840,7 +856,11 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
     | _ => strictOp
   | none, [a, v] => match o with
     -- Every expression has a value, if one TLA⁺ leaves open: `e = e`.
-    | "=" | "#" => if a.same v then pure (.bool (o == "=")) else strictOp
+    | "=" | "#" => if a.same v then pure (.bool (o == "=")) else
+      -- Two values TLA⁺ leaves open may be one: `1 \div 0` and `CHOOSE x \in {} : TRUE`
+      -- are each the CHOOSE of a predicate never true, so equal.
+      predicate o <| bothOpen (operand o (c.ev σ ρ a)) (operand o (c.ev σ ρ v)) fun x y => do
+        c.strict o (← [x, y].mapM c.force)
     -- [A]_v is A \/ v' = v, <<A>>_v A /\ v' # v: a step that keeps v decides it.
     | "[A]_" => .bool <$> connective "\\/" (c.ev σ ρ a >>= asBool) (c.unchanged σ ρ v)
     | "<<A>>_" => .bool <$>
