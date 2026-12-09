@@ -639,8 +639,9 @@ denotations of their definitions, under any environment with `Nat` the
 naturals and a `CHOOSE` that chooses: `Len(s) == CHOOSE n \in Nat :
 DOMAIN s = 1..n`, `Head(s) == s[1]`, `Tail`, `Append(s, e) == s \o
 <<e>>` and `\o`, the last three with the same domain and the same value
-at each element of it (`len_def`, `head_def`, `tail_def`, `append_def`,
-`concat_def`). `Tail(<< >>)` is a `CASE` with no arm to take, which TLA⁺
+at each element of it, and `Seq(S) == UNION {[1..n -> S] : n \in Nat}`
+with the same members (`len_def`, `head_def`, `tail_def`, `append_def`,
+`concat_def`, `seq_def`). `Tail(<< >>)` is a `CASE` with no arm to take, which TLA⁺
 leaves unspecified, and `tail_def` is of sequences not empty.
 
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
