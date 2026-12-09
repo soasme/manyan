@@ -267,12 +267,34 @@ TypeScript code already do through `manyan.h`.
 
 ## Considering
 
-- **TLAPS.** Check proofs as TLAPS does, conformant with tlapm. It is a lot
-  of work. Manyan already parses and resolves proofs as SANY; next would come
-  the obligations, which `tlapm -N --toolbox 0 0 --printallobs` prints
-  without proving, so they can be tested against it as TLC's output is. The
-  provers are the most work: Z3, Zenon and LS4 are each a project of their
-  own, and Isabelle is out of reach in C.
+### TLAPS
+
+Manyan already parses and resolves proof syntax as SANY does, and `-fmt`
+and `-lint` handle proofs (`tests/lint/proof_*.tla`). Checking proofs
+means obligations first, then provers.
+
+`lean/Ref/Spec` ports TLAPS's own logic, Isabelle/TLA⁺, so `ref` defines
+meaning as TLAPS does (values left open are unknown, connectives apply to
+any value): Manyan and TLAPS agree on what an obligation means. That
+removes the semantic mismatch, not the provers.
+
+Worth doing, in order:
+
+1. **Obligations, conformant with tlapm.** `tlapm -N --toolbox 0 0
+   --printallobs` prints the obligations without proving them, so they
+   can be tested against `tlapm` as Manyan's output is tested against
+   TLC. Moderate work that fits how Manyan is built.
+2. **Counterexamples to obligations on finite instances.** Find a false
+   step before spending hours proving it. `ref` says precisely when an
+   obligation is false in some model, and its concrete models give the
+   witnesses. Neither TLC nor TLAPS does this well today.
+3. **Hand proving off to an existing tool.** Shell out to `tlapm`, or
+   emit SMT for Z3, instead of reimplementing Zenon, LS4 or Isabelle.
+
+Building provers into Manyan breaks the one C file, no dependencies rule,
+and each prover is a project of its own. Obligations could be stated as
+Lean theorems over `Spec.Model` and discharged by tactics, as a research
+backend later, not part of Manyan.
 
 ## What stays
 
