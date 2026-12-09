@@ -696,8 +696,13 @@ theorem operand_good {b} {r : M Bool} {P : Prop} {k : M Bool → M Bool} {Ψ : B
     · exact Good.unknown
 
 /-- An answer of Booleans, passed on as one. -/
-theorem settle_good {r : M Bool} {Φ : Bool → Prop} (h : Good r Φ) : Good (settle r) Φ := by
+theorem soft_good {α} {what} {r : M α} {Φ : α → Prop} (h : Good r Φ) : Good (soft what r) Φ := by
   rcases r with (_ | _ | _) | _ <;> first | exact Good.unknown | exact h | exact fun k => (k _ rfl).elim
+
+theorem ofPart_good {o} {r : M Val} {Φ : Val → Prop} (h : Good r Φ) : Good (ofPart o r) Φ := by
+  unfold ofPart; split
+  · exact soft_good h
+  · exact h
 
 theorem boolean_good {r : M Bool} {Φ : Bool → Prop} (h : Good r Φ) : Good (boolean r) Φ := by
   rcases h.cases with ⟨x, rfl, hx⟩ | ⟨why, rfl⟩
@@ -976,7 +981,7 @@ theorem mkSet_good (k) {vs : List Val} (hv : ∀ u ∈ vs, u.atom) :
       intro out hv ho
       rw [List.foldlM_cons]
       refine Good.bind (Φ := fun r : List Val => (∀ u ∈ r, u.atom) ∧ ∀ v, v ∈ r ↔ v ∈ out ∨ v = a)
-        ((settle_good (anyOf_eq_good k ho a)).bind fun b hb => Good.pure ?_) fun r ⟨hr, hm⟩ =>
+        ((soft_good (anyOf_eq_good k ho a)).bind fun b hb => Good.pure ?_) fun r ⟨hr, hm⟩ =>
           (ih r (fun u hu => hv u (.tail _ hu)) hr).imp fun r' h' v => by
             rw [h', hm]; simp [or_assoc]
       cases b
@@ -1379,7 +1384,7 @@ theorem Fcn.force' {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val
     | set ks =>
       have hl := hS.2.2.2.1 ks rfl
       unfold Ctx.force
-      refine (mapM_pairs (Φ := fun v R => V (G v) R) fun v hv => h.app hi hij ((hl v).1 hv)).bind
+      refine (mapM_pairs (Φ := fun v R => V (G v) R) fun v hv => soft_good (h.app hi hij ((hl v).1 hv))).bind
         fun g ⟨eg, hg⟩ => ?_
       refine (mkFcn_good i (fun p hp => h.1 _ ((hl _).1 (eg ▸ List.mem_map_of_mem hp)))
         (eg ▸ hn ks rfl)).imp fun R e' => ?_
@@ -1627,7 +1632,7 @@ theorem distinct_elems {α} (k) {F : α → Val → Prop} {E : α → α → Pro
       rw [List.map_map] at hany
       refine Good.bind (Φ := fun r : List Val => (∀ u ∈ r, ∃ y, F y u) ∧
           (∀ u ∈ r, u ∈ out ∨ u = a) ∧ (∀ u ∈ out, u ∈ r) ∧ ∀ y, F y a → ∃ u ∈ r, F y u)
-        ((settle_good hany).bind fun b hb => Good.pure ?_) fun r ⟨hr, h1, h2, h3⟩ =>
+        ((soft_good hany).bind fun b hb => Good.pure ?_) fun r ⟨hr, h1, h2, h3⟩ =>
           (ih r (fun u hu => hv u (.tail _ hu)) hr).imp fun r' ⟨g1, g2, g3⟩ => ⟨?_, ?_, ?_⟩
       · cases b
         · refine ⟨fun u hu => ?_, fun u hu => ?_, fun u hu => List.mem_append_left _ hu,
@@ -1695,7 +1700,7 @@ theorem distinct_apart_good {α} (k) {F : α → Val → Prop} {E : α → α �
       rw [List.map_map] at hany
       refine Good.bind (Φ := fun r : List Val => (∀ u ∈ r, ∃ y, F y u) ∧
           r.Pairwise fun u v => ∀ y y', F y u → F y' v → ¬ E y' y)
-        ((settle_good hany).bind fun b hb => Good.pure ?_) fun r ⟨h1, h2⟩ => ih r (fun u hu => hv u (.tail _ hu)) h1 h2
+        ((soft_good hany).bind fun b hb => Good.pure ?_) fun r ⟨h1, h2⟩ => ih r (fun u hu => hv u (.tail _ hu)) h1 h2
       cases b
       · refine ⟨fun u hu => ?_, ?_⟩
         · rcases List.mem_append.1 hu with h | h
@@ -2214,11 +2219,11 @@ theorem Fits.eq_good {Lj Lk} : ∀ {κ} (k), k ≤ Lk → k ≤ Lj → EqAt χ w
     rcases hH.2 with ⟨y, rfl, -⟩ | ⟨SB, _, _, _, _, rfl, hSB, -⟩
     · simp only [Ctx.equal]
       refine dom (atoms_set hF.1 hF.keys) (atoms_set hH.1 hH.keys) fun hPQ => ?_
-      have := allOf_good (x.map fun p => ((tie _ w j).app (.fcn y) p.1 >>= (tie _ w j).eq p.2,
+      have := allOf_good (x.map fun p => (part ((tie _ w j).app (.fcn y) p.1) >>= (tie _ w j).eq p.2,
         Den.eqv κ (f.2 p.1) (f'.2 p.1))) fun q hq => by
         obtain ⟨⟨v, u⟩, hp, rfl⟩ := List.mem_map.1 hq
         obtain ⟨hv, hu⟩ := hx v u hp
-        exact (hH.app (i := j) (by omega) (by omega) ((hPQ v).1 hv)).bind fun _ hb =>
+        exact (soft_good (hH.app (i := j) (by omega) (by omega) ((hPQ v).1 hv))).bind fun _ hb =>
           Fits.eq_good j (by omega) (by omega) _ _ _ _ hu hb
       rw [List.map_map] at this
       refine this.imp fun b hb => hb.trans ⟨fun h v hv => ?_, fun h q hq => ?_⟩
@@ -2230,11 +2235,11 @@ theorem Fits.eq_good {Lj Lk} : ∀ {κ} (k), k ≤ Lk → k ≤ Lj → EqAt χ w
       simp only [Ctx.equal, Val.isFcn, Bool.and_self, ite_true, Ctx.domain, pure_bind]
       first
       | exact dom (atoms_set hF.1 hF.keys) hSB fun hPQ => all_good (N := Lj) j (by omega) (atoms_set hF.1 hF.keys)
-          (at_ (fun v hv => hF.app (i := j) (by omega) (by omega) hv) (fun v hv => hH.app (i := j) (by omega) (by omega) hv) hPQ)
+          (at_ (fun v hv => soft_good (hF.app (i := j) (by omega) (by omega) hv)) (fun v hv => soft_good (hH.app (i := j) (by omega) (by omega) hv)) hPQ)
       | exact dom hSA (atoms_set hH.1 hH.keys) fun hPQ => all_good (N := Lj) j (by omega) hSA
-          (at_ (fun v hv => hF.app (i := j) (by omega) (by omega) hv) (fun v hv => hH.app (i := j) (by omega) (by omega) hv) hPQ)
+          (at_ (fun v hv => soft_good (hF.app (i := j) (by omega) (by omega) hv)) (fun v hv => soft_good (hH.app (i := j) (by omega) (by omega) hv)) hPQ)
       | exact dom hSA hSB fun hPQ => all_good (N := Lj) j (by omega) hSA
-          (at_ (fun v hv => hF.app (i := j) (by omega) (by omega) hv) (fun v hv => hH.app (i := j) (by omega) (by omega) hv) hPQ)
+          (at_ (fun v hv => soft_good (hF.app (i := j) (by omega) (by omega) hv)) (fun v hv => soft_good (hH.app (i := j) (by omega) (by omega) hv)) hPQ)
 
 /-- `v \in S` of a value of a kind and a set of it, where it answers. -/
 theorem Fits.mem_good {Lj Lk κ} (i) (hi : i ≤ Lk) (hij : i ≤ Lj) {S y A B}
@@ -3553,7 +3558,7 @@ theorem strictOp_good {σ ρ o args n} (hap : o ≠ "app") {Φ : Expr → Val �
   unfold Ctx.op.strictOp
   have : (o == "app") = false := by simpa using hap
   simp only [this, hk, Bool.not_true, Bool.false_eq_true, ite_false]
-  exact (mapM_good ha).bind fun vs hz => (mapM_force hp hz).bind hs
+  exact (mapM_good fun a h => ofPart_good (ha a h)).bind fun vs hz => (mapM_force hp hz).bind hs
 
 /-- `strictOp` of two arguments, each as `force` leaves it. -/
 theorem strictOp2_good' {σ ρ o a b n} (hap : o ≠ "app") {Φa Φb Φa' Φb' Ψ : Val → Prop}
@@ -3568,7 +3573,7 @@ theorem strictOp2_good' {σ ρ o a b n} (hap : o ≠ "app") {Φa Φb Φa' Φb' �
   have two : ∀ {f : Expr → M Val}, [a, b].mapM f = (do let A ← f a; let B ← f b; pure [A, B]) := by
     intro f; simp [List.mapM_cons]
   simp only [this, two, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
-  refine ha.bind fun A hA => hb.bind fun B hB => ?_
+  refine (ofPart_good ha).bind fun A hA => (ofPart_good hb).bind fun B hB => ?_
   simp only [pure_bind, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => (pb B hB).bind fun B' hB' => hs A' B' hA' hB'
 
@@ -3592,7 +3597,7 @@ theorem strictOp1_good' {σ ρ o a n} (hap : o ≠ "app") {Φ Φ' Ψ : Val → P
   have one : ∀ {f : Expr → M Val}, [a].mapM f = (do let A ← f a; pure [A]) := by
     intro f; simp [List.mapM_cons]
   simp only [this, one, bind_assoc, hk, Bool.not_true, Bool.false_eq_true, ite_false]
-  refine ha.bind fun A hA => ?_
+  refine (ofPart_good ha).bind fun A hA => ?_
   simp only [pure_bind, List.mapM_cons, List.mapM_nil, bind_assoc]
   exact (pa A hA).bind fun A' hA' => hs A' hA'
 
@@ -3686,7 +3691,7 @@ theorem update_good {j₀ k₀ n σ ρ e} (hn : n ≤ k₀) {Fe : D → D} {κ'}
     rw [List.length_nil, Kind.at_zero] at hκ'
     subst hκ'
     simp only [Ctx.update, List.map_nil, D.update]
-    exact (he F d hF).imp fun R hR => ⟨_, rfl, hR.get⟩
+    exact (soft_good (he F d hF)).imp fun R hR => ⟨_, rfl, hR.get⟩
   | K :: ks, .fcn κ, f, F, ha, hd, hκ', he, hF => by
     have hF : Fcn χ w j₀ k₀ (Fits χ w j₀ k₀ κ) (Fits χ w (j₀ - 1) (j₀ - 1) κ) F f.1 f.2 := hF
     rcases hF.2 with ⟨g, rfl, hg, hc, hgn⟩ | ⟨S, x, b, ρ0, σ0, rfl, hS, -⟩
@@ -4717,7 +4722,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       have hl := hS.2.2.2.1 l rfl
       have ha : ∀ u ∈ l, u.atom := fun u hu => hS.2.2.1 u ((hl u).1 hu)
       refine (mapM_pairs (Φ := fun v R => Fits χ w j k κ ((den (δ'.bind x ⟨.atom, v⟩) e).get κ) R)
-        fun v hv => body v ((hl v).1 hv) _ (fun _ _ => rfl) n hn σ).bind fun g ⟨eg, hg⟩ => ?_
+        fun v hv => soft_good (body v ((hl v).1 hv) _ (fun _ _ => rfl) n hn σ)).bind fun g ⟨eg, hg⟩ => ?_
       refine (mkFcn_good n (fun p hp => ha _ (eg ▸ List.mem_map_of_mem hp))
         (eg ▸ nodup_atoms hc ha)).imp fun R e' => ⟨_, dF, ?_⟩
       subst e'
@@ -4777,7 +4782,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
     simp only [Ctx.eval]
     refine (mapM_good (Φ := fun fe p => p.1 = .str fe.1 ∧ Holds χ w j k δ' κ fe.2 p.2)
       fun fe hfe => ?_).bind fun g hz => ?_
-    · exact (ih fe hfe n (by omega) σ).bind fun R hR => Good.pure ⟨rfl, hR⟩
+    · exact (soft_good (ih fe hfe n (by omega) σ)).bind fun R hR => Good.pure ⟨rfl, hR⟩
     have hkeys : (fields.map fun fe => Val.str fe.1).Nodup := by
       rw [show (fields.map fun fe => Val.str fe.1) = (fields.map Prod.fst).map Val.str by simp]
       exact nodup_map (fun a b e => by cases e; rfl) hn
@@ -4861,7 +4866,7 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       refine (mapM_good (Φ := fun u R => ∀ y, Den.mem κ P y ∧ Fits χ w j k κ y u →
           Holds χ w j k (δ'.bind x ⟨κ, y⟩) κ' e R) fun u hu => ?_).bind fun vs hz => ?_
       · obtain ⟨y0, hy0, hF0⟩ := hl.1 u hu
-        exact Good.forall ⟨y0, hy0, hF0⟩ fun y ⟨hy, hF⟩ => ihe j k (Below.refl j k) y u hy hF rfl rfl n hn σ
+        exact soft_good (Good.forall ⟨y0, hy0, hF0⟩ fun y ⟨hy, hF⟩ => ihe j k (Below.refl j k) y u hy hF rfl rfl n hn σ)
       refine (fits_mkSet n hn hkj (κ := κ')
         (Q := fun z => ∃ y, Den.mem κ P y ∧ den (δ'.bind x ⟨κ, y⟩) e = ⟨κ', z⟩)
         ⟨fun R hR => ?_, fun z ⟨y, hy, d⟩ => ?_⟩).imp fun R hR => ⟨_, dM, hR⟩

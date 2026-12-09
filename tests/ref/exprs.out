@@ -81,3 +81,6 @@ FALSE
 undefined: a function applied outside its domain
 unknown: a set whose elements TLA⁺ leaves open whether they are equal (= between values of different kinds)
 {1, 2}
+unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)
+unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)
+unknown: a value with a part TLA⁺ leaves open (\div by a number that is not positive)

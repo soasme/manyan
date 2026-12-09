@@ -1166,12 +1166,13 @@ theorem equal_fcn_twin {h : List (Val × Val)} {D : Lazy} {y e ρ σ}
   show Agree (do
       if !(← (tie (.classical χ) w (n + 2)).equal (.set (h.map Prod.fst)) (.set (g.map Prod.fst))) then
         return false
-      allOf (h.map fun (k, v) => do (tie (.classical χ) w (n + 2)).equal v (← (tie (.classical χ) w (n + 2)).apply (.fcn g) k)))
+      allOf (h.map fun (k, v) => do
+        (tie (.classical χ) w (n + 2)).equal v (← part ((tie (.classical χ) w (n + 2)).apply (.fcn g) k))))
     (do
       if !(← (tie (.classical χ) w (n + 2)).equal (.set (h.map Prod.fst)) (.lazy D)) then return false
       strictAll ((h.map Prod.fst).map fun k => do
-        (tie (.classical χ) w (n + 2)).equal (← (tie (.classical χ) w (n + 2)).apply (.fcn h) k)
-          (← (tie (.classical χ) w (n + 2)).apply (.lazy (.fcn (.lazy D) y e ρ σ)) k)))
+        (tie (.classical χ) w (n + 2)).equal (← part ((tie (.classical χ) w (n + 2)).apply (.fcn h) k))
+          (← part ((tie (.classical χ) w (n + 2)).apply (.lazy (.fcn (.lazy D) y e ρ σ)) k))))
   refine Agree.bind (equal_twin (fun u hu => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact hk p hp) hD hi hm
     (.inr (.inl ⟨_, rfl, fun u hu => by obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact hh p hp⟩))) fun b => ?_
@@ -1183,9 +1184,9 @@ theorem equal_fcn_twin {h : List (Val × Val)} {D : Lazy} {y e ρ σ}
     rintro ⟨k, v⟩ hp
     show Agree (_ >>= _) (_ >>= _)
     rw [show (tie (.classical χ) w (n + 2)).apply (.fcn h) k = .ok v from lookupIn_mem hh hn _ hp]
-    show Agree (_ >>= _) ((tie (.classical χ) w (n + 2)).apply (.lazy (.fcn (.lazy D) y e ρ σ)) k >>=
+    show Agree (_ >>= _) (part ((tie (.classical χ) w (n + 2)).apply (.lazy (.fcn (.lazy D) y e ρ σ)) k) >>=
       fun b => (tie (.classical χ) w (n + 2)).equal v b)
-    exact Agree.bind (apply_twin hk happ k) fun _ => Agree.refl
+    exact Agree.bind (Agree.soft _ (apply_twin hk happ k)) fun _ => Agree.refl
 
 end
 

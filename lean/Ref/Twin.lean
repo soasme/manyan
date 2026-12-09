@@ -236,7 +236,7 @@ theorem mkSet_atoms {vs : List Val} (hv : ∀ u ∈ vs, u.atom) {R}
     have := foldlM_atoms (fun out a r ho ha hr => by
         obtain ⟨b, hb, hiff⟩ := anyOf_atoms (χ := χ) (w := w) (n := n + 1) a ho
         have hb' : anyOf (out.map ((tie (.classical χ) w (n + 2)).eq a)) = .ok b := hb
-        simp only [hb', settle, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hr
+        simp only [hb', settle, soft, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hr
         subst hr
         cases b
         · simp only [Bool.false_eq_true, ite_false]
@@ -586,12 +586,13 @@ theorem equal_fcn_twin_left {g h : List (Val × Val)} {D : Lazy} {x e ρ σ}
   show Agree (do
       if !(← (tie (.classical χ) w (m + 2)).equal (.set (g.map Prod.fst)) (.set (h.map Prod.fst))) then
         return false
-      allOf (g.map fun (k, u) => do (tie (.classical χ) w (m + 2)).equal u (← (tie (.classical χ) w (m + 2)).apply (.fcn h) k)))
+      allOf (g.map fun (k, u) => do
+        (tie (.classical χ) w (m + 2)).equal u (← part ((tie (.classical χ) w (m + 2)).apply (.fcn h) k))))
     (do
       if !(← (tie (.classical χ) w (m + 2)).equal (.lazy D) (.set (h.map Prod.fst))) then return false
       (tie (.classical χ) w (m + 3)).all (.lazy D) fun k => do
-        (tie (.classical χ) w (m + 2)).equal (← (tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) k)
-          (← (tie (.classical χ) w (m + 2)).apply (.fcn h) k))
+        (tie (.classical χ) w (m + 2)).equal (← part ((tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) k))
+          (← part ((tie (.classical χ) w (m + 2)).apply (.fcn h) k)))
   refine Agree.bind (equal_atomSets (atomSet_set gk) (atomSet_lazy gk hD hi hm)
     (atomSet_set hk') (atomSet_set hk')) fun b => ?_
   cases b
@@ -602,9 +603,9 @@ theorem equal_fcn_twin_left {g h : List (Val × Val)} {D : Lazy} {x e ρ σ}
   obtain ⟨-, rfl⟩ := all_ok h2
   have mem3 v : (tie (.classical χ) w (m + 3)).mem v (.lazy D) = .ok true ↔ v ∈ g.map Prod.fst :=
     mem_lazy_atoms (n := m + 1) gk hm3 v
-  have hp : ∀ p ∈ g, ((tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) p.1 >>= fun a =>
-      (tie (.classical χ) w (m + 2)).apply (.fcn h) p.1 >>= fun b => (tie (.classical χ) w (m + 2)).equal a b) =
-      ((tie (.classical χ) w (m + 2)).apply (.fcn h) p.1 >>= fun b => (tie (.classical χ) w (m + 2)).equal p.2 b) :=
+  have hp : ∀ p ∈ g, (part ((tie (.classical χ) w (m + 2)).apply (.lazy (.fcn (.lazy D) x e ρ σ)) p.1) >>= fun a =>
+      part ((tie (.classical χ) w (m + 2)).apply (.fcn h) p.1) >>= fun b => (tie (.classical χ) w (m + 2)).equal a b) =
+      (part ((tie (.classical χ) w (m + 2)).apply (.fcn h) p.1) >>= fun b => (tie (.classical χ) w (m + 2)).equal p.2 b) :=
     fun p hp => by rw [happ p hp]; rfl
   cases b1
   · obtain ⟨r, hr, e⟩ := allOf_false h1

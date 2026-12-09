@@ -633,7 +633,11 @@ def ref(engine, reference, runs, seed):
             print(f"FAIL {e}\n--- manyan\n{v}\n--- lean/\n{a}")
     same = sum(a == "same" for a in answers)
     print(f"{same}/{runs} random expressions have manyan's value by lean/, {failed} another; {left_out(answers)}")
-    # An expression's value cannot depend on how its values are written.
+    # An expression's value cannot depend on how its values are written:
+    # not even undefined, where lean/ has a value for it.
+    done = subprocess.run([reference], input="".join(f"{e}\n" for e in exprs),
+                          stdout=subprocess.PIPE, text=True, timeout=600, check=True)
+    open_ = [a.startswith(("undefined:", "unknown:", "error:")) for a in done.stdout.splitlines()]
     every = list(exprs)
     for gen in Unevaluated, Recursive:
         twins = standard(random.Random(seed), runs, gen)
@@ -642,7 +646,8 @@ def ref(engine, reference, runs, seed):
                               stdout=subprocess.PIPE, text=True, timeout=600, check=True)
         answers = done.stdout.splitlines()
         assert len(answers) == runs, done.stdout
-        wrong = [(t, a) for t, a in zip(twins, answers) if not a.startswith(("same", "undefined:", "unknown:"))]
+        wrong = [(t, a) for t, o, a in zip(twins, open_, answers)
+                 if not a.startswith(("same", "unknown:")) and not (a.startswith("undefined:") and o)]
         for t, a in wrong:
             print(f"FAIL {t}\n--- lean/, written as {gen.__name__}\n{a}")
         same = sum(a == "same" for a in answers)

@@ -801,6 +801,20 @@ theorem put_ordered_tie (n s t x v) : State.Ordered w.vars ((Gen.mk (tie O w n) 
   have := Gen.put_ordered (Gen.mk (tie O w n) s) t x v
   rwa [show (Gen.mk (tie O w n) s).c.w = w from tie_w] at this
 
+/-- Arguments evaluated through `ofPart`, each a value, are so plainly. -/
+theorem mapM_ofPart {o} (f : Expr → M Val) : ∀ (vs : List Expr) {as}, vs.mapM (fun a => ofPart o (f a)) = .ok as →
+    vs.mapM f = .ok as
+  | [], _, h => h
+  | v :: vs, as, h => by
+    simp only [List.mapM_cons, bind, Except.bind] at h ⊢
+    cases e : ofPart o (f v) with
+    | error => rw [e] at h; cases h
+    | ok a =>
+      rw [e] at h; rw [ofPart_ok_iff.1 e]
+      cases e' : vs.mapM fun a => ofPart o (f a) with
+      | error => rw [e'] at h; cases h
+      | ok bs => rw [e'] at h; rw [mapM_ofPart f vs e']; exact h
+
 /-- `<<v1, ..., vn>>`, its components evaluated. -/
 theorem eval_tuple {k σ ρ vs r} (hl : (tie O w k).lookup ρ "<<>>" = none)
     (he : (tie O w k).eval σ ρ (.op "<<>>" vs) = .ok r) : ∃ as fs,
@@ -810,7 +824,7 @@ theorem eval_tuple {k σ ρ vs r} (hl : (tie O w k).lookup ρ "<<>>" = none)
   rw [op_strict _ hl (by simp [special])] at he
   unfold Ctx.op.strictOp at he
   simp only [Ctx.strictOps, List.contains, List.elem] at he
-  cases hm : vs.mapM ((tie O w k).ev σ ρ) with
+  cases hm : vs.mapM fun a => ofPart "<<>>" ((tie O w k).ev σ ρ a) with
   | error => rw [hm] at he; cases he
   | ok as =>
     rw [hm] at he
@@ -819,7 +833,7 @@ theorem eval_tuple {k σ ρ vs r} (hl : (tie O w k).lookup ρ "<<>>" = none)
     | error => simp [hf] at he
     | ok fs =>
       simp [hf, Ctx.strict, pure, Except.pure] at he
-      exact ⟨as, fs, rfl, hf, he.symm⟩
+      exact ⟨as, fs, mapM_ofPart _ _ hm, hf, he.symm⟩
 
 theorem force_ground (c : Ctx) {v : Val} (h : v.ground) : c.force v = pure v := by
   unfold Ctx.force; split
@@ -1349,10 +1363,10 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     unfold Ctx.op.strictOp at hk
                     simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
-                    | error => simp [hla, bind, Except.bind] at hk
+                    | error => simp [hla, bind, Except.bind, ofPart] at hk
                     | ok a =>
                       cases hrb : (tie O w k).ev (nextAt s t') ρ r with
-                      | error => simp [hla, hrb, bind, Except.bind] at hk
+                      | error => simp [hla, hrb, bind, Except.bind, ofPart] at hk
                       | ok b =>
                         have hb : b = rv := (ok_ext hO hext he hrb).symm
                         subst hb
@@ -1401,10 +1415,10 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     unfold Ctx.op.strictOp at hk
                     simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
-                    | error => simp [hla, bind, Except.bind] at hk
+                    | error => simp [hla, bind, Except.bind, ofPart] at hk
                     | ok a =>
                       cases hrb : (tie O w k).ev (nextAt s t') ρ S with
-                      | error => simp [hla, hrb, bind, Except.bind] at hk
+                      | error => simp [hla, hrb, bind, Except.bind, ofPart] at hk
                       | ok b =>
                         have hb : b = .set vs := (ok_ext hO hext he hrb).symm
                         subst hb
@@ -1476,10 +1490,10 @@ theorem states_complete (hO : ORel Refines.rel O O) (hA : O.Apart) (n : Nat) (s 
                     rw [tie_lookup O w k n, hl] at hk
                     simp only [Ctx.strictOps, List.contains, List.elem] at hk
                     cases hla : (tie O w k).ev (nextAt s t') ρ l with
-                    | error => simp [hla, bind, Except.bind] at hk
+                    | error => simp [hla, bind, Except.bind, ofPart] at hk
                     | ok a =>
                       cases hrb : (tie O w k).ev (nextAt s t') ρ S with
-                      | error => simp [hla, hrb, bind, Except.bind] at hk
+                      | error => simp [hla, hrb, bind, Except.bind, ofPart] at hk
                       | ok b =>
                         have hb : b = .set vs := (ok_ext hO hext he hrb).symm
                         subst hb

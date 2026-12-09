@@ -100,15 +100,15 @@ where the evaluator answers. -/
 theorem fcn_app {a : Val} (ha : Ground a) {r : Val} (hr : (tie O w (n + 1)).app F a = .ok r) :
     ∃ u ∈ l, Feq a u ∧ (tie O w (n + 1)).ev σ ((x, .val u) :: ρ) body = .ok r := by
   have h : (do (tie O w (n + 1)).mkFcn (← l.mapM fun v => do
-      pure (v, ← (tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body))) = .ok F := h
-  rcases e : l.mapM (fun v => do pure (v, ← (tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body)) with err | g
+      pure (v, ← part ((tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body)))) = .ok F := h
+  rcases e : l.mapM (fun v => do pure (v, ← part ((tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body))) with err | g
   · rw [e] at h; cases h
   · rw [e] at h
     obtain ⟨h1, h2⟩ := mapM_graph e
     have hg : ∀ p ∈ g, Ground p.1 := fun p hp => hl p.1 (h1 ▸ List.mem_map_of_mem hp)
     obtain ⟨rfl, -⟩ := Ctx.mkFcn_sound (eqSound_tie O w hO (n + 1)) hg (show (tie O w (n + 1)).mkFcn g = .ok F from h)
     obtain ⟨p, hp, e', rfl⟩ := Ctx.lookupIn_sound (eqSound_tie O w hO n) a g r hg ha hr
-    exact ⟨p.1, h1 ▸ List.mem_map_of_mem hp, e', h2 p hp⟩
+    exact ⟨p.1, h1 ▸ List.mem_map_of_mem hp, e', soft_ok (h2 p hp)⟩
 
 /-- `[x \in S |-> e][u] = e[u/x]`, for each element `u` of `S`, where the
 evaluator answers. -/
@@ -116,8 +116,8 @@ theorem fcn_app_elem {u : Val} (hu : u ∈ l) {r : Val} (hr : (tie O w (n + 1)).
     (tie O w (n + 1)).ev σ ((x, .val u) :: ρ) body = .ok r := by
   obtain ⟨u', hu', e, hev⟩ := fcn_app hO hl h (hl u hu) hr
   have h : (do (tie O w (n + 1)).mkFcn (← l.mapM fun v => do
-      pure (v, ← (tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body))) = .ok F := h
-  rcases e' : l.mapM (fun v => do pure (v, ← (tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body)) with err | g
+      pure (v, ← part ((tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body)))) = .ok F := h
+  rcases e' : l.mapM (fun v => do pure (v, ← part ((tie O w (n + 1)).ev σ ((x, .val v) :: ρ) body))) with err | g
   · rw [e'] at h; cases h
   · rw [e'] at h
     obtain ⟨h1, -⟩ := mapM_graph e'
@@ -177,10 +177,9 @@ theorem update_pair (c : Ctx) {p p' : Val × Val}
   · rw [et] at h
     cases t
     · cases h; exact ⟨rfl, false, et, by simp, fun _ => rfl⟩
-    · rcases eu : c.ev σ (("@", .val p.2) :: ρ) e with err | v'
-      · simp only [Ctx.update, eu] at h; cases h
-      · simp only [Ctx.update, eu] at h; cases h
-        exact ⟨rfl, true, et, fun _ => eu, by simp⟩
+    · rcases eu : c.ev σ (("@", .val p.2) :: ρ) e with ((_ | _ | _) | v')
+      all_goals simp only [Ctx.update, eu, soft] at h; cases h
+      exact ⟨rfl, true, et, fun _ => eu, by simp⟩
 
 theorem update_graph (c : Ctx) {g g' : List (Val × Val)}
     (h : g.mapM (fun (p : Val × Val) => do

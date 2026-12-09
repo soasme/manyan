@@ -179,7 +179,7 @@ theorem distinct_apart (c : Ctx) {l : List Val} (hl : l.Pairwise fun a b => c.eq
         · exact ho v (.tail _ hv) u hu
         · rw [List.mem_singleton.1 hu]; exact (List.pairwise_cons.1 hp).1 v hv) (List.pairwise_cons.1 hp).2
       simp only [List.append_assoc, List.singleton_append] at this
-      simp only [e, settle, bind, Except.bind, pure, Except.pure, Bool.false_eq_true, ite_false]
+      simp only [e, settle, soft, bind, Except.bind, pure, Except.pure, Bool.false_eq_true, ite_false]
       exact this
   unfold Ctx.distinct
   simpa using this l [] (fun _ _ _ h => nomatch h) hl
@@ -423,12 +423,14 @@ theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .
         simp only [bind, Except.bind, Bool.not_true] at h
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         -- each pair: its value against y's at its argument
-        have step : ∀ p ∈ x, ∀ b, (c.app (.fcn y) p.1 >>= c.eq p.2) = .ok b → ∃ q ∈ y, Feq p.1 q.1 ∧ b = p.2.feq q.2 := by
+        have step : ∀ p ∈ x, ∀ b, (part (c.app (.fcn y) p.1) >>= c.eq p.2) = .ok b →
+            ∃ q ∈ y, Feq p.1 q.1 ∧ b = p.2.feq q.2 := by
           intro p hp b e
-          cases ha : c.app (.fcn y) p.1 with
+          cases ha : part (c.app (.fcn y) p.1) with
           | error => rw [ha] at e; cases e
           | ok v' =>
             rw [ha] at e
+            replace ha := soft_ok ha
             obtain ⟨q, hq, hkq, rfl⟩ := hc.app y p.1 v' (.fcn hyk hyv hyf) (hxk p hp) ha
             change c.eq p.2 q.2 = _ at e
             exact ⟨q, hq, hkq, hc.eq _ _ b (hxv p hp) (hyv q hq) e⟩

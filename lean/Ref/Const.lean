@@ -69,8 +69,9 @@ theorem tie_const (O : Oracle) (w : World) : ∀ n m ρ e, (tie O w n).constLeve
           simp only [Bool.and_eq_true, List.all_eq_true] at h
           have ha : ∀ a ∈ args, ∀ σ1 σ2, (tie O w n).ev σ1 ρ a = (tie O w n).ev σ2 ρ a :=
             fun a ha => ih m ρ a (h.2 a ha)
-          have hmap : args.mapM ((tie O w n).ev σ1 ρ) = args.mapM ((tie O w n).ev σ2 ρ) :=
-            mapM_congr fun a hm => ha a hm σ1 σ2
+          have hmap : args.mapM (fun a => ofPart o ((tie O w n).ev σ1 ρ a)) =
+              args.mapM (fun a => ofPart o ((tie O w n).ev σ2 ρ a)) :=
+            mapM_congr fun a hm => by rw [ha a hm σ1 σ2]
           have ho := h.1
           simp only [hmap]
           have hσ : ∀ a ∈ args, (tie O w n).ev σ1 ρ a = (tie O w n).ev σ2 ρ a := fun a h => ha a h σ1 σ2

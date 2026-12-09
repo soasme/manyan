@@ -304,16 +304,34 @@ def connective (o : String) (bx by_ : Bool) (x y : M Bool) : M Bool :=
   operand bx x fun x => operand by_ y fun y => boolean <|
     if o == "/\\" then allOf [x, y] else if o == "\\/" then anyOf [x, y] else anyOf [(! ·) <$> x, y]
 
+/-- A part of a value TLA⁺ leaves open: the value is still one, as
+`<<1 \div 0>>` is a sequence of length 1, which the reference cannot
+write. So `what` it is is `unknown`, not `undef`. -/
+def soft {α} (what : String) : M α → M α
+  | .error (.undef why) | .error (.undefBool why) => .error (.unknown s!"{what} ({why})")
+  | r => r
+
+theorem soft_ok {α} {what} {r : M α} {b} (h : soft what r = .ok b) : r = .ok b := by
+  rcases r with (_ | _ | _) | _ <;> simp_all [soft]
+
+/-- A part of a value: an element, a component, a function's value. -/
+abbrev part {α} : M α → M α := soft "a value with a part TLA⁺ leaves open"
+
+/-- An argument of `o`: a part of the value `o` builds, for `{}`, `<<>>`
+and `Append`. -/
+def ofPart (o : String) (r : M Val) : M Val := if ["{}", "<<>>", "Append"].contains o then part r else r
+
+@[simp] theorem ofPart_ok {o v} : ofPart o (.ok v) = .ok v := by unfold ofPart; split <;> rfl
+
+theorem ofPart_ok_iff {o r v} : ofPart o r = .ok v ↔ r = .ok v :=
+  ⟨fun h => by unfold ofPart at h; split at h; exact soft_ok h; exact h, fun h => by rw [h]; exact ofPart_ok⟩
+
 /-- Whether a value is one of a set's elements listed so far: where TLA⁺
 leaves it open, the set is still a value, `{1, "a"}` as much as `{1, 2}`,
 which the reference cannot list. -/
-def settle : M Bool → M Bool
-  | .error (.undef why) | .error (.undefBool why) =>
-    .error (.unknown s!"a set whose elements TLA⁺ leaves open whether they are equal ({why})")
-  | r => r
+abbrev settle : M Bool → M Bool := soft "a set whose elements TLA⁺ leaves open whether they are equal"
 
-theorem settle_ok {r : M Bool} {b} (h : settle r = .ok b) : r = .ok b := by
-  rcases r with (_ | _ | _) | _ <;> simp_all [settle]
+theorem settle_ok {r : M Bool} {b} (h : settle r = .ok b) : r = .ok b := soft_ok h
 
 /-- Strict: every operand must be a Boolean. -/
 def strictAll (l : List (M Bool)) : M Bool := do
@@ -467,7 +485,7 @@ def recordSet (fields : List (String × Val)) : M Val := do
 domain the function is unchanged: `[x \in DOMAIN f |-> IF x = k ...]`,
 kept unevaluated where `f` is, on an infinite set, its other values `f`'s. -/
 def update (σ : St) (ρ : Env) (f : Val) : List Val → Expr → M Val
-  | [], e => c.ev σ (("@", .val f) :: ρ) e
+  | [], e => part (c.ev σ (("@", .val f) :: ρ) e)
   | k :: path, e => match f with
     | .fcn g => .fcn <$> g.mapM fun (k', v) => do
       if ← c.eq k k' then pure (k', ← update σ ρ v path e) else pure (k', v)
@@ -529,9 +547,9 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   | .filter => match S with
     | .set l => do c.mkSet (← l.filterM test)
     | _ => if S.isSet then keep (.filter S x body ρ) else undef "{x \\in S : P} of a value that is not a set"
-  | .map => do c.mkSet (← (← asSet S).mapM at_)
+  | .map => do c.mkSet (← (← asSet S).mapM fun v => part (at_ v))
   | .fcn => match S with
-    | .set l => do c.mkFcn (← l.mapM fun v => do pure (v, ← at_ v))
+    | .set l => do c.mkFcn (← l.mapM fun v => do pure (v, ← part (at_ v)))
     | _ => if S.isSet then keep (.fcn S x body ρ) else undef "[x \\in S |-> e] of a value that is not a set"
   | .recfcn => if S.isSet then keep (.fcn S x body ρ) else undef "f[x \\in S] == e of a value that is not a set"
   | .select => do tuple <$> (← seqArg S).filterM test
@@ -675,7 +693,7 @@ def strict (o : String) (vs : List Val) : M Val :=
     let m ← asInt m
     let n ← asInt n
     let k := (1 + n - m).toNat
-    tuple <$> (List.range k).mapM fun (i : Nat) => c.app s (.int (i + m))
+    tuple <$> (List.range k).mapM fun (i : Nat) => part (c.app s (.int (i + m)))
   | _, _ => unknown s!"the operator {o} with {vs.length} arguments"
 
 /-- A state variable's value: in the next state, under a prime. -/
@@ -741,7 +759,7 @@ def unchanged (σ : St) (ρ : Env) (e : Expr) : M Bool := do
 for an operator that needs its graph. -/
 def force (v : Val) : M Val :=
   match v with
-  | .lazy (.fcn (.set ks) ..) => do c.mkFcn (← ks.mapM fun k => do pure (k, ← c.app v k))
+  | .lazy (.fcn (.set ks) ..) => do c.mkFcn (← ks.mapM fun k => do pure (k, ← part (c.app v k)))
   | v => pure v
 
 def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
@@ -787,7 +805,7 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
 where
   -- A function applied is not forced: a recursive one applies itself.
   strictOp := if !strictOps.contains o then unknown s!"the operator {o}" else do
-    let vs ← args.mapM (c.ev σ ρ)
+    let vs ← args.mapM fun a => ofPart o (c.ev σ ρ a)
     c.strict o (← if o == "app" then pure vs else vs.mapM c.force)
 
 def eval (σ : St) (ρ : Env) : Expr → M Val
@@ -803,7 +821,7 @@ def eval (σ : St) (ρ : Env) : Expr → M Val
   | .op o args => c.op σ ρ o args
   | .lambda .. => unknown "LAMBDA where a value is needed: an operator ref does not know"
   | .bind b x s body => do c.binder σ ρ b x (← c.ev σ ρ s >>= c.force) body
-  | .record fields => do c.mkFcn (← fields.mapM fun (f, e) => do pure (.str f, ← c.ev σ ρ e))
+  | .record fields => do c.mkFcn (← fields.mapM fun (f, e) => do pure (.str f, ← part (c.ev σ ρ e)))
   | .recordSet fields => do recordSet (← fields.mapM fun (f, e) => do pure (f, ← c.ev σ ρ e))
   | .except f updates => do
     updates.foldlM (fun v (path, e) => do c.update σ ρ v (← path.mapM (c.ev σ ρ)) e) (← c.ev σ ρ f >>= c.force)
@@ -879,11 +897,11 @@ def equal (a b : Val) : M Bool :=
     allOf (sizes :: (x.map (c.mem · b)) ++ (y.map (c.mem · a)))
   | .fcn x, .fcn y => do
     if !(← c.eq (.set (x.map Prod.fst)) (.set (y.map Prod.fst))) then return false
-    allOf (x.map fun (k, v) => do c.eq v (← c.app b k))
+    allOf (x.map fun (k, v) => do c.eq v (← part (c.app b k)))
   | _, _ =>
     if a.isFcn && b.isFcn then do
       if !(← c.eq (← domain a) (← domain b)) then return false
-      c.all (← domain a) fun k => do c.eq (← c.app a k) (← c.app b k)
+      c.all (← domain a) fun k => do c.eq (← part (c.app a k)) (← part (c.app b k))
     else if a.isSet && b.isSet then
       match a, b with
       | .lazy .nat, .lazy .nat | .lazy .int, .lazy .int | .lazy .string, .lazy .string => pure true
