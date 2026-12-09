@@ -11,12 +11,13 @@ The fragment: literals, `BOOLEAN`, state variables, primed or not, and
 `UNCHANGED e`; names bound to values or to definitions, the module's or
 `LET x == d`; operators, the module's or `LET F(x, ...) == d`, applied to
 expressions; `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in` (`Nat`
-and `Int` too), `\notin`, `\subseteq`, `\cup`, `\cap`, `\`, `Len`,
-`{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`, `*`, `\div`, `%`,
-`<`, `<=`, `>`, `>=`, unary `-`; over a set, `\A`, `\E`, `CHOOSE`,
-`{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; records
-`[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; and `CASE`,
-with `OTHER` or not. `sem_sound` states it at a step between two states.
+and `Int` too), `\notin`, `\subseteq`, `\subset`, `\supseteq`, `\supset`,
+`\cup`, `\cap`, `\`, `Len`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`,
+`+`, `-`, `*`, `\div`, `%`, `<`, `<=`, `>`, `>=`, unary `-`; over a set,
+`\A`, `\E`, `CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and
+`[x \in S |-> e]`; records `[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`,
+`@` in `e`; and `CASE`, with `OTHER` or not. `sem_sound` states it at a
+step between two states.
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -40,7 +41,7 @@ theorem op_shape (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o �
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   unfold Ctx.op; rw [hl]
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩
   all_goals first
     | (left; rfl)
