@@ -137,7 +137,7 @@ theorem preludeScope_none {o : _root_.String} (ho : o ∉ prelude.map (·.1)) : 
 
 /-- The prelude's operators the theorem covers, of their arities. -/
 def preOps : List (_root_.String × _root_.Nat) :=
-  [("Head", 1), ("Tail", 1), ("\\o", 2), ("Append", 2), ("SubSeq", 3)]
+  [("Head", 1), ("Tail", 1), ("\\o", 2), ("Append", 2), ("SubSeq", 3), ("Cardinality", 1)]
 
 omit h in
 theorem pre_reserved : ∀ p ∈ preOps, p.1 ∈ reserved := by decide
@@ -149,6 +149,7 @@ noncomputable def preludeOp (M : Model U) : _root_.String → List U → U
   | "\\o", [s, t] => M.concat s t
   | "Append", [s, e] => M.concat s (M.tuple [e])
   | "SubSeq", [s, m, n] => M.subseq s m n
+  | "Cardinality", [s] => M.cardOf s
   | _, _ => M.default
 
 omit h in
@@ -157,13 +158,14 @@ theorem preludeScope_pre {o : _root_.String} {k : _root_.Nat} (ho : (o, k) ∈ p
       ∀ (As : List (Exp U)) m, As.length = k → M.den (M.bindParams ps (As.map .exp) ++ ρ₀) d m =
         M.preludeOp o (As.map (· m)) := by
   simp only [preOps, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at ho
-  rcases ho with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  rcases ho with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   all_goals refine ⟨_, _, _, by simp only [Model.preludeScope, Model.scopeOf, prelude, List.foldl, List.lookup]; rfl, ?_⟩
   · intro As m hl; match As, hl with | [_], _ => rfl
   · intro As m hl; match As, hl with | [_], _ => rfl
   · intro As m hl; match As, hl with | [_, _], _ => rfl
   · intro As m hl; match As, hl with | [_, _], _ => rfl
   · intro As m hl; match As, hl with | [_, _, _], _ => rfl
+  · intro As m hl; match As, hl with | [_], _ => rfl
 
 omit h in
 theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> c.mem a b := by
@@ -627,7 +629,7 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {O ρ ρ' e} (hr : EnvRep M 
       rw [den_pre hr ho hargs, den_pre hr ho hargs]
       have hst : Ctx.strictOps.contains o = true := by
         simp only [preOps, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at ho
-        rcases ho with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
+        rcases ho with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
       simp only [Ctx.constLevel, lookup_eq, hw, l1, hst, Bool.and_eq_true, List.all_eq_true] at hk
       congr 1
       exact List.map_congr_left fun a ha => const_den n hr (hargs a ha) (hk.2 a ha) m₁ m₂ hm
@@ -691,7 +693,7 @@ theorem pre_rep {n : _root_.Nat} {o : _root_.String} {vs : List Val} {v : Val} (
     Rep M ι v (M.preludeOp o (vs.map (M.ofVal ι))) := by
   have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
   simp only [preOps, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at ho
-  rcases ho with ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩
+  rcases ho with ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩
   all_goals rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩ <;> simp at h1
   · have e' : (tie Oracle.exec w n).app a (.int 1) = .ok v := by rw [← e]; unfold Ctx.strict Ctx.strict1; rfl
     have := app_rep h hι (rep a (.head _)) ⟨.int 1, by rw [Wf] <;> simp, rfl⟩ e'
@@ -700,6 +702,7 @@ theorem pre_rep {n : _root_.Nat} {o : _root_.String} {vs : List Val} {v : Val} (
   · exact concat_rep h (rep a (.head _)) (rep b (.tail _ (.head _))) (by rw [← e]; unfold Ctx.strict; rfl)
   · exact append_rep h (rep a (.head _)) (rep b (.tail _ (.head _))) (by rw [← e]; unfold Ctx.strict; rfl)
   · exact subseq_rep h hι rfl (rep a (.head _)) e
+  · exact card_rep h hι (rep a (.head _)) e
 
 omit hι hw hv in
 theorem rep_canon {v : Val} {u : U} (r : Rep M ι v u) : Rep M ι v.canon u := by
@@ -1173,7 +1176,7 @@ theorem eval_rep {n : _root_.Nat}
     have hop : c.op σ ρ o args = Ctx.op.strictOp c σ ρ o args := by
       have ho' := ho
       simp only [preOps, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at ho'
-      rcases ho' with ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩
+      rcases ho' with ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩ | ⟨rfl, h1⟩
       all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩ <;> simp at h1
       all_goals unfold Ctx.op; rw [hl]; rfl
     rw [hop] at ev

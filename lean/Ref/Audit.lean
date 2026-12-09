@@ -135,6 +135,9 @@ namespace Ref
 -- Of a set expression (`SetE`: `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets), what ref gives,
 -- enumerated or kept unevaluated, stands for the set (`Ref/Spec/Lazy.lean`, `Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.ev_set_sound Spec.Model.subseteq_memRep Spec.Model.subset_setRep Spec.Model.seq_setRep Spec.Model.funSet_setRep Spec.Model.product_setRep Spec.Model.recordSet_setRep
+-- `Cardinality` of n distinct elements is n, as FiniteSets defines it by a recursive function
+-- `CHOOSE`n; ref's of an enumerated set is (`Ref/Spec/Card.lean`, `Ref/Spec/Lazy.lean`).
+#assert_axioms Spec.Model.card_enum Spec.Model.card_rep
 -- `den` reads of its scope only the names an expression mentions (`Ref/Spec/Module.lean`).
 #assert_axioms Spec.Model.den_local Spec.Model.den_local_set
 -- What ref gives an expression of the fragment in a module whose definitions mention only those

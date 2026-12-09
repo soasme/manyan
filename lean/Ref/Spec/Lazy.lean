@@ -1,4 +1,5 @@
 import Ref.Spec.Eval
+import Ref.Spec.Card
 
 /-!
 # Sets ref keeps unevaluated, in every model
@@ -1152,5 +1153,44 @@ theorem subseteq_memRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι 
     · intro hl u hu; exact hl _ ⟨u, hu, rfl⟩
     · rintro hx x ⟨u, hu, rfl⟩; exact hx u hu
   | _ => simp [Ctx.all, unknown, throw, throwThe, MonadExceptOf.throw] at et
+
+/-! ## Cardinality -/
+
+omit h in
+theorem strict1_card_set (c : Ctx) (l : List Val) : c.strict1 "Cardinality" (.set l) = (do
+    let m ← c.distinct l
+    let _ ← m.mapM fun u => c.eq u u
+    pure (.int m.length)) := by unfold Ctx.strict1; rfl
+
+omit h in
+theorem strict1_card_other (c : Ctx) (v : Val) (h1 : ∀ l, v ≠ .set l) (h2 : ∀ L, v ≠ .lazy L) :
+    c.strict1 "Cardinality" v = undef "Cardinality of a value that is not a set" := by
+  cases v <;> first | (unfold Ctx.strict1; rfl) | exact absurd rfl (h1 _) | exact absurd rfl (h2 _)
+
+/-- `Cardinality(S)` of an enumerated `S`: its distinct elements' number,
+as FiniteSets defines it in every model. -/
+theorem card_rep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r : Val} {A : U} (ra : Rep M ι a A)
+    (e : (tie Oracle.exec w k).strict "Cardinality" [a] = .ok r) : Rep M ι r (M.cardOf A) := by
+  have e' : (tie Oracle.exec w k).strict1 "Cardinality" a = .ok r := by rw [← e]; unfold Ctx.strict; rfl
+  obtain ⟨ga, wa, rfl⟩ := ra
+  cases ga with
+  | @set l gl =>
+    rw [strict1_card_set] at e'
+    obtain ⟨m, em, e'⟩ := bind_ok e'
+    obtain ⟨_, -, e'⟩ := bind_ok e'
+    cases e'
+    have gk : ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩
+    rw [distinct_eq] at em
+    have ⟨c1, c2⟩ := distinct_rep h hι rfl l [] m (by simpa using gk) em
+    have c1 : ∀ u ∈ m, u ∈ l := fun u hu => (c1 u hu).resolve_left (by simp)
+    have nd := distinct_nodup h hι l [] m (by simpa using gk) (by simp) em
+    have hA : M.ofVal ι (.set l) = M.enum (m.map (M.ofVal ι)) := by
+      rw [ofVal_set, enum_eq_iff h]; intro z; simp only [List.mem_map]
+      constructor
+      · rintro ⟨v, hv, rfl⟩; obtain ⟨u, hu, e⟩ := c2 v (by simpa using hv); exact ⟨u, hu, e.symm⟩
+      · rintro ⟨u, hu, rfl⟩; exact ⟨u, c1 u hu, rfl⟩
+    rw [hA, card_enum h nd, List.length_map]
+    exact rep_int _
+  | _ => rw [strict1_card_other _ _ (by nofun) (by nofun)] at e'; simp [undef, throw, throwThe, MonadExceptOf.throw] at e'
 
 end Ref.Spec.Model
