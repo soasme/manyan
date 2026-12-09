@@ -417,4 +417,106 @@ theorem neg_def {δ : DEnv} {m : Int} (ha : δ.val "a" = ⟨.atom, .int m⟩) :
   rw [negDef, den_arith "-" rfl (show den δ (.name "a") = _ from ha)]
   simp [den, ha, D.arith]
 
+/-! ## FiniteSets
+
+`Cardinality(S)` recurs on `SUBSET S`, which `den`'s recursive functions,
+on sets of atoms, do not reach; so this proves of `Den.card` what the
+definition says of `CS`. -/
+
+/-- A set with `n + 1` members, less one of them, has `n`. -/
+theorem Den.Count.erase {κ} {T : Den (.set κ)} {n : Nat} {x : Den κ} (h : Den.Count κ T (n + 1))
+    (hx : Den.mem κ T x) : Den.Count κ (fun y => Den.mem κ T y ∧ ¬ Den.eqv κ y x) n := by
+  obtain ⟨ys, hl, hm, hc, hp⟩ := h
+  -- membership in a set closed under `=` is holding of it
+  have hR : ∀ z, Den.mem κ (fun y => Den.mem κ T y ∧ ¬ Den.eqv κ y x) z ↔ Den.mem κ T z ∧ ¬ Den.eqv κ z x :=
+    fun z => by
+      rw [Den.mem_iff]
+      exact ⟨fun ⟨d, ⟨hd, hn⟩, e⟩ => ⟨Den.mem_congr hd (Den.eqv_symm e), fun e' => hn (Den.eqv_trans (Den.eqv_symm e) e')⟩,
+        fun h => ⟨z, h, Den.eqv_refl _ _⟩⟩
+  obtain ⟨y', hy', hxy⟩ := hc x hx
+  obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hy'
+  have hp' := List.pairwise_append.1 hp
+  have hne : ∀ z ∈ l1 ++ l2, ¬ Den.eqv κ z x := by
+    intro z hz e
+    have e' := Den.eqv_trans e hxy
+    rcases List.mem_append.1 hz with hz | hz
+    · exact hp'.2.2 z hz y' (by simp) e'
+    · exact (List.pairwise_cons.1 hp'.2.1).1 z hz (Den.eqv_symm e')
+  refine ⟨l1 ++ l2, by simp at hl ⊢; omega, fun z hz => (hR z).2 ⟨hm z (by rcases List.mem_append.1 hz with h | h <;> simp [h]), hne z hz⟩,
+    fun z hz => ?_, ?_⟩
+  · obtain ⟨hzT, hzx⟩ := (hR z).1 hz
+    obtain ⟨w, hw, e⟩ := hc z hzT
+    rcases List.mem_append.1 hw with hw | hw
+    · exact ⟨w, List.mem_append_left _ hw, e⟩
+    · rcases List.mem_cons.1 hw with rfl | hw
+      · exact absurd (Den.eqv_trans e (Den.eqv_symm hxy)) hzx
+      · exact ⟨w, List.mem_append_right _ hw, e⟩
+  · exact hp.sublist (List.Sublist.append_left (List.sublist_cons_self _ _) _)
+
+open Classical in
+/-- FiniteSets.tla: `Cardinality(S) == LET CS[T \in SUBSET S] == IF T = {} THEN 0
+ELSE 1 + CS[T \ {CHOOSE x : x \in T}] IN CS[S]`. Of a finite `S`, any `CS`
+that recurs so, whatever `CHOOSE` chooses, is `Den.card` at `S`. -/
+theorem cardinality_def {κ} {S : Den (.set κ)} {n : Nat} (hS : Den.Count κ S n)
+    (CS : Den (.set κ) → Nat) (choose : Den (.set κ) → Den κ)
+    (hc : ∀ T, (∃ y, Den.mem κ T y) → Den.mem κ T (choose T))
+    (hCS : ∀ T : Den (.set κ), (∀ y, Den.mem κ T y → Den.mem κ S y) →
+      CS T = if ∀ y, ¬ Den.mem κ T y then 0
+        else 1 + CS (fun y => Den.mem κ T y ∧ ¬ Den.eqv κ y (choose T))) :
+    CS S = Den.card κ S := by
+  rw [Den.card_eq hS]
+  suffices h : ∀ n T, Den.Count κ T n → (∀ y, Den.mem κ T y → Den.mem κ S y) → CS T = n from
+    h n S hS fun _ => id
+  intro n
+  induction n with
+  | zero =>
+    rintro T ⟨ys, hl, -, hcov, -⟩ hT
+    have h0 : ∀ y, ¬ Den.mem κ T y := fun y hy => by
+      obtain ⟨_, hy', -⟩ := hcov y hy
+      simp_all
+    rw [hCS T hT]
+    simp [h0]
+  | succ n ih =>
+    intro T hn hT
+    have ⟨ys, hl, hm, _, _⟩ := hn
+    have hy : ∃ y, Den.mem κ T y := match ys, hl with | y :: _, _ => ⟨y, hm y (by simp)⟩
+    have h0 : ¬ ∀ y, ¬ Den.mem κ T y := fun h => h _ hy.choose_spec
+    rw [hCS T hT]
+    simp only [h0, ↓reduceIte]
+    rw [ih _ (hn.erase (hc T hy)), Nat.add_comm]
+    intro y hy'
+    rw [Den.mem_iff] at hy'
+    obtain ⟨d, ⟨hd, -⟩, e⟩ := hy'
+    exact hT y (Den.mem_congr hd (Den.eqv_symm e))
+
+open Classical in
+/-- A subset of a finite set is finite. -/
+theorem Den.Count.sub {κ} {S T : Den (.set κ)} {n : Nat} (h : Den.Count κ S n)
+    (hT : ∀ y, Den.mem κ T y → Den.mem κ S y) : ∃ m, Den.Count κ T m := by
+  obtain ⟨ys, -, -, hc, hp⟩ := h
+  refine ⟨_, ys.filter (Den.mem κ T ·), rfl, fun y hy => by simpa using (List.mem_filter.1 hy).2,
+    fun z hz => ?_, hp.filter _⟩
+  obtain ⟨y, hy, e⟩ := hc z (hT z hz)
+  exact ⟨y, List.mem_filter.2 ⟨hy, by simpa using Den.mem_congr hz e⟩, e⟩
+
+open Classical in
+/-- And `Den.card` so recurs: the `CS` of `cardinality_def` is there to be had. -/
+theorem card_recurs {κ} {S : Den (.set κ)} {n : Nat} (hS : Den.Count κ S n) (choose : Den (.set κ) → Den κ)
+    (hc : ∀ T, (∃ y, Den.mem κ T y) → Den.mem κ T (choose T))
+    (T : Den (.set κ)) (hT : ∀ y, Den.mem κ T y → Den.mem κ S y) :
+    Den.card κ T = if ∀ y, ¬ Den.mem κ T y then 0
+      else 1 + Den.card κ (fun y => Den.mem κ T y ∧ ¬ Den.eqv κ y (choose T)) := by
+  obtain ⟨m, hm⟩ := hS.sub hT
+  split
+  · next h0 =>
+    exact Den.card_eq ⟨[], by rfl, by simp, fun y hy => absurd hy (h0 y), by simp⟩
+  · next h0 =>
+    have hy : ∃ y, Den.mem κ T y := Classical.not_forall_not.1 h0
+    cases m with
+    | zero =>
+      obtain ⟨ys, hl, -, hcov, -⟩ := hm
+      obtain ⟨_, h', -⟩ := hcov _ hy.choose_spec
+      simp_all
+    | succ m => rw [Den.card_eq hm, Den.card_eq (hm.erase (hc T hy)), Nat.add_comm]
+
 end Ref

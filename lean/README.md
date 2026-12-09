@@ -650,6 +650,11 @@ are proved against *Specifying Systems*' own module
 (b-1) : a = b * n + r`, which makes it floor division, and `a % b == a -
 b * (a \div b)`, of `b > 0` (`range_def`, `div_def`, `mod_def`); `\geq`, `<` and `>` from
 `\leq` (`order_defs`), and Integers' `-. a == 0 - a` (`neg_def`).
+FiniteSets' `Cardinality(S)` recurs, `CS[T \in SUBSET S]`, on sets of
+sets, which the fragment's recursive functions do not reach; of a finite
+`S`, every `CS` that recurs as the definition says, whatever `CHOOSE`
+chooses, is `Den.card` at `S` (`cardinality_def`), and `Den.card` so
+recurs (`card_recurs`).
 
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
 each depth's is (`eqSound_tie`), and of sets with nothing kept
