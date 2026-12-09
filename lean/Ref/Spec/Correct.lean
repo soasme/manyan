@@ -1,4 +1,5 @@
 import Ref.Spec.Binders
+import Ref.Spec.Lazy
 
 /-!
 # Ref's evaluator, in every model
@@ -79,10 +80,6 @@ theorem strictOp_ok {c : Ctx} {σ ρ o args v} (e : Ctx.op.strictOp c σ ρ o ar
     · rw [e2] at e; cases e
     rw [e2] at e
     exact .inr ⟨vs', rfl, e⟩
-
-omit h in
-theorem force_ground (c : Ctx) {v : Val} (g : Ground v) : c.force v = pure v := by
-  cases g <;> rfl
 
 omit h in
 theorem mapM_force (c : Ctx) : ∀ {vs : List Val}, (∀ v ∈ vs, Ground v) → vs.mapM c.force = .ok vs

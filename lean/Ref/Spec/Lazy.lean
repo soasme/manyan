@@ -19,6 +19,9 @@ def MemRep (M : Model U) (ι : _root_.String → U) (w : World) (v : Val) (S : U
   ∀ n a r, Ground a → M.Wf ι a → (tie Oracle.exec w n).mem a v = .ok r →
     (r = true ↔ M.holds (M.mem (M.ofVal ι a) S))
 
+theorem force_ground (c : Ctx) {v : Val} (g : Ground v) : c.force v = pure v := by
+  cases g <;> rfl
+
 variable (h : M.Axioms) {w : World}
 include h
 
@@ -94,10 +97,12 @@ omit h in
 theorem notFcn_not_ok {n : _root_.Nat} {v : Val} (hv : v.isFcn = false) {r : Bool} :
     (tie Oracle.exec w n).notFcn v ≠ .ok r := fun e => by
   unfold Ctx.notFcn at e
-  simp only [hv, Bool.false_eq_true, ↓reduceIte] at e
   split at e
-  · exact apart_not_ok (soft_ok e)
-  · exact apart_not_ok e
+  · simp [Val.isFcn] at hv
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte] at e
+    split at e
+    · exact apart_not_ok (soft_ok e)
+    · exact apart_not_ok e
 
 theorem memRep_funSet (hι : ∀ x y, ι x = ι y → x = y) {a b : Val} {A B : U} (ra : Rep M ι a A)
     (rb : MemRep M ι w b B) : MemRep M ι w (.lazy (.funSet a b)) (M.FuncSet A B) := fun n f r gf wf e => by
@@ -144,5 +149,110 @@ theorem memRep_funSet (hι : ∀ x y, ι x = ι y → x = y) {a b : Val} {A B : 
           subst this; rw [ey]; exact em
       | _ => simp [Ctx.all, unknown, throw, throwThe, MonadExceptOf.throw] at e
     | _ => simp only [Val.isFcn, Bool.not_false, ↓reduceIte] at e; exact absurd e (notFcn_not_ok rfl)
+
+/-- Sequences.tla's `Seq(S)`: the functions on `1..n` into `S`. -/
+theorem holds_mem_Seq {f S : U} : M.holds (M.mem f (M.Seq S)) ↔
+    ∃ n : _root_.Nat, M.holds (M.mem f (M.FuncSet (M.intvl M.one (M.ofInt n)) S)) := by
+  unfold Seq
+  rw [holds_mem_UNION h]
+  constructor
+  · rintro ⟨B, hB, hf⟩
+    obtain ⟨k, hk, rfl⟩ := (holds_mem_setOfAll h).1 hB
+    obtain ⟨n, rfl⟩ := Nat_numeral h hk
+    exact ⟨n, hf⟩
+  · rintro ⟨n, hf⟩
+    exact ⟨_, (holds_mem_setOfAll h).2 ⟨M.ofInt n, (ofInt_mem_Nat h).2 (by omega), rfl⟩, hf⟩
+
+/-- A function `seq?` takes apart is in `Seq(S)` where its elements are in `S`. -/
+theorem seq_mem_Seq {g : List (Val × Val)} {l : List Val} (wg : M.Wf ι (.fcn g)) (e : (Val.fcn g).seq? = some l)
+    {S : U} : M.holds (M.mem (M.ofVal ι (.fcn g)) (M.Seq S)) ↔ ∀ u ∈ l, M.holds (M.mem (M.ofVal ι u) S) := by
+  have hd := seq_dom (ι := ι) h e
+  rw [holds_mem_Seq h]
+  constructor
+  · rintro ⟨n, hf⟩ u hu
+    obtain ⟨-, hd', hS⟩ := (holds_mem_FuncSet h).1 hf
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
+    rw [← seq_apply h wg e hi]
+    apply hS
+    rw [← hd', hd, holds_mem_seqDom h]; exact ⟨i, hi, rfl⟩
+  · intro hl
+    refine ⟨l.length, (holds_mem_FuncSet h).2 ⟨by rw [ofVal_fcn]; exact h.fcnIsAFcn _ _, hd, fun x hx => ?_⟩⟩
+    obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
+    rw [seq_apply h wg e hi]; exact hl _ (List.getElem_mem hi)
+
+/-- A function on numbers `seq?` does not take apart is in no `Seq(S)`:
+its domain is no `1..n`. -/
+theorem fcn_not_seq {g : List (Val × Val)} (wg : M.Wf ι (.fcn g)) (gk : ∀ p ∈ g, ∃ k, p.1 = .int k)
+    (e : (Val.fcn g).seq? = none) {n : _root_.Nat} :
+    M.DOMAIN (M.ofVal ι (.fcn g)) ≠ M.intvl M.one (M.ofInt n) := fun hd => by
+  have hn := (wf_fcn.1 wg).2
+  have nd : (g.map Prod.fst).Nodup := by
+    rw [show (g.map fun p => M.ofVal ι p.1) = (g.map Prod.fst).map (M.ofVal ι) by simp] at hn
+    exact List.Pairwise.of_map _ (fun a b hab e => hab (congrArg _ e)) hn
+  rw [ofVal_fcn, DOMAIN_Fcn h, ← enum_seqDom h, enum_eq_iff h] at hd
+  obtain ⟨l, hl⟩ := seq?_some nd (n := n) fun v => by
+    simp only [keys, List.mem_map, List.mem_range]
+    constructor
+    · rintro ⟨p, hp, rfl⟩
+      obtain ⟨k, hk⟩ := gk p hp
+      obtain ⟨i, hi, ei⟩ := List.mem_map.1 ((hd _).1 (List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) hp))
+      rw [hk, ofVal_int] at ei
+      have := ofInt_inj h ei
+      exact ⟨i, List.mem_range.1 hi, by rw [hk]; congr 1⟩
+    · rintro ⟨i, hi, rfl⟩
+      obtain ⟨p, hp, ep⟩ := List.mem_map.1 ((hd _).2 (List.mem_map_of_mem (f := fun i : _root_.Nat =>
+        M.ofInt ((i : _root_.Int) + 1)) (List.mem_range.2 hi)))
+      obtain ⟨k, hk⟩ := gk p hp
+      rw [hk, ofVal_int] at ep
+      have := ofInt_inj h ep
+      exact ⟨p, hp, by rw [hk]; congr 1⟩
+  rw [e] at hl; cases hl
+
+omit h in
+/-- `\A x \in l : x \in S`, not strict, as `\in` answers of `S`. -/
+theorem allOf_memRep {v : Val} {S : U} (r : MemRep M ι w v S) {k : _root_.Nat} {l : List Val}
+    (gl : ∀ u ∈ l, Ground u ∧ M.Wf ι u) {b : Bool}
+    (e : allOf (l.map ((tie Oracle.exec w k).mem · v)) = .ok b) :
+    (b = true ↔ ∀ u ∈ l, M.holds (M.mem (M.ofVal ι u) S)) := by
+  cases b
+  · obtain ⟨m, hm, em⟩ := allOf_false e
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
+    simp only [Bool.false_eq_true, false_iff]
+    exact fun hl => by simpa using (r k u false (gl u hu).1 (gl u hu).2 em).2 (hl u hu)
+  · simp only [true_iff]
+    intro u hu
+    exact (r k u true (gl u hu).1 (gl u hu).2 (allOf_true e _ (List.mem_map_of_mem hu))).1 rfl
+
+theorem memRep_seq {v : Val} {S : U} (r : MemRep M ι w v S) : MemRep M ι w (.lazy (.seq v)) (M.Seq S) :=
+  fun n a b ga wa e => by
+  cases n with
+  | zero => exact (tie_mem_zero e).elim
+  | succ k =>
+    rw [tie_mem_succ] at e
+    unfold Ctx.member at e
+    simp only [force_ground _ ga, pure, Except.pure, bind, Except.bind] at e
+    cases ga with
+    | @fcn g g1 g2 g3 =>
+      rcases hs : (Val.fcn g).seq? with _ | l
+      · rw [hs] at e
+        unfold Ctx.notFcn at e
+        dsimp only at e
+        split at e
+        · rename_i hall
+          cases e
+          simp only [Bool.false_eq_true, false_iff]
+          rw [holds_mem_Seq h]
+          rintro ⟨n, hf⟩
+          refine fcn_not_seq h wa (fun p hp => ?_) hs ((holds_mem_FuncSet h).1 hf).2.1
+          have := List.all_eq_true.1 hall p hp
+          revert this; obtain ⟨k, v⟩ := p; cases k <;> simp
+        · exact absurd e apart_not_ok
+      · rw [hs] at e
+        have gl : ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun u hu => by
+          obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
+          have hp := seq_get hs hi
+          exact ⟨g2 _ hp, ((wf_fcn.1 wa).1 _ hp).2⟩
+        rw [allOf_memRep r gl e, seq_mem_Seq h wa hs]
+    | _ => exact absurd e (notFcn_not_ok rfl)
 
 end Ref.Spec.Model
