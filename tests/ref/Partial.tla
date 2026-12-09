@@ -1,6 +1,6 @@
 ---- MODULE Partial ----
-\* Next applies f outside its domain from x = 2: a checker that gives
-\* it a value is wrong, and ref says where.
+\* Next applies f outside its domain from x = 2: TLA⁺ leaves the next
+\* state open there, and whether it keeps Inv, and ref says where.
 EXTENDS Naturals
 VARIABLE x
 f == [i \in 0..1 |-> i + 1]

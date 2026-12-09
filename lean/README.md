@@ -765,8 +765,10 @@ What the proofs rest on but do not cover, each checked another way:
   members TLA⁺ leaves open, `{x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0}`,
   which has 1. So is what is made of a Boolean TLA⁺ leaves open, as
   `(TRUE /\ 42) \in BOOLEAN` and `IF 1 = "a" THEN 1 ELSE 1`, which may
-  be known whichever Boolean it is. A trace state the reference cannot
-  read is unknown too.
+  be known whichever Boolean it is. So are states TLA⁺ leaves open: from
+  `x = 0`, `x' = 1 \/ x' = <<>>[1]` goes to 1 and to a state TLA⁺ leaves
+  open, and `x # 1` fails at the first whatever the second is. A trace
+  state the reference cannot read is unknown too.
 - Where the semantics is exact and TLC is stricter, the reference gives
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`

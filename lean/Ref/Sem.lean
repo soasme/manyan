@@ -301,6 +301,8 @@ def soft {α} (what : String) : M α → M α
 theorem soft_ok {α} {what} {r : M α} {b} (h : soft what r = .ok b) : r = .ok b := by
   rcases r with (_ | _ | _) | _ <;> simp_all [soft]
 
+@[simp] theorem soft_pure {α} {what} {v : α} : soft what (.ok v) = .ok v := rfl
+
 /-- A part of a value: an element, a component, a function's value. -/
 abbrev part {α} : M α → M α := soft "a value with a part TLA⁺ leaves open"
 

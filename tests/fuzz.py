@@ -2357,7 +2357,7 @@ def mbt(lib, reference, runs, seed):
                     steps = model.initial() if step is None else model.next(step)
                 except ValueError as e:   # as TLC, an error: TLA+ should leave the state's steps open
                     ref = theirs(path)
-                    open_ = isinstance(ref, str) and ref.startswith("undefined")
+                    open_ = isinstance(ref, str) and ref.startswith(("undefined", "unknown: states TLA⁺ leaves open"))
                     counts["an error in mbt, undefined to lean/" if open_ else "an error in mbt, not undefined to lean/"] += 1
                     if not open_:
                         print(f"ERROR in mbt, {ref!r} to lean/: {e}\n{module}--- after\n{path}")

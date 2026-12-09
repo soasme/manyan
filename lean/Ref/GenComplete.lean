@@ -1654,7 +1654,7 @@ theorem Model.candidates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md
   rw [hu] at h
   simp only [bind, Except.bind] at h
   cases hg : genStates md.c (some s) a.2 a.1 with
-  | error => rw [hg] at h; cases h
+  | error e => rw [hg] at h; cases e <;> cases h
   | ok gs =>
     rw [hg] at h
     rw [hc] at hg
@@ -1726,7 +1726,7 @@ theorem Model.initStates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md
     rw [hu] at hcs
     simp only [bind, Except.bind] at hcs
     cases hg : genStates md.c none md.initAtom.2 md.initAtom.1 with
-    | error => rw [hg] at hcs; cases hcs
+    | error e => rw [hg] at hcs; cases e <;> cases hcs
     | ok gs =>
       rw [hg] at hcs
       rw [hc] at hg
@@ -2012,7 +2012,7 @@ theorem candidates_canon {md : Model} {n} (hc : md.c = tie O w n) (hu : md.univ 
   rw [hu] at h
   simp only [bind, Except.bind] at h
   cases hg : genStates md.c s a.2 a.1 with
-  | error => rw [hg] at h; cases h
+  | error e => rw [hg] at h; cases e <;> cases h
   | ok gs =>
     rw [hg] at h
     rw [hc] at hg

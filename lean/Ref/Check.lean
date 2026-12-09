@@ -212,7 +212,9 @@ partial def flattenParts (mods : List Module) (m : Module) (over : List (String 
   for i in m.instances do
     -- a standard module's operators are the evaluator's own
     if (find i.module).isNone && standardModules.contains i.module then continue
-    let some n := find i.module | undef s!"INSTANCE {i.module}, a module not found"
+    let some n := find i.module |
+      if libraryModules.contains i.module then unknown s!"INSTANCE {i.module}, a library module the reference does not have"
+      else undef s!"INSTANCE {i.module}, a module not found"
     let n := hideLocals (← flattenParts mods n over)
     let p := if i.name.isEmpty then "" else i.name ++ "!"
     let declared := n.vars ++ n.consts
@@ -787,11 +789,14 @@ def Model.step (md : Model) (s t : State) : M Bool :=
 def Model.atom (md : Model) (a : Expr × Env) (s t : State) : M Bool := holds md.c s (some t) a.2 a.1
 
 /-- States among which are all that `e` allows, from `s` or initial:
-the universe's, or those `e` enumerates, each plain (`plain_inj`). -/
+the universe's, or those `e` enumerates, each plain (`plain_inj`).
+Where TLA⁺ leaves some open (`x' = <<>>[1]`), they are still states, one
+for each value, and what is said of the others may hold whatever it is
+(`x' = 1 \/ x' = <<>>[1]` reaches 1): `unknown`, not `undef`. -/
 def Model.candidates (md : Model) (s : Option State) (e : Expr × Env) : M (List State) := do
   let ts ← match md.univ with
     | some u => pure u
-    | none => genStates md.c s e.2 e.1
+    | none => soft "states TLA⁺ leaves open" (genStates md.c s e.2 e.1)
   if !ts.all (State.plain md.c.w.vars) then unknown "a state with a value kept unevaluated"
   pure ts
 
