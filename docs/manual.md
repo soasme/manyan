@@ -734,9 +734,7 @@ Known gaps, not decisions, each to be closed:
   function set whose predicate fails, as `UNION {s \in SUBSET {1} : P}`:
   TLC fails with an unexpected exception, exit 255; Manyan reports it
   cannot fingerprint the state, exit 75, as TLC does for a filter of a
-  set written out. Where `x \in {y \in S : P}` in `Init` holds too
-  many elements, TLC prints no blank line after the error; Manyan
-  prints one in place of the nested expressions.
+  set written out.
 
 - In a module with semantic errors, Manyan reports only the first one SANY
   reports, and counts it as one; SANY goes on and reports every error it

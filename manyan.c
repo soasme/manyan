@@ -17542,7 +17542,10 @@ static void compare_stack(Buf *b, Value *v) {
 /* TLC's fingerprint stack trace: its call stack replaying the error;
    without one, the values with a source, innermost first. */
 static void print_unfingerprinted(Expr **fps, int n) {
-    if (!n) { evaluating_left_out(); return; }
+    if (!n) {   /* TLC's bound on a set, a Java exception, has no positions */
+        if (!error_java || strcmp(error_java, "util.WrongInvocationException")) evaluating_left_out();
+        return;
+    }
     begin_message(2147, M_ERROR);
     printf("TLC was unable to fingerprint.\n\nFingerprint Stack Trace:\n");
     if (nfrozen > 0) {
