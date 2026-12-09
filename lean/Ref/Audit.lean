@@ -19,6 +19,7 @@ import Ref.Fcns
 import Ref.Enabled
 import Ref.Ints
 import Ref.Validate
+import Ref.Spec.Facts
 import Ref.Modules
 import Ref.Temporal
 
@@ -102,5 +103,8 @@ namespace Ref
 #assert_axioms len_def head_def tail_def append_def concat_def seq_def range_def div_def mod_def order_defs neg_def cardinality_def card_recurs isFiniteSet_def
 -- -validateTrace's search finds as many of a trace's states as some behavior has (`Ref/Validate.lean`).
 #assert_axioms levels_ne traceNext_out traceNext_in reach_follows trace_inj follows_found Model.followed_iff Model.reachedNext_iff
+
+-- The trusted core, TLAPS's object logic (`Ref/Spec/Logic.lean`): its connectives, quantifiers and `{}` as Isabelle/TLA+ proves them (`Ref/Spec/Facts.lean`).
+#assert_axioms Spec.Model.holds_eq Spec.Model.holds_not Spec.Model.holds_conj Spec.Model.holds_Ex Spec.Model.holds_All Spec.Model.emptysetEmpty
 
 end Ref

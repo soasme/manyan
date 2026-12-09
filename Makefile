@@ -259,7 +259,7 @@ fuzz-prove: manyan $(TLAPS)
 
 # The reference, and the proofs about it.
 REF = lean/.lake/build/bin/ref
-$(REF): lean/Main.lean lean/Ref/*.lean lean/lakefile.toml
+$(REF): lean/Main.lean lean/Ref/*.lean lean/Ref/Spec/*.lean lean/lakefile.toml
 	cd lean && lake build
 
 # The proofs, built whenever ref is tested: lake rebuilds only what changed.
