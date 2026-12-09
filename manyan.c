@@ -11726,7 +11726,8 @@ static Value *except_update(Value *f, Path *p, int i, Expr *val, Ctx c, Expr *wh
     Value *key = p->fields[i] >= 0 ? mk_str(p->fields[i]) : eval(p->keys[i], c);
     if (!is_fcn(f) && f->kind != V_LAMBDA)
         fail("Attempted to apply EXCEPT construct to the value %s.", pretty(f));
-    if (f->kind == V_TUPLE && key->kind != V_INT) fail("Attempted to access tuple at a non integral index: %s", pretty(key));
+    /* <<>>, as TLC's empty function, has no key to compare with: the key is outside its domain */
+    if (f->kind == V_TUPLE && key->kind != V_INT && f->n) fail("Attempted to access tuple at a non integral index: %s", pretty(key));
     if (f->kind == V_FCN && f->made == MADE_RECORD && key->kind != V_STR) fail("Attempted to access record by a non-string argument: %s", pretty(key));
     int k = f->kind == V_LAMBDA ? -1 : fcn_index(f, key);
     if (k < 0) interval_arg(f, key);

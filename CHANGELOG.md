@@ -23,6 +23,11 @@ Unreleased:
   order, those that use no other first, so where several fail, the one
   reported is Apalache's, located as Apalache locates it: from its name to
   the end of its body. Found by FuzzTLA's pbt corpus with `-symbolic`.
+- An `EXCEPT` on a function over the empty set with a key that is not a
+  number, as `[x EXCEPT !["a"] = 2]` where `x` is `[i \in {} |-> 1]`,
+  warns and changes nothing, as TLC, where Manyan failed ("Attempted to
+  access tuple at a non integral index"): the key is outside its domain.
+  So does one on `<<>>`, where TLC fails. Found by FuzzTLA's gbt corpus.
 - `-symbolic` stops with an evaluation error its replay meets, as model
   checking reports it and with its status, where it called the behavior
   its own bug: an invariant that fails in a state the behavior reaches

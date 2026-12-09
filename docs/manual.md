@@ -744,6 +744,9 @@ formulas containing actions must be of forms <>[]A or []<>A") or a `CASE`
 A `CASE` is decided only where one guard is true, or none and it has an
 `OTHER`: of two true guards TLA+ chooses an arm no one knows. Where TLC
 checks a property, Manyan splits it as TLC does.
+`[<<>> EXCEPT !["a"] = 1]` is `<<>>`, with TLC's warning that the
+`EXCEPT` names a key outside the domain, as TLC gives it for
+`[i \in {} |-> 1]`, the same value; TLC fails on the tuple `<<>>`.
 
 Known gaps, not decisions, each to be closed:
 

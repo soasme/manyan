@@ -1,16 +1,8 @@
 Finished computing initial states: 1 distinct state generated.
-Error: TLC threw an unexpected exception.
-This was probably caused by an error in the spec or model.
-See the User Output or TLC Console for clues to what happened.
-The exception was a java.lang.RuntimeException
-: Attempted to access tuple at a non integral index: "m"
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
-rec = [m |-> 0]
-
-State 2: <Drop line 7, col 9 to line 7, col 19 of module except_tuple_key>
-rec = <<>>
-
-4 states generated, 3 distinct states found, 1 states left on queue.
+Warning: The EXCEPT was applied to non-existing fields of the value at
+line 11, col 19 to line 11, col 21 of module except_tuple_key
+(Use the -nowarning option to disable this warning.)
+Model checking completed. No error has been found.
+7 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
-exit 75
+exit 0
