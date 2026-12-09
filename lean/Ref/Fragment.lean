@@ -1417,6 +1417,13 @@ theorem Fcn.notFcn {α : Type} {j k} {V V' : α → Val → Prop} {F P} {G : Val
   have : F.isFcn := by rcases h.2 with ⟨g, rfl, -⟩ | ⟨S, x, e, ρ, σ, rfl, -⟩ <;> rfl
   simp only [Ctx.notFcn, this, ite_true]; exact h.notFinite hf hg
 
+/-- A function not a sequence is in no set of sequences: `apart`, FALSE here, where a key is not a number. -/
+theorem notFcn_fcn (i : Nat) (g : List (Val × Val)) : (tie (.classical χ) w i).notFcn (.fcn g) = pure false := by
+  unfold Ctx.notFcn; dsimp only
+  split
+  · rfl
+  · rw [tie_O]; rfl
+
 /-- An enumerated function's domain, the keys of its pairs. -/
 theorem Fcn.keys {α : Type} {j k} {V V' : α → Val → Prop} {g P} {G : Val → α} (h : Fcn χ w j k V V' (.fcn g) P G) : ∀ v, v ∈ g.map Prod.fst ↔ P v := by
   rcases h.2 with ⟨_, e, hg, hc, -⟩ | ⟨_, _, _, _, _, e, -⟩ <;> cases e
@@ -3121,6 +3128,7 @@ theorem ProdVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ fs Ts g F R}
         · rename_i hlen
           refine Good.pure ⟨fun h => (nomatch h), fun h => absurd h (notRec _ (by simpa using hlen) hk')⟩
       · rename_i hl
+        rw [notFcn_fcn]
         refine Good.pure ⟨fun h => (nomatch h), fun h => ?_⟩
         obtain ⟨l, hl'⟩ := seq?_some hgn fun v => (hdom v).symm.trans ((Den.mem_recs.1 h).1 v)
         exact absurd hl' (by rw [hl]; simp)
@@ -3216,6 +3224,7 @@ theorem SeqVal.mem_good (n) (hn : n ≤ k) (hk : k ≤ j) {κ S g F R} (hF : Fit
           subst e
           exact h2 _ (hfst ▸ List.mem_map_of_mem hq)
       · rename_i hl
+        rw [notFcn_fcn]
         refine Good.pure ⟨fun h => (nomatch h), fun h => ?_⟩
         obtain ⟨m, hm⟩ := Den.mem_seqs.1 h
         obtain ⟨l, hl'⟩ := seq?_some hgn fun v => (hdom v).symm.trans ((Den.mem_recs.1 hm).1 v)

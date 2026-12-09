@@ -113,3 +113,5 @@ unknown: a string, which TLAPS has as the sequence of its characters (\in a set 
 unknown: two values TLA⁺ leaves open, which may be one
 unknown: two values TLA⁺ leaves open, which may be one
 undefined: \div by a number that is not positive
+undefined: \in a set of sequences of a function on a value that is not a number
+FALSE

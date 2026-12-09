@@ -565,12 +565,19 @@ def notFinite : Val → M Bool
   | _ => pure false
 
 /-- `v \in S` for a set `S` of functions, `v` not one the reference
-writes as a finite one: `FALSE` for a function, open for a value of
-another kind, which TLA⁺ may let be one, as a string is. -/
+writes as a finite one, or of sequences, `v` not one: `FALSE` for a
+function, open for a value of another kind, which TLA⁺ may let be one,
+as a string is. A function on a value not a number is open too: TLA⁺
+may let the value be a number (in ZF `TRUE` is `1`), the function a
+sequence. -/
 def notFcn (v : Val) : M Bool :=
-  if v.isFcn then notFinite v else
-  let r := c.O.apart "\\in a set of functions of a value that is not one"
-  if v matches .str _ then soft "a string, which TLAPS has as the sequence of its characters" r else r
+  match v with
+  | .fcn g => if g.all (·.1 matches .int _) then pure false
+              else c.O.apart "\\in a set of sequences of a function on a value that is not a number"
+  | v =>
+    if v.isFcn then notFinite v else
+    let r := c.O.apart "\\in a set of functions of a value that is not one"
+    if v matches .str _ then soft "a string, which TLAPS has as the sequence of its characters" r else r
 
 /-- A function of a recursive definition on a finite domain, enumerated
 for an operator that needs its graph. -/

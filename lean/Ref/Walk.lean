@@ -302,10 +302,14 @@ theorem subseteq_rel (A B) : r.R (c1.subseteq A B) (c2.subseteq A B) :=
 
 theorem notFcn_rel (v) : r.R (c1.notFcn v) (c2.notFcn v) := by
   unfold Ctx.notFcn; split
-  · exact r.refl
-  · dsimp only; split
-    · exact r.soft _ (h.O.apart _)
+  · split
+    · exact r.refl
     · exact h.O.apart _
+  · split
+    · exact r.refl
+    · dsimp only; split
+      · exact r.soft _ (h.O.apart _)
+      · exact h.O.apart _
 
 theorem kinds_rel (a b) : r.R (c1.kinds a b) (c2.kinds a b) := by
   unfold Ctx.kinds; split
