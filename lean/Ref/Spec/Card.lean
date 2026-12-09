@@ -249,4 +249,35 @@ theorem selectOf_seq {s : U} {l : List U} (hL : M.Len s = M.ofInt l.length)
       exact next i (by omega) _ (ih (by omega))
   rw [key _ (Nat.le_refl _), List.take_length]
 
+/-- A value at each natural, the next by `G` of a function with this one. -/
+noncomputable def natVals (M : Model U) (G : U → U → U) : _root_.Nat → U
+  | 0 => G M.emptyset (M.numeral 0)
+  | j + 1 => G (M.Fcn M.Nat fun _ => natVals M G j) (M.numeral (j + 1))
+
+attribute [local instance] Classical.propDecidable in
+/-- `f[n \in Nat] == G(f, n)`, `G` at `0` not of `f` and at `n + 1` of `f`
+only by `f[n]`: the function `CHOOSE` picks satisfies it. -/
+theorem natRec_fix (G : U → U → U) (h0 : ∀ f f', G f (M.numeral 0) = G f' (M.numeral 0))
+    (hs : ∀ f f' j, M.fapply f (M.numeral j) = M.fapply f' (M.numeral j) →
+      G f (M.numeral (j + 1)) = G f' (M.numeral (j + 1))) :
+    let F := M.Choice fun f => M.eq f (M.Fcn M.Nat (G f))
+    F = M.Fcn M.Nat (G F) := by
+  intro F
+  let idx : U → _root_.Nat := fun n => if hn : ∃ j, n = M.numeral j then Classical.choose hn else 0
+  have hidx : ∀ j, idx (M.numeral j) = j := fun j => by
+    have hn : ∃ i, M.numeral j = M.numeral i := ⟨j, rfl⟩
+    simp only [idx, hn, dite_true]
+    exact (numeral_inj h (Classical.choose_spec hn)).symm
+  let g := M.Fcn M.Nat fun n => M.natVals G (idx n)
+  have hg : M.holds (M.eq g (M.Fcn M.Nat (G g))) := by
+    refine holds_eq.2 (Fcn_congr h fun n hn => ?_)
+    obtain ⟨j, rfl⟩ := Nat_numeral h hn
+    rw [hidx]
+    cases j with
+    | zero => exact h0 _ _
+    | succ i =>
+      refine hs _ _ i ?_
+      rw [Fcn_apply h (numeral_mem_Nat h i), Fcn_apply h (numeral_mem_Nat h i), hidx]
+  exact holds_eq.1 (M.chooseI (fun f => M.eq f (M.Fcn M.Nat (G f))) _ hg)
+
 end Ref.Spec.Model
