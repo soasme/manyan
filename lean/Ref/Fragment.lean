@@ -5023,8 +5023,18 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
       (den ((δ'.bind "$self" ⟨.fcn κ, F⟩).bind x ⟨.atom, v⟩) e).get κ) hG
     have hn : ∀ l, S = .set l → l.Nodup := fun l e => by
       subst e; exact nodup_atoms hc fun u hu => hS.2.2.1 u ((hS.2.2.2.1 _ rfl u).1 hu)
+    -- Kept unevaluated, and over an enumerated set forced: as claimed either way.
+    suffices hF : FitsD χ w j k (.fcn κ) (den δ' (.bind .recfcn x s e)) (.lazy (.fcn S x e ρ' σ)) by
+      have hk := Good.whole (c := tie (.classical χ) w n) (σ := σ)
+        (why := "a set or function kept unevaluated where the next state is not complete yet")
+        (k := fun σ => pure (.lazy (.fcn S x e ρ' σ)))
+        (Good.pure (Φ := FitsD χ w j k (.fcn κ) (den δ' (.bind .recfcn x s e))) hF)
+      cases S with
+      | set l => exact hk.bind fun _ h => h.force (by omega) (by omega)
+      | lazy l => cases l <;> first | exact Good.unknown | (dsimp only; split <;> first | exact hk | exact Good.unknown)
+      | _ => exact Good.unknown
     -- Its body at each level and depth below, with the function as claimed there.
-    refine Good.whole <| Good.pure ⟨_, dR, recfcn_fits (fun v hv => hS.2.2.1 v hv) hS hn
+    refine ⟨_, dR, recfcn_fits (fun v hv => hS.2.2.1 v hv) hS hn
       fun j' k' hb F hF hFe i hi a ha => ?_⟩
     subst hFe
     have hb' : Below j' k' j k := by rcases hb with ⟨rfl, h⟩ | h; exact .inl ⟨rfl, by omega⟩; exact .inr h

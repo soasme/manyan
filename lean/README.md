@@ -782,7 +782,13 @@ What the proofs rest on but do not cover, each checked another way:
   unknown: `1 \in (3 \cup {1})` is TRUE. So are states TLA⁺ leaves open: from
   `x = 0`, `x' = 1 \/ x' = <<>>[1]` goes to 1 and to a state TLA⁺ leaves
   open, and `x # 1` fails at the first whatever the second is. A trace
-  state the reference cannot read is unknown too.
+  state the reference cannot read is unknown too. So is a recursive
+  function over an enumerated set some of whose values the reference
+  cannot compute: `f[x \in S] == e` is `CHOOSE f : f = [x \in S |-> e]`,
+  with values only where some function satisfies it, and the reference
+  knows one does where it computes every value. So
+  `LET f[x \in {1, 2}] == IF x = 1 THEN 7 ELSE 1 + f[2] IN f[1]` is
+  unknown, where TLC says 7.
 - Where the semantics is exact and TLC is stricter, the reference gives
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`

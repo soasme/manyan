@@ -391,6 +391,30 @@ def pairs {α} : List α → List (α × α)
   | [] => []
   | a :: l => l.map (a, ·) ++ pairs l
 
+/-- `e` names `f` only as `f[x - 1]`, and binds neither. -/
+partial def Expr.predOnly (f x : String) : Expr → Bool
+  | .op "app" [.name g, a] =>
+    if g == f then (match a with | .op "-" [.name y, .int k] => y == x && k == 1 | _ => false)
+    else a.predOnly f x
+  | .name g => g != f
+  | .op o args => o != f && args.all (·.predOnly f x)
+  | .bind _ y s b => y != f && y != x && s.predOnly f x && b.predOnly f x
+  | .lambda ps b => !ps.contains f && !ps.contains x && b.predOnly f x
+  | .record fs | .recordSet fs => fs.all (·.2.predOnly f x)
+  | .except g us => g.predOnly f x && us.all fun (p, v) => p.all (·.predOnly f x) && v.predOnly f x
+  | .letIn y ps d b => y != f && y != x && !ps.contains f && !ps.contains x && d.predOnly f x && b.predOnly f x
+  | .case arms o => arms.all (fun (p, a) => p.predOnly f x && a.predOnly f x) && o.all (·.predOnly f x)
+  | _ => true
+
+/-- The body of `f[x \in Nat] == IF x = 0 THEN a ELSE b`, `f` not in `a`
+and in `b` only as `f[x - 1]`: by recursion on the naturals, some
+function satisfies the definition. -/
+def Expr.byPred (x : String) : Expr → Bool
+  | .letIn f [] (.name "$self") (.op "IF" [.op "=" [.name y, .int k], a, b])
+  | .letIn f [] (.name "$self") (.op "IF" [.op "=" [.int k, .name y], a, b]) =>
+    y == x && k == 0 && !(a.uses.contains f) && b.predOnly f x
+  | _ => false
+
 namespace Ctx
 variable (c : Ctx)
 
@@ -518,6 +542,13 @@ another kind, which TLA⁺ may let be one, as a string is. -/
 def notFcn (v : Val) : M Bool :=
   if v.isFcn then notFinite v else c.O.apart "\\in a set of functions of a value that is not one"
 
+/-- A function of a recursive definition on a finite domain, enumerated
+for an operator that needs its graph. -/
+def force (v : Val) : M Val :=
+  match v with
+  | .lazy (.fcn (.set ks) ..) => do c.mkFcn (← ks.mapM fun k => do pure (k, ← part (c.app v k)))
+  | v => pure v
+
 /-- A sequence's elements. A function kept unevaluated over a set not
 enumerated may be one: `notFinite` tells. -/
 def seqArg (v : Val) : M (List Val) :=
@@ -556,7 +587,15 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   | .fcn => match S with
     | .set l => do c.mkFcn (← l.mapM fun v => do pure (v, ← part (at_ v)))
     | _ => if S.isSet then keep (.fcn S x body ρ) else unknown "[x \\in S |-> e] of a value whose elements TLA⁺ leaves open"
-  | .recfcn => if S.isSet then keep (.fcn S x body ρ) else unknown "f[x \\in S] == e of a value whose elements TLA⁺ leaves open"
+  -- `f[x \in S] == e` is `CHOOSE f : f = [x \in S |-> e]`: its values are
+  -- TLA⁺'s only where some function satisfies the definition. Over an
+  -- enumerated set, the values computed each make one; over `Nat`,
+  -- recursion on `n - 1` does.
+  | .recfcn => match S with
+    | .set _ => do c.force (← keep (.fcn S x body ρ))
+    | .lazy .nat => if body.byPred x then keep (.fcn S x body ρ) else unknown
+        "a recursive function over Nat, not by recursion on n - 1: TLA⁺ gives it values only where some function satisfies its definition"
+    | _ => unknown "a recursive function over a set not enumerated: TLA⁺ gives it values only where some function satisfies its definition"
   | .select => do tuple <$> (← seqArg S).filterM test
 
 /-- An operator of Integers, if `o` is one. -/
@@ -758,13 +797,6 @@ def unchanged (σ : St) (ρ : Env) (e : Expr) : M Bool := do
   if σ.primed then undef "UNCHANGED under a prime" else
   if c.constLevel 100 ρ e then pure true else
   c.eq (← c.ev (.mk σ.cur σ.nxt true) ρ e) (← c.ev σ ρ e)
-
-/-- A function of a recursive definition on a finite domain, enumerated
-for an operator that needs its graph. -/
-def force (v : Val) : M Val :=
-  match v with
-  | .lazy (.fcn (.set ks) ..) => do c.mkFcn (← ks.mapM fun k => do pure (k, ← part (c.app v k)))
-  | v => pure v
 
 def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   match c.lookup ρ o, args with

@@ -336,6 +336,17 @@ namespace Ctx
 variable {r : Rel} {E : St → St → Prop} {c1 c2 : Ctx} (h : CRel r E c1 c2)
 include h
 
+theorem force_rel (v) : r.R (c1.force v) (c2.force v) := by
+  unfold Ctx.force; walk
+
+end Ctx
+
+macro_rules | `(tactic| walk_step) => `(tactic| exact Ctx.force_rel ‹CRel _ _ _ _› _)
+
+namespace Ctx
+variable {r : Rel} {E : St → St → Prop} {c1 c2 : Ctx} (h : CRel r E c1 c2)
+include h
+
 theorem binder_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ b x S body) :
     r.R (c1.binder σ1 ρ b x S body) (c2.binder σ2 ρ b x S body) := by
   unfold Ctx.binder
@@ -359,9 +370,6 @@ theorem strict_rel (o vs) : r.R (c1.strict o vs) (c2.strict o vs) := by
 theorem unchanged_rel {σ1 σ2} (hσ : E σ1 σ2) (ρ e) : r.R (c1.unchanged σ1 ρ e) (c2.unchanged σ2 ρ e) := by
   unfold Ctx.unchanged; rw [← h.S.primed hσ, Ctx.constLevel_w h.w]; walk
 
-theorem force_rel (v) : r.R (c1.force v) (c2.force v) := by
-  unfold Ctx.force; walk
-
 theorem lookupIn_rel (a) : ∀ g, r.R (c1.lookupIn a g) (c2.lookupIn a g)
   | [] => r.refl
   | _ :: g => by unfold Ctx.lookupIn; apply r.bind (h.eq _ _); intro _; exact r.ite r.refl (lookupIn_rel a g)
@@ -373,7 +381,6 @@ macro_rules | `(tactic| walk_step) => `(tactic| with_reducible first
   | exact Ctx.binder_rel ‹CRel _ _ _ _› ‹_› _ _ _ _ _
   | exact Ctx.update_rel ‹CRel _ _ _ _› ‹_› _ _ _ _
   | exact Ctx.unchanged_rel ‹CRel _ _ _ _› ‹_› _ _
-  | exact Ctx.force_rel ‹CRel _ _ _ _› _
   | exact Ctx.lookupIn_rel ‹CRel _ _ _ _› _ _)
 
 namespace Ctx
