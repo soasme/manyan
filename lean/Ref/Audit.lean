@@ -97,7 +97,7 @@ namespace Ref
 -- A part of a temporal formula of constant level, which `toLtl` folds, is the same in every state (`Ref/Const.lean`).
 #assert_axioms tie_const
 -- The formula `toLtl` writes of a temporal formula holds of a behavior just where the formula means it does, `[]`, `<>`, `~>`, `WF` and `SF` as Specifying Systems defines them (`Ref/Temporal.lean`).
-#assert_axioms toLtl_sat wf_logic sf_logic Model.check_holds_tsat
+#assert_axioms toLtl_sat wf_logic sf_logic Model.check_holds_tsat Model.check_holds_spec
 -- The built-ins' denotations are those of the standard modules' own definitions (`Ref/Modules.lean`).
 #assert_axioms len_def head_def tail_def append_def concat_def seq_def range_def div_def mod_def order_defs neg_def cardinality_def card_recurs
 -- -validateTrace's search finds as many of a trace's states as some behavior has (`Ref/Validate.lean`).

@@ -730,6 +730,18 @@ def Ltl.holdsInit (c : Ctx) (s : State) : Formula → M Bool
   | .atom (e, ρ) pos => do pure ((← c.ev (.mk [] (some s) true) ρ e >>= asBool) == pos)
   | _ => unknown "a temporal formula about the initial state"
 
+/-- A conjunct of a specification that is of its first state: an atom,
+or `FALSE`. -/
+def Ltl.initPart : Formula → Option Formula
+  | .atom a pos => some (.atom a pos)
+  | .ff => some (.atom (.bool false, []) true)
+  | _ => none
+
+/-- A conjunct of a specification that every step satisfies: `[]A`. -/
+def Ltl.boxPart : Formula → Option (Expr × Env)
+  | .always (.atom a true) => some a
+  | _ => none
+
 /-- The model a module, its configuration and a universe give: with no
 universe, one whose behaviors can be checked but not searched. -/
 def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
@@ -749,19 +761,10 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
     | some s, _, _ => do
       let parts := (← toLtl c [] true (.name s)).conjuncts
-      let mut init := []
-      let mut box := []
-      let mut nexts := []
-      let mut fair := []
-      for p in parts do
-        match p with
-        | .atom .. => init := init ++ [p]
-        | .ff => init := init ++ [.atom (.bool false, []) true]
-        | .always (.atom (e, ρ) true) =>
-          box := box ++ [(e, ρ)]
-          if let .op "[A]_" [a, _] := e then nexts := nexts ++ [(a, ρ)]
-        | f => fair := fair ++ [f]
-      pure (init, box, nexts.head?, fair)
+      let box := parts.filterMap Ltl.boxPart
+      let nexts := box.filterMap fun (e, ρ) => match e with | .op "[A]_" [a, _] => some (a, ρ) | _ => none
+      pure (parts.filterMap Ltl.initPart, box, nexts.head?,
+            parts.filter fun p => (Ltl.initPart p).isNone && (Ltl.boxPart p).isNone)
     | none, some i, some n =>
       pure ([Ltl.atom (.name i, []) true], [(Expr.op "[A]_" [.name n, vars], ([] : Env))], some (Expr.name n, ([] : Env)), [])
     | _, _, _ => undef "a configuration without SPECIFICATION or INIT and NEXT"

@@ -151,7 +151,10 @@ its atoms have values (`toLtl_sat`). A part folded is the same in every
 state: an expression of constant level, of no variable, prime, `ENABLED`
 or `UNCHANGED`, evaluates alike in every state (`tie_const`). So where `ref model` says a property holds, it
 holds, so defined, of every fair run of the system it searched along
-which its atoms have values (`Model.check_holds_tsat`).
+which its atoms have values (`Model.check_holds_tsat`); and the fairness
+of a specification is of its own conjuncts (`mkModel_fairness`), so of
+every run it searched that satisfies the specification, so defined
+(`Model.check_holds_spec`).
 Where it finds a fair cycle, the tableau gives its counterexample as a
 lasso, and `ref model` reports the violation only if the lasso passes
 `Model.validate`, the check `ref trace` makes. A lasso that passes is a
