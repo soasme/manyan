@@ -1634,8 +1634,7 @@ theorem Model.candidates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md
     (hc : md.c = tie O w n) (hu : md.univ = none) {s : State} (hgs : ∀ p ∈ s, p.2.ground) {a cs}
     (h : md.candidates (some s) a = .ok cs) (t' : State) (ho' : State.Ordered w.vars t')
     (hg' : ∀ p ∈ t', p.2.ground) (hc' : ∀ p ∈ t', Canon p.2)
-    (ha : holds md.c s (some t') a.2 a.1 = .ok true) : t' ∈ cs := by
-  have ha : Allows (O := O) (w := w) s t' a.2 a.1 := ⟨n, by unfold holds at ha; rw [hc] at ha; exact bind_asBool ha⟩
+    (ha : Allows (O := O) (w := w) s t' a.2 a.1) : t' ∈ cs := by
   unfold Model.candidates at h
   rw [hu] at h
   simp only [bind, Except.bind] at h
@@ -1659,20 +1658,22 @@ theorem Model.steps_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Mo
     (ho' : State.Ordered w.vars t') (hg' : ∀ p ∈ t', p.2.ground)
     (hc' : ∀ p ∈ t', Canon p.2) (hst : md.step s t' = .ok true) : t' ∈ ts := by
   unfold Model.steps at h
-  cases hb : md.box with
-  | nil => rw [hb] at h; cases h
-  | cons a rest =>
-    rw [hb] at h
-    simp only [List.head?, bind, Except.bind] at h
-    cases hcs : md.candidates (some s) a with
-    | error => rw [hcs] at h; cases h
-    | ok cs =>
-      rw [hcs] at h
-      have hall := allM_ok hst
-      simp only [ite_true] at hall
-      rw [hb] at hall
-      exact (filterM_ok h t').2 ⟨Model.candidates_complete hO hA hc hu hgs hcs t' ho' hg' hc'
-        (hall a (.head _)), hst⟩
+  simp only [bind, Except.bind] at h
+  cases hcs : md.candidates (some s) md.stepAtom with
+  | error => rw [hcs] at h; cases h
+  | ok cs =>
+    rw [hcs] at h
+    have ha : Allows (O := O) (w := w) s t' md.stepAtom.2 md.stepAtom.1 := by
+      unfold Model.stepAtom
+      cases hb : md.box with
+      | nil => exact ⟨1, by simp [sem, tie, Ctx.eval, Val.canon, Functor.map, Except.map, pure, Except.pure]⟩
+      | cons a rest =>
+        have hall := allM_ok hst
+        simp only [ite_true] at hall
+        rw [hb] at hall
+        have := hall a (.head _)
+        exact ⟨n, by unfold holds at this; rw [hc] at this; exact bind_asBool this⟩
+    exact (filterM_ok h t').2 ⟨Model.candidates_complete hO hA hc hu hgs hcs t' ho' hg' hc' ha, hst⟩
 
 /-- Every state the initial predicate allows, each variable given a value
 with nothing kept unevaluated, in order, is one `Model.initStates` gives,
@@ -1682,13 +1683,15 @@ theorem Model.initStates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md
     (ho' : State.Ordered w.vars t') (hg' : ∀ p ∈ t', p.2.ground)
     (hc' : ∀ p ∈ t', Canon p.2) (hi : md.init.allM (·.holdsInit md.c t') = .ok true) : t' ∈ ts := by
   unfold Model.initStates at h
-  split at h
-  next a hf =>
-    simp only [bind, Except.bind] at h
-    have hmem := List.mem_of_find?_eq_some hf
-    have hall := allM_ok hi
-    simp only [ite_true] at hall
-    have ha : Allows (O := O) (w := w) none t' a.2 a.1 := ⟨n, by
+  simp only [bind, Except.bind] at h
+  have ha : Allows (O := O) (w := w) none t' md.initAtom.2 md.initAtom.1 := by
+    unfold Model.initAtom
+    split
+    next a hf =>
+      have hmem := List.mem_of_find?_eq_some hf
+      have hall := allM_ok hi
+      simp only [ite_true] at hall
+      refine ⟨n, ?_⟩
       have := hall _ hmem
       simp only [Ltl.holdsInit] at this
       rw [hc] at this
@@ -1698,26 +1701,26 @@ theorem Model.initStates_complete (hO : ORel Refines.rel O O) (hA : O.Apart) {md
         rw [hx] at this
         simp [bind, Except.bind, pure, Except.pure] at this
         subst this
-        exact bind_asBool hx⟩
-    cases hcs : md.candidates none a with
-    | error => rw [hcs] at h; cases h
-    | ok cs =>
-      rw [hcs] at h
-      unfold Model.candidates at hcs
-      rw [hu] at hcs
-      simp only [bind, Except.bind] at hcs
-      cases hg : genStates md.c none a.2 a.1 with
-      | error => rw [hg] at hcs; cases hcs
-      | ok gs =>
-        rw [hg] at hcs
-        rw [hc] at hg
-        have hin := genStates_complete hO hA n none (fun _ e => by cases e) hg t' ho' hg' hc' ha
-        by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
-        · simp [hp, unknown] at hcs
-        · simp [hp, pure, Except.pure] at hcs
-          subst hcs
-          exact (filterM_ok h t').2 ⟨hin, hi⟩
-  next => cases h
+        exact bind_asBool hx
+    next => exact ⟨1, by simp [sem, tie, Ctx.eval, Val.canon, Functor.map, Except.map, pure, Except.pure]⟩
+  cases hcs : md.candidates none md.initAtom with
+  | error => rw [hcs] at h; cases h
+  | ok cs =>
+    rw [hcs] at h
+    unfold Model.candidates at hcs
+    rw [hu] at hcs
+    simp only [bind, Except.bind] at hcs
+    cases hg : genStates md.c none md.initAtom.2 md.initAtom.1 with
+    | error => rw [hg] at hcs; cases hcs
+    | ok gs =>
+      rw [hg] at hcs
+      rw [hc] at hg
+      have hin := genStates_complete hO hA n none (fun _ e => by cases e) hg t' ho' hg' hc' ha
+      by_cases hp : (!gs.all (State.plain md.c.w.vars)) = true
+      · simp [hp, unknown] at hcs
+      · simp [hp, pure, Except.pure] at hcs
+        subst hcs
+        exact (filterM_ok h t').2 ⟨hin, hi⟩
 
 
 /-! ## Each state enumeration gives is in order -/
@@ -2018,18 +2021,14 @@ theorem Model.steps_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Model} 
   refine ⟨fun ht => ?_, fun ⟨ho', hg', hc', hst⟩ =>
     Model.steps_complete hO hA hc hu hgs h t' ho' hg' hc' hst⟩
   unfold Model.steps at h
-  cases hb : md.box with
-  | nil => rw [hb] at h; cases h
-  | cons a rest =>
-    rw [hb] at h
-    simp only [List.head?, bind, Except.bind] at h
-    cases hcs : md.candidates (some s) a with
-    | error => rw [hcs] at h; cases h
-    | ok cs =>
-      rw [hcs] at h
-      obtain ⟨hin, hst⟩ := (filterM_ok h t').1 ht
-      exact ⟨(candidates_canon hc hu hcs t' hin).1, (candidates_canon hc hu hcs t' hin).2.1,
-        (candidates_canon hc hu hcs t' hin).2.2, hst⟩
+  simp only [bind, Except.bind] at h
+  cases hcs : md.candidates (some s) md.stepAtom with
+  | error => rw [hcs] at h; cases h
+  | ok cs =>
+    rw [hcs] at h
+    obtain ⟨hin, hst⟩ := (filterM_ok h t').1 ht
+    exact ⟨(candidates_canon hc hu hcs t' hin).1, (candidates_canon hc hu hcs t' hin).2.1,
+      (candidates_canon hc hu hcs t' hin).2.2, hst⟩
 
 /-- `Model.moves`, which the deadlock check asks, wherever it answers,
 says whether the action allows a step from `s` to some state of values
@@ -2052,7 +2051,8 @@ theorem Model.moves_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Model} 
     · simp only [Bool.false_eq_true, ite_false] at this
       simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
       intro t' ho' hg' hc' ht
-      have := (this t' (Model.candidates_complete hO hA hc hu hgs hcs t' ho' hg' hc' ht)).symm.trans
+      have := (this t' (Model.candidates_complete hO hA hc hu hgs hcs t' ho' hg' hc'
+        ⟨n, by unfold holds at ht; rw [hc] at ht; exact bind_asBool ht⟩)).symm.trans
         ((hp t').2 ht)
       cases this
     · simp only [ite_true] at this
@@ -2070,17 +2070,14 @@ theorem Model.initStates_iff (hO : ORel Refines.rel O O) (hA : O.Apart) {md : Mo
   refine ⟨fun ht => ?_, fun ⟨ho', hg', hc', hi⟩ =>
     Model.initStates_complete hO hA hc hu h t' ho' hg' hc' hi⟩
   unfold Model.initStates at h
-  split at h
-  next a hf =>
-    simp only [bind, Except.bind] at h
-    cases hcs : md.candidates none a with
-    | error => rw [hcs] at h; cases h
-    | ok cs =>
-      rw [hcs] at h
-      obtain ⟨hin, hi⟩ := (filterM_ok h t').1 ht
-      have := candidates_canon hc hu hcs t' hin
-      exact ⟨this.1, this.2.1, this.2.2, hi⟩
-  next => cases h
+  simp only [bind, Except.bind] at h
+  cases hcs : md.candidates none md.initAtom with
+  | error => rw [hcs] at h; cases h
+  | ok cs =>
+    rw [hcs] at h
+    obtain ⟨hin, hi⟩ := (filterM_ok h t').1 ht
+    have := candidates_canon hc hu hcs t' hin
+    exact ⟨this.1, this.2.1, this.2.2, hi⟩
 
 
 /-! ## The search tells its states apart -/
@@ -2135,26 +2132,22 @@ theorem Model.candidates_plain {md : Model} {s a cs} (h : md.candidates s a = .o
 theorem Model.initStates_plain {md : Model} {ts} (h : md.initStates = .ok ts) :
     ∀ t ∈ ts, t.plain md.c.w.vars := by
   unfold Model.initStates at h
-  split at h
-  · simp only [bind, Except.bind] at h
-    cases hc : md.candidates none _ with
-    | error => rw [hc] at h; cases h
-    | ok cs =>
-      rw [hc] at h
-      exact fun t ht => Model.candidates_plain hc t ((filterM_ok h t).1 ht).1
-  · cases h
+  simp only [bind, Except.bind] at h
+  cases hc : md.candidates none md.initAtom with
+  | error => rw [hc] at h; cases h
+  | ok cs =>
+    rw [hc] at h
+    exact fun t ht => Model.candidates_plain hc t ((filterM_ok h t).1 ht).1
 
 theorem Model.steps_plain {md : Model} {s ts} (h : md.steps s = .ok ts) :
     ∀ t ∈ ts, t.plain md.c.w.vars := by
   unfold Model.steps at h
-  split at h
-  · simp only [bind, Except.bind] at h
-    cases hc : md.candidates (some s) _ with
-    | error => rw [hc] at h; cases h
-    | ok cs =>
-      rw [hc] at h
-      exact fun t ht => Model.candidates_plain hc t ((filterM_ok h t).1 ht).1
-  · cases h
+  simp only [bind, Except.bind] at h
+  cases hc : md.candidates (some s) md.stepAtom with
+  | error => rw [hc] at h; cases h
+  | ok cs =>
+    rw [hc] at h
+    exact fun t ht => Model.candidates_plain hc t ((filterM_ok h t).1 ht).1
 
 theorem Model.initial_plain {md : Model} {init out} (h : md.initial = .ok (init, out)) :
     ∀ t ∈ init, t.plain md.c.w.vars := by
