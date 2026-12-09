@@ -105,8 +105,15 @@ theorem boolean {a b : M Bool} (h : Refines a b) : Refines (Ref.boolean a) (Ref.
   · obtain ⟨_, rfl⟩ := h; exact ⟨_, rfl⟩
   · cases h; exact refl
 
+theorem settle {a b : M Bool} (h : Refines a b) : Refines (Ref.settle a) (Ref.settle b) := by
+  rcases a with (_ | _ | _) | _
+  · obtain ⟨_, rfl⟩ := h; exact unknown
+  · exact unknown
+  · obtain ⟨_, rfl⟩ := h; exact unknown
+  · cases h; exact refl
+
 /-- `Refines` is kept by the evaluator. -/
-abbrev rel : Rel := ⟨Refines, refl, bind, anyStep, gate, boolean⟩
+abbrev rel : Rel := ⟨Refines, refl, bind, anyStep, gate, boolean, settle⟩
 
 end Refines
 

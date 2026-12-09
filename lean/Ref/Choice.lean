@@ -163,7 +163,7 @@ theorem distinct_apart (c : Ctx) {l : List Val} (hl : l.Pairwise fun a b => c.eq
     c.distinct l = .ok l := by
   have : ∀ (l out : List Val), (∀ v ∈ l, ∀ u ∈ out, c.eq v u = .ok false) →
       l.Pairwise (fun a b => c.eq b a = .ok false) →
-      l.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) out =
+      l.foldlM (fun out v => do pure (if ← settle (anyOf (out.map (c.eq v))) then out else out ++ [v])) out =
         .ok (out ++ l) := by
     intro l
     induction l with
@@ -179,7 +179,7 @@ theorem distinct_apart (c : Ctx) {l : List Val} (hl : l.Pairwise fun a b => c.eq
         · exact ho v (.tail _ hv) u hu
         · rw [List.mem_singleton.1 hu]; exact (List.pairwise_cons.1 hp).1 v hv) (List.pairwise_cons.1 hp).2
       simp only [List.append_assoc, List.singleton_append] at this
-      simp only [e, bind, Except.bind, pure, Except.pure, Bool.false_eq_true, ite_false]
+      simp only [e, settle, bind, Except.bind, pure, Except.pure, Bool.false_eq_true, ite_false]
       exact this
   unfold Ctx.distinct
   simpa using this l [] (fun _ _ _ h => nomatch h) hl

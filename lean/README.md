@@ -756,7 +756,11 @@ What the proofs rest on but do not cover, each checked another way:
   TRUE, as `1 < 3` is a Boolean there.
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among
-  several values, whose value only the choice function knows.
+  several values, whose value only the choice function knows, and a set
+  whose elements TLA⁺ leaves open whether they are equal: `{1, "a"}` is
+  a set, of one element or two, so `{1, 2} \in {{1, 2}, 3}` is TRUE but
+  the reference cannot list `{{1, 2}, 3}`. A trace state the reference
+  cannot read is unknown too.
 - Where the semantics is exact and TLC is stricter, the reference gives
   the semantics. `[f EXCEPT ![k] = e]` with `k` outside the domain is
   `f`, as `[x \in DOMAIN f |-> IF x = k ...]` is. `LET y == <<>>[1] IN 3`

@@ -696,6 +696,9 @@ theorem operand_good {b} {r : M Bool} {P : Prop} {k : M Bool → M Bool} {Ψ : B
     · exact Good.unknown
 
 /-- An answer of Booleans, passed on as one. -/
+theorem settle_good {r : M Bool} {Φ : Bool → Prop} (h : Good r Φ) : Good (settle r) Φ := by
+  rcases r with (_ | _ | _) | _ <;> first | exact Good.unknown | exact h | exact fun k => (k _ rfl).elim
+
 theorem boolean_good {r : M Bool} {Φ : Bool → Prop} (h : Good r Φ) : Good (boolean r) Φ := by
   rcases h.cases with ⟨x, rfl, hx⟩ | ⟨why, rfl⟩
   · exact Good.pure hx
@@ -964,7 +967,7 @@ theorem mkSet_good (k) {vs : List Val} (hv : ∀ u ∈ vs, u.atom) :
   · exact Good.unknown
   have : ∀ (vs out : List Val), (∀ u ∈ vs, u.atom) → (∀ u ∈ out, u.atom) →
       Good (vs.foldlM (fun out v => do
-        pure (if ← anyOf (out.map ((tie (.classical χ) w k).eq v)) then out else out ++ [v])) out)
+        pure (if ← settle (anyOf (out.map ((tie (.classical χ) w k).eq v))) then out else out ++ [v])) out)
         (fun r => ∀ v, v ∈ r ↔ v ∈ out ∨ v ∈ vs) := by
     intro vs
     induction vs with
@@ -973,7 +976,7 @@ theorem mkSet_good (k) {vs : List Val} (hv : ∀ u ∈ vs, u.atom) :
       intro out hv ho
       rw [List.foldlM_cons]
       refine Good.bind (Φ := fun r : List Val => (∀ u ∈ r, u.atom) ∧ ∀ v, v ∈ r ↔ v ∈ out ∨ v = a)
-        ((anyOf_eq_good k ho a).bind fun b hb => Good.pure ?_) fun r ⟨hr, hm⟩ =>
+        ((settle_good (anyOf_eq_good k ho a)).bind fun b hb => Good.pure ?_) fun r ⟨hr, hm⟩ =>
           (ih r (fun u hu => hv u (.tail _ hu)) hr).imp fun r' h' v => by
             rw [h', hm]; simp [or_assoc]
       cases b
@@ -1604,7 +1607,7 @@ theorem distinct_elems {α} (k) {F : α → Val → Prop} {E : α → α → Pro
   unfold Ctx.distinct
   have : ∀ (vs out : List Val), (∀ u ∈ vs, ∃ y, F y u) → (∀ u ∈ out, ∃ y, F y u) →
       Good (vs.foldlM (fun out v => do
-        pure (if ← anyOf (out.map ((tie (.classical χ) w k).eq v)) then out else out ++ [v])) out)
+        pure (if ← settle (anyOf (out.map ((tie (.classical χ) w k).eq v))) then out else out ++ [v])) out)
         (fun r => (∀ u ∈ r, u ∈ out ∨ u ∈ vs) ∧ (∀ u ∈ out, u ∈ r) ∧
           ∀ v ∈ vs, ∀ y, F y v → ∃ u ∈ r, F y u) := by
     intro vs
@@ -1624,7 +1627,7 @@ theorem distinct_elems {α} (k) {F : α → Val → Prop} {E : α → α → Pro
       rw [List.map_map] at hany
       refine Good.bind (Φ := fun r : List Val => (∀ u ∈ r, ∃ y, F y u) ∧
           (∀ u ∈ r, u ∈ out ∨ u = a) ∧ (∀ u ∈ out, u ∈ r) ∧ ∀ y, F y a → ∃ u ∈ r, F y u)
-        (hany.bind fun b hb => Good.pure ?_) fun r ⟨hr, h1, h2, h3⟩ =>
+        ((settle_good hany).bind fun b hb => Good.pure ?_) fun r ⟨hr, h1, h2, h3⟩ =>
           (ih r (fun u hu => hv u (.tail _ hu)) hr).imp fun r' ⟨g1, g2, g3⟩ => ⟨?_, ?_, ?_⟩
       · cases b
         · refine ⟨fun u hu => ?_, fun u hu => ?_, fun u hu => List.mem_append_left _ hu,
@@ -1673,7 +1676,7 @@ theorem distinct_apart_good {α} (k) {F : α → Val → Prop} {E : α → α �
   have : ∀ (vs out : List Val), (∀ u ∈ vs, ∃ y, F y u) → (∀ u ∈ out, ∃ y, F y u) →
       out.Pairwise (fun u v => ∀ y y', F y u → F y' v → ¬ E y' y) →
       Good (vs.foldlM (fun out v => do
-        pure (if ← anyOf (out.map ((tie (.classical χ) w k).eq v)) then out else out ++ [v])) out)
+        pure (if ← settle (anyOf (out.map ((tie (.classical χ) w k).eq v))) then out else out ++ [v])) out)
         fun z => z.Pairwise fun u v => ∀ y y', F y u → F y' v → ¬ E y' y := by
     intro vs
     induction vs with
@@ -1692,7 +1695,7 @@ theorem distinct_apart_good {α} (k) {F : α → Val → Prop} {E : α → α �
       rw [List.map_map] at hany
       refine Good.bind (Φ := fun r : List Val => (∀ u ∈ r, ∃ y, F y u) ∧
           r.Pairwise fun u v => ∀ y y', F y u → F y' v → ¬ E y' y)
-        (hany.bind fun b hb => Good.pure ?_) fun r ⟨h1, h2⟩ => ih r (fun u hu => hv u (.tail _ hu)) h1 h2
+        ((settle_good hany).bind fun b hb => Good.pure ?_) fun r ⟨h1, h2⟩ => ih r (fun u hu => hv u (.tail _ hu)) h1 h2
       cases b
       · refine ⟨fun u hu => ?_, ?_⟩
         · rcases List.mem_append.1 hu with h | h

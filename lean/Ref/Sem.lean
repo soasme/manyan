@@ -304,6 +304,17 @@ def connective (o : String) (bx by_ : Bool) (x y : M Bool) : M Bool :=
   operand bx x fun x => operand by_ y fun y => boolean <|
     if o == "/\\" then allOf [x, y] else if o == "\\/" then anyOf [x, y] else anyOf [(! ·) <$> x, y]
 
+/-- Whether a value is one of a set's elements listed so far: where TLA⁺
+leaves it open, the set is still a value, `{1, "a"}` as much as `{1, 2}`,
+which the reference cannot list. -/
+def settle : M Bool → M Bool
+  | .error (.undef why) | .error (.undefBool why) =>
+    .error (.unknown s!"a set whose elements TLA⁺ leaves open whether they are equal ({why})")
+  | r => r
+
+theorem settle_ok {r : M Bool} {b} (h : settle r = .ok b) : r = .ok b := by
+  rcases r with (_ | _ | _) | _ <;> simp_all [settle]
+
 /-- Strict: every operand must be a Boolean. -/
 def strictAll (l : List (M Bool)) : M Bool := do
   let bs ← l.mapM id
@@ -381,7 +392,7 @@ def whole {α} (σ : St) (why : String) (k : St → M α) : M α :=
 
 /-- The values of `vs`, each once, as `=` tells them apart. -/
 def distinct (vs : List Val) : M (List Val) :=
-  vs.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) []
+  vs.foldlM (fun out v => do pure (if ← settle (anyOf (out.map (c.eq v))) then out else out ++ [v])) []
 
 /-- `{vs}`, each value once. -/
 def mkSet (vs : List Val) : M Val :=

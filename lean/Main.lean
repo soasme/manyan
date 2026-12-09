@@ -126,7 +126,7 @@ def readTrace (md : Model) (vars : List String) (text : String) :
     if l.startsWith "loop " then loopTo := (l.drop 5).toString.toNat?
     else match parse l with
       | .ok e => states := states ++ [← asState vars (← md.c.ev .empty (modelValues md.c.w.defs e) e)]
-      | .error why => undef s!"a state that does not parse: {why}"
+      | .error why => unknown s!"a state the reference cannot read: {why}"
   let prop := match what.splitOn " " with
     | ["property", p] | ["safety", p] => some (Expr.name p)
     | _ => none

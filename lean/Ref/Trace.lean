@@ -172,7 +172,7 @@ it leaves out as in `prev`, as TLC's `-difftrace` prints a state. -/
 def tlcState (md : Model) (vars : List String) (prev : Option State) (text : String) : M State := do
   let e ← match parse text with
     | .ok e => pure e
-    | .error why => undef s!"a state that does not parse: {why}"
+    | .error why => unknown s!"a state the reference cannot read: {why}"
   let eqs := (conjunctsOf e).filterMap fun | .op "=" [.name x, v] => some (x, v) | _ => none
   vars.mapM fun x => match eqs.lookup x, prev.bind (·.lookup x) with
     | some v, _ => do pure (x, Val.canon (← md.c.ev .empty (modelValues md.c.w.defs v) v))

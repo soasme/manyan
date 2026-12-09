@@ -42,6 +42,7 @@ structure Rel where
   gate : ∀ {a b : M Bool} {k1 k2 : M Bool → M Bool}, R a b → (∀ {a1 a2}, R a1 a2 → R (k1 a1) (k2 a2)) →
     R (Ref.gate a k1) (Ref.gate b k2)
   boolean : ∀ {a b : M Bool}, R a b → R (Ref.boolean a) (Ref.boolean b)
+  settle : ∀ {a b : M Bool}, R a b → R (Ref.settle a) (Ref.settle b)
 
 namespace Rel
 variable (r : Rel)
@@ -220,6 +221,7 @@ macro_rules | `(tactic| walk_step) => `(tactic| first | split | with_reducible f
   | apply (Rel.anyOf _)
   | apply (Rel.allOf _)
   | apply (Rel.boolean _)
+  | apply (Rel.settle _)
   | apply (Rel.strictAll _)
   | apply (Rel.connective _ _ _)
   | exact Pointwise.nil
@@ -252,7 +254,7 @@ theorem whole_rel {α} {σ1 σ2} (hσ : E σ1 σ2) (why) {k1 k2 : St → M α} (
 theorem distinct_rel (vs) : r.R (c1.distinct vs) (c2.distinct vs) := by
   unfold Ctx.distinct
   apply r.foldlM; intro out v _
-  apply r.bind (r.anyOf (r.forall₂_map fun y _ => h.eq v y)); intro _; exact r.refl
+  apply r.bind (r.settle (r.anyOf (r.forall₂_map fun y _ => h.eq v y))); intro _; exact r.refl
 
 theorem funSet_rel (A B) : r.R (c1.funSet A B) (c2.funSet A B) := by
   unfold Ctx.funSet

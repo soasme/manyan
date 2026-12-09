@@ -228,7 +228,7 @@ theorem mkSet_atoms {vs : List Val} (hv : ∀ u ∈ vs, u.atom) {R}
   split at h
   · cases h
   cases e : vs.foldlM (fun out v => do
-      pure (if ← anyOf (out.map ((tie (.classical χ) w (n + 2)).eq v)) then out else out ++ [v])) [] with
+      pure (if ← settle (anyOf (out.map ((tie (.classical χ) w (n + 2)).eq v))) then out else out ++ [v])) [] with
   | error => rw [e] at h; cases h
   | ok r =>
     rw [e] at h; cases h
@@ -236,7 +236,7 @@ theorem mkSet_atoms {vs : List Val} (hv : ∀ u ∈ vs, u.atom) {R}
     have := foldlM_atoms (fun out a r ho ha hr => by
         obtain ⟨b, hb, hiff⟩ := anyOf_atoms (χ := χ) (w := w) (n := n + 1) a ho
         have hb' : anyOf (out.map ((tie (.classical χ) w (n + 2)).eq a)) = .ok b := hb
-        simp only [hb', bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hr
+        simp only [hb', settle, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hr
         subst hr
         cases b
         · simp only [Bool.false_eq_true, ite_false]

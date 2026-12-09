@@ -125,7 +125,7 @@ theorem anyOf_eq_false {v : Val} {out : List Val} (hv : Ground v) (ho : ∀ u �
 
 theorem mkSet_fold : ∀ (vs out out' : List Val), (∀ u ∈ out ++ vs, Ground u) →
     out.Pairwise (fun u w => ¬Feq u w) →
-    vs.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) out = .ok out' →
+    vs.foldlM (fun out v => do pure (if ← settle (anyOf (out.map (c.eq v))) then out else out ++ [v])) out = .ok out' →
     (∀ u ∈ out', u ∈ out ++ vs) ∧ (∀ v ∈ out ++ vs, ∃ u ∈ out', Feq v u) ∧
       out'.Pairwise (fun u w => ¬Feq u w)
   | [], out, out', hg, hp, h => by
@@ -136,19 +136,19 @@ theorem mkSet_fold : ∀ (vs out out' : List Val), (∀ u ∈ out ++ vs, Ground 
     have hv : Ground v := hg v (by simp)
     have ho : ∀ u ∈ out, Ground u := fun u hu => hg u (by simp [hu])
     rw [List.foldlM_cons] at h
-    rcases e : anyOf (out.map (c.eq v)) with err | b
+    rcases e : settle (anyOf (out.map (c.eq v))) with err | b
     · rw [e] at h; cases h
     · rw [e] at h
       cases b
       · -- `v` is apart from what is kept so far: kept
-        have hap := anyOf_eq_false hc hv ho e
+        have hap := anyOf_eq_false hc hv ho (settle_ok e)
         have hl : out ++ [v] ++ vs = out ++ v :: vs := by simp
         have := mkSet_fold vs (out ++ [v]) out' (hl ▸ hg)
           (List.pairwise_append.2 ⟨hp, by simp, fun a ha b hb => by
             simp at hb; subst hb; exact fun e => hap a ha (feq_symm e)⟩) h
         rwa [hl] at this
       · -- `v` equals one kept: dropped
-        obtain ⟨u, hu, hvu⟩ := anyOf_eq_true hc hv ho e
+        obtain ⟨u, hu, hvu⟩ := anyOf_eq_true hc hv ho (settle_ok e)
         have sub : ∀ w ∈ out ++ vs, w ∈ out ++ v :: vs := fun w hw => by
           rcases List.mem_append.1 hw with hw | hw <;> simp [hw]
         obtain ⟨h1, h2, h3⟩ := mkSet_fold vs out out' (fun u hu => hg u (sub u hu)) hp h
@@ -168,7 +168,7 @@ theorem mkSet_sound {vs : List Val} {R : Val} (hg : ∀ u ∈ vs, Ground u) (h :
   unfold mkSet distinct at h
   split at h
   · cases h
-  · rcases e : vs.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) [] with err | out
+  · rcases e : vs.foldlM (fun out v => do pure (if ← settle (anyOf (out.map (c.eq v))) then out else out ++ [v])) [] with err | out
     · rw [e] at h; cases h
     · rw [e] at h; cases h
       obtain ⟨h1, h2, h3⟩ := mkSet_fold hc vs [] out (by simpa using hg) .nil e
@@ -186,7 +186,7 @@ theorem distinct_apart_sound {l : List Val} (hg : ∀ u ∈ l, Ground u) (hp : l
     {m : List Val} (h : c.distinct l = .ok m) : m = l := by
   have : ∀ (l out : List Val) {m}, (∀ u ∈ l, Ground u) → (∀ u ∈ out, Ground u) →
       (∀ v ∈ l, ∀ u ∈ out, ¬Feq v u) → l.Pairwise (fun u w => ¬Feq u w) →
-      l.foldlM (fun out v => do pure (if ← anyOf (out.map (c.eq v)) then out else out ++ [v])) out = .ok m →
+      l.foldlM (fun out v => do pure (if ← settle (anyOf (out.map (c.eq v))) then out else out ++ [v])) out = .ok m →
       m = out ++ l := by
     intro l
     induction l with
@@ -194,12 +194,12 @@ theorem distinct_apart_sound {l : List Val} (hg : ∀ u ∈ l, Ground u) (hp : l
     | cons a l ih =>
       intro out m hl ho hd hp h
       rw [List.foldlM_cons] at h
-      rcases e : anyOf (out.map (c.eq a)) with err | b
+      rcases e : settle (anyOf (out.map (c.eq a))) with err | b
       · rw [e] at h; cases h
       · have hb : b = false := by
           cases b
           · rfl
-          · obtain ⟨r, hr, rt⟩ := anyOf_true e
+          · obtain ⟨r, hr, rt⟩ := anyOf_true (settle_ok e)
             obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hr
             exact absurd (hc.eq a u true (hl a (.head _)) (ho u hu) rt).symm (hd a (.head _) u hu)
         subst hb

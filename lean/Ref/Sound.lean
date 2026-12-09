@@ -53,8 +53,11 @@ theorem gate {a b : M Bool} {k1 k2 : M Bool → M Bool} (h : Agree a b)
 theorem boolean {a b : M Bool} (h : Agree a b) : Agree (Ref.boolean a) (Ref.boolean b) := by
   rcases a with (_ | _ | _) | x <;> first | exact err_left | (rcases b with (_ | _ | _) | y <;> first | exact err_right | exact h)
 
+theorem settle {a b : M Bool} (h : Agree a b) : Agree (Ref.settle a) (Ref.settle b) := by
+  rcases a with (_ | _ | _) | x <;> first | exact err_left | (rcases b with (_ | _ | _) | y <;> first | exact err_right | exact h)
+
 /-- `Agree` is kept by the evaluator. -/
-abbrev rel : Rel := ⟨Agree, refl, bind, anyStep_agree, gate, boolean⟩
+abbrev rel : Rel := ⟨Agree, refl, bind, anyStep_agree, gate, boolean, settle⟩
 
 end Agree
 
