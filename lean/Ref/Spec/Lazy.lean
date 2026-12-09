@@ -355,4 +355,108 @@ theorem memRep_product {fs : List Val} {Ss : List U} (hl : fs.length = Ss.length
           exact absurd (seqDom_inj h he) (by simp at hlen; omega)
     | _ => exact absurd e (notFcn_not_ok rfl)
 
+/-- The values of a sequence. -/
+theorem holds_mem_Range_seqOf {y : U} {l : List U} : M.holds (M.mem y (M.Range (M.seqOf l))) ↔ y ∈ l := by
+  unfold Range Image inter
+  rw [holds_mem_setOfAll h]
+  simp only [holds_mem_subsetOf h, seqOf, DOMAIN_Fcn h]
+  rw [← seqOf]
+  constructor
+  · rintro ⟨x, ⟨hx, -⟩, rfl⟩
+    obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
+    rw [seqOf_apply h hi]; exact List.getElem_mem hi
+  · intro hy
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hy
+    have hx := (holds_mem_seqDom h).2 ⟨i, hi, rfl⟩
+    exact ⟨_, ⟨hx, hx⟩, (seqOf_apply h hi).symm⟩
+
+/-- `[k1 : S1, ...]`: the functions on `{k1, ...}` whose value at `ki` is in `Si`. -/
+theorem holds_mem_EnumFuncSet {f : U} {ks Ss : List U} (hl : ks.length = Ss.length) :
+    M.holds (M.mem f (M.EnumFuncSet (M.tuple ks) (M.tuple Ss))) ↔
+    M.holds (M.isAFcn f) ∧ M.DOMAIN f = M.enum ks ∧
+    ∀ i (h1 : i < ks.length) (h2 : i < Ss.length), M.holds (M.mem (M.fapply f ks[i]) Ss[i]) := by
+  unfold EnumFuncSet
+  rw [tuple_eq h, tuple_eq h, holds_mem_subsetOf h, holds_mem_FuncSet h, holds_bAll]
+  have hR : M.Range (M.seqOf ks) = M.enum ks :=
+    ext h fun x => by rw [holds_mem_Range_seqOf h, holds_mem_enum h]
+  have hD : M.DOMAIN (M.seqOf ks) = M.intvl M.one (M.ofInt ks.length) := by unfold seqOf; rw [DOMAIN_Fcn h]
+  rw [hR, hD]
+  have each : (∀ x, M.holds (M.mem x (M.intvl M.one (M.ofInt ks.length))) →
+      M.holds (M.mem (M.fapply f (M.fapply (M.seqOf ks) x)) (M.fapply (M.seqOf Ss) x))) ↔
+      ∀ i (h1 : i < ks.length) (h2 : i < Ss.length), M.holds (M.mem (M.fapply f ks[i]) Ss[i]) := by
+    constructor
+    · intro hall i h1 h2
+      have := hall _ ((holds_mem_seqDom h).2 ⟨i, h1, rfl⟩)
+      rwa [seqOf_apply h h1, seqOf_apply h h2] at this
+    · intro hall x hx
+      obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
+      rw [seqOf_apply h hi, seqOf_apply h (by omega)]; exact hall i hi (by omega)
+  rw [each]
+  constructor
+  · rintro ⟨⟨hf, hd, -⟩, hall⟩; exact ⟨hf, hd, hall⟩
+  · rintro ⟨hf, hd, hall⟩
+    refine ⟨⟨hf, hd, fun x hx => ?_⟩, hall⟩
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ((holds_mem_enum h).1 hx)
+    exact (holds_mem_UNION h).2 ⟨_, (holds_mem_Range_seqOf h).2 (List.getElem_mem (n := i) (by omega)),
+      hall i hi (by omega)⟩
+
+theorem memRep_recordSet (hι : ∀ x y, ι x = ι y → x = y) {fields : List (_root_.String × Val)} {Ss : List U}
+    (hl : fields.length = Ss.length)
+    (rs : ∀ i (h1 : i < fields.length) (h2 : i < Ss.length), MemRep M ι w fields[i].2 Ss[i]) :
+    MemRep M ι w (.lazy (.recordSet fields)) (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) :=
+  fun n a b ga wa e => by
+  cases n with
+  | zero => exact (tie_mem_zero e).elim
+  | succ k =>
+    rw [tie_mem_succ] at e
+    unfold Ctx.member at e
+    simp only [force_ground _ ga, pure, Except.pure, bind, Except.bind] at e
+    rw [holds_mem_EnumFuncSet h (by simpa using hl)]
+    cases ga with
+    | @fcn g g1 g2 g3 =>
+      dsimp only at e
+      have gk : Ground (.set (g.map Prod.fst)) := .set fun u hu => by
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact g1 p hp
+      have gs : Ground (.set (fields.map fun f => Val.str f.1)) := .set fun u hu => by
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; exact .str _
+      have ws : M.Wf ι (.set (fields.map fun f => Val.str f.1)) := wf_set.2 fun u hu => by
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hu; rw [Wf] <;> simp
+      rcases et : (tie Oracle.exec w k).eq (.set (g.map Prod.fst)) (.set (fields.map fun f => Val.str f.1)) with _ | t
+      · rw [et] at e; cases e
+      rw [et] at e
+      have hdom := eq_sound h hι w k gk gs (wf_keys wa) ws et
+      rw [ofVal_keys h, ofVal_set, List.map_map] at hdom
+      have hstr : ((M.ofVal ι) ∘ fun f : _root_.String × Val => Val.str f.1) = fun f => M.str f.1 := by
+        funext f; simp
+      rw [hstr] at hdom
+      cases t
+      · simp only [Bool.not_false, ↓reduceIte, Except.ok.injEq] at e; subst e
+        simp only [Bool.false_eq_true, false_iff]
+        intro hm; exact absurd hm.2.1 (by simpa using hdom)
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at e
+      have isF : M.holds (M.isAFcn (M.ofVal ι (.fcn g))) := by rw [ofVal_fcn]; exact h.fcnIsAFcn _ _
+      simp only [isF, hdom.1 rfl, true_and, List.length_map, List.getElem_map]
+      have at_ : ∀ i (h1 : i < fields.length) (h2 : i < Ss.length) t,
+          ((tie Oracle.exec w k).app (.fcn g) (.str fields[i].1) >>= fun x =>
+            (tie Oracle.exec w k).mem x fields[i].2) = .ok t →
+          (t = true ↔ M.holds (M.mem (M.fapply (M.ofVal ι (.fcn g)) (M.str fields[i].1)) Ss[i])) := by
+        intro i h1 h2 t et'
+        obtain ⟨y, ey, em⟩ := bind_ok et'
+        have ry := app_rep h hι ⟨.fcn g1 g2 g3, wa, rfl⟩ ⟨.str _, by rw [Wf] <;> simp, rfl⟩ ey
+        rw [ofVal_str] at ry
+        rw [ry.2.2]; exact rs i h1 h2 k y t ry.1 ry.2.1 em
+      have mem : ∀ i (h1 : i < fields.length), ((tie Oracle.exec w k).app (.fcn g) (.str fields[i].1) >>= fun x =>
+            (tie Oracle.exec w k).mem x fields[i].2) ∈ fields.map (fun p => do
+              let x ← (tie Oracle.exec w k).app (.fcn g) (.str p.1); (tie Oracle.exec w k).mem x p.2) :=
+        fun i h1 => List.mem_map.2 ⟨fields[i], List.getElem_mem h1, rfl⟩
+      cases b
+      · obtain ⟨m, hm, em⟩ := allOf_false e
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
+        simp only [Bool.false_eq_true, false_iff]
+        exact fun hall => by simpa using (at_ i hi (by omega) false em).2 (hall i hi (by omega))
+      · simp only [true_iff]
+        exact fun i h1 h2 => (at_ i h1 h2 true (allOf_true e _ (mem i h1))).1 rfl
+    | _ => simp only at e; exact absurd e (notFcn_not_ok rfl)
+
 end Ref.Spec.Model
