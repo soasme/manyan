@@ -831,4 +831,307 @@ theorem records_rep {names : List _root_.String} (hn : names.Nodup) {ls : List (
       (by have := (tmem t htt).1; simp [ks] at this; omega), ofVal_set, holds_mem_enum h]
     exact List.mem_map_of_mem ((tmem t htt).2 i _ h2)
 
+/-! ## Sets, enumerated or kept unevaluated -/
+
+/-- A value standing for a set: with nothing kept unevaluated, or kept
+unevaluated and as `\in` answers of it. -/
+def SetRep (M : Model U) (ι : _root_.String → U) (w : World) (v : Val) (S : U) : Prop :=
+  Rep M ι v S ∨ ((∃ L, v = .lazy L) ∧ v.isSet ∧ MemRep M ι w v S)
+
+theorem SetRep.memRep (hι : ∀ x y, ι x = ι y → x = y) {v : Val} {S : U} (r : SetRep M ι w v S) : MemRep M ι w v S :=
+  r.elim (memRep_of_rep h hι) (·.2.2)
+
+omit h in
+theorem SetRep.force (c : Ctx) {v : Val} {S : U} (r : SetRep M ι w v S) : c.force v = pure v := by
+  rcases r with r | ⟨⟨L, rfl⟩, hs, -⟩
+  · exact force_ground c r.1
+  · cases L <;> first | rfl | simp [Val.isSet] at hs
+
+omit h in
+theorem setRep_lazy {L : Lazy} {S : U} (hs : (Val.lazy L).isSet) (r : MemRep M ι w (.lazy L) S) :
+    SetRep M ι w (.lazy L) S := .inr ⟨⟨L, rfl⟩, hs, r⟩
+
+omit h in
+theorem ofVal_nil : M.ofVal ι (.set []) = M.emptyset := by simp [enum]
+
+/-- `Seq({})` is `{<<>>}`. -/
+theorem seq_empty_rep : Rep M ι (.set [Ref.tuple []]) (M.Seq (M.ofVal ι (.set []))) := by
+  have rt := rep_tuple (ι := ι) h (vs := []) (by simp)
+  refine ⟨.set (by simpa using rt.1), wf_set.2 (by simpa using rt.2.1), ext h fun x => ?_⟩
+  rw [ofVal_nil, holds_mem_Seq h, ofVal_set [Ref.tuple []], holds_mem_enum h, List.map_singleton, List.mem_singleton,
+    ofVal_tuple h (by simp)]
+  simp only [List.map_nil]
+  constructor
+  · rintro ⟨n, hx⟩
+    obtain ⟨hf, hd, hv⟩ := (holds_mem_FuncSet h).1 hx
+    cases n with
+    | succ n =>
+      exact absurd (hv _ ((holds_mem_seqDom h).2 ⟨0, by omega, rfl⟩)) (not_mem_empty h _)
+    | zero =>
+      unfold seqOf
+      symm
+      apply h.fcnEqual _ _ (h.fcnIsAFcn _ _) hf
+      · rw [DOMAIN_Fcn h, hd]; exact holds_eq.2 rfl
+      · rw [holds_bAll, hd]
+        intro z hz
+        obtain ⟨i, hi, -⟩ := (holds_mem_seqDom h).1 hz
+        simp at hi
+  · rintro rfl
+    exact ⟨0, (holds_mem_FuncSet h).2 ⟨by unfold seqOf; exact h.fcnIsAFcn _ _, by unfold seqOf; rw [DOMAIN_Fcn h]; rfl,
+      fun x hx => by obtain ⟨i, hi, -⟩ := (holds_mem_seqDom h).1 hx; simp at hi⟩⟩
+
+/-- `[{} -> B]` is `{[x \in {} |-> x]}`, the one function on `{}`. -/
+theorem funSet_empty_rep {B : U} : Rep M ι (.set [.fcn []]) (M.FuncSet (M.ofVal ι (.set [])) B) := by
+  refine ⟨.set (by simp; exact .fcn (by simp) (by simp) (by simp)), wf_set.2 (by simp; rw [Wf]; simp), ext h fun x => ?_⟩
+  rw [ofVal_nil, holds_mem_FuncSet h, ofVal_set [Val.fcn []], holds_mem_enum h, List.map_singleton,
+    List.mem_singleton]
+  constructor
+  · rintro ⟨hf, hd, -⟩
+    rw [ofVal_fcn]
+    symm
+    apply h.fcnEqual _ _ (h.fcnIsAFcn _ _) hf
+    · rw [DOMAIN_Fcn h, hd]; exact holds_eq.2 rfl
+    · rw [holds_bAll, hd]; intro z hz; exact absurd hz (not_mem_empty h z)
+  · rintro rfl
+    rw [ofVal_fcn]
+    exact ⟨h.fcnIsAFcn _ _, by rw [DOMAIN_Fcn h]; rfl, fun z hz => absurd hz (not_mem_empty h z)⟩
+
+/-- `[A -> {}]` of a set not empty is empty. -/
+theorem funSet_none_rep {a : Val} {ks : List Val} (ha : a ∈ ks) {B : U} (hB : B = M.emptyset) :
+    Rep M ι (.set []) (M.FuncSet (M.ofVal ι (.set ks)) B) := by
+  refine ⟨.set (by simp), wf_set.2 (by simp), ext h fun x => ?_⟩
+  rw [holds_mem_FuncSet h, ofVal_nil]
+  simp only [iff_false_intro (not_mem_empty h x), iff_false]
+  rintro ⟨-, -, hv⟩
+  have := hv (M.ofVal ι a) (by rw [ofVal_set, holds_mem_enum h]; exact List.mem_map_of_mem ha)
+  rw [hB] at this; exact not_mem_empty h _ this
+
+/-! ## The operators of sets, enumerated or kept unevaluated -/
+
+omit h in
+theorem strict_SUBSET (c : Ctx) (a : Val) : c.strict "SUBSET" [a] = (match a with
+    | .set l => if l.length > 16 then pure (.lazy (.subset a)) else pure (.set (subsets l))
+    | _ => if a.isSet then pure (.lazy (.subset a)) else unknown "SUBSET of a value whose elements TLA⁺ leaves open") := by
+  unfold Ctx.strict Ctx.strict1; rfl
+
+omit h in
+theorem strict_Seq (c : Ctx) (a : Val) : c.strict "Seq" [a] = (match a with
+    | .set [] => pure (.set [Ref.tuple []])
+    | _ => if a.isSet then pure (.lazy (.seq a)) else unknown "Seq of a value whose elements TLA⁺ leaves open") := by
+  unfold Ctx.strict Ctx.strict1; rfl
+
+omit h in
+theorem strict_funSet (c : Ctx) (a b : Val) : c.strict "->" [a, b] = c.funSet a b := by
+  unfold Ctx.strict Ctx.strict2; rfl
+
+omit h in
+theorem strict_product (c : Ctx) (vs : List Val) : c.strict "\\X" vs = Ctx.product vs := by
+  unfold Ctx.strict; rfl
+
+omit h in
+theorem unknown_not_ok {α} {why : _root_.String} {r : α} : (unknown why : Ref.M α) ≠ .ok r := by
+  simp [unknown, throw, throwThe, MonadExceptOf.throw]
+
+theorem subset_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r : Val} {A : U}
+    (ra : SetRep M ι w a A) (e : (tie Oracle.exec w k).strict "SUBSET" [a] = .ok r) :
+    SetRep M ι w r (M.SUBSET A) := by
+  rw [strict_SUBSET] at e
+  have lazy : a.isSet → r = .lazy (.subset a) → SetRep M ι w r (M.SUBSET A) := fun hs hr => by
+    subst hr; exact setRep_lazy rfl (memRep_subset h (ra.memRep h hι))
+  rcases ra with ra | ⟨⟨L, rfl⟩, hs, _⟩
+  · obtain ⟨ga, wa, rfl⟩ := ra
+    cases ga with
+    | @set l gl =>
+      simp only at e
+      split at e
+      · cases e; exact lazy rfl rfl
+      · cases e; exact .inl (subsets_rep h fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩)
+    | _ => simp [Val.isSet, unknown, throw, throwThe, MonadExceptOf.throw] at e
+  · simp only [hs, ↓reduceIte] at e; cases e; exact lazy hs rfl
+
+theorem seq_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r : Val} {A : U}
+    (ra : SetRep M ι w a A) (e : (tie Oracle.exec w k).strict "Seq" [a] = .ok r) :
+    SetRep M ι w r (M.Seq A) := by
+  rw [strict_Seq] at e
+  split at e
+  · cases e
+    rcases ra with ra | ⟨⟨L, hL⟩, -, -⟩
+    · rw [ra.2.2]; exact .inl (seq_empty_rep h)
+    · cases hL
+  · split at e
+    · cases e; exact setRep_lazy rfl (memRep_seq h (ra.memRep h hι))
+    · exact absurd e unknown_not_ok
+
+omit h in
+theorem SetRep.rep_of_set {l : List Val} {S : U} (r : SetRep M ι w (.set l) S) : Rep M ι (.set l) S :=
+  r.resolve_right fun ⟨⟨_, e⟩, _⟩ => nomatch e
+
+theorem funSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b r : Val} {A B : U}
+    (ra : Rep M ι a A) (rb : SetRep M ι w b B) (e : (tie Oracle.exec w k).strict "->" [a, b] = .ok r) :
+    SetRep M ι w r (M.FuncSet A B) := by
+  rw [strict_funSet] at e
+  unfold Ctx.funSet at e
+  have lazy : r = .lazy (.funSet a b) → SetRep M ι w r (M.FuncSet A B) := fun hr => by
+    subst hr; exact setRep_lazy rfl (memRep_funSet h hι ra (rb.memRep h hι))
+  obtain ⟨ga, wa, rfl⟩ := ra
+  split at e
+  · exact absurd e unknown_not_ok
+  split at e
+  · cases e; exact .inl (funSet_empty_rep h)
+  · rename_i ks hne _
+    cases e
+    obtain ⟨x, xs, rfl⟩ : ∃ x xs, ks = x :: xs := by
+      cases ks with
+      | nil => exact absurd rfl hne
+      | cons x xs => exact ⟨x, xs, rfl⟩
+    have := rb.rep_of_set.2.2
+    exact .inl (funSet_none_rep h (.head _) (by rw [this, ofVal_nil]))
+  · rename_i ks vs _ _ _
+    rcases ed : (tie Oracle.exec w k).distinct ks with _ | ks'
+    · rw [ed] at e; cases e
+    rw [ed] at e; simp only [bind, Except.bind] at e
+    split at e
+    · rename_i ts ht
+      cases e
+      obtain ⟨gv, wv, hB⟩ := rb.rep_of_set
+      cases ga with
+      | @set _ gl =>
+        rw [hB]
+        exact .inl (funSet_rep h hι (fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩)
+          (fun u hu => ⟨by cases gv with | set g => exact g u hu, wf_set.1 wv u hu⟩) ed ht)
+    · cases e; exact lazy rfl
+  · cases e; exact lazy rfl
+
+theorem product_setRep (hι : ∀ x y, ι x = ι y → x = y) {vs : List Val} {Ss : List U}
+    (hl : vs.length = Ss.length) (rs : ∀ i (h1 : i < vs.length) (h2 : i < Ss.length), SetRep M ι w vs[i] Ss[i])
+    {r : Val} (e : Ctx.product vs = .ok r) : SetRep M ι w r (M.Product (M.tuple Ss)) := by
+  unfold Ctx.product at e
+  have lazy : r = .lazy (.product vs) → SetRep M ι w r (M.Product (M.tuple Ss)) := fun hr => by
+    subst hr; exact setRep_lazy rfl (memRep_product h hl fun i h1 h2 => (rs i h1 h2).memRep h hι)
+  split at e
+  · exact absurd e unknown_not_ok
+  split at e
+  · rename_i hany
+    cases e
+    obtain ⟨v, hv, hv'⟩ := List.any_eq_true.1 hany
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hv
+    have hv0 : vs[i] = .set [] := by revert hv'; split <;> simp_all
+    have r0 := rs i hi (by omega)
+    rw [hv0] at r0
+    have e0 := r0.rep_of_set.2.2
+    rw [ofVal_nil] at e0
+    refine .inl ⟨.set (by simp), wf_set.2 (by simp), ?_⟩
+    rw [ofVal_nil, product_empty h ⟨i, by omega, e0⟩]
+  split at e
+  · rename_i ls hls
+    have hlen := (option_mapM_some hls).1
+    have hS : Ss = ls.map fun l => M.ofVal ι (.set l) := by
+      refine List.ext_getElem (by simp; omega) fun i h1 h2 => ?_
+      have hi := option_mapM_get hls i (by omega) (by simpa using h2)
+      have r0 := rs i (by omega) h1
+      have hv : vs[i] = .set ls[i] := by
+        revert hi; cases vs[i] <;> simp [setList]
+      rw [hv] at r0
+      rw [List.getElem_map, r0.rep_of_set.2.2]
+    have gl : ∀ l ∈ ls, ∀ u ∈ l, Ground u ∧ M.Wf ι u := fun l hl' u hu => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hl'
+      have hi' := option_mapM_get hls i (by omega) hi
+      have r0 := rs i (by omega) (by omega)
+      have hv : vs[i] = .set ls[i] := by
+        revert hi'; cases vs[i] <;> simp [setList]
+      rw [hv] at r0
+      obtain ⟨g, w', -⟩ := r0.rep_of_set
+      exact ⟨by cases g with | set g => exact g u hu, wf_set.1 w' u hu⟩
+    split at e
+    · rename_i ts ht
+      cases e; rw [hS]; exact .inl (tuples_rep h gl ht)
+    · cases e; exact lazy rfl
+  · cases e; exact lazy rfl
+
+omit h in
+/-- Factors each enumerated: their elements, and the sets they stand for. -/
+theorem setList_reps {vs : List Val} {Ss : List U} (hl : vs.length = Ss.length)
+    (rs : ∀ i (h1 : i < vs.length) (h2 : i < Ss.length), SetRep M ι w vs[i] Ss[i])
+    {ls : List (List Val)} (hls : vs.mapM setList = some ls) :
+    Ss = ls.map (fun l => M.ofVal ι (.set l)) ∧ ∀ l ∈ ls, ∀ u ∈ l, Ground u ∧ M.Wf ι u := by
+  have hlen := (option_mapM_some hls).1
+  have at_ : ∀ i (h1 : i < ls.length), Rep M ι (.set ls[i]) (Ss[i]'(by omega)) := fun i h1 => by
+    have hi := option_mapM_get hls i (by omega) h1
+    have r0 := rs i (by omega) (by omega)
+    have hv : vs[i] = .set ls[i] := by revert hi; cases vs[i] <;> simp [setList]
+    rw [hv] at r0; exact r0.rep_of_set
+  refine ⟨List.ext_getElem (by simp; omega) fun i h1 h2 => ?_, fun l hl' u hu => ?_⟩
+  · rw [List.getElem_map, (at_ i (by simpa using h2)).2.2]
+  · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hl'
+    obtain ⟨g, w', -⟩ := at_ i hi
+    exact ⟨by cases g with | set g => exact g u hu, wf_set.1 w' u hu⟩
+
+/-- A record set with an empty field set is empty. -/
+theorem enumFuncSet_empty {ks Ss : List U} (hl : ks.length = Ss.length)
+    (he : ∃ i, ∃ hi : i < Ss.length, Ss[i] = M.emptyset) :
+    M.EnumFuncSet (M.tuple ks) (M.tuple Ss) = M.emptyset := by
+  refine ext h fun x => ?_
+  rw [holds_mem_EnumFuncSet h hl]
+  obtain ⟨i, hi, e⟩ := he
+  simp only [iff_false_intro (not_mem_empty h x), iff_false]
+  rintro ⟨-, -, hall⟩
+  exact not_mem_empty h _ (e ▸ hall i (by omega) hi)
+
+theorem recordSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {fields : List (_root_.String × Val)} {Ss : List U}
+    (hl : fields.length = Ss.length)
+    (rs : ∀ i (h1 : i < fields.length) (h2 : i < Ss.length), SetRep M ι w fields[i].2 Ss[i])
+    {r : Val} (e : Ctx.recordSet fields = .ok r) :
+    SetRep M ι w r (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) := by
+  unfold Ctx.recordSet at e
+  split at e
+  · simp [undef, throw, throwThe, MonadExceptOf.throw] at e
+  rename_i hnd
+  have hn : (fields.map Prod.fst).Nodup := by simpa using hnd
+  obtain ⟨p, ep, e⟩ := bind_ok e
+  have lazy : r = .lazy (.recordSet fields) →
+      SetRep M ι w r (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) := fun hr => by
+    subst hr; exact setRep_lazy rfl (memRep_recordSet h hι hl fun i h1 h2 => (rs i h1 h2).memRep h hι)
+  have vl : (fields.map Prod.snd).length = Ss.length := by simpa using hl
+  have vrs : ∀ i (h1 : i < (fields.map Prod.snd).length) (h2 : i < Ss.length),
+      SetRep M ι w (fields.map Prod.snd)[i] Ss[i] := fun i h1 h2 => by
+    rw [List.getElem_map]; exact rs i (by simpa using h1) h2
+  have hks : (fields.map fun f => M.str f.1).length = Ss.length := by simpa using hl
+  unfold Ctx.product at ep
+  split at ep
+  · exact absurd ep unknown_not_ok
+  split at ep
+  · rename_i hany
+    cases ep
+    cases e
+    obtain ⟨v, hv, hv'⟩ := List.any_eq_true.1 hany
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hv
+    have hv0 : (fields.map Prod.snd)[i] = .set [] := by revert hv'; split <;> simp_all
+    have r0 := vrs i hi (by omega)
+    rw [hv0] at r0
+    have e0 := r0.rep_of_set.2.2
+    rw [ofVal_nil] at e0
+    refine .inl ⟨.set (by simp), wf_set.2 (by simp), ?_⟩
+    rw [List.map_nil, ofVal_nil, enumFuncSet_empty h hks ⟨i, by omega, e0⟩]
+  split at ep
+  · rename_i ls hls
+    obtain ⟨hS, gl⟩ := setList_reps vl vrs hls
+    have hlen : (fields.map Prod.fst).length = ls.length := by
+      have := (option_mapM_some hls).1; simp at this ⊢; omega
+    split at ep
+    · rename_i ts ht
+      cases ep
+      cases e
+      have mt := mem_tuples ht
+      have target := records_rep (ι := ι) h hn hlen gl ht
+      rw [← hS, show ((fields.map Prod.fst).map M.str) = (fields.map fun f => M.str f.1) by simp] at target
+      refine cast (congrArg (fun l => SetRep M ι w (.set l) _) ?_) (Or.inl target)
+      simp only [List.map_map]
+      refine List.map_congr_left fun t ht' => ?_
+      have tl := ((mem_tuples ht t).1 ht').1
+      simp only [Function.comp, Ref.tuple]
+      rw [List.map_snd_zip (by simp)]
+      rfl
+    · cases ep; cases e; exact lazy rfl
+  · cases ep; cases e; exact lazy rfl
+
 end Ref.Spec.Model
