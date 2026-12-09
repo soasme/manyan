@@ -1,4 +1,5 @@
 import Ref.Spec.Correct
+import Ref.Check
 
 /-!
 # A module's definitions
@@ -7,7 +8,8 @@ import Ref.Spec.Correct
 (`den_local`). So a module's definitions, each mentioning only those
 made before it, mean in `sem`'s scope what they mean where they are made
 (`defsRep_scopeOf`), and what ref gives an expression of the fragment in
-the module every model gives it, as `sem` means it (`module_sound`).
+the module every model gives it, as `sem` means it (`module_sound`), in
+the world ref makes of the module (`mkWorld_plain`).
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -162,6 +164,17 @@ omit M in
 values): each closed but for the module's. -/
 def defsEnv (defs : List (_root_.String × List _root_.String × Expr)) : Env :=
   defs.map fun (x, ps, e) => (x, if ps.isEmpty then .expr e [] else .op ps e [])
+
+omit M in
+omit M in
+/-- Ref's world of a module, of a model that gives no constant a value nor
+substitutes for one: its definitions, `defsEnv`, and its variables. -/
+theorem mkWorld_plain (m : Module) (cfg : Config) (h1 : cfg.consts = []) (h2 : cfg.modConsts = [])
+    (h3 : cfg.rows = []) (h4 : cfg.substs = []) (h5 : cfg.modSubsts = []) :
+    mkWorld m cfg = .ok { defs := defsEnv m.defs, vars := m.vars } := by
+  unfold mkWorld
+  simp [h1, h2, h3, h4, h5, defsEnv]
+  rfl
 
 omit M in
 /-- Its operators. -/
