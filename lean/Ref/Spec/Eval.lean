@@ -208,34 +208,6 @@ def coreOps : List _root_.String :=
   ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
    "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app"]
 
-/-- Names bound to values, each standing for its element. -/
-inductive EnvRep (M : Model U) (ι : _root_.String → U) : Env → Scope U → Prop
-  | nil : EnvRep M ι [] []
-  | val {x v u ρ ρ'} : x ∉ coreOps → Rep M ι v u → EnvRep M ι ρ ρ' →
-      EnvRep M ι ((x, .val v) :: ρ) ((x, .exp fun _ => u) :: ρ')
-
-omit h in
-theorem EnvRep.lookup {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι ρ ρ') (x : _root_.String) :
-    (ρ.lookup x = none ∧ ρ'.lookup x = none) ∨
-    ∃ v u, ρ.lookup x = some (.val v) ∧ ρ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u := by
-  induction hr with
-  | nil => exact .inl ⟨rfl, rfl⟩
-  | @val y v u ρ ρ' _ r _ ih =>
-    simp only [List.lookup]
-    by_cases e : x = y
-    · subst e; exact .inr ⟨v, u, by simp, by simp, r⟩
-    · have : (x == y) = false := by simp [e]
-      simp only [this]; exact ih
-
-omit h in
-theorem EnvRep.lookup_op {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι ρ ρ') {o : _root_.String}
-    (ho : o ∈ coreOps) : ρ.lookup o = none ∧ ρ'.lookup o = none := by
-  induction hr with
-  | nil => exact ⟨rfl, rfl⟩
-  | @val y v u ρ ρ' hy _ _ ih =>
-    have : (o == y) = false := by simp; rintro rfl; exact hy ho
-    simp only [List.lookup, this]; exact ih
-
 omit h in
 /-- A list of values standing for a list's elements. -/
 theorem mapM_rep {α} {l : List α} {f : α → Ref.M Val} {g : α → U}

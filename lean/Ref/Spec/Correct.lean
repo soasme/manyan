@@ -6,7 +6,7 @@ import Ref.Spec.Binders
 Where ref's evaluator gives a value of an expression of a fragment
 (`Core`), every model of TLAPS's axioms gives the expression, as `den`
 means it, that value (`ev_sound`). The fragment: literals, `BOOLEAN`,
-names bound to values, `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`,
+names bound to values or (`LET x == d`) to definitions, `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`,
 `\in`, `\notin`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`, `+`, `-`,
 `*`, `<`, `<=`, `>`, `>=`, unary `-`; and over a set, `\A`, `\E`,
 `CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`.
@@ -102,6 +102,50 @@ inductive Core : Expr → Prop
   | op {o : _root_.String} {args : List Expr} : o ∈ coreOps → (∀ a ∈ args, Core a) → Core (.op o args)
   | bind {b : Binder} {x : _root_.String} {s body : Expr} : b ≠ .recfcn → b ≠ .select → x ∉ coreOps →
       Core s → Core body → Core (.bind b x s body)
+  | letIn {x : _root_.String} {d body : Expr} : x ∉ coreOps → Core d → Core body → Core (.letIn x [] d body)
+
+/-- Names bound as ref binds them, each to what it stands for: a value to
+its element, an expression (a definition, `LET x == d`) to its meaning
+where it is defined. -/
+inductive EnvRep (M : Model U) (ι : _root_.String → U) : Env → Scope U → Prop
+  | nil : EnvRep M ι [] []
+  | val {x v u ρ ρ'} : x ∉ coreOps → Rep M ι v u → EnvRep M ι ρ ρ' →
+      EnvRep M ι ((x, .val v) :: ρ) ((x, .exp fun _ => u) :: ρ')
+  | expr {x d ρ₀ ρ₀' ρ ρ'} : x ∉ coreOps → Core d → EnvRep M ι ρ₀ ρ₀' → EnvRep M ι ρ ρ' →
+      EnvRep M ι ((x, .expr d ρ₀) :: ρ) ((x, .exp (M.den ρ₀' d)) :: ρ')
+
+omit h in
+theorem EnvRep.lookup {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι ρ ρ') (x : _root_.String) :
+    (ρ.lookup x = none ∧ ρ'.lookup x = none) ∨
+    (∃ v u, ρ.lookup x = some (.val v) ∧ ρ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u) ∨
+    (∃ d ρ₀ ρ₀', ρ.lookup x = some (.expr d ρ₀) ∧ ρ'.lookup x = some (.exp (M.den ρ₀' d)) ∧ Core d ∧
+      EnvRep M ι ρ₀ ρ₀') := by
+  induction hr with
+  | nil => exact .inl ⟨rfl, rfl⟩
+  | @val y v u ρ ρ' _ r _ ih =>
+    simp only [List.lookup]
+    by_cases e : x = y
+    · subst e; exact .inr (.inl ⟨v, u, by simp, by simp, r⟩)
+    · have : (x == y) = false := by simp [e]
+      simp only [this]; exact ih
+  | @expr y d ρ₀ ρ₀' ρ ρ' _ cd r0 _ _ ih =>
+    simp only [List.lookup]
+    by_cases e : x = y
+    · subst e; exact .inr (.inr ⟨d, ρ₀, ρ₀', by simp, by simp, cd, r0⟩)
+    · have : (x == y) = false := by simp [e]
+      simp only [this]; exact ih
+
+omit h in
+theorem EnvRep.lookup_op {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι ρ ρ') {o : _root_.String}
+    (ho : o ∈ coreOps) : ρ.lookup o = none ∧ ρ'.lookup o = none := by
+  induction hr with
+  | nil => exact ⟨rfl, rfl⟩
+  | @val y v u ρ ρ' hy _ _ ih =>
+    have : (o == y) = false := by simp; rintro rfl; exact hy ho
+    simp only [List.lookup, this]; exact ih
+  | @expr y d ρ₀ ρ₀' ρ ρ' hy _ _ _ _ ih =>
+    have : (o == y) = false := by simp; rintro rfl; exact hy ho
+    simp only [List.lookup, this]; exact ih
 
 omit h in
 theorem Core.not_any {e : Expr} (c : Core e) : (e matches .name "$any") = false := by
@@ -129,13 +173,15 @@ theorem eval_rep {n : _root_.Nat}
     rename_i x
     simp only [Ctx.eval] at ev
     rw [lookup_none hw] at ev
-    rcases hr.lookup x with ⟨h1, h2⟩ | ⟨v', u, h1, h2, r⟩
+    rcases hr.lookup x with ⟨h1, h2⟩ | ⟨v', u, h1, h2, r⟩ | ⟨d, ρ₀, ρ₀', h1, h2, cd, r0⟩
     · rw [h1] at ev
       simp only [tie_w, hv, List.contains_nil, Bool.false_eq_true, ↓reduceIte] at ev
       obtain ⟨rfl, rfl⟩ := constant_ok hx ev
       rw [den, h2]; exact rep_BOOLEAN h
     · rw [h1] at ev; cases ev
       rw [den, h2]; exact r
+    · rw [h1] at ev
+      rw [den, h2]; exact ih σ ρ₀ ρ₀' d v r0 cd ev
   | op ho hargs =>
     rename_i o args
     have ⟨l1, l2⟩ := hr.lookup_op ho
@@ -257,6 +303,11 @@ theorem eval_rep {n : _root_.Nat}
       cases b <;> simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
         MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind] at ev hr1 hr2
 
+  | letIn hx cd cb =>
+    rename_i x d body
+    simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
+    rw [den]; simp only [List.isEmpty_nil, ↓reduceIte]
+    exact ih σ _ _ body v (.expr hx cd hr hr) cb ev
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
