@@ -16,6 +16,11 @@ def concat (M : Model U) (A B : U) : U :=
   M.Fcn (M.intvl (M.ofInt 1) (M.addint (M.Len A) (M.Len B)))
     fun k => M.cond (M.leq k (M.Len A)) (M.fapply A k) (M.fapply B (M.subint k (M.Len A)))
 
+/-- `Tail(s)`, as Sequences defines it. -/
+def tail (M : Model U) (A : U) : U :=
+  M.Case (M.tuple [M.not (M.eq A (M.tuple []))])
+    (M.tuple [M.Fcn (M.intvl (M.ofInt 1) (M.subint (M.Len A) (M.ofInt 1))) fun k => M.fapply A (M.addint k (M.ofInt 1))])
+
 /-- `i + 1` to the `i`-th element of `l`. -/
 def seqGraph (M : Model U) (l : List U) : List (U × U) :=
   ((List.range l.length).map fun (i : _root_.Nat) => M.ofInt ((i : _root_.Int) + 1)).zip l
@@ -275,5 +280,28 @@ theorem CaseOther_eq {ps es : List U} (hl : ps.length = es.length) {o u : U}
   · have key : ∀ y, ¬ M.holds (M.mem y (M.CaseArm _ o)) := fun y hy => by
       rw [CaseArm, cond_neg hc] at hy; exact not_mem_empty h _ hy
     exact absurd hx (key _)
+
+/-- `Tail(s)` of a sequence of `x :: l`: the sequence of `l`. -/
+theorem tail_seqOf {A x : U} {l : List U} (hA : M.Len A = M.ofInt (x :: l).length)
+    (fA : ∀ i (hi : i < (x :: l).length), M.fapply A (M.ofInt (i + 1)) = (x :: l)[i]) : M.tail A = M.seqOf l := by
+  unfold tail
+  refine Case_eq h (by simp) ⟨0, by simp, ?_⟩ fun i hi _ => ?_
+  · show M.holds (M.not _)
+    rw [holds_not, holds_eq]
+    intro e
+    have := congrArg M.Len e
+    rw [hA, tuple_eq h, Len_seqOf h] at this
+    have := ofInt_inj h this
+    simp at this; omega
+  · obtain rfl : i = 0 := by simp at hi; omega
+    show M.Fcn _ _ = _
+    rw [hA, subint_ofInt h, ← one_eq h, show (((x :: l).length : _root_.Int) - 1) = l.length by simp]
+    unfold seqOf
+    apply Fcn_congr h
+    intro k hk
+    obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hk
+    rw [lookup_seq h hi, one_eq h, addint_ofInt h,
+      show ((i : _root_.Int) + 1 + 1) = ((i + 1 : _root_.Nat) : _root_.Int) + 1 by omega, fA (i + 1) (by simp; omega)]
+    simp
 
 end Ref.Spec.Model

@@ -497,6 +497,10 @@ theorem strict2_app : c.strict2 "app" a b = c.app a b := by unfold Ctx.strict2; 
 theorem strict2_concat : c.strict2 "\\o" a b = (match a, b with
     | .str x, .str y => pure (.str (x ++ y))
     | _, _ => do pure (Ref.tuple ((← Ctx.seqArg a) ++ (← Ctx.seqArg b)))) := by unfold Ctx.strict2; rfl
+theorem strict1_tail : c.strict1 "Tail" a = (do
+    match ← Ctx.seqArg a with
+    | [] => undef "Tail of the empty sequence"
+    | _ :: rest => pure (Ref.tuple rest)) := by unfold Ctx.strict1; rfl
 theorem strict2_append : c.strict2 "Append" a b = (do pure (Ref.tuple ((← Ctx.seqArg a) ++ [b]))) := by
   unfold Ctx.strict2; rfl
 theorem strict1_union : c.strict1 "UNION" a = (do
@@ -1225,6 +1229,20 @@ theorem concat_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι
     obtain ⟨l₂, e2, e⟩ := bind_ok e
     cases e
     exact gen e1 e2
+
+omit hι hc in
+theorem tail_rep {a r : Val} (ra : Rep M ι a (M.ofVal ι a)) (e : c.strict1 "Tail" a = .ok r) :
+    Rep M ι r (M.tail (M.ofVal ι a)) := by
+  rw [strict1_tail] at e
+  obtain ⟨l, e1, e⟩ := bind_ok e
+  obtain ⟨g1, n1, f1⟩ := seqArg_rep h ra.1 ra.2.1 e1
+  match l, e, g1, n1, f1 with
+  | [], e, _, _, _ => simp [undef, throw, throwThe, MonadExceptOf.throw] at e
+  | x :: rest, e, g1, n1, f1 =>
+    cases e
+    rw [List.map_cons] at n1 f1
+    rw [tail_seqOf h n1 f1, ← tuple_eq h]
+    exact rep_tuple h fun v hv => g1 v (.tail _ hv)
 
 omit hι hc in
 theorem append_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
