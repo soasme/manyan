@@ -3325,6 +3325,12 @@ static void stack_measure(void) {
     stack_floor = size ? low + (size / 4 < (256 << 10) ? size / 4 : (256 << 10)) : NULL;
 }
 
+/* Whether this thread's stack is down to its floor. */
+static int stack_low(void) {
+    char here;
+    return stack_floor && &here <= stack_floor;
+}
+
 static const char stack_overflow[] =
     "This was a Java StackOverflowError. It was probably the result\n"
     "of an incorrect recursive function definition that caused TLC to enter\n"
@@ -4341,8 +4347,7 @@ static Expr *parse_unary(int bound, const OpInfo **prefix) {
 static int binary_nesting;   /* every nesting of expressions passes here */
 /* An expression whose operators all bind tighter than `bound` (§6.1). */
 static Expr *parse_binary(int bound) {
-    char here;
-    if ((++binary_nesting > stack_limit && stack_limit) || (stack_floor && &here <= stack_floor)) {
+    if ((++binary_nesting > stack_limit && stack_limit) || stack_low()) {
         message(1005, M_ERROR, "%s\n", stack_overflow);
         stop(MANYAN_ERROR);
     }
@@ -8581,8 +8586,7 @@ static int eval_depth;
    the bound, or near the end of this thread's stack, TLC's Java stack has
    overflowed. */
 static void deeper(void) {
-    char here;
-    if (++eval_depth <= (stack_limit ? stack_limit : 5000) && (!stack_floor || &here > stack_floor)) return;
+    if (++eval_depth <= (stack_limit ? stack_limit : 5000) && !stack_low()) return;
     eval_depth = 0;
     error_reset();
     buf_puts(&error_message, stack_overflow);
@@ -20104,8 +20108,9 @@ static int deciding, decided;
 
 static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int *n) {
     Buf b = {0};
-    if (eval_depth >= 5000) decided = INT_MIN;
-    switch (eval_depth < 5000 ? e->kind : -1) {
+    int deep = eval_depth >= 5000 || stack_low();
+    if (deep) decided = INT_MIN;
+    switch (deep ? -1 : e->kind) {
     case X_BOOL:   /* as TLC, a part it finds TRUE is dropped, FALSE an error */
         if (!e->num) config_error("The spec is trivially false because FALSE is false.");
         return;
@@ -32437,7 +32442,7 @@ static void reset_check(void) {
     Z(capstrs); Z(str_table); Z(str_table_size); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(java_frames); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
-    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(breakpoint);
+    Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
