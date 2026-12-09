@@ -30,6 +30,7 @@ import Ref.Spec.Equal
 import Ref.Spec.Correct
 import Ref.Spec.Module
 import Ref.Spec.Verdict
+import Ref.Spec.Decide
 import Ref.Modules
 import Ref.Temporal
 
@@ -151,5 +152,7 @@ namespace Ref
 -- a state a run of the specification reaches, in every model where the constants and the run's states are as
 -- ref has them (`Ref/Spec/Verdict.lean`).
 #assert_axioms Spec.Model.invariant_violated
+-- Checkers of the fragment answer true only of its expressions (`Ref/Spec/Decide.lean`).
+#assert_axioms Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound
 
 end Ref
