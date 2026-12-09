@@ -70,6 +70,11 @@ theorem op_unchanged (c : Ctx) {σ ρ e} (hl : c.lookup ρ "UNCHANGED" = none) :
   unfold Ctx.op; rw [hl]; rfl
 
 omit h in
+theorem op_boxAct (c : Ctx) {σ ρ a v} (hl : c.lookup ρ "[A]_" = none) :
+    c.op σ ρ "[A]_" [a, v] = .bool <$> connective "\\/" (c.ev σ ρ a >>= asBool) (c.unchanged σ ρ v) := by
+  unfold Ctx.op; rw [hl]; rfl
+
+omit h in
 theorem strictOp_ok {c : Ctx} {σ ρ o args v} (e : Ctx.op.strictOp c σ ρ o args = .ok v) :
     ∃ vs, args.mapM (fun a => operand o (c.ev σ ρ a)) = .ok vs ∧
       ((o = "app" ∧ c.strict o vs = .ok v) ∨ ∃ vs', vs.mapM c.force = .ok vs' ∧ c.strict o vs' = .ok v) := by
@@ -118,7 +123,7 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
 def reserved : List _root_.String :=
-  "$self" :: "'" :: "UNCHANGED" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: coreOps ++ prelude.map (·.1)
+  "$self" :: "'" :: "UNCHANGED" :: "[A]_" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: coreOps ++ prelude.map (·.1)
 
 omit h in
 theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
@@ -306,6 +311,7 @@ inductive Core : List _root_.String → List _root_.String → Expr → Prop
       Core O R (.letIn x [] d body)
   | prime {O R e} : Core O R e → Core O R (.op "'" [e])
   | unchanged {O R e} : Core O R e → Core O R (.op "UNCHANGED" [e])
+  | boxAct {O R a v} : Core O R a → Core O R v → Core O R (.op "[A]_" [a, v])
   | memSet {O R o a S} : (o = "\\in" ∨ o = "\\notin" ∨ o = "\\subseteq") → Core O R a → SetE O R S →
       Core O R (.op o [a, S])
   | pre {O R o} {args : List Expr} : (o, args.length) ∈ preOps → (∀ a ∈ args, Core O R a) → Core O R (.op o args)
@@ -797,6 +803,8 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core O R e) {k f x}
   | .op _ hargs | .call _ hargs | .pre _ hargs =>
     exact den_pred_op a hp (fun hps e he => den_pred (hargs e he) (hps e he) a) fun e he => (hargs e he).not_lambda
   | .prime ce | .unchanged ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
+  | .boxAct ca cv =>
+    exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
   | .memSet _ ca cs =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred_set cs h' a) ca.not_lambda cs.not_lambda
   | .appSelf _ ca =>
@@ -1115,6 +1123,9 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | unchanged =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved]) (by decide) (by decide)
+      simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
+    | boxAct =>
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | @memSet _ _ o a S ho' ca cs =>
       have ho : o ∈ coreOps := by rcases ho' with rfl | rfl | rfl <;> simp [coreOps]
@@ -1560,6 +1571,38 @@ theorem binder_rep {n N : _root_.Nat}
       MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind] at ev hr1 hr2
 
 
+omit hv in
+/-- `UNCHANGED e` where ref answers, of `e` as every model has it where ref
+gives it a value. -/
+theorem unchanged_rep {n N O R} {σ : St} {m : Moment U} (hs : StRep M ι w.vars σ m) {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {e : Expr} (ce : Core O R e)
+    (ihe : ∀ σ' m', StRep M ι w.vars σ' m' → ∀ v, (tie Oracle.exec w n).ev σ' ρ e = .ok v → Rep M ι v (M.den ρ' e m'))
+    {b : Bool} (eb : (tie Oracle.exec w n).unchanged σ ρ e = .ok b) :
+    Rep M ι (.bool b) (M.eq (M.prime (M.den ρ' e) m) (M.den ρ' e m)) := by
+  obtain ⟨cur, nxt, p⟩ := σ
+  have hs' := hs
+  obtain ⟨hp, -, hnxt, hrig⟩ := hs'
+  unfold Ctx.unchanged at eb
+  cases p
+  · simp only [St.primed, St.cur, St.nxt, Bool.false_eq_true, ↓reduceIte] at eb
+    unfold prime; rw [← hp]; simp only [Bool.false_eq_true, ↓reduceIte]
+    split at eb
+    · rename_i hk
+      cases eb
+      rw [const_den hw 100 hr ce hk _ m (fun x hx => hrig x hx)]
+      exact rep_of_holds isBool_eq (by simp [holds_eq])
+    · obtain ⟨v1, e1, eb⟩ := bind_ok eb
+      obtain ⟨v2, e2, eb⟩ := bind_ok eb
+      have r1 := ihe (.mk cur nxt true) { m with cur := m.nxt, primed := true }
+        ⟨rfl, fun x v' hx => by
+          simp only [↓reduceIte, Option.bind_eq_some_iff] at hx
+          obtain ⟨t, ht, hx⟩ := hx
+          exact hnxt t ht x v' hx, hnxt, fun _ _ => rfl⟩ v1 e1
+      have r2 := ihe _ m hs v2 e2
+      exact eq_rep h hι r1 r2 eb
+  · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
+
+
 theorem eval_rep {n N : _root_.Nat}
     (ih : ∀ {O R} σ m, StRep M ι w.vars σ m → ∀ ρ ρ' e v, EnvRep M ι Δ Δ' w N O R ρ ρ' → Core O R e →
       (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
@@ -1948,30 +1991,23 @@ theorem eval_rep {n N : _root_.Nat}
     rw [op_unchanged c hl] at ev
     obtain ⟨b, eb, rfl⟩ := bool_map_ok ev
     rw [den, l2]
-    show Rep M ι _ (M.eq (M.prime (M.den ρ' e) m) (M.den ρ' e m))
-    obtain ⟨cur, nxt, p⟩ := σ
-    have hs' := hs
-    obtain ⟨hp, -, hnxt, hrig⟩ := hs'
-    unfold Ctx.unchanged at eb
-    cases p
-    · simp only [St.primed, St.cur, St.nxt, Bool.false_eq_true, ↓reduceIte] at eb
-      unfold prime; rw [← hp]; simp only [Bool.false_eq_true, ↓reduceIte]
-      split at eb
-      · rename_i hk
-        cases eb
-        rw [const_den hw 100 hr ce (hc ▸ hk) _ m (fun x hx => hrig x hx)]
-        exact rep_of_holds isBool_eq (by simp [holds_eq])
-      · obtain ⟨v1, e1, eb⟩ := bind_ok eb
-        obtain ⟨v2, e2, eb⟩ := bind_ok eb
-        have r1 := ih (.mk cur nxt true) { m with cur := m.nxt, primed := true }
-          ⟨rfl, fun x v' hx => by
-            simp only [↓reduceIte, Option.bind_eq_some_iff] at hx
-            obtain ⟨t, ht, hx⟩ := hx
-            exact hnxt t ht x v' hx, hnxt, fun _ _ => rfl⟩ ρ ρ' e v1 hr ce e1
-        have r2 := ih _ m hs ρ ρ' e v2 hr ce e2
-        subst hc
-        exact eq_rep h hι r1 r2 eb
-    · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
+    subst hc
+    exact unchanged_rep h hι hw hs hr ce (fun σ' m' hs' v' e' => ih σ' m' hs' ρ ρ' e v' hr ce e') eb
+  | @boxAct _ _ a u ca cu =>
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl : c.lookup ρ "[A]_" = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [op_boxAct c hl] at ev
+    obtain ⟨b, eb, rfl⟩ := bool_map_ok ev
+    rw [den, l2]
+    show Rep M ι _ (M.disj (M.den ρ' a m) (M.eq (M.prime (M.den ρ' u) m) (M.den ρ' u m)))
+    subst hc
+    refine rep_ofBool (connective_rep (o := "\\/") (.inr (.inl rfl)) (fun b' eb' => ?_) (fun b' eb' => ?_) eb)
+    · obtain ⟨va, ea, eb'⟩ := bind_ok eb'
+      rw [(ih σ m hs ρ ρ' a va hr ca ea).2.2]; exact asBool_rep b' eb'
+    · have r := unchanged_rep h hι hw hs hr cu (fun σ' m' hs' v' e' => ih σ' m' hs' ρ ρ' u v' hr cu e') eb'
+      rw [r.2.2, ofVal_bool]
   | @memSet _ _ o a S ho' ca cs =>
     have ho : o ∈ coreOps := by rcases ho' with rfl | rfl | rfl <;> simp [coreOps]
     have ⟨l1, l2⟩ := hr.lookup_core ho

@@ -68,23 +68,25 @@ theorem stRep_init {ι : _root_.String → U} {s : State} (hs : StateOk M ι var
 /-- What ref gives an expression of the fragment in the module, at a
 moment its state stands for, every model gives it. -/
 theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
-    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
+    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : w.defs = (modWorld Γ defs vars).defs)
+    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
     {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
-    (ev : (tie Oracle.exec (modWorld Γ defs vars) n).ev σ [] e = .ok v) :
-    Rep M ι v (M.sem (M.constScope ι Γ) defs e m) :=
-  ev_sound h hι (w := modWorld Γ defs vars) (Δ := (modWorld Γ defs vars).defs) rfl mo.hv (N := n) hs
-    (.nil (mo.defsRep hw)) (Nat.le_refl _) ce ev
+    (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
+    Rep M ι v (M.sem (M.constScope ι Γ) defs e m) := by
+  subst hwv
+  exact ev_sound h hι (w := w) hwd mo.hv (N := n) hs (.nil (mo.defsRep hw)) (Nat.le_refl _) ce ev
 
 /-- Where ref finds an expression of the fragment TRUE or FALSE at a
 moment, every model does. -/
 theorem fragment_holds (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
-    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
+    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : w.defs = (modWorld Γ defs vars).defs)
+    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
     {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {b : Bool}
-    (ev : ((tie Oracle.exec (modWorld Γ defs vars) n).ev σ [] e >>= asBool) = .ok b) :
+    (ev : ((tie Oracle.exec w n).ev σ [] e >>= asBool) = .ok b) :
     M.holds (M.sem (M.constScope ι Γ) defs e m) ↔ b = true := by
   obtain ⟨v, ev, eb⟩ := bind_ok ev
   cases asBool_ok eb
-  exact holds_of_rep (fragment_rep h hι mo hw hs ce ev)
+  exact holds_of_rep (fragment_rep h hι mo hw hwd hwv hs ce ev)
 
 end
 
@@ -126,8 +128,9 @@ where the module's constants and the run's states are as ref has them.
 The module, its initial predicate's conjuncts, its actions and the
 invariants are of the fragment. -/
 theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {n : _root_.Nat}
-    (hc : md.c = tie Oracle.exec (modWorld Γ defs vars) n) (hu : md.univ = none)
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : w.defs = (modWorld Γ defs vars).defs) (hwv : w.vars = vars)
+    (hu : md.univ = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     (he : ∀ x e, (x, e) ∈ md.invariants → Core (opsOf defs S) Rs e)
@@ -154,7 +157,8 @@ theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_roo
         simp only [Nat.le_refl, ↓reduceIte, e', hk]
         exact ⟨ss, hss, hts⟩
   obtain ⟨is, his, k, p, h0, hs, hf⟩ := run
-  have good : ∀ i ≤ k, State.Ordered vars (p i) ∧ (∀ q ∈ p i, q.2.ground) ∧ (∀ q ∈ p i, Canon q.2) := by
+  subst hwv
+  have good : ∀ i ≤ k, State.Ordered w.vars (p i) ∧ (∀ q ∈ p i, q.2.ground) ∧ (∀ q ∈ p i, Canon q.2) := by
     intro i
     induction i with
     | zero =>
@@ -167,7 +171,7 @@ theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_roo
       obtain ⟨a, b, c, -⟩ := (Model.steps_iff mono_exec apart_exec hc hu (ih (by omega)).2.1 hss _).1 hm
       exact ⟨a, b, c⟩
   refine ⟨e, hxe, k, p, fun V M hM ι hι hΓw hpw => ?_⟩
-  have ok : ∀ i ≤ k, StateOk M ι vars (p i) := fun i hik q hq =>
+  have ok : ∀ i ≤ k, StateOk M ι w.vars (p i) := fun i hik q hq =>
     ⟨ordered_mem (good i hik).1 hq, ground_of_canon _ ((good i hik).2.2 q hq) ((good i hik).2.1 q hq), hpw i hik q hq⟩
   refine ⟨fun e' pos hat => ?_, fun i hik e' hbe => ?_, ?_⟩
   · obtain ⟨-, -, -, hall⟩ := (Model.initStates_iff mono_exec apart_exec hc hu his (p 0)).1 h0
@@ -178,16 +182,16 @@ theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_roo
     cases hf₀
     have hbp : b = pos := by simpa [pure, Except.pure] using hpos
     subst hbp
-    exact fragment_holds hM hι mo hΓw (stRep_init (ok 0 (Nat.zero_le _))) ce eb
+    exact fragment_holds hM hι mo hΓw hwd rfl (stRep_init (ok 0 (Nat.zero_le _))) ce eb
   · obtain ⟨ss, hss, hm⟩ := hs i hik
     obtain ⟨-, -, -, hst⟩ := (Model.steps_iff mono_exec apart_exec hc hu (good i (by omega)).2.1 hss _).1 hm
     have h1 := allM_true hst _ hbe
     simp only [Ref.holds, hc] at h1
-    exact (fragment_holds hM hι mo hΓw (stRep_step (ok i (by omega)) (ok (i + 1) (by omega)))
+    exact (fragment_holds hM hι mo hΓw hwd rfl (stRep_step (ok i (by omega)) (ok (i + 1) (by omega)))
       (hb _ hbe).2 h1).2 rfl
   · simp only [Ref.holds, hc] at hf
     intro hh
-    exact absurd ((fragment_holds hM hι mo hΓw (stRep_state (ok k (Nat.le_refl _))) (he _ _ hxe) hf).1 hh)
+    exact absurd ((fragment_holds hM hι mo hΓw hwd rfl (stRep_state (ok k (Nat.le_refl _))) (he _ _ hxe) hf).1 hh)
       Bool.false_ne_true
 
 end Ref.Spec.Model
