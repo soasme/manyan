@@ -31003,7 +31003,7 @@ static int sym_types(void) {
         status = MANYAN_ERROR;
     }
     for (int i = 0; !status && i < root->nsyms; i++) {
-        Def *d = root->syms[i].def, *bad = d->kind == D_OP && !(d->mod && d->mod->standard) ? let_clash(d->body) : NULL;
+        Def *d = root->syms[i].def, *bad = d->kind == D_OP && !(d->mod && lib_module(d->mod)) ? let_clash(d->body) : NULL;
         if (!bad) continue;
         printf("Error: The specification is malformed: Found two different declarations with the same name [%s]: [%s %s] and [%s == ...].\n",
                S(bad->name), root_sym(bad->name)->def->kind == D_VAR ? "VARIABLE" : "CONSTANT", S(bad->name), S(bad->name));

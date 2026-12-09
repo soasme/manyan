@@ -1,5 +1,8 @@
 Unreleased:
 
+- `-symbolic` no longer refuses a `LET` of a community module Apalache
+  rewires, as `Folds`' `LET x`, named as a variable of the specification:
+  Apalache checks its own module instead.
 - `ENABLED UNCHANGED e`, e neither a variable nor a tuple of them, as
   `x + 1`, is computed: where e' reads a variable not yet assigned, the
   rest of the action goes first, and what is still unassigned keeps its
