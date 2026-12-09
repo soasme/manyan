@@ -12,8 +12,8 @@ The fragment: literals, `BOOLEAN`, state variables, primed or not, and
 `LET x == d`; operators, the module's or `LET F(x, ...) == d`, applied to
 expressions; `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in` (`Nat`
 and `Int` too), `\notin`, `\subseteq`, `\subset`, `\supseteq`, `\supset`,
-`\cup`, `\cap`, `\`, `UNION`, `Len`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`,
-`+`, `-`, `*`, `\div`, `%`, `<`, `<=`, `>`, `>=`, unary `-`; over a set,
+`\cup`, `\cap`, `\`, `UNION`, `Len`, `Head`, `{...}`, `<<...>>`, `a..b`,
+`DOMAIN`, `f[a]`, `+`, `-`, `*`, `\div`, `%`, `<`, `<=`, `>`, `>=`, unary `-`; over a set,
 `\A`, `\E`, `CHOOSE`, `{x \in S : P}`, `{e : x \in S}` and
 `[x \in S |-> e]`; records `[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`,
 `@` in `e`; and `CASE`, with `OTHER` or not. `sem_sound` states it at a
@@ -112,10 +112,35 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
-def reserved : List _root_.String := "'" :: "UNCHANGED" :: "Nat" :: "Int" :: coreOps
+def reserved : List _root_.String := "'" :: "UNCHANGED" :: "Nat" :: "Int" :: coreOps ++ prelude.map (·.1)
 
 omit h in
 theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
+
+omit h in
+theorem core_not_prelude : ∀ o ∈ coreOps, o ∉ prelude.map (·.1) := by decide
+
+omit h in
+theorem preludeScope_none {o : _root_.String} (ho : o ∉ prelude.map (·.1)) : M.preludeScope.lookup o = none := by
+  unfold Model.preludeScope
+  generalize prelude = l at ho
+  suffices ∀ ρ : Scope U, ρ.lookup o = none →
+      (l.foldl (fun ρ (o, ps, d) => (o, .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ).lookup o = none from
+    this [] rfl
+  induction l with
+  | nil => exact fun _ h => h
+  | cons b l ih =>
+    intro ρ h
+    obtain ⟨x, ps, d⟩ := b
+    have hx : (o == x) = false := by
+      rw [beq_eq_false_iff_ne]; rintro rfl; exact ho (.head _)
+    exact ih (fun h' => ho (.tail _ h')) _ (by simp only [List.lookup, hx]; exact h)
+
+omit h in
+theorem preludeScope_Head : ∃ ρ₀ : Scope U, M.preludeScope.lookup "Head" =
+    some (.op fun as => M.den (M.bindParams ["s"] as ++ ρ₀) (.op "app" [.name "s", .int 1])) ∧
+    ρ₀.lookup "app" = none :=
+  ⟨_, by simp only [Model.preludeScope, prelude, List.foldl, List.lookup]; rfl, rfl⟩
 
 omit h in
 theorem strict_in (c : Ctx) (a b : Val) : c.strict "\\in" [a, b] = .bool <$> c.mem a b := by
@@ -139,7 +164,7 @@ inductive Core : List _root_.String → Expr → Prop
   | bool {O} (b : Bool) : Core O (.bool b)
   | int {O} (k : _root_.Int) : Core O (.int k)
   | str {O} (s : _root_.String) : Core O (.str s)
-  | name {O x} : x ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] → x ∉ O → Core O (.name x)
+  | name {O x} : x ∉ reserved → x ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] → x ∉ O → Core O (.name x)
   | op {O o} {args : List Expr} : o ∈ coreOps → (∀ a ∈ args, Core O a) → Core O (.op o args)
   | call {O o} {args : List Expr} : o ∈ O → (∀ a ∈ args, Core O a) → Core O (.op o args)
   | bind {O} {b : Binder} {x : _root_.String} {s body : Expr} : b ≠ .recfcn → b ≠ .select → x ∉ reserved →
@@ -148,6 +173,7 @@ inductive Core : List _root_.String → Expr → Prop
   | prime {O e} : Core O e → Core O (.op "'" [e])
   | unchanged {O e} : Core O e → Core O (.op "UNCHANGED" [e])
   | memNum {O a K} : K = "Nat" ∨ K = "Int" → Core O a → Core O (.op "\\in" [a, .name K])
+  | head {O a} : Core O a → Core O (.op "Head" [a])
   | letOp {O} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → Core O d → Core (x :: O) body → Core O (.letIn x ps d body)
   | record {O} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, Core O fe.2) → Core O (.record fs)
@@ -158,10 +184,11 @@ inductive Core : List _root_.String → Expr → Prop
 
 /-- A module's definitions `Δ`, as ref has them (`mkWorld`: constants'
 values, definitions and operators closed but for `Δ`), each standing for
-what scope `Δ'` gives it; `OD` the operators'. -/
+what scope `Δ'` gives it; `OD` the operators'. `Δ'` gives the names ref
+reserves what the prelude does, as `sem`'s scope does. -/
 def DefsRep (M : Model U) (ι : _root_.String → U) (Δ : Env) (Δ' : Scope U) (OD : List _root_.String) : Prop :=
-  (∀ o ∈ reserved, Δ.lookup o = none ∧ Δ'.lookup o = none) ∧
-  ∀ x, (Δ.lookup x = none ∧ Δ'.lookup x = none ∧ x ∉ OD) ∨
+  (∀ o ∈ reserved, Δ.lookup o = none ∧ Δ'.lookup o = M.preludeScope.lookup o) ∧ (∀ x ∈ OD, x ∉ reserved) ∧
+  ∀ x ∉ reserved, (Δ.lookup x = none ∧ Δ'.lookup x = none ∧ x ∉ OD) ∨
     (∃ v u, Δ.lookup x = some (.val v) ∧ Δ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u) ∨
     (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ Core OD d) ∨
     (∃ ps d, Δ.lookup x = some (.op ps d []) ∧
@@ -185,7 +212,8 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (Δ : Env) (Δ' : Scop
       EnvRep M ι Δ Δ' (x :: O) ((x, .op ps d ρ₀) :: ρ) ((x, .op fun as => M.den (M.bindParams ps as ++ ρ₀') d) :: ρ')
 
 omit h in
-theorem EnvRep.lookup {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') (x : _root_.String) :
+theorem EnvRep.lookup {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') {x : _root_.String}
+    (hx : x ∉ reserved) :
     ((ρ.lookup x <|> Δ.lookup x) = none ∧ ρ'.lookup x = none ∧ x ∉ O) ∨
     (∃ v u, (ρ.lookup x <|> Δ.lookup x) = some (.val v) ∧ ρ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u) ∨
     (∃ O₀ d ρ₀ ρ₀', (ρ.lookup x <|> Δ.lookup x) = some (.expr d ρ₀) ∧ ρ'.lookup x = some (.exp (M.den ρ₀' d)) ∧ Core O₀ d ∧
@@ -197,7 +225,7 @@ theorem EnvRep.lookup {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O 
   | @nil OD hD =>
     show (Δ.lookup x = none ∧ _) ∨ (∃ v u, Δ.lookup x = _ ∧ _) ∨ (∃ O₀ d ρ₀ ρ₀', Δ.lookup x = _ ∧ _) ∨
       (∃ O₀ ps d ρ₀ ρ₀', Δ.lookup x = _ ∧ _)
-    rcases hD.2 x with h0 | h0 | ⟨d, h1, h2, cd⟩ | ⟨ps, d, h1, h2, h3, h4, h5, h6⟩
+    rcases hD.2.2 x hx with h0 | h0 | ⟨d, h1, h2, cd⟩ | ⟨ps, d, h1, h2, h3, h4, h5, h6⟩
     · exact .inl h0
     · exact .inr (.inl h0)
     · exact .inr (.inr (.inl ⟨OD, d, [], Δ', h1, h2, cd, .nil hD⟩))
@@ -227,8 +255,8 @@ theorem EnvRep.lookup {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O 
       · exact .inr (.inr (.inr ⟨O₁, ps', d', ρ₁, ρ₁', h1, h2, h3, h4, h5, h6, .tail _ h7⟩))
 
 omit h in
-theorem EnvRep.lookup_op {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') {o : _root_.String}
-    (ho : o ∈ reserved) : (ρ.lookup o <|> Δ.lookup o) = none ∧ ρ'.lookup o = none := by
+theorem EnvRep.lookup_prelude {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') {o : _root_.String}
+    (ho : o ∈ reserved) : (ρ.lookup o <|> Δ.lookup o) = none ∧ ρ'.lookup o = M.preludeScope.lookup o := by
   induction hr with
   | nil hD => exact hD.1 o ho
   | @val _ y v u ρ ρ' hy _ _ ih =>
@@ -240,6 +268,28 @@ theorem EnvRep.lookup_op {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ'
   | @op _ _ y _ _ _ _ _ _ hy _ _ _ _ _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
+
+omit h in
+theorem EnvRep.lookup_op {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') {o : _root_.String}
+    (ho : o ∈ reserved) (hp : o ∉ prelude.map (·.1)) : (ρ.lookup o <|> Δ.lookup o) = none ∧ ρ'.lookup o = none := by
+  rw [← preludeScope_none hp]; exact hr.lookup_prelude ho
+
+omit h in
+theorem EnvRep.lookup_core {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') {o : _root_.String}
+    (ho : o ∈ coreOps) : (ρ.lookup o <|> Δ.lookup o) = none ∧ ρ'.lookup o = none :=
+  hr.lookup_op (reserved_of_core ho) (core_not_prelude o ho)
+
+omit h in
+theorem EnvRep.ops {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') : ∀ x ∈ O, x ∉ reserved := by
+  induction hr with
+  | nil hD => exact hD.2.1
+  | val _ _ _ ih => exact ih
+  | expr _ _ _ _ _ ih => exact ih
+  | op hx _ _ _ _ _ _ ih =>
+    intro y hy
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact hx
+    · exact ih y hy
 
 omit h in
 theorem denFields_eq (ρ' : Scope U) : ∀ fs : List (_root_.String × Expr), M.denFields ρ' fs = fs.map (M.den ρ' ·.2)
@@ -275,8 +325,8 @@ omit h in
 theorem arg_expr {O' w n O} {ρ : Env} {ρ' : Scope U} (hw : w.defs = Δ) (hr : EnvRep M ι Δ Δ' O ρ ρ') {a : Expr}
     (ca : Core O a) : (tie O' w n).arg ρ a = .expr a ρ := by
   cases ca with
-  | @name _ g _ hg =>
-    rcases hr.lookup g with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ | ⟨_, _, _, _, _, -, -, -, -, -, -, hx⟩
+  | @name _ g hgr _ hg =>
+    rcases hr.lookup hgr with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ | ⟨_, _, _, _, _, -, -, -, -, -, -, hx⟩
     · simp [Ctx.arg, tie_w, hw, h1]
     · simp [Ctx.arg, tie_w, hw, h1]
     · simp [Ctx.arg, tie_w, hw, h1]
@@ -290,8 +340,8 @@ theorem denArgs_exp {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ
   | a :: args, ca => by
     have ih := denArgs_exp hr (fun b hb => ca b (.tail _ hb))
     cases ca a (.head _) with
-    | @name _ g _ hg =>
-      rcases hr.lookup g with ⟨-, h2, -⟩ | ⟨_, _, -, h2, -⟩ | ⟨_, _, _, _, -, h2, -⟩ |
+    | @name _ g hgr _ hg =>
+      rcases hr.lookup hgr with ⟨-, h2, -⟩ | ⟨_, _, -, h2, -⟩ | ⟨_, _, _, _, -, h2, -⟩ |
         ⟨_, _, _, _, _, -, -, -, -, -, -, hx⟩
       · simp [denArgs, h2, ih]
       · simp [denArgs, h2, ih]
@@ -314,9 +364,25 @@ theorem den_coreOp {ρ' : Scope U} {o : _root_.String} {args : List Expr} (ho : 
   simp only [List.map_map]; rfl
 
 omit h in
+/-- `Head(s)`, as Sequences defines it: `s[1]`. -/
+theorem den_Head {O} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' O ρ ρ') {a : Expr} (ca : Core O a)
+    (m : Moment U) : M.den ρ' (.op "Head" [a]) m = M.fapply (M.den ρ' a m) (M.ofInt 1) := by
+  obtain ⟨-, l2⟩ := hr.lookup_prelude (show "Head" ∈ reserved by simp [reserved, prelude])
+  obtain ⟨ρ₀, hH, happ⟩ := preludeScope_Head (M := M)
+  rw [den, l2, hH]; simp only
+  rw [denArgs_exp hr (by simpa using ca),
+    show [a].map (fun a => Arg.exp (M.den ρ' a)) = [M.den ρ' a].map .exp from rfl, bindParams_exp]
+  rw [den]
+  have : List.lookup "app" ((["s"].zip ([M.den ρ' a].map Meaning.exp)) ++ ρ₀) = none := by
+    simp [List.lookup, happ]
+  rw [this]; simp only
+  rw [prim_op (by decide), denList_eq]
+  simp [den, List.lookup]; rfl
+
+omit h in
 theorem Core.not_any {O} {e : Expr} (c : Core O e) : (e matches .name "$any") = false := by
   cases c with
-  | @name _ x hx _ =>
+  | @name _ x _ hx _ =>
     by_cases e : x = "$any"
     · subst e; exact absurd (of_decide_eq_true rfl) hx
     · simp [e]
@@ -338,8 +404,8 @@ theorem const_den {k : _root_.Nat} : ∀ (n : _root_.Nat) {O ρ ρ' e}, EnvRep M
     | bool => rfl
     | int => rfl
     | str => rfl
-    | @name _ x hx hxO =>
-      rcases hr.lookup x with ⟨h1, h2, -⟩ | ⟨v, u, h1, h2, -⟩ | ⟨O₀, d, ρ₀, ρ₀', h1, h2, cd, r0⟩ |
+    | @name _ x hxr hx hxO =>
+      rcases hr.lookup hxr with ⟨h1, h2, -⟩ | ⟨v, u, h1, h2, -⟩ | ⟨O₀, d, ρ₀, ρ₀', h1, h2, cd, r0⟩ |
         ⟨_, _, _, _, _, -, -, -, -, -, -, hx'⟩
       · simp only [Ctx.constLevel, lookup_eq, hw, h1] at hk
         rw [den, h2]; simp only
@@ -349,13 +415,13 @@ theorem const_den {k : _root_.Nat} : ∀ (n : _root_.Nat) {O ρ ρ' e}, EnvRep M
         rw [den, h2]; exact const_den n r0 cd hk m₁ m₂ hm
       · exact absurd hx' hxO
     | @op _ o args ho hargs =>
-      have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
+      have ⟨l1, l2⟩ := hr.lookup_core ho
       simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
       rw [den_coreOp ho l2, den_coreOp ho l2]
       congr 1
       exact List.map_congr_left fun a ha => const_den n hr (hargs a ha) (hk.2 a ha) m₁ m₂ hm
     | @call _ o args ho hargs =>
-      rcases hr.lookup o with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
+      rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
         ⟨O₀, ps, d, ρ₀, ρ₀', h1, h2, hps, hp, cd, r0, -⟩
       · exact absurd ho hn
       · simp [Ctx.constLevel, lookup_eq, hw, h1] at hk
@@ -369,20 +435,25 @@ theorem const_den {k : _root_.Nat} : ∀ (n : _root_.Nat) {O ρ ρ' e}, EnvRep M
           simp [List.map_map], bindParams_exp, List.map_map]
         exact const_den n (hr.zip r0 ps args hp hargs) cd hk.2 m₁ m₂ hm
     | prime =>
-      obtain ⟨l1, -⟩ := hr.lookup_op (show "'" ∈ reserved by simp [reserved])
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "'" ∈ reserved by simp [reserved]) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | unchanged =>
-      obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved])
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved]) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | @memNum _ a K hK ca =>
       have ho : "\\in" ∈ coreOps := by simp [coreOps]
-      have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
+      have ⟨l1, l2⟩ := hr.lookup_core ho
       obtain ⟨-, k2⟩ := hr.lookup_op (show K ∈ reserved by rcases hK with rfl | rfl <;> simp [reserved])
+        (by rcases hK with rfl | rfl <;> decide)
       simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
       rw [den_coreOp ho l2, den_coreOp ho l2]
       simp only [List.map_cons, List.map_nil]
       rw [const_den n hr ca (hk.2 a (by simp)) m₁ m₂ hm, den, k2]
       rcases hK with rfl | rfl <;> rfl
+    | @head _ a ca =>
+      obtain ⟨l1, -⟩ := hr.lookup_prelude (show "Head" ∈ reserved by simp [reserved, prelude])
+      simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
+      rw [den_Head hr ca, den_Head hr ca, const_den n hr ca (hk.2 a (by simp)) m₁ m₂ hm]
     | _ => simp [Ctx.constLevel] at hk
 
 theorem eval_rep {n : _root_.Nat}
@@ -394,10 +465,10 @@ theorem eval_rep {n : _root_.Nat}
   | bool b => unfold Ctx.eval at ev; cases ev; rw [den]; exact rep_bool b
   | int k => unfold Ctx.eval at ev; cases ev; rw [den]; exact rep_int k
   | str s' => unfold Ctx.eval at ev; cases ev; rw [den]; exact ⟨.str _, by rw [Wf] <;> simp, by simp⟩
-  | @name _ x hx hxO =>
+  | @name _ x hxr hx hxO =>
     simp only [Ctx.eval] at ev
     rw [lookup_eq, hw] at ev
-    rcases hr.lookup x with ⟨h1, h2, -⟩ | ⟨v', u, h1, h2, r⟩ | ⟨_, d, ρ₀, ρ₀', h1, h2, cd, r0⟩ |
+    rcases hr.lookup hxr with ⟨h1, h2, -⟩ | ⟨v', u, h1, h2, r⟩ | ⟨_, d, ρ₀, ρ₀', h1, h2, cd, r0⟩ |
       ⟨_, _, _, _, _, -, -, -, -, -, -, hx'⟩
     · rw [h1] at ev
       simp only [tie_w] at ev
@@ -424,7 +495,7 @@ theorem eval_rep {n : _root_.Nat}
     · exact absurd hx' hxO
   | op ho hargs =>
     rename_i o args
-    have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
+    have ⟨l1, l2⟩ := hr.lookup_core ho
     generalize hc : tie Oracle.exec w n = c at ih ev
     have hl : c.lookup ρ o = none := by rw [← hc, lookup_eq, hw, l1]
     simp only [Ctx.eval] at ev
@@ -513,18 +584,18 @@ theorem eval_rep {n : _root_.Nat}
       cases b <;> simp only at ev ⊢
       · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
         split
-        · exfalso; cases cs with | name hx' _ => exact absurd (of_decide_eq_true rfl) hx'
+        · exfalso; cases cs with | name _ hx' _ => exact absurd (of_decide_eq_true rfl) hx'
         simp only [Bool.false_eq_true, ↓reduceIte]
         rw [eS, ofVal_set]
         exact rep_of_holds isBool_All ((all_holds h hB hl (boolean_ok er)))
       · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
         split
-        · exfalso; cases cs with | name hx' _ => exact absurd (of_decide_eq_true rfl) hx'
+        · exfalso; cases cs with | name _ hx' _ => exact absurd (of_decide_eq_true rfl) hx'
         simp only [Bool.false_eq_true, ↓reduceIte]
         rw [eS, ofVal_set]
         exact rep_of_holds isBool_Ex ((ex_holds h hB hl (boolean_ok er)))
       · split
-        · exfalso; cases cs with | name hx' _ => exact absurd (of_decide_eq_true rfl) hx'
+        · exfalso; cases cs with | name _ hx' _ => exact absurd (of_decide_eq_true rfl) hx'
         simp only [Bool.false_eq_true, ↓reduceIte]
         rw [eS, ofVal_set]
         exact choose_rep h hc.symm hB hl ev
@@ -694,7 +765,7 @@ theorem eval_rep {n : _root_.Nat}
   | @call _ o args ho hargs =>
     generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev
-    rcases hr.lookup o with ⟨-, -, hn⟩ | ⟨v', u, h1, -⟩ | ⟨_, d, ρ₀, ρ₀', h1, -⟩ |
+    rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨v', u, h1, -⟩ | ⟨_, d, ρ₀, ρ₀', h1, -⟩ |
       ⟨O₀, ps, d, ρ₀, ρ₀', h1, h2, hps, hp, cd, r0, -⟩
     · exact absurd ho hn
     · have hl : c.lookup ρ o = some (.val v') := by rw [← hc, lookup_eq, hw, h1]
@@ -718,7 +789,7 @@ theorem eval_rep {n : _root_.Nat}
       exact ih σ m hs _ _ d v (hr.zip r0 ps args hp hargs) cd ev
   | @prime _ e ce =>
     generalize hc : tie Oracle.exec w n = c at ih ev
-    have l := hr.lookup_op (show "'" ∈ reserved by simp [reserved])
+    have l := hr.lookup_op (show "'" ∈ reserved by simp [reserved]) (by decide)
     have hl : c.lookup ρ "'" = none := by rw [← hc, lookup_eq, hw, l.1]
     simp only [Ctx.eval] at ev
     rw [op_prime c hl] at ev
@@ -738,7 +809,7 @@ theorem eval_rep {n : _root_.Nat}
     · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at ev
   | @unchanged _ e ce =>
     generalize hc : tie Oracle.exec w n = c at ih ev
-    obtain ⟨l1, l2⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved])
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved]) (by decide)
     have hl : c.lookup ρ "UNCHANGED" = none := by rw [← hc, lookup_eq, hw, l1]
     simp only [Ctx.eval] at ev
     rw [op_unchanged c hl] at ev
@@ -770,8 +841,9 @@ theorem eval_rep {n : _root_.Nat}
     · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
   | @memNum _ a K hK ca =>
     have ho : "\\in" ∈ coreOps := by simp [coreOps]
-    have ⟨l1, l2⟩ := hr.lookup_op (reserved_of_core ho)
+    have ⟨l1, l2⟩ := hr.lookup_core ho
     have ⟨k1, k2⟩ := hr.lookup_op (show K ∈ reserved by rcases hK with rfl | rfl <;> simp [reserved])
+        (by rcases hK with rfl | rfl <;> decide)
     generalize hc : tie Oracle.exec w n = c at ih ev
     have hl : c.lookup ρ "\\in" = none := by rw [← hc, lookup_eq, hw, l1]
     simp only [Ctx.eval] at ev
@@ -828,6 +900,27 @@ theorem eval_rep {n : _root_.Nat}
     · exact absurd h' (by decide)
     · rcases h' with h' | h' <;> exact absurd h' (by decide)
     · rcases h' with h' | h' | h' <;> exact absurd h' (by decide)
+  | @head _ a ca =>
+    obtain ⟨l1, -⟩ := hr.lookup_prelude (show "Head" ∈ reserved by simp [reserved, prelude])
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    have hl : c.lookup ρ "Head" = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [show c.op σ ρ "Head" [a] = Ctx.op.strictOp c σ ρ "Head" [a] by unfold Ctx.op; rw [hl]; rfl] at ev
+    obtain ⟨vs, e2, e3⟩ := strictOp_ok ev
+    have ⟨hg, hm⟩ := mapM_rep (g := fun a => M.den ρ' a m)
+      (fun a' ha v ea => ih σ m hs ρ ρ' a' v hr (by simp at ha; exact ha ▸ ca) (operand_ok_iff.1 ea)) e2
+    rcases e3 with ⟨h', -⟩ | ⟨vs', e3, e4⟩
+    · exact absurd h' (by decide)
+    rw [mapM_force c fun v hv => (hg v hv).1] at e3; cases e3
+    obtain ⟨va, rfl⟩ : ∃ va, vs = [va] := by
+      have := congrArg List.length hm; simp at this
+      match vs, this with | [va], _ => exact ⟨va, rfl⟩
+    simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at hm
+    rw [den_Head hr ca, hm]
+    have e5 : c.app va (.int 1) = .ok v := by
+      rw [← e4]; unfold Ctx.strict Ctx.strict1; rfl
+    have := app_rep h hι ⟨(hg va (.head _)).1, (hg va (.head _)).2, rfl⟩ ⟨.int 1, by rw [Wf] <;> simp, rfl⟩ (hc ▸ e5)
+    rwa [ofVal_int] at this
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
