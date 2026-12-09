@@ -637,9 +637,10 @@ def strict (o : String) (vs : List Val) : M Val :=
   | _, [a] => c.strict1 o a
   | _, [a, b] => c.strict2 o a b
   | "SubSeq", [s, m, n] => do
+    -- `[i \in 1..(1+n-m) |-> s[i+m-1]]`, of any `s`: a function, whose
+    -- domain need not be `1..Len(s)`, or anything, where `1..(1+n-m)` is empty
     let m ← asInt m
     let n ← asInt n
-    let _ ← seqArg s
     let k := (1 + n - m).toNat
     tuple <$> (List.range k).mapM fun (i : Nat) => c.app s (.int (i + m))
   | _, _ => unknown s!"the operator {o} with {vs.length} arguments"
