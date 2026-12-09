@@ -30205,6 +30205,7 @@ static SVal *sym_history(SVal ***st, int depth) {
 
 /* The negation of each temporal property, in negation normal form. */
 static TF **sym_negated;
+static int sym_replay_status;   /* the exit status of a behavior that does not replay */
 
 /* Each state of the behavior the model gives, checked by the evaluator:
    it satisfies Init, each step its action and, for a violation, the last
@@ -30241,18 +30242,20 @@ static int sym_behavior(SVal ***st, int **picks, int *nenabled, int **enabled, i
     sigjmp_buf here;
     handler = &here;
     const char *wrong = NULL;
-    if (sigsetjmp(here, 0)) { eval_restore(es); wrong = error_message.s ? error_message.s : "an error"; }
+    volatile int at = 0, failed = -1;   /* the step being replayed; the one an evaluation error stopped, n for the invariant */
+    if (sigsetjmp(here, 0)) { eval_restore(es); wrong = error_message.s ? error_message.s : "an error"; failed = at; }
     else {
         cur_state = next_state = s[0];   /* x' is x in the initial predicate */
         gen_step = 0;
         if (!eval_bool(init_expr, root_ctx)) wrong = "the initial state does not satisfy the initial predicate";
         for (int i = 1; i < n && !wrong; i++) {
-            gen_step = i;
+            gen_step = at = i;
             cur_state = s[i - 1];
             next_state = s[i];
             Action *a = &actions[act_of[i]];
             if (!eval_bool(a->e, a->c)) wrong = "a step is not one of its action";
         }
+        at = -1;
         if (!wrong && bad >= 0) {
             Check *c = &invariants[bad];
             Def *p = trace_param(c);
@@ -30267,6 +30270,7 @@ static int sym_behavior(SVal ***st, int **picks, int *nenabled, int **enabled, i
                 if (eval_bool(c->expr, at)) wrong = "the last state satisfies the invariant";
             } else if (!error_message.s || !strstr(error_message.s, "CASE with no conditions true")) {
                 wrong = error_message.s ? error_message.s : "an error";
+                failed = n;
             }
             handler = &here;
         }
@@ -30288,9 +30292,31 @@ static int sym_behavior(SVal ***st, int **picks, int *nenabled, int **enabled, i
         eval_restore(es);
     }
     nwitnesses = ngen_values = 0;
+    if (failed == n && (!expr_level(invariants[bad].expr) || n == 1)) {   /* as model checking: before the search, or in the initial state */
+        if (expr_level(invariants[bad].expr) && error_module != 1) print_initial_error(s[0]);
+        else print_general_error();   /* not for a standard module's operator */
+        sym_replay_status = MANYAN_FAILURE_EVAL;
+        return 0;
+    }
+    if (failed == n) {   /* the invariant is an unknown value where it fails: the failure, as model checking reports it */
+        begin_message(2111, M_ERROR);
+        printf("Evaluating invariant %s failed.\n", S(invariants[bad].name));
+        print_error_text();
+        end_message(2111);
+        sym_print(s, act_of, n);
+        sym_replay_status = MANYAN_FAILURE_SAFETY_EVAL;
+        return 0;
+    }
+    if (failed >= 0) {   /* Init, or the step from state failed, fails to evaluate, as it would in model checking */
+        print_error();
+        if (failed) sym_print(s, act_of, failed);
+        sym_replay_status = error_module == 1 ? MANYAN_ERROR : eval_failure_status();
+        return 0;
+    }
     if (wrong) {
         printf("Error: The behavior symbolic checking found does not replay: %s.\nThis is a bug in manyan.\n", wrong);
         sym_print(s, act_of, n);
+        sym_replay_status = MANYAN_ERROR;
         return 0;
     }
     *out = s;
@@ -30617,7 +30643,7 @@ static int symbolic(void) {
                 if (found + 1 == sym_max_error) { bad = i; break; }
                 int ok = sym_report(st, picks, nenabled, enabled, depth, i, violated, from, found + 1);
                 handler = &here;
-                if (!ok) return MANYAN_ERROR;
+                if (!ok) return sym_replay_status;
                 found++;
                 sat_unit(sym_other_views(views, depth));
             }
@@ -30633,7 +30659,7 @@ static int symbolic(void) {
             if (sym_lasso_violated(p, ls, kept)) prop = p;
             else if (as_tlc && sym_lasso_violated(p, (ls = sym_stutter(st, depth)), kept)) prop = p, stutter = 1;
             if (prop < 0) continue;
-            if (!sym_behavior(st, picks, nenabled, enabled, depth + 1, -1, prop, stutter, ls.start, &loop, &states, &act_of)) return MANYAN_ERROR;
+            if (!sym_behavior(st, picks, nenabled, enabled, depth + 1, -1, prop, stutter, ls.start, &loop, &states, &act_of)) return sym_replay_status;
             handler = &here;
             lasso_depth = depth;
         }
@@ -30658,7 +30684,7 @@ static int symbolic(void) {
     if (bad >= 0 || dead >= 0) {
         int ok = sym_report(st, picks, nenabled, enabled, depth, bad, violated, from, found + 1);
         handler = NULL;
-        return !ok ? MANYAN_ERROR : bad >= 0 ? MANYAN_VIOLATION_SAFETY : MANYAN_VIOLATION_DEADLOCK;
+        return !ok ? sym_replay_status : bad >= 0 ? MANYAN_VIOLATION_SAFETY : MANYAN_VIOLATION_DEADLOCK;
     }
     if (prop < 0 && found) {   /* the views of the violations left no more */
         handler = NULL;
@@ -30680,7 +30706,7 @@ static int symbolic(void) {
     if (prop < 0) {
         int ok = sym_report(st, picks, nenabled, enabled, depth, -1, L_TRUE, nsym_enableds, found + 1);
         handler = NULL;
-        return ok ? MANYAN_VIOLATION_DEADLOCK : MANYAN_ERROR;
+        return ok ? MANYAN_VIOLATION_DEADLOCK : sym_replay_status;
     }
     handler = NULL;
     int n = lasso_depth + stutter;

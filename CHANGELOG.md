@@ -23,6 +23,11 @@ Unreleased:
   order, those that use no other first, so where several fail, the one
   reported is Apalache's, located as Apalache locates it: from its name to
   the end of its body. Found by FuzzTLA's pbt corpus with `-symbolic`.
+- `-symbolic` stops with an evaluation error its replay meets, as model
+  checking reports it and with its status, where it called the behavior
+  its own bug: an invariant that fails in a state the behavior reaches
+  (as `Head(<<>>)`), `Init`, or a step. Found by FuzzTLA's pbt corpus,
+  17 times in 166 entries.
 
 2026-12-09 0.23.2:
 

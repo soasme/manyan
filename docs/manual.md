@@ -325,8 +325,10 @@ encodes TLA⁺ values as bits, and asks a built-in SAT solver whether some
 behavior that long violates an invariant or deadlocks. No state is
 enumerated, so `x \in Int` or `x' \in x..(x + 100000)` costs a few
 comparisons, not a state each. A counterexample is replayed through the
-evaluator before it is printed, in TLC's format; one that does not replay
-is reported as a bug.
+evaluator before it is printed, in TLC's format. Where the replay fails to
+evaluate an expression, as `Head(<<>>)`, that error is reachable, and the
+run stops with it, as model checking would; a counterexample that does
+not replay otherwise is reported as a bug.
 
 It reads the configuration as Apalache does: `INIT`, `NEXT`,
 `INVARIANT` (an invariant with primes is an action invariant, checked on

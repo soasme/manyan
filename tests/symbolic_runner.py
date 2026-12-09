@@ -20,7 +20,9 @@ has NAME.itf.json, Manyan's -run-dir must write it, the last
 counterexample in ITF, as violation.itf.json.
 
 With --oracle, Apalache (its apalache-mc) must give NAME.out too, which
-validates the test; --bless writes NAME.out from it. Each run is killed
+validates the test; --bless writes NAME.out from it. The oracle does not
+run a test with a line `\\* semantics: WHY`: there Apalache's outcome is
+wrong, and NAME.out is Manyan's. Each run is killed
 past --memory MB resident (1000, or 3000 with Apalache's JVM), and only
 as many run at once as keep to half the machine's memory.
 """
@@ -173,7 +175,7 @@ def main():
     def check(path):
         expected_path = path.with_suffix(".out")
         notes = []
-        if args.oracle:
+        if args.oracle and not re.search(r"^\\\* semantics: ", path.read_text(), flags=re.M):
             reference, log, _ = run(oracle, path, True, memory)
             if args.bless:
                 expected_path.write_text(reference)

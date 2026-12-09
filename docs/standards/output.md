@@ -308,7 +308,11 @@ Model checking completed. No error has been found in behaviors of up to N steps.
 ```
 
 and exits with 0. A violation exits with model checking's status (§4):
-11, 12 or 13. With `-max-error N`, each violation is printed in turn.
+11, 12 or 13. With `-max-error N`, each violation is printed in turn. A
+behavior whose replay fails to evaluate `Init`, a step or the invariant
+is reported as model checking reports that error, with the behavior up
+to it, and its status: 75, or 76 for an invariant past the initial
+state.
 
 A specification it refuses ([manual](../manual.md#symbolic-checking-experimental))
 prints one error, as model checking prints errors, with TLC's status for
