@@ -717,7 +717,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
   let w := if univ.isSome then w else
     let c0 := world .exec w
     { w with enabled := some fun s ρ e => do
-        (← genStates c0 (some s) ρ e (any := true)).anyM fun t => c0.ev (.mk s (some t) false) ρ e >>= asBool }
+        anyOf ((← genStates c0 (some s) ρ e (any := true)).map fun t => c0.ev (.mk s (some t) false) ρ e >>= asBool) }
   let c := world .exec w
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with
