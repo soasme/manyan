@@ -1,0 +1,9 @@
+SEMANTIC ERROR
+line 5, col 6 to line 5, col 6 of module constant_applied_goes_on
+Unknown operator: `C'.
+line 7, col 10 to line 7, col 21 of module constant_applied_goes_on
+The operator TRUE requires 0 arguments.
+line 8, col 13 to line 8, col 15 of module constant_applied_goes_on
+The operator STRING requires 0 arguments.
+line 9, col 6 to line 9, col 6 of module constant_applied_goes_on
+Unknown operator: `D'.

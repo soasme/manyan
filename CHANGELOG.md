@@ -50,6 +50,15 @@ Unreleased:
   So do an unknown operator written as a symbol or applied, a step named
   where an expression is wanted, and `<*>` or `<+>` naming a step. A HIDE
   of a number or a string is no error, as SANY checks only applications.
+  So do an expression substituted for an operator constant, a built-in
+  constant applied (`TRUE(1)`, its arguments left alone), and a recursive
+  operator's primed argument, reported, as by SANY, before any other
+  level error. A theorem or assumption may be named `TRUE`, `BOOLEAN` and
+  so on, as SANY parses it, to the error that it redefines the built-in;
+  the name still means the built-in.
+- With `-dump` and `-continue`, an invariant that fails to evaluate no
+  longer writes its state's successors as edges twice, where TLC's
+  replay of the step fails before it finds them again.
 - An operator substituted in an `INSTANCE` is non-Leibniz as SANY finds it,
   through the operators it calls and the instances it calls them through,
   and found when levels are checked, as SANY finds it: Manyan accepted

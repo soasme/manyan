@@ -1,0 +1,13 @@
+SEMANTIC ERROR
+line 5, col 1 to line 5, col 46 of module theorem_named_builtin
+Symbol TRUE is a built-in operator, and cannot be redefined.
+line 6, col 17 to line 6, col 17 of module theorem_named_builtin
+Unknown operator: `T'.
+line 7, col 1 to line 7, col 21 of module theorem_named_builtin
+Symbol BOOLEAN is a built-in operator, and cannot be redefined.
+line 8, col 1 to line 8, col 21 of module theorem_named_builtin
+Symbol STRING is a built-in operator, and cannot be redefined.
+line 9, col 6 to line 9, col 6 of module theorem_named_builtin
+Unknown operator: `T'.
+line 10, col 6 to line 10, col 9 of module theorem_named_builtin
+Cannot take subexpression of `TRUE'.

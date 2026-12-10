@@ -3752,15 +3752,17 @@ static Expr *parse_constant_kw(void) {
     return e;
 }
 
-/* One applied to arguments, which SANY parses. */
-static void applied_constant(Tok *t) {
-    if (!is_op(peek(), "(")) return;
+/* Constant e, applied to arguments, which SANY parses: the arguments,
+   kept as the constant applied for the resolver's error. */
+static Expr *applied_constant(Tok *t, Expr *e) {
+    if (!is_op(peek(), "(")) return e;
     Tok *open = peek();
     int n;
-    parse_args(&n);
-    Expr *where = mk_op(open, 0, 0, NULL);
+    Expr **args = parse_args(&n);
+    Expr *where = mk_op(open, t->id, n, args);
     finish(where);
-    semantic_error_later(where, "The operator %s requires 0 arguments.", S(t->id));
+    where->named = 1;
+    return where;
 }
 
 static Expr *parse_junction(Tok *bullet) {
@@ -3861,9 +3863,7 @@ static Expr *parse_primary(void) {
     case T_KW:
         if (is_kw(t, "TRUE") || is_kw(t, "FALSE") || is_kw(t, "BOOLEAN") || is_kw(t, "STRING")) {
             if (is_op(peek_at(1), "!")) return parse_name();   /* TRUE!a: as SANY, a path, to be refused */
-            e = parse_constant_kw();
-            applied_constant(t);
-            return e;
+            return applied_constant(t, parse_constant_kw());
         }
         if (is_kw(t, "IF")) {
             next();
@@ -4901,7 +4901,7 @@ static Module *parse_module(Module *outer) {
             unit_section = 1;
             next();
             Def *d = NULL;
-            if (peek()->kind == T_IDENT && is_op(peek_at(1), "==")) { d = thm_name(next()->id, t); next(); }
+            if (is_name(peek()) && is_op(peek_at(1), "==")) { d = thm_name(next()->id, t); next(); }
             Expr *e = parse_expr();
             if (d) { d->body = e; add_name(m, d); }
             Unit *u = add_unit(m, 2, d, e, NULL, 0);
@@ -4914,7 +4914,7 @@ static Module *parse_module(Module *outer) {
             unit_section = 2;
             next();
             Def *d = NULL;
-            if (peek()->kind == T_IDENT && is_op(peek_at(1), "==")) { d = thm_name(next()->id, t); d->thm = 2; next(); add_name(m, d); }
+            if (is_name(peek()) && is_op(peek_at(1), "==")) { d = thm_name(next()->id, t); d->thm = 2; next(); add_name(m, d); }
             /* A theorem's statement is kept for its subexpressions; ASSUME ... PROVE is
                only resolved. */
             Expr *body = NULL, *assume = NULL;
@@ -8642,6 +8642,7 @@ static void builtin_again(int name, Def *def, Expr *where, int met) {
 static void add_sym(Module *m, int name, Def *def, Def **path, int npath, int local, Expr *where) {
     int builtin = npath == 0 && where && (is_core_op(name) || builtin_name(name));
     if (npath == 0 && where) builtin_again(name, def, where, 0);
+    if (builtin && builtin_name(name)) return;   /* as SANY, TRUE named still the built-in */
     for (int i = 0; i < m->nsyms; i++)
         if (m->syms[i].name == name) {
             if (m->syms[i].def == def) return;
@@ -8944,6 +8945,16 @@ static int param_primed(Expr *e, Def *p, int under) {
         for (int i = 0; i < e->n - 1; i++)
             for (int k = 0; k < e->paths[i].n; k++) if (param_primed(e->paths[i].keys[k], p, u)) return 1;
     return 0;
+}
+
+/* As SANY, each argument recursive operator d primes, going on. */
+static void primed_args(Def *d) {
+    if (d->recursive && d->kind == D_OP && d->body)
+        for (int i = 0; i < d->nparams; i++)
+            if (param_primed(d->body, d->params[i], 0)) {
+                Expr span = def_span(d);
+                semantic_note(&span, "Argument %d of recursive operator %s is primed", i + 1, S(d->name));
+            }
 }
 
 /* The expression labeled `name` in x, but not in another label in it or
@@ -9640,6 +9651,11 @@ static Expr *except_at(Expr *f, Path *p, Expr *e) {
 }
 
 static void resolve_expr_body(Expr *e, Scope *sc) {
+    if (e->kind == X_OP && e->named && builtin_name(e->op)) {   /* TRUE(1): as SANY, its arguments unresolved */
+        semantic_note(e, "The operator %s requires 0 arguments.", S(e->op));
+        unresolved(e);
+        return;
+    }
     if (e->kind == X_TUPLE && e->field) {   /* {<<a, b>> \in S}: as SANY, a binder without its : */
         semantic_note(e, "Unexpected token found.");
         semantic_note(e, "Need name or step number here, not `N_IdentifierTuple'.");
@@ -10044,8 +10060,11 @@ static void resolve_def(Def *d, Scope *sc) {
                     semantic_error(ref, "An operator must be substituted for symbol '%s', and it must have arity %d.", S(decl->name), decl->arity);
                 exprs[i] = ref;
             }
-            if (decl->arity > 0 && !operator_shaped(exprs[i]))
-                semantic_error(exprs[i], "Arity %d operator (not an expression) is expected \nto substitute for CONSTANT '%s'.", decl->arity, S(decl->name));
+            if (decl->arity > 0 && !operator_shaped(exprs[i])) {   /* as SANY, then of the substitution, going on */
+                semantic_note(exprs[i], "Arity %d operator (not an expression) is expected \nto substitute for CONSTANT '%s'.", decl->arity, S(decl->name));
+                semantic_note(&in_builtins, "An operator must be substituted for symbol '%s', and it must have arity %d.", S(decl->name), decl->arity);
+                continue;
+            }
             if (decl->arity > 0 && exprs[i]->kind == X_LAMBDA && exprs[i]->def->nparams != decl->arity)
                 semantic_error(exprs[i], "An operator must be substituted for symbol '%s', and it must have arity %d.", S(decl->name), decl->arity);
             int found = nsemantic_found;
@@ -10330,6 +10349,8 @@ static void resolve_module(Module *m) {
         cur_module = saved;
         return;
     }
+    /* SANY checks the recursive operators first; their errors, noted once, come before all others */
+    for (int i = 0; i < m->nunits; i++) if (m->units[i].kind == 0) primed_args(m->units[i].def);
     for (int i = 0; i < m->nunits; i++) {
         Unit *u = &m->units[i];
         if (u->kind == 2) {
@@ -10713,12 +10734,7 @@ static void check_def_levels(Def *d) {
     }
     for (int i = 0; i < d->nb; i++) check_levels(d->bounds[i].set, 3);
     check_levels(d->body, 3);
-    if (d->recursive && d->kind == D_OP && d->body)
-        for (int i = 0; i < d->nparams; i++)
-            if (param_primed(d->body, d->params[i], 0)) {
-                Expr span = def_span(d);
-                semantic_error(&span, "Argument %d of recursive operator %s is primed", i + 1, S(d->name));
-            }
+    primed_args(d);
 }
 
 /* What a theorem or step asserts, or a fact: ASSUME ... PROVE by its
@@ -20947,10 +20963,10 @@ static int search(void) {
             return MANYAN_FAILURE_EVAL;   /* TLC: a failed Assert too */
         }
         /* TLC expands the state that failed again to report where: its
-           successors, seen now, it writes as edges once more, and as a
-           text dump its stuttering step */
-        replay_dumped = -dump_nredo / 2;   /* a replay of the step writes those after them */
-        for (int i = 0, n = dump_nredo; dump_file && i < n; i += 2) dump_edge(expanding, dump_redo[i], (int)dump_redo[i + 1]);
+           successors, seen now, it writes as edges once more (of an
+           invariant's error, only as its replay finds them again), and as
+           a text dump its stuttering step */
+        for (int i = 0, n = dump_nredo; dump_file && !checking_invariant() && i < n; i += 2) dump_edge(expanding, dump_redo[i], (int)dump_redo[i + 1]);
         if (dump_file && dump_text && ntemporal_props) dump_write(expanding_state);
         if (over == 2) {   /* TLC prints its Java stack */
             print_exception("java.lang.StackOverflowError", "java.lang.StackOverflowError\n\n", "");
@@ -21051,6 +21067,7 @@ static int search(void) {
                 if (k || (failed && !keep_going) || dfid_max >= 0) continue;
                 replay_counting = 1;
                 replay_invariant = 0;
+                replay_dumped = 0;   /* the replay writes each step it finds */
                 again = replay_error(decode_state(expanding)) && !replay_violated;
                 replay_counting = 0;
                 if (again && keep_going && !replay_invariant) print_next_failure(expanding, NULL, 0, failed = eval_failure_status()), again = 0;

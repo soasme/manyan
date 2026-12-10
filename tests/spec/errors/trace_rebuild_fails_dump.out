@@ -1,0 +1,65 @@
+Finished computing initial states: 2 distinct states generated.
+Error: Evaluating invariant Inv failed.
+Attempted to check if the value:
+1
+is an element of the integer 3
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 1
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a tlc2.tool.EvalException
+: The first argument of Assert evaluated to FALSE; the second argument was:
+<<"rebuilt", 1>>
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to check if the value:
+1
+is an element of the integer 3
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 1
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a tlc2.tool.EvalException
+: The first argument of Assert evaluated to FALSE; the second argument was:
+<<"rebuilt", 1>>
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+<<"rebuilt", 2>>
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 1
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a tlc2.tool.EvalException
+: The first argument of Assert evaluated to FALSE; the second argument was:
+<<"rebuilt", 1>>
+
+5 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 14
+--- states.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
+s0 [label="x = 0",style = filled]
+s1 [label="x = 1",style = filled]
+s0 -> s1 [label="",color="black",fontcolor="black"];
+s1 -> s2 [label="",color="black",fontcolor="black"];
+s2 [label="x = 2",tooltip="x = 2"];
+s2 -> s3 [label="",color="black",fontcolor="black"];
+s3 [label="x = 3",tooltip="x = 3"];
+{rank = same; s0;s1;}
+{rank = same; s2;}
+}
+}
