@@ -3605,6 +3605,7 @@ static Expr *parse_lambda(void) {
     do {
         Def *d = NEW(Def);
         d->kind = D_PARAM;
+        d->where = mk_expr(X_NAME, peek());   /* where SANY locates its errors */
         d->name = expect_ident();
         PUSH(params, np, d);
     } while (is_op(peek(), ",") && next());
@@ -4599,7 +4600,7 @@ static Def *parse_instance(Tok *start, int name) {
         do {
             Tok *t = peek();
             int pname;
-            if (t->kind == T_IDENT) pname = t->id;
+            if (is_name(t)) pname = t->id;   /* as SANY, STRING <- e, an error as it resolves */
             else if (op_info(t, INFIX) || op_info(t, PREFIX) || op_info(t, POSTFIX)) pname = canonical(t->id);
             else syntax_error("expected a parameter");
             next();
@@ -9418,14 +9419,19 @@ static int step_used(Expr *e, Def *d) {
     return 0;
 }
 
-/* Instance d named alone, e: an error, as SANY, of its arguments' number first. */
-static _Noreturn void instance_named(Expr *e, Def *d, Seg *s) {
-    if (s->n && s->n != def_arity(d)) {
-        Expr args = *e;   /* from its ( */
-        args.c1 += width(S(d->name));
-        semantic_error(&args, "The operator %s requires %d arguments.", S(d->name), def_arity(d));
+/* Instance d named alone, e: an error, as SANY, of its arguments' number
+   first, which goes on. */
+static void instance_named(Expr *e, Def *d, Seg *s) {
+    if (s->n != def_arity(d)) {
+        Expr args = *e;   /* from its (, or the name */
+        if (s->n) args.c1 += width(S(d->name));
+        semantic_note(&args, "The operator %s requires %d arguments.", S(d->name), def_arity(d));
+    } else {
+        Expr name = *e;   /* at the name */
+        name.l2 = name.l1, name.c2 = name.c1 + width(S(d->name)) - 1;
+        semantic_note(&name, "Operator name %s is incomplete.", S(d->name));
     }
-    semantic_error(e, "Operator name %s is incomplete.", S(d->name));
+    unresolved(e);
 }
 
 static void resolve_name(Expr *e, Scope *sc, int want_arity) {
@@ -9435,7 +9441,7 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
     e->n = s->n;
     Def *d = scope_lookup(sc, s->name);
     if (d) {
-        if (d->kind == D_INST) instance_named(e, d, s);
+        if (d->kind == D_INST) { instance_named(e, d, s); return; }
         if (is_assume_prove(d) && e != fact_now) semantic_error(e, "ASSUME/PROVE used where an expression is required.");
         if (d->kind == D_THM && !step_used(e, d)) return;
         int da = def_arity(d);
@@ -9476,7 +9482,7 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
         return;
     }
     d = sym->def;
-    if (d->kind == D_INST) instance_named(e, d, s);
+    if (d->kind == D_INST) { instance_named(e, d, s); return; }
     if (is_assume_prove(d) && e != fact_now) semantic_error(e, "ASSUME/PROVE used where an expression is required.");
     int da = def_arity(d);
     if (want_arity > 0) {
@@ -9599,6 +9605,9 @@ static void instance_lambda(Expr *a, Scope *sc, int want) {
 static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_name, Def *op, Expr *call, Seg *seg) {
     if (!a) return;
     if (want == 0) { resolve_expr(a, sc); return; }
+    Scope *inner = sc;   /* a LAMBDA's parameters, bound first: as SANY, a conflict of theirs before its arity's */
+    int written = a->kind == X_LAMBDA;   /* not one made of I!Op below */
+    for (int i = 0; written && i < a->def->nparams; i++) inner = bind(inner, a->def->params[i]->name, a->def->params[i]);
     int found = nsemantic_found;
     if (!operator_shaped(a)) {
         semantic_note(a, "An expression appears as argument number %d (counting from 1) to operator '%s', in a position an operator is required.",
@@ -9616,9 +9625,9 @@ static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_na
         return;
     }
     if (a->kind == X_LAMBDA) {
-        Scope *inner = sc, *saved_lb = label_bounds;
+        Scope *saved_lb = label_bounds;
         for (int i = 0; i < a->def->nparams; i++) {
-            inner = bind(inner, a->def->params[i]->name, a->def->params[i]);
+            if (!written) inner = bind(inner, a->def->params[i]->name, a->def->params[i]);
             label_bounds = push_label_bound(label_bounds, a->def->params[i]->name, a->def->params[i]);
         }
         a->def->mod = cur_module;
@@ -17585,6 +17594,8 @@ static void live_init_lits(void);
 static void live_init(Value **st);
 static void eval_init_lits(Value **st);
 static int live_init_failed;   /* an error in a property on an initial state: its exit status */
+static Value ***init_seq;      /* -continue with properties: the initial states generated, in order, as TLC replays them */
+static int ninit_seq;
 static int check_initial(Value **st);
 static int sim_stopped;   /* TLC's simulator stopped by an exception, or a violation by an initial state */
 
@@ -18665,6 +18676,7 @@ static int init_emit(void) {
     generated++;
     Value **st = NEWN(Value *, nvars);
     memcpy(st, succ, sizeof(Value *) * (size_t)nvars);
+    if (keep_going && ntemporal_props && !live_init_failed) PUSH(init_seq, ninit_seq, st);
     if (check_list(constraints, nconstraints, st) >= 0) {   /* as TLC, checked though not kept */
         violation = check_initial(st);
         return violation != 0;
@@ -18672,7 +18684,11 @@ static int init_emit(void) {
     error_state = st;
     uint64_t fp = fingerprint(st, cur_level + 1);
     error_state = NULL;
-    if (fp_find(fp) >= 0) return 0;
+    if (fp_find(fp) >= 0) {   /* replaying Init, TLC checks a state seen again */
+        if (!live_init_failed || !keep_going) return 0;
+        violation = check_initial(st);
+        return violation != 0;
+    }
     int idx = add_state(st, fp, -1, -1, 1);
     keep_made(idx, st);
     if (dump_file) dump_node(idx, st, NULL);
@@ -26137,8 +26153,9 @@ static void eval_init_lits(Value **st) {
     atoms_quiet = quiet;
 }
 
-/* TLC reports the first error there and goes on; a second ends the
-   search. */
+/* TLC reports the first error there and replays Init, checking each
+   initial state again, those before st too, and the rest as new; a second
+   error ends the search. */
 static void live_init(Value **st) {
     if (live_init_failed) { eval_init_lits(st); return; }
     EvalState saved = eval_save();
@@ -26149,6 +26166,7 @@ static void live_init(Value **st) {
         eval_restore(saved);
         if (error_module != 1) print_initial_error(st);   /* as for Init: not for a standard module's operator */
         else print_general_error();
+        for (int i = 0; i < ninit_seq - 1; i++) check_initial(init_seq[i]);   /* st the last */
         return;
     }
     eval_init_lits(st);
@@ -35587,7 +35605,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);

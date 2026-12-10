@@ -1,0 +1,13 @@
+SEMANTIC ERROR
+line 6, col 15 to line 6, col 15 of module lambda_param_taken
+Multiply-defined symbol 'F': this definition or declaration conflicts
+with the one at line 5, col 1 to line 5, col 18 of module lambda_param_taken.
+line 7, col 18 to line 7, col 18 of module lambda_param_taken
+Multiply-defined symbol 'y': this definition or declaration conflicts
+with the one at line 7, col 15 to line 7, col 15 of module lambda_param_taken.
+line 7, col 6 to line 7, col 6 of module lambda_param_taken
+Lambda expression with arity 2 used as argument 1 of operator `F',
+but an operator of arity 1 is required.
+line 7, col 6 to line 7, col 26 of module lambda_param_taken
+Argument number 1 to operator 'F'
+should be a 1-parameter operator.

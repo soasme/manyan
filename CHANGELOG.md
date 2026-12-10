@@ -70,6 +70,18 @@ Unreleased:
   and an error inside a standard operator's Java method, as a set PrintT
   cannot normalize, is an evaluation error, not one TLC cannot
   fingerprint. Found by FuzzTLA and `make fuzz-lint-oracle`.
+- As TLC: with `-continue`, an error in a property on an initial state
+  is followed by Init replayed, every initial state generated checked
+  again, those before it and those seen twice too. Found by
+  `make fuzz-live`.
+- As SANY: a LAMBDA parameter named as a symbol in scope is
+  multiply-defined, reported at the parameter before the LAMBDA's arity
+  errors. Manyan said nothing, and its sanitized build crashed. Found by
+  `make fuzz-lint`.
+- As SANY: an instance named as an expression is an error that goes on,
+  of its arguments' number when it has parameters, or at its name; and a
+  substitution may target TRUE, FALSE, BOOLEAN or STRING, an error as it
+  resolves, not as it parses. Found by `make fuzz-lint-oracle`.
 
 - A recursion or nesting deeper than the stack the check runs on, as a
   thread of a Rust or Python caller with its 2 MB or less, stops with

@@ -1,0 +1,17 @@
+SEMANTIC ERROR
+line 10, col 34 to line 10, col 39 of module instance_name_goes_on
+Identifier 'STRING' is not a legal target of a substitution.
+A legal target must be a declared CONSTANT or VARIABLE in the module being instantiated.
+(Also, check for warnings about multiple declarations of this same identifier.)
+line 11, col 6 to line 11, col 6 of module instance_name_goes_on
+Operator name I is incomplete.
+line 11, col 10 to line 11, col 10 of module instance_name_goes_on
+Unknown operator: `U'.
+line 12, col 6 to line 12, col 6 of module instance_name_goes_on
+The operator J requires 1 arguments.
+line 12, col 10 to line 12, col 10 of module instance_name_goes_on
+Unknown operator: `U'.
+line 13, col 6 to line 13, col 6 of module instance_name_goes_on
+Operator name J is incomplete.
+line 13, col 13 to line 13, col 13 of module instance_name_goes_on
+Unknown operator: `U'.
