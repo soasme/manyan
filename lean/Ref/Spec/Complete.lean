@@ -86,7 +86,7 @@ theorem Core.call_inv {O R f} {args : List Expr} (ce : Core O R (.op f args)) (h
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
   | prime => exact absurd (by simp [reserved]) hf
   | unchanged => exact absurd (by simp [reserved]) hf
-  | boxAct => exact absurd (by simp [reserved]) hf
+  | boxAct | angleAct => exact absurd (by simp [reserved]) hf
   | appSelf => exact absurd (reserved_of_core (by decide)) hf
 
 /-- An element of a set ref has is one of its values. -/
@@ -171,12 +171,13 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core O R (.op o args)) (h
   | pre _ hargs => exact hargs
   | prime c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
   | unchanged c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
-  | boxAct ca cv => intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha; rcases ha with rfl | rfl <;> assumption
+  | boxAct ca cv | angleAct ca cv =>
+    intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha; rcases ha with rfl | rfl <;> assumption
   | appSelf => simp at hm
 
 /-- The operators of the fragment no definition names. -/
 theorem Core.op_known {O R o} {args : List Expr} (ce : Core O R (.op o args)) (hO : o ∉ O) :
-    o ∈ coreOps ∨ (o, args.length) ∈ preOps ∨ o = "'" ∨ o = "UNCHANGED" ∨ o = "[A]_" := by
+    o ∈ coreOps ∨ (o, args.length) ∈ preOps ∨ o = "'" ∨ o = "UNCHANGED" ∨ o = "[A]_" ∨ o = "<<A>>_" := by
   cases ce with
   | op ho _ => exact .inl ho
   | call ho _ => exact absurd ho hO
@@ -184,7 +185,8 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core O R (.op o args)) (h
   | pre ho _ => exact .inr (.inl ho)
   | prime _ => exact .inr (.inr (.inl rfl))
   | unchanged _ => exact .inr (.inr (.inr (.inl rfl)))
-  | boxAct _ _ => exact .inr (.inr (.inr (.inr rfl)))
+  | boxAct _ _ => exact .inr (.inr (.inr (.inr (.inl rfl))))
+  | angleAct _ _ => exact .inr (.inr (.inr (.inr (.inr rfl))))
   | appSelf => exact .inl (by decide)
 
 /-- `a \in S`, `a \subseteq S`: `a` of the fragment, `S` of its sets. -/
@@ -195,7 +197,7 @@ theorem Core.set_inv {O R o} {a S : Expr} (ce : Core O R (.op o [a, S])) (hO : o
   | call ho' _ => exact absurd ho' hO
   | memSet _ ca cs => exact ⟨ca, cs⟩
   | pre _ hargs => exact ⟨hargs a (by simp), .core (hargs S (by simp))⟩
-  | boxAct => simp at ho
+  | boxAct | angleAct => simp at ho
   | appSelf => simp at ho
 
 section
@@ -656,8 +658,12 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
                 obtain ⟨u, hu', h'⟩ := keeps_M h hι hw hv (hs s0 rfl) hm ho hp hr ce hh cv hlv e hrr
                 exact ⟨u, List.mem_append_right _ hu', h'⟩
         next a v =>
-          exfalso
-          rcases ce.op_known (hr.not_op hw hl) with e | e | e | e | e <;> simp [coreOps, preOps] at e
+          dsimp only at hg
+          have cs := ce.args_inv (hr.not_op hw hl) (by decide)
+          have l := hr.lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+          rw [den, l.2] at hh
+          change M.holds (M.conj (M.den ρ' a _) _) at hh
+          exact states_M n s hs m hm fuel t ρ a ts hr (cs a (by simp)) ho hp hg (holds_conj.1 hh).1
         next p a b =>
           dsimp only at hg
           have cs := ce.args_inv (hr.not_op hw hl) (by decide)

@@ -53,7 +53,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
       fun e he => (hargs e he).not_lambda
   | .prime ce | .unchanged ce =>
     exact den_op_congr1 a (den_local ce fun x hx => a x (.arg (.head _) hx)) ce.not_lambda
-  | .boxAct ca cv =>
+  | .boxAct ca cv | .angleAct ca cv =>
     exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
       (den_local cv fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cv.not_lambda
   | .memSet _ ca cs =>

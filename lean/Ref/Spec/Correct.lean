@@ -80,6 +80,12 @@ theorem op_boxAct (c : Ctx) {σ ρ a v} (hl : c.lookup ρ "[A]_" = none) :
   unfold Ctx.op; rw [hl]; rfl
 
 omit h in
+theorem op_angleAct (c : Ctx) {σ ρ a v} (hl : c.lookup ρ "<<A>>_" = none) :
+    c.op σ ρ "<<A>>_" [a, v] =
+      .bool <$> connective "/\\" (c.ev σ ρ a >>= asBool) ((! ·) <$> c.unchanged σ ρ v) := by
+  unfold Ctx.op; rw [hl]; rfl
+
+omit h in
 theorem strictOp_ok {c : Ctx} {σ ρ o args v} (e : Ctx.op.strictOp c σ ρ o args = .ok v) :
     ∃ vs, args.mapM (fun a => operand o (c.ev σ ρ a)) = .ok vs ∧
       ((o = "app" ∧ c.strict o vs = .ok v) ∨ ∃ vs', vs.mapM c.force = .ok vs' ∧ c.strict o vs' = .ok v) := by
@@ -128,7 +134,7 @@ theorem rep_BOOLEAN : Rep M ι (.set [.bool false, .bool true]) (M.enum [M.TRUE,
 /-- The names a binder or definition does not take: the operators
 `coreOps` and the prime. -/
 def reserved : List _root_.String :=
-  "$self" :: "'" :: "UNCHANGED" :: "[A]_" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: coreOps ++ prelude.map (·.1)
+  "$self" :: "'" :: "UNCHANGED" :: "[A]_" :: "<<A>>_" :: "Nat" :: "Int" :: "STRING" :: "SUBSET" :: "Seq" :: "->" :: "\\X" :: coreOps ++ prelude.map (·.1)
 
 omit h in
 theorem reserved_of_core {o : _root_.String} (ho : o ∈ coreOps) : o ∈ reserved := by simp [reserved, ho]
@@ -318,6 +324,7 @@ inductive Core : List _root_.String → List _root_.String → Expr → Prop
   | prime {O R e} : Core O R e → Core O R (.op "'" [e])
   | unchanged {O R e} : Core O R e → Core O R (.op "UNCHANGED" [e])
   | boxAct {O R a v} : Core O R a → Core O R v → Core O R (.op "[A]_" [a, v])
+  | angleAct {O R a v} : Core O R a → Core O R v → Core O R (.op "<<A>>_" [a, v])
   | memSet {O R o a S} : (o = "\\in" ∨ o = "\\notin" ∨ o = "\\subseteq") → Core O R a → SetE O R S →
       Core O R (.op o [a, S])
   | pre {O R o} {args : List Expr} : (o, args.length) ∈ preOps → (∀ a ∈ args, Core O R a) → Core O R (.op o args)
@@ -841,7 +848,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core O R e) {k f x}
   | .op _ hargs | .call _ hargs | .pre _ hargs =>
     exact den_pred_op a hp (fun hps e he => den_pred (hargs e he) (hps e he) a) fun e he => (hargs e he).not_lambda
   | .prime ce | .unchanged ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
-  | .boxAct ca cv =>
+  | .boxAct ca cv | .angleAct ca cv =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
   | .memSet _ ca cs =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred_set cs h' a) ca.not_lambda cs.not_lambda
@@ -1186,6 +1193,9 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | boxAct =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+      simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
+    | angleAct =>
+      obtain ⟨l1, -⟩ := hr.lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | @memSet _ _ o a S ho' ca cs =>
       have ho : o ∈ coreOps := by rcases ho' with rfl | rfl | rfl <;> simp [coreOps]
@@ -2088,6 +2098,27 @@ theorem eval_rep {n N : _root_.Nat}
       rw [(ih σ m hs ρ ρ' a va hr ca ea).2.2]; exact asBool_rep b' eb'
     · have r := unchanged_rep h hι hw hs hr cu (fun σ' m' hs' v' e' => ih σ' m' hs' ρ ρ' u v' hr cu e') eb'
       rw [r.2.2, ofVal_bool]
+  | @angleAct _ _ a u ca cu =>
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl : c.lookup ρ "<<A>>_" = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [op_angleAct c hl] at ev
+    obtain ⟨b, eb, rfl⟩ := bool_map_ok ev
+    rw [den, l2]
+    show Rep M ι _ (M.conj (M.den ρ' a m) (M.not (M.eq (M.prime (M.den ρ' u) m) (M.den ρ' u m))))
+    subst hc
+    refine rep_ofBool (connective_rep (o := "/\\") (.inl rfl) (fun b' eb' => ?_) (fun b' eb' => ?_) eb)
+    · obtain ⟨va, ea, eb'⟩ := bind_ok eb'
+      rw [(ih σ m hs ρ ρ' a va hr ca ea).2.2]; exact asBool_rep b' eb'
+    · rcases eu : (tie Oracle.exec w n).unchanged σ ρ u with _ | b0
+      · rw [eu] at eb'; cases eb'
+      rw [eu] at eb'; cases eb'
+      have r := unchanged_rep h hι hw hs hr cu (fun σ' m' hs' v' e' => ih σ' m' hs' ρ ρ' u v' hr cu e') eu
+      rw [r.2.2, ofVal_bool]
+      cases b0
+      · show M.cond M.FALSE M.FALSE M.TRUE = _; rw [cond_neg not_holds_false]; rfl
+      · show M.cond M.TRUE M.FALSE M.TRUE = _; rw [cond_pos rfl]; rfl
   | @memSet _ _ o a S ho' ca cs =>
     have ho : o ∈ coreOps := by rcases ho' with rfl | rfl | rfl <;> simp [coreOps]
     have ⟨l1, l2⟩ := hr.lookup_core ho

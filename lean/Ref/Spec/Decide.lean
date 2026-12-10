@@ -165,7 +165,7 @@ def core? (O R : List _root_.String) : Expr → Bool
     match args with
     | [a] => (o == "'" || o == "UNCHANGED") && core? O R a
     | [a, b] => ((o == "\\in" || o == "\\notin" || o == "\\subseteq") && core? O R a && setE? O R b) ||
-        (o == "[A]_" && core? O R a && core? O R b) ||
+        ((o == "[A]_" || o == "<<A>>_") && core? O R a && core? O R b) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? O R b
         | _ => false
@@ -273,10 +273,12 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? O
             · exact .unchanged (ihc O R a (by simp at hn; omega) ha)
           · rename_i a b
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
-            rcases h with (⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | h
+            rcases h with (⟨⟨ho, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩) | h
             · exact .memSet (by simpa [or_assoc] using ho) (ihc O R a (by simp at hn; omega) ha)
                 (ihs O R b (by simp at hn; omega) hb)
-            · exact .boxAct (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
+            · rcases ho with rfl | rfl
+              · exact .boxAct (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
+              · exact .angleAct (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
