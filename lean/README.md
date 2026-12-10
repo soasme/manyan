@@ -754,7 +754,13 @@ are taken in an order the checker is given in which each mentions only
 those before it, as `ref`'s flattening may put an instance's definitions
 first; a configuration's constant may override a definition; and a
 definition the fragment does not read, as a specification's temporal
-formula, is opaque. An operator may take operators: a `LAMBDA` or the name
+formula, is opaque. An operator may apply itself (`RECURSIVE`): TLAPS
+has no recursive operators, and `Ref/Spec/Den.lean` reads one as its
+definition says, an operator that satisfies the definition (`opOf`);
+the theorems hold in each model where each has one (`Solvable`, which a
+module none of whose operators applies itself is: `ModOk.solvable`), and
+`ref proof` says so (`proved where its recursive operators have
+solutions`). An operator may take operators: a `LAMBDA` or the name
 of one with no operator parameter, where the operator's parameter is
 one (`OpArg`).
 
@@ -814,7 +820,7 @@ Not proved there yet:
   universe.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
-  `ref` answering `unknown` for a product too large to enumerate); `RECURSIVE` operators; an operator passed to an operator
+  `ref` answering `unknown` for a product too large to enumerate); an operator passed to an operator
   that itself takes one (its kinds `θ`, which `kindsOf` guesses from the
   bodies, must be first-order: a `LAMBDA` or a name with no operator
   parameter, `OpArgOk`); a substitution for a built-in (`Nat <- NatOverride`).

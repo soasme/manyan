@@ -291,14 +291,33 @@ def prelude : List (_root_.String × List _root_.String × Expr) := [
 namespace Model
 variable {U : Type u} (M : Model U)
 
+/-- The operator `x(ps) == d` defines above the scope `ρ`: one that
+satisfies the definition, where `d` may apply `x` itself, as `RECURSIVE`
+lets it (TLA⁺ 2; TLAPS has no recursive operators). Among several, any
+one; where none does, the one `d` gives with `x` as `ρ` has it. A `d`
+that does not apply `x` has one, that one. -/
+noncomputable def opOf (ρ : Scope U) (x : _root_.String) (ps : List _root_.String) (d : Expr) :
+    List (Arg U) → Exp U :=
+  open Classical in
+  if h : ∃ G : List (Arg U) → Exp U, ∀ as, G as = M.den (M.bindParams ps as ++ (x, .op G) :: ρ) d then
+    Classical.choose h
+  else fun as => M.den (M.bindParams ps as ++ ρ) d
+
 /-- Definitions `x(ps) == d` above scope `ρ`, each in the scope of those
 before it: an expression if it has no parameters, else an operator. -/
 noncomputable def scopeOf (ρ : Scope U) (defs : List (_root_.String × List _root_.String × Expr)) : Scope U :=
-  defs.foldl (fun ρ (x, ps, d) =>
-    (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ
+  defs.foldl (fun ρ (x, ps, d) => (x, if ps.isEmpty then .exp (M.den ρ d) else .op (M.opOf ρ x ps d)) :: ρ) ρ
 
-/-- The prelude's operators. -/
-noncomputable def preludeScope : Scope U := M.scopeOf [] prelude
+/-- Each operator `defs` defines above `κ` has one that satisfies its
+definition: of a definition that does not apply itself, so it is. -/
+def Solvable (κ : Scope U) (defs : List (_root_.String × List _root_.String × Expr)) : Prop :=
+  ∀ pre x ps d post, defs = pre ++ (x, ps, d) :: post → ps ≠ [] →
+    ∃ G : List (Arg U) → Exp U, ∀ as, G as = M.den (M.bindParams ps as ++ (x, .op G) :: M.scopeOf κ pre) d
+
+/-- The prelude's operators, none recursive. -/
+noncomputable def preludeScope : Scope U :=
+  prelude.foldl (fun ρ (x, ps, d) =>
+    (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) []
 
 /-- What `e` means in a module whose definitions are `defs`, in the order
 it makes them, its constants' values `κ` (as a model gives them) and the

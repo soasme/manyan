@@ -205,12 +205,13 @@ theorem den_local_natRec {O R : List _root_.String} {f x : _root_.String} {a b :
     fun z hz h1 h2 _ => ag z (.bindBody h2 (.letBody h1 hz))
 
 /-- A definition's meaning in scope `ρ`. -/
-noncomputable def meaningOf (M : Model U) (ρ : Scope U) (ps : List _root_.String) (d : Expr) : Meaning U :=
-  if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d
+noncomputable def meaningOf (M : Model U) (ρ : Scope U) (x : _root_.String) (ps : List _root_.String) (d : Expr) :
+    Meaning U :=
+  if ps.isEmpty then .exp (M.den ρ d) else .op (M.opOf ρ x ps d)
 
 theorem scopeOf_cons (ρ : Scope U) (x : _root_.String) (ps : List _root_.String) (d : Expr)
     (defs : List (_root_.String × List _root_.String × Expr)) :
-    M.scopeOf ρ ((x, ps, d) :: defs) = M.scopeOf ((x, M.meaningOf ρ ps d) :: ρ) defs := rfl
+    M.scopeOf ρ ((x, ps, d) :: defs) = M.scopeOf ((x, M.meaningOf ρ x ps d) :: ρ) defs := rfl
 
 theorem scopeOf_append (ρ : Scope U) (pre post : List (_root_.String × List _root_.String × Expr)) :
     M.scopeOf ρ (pre ++ post) = M.scopeOf (M.scopeOf ρ pre) post := by
@@ -482,7 +483,9 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
       (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs))
-    (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) :
+    (hm : ∀ pre q post, defs = pre ++ q :: post → (∀ y ∈ post.map (·.1), ¬ Mentions y q.2.2) ∧
+      (q.2.1 = [] → ¬ Mentions q.1 q.2.2))
+    (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) :
     DefsRep M ι θ (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S)
       Rs := by
   have names : ∀ o ∈ reserved, o ∉ defs.map (·.1) := fun o ho h => by
@@ -519,24 +522,27 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
   have hn' := hsplit ▸ hn
   simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
   have hpost : x' ∉ post.map (·.1) := hn'.2.1.1
-  generalize M.constScope ι Γ ++ M.preludeScope = κ
-  have hl : (M.scopeOf κ defs).lookup x' = some (M.meaningOf (M.scopeOf κ pre) ps d) := by
+  generalize M.constScope ι Γ ++ M.preludeScope = κ at hsol
+  have hl : (M.scopeOf κ defs).lookup x' = some (M.meaningOf (M.scopeOf κ pre) x' ps d) := by
     rw [hsplit, scopeOf_append, scopeOf_cons, scopeOf_lookup hpost]; simp [List.lookup]
-  have agree : Agree (M.scopeOf κ pre) (M.scopeOf κ defs) d := fun y hy => by
-    have hy' := hm pre _ post hsplit
-    rw [hsplit, scopeOf_append, scopeOf_cons, scopeOf_lookup fun h => hy' y (.tail _ h) hy]
+  obtain ⟨hlater, hself⟩ := hm pre _ post hsplit
+  -- `d` reads of the scope only `x'` and those before it.
+  have agree' : Agree ((x', M.meaningOf (M.scopeOf κ pre) x' ps d) :: M.scopeOf κ pre) (M.scopeOf κ defs) d :=
+    fun y hy => by rw [hsplit, scopeOf_append, scopeOf_cons, scopeOf_lookup fun h => hlater y h hy]
+  have agree : ps = [] → Agree (M.scopeOf κ pre) (M.scopeOf κ defs) d := fun hps y hy => by
+    rw [← agree' y hy]
     have : (y == x') = false := by
-      rw [beq_eq_false_iff_ne]; rintro rfl; exact hy' y (.head _) hy
+      rw [beq_eq_false_iff_ne]; rintro rfl; exact hself hps hy
     simp only [List.lookup, this]
   rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hps, hS, hxR⟩
   rotate_left
   · simp only at hps hS cd hxR; subst hps
     refine .inr (.inr (.inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_, hxR⟩))))
-    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_set cd agree]
+    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_set cd (agree rfl)]
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
   · simp only at hps hS hxR hdq hnr; subst hps hdq
     refine .inr (.inr (.inr (.inr (.inr (.inl ⟨y, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, hnr, ?_, hxR⟩)))))
-    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_natRec hnr agree]
+    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_natRec hnr (agree rfl)]
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
   · simp only at hps hS hxR; subst hps
     refine .inr (.inr (.inr (.inr (.inr (.inr ⟨d, by rw [defsEnv_some hn hq]; rfl, fun ho => hS ?_, hxR⟩)))))
@@ -552,12 +558,18 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
   · subst hps
     replace cd : Core θ (opsOf defs S) Rs d := cd
     refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, hxR⟩))
-    rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local cd agree]
+    rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local cd (agree rfl)]
   · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
-    refine .inr (.inr (.inr (.inl ⟨ps, d, by rw [defsEnv_some hn hq, hne]; rfl, ?_, hps, fun p hp => ((hr _ hq).2 p hp).1,
+    refine .inr (.inr (.inr (.inl ⟨ps, d, M.opOf (M.scopeOf κ pre) x' ps d, by rw [defsEnv_some hn hq, hne]; rfl,
+      by rw [hl, meaningOf, hne]; rfl, fun as => ?_, hps, fun p hp => ((hr _ hq).2 p hp).1,
       fun p hp => ((hr _ hq).2 p hp).2, hfo, cd, ?_⟩)))
-    · rw [hl, meaningOf, hne]; simp only [Bool.false_eq_true, ↓reduceIte]
-      congr 2; funext as; exact den_local cd (agree.append _)
+    · -- The operator satisfies its definition, which reads `x'` as it.
+      have hex := hsol pre x' ps d post hsplit hps
+      have e : M.opOf (M.scopeOf κ pre) x' ps d = Classical.choose hex := by unfold opOf; rw [dif_pos hex]
+      have ag : Agree ((x', .op (M.opOf (M.scopeOf κ pre) x' ps d)) :: M.scopeOf κ pre) (M.scopeOf κ defs) d := by
+        simpa only [meaningOf, hne, Bool.false_eq_true, ↓reduceIte] using agree'
+      rw [← den_local cd (ag.append (M.bindParams ps as)), e]
+      exact Classical.choose_spec hex as
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
 
 /-- A module of the fragment: its definitions have distinct names none
@@ -578,7 +590,8 @@ structure ModOk (θ : _root_.String → List Bool) (Γ : List (_root_.String × 
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
     (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs)
-  hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
+  hm : ∀ pre q post, defs = pre ++ q :: post → (∀ y ∈ post.map (·.1), ¬ Mentions y q.2.2) ∧
+    (q.2.1 = [] → ¬ Mentions q.1 q.2.2)
 
 /-- The world ref makes of a module (`mkWorld_substs`). -/
 def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
@@ -587,10 +600,28 @@ def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × L
 
 theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
-    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) :
+    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) :
     DefsRep M ι θ (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) Rs :=
   defsRep_scopeOf (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr mo.hRs mo.hc
-    mo.hm
+    mo.hm hsol
+
+/-- A module none of whose definitions applies itself is `Solvable`: each
+operator's definition is satisfied by the operator it gives. -/
+theorem ModOk.solvable {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hno : ∀ q ∈ defs, ¬ Mentions q.1 q.2.2)
+    (κ : Scope U) : M.Solvable κ defs := by
+  intro pre x ps d post e hps
+  have hq : (x, ps, d) ∈ defs := e ▸ List.mem_append_right _ (.head _)
+  have cd : Core θ (opsIn ps (θ x) ++ opsOf defs S) Rs d := by
+    rcases mo.hc _ hq with ⟨cd, -⟩ | ⟨h0, -⟩ | ⟨h0, -⟩ | ⟨h0, -⟩
+    · exact cd
+    all_goals exact absurd h0 hps
+  refine ⟨fun as => M.den (M.bindParams ps as ++ M.scopeOf κ pre) d, fun as => den_local cd (Agree.append ?_ _)⟩
+  intro y hy
+  have : (y == x) = false := by
+    rw [beq_eq_false_iff_ne]; rintro rfl; exact hno _ hq hy
+  simp only [List.lookup, this]
 
 /-- Where ref gives a value of an expression of the fragment at a step
 from `s` to `t`, or in `s` alone, in a module of definitions `defs` and variables `vars`,
@@ -598,15 +629,17 @@ its constants of values `Γ`, every model of TLAPS's axioms gives the
 expression, as `sem` means it in the module, that value at the step: an
 action ref finds TRUE holds in every model, one it finds FALSE in none.
 The module is of the fragment (`ModOk`), its constants' values standing
-for their elements. -/
+for their elements, and each of its operators has one that satisfies its
+definition (`Solvable`: so has each that does not apply itself). -/
 theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs)
     {s : State} {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec (modWorld Γ defs vars) n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
-  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (mo.defsRep hw) hs ht ce ev
+  sem_sound h hι (w := modWorld Γ defs vars) mo.hv (mo.defsRep hw hsol) hs ht ce ev
 
 end Ref.Spec.Model

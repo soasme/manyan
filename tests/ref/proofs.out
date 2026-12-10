@@ -26,6 +26,9 @@ invariant Inv proved
 property Moves proved
 FcnProduct
 invariant Inv proved
+RecOp
+invariant Inv proved where its recursive operators have solutions
+deadlock proved where its recursive operators have solutions
 Weak
 deadlock proved
 property P proved

@@ -148,8 +148,10 @@ namespace Ref
 -- `den` reads of its scope only the names an expression mentions (`Ref/Spec/Module.lean`).
 #assert_axioms Spec.Model.den_local Spec.Model.den_local_set
 -- What ref gives an expression of the fragment in a module whose definitions mention only those
--- before them, every model gives it, as `sem` means it in the module (`Ref/Spec/Module.lean`).
-#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_substs
+-- before them, and an operator itself, every model gives it, as `sem` means it in the module
+-- (`Ref/Spec/Module.lean`), where each operator has one that satisfies its definition (`Solvable`;
+-- so has each that does not apply itself: `ModOk.solvable`).
+#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_substs Spec.Model.ModOk.solvable
 -- An invariant `ref model` reports violated, of a module, specification and invariant of the fragment, is false at
 -- a state a run of the specification reaches, in every model where the constants and the run's states are as
 -- ref has them (`Ref/Spec/Verdict.lean`).

@@ -146,7 +146,7 @@ theorem core_not_prelude : ∀ o ∈ coreOps, o ∉ prelude.map (·.1) := by dec
 
 omit h in
 theorem preludeScope_none {o : _root_.String} (ho : o ∉ prelude.map (·.1)) : M.preludeScope.lookup o = none := by
-  unfold Model.preludeScope Model.scopeOf
+  unfold Model.preludeScope
   generalize prelude = l at ho
   suffices ∀ ρ : Scope U, ρ.lookup o = none → (l.foldl (fun ρ (x, ps, d) =>
       (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ).lookup o = none
@@ -418,8 +418,8 @@ def DefsRep (M : Model U) (ι : _root_.String → U) (θ : _root_.String → Lis
   ∀ x ∉ reserved, (Δ.lookup x = none ∧ Δ'.lookup x = none ∧ x ∉ OD) ∨
     (∃ v u, Δ.lookup x = some (.val v) ∧ Δ'.lookup x = some (.exp fun _ => u) ∧ Rep M ι v u ∧ x ∉ RD) ∨
     (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ Core θ OD RD d ∧ x ∉ RD) ∨
-    (∃ ps d, Δ.lookup x = some (.op ps d []) ∧
-      Δ'.lookup x = some (.op fun as => M.den (M.bindParams ps as ++ Δ') d) ∧ ps ≠ [] ∧
+    (∃ ps d G, Δ.lookup x = some (.op ps d []) ∧ Δ'.lookup x = some (.op G) ∧
+      (∀ as, G as = M.den (M.bindParams ps as ++ Δ') d) ∧ ps ≠ [] ∧
       (∀ p ∈ ps, p ∉ reserved) ∧ (∀ p ∈ ps, p ∉ RD) ∧ (∀ p ∈ opsIn ps (θ x), ∀ j, kindAt θ p j = false) ∧
       Core θ (opsIn ps (θ x) ++ OD) RD d ∧ x ∈ OD) ∨
     (∃ d, Δ.lookup x = some (.expr d []) ∧ Δ'.lookup x = some (.exp (M.den Δ' d)) ∧ SetE θ OD RD d ∧ x ∈ OD ∧
@@ -541,13 +541,13 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
       (∃ ps d ρ₀ G, Δ.lookup x = _ ∧ _) ∨ (∃ O₀ R₀ d ρ₀ ρ₀', Δ.lookup x = _ ∧ _) ∨
       (∃ L F ρ₀, Δ.lookup x = _ ∧ _) ∨ (∃ O₀ R₀ y a b ρ₀ ρ₀', Δ.lookup x = _ ∧ _) ∨ (∃ d ρ₀, Δ.lookup x = _ ∧ _)
     rcases hD.2.2 x hx with h0 | ⟨v, u, h1, h2, r, hR⟩ | ⟨d, h1, h2, cd, hR⟩ |
-      ⟨ps, d, h1, h2, h3, h4, hpR, hfo, h5, h6⟩ | ⟨d, h1, h2, cd, h3, hR⟩ | ⟨y, a, b, h1, h2, hn, h3, hR⟩ |
+      ⟨ps, d, G, h1, h2, hG, h3, h4, hpR, hfo, h5, h6⟩ | ⟨d, h1, h2, cd, h3, hR⟩ | ⟨y, a, b, h1, h2, hn, h3, hR⟩ |
       ⟨d, h1, h3, hR⟩
     · exact .inl h0
     · exact .inr (.inl ⟨v, u, h1, h2, r, hR⟩)
     · exact .inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil hD, hR⟩))
     · exact .inr (.inr (.inr (.inl ⟨ps, d, [], _, h1, h2,
-        ⟨OD, RD, θ x, Δ', h3, h4, hpR, fun _ => rfl, hfo, fun _ _ => rfl, h5, .nil hD⟩, h6⟩)))
+        ⟨OD, RD, θ x, Δ', h3, h4, hpR, fun _ => rfl, hfo, fun as _ => hG as, h5, .nil hD⟩, h6⟩)))
     · exact .inr (.inr (.inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil hD, h3, hR⟩))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨OD, RD, y, a, b, [], Δ', h1, h2, hn, .nil hD, h3, hR⟩))))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨d, [], h1, h3, hR⟩))))))

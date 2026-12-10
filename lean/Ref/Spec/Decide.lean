@@ -569,17 +569,23 @@ theorem mentions?_complete {x : _root_.String} {e : Expr} (h : Mentions x e) : m
 /-- Whether each definition mentions none made after it nor itself. -/
 def laterOk? : List (_root_.String × List _root_.String × Expr) → Bool
   | [] => true
-  | q :: post => (q.1 :: post.map (·.1)).all (fun y => !mentions? y q.2.2) && laterOk? post
+  | q :: post => (post.map (·.1)).all (fun y => !mentions? y q.2.2) && (!q.2.1.isEmpty || !mentions? q.1 q.2.2) &&
+      laterOk? post
 
 theorem laterOk?_sound : ∀ {defs : List (_root_.String × List _root_.String × Expr)}, laterOk? defs = true →
-    ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
+    ∀ pre q post, defs = pre ++ q :: post → (∀ y ∈ post.map (·.1), ¬ Mentions y q.2.2) ∧
+      (q.2.1 = [] → ¬ Mentions q.1 q.2.2)
   | [], _, pre, q, post, e => by cases pre <;> cases e
   | d :: defs, h, pre, q, post, e => by
-    simp only [laterOk?, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
+    simp only [laterOk?, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
     cases pre with
     | nil =>
       cases e
-      exact fun y hy hm => by have := h.1 y hy; rw [mentions?_complete hm] at this; cases this
+      refine ⟨fun y hy hm => ?_, fun hps hm => ?_⟩
+      · have := h.1.1 y hy; rw [mentions?_complete hm] at this; cases this
+      rcases h.1.2 with h' | h'
+      · rw [hps] at h'; cases h'
+      · rw [mentions?_complete hm] at h'; cases h'
     | cons d' pre => cases e; exact laterOk?_sound h.2 pre q post rfl
 
 /-- Whether `d` is `f[y \in Nat] == IF y = 0 THEN a ELSE b` as `NatRecOk` asks. -/
@@ -816,6 +822,8 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
     ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
       (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).init (p 0) ∧
@@ -846,6 +854,8 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = 
     {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants) (hx : ∀ d, (x, d) ∉ r.invariants) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
       ∀ b : _root_.Nat → _root_.String → V,
       modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
@@ -875,6 +885,8 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h2 : cfg.modConsts =
     {d} (h : md.ReportsDeadlock d) :
     ∃ a, md.next = some a ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
       (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).init (p 0) ∧ (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
@@ -901,7 +913,9 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h2 : cfg.modConsts = []
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
     (hdl : md.deadlock = true) {r} (h : md.check = .ok r) (hd : r.deadlock = none) {a} (hna : md.next = some a) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) → (∀ s cs, md.candidates (some s) a = .ok cs → ∀ t ∈ cs, ∀ q ∈ t, M.Wf ι q.2) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) → (∀ s cs, md.candidates (some s) a = .ok cs → ∀ t ∈ cs, ∀ q ∈ t, M.Wf ι q.2) →
       ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
@@ -929,7 +943,9 @@ theorem model_property_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = [
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e, (x, e) ∈ md.properties ∧
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∃ run : _root_.Nat → State, (∀ k, StateOk M ι m.vars (run k) ∧
           b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
@@ -962,6 +978,8 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modCons
           atomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
       (∀ v, Ground v → Canon v → M.Wf ι v) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (semIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
@@ -1000,6 +1018,8 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
           atomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
       (∀ v, Ground v → Canon v → M.Wf ι v) →
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) ∧
@@ -1020,7 +1040,8 @@ def topo (defs : List (_root_.String × List _root_.String × Expr)) : List _roo
   let mut placed : List _root_.String := []
   let mut rest := defs
   for _ in [0:defs.length] do
-    match rest.find? (fun q => names.all fun y => placed.contains y || !mentions? y q.2.2) with
+    match rest.find? (fun q => names.all fun y => placed.contains y || (y == q.1 && !q.2.1.isEmpty) ||
+        !mentions? y q.2.2) with
     | some q =>
       placed := placed ++ [q.1]
       rest := rest.filter (·.1 != q.1)
@@ -1121,15 +1142,19 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
         | .and f g | .or f g => go f ++ go g
         | .always f | .eventually f => go f
       go f
-    md.invariants.map (fun (x, _) => s!"invariant {x} proved") ++
+    -- `Solvable` holds of a module none of whose definitions applies itself (`ModOk.solvable`).
+    let recur := if (substDefs cfg.substs m.defs ++ m.defs).any (fun q => mentions? q.1 q.2.2) then
+      " its recursive operators have solutions" else ""
+    let proved := if recur.isEmpty then "proved" else "proved where" ++ recur
+    md.invariants.map (fun (x, _) => s!"invariant {x} {proved}") ++
     (if md.deadlock then
-      [if nextOk? θ O Rs md then "deadlock proved" else "deadlock not proved"] else []) ++
+      [if nextOk? θ O Rs md then s!"deadlock {proved}" else "deadlock not proved"] else []) ++
     md.properties.map fun (x, e) =>
       match toLtl md.c [] false e with
       | .ok f =>
         if (atoms (md.fairness.foldl .and f)).all (fun a => valsOk? Rs a.2 && atomOk? θ O Rs a.1) then
-          if md.constraints.isEmpty && md.actionConstraints.isEmpty then s!"property {x} proved"
-          else s!"property {x} proved where it holds"
+          if md.constraints.isEmpty && md.actionConstraints.isEmpty then s!"property {x} {proved}"
+          else s!"property {x} proved where it holds" ++ (if recur.isEmpty then "" else " and" ++ recur)
         else s!"property {x} not proved"
       | .error _ => s!"property {x} not proved"
 
