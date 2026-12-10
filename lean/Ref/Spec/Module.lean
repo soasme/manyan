@@ -263,9 +263,10 @@ theorem reorder_find (defs : List (_root_.String × List _root_.String × Expr))
         rw [ih]; simp [e]
 
 omit M in
-/-- Of every definition's name, the order gives the definitions ref looks up. -/
+/-- Of a definition's name the order names, it gives the definition ref looks up. -/
 theorem reorder_lookup {defs : List (_root_.String × List _root_.String × Expr)} {order : List _root_.String}
-    (h : ∀ q ∈ defs, q.1 ∈ order) (x : _root_.String) : (defsEnv (reorder defs order)).lookup x = (defsEnv defs).lookup x := by
+    {x : _root_.String} (h : ∀ q ∈ defs, q.1 = x → x ∈ order) :
+    (defsEnv (reorder defs order)).lookup x = (defsEnv defs).lookup x := by
   rw [defsEnv_lookup, defsEnv_lookup, reorder_find]
   split
   · rfl
@@ -275,7 +276,7 @@ theorem reorder_lookup {defs : List (_root_.String × List _root_.String × Expr
     | some q =>
       have := List.find?_some e
       simp only [beq_iff_eq] at this
-      exact absurd (this ▸ h q (List.mem_of_find?_eq_some e)) hx
+      exact absurd (h q (List.mem_of_find?_eq_some e) this) hx
 
 omit M in
 theorem lookup_map_snd {α β} (g : α → β) (x : _root_.String) : ∀ l : List (_root_.String × α),
@@ -376,7 +377,8 @@ module's definitions as `defsEnv` has them, and its variables. -/
 theorem mkWorld_substs (m : Module) (cfg : Config) (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
     (h5 : cfg.modSubsts = []) (hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1))
     {w : World} (hw : mkWorld m cfg = .ok w) :
-    ∃ Γ : List (_root_.String × Val), w = { defs := constEnv Γ ++ defsEnv (substDefs cfg.substs m.defs ++ m.defs), vars := m.vars } := by
+    ∃ Γ : List (_root_.String × Val), Γ.map (·.1) = cfg.consts.map (·.1) ∧
+      w = { defs := constEnv Γ ++ defsEnv (substDefs cfg.substs m.defs ++ m.defs), vars := m.vars } := by
   have hd : (m.defs.map fun x => (x.1, if x.2.1 = [] then Def.expr x.2.2 [] else Def.op x.2.1 x.2.2 [])) = defsEnv m.defs := by
     simp [defsEnv]
   unfold mkWorld at hw
@@ -388,8 +390,8 @@ theorem mkWorld_substs (m : Module) (cfg : Config) (h2 : cfg.modConsts = []) (h3
   obtain ⟨Γ, rfl⟩ := mapM_vals (fun a r e => by
     obtain ⟨v, -, rfl⟩ := map_ok e
     exact ⟨v, rfl⟩) ec
-  refine ⟨Γ, ?_⟩
   have hn' : (constEnv Γ).map (·.1) = cfg.consts.map (·.1) := hn
+  refine ⟨Γ, by rw [← hn']; simp [constEnv, Function.comp_def], ?_⟩
   let F : _root_.String × List _root_.String × Expr → Def := fun x => if x.2.1 = [] then Def.expr x.2.2 [] else Def.op x.2.1 x.2.2 []
   let G := fun p : _root_.String × _root_.String => (p.1, ((m.defs.find? (·.1 == p.2)).map F).getD (.val (.bool true)))
   obtain rfl : subs = cfg.substs.map G := by

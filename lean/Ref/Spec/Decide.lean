@@ -617,7 +617,8 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
     (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all (fun q => decide (q.1 ∈ order)) = true)
+    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
     (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
       (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
@@ -633,15 +634,22 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
       ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
   have hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
-  obtain ⟨Γ, rfl⟩ := mkWorld_substs m cfg h2 h3 h5 hs hw
+  obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg h2 h3 h5 hs hw
   rw [constsOf_eq] at hok ⊢
   obtain ⟨w₀, w', hw₀, hc, hd, hv, -⟩ := mkModel_ctx hmd
   rw [hw] at hw₀; cases hw₀
   obtain ⟨hu, hi, hb, he⟩ := specOk?_sound hspec
-  have hord' : ∀ q ∈ substDefs cfg.substs m.defs ++ m.defs, q.1 ∈ order := fun q hq =>
-    of_decide_eq_true (List.all_eq_true.1 hord q hq)
   refine invariant_violated (modOk?_sound hok) hc (fun y => ?_) hv hu hi hb he h hx
   rw [hd]
-  simp only [modWorld, List.lookup_append, reorder_lookup hord']
+  simp only [modWorld, List.lookup_append]
+  by_cases hy : y ∈ Γ.map (·.1)
+  · obtain ⟨v, hv⟩ := lookup_some_of_mem (show y ∈ (constEnv Γ).map (·.1) by simpa [constEnv, Function.comp_def] using hy)
+    rw [hv]; rfl
+  · rw [reorder_lookup fun q hq e => ?_]
+    have := List.all_eq_true.1 hord q hq
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at this
+    rcases this with h' | h'
+    · exact e ▸ h'
+    · exact absurd (hΓ ▸ e ▸ h') hy
 
 end Ref.Spec.Model
