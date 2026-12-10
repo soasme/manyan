@@ -42,6 +42,8 @@ InstanceParams
 InstanceDeclared
 ConstrainedProps
 ConstrainedFair
+OpenEnabled
+UnboundKept
 AssumeNamedFalse
 Keeps
 OverrideIn

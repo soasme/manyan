@@ -793,6 +793,17 @@ def Ltl.boxPart : Formula → Option (Expr × Env)
   | .always (.atom a true) => some a
   | _ => none
 
+/-- `ENABLED A` from `s` with no universe: whether `A` allows a state it
+enumerates, with nothing kept unevaluated, a variable it leaves open as
+in `s`. `FALSE` only where each state it enumerates gives each variable:
+of `x' = 1 /\ y' # y`, `y` left as in `s` is no witness against it. -/
+def enabledBy (c : Ctx) (s : State) (ρ : Env) (e : Expr) : M Bool := do
+  let ts ← genStates c (some s) ρ e (any := true)
+  if !ts.all (State.plain c.w.vars) then unknown "a state with a value kept unevaluated"
+  if ← anyOf (ts.map fun t => c.ev (.mk s (some t) false) ρ e >>= asBool) then pure true else do
+  let _ ← genStates c (some s) ρ e
+  pure false
+
 /-- The model a module, its configuration and a universe give: with no
 universe, one whose behaviors can be checked but not searched. -/
 def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
@@ -802,11 +813,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
     | some u => do (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
-  -- With no universe, ENABLED A is whether A allows a state it enumerates.
-  let w := if univ.isSome then w else
-    let c0 := world .exec w
-    { w with enabled := some fun s ρ e => do
-        anyOf ((← genStates c0 (some s) ρ e (any := true)).map fun t => c0.ev (.mk s (some t) false) ρ e >>= asBool) }
+  let w := if univ.isSome then w else { w with enabled := some (enabledBy (world .exec w)) }
   let c := world .exec w
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with

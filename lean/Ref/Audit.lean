@@ -162,6 +162,8 @@ namespace Ref
 -- none, every model allows a step from each state of each behavior (`Ref/Spec/Complete.lean`).
 #assert_axioms Model.explore_reachable Model.check_no_deadlock Spec.Model.run_sound Spec.Model.behavior_reached
 #assert_axioms Spec.Model.deadlock_reached Spec.Model.deadlock_free
+-- `ENABLED A` where ref answers it without a universe is TLAPS's
+#assert_axioms Spec.Model.enabled_iff
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
 -- (`Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds Spec.Model.property_holds_model

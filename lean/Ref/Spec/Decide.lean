@@ -619,14 +619,15 @@ theorem constsOf_eq (Γ : List (_root_.String × Val)) (defs : List (_root_.Stri
 enumerates added, and, of no universe, has none. -/
 theorem mkModel_ctx {m : Module} {cfg : Config} {md : Ref.Model} (h : mkModel m cfg none = .ok md) :
     ∃ w w' : World, mkWorld m cfg = .ok w ∧ md.c = tie Oracle.exec w' fuel ∧ w'.defs = w.defs ∧
-      w'.vars = w.vars ∧ md.univ = none := by
+      w'.vars = w.vars ∧ md.univ = none ∧ w'.states = none ∧
+      w'.enabled = some (enabledBy (tie Oracle.exec { w with states := none } fuel)) := by
   unfold mkModel at h
   obtain ⟨w, hw, h⟩ := bind_ok h
   obtain ⟨states, -, h⟩ := bind_ok h
   simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at h
   split at h
-  · obtain ⟨_, -, h⟩ := bind_ok h; cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl⟩
-  · cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨_, -, h⟩ := bind_ok h; cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exfalso; revert h; simp [undef, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- The world `ref model` evaluates in, of a configuration that gives
@@ -647,7 +648,7 @@ theorem model_world {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : 
   have hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
   obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg h2 h3 h5 hs hw
   rw [constsOf_eq]
-  obtain ⟨w₀, w', hw₀, hc, hd, hv, hu⟩ := mkModel_ctx hmd
+  obtain ⟨w₀, w', hw₀, hc, hd, hv, hu, -⟩ := mkModel_ctx hmd
   rw [hw] at hw₀; cases hw₀
   refine ⟨w', _, hc, hv, hu, fun y => ?_⟩
   rw [hd]

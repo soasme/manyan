@@ -30,16 +30,12 @@ def Part (M : Model U) (ι : _root_.String → U) (t : State) (m : _root_.String
   ∀ x v, t.lookup x = some v → Rep M ι v (m x)
 
 theorem stRep_part {ι : _root_.String → U} {vars : List _root_.String} {s : Option State} {t : State}
-    {m : _root_.String → U} (hs : ∀ s0, s = some s0 → StateOk M ι vars s0) (hm : ∀ x ∉ vars, m x = M.default)
-    (ht : Part M ι t m) : StRep M ι vars (nextAt s t) (mom M ι s m) := by
+    {m : _root_.String → U} (hs : ∀ s0, s = some s0 → StateOk M ι vars s0)
+    (ht : Part M ι t m) : StRep M ι (nextAt s t) (mom M ι s m) := by
   cases s with
-  | none => exact ⟨rfl, fun x v e => ht x v (by simpa using e), fun t' et x v e => by cases et; exact ht x v e,
-      fun _ _ => rfl⟩
+  | none => exact ⟨rfl, fun x v e => ht x v (by simpa using e), fun t' et x v e => by cases et; exact ht x v e⟩
   | some s0 =>
-    exact ⟨rfl, fun x v e => stateOk_lookup (hs s0 rfl) (by simpa using e), fun t' et x v e => by cases et; exact ht x v e,
-      fun x hx => by
-        show m x = ((s0.lookup x).map (M.ofVal ι)).getD M.default
-        rw [hm x hx, stateOk_none (hs s0 rfl) hx]; rfl⟩
+    exact ⟨rfl, fun x v e => stateOk_lookup (hs s0 rfl) (by simpa using e), fun t' et x v e => by cases et; exact ht x v e⟩
 
 theorem part_put {ι : _root_.String → U} {t : State} {m : _root_.String → U} (hp : Part M ι t m) (g : Gen) {x v}
     (r : Rep M ι v (m x)) : Part M ι (g.put t x v) m := by
@@ -502,7 +498,7 @@ theorem keep_part {n} {s0 : State} {m : _root_.String → U} (hs0 : StateOk M ι
 
 /-- A condition keeps `t` where it holds of the model's state. -/
 theorem guard_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
-    (hst : StRep M ι w.vars (nextAt s t) (mom M ι s m)) {ρ : Env} {ρ' : Scope U}
+    (hst : StRep M ι (nextAt s t) (mom M ι s m)) {ρ : Env} {ρ' : Scope U}
     (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι s m))) {ts}
     (hts : (do pure (if (← (Gen.mk (tie Oracle.exec w n) s).cond t ρ e) == some false then [] else [t]) :
       Ref.M (List State)) = .ok ts) : t ∈ ts := by
@@ -526,7 +522,7 @@ theorem guard_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
 
 /-- A condition ref decides is as the model has it. -/
 theorem cond_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
-    (hst : StRep M ι w.vars (nextAt s t) (mom M ι s m)) {ρ : Env} {ρ' : Scope U}
+    (hst : StRep M ι (nextAt s t) (mom M ι s m)) {ρ : Env} {ρ' : Scope U}
     (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {p : Expr} (cp : Core O R p) {b : Bool}
     (hc : (Gen.mk (tie Oracle.exec w n) s).cond t ρ p = .ok (some b)) :
     M.holds (M.den ρ' p (mom M ι s m)) ↔ b = true := by
@@ -540,7 +536,7 @@ theorem cond_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
 /-- `UNCHANGED v` where the model's state keeps `v`: what ref keeps of
 the current state is the model's. -/
 theorem keeps_M {n} {s0 t : State} {m : _root_.String → U} (hs0 : StateOk M ι w.vars s0)
-    (hm : ∀ x ∉ w.vars, m x = M.default) (ho : State.Ordered w.vars t) (hp : Part M ι t m) {fuel O R}
+    (ho : State.Ordered w.vars t) (hp : Part M ι t m) {fuel O R}
     {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e v : Expr} {xs : List _root_.String}
     (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι (some s0) m))) (cv : Core O R v)
     (hlv : (Gen.mk (tie Oracle.exec w n) (some s0)).leaves fuel ρ v = some xs)
@@ -555,22 +551,22 @@ theorem keeps_M {n} {s0 t : State} {m : _root_.String → U} (hs0 : StateOk M ι
   cases hkp : (Gen.mk (tie Oracle.exec w n) (some s0)).keep s0 t xs with
   | none =>
     rw [hkp] at hg
-    exact ⟨t, guard_M h hι hw hv (stRep_part hs hm hp) hr ce hh hg, hp, .refl _, ho⟩
+    exact ⟨t, guard_M h hι hw hv (stRep_part hs hp) hr ce hh hg, hp, .refl _, ho⟩
   | some t1 =>
     rw [hkp] at hg
     obtain ⟨o1, s1, p1⟩ := keep_part h hs0 hk t t1 ho hp hkp
-    exact ⟨t1, guard_M h hι hw hv (stRep_part hs hm p1) hr ce hh hg, p1, s1, o1⟩
+    exact ⟨t1, guard_M h hι hw hv (stRep_part hs p1) hr ce hh hg, p1, s1, o1⟩
 
 /-- Every state the model allows extending `t`, ref lists one of: of
 values whose meanings are the state's, extending `t`. -/
 theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 → StateOk M ι w.vars s0)
-    (m : _root_.String → U) (hm : ∀ x ∉ w.vars, m x = M.default) :
+    (m : _root_.String → U) :
     ∀ fuel t ρ e ts {O R} {ρ' : Scope U}, EnvRep M ι Δ Δ' w n O R ρ ρ' → Core O R e → State.Ordered w.vars t →
     Part M ι t m → (Gen.mk (tie Oracle.exec w n) s).states fuel t ρ e = .ok ts →
     M.holds (M.den ρ' e (mom M ι s m)) → ∃ u ∈ ts, Part M ι u m ∧ State.Sub t u ∧ State.Ordered w.vars u
   | 0, _, _, _, _, _, _, _, _, _, _, _, hg, _ => by cases hg
   | fuel + 1, t, ρ, e, ts, O, R, ρ', hr, ce, ho, hp, hg, hh => by
-    have hst := stRep_part hs hm hp
+    have hst := stRep_part hs hp
     have guard : (do pure (if (← (Gen.mk (tie Oracle.exec w n) s).cond t ρ e) == some false then [] else [t]) :
         Ref.M (List State)) = .ok ts → ∃ u ∈ ts, Part M ι u m ∧ State.Sub t u ∧ State.Ordered w.vars u :=
       fun hts => ⟨t, guard_M h hι hw hv hst hr ce hh hts, hp, State.Sub.refl t, ho⟩
@@ -596,7 +592,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           simp only at hh
           rw [denArgs_exp hr hargs, show (args.map fun a => Arg.exp (M.den ρ' a)) = (args.map (M.den ρ')).map .exp by
             simp [List.map_map], bindParams_exp, List.map_map] at hh
-          exact states_M n s hs m hm fuel t _ body ts (hr.zip r0 ps args hps hpR hargs) cd ho hp hg hh
+          exact states_M n s hs m fuel t _ body ts (hr.zip r0 ps args hps hpR hargs) cd ho hp hg hh
         next => exact guard hg
       next => exact guard hg
       next hl =>
@@ -611,9 +607,9 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           | error => rw [ha1] at hg; cases hg
           | ok la =>
             rw [ha1] at hg
-            obtain ⟨u1, hu1, hp1, ht1, ho1⟩ := states_M n s hs m hm fuel t ρ a la hr (cs a (by simp)) ho hp ha1 ha
+            obtain ⟨u1, hu1, hp1, ht1, ho1⟩ := states_M n s hs m fuel t ρ a la hr (cs a (by simp)) ho hp ha1 ha
             obtain ⟨lb, hlb, hsub⟩ := flatMapM_ok hg u1 hu1
-            obtain ⟨u2, hu2, hp2, ht2, ho2⟩ := states_M n s hs m hm fuel u1 ρ b lb hr (cs b (by simp)) ho1 hp1 hlb hb
+            obtain ⟨u2, hu2, hp2, ht2, ho2⟩ := states_M n s hs m fuel u1 ρ b lb hr (cs b (by simp)) ho1 hp1 hlb hb
             exact ⟨u2, hsub u2 hu2, hp2, ht1.trans ht2, ho2⟩
         next a b =>
           dsimp only at hg
@@ -627,9 +623,9 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
             | ok lb =>
               rw [ha1, hb1] at hg; cases hg
               rcases holds_disj.1 hh with ha | hb
-              · obtain ⟨u, hu, h'⟩ := states_M n s hs m hm fuel t ρ a la hr (cs a (by simp)) ho hp ha1 ha
+              · obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ a la hr (cs a (by simp)) ho hp ha1 ha
                 exact ⟨u, List.mem_append_left _ hu, h'⟩
-              · obtain ⟨u, hu, h'⟩ := states_M n s hs m hm fuel t ρ b lb hr (cs b (by simp)) ho hp hb1 hb
+              · obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ b lb hr (cs b (by simp)) ho hp hb1 hb
                 exact ⟨u, List.mem_append_right _ hu, h'⟩
         next a v =>
           dsimp only at hg
@@ -640,7 +636,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           rw [den, l.2] at hh'
           change M.holds (M.disj (M.den ρ' a _) (M.eq (M.prime (M.den ρ' v) _) (M.den ρ' v _))) at hh'
           rcases holds_disj.1 hh' with ha | hu
-          · obtain ⟨u, hu, h'⟩ := states_M n s hs m hm fuel t ρ a f hr (cs a (by simp)) ho hp hf ha
+          · obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ a f hr (cs a (by simp)) ho hp hf ha
             exact ⟨u, List.mem_append_left _ hu, h'⟩
           · have cv := cs v (by simp)
             cases s with
@@ -655,7 +651,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
                 have e := holds_eq.1 hu
                 unfold prime at e
                 simp only [mom, Bool.false_eq_true, ↓reduceIte] at e
-                obtain ⟨u, hu', h'⟩ := keeps_M h hι hw hv (hs s0 rfl) hm ho hp hr ce hh cv hlv e hrr
+                obtain ⟨u, hu', h'⟩ := keeps_M h hι hw hv (hs s0 rfl) ho hp hr ce hh cv hlv e hrr
                 exact ⟨u, List.mem_append_right _ hu', h'⟩
         next a v =>
           dsimp only at hg
@@ -663,7 +659,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           have l := hr.lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
           rw [den, l.2] at hh
           change M.holds (M.conj (M.den ρ' a _) _) at hh
-          exact states_M n s hs m hm fuel t ρ a ts hr (cs a (by simp)) ho hp hg (holds_conj.1 hh).1
+          exact states_M n s hs m fuel t ρ a ts hr (cs a (by simp)) ho hp hg (holds_conj.1 hh).1
         next p a b =>
           dsimp only at hg
           have cs := ce.args_inv (hr.not_op hw hl) (by decide)
@@ -694,18 +690,18 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
                   rw [ha1, hb1] at hg; cases hg
                   by_cases hP : M.holds (M.den ρ' p (mom M ι s m))
                   · rw [cond_pos hP] at hh
-                    obtain ⟨u, hu, h'⟩ := states_M n s hs m hm fuel t ρ a la hr ca ho hp ha1 hh
+                    obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ a la hr ca ho hp ha1 hh
                     exact ⟨u, List.mem_append_left _ hu, h'⟩
                   · rw [cond_neg hP] at hh
-                    obtain ⟨u, hu, h'⟩ := states_M n s hs m hm fuel t ρ b lb hr cb ho hp hb1 hh
+                    obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ b lb hr cb ho hp hb1 hh
                     exact ⟨u, List.mem_append_right _ hu, h'⟩
             | some c =>
               have hP := agree c rfl
               cases c
               · rw [cond_neg (fun x => by simpa using hP.1 x)] at hh
-                exact states_M n s hs m hm fuel t ρ b ts hr cb ho hp hg hh
+                exact states_M n s hs m fuel t ρ b ts hr cb ho hp hg hh
               · rw [cond_pos (hP.2 rfl)] at hh
-                exact states_M n s hs m hm fuel t ρ a ts hr ca ho hp hg hh
+                exact states_M n s hs m fuel t ρ a ts hr ca ho hp hg hh
         next l r =>
           dsimp only at hg
           have cs := ce.args_inv (hr.not_op hw hl) (by decide)
@@ -824,7 +820,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
               have e := holds_eq.1 hh'
               unfold prime at e
               simp only [mom, Bool.false_eq_true, ↓reduceIte] at e
-              exact keeps_M h hι hw hv (hs s0 rfl) hm ho hp hr ce hh cv hlv e hg
+              exact keeps_M h hι hw hv (hs s0 rfl) ho hp hr ce hh cv hlv e hg
         next => exact guard hg
     next x S body =>
       obtain ⟨hx, hR, cS, cb⟩ : x ∉ reserved ∧ x ∉ R ∧ SetE O R S ∧ Core O R body := by
@@ -850,7 +846,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           obtain ⟨u, hu, hB⟩ := holds_bEx.1 hh
           obtain ⟨v, hv', rv⟩ := rep_elem h rS.rep_of_set hu
           obtain ⟨r', hr', hsub⟩ := flatMapM_ok hg v hv'
-          obtain ⟨u', hu', h'⟩ := states_M n s hs m hm fuel t _ body r' (.val hx hR rv hr) cb ho hp hr' hB
+          obtain ⟨u', hu', h'⟩ := states_M n s hs m fuel t _ body r' (.val hx hR rv hr) cb ho hp hr' hB
           exact ⟨u', hsub u' hu', h'⟩
     next arms other =>
       obtain ⟨cp, ce', co⟩ : (∀ a ∈ arms, Core O R a.1) ∧ (∀ a ∈ arms, Core O R a.2) ∧ (∀ o ∈ other, Core O R o) := by
@@ -884,7 +880,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
             have := List.getElem_mem hz
             rwa [List.getElem_zip] at this
           obtain ⟨r', hr', hsub⟩ := flatMapM_ok hf _ hmem
-          obtain ⟨u, hu, h'⟩ := states_M n s hs m hm fuel t ρ _ r' hr (ce' _ (List.getElem_mem hj)) ho hp hr' hej
+          obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ _ r' hr (ce' _ (List.getElem_mem hj)) ho hp hr' hej
           exact ⟨u, List.mem_append_left _ (hsub u hu), h'⟩
         have hlen' : (arms.map fun a => M.den ρ' a.1 (mom M ι s m)).length =
             (arms.map fun a => M.den ρ' a.2 (mom M ι s m)).length := by simp
@@ -920,36 +916,37 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
             exact arm j hj hpj hh
           · rw [CaseOther_none h hlen' (by simpa using fun i hi hp => ht ⟨i, hi, hp⟩)] at hh
             simp only [none_true (fun i hi hp => ht ⟨i, hi, hp⟩), Bool.false_eq_true, ite_false] at hrr
-            obtain ⟨u, hu, h'⟩ := states_M n s hs m hm fuel t ρ o r hr (co o rfl) ho hp hrr hh
+            obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ o r hr (co o rfl) ho hp hrr hh
             exact ⟨u, List.mem_append_right _ hu, h'⟩
     next x ps d body =>
       obtain ⟨O', R', ρ'', hr', cb, e⟩ := letIn_env hr ce
       rw [e] at hh
-      exact states_M n s hs m hm fuel t _ body ts hr' cb ho hp hg hh
+      exact states_M n s hs m fuel t _ body ts hr' cb ho hp hg hh
     next y =>
       split at hg
       · rename_i d ρ₀ hl
         obtain ⟨O₀, R₀, ρ₀', r0, cd, e⟩ := name_expr hw hr ce hl
         rw [e] at hh
-        exact states_M n s hs m hm fuel t ρ₀ d ts r0 cd ho hp hg hh
+        exact states_M n s hs m fuel t ρ₀ d ts r0 cd ho hp hg hh
       · rename_i d ρ₀ hl; exact (name_op_nil hw hr ce hl).elim
       · exact guard hg
     all_goals exact guard hg
 
 /-- Every state the model allows, `e` an expression of the fragment, is
-one `genStates` gives: of ref's values, the model's state its meaning. -/
-theorem genStates_M {n} {s : Option State} (hs : ∀ s0, s = some s0 → StateOk M ι w.vars s0)
-    {m : _root_.String → U} (hm : ∀ x ∉ w.vars, m x = M.default) {O R} {ρ : Env} {ρ' : Scope U}
+one `genStates` gives, of the variables: of ref's values, the model's
+state its meaning. -/
+theorem genStates_vars {n} {s : Option State} (hs : ∀ s0, s = some s0 → StateOk M ι w.vars s0)
+    {m : _root_.String → U} {O R} {ρ : Env} {ρ' : Scope U}
     (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι s m)))
     {us} (hg : genStates (tie Oracle.exec w n) s ρ e = .ok us) :
-    ∃ u ∈ us, StateOk M ι w.vars u ∧ m = fun x => ((u.lookup x).map (M.ofVal ι)).getD M.default := by
+    ∃ u ∈ us, StateOk M ι w.vars u ∧ ∀ x ∈ w.vars, m x = ((u.lookup x).map (M.ofVal ι)).getD M.default := by
   unfold genStates at hg
   cases hts : (Gen.mk (tie Oracle.exec w n) s).states 1000 [] ρ e with
   | error => rw [hts] at hg; cases hg
   | ok ts =>
     rw [hts] at hg
     obtain ⟨u, hu, hpu, -, hou⟩ :=
-      states_M h hι hw hv n s hs m hm 1000 [] ρ e ts hr ce ordered_nil (fun _ _ e => by cases e) hts hh
+      states_M h hι hw hv n s hs m 1000 [] ρ e ts hr ce ordered_nil (fun _ _ e => by cases e) hts hh
     obtain ⟨hlen, hi⟩ := mapM_ok_get hg
     obtain ⟨i, hi', rfl⟩ := List.mem_iff_getElem.1 hu
     have hr' := hi i hi'
@@ -960,7 +957,7 @@ theorem genStates_M {n} {s : Option State} (hs : ∀ s0, s = some s0 → StateOk
       · simp at hf
       · cases hf) hr'
     have hus : us[i]'(by omega) = ts[i] := by rw [hr1]; exact hou.symm
-    refine ⟨ts[i], hus ▸ List.getElem_mem _, fun p hp => ?_, funext fun x => ?_⟩
+    refine ⟨ts[i], hus ▸ List.getElem_mem _, fun p hp => ?_, fun x hx => ?_⟩
     · have hp' := hp
       rw [hou] at hp'
       obtain ⟨y, hy, e⟩ := List.mem_filterMap.1 hp'
@@ -970,11 +967,22 @@ theorem genStates_M {n} {s : Option State} (hs : ∀ s0, s = some s0 → StateOk
         rw [hl] at e
         cases e
         exact ⟨hy, (hpu y v hl).1, (hpu y v hl).2.1⟩
-    · by_cases hx : x ∈ w.vars
-      · obtain ⟨v, hl⟩ := Option.isSome_iff_exists.1 (hr2 x hx)
-        rw [hl]
-        exact (hpu x v hl).2.2
-      · rw [hm x hx, hou.lookup]; simp [hx]
+    · obtain ⟨v, hl⟩ := Option.isSome_iff_exists.1 (hr2 x hx)
+      rw [hl]
+      exact (hpu x v hl).2.2
+
+/-- Every state the model allows, `e` an expression of the fragment, is
+one `genStates` gives: of ref's values, the model's state its meaning. -/
+theorem genStates_M {n} {s : Option State} (hs : ∀ s0, s = some s0 → StateOk M ι w.vars s0)
+    {m : _root_.String → U} (hm : ∀ x ∉ w.vars, m x = M.default) {O R} {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι s m)))
+    {us} (hg : genStates (tie Oracle.exec w n) s ρ e = .ok us) :
+    ∃ u ∈ us, StateOk M ι w.vars u ∧ m = fun x => ((u.lookup x).map (M.ofVal ι)).getD M.default := by
+  obtain ⟨u, hu, hok, hx⟩ := genStates_vars h hι hw hv hs hr ce hh hg
+  refine ⟨u, hu, hok, funext fun x => ?_⟩
+  by_cases hxv : x ∈ w.vars
+  · exact hx x hxv
+  · rw [hm x hxv, stateOk_none hok hxv]; rfl
 
 end
 
@@ -1448,5 +1456,123 @@ theorem deadlock_free {Γ : List (_root_.String × Val)} {defs : List (_root_.St
     · show ((t.lookup x).map (M.ofVal ι)).getD M.default = M.default
       rw [stateOk_none hokt hx]; rfl
     · rw [hbk]; exact h1.2 rfl
+
+theorem mapM_ok_of {α β} {f g : α → Ref.M β} (hfg : ∀ a b, f a = .ok b → g a = .ok b) :
+    ∀ {l : List α} {r}, l.mapM f = .ok r → l.mapM g = .ok r
+  | [], _, h => h
+  | a :: l, r, h => by
+    simp only [List.mapM_cons, bind, Except.bind] at h ⊢
+    cases hf : f a with
+    | error => rw [hf] at h; cases h
+    | ok b =>
+      rw [hf] at h; rw [hfg a b hf]
+      cases hl : l.mapM f with
+      | error => rw [hl] at h; cases h
+      | ok bs => rw [hl] at h; simp only [mapM_ok_of hfg hl]; exact h
+
+/-- Where each state `e` enumerates gives each variable, leaving none
+open as in the current state gives the same states. -/
+theorem genStates_any {c : Ctx} {s ρ e us} (h : genStates c s ρ e = .ok us) :
+    genStates c s ρ e (any := true) = .ok us := by
+  unfold genStates at h ⊢
+  simp only [bind, Except.bind] at h ⊢
+  cases hts : (Gen.mk c s).states 1000 [] ρ e with
+  | error => simp only [hts] at h; cases h
+  | ok ts =>
+    simp only [hts] at h ⊢
+    exact mapM_ok_of (fun t r ht => mapM_ok_of (fun x p hx => by
+      revert hx; split <;> simp [unknown, throw, throwThe, MonadExceptOf.throw]) ht) h
+
+/-- Each value of a state `genStates` gives from `s0`, leaving a variable
+open as in `s0`, is of a variable, and canonical or `s0`'s. -/
+theorem genStates_open {w : World} (n : _root_.Nat) {s0 : State} {ρ e us}
+    (h : genStates (tie Oracle.exec w n) (some s0) ρ e (any := true) = .ok us) :
+    ∀ u ∈ us, ∀ p ∈ u, p.1 ∈ w.vars ∧ (Canon p.2 ∨ p ∈ s0) := by
+  unfold genStates at h
+  simp only [bind, Except.bind] at h
+  cases hts : (Gen.mk (tie Oracle.exec w n) (some s0)).states 1000 [] ρ e with
+  | error => simp only [hts] at h; cases h
+  | ok ts =>
+    simp only [hts] at h
+    intro u hu p hp
+    obtain ⟨t, ht, hu'⟩ := mapM_mem h u hu
+    obtain ⟨x, hx, hp'⟩ := mapM_mem hu' p hp
+    rw [tie_w] at hx
+    have hc := states_canon n (some s0) 1000 [] ρ e ts (fun _ h => by cases h) hts t ht
+    revert hp'
+    split
+    · rename_i v hl; intro e; cases e; exact ⟨hx, .inl (hc _ (lookup_mem hl))⟩
+    · rename_i v _ hl; intro e
+      simp only [Option.bind_some] at hl
+      simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at e
+      cases e; exact ⟨hx, .inr (lookup_mem hl)⟩
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw]
+
+/-- Of `ENABLED`, TLAPS's meaning: some next state the action allows. -/
+theorem sem_enabled {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {ι : _root_.String → U}
+    (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (a : Expr) (m : Moment U) :
+    M.sem (M.constScope ι Γ) defs (.op "ENABLED" [a]) m =
+      M.ofProp (∃ t, M.holds (M.sem (M.constScope ι Γ) defs a { cur := m.cur, nxt := t })) := by
+  have hr0 : EnvRep M ι (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs)
+      (modWorld Γ defs vars) 0 (opsOf defs S) Rs [] (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
+    .nil (mo.defsRep hΓw)
+  unfold sem
+  rw [den, (hr0.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).2]
+  rfl
+
+universe u in
+/-- Where ref answers `ENABLED A` from a state `s` without a universe
+(`enabledBy`), `A` an action of the fragment, it answers as TLAPS has
+it, in every model that tells apart the values ref tells apart: some
+next state, of any values, `A` allows from `s`. -/
+theorem enabled_iff {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {w : World} {n : _root_.Nat}
+    (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+    {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : ∀ a b, ι a = ι b → a = b)
+    (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
+    {s : State} (hs : StateOk M ι vars s) {e : Expr} (ce : Core (opsOf defs S) Rs e) {b : Bool}
+    (hb : enabledBy (tie Oracle.exec w n) s [] e = .ok b) :
+    (∃ t, M.holds (M.sem (M.constScope ι Γ) defs e { cur := (M.moment ι s s).cur, nxt := t })) ↔ b = true := by
+  subst hwv
+  unfold enabledBy at hb
+  obtain ⟨ts, hts, hb⟩ := bind_ok hb
+  split at hb
+  · simp [unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at hb
+  rename_i hpl
+  obtain ⟨bb, hany, hb⟩ := bind_ok hb
+  cases bb
+  · simp only [Bool.false_eq_true, ↓reduceIte] at hb
+    obtain ⟨us, hus, hb⟩ := bind_ok hb
+    cases hb
+    simp only [Bool.false_eq_true, iff_false, not_exists]
+    intro t ht
+    have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
+        (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
+      .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
+    obtain ⟨u, hu, hok, hx⟩ := genStates_vars hM hι rfl mo.hv (s := some s) (m := t)
+      (fun _ e => by cases e; exact hs) hr0 ce ht hus
+    rw [genStates_any hus] at hts
+    cases hts
+    have hf := anyOf_false hany _ (List.mem_map_of_mem hu)
+    have := (fragment_holds hM hι mo hΓw hwd rfl (σ := .mk s (some u) false)
+      (m := { cur := (M.moment ι s s).cur, nxt := t })
+      ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et x v e => by
+        cases et; show M.Rep ι v (t x); rw [hx x (hok _ (mem_of_lookup e)).1]; exact stateOk_lookup hok e⟩
+        ce hf).1 ht
+    cases this
+  · simp only [↓reduceIte] at hb
+    cases hb
+    simp only [iff_true]
+    obtain ⟨q, hq, hqt⟩ := anyOf_true hany
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hq
+    have hpu := List.all_eq_true.1 (by simpa using hpl) u hu
+    simp only [State.plain, Bool.and_eq_true, List.all_eq_true] at hpu
+    have hok : StateOk M ι w.vars u := fun q hq => by
+      obtain ⟨hqv, hc | hq'⟩ := genStates_open n hts u hu q hq
+      · have g := ground_of_canon _ hc (hpu.2 q hq)
+        exact ⟨hqv, g, hW _ g hc⟩
+      · exact hs q hq'
+    exact ⟨_, (fragment_holds hM hι mo hΓw hwd rfl (stRep_step hs hok) ce hqt).2 rfl⟩
 
 end Ref.Spec.Model

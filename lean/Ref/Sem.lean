@@ -812,13 +812,13 @@ def strictOps : List String :=
    "+", "-", "*", "\\div", "%", "^", "<", ">", "<=", ">=", ".."]
 
 /-- `e` is of constant level, `n` bounding the definitions expanded: it
-mentions no variable, and no operator but those whose value is the same
-in every state. -/
+mentions no variable, no name not defined but TLA⁺'s sets, and no
+operator but those whose value is the same in every state. -/
 def constLevel : Nat → Env → Expr → Bool
   | 0, _, _ => false
   | _ + 1, _, .bool _ | _ + 1, _, .int _ | _ + 1, _, .str _ => true
   | n + 1, ρ, .name x => match c.lookup ρ x with
-    | none => !c.w.vars.contains x
+    | none => !c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x
     | some (.val _) => true
     | some (.expr d ρ') | some (.op [] d ρ') => constLevel n ρ' d
     | some (.op ..) => false

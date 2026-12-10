@@ -50,26 +50,22 @@ theorem stateOk_none {ι : _root_.String → U} {s : State} (hs : StateOk M ι v
   · exact absurd (hs _ (mem_of_lookup e)).1 hx
 
 theorem stRep_step {ι : _root_.String → U} {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) :
-    StRep M ι vars (.mk s (some t) false) (M.moment ι s t) :=
-  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup ht e,
-    fun x hx => by
-      show ((t.lookup x).map (M.ofVal ι)).getD M.default = ((s.lookup x).map (M.ofVal ι)).getD M.default
-      rw [stateOk_none ht hx, stateOk_none hs hx]⟩
+    StRep M ι (.mk s (some t) false) (M.moment ι s t) :=
+  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup ht e⟩
 
 theorem stRep_state {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) :
-    StRep M ι vars (.mk s none false) (M.moment ι s s) :=
-  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' (et : none = some t') => absurd et (by simp), fun _ _ => rfl⟩
+    StRep M ι (.mk s none false) (M.moment ι s s) :=
+  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' (et : none = some t') => absurd et (by simp)⟩
 
 theorem stRep_init {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) :
-    StRep M ι vars (.mk [] (some s) true) (initMoment M ι s) :=
-  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup hs e,
-    fun _ _ => rfl⟩
+    StRep M ι (.mk [] (some s) true) (initMoment M ι s) :=
+  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup hs e⟩
 
 /-- What ref gives an expression of the fragment in the module, at a
 moment its state stands for, every model gives it. -/
 theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
+    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e m) := by
@@ -80,7 +76,7 @@ theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, �
 moment, every model does. -/
 theorem fragment_holds (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
+    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {b : Bool}
     (ev : ((tie Oracle.exec w n).ev σ [] e >>= asBool) = .ok b) :
     M.holds (M.sem (M.constScope ι Γ) defs e m) ↔ b = true := by

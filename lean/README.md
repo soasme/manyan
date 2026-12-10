@@ -152,7 +152,8 @@ property means it does, `[]` as `Ltl.Sat` has it, and `<>F == ~[]~F`,
 *Specifying Systems* defines them (`TSat`), of a behavior along which
 its atoms have values (`toLtl_sat`). A part folded is the same in every
 state: an expression of constant level, of no variable, prime, `ENABLED`
-or `UNCHANGED`, evaluates alike in every state (`tie_const`). An `IF`
+or `UNCHANGED`, nor name undefined but `Nat`, `Int`, `STRING` and
+`BOOLEAN` (`UnboundKept`), evaluates alike in every state (`tie_const`). An `IF`
 on such a guard is the branch it takes, and a `CASE` on such guards the
 arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
 `CASE` of several guards TRUE, which chooses among their arms, or of
@@ -257,7 +258,9 @@ P violated`, and a safety one where it says `behavior` and `invariant I`
 at its last state. It needs no universe: steps are evaluated, not
 searched for. `ENABLED`, which fairness uses, ranges over the states of
 the universe `U` if one is given, else over the states the action
-enumerates (`Ref/Gen.lean`), `unknown` where it cannot. Each line is
+enumerates (`Ref/Gen.lean`), a variable it leaves open as in the
+current state; `FALSE` only where each of those gives each variable
+(`OpenEnabled`), `unknown` where it cannot. Each line is
 answered on its own: one that cannot be says `undefined` or `unknown`,
 with why and at which state, and the others are still answered. A state
 TLA⁺ leaves open does not hide a later one that decides: where the step
@@ -769,6 +772,10 @@ next-state action a step, to any state; where it reports none, each
 model allows a step from each state of each behavior, its states those
 `ref` enumerates, where they are as `ref` has them (`Wf`: a function's
 arguments, as `ref` has them, the model tells apart).
+
+`enabled_iff`: `ENABLED A`, where `ref` answers it without a universe,
+`A` of the fragment, is TLAPS's: some next state, of any values, `A`
+allows, in every model that tells apart the values `ref` tells apart.
 
 `model_property_holds`: each behavior of the specification in a model,
 every step one it allows, is a run of `ref`'s search, of `ref`'s values

@@ -38,8 +38,8 @@ theorem tie_const (O : Oracle) (w : World) : ∀ n m ρ e, (tie O w n).constLeve
         unfold Ctx.constLevel at h
         cases hx : (tie O w n).lookup ρ x with
         | none =>
-          simp only [hx, Bool.not_eq_true'] at h ⊢
-          have : x ∉ (tie O w n).w.vars := by simpa using h
+          simp only [hx] at h ⊢
+          have : x ∉ (tie O w n).w.vars := by simp at h; exact h.1
           simp [this]
         | some b =>
           rw [hx] at h
