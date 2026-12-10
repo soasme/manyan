@@ -645,13 +645,21 @@ static void parse_failed(void) {
 /* ---------------------------------------------------------------- strings */
 
 /* Every identifier and string is interned; strings compare by the order in
-   which they were first interned (§7.5). */
-typedef struct { char *s; int len; Value *value, *model; } Str;   /* its V_STR and V_MODEL, once made */
+   which they were first interned (§7.5). With workers the strings, their
+   table and their count are in shared memory, and a worker interns a
+   string as the search does: its number is the next, whoever takes it
+   first, as TLC's workers number theirs. */
+typedef struct { char *s; int len; } Str;
 
 static Str *strs;
-static int nstrs, capstrs;
-static int *str_table;   /* open addressing: index + 1, 0 empty */
+static int nstrs, capstrs;   /* with workers, nstrs is those this process has seen */
+static int *str_table;   /* open addressing: index + 1, 0 empty; with workers, -1 being written */
 static int str_table_size;
+static atomic_int *shared_nstrs;   /* with workers: the strings interned */
+static char *str_chars;            /* with workers: the strings' characters */
+static atomic_size_t *str_chars_used;
+static size_t str_chars_size;
+static Value **str_atoms;   /* this process's V_STR and V_MODEL of each string, once made: 2 * id, 2 * id + 1; capstrs of them */
 
 static uint64_t hash_bytes(const void *p, size_t n, uint64_t h) {
     const unsigned char *s = p;
@@ -665,8 +673,38 @@ static int as_worker;   /* expanding a state, as a worker of TLC: the search is 
 static int exit_requested;   /* TLCSet("exit", TRUE) */
 static _Noreturn void worker_cannot(void);
 
+/* A string interned with workers: the slot it takes is marked as being
+   written until its number and characters are there. */
+static int intern_shared(const char *s, int len, uint64_t h) {
+    _Atomic int *table = (_Atomic int *)str_table;
+    for (int j = (int)(h & (uint64_t)(str_table_size - 1));; j = (j + 1) & (str_table_size - 1)) {
+        int e = atomic_load_explicit(&table[j], memory_order_acquire);
+        if (!e && atomic_compare_exchange_strong(&table[j], &e, -1)) {
+            int id = atomic_fetch_add(shared_nstrs, 1);
+            size_t at = atomic_fetch_add(str_chars_used, (size_t)len + 1);
+            if (id >= capstrs || (size_t)id * 2 >= (size_t)str_table_size || at + (size_t)len + 1 > str_chars_size) {
+                fputs("manyan: too many strings\n", stderr);
+                stop(MANYAN_ERROR);
+            }
+            memcpy(str_chars + at, s, (size_t)len);
+            str_chars[at + (size_t)len] = 0;
+            strs[id] = (Str){str_chars + at, len};
+            atomic_store_explicit(&table[j], id + 1, memory_order_release);
+            if (id >= nstrs) nstrs = id + 1;
+            return id;
+        }
+        while (e < 0) e = atomic_load_explicit(&table[j], memory_order_acquire);
+        Str *t = &strs[e - 1];
+        if (t->len == len && memcmp(t->s, s, (size_t)len) == 0) {
+            if (e > nstrs) nstrs = e;
+            return e - 1;
+        }
+    }
+}
+
 static int intern_n(const char *s, int len) {
-    if (nstrs * 2 >= str_table_size && !in_worker) {
+    if (shared_nstrs) return intern_shared(s, len, hash_bytes(s, (size_t)len, 0xcbf29ce484222325ULL));
+    if (nstrs * 2 >= str_table_size) {
         int size = str_table_size ? str_table_size * 2 : 1024;
         int *table = xcalloc((size_t)size, sizeof(int));
         for (int i = 0; i < nstrs; i++) {
@@ -686,17 +724,17 @@ static int intern_n(const char *s, int len) {
         if (t->len == len && memcmp(t->s, s, (size_t)len) == 0) return str_table[j] - 1;
         j = (j + 1) & (str_table_size - 1);
     }
-    if (in_worker) worker_cannot();   /* a new string gets its number from the search */
     if (nstrs == capstrs) {
         capstrs = capstrs ? capstrs * 2 : 1024;
         strs = xrealloc(strs, sizeof(Str) * (size_t)capstrs);
+        str_atoms = xrealloc(str_atoms, sizeof(Value *) * 2 * (size_t)capstrs);
+        memset(str_atoms + 2 * nstrs, 0, sizeof(Value *) * 2 * (size_t)(capstrs - nstrs));
     }
     char *copy = xmalloc((size_t)len + 1);
     memcpy(copy, s, (size_t)len);
     copy[len] = 0;
     strs[nstrs].s = copy;
     strs[nstrs].len = len;
-    strs[nstrs].value = strs[nstrs].model = NULL;
     str_table[j] = nstrs + 1;
     return nstrs++;
 }
@@ -1007,8 +1045,10 @@ static Value *atom_of(Value **at, int kind, int id) {
     return *at;
 }
 
-static Value *mk_str(int id) { return atom_of(&strs[id].value, V_STR, id); }
-static Value *mk_model(int id) { return atom_of(&strs[id].model, V_MODEL, id); }
+/* This process's V_STR (model 0) or V_MODEL of string id, NULL if not made. */
+static Value **str_atom(int id, int model) { return &str_atoms[2 * id + model]; }
+static Value *mk_str(int id) { return atom_of(str_atom(id, 0), V_STR, id); }
+static Value *mk_model(int id) { return atom_of(str_atom(id, 1), V_MODEL, id); }
 
 static Value *mk_tuple(int n) {
     Value *v = NEW(Value);
@@ -19991,7 +20031,7 @@ static Claim *claims;
 static char **results;   /* each worker's region */
 static int (*to_worker)[2], (*from_worker)[2];
 static pid_t *worker_pids;
-static int workers_running, forked_strs, forked_fp_gen;
+static int workers_running, forked_fp_gen;
 static double growth = 1;      /* new states per state expanded, on the last level */
 static size_t max_claims, results_size;
 static size_t *registers_at;   /* where each worker's registers are in its results, as its level ended */
@@ -20043,6 +20083,36 @@ static void *shared(size_t bytes) {
     return p;
 }
 
+/* Puts the strings and their table in shared memory, for the workers to
+   intern strings as the search does. Those interned so far keep their
+   characters, which the workers forked later have too. */
+#define STR_BYTES ((sizeof(Str) + 2 * sizeof(Value *)) * ((size_t)1 << 25) + sizeof(int) * ((size_t)1 << 26) + ((size_t)1 << 33))
+static void share_strings(int shift) {
+    Str *old = strs;
+    Value **atoms = str_atoms;
+    capstrs = (1 << 25) >> shift;
+    strs = shared(sizeof(Str) * (size_t)capstrs);
+    memcpy(strs, old, sizeof(Str) * (size_t)nstrs);
+    xfree(old);
+    if (!(str_atoms = map(sizeof(Value *) * 2 * (size_t)capstrs, MAP_PRIVATE))) { fputs("manyan: cannot reserve memory for workers\n", stderr); stop(MANYAN_ERROR); }
+    memcpy(str_atoms, atoms, sizeof(Value *) * 2 * (size_t)nstrs);
+    xfree(atoms);
+    xfree(str_table);
+    str_table_size = (1 << 26) >> shift;
+    str_table = shared(sizeof(int) * (size_t)str_table_size);
+    for (int i = 0; i < nstrs; i++) {
+        uint64_t h = hash_bytes(strs[i].s, (size_t)strs[i].len, 0xcbf29ce484222325ULL);
+        int j = (int)(h & (uint64_t)(str_table_size - 1));
+        while (str_table[j]) j = (j + 1) & (str_table_size - 1);
+        str_table[j] = i + 1;
+    }
+    str_chars_size = ((size_t)1 << 33) >> shift;
+    str_chars = shared(str_chars_size);
+    str_chars_used = shared(sizeof *str_chars_used);
+    shared_nstrs = shared(sizeof *shared_nstrs);
+    *shared_nstrs = nstrs;
+}
+
 /* Puts the store, the state records and the fingerprint set in shared
    memory. Linux and macOS reserve it as it is touched; Windows commits all
    Cygwin maps, so there every region is halved until all fit in a quarter
@@ -20054,7 +20124,7 @@ static void share_search(void) {
     size_t memory = (size_t)sysconf(_SC_PHYS_PAGES) * (size_t)sysconf(_SC_PAGESIZE);
     size_t all = 2 * STORE_BYTES + 2 * VALS_BYTES + sizeof(StateRec) * (size_t)MAX_STATES + ((size_t)1 << 36) +
                  sizeof(Batch) * (size_t)MAX_STATES / BATCH + sizeof(Claim) * ((size_t)1 << 27) +
-                 (size_t)nworkers * ((size_t)1 << 34);
+                 (size_t)nworkers * ((size_t)1 << 34) + STR_BYTES;
     while ((all >> shift) > memory / 4) shift++;
 #endif
     store.cap = STORE_BYTES >> shift, vals.cap = VALS_BYTES >> shift;   /* the search's halves */
@@ -20081,6 +20151,7 @@ static void share_search(void) {
     for (int i = 0; i < nworkers; i++) results[i] = shared(results_size);
     registers_at = shared(sizeof(size_t) * (size_t)nworkers);
     level_counts = shared(sizeof(int64_t) * 5);
+    share_strings(shift);
 #endif
 }
 
@@ -20381,7 +20452,6 @@ static void start_workers(int n) {
     }
     workers_running = 1;
     nforked = n;
-    forked_strs = nstrs;
     forked_fp_gen = fp_gen;
 }
 
@@ -20440,12 +20510,10 @@ static int merge_atoms(void);
 /* The workers take [lo, hi), states of a level or Init's slices, in
    batches of per, with room for n claims; the search merges them. */
 static int run_level(int lo, int hi, int per, size_t n, int job) {
-    /* Workers know the strings there were when they started; states may
-       now hold newer ones. */
     int nbatches = (hi - lo + per - 1) / per;
     int want = job == EXPAND || job == INIT || nbatches >= nworkers ? nworkers - 1 : nbatches - 1;
     if (job == EXPAND && fp_full()) fp_spill();
-    if (workers_running && (nstrs != forked_strs || fp_gen != forked_fp_gen || nforked < want)) stop_workers();
+    if (workers_running && (fp_gen != forked_fp_gen || nforked < want)) stop_workers();
     if (!workers_running) start_workers(want);
     for (int i = 1; i <= 4; i++) level_counts[i] = search_counter(i == 1 ? "distinct" : i == 2 ? "queue" : i == 3 ? "diameter" : "generated");
     control->lo = lo;
@@ -20478,6 +20546,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
         if (read(from_worker[i][0], &c, 1) != 1) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
         registers_back(i);
     }
+    nstrs = atomic_load(shared_nstrs);   /* the workers' too */
     intern_frozen = 0;
     control->job = EXPAND;
     return r;
@@ -33823,9 +33892,9 @@ static SVal *gen_atom(int sort) {
     xfree(b.s);
     SVal *r = NULL;
     for (int i = nstrs - 1; i >= 0; i--) {   /* the fresh one last */
-        if ((!strs[i].value && !strs[i].model) || model_sort(i) != sort) continue;
+        if ((!*str_atom(i, 0) && !*str_atom(i, 1)) || model_sort(i) != sort) continue;
         for (int m = 0; m < 2; m++) {
-            if (!(m ? strs[i].model : strs[i].value)) continue;
+            if (!*str_atom(i, m)) continue;
             SVal *v = sv_bits(SV_ATOM, bv_const(2 * (int64_t)i + m));
             r = r ? sv_ite(2 * sat_var(), v, r) : v;
         }
@@ -35415,7 +35484,7 @@ static void reset_check(void) {
     if (dump_file) fclose(dump_file);
 #define Z(x) memset(&(x), 0, sizeof(x))
     Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
-    Z(capstrs); Z(str_table); Z(str_table_size); Z(in_worker); Z(exit_requested); Z(handler);
+    Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
@@ -35458,7 +35527,7 @@ static void reset_check(void) {
     Z(dump_ranked); Z(dump_nranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
     Z(empty_counter_example); Z(gen_after); Z(ngen_after); Z(seen_after);
     Z(nseen_after); Z(control); Z(batches); Z(claims); Z(results); Z(to_worker); Z(from_worker);
-    Z(worker_pids); Z(workers_running); Z(forked_strs); Z(max_claims); Z(results_size); Z(w_id); Z(w_n);
+    Z(worker_pids); Z(workers_running); Z(max_claims); Z(results_size); Z(w_id); Z(w_n);
     Z(w_at); Z(w_end); Z(wv_at); Z(wv_end); Z(w_budget); Z(w_clean); Z(w_found); Z(w_unit); Z(w_bytes); Z(w_slice); Z(w_head);
     Z(nforked); Z(count_shallow); Z(sim_found); Z(sim_trace); Z(sim_checked); Z(sim_levels); Z(next_split);
     Z(behavior_all); Z(behavior_b); Z(sim_failed); Z(sim_bad); Z(sim_defers); Z(sim_defers_cap);
@@ -36156,7 +36225,7 @@ static void te_generate(void) {
     /* the model values, as TLC made them, the undefined of which the trace spec declares */
     Buf models = {0}, declared = {0};
     for (int id = 0; id < nstrs; id++) {
-        if (!strs[id].model) continue;
+        if (!*str_atom(id, 1)) continue;
         buf_printf(&models, "    %s = %s\n", S(id), S(id));
         if (!root_sym(id)) buf_printf(&declared, "%s%s", declared.n ? ", " : "", S(id));
     }

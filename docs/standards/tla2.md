@@ -522,8 +522,11 @@ Strings are ordered by when Manyan first meets them, in this order: the
 built-in names of the language; the identifiers and numerals of the root
 module and then of each module it uses, in the order those modules are
 read; the string literals of every module, dependencies first; the
-configuration; and finally strings made during checking. Record fields are
-strings, so records print their fields in this order too.
+configuration; and finally strings made during checking. With
+`-workers N`, the workers' strings are numbered as each first makes one,
+as TLC's workers number theirs, so the order of strings made during
+checking may differ from run to run, and so may `CHOOSE` among them. Record
+fields are strings, so records print their fields in this order too.
 
 ### 7.6 Printing
 

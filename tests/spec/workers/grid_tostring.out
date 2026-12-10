@@ -1,0 +1,336 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Fresh is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ s = "0"
+/\ x = 0
+/\ y = 0
+/\ z = 0
+
+State 2: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "10000"
+/\ x = 1
+/\ y = 0
+/\ z = 0
+
+State 3: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "20000"
+/\ x = 2
+/\ y = 0
+/\ z = 0
+
+State 4: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "30000"
+/\ x = 3
+/\ y = 0
+/\ z = 0
+
+State 5: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "40000"
+/\ x = 4
+/\ y = 0
+/\ z = 0
+
+State 6: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "50000"
+/\ x = 5
+/\ y = 0
+/\ z = 0
+
+State 7: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "60000"
+/\ x = 6
+/\ y = 0
+/\ z = 0
+
+State 8: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "70000"
+/\ x = 7
+/\ y = 0
+/\ z = 0
+
+State 9: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "80000"
+/\ x = 8
+/\ y = 0
+/\ z = 0
+
+State 10: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "90000"
+/\ x = 9
+/\ y = 0
+/\ z = 0
+
+State 11: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "100000"
+/\ x = 10
+/\ y = 0
+/\ z = 0
+
+State 12: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "110000"
+/\ x = 11
+/\ y = 0
+/\ z = 0
+
+State 13: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "120000"
+/\ x = 12
+/\ y = 0
+/\ z = 0
+
+State 14: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "130000"
+/\ x = 13
+/\ y = 0
+/\ z = 0
+
+State 15: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "140000"
+/\ x = 14
+/\ y = 0
+/\ z = 0
+
+State 16: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "150000"
+/\ x = 15
+/\ y = 0
+/\ z = 0
+
+State 17: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "160000"
+/\ x = 16
+/\ y = 0
+/\ z = 0
+
+State 18: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "170000"
+/\ x = 17
+/\ y = 0
+/\ z = 0
+
+State 19: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "180000"
+/\ x = 18
+/\ y = 0
+/\ z = 0
+
+State 20: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190000"
+/\ x = 19
+/\ y = 0
+/\ z = 0
+
+State 21: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190100"
+/\ x = 19
+/\ y = 1
+/\ z = 0
+
+State 22: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190200"
+/\ x = 19
+/\ y = 2
+/\ z = 0
+
+State 23: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190300"
+/\ x = 19
+/\ y = 3
+/\ z = 0
+
+State 24: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190400"
+/\ x = 19
+/\ y = 4
+/\ z = 0
+
+State 25: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190500"
+/\ x = 19
+/\ y = 5
+/\ z = 0
+
+State 26: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190600"
+/\ x = 19
+/\ y = 6
+/\ z = 0
+
+State 27: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190700"
+/\ x = 19
+/\ y = 7
+/\ z = 0
+
+State 28: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190800"
+/\ x = 19
+/\ y = 8
+/\ z = 0
+
+State 29: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "190900"
+/\ x = 19
+/\ y = 9
+/\ z = 0
+
+State 30: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191000"
+/\ x = 19
+/\ y = 10
+/\ z = 0
+
+State 31: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191100"
+/\ x = 19
+/\ y = 11
+/\ z = 0
+
+State 32: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191200"
+/\ x = 19
+/\ y = 12
+/\ z = 0
+
+State 33: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191300"
+/\ x = 19
+/\ y = 13
+/\ z = 0
+
+State 34: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191400"
+/\ x = 19
+/\ y = 14
+/\ z = 0
+
+State 35: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191500"
+/\ x = 19
+/\ y = 15
+/\ z = 0
+
+State 36: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191600"
+/\ x = 19
+/\ y = 16
+/\ z = 0
+
+State 37: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191700"
+/\ x = 19
+/\ y = 17
+/\ z = 0
+
+State 38: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191800"
+/\ x = 19
+/\ y = 18
+/\ z = 0
+
+State 39: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191801"
+/\ x = 19
+/\ y = 18
+/\ z = 1
+
+State 40: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191802"
+/\ x = 19
+/\ y = 18
+/\ z = 2
+
+State 41: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191803"
+/\ x = 19
+/\ y = 18
+/\ z = 3
+
+State 42: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191804"
+/\ x = 19
+/\ y = 18
+/\ z = 4
+
+State 43: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191805"
+/\ x = 19
+/\ y = 18
+/\ z = 5
+
+State 44: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191806"
+/\ x = 19
+/\ y = 18
+/\ z = 6
+
+State 45: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191807"
+/\ x = 19
+/\ y = 18
+/\ z = 7
+
+State 46: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191808"
+/\ x = 19
+/\ y = 18
+/\ z = 8
+
+State 47: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191809"
+/\ x = 19
+/\ y = 18
+/\ z = 9
+
+State 48: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191810"
+/\ x = 19
+/\ y = 18
+/\ z = 10
+
+State 49: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191811"
+/\ x = 19
+/\ y = 18
+/\ z = 11
+
+State 50: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191812"
+/\ x = 19
+/\ y = 18
+/\ z = 12
+
+State 51: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191813"
+/\ x = 19
+/\ y = 18
+/\ z = 13
+
+State 52: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191814"
+/\ x = 19
+/\ y = 18
+/\ z = 14
+
+State 53: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191815"
+/\ x = 19
+/\ y = 18
+/\ z = 15
+
+State 54: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191816"
+/\ x = 19
+/\ y = 18
+/\ z = 16
+
+State 55: <Next line 8, col 9 to line 11, col 52 of module grid_tostring>
+/\ s = "191817"
+/\ x = 19
+/\ y = 18
+/\ z = 17
+
+26231 states generated, 9187 distinct states found, 34 states left on queue.
+The depth of the complete state graph search is 55.
+exit 12

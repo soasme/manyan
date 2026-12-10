@@ -1,5 +1,11 @@
 Unreleased:
 
+- With `-workers N`, a worker makes strings no state held before
+  (`ToString`, `\o`) itself, in a table the workers share, where it gave
+  each such state back and the workers were started again at every level
+  that made one: such a spec ran slower with workers than with one. As
+  TLC's, strings made while checking are ordered as they are first made,
+  by whichever worker makes one first.
 - With `-workers N`, a state whose actions or constraints `Print` is
   expanded by a worker, which keeps what it prints for Manyan to print as
   it merges the state, in order; such states were expanded again by
@@ -15,7 +21,7 @@ Unreleased:
   minute, where a long check printed nothing until it ended; and once, on
   standard error, what keeps it to one process when `-workers` asks for
   more: `-continue`, `-coverage`, `-dump`, `_POSSIBLE`, or workers giving
-  back most states (a new string).
+  back most states.
 
 - A module's PlusCal translation is checked as SANY checks it: SANY's
   warning that the algorithm or its translation changed since the one
