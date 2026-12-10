@@ -23,6 +23,18 @@ Unreleased:
   order, those that use no other first, so where several fail, the one
   reported is Apalache's, located as Apalache locates it: from its name to
   the end of its body. Found by FuzzTLA's pbt corpus with `-symbolic`.
+  A definition of an instance that gives way to the module's own of its
+  name is sorted after that one: tlaplus/Examples' c1cs/APc1cs, whose
+  `vars` is defined in both, failed "used before it is defined".
+- `-symbolic` takes the TLA+ definition of an operator Manyan computes
+  natively but has no symbolic encoding of, as `IsPrefix` (it refused
+  tlaplus/Examples' tcp/APtcp); and a function applied outside its domain
+  to an integer or Boolean result is any such value, as Apalache leaves
+  it, not the value at its last key.
+- With `-continue -dump`, the successors of a step whose evaluation failed
+  are written, as TLC writes them. An initial state of a model without
+  invariants is no longer checked against an empty list (an undefined
+  pointer offset the sanitizer build reported).
 - After an invariant fails to evaluate, Manyan replays the state's step
   as TLC does: with `-continue`, a successor outside the `CONSTRAINT` is
   checked again and the error reported again, with status 75 (Manyan

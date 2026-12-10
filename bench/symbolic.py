@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 import platform
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -71,7 +72,8 @@ def main():
                 result = None
                 if not killed:
                     log, code = outcome(output)
-                    result = apalache_outcome(log, code, Path(tmp) / "out", (directory / cfg).read_text())
+                    text = re.sub(r"\(\*.*?\*\)|\\\*[^\n]*", "", (directory / Path(module["path"]).name).read_text(), flags=re.S)
+                    result = apalache_outcome(log, code, Path(tmp) / "out", (directory / cfg).read_text(), text)
                 cache[path] = {"seconds": seconds, "outcome": result, "killed": killed}
                 cache_path.write_text(json.dumps(cache, indent=1))
             theirs = cache[path]

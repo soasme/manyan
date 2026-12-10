@@ -1,5 +1,9 @@
 \* options: -length 0
 \* apalache-mc check --length=0 --inv=AllTests TestSequencesExt.tla: OK
+\* semantics: TestToSet9's A!FunAsSeq([i \in 0..9 |-> 42], 10, 10) is
+\* [i \in 1..10 |-> fn[i]], and fn[10] is undefined: AllTests has no value,
+\* and the run stops with the evaluation error, as model checking would.
+\* Apalache, for which fn[10] is some value, finds none that fails.
 ----------------------- MODULE TestSequencesExt -----------------------------
 (*
  * The purpose of this test is to make sure that all sequence operators are

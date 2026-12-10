@@ -18204,7 +18204,7 @@ static void dump_close(void) {
 static int check_initial(Value **st) {
     /* Going on, TLC reports each invariant the initial state violates (of a
        successor, only the first) */
-    for (int from = 0, bad; (bad = check_list(invariants + from, ninvariants - from, st)) >= 0; from = bad + 1) {
+    for (int from = 0, bad; from < ninvariants && (bad = check_list(invariants + from, ninvariants - from, st)) >= 0; from = bad + 1) {
         bad += from;
         begin_message(2107, M_ERROR), printf("Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
         if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
@@ -18397,6 +18397,8 @@ static int next_emit(void) {
         if (keep_going) {
             print_exception("java.lang.ArrayIndexOutOfBoundsException", ": Index 32767 out of bounds for length 1\n", "");
             print_trace(expanding, succ, cur_action);
+            /* the replay writes again the steps before it */
+            for (int i = 0, n = dump_nredo; dump_file && i < n; i += 2) dump_edge(expanding, dump_redo[i], (int)dump_redo[i + 1]);
             print_unspecified(succ);
             print_trace(expanding, succ, cur_action);
         }
@@ -28422,8 +28424,10 @@ static SVal *sv_enum(SVal *s) {
     fail("Symbolic checking cannot enumerate this set: it is infinite or too large.");
 }
 
-/* f[x]: the value of the pair whose key x is, or of the last pair if none
-   is, which Apalache leaves unspecified. */
+/* f[x]: the value of the pair whose key x is. Outside the domain it is
+   undefined, which Apalache leaves unspecified: an integer or a Boolean is
+   any, so a behavior that needs it is found, and its replay meets the
+   error; another value, that of the last pair. */
 static SVal *sv_apply(SVal *f, SVal *x) {
     if (f->kind == SV_UNDEF) return f;
     if (x->kind == SV_UNDEF) return x;
@@ -28436,6 +28440,14 @@ static SVal *sv_apply(SVal *f, SVal *x) {
     }
     if (!f->n) { error_reset(); buf_puts(&error_message, "A function with an empty domain was applied."); return sv_undef(); }
     SVal *r = f->u.fcn.vals[f->n - 1];
+    int c = sv_class(r), in = L_FALSE;
+    if (c == C_INT || c == C_BOOL) {
+        for (int i = 0; i < f->n; i++) in = g_or(in, g_and(f->u.fcn.guards[i], sv_eq(f->u.fcn.keys[i], x)));
+        SVal *any = sv_undef();
+        if (c == C_INT) sv_word(any, NULL);
+        else sv_lit(any, NULL);
+        r = sv_ite(in, r, any);
+    }
     for (int i = f->n - 2; i >= 0; i--) r = sv_ite(g_and(f->u.fcn.guards[i], sv_eq(f->u.fcn.keys[i], x)), f->u.fcn.vals[i], r);
     return r;
 }
@@ -28829,7 +28841,8 @@ static SCtx sym_bind_args(Def *d, Expr **args, int n, SCtx caller, SCtx inner) {
     return inner;
 }
 
-static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, Expr *call);
+static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, SCtx at, Expr *call);
+static SVal *sym_call_def(Def *d, Expr **args, int n, SCtx sc, SCtx at, Expr *call, int pol);
 static SVal *sym_fcndef(Def *d, SCtx sc);
 
 static SVal *sym_oper(Value *v, Expr **args, int n, SCtx sc, Expr *call, int pol);
@@ -28915,7 +28928,12 @@ static SCtx def_ctx(Def *d, SCtx sc, Expr *call, SVal **forced, int pol) {
 /* d, named in at, applied to args written in sc. */
 static SVal *sym_call(Def *d, Expr **args, int n, SCtx sc, SCtx at, Expr *call, int pol) {
     if (d->replacement) d = d->replacement;
-    if (d->native) return sym_native(d, args, n, sc, call);
+    if (d->native) return sym_native(d, args, n, sc, at, call);
+    return sym_call_def(d, args, n, sc, at, call, pol);
+}
+
+/* d, not native or by its TLA+ definition, named in at, applied to args written in sc. */
+static SVal *sym_call_def(Def *d, Expr **args, int n, SCtx sc, SCtx at, Expr *call, int pol) {
     if (d->kind == D_PARAM) return sym_param_call(d, args, n, sc, at, call, pol);
     if (is_fold_set(d) && !sym_plain(args[2], sc)) return sym_fold_set(args, sc, call);
     SVal *forced;
@@ -29504,10 +29522,31 @@ static SVal *bag_of_all(Expr *op, SVal *b, SCtx sc, Expr *call) {
     return r;
 }
 
-static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, Expr *call) {
+/* A native operator symbolic checking has no encoding of, applied to the
+   values xs: by its TLA+ definition, if it has one. */
+static SVal *sym_by_definition(Def *d, SVal **xs, int n, SCtx sc, SCtx at, Expr *call) {
+    if (!d->body || d->kind != D_OP) fail_at(call, "Symbolic checking does not support %s.", S(d->name));
+    Expr **args = NEWN(Expr *, n + 1);
+    SCtx bound = sc;
+    for (int i = 0; i < n; i++) {
+        Def *p = NEW(Def);
+        p->kind = D_BOUND;
+        args[i] = NEW(Expr);
+        args[i]->kind = K_BOUND;
+        args[i]->def = p;
+        bound.s = senv_bind(p, xs[i], NULL, sc, bound.s);
+    }
+    return sym_call_def(d, args, n, bound, at, call, P_BOTH);
+}
+
+static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, SCtx at, Expr *call) {
     if (d->native == n_selectseq) return seq_select(sym(args[0], sc, P_BOTH), args[1], sc, call);
     if (d->native == n_bagofall) return bag_of_all(args[0], sym(args[1], sc, P_BOTH), sc, call);
-    if (d->lazy || n > 3 || sym_impure(d->native)) fail_at(call, "Symbolic checking does not support %s.", S(d->name));
+    if (sym_impure(d->native)) fail_at(call, "Symbolic checking does not support %s.", S(d->name));
+    if (d->lazy || n > 3) {   /* its arguments not evaluated: by its definition */
+        if (!d->body || d->kind != D_OP) fail_at(call, "Symbolic checking does not support %s.", S(d->name));
+        return sym_call_def(d, args, n, sc, at, call, P_BOTH);
+    }
     SVal *a[3];
     Value *vals[3];
     int known = 1;
@@ -29683,7 +29722,7 @@ static SVal *sym_native(Def *d, Expr **args, int n, SCtx sc, Expr *call) {
         return seq_make(nv, ng, m);
     }
     if (undef) return undef;
-    fail_at(call, "Symbolic checking does not support %s.", S(d->name));
+    return sym_by_definition(d, a, n, sc, at, call);
 }
 
 /* ---------------------------------------------------------------- symbolic actions */
@@ -32783,6 +32822,8 @@ typedef struct { TInst *frame; Def *def; Expr *assume; Type *annot; int has_anno
 
 static TDecl *tc_decls;
 static int tc_ndecls;
+static Def **tc_gives_way;   /* pairs: a definition of an instance, the one of the module it gives way to */
+static int ntc_gives_way;
 static int *tc_alias_names;
 static Type **tc_alias_types;
 static int tc_naliases;
@@ -32835,6 +32876,8 @@ static void tc_walk(Module *m, TInst *frame, Module ***seen, int *nseen, Module 
             t->kind = TE_ALIAS;
             t->to = outer;
             t->to_frame = frame->parent;
+            PUSH(tc_gives_way, ntc_gives_way, u->def);
+            PUSH(tc_gives_way, ntc_gives_way, outer);
             continue;
         }
         if (u->kind == 2) {
@@ -33151,8 +33194,9 @@ static Type *tc_letdef_in(Def *d) {
 static void tc_uses(Expr *e, char *uses) {
     if (!e) return;
     if (e->kind == X_LAMBDA) { tc_uses(e->def->body, uses); return; }
-    if (e->def)
-        for (int i = 0; i < tc_ndecls; i++) if (tc_decls[i].def == e->def) { uses[i] = 1; break; }
+    Def *d = e->def;
+    for (int i = 0; d && i < ntc_gives_way; i += 2) if (tc_gives_way[i] == d) d = tc_gives_way[i + 1];
+    for (int i = 0; d && i < tc_ndecls; i++) if (tc_decls[i].def == d) { uses[i] = 1; break; }
     for (int i = 0; i < e->n; i++) tc_uses(e->args[i], uses);
     for (int i = 0; i < e->nb; i++) tc_uses(e->bounds[i].set, uses);
     if (e->kind == X_EXCEPT)
@@ -34934,7 +34978,7 @@ static void reset_check(void) {
     Z(tc_nentries); Z(tc_capentries); Z(tc_frames); Z(tc_nframes); Z(tc_solver); Z(tc_frame); Z(tc_env);
     Z(tc_nenv); Z(tc_cached); Z(tc_cached_path); Z(tc_at); Z(tc_made); Z(gen_types); Z(ngen_types);
     Z(call_insts); Z(ncall_insts); Z(tc_seen); Z(ntc_seen); Z(tc_quiet); Z(lib_parsed); Z(tc_decls);
-    Z(tc_ndecls); Z(tc_alias_names); Z(tc_alias_types); Z(tc_naliases); Z(atom_fresh);
+    Z(tc_ndecls); Z(tc_gives_way); Z(ntc_gives_way); Z(tc_alias_names); Z(tc_alias_types); Z(tc_naliases); Z(atom_fresh);
     Z(mono_repeat); Z(mono_fcnsets); Z(mono_string); Z(sym_open_gens); Z(typed_mark);
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
