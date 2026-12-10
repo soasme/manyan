@@ -161,6 +161,9 @@ namespace Ref
 -- none, every model allows a step from each state of each behavior (`Ref/Spec/Complete.lean`).
 #assert_axioms Model.explore_reachable Model.check_no_deadlock Spec.Model.run_sound Spec.Model.behavior_reached
 #assert_axioms Spec.Model.deadlock_reached Spec.Model.deadlock_free
+-- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
+-- (`Ref/Spec/Complete.lean`).
+#assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds
 -- Checkers of the fragment answer true only of its expressions (`Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
 #assert_axioms Spec.Model.mentions?_complete Spec.Model.laterOk?_sound Spec.Model.modOk?_sound Spec.Model.specOk?_sound
@@ -173,5 +176,6 @@ namespace Ref
 #assert_axioms Spec.Model.model_world Spec.Model.model_invariant_holds
 -- The same of deadlock, the next-state action of the fragment too (`Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.nextOk?_sound Spec.Model.model_deadlock_reached Spec.Model.model_deadlock_free
+#assert_axioms Spec.Model.model_property_holds
 
 end Ref

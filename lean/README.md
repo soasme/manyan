@@ -764,9 +764,17 @@ model allows a step from each state of each behavior, its states those
 `ref` enumerates, where they are as `ref` has them (`Wf`: a function's
 arguments, as `ref` has them, the model tells apart).
 
+`model_property_holds`: each behavior of the specification in a model,
+every step one it allows, is a run of `ref`'s search, of `ref`'s values
+(`behavior_run`), and a property `ref model` reports holds holds of that
+run as *Specifying Systems* defines the temporal operators (`TSat`).
+
 Not proved there yet:
 
-- Properties.
+- Properties of the model's behavior itself: `TSat` reads atoms,
+  `ENABLED` among them, as `ref` evaluates them, and takes the fairness
+  as `ref` reads it and the atoms' having values along the run as
+  premises.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).

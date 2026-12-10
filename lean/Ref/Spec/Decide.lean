@@ -778,4 +778,33 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h2 : cfg.modConsts = []
   obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
   exact deadlock_free (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb (nextOk?_sound hnext) hdl h hd hna
 
+universe u in
+/-- Where `ref model` reports a property holds, of such a configuration
+with no constraints, and the checkers find the module and what `ref
+model` checks of it of the fragment: each behavior of the specification
+in a model of TLAPS's axioms, where the constants are as ref has them, is
+a run of ref's search, of which the property holds as *Specifying
+Systems* defines its temporal operators where the fairness holds and the
+property's atoms have values along it. -/
+theorem model_property_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
+    (h5 : cfg.modSubsts = [])
+    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    (hcon : md.constraints = []) (hacon : md.actionConstraints = []) {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
+    (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
+    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      ∃ run : _root_.Nat → State, (∀ k, StateOk M ι m.vars (run k) ∧
+          b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
+        ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → f.All (Valued md.c run) → TSat md.c [] e 0 run) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
+  exact property_holds (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb h hx
+
 end Ref.Spec.Model
