@@ -8714,6 +8714,8 @@ static int check_arity_named(Expr *e, Def *d, int n, Expr **args, const char *as
         Tok *close = open;
         while (close < toks + e->mod->ntoks - 1 && close->pos < to) close++;
         at.l1 = open->line, at.c1 = open->col, at.l2 = close->eline, at.c2 = close->ecol;
+    } else if (e->kind == X_NAME && e->nseg > 1) {   /* as SANY, I!F: the path's names, without arguments */
+        for (int k = 0; k < e->nseg && !e->segs[k].sel; k++) buf_printf(&name, "%s%s", k ? "!" : "", S(e->segs[k].name));
     }
     const char *written = as ? as : name.s ? name.s : S(d->name);
     semantic_note(&at, "The operator %s requires %d arguments.", written, want);
