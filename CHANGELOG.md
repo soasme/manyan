@@ -47,6 +47,9 @@ Unreleased:
   for a binder), are errors as SANY resolves them, in their place among
   the others, not after the module parses; `-fmt`, which does not resolve
   names, formats such a module.
+  So do an unknown operator written as a symbol or applied, a step named
+  where an expression is wanted, and `<*>` or `<+>` naming a step. A HIDE
+  of a number or a string is no error, as SANY checks only applications.
 - An operator substituted in an `INSTANCE` is non-Leibniz as SANY finds it,
   through the operators it calls and the instances it calls them through,
   and found when levels are checked, as SANY finds it: Manyan accepted

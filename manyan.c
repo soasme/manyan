@@ -9279,13 +9279,16 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
     e->nseg = np;
 }
 
-/* As SANY, step d named alone, e, as an expression or as a fact. */
-static void step_used(Expr *e, Def *d) {
+/* As SANY, step d named alone, e, as an expression or as a fact. Whether
+   it may be: SANY goes on, e unresolved. */
+static int step_used(Expr *e, Def *d) {
     static const char *kinds[] = {[S_QED] = "QED step", [S_HAVE] = "HAVE", [S_WITNESS] = "WITNESS", [S_TAKE] = "TAKE", [S_PICK] = "PICK", [S_CASE] = "CASE", [S_SUFFICES] = "SUFFICES"};
-    if (!d->body) semantic_error(e, e == fact_now ? "Step number of non-fact used as a fact" : "Step number of non-expression step used as an expression.");
-    if (d->body->kind != X_STEP || e == fact_now) return;
-    if (d->body->n == 1 && d->body->args[0]->kind == X_ASSUMEPROVE) semantic_error(e, "ASSUME/PROVE used where an expression is required.");
-    semantic_error(e, "%s proof step selected instead of expression.", kinds[d->body->op]);
+    if (!d->body) semantic_note(e, e == fact_now ? "Step number of non-fact used as a fact" : "Step number of non-expression step used as an expression.");
+    else if (d->body->kind != X_STEP || e == fact_now) return 1;
+    else if (d->body->n == 1 && d->body->args[0]->kind == X_ASSUMEPROVE) semantic_note(e, "ASSUME/PROVE used where an expression is required.");
+    else semantic_note(e, "%s proof step selected instead of expression.", kinds[d->body->op]);
+    unresolved(e);
+    return 0;
 }
 
 /* Instance d named alone, e: an error, as SANY, of its arguments' number first. */
@@ -9307,7 +9310,7 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
     if (d) {
         if (d->kind == D_INST) instance_named(e, d, s);
         if (is_assume_prove(d) && e != fact_now) semantic_error(e, "ASSUME/PROVE used where an expression is required.");
-        if (d->kind == D_THM) step_used(e, d);
+        if (d->kind == D_THM && !step_used(e, d)) return;
         int da = def_arity(d);
         if (want_arity > 0) {
             if (da != want_arity) {
@@ -9693,7 +9696,11 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             Sym *sym = d ? NULL : module_lookup(cur_module, e->op);
             if (sym) d = sym->def;
             Expr at = text_span(e->mod, t->pos, t->end);
-            if (!d) semantic_error(&at, "Unknown operator: `%s'.", S(t->id));
+            if (!d) {   /* as SANY, going on, its arguments unresolved */
+                semantic_note(&at, "Unknown operator: `%s'.", S(t->id));
+                unresolved(e);
+                return;
+            }
             check_arity_named(e, d, e->n, e->args, sany_name(e->op));
         }
         for (int i = 0; core_ops[i].name; i++)
@@ -9710,7 +9717,11 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             unresolved_symbol(e);
             return;
         }
-        if (!d) semantic_error(e, "Unknown operator: `%s'.", name);
+        if (!d) {
+            semantic_note(e, "Unknown operator: `%s'.", name);
+            unresolved(e);
+            return;
+        }
         resolve_args(e->args, e->n, sc);
         if (!check_arity(e, d, e->n, e->args)) {
             unresolved(e);
@@ -9873,7 +9884,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         return sc;
     }
     in_proof_expr++;
-    if (e->def && strchr("*+", S(e->def->name)[1])) semantic_error(e->def->where, "<*> and <+> cannot be used for a named step.");
+    if (e->def && strchr("*+", S(e->def->name)[1])) semantic_note(e->def->where, "<*> and <+> cannot be used for a named step.");
     int listed = e->field;   /* of BY, USE or HIDE, what it lists that SANY keeps */
     if ((e->op == S_BY || e->op == S_USE || e->op == S_HIDE) && !e->field && !e->num) semantic_note(e, "Empty BY, USE, or HIDE");
     Scope *after = sc, *in = sc;   /* the scope of the steps after, of its proof */
@@ -9931,7 +9942,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         }
         for (int i = 2; e->op == S_HIDE && i < e->n; i++) {   /* once all are */
             Expr *x = e->args[i];
-            if (x->kind != X_MODULE && !(x->def && (x->def->kind == D_THM || x->def->thm)))
+            if (x->kind != X_MODULE && x->kind != X_NUM && x->kind != X_STR && !(x->def && (x->def->kind == D_THM || x->def->thm)))   /* as SANY, of an operator's application */
                 semantic_note(x, "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.");
         }
     }
