@@ -26,6 +26,9 @@ Unreleased:
   are checked by N processes, where they took one: the workers report
   violations as Manyan's own search, in its order, and count coverage and
   `_POSSIBLE` witnesses for Manyan to sum, so the output is the same.
+- With `-workers N` and temporal properties, the initial states are
+  computed by the workers, where Manyan computed them alone; it evaluates
+  the properties on each as it merges them, in order.
 
 - A module's PlusCal translation is checked as SANY checks it: SANY's
   warning that the algorithm or its translation changed since the one
