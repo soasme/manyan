@@ -536,6 +536,27 @@ theorem groundCanon?_sound {v : Val} (h : groundCanon? v = true) : Ground v := b
   have e : v.canon = v := code_inj (ground_canon v h.1) h.1 h.2
   exact ground_of_canon v (e ▸ canon_canon v) h.1
 
+/-- Whether `ρ` binds only values, whole, to names the fragment may bind
+(`ValsOk`). -/
+def valsOk? (R : List _root_.String) (ρ : Env) : Bool :=
+  ρ.all fun p => !decide (p.1 ∈ reserved) && !decide (p.1 ∈ R) && match p.2 with
+    | .val v => groundCanon? v
+    | _ => false
+
+theorem valsOk?_sound {R : List _root_.String} {ρ : Env} (h : valsOk? R ρ = true) : ValsOk R ρ := by
+  intro p hp
+  have hp' := List.all_eq_true.1 h p hp
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hp'
+  obtain ⟨⟨h1, h2⟩, h3⟩ := hp'
+  refine ⟨h1, h2, ?_⟩
+  obtain ⟨x, b⟩ := p
+  cases b with
+  | val v =>
+    have g := groundCanon?_sound h3
+    simp only [groundCanon?, Bool.and_eq_true, beq_iff_eq] at h3
+    exact ⟨v, rfl, g, code_inj (ground_canon v h3.1) h3.1 h3.2 ▸ canon_canon v⟩
+  | _ => simp at h3
+
 /-- Whether a module is of the fragment, those `S` of its definitions set
 expressions and those `Rs` recursive functions over `Nat` (`ModOk`). -/
 def modOk? (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
@@ -846,20 +867,20 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modCons
     (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ((md.fairness.foldl .and f).All (fun a => a.2 = [] ∧
+      ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           atomOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
       (∀ v, Ground v → Canon v → M.Wf ι v) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (semIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨h1, atomOk?_sound h2⟩)⟩
+  exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, atomOk?_sound h2⟩)⟩
 
 universe u in
 /-- Where `ref model` reports a property violated, of such a
@@ -884,7 +905,7 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
       ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
-      ((md.fairness.foldl .and f).All (fun a => a.2 = [] ∧
+      ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
           atomOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
@@ -892,14 +913,14 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) ∧
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
-      (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+      (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (semIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, trace, j, hj, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨h1, atomOk?_sound h2⟩)⟩
+  exact ⟨e, f, hxe, hf, trace, j, hj, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, atomOk?_sound h2⟩)⟩
 
 /-- An order of `defs` putting each after those it mentions, where one
 does: a guess `laterOk?` confirms. -/
@@ -990,7 +1011,7 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
     md.properties.map fun (x, e) =>
       match toLtl md.c [] false e with
       | .ok f =>
-        if (atoms (md.fairness.foldl .and f)).all (fun a => a.2.isEmpty && atomOk? O Rs a.1) then
+        if (atoms (md.fairness.foldl .and f)).all (fun a => valsOk? Rs a.2 && atomOk? O Rs a.1) then
           if md.constraints.isEmpty && md.actionConstraints.isEmpty then s!"property {x} proved"
           else s!"property {x} proved where it holds"
         else s!"property {x} not proved"

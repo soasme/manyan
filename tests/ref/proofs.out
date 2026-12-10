@@ -10,6 +10,10 @@ property P proved
 Fair
 deadlock proved
 property P proved
+FairEach
+deadlock proved
+property Each proved
+property Both proved
 Weak
 deadlock proved
 property P proved

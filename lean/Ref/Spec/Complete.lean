@@ -1528,14 +1528,16 @@ theorem genStates_open {w : World} (n : _root_.Nat) {s0 : State} {ρ e us}
 /-- Of `ENABLED`, TLAPS's meaning: some next state the action allows. -/
 theorem sem_enabled {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {ι : _root_.String → U}
-    (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (a : Expr) (m : Moment U) :
-    M.sem (M.constScope ι Γ) defs (.op "ENABLED" [a]) m =
-      M.ofProp (∃ t, M.holds (M.sem (M.constScope ι Γ) defs a { cur := m.cur, nxt := t })) := by
+    (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v) {ρ : Env} (hρ : ValsOk Rs ρ)
+    (a : Expr) (m : Moment U) :
+    semIn M ι (M.constScope ι Γ) defs ρ (.op "ENABLED" [a]) m =
+      M.ofProp (∃ t, M.holds (semIn M ι (M.constScope ι Γ) defs ρ a { cur := m.cur, nxt := t })) := by
   have hr0 : EnvRep M ι (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs)
       (modWorld Γ defs vars) 0 (opsOf defs S) Rs [] (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
     .nil (mo.defsRep hΓw)
-  unfold sem
-  rw [den, (hr0.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).2]
+  unfold semIn
+  rw [den, ((envRep_vals hW hr0 hρ).lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide)
+    (by decide)).2]
   rfl
 
 universe u in
@@ -1548,9 +1550,10 @@ theorem enabled_iff {Γ : List (_root_.String × Val)} {defs : List (_root_.Stri
     (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
     {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
-    {s : State} (hs : StateOk M ι vars s) {e : Expr} (ce : Core (opsOf defs S) Rs e) {b : Bool}
-    (hb : enabledBy (tie Oracle.exec w n) s [] e = .ok b) :
-    (∃ t, M.holds (M.sem (M.constScope ι Γ) defs e { cur := (M.moment ι s s).cur, nxt := t })) ↔ b = true := by
+    {s : State} (hs : StateOk M ι vars s) {ρ : Env} (hρ : ValsOk Rs ρ) {e : Expr} (ce : Core (opsOf defs S) Rs e)
+    {b : Bool} (hb : enabledBy (tie Oracle.exec w n) s ρ e = .ok b) :
+    (∃ t, M.holds (semIn M ι (M.constScope ι Γ) defs ρ e { cur := (M.moment ι s s).cur, nxt := t })) ↔
+      b = true := by
   subst hwv
   unfold enabledBy at hb
   obtain ⟨ts, hts, hb⟩ := bind_ok hb
@@ -1568,15 +1571,15 @@ theorem enabled_iff {Γ : List (_root_.String × Val)} {defs : List (_root_.Stri
         (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
       .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
     obtain ⟨u, hu, hok, hx⟩ := genStates_vars hM hι rfl mo.hv (s := some s) (m := t)
-      (fun _ e => by cases e; exact hs) hr0 ce ht hus
+      (fun _ e => by cases e; exact hs) (envRep_vals hW hr0 hρ) ce ht hus
     rw [genStates_any hus] at hts
     cases hts
     have hf := anyOf_false hany _ (List.mem_map_of_mem hu)
-    have := (fragment_holds hM hι mo hΓw hwd rfl (σ := .mk s (some u) false)
+    have := (fragment_holds_in hM hι mo hΓw hwd rfl (σ := .mk s (some u) false)
       (m := { cur := (M.moment ι s s).cur, nxt := t })
       ⟨fun e => (by cases e), fun _ _ e => stateOk_lookup hs (by simpa using e), fun _ t' et x v e => by
         cases et; show M.Rep ι v (t x); rw [hx x (hok _ (mem_of_lookup e)).1]; exact stateOk_lookup hok e⟩
-        ce hf).1 ht
+        hW hρ ce hf).1 ht
     cases this
   · simp only [↓reduceIte] at hb
     cases hb
@@ -1590,7 +1593,7 @@ theorem enabled_iff {Γ : List (_root_.String × Val)} {defs : List (_root_.Stri
       · have g := ground_of_canon _ hc (hpu.2 q hq)
         exact ⟨hqv, g, hW _ g hc⟩
       · exact hs q hq'
-    exact ⟨_, (fragment_holds hM hι mo hΓw hwd rfl (stRep_step hs hok) ce hqt).2 rfl⟩
+    exact ⟨_, (fragment_holds_in hM hι mo hΓw hwd rfl (stRep_step hs hok) hW hρ ce hqt).2 rfl⟩
 
 theorem holds_ofProp {P : Prop} : M.holds (M.ofProp P) ↔ P := by
   unfold ofProp
@@ -1626,22 +1629,23 @@ theorem atom_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
     (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
     {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) {a : Expr × Env}
-    (ha : a.2 = [] ∧ (Core (opsOf defs S) Rs a.1 ∨ ∃ y, a.1 = .op "ENABLED" [y] ∧ Core (opsOf defs S) Rs y))
+    (ha : ValsOk Rs a.2 ∧ (Core (opsOf defs S) Rs a.1 ∨ ∃ y, a.1 = .op "ENABLED" [y] ∧ Core (opsOf defs S) Rs y))
     {v : Bool} (ev : md.atom a s t = .ok v) :
-    M.holds (M.sem (M.constScope ι Γ) defs a.1 (M.moment ι s t)) ↔ v = true := by
+    M.holds (semIn M ι (M.constScope ι Γ) defs a.2 a.1 (M.moment ι s t)) ↔ v = true := by
   obtain ⟨ha2, ca | ⟨y, hy, cy⟩⟩ := ha
-  · exact fragment_holds hM hι mo hΓw hwd hwv (stRep_step hs ht) ca (n := n) (by rw [← hc, ← ha2]; exact ev)
+  · exact fragment_holds_in hM hι mo hΓw hwd hwv (stRep_step hs ht) hW ha2 ca (n := n) (by rw [← hc]; exact ev)
   · obtain ⟨a1, a2⟩ := a
     simp only at ha2 hy
-    subst ha2 hy
+    subst hy
     have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
         (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
       .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
-    have hl := (hr0.lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).1
+    have hl := ((envRep_vals hW hr0 ha2).lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide)
+      (by decide)).1
     unfold Model.atom Ref.holds at ev
     rw [hc] at ev
-    rw [sem_enabled mo hΓw, holds_ofProp]
-    exact enabled_iff mo (fun x => by rw [hd₀]; exact hwd x) (hv₀.trans hwv) hM hι hΓw hW hs cy
+    rw [sem_enabled mo hΓw hW ha2, holds_ofProp]
+    exact enabled_iff mo (fun x => by rw [hd₀]; exact hwd x) (hv₀.trans hwv) hM hι hΓw hW hs ha2 cy
       (ev_enabled hst hen hl ev)
 
 universe u in
@@ -1664,14 +1668,14 @@ theorem property_holds_model {Γ : List (_root_.String × Val)}
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ((md.fairness.foldl .and f).All (fun a => a.2 = [] ∧
+      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧
           (Core (opsOf defs S) Rs a.1 ∨ ∃ y, a.1 = .op "ENABLED" [y] ∧ Core (opsOf defs S) Rs y)) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ Γ, M.Wf ι q.2) → (∀ v, Ground v → Canon v → M.Wf ι v) →
       ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
       (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
       ¬ (md.fairness.foldl .and f).Sat
-        (fun a s t pos => M.holds (M.sem (M.constScope ι Γ) defs a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+        (fun a s t pos => M.holds (semIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨levels, outside, e, hex, -, -⟩ := Model.check_property h hx
   obtain ⟨init, hin, hall⟩ := Model.explore_reachable hex
   obtain ⟨e, init', outside', f, hxe, hin', hf, hn⟩ := Model.check_holds h hx
@@ -1729,14 +1733,14 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
       ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
-      ((md.fairness.foldl .and f).All (fun a => a.2 = [] ∧
+      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧
           (Core (opsOf defs S) Rs a.1 ∨ ∃ y, a.1 = .op "ENABLED" [y] ∧ Core (opsOf defs S) Rs y)) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ Γ, M.Wf ι q.2) → (∀ v, Ground v → Canon v → M.Wf ι v) →
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       modelInit M ι Γ defs vars md (b 0) ∧ (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
       (md.fairness.foldl .and f).Sat
-        (fun a s t pos => M.holds (M.sem (M.constScope ι Γ) defs a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+        (fun a s t pos => M.holds (semIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨levels, init, e, hex, hxe, hbox | ⟨trace, j, hpl, hv⟩⟩ := Model.check_violated h hx
   · exfalso
     have hin : ∀ s t, md.inModel s t = .ok true := by
@@ -1786,7 +1790,7 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
     exact (fragment_holds hM hι mo hΓw hwd hwv (stRep_step (ok i) (ok (i + 1))) (hb _ hbe).2 h1).2 rfl
   · refine Ltl.sat_mono (I := evalAtoms md.atom) (fun s x => ((s.lookup x).map (M.ofVal ι)).getD M.default)
       _ hfc (fun a ha i pos hp => ?_) hsat
-    show M.holds (M.sem (M.constScope ι Γ) defs a.1 (M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)))) ↔ _
+    show M.holds (semIn M ι (M.constScope ι Γ) defs a.2 a.1 (M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)))) ↔ _
     exact atom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw hW (ok i) (ok (i + 1)) ha hp
 
 end Ref.Spec.Model
