@@ -1,0 +1,5 @@
+states 4
+init 1
+depth 4
+property Stops holds
+property Moves violated

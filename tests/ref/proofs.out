@@ -18,6 +18,9 @@ RecSubset
 invariant Bound proved
 invariant Small proved
 deadlock proved
+EnabledNot
+property Stops proved
+property Moves proved
 Weak
 deadlock proved
 property P proved

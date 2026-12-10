@@ -785,7 +785,9 @@ every step one it allows, is a run of `ref`'s search, of `ref`'s values
 run as *Specifying Systems* defines the temporal operators (`TSat`).
 `model_property_holds_model`: where the atoms of the formula `ref model`
 searched for, the fairness and the property's negation as `toLtl` writes
-them, are of the fragment or `ENABLED` of one (`atomOk?`), each with the
+them, are of the fragment, `ENABLED` of one, or `~`, `/\`, `\/` and `=>`
+of such (`AtomE`, `atomOk?`; `atomE_den`: where `ref` finds one `TRUE`
+or `FALSE`, so is it in the model), each with the
 values a quantifier binds in it, as `\A i \in S : WF_v(A(i))` binds `i`
 (`valsOk?`, `semIn`; `FairEach`), no behavior of
 the specification satisfies that formula, its atoms meaning what they
@@ -805,8 +807,7 @@ reading of its atoms that agrees with `ref` wherever `ref` answers).
 Not proved there yet:
 
 - An atom of a temporal formula TLA⁺ leaves open is not yet read as each
-  value it may have; nor is an atom with `ENABLED` beneath a connective,
-  as `(~ENABLED Next) => P`; nor is a counterexample of a specification with a
+  value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its

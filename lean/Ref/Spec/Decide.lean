@@ -589,18 +589,24 @@ theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
   · exact .inr (.inr (.inl ⟨h1, h2, h3, natRecOk?_sound h4⟩))
   · exact .inr (.inr (.inr ⟨h1, h2, h3⟩))
 
-/-- Whether an atom of a temporal formula is of the fragment, or
-`ENABLED` of one. -/
-def atomOk? (O R : List _root_.String) : Expr → Bool
+/-- Whether an atom of a temporal formula is of `AtomE`. -/
+def atomOk? (O R : List _root_.String) (e : Expr) : Bool :=
+  core? O R e || match e with
   | .op "ENABLED" [y] => core? O R y
-  | e => core? O R e
+  | .op "~" [a] => atomOk? O R a
+  | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && atomOk? O R a && atomOk? O R b
+  | _ => false
 
-theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? O R e = true) :
-    Core O R e ∨ ∃ y, e = .op "ENABLED" [y] ∧ Core O R y := by
+theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? O R e = true) : AtomE O R e := by
   unfold atomOk? at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact .core (core?_sound h)
   split at h
-  · exact .inr ⟨_, rfl, core?_sound h⟩
-  · exact .inl (core?_sound h)
+  · exact .enabled (core?_sound h)
+  · exact .not (atomOk?_sound h)
+  · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+    exact .conn (by rcases h.1.1 with (h | h) | h <;> simp [h]) (atomOk?_sound h.1.2) (atomOk?_sound h.2)
+  · cases h
 
 /-- Whether what `ref model` checks of the module is of the fragment: its
 initial predicate's conjuncts, its actions, invariants and constraints,
