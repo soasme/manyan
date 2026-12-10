@@ -1,0 +1,7 @@
+SEMANTIC ERROR
+line 5, col 10 to line 5, col 13 of module variable_named_builtin
+Symbol TRUE is a built-in operator, and cannot be redefined.
+line 6, col 10 to line 6, col 15 of module variable_named_builtin
+Symbol STRING is a built-in operator, and cannot be redefined.
+line 7, col 21 to line 7, col 21 of module variable_named_builtin
+Unknown operator: `x'.

@@ -10254,7 +10254,8 @@ static void resolve_module(Module *m) {
                 check_outer(m, d);
                 defined_again(m, d, 0);
                 add_sym(m, d->name, d, NULL, 0, 0, d->where);
-                if (own_sym(m, d->name)->def == d) add_decl(m, d);   /* not one again, which SANY ignores */
+                Sym *own = own_sym(m, d->name);   /* none of a built-in's name, which SANY refuses */
+                if (own && own->def == d) add_decl(m, d);   /* not one again, which SANY ignores */
             } else if (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST) {
                 if (d->recursive && pending_rec > 0) pending_rec--;
                 if (d->kind != D_INST && d->kind != D_FCN) defined_again(m, d, 1);   /* as SANY, an error before its body's; a function's after */

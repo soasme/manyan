@@ -55,7 +55,8 @@ Unreleased:
   operator's primed argument, reported, as by SANY, before any other
   level error. A theorem or assumption may be named `TRUE`, `BOOLEAN` and
   so on, as SANY parses it, to the error that it redefines the built-in;
-  the name still means the built-in.
+  the name still means the built-in; a variable or constant so named no
+  longer crashes the check.
   An instance's substitution errors go on too: a target that is no
   declaration, one substituted twice, and each declaration left
   unsubstituted (an operator constant's too), these in the order of
