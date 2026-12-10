@@ -168,7 +168,7 @@ namespace Ref
 -- (`Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds Spec.Model.property_holds_model
 -- Checkers of the fragment answer true only of its expressions (`Ref/Spec/Decide.lean`).
-#assert_axioms Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
+#assert_axioms Spec.Model.atomOk?_sound Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
 #assert_axioms Spec.Model.mentions?_complete Spec.Model.laterOk?_sound Spec.Model.modOk?_sound Spec.Model.specOk?_sound
 -- An invariant `ref model` reports violated, of a configuration giving constants values, where the checkers find
 -- the module and what it checks of the fragment, is false at a state a run of the specification reaches

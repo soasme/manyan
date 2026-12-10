@@ -539,6 +539,7 @@ theorem Model.check_holds_tsat {md : Model} {O w n} (hc : md.c = tie O w n) {v} 
   obtain ⟨e, init, outside, f, hxe, hi, hf, hn⟩ := Model.check_holds h hm
   refine ⟨e, init, outside, f, hxe, hi, hf, fun run h0 hs hfair => ?_⟩
   obtain ⟨hv, this⟩ := hn run h0 hs
+  replace hv := Ltl.All.of_foldl_and hv
   have hsat := toLtl_sat (O := O) (w := w) (n := n) [] false e 0 run (hc ▸ hf) (hc ▸ hv)
   have hatom : md.atom = atomOf (tie O w n) := by funext a s t; simp [Model.atom, atomOf, hc]
   rw [foldl_and_sat, hatom] at this

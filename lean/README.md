@@ -781,19 +781,19 @@ allows, in every model that tells apart the values `ref` tells apart.
 every step one it allows, is a run of `ref`'s search, of `ref`'s values
 (`behavior_run`), and a property `ref model` reports holds holds of that
 run as *Specifying Systems* defines the temporal operators (`TSat`).
-`model_property_holds_model`: of a specification with no fairness, where
-the atoms of the formula `ref model` searched for, the property's
-negation as `toLtl` writes it, are of the fragment, no behavior of the
-specification in a model satisfies that formula, its atoms meaning what
-they mean in the model.
+`model_property_holds_model`: where the atoms of the formula `ref model`
+searched for, the fairness and the property's negation as `toLtl` writes
+them, are of the fragment or `ENABLED` of one (`atomOk?`), no behavior of
+the specification satisfies that formula, its atoms meaning what they
+mean in the model, in a model that tells apart the values `ref` tells
+apart. `WF_v(A)` and `SF_v(A)` are so read as TLAPS reads them
+(`enabled_iff`).
 
 Not proved there yet:
 
-- Fairness of the model's behavior itself: `TSat` reads atoms, `ENABLED`
-  among them, as `ref` evaluates them, and takes the fairness as `ref`
-  reads it as a premise; the model's meaning of the atoms is proved only
-  where there is no fairness and they are of the fragment. An atom TLA⁺
-  leaves open is not yet read as each value it may have.
+- An atom of a temporal formula TLA⁺ leaves open is not yet read as each
+  value it may have; nor is a specification with a constraint, nor
+  `ENABLED` over a universe.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).

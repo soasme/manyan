@@ -564,6 +564,19 @@ theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
   · exact .inr (.inr (.inl ⟨h1, h2, h3, natRecOk?_sound h4⟩))
   · exact .inr (.inr (.inr ⟨h1, h2, h3⟩))
 
+/-- Whether an atom of a temporal formula is of the fragment, or
+`ENABLED` of one. -/
+def atomOk? (O R : List _root_.String) : Expr → Bool
+  | .op "ENABLED" [y] => core? O R y
+  | e => core? O R e
+
+theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? O R e = true) :
+    Core O R e ∨ ∃ y, e = .op "ENABLED" [y] ∧ Core O R y := by
+  unfold atomOk? at h
+  split at h
+  · exact .inr ⟨_, rfl, core?_sound h⟩
+  · exact .inl (core?_sound h)
+
 /-- Whether what `ref model` checks of the module is of the fragment: its
 initial predicate's conjuncts, its actions and invariants, with no
 universe (`invariant_violated`'s premises). -/
@@ -811,17 +824,18 @@ theorem model_property_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = [
 
 universe u in
 /-- Where `ref model` reports a property holds, of such a configuration
-with no constraints and a specification with no fairness, and the
-checkers find the module, what `ref model` checks of it, and the atoms
-of the formula it searched for (the property's negation, as `toLtl`
-writes it) of the fragment: no behavior of the specification in a model
-of TLAPS's axioms, where the constants are as ref has them, satisfies
-that formula, its atoms meaning what they mean in the model. -/
+with no constraints, and the checkers find the module, what `ref model`
+checks of it, and the atoms of the formula it searched for (the
+fairness and the property's negation, as `toLtl` writes them) of the
+fragment or `ENABLED` of one: no behavior of the specification in a
+model of TLAPS's axioms, where the constants are as ref has them, that
+tells apart the values ref tells apart, satisfies that formula, its
+atoms meaning what they mean in the model. -/
 theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
     (h5 : cfg.modSubsts = [])
     (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
-    (hcon : md.constraints = []) (hacon : md.actionConstraints = []) (hfair : md.fairness = [])
+    (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
     {order S Rs : List _root_.String}
     (hord : (substDefs cfg.substs m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
@@ -829,14 +843,19 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modCons
     (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      (f.All (fun a => a.2 = [] ∧ core? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
+      ((md.fairness.foldl .and f).All (fun a => a.2 = [] ∧
+          atomOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
+      (∀ v, Ground v → Canon v → M.Wf ι v) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ¬ f.Sat (fun a s t pos => M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
-  obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hcon hacon hfair hi hb h hx
-  exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨h1, core?_sound h2⟩)⟩
+  obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hcon hacon hst hen
+    hd''.symm hv''.symm hi hb h hx
+  exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨h1, atomOk?_sound h2⟩)⟩
 
 end Ref.Spec.Model
