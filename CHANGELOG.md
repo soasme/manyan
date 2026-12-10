@@ -23,6 +23,15 @@ Unreleased:
   order, those that use no other first, so where several fail, the one
   reported is Apalache's, located as Apalache locates it: from its name to
   the end of its body. Found by FuzzTLA's pbt corpus with `-symbolic`.
+- After an invariant fails to evaluate, Manyan replays the state's step
+  as TLC does: with `-continue`, a successor outside the `CONSTRAINT` is
+  checked again and the error reported again, with status 75 (Manyan
+  printed it once and exited 255); `-dump` writes the siblings the replay
+  finds after the failing successor. `-dump` writes a deadlocked state's
+  stuttering step where a temporal property is checked, and simulating,
+  an error normalizing the initial states is named as TLC names it (an
+  `EvalException` for a standard module's operator). Found by
+  `make fuzz-check` and `make fuzz-sim` with seed 1210.
 - An `EXCEPT` on a function over the empty set with a key that is not a
   number, as `[x EXCEPT !["a"] = 2]` where `x` is `[i \in {} |-> 1]`,
   warns and changes nothing, as TLC, where Manyan failed ("Attempted to

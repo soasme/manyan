@@ -1,0 +1,59 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 11, col 9 to line 11, col 27 of module finite_counterexample_deadlock_dump>
+x = 1
+
+State 3: <Next line 11, col 9 to line 11, col 27 of module finite_counterexample_deadlock_dump>
+x = 2
+
+State 4: <Next line 11, col 9 to line 11, col 27 of module finite_counterexample_deadlock_dump>
+x = 3
+
+Error: Temporal property NeverThree was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 11, col 9 to line 11, col 27 of module finite_counterexample_deadlock_dump>
+x = 1
+
+State 3: <Next line 11, col 9 to line 11, col 27 of module finite_counterexample_deadlock_dump>
+x = 2
+
+State 4: <Next line 11, col 9 to line 11, col 27 of module finite_counterexample_deadlock_dump>
+x = 3
+
+4 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 11
+--- states.dump
+State 1:
+x = 0
+
+State 2:
+x = 1
+
+State 3:
+x = 0
+
+State 4:
+x = 2
+
+State 5:
+x = 1
+
+State 6:
+x = 3
+
+State 7:
+x = 2
+
+State 8:
+x = 3
+

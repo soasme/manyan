@@ -17159,7 +17159,12 @@ static int check_actions(Check *list, int n, Value **from, Value **to);
 /* TLC's worker, after an invariant fails to evaluate, does the state's
    step again: a new successor is found, kept and, its invariants holding,
    queued; one seen is skipped; an error is the run's; a violation ends it. */
-static int replay_counting, replay_violated;
+static int replay_counting, replay_violated, replay_invariant;   /* replay_invariant: the error was an invariant's */
+static int replay_action, replay_dumped;   /* the action replayed; the steps it finds, less those written before */
+static int expanding;
+static FILE *dump_file;
+static void dump_edge(int from, uint64_t to, int action);
+static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **prev);
 static int replay_fresh, replay_queued;   /* the states it finds and queues */
 static uint64_t *replay_fps;
 static void live_init_lits(void);
@@ -17184,12 +17189,20 @@ static int replay_emit(void) {
                      check_actions(action_constraints, naction_constraints, cur_state, gen_target) < 0;
         if (inside) {
             uint64_t fp = fingerprint(gen_target, cur_level + 1);
-            if (fp_find(fp) >= 0) return 0;
-            for (int i = 0; i < replay_fresh; i++) if (replay_fps[i] == fp) return 0;
+            int seen = fp_find(fp) >= 0;
+            for (int i = 0; i < replay_fresh && !seen; i++) seen = replay_fps[i] == fp;
+            /* TLC writes the steps its replay finds, but those it wrote before the error */
+            if (dump_file && replay_dumped++ >= 0) {
+                dump_edge(expanding, fp, replay_action);
+                if (!seen) dump_state(fp, 0, (int)cur_level + 1, gen_target, cur_state);
+            }
+            if (seen) return 0;
             replay_fps = xrealloc(replay_fps, sizeof(uint64_t) * (size_t)(replay_fresh + 1));
             replay_fps[replay_fresh++] = fp;
         }
+        replay_invariant = 1;
         if (check_list(invariants, ninvariants, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+        replay_invariant = 0;
         replay_queued += inside;
     }
     if (replay_checks && complete) {
@@ -17277,6 +17290,7 @@ static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
         cur_state = from;
         memset(st, 0, sizeof(Value *) * (size_t)nvars);
         next_state = st;
+        replay_action = a;
         gen(actions[a].e, actions[a].c, NULL);
         action = a;
     }
@@ -18116,25 +18130,28 @@ static void dump_rank(int idx) {
 /* A state new after prev, or initial (prev NULL). */
 static Value **dump_labeling;   /* the initial state whose label is being written */
 static int dump_successor;      /* a successor's label is being written through the ALIAS */
-static void dump_node(int idx, Value **st, Value **prev) {
+static void dump_state(uint64_t fp, int initial, int depth, Value **st, Value **prev) {
     if (dump_text) { dump_write(st); return; }
     /* TLC labels a state through its ALIAS, else under -difftrace a
        successor with what changed, else with its toString, which it gives
        a successor as tooltip; it writes the label's start before it, an
        error making it stops it there */
-    fprintf(dump_file, "%lld [label=\"", (long long)state_fp(idx));
-    if (states[idx].parent < 0) dump_labeling = st;
+    fprintf(dump_file, "%lld [label=\"", (long long)fp);
+    if (initial) dump_labeling = st;
     char *shown = dot_label(st, NULL, 0);
     Value **after = diff_trace ? prev : NULL;
-    dump_successor = alias_name && states[idx].parent >= 0;
-    char *label = alias_name || after ? dot_label(st, after, alias_name ? state_depth(idx) : 0) : shown;
+    dump_successor = alias_name && !initial;
+    char *label = alias_name || after ? dot_label(st, after, alias_name ? depth : 0) : shown;
     dump_successor = 0;
     dump_labeling = NULL;
-    if (states[idx].parent < 0) fprintf(dump_file, "%s\",style = filled]\n", label);
+    if (initial) fprintf(dump_file, "%s\",style = filled]\n", label);
     else fprintf(dump_file, "%s\",tooltip=\"%s\"];\n", label, shown);
     if (label != shown) xfree(label);
     xfree(shown);
-    if (states[idx].parent < 0) dump_rank(idx);
+}
+static void dump_node(int idx, Value **st, Value **prev) {
+    dump_state(state_fp(idx), states[idx].parent < 0, state_depth(idx), st, prev);
+    if (!dump_text && states[idx].parent < 0) dump_rank(idx);
 }
 
 static uint64_t *dump_redo;   /* the steps written expanding the state, (to's fingerprint, action) */
@@ -19455,6 +19472,7 @@ static int expand_state(int idx) {
         message(2114, M_ERROR, "Deadlock reached.\n");
         print_trace(idx, NULL, 0);
         trace_states(idx, NULL, 0, 0);
+        if (dump_text && ntemporal_props) dump_write(cur_state);   /* its stuttering step, added to the temporal checks */
         /* With -continue TLC's worker fails resolving a postcondition, or
            stops its temporal checks with an exception it reports; it
            replays the step, deadlocked again. */
@@ -20774,6 +20792,7 @@ static int search(void) {
         /* TLC expands the state that failed again to report where: its
            successors, seen now, it writes as edges once more, and as a
            text dump its stuttering step */
+        replay_dumped = -dump_nredo / 2;   /* a replay of the step writes those after them */
         for (int i = 0, n = dump_nredo; dump_file && i < n; i += 2) dump_edge(expanding, dump_redo[i], (int)dump_redo[i + 1]);
         if (dump_file && dump_text && ntemporal_props) dump_write(expanding_state);
         if (over == 2) {   /* TLC prints its Java stack */
@@ -20859,21 +20878,25 @@ static int search(void) {
         }
         if (checking_invariant()) {
             /* An invariant of a new state failed to evaluate: as TLC, an
-               error rebuilding the behavior replaces it. */
-            begin_message(2111, M_ERROR);
-            printf("Evaluating invariant %s failed.\n", S(error_check->name));
-            print_error_text();
-            end_message(2111);
-            int failed = print_trace(expanding, error_state, cur_action);
-            if (keep_going) {   /* as an error of the step, which TLC replays and may fail */
-                print_next_failure(expanding, error_state, cur_action, status);
-                if (replay_error(expanding_state)) print_next_failure(expanding, NULL, 0, failed = eval_failure_status());
-            }
-            int again = 0;
-            if (!failed && !keep_going && dfid_max < 0) {
+               error rebuilding the behavior replaces it. TLC then replays
+               the step: an error there is the run's. With -continue it
+               reports the error again as an error of the step, and, where
+               the replay checks the successor again (one outside the
+               model, never seen), all of it again. */
+            int failed = 0, again = 0;
+            for (int k = 0; k <= (again && keep_going); k++) {
+                begin_message(2111, M_ERROR);
+                printf("Evaluating invariant %s failed.\n", S(error_check->name));
+                print_error_text();
+                end_message(2111);
+                failed = print_trace(expanding, error_state, cur_action);
+                if (keep_going) print_next_failure(expanding, error_state, cur_action, status);
+                if (k || (failed && !keep_going) || dfid_max >= 0) continue;
                 replay_counting = 1;
+                replay_invariant = 0;
                 again = replay_error(decode_state(expanding)) && !replay_violated;
                 replay_counting = 0;
+                if (again && keep_going && !replay_invariant) print_next_failure(expanding, NULL, 0, failed = eval_failure_status()), again = 0;
             }
             if (failed) evaluating_left_out();
             print_counts(nstates - expanded - violation_fresh);
@@ -21609,7 +21632,7 @@ static int sim_run(const ManyanOptions *o) {
         handler = &here;
         if (sigsetjmp(here, 0)) {
             handler = outer;
-            print_error_exception("java.lang.RuntimeException", ": ");
+            print_error_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
             return MANYAN_ERROR;
         }
         for (int i = 0; i < sim_init_states.n; i++)
@@ -34866,7 +34889,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(replay_invariant); Z(replay_action); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);

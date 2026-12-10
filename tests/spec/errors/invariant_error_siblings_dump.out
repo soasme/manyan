@@ -1,0 +1,30 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating invariant Inv failed.
+Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 10, col 9 to line 10, col 24 of module invariant_error_siblings_dump>
+x = 1
+
+2 states generated, 4 distinct states found, 2 states left on queue.
+The depth of the complete state graph search is 2.
+exit 76
+--- states.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+nodesep=0.35;
+subgraph cluster_graph {
+color="white";
+s0 [label="x = 0",style = filled]
+s0 -> s1 [label="",color="black",fontcolor="black"];
+s1 [label="x = 1",tooltip="x = 1"];
+s0 -> s1 [label="",color="black",fontcolor="black"];
+s0 -> s2 [label="",color="black",fontcolor="black"];
+s2 [label="x = 2",tooltip="x = 2"];
+s0 -> s3 [label="",color="black",fontcolor="black"];
+s3 [label="x = 3",tooltip="x = 3"];
+{rank = same; s0;}
+}
+}
