@@ -223,6 +223,7 @@ def setE? (O R : List _root_.String) : Expr → Bool
     | [a] => (o == "SUBSET" || o == "Seq") && setE? O R a
     | [a, b] => (o == "->" && core? O R a && setE? O R b) ||
         (decide (o ∈ ["\\cup", "\\cap", "\\"]) && setE? O R a && setE? O R b)
+    | [p, a, b] => o == "IF" && core? O R p && setE? O R a && setE? O R b
     | _ => false
   | .recordSet fs => fs.attach.all fun ⟨fe, _⟩ => setE? O R fe.2
   | .bind b x s p => core? O R (.bind b x s p) ||
@@ -397,6 +398,11 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? O
           rcases h with ⟨⟨rfl, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩
           · exact .funSet (hc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
           · exact .setBin ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
+        · rename_i p a b
+          simp only [Bool.and_eq_true, beq_iff_eq] at h
+          obtain ⟨⟨⟨rfl, hp⟩, ha⟩, hb⟩ := h
+          exact .ite (hc O R p (by simp at hn; omega) hp) (ihs O R a (by simp at hn; omega) ha)
+            (ihs O R b (by simp at hn; omega) hb)
         · cases h
     | recordSet fs =>
       unfold setE? at h

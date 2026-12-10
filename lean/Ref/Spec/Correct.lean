@@ -59,6 +59,11 @@ theorem op_shape (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o �
     | (right; right; right; exact ⟨_, _, by decide, rfl, rfl⟩)
 
 omit h in
+theorem op_if (c : Ctx) {σ ρ p a b} (hl : c.lookup ρ "IF" = none) :
+    c.op σ ρ "IF" [p, a, b] = (do c.ev σ ρ (if ← guard (c.ev σ ρ p) then a else b)) := by
+  unfold Ctx.op; rw [hl]; rfl
+
+omit h in
 theorem op_prime (c : Ctx) {σ ρ e} (hl : c.lookup ρ "'" = none) :
     c.op σ ρ "'" [e] = if σ.primed then undef "a primed expression primed again"
       else c.ev (.mk σ.cur σ.nxt true) ρ e := by
@@ -346,6 +351,7 @@ inductive SetE : List _root_.String → List _root_.String → Expr → Prop
   | recordSet {O R} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, SetE O R fe.2) → SetE O R (.recordSet fs)
   | setBin {O R o a b} : o ∈ ["\\cup", "\\cap", "\\"] → SetE O R a → SetE O R b → SetE O R (.op o [a, b])
   | filter {O R x s p} : x ∉ reserved → x ∉ R → SetE O R s → Core O R p → SetE O R (.bind .filter x s p)
+  | ite {O R p a b} : Core O R p → SetE O R a → SetE O R b → SetE O R (.op "IF" [p, a, b])
 end
 
 /-- What `LET f[x \in Nat] == IF x = 0 THEN a ELSE b` asks of `f`, `x`,
@@ -786,6 +792,25 @@ theorem den_pred_op1 {k f x} {ρ ρ' : Scope U} {o : _root_.String} {e : Expr} (
     fun e' he => by simp only [List.mem_singleton] at he; subst he; exact hn
 
 omit h in
+theorem den_pred_op3 {k f x} {ρ ρ' : Scope U} {o : _root_.String} {e₁ e₂ e₃ : Expr} (a : PredAgree M k f x ρ ρ')
+    (hp : PredOnly f x k (.op o [e₁, e₂, e₃])) (hd₁ : PredOnly f x k e₁ → M.den ρ e₁ = M.den ρ' e₁)
+    (hd₂ : PredOnly f x k e₂ → M.den ρ e₂ = M.den ρ' e₂) (hd₃ : PredOnly f x k e₃ → M.den ρ e₃ = M.den ρ' e₃)
+    (hn₁ : ∀ ps b, e₁ ≠ .lambda ps b) (hn₂ : ∀ ps b, e₂ ≠ .lambda ps b) (hn₃ : ∀ ps b, e₃ ≠ .lambda ps b) :
+    M.den ρ (.op o [e₁, e₂, e₃]) = M.den ρ' (.op o [e₁, e₂, e₃]) :=
+  den_pred_op a hp (fun hps e' he => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl | rfl
+      · exact hd₁ (hps _ (by simp))
+      · exact hd₂ (hps _ (by simp))
+      · exact hd₃ (hps _ (by simp)))
+    fun e' he => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl | rfl
+      · exact hn₁
+      · exact hn₂
+      · exact hn₃
+
+omit h in
 theorem den_pred_op2 {k f x} {ρ ρ' : Scope U} {o : _root_.String} {e₁ e₂ : Expr} (a : PredAgree M k f x ρ ρ')
     (hp : PredOnly f x k (.op o [e₁, e₂])) (hd₁ : PredOnly f x k e₁ → M.den ρ e₁ = M.den ρ' e₁)
     (hd₂ : PredOnly f x k e₂ → M.den ρ e₂ = M.den ρ' e₂)
@@ -959,6 +984,9 @@ theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {k 
     | recordSet hf =>
       rw [den, den, denFields_eq, denFields_eq,
         List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe => den_pred_set (cf fe hfe) (hf fe hfe) a]
+  | .ite cp ca cb =>
+    exact den_pred_op3 a hp (fun h' => den_pred cp h' a) (fun h' => den_pred_set ca h' a)
+      (fun h' => den_pred_set cb h' a) cp.not_lambda ca.not_lambda cb.not_lambda
   | @SetE.filter _ _ y s body hy _ cs cb =>
     cases hp with
     | bind h1 h2 hs hb =>
@@ -1256,6 +1284,15 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
     rcases hd with rfl | rfl
     · exact const_den_set n hr ca hd' m₁ m₂ hm
     · exact const_den_set n hr cb hd' m₁ m₂ hm
+  | n + 1, hk, .ite cp ca cb =>
+    have ⟨l1, l2⟩ := hr.lookup_core (show "IF" ∈ coreOps by decide)
+    simp only [Ctx.constLevel, lookup_eq, hw, l1, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+      Bool.or_eq_true, beq_iff_eq, true_or, true_and] at hk
+    obtain ⟨hp, ha, hb⟩ := hk
+    rw [den_coreOp (show "IF" ∈ coreOps by decide) l2, den_coreOp (show "IF" ∈ coreOps by decide) l2]
+    simp only [List.map_cons, List.map_nil, const_den n hr cp hp m₁ m₂ hm, const_den_set n hr ca ha m₁ m₂ hm,
+      const_den_set n hr cb hb m₁ m₂ hm]
+  | n + 1, hk, .filter .. => simp [Ctx.constLevel] at hk
 termination_by (n, 1)
 end
 
@@ -2392,6 +2429,28 @@ theorem eval_set_rep {n N : _root_.Nat}
     rw [hks] at r
     rw [den]; simp only [denFields_eq, List.map_map]
     exact r
+  | @ite _ _ p a b cp ca cb =>
+    have ⟨l1, l2⟩ := hr.lookup_core (show "IF" ∈ coreOps by decide)
+    have hl : (tie Oracle.exec w n).lookup ρ "IF" = none := by rw [lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [op_if (tie Oracle.exec w n) hl] at ev
+    rw [den_coreOp (show "IF" ∈ coreOps by decide) l2]
+    rcases eg : guard ((tie Oracle.exec w n).ev σ ρ p) with _ | bp
+    · rw [eg] at ev; cases ev
+    rw [eg] at ev; simp only [bind, Except.bind] at ev
+    unfold guard at eg; replace eg := soft_ok eg
+    rcases ep : (tie Oracle.exec w n).ev σ ρ p with _ | vp
+    · rw [ep] at eg; cases eg
+    rw [ep] at eg; simp only [bind, Except.bind] at eg
+    cases asBool_ok eg
+    have rp := ih σ m hs ρ ρ' p _ hr cp ep
+    show SetRep M ι w (K + 1) v (M.cond (M.den ρ' p m) (M.den ρ' a m) (M.den ρ' b m))
+    rw [rp.2.2, ofVal_bool]
+    cases bp
+    · simp only [Bool.false_eq_true, ↓reduceIte] at ev ⊢
+      rw [cond_neg not_holds_false]; exact ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' b v hr cb ev
+    · simp only [↓reduceIte] at ev ⊢
+      rw [cond_pos rfl]; exact ihS (K + 1) (by omega) hKN sb σ m hs ρ ρ' a v hr ca ev
   | @filter _ _ x s p hx hxR cs' cp =>
     simp only [Ctx.eval] at ev
     obtain ⟨S, eS, ev⟩ := bind_ok ev

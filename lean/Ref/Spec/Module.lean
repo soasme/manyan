@@ -155,6 +155,11 @@ theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {�
     rw [den, den, denFields_eq, denFields_eq,
       List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe =>
         den_local_set (cf fe hfe) fun x hx => a x (.fieldSet hfe hx)]
+  | .ite cp ca cb =>
+    exact den_op_congr3 a (den_local cp fun x hx => a x (.arg (.head _) hx))
+      (den_local_set ca fun x hx => a x (.arg (.tail _ (.head _)) hx))
+      (den_local_set cb fun x hx => a x (.arg (.tail _ (.tail _ (.head _))) hx))
+      cp.not_lambda ca.not_lambda cb.not_lambda
   | @SetE.filter _ _ y s _ _ _ cs cb =>
     have hS := den_local_set cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=

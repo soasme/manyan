@@ -99,6 +99,15 @@ theorem den_op_congr2 {ρ ρ' : Scope U} {o : _root_.String} {x y : Expr} (a : A
       simp only [List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> assumption)
     fun e he => by simp only [List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> assumption
 
+theorem den_op_congr3 {ρ ρ' : Scope U} {o : _root_.String} {x y z : Expr} (a : Agree ρ ρ' (.op o [x, y, z]))
+    (hx : M.den ρ x = M.den ρ' x) (hy : M.den ρ y = M.den ρ' y) (hz : M.den ρ z = M.den ρ' z)
+    (nx : ∀ ps b, x ≠ .lambda ps b) (ny : ∀ ps b, y ≠ .lambda ps b) (nz : ∀ ps b, z ≠ .lambda ps b) :
+    M.den ρ (.op o [x, y, z]) = M.den ρ' (.op o [x, y, z]) :=
+  den_op_congr a (fun e he => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> assumption)
+    fun e he => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> assumption
+
 omit M in
 /-- `f` only as `f[x - 1]`, and that only where `k`; neither `f` nor `x`
 bound again, and `$self` only a recursive function's. -/
