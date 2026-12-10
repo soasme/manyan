@@ -1,4 +1,4 @@
-import Ref.Spec.Verdict
+import Ref.Spec.Complete
 
 /-!
 # Deciding the fragment
@@ -602,6 +602,39 @@ theorem mkModel_ctx {m : Module} {cfg : Config} {md : Ref.Model} (h : mkModel m 
   · cases h; exact ⟨w, _, hw, rfl, rfl, rfl, rfl⟩
   · exfalso; revert h; simp [undef, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
+/-- The world `ref model` evaluates in, of a configuration that gives
+constants values and substitutes for constants or definitions `C <- D`
+only definitions `D` of the module: its definitions are the module's,
+each `C` defined as its `D` is, in an order `order` that names each, and
+its constants `mkWorld`'s. -/
+theorem model_world {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
+    (h5 : cfg.modSubsts = [])
+    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order : List _root_.String}
+    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true) :
+    ∃ w' n, md.c = tie Oracle.exec w' n ∧ w'.vars = m.vars ∧ md.univ = none ∧ ∀ y, w'.defs.lookup y =
+      (modWorld (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars).defs.lookup y := by
+  have hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
+  obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg h2 h3 h5 hs hw
+  rw [constsOf_eq]
+  obtain ⟨w₀, w', hw₀, hc, hd, hv, hu⟩ := mkModel_ctx hmd
+  rw [hw] at hw₀; cases hw₀
+  refine ⟨w', _, hc, hv, hu, fun y => ?_⟩
+  rw [hd]
+  simp only [modWorld, List.lookup_append]
+  by_cases hy : y ∈ Γ.map (·.1)
+  · obtain ⟨v, hv⟩ := lookup_some_of_mem (show y ∈ (constEnv Γ).map (·.1) by simpa [constEnv, Function.comp_def] using hy)
+    rw [hv]; rfl
+  · rw [reorder_lookup fun q hq e => ?_]
+    have := List.all_eq_true.1 hord q hq
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at this
+    rcases this with h' | h'
+    · exact e ▸ h'
+    · exact absurd (hΓ ▸ e ▸ h') hy
+
 universe u in
 /-- Where `ref model` reports an invariant of a module violated, of a
 configuration that gives constants values and substitutes for constants
@@ -633,23 +666,38 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
       ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
-  have hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
-  obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg h2 h3 h5 hs hw
-  rw [constsOf_eq] at hok ⊢
-  obtain ⟨w₀, w', hw₀, hc, hd, hv, -⟩ := mkModel_ctx hmd
-  rw [hw] at hw₀; cases hw₀
-  obtain ⟨hu, hi, hb, he⟩ := specOk?_sound hspec
-  refine invariant_violated (modOk?_sound hok) hc (fun y => ?_) hv hu hi hb he h hx
-  rw [hd]
-  simp only [modWorld, List.lookup_append]
-  by_cases hy : y ∈ Γ.map (·.1)
-  · obtain ⟨v, hv⟩ := lookup_some_of_mem (show y ∈ (constEnv Γ).map (·.1) by simpa [constEnv, Function.comp_def] using hy)
-    rw [hv]; rfl
-  · rw [reorder_lookup fun q hq e => ?_]
-    have := List.all_eq_true.1 hord q hq
-    simp only [Bool.or_eq_true, decide_eq_true_eq] at this
-    rcases this with h' | h'
-    · exact e ▸ h'
-    · exact absurd (hΓ ▸ e ▸ h') hy
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+  obtain ⟨-, hi, hb, he⟩ := specOk?_sound hspec
+  exact invariant_violated (modOk?_sound hok) hc hwd hv hu hi hb he h hx
+
+universe u in
+/-- Where `ref model` reports an invariant of a module not violated, of
+such a configuration with no constraints, and the checkers find the
+module and what `ref model` checks of it of the fragment, the invariant
+holds at every state of every behavior of the specification, in every
+model of TLAPS's axioms where the constants are as ref has them. -/
+theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
+    (h5 : cfg.modSubsts = [])
+    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    (hcon : md.constraints = []) (hacon : md.actionConstraints = []) {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
+    (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants) (hx : ∀ d, (x, d) ∉ r.invariants) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
+      (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V,
+      modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+  obtain ⟨-, hi, hb, he⟩ := specOk?_sound hspec
+  exact invariant_holds (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb he h hxe hx
 
 end Ref.Spec.Model

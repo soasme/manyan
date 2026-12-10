@@ -746,11 +746,20 @@ first; a configuration's constant may override a definition; and a
 definition the fragment does not read, as a specification's temporal
 formula, is opaque.
 
+`model_invariant_holds`: where `ref model` reports an invariant not
+violated, of such a module and a configuration with no constraints, the
+invariant holds at every state of every behavior of the specification,
+in every model whose constants are as `ref` has them, whatever values
+its states take (`Ref/Spec/Complete.lean`). Each state a model allows,
+`ref` enumerates: a condition `ref` finds FALSE of a state it has given
+some variables is FALSE of every state that agrees on those, `x' = e`
+gives `x` the value the model gives `e`, and `x' \in S` one of `S`'s
+values, one of which the model's is. So a behavior in any model is one
+of `ref`'s states, each reached.
+
 Not proved there yet:
 
-- The other verdicts: that no invariant is violated, deadlock and
-  properties. Each needs enumeration complete in every model, which
-  `Model.initStates_iff` proves of `ref`'s own evaluation only.
+- Deadlock and properties.
 - `{x \in S : P}` and `[x \in S |-> e]` over a set kept unevaluated,
   which keep their environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).

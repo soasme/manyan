@@ -30,6 +30,7 @@ import Ref.Spec.Equal
 import Ref.Spec.Correct
 import Ref.Spec.Module
 import Ref.Spec.Verdict
+import Ref.Spec.Complete
 import Ref.Spec.Decide
 import Ref.Modules
 import Ref.Temporal
@@ -152,6 +153,10 @@ namespace Ref
 -- a state a run of the specification reaches, in every model where the constants and the run's states are as
 -- ref has them (`Ref/Spec/Verdict.lean`).
 #assert_axioms Spec.Model.invariant_violated
+-- An invariant `ref model` reports not violated holds at every state of every behavior of the specification, in
+-- every model where the constants are as ref has them: each state a model allows, ref enumerates, of ref's values
+-- (`Ref/Spec/Complete.lean`; `Model.check_invariant_holds`, of ref's search, in `Ref/Graph.lean`).
+#assert_axioms Model.check_invariant_holds Spec.Model.states_M Spec.Model.genStates_M Spec.Model.invariant_holds
 -- Checkers of the fragment answer true only of its expressions (`Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
 #assert_axioms Spec.Model.mentions?_complete Spec.Model.laterOk?_sound Spec.Model.modOk?_sound Spec.Model.specOk?_sound
@@ -159,5 +164,8 @@ namespace Ref
 -- the module and what it checks of the fragment, is false at a state a run of the specification reaches
 -- (`Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkModel_ctx Spec.Model.constsOf_eq Spec.Model.reorder_lookup Spec.Model.DefsRep.congr Spec.Model.model_invariant_violated
+-- An invariant `ref model` reports not violated, of such a configuration with no constraints, holds at every state
+-- of every behavior of the specification (`Ref/Spec/Decide.lean`).
+#assert_axioms Spec.Model.model_world Spec.Model.model_invariant_holds
 
 end Ref

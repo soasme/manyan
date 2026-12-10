@@ -246,6 +246,45 @@ theorem filterMapM_mem {α β} {f : α → M (Option β)} : ∀ {l : List α} {r
           · obtain ⟨x, hx, e⟩ := filterMapM_mem hl y hy
             exact ⟨x, .tail _ hx, e⟩
 
+theorem filterMapM_ok {α β} {f : α → M (Option β)} : ∀ {l : List α} {r}, l.filterMapM f = .ok r →
+    ∀ x ∈ l, ∃ o, f x = .ok o ∧ ∀ y, o = some y → y ∈ r
+  | [], _, _, x, hx => by cases hx
+  | a :: l, r, h, x, hx => by
+    rw [List.filterMapM_cons] at h
+    cases ha : f a with
+    | error => rw [ha] at h; cases h
+    | ok o =>
+      rw [ha] at h
+      cases o with
+      | none =>
+        rcases List.mem_cons.1 hx with rfl | hx
+        · exact ⟨none, ha, fun _ e => by cases e⟩
+        · exact filterMapM_ok h x hx
+      | some b =>
+        cases hl : l.filterMapM f with
+        | error => simp [hl, bind, Except.bind] at h
+        | ok r' =>
+          simp [hl, bind, Except.bind, pure, Except.pure] at h; subst h
+          rcases List.mem_cons.1 hx with rfl | hx
+          · exact ⟨some b, ha, fun _ e => by cases e; exact .head _⟩
+          · obtain ⟨o, ho, hy⟩ := filterMapM_ok hl x hx
+            exact ⟨o, ho, fun y e => .tail _ (hy y e)⟩
+
+/-- `leastBad` keeps a depth found. -/
+theorem leastBad_none {bad : State → M Bool} : ∀ {o found}, leastBad o found bad = .ok none → found = none
+  | [], found, h => by simpa [leastBad, List.foldlM, pure, Except.pure] using h
+  | (p, t, d') :: o, found, h => by
+    unfold leastBad at h
+    rw [List.foldlM_cons] at h
+    cases hb : bad t with
+    | error => simp [hb, bind, Except.bind] at h
+    | ok b =>
+      simp only [hb, bind, Except.bind, pure, Except.pure] at h
+      have := leastBad_none (o := o) h
+      cases b
+      · simpa using this
+      · simp at this
+
 /-- A depth `leastBad` gives is `found`'s, or that of a state outside
 `bad` holds of. -/
 theorem leastBad_some {bad : State → M Bool} : ∀ {o found d}, leastBad o found bad = .ok (some d) →
@@ -386,6 +425,62 @@ theorem Model.check_invariant_witness {md : Model} {v} (h : md.check = .ok v) {x
       cases hi'
       obtain ⟨h1, h2, h3⟩ := (hts t).1 ht
       exact .inr (.inr ⟨k, s.1, ss, t, rfl, hr, hss, h1, h2, h3, hf⟩)
+
+/-- An invariant `ref model` reports not violated holds at every state
+reachable in the constraints, each of whose steps `ref model` found. -/
+theorem Model.check_invariant_holds {md : Model} {v} (h : md.check = .ok v) {x e} (hxe : (x, e) ∈ md.invariants)
+    (hx : ∀ d, (x, d) ∉ v.invariants) :
+    ∃ init outside, md.initial = .ok (init, outside) ∧
+      ∀ s, (searched md.successors init).Reachable s → holds md.c s none [] e = .ok true ∧
+        ∃ r, md.successors s = .ok r := by
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  obtain ⟨levels, outside, hex, he⟩ := Model.check_errors h
+  obtain ⟨init, hi, -, hreach⟩ := Model.states_exact hex
+  obtain ⟨init', fuel, hi', hexp, -⟩ := Model.explore_eq hex
+  rw [hi] at hi'
+  cases hi'
+  refine ⟨init, outside, hi, fun s hs => ?_⟩
+  unfold Model.errors at he
+  obtain ⟨invs', hinv, he⟩ := peel he
+  dsimp only at he
+  have hv : v.invariants = invs' := by
+    split at he
+    all_goals
+      repeat (obtain ⟨_, _, he⟩ := peel he)
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at he
+      exact he.1.symm
+  obtain ⟨o, hf, hin⟩ := filterMapM_ok hinv _ hxe
+  obtain ⟨fb, hfb, hf⟩ := peel hf
+  obtain ⟨l, hl, hf⟩ := peel hf
+  have hl0 : l = none := by
+    cases l with
+    | none => rfl
+    | some d =>
+      simp only [pure, Except.pure, Option.map_some, Except.ok.injEq] at hf
+      exact absurd (hv ▸ hin _ hf.symm) (hx d)
+  subst hl0
+  have hfb0 : fb = none := by
+    have := leastBad_none hl
+    cases fb with
+    | none => rfl
+    | some _ => cases this
+  subst hfb0
+  have hs' := (hreach s).2 hs
+  simp only [graph, Array.toList_map, List.mem_map] at hs'
+  obtain ⟨vv, hvv, rfl⟩ := hs'
+  obtain ⟨ll, hll, hvl⟩ := List.mem_flatten.1 (by simpa using hvv)
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hll
+  have hat : At levels k vv := ⟨levels[k], by simp [hk], hvl⟩
+  have hb := ((firstBad_ok hfb) 0).2 k vv (fun _ e => by cases e) hat
+  dsimp only at hb
+  refine ⟨?_, _, (explore_sound hexp k vv hat).2⟩
+  cases hh : holds md.c vv.1 none [] e with
+  | error => rw [hh] at hb; cases hb
+  | ok b => rw [hh] at hb; cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
 
 /-- A deadlock `Model.errors` reports at depth `d` is a state of level
 `d - 1` from which the next-state action allows no step. -/
