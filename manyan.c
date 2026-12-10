@@ -2932,6 +2932,7 @@ struct Def {
     Expr *local_at;       /* a LOCAL definition's LOCAL, where SANY's location of it begins */
     int thm;              /* D_OP: an assumption's name (1) or a theorem's (2) */
     int recursive;        /* declared RECURSIVE: in scope before it; 2 until it is resolved */
+    Expr *declared;       /* recursive: where its RECURSIVE declares it */
     int self;             /* D_FCN whose body names it: TLC's RecursiveFcnSpec, always lazy (§6.6) */
     Module *target;       /* D_INST */
     int nsubst;
@@ -8394,10 +8395,11 @@ static void redefined_after(Def *old, Def *d) {
 
 static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
     int defined = sany_kind(d) == D_OP && d->kind != D_RECURSIVE, spanned = defined || d->thm;
-    Expr here = spanned ? def_span(d) : *where, there = at ? *at : sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
-    if (defined && (old->kind == D_RECURSIVE || old->recursive == 2)) {   /* declared RECURSIVE, not yet defined */
+    Expr here = spanned ? def_span(d) : *where, there = at ? *at : old->recursive == 2 ? *old->declared : sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
+    int misplaced = defined && (old->kind == D_RECURSIVE || old->recursive == 2);   /* declared RECURSIVE, not yet defined */
+    if (misplaced) {   /* then, as SANY, an operator is defined as any other, its symbol added beside the declaration's */
         semantic_note(&here, "Recursive %s %s defined at wrong LET/IN level.", d->kind == D_FCN ? "function" : "operator", S(d->name));
-        return;
+        if (d->kind == D_FCN) return;
     }
     Buf h = {0}, t = {0};
     file_loc_text(&h, &here);
@@ -8418,10 +8420,10 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
         xfree(c.a);
         sany_warning(file, 4801, "%s\n\nMultiple declarations or definitions for symbol %s.  \nThis duplicates the one at %s.\n\n\n",
                      h.s, S(d->name), t.s);
-    } else if (!defined) {
+    } else if (!defined || misplaced) {
         semantic_note(&here, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), t.s);
     }
-    if (defined)
+    if (defined && !misplaced)
         semantic_note(&here, d->kind == D_FCN ? "Function name `%s' already defined or declared." : "Operator %s already defined or declared.", sany_name(d->name));
     xfree(h.s);
     xfree(t.s);
@@ -8438,7 +8440,10 @@ static Scope *bind(Scope *sc, int name, Def *d) {
             redefined(old, d, d->where);
             return sc;
         }
-        if (sym && sym->def != d) redefined(sym->def, d, d->where);
+        if (sym && sym->def != d) {
+            redefined(sym->def, d, d->where);
+            return sc;
+        }
     }
     Scope *s = NEW(Scope);
     s->name = name; s->def = d; s->next = sc;
@@ -9570,9 +9575,15 @@ static void resolve_expr(Expr *e, Scope *sc) {
     int labeled = 0;
     if (e->label && !e->label->defs) {
         Expr *at = label_span(e);
-        if (!in_def_body) semantic_note(at, "Label not in definition or proof step.");
-        if (in_def_body == 2) semantic_note(at, "Label not allowed within scope of declaration in nested ASSUME/PROVE.");
-        if (except_fcn) semantic_note(at, "Labels inside EXCEPT clauses are not yet implemented.");
+        /* as SANY, an illegal label's expression is left unresolved */
+        const char *bad = !in_def_body ? "Label not in definition or proof step."
+                        : in_def_body == 2 ? "Label not allowed within scope of declaration in nested ASSUME/PROVE."
+                        : except_fcn ? "Labels inside EXCEPT clauses are not yet implemented." : NULL;
+        if (bad) {
+            semantic_note(at, "%s", bad);
+            unresolved(e);
+            return;
+        }
         label_bounds = NULL;
         labeled = 1;
     }
@@ -9782,7 +9793,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                     inner = bind(inner, d->name, d);
                     continue;
                 }
-                found->recursive = 2;
+                found->recursive = 2, found->declared = d->where;
                 if (found->kind == D_FCN && d->arity && !undefined) undefined = d;   /* as SANY, a function defines none with parameters */
                 inner = bind(inner, found->name, def_arity(found) == d->arity ? found : d);   /* as SANY, the declaration's arity */
                 continue;
@@ -10314,7 +10325,7 @@ static void resolve_module(Module *m) {
                 pending_rec++;   /* its section stays open */
                 continue;
             }
-            found->recursive = 2;
+            found->recursive = 2, found->declared = u->def->where;
             pending_rec++;
             if (found->kind == D_FCN && u->def->arity) PUSH(undefined_rec, nundefined_rec, u->def);   /* as SANY, a function defines none with parameters */
             add_sym(m, u->def->name, def_arity(found) == u->def->arity ? found : u->def, NULL, 0, 0, found->where);
@@ -17873,7 +17884,10 @@ static void print_trace_states(int s1, Value **s2, int action, int print) {
     if (n > 1 || !print) st[n - 1] = rebuilt(n > 1 ? st[n - 2] : NULL, st[n - 1], s1, n - 1);
     else reprinting++, st[0] = rebuilt(NULL, st[0], s1, 0), reprinting--;   /* as TLC made it, quietly */
     ntrace_path = n;
+    int saved_alias = alias_name;
+    if (n == 1 && !s2) alias_name = 0;   /* TLC prints an initial state alone as it is, not by the ALIAS */
     if (print) print_numbered(n, state_action(s1), st[n - 1], s2 && n > 1 ? st[n - 2] : NULL, s2 ? s2 : st[n - 1]);
+    alias_name = saved_alias;
     if (s2) {
         replay(st[n - 1], s2, n);
         /* As TLC made it from the state before, as sets it keeps as
@@ -18533,11 +18547,19 @@ static int violation_fresh;
 /* With -continue, the behavior to st, which violates the check named:
    TLC prints it inside its check, without a postcondition, so an error
    printing it fails the check, and then the step, which stops the search. */
+static void print_unfingerprinted(Expr **fps, int n);
+static const char OUT_OF_MEMORY[];
 static int continued_trace(const char *check, int name, Value **st) {
     int failed = trace_states(expanding, st, cur_action, 2);
     if (!failed) return 0;
-    char *why = xstrdup(trace_failure.s), *own = xstrdup(trace_failure_own.s);
     const char *java = trace_failure_java;
+    if (!strcmp(java, "java.lang.OutOfMemoryError")) {   /* no Exception, it leaves the check for the step's report */
+        message(1001, M_ERROR, "%s", OUT_OF_MEMORY);
+        print_trace(expanding, NULL, 0);
+        violation = MANYAN_ERROR;
+        return failed;
+    }
+    char *why = xstrdup(trace_failure.s), *own = xstrdup(trace_failure_own.s);
     message(strcmp(check, "invariant") ? 2113 : 2111, M_ERROR, "Evaluating %s %s failed.\n%s", check, S(name), why);
     print_trace(expanding, st, cur_action);
     if (strcmp(java, "tlc2.tool.EvalException")) print_exception(java, ": ", why);
@@ -18545,11 +18567,18 @@ static int continued_trace(const char *check, int name, Value **st) {
     print_trace(expanding, st, cur_action);
     xfree(why), xfree(own);
     violation = MANYAN_ERROR;
-    /* TLC replays the step, which may now fail: an error of the step. */
+    /* TLC replays the step, which may now fail: an error of the step, or
+       one it cannot fingerprint, with only the behavior before it. */
+    fp_depth = 0;
     if (replay_error(expanding_state)) {
-        violation = eval_failure_status();
-        print_next_failure(expanding, NULL, 0, violation);
-        evaluating_left_out();
+        int nfp = fp_depth < 64 ? fp_depth : 64;
+        Expr *fps[64];
+        memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
+        fp_depth = 0;
+        violation = nfp ? MANYAN_FAILURE_EVAL : eval_failure_status();
+        if (nfp) print_trace(expanding, NULL, 0);
+        else print_next_failure(expanding, NULL, 0, violation);
+        print_unfingerprinted(fps, nfp);
     }
     return failed;
 }

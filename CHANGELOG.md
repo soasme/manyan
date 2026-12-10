@@ -6,6 +6,19 @@ Unreleased:
   labels or renamed symbols. Where the translator fails on the algorithm,
   nothing is said, as the manual notes.
 
+- A behavior of the initial state alone, as of an error in its step, is
+  printed as the state is, not by the `ALIAS`, as TLC prints it. With
+  `-continue`, a behavior that fails to print for Java's lack of memory
+  is reported as TLC's step reports it, and a step whose replay fails
+  outside an `EvalException` ends in TLC's fingerprint error, at the
+  replay's call stack, not in the step's error once more. Found by
+  `make fuzz-check`.
+- As SANY: a parameter or bound name already taken is an error and is not
+  bound, so its uses are the other's; a recursive operator defined at a
+  wrong LET/IN level is then defined as any other, its conflict with the
+  RECURSIVE declaration reported there; and an illegal label's expression
+  is left unresolved. Found by `make fuzz-lint-oracle`.
+
 - A recursion or nesting deeper than the stack the check runs on, as a
   thread of a Rust or Python caller with its 2 MB or less, stops with
   TLC's StackOverflowError, where it crashed the caller: the library

@@ -1,0 +1,22 @@
+SEMANTIC ERROR
+line 9, col 3 to line 9, col 3 of module name_taken_not_bound
+Multiply-defined symbol 'x': this definition or declaration conflicts
+with the one at line 7, col 11 to line 7, col 14 of module name_taken_not_bound.
+line 9, col 9 to line 9, col 9 of module name_taken_not_bound
+The operator x requires 1 arguments.
+line 10, col 9 to line 10, col 9 of module name_taken_not_bound
+Multiply-defined symbol 'y': this definition or declaration conflicts
+with the one at line 8, col 1 to line 8, col 9 of module name_taken_not_bound.
+line 10, col 21 to line 10, col 21 of module name_taken_not_bound
+The operator y requires 1 arguments.
+line 11, col 10 to line 11, col 18 of module name_taken_not_bound
+Recursive operator x defined at wrong LET/IN level.
+line 11, col 27 to line 11, col 32 of module name_taken_not_bound
+Recursive operator x defined at wrong LET/IN level.
+line 11, col 27 to line 11, col 32 of module name_taken_not_bound
+Multiply-defined symbol 'x': this definition or declaration conflicts
+with the one at line 7, col 11 to line 7, col 14 of module name_taken_not_bound.
+line 11, col 37 to line 11, col 37 of module name_taken_not_bound
+The operator x requires 1 arguments.
+line 12, col 13 to line 12, col 19 of module name_taken_not_bound
+Unknown operator: `Unknown'.
