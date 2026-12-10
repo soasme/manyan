@@ -67,6 +67,12 @@ Unreleased:
   `[A]`. A LET that redefines a built-in goes on, as SANY's, the built-in
   standing. A level error of `WF`, `SF`, `[A]_v` or `<<A>>_v` names
   `$WF` and so on, as SANY does, not the prime of its subscript.
+  Level errors go on too: an argument's or a bound's level, reported, as
+  by SANY, only where the argument or bound is itself level-correct, and
+  an action where a temporal formula is wanted. So do a subexpression
+  selector's errors (where what it selects has an error of its own,
+  SANY's "Subexpression selection failed") and a label's. Every SANY
+  case in the lint suite now gets all of SANY's errors.
 - With `-dump` and `-continue`, an invariant that fails to evaluate no
   longer writes its state's successors as edges twice, where TLC's
   replay of the step fails before it finds them again.

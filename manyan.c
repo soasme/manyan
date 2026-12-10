@@ -8744,21 +8744,21 @@ static void check_temporal(Expr *e) {
     switch (e->kind) {
     case K_ALWAYS:
         if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_SQACT)
-            semantic_error(e, "[] followed by action not of form [A]_v.");
+            semantic_note(e, "[] followed by action not of form [A]_v.");
         return;
     case K_EVENTUALLY:
         if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_ANGLEACT)
-            semantic_error(e, "<> followed by action not of form <<A>>_v.");
+            semantic_note(e, "<> followed by action not of form <<A>>_v.");
         return;
     case K_LEADSTO: case K_WHILE:
         if (expr_level(e->args[0]) == 2 || expr_level(e->args[1]) == 2)
-            semantic_error(e, "Action used where only temporal formula or state predicate allowed.");
+            semantic_note(e, "Action used where only temporal formula or state predicate allowed.");
         return;
     case X_FORALL: case X_EXISTS:
         if (expr_level(e->args[0]) == 3)
             for (int i = 0; i < e->nb; i++)
                 if (e->bounds[i].set && expr_level(e->bounds[i].set) == 2)
-                    semantic_error(e->bounds[i].set, "Action-level bound of quantified temporal formula.");
+                    semantic_note(e->bounds[i].set, "Action-level bound of quantified temporal formula.");
         return;
     }
 }
@@ -9013,13 +9013,13 @@ static void take(Selection *sel, Expr *e, Def **defs, int n, Seg *seg) {
 static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int op, Scope *sc) {
     if (d->kind == D_RECURSIVE) check_arity(e, d, e->segs[i].n, e->segs[i].args);   /* never defined, as SANY: one being defined */
     if (d->recursive == 2 || d->kind == D_RECURSIVE)
-        semantic_error(seg_at(e, &e->segs[i]), "Subexpression of  `%s' used inside the operator's definition.", S(d->name));
+        { semantic_note(seg_at(e, &e->segs[i]), "Subexpression of  `%s' used inside the operator's definition.", S(d->name)); return NULL; }
     if (!d->body) {   /* as SANY, going on */
         semantic_note(seg_at(e, &e->segs[i]), "Cannot take subexpression of `%s'.", S(d->name));
         return NULL;
     }
     Selection sel = {0};
-    if (e->segs[i].n || !op) check_arity(e, d, e->segs[i].n, e->segs[i].args);
+    if ((e->segs[i].n || !op) && !check_arity(e, d, e->segs[i].n, e->segs[i].args)) return NULL;
     take(&sel, e, d->params, d->nparams, &e->segs[i]);
     Expr *root = d->body;
     if (d->kind == D_FCN) {   /* as SANY, f[x \in S] == e is [x \in S |-> e] */
@@ -9039,20 +9039,20 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
         if (s->sel == 0 && names) {
             Expr *in = cur;
             cur = find_label(cur, s->name, own);
-            if (!cur) semantic_error(seg_at(e, s), "Cannot find label `%s'.", S(s->name));
+            if (!cur) { semantic_note(seg_at(e, s), "Cannot find label `%s'.", S(s->name)); return NULL; }
             if (!declared_in_scope(in, cur, sc))
-                semantic_error(seg_at(e, s), "Accessing subexpression labeled `%s' of ASSUME/PROVE clause within the scope of a declaration\n from outside that declaration's scope.", S(s->name));
-            if (cur->label->n && !cur->label->defs) semantic_error(e, "Cannot take subexpression of `%s'.", S(d->name));
+                { semantic_note(seg_at(e, s), "Accessing subexpression labeled `%s' of ASSUME/PROVE clause within the scope of a declaration\n from outside that declaration's scope.", S(s->name)); return NULL; }
+            if (cur->label->n && !cur->label->defs) { semantic_note(e, "Cannot take subexpression of `%s'.", S(d->name)); return NULL; }
             if ((s->n || !op) && s->n != cur->label->n)
-                semantic_error(seg_at(e, s), "Label `%s' used with wrong number of arguments.", S(s->name));
+                { semantic_note(seg_at(e, s), "Label `%s' used with wrong number of arguments.", S(s->name)); return NULL; }
             take(&sel, e, cur->label->defs, cur->label->n, s);
             own = 1;
         } else if (s->sel == 0) {
             Def *x = NULL;
-            if (cur->kind != X_LET) semantic_error(seg_at(e, s - 1), "A name selector here must be from a LET clause.");
+            if (cur->kind != X_LET) { semantic_note(seg_at(e, s - 1), "A name selector here must be from a LET clause."); return NULL; }
             for (int j = 0; j < cur->ndefs && !x; j++)
                 if (cur->defs[j]->name == s->name) x = cur->defs[j];
-            if (!x || !x->body) semantic_error(seg_at(e, s), "Unknown operator: `%s'.", S(s->name));
+            if (!x || !x->body) { semantic_note(seg_at(e, s), "Unknown operator: `%s'.", S(s->name)); return NULL; }
             take(&sel, e, x->params, x->nparams, s);
             cur = x->body;
             names = 1, own = 0;
@@ -9060,14 +9060,18 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
             names = 0;
         } else {
             int n = 0;
-            if (cur->kind == X_NUM || cur->kind == X_STR) semantic_error(seg_at(e, s), "Selecting subexpression of expression that has none.");
-            if (cur->kind == X_NEW) semantic_error(seg_at(e, s - 1), "Selected a subexpression of a NEW clause of an ASSUME.");   /* at what picked it */
+            if (cur->mod == &builtins_module) {   /* what an error left unresolved: as SANY, going on */
+                semantic_note(seg_at(e, s), "Subexpression selection failed, probably due to an error in the selected expression.");
+                return NULL;
+            }
+            if (cur->kind == X_NUM || cur->kind == X_STR) { semantic_note(seg_at(e, s), "Selecting subexpression of expression that has none."); return NULL; }
+            if (cur->kind == X_NEW) { semantic_note(seg_at(e, s - 1), "Selected a subexpression of a NEW clause of an ASSUME."); return NULL; }   /* at what picked it */
             if (cur->kind == X_STEP && cur->op == S_SUFFICES && cur->args[0]->kind == X_ASSUMEPROVE) {
-                if (!(n = operand(s->sel, 1))) semantic_error(seg_at(e, s), "Accessing non-existent subexpression of a SUFFICES");
+                if (!(n = operand(s->sel, 1))) { semantic_note(seg_at(e, s), "Accessing non-existent subexpression of a SUFFICES"); return NULL; }
                 cur = cur->args[0];
             } else if (cur->kind == X_ASSUMEPROVE) {
                 if ((n = operand(s->sel, cur->n)) && !declared_in_scope(cur, cur->args[n - 1], sc))
-                    semantic_error(seg_at(e, s), "Accessing ASSUME/PROVE clause within the scope of a declaration\n from outside that declaration's scope.");
+                    { semantic_note(seg_at(e, s), "Accessing ASSUME/PROVE clause within the scope of a declaration\n from outside that declaration's scope."); return NULL; }
                 if (n) cur = cur->args[n - 1];
             } else if (cur->kind == X_LET) {
                 if (operand(s->sel, 1)) n = 1, cur = cur->args[0];
@@ -9077,11 +9081,11 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
                     int nbound = 0;
                     for (int b = 0; b < cur->nb; b++) {
                         if (cur->bounds[b].n && !cur->bounds[b].defs)
-                            semantic_error(e, "Cannot take subexpression of `%s'.", S(d->name));
+                            { semantic_note(e, "Cannot take subexpression of `%s'.", S(d->name)); return NULL; }
                         for (int j = 0; j < cur->bounds[b].n && nbound < 64; j++) bound[nbound++] = cur->bounds[b].defs[j];
                     }
                     if (s->sel == SEL_NULL && s->n != nbound)
-                        semantic_error(seg_at(e, s), "Selector with %d argument(s) used for quantifier with %d bound identifier(s).", s->n, nbound);
+                        { semantic_note(seg_at(e, s), "Selector with %d argument(s) used for quantifier with %d bound identifier(s).", s->n, nbound); return NULL; }
                     take(&sel, e, bound, nbound, s);
                     n = 1, cur = cur->args[0];
                 } else if ((n = operand(s->sel, cur->bounds[0].set ? cur->nb : 0))) {
@@ -9089,11 +9093,11 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
                 }
             } else if (cur->kind == X_CASE) {   /* an arm, then its guard or value */
                 int arm = operand(s->sel, cur->n / 2);
-                if (!arm || k + 1 == e->nseg) semantic_error(seg_at(e, s), "Subexpression of CASE must have form !i!j.");
+                if (!arm || k + 1 == e->nseg) { semantic_note(seg_at(e, s), "Subexpression of CASE must have form !i!j."); return NULL; }
                 Seg *j = &e->segs[++k];
                 if (!(n = operand(j->sel, 2)))
-                    semantic_error(seg_at(e, j), "Second selector for CASE subexpression must specify  one of two operands.");
-                if (!(cur = cur->args[2 * arm - 3 + n])) semantic_error(seg_at(e, j), "Selecting OTHER in a CASE statement.");
+                    { semantic_note(seg_at(e, j), "Second selector for CASE subexpression must specify  one of two operands."); return NULL; }
+                if (!(cur = cur->args[2 * arm - 3 + n])) { semantic_note(seg_at(e, j), "Selecting OTHER in a CASE statement."); return NULL; }
             } else if (cur->kind == X_DOT) {
                 if ((n = operand(s->sel, 2)) == 1) cur = cur->args[0];
                 else if (n) {
@@ -9109,15 +9113,17 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
             if (!n || !cur) {
                 char by[32];
                 snprintf(by, sizeof by, "argument selector %d", s->sel);
-                semantic_error(seg_at(e, s), "Nonexistent operand specified by `%s'.", s->sel > 0 ? by : s->sel == SEL_LL ? "<<" : s->sel == SEL_GG ? ">>" : s->sel == SEL_AT ? "@" : "!(...)");
+                semantic_note(seg_at(e, s), "Nonexistent operand specified by `%s'.", s->sel > 0 ? by : s->sel == SEL_LL ? "<<" : s->sel == SEL_GG ? ">>" : s->sel == SEL_AT ? "@" : "!(...)");
+                return NULL;   /* as SANY, going on */
             }
             names = 0, own = 0;
         }
     }
-    if (cur->kind == X_NEW && e != fact_now) semantic_error(e, "Selected a NEW declaration as an expression or operator.");
-    if (cur->kind == X_ASSUMEPROVE && e != fact_now) semantic_error(e, "Selected ASSUME/PROVE instead of expression.");
-    if (sel.missing && !op) semantic_error(e, "Expected %d arguments but found %d.", sel.np, sel.nargs);
-    if (sel.missing && sel.nargs) semantic_error(e, "The operator %s requires %d arguments.", S(e->op), sel.np);
+    /* as SANY, each going on */
+    if (cur->kind == X_NEW && e != fact_now) { semantic_note(e, "Selected a NEW declaration as an expression or operator."); return NULL; }
+    if (cur->kind == X_ASSUMEPROVE && e != fact_now) { semantic_note(e, "Selected ASSUME/PROVE instead of expression."); return NULL; }
+    if (sel.missing && !op) { semantic_note(e, "Expected %d arguments but found %d.", sel.np, sel.nargs); return NULL; }
+    if (sel.missing && sel.nargs) { semantic_note(e, "The operator %s requires %d arguments.", S(e->op), sel.np); return NULL; }
     /* The LET definitions around the subexpression are in scope in it. */
     Expr *lets[64];
     Expr *body = cur;
@@ -9559,9 +9565,9 @@ static void resolve_expr(Expr *e, Scope *sc) {
     int labeled = 0;
     if (e->label && !e->label->defs) {
         Expr *at = label_span(e);
-        if (!in_def_body) semantic_error(at, "Label not in definition or proof step.");
-        if (in_def_body == 2) semantic_error(at, "Label not allowed within scope of declaration in nested ASSUME/PROVE.");
-        if (except_fcn) semantic_error(at, "Labels inside EXCEPT clauses are not yet implemented.");
+        if (!in_def_body) semantic_note(at, "Label not in definition or proof step.");
+        if (in_def_body == 2) semantic_note(at, "Label not allowed within scope of declaration in nested ASSUME/PROVE.");
+        if (except_fcn) semantic_note(at, "Labels inside EXCEPT clauses are not yet implemented.");
         label_bounds = NULL;
         labeled = 1;
     }
@@ -10510,9 +10516,10 @@ static void check_ho_arg(Expr *where, const char *ctx_name, int is_inst, Def *p,
 /* Argument i of op in e, where its level may be at most cap; e itself may be at most max. */
 static void check_argument(Expr *e, const char *op, int i, Expr *a, int cap, int max) {
     if (!a) return;
+    int found = nsemantic_found;
     check_levels(a, cap < max ? cap : max);   /* as SANY, from the inside out */
-    if (expr_level(a) > cap)
-        semantic_error(e, "Level error in applying operator %s:\nThe level of argument %d exceeds the maximum level allowed by the operator.", op, i + 1);
+    if (expr_level(a) > cap && nsemantic_found == found)   /* as SANY, of an argument itself level-correct, going on */
+        semantic_note(e, "Level error in applying operator %s:\nThe level of argument %d exceeds the maximum level allowed by the operator.", op, i + 1);
 }
 
 /* The operands of e, the first of level at most first, the others at most rest. */
@@ -10685,10 +10692,11 @@ static void check_levels_of(Expr *e, int max) {
         int inner = op && max > 2 ? 2 : max;
         for (int i = 0; i < e->nb; i++) {
             Bound *b = &e->bounds[i];
+            int found = nsemantic_found;
             check_levels(b->set, inner);
-            if (op && b->set && expr_level(b->set) > 2) {
+            if (op && b->set && expr_level(b->set) > 2 && nsemantic_found == found) {   /* as SANY, of a range itself level-correct, going on */
                 Expr at = {.mod = e->mod, .l1 = b->line, .c1 = b->col, .l2 = b->line, .c2 = b->col + width(S(b->names[0])) - 1};
-                semantic_error(e, "Level error in applying operator %s:\nThe level of the range for the bounded variable %s \nexceeds the maximum level allowed by the operator.", op, loc_str(&at));
+                semantic_note(e, "Level error in applying operator %s:\nThe level of the range for the bounded variable %s \nexceeds the maximum level allowed by the operator.", op, loc_str(&at));
             }
         }
         for (int i = 0; e->kind == X_EXCEPT && i < e->n - 1; i++) {
@@ -10706,7 +10714,7 @@ static void check_levels_of(Expr *e, int max) {
             int temporal = 0, action = 0;
             for (int i = 0; i < e->n; i++) { int l = expr_level(e->args[i]); temporal |= l == 3; action |= l == 2; }
             if (e->bullet) conn = e->kind == K_AND ? "Conjunction list" : "Disjunction list";
-            if (temporal && action) semantic_error(e, "%s has both temporal formula and action as arguments.", conn);
+            if (temporal && action) semantic_note(e, "%s has both temporal formula and action as arguments.", conn);
         }
         return;
     }
