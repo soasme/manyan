@@ -49,6 +49,9 @@ def stateKey (s : State) : List (List Int) := s.map (·.2.enc)
 unevaluated: such states have one key each (`stateKey_inj`). -/
 def State.plain (vars : List String) (s : State) : Bool := s.map (·.1) == vars && s.all (·.2.ground)
 
+/-- Each value of `s` is in canonical form (`Ref/Canon.lean`). -/
+def State.canonical (s : State) : Bool := s.all fun p => p.2.canon.code == p.2.code
+
 theorem stateKey_inj : ∀ {s s' : State}, s.map (·.1) = s'.map (·.1) →
     (∀ p ∈ s, p.2.ground) → (∀ p ∈ s', p.2.ground) → stateKey s = stateKey s' → s = s'
   | [], [], _, _, _, _ => rfl
@@ -960,7 +963,8 @@ and by that behavior. -/
 theorem Model.validate_sound {md : Model} {trace : List State} {j : Nat} {e : Expr}
     (hv : md.validate trace (some j) (some e) true = .ok true) :
     ∃ (hj : j < trace.length) (f : Formula), toLtl md.c [] false e = .ok f ∧
-      (checked (fun s => md.init.allM (·.holdsInit md.c s)) md.step).Behaves (lasso trace j hj) ∧
+      md.init.allM (·.holdsInit md.c (lasso trace j hj 0)) = .ok true ∧
+      (∀ i, md.step (lasso trace j hj i) (lasso trace j hj (i + 1)) = .ok true) ∧
       (∀ i (hi : i < trace.length), lasso trace j hj i = trace[i]) ∧
       (md.fairness.foldl .and f).Sat (evalAtoms md.atom) (lasso trace j hj) := by
   simp only [Model.validate, bind, Except.bind] at hv
@@ -984,8 +988,8 @@ theorem Model.validate_sound {md : Model} {trace : List State} {j : Nat} {e : Ex
       | nil => simp at hj
       | cons a l => simp [List.getLast!_eq_getLast?_getD, List.getLast?_eq_getElem?]
     rw [hlast] at hst
-    obtain ⟨hb, hat⟩ := lasso_behaves hj hacc hst
-    refine ⟨hb, hat, ?_⟩
+    obtain ⟨h0, hs, hat⟩ := lasso_steps hj hacc hst
+    refine ⟨h0, hs, hat, ?_⟩
     have h := (holdsOnLasso_iff hj _ (by omega) hv).2 rfl
     simpa only [Nat.zero_add] using h
   · simp [hj, pure, Except.pure] at hv
@@ -999,7 +1003,9 @@ def Model.violatedIn (md : Model) (g : Graph) (e : Expr) : M Bool := do
   match ← satisfiable md.c g (md.fairness.foldl .and (← toLtl md.c [] false e)) with
   | none => pure false
   | some (run, j) =>
-    if ← md.validate (run.map (g.states[·]!)) (some j) (some e) true then pure true
+    let trace := run.map (g.states[·]!)
+    if trace.all (fun s => s.plain md.c.w.vars && s.canonical) && (← md.validate trace (some j) (some e) true)
+    then pure true
     else unknown "the tableau's counterexample does not check: a bug in ref"
 
 /-- The states found outside the constraints, the state each is a step

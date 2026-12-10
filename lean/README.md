@@ -789,6 +789,15 @@ mean in the model, in a model that tells apart the values `ref` tells
 apart. `WF_v(A)` and `SF_v(A)` are so read as TLAPS reads them
 (`enabled_iff`).
 
+`model_property_violated_model`: where `ref model` reports a property
+violated, of such a module with no constraints, its counterexample is a
+lasso of states that, in every such model, is a behavior of the
+specification, its first state initial and each step one its actions
+allow, that satisfies that formula: fair, and violating the property,
+each atom meaning what it means in the model (`property_violated_model`;
+`Ltl.sat_mono`: the formula, with no negation, is satisfied under any
+reading of its atoms that agrees with `ref` wherever `ref` answers).
+
 Not proved there yet:
 
 - An atom of a temporal formula TLA⁺ leaves open is not yet read as each

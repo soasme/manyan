@@ -841,10 +841,11 @@ def lasso (tr : List σ) (j : Nat) (h : j < tr.length) (i : Nat) : σ :=
 
 /-- A trace accepted whose last state steps back to its state `j` draws
 a behavior. -/
-theorem lasso_behaves {init : σ → M Bool} {step : σ → σ → M Bool} {tr : List σ} {j : Nat}
+theorem lasso_steps {init : σ → M Bool} {step : σ → σ → M Bool} {tr : List σ} {j : Nat}
     (hj : j < tr.length) (h : accepts init step tr = .ok true)
     (hl : step (tr[tr.length - 1]'(by omega)) tr[j] = .ok true) :
-    (checked init step).Behaves (lasso tr j hj) ∧ ∀ i (hi : i < tr.length), lasso tr j hj i = tr[i] := by
+    init (lasso tr j hj 0) = .ok true ∧ (∀ i, step (lasso tr j hj i) (lasso tr j hj (i + 1)) = .ok true) ∧
+      ∀ i (hi : i < tr.length), lasso tr j hj i = tr[i] := by
   have get : ∀ a b (ha : a < tr.length) (hb : b < tr.length), a = b → tr[a] = tr[b] := by
     intro a b _ _ e; subst e; rfl
   have hat : ∀ i (hi : i < tr.length), lasso tr j hj i = tr[i] := fun i hi =>
@@ -854,13 +855,19 @@ theorem lasso_behaves {init : σ → M Bool} {step : σ → σ → M Bool} {tr :
   | cons s rest =>
     obtain ⟨h1, h2⟩ := andM_ok h
     have hstep := chain_ok h2
-    refine ⟨⟨by rw [hat 0 (by simp)]; exact h1, fun i => .inr ?_⟩, hat⟩
-    show step (lasso _ j hj i) (lasso _ j hj (i + 1)) = .ok true
+    refine ⟨by rw [hat 0 (by simp)]; exact h1, fun i => ?_, hat⟩
     unfold lasso
     rcases lassoAt_succ hj i with e | ⟨e1, e2⟩
     · have := lassoAt_lt hj (i + 1)
       rw [get _ _ _ (by omega) e]; exact hstep _ (by omega)
     · rw [get _ _ _ (by omega) e1, get _ _ _ hj e2]; exact hl
+
+theorem lasso_behaves {init : σ → M Bool} {step : σ → σ → M Bool} {tr : List σ} {j : Nat}
+    (hj : j < tr.length) (h : accepts init step tr = .ok true)
+    (hl : step (tr[tr.length - 1]'(by omega)) tr[j] = .ok true) :
+    (checked init step).Behaves (lasso tr j hj) ∧ ∀ i (hi : i < tr.length), lasso tr j hj i = tr[i] :=
+  let ⟨h0, hs, hat⟩ := lasso_steps hj h hl
+  ⟨⟨h0, fun i => .inr (hs i)⟩, hat⟩
 
 /-! ## Linear-time temporal logic -/
 

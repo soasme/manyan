@@ -603,9 +603,9 @@ theorem Model.validate_violates {md : Model} {O w n} (hc : md.c = tie O w n) {tr
       (∀ i (hi : i < trace.length), lasso trace j hj i = trace[i]) ∧
       (∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) (lasso trace j hj)) ∧
       (f.All (Valued md.c (lasso trace j hj)) → ¬ TSat md.c [] e 0 (lasso trace j hj)) := by
-  obtain ⟨hj, f, hf, hb, hl, hs⟩ := Model.validate_sound hv
+  obtain ⟨hj, f, hf, h0, hst, hl, hs⟩ := Model.validate_sound hv
   rw [foldl_and_sat] at hs
-  refine ⟨hj, f, hf, hb, hl, hs.2, fun hval ht => ?_⟩
+  refine ⟨hj, f, hf, ⟨h0, fun i => .inr (hst i)⟩, hl, hs.2, fun hval ht => ?_⟩
   have hatom : md.atom = atomOf md.c := by funext a s t; simp [Model.atom, atomOf]
   rw [hatom, hc] at hs
   rw [hc] at hf hval ht

@@ -735,7 +735,7 @@ theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
     · cases hv
     next v _ =>
     cases v with
-    | true => cases hv
+    | true => revert hv; split <;> simp [unknown, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
     | false => simp [unknown, throw, throwThe, MonadExceptOf.throw] at hv
   | none =>
   -- the states the search reaches are plain, so their keys tell them apart
@@ -806,7 +806,7 @@ theorem boxViolates_true {c : Ctx} {found e} (h : boxViolates c found e = .ok tr
 /-- Where `violatedIn` finds a violation, the counterexample passed
 `validate`: `Model.validate_sound` says what it is. -/
 theorem Model.violatedIn_true {md : Model} {g e} (h : md.violatedIn g e = .ok true) :
-    ∃ trace j, md.validate trace (some j) (some e) true = .ok true := by
+    ∃ trace j, trace.all (fun s => s.plain md.c.w.vars && s.canonical) = true ∧ md.validate trace (some j) (some e) true = .ok true := by
   unfold Model.violatedIn at h
   simp only [bind, Except.bind] at h
   split at h
@@ -819,9 +819,11 @@ theorem Model.violatedIn_true {md : Model} {g e} (h : md.violatedIn g e = .ok tr
   cases hv : md.validate (run.map (g.states[·]!)) (some j) (some e) true with
   | error => simp [hv] at h
   | ok b =>
-    cases b
-    · simp [hv, unknown, throw, throwThe, MonadExceptOf.throw] at h
-    · exact ⟨_, j, hv⟩
+    by_cases hp : (run.map (g.states[·]!)).all (fun s => s.plain md.c.w.vars && s.canonical) = true
+    · cases b
+      · simp [hv, hp, unknown, throw, throwThe, MonadExceptOf.throw] at h
+      · exact ⟨_, j, hp, hv⟩
+    · simp [hv, hp, unknown, throw, throwThe, MonadExceptOf.throw] at h
 
 /-- Where `ref model` says a property is violated, a state or step TLC
 checks as it finds it (`insideOf_mem`, `outsideOf_mem`) violates its `[]P`
@@ -831,7 +833,8 @@ specification violates it: a lasso `validate` accepts
 theorem Model.check_violated {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, .ok false) ∈ v.properties) :
     ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
       (boxViolates md.c (md.found levels init) e = .ok true ∨
-       ∃ trace j, md.validate trace (some j) (some e) true = .ok true) := by
+       ∃ trace j, trace.all (fun s => s.plain md.c.w.vars && s.canonical) = true ∧
+         md.validate trace (some j) (some e) true = .ok true) := by
   obtain ⟨levels, init, e, hx, hxe, ⟨ho, _⟩ | ⟨_, hv⟩⟩ := Model.check_prop h hm
   · exact ⟨levels, init, e, hx, hxe, .inl ho⟩
   · exact ⟨levels, init, e, hx, hxe, .inr (Model.violatedIn_true hv)⟩
