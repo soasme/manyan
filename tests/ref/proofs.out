@@ -24,6 +24,8 @@ property Moves proved
 OpArg
 invariant Inv proved
 property Moves proved
+FcnProduct
+invariant Inv proved
 Weak
 deadlock proved
 property P proved
@@ -99,7 +101,8 @@ undefined: a configuration without SPECIFICATION or INIT and NEXT
 AssumeFalse
 deadlock proved
 FunDef
-not proved: the module or what is checked of it is not of the fragment
+invariant Inv proved
+deadlock proved
 InstanceParams
 deadlock proved
 InstanceDeclared

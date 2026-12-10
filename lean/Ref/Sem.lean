@@ -623,6 +623,9 @@ def binder (σ : St) (ρ : Env) (b : Binder) (x : String) (S : Val) (body : Expr
   | .map => do c.mkSet (← (← asSet S).mapM fun v => part (at_ v))
   | .fcn => match S with
     | .set l => do c.mkFcn (← l.mapM fun v => do pure (v, ← part (at_ v)))
+    -- Of enumerated factors, a product is kept unevaluated only past `limit`.
+    | .lazy (.product fs) => if fs.all Val.ground then unknown "[x \\in S |-> e] over a product too large to enumerate"
+      else if S.isSet then keep (.fcn S x body ρ) else unknown "[x \\in S |-> e] of a value whose elements TLA⁺ leaves open"
     | _ => if S.isSet then keep (.fcn S x body ρ) else unknown "[x \\in S |-> e] of a value whose elements TLA⁺ leaves open"
   -- `f[x \in S] == e` is `CHOOSE f : f = [x \in S |-> e]`: its values are
   -- TLA⁺'s only where some function satisfies the definition. Over an

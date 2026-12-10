@@ -85,6 +85,14 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {ρ
       fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
     have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
     rcases hb with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
+  | @Core.fcnX _ _ _ y Ss _ _ _ cs cb =>
+    have hS := den_op_congr (fun x hx => a x (.bindSet hx))
+      (fun e he => den_local (cs e he) fun x hx => a x (.bindSet (.arg he hx))) fun e he => (cs e he).not_lambda
+    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
+      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
+    conv => lhs; rw [den]
+    conv => rhs; rw [den]
+    simp only [hS, hB]
   | .letIn _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local cd fun x hx => a x (.letDef hx)]

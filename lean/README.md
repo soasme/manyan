@@ -813,7 +813,8 @@ Not proved there yet:
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
-  environment; `RECURSIVE` operators; an operator passed to an operator
+  environment (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
+  `ref` answering `unknown` for a product too large to enumerate); `RECURSIVE` operators; an operator passed to an operator
   that itself takes one (its kinds `θ`, which `kindsOf` guesses from the
   bodies, must be first-order: a `LAMBDA` or a name with no operator
   parameter, `OpArgOk`); a substitution for a built-in (`Nat <- NatOverride`).

@@ -4776,7 +4776,13 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
         exact ⟨(hl v).1 hv, hg _ hvu⟩
       · obtain ⟨p, hp, e''⟩ := List.mem_map.1 (show v ∈ g.map Prod.fst from eg ▸ (hl v).2 hv)
         exact ⟨p.2, e'' ▸ hp⟩
-    · rename_i hne
+    · split
+      · exact Good.unknown
+      · simp only [hS.isSet, ite_true]
+        exact Good.whole <| Good.pure ⟨_, dF, hS.2.2.1, .inr ⟨_, x, e, ρ', σ, rfl, hS, nofun,
+          fun i hi a ha => body a ha _ (self a _) i (by omega) σ,
+          fun i hi a ha => deep a ha _ (self a _) i hi σ⟩⟩
+    · rename_i hne _
       simp only [hS.isSet, ite_true]
       exact Good.whole <| Good.pure ⟨_, dF, hS.2.2.1, .inr ⟨S, x, e, ρ', σ, rfl, hS, fun l h => absurd h (hne l),
         fun i hi a ha => body a ha _ (self a _) i (by omega) σ,

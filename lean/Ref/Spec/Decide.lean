@@ -233,7 +233,10 @@ def core? (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr �
           core? θ (f :: O) (f :: R) b'
       | _ => false
     | .select => core? θ O R s && core? θ O R body
-    | _ => (if quantB b then setE? θ O R s else core? θ O R s) && core? θ O R body
+    | _ => ((if quantB b then setE? θ O R s else core? θ O R s) ||
+        (b == .fcn && match hs : s with
+          | .op o Ss => o == "\\X" && Ss.attach.all fun ⟨a, _⟩ => core? θ O R a
+          | _ => false)) && core? θ O R body
   | .letIn x ps d body => !decide (x ∈ reserved) &&
     if ps.isEmpty then
       (!decide (x ∈ R) && core? θ O R d && core? θ O R body) ||
@@ -264,6 +267,7 @@ decreasing_by
     | (apply Prod.Lex.left; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ args›; simp at *; omega)
+    | (apply Prod.Lex.left; subst ‹_ = Expr.op _ _›; have := List.sizeOf_lt_of_mem ‹_ ∈ Ss›; simp at *; omega)
     | (apply Prod.Lex.left; have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
     | (apply Prod.Lex.left; have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›;
        cases q; simp at *; omega)
@@ -370,13 +374,23 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         · simp only [Bool.and_eq_true] at h
           exact .select hy hyR (ihc O R s hs h.1) (ihc O R body hb h.2)
         · rename_i hb1 hb2
-          simp only [Bool.and_eq_true] at h
-          obtain ⟨h1, h2⟩ := h
-          split at h1
-          · rename_i hq
-            have hq' : b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map := quantB_eq hq
-            exact .quant hq' hy hyR (ihs O R s hs h1) (ihc O R body hb h2)
-          · exact .bind (fun e => hb1 e) (fun e => hb2 e) hy hyR (ihc O R s hs h1) (ihc O R body hb h2)
+          simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+          obtain ⟨h1 | h1, h2⟩ := h
+          · split at h1
+            · rename_i hq
+              have hq' : b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map := quantB_eq hq
+              exact .quant hq' hy hyR (ihs O R s hs h1) (ihc O R body hb h2)
+            · exact .bind (fun e => hb1 e) (fun e => hb2 e) hy hyR (ihc O R s hs h1) (ihc O R body hb h2)
+          · obtain ⟨hbf, h1⟩ := h1
+            obtain rfl : b = .fcn := by cases b <;> first | rfl | exact absurd hbf (by decide)
+            split at h1
+            · rename_i o Ss
+              simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_attach, true_implies,
+                Subtype.forall] at h1
+              obtain ⟨rfl, h1⟩ := h1
+              exact .fcnX hy hyR (fun a ha => ihc O R a (by have := List.sizeOf_lt_of_mem ha; simp at hs; omega)
+                (h1 a ha)) (ihc O R body hb h2)
+            · cases h1
       | letIn x ps d body =>
         unfold core? at h
         simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h

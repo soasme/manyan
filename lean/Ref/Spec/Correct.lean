@@ -345,6 +345,8 @@ inductive Core (θ : _root_.String → List Bool) : List _root_.String → List 
       Core θ O R (.bind .select x s body)
   | quant {O R} {b : Binder} {x : _root_.String} {s body : Expr} : (b = .all ∨ b = .ex ∨ b = .choose ∨ b = .map) →
       x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R body → Core θ O R (.bind b x s body)
+  | fcnX {O R} {x : _root_.String} {Ss : List Expr} {body : Expr} : x ∉ reserved → x ∉ R →
+      (∀ s ∈ Ss, Core θ O R s) → Core θ O R body → Core θ O R (.bind .fcn x (.op "\\X" Ss) body)
   | letIn {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → Core θ O R d → Core θ O R body →
       Core θ O R (.letIn x [] d body)
   | letSet {O R} {x : _root_.String} {d body : Expr} : x ∉ reserved → x ∉ R → SetE θ O R d → Core θ (x :: O) R body →
@@ -959,6 +961,15 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
         fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
       have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
       rcases hb' with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
+  | @Core.fcnX _ _ _ y Ss body hy _ cs cb =>
+    cases hp with
+    | bind h1 h2 hs hb =>
+      have hS := den_pred_op a hs (fun hps e he => den_pred (cs e he) (hps e he) a) fun e he => (cs e he).not_lambda
+      have hB : ∀ u : U, M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+        fun u => den_pred cb hb (a.cons _ h1 h2 (nr hy).1 (nr hy).2)
+      conv => lhs; rw [den]
+      conv => rhs; rw [den]
+      simp only [hS, hB]
   | @Core.letIn _ _ _ y d body hy _ cd cb =>
     cases hp with
     | letIn h1 h2 _ _ hd hb =>
@@ -1997,6 +2008,37 @@ theorem unchanged_rep {n N O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) 
   · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
 
 
+omit h hι hw hv in
+/-- A product kept unevaluated is of its factors. -/
+theorem product_lazy {vs : List Val} {L : Lazy} (e : Ctx.product vs = .ok (.lazy L)) : L = .product vs := by
+  unfold Ctx.product at e
+  split at e
+  · simp [unknown, throw, throwThe, MonadExceptOf.throw] at e
+  split at e
+  · cases e
+  split at e
+  · split at e
+    · cases e
+    · cases e; rfl
+  · cases e; rfl
+
+omit h hι hv in
+/-- The set operators', of what ref gives their arguments. -/
+theorem eval_setOp {n N O R σ ρ ρ' o args v} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') (ho : o ∈ setOps)
+    (ev : (tie Oracle.exec w n).eval σ ρ (.op o args) = .ok v)
+    (hf : ∀ a ∈ args, ∀ va, (tie Oracle.exec w n).ev σ ρ a = .ok va → (tie Oracle.exec w n).force va = pure va) :
+    ρ'.lookup o = none ∧ ∃ vs, args.mapM ((tie Oracle.exec w n).ev σ ρ) = .ok vs ∧
+      (tie Oracle.exec w n).strict o vs = .ok v := by
+  have ⟨l1, l2⟩ := hr.lookup_op (setOp_reserved o ho).1 (setOp_reserved o ho).2 (setOp_ne_self ho)
+  have hl : (tie Oracle.exec w n).lookup ρ o = none := by rw [lookup_eq, hw, l1]
+  simp only [Ctx.eval] at ev
+  rw [op_set _ hl ho] at ev
+  have hne : o ≠ "app" := by
+    simp only [setOps, List.mem_cons, List.not_mem_nil, or_false] at ho
+    rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  exact ⟨l2, strictOp_vals hne ev hf⟩
+
+
 theorem eval_rep {n N : _root_.Nat}
     (ih : ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ Δ' w N O R ρ ρ' → Core θ O R e →
       (tie Oracle.exec w n).ev σ ρ e = .ok v → Rep M ι v (M.den ρ' e m))
@@ -2158,6 +2200,40 @@ theorem eval_rep {n N : _root_.Nat}
     · rcases hb with rfl | rfl | rfl | rfl <;> cases L <;>
         simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
           MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind, tie_O, Oracle.exec] at ev
+  | fcnX hx hxR cs cb =>
+    rename_i x Ss body
+    have cS : SetE θ O R (.op "\\X" Ss) := .product fun s hs => .core (cs s hs)
+    simp only [Ctx.eval] at ev
+    obtain ⟨S, eS, ev⟩ := bind_ok ev
+    obtain ⟨S₀, es, ef⟩ := bind_ok eS
+    have rS := ihS σ m hs ρ ρ' _ S₀ hr cS es
+    rw [rS.force] at ef; cases ef
+    rcases rS with rS | ⟨⟨L, rfl⟩, -, -⟩
+    · exact binder_rep h hι ih hs hr (by nofun) (by nofun) hx hxR cS.not_any cb rS ev
+    · -- Of factors of the fragment, enumerated, a product is kept unevaluated only past `limit`.
+      obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := by
+        cases n with
+        | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at es
+        | succ k => exact ⟨k, rfl⟩
+      change Val.canon <$> (tie Oracle.exec w k).eval σ ρ (.op "\\X" Ss) = .ok (.lazy L) at es
+      rcases e0 : (tie Oracle.exec w k).eval σ ρ (.op "\\X" Ss) with _ | v₀
+      · rw [e0] at es; cases es
+      rw [e0] at es
+      have hv₀ : v₀ = .lazy L := by
+        cases v₀ <;> simp only [Functor.map, Except.map, Except.ok.injEq] at es <;> unfold Val.canon at es <;>
+          first | exact es.symm ▸ rfl | cases es | (cases es; rfl)
+      subst hv₀
+      have rk : ∀ a ∈ Ss, ∀ va, (tie Oracle.exec w k).ev σ ρ a = .ok va → Rep M ι va (M.den ρ' a m) :=
+        fun a ha va ea => ihLow k (by omega) N (by omega) σ m hs ρ ρ' a va hr (cs a ha) ea
+      obtain ⟨-, vs, e2, e3⟩ := eval_setOp (n := k) hw hr (by decide) e0
+        fun a ha va ea => force_ground _ (rk a ha va ea).1
+      rw [strict_product] at e3
+      cases product_lazy e3
+      obtain ⟨hl, hv'⟩ := mapM_getElem e2
+      have hg : vs.all Val.ground = true := List.all_eq_true.2 fun u hu => by
+        obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hu
+        exact ground_of_Ground (rk _ (List.getElem_mem (hl ▸ hi)) _ (hv' i (hl ▸ hi))).1
+      simp [Ctx.binder, hg, unknown, throw, throwThe, MonadExceptOf.throw] at ev
   | letIn hx hxR cd cb =>
     rename_i x d body
     simp only [Ctx.eval, List.isEmpty_nil, ↓reduceIte] at ev
@@ -2616,22 +2692,6 @@ theorem eval_rep {n N : _root_.Nat}
     have hlen : vs.length = args.length := by simpa using (congrArg List.length hm).symm
     rw [den_pre hr ho hargs, hm]
     exact pre_rep h hι (hlen ▸ ho) hg (hc ▸ e4)
-
-omit h hι hv in
-/-- The set operators', of what ref gives their arguments. -/
-theorem eval_setOp {n N O R σ ρ ρ' o args v} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') (ho : o ∈ setOps)
-    (ev : (tie Oracle.exec w n).eval σ ρ (.op o args) = .ok v)
-    (hf : ∀ a ∈ args, ∀ va, (tie Oracle.exec w n).ev σ ρ a = .ok va → (tie Oracle.exec w n).force va = pure va) :
-    ρ'.lookup o = none ∧ ∃ vs, args.mapM ((tie Oracle.exec w n).ev σ ρ) = .ok vs ∧
-      (tie Oracle.exec w n).strict o vs = .ok v := by
-  have ⟨l1, l2⟩ := hr.lookup_op (setOp_reserved o ho).1 (setOp_reserved o ho).2 (setOp_ne_self ho)
-  have hl : (tie Oracle.exec w n).lookup ρ o = none := by rw [lookup_eq, hw, l1]
-  simp only [Ctx.eval] at ev
-  rw [op_set _ hl ho] at ev
-  have hne : o ≠ "app" := by
-    simp only [setOps, List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  exact ⟨l2, strictOp_vals hne ev hf⟩
 
 omit hι hw hv in
 /-- `{x \in S : P}` kept unevaluated, of an `S` that stands for `A` as `\in`
