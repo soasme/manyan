@@ -884,6 +884,24 @@ def Ltl.Sat (I : α → σ → σ → Bool → Prop) (b : Nat → σ) : Ltl α �
   | .always f => ∀ i, f.Sat I (fun k => b (i + k))
   | .eventually f => ∃ i, f.Sat I (fun k => b (i + k))
 
+/-- Every atom of a formula. -/
+def Ltl.All (P : α → Prop) : Ltl α → Prop
+  | .atom a _ => P a
+  | .tt | .ff => True
+  | .and f g | .or f g => f.All P ∧ g.All P
+  | .always f | .eventually f => f.All P
+
+theorem Ltl.All.imp {P Q : α → Prop} (hPQ : ∀ a, P a → Q a) {f : Ltl α} (h : f.All P) : f.All Q := by
+  induction f with
+  | atom => exact hPQ _ h
+  | tt | ff => trivial
+  | and _ _ ih1 ih2 | or _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
+  | always _ ih | eventually _ ih => exact ih h
+
+theorem Ltl.All.of_foldl_and {P : α → Prop} : ∀ {gs : List (Ltl α)} {f : Ltl α}, (gs.foldl .and f).All P → f.All P
+  | [], _, h => h
+  | g :: _, f, h => (Ltl.All.of_foldl_and (f := .and f g) h).1
+
 section Fairness
 variable (P : α → σ → σ → Bool) (b : Nat → σ) (E A : α)
 

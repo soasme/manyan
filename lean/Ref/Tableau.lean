@@ -429,13 +429,26 @@ variable (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat × Lis
   (block : Array (Option Nat))
 
 /-- What `checkNone` checks, as propositions. -/
+theorem mapM_ok_mem {α β} {f : α → M β} : ∀ {l : List α} {r}, l.mapM f = .ok r → ∀ x ∈ l, ∃ v, f x = .ok v
+  | [], _, _, x, hx => by cases hx
+  | a :: l, r, h, x, hx => by
+    rw [List.mapM_cons] at h
+    rcases ea : f a with err | b
+    · rw [ea] at h; cases h
+    · rcases el : l.mapM f with err | r'
+      · rw [ea, el] at h; cases h
+      · rcases List.mem_cons.1 hx with rfl | hx
+        · exact ⟨b, ea⟩
+        · exact mapM_ok_mem el x hx
+
 theorem checkNone_facts (h : checkNone c g ns root find nodes edges comp block = .ok true) :
     (∀ v < nodes.size, ∀ p ∈ edges[v]!, p.1 < nodes.size ∧ comp[p.1]! ≤ comp[v]! ∧
       (comp[p.1]! = comp[v]! → ∃ e, block[comp[v]!]! = some e ∧ e ∈ p.2)) ∧
     (∀ s ∈ g.init, ∃ i < nodes.size, nodes[i]! = (s, [root])) ∧
     (∀ i < nodes.size, ∀ w ∈ expand ns nodes[i]!.2 ⟨[], [], []⟩, ∀ t ∈ g.succ[nodes[i]!.1]!,
       (∀ a ∈ w.atoms, ∀ e pos, ns[a]! = .atom e pos → g.atom c e nodes[i]!.1 t = .ok pos) →
-      ∃ j < nodes.size, (j, w.deferred) ∈ edges[i]! ∧ nodes[j]! = (t, w.next)) := by
+      ∃ j < nodes.size, (j, w.deferred) ∈ edges[i]! ∧ nodes[j]! = (t, w.next)) ∧
+    (∀ s < g.succ.size, ∀ t ∈ g.succ[s]!, ∀ i < ns.size, ∃ v, nodeAt c g s t ns[i]! = .ok v) := by
   unfold checkNone at h
   dsimp only at h
   split at h
@@ -443,7 +456,13 @@ theorem checkNone_facts (h : checkNone c g ns root find nodes edges comp block =
   next hb =>
   simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true] at hb
   obtain ⟨⟨_, hr⟩, ho⟩ := hb
-  refine ⟨fun v hv p hp => ?_, fun s hs => ?_, fun i hi w hw t ht hm => ?_⟩
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  obtain ⟨_, hrows, h⟩ := peel h
+  refine ⟨fun v hv p hp => ?_, fun s hs => ?_, fun i hi w hw t ht hm => ?_, fun s hs t ht i hi => ?_⟩
   · have := List.all_eq_true.1 hr v (List.mem_range.2 hv)
     have := List.all_eq_true.1 this p hp
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, bne_iff_ne, ne_eq] at this
@@ -496,6 +515,15 @@ theorem checkNone_facts (h : checkNone c g ns root find nodes edges comp block =
       decide_eq_true_eq] at h1
     obtain ⟨⟨j, d⟩, hjd, ⟨hd, hj⟩, hn⟩ := h1
     exact ⟨j, hj, hd ▸ hjd, hn⟩
+  · have hr : (g.succ[s]!.map fun t => (t, ns.map (nodeAt c g s t))) ∈
+        (g.succ.mapIdx fun s ts => ts.map fun t => (t, ns.map (nodeAt c g s t))).toList := by
+      rw [getElem!_pos g.succ s hs]
+      exact Array.mem_toList_iff.2 (Array.mem_iff_getElem.2 ⟨s, by simpa using hs, by simp⟩)
+    obtain ⟨_, hr⟩ := mapM_ok_mem hrows _ hr
+    obtain ⟨_, hr⟩ := mapM_ok_mem hr _ (List.mem_map.2 ⟨t, ht, rfl⟩)
+    obtain ⟨v, hv⟩ := mapM_ok_mem hr (nodeAt c g s t ns[i]!) (by
+      rw [getElem!_pos ns i hi]; simpa using ⟨_, Array.getElem_mem hi, rfl⟩)
+    exact ⟨v, hv⟩
 
 /-- Where `checkNone` accepts what `satisfiable` built for `f`, no
 behavior of `g` satisfies `f`, its atoms meaning what evaluation gives. -/
@@ -505,7 +533,7 @@ theorem tableau_none {f : Formula} (hroot : Rep ns root f)
     ¬ f.Sat (fun a s t pos => g.atom c a s t = .ok pos) b := by
   classical
   intro hs
-  obtain ⟨ranked, rooted, closed⟩ := checkNone_facts c g ns root find nodes edges comp block hc
+  obtain ⟨ranked, rooted, closed, -⟩ := checkNone_facts c g ns root find nodes edges comp block hc
   let I : Expr × Env → Nat → Nat → Bool → Prop := fun a s t pos => g.atom c a s t = .ok pos
   have ways : ∀ k o, (∀ j ∈ o, HoldsAt ns I (fun m => b (k + m)) j) →
       ∃ w ∈ expand ns o ⟨[], [], []⟩, Way.Met ns I (fun m => b (k + m)) w := fun k o h =>
@@ -605,12 +633,20 @@ theorem tableau_none {f : Formula} (hroot : Rep ns root f)
 
 end
 
-/-- Where `satisfiable` says no behavior of `g` satisfies `f`, none does:
-no path of `g` from an initial state, its atoms meaning what evaluation
-gives. -/
-theorem satisfiable_none {c : Ctx} {g : Graph} {f : Formula} (h : satisfiable c g f = .ok none)
-    {b : Nat → Nat} (h0 : b 0 ∈ g.init) (hstep : ∀ k, b (k + 1) ∈ g.succ[b k]!) :
-    ¬ f.Sat (fun a s t pos => g.atom c a s t = .ok pos) b := by
+/-- The atoms of the formula a node numbers are among the nodes. -/
+theorem Rep.atoms {ns : Array Node} : ∀ {i f}, Rep ns i f → i < ns.size →
+    f.All fun a => ∃ j < ns.size, ∃ p, ns[j]! = .atom a p
+  | _, _, .atom h, hi => ⟨_, hi, _, h⟩
+  | _, _, .tt _, _ | _, _, .ff _, _ => trivial
+  | _, _, .and _ ha hb ra rb, hi | _, _, .or _ ha hb ra rb, hi => ⟨ra.atoms (by omega), rb.atoms (by omega)⟩
+  | _, _, .always _ ha ra, hi | _, _, .eventually _ ha ra, hi => ra.atoms (by omega)
+
+/-- Where `satisfiable` finds no behavior of `g` that satisfies `f`, there
+is none, and each atom of `f` has a value on each step of `g`. -/
+theorem satisfiable_none {c : Ctx} {g : Graph} {f : Formula} (h : satisfiable c g f = .ok none) :
+    (f.All fun a => ∀ s < g.succ.size, ∀ t ∈ g.succ[s]!, ∃ v, g.atom c a s t = .ok v) ∧
+    ∀ {b : Nat → Nat}, b 0 ∈ g.init → (∀ k, b (k + 1) ∈ g.succ[b k]!) →
+      ¬ f.Sat (fun a s t pos => g.atom c a s t = .ok pos) b := by
   unfold satisfiable at h
   rcases e : (number f).run #[] with ⟨root, ns⟩
   have hroot : Rep ns root f := by
@@ -631,6 +667,17 @@ theorem satisfiable_none {c : Ctx} {g : Graph} {f : Formula} (h : satisfiable c 
     cases v with
     | false => simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
     | true =>
-      exact tableau_none c g ns root find nodes edges comp block hroot hv h0 hstep
+      obtain ⟨-, -, -, hval⟩ := checkNone_facts c g ns root find nodes edges comp block hv
+      refine ⟨?_, fun h0 hstep => tableau_none c g ns root find nodes edges comp block hroot hv h0 hstep⟩
+      have hs := (number_spec f #[]).2.1
+      rw [show number f #[] = (root, ns) from e] at hs
+      refine Ltl.All.imp ?_ (hroot.atoms hs)
+      rintro a ⟨j, hj, p, hp⟩ s hs t ht
+      obtain ⟨v, hv⟩ := hval s hs t ht j hj
+      rw [hp] at hv
+      unfold nodeAt at hv
+      rcases hga : g.atom c a s t with _ | u
+      · simp [hga, bind, Except.bind] at hv
+      · exact ⟨u, rfl⟩
 
 end Ref

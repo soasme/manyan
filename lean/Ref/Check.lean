@@ -585,7 +585,8 @@ an edge to the node of the step's state and the way's obligations, with
 the `<>`s it puts off; and ranks `comp` that no edge rises along, each
 edge within a rank putting off the `<>` `block` names for it. Then a
 behavior of `g` keeps to one rank, and puts off that `<>` for ever, so
-none satisfies the formula (`tableau_none`). -/
+none satisfies the formula (`tableau_none`). Each atom is evaluated on
+each step, and where one has no value, neither has the formula. -/
 def checkNone (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat × List Nat → Option Nat)
     (nodes : Array (Nat × List Nat)) (edges : Array (List (Nat × List Nat))) (comp : Array Nat)
     (block : Array (Option Nat)) : M Bool := do
@@ -596,6 +597,8 @@ def checkNone (c : Ctx) (g : Graph) (ns : Array Node) (root : Nat) (find : Nat �
   if !(ranked && rooted) then return false
   -- each node's answer on each step of `g`, evaluated once
   let rows := g.succ.mapIdx fun s ts => ts.map fun t => (t, ns.map (nodeAt c g s t))
+  -- each atom has a value on each step of `g`: where one has none, so has the formula
+  let _ ← rows.toList.mapM fun r => r.mapM fun p => p.2.toList.mapM id
   (List.range n).allM fun i =>
     (expand ns nodes[i]!.2 ⟨[], [], []⟩).allM fun w => (rows.getD nodes[i]!.1 []).allM fun (t, row) => do
       let met ← w.atoms.allM fun a => row.getD a (nodeAt c g nodes[i]!.1 t ns[a]!)

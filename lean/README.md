@@ -154,8 +154,11 @@ on such a guard is the branch it takes, and a `CASE` on such guards the
 arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
 `CASE` of several guards TRUE, which chooses among their arms, or of
 guards not constant, is unknown. So where `ref model` says a property holds, it
-holds, so defined, of every fair run of the system it searched along
-which its atoms have values (`Model.check_holds_tsat`); and the fairness
+holds, so defined, of every fair run of the system it searched: it
+evaluates each atom on each step of the graph, and where one has no
+value, neither has the property (`satisfiable_none`,
+`Model.check_holds_tsat`): `[]b ~> (Head(<<>>) = x)` with `b` never
+TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
 of a specification is of its own conjuncts (`mkModel_fairness`), so of
 every run it searched that satisfies the specification, so defined
 (`Model.check_holds_spec`). And a lasso `Model.validate` passes violates the
@@ -773,8 +776,8 @@ Not proved there yet:
 
 - Properties of the model's behavior itself: `TSat` reads atoms,
   `ENABLED` among them, as `ref` evaluates them, and takes the fairness
-  as `ref` reads it and the atoms' having values along the run as
-  premises.
+  as `ref` reads it as a premise. An atom TLA⁺ leaves open is not yet
+  read as each value it may have.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).

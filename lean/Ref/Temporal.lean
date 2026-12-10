@@ -19,13 +19,6 @@ def atomOf (c : Ctx) (a : Expr × Env) (s t : State) : M Bool := holds c s (some
 /-- `e` is true of `b`'s first step. -/
 def Atom (c : Ctx) (ρ : Env) (e : Expr) (b : Nat → State) : Prop := atomOf c (e, ρ) (b 0) (b 1) = .ok true
 
-/-- Every atom of a formula. -/
-def Ltl.All (P : α → Prop) : Ltl α → Prop
-  | .atom a _ => P a
-  | .tt | .ff => True
-  | .and f g | .or f g => f.All P ∧ g.All P
-  | .always f | .eventually f => f.All P
-
 /-- The atom has a value at each step of `b`. -/
 def Valued (c : Ctx) (b : Nat → State) (a : Expr × Env) : Prop := ∀ k, ∃ v, atomOf c a (b k) (b (k + 1)) = .ok v
 
@@ -87,12 +80,6 @@ theorem Ltl.disj_all {f g : Ltl α} (h : (Ltl.disj f g).All P) :
     f.All P ∧ g.All P ∨ (f = .tt ∨ g = .tt) := by
   unfold Ltl.disj at h; split at h <;> simp_all [Ltl.All]
 
-theorem Ltl.All.imp {Q : α → Prop} (hPQ : ∀ a, P a → Q a) {f : Ltl α} (h : f.All P) : f.All Q := by
-  induction f with
-  | atom => exact hPQ _ h
-  | tt | ff => trivial
-  | and _ _ ih1 ih2 | or _ _ ih1 ih2 => exact ⟨ih1 h.1, ih2 h.2⟩
-  | always _ ih | eventually _ ih => exact ih h
 end
 
 theorem Valued.shift {c : Ctx} {b : Nat → State} {a} (h : Valued c b a) (i : Nat) :
@@ -542,19 +529,18 @@ theorem foldl_and_sat {α σ} {I : α → σ → σ → Bool → Prop} {b : Nat 
 /-- Where `ref model` says a property holds, it holds, as *Specifying
 Systems* defines its temporal operators (`TSat`), of every run of the
 system it searched that satisfies the fairness, from an initial state
-and step by step, along which the property's atoms have values. -/
+and step by step: along each, ref finds the property's atoms values. -/
 theorem Model.check_holds_tsat {md : Model} {O w n} (hc : md.c = tie O w n) {v} (h : md.check = .ok v) {x}
     (hm : (x, .ok true) ∈ v.properties) :
     ∃ e init outside f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
       toLtl md.c [] false e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
-        (∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → f.All (Valued md.c run) →
-        TSat md.c [] e 0 run := by
+        (∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run := by
   obtain ⟨e, init, outside, f, hxe, hi, hf, hn⟩ := Model.check_holds h hm
-  refine ⟨e, init, outside, f, hxe, hi, hf, fun run h0 hs hfair hv => ?_⟩
+  refine ⟨e, init, outside, f, hxe, hi, hf, fun run h0 hs hfair => ?_⟩
+  obtain ⟨hv, this⟩ := hn run h0 hs
   have hsat := toLtl_sat (O := O) (w := w) (n := n) [] false e 0 run (hc ▸ hf) (hc ▸ hv)
   have hatom : md.atom = atomOf (tie O w n) := by funext a s t; simp [Model.atom, atomOf, hc]
-  have := hn run h0 hs
   rw [foldl_and_sat, hatom] at this
   rw [hatom] at hfair
   rw [hc]
@@ -589,17 +575,16 @@ theorem mkModel_fairness {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs
 /-- Where `ref model` says a property of a specification holds, it holds,
 as *Specifying Systems* defines its temporal operators, of every run of
 the system it searched that satisfies the specification, fairness and
-all, along which the atoms of both have values. -/
+all, along which the specification's atoms have values. -/
 theorem Model.check_holds_spec {m cfg univ md s} (hm : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s)
     {v} (h : md.check = .ok v) {x} (hx : (x, .ok true) ∈ v.properties) :
     ∃ e init outside F f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
       toLtl md.c [] true (.name s) = .ok F ∧ toLtl md.c [] false e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
-        TSat md.c [] (.name s) 0 run → F.All (Valued md.c run) → f.All (Valued md.c run) →
-        TSat md.c [] e 0 run := by
+        TSat md.c [] (.name s) 0 run → F.All (Valued md.c run) → TSat md.c [] e 0 run := by
   obtain ⟨⟨w, hc⟩, F, hF, hfair⟩ := mkModel_fairness hm hs
   obtain ⟨e, init, outside, f, hxe, hi, hf, hn⟩ := Model.check_holds_tsat hc h hx
-  refine ⟨e, init, outside, F, f, hxe, hi, hF, hf, fun run h0 hst hspec hvF hvf => hn run h0 hst ?_ hvf⟩
+  refine ⟨e, init, outside, F, f, hxe, hi, hF, hf, fun run h0 hst hspec hvF => hn run h0 hst ?_⟩
   have hatom : md.atom = atomOf md.c := by funext a s t; simp [Model.atom, atomOf]
   have hc' : md.c = tie .exec w fuel := hc
   rw [hatom, hc']

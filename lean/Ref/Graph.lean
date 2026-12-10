@@ -700,6 +700,7 @@ theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
     (hx : md.explore = .ok (levels, outside)) (hv : md.violatedIn (graph levels) e = .ok false) :
     ∃ init f, md.initial = .ok (init, outside) ∧ toLtl md.c [] false e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
+        f.All (fun a => ∀ k, ∃ v, md.atom a (run k) (run (k + 1)) = .ok v) ∧
         ¬ (md.fairness.foldl .and f).Sat (evalAtoms md.atom) run := by
   obtain ⟨init, fuel, hi, he, hc⟩ := Model.explore_eq hx
   unfold Model.violatedIn at hv
@@ -707,7 +708,7 @@ theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
   split at hv
   · cases hv
   next f hf =>
-  refine ⟨init, f, hi, hf, fun run h0 hs hsat => ?_⟩
+  refine ⟨init, f, hi, hf, fun run h0 hs => ?_⟩
   split at hv
   · cases hv
   next r hr =>
@@ -730,10 +731,18 @@ theorem Model.violatedIn_false {md : Model} {levels outside} {e : Expr}
     | step _ hst _ => obtain ⟨ts, x, hts, ht⟩ := hst; exact Model.successors_plain hts _ ht
   obtain ⟨b, hb0, hbs, hbst⟩ := graph_path he hc
     (fun s s' ⟨_, r⟩ ⟨_, r'⟩ e => plain_inj (plain r) (plain r') e) h0 hs
-  apply satisfiable_none hr hb0 hbs
   have hrun : run = fun k => (graph levels).states[b k]! := funext fun k => (hbst k).symm
-  rw [hrun] at hsat
-  exact (Ltl.sat_comp (evalAtoms md.atom) (fun i => (graph levels).states[i]!) _ b).2 hsat
+  refine ⟨?_, fun hsat => (satisfiable_none hr).2 hb0 hbs ?_⟩
+  · refine Ltl.All.imp ?_ (Ltl.All.of_foldl_and (satisfiable_none hr).1)
+    intro a ha k
+    have hk : b k < (graph levels).succ.size := Classical.byContradiction fun hk => by
+      have := hbs k
+      rw [getElem!_neg (graph levels).succ (b k) hk] at this
+      cases this
+    rw [hrun]
+    exact ha (b k) hk (b (k + 1)) (hbs k)
+  · rw [hrun] at hsat
+    exact (Ltl.sat_comp (evalAtoms md.atom) (fun i => (graph levels).states[i]!) _ b).2 hsat
 
 /-- Where `ref model` says a property holds, no run of the system it
 searched, from an initial state and step by step, satisfies the fairness
@@ -742,6 +751,7 @@ theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, 
     ∃ e init outside f, (x, e) ∈ md.properties ∧ md.initial = .ok (init, outside) ∧
       toLtl md.c [] false e = .ok f ∧
       ∀ run : Nat → State, run 0 ∈ init → (∀ k, (searched md.successors init).step (run k) (run (k + 1))) →
+        f.All (fun a => ∀ k, ∃ v, md.atom a (run k) (run (k + 1)) = .ok v) ∧
         ¬ (md.fairness.foldl .and f).Sat (evalAtoms md.atom) run := by
   obtain ⟨levels, outside, e, hx, hxe, hv⟩ := Model.check_property h hm
   obtain ⟨init, f, hi, hf, hn⟩ := Model.violatedIn_false hx hv

@@ -1215,8 +1215,7 @@ universe u in
 specification of the fragment with no constraints: each behavior of the
 specification in a model is a run of ref's search, of ref's values, of
 which the property holds as *Specifying Systems* defines its temporal
-operators (`TSat`) where the fairness holds of it and the property's atoms
-have values along it. -/
+operators (`TSat`) where the fairness holds of it. -/
 theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
@@ -1224,19 +1223,19 @@ theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.S
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
-    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+    ∃ e, (x, e) ∈ md.properties ∧
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ Γ, M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
       (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
       ∃ run : _root_.Nat → State, (∀ k, StateOk M ι vars (run k) ∧
           b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
-        ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → f.All (Valued md.c run) → TSat md.c [] e 0 run) := by
+        ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
   obtain ⟨levels, outside, e, hex, -, -⟩ := Model.check_property h hx
   obtain ⟨init, hin, hall⟩ := Model.explore_reachable hex
-  obtain ⟨e, init', outside', f, hxe, hin', hf, hts⟩ := Model.check_holds_tsat hc h hx
+  obtain ⟨e, init', outside', -, hxe, hin', -, hts⟩ := Model.check_holds_tsat hc h hx
   rw [hin] at hin'
   cases hin'
-  refine ⟨e, f, hxe, hf, fun V M hM ι hι hΓw b hb0 hbs => ?_⟩
+  refine ⟨e, hxe, fun V M hM ι hι hΓw b hb0 hbs => ?_⟩
   obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hcon hacon hi hb hin
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hb0 hbs
   exact ⟨run, hok, hts run h0 hs⟩
