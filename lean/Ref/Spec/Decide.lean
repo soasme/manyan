@@ -700,7 +700,7 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
     (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
       (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
-    {r} (h : md.check = .ok r) {x d} (hx : (x, d) ∈ r.invariants) :
+    {x d} (h : md.ReportsInvariant x d) :
     ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
@@ -713,7 +713,7 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨-, hi, hb, he, hk, hak⟩ := specOk?_sound hspec
-  exact invariant_violated (modOk?_sound hok) hc hwd hv hu hi hb he h hx
+  exact invariant_violated (modOk?_sound hok) hc hwd hv hu hi hb he h
 
 universe u in
 /-- Where `ref model` reports an invariant of a module not violated, of
@@ -760,7 +760,7 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h2 : cfg.modConsts =
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
     (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
-    {r} (h : md.check = .ok r) {d} (hd : r.deadlock = some d) :
+    {d} (h : md.ReportsDeadlock d) :
     ∃ a, md.next = some a ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
@@ -769,7 +769,7 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h2 : cfg.modConsts =
         ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
-  exact deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h hd
+  exact deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h
 
 universe u in
 /-- Where `ref model` checks deadlock and reports none, of such a
@@ -900,5 +900,100 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
   obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
     hd''.symm hv''.symm hi hb h hx
   exact ⟨e, f, hxe, hf, trace, j, hj, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨h1, atomOk?_sound h2⟩)⟩
+
+/-- An order of `defs` putting each after those it mentions, where one
+does: a guess `laterOk?` confirms. -/
+def topo (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String := Id.run do
+  let names := defs.map (·.1)
+  let mut placed : List _root_.String := []
+  let mut rest := defs
+  for _ in [0:defs.length] do
+    match rest.find? (fun q => names.all fun y => placed.contains y || !mentions? y q.2.2) with
+    | some q =>
+      placed := placed ++ [q.1]
+      rest := rest.filter (·.1 != q.1)
+    | none => pure ()
+  pure (placed ++ rest.map (·.1))
+
+/-- Which definitions of `defs` are sets (`S`) and which are read only as
+recursive functions or not at all (`Rs`): a guess `modOk?` confirms. -/
+def setsOf (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String × List _root_.String :=
+  Id.run do
+  let N := (defs.filter fun q => q.2.1.isEmpty && match q.2.2 with
+    | .bind .recfcn _ (.name "Nat") (.letIn _ [] (.name "$self") _) => true
+    | _ => false).map (·.1)
+  let mut S := N
+  let mut Rs := N
+  for _ in [0:2 * defs.length + 2] do
+    S := N ++ (defs.filter fun q => q.2.1.isEmpty && !N.contains q.1 && !core? (opsOf defs S) N q.2.2 &&
+      setE? (opsOf defs S) N q.2.2).map (·.1)
+    Rs := N ++ (defs.filter fun q => q.2.1.isEmpty && !N.contains q.1 && !S.contains q.1 &&
+      !core? (opsOf defs S) Rs q.2.2).map (·.1)
+  pure (S, Rs)
+
+/-- The order, sets and opaque definitions the `model_` theorems above
+take, where the module (flattened, as `ref model` reads it), the
+configuration and what `ref model` checks of them are of the fragment. -/
+def fragmentOf? (m : Module) (cfg : Config) (w : World) (md : Ref.Model) :
+    Option (List _root_.String × List _root_.String × List _root_.String) :=
+  let all := substDefs cfg.substs m.defs ++ m.defs
+  let order := topo ((all.foldl (fun acc q => if acc.any (·.1 == q.1) then acc else acc ++ [q]) []).filter
+    fun q => !decide (q.1 ∈ cfg.consts.map (·.1)))
+  let defs := reorder all order
+  let S := (setsOf defs).1
+  let Rs := (setsOf defs).2
+  if cfg.modConsts.isEmpty && cfg.rows.isEmpty && cfg.modSubsts.isEmpty &&
+    cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) &&
+    all.all (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) &&
+    modOk? (constsOf w.defs all.length) defs m.vars S Rs && specOk? (opsOf defs S) Rs md
+  then some (order, S, Rs) else none
+
+/-- What `fragmentOf?` finds meets the premises the `model_` theorems
+share. -/
+theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Model} {order S Rs : List _root_.String}
+    (h : fragmentOf? m cfg w md = some (order, S, Rs)) :
+    cfg.modConsts = [] ∧ cfg.rows = [] ∧ cfg.modSubsts = [] ∧
+    cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
+    (substDefs cfg.substs m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true ∧
+    modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true ∧
+    specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true := by
+  unfold fragmentOf? at h
+  dsimp only at h
+  split at h
+  · rename_i hc
+    simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
+    obtain ⟨⟨⟨⟨⟨⟨h2, h3⟩, h5⟩, hs⟩, ho⟩, hm⟩, hp⟩ := hc
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact ⟨h2, h3, h5, hs, ho, hm, hp⟩
+  · cases h
+
+/-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
+above says it is right in every model of TLAPS's axioms: the invariants,
+deadlock and each property, one line each. -/
+def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List _root_.String :=
+  match fragmentOf? m cfg w md with
+  | none => ["not proved: the module or what is checked of it is not of the fragment"]
+  | some (order, S, Rs) =>
+    let O := opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S
+    let atoms : Ltl (Expr × Env) → List (Expr × Env) := fun f =>
+      let rec go : Ltl (Expr × Env) → List (Expr × Env)
+        | .atom a _ => [a] | .tt | .ff => []
+        | .and f g | .or f g => go f ++ go g
+        | .always f | .eventually f => go f
+      go f
+    md.invariants.map (fun (x, _) => s!"invariant {x} proved") ++
+    (if md.deadlock then
+      [if nextOk? O Rs md then "deadlock proved" else "deadlock not proved"] else []) ++
+    md.properties.map fun (x, e) =>
+      match toLtl md.c [] false e with
+      | .ok f =>
+        if (atoms (md.fairness.foldl .and f)).all (fun a => a.2.isEmpty && atomOk? O Rs a.1) then
+          if md.constraints.isEmpty && md.actionConstraints.isEmpty then s!"property {x} proved"
+          else s!"property {x} proved where it holds"
+        else s!"property {x} not proved"
+      | .error _ => s!"property {x} not proved"
 
 end Ref.Spec.Model

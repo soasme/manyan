@@ -637,6 +637,47 @@ theorem Model.cut_deadlock {md : Model} {fuel levels cut outside invs d}
   obtain ⟨init, hi, hs⟩ := Model.exploreTo_ok hx
   exact ⟨init, n, ρ, hi, hn, k, s.1, rfl, (exploreTo_sound hs k s hk).1, hm⟩
 
+/-- `ref model` reports the invariant `x` violated at depth `d`: by the
+whole search, or by one it cut short. -/
+def Model.ReportsInvariant (md : Model) (x : String) (d : Nat) : Prop :=
+  (∃ r, md.check = .ok r ∧ (x, d) ∈ r.invariants) ∨
+  ∃ fuel levels cut outside invs dl, md.exploreTo fuel = .ok (levels, cut, outside) ∧
+    md.errors levels outside = .ok (invs, dl) ∧ (x, d) ∈ invs
+
+/-- `ref model` reports a deadlock at depth `d`: by the whole search, or
+by one it cut short. -/
+def Model.ReportsDeadlock (md : Model) (d : Nat) : Prop :=
+  (∃ r, md.check = .ok r ∧ r.deadlock = some d) ∨
+  ∃ fuel levels cut outside invs, md.exploreTo fuel = .ok (levels, cut, outside) ∧
+    md.errors levels outside = .ok (invs, some d)
+
+/-- An invariant `ref model` reports violated is false at a state
+reachable in `d - 1` steps, or at one TLC finds outside the constraints
+at `d`. -/
+theorem Model.reports_invariant {md : Model} {x d} (h : md.ReportsInvariant x d) :
+    ∃ e init outside, (x, e) ∈ md.invariants ∧ md.initial = .ok (init, outside) ∧
+      ((∃ k s, d = k + 1 ∧ (searched md.successors init).Reach k s ∧ holds md.c s none [] e = .ok false) ∨
+       (d = 1 ∧ ∃ t is, md.initStates = .ok is ∧ t ∈ is ∧ md.inModel none t = .ok false ∧
+          holds md.c t none [] e = .ok false) ∨
+       (∃ k s ss t, d = k + 2 ∧ (searched md.successors init).Reach k s ∧ md.steps s = .ok ss ∧ t ∈ ss ∧
+          stateKey t ≠ stateKey s ∧ md.inModel (some s) t = .ok false ∧ holds md.c t none [] e = .ok false)) := by
+  rcases h with ⟨r, h, hm⟩ | ⟨fuel, levels, cut, outside, invs, dl, hx, he, hm⟩
+  · exact Model.check_invariant_witness h hm
+  · obtain ⟨e, init, hxe, hi, hw⟩ := Model.cut_invariant hx he hm
+    exact ⟨e, init, outside, hxe, hi, hw⟩
+
+/-- A deadlock `ref model` reports is a state reachable in `d - 1` steps
+from which the next-state action allows no step. -/
+theorem Model.reports_deadlock {md : Model} {d} (h : md.ReportsDeadlock d) :
+    ∃ init outside n ρ, md.initial = .ok (init, outside) ∧ md.next = some (n, ρ) ∧
+      ∃ k s, d = k + 1 ∧ (searched md.successors init).Reach k s ∧ md.moves (n, ρ) s = .ok false := by
+  rcases h with ⟨r, h, hd⟩ | ⟨fuel, levels, cut, outside, invs, hx, he⟩
+  · obtain ⟨levels, outside, n, ρ, hex, hn, k, s, hk, hat, hm⟩ := Model.check_deadlock h hd
+    obtain ⟨init, fuel, hi, he, -⟩ := Model.explore_eq hex
+    exact ⟨init, outside, n, ρ, hi, hn, k, s.1, hk, (explore_sound he k s hat).1, hm⟩
+  · obtain ⟨init, n, ρ, hi, hn, k, s, hk, hr, hm⟩ := Model.cut_deadlock hx he
+    exact ⟨init, outside, n, ρ, hi, hn, k, s, hk, hr, hm⟩
+
 theorem mapM_mem {α β} {f : α → M β} : ∀ {l : List α} {r}, l.mapM f = .ok r → ∀ y ∈ r, ∃ x ∈ l, f x = .ok y
   | [], r, h, y, hy => by simp [List.mapM_nil, pure, Except.pure] at h; subst h; cases hy
   | a :: l, r, h, y, hy => by

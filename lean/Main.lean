@@ -1,6 +1,7 @@
 import Ref.Trace
 import Ref.Validate
 import Ref.Print
+import Ref.Spec.Decide
 
 /-!
 `ref` reads lines from its input and writes one line for each.
@@ -223,6 +224,24 @@ def model (args : List String) : IO UInt32 := do
   | .error why => IO.println s!"error: {why}"
   pure 0
 
+/-- Which verdicts of `ref model` (with no universe) are theorems
+(`Spec.Model.proofReport`), one line each. -/
+def proof (args : List String) : IO UInt32 := do
+  let (mPath, cPath) ← match args with
+    | [m, c] => pure (m, c)
+    | _ => throw (IO.userError "usage: ref proof M.tla M.cfg")
+  let (m, own) ← match parseModules (← IO.FS.readFile mPath) with
+    | .ok (m :: own) => pure (m, own)
+    | .ok [] => IO.println "error: no module"; return 0
+    | .error why => IO.println s!"error: {why}"; return 0
+  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
+  match parseConfig (← IO.FS.readFile cPath) with
+  | .error why => IO.println s!"error: {why}"
+  | .ok cfg => IO.println <| answer do
+    let m ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++ cfg.modConsts.map (fun (n, x, _) => (n, x)))
+    pure ("\n".intercalate (Spec.Model.proofReport m cfg (← mkWorld m cfg) (← mkModel m cfg none)))
+  pure 0
+
 /-- `r`, its error saying it came from state `k` (from 1). -/
 def atState (k : Nat) (r : M α) : M α :=
   match r with
@@ -427,6 +446,7 @@ def nextStates (args : List String) : IO UInt32 :=
 def main (args : List String) : IO UInt32 := do
   match args with
   | "model" :: rest => model rest
+  | "proof" :: rest => proof rest
   | "trace" :: rest => checkTrace rest
   | "validate" :: rest => validateTrace rest
   | "next" :: rest => nextStates rest

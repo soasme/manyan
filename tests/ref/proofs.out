@@ -1,0 +1,166 @@
+DieHard
+invariant NotSolved proved
+deadlock proved
+Rich
+invariant NotAllDone proved
+deadlock proved
+Live
+deadlock proved
+property P proved
+Fair
+deadlock proved
+property P proved
+Weak
+deadlock proved
+property P proved
+Strong
+deadlock proved
+property P proved
+Gen
+deadlock proved
+Constrained
+invariant Inv proved
+deadlock proved
+Ungen
+deadlock proved
+Partial
+invariant Inv proved
+deadlock proved
+NoExt
+undefined: -, an operator of Naturals, which NoExt does not extend
+Stutter
+deadlock proved
+property P proved
+Queue
+deadlock proved
+Steps
+
+Monolith
+property Done proved
+Nested
+property Done proved
+Table
+not proved: the module or what is checked of it is not of the fragment
+Primed
+not proved: the module or what is checked of it is not of the fragment
+Forms
+not proved: the module or what is checked of it is not of the fragment
+scope/Trailing
+invariant Two proved
+deadlock proved
+scope/Inside
+invariant Two proved
+deadlock proved
+scope/Deep
+invariant Three proved
+deadlock proved
+Assign
+invariant Inv proved
+Bag
+not proved: the module or what is checked of it is not of the fragment
+BagScope
+undefined: Cardinality, an operator of FiniteSets, which BagScope does not extend
+Labels
+invariant Inv proved
+deadlock proved
+Flip
+deadlock proved
+property P proved
+Order
+deadlock proved
+PrimedEnabled
+not proved: the module or what is checked of it is not of the fragment
+Undecided
+invariant Inv proved
+deadlock proved
+OpConst
+not proved: the module or what is checked of it is not of the fragment
+Preamble
+deadlock proved
+LetInstance
+invariant Inv proved
+deadlock proved
+Assumes
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+AssumeFalse
+deadlock proved
+FunDef
+not proved: the module or what is checked of it is not of the fragment
+InstanceParams
+deadlock proved
+InstanceDeclared
+deadlock proved
+ConstrainedProps
+property Below proved where it holds
+property NoFour proved where it holds
+property Never6 proved where it holds
+ConstrainedFair
+property Stay proved where it holds
+property NotOne proved where it holds
+property Not5 proved where it holds
+property Never9 proved where it holds
+property Ends proved where it holds
+OpenEnabled
+not proved: the module or what is checked of it is not of the fragment
+UnboundKept
+deadlock proved
+AssumeNamedFalse
+deadlock proved
+Keeps
+deadlock proved
+OverrideIn
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+LetInstances
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+Locals
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+Unnamed
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+LetCapture
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+NestedParams
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+OpSubst
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+Theorems
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+LetImplicit
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+LetRecursive
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+CfgNames
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+Deep
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+SubstConst
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+Unbounded
+invariant Inv proved
+deadlock proved
+UnboundedDeadlock
+deadlock proved
+Parts
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+ExceptLazy
+undefined: a configuration without SPECIFICATION or INIT and NEXT
+ConstSub
+property P proved
+property Q proved
+property R proved
+property S proved
+KeptStep
+property P proved
+property Q proved
+OpenProperty
+invariant Inv proved
+property P proved
+OverStd
+unknown: [OverStdLib] Nat in the configuration, where Nat may be an operator of a standard module OverStdLib uses
+Library
+unknown: INSTANCE Randomization, a library module the reference does not have
+CaseProp
+deadlock proved
+property Prop proved
+property Two not proved
+property None not proved
+property Oth proved

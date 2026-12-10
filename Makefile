@@ -279,7 +279,8 @@ test-ref: $(REF) proofs-ref
 	  ../../$(REF) trace $$m.tla $$m.cfg $$t $$u | diff -u $$m.$$t$$u.out - || fail=1; \
 	done < cases; while read -r m u; do \
 	  ../../$(REF) model $$m.tla $$m.cfg $$u | diff -u $$m$$u.model.out - || fail=1; \
-	done < models; ../../$(REF) < exprs | diff -u exprs.out - || fail=1; \
+	done < models; while read -r m u; do [ -z "$$u" ] && { echo "$$m"; ../../$(REF) proof $$m.tla $$m.cfg; }; \
+	done < models | diff -u proofs.out - || fail=1; ../../$(REF) < exprs | diff -u exprs.out - || fail=1; \
 	cut -f1 exprs | ../../$(REF) print > /dev/null || fail=1; \
 	../../$(REF) print < prints | diff -u prints.out - || fail=1; exit $$fail
 	$(REF) print $$(git ls-files '*.tla' ':!tests/lint')

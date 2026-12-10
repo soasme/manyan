@@ -175,12 +175,14 @@ namespace Ref
 -- the module and what it checks of the fragment, is false at a state a run of the specification reaches
 -- (`Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkModel_ctx Spec.Model.constsOf_eq Spec.Model.reorder_lookup Spec.Model.DefsRep.congr Spec.Model.model_invariant_violated
--- An invariant `ref model` reports not violated, of such a configuration with no constraints, holds at every state
+-- An invariant `ref model` reports not violated, of such a configuration, holds at every state
 -- of every behavior of the specification (`Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.model_world Spec.Model.model_invariant_holds
 -- The same of deadlock, the next-state action of the fragment too (`Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.nextOk?_sound Spec.Model.model_deadlock_reached Spec.Model.model_deadlock_free
 #assert_axioms Spec.Model.model_property_holds Spec.Model.model_property_holds_model
 #assert_axioms Spec.Model.model_property_violated_model
+-- What `ref proof` reports proved meets those premises; a verdict of a search cut short is covered too.
+#assert_axioms Spec.Model.fragmentOf?_sound Model.reports_invariant Model.reports_deadlock
 
 end Ref

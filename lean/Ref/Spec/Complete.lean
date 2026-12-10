@@ -1364,7 +1364,8 @@ theorem invariant_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.
   exact (fragment_holds hM hι mo hΓw hwd rfl (stRep_state hok) (he x e hxe) hh).2 rfl
 
 universe u in
-/-- Where `ref model` reports a deadlock, a run of the specification ends
+/-- Where `ref model` reports a deadlock, by the whole search or one cut
+short, a run of the specification ends
 at a state from which the next-state action allows no step, to any state
 of the model's, in every model where the constants and the run's states
 are as ref has them. The module, its initial predicate's conjuncts, its
@@ -1376,16 +1377,15 @@ theorem deadlock_reached {Γ : List (_root_.String × Val)} {defs : List (_root_
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
-    {r} (h : md.check = .ok r) {d} (hd : r.deadlock = some d) :
+    {d} (h : md.ReportsDeadlock d) :
     ∃ a, md.next = some a ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ Γ, M.Wf ι q.2) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
       (specSys M ι Γ defs md).init (p 0) ∧ (∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1))) ∧
       ∀ m' : _root_.String → V, (∀ x ∉ vars, m' x = M.default) →
         ¬ M.holds (M.sem (M.constScope ι Γ) defs a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
-  obtain ⟨levels, outside, nx, ρ, hex, hnx, k, s, -, hk, hmv⟩ := Model.check_deadlock h hd
-  obtain ⟨init, fuel, hin, he, -⟩ := Model.explore_eq hex
-  obtain ⟨is, his, p, h0, hs, hpk⟩ := reach_run hin (explore_sound he k s hk).1
+  obtain ⟨init, outside, nx, ρ, hin, hnx, k, s, -, hk, hmv⟩ := Model.reports_deadlock h
+  obtain ⟨is, his, p, h0, hs, hpk⟩ := reach_run hin hk
   refine ⟨(nx, ρ), hnx, k, p, fun V M hM ι hι hΓw hpw => ?_⟩
   obtain ⟨ok, hinit, hstep⟩ := run_sound mo hc hwd hwv hu hi hb his h0 hs V M hM ι hι hΓw hpw
   refine ⟨hinit, hstep, fun m' hm' hh => ?_⟩

@@ -742,7 +742,7 @@ axioms where the module's constants and the states are as `ref` has
 them (`Wf`).
 
 `model_invariant_violated` (`Ref/Spec/Decide.lean`): where `ref model`
-reports an invariant violated, a run of the specification, its initial
+reports an invariant violated, by its whole search or one cut short, a run of the specification, its initial
 predicate and each step its actions allow, ends at a state the
 invariant is false of, in every such model. Its premises are checkers
 that run (`modOk?`, `specOk?`): the module's definitions, its initial
@@ -808,6 +808,14 @@ Not proved there yet:
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).
+
+`ref proof M.tla M.cfg` says which of `ref model`'s verdicts (with no
+universe) these theorems cover, one line for each invariant, for
+deadlock and for each property: `proved`, `not proved`, or `proved where
+it holds` (a property of a specification with constraints). It runs the
+checkers on the order, sets and opaque definitions it guesses
+(`fragmentOf?`, `fragmentOf?_sound`). `make test-ref` pins its answer
+for each model of `tests/ref` (`proofs.out`).
 
 `ref` evaluates the initial predicate as enumeration does, the state as
 the next from none (`Ltl.holdsInit`); the claims above read it, as TLA⁺

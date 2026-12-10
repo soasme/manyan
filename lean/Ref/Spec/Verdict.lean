@@ -165,8 +165,8 @@ theorem run_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       (hb _ hbe).2 h1).2 rfl
 
 universe u in
-/-- Where `ref model` reports an invariant violated, a run of the
-specification ends at a state the invariant is false of, in every model
+/-- Where `ref model` reports an invariant violated, by the whole search
+or one cut short, a run of the specification ends at a state the invariant is false of, in every model
 where the module's constants and the run's states are as ref has them.
 The module, its initial predicate's conjuncts, its actions and the
 invariants are of the fragment. -/
@@ -177,13 +177,13 @@ theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_roo
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     (he : ∀ x e, (x, e) ∈ md.invariants → Core (opsOf defs S) Rs e)
-    {r} (h : md.check = .ok r) {x d} (hx : (x, d) ∈ r.invariants) :
+    {x d} (h : md.ReportsInvariant x d) :
     ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ Γ, M.Wf ι q.2) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
       (specSys M ι Γ defs md).init (p 0) ∧ (∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1))) ∧
       ¬ M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι (p k) (p k))) := by
-  obtain ⟨e, init, outside, hxe, hin, hw⟩ := Model.check_invariant_witness h hx
+  obtain ⟨e, init, outside, hxe, hin, hw⟩ := Model.reports_invariant h
   have run : ∃ is, md.initStates = .ok is ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), p 0 ∈ is ∧
       (∀ i < k, ∃ ss, md.steps (p i) = .ok ss ∧ p (i + 1) ∈ ss) ∧ Ref.holds md.c (p k) none [] e = .ok false := by
     rcases hw with ⟨k, s, -, hr, hf⟩ | ⟨-, t, is, his, ht, -, hf⟩ | ⟨k, s, ss, t, -, hr, hss, hts, -, -, hf⟩
