@@ -1,0 +1,21 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Live was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ last = "init"
+/\ x = 0
+
+State 2: <Up line 10, col 7 to line 10, col 41 of module view_counterexample_rebuilt>
+/\ last = "up"
+/\ x = 1
+
+State 3: <Up line 10, col 7 to line 10, col 41 of module view_counterexample_rebuilt>
+/\ last = "up"
+/\ x = 2
+
+State 4: Stuttering
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13

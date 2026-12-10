@@ -25567,15 +25567,16 @@ static int holds_on_lasso(TF *t, Value ***ls, int n, int cyc, int pos) {
 
 /* The values of the n states ls of a counterexample, as TLC rebuilds them
    from Init, each from the one before (replay): what that evaluates prints
-   again, and each holds the sets it was made with, unless a view or
-   symmetry may make it another. A simulation prints the behavior it kept. */
+   again, and each holds the sets it was made with. Under a view or
+   symmetry it is the step's successor, which may be another than the state
+   kept with its fingerprint. A simulation prints the behavior it kept. */
 static Value ***lasso_values(int *ls, int n) {
     Value ***v = NEWN(Value **, n);
     for (int i = 0; i < n; i++) {
         v[i] = simulating ? sim_made[ls[i]] : state_values(ls[i]);
         if (simulating) continue;
         replay(i ? v[i - 1] : NULL, v[i], i);
-        if (!view_expr && !nsymmetry) v[i] = replay_match;
+        v[i] = replay_match;
     }
     return v;
 }

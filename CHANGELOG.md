@@ -31,6 +31,12 @@ Unreleased:
 - With `-workers N` and temporal properties, the initial states are
   computed by the workers, where Manyan computed them alone; it evaluates
   the properties on each as it merges them, in order.
+- A temporal property's counterexample under a `VIEW` or `SYMMETRY` is
+  printed, as TLC prints it, with each state the successor of the one
+  before. Manyan printed the state it had kept with that fingerprint,
+  which another step may have made first, so a variable the view leaves
+  out could show a value the step printed does not give it. (PR 123, by
+  Sergey Drozdkov.)
 
 - A module's PlusCal translation is checked as SANY checks it: SANY's
   warning that the algorithm or its translation changed since the one
