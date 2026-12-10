@@ -1,0 +1,4 @@
+states 8
+init 1
+depth 4
+invariant Small 4

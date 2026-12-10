@@ -14,6 +14,10 @@ FairEach
 deadlock proved
 property Each proved
 property Both proved
+RecSubset
+invariant Bound proved
+invariant Small proved
+deadlock proved
 Weak
 deadlock proved
 property P proved

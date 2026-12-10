@@ -118,6 +118,21 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
         simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
         exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
     rw [den, den]; simp only [hS, hB]
+  | @Core.recfcnSet _ _ x f s b hx _ _ cs _ cb =>
+    have hS := den_local_set cs fun x hx => a x (.bindSet hx)
+    have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
+    have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
+        (.letIn f [] (.name "$self") b) =
+        M.den ((f, .exp fun _ => F) :: (x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) b := fun F u ρ₀ => by
+      rw [den]; simp [den, List.lookup, hsx]
+    have hB : ∀ (F u : U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
+        (.letIn f [] (.name "$self") b) = M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
+        (.letIn f [] (.name "$self") b) := fun F u => by
+      rw [hL, hL]
+      exact den_local cb (Agree.unders [(f, _), (x, _), ("$self", _)] fun z hz hn => by
+        simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
+        exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
+    rw [den, den]; simp only [hS, hB]
   | @Core.letRecNat _ _ g y a' b' body _ hy _ _ cI _ _ cb =>
     have hD := den_natRec (M := M) hy (by rw [den, den, a _ (.letDef (.bindSet .name))])
       (fun _ _ a' => den_local cI a') fun z hz h1 h2 _ => a z (.letDef (.bindBody h2 (.letBody h1 hz)))

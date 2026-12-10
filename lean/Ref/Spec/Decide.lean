@@ -174,7 +174,8 @@ def core? (O R : List _root_.String) : Expr → Bool
     match b with
     | .recfcn =>
       match body with
-      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) && core? O R s &&
+      | .letIn f ps (.name z) b' => ps.isEmpty && z == "$self" && !decide (f ∈ reserved) &&
+          (core? O R s || (setE? O R s && !(Expr.letIn f [] (.name "$self") b').byPred y)) &&
           core? (f :: O) (f :: R) b'
       | _ => false
     | .select => core? O R s && core? O R body
@@ -298,7 +299,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? O
             simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff, Bool.not_eq_true',
               decide_eq_false_iff_not] at h
             obtain ⟨⟨⟨⟨rfl, rfl⟩, hf⟩, hcs⟩, hcb⟩ := h
-            exact .recfcn hy hyR hf (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb)
+            rcases Bool.or_eq_true_iff.1 hcs with hcs | hcs
+            · exact .recfcn hy hyR hf (ihc O R s hs hcs) (ihc _ _ b' (by simp at hb; omega) hcb)
+            · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcs
+              exact .recfcnSet hy hyR hf (ihs O R s hs hcs.1) hcs.2 (ihc _ _ b' (by simp at hb; omega) hcb)
           · cases h
         · simp only [Bool.and_eq_true] at h
           exact .select hy hyR (ihc O R s hs h.1) (ihc O R body hb h.2)

@@ -22,7 +22,9 @@ record sets too), `\subseteq`, `\subset`, `\supseteq`, `\supset`,
 `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; recursive
 functions `f[x \in S] == e` over a set ref enumerates (`recfcn_rep`: ref's
 function is the one `CHOOSE` picks, the only one satisfying the
-definition, as ref finds `e`'s values with `f` applied only deeper);
+definition, as ref finds `e`'s values with `f` applied only deeper), `S`
+a value or a set expression such as `SUBSET T` (`recfcnSet`: where ref
+answers, it enumerated `S`);
 `LET f[x \in Nat] == IF x = 0 THEN a ELSE b IN e`, `f` applied in `a`
 nowhere and in `b` only at `x - 1` (`natRec_rep`); `SelectSeq(s, LAMBDA x : P)` of a sequence (`selectOf_seq`); `STRING` as a set; records
 `[h1 |-> e1, ...]`; `[f EXCEPT ![k]... = e, ...]`, `@` in `e`; and `CASE`,
@@ -337,6 +339,9 @@ inductive Core : List _root_.String → List _root_.String → Expr → Prop
   | case {O R} {arms : List (Expr × Expr)} {other : Option Expr} : (∀ a ∈ arms, Core O R a.1) →
       (∀ a ∈ arms, Core O R a.2) → (∀ o ∈ other, Core O R o) → Core O R (.case arms other)
   | recfcn {O R} {x f : _root_.String} {s b : Expr} : x ∉ reserved → x ∉ R → f ∉ reserved → Core O R s →
+      Core (f :: O) (f :: R) b → Core O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
+  | recfcnSet {O R} {x f : _root_.String} {s b : Expr} : x ∉ reserved → x ∉ R → f ∉ reserved → SetE O R s →
+      (Expr.letIn f [] (.name "$self") b).byPred x = false →
       Core (f :: O) (f :: R) b → Core O R (.bind .recfcn x s (.letIn f [] (.name "$self") b))
   | appSelf {O R f a} : f ∈ O → f ∈ R → Core O R a → Core O R (.op "app" [.name f, a])
   | letRecNat {O R} {f x : _root_.String} {a b body : Expr} : f ∉ reserved → x ∉ reserved → x ∉ R → x ≠ f →
@@ -921,6 +926,24 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core O R e) {k f x}
     | bind _ _ _ hb => cases hb with | letIn _ _ _ _ hd _ => cases hd with | name _ h => exact absurd rfl h
     | recfcn h1 h2 h3 h4 hs hb =>
       have hS := den_pred cs hs a
+      have hsy : ("$self" == y) = false := by simp; rintro rfl; exact hy (by simp [reserved])
+      have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
+          (.letIn g [] (.name "$self") b) =
+          M.den ((g, .exp fun _ => F) :: (y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) b := fun F u ρ₀ => by
+        rw [den]; simp [den, List.lookup, hsy]
+      have hB : ∀ (F u : U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
+          (.letIn g [] (.name "$self") b) = M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
+          (.letIn g [] (.name "$self") b) := fun F u => by
+        rw [hL, hL]
+        exact den_pred cb hb (((a.cons _ (ne_of_reserved a.hf (by simp [reserved])).symm
+          (ne_of_reserved a.hx (by simp [reserved])).symm (by decide) (by decide)).cons _ h1 h2 (nr hy).1 (nr hy).2).cons
+          _ h3 h4 (nr hg).1 (nr hg).2)
+      rw [den, den]; simp only [hS, hB]
+  | @Core.recfcnSet _ _ y g s b hy _ hg cs _ cb =>
+    cases hp with
+    | bind _ _ _ hb => cases hb with | letIn _ _ _ _ hd _ => cases hd with | name _ h => exact absurd rfl h
+    | recfcn h1 h2 h3 h4 hs hb =>
+      have hS := den_pred_set cs hs a
       have hsy : ("$self" == y) = false := by simp; rintro rfl; exact hy (by simp [reserved])
       have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
           (.letIn g [] (.name "$self") b) =
@@ -2179,6 +2202,32 @@ theorem eval_rep {n N : _root_.Nat}
       | set hcl _ =>
         exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
     | _ => simp [Ctx.binder, unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ev
+  | @recfcnSet _ _ x f s b hx hxR hf cs hbp cb =>
+    simp only [Ctx.eval] at ev
+    obtain ⟨S, eS, ev⟩ := bind_ok ev
+    obtain ⟨S₀, es, ef⟩ := bind_ok eS
+    have rS := ihS σ m hs ρ ρ' s S₀ hr cs es
+    have cS := ev_canon es
+    rw [rS.force] at ef; cases ef
+    rcases rS with ⟨gS, wS, eS'⟩ | ⟨⟨L, rfl⟩, -, -⟩
+    · rw [den]; simp only
+      rw [eS']
+      cases gS with
+      | @set l gl =>
+        unfold Ctx.binder at ev
+        simp only at ev
+        obtain ⟨L, eL, ev⟩ := bind_ok ev
+        unfold Ctx.whole at eL
+        split at eL
+        · simp [unknown, throw, throwThe, MonadExceptOf.throw] at eL
+        cases eL
+        cases cS with
+        | set hcl _ =>
+          exact recfcn_rep h hι ihLow hs hr (by omega) hx hxR hf cb (fun u hu => ⟨gl u hu, wf_set.1 wS u hu⟩) hcl ev
+      | _ => simp [Ctx.binder, unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ev
+    · unfold Ctx.binder at ev
+      simp only at ev
+      cases L <;> simp [hbp, unknown, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at ev
   | @appSelf _ _ f a hfO hfR ca =>
     have ⟨l1, l2⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
     have hl : (tie Oracle.exec w n).lookup ρ "app" = none := by rw [lookup_eq, hw, l1]
