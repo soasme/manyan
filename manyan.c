@@ -3721,23 +3721,6 @@ static int binder_ahead(void) {
 }
 
 static _Noreturn void semantic_error(Expr *where, const char *fmt, ...);
-/* The first semantic error met as a module parses: SANY reports it once
-   the module parses, after any parse error. */
-static Module *load_module(int name, Module *from, int at);
-static Module *extendee(Module *m, int i);
-static Expr *parsed_error_at;
-static const char *parsed_error;
-static void semantic_error_later(Expr *where, const char *fmt, ...) {
-    if (parsed_error_at) return;
-    char msg[1024];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(msg, sizeof msg, fmt, ap);
-    va_end(ap);
-    parsed_error_at = where, parsed_error = xstrdup(msg);
-}
-
-static void check_file_name(Module *m, const char *name);
 static const char *sany_name(int op);
 static Expr **parse_args(int *n);
 static Expr *mk_op(Tok *t, int op, int n, Expr **args);
@@ -4197,11 +4180,14 @@ static Expr *parse_primary(void) {
                 finish(e);
                 return e;
             }
-            if (is_op(peek(), "]")) {   /* SANY's error once the module parses */
+            if (is_op(peek(), "]")) {   /* [A]: SANY's error as it resolves it */
                 next();
                 P->limit = saved;
-                semantic_error_later(mk_expr(X_NAME, t), "Unsupported expression type `['.");
-                return first;
+                e = mk_expr(X_SQACT, t);
+                e->n = 1;
+                e->args = args_array(&first, 1);
+                finish(e);
+                return e;
             }
             syntax_error("expected ]_, ->, or EXCEPT");
         }
@@ -4532,7 +4518,8 @@ static Def *parse_definition(int local) {
    resolver once M is read. */
 static Def *parse_instance(Tok *start, int name) {
     Def *d = new_def(D_INST, name, start);
-    d->target = (Module *)(intptr_t)expect_ident();   /* the module's name until resolved */
+    /* the module's name until resolved: as SANY, of I == INSTANCE M a keyword too */
+    d->target = (Module *)(intptr_t)(name && peek()->kind == T_KW ? next()->id : expect_ident());
     int n = 0;
     if (is_kw(peek(), "WITH")) {
         next();
@@ -4847,7 +4834,7 @@ static Module *parse_module(Module *outer) {
     m->pos = mstart->pos; m->line = mstart->line;
     next();
     expect_kw("MODULE");
-    m->name = expect_ident();
+    m->name = peek()->kind == T_KW ? next()->id : expect_ident();   /* as SANY, a keyword too: MODULE ELSE */
     if (peek()->kind != T_SEP) syntax_error("expected ----");
     Tok *mhdr = next();
     m->hdr_end = mhdr->end; m->hdr_eline = mhdr->eline;
@@ -4969,25 +4956,6 @@ static Module *parse_module(Module *outer) {
         unit_span(add_unit(m, 0, d, NULL, NULL, local), first, prev_tok(), 0, 0);
     }
     P->mod = saved_mod;
-    if (parsed_error_at) {
-        Expr *at = parsed_error_at;
-        const char *msg = parsed_error;
-        parsed_error_at = NULL;
-        /* As SANY, every module parses before an error of one's meaning:
-           a module it uses that is missing, or does not parse, first, and
-           a file named otherwise. */
-        if (!outer && !fmt_mode && P->file) {
-            const char *base = last_slash(P->file) ? last_slash(P->file) + 1 : P->file;
-            char *name = xstrndup(base, strlen(base) > 4 ? strlen(base) - 4 : strlen(base));
-            check_file_name(m, name);
-            xfree(name);
-        }
-        for (int i = 0; !fmt_mode && i < m->nextends; i++) extendee(m, i);   /* -fmt reads one file */
-        for (int i = 0; !fmt_mode && i < m->nunits; i++)
-            if (m->units[i].kind == 1 || (m->units[i].kind == 0 && m->units[i].def->kind == D_INST))
-                load_module((int)(intptr_t)m->units[i].def->target, m, m->units[i].def->where->pos);
-        semantic_error(at, "%s", msg);
-    }
     return m;
 }
 
@@ -9045,7 +9013,10 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
     if (d->kind == D_RECURSIVE) check_arity(e, d, e->segs[i].n, e->segs[i].args);   /* never defined, as SANY: one being defined */
     if (d->recursive == 2 || d->kind == D_RECURSIVE)
         semantic_error(seg_at(e, &e->segs[i]), "Subexpression of  `%s' used inside the operator's definition.", S(d->name));
-    if (!d->body) semantic_error(seg_at(e, &e->segs[i]), "Cannot take subexpression of `%s'.", S(d->name));
+    if (!d->body) {   /* as SANY, going on */
+        semantic_note(seg_at(e, &e->segs[i]), "Cannot take subexpression of `%s'.", S(d->name));
+        return NULL;
+    }
     Selection sel = {0};
     if (e->segs[i].n || !op) check_arity(e, d, e->segs[i].n, e->segs[i].args);
     take(&sel, e, d->params, d->nparams, &e->segs[i]);
@@ -9184,7 +9155,9 @@ static void unknown_path(Expr *e) {
     if (!strcmp(first, "TRUE") || !strcmp(first, "FALSE") || !strcmp(first, "BOOLEAN") || !strcmp(first, "STRING")) {
         Expr at = *e;
         at.l2 = at.l1, at.c2 = at.c1 + width(first) - 1;
-        semantic_error(&at, "Cannot take subexpression of `%s'.", first);
+        semantic_note(&at, "Cannot take subexpression of `%s'.", first);
+        unresolved(e);
+        return;
     }
     Buf name = {0};
     int last = 0;
@@ -9251,10 +9224,14 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
             m = d->target;
             d = NULL;
         } else if (i + 1 < e->nseg) {
-            if (d->kind != D_OP && d->kind != D_THM && d->kind != D_FCN && d->kind != D_RECURSIVE)   /* before its arguments, as SANY */
-                semantic_error(seg_at(e, s), "Cannot take subexpression of `%s'.", S(d->name));
+            if (d->kind != D_OP && d->kind != D_THM && d->kind != D_FCN && d->kind != D_RECURSIVE) {   /* before its arguments, as SANY, going on */
+                semantic_note(seg_at(e, s), "Cannot take subexpression of `%s'.", S(d->name));
+                unresolved(e);
+                return;
+            }
             resolve_call_args(d, s, sc, e);
             d = subexpression(e, d, i, &args, &nargs, want_arity > 0, sc);
+            if (!d) { unresolved(e); return; }
             if (want_arity > 0 && def_arity(d) != want_arity) {   /* as SANY, it goes on */
                 semantic_note(e, "Expected arity %d but found operator of arity %d.", want_arity, def_arity(d));
                 unresolved(e);
@@ -9656,6 +9633,13 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
         unresolved(e);
         return;
     }
+    if (e->kind == X_SQACT && e->n == 1) {   /* [A] without its subscript: as SANY, at the [, A unresolved */
+        Expr at = *e;
+        at.l2 = at.l1, at.c2 = at.c1;
+        semantic_note(&at, "Unsupported expression type `['.");
+        unresolved(e);
+        return;
+    }
     if (e->kind == X_TUPLE && e->field) {   /* {<<a, b>> \in S}: as SANY, a binder without its : */
         semantic_note(e, "Unexpected token found.");
         semantic_note(e, "Need name or step number here, not `N_IdentifierTuple'.");
@@ -9978,6 +9962,25 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
     return after;
 }
 
+static CtxNames context_enumeration(Module *m);
+
+/* t's declarations in the order SANY's Context.getByClass gives them, its
+   context's. */
+static int *sany_decl_order(Module *t) {
+    CtxNames c = context_enumeration(t);
+    int *order = NEWN(int, t->ndecls ? t->ndecls : 1), m = 0;
+    for (int k = 0; k < c.n; k++)
+        for (int i = 0; i < t->ndecls; i++)
+            if (c.a[k].def == t->decls[i]) order[m++] = i;
+    for (int i = 0; i < t->ndecls && m < t->ndecls; i++) {   /* any it misses, as declared */
+        int seen = 0;
+        for (int q = 0; q < m && !seen; q++) seen = order[q] == i;
+        if (!seen) order[m++] = i;
+    }
+    xfree(c.a);
+    return order;
+}
+
 static void resolve_def(Def *d, Scope *sc) {
     d->mod = cur_module;
     Scope *inner = sc, *saved_lb = label_bounds;
@@ -10021,20 +10024,26 @@ static void resolve_def(Def *d, Scope *sc) {
             int pname = d->subst_decl[j]->name, legal = 0;
             for (int k = 0; k < j; k++)
                 if (d->subst_decl[k]->name == pname)
-                    semantic_error(d->subst_expr[j], "Multiple substitutions for symbol '%s' in substitution.", S(pname));
+                    semantic_note(d->subst_expr[j], "Multiple substitutions for symbol '%s' in substitution.", S(pname));
             for (int i = 0; i < t->ndecls && !legal; i++) legal = t->decls[i]->name == pname;
-            if (!legal)
-                semantic_error(d->subst_decl[j]->where, "Identifier '%s' is not a legal target of a substitution. \n"
+            if (!legal)   /* as SANY, each, going on */
+                semantic_note(d->subst_decl[j]->where, "Identifier '%s' is not a legal target of a substitution. \n"
                                "A legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n"
                                "(Also, check for warnings about multiple declarations of this same identifier.)", S(pname));
         }
         Def **decls = NEWN(Def *, t->ndecls);
         Expr **exprs = NEWN(Expr *, t->ndecls);
-        for (int i = 0; i < t->ndecls; i++) {
-            Def *decl = t->decls[i];
-            decls[i] = decl;
-            for (int j = 0; j < d->nsubst; j++)
-                if (d->subst_decl[j]->name == decl->name) exprs[i] = d->subst_expr[j];
+        /* As SANY, the substitutions written, in order (of two for a name the
+           first), then those implied, in the order of its context. */
+        int *seq = NEWN(int, t->ndecls ? t->ndecls : 1), nseq = 0, *order = sany_decl_order(t);
+        for (int i = 0; i < t->ndecls; i++) decls[i] = t->decls[i];
+        for (int j = 0; j < d->nsubst; j++)
+            for (int i = 0; i < t->ndecls; i++)
+                if (!exprs[i] && decls[i]->name == d->subst_decl[j]->name) exprs[i] = d->subst_expr[j], seq[nseq++] = i;
+        for (int k = 0; k < t->ndecls; k++) if (!exprs[order[k]]) seq[nseq++] = order[k];
+        for (int q = 0; q < nseq; q++) {
+            int i = seq[q];
+            Def *decl = decls[i];
             if (!exprs[i]) {
                 Expr *ref = NEW(Expr);
                 if (d->where) *ref = *d->where;
@@ -10047,11 +10056,14 @@ static void resolve_def(Def *d, Scope *sc) {
                 ref->segs = NEW(Seg);
                 ref->segs->name = decl->name;
                 ref->op = decl->name;
-                if (ref->kind == X_NAME && !scope_lookup(inner, decl->name) && !module_lookup(cur_module, decl->name)) {
-                    Buf at = {0};
+                if (!scope_lookup(inner, decl->name) && !module_lookup(cur_module, decl->name) && !(decl->arity && is_core_op(decl->name))) {
+                    Buf at = {0};   /* as SANY, going on, nothing in its place */
                     file_loc_text(&at, decl->where);
-                    semantic_error(d->where, "Substitution missing for symbol %s declared at %s \nand instantiated in module %s.",
+                    semantic_note(d->where, "Substitution missing for symbol %s declared at %s \nand instantiated in module %s.",
                                    S(decl->name), at.s, S(cur_module->name));
+                    unresolved(ref);
+                    exprs[i] = ref;
+                    continue;
                 }
                 Sym *sm = module_lookup(cur_module, decl->name);
                 Def *same = scope_lookup(inner, decl->name);
@@ -10342,9 +10354,9 @@ static void resolve_module(Module *m) {
     }
     for (int i = 0; i < nundefined_rec; i++)
         semantic_note(undefined_rec[i]->where, "Symbol %s declared in RECURSIVE statement but not defined.", S(undefined_rec[i]->name));
-    if (nsemantic_found) {   /* SANY's errors so far, printed as it goes on to the next module; no levels checked */
-        m->failed = nsemantic_found > found;
-        print_semantic_errors();
+    if (nsemantic_found) {   /* SANY's errors so far, printed as it goes on to the next module (a nested one's with its file's); no levels checked */
+        m->failed = !m->outer && nsemantic_found > found;
+        if (!m->outer) print_semantic_errors();
         m->resolved = 2;
         cur_module = saved;
         return;
@@ -10363,8 +10375,8 @@ static void resolve_module(Module *m) {
         else if (u->kind == 1 || (u->kind == 0 && u->def->kind != D_CONST && u->def->kind != D_VAR)) check_def_levels(u->def);
     }
     if (nsemantic_found) {   /* the errors of its levels SANY goes on past */
-        m->failed = 1;
-        print_semantic_errors();
+        m->failed = !m->outer;
+        if (!m->outer) print_semantic_errors();
         m->resolved = 2;
         cur_module = saved;
         return;
@@ -23005,8 +23017,6 @@ static void ctx_put(CtxNames *c, CtxName e) {
     c->a[c->n++] = e;
 }
 
-static CtxNames context_enumeration(Module *m);
-
 /* The symbols of m's context, in the order SANY adds them. */
 static CtxNames context_names(Module *m) {
     CtxNames c = {0};
@@ -23056,17 +23066,29 @@ static unsigned java_hash(const char *s) {
     return h & 0x7fffffff;
 }
 
+/* Whether SANY's context of m holds its built-in operators: a module of
+   its own file starts with them, and one extending such a module takes
+   them in. */
+static int context_builtins(Module *m) {
+    if (!m->outer) return 1;
+    for (int i = 0; i < m->nextends; i++)
+        if (context_builtins(extendee(m, i))) return 1;
+    return 0;
+}
+
 /* The symbols of m's context, in the order its Hashtable enumerates them:
-   the table holds SANY's built-in operators, put in reverse, then the
-   symbols. It starts with 11 buckets and grows to 2n + 1 when it is three
-   quarters full, putting each bucket's entries, from the last bucket to
-   the first, at the head of their new bucket. */
+   the table holds SANY's built-in operators, copied in reverse into a
+   module of its own file and merged in order into one extending it, then
+   the symbols. It starts with 11 buckets and grows to 2n + 1 when it is
+   three quarters full, putting each bucket's entries, from the last bucket
+   to the first, at the head of their new bucket. */
 static CtxNames context_enumeration(Module *m) {
     CtxNames c = context_names(m);
-    int nbuiltins = (int)(sizeof sany_builtins / sizeof *sany_builtins) - 1, nkeys = nbuiltins + c.n;
-    unsigned *hash = xmalloc(sizeof(unsigned) * (size_t)nkeys);
-    int *link = xmalloc(sizeof(int) * (size_t)nkeys);
-    for (int k = 0; k < nkeys; k++) hash[k] = java_hash(k < nbuiltins ? sany_builtins[nbuiltins - 1 - k] : c.a[k - nbuiltins].name);
+    int nbuiltins = context_builtins(m) ? (int)(sizeof sany_builtins / sizeof *sany_builtins) - 1 : 0, nkeys = nbuiltins + c.n;
+    unsigned *hash = xmalloc(sizeof(unsigned) * (size_t)(nkeys ? nkeys : 1));
+    int *link = xmalloc(sizeof(int) * (size_t)(nkeys ? nkeys : 1));
+    for (int k = 0; k < nkeys; k++)
+        hash[k] = java_hash(k < nbuiltins ? sany_builtins[m->outer ? k : nbuiltins - 1 - k] : c.a[k - nbuiltins].name);
     int cap = 11, count = 0, *head = xmalloc(sizeof(int) * (size_t)cap);
     for (int i = 0; i < cap; i++) head[i] = -1;
     for (int k = 0; k < nkeys; k++) {
@@ -34792,6 +34814,7 @@ static void fmt_expr_body(Fmt *f, Expr *e, int indent, int flat, int open_ok) {
         fmt_puts(f, e->kind == X_SQACT ? "[" : "<<");
         fmt_expr(f, e->args[0], indent, flat, 1);
         fmt_close_line(f, indent);
+        if (e->n == 1) { fmt_puts(f, "]"); return; }   /* [A], as written */
         fmt_puts(f, e->kind == X_SQACT ? "]_" : ">>_");
         int par = subscript_needs_parens(e->args[1]);
         if (par) fmt_puts(f, "(");
@@ -35082,7 +35105,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(parsed_error_at); Z(parsed_error); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
     Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);

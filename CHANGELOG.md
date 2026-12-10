@@ -56,6 +56,14 @@ Unreleased:
   level error. A theorem or assumption may be named `TRUE`, `BOOLEAN` and
   so on, as SANY parses it, to the error that it redefines the built-in;
   the name still means the built-in.
+  An instance's substitution errors go on too: a target that is no
+  declaration, one substituted twice, and each declaration left
+  unsubstituted (an operator constant's too), these in the order of
+  SANY's context of the module. So do `[A]` without its subscript and a
+  subexpression of what has none. A nested module's errors are its file's,
+  printed once, with no "Substitution error" where it is instantiated.
+  As SANY, a module may be named by a keyword, `MODULE ELSE`, and so
+  instantiated, `I == INSTANCE ELSE`.
 - With `-dump` and `-continue`, an invariant that fails to evaluate no
   longer writes its state's successors as edges twice, where TLC's
   replay of the step fails before it finds them again.

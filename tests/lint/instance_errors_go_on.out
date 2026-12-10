@@ -1,0 +1,46 @@
+SEMANTIC ERROR
+line 13, col 9 to line 13, col 9 of module instance_errors_go_on
+Cannot take subexpression of `x'.
+line 14, col 26 to line 14, col 29 of module instance_errors_go_on
+Identifier 'Wrap' is not a legal target of a substitution.
+A legal target must be a declared CONSTANT or VARIABLE in the module being instantiated.
+(Also, check for warnings about multiple declarations of this same identifier.)
+line 14, col 54 to line 14, col 54 of module instance_errors_go_on
+Multiple substitutions for symbol 'Val' in substitution.
+line 14, col 1 to line 14, col 54 of module instance_errors_go_on
+Substitution missing for symbol queue declared at line 4, col 20 to line 4, col 24 of module Procs
+and instantiated in module instance_errors_go_on.
+line 14, col 1 to line 14, col 54 of module instance_errors_go_on
+Substitution missing for symbol pc declared at line 4, col 11 to line 4, col 12 of module Procs
+and instantiated in module instance_errors_go_on.
+line 14, col 1 to line 14, col 54 of module instance_errors_go_on
+Substitution missing for symbol N declared at line 3, col 11 to line 3, col 11 of module Procs
+and instantiated in module instance_errors_go_on.
+line 14, col 1 to line 14, col 54 of module instance_errors_go_on
+Substitution missing for symbol mem declared at line 4, col 15 to line 4, col 17 of module Procs
+and instantiated in module instance_errors_go_on.
+line 14, col 1 to line 14, col 54 of module instance_errors_go_on
+Substitution missing for symbol F declared at line 3, col 26 to line 3, col 29 of module Procs
+and instantiated in module instance_errors_go_on.
+line 14, col 1 to line 14, col 54 of module instance_errors_go_on
+Substitution missing for symbol Procs declared at line 3, col 14 to line 3, col 18 of module Procs
+and instantiated in module instance_errors_go_on.
+line 15, col 1 to line 15, col 32 of module instance_errors_go_on
+Substitution missing for symbol A declared at line 9, col 11 to line 9, col 11 of module instance_errors_go_on
+and instantiated in module instance_errors_go_on.
+line 15, col 1 to line 15, col 32 of module instance_errors_go_on
+Substitution missing for symbol w declared at line 10, col 14 to line 10, col 14 of module instance_errors_go_on
+and instantiated in module instance_errors_go_on.
+line 15, col 1 to line 15, col 32 of module instance_errors_go_on
+Substitution missing for symbol v declared at line 10, col 11 to line 10, col 11 of module instance_errors_go_on
+and instantiated in module instance_errors_go_on.
+line 15, col 1 to line 15, col 32 of module instance_errors_go_on
+Substitution missing for symbol D declared at line 9, col 20 to line 9, col 20 of module instance_errors_go_on
+and instantiated in module instance_errors_go_on.
+line 15, col 1 to line 15, col 32 of module instance_errors_go_on
+Substitution missing for symbol B declared at line 9, col 14 to line 9, col 14 of module instance_errors_go_on
+and instantiated in module instance_errors_go_on.
+line 16, col 6 to line 16, col 6 of module instance_errors_go_on
+Unsupported expression type `['.
+line 16, col 18 to line 16, col 24 of module instance_errors_go_on
+Unknown operator: `Unknown'.
