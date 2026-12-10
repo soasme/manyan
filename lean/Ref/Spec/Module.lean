@@ -155,6 +155,11 @@ theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {�
     rw [den, den, denFields_eq, denFields_eq,
       List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe =>
         den_local_set (cf fe hfe) fun x hx => a x (.fieldSet hfe hx)]
+  | @SetE.filter _ _ y s _ _ _ cs cb =>
+    have hS := den_local_set cs fun x hx => a x (.bindSet hx)
+    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
+      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
+    rw [den, den]; simp only [hS, hB]
 end
 
 theorem den_local_natRec {O R : List _root_.String} {f x : _root_.String} {a b : Expr} (hn : NatRecOk O R f x a b)

@@ -140,7 +140,7 @@ namespace Ref
 #assert_axioms Spec.Model.natRec_fix Spec.Model.den_pred Spec.Model.natRec_rep Spec.Model.natRec_eval
 -- Of a set expression (`SetE`: `Nat`, `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, `\cup`, `\cap`, `\`), what ref gives,
 -- enumerated or kept unevaluated, stands for the set (`Ref/Spec/Lazy.lean`, `Ref/Spec/Correct.lean`).
-#assert_axioms Spec.Model.ev_set_sound Spec.Model.subseteq_memRep Spec.Model.cup_setRep Spec.Model.cap_setRep Spec.Model.setminus_setRep Spec.Model.subset_setRep Spec.Model.seq_setRep Spec.Model.funSet_setRep Spec.Model.product_setRep Spec.Model.recordSet_setRep
+#assert_axioms Spec.Model.memRep_filter Spec.Model.ev_set_sound Spec.Model.subseteq_memRep Spec.Model.cup_setRep Spec.Model.cap_setRep Spec.Model.setminus_setRep Spec.Model.subset_setRep Spec.Model.seq_setRep Spec.Model.funSet_setRep Spec.Model.product_setRep Spec.Model.recordSet_setRep
 -- `Cardinality` of n distinct elements is n, as FiniteSets defines it by a recursive function, and `a ^ b` the power
 -- `CHOOSE`n; ref's of an enumerated set is (`Ref/Spec/Card.lean`, `Ref/Spec/Lazy.lean`).
 #assert_axioms Spec.Model.card_enum Spec.Model.card_rep Spec.Model.powOf_ofInt Spec.Model.powOf_ofInt_neg Spec.Model.pow_rep

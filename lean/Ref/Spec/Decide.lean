@@ -225,6 +225,8 @@ def setE? (O R : List _root_.String) : Expr → Bool
         (decide (o ∈ ["\\cup", "\\cap", "\\"]) && setE? O R a && setE? O R b)
     | _ => false
   | .recordSet fs => fs.attach.all fun ⟨fe, _⟩ => setE? O R fe.2
+  | .bind b x s p => core? O R (.bind b x s p) ||
+      (b matches .filter) && !decide (x ∈ reserved) && !decide (x ∈ R) && setE? O R s && core? O R p
   | e => core? O R e
 termination_by e => (sizeOf e, 1)
 decreasing_by
@@ -401,6 +403,13 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? O
       simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
       exact .recordSet fun fe hm => ihs O R fe.2 (by have := List.sizeOf_lt_of_mem hm; cases fe; simp at *; omega)
         (h fe hm)
+    | bind b x s p =>
+      unfold setE? at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      rcases h with h | ⟨⟨⟨⟨hb, h1⟩, h2⟩, hs⟩, hp⟩
+      · exact .core (hc O R _ hn h)
+      · cases b <;> simp at hb
+        exact .filter h1 h2 (ihs O R s (by simp at hn; omega) hs) (hc O R p (by simp at hn; omega) hp)
     | _ => unfold setE? at h; exact .core (hc O R _ hn h)
 
 theorem core?_sound {O R : List _root_.String} {e : Expr} (h : core? O R e = true) : Core O R e :=

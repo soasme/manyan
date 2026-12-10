@@ -15,19 +15,19 @@ open Ref
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U}
 
-/-- `v` stands for the set `S` as `\in` asks of it, at every depth. -/
-def MemRep (M : Model U) (ι : _root_.String → U) (w : World) (v : Val) (S : U) : Prop :=
-  ∀ n a r, Ground a → M.Wf ι a → (tie Oracle.exec w n).mem a v = .ok r →
+/-- `v` stands for the set `S` as `\in` asks of it, at depths to `K`. -/
+def MemRep (M : Model U) (ι : _root_.String → U) (w : World) (K : _root_.Nat) (v : Val) (S : U) : Prop :=
+  ∀ n, n ≤ K → ∀ a r, Ground a → M.Wf ι a → (tie Oracle.exec w n).mem a v = .ok r →
     (r = true ↔ M.holds (M.mem (M.ofVal ι a) S))
 
 theorem force_ground (c : Ctx) {v : Val} (g : Ground v) : c.force v = pure v := by
   cases g <;> rfl
 
-variable (h : M.Axioms) {w : World}
+variable (h : M.Axioms) {w : World} {K : _root_.Nat}
 include h
 
-theorem memRep_of_rep {v : Val} {S : U} (hι : ∀ x y, ι x = ι y → x = y) (r : Rep M ι v S) : MemRep M ι w v S :=
-  fun _ _ _ ga wa e => (holds_of_rep (mem_rep h hι ⟨ga, wa, rfl⟩ r e)).symm
+theorem memRep_of_rep {v : Val} {S : U} (hι : ∀ x y, ι x = ι y → x = y) (r : Rep M ι v S) : MemRep M ι w K v S :=
+  fun _ _ _ _ ga wa e => (holds_of_rep (mem_rep h hι ⟨ga, wa, rfl⟩ r e)).symm
 
 omit h in
 theorem tie_mem_succ (k : _root_.Nat) : (tie Oracle.exec w (k + 1)).mem = (tie Oracle.exec w k).member := rfl
@@ -42,7 +42,7 @@ theorem apart_not_ok {n : _root_.Nat} {why : _root_.String} {r : Bool} :
     (tie Oracle.exec w n).O.apart why ≠ .ok r := by
   simp [tie_O, Oracle.exec, undef, throw, throwThe, MonadExceptOf.throw]
 
-theorem memRep_nat : MemRep M ι w (.lazy .nat) M.Nat := fun n a r ga _ e => by
+theorem memRep_nat : MemRep M ι w K (.lazy .nat) M.Nat := fun n _ a r ga _ e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -54,7 +54,7 @@ theorem memRep_nat : MemRep M ι w (.lazy .nat) M.Nat := fun n a r ga _ e => by
       rw [ofVal_int, ofInt_mem_Nat h]; simp
     | _ => exact absurd e apart_not_ok
 
-theorem memRep_int : MemRep M ι w (.lazy .int) M.Int := fun n a r ga _ e => by
+theorem memRep_int : MemRep M ι w K (.lazy .int) M.Int := fun n _ a r ga _ e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -68,17 +68,17 @@ theorem memRep_int : MemRep M ι w (.lazy .int) M.Int := fun n a r ga _ e => by
 
 omit h in
 /-- `\A x \in l : x \in S` of an enumerated set, as `\in` answers of `S`. -/
-theorem all_memRep {v : Val} {S : U} (r : MemRep M ι w v S) {k : _root_.Nat} {l : List Val}
+theorem all_memRep {v : Val} {S : U} (r : MemRep M ι w K v S) {k : _root_.Nat} (hk : k ≤ K) {l : List Val}
     (gl : ∀ u ∈ l, Ground u ∧ M.Wf ι u) {b : Bool}
     (e : strictAll (l.map ((tie Oracle.exec w k).mem · v)) = .ok b) :
     (b = true ↔ ∀ u ∈ l, M.holds (M.mem (M.ofVal ι u) S)) := by
   rw [strictAll_ok e]
   refine forall₂_congr fun u hu => ?_
   obtain ⟨t, et⟩ := strictAll_total e u hu
-  rw [et, ← r k u t (gl u hu).1 (gl u hu).2 et]; simp
+  rw [et, ← r k hk u t (gl u hu).1 (gl u hu).2 et]; simp
 
-theorem memRep_subset {v : Val} {S : U} (r : MemRep M ι w v S) : MemRep M ι w (.lazy (.subset v)) (M.SUBSET S) :=
-  fun n a b ga wa e => by
+theorem memRep_subset {v : Val} {S : U} (r : MemRep M ι w K v S) : MemRep M ι w (K + 1) (.lazy (.subset v)) (M.SUBSET S) :=
+  fun n hn a b ga wa e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -87,15 +87,15 @@ theorem memRep_subset {v : Val} {S : U} (r : MemRep M ι w v S) : MemRep M ι w 
     cases ga with
     | @set l gl =>
       simp only [Val.isSet, ↓reduceIte, Ctx.subseteq, Ctx.all] at e
-      rw [all_memRep r (fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩) e, ofVal_set, holds_mem_SUBSET h]
+      rw [all_memRep r (by omega) (fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩) e, ofVal_set, holds_mem_SUBSET h]
       simp only [holds_mem_enum h, List.mem_map]
       constructor
       · rintro hl x ⟨u, hu, rfl⟩; exact hl u hu
       · intro hx u hu; exact hx _ ⟨u, hu, rfl⟩
     | _ => simp only [Val.isSet, Bool.false_eq_true, ↓reduceIte] at e; exact absurd e apart_not_ok
 
-theorem memRep_cup {a b : Val} {A B : U} (ra : MemRep M ι w a A) (rb : MemRep M ι w b B) :
-    MemRep M ι w (.lazy (.cup a b)) (M.union A B) := fun n z r gz wz e => by
+theorem memRep_cup {a b : Val} {A B : U} (ra : MemRep M ι w K a A) (rb : MemRep M ι w K b B) :
+    MemRep M ι w (K + 1) (.lazy (.cup a b)) (M.union A B) := fun n hn z r gz wz e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -106,18 +106,18 @@ theorem memRep_cup {a b : Val} {A B : U} (ra : MemRep M ι w a A) (rb : MemRep M
     | true =>
       simp only [true_iff]
       rcases anyOf_two_true e with e | e
-      · exact .inl ((ra k z true gz wz e).1 rfl)
-      · exact .inr ((rb k z true gz wz e).1 rfl)
+      · exact .inl ((ra k (by omega) z true gz wz e).1 rfl)
+      · exact .inr ((rb k (by omega) z true gz wz e).1 rfl)
     | false =>
       have hf := anyOf_false e
       have ea := hf _ (.head _)
       have eb := hf _ (.tail _ (.head _))
       simp only [Bool.false_eq_true, false_iff, not_or]
-      exact ⟨fun hz => absurd ((ra k z false gz wz ea).2 hz) (by simp),
-        fun hz => absurd ((rb k z false gz wz eb).2 hz) (by simp)⟩
+      exact ⟨fun hz => absurd ((ra k (by omega) z false gz wz ea).2 hz) (by simp),
+        fun hz => absurd ((rb k (by omega) z false gz wz eb).2 hz) (by simp)⟩
 
-theorem memRep_diff {a b : Val} {A B : U} (ra : MemRep M ι w a A) (rb : MemRep M ι w b B) :
-    MemRep M ι w (.lazy (.diff a b)) (M.setminus A B) := fun n z r gz wz e => by
+theorem memRep_diff {a b : Val} {A B : U} (ra : MemRep M ι w K a A) (rb : MemRep M ι w K b B) :
+    MemRep M ι w (K + 1) (.lazy (.diff a b)) (M.setminus A B) := fun n hn z r gz wz e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -127,12 +127,16 @@ theorem memRep_diff {a b : Val} {A B : U} (ra : MemRep M ι w a A) (rb : MemRep 
     obtain ⟨y, ey, e⟩ := bind_ok e
     cases e
     unfold setminus notin
-    rw [holds_mem_subsetOf h, holds_not, ← ra k z x gz wz ex, ← rb k z y gz wz ey]
+    rw [holds_mem_subsetOf h, holds_not, ← ra k (by omega) z x gz wz ex, ← rb k (by omega) z y gz wz ey]
     cases x <;> cases y <;> simp
 
-theorem memRep_cap {a b : Val} {A B : U} (ra : MemRep M ι w a A) (rb : MemRep M ι w b B) :
-    MemRep M ι w (.lazy (.diff a (.lazy (.diff a b)))) (M.inter A B) := fun n z r gz wz e => by
-  have := memRep_diff h ra (memRep_diff h ra rb) n z r gz wz e
+theorem memRep_cap {a b : Val} {A B : U} (ra : MemRep M ι w K a A) (rb : MemRep M ι w K b B) :
+    MemRep M ι w (K + 1) (.lazy (.diff a (.lazy (.diff a b)))) (M.inter A B) := fun n hn z r gz wz e => by
+  have D : MemRep M ι w K (.lazy (.diff a b)) (M.setminus A B) := by
+    cases K with
+    | zero => exact fun n hn _ _ _ _ e => by cases n; exact (tie_mem_zero e).elim; omega
+    | succ K => exact memRep_diff h (fun n hn => ra n (by omega)) (fun n hn => rb n (by omega))
+  have := memRep_diff h ra D n hn z r gz wz e
   rw [this]
   unfold setminus notin inter
   rw [holds_mem_subsetOf h, holds_mem_subsetOf h, holds_not, holds_mem_subsetOf h, holds_not]
@@ -150,7 +154,7 @@ theorem notFcn_not_ok {n : _root_.Nat} {v : Val} (hv : v.isFcn = false) {r : Boo
     · exact apart_not_ok e
 
 theorem memRep_funSet (hι : ∀ x y, ι x = ι y → x = y) {a b : Val} {A B : U} (ra : Rep M ι a A)
-    (rb : MemRep M ι w b B) : MemRep M ι w (.lazy (.funSet a b)) (M.FuncSet A B) := fun n f r gf wf e => by
+    (rb : MemRep M ι w K b B) : MemRep M ι w (K + 1) (.lazy (.funSet a b)) (M.FuncSet A B) := fun n hn f r gf wf e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -185,12 +189,12 @@ theorem memRep_funSet (hι : ∀ x y, ι x = ι y → x = y) {a b : Val} {A B : 
         · rintro hl x ⟨u, hu, rfl⟩
           obtain ⟨y, ey, em⟩ := bind_ok (hl u hu)
           have ry := app_rep h hι ⟨.fcn g1 g2 g3, wf, rfl⟩ ⟨gl u hu, wl u hu, rfl⟩ ey
-          rw [ry.2.2]; exact (rb k y true ry.1 ry.2.1 em).1 rfl
+          rw [ry.2.2]; exact (rb k (by omega) y true ry.1 ry.2.1 em).1 rfl
         · intro hx u hu
           obtain ⟨t, et'⟩ := strictAll_total e u hu
           obtain ⟨y, ey, em⟩ := bind_ok et'
           have ry := app_rep h hι ⟨.fcn g1 g2 g3, wf, rfl⟩ ⟨gl u hu, wl u hu, rfl⟩ ey
-          have := (rb k y t ry.1 ry.2.1 em).2 (by rw [← ry.2.2]; exact hx _ ⟨u, hu, rfl⟩)
+          have := (rb k (by omega) y t ry.1 ry.2.1 em).2 (by rw [← ry.2.2]; exact hx _ ⟨u, hu, rfl⟩)
           subst this; rw [ey]; exact em
       | _ => simp [Ctx.all, unknown, throw, throwThe, MonadExceptOf.throw] at e
     | _ => simp only [Val.isFcn, Bool.not_false, ↓reduceIte] at e; exact absurd e (notFcn_not_ok rfl)
@@ -255,7 +259,7 @@ theorem fcn_not_seq {g : List (Val × Val)} (wg : M.Wf ι (.fcn g)) (gk : ∀ p 
 
 omit h in
 /-- `\A x \in l : x \in S`, not strict, as `\in` answers of `S`. -/
-theorem allOf_memRep {v : Val} {S : U} (r : MemRep M ι w v S) {k : _root_.Nat} {l : List Val}
+theorem allOf_memRep {v : Val} {S : U} (r : MemRep M ι w K v S) {k : _root_.Nat} (hk : k ≤ K) {l : List Val}
     (gl : ∀ u ∈ l, Ground u ∧ M.Wf ι u) {b : Bool}
     (e : allOf (l.map ((tie Oracle.exec w k).mem · v)) = .ok b) :
     (b = true ↔ ∀ u ∈ l, M.holds (M.mem (M.ofVal ι u) S)) := by
@@ -263,13 +267,13 @@ theorem allOf_memRep {v : Val} {S : U} (r : MemRep M ι w v S) {k : _root_.Nat} 
   · obtain ⟨m, hm, em⟩ := allOf_false e
     obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
     simp only [Bool.false_eq_true, false_iff]
-    exact fun hl => by simpa using (r k u false (gl u hu).1 (gl u hu).2 em).2 (hl u hu)
+    exact fun hl => by simpa using (r k hk u false (gl u hu).1 (gl u hu).2 em).2 (hl u hu)
   · simp only [true_iff]
     intro u hu
-    exact (r k u true (gl u hu).1 (gl u hu).2 (allOf_true e _ (List.mem_map_of_mem hu))).1 rfl
+    exact (r k hk u true (gl u hu).1 (gl u hu).2 (allOf_true e _ (List.mem_map_of_mem hu))).1 rfl
 
-theorem memRep_seq {v : Val} {S : U} (r : MemRep M ι w v S) : MemRep M ι w (.lazy (.seq v)) (M.Seq S) :=
-  fun n a b ga wa e => by
+theorem memRep_seq {v : Val} {S : U} (r : MemRep M ι w K v S) : MemRep M ι w (K + 1) (.lazy (.seq v)) (M.Seq S) :=
+  fun n hn a b ga wa e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -297,7 +301,7 @@ theorem memRep_seq {v : Val} {S : U} (r : MemRep M ι w v S) : MemRep M ι w (.l
           obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
           have hp := seq_get hs hi
           exact ⟨g2 _ hp, ((wf_fcn.1 wa).1 _ hp).2⟩
-        rw [allOf_memRep r gl e, seq_mem_Seq h wa hs]
+        rw [allOf_memRep r (by omega) gl e, seq_mem_Seq h wa hs]
     | _ => exact absurd e (notFcn_not_ok rfl)
 
 /-- `S1 \X ... \X Sn`: the functions on `1..n` whose value at `i` is in `Si`. -/
@@ -328,13 +332,13 @@ theorem holds_mem_Product {f : U} {Ss : List U} : M.holds (M.mem f (M.Product (M
 omit h in
 /-- `allOf` of `\in` pairwise, as `\in` answers of each set. -/
 theorem allOf_zip_memRep {fs : List Val} {Ss : List U} (hl : fs.length = Ss.length)
-    (rs : ∀ i (h1 : i < fs.length) (h2 : i < Ss.length), MemRep M ι w fs[i] Ss[i]) {k : _root_.Nat}
+    (rs : ∀ i (h1 : i < fs.length) (h2 : i < Ss.length), MemRep M ι w K fs[i] Ss[i]) {k : _root_.Nat} (hk : k ≤ K)
     {l : List Val} (hlen : l.length = fs.length) (gl : ∀ u ∈ l, Ground u ∧ M.Wf ι u) {b : Bool}
     (e : allOf ((l.zip fs).map fun p => (tie Oracle.exec w k).mem p.1 p.2) = .ok b) :
     (b = true ↔ ∀ i (h1 : i < l.length) (h2 : i < Ss.length), M.holds (M.mem (M.ofVal ι l[i]) Ss[i])) := by
   have at_ : ∀ i (h1 : i < l.length) (h2 : i < Ss.length) t,
       (tie Oracle.exec w k).mem l[i] fs[i] = .ok t → (t = true ↔ M.holds (M.mem (M.ofVal ι l[i]) Ss[i])) :=
-    fun i h1 h2 t et => rs i (by omega) h2 k l[i] t (gl _ (List.getElem_mem h1)).1 (gl _ (List.getElem_mem h1)).2 et
+    fun i h1 h2 t et => rs i (by omega) h2 k hk l[i] t (gl _ (List.getElem_mem h1)).1 (gl _ (List.getElem_mem h1)).2 et
   have mem : ∀ i (h1 : i < l.length), (tie Oracle.exec w k).mem l[i] (fs[i]'(by omega)) ∈
       (l.zip fs).map fun p => (tie Oracle.exec w k).mem p.1 p.2 := fun i h1 =>
     List.mem_map.2 ⟨(l[i], fs[i]'(by omega)), List.mem_iff_getElem.2 ⟨i, by simp; omega, by simp⟩, rfl⟩
@@ -350,8 +354,8 @@ theorem allOf_zip_memRep {fs : List Val} {Ss : List U} (hl : fs.length = Ss.leng
     exact fun i h1 h2 => (at_ i h1 h2 true (allOf_true e _ (mem i h1))).1 rfl
 
 theorem memRep_product {fs : List Val} {Ss : List U} (hl : fs.length = Ss.length)
-    (rs : ∀ i (h1 : i < fs.length) (h2 : i < Ss.length), MemRep M ι w fs[i] Ss[i]) :
-    MemRep M ι w (.lazy (.product fs)) (M.Product (M.tuple Ss)) := fun n a b ga wa e => by
+    (rs : ∀ i (h1 : i < fs.length) (h2 : i < Ss.length), MemRep M ι w K fs[i] Ss[i]) :
+    MemRep M ι w (K + 1) (.lazy (.product fs)) (M.Product (M.tuple Ss)) := fun n hn a b ga wa e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -385,7 +389,7 @@ theorem memRep_product {fs : List Val} {Ss : List U} (hl : fs.length = Ss.length
             obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hu
             have hp := seq_get hs hi
             exact ⟨g2 _ hp, ((wf_fcn.1 wa).1 _ hp).2⟩
-          rw [allOf_zip_memRep hl rs hlen gl e]
+          rw [allOf_zip_memRep hl rs (by omega) hlen gl e]
           have hn : l.length = Ss.length := by omega
           simp only [hn, true_and]
           constructor
@@ -447,9 +451,9 @@ theorem holds_mem_EnumFuncSet {f : U} {ks Ss : List U} (hl : ks.length = Ss.leng
 
 theorem memRep_recordSet (hι : ∀ x y, ι x = ι y → x = y) {fields : List (_root_.String × Val)} {Ss : List U}
     (hl : fields.length = Ss.length)
-    (rs : ∀ i (h1 : i < fields.length) (h2 : i < Ss.length), MemRep M ι w fields[i].2 Ss[i]) :
-    MemRep M ι w (.lazy (.recordSet fields)) (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) :=
-  fun n a b ga wa e => by
+    (rs : ∀ i (h1 : i < fields.length) (h2 : i < Ss.length), MemRep M ι w K fields[i].2 Ss[i]) :
+    MemRep M ι w (K + 1) (.lazy (.recordSet fields)) (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) :=
+  fun n hn a b ga wa e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>
@@ -489,7 +493,7 @@ theorem memRep_recordSet (hι : ∀ x y, ι x = ι y → x = y) {fields : List (
         obtain ⟨y, ey, em⟩ := bind_ok et'
         have ry := app_rep h hι ⟨.fcn g1 g2 g3, wa, rfl⟩ ⟨.str _, by rw [Wf] <;> simp, rfl⟩ ey
         rw [ofVal_str] at ry
-        rw [ry.2.2]; exact rs i h1 h2 k y t ry.1 ry.2.1 em
+        rw [ry.2.2]; exact rs i h1 h2 k (by omega) y t ry.1 ry.2.1 em
       have mem : ∀ i (h1 : i < fields.length), ((tie Oracle.exec w k).app (.fcn g) (.str fields[i].1) >>= fun x =>
             (tie Oracle.exec w k).mem x fields[i].2) ∈ fields.map (fun p => do
               let x ← (tie Oracle.exec w k).app (.fcn g) (.str p.1); (tie Oracle.exec w k).mem x p.2) :=
@@ -880,21 +884,21 @@ theorem records_rep {names : List _root_.String} (hn : names.Nodup) {ls : List (
 
 /-- A value standing for a set: with nothing kept unevaluated, or kept
 unevaluated and as `\in` answers of it. -/
-def SetRep (M : Model U) (ι : _root_.String → U) (w : World) (v : Val) (S : U) : Prop :=
-  Rep M ι v S ∨ ((∃ L, v = .lazy L) ∧ v.isSet ∧ MemRep M ι w v S)
+def SetRep (M : Model U) (ι : _root_.String → U) (w : World) (K : _root_.Nat) (v : Val) (S : U) : Prop :=
+  Rep M ι v S ∨ ((∃ L, v = .lazy L) ∧ v.isSet ∧ MemRep M ι w K v S)
 
-theorem SetRep.memRep (hι : ∀ x y, ι x = ι y → x = y) {v : Val} {S : U} (r : SetRep M ι w v S) : MemRep M ι w v S :=
+theorem SetRep.memRep (hι : ∀ x y, ι x = ι y → x = y) {v : Val} {S : U} (r : SetRep M ι w K v S) : MemRep M ι w K v S :=
   r.elim (memRep_of_rep h hι) (·.2.2)
 
 omit h in
-theorem SetRep.force (c : Ctx) {v : Val} {S : U} (r : SetRep M ι w v S) : c.force v = pure v := by
+theorem SetRep.force (c : Ctx) {v : Val} {S : U} (r : SetRep M ι w K v S) : c.force v = pure v := by
   rcases r with r | ⟨⟨L, rfl⟩, hs, -⟩
   · exact force_ground c r.1
   · cases L <;> first | rfl | simp [Val.isSet] at hs
 
 omit h in
-theorem setRep_lazy {L : Lazy} {S : U} (hs : (Val.lazy L).isSet) (r : MemRep M ι w (.lazy L) S) :
-    SetRep M ι w (.lazy L) S := .inr ⟨⟨L, rfl⟩, hs, r⟩
+theorem setRep_lazy {L : Lazy} {S : U} (hs : (Val.lazy L).isSet) (r : MemRep M ι w K (.lazy L) S) :
+    SetRep M ι w K (.lazy L) S := .inr ⟨⟨L, rfl⟩, hs, r⟩
 
 omit h in
 theorem ofVal_nil : M.ofVal ι (.set []) = M.emptyset := by simp [enum]
@@ -978,10 +982,10 @@ theorem unknown_not_ok {α} {why : _root_.String} {r : α} : (unknown why : Ref.
   simp [unknown, throw, throwThe, MonadExceptOf.throw]
 
 theorem cup_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b r : Val} {A B : U}
-    (ra : SetRep M ι w a A) (rb : SetRep M ι w b B) (e : (tie Oracle.exec w k).strict "\\cup" [a, b] = .ok r) :
-    SetRep M ι w r (M.union A B) := by
+    (ra : SetRep M ι w K a A) (rb : SetRep M ι w K b B) (e : (tie Oracle.exec w k).strict "\\cup" [a, b] = .ok r) :
+    SetRep M ι w (K + 1) r (M.union A B) := by
   replace e : (tie Oracle.exec w k).strict2 "\\cup" a b = .ok r := by rw [← e]; unfold Ctx.strict; rfl
-  have lazy : (∀ x y, a = .set x → b = .set y → False) → SetRep M ι w r (M.union A B) := fun hn => by
+  have lazy : (∀ x y, a = .set x → b = .set y → False) → SetRep M ι w (K + 1) r (M.union A B) := fun hn => by
     rw [strict2_cup] at e
     split at e
     · exact (hn _ _ rfl rfl).elim
@@ -996,14 +1000,14 @@ theorem cup_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b 
     · exact lazy fun _ _ _ hb => by cases hb
   · exact lazy fun _ _ ha _ => by cases ha
 
-theorem cap_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b r : Val} {A B : U}
-    (ra : SetRep M ι w a A) (rb : SetRep M ι w b B) (e : (tie Oracle.exec w k).strict "\\cap" [a, b] = .ok r) :
-    SetRep M ι w r (M.inter A B) := by
+theorem cap_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} (hk : k ≤ K) {a b r : Val} {A B : U}
+    (ra : SetRep M ι w K a A) (rb : SetRep M ι w K b B) (e : (tie Oracle.exec w k).strict "\\cap" [a, b] = .ok r) :
+    SetRep M ι w (K + 1) r (M.inter A B) := by
   replace e : (tie Oracle.exec w k).strict2 "\\cap" a b = .ok r := by rw [← e]; unfold Ctx.strict; rfl
   have ma := ra.memRep h hι
   have mb := rb.memRep h hι
   -- of an enumerated set `x` standing for `X`, those members of `D` too
-  have filt : ∀ {x : List Val} {d : Val} {X D : U}, Rep M ι (.set x) X → MemRep M ι w d D →
+  have filt : ∀ {x : List Val} {d : Val} {X D : U}, Rep M ι (.set x) X → MemRep M ι w K d D →
       (do (tie Oracle.exec w k).mkSet (← x.filterM ((tie Oracle.exec w k).mem · d))) = .ok r →
       Rep M ι r (M.subsetOf X fun z => M.mem z D) := fun rx md e => by
     obtain ⟨gx, wx, rfl⟩ := rx
@@ -1011,7 +1015,7 @@ theorem cap_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b 
       cases gx with | set g => exact ⟨g v hv, wf_set.1 wx v hv⟩
     obtain ⟨l, el, e⟩ := bind_ok e
     rw [ofVal_set]
-    exact filter_set_rep h hι rfl hx (fun v hv t et => (md k v t (hx v hv).1 (hx v hv).2 et).symm) el e
+    exact filter_set_rep h hι rfl hx (fun v hv t et => (md k hk v t (hx v hv).1 (hx v hv).2 et).symm) el e
   rw [strict2_cap] at e
   split at e
   · rcases ra with ra | ⟨⟨L, hL⟩, -⟩
@@ -1029,9 +1033,9 @@ theorem cap_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b 
     · cases e; exact setRep_lazy rfl (memRep_cap h ma mb)
     · exact absurd e unknown_not_ok
 
-theorem setminus_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b r : Val} {A B : U}
-    (ra : SetRep M ι w a A) (rb : SetRep M ι w b B) (e : (tie Oracle.exec w k).strict "\\" [a, b] = .ok r) :
-    SetRep M ι w r (M.setminus A B) := by
+theorem setminus_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} (hk : k ≤ K) {a b r : Val} {A B : U}
+    (ra : SetRep M ι w K a A) (rb : SetRep M ι w K b B) (e : (tie Oracle.exec w k).strict "\\" [a, b] = .ok r) :
+    SetRep M ι w (K + 1) r (M.setminus A B) := by
   replace e : (tie Oracle.exec w k).strict2 "\\" a b = .ok r := by rw [← e]; unfold Ctx.strict; rfl
   have mb := rb.memRep h hι
   rw [strict2_setminus] at e
@@ -1047,7 +1051,7 @@ theorem setminus_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} 
       rw [ofVal_set]
       exact filter_set_rep h hι rfl (P := fun z => M.notin z B) hx (fun v hv t et => by
         obtain ⟨t', et', rfl⟩ := bool_map_not_ok' et
-        have := mb k v t' (hx v hv).1 (hx v hv).2 et'
+        have := mb k hk v t' (hx v hv).1 (hx v hv).2 et'
         unfold notin
         rw [holds_not, ← this]; cases t' <;> simp) el e
     · cases hL
@@ -1056,10 +1060,10 @@ theorem setminus_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} 
     · exact absurd e unknown_not_ok
 
 theorem subset_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r : Val} {A : U}
-    (ra : SetRep M ι w a A) (e : (tie Oracle.exec w k).strict "SUBSET" [a] = .ok r) :
-    SetRep M ι w r (M.SUBSET A) := by
+    (ra : SetRep M ι w K a A) (e : (tie Oracle.exec w k).strict "SUBSET" [a] = .ok r) :
+    SetRep M ι w (K + 1) r (M.SUBSET A) := by
   rw [strict_SUBSET] at e
-  have lazy : a.isSet → r = .lazy (.subset a) → SetRep M ι w r (M.SUBSET A) := fun hs hr => by
+  have lazy : a.isSet → r = .lazy (.subset a) → SetRep M ι w (K + 1) r (M.SUBSET A) := fun hs hr => by
     subst hr; exact setRep_lazy rfl (memRep_subset h (ra.memRep h hι))
   rcases ra with ra | ⟨⟨L, rfl⟩, hs, _⟩
   · obtain ⟨ga, wa, rfl⟩ := ra
@@ -1073,8 +1077,8 @@ theorem subset_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a
   · simp only [hs, ↓reduceIte] at e; cases e; exact lazy hs rfl
 
 theorem seq_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r : Val} {A : U}
-    (ra : SetRep M ι w a A) (e : (tie Oracle.exec w k).strict "Seq" [a] = .ok r) :
-    SetRep M ι w r (M.Seq A) := by
+    (ra : SetRep M ι w K a A) (e : (tie Oracle.exec w k).strict "Seq" [a] = .ok r) :
+    SetRep M ι w (K + 1) r (M.Seq A) := by
   rw [strict_Seq] at e
   split at e
   · cases e
@@ -1086,15 +1090,15 @@ theorem seq_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r 
     · exact absurd e unknown_not_ok
 
 omit h in
-theorem SetRep.rep_of_set {l : List Val} {S : U} (r : SetRep M ι w (.set l) S) : Rep M ι (.set l) S :=
+theorem SetRep.rep_of_set {l : List Val} {S : U} (r : SetRep M ι w K (.set l) S) : Rep M ι (.set l) S :=
   r.resolve_right fun ⟨⟨_, e⟩, _⟩ => nomatch e
 
 theorem funSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b r : Val} {A B : U}
-    (ra : Rep M ι a A) (rb : SetRep M ι w b B) (e : (tie Oracle.exec w k).strict "->" [a, b] = .ok r) :
-    SetRep M ι w r (M.FuncSet A B) := by
+    (ra : Rep M ι a A) (rb : SetRep M ι w K b B) (e : (tie Oracle.exec w k).strict "->" [a, b] = .ok r) :
+    SetRep M ι w (K + 1) r (M.FuncSet A B) := by
   rw [strict_funSet] at e
   unfold Ctx.funSet at e
-  have lazy : r = .lazy (.funSet a b) → SetRep M ι w r (M.FuncSet A B) := fun hr => by
+  have lazy : r = .lazy (.funSet a b) → SetRep M ι w (K + 1) r (M.FuncSet A B) := fun hr => by
     subst hr; exact setRep_lazy rfl (memRep_funSet h hι ra (rb.memRep h hι))
   obtain ⟨ga, wa, rfl⟩ := ra
   split at e
@@ -1126,10 +1130,10 @@ theorem funSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a
   · cases e; exact lazy rfl
 
 theorem product_setRep (hι : ∀ x y, ι x = ι y → x = y) {vs : List Val} {Ss : List U}
-    (hl : vs.length = Ss.length) (rs : ∀ i (h1 : i < vs.length) (h2 : i < Ss.length), SetRep M ι w vs[i] Ss[i])
-    {r : Val} (e : Ctx.product vs = .ok r) : SetRep M ι w r (M.Product (M.tuple Ss)) := by
+    (hl : vs.length = Ss.length) (rs : ∀ i (h1 : i < vs.length) (h2 : i < Ss.length), SetRep M ι w K vs[i] Ss[i])
+    {r : Val} (e : Ctx.product vs = .ok r) : SetRep M ι w (K + 1) r (M.Product (M.tuple Ss)) := by
   unfold Ctx.product at e
-  have lazy : r = .lazy (.product vs) → SetRep M ι w r (M.Product (M.tuple Ss)) := fun hr => by
+  have lazy : r = .lazy (.product vs) → SetRep M ι w (K + 1) r (M.Product (M.tuple Ss)) := fun hr => by
     subst hr; exact setRep_lazy rfl (memRep_product h hl fun i h1 h2 => (rs i h1 h2).memRep h hι)
   split at e
   · exact absurd e unknown_not_ok
@@ -1174,7 +1178,7 @@ theorem product_setRep (hι : ∀ x y, ι x = ι y → x = y) {vs : List Val} {S
 omit h in
 /-- Factors each enumerated: their elements, and the sets they stand for. -/
 theorem setList_reps {vs : List Val} {Ss : List U} (hl : vs.length = Ss.length)
-    (rs : ∀ i (h1 : i < vs.length) (h2 : i < Ss.length), SetRep M ι w vs[i] Ss[i])
+    (rs : ∀ i (h1 : i < vs.length) (h2 : i < Ss.length), SetRep M ι w K vs[i] Ss[i])
     {ls : List (List Val)} (hls : vs.mapM setList = some ls) :
     Ss = ls.map (fun l => M.ofVal ι (.set l)) ∧ ∀ l ∈ ls, ∀ u ∈ l, Ground u ∧ M.Wf ι u := by
   have hlen := (option_mapM_some hls).1
@@ -1202,9 +1206,9 @@ theorem enumFuncSet_empty {ks Ss : List U} (hl : ks.length = Ss.length)
 
 theorem recordSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {fields : List (_root_.String × Val)} {Ss : List U}
     (hl : fields.length = Ss.length)
-    (rs : ∀ i (h1 : i < fields.length) (h2 : i < Ss.length), SetRep M ι w fields[i].2 Ss[i])
+    (rs : ∀ i (h1 : i < fields.length) (h2 : i < Ss.length), SetRep M ι w K fields[i].2 Ss[i])
     {r : Val} (e : Ctx.recordSet fields = .ok r) :
-    SetRep M ι w r (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) := by
+    SetRep M ι w (K + 1) r (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) := by
   unfold Ctx.recordSet at e
   split at e
   · simp [undef, throw, throwThe, MonadExceptOf.throw] at e
@@ -1212,11 +1216,11 @@ theorem recordSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {fields : List (
   have hn : (fields.map Prod.fst).Nodup := by simpa using hnd
   obtain ⟨p, ep, e⟩ := bind_ok e
   have lazy : r = .lazy (.recordSet fields) →
-      SetRep M ι w r (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) := fun hr => by
+      SetRep M ι w (K + 1) r (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) := fun hr => by
     subst hr; exact setRep_lazy rfl (memRep_recordSet h hι hl fun i h1 h2 => (rs i h1 h2).memRep h hι)
   have vl : (fields.map Prod.snd).length = Ss.length := by simpa using hl
   have vrs : ∀ i (h1 : i < (fields.map Prod.snd).length) (h2 : i < Ss.length),
-      SetRep M ι w (fields.map Prod.snd)[i] Ss[i] := fun i h1 h2 => by
+      SetRep M ι w K (fields.map Prod.snd)[i] Ss[i] := fun i h1 h2 => by
     rw [List.getElem_map]; exact rs i (by simpa using h1) h2
   have hks : (fields.map fun f => M.str f.1).length = Ss.length := by simpa using hl
   unfold Ctx.product at ep
@@ -1247,7 +1251,7 @@ theorem recordSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {fields : List (
       have mt := mem_tuples ht
       have target := records_rep (ι := ι) h hn hlen gl ht
       rw [← hS, show ((fields.map Prod.fst).map M.str) = (fields.map fun f => M.str f.1) by simp] at target
-      refine cast (congrArg (fun l => SetRep M ι w (.set l) _) ?_) (Or.inl target)
+      refine cast (congrArg (fun l => SetRep M ι w (K + 1) (.set l) _) ?_) (Or.inl target)
       simp only [List.map_map]
       refine List.map_congr_left fun t ht' => ?_
       have tl := ((mem_tuples ht t).1 ht').1
@@ -1258,7 +1262,7 @@ theorem recordSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {fields : List (
   · cases ep; cases e; exact lazy rfl
 
 /-- `A \subseteq S` of an enumerated `A`, as `\in` answers of `S`. -/
-theorem subseteq_memRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb : MemRep M ι w b B)
+theorem subseteq_memRep {k : _root_.Nat} (hk : k ≤ K) {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb : MemRep M ι w K b B)
     (e : (tie Oracle.exec w k).strict "\\subseteq" [a, b] = .ok r) : Rep M ι r (M.subset A B) := by
   have e' : (tie Oracle.exec w k).strict2 "\\subseteq" a b = .ok r := by rw [← e]; unfold Ctx.strict; rfl
   rw [strict2_subseteq] at e'
@@ -1269,7 +1273,7 @@ theorem subseteq_memRep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι 
   cases ga with
   | @set l gl =>
     unfold Ctx.all at et
-    rw [all_memRep rb (fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩) et, holds_bAll, ofVal_set]
+    rw [all_memRep rb hk (fun u hu => ⟨gl u hu, wf_set.1 wa u hu⟩) et, holds_bAll, ofVal_set]
     simp only [holds_mem_enum h, List.mem_map]
     constructor
     · intro hl u hu; exact hl _ ⟨u, hu, rfl⟩
@@ -1393,7 +1397,7 @@ theorem ofVal_empty_seq : M.ofVal ι (.fcn []) = M.seqOf [] := by
   simp only [List.range_zero, List.map_nil] at this
   rw [ofVal_fcn]; unfold seqOf seqGraph; simp [this]
 
-theorem memRep_string : MemRep M ι w (.lazy .string) M.String := fun n a r ga _ e => by
+theorem memRep_string : MemRep M ι w K (.lazy .string) M.String := fun n _ a r ga _ e => by
   cases n with
   | zero => exact (tie_mem_zero e).elim
   | succ k =>

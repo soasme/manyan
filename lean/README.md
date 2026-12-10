@@ -767,8 +767,8 @@ arguments, as `ref` has them, the model tells apart).
 Not proved there yet:
 
 - Properties.
-- `{x \in S : P}` and `[x \in S |-> e]` over a set kept unevaluated,
-  which keep their environment; `RECURSIVE` operators; operators as
+- `[x \in S |-> e]` over a set kept unevaluated, which keeps its
+  environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).
 - The initial predicate is read at the moment `ref` reads it, the next
   state from none, not shown to mean what it means of a state alone.

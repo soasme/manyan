@@ -148,10 +148,6 @@ theorem CaseOther_arm (h : M.Axioms) {ps es : List U} (hl : ps.length = es.lengt
     exact ⟨j, hj, hq, by unfold CaseOther; exact e⟩
   · rw [CaseArm, cond_neg hc] at hx; exact absurd hx (not_mem_empty h _)
 
-theorem SetRep.set {ι : _root_.String → U} {w : World} {vs : List Val} {A : U} (r : SetRep M ι w (.set vs) A) :
-    Rep M ι (.set vs) A :=
-  r.elim id fun ⟨⟨_, e⟩, _⟩ => by cases e
-
 /-- A name ref finds no definition of is no operator's. -/
 theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w : World} (hw : w.defs = Δ) {n N O R}
     {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {o : _root_.String}
@@ -760,7 +756,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
                     rw [den_coreOp (by decide) (hr.lookup_core (by decide)).2] at hh
                     change M.holds (M.subset (M.den ρ' l (mom M ι s m)) (M.den ρ' S (mom M ι s m))) at hh
                     rw [target_M hw hv fuel l x hr cl hx] at hh
-                    obtain ⟨sub, hsub, rsub⟩ := rep_subset h rS.set (fun z hz => holds_bAll.1 hh z hz)
+                    obtain ⟨sub, hsub, rsub⟩ := rep_subset h rS.rep_of_set (fun z hz => holds_bAll.1 hh z hz)
                     refine ⟨_, List.mem_map_of_mem hsub, part_put hp _ rsub, Gen.sub_put _ ?_ hxn _,
                       put_ordered_tie _ _ _ _ _⟩
                     rw [show (Gen.mk (tie Oracle.exec w n) s).c.w = w from tie_w _ _ _]; exact ho
@@ -798,7 +794,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
                     rw [den_coreOp (by decide) (hr.lookup_core (by decide)).2] at hh
                     change M.holds (M.mem (M.den ρ' l (mom M ι s m)) (M.den ρ' S (mom M ι s m))) at hh
                     rw [target_M hw hv fuel l x hr cl hx] at hh
-                    obtain ⟨v, hv', rv⟩ := rep_elem h rS.set hh
+                    obtain ⟨v, hv', rv⟩ := rep_elem h rS.rep_of_set hh
                     refine ⟨_, List.mem_map_of_mem hv', part_put hp _ rv, Gen.sub_put _ ?_ hxn _,
                       put_ordered_tie _ _ _ _ _⟩
                     rw [show (Gen.mk (tie Oracle.exec w n) s).c.w = w from tie_w _ _ _]; exact ho
@@ -845,7 +841,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           all_goals first | exact hna | skip
           simp only [Bool.false_eq_true, ↓reduceIte] at hh
           obtain ⟨u, hu, hB⟩ := holds_bEx.1 hh
-          obtain ⟨v, hv', rv⟩ := rep_elem h rS.set hu
+          obtain ⟨v, hv', rv⟩ := rep_elem h rS.rep_of_set hu
           obtain ⟨r', hr', hsub⟩ := flatMapM_ok hg v hv'
           obtain ⟨u', hu', h'⟩ := states_M n s hs m hm fuel t _ body r' (.val hx hR rv hr) cb ho hp hr' hB
           exact ⟨u', hsub u' hu', h'⟩
