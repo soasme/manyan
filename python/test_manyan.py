@@ -1,8 +1,10 @@
 """manyan.run's result: what the check found, as values; and manyan.check's,
 the same in this process. `make test-python` runs them on ./manyan and on
 the library MANYAN_LIB names, or on the executable MANYAN names."""
+import dataclasses
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -18,6 +20,11 @@ manyan.find_manyan_bin = lambda: os.environ.get("MANYAN", str(ROOT / "manyan"))
 manyan.find_manyan_lib = lambda: os.environ["MANYAN_LIB"]
 
 
+def untimed(r):
+    """r, but for the times, rates and trace file names, which differ run to run."""
+    return dataclasses.replace(r, output=re.sub(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d|[\d,]+ d?s/min|\d+ms|_TTrace_\d+", "T", r.output))
+
+
 def check(args, files, **options):
     """manyan.run(args), which, for a spec, manyan.check(spec, **options) gives too."""
     with tempfile.TemporaryDirectory() as d:
@@ -28,7 +35,7 @@ def check(args, files, **options):
             here = os.getcwd()
             os.chdir(d)
             try:
-                assert manyan.check(args[-1], **options) == run, args
+                assert untimed(manyan.check(args[-1], **options)) == untimed(run), args
             finally:
                 os.chdir(here)
         return run
