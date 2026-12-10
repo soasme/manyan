@@ -1,0 +1,16 @@
+SEMANTIC ERROR
+line 8, col 1 to line 8, col 25 of module param_named_as_operator
+Operator Bounded already defined or declared.
+line 8, col 25 to line 8, col 25 of module param_named_as_operator
+Unknown operator: `n'.
+line 10, col 21 to line 10, col 21 of module param_named_as_operator
+Multiply-defined symbol 'y': this definition or declaration conflicts
+with the one at line 9, col 1 to line 9, col 9 of module param_named_as_operator.
+line 10, col 17 to line 10, col 17 of module param_named_as_operator
+The operator y requires 1 arguments.
+line 10, col 11 to line 10, col 11 of module param_named_as_operator
+Illegal parameter y of label `lab'.
+line 10, col 7 to line 10, col 17 of module param_named_as_operator
+Label lab must contain formal parameter `y'.
+line 10, col 7 to line 10, col 17 of module param_named_as_operator
+Label lab declares extra parameter(s)  y

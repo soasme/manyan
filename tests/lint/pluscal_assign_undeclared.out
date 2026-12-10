@@ -1,0 +1,12 @@
+Labels added.
+
+Unrecoverable error:
+ -- Assignment to undeclared variable q
+    at line 8, column 10.
+
+Warnings (1) during syntax parsing of pluscal_assign_undeclared.tla:
+
+In module pluscal_assign_undeclared
+
+The PlusCal algorithm in module pluscal_assign_undeclared has changed since its last translation.
+OK

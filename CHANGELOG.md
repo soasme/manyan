@@ -31,6 +31,26 @@ Unreleased:
   wrong LET/IN level is then defined as any other, its conflict with the
   RECURSIVE declaration reported there; and an illegal label's expression
   is left unresolved. Found by `make fuzz-lint-oracle`.
+- A PlusCal assignment to what is no variable of the algorithm is the
+  translator's unrecoverable error, as SANY prints it: located as pcal
+  locates it, in a macro with where it is called, and the algorithm is
+  still checked for SANY's warnings. Manyan said nothing.
+- As SANY: a theorem's statement may be followed on its line by the next
+  unit, a definition or a declaration, where it was a parse error; and an
+  operator defined with other parameters than its RECURSIVE declaration
+  is looked up by the declaration's and, from its definition on, applied
+  with the definition's. A parameter named as its operator is an error
+  that goes on, the parameter bound; a label's parameters are matched to
+  the bound identifiers themselves, not their names. Where TLA+'s
+  grouping of `{a \in S}` or `{a \in S, ...}` is a parse error, SANY's
+  `a \in (S)` is taken, so `{n \in Nat :: n > 2}` parses. Found by
+  `make fuzz-lint-oracle`.
+- As TLC: an IF in a temporal property whose guard evaluates without a
+  state is its branch even when the IF is a state predicate, so
+  `(IF FALSE THEN x = 0 ELSE FALSE) /\ <>FALSE => FALSE` is a tautology;
+  and an error inside a standard operator's Java method, as a set PrintT
+  cannot normalize, is an evaluation error, not one TLC cannot
+  fingerprint. Found by FuzzTLA and `make fuzz-lint-oracle`.
 
 - A recursion or nesting deeper than the stack the check runs on, as a
   thread of a Rust or Python caller with its 2 MB or less, stops with

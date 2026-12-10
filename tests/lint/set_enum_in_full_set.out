@@ -1,0 +1,9 @@
+SEMANTIC ERROR
+line 7, col 7 to line 7, col 7 of module set_enum_in_full_set
+Unknown operator: `n'.
+line 7, col 20 to line 7, col 20 of module set_enum_in_full_set
+Unknown operator: `n'.
+line 8, col 7 to line 8, col 11 of module set_enum_in_full_set
+Unexpected token found.
+line 8, col 7 to line 8, col 11 of module set_enum_in_full_set
+Need name or step number here, not `N_IdentifierTuple'.

@@ -1,0 +1,12 @@
+Labels added.
+
+Unrecoverable error:
+ -- Assignment to undeclared variable z
+    at line 6, column 14 of macro called at line 7, column 9.
+
+Warnings (1) during syntax parsing of pluscal_assign_undeclared_macro.tla:
+
+In module pluscal_assign_undeclared_macro
+
+The PlusCal algorithm in module pluscal_assign_undeclared_macro has changed since its last translation.
+OK

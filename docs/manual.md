@@ -837,7 +837,9 @@ Known gaps, not decisions, each to be closed:
   `-lint` and a check alike: a translation older than its algorithm
   (4803, 4804, 4805), labels the translator would add, symbols it would
   rename. Where the translator fails on the algorithm, SANY prints why
-  (`Unrecoverable error`) and may still warn; Manyan says nothing for
-  that module. So too where SANY would fail as it writes the
-  translation, and for a module SANY reads first by `INSTANCE` and later
-  by `EXTENDS`, which SANY checks and Manyan does not.
+  (`Unrecoverable error`) and may still warn; Manyan prints it, and
+  warns, for an assignment to what is no variable of the algorithm, and
+  otherwise says nothing for that module. So too where SANY would fail
+  as it writes the translation, and for a module SANY reads first by
+  `INSTANCE` and later by `EXTENDS`, which SANY checks and Manyan does
+  not.

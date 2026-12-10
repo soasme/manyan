@@ -1,0 +1,16 @@
+SEMANTIC ERROR
+line 8, col 1 to line 8, col 15 of module rec_arity_after_definition
+Definition of F has different arity than its RECURSIVE declaration.
+line 8, col 12 to line 8, col 15 of module rec_arity_after_definition
+Wrong number of arguments (1) given to operator 'F',
+which requires 2 arguments.
+line 9, col 6 to line 9, col 9 of module rec_arity_after_definition
+Wrong number of arguments (1) given to operator 'F',
+which requires 2 arguments.
+line 10, col 35 to line 10, col 49 of module rec_arity_after_definition
+Definition of P has different arity than its RECURSIVE declaration.
+line 10, col 46 to line 10, col 49 of module rec_arity_after_definition
+Wrong number of arguments (1) given to operator 'P',
+which requires 2 arguments.
+line 10, col 55 to line 10, col 60 of module rec_arity_after_definition
+The operator P requires 1 arguments.

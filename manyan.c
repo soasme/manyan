@@ -734,6 +734,7 @@ static int stackless;         /* TLC's error call stack is empty: 1, or 2 for it
 /* The Java methods of the standard operators being applied, innermost last.
    TLC wraps any error inside one, but an EvalException, in a preamble. */
 static const char *java_frames[64];
+static int java_fp[64];   /* the depth of the fingerprint trace each was entered at */
 static int java_depth;
 /* TLC has read Integers, for the trace spec it writes, for -dumpTrace's
    modules or as it reports a behavior: it then takes Naturals' operators
@@ -826,9 +827,10 @@ static _Noreturn void vfail(Expr *e, int module, int status, const char *fmt, va
        the innermost first; an evaluation method wraps any error raised in it. */
     Buf text = {0};
     buf_puts(&text, small);
-    int wrapped = 0;
+    int wrapped = 0, outer = 0;
     for (int i = (java_depth < 64 ? java_depth : 64) - 1; i >= 0; i--)
         if (!module || strstr(java_frames[i], "ExprOrOpArgNode[]")) {
+            outer = i;
             if (!wrapped) loc_line(&text, e);
             Buf outer = {0};
             const char *frame = java_frames[i], *naturals = "tlc2.module.Naturals.", *at = strstr(frame, naturals);
@@ -844,6 +846,7 @@ static _Noreturn void vfail(Expr *e, int module, int status, const char *fmt, va
     buf_puts(&error_message, text.s);
     xfree(text.s);
     if (wrapped) e = NULL, module = 2;
+    if (wrapped && fp_depth > java_fp[outer]) fp_depth = java_fp[outer];   /* as TLC's MethodValue, an EvalException: what failed inside it is no fingerprint's */
     xfree(small);
     java_depth = 0;   /* errors are caught outside every standard operator */
     error_expr = e;
@@ -2932,7 +2935,8 @@ struct Def {
     Expr *local_at;       /* a LOCAL definition's LOCAL, where SANY's location of it begins */
     int thm;              /* D_OP: an assumption's name (1) or a theorem's (2) */
     int recursive;        /* declared RECURSIVE: in scope before it; 2 until it is resolved */
-    Expr *declared;       /* recursive: where its RECURSIVE declares it */
+    struct Def *rec_decl; /* recursive: its RECURSIVE declaration */
+    int defined_arity;    /* D_RECURSIVE: 1 + its definition's arity, other than declared, once met; else 0 */
     int self;             /* D_FCN whose body names it: TLC's RecursiveFcnSpec, always lazy (§6.6) */
     Module *target;       /* D_INST */
     int nsubst;
@@ -3356,7 +3360,10 @@ static _Noreturn void breakpoint_error(int syntax, const char *why) {
     stop(MANYAN_ERROR_PARSE);
 }
 
+static sigjmp_buf *parse_probe;   /* trying a parse: its error comes back here */
+static int binary_nesting;   /* every nesting of expressions passes here */
 static _Noreturn void parse_error(const char *file, int line, int col, const char *fmt, ...) {
+    if (parse_probe) siglongjmp(*parse_probe, 1);
     if (breakpoint) breakpoint_error(1, NULL);
     char msg[1024];
     va_list ap;
@@ -4019,6 +4026,7 @@ static Expr *parse_primary(void) {
                 if (k && is_name(peek_at(k)) && is_op(peek_at(k + 1), "\\in")) syntax_error("expected :");
             }
             Tok *tuple = NULL;   /* {<<a, b>> \in S}: the tuple taken for a binder, SANY's error as it resolves it */
+            int in_set = 0;      /* {a \in S} or {a \in S, ...}: where TLA+'s grouping fails, SANY's a \in (S) */
             if (binder_ahead()) {
                 e = mk_expr(X_FILTER, t);
                 int start = P->pos;
@@ -4050,10 +4058,33 @@ static Expr *parse_primary(void) {
                         finish(e);
                         return e;
                     }
+                    in_set = is_op(peek(), "}") || is_op(peek(), ",");
                 }
                 P->pos = start;
             }
-            Expr *first = parse_expr();
+            Expr *first = NULL;
+            if (in_set) {   /* TLA+'s grouping, unless it is a parse error */
+                sigjmp_buf here, *outer = parse_probe;
+                int pos = P->pos, limit = P->limit, nesting = binary_nesting;
+                parse_probe = &here;
+                if (!sigsetjmp(here, 0)) {
+                    first = parse_expr();
+                    if (!is_op(peek(), "}") && !is_op(peek(), ",")) first = NULL;
+                }
+                parse_probe = outer;
+                if (!first) P->pos = pos, P->limit = limit, binary_nesting = nesting;
+            }
+            if (!first && in_set) {   /* SANY's */
+                Expr *pair[2];
+                pair[0] = parse_binary(5);   /* the name or tuple, up to \in */
+                Tok *in = next();
+                pair[1] = parse_expr();
+                first = mk_op(in, intern("\\in"), 2, pair);
+                span_from(first, pair[0]);
+                span_to(first, pair[1]);
+            } else if (!first) {
+                first = parse_expr();
+            }
             if (tuple && first->n == 2 && first->args[0]->kind == X_TUPLE && first->args[0]->pos == tuple->pos) first->args[0]->field = 1;
             if (is_op(peek(), ":")) {
                 next();
@@ -4328,7 +4359,6 @@ static Expr *parse_unary(int bound, const OpInfo **prefix) {
     return parse_postfix();
 }
 
-static int binary_nesting;   /* every nesting of expressions passes here */
 /* An expression whose operators all bind tighter than `bound` (§6.1). */
 static Expr *parse_binary(int bound) {
     if ((++binary_nesting > stack_limit && stack_limit) || stack_low()) {
@@ -4586,6 +4616,14 @@ static Def *thm_name(int name, Tok *at) {
 static int at_unit_start(void) {
     Tok *t = &P->t[P->pos];
     return t->kind == T_EOF || t->kind == T_END || t->kind == T_SEP || t->col == 1;
+}
+
+/* Whether t is a keyword a module's unit begins with. */
+static int unit_kw(Tok *t) {
+    static const char *const kws[] = {"CONSTANT", "CONSTANTS", "VARIABLE", "VARIABLES", "ASSUME", "ASSUMPTION", "AXIOM", "THEOREM",
+                                      "LEMMA", "PROPOSITION", "COROLLARY", "USE", "HIDE", "RECURSIVE", "LOCAL", "INSTANCE", NULL};
+    for (int i = 0; kws[i]; i++) if (is_kw(t, kws[i])) return 1;
+    return 0;
 }
 
 /* The level of step t: its number, or -1 for <*> and -2 for <+>, as SANY. */
@@ -4911,7 +4949,7 @@ static Module *parse_module(Module *outer) {
             else body = parse_expr();
             if (d) d->body = assume ? assume : body;
             Tok *p = peek();   /* then its proof, if any */
-            if (!at_unit_start() && p->kind != T_STEP && !is_kw(p, "PROOF") && !is_kw(p, "BY") && !is_kw(p, "OBVIOUS") && !is_kw(p, "OMITTED"))
+            if (!at_unit_start() && !def_ahead() && !unit_kw(p) && p->kind != T_STEP && !is_kw(p, "PROOF") && !is_kw(p, "BY") && !is_kw(p, "OBVIOUS") && !is_kw(p, "OMITTED"))
                 syntax_error("expected a proof or a definition");
             int after = P->pos;
             Expr *proof = proof_ahead(-1) ? parse_proof(-1) : NULL;
@@ -6415,6 +6453,7 @@ static PV *tz_lines, *tz_line;   /* the expression's lines of tokens, and its la
 static char tz_tok[1024];        /* the token so far */
 static int tz_n, tz_next, tz_col, tz_ncol, tz_depth, tz_quant, tz_define, tz_expr, tz_end;
 static const char *tz_prev, *tz_delim = "";   /* the last token, and the one that ended the last read */
+static int tz_start, tz_at_line, tz_at_col;   /* the line a read began on; where the algorithm's token read begins */
 
 static void tz_skip(void) { tz_ncol = rd.column, tz_next = rd_next(); }
 static void tz_put(int c) {
@@ -6430,7 +6469,7 @@ static void tz_set(const char *s) { tz_n = (int)strlen(s), memcpy(tz_tok, s, (si
 /* The token read, of type: added to the expression, or the delimiter
    ending it; or, reading the algorithm's tokens, the next one. */
 static void tz_out(int type) {
-    if (!tz_expr) { tz_end = 1, tz_delim = pc_cat(tz_tok, ""), tz_set(""); return; }
+    if (!tz_expr) { tz_end = 1, tz_delim = pc_cat(tz_tok, ""), tz_at_line = tz_start + tz_lines->n, tz_at_col = tz_col, tz_set(""); return; }
     if (type < PT_BUILTIN || type > PT_IDENT) pc_fail();
     static const char *const delimiters[] = {";", "do", "then", ":=", "≔", "begin", "variable", "variables", "||", "‖", "end",
         "else", "elsif", "if", "either", "or", "while", "with", "call", "return", "goto", "print", "assert", "skip",
@@ -6439,7 +6478,7 @@ static void tz_out(int type) {
         && ((pc_in(tz_tok, delimiters) && !(type == PT_IDENT && pc_in(tz_prev, (const char *const[]){".", "[", ",", NULL})))
             || ((( !strcmp(tz_tok, ",") && !tz_quant && !tz_define) || !strcmp(tz_tok, ")") || !strcmp(tz_tok, "}")) && !tz_depth))) {
         if (tz_depth || tz_quant) pc_fail();
-        tz_end = 1, tz_delim = pc_cat(tz_tok, "");
+        tz_end = 1, tz_delim = pc_cat(tz_tok, ""), tz_at_line = tz_start + tz_lines->n, tz_at_col = tz_col;
         if (tz_line->n) pv_add(tz_lines, tz_line), tz_line = pv_new(), tz_col = 0;
         return;
     }
@@ -6457,7 +6496,7 @@ static void tz_out(int type) {
 static PExpr *tokenize(int expr) {
     enum { START, ID, NUM_OR_ID, BS, NUM, NUM_OR_BI, BSBUILT_IN, BUILT_IN, DASH1, DASH2, DASH3, DASHES,
            EQ1, EQ2, EQ3, EQS, LEFT_PAREN, STRING, ESC_STRING, DONE };
-    tz_ncol = tz_col = rd.column;
+    tz_ncol = tz_col = rd.column, tz_start = rd.line;
     tz_expr = expr, tz_prev = " ", tz_lines = pv_new(), tz_line = pv_new();
     tz_set("");
     tz_next = rd_next();
@@ -6565,6 +6604,8 @@ typedef struct PcNode {
     const char *from;   /* from, returnTo or after */
     const char *lbl;    /* a statement's label, or "" */
     int eq, fair;       /* eqOrIn is =, and a process's fairness */
+    int line, col;      /* a single assignment's or macro call's, as pcal locates it */
+    int mline, mcol;    /* a single assignment from a macro: where the macro is called, or 0 */
     PExpr *x;           /* defs, id, val, test, exp, rhs or sub */
     struct PcNode *lhs;
     PV *decls, *macros, *prcds, *procs, *params, *args, *plus, *minus, *called;
@@ -6738,7 +6779,7 @@ static void pp(Buf *b, void *o) {
 
 static struct {
     const char *lat[10];   /* the tokens looked ahead at */
-    int nlat;
+    int nlat, lat_at[10][2], at[2];   /* where each begins; where the last taken does */
     PV *plus, *minus, *called;   /* the vectors labels and calls go to, which the last procedure or process takes */
     PV *procedures, *labels;
     const char *procedure;
@@ -6746,26 +6787,34 @@ static struct {
 } pa;
 
 static const char *pa_token(void) {
-    if (!pa.nlat) return tokenize(0), tz_delim;
+    if (!pa.nlat) return tokenize(0), pa.at[0] = tz_at_line, pa.at[1] = tz_at_col, tz_delim;
     const char *t = pa.lat[0];
+    pa.at[0] = pa.lat_at[0][0], pa.at[1] = pa.lat_at[0][1];
     memmove(pa.lat, pa.lat + 1, sizeof *pa.lat * (size_t)--pa.nlat);
+    memmove(pa.lat_at, pa.lat_at + 1, sizeof *pa.lat_at * (size_t)pa.nlat);
     return t;
 }
 
 static const char *pa_peek(int k) {
     while (pa.nlat < k) {
         if (rd_peek(0) == '\t') pc_fail();
-        tokenize(0), pa.lat[pa.nlat++] = tz_delim;
+        tokenize(0), pa.lat_at[pa.nlat][0] = tz_at_line, pa.lat_at[pa.nlat][1] = tz_at_col, pa.lat[pa.nlat++] = tz_delim;
     }
     return pa.lat[k - 1];
 }
 
 static int pa_is(const char *s) { return !strcmp(pa_peek(1), s); }
 
+/* Where pcal is: the token looked ahead at, else the last taken; from 1. */
+static void pa_here(PcNode *n) {
+    n->line = (pa.nlat ? pa.lat_at[0][0] : pa.at[0]) + 1;
+    n->col = (pa.nlat ? pa.lat_at[0][1] : pa.at[1]) + 1;
+}
+
 /* The character after the next k tokens. */
 static int pa_peek_past(int k) {
     if (k < pa.nlat) pc_fail();
-    while (k > pa.nlat) tokenize(0), pa.lat[pa.nlat++] = tz_delim;
+    while (k > pa.nlat) tokenize(0), pa.lat_at[pa.nlat][0] = tz_at_line, pa.lat_at[pa.nlat][1] = tz_at_col, pa.lat[pa.nlat++] = tz_delim;
     return rd_peek(0);
 }
 
@@ -6774,7 +6823,7 @@ static PExpr *pa_expr(int define) {
     tz_define = define;
     PExpr *e = tokenize(1);
     tz_define = 0;
-    pa.lat[pa.nlat++] = tz_delim;
+    pa.lat_at[pa.nlat][0] = tz_at_line, pa.lat_at[pa.nlat][1] = tz_at_col, pa.lat[pa.nlat++] = tz_delim;
     return e;
 }
 
@@ -6935,6 +6984,7 @@ static PcNode *pa_with(int depth) {
 
 static PcNode *pa_single_assign(void) {
     PcNode *r = pc_node(P_SINGLE);
+    pa_here(r);
     r->lhs->name = pa_token(), r->lhs->x = pa_expr(0);
     const char *t = pa_token();
     if (strcmp(t, ":=") && strcmp(t, "≔")) pc_fail();
@@ -7008,6 +7058,7 @@ static PcNode *pa_stmt(void) {
     }
     if (pa_peek_past(1) == '(') {
         PcNode *r = pc_node(P_MACROCALL);
+        pa_here(r);
         r->name = pa_token();
         pa_must("(");
         r->args = pa_args();
@@ -7036,8 +7087,10 @@ static PV *pa_subst_labeled(PV *seq, PV *args, PV *params) {
     return r;
 }
 
+static PcNode *pa_called_at;   /* the macro call being expanded */
 static PcNode *pa_subst_single(PcNode *sa, PV *args, PV *params) {
     PcNode *r = pc_node(P_SINGLE);
+    r->line = sa->line, r->col = sa->col, r->mline = pa_called_at->line, r->mcol = pa_called_at->col;
     r->x = px_subst(sa->x, args, params);
     r->lhs->x = sa->lhs->x->lines->n ? px_subst(sa->lhs->x, args, params) : sa->lhs->x;
     r->lhs->name = sa->lhs->name;
@@ -7101,7 +7154,7 @@ static PV *pa_subst_seq(PV *seq, PV *args, PV *params) {
     return r;
 }
 
-static void pa_expand(PV *seq, PV *macros) {
+static void pa_expand(PV *seq, PV *macros) {   /* pa_called_at: each call expanded */
     for (int i = 0; i < seq->n; i++) {
         PcNode *s = seq->v[i];
         if (s->kind == P_LABELIF) pa_expand(s->body, macros), pa_expand(s->els, macros);
@@ -7111,6 +7164,7 @@ static void pa_expand(PV *seq, PV *macros) {
             PcNode *m = NULL;
             for (int j = 0; j < macros->n; j++) if (!strcmp(((PcNode *)macros->v[j])->name, s->name)) m = macros->v[j];
             if (!m || m->params->n != s->args->n) pc_fail();
+            pa_called_at = s;
             PV *x = pa_subst_seq(m->body, s->args, m->params);
             if (x->n) ((PcNode *)x->v[0])->lbl = s->lbl;
             pv_remove(seq, i);
@@ -7499,6 +7553,20 @@ static int st_proc(const char *name) {
     return i;
 }
 
+/* pcal.PcalTLAGen's error, the first, writing the translation: it is
+   printed, and the algorithm is still checked. */
+static Buf pc_gen_error;
+
+/* As pcal.PcalTLAGen: an assignment is to one of the algorithm's variables. */
+static void fx_assigned(PcNode *sa, const char *context) {
+    const char *v = sa->lhs->name;
+    int i = st_find(-1, v, context);
+    if (pc_gen_error.n || (i < pst.nsyms && st_var(pst.syms[i].type)) || st_find(S_GLOBAL, v, "") < pst.nsyms || (!strcmp(v, "pc") && !pa.omit_pc) || (!strcmp(v, "stack") && pa.procedures->n)) return;
+    buf_printf(&pc_gen_error, "\nUnrecoverable error:\n -- Assignment to undeclared variable %s\n    at line %d, column %d", v, sa->line, sa->col);
+    if (sa->mline) buf_printf(&pc_gen_error, " of macro called at line %d, column %d", sa->mline, sa->mcol);
+    buf_puts(&pc_gen_error, ".\n\n");
+}
+
 static void st_labeled(PV *seq, const char *context);
 static void st_stmts(PV *seq, const char *context) {
     for (int i = 0; i < seq->n; i++) {
@@ -7605,6 +7673,7 @@ static void fx_stmts(PV *seq, const char *context) {
         case P_ASSIGN:
             for (int j = 0; j < s->body->n; j++) {
                 PcNode *sa = s->body->v[j];
+                fx_assigned(sa, context);
                 sa->lhs->name = st_use_var(sa->lhs->name, context), fx_expr(sa->lhs->x, context), fx_expr(sa->x, context);
             }
             break;
@@ -8181,8 +8250,10 @@ static int pluscal_check(char **raw, int n, Buf *says) {
     rd.line = line, rd.column = cp;
     PcNode *a = pa_algorithm(fair, says);
     st_build(a);
-    if (pst.renamed) buf_puts(says, "Warning: symbols were renamed.\n");
+    pc_gen_error.n = 0;
     fx_algorithm(a);
+    if (pc_gen_error.n) buf_puts(says, pc_gen_error.s);
+    if (pst.renamed) buf_puts(says, "Warning: symbols were renamed.\n");
     pc_steps(a);
     for (int i = 0; i < pst.nsyms; i++) if (pa.has_default && !strcmp(pst.syms[i].id, "defaultInitValue")) pc_fail();
     const char *pcal, *tla;
@@ -8395,7 +8466,7 @@ static void redefined_after(Def *old, Def *d) {
 
 static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
     int defined = sany_kind(d) == D_OP && d->kind != D_RECURSIVE, spanned = defined || d->thm;
-    Expr here = spanned ? def_span(d) : *where, there = at ? *at : old->recursive == 2 ? *old->declared : sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
+    Expr here = spanned ? def_span(d) : *where, there = at ? *at : old->recursive == 2 ? *old->rec_decl->where : sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
     int misplaced = defined && (old->kind == D_RECURSIVE || old->recursive == 2);   /* declared RECURSIVE, not yet defined */
     if (misplaced) {   /* then, as SANY, an operator is defined as any other, its symbol added beside the declaration's */
         semantic_note(&here, "Recursive %s %s defined at wrong LET/IN level.", d->kind == D_FCN ? "function" : "operator", S(d->name));
@@ -8667,6 +8738,16 @@ static Def *scope_lookup(Scope *sc, int name) {
    Whether it is right: SANY goes on past it. */
 static int check_arity_named(Expr *e, Def *d, int n, Expr **args, const char *name);
 static int check_arity(Expr *e, Def *d, int n, Expr **args) { return check_arity_named(e, d, n, args, NULL); }
+
+/* As SANY, an operator defined with other parameters than its RECURSIVE
+   declaration is looked up by the declaration's, which d is then; ... */
+static Def *looked_up(Def *d) { return d->rec_decl && d->rec_decl->defined_arity ? d->rec_decl : d; }
+
+/* ... and, once the definition is met, applied with its parameters. */
+static void applied_arity(Expr *e, Def *d, int n) {
+    if (d->kind == D_RECURSIVE && d->defined_arity && n != d->defined_arity - 1)
+        semantic_note(e, "Wrong number of arguments (%d) given to operator '%s',\nwhich requires %d arguments.", n, S(d->name), d->defined_arity - 1);
+}
 
 static int check_arity_named(Expr *e, Def *d, int n, Expr **args, const char *as) {
     int want = d->kind == D_OP ? d->nparams : d->kind == D_PARAM || d->kind == D_CONST || d->kind == D_RECURSIVE ? d->arity : 0;
@@ -9327,7 +9408,7 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
             e->def = d;
             return;
         }
-        if (!check_arity(e, d, s->n, s->args)) {   /* a bound variable's: at the parentheses */
+        if (!check_arity(e, looked_up(d), s->n, s->args)) {   /* a bound variable's: at the parentheses */
             unresolved(e);
             return;
         }
@@ -9338,6 +9419,7 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
             e->kind = K_PARAMCALL;
         } else {
             resolve_call_args(d, s, sc, e);
+            applied_arity(e, looked_up(d), s->n);
             e->kind = K_CALL;
         }
         e->def = d;
@@ -9363,11 +9445,12 @@ static void resolve_name(Expr *e, Scope *sc, int want_arity) {
             return;
         }
     } else {
-        if (!check_arity(e, d, s->n, s->args)) {
+        if (!check_arity(e, looked_up(d), s->n, s->args)) {
             unresolved(e);
             return;
         }
         resolve_call_args(d, s, sc, e);
+        applied_arity(e, looked_up(d), s->n);
     }
     e->def = d;
     if (d->kind == D_CONST || d->kind == D_VAR) {
@@ -9573,8 +9656,9 @@ static void resolve_expr_body(Expr *e, Scope *sc);
 static void resolve_expr(Expr *e, Scope *sc) {
     Scope *saved_lb = label_bounds;
     int labeled = 0;
+    Expr *at = NULL;   /* the label's span, taken before its expression may be left unresolved */
     if (e->label && !e->label->defs) {
-        Expr *at = label_span(e);
+        at = label_span(e);
         /* as SANY, an illegal label's expression is left unresolved */
         const char *bad = !in_def_body ? "Label not in definition or proof step."
                         : in_def_body == 2 ? "Label not allowed within scope of declaration in nested ASSUME/PROVE."
@@ -9591,7 +9675,6 @@ static void resolve_expr(Expr *e, Scope *sc) {
     if (!labeled) return;
     label_bounds = saved_lb;
     Label *l = e->label;   /* its parameters, as SANY, once its expression is resolved; it goes on past each error */
-    Expr *at = label_span(e);
     Def **defs = NEWN(Def *, l->n);
     for (int i = 0; i < l->n; i++)
         if (!(defs[i] = scope_lookup(sc, l->names[i]))) {
@@ -9609,12 +9692,15 @@ static void resolve_expr(Expr *e, Scope *sc) {
     for (Scope *s = label_bounds; s && nbound < 64; s = s->next) bound[nbound++] = s;
     while (nbound--) {
         int found = 0;
-        for (int i = 0; i < l->n && !found; i++) found = l->names[i] == bound[nbound]->name;
+        for (int i = 0; i < l->n && !found; i++) found = defs[i] == bound[nbound]->def;   /* as SANY, the same node */
         if (!found) semantic_note(at, "Label %s must contain formal parameter `%s'.", S(l->name), S(bound[nbound]->name));
     }
     Buf extra = {0};   /* as SANY, all of them */
-    for (int i = 0; i < l->n; i++)
-        if (!scope_lookup(label_bounds, l->names[i])) buf_printf(&extra, " %s ", S(l->names[i]));
+    for (int i = 0; i < l->n; i++) {
+        Scope *s = label_bounds;
+        while (s && s->def != defs[i]) s = s->next;
+        if (!s) buf_printf(&extra, " %s ", S(l->names[i]));
+    }
     if (extra.s) semantic_note(at, "Label %s declares extra parameter(s) %s ", S(l->name), extra.s);
     l->defs = defs;
 }
@@ -9793,7 +9879,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                     inner = bind(inner, d->name, d);
                     continue;
                 }
-                found->recursive = 2, found->declared = d->where;
+                found->recursive = 2, found->rec_decl = d;
                 if (found->kind == D_FCN && d->arity && !undefined) undefined = d;   /* as SANY, a function defines none with parameters */
                 inner = bind(inner, found->name, def_arity(found) == d->arity ? found : d);   /* as SANY, the declaration's arity */
                 continue;
@@ -9801,6 +9887,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             for (int j = 0; d->recursive == 2 && j < i; j++)   /* as SANY, where the definition is */
                 if (e->defs[j]->kind == D_RECURSIVE && e->defs[j]->name == d->name && def_arity(d) != e->defs[j]->arity) {
                     Expr span = def_span(d);
+                    if (d->kind != D_FCN) e->defs[j]->defined_arity = def_arity(d) + 1;
                     semantic_note(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                 }
@@ -10020,7 +10107,7 @@ static void resolve_def(Def *d, Scope *sc) {
                 if (cur_module->units[k].kind == 4 && cur_module->units[k].def->kind == D_RECURSIVE && cur_module->units[k].def->name == d->name)
                     redefined(cur_module->units[k].def, d->params[i], d->params[i]->where);
             Expr span = def_span(d);
-            semantic_error(&span, "Operator %s already defined or declared.", sany_name(d->name));
+            if (d->recursive != 2) semantic_note(&span, "Operator %s already defined or declared.", sany_name(d->name));   /* found as the parameter, which stands */
         }
     for (int i = 0; i < d->nparams; i++) {
         d->params[i]->var_index = -1;
@@ -10282,6 +10369,7 @@ static void resolve_module(Module *m) {
                     if (m->units[k].kind == 4 && m->units[k].def->kind == D_RECURSIVE && m->units[k].def->name == d->name
                         && def_arity(d) != m->units[k].def->arity) {
                         Expr span = def_span(d);
+                        if (d->kind != D_FCN) m->units[k].def->defined_arity = def_arity(d) + 1;
                         semantic_note(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                     }
@@ -10325,7 +10413,7 @@ static void resolve_module(Module *m) {
                 pending_rec++;   /* its section stays open */
                 continue;
             }
-            found->recursive = 2, found->declared = u->def->where;
+            found->recursive = 2, found->rec_decl = u->def;
             pending_rec++;
             if (found->kind == D_FCN && u->def->arity) PUSH(undefined_rec, nundefined_rec, u->def);   /* as SANY, a function defines none with parameters */
             add_sym(m, u->def->name, def_arity(found) == u->def->arity ? found : u->def, NULL, 0, 0, found->where);
@@ -13082,7 +13170,7 @@ static Value *call_def(Def *d, Expr **args, int n, Ctx c, Expr *call) {
 static Value *api_call(Def *d, Expr *call, Value **args, Ctx c);
 
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c) {
-    if (java_depth < 64) java_frames[java_depth] = d->java;
+    if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth;
     java_depth++;
     Value *v = d->api ? api_call(d, call, args, c) : d->native(call, args, c);
     java_depth--;
@@ -23918,7 +24006,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
             if (v->kind != V_BOOL) not_boolean_formula(e);
             return tf_new((v->u.i != 0) != neg ? TF_TRUE : TF_FALSE, NULL, NULL);
         }
-        return tf_atom(e, c, neg);
+        if (e->kind != X_IF) return tf_atom(e, c, neg);
     }
     switch (e->kind) {
     case K_CALL: {
@@ -23950,8 +24038,8 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
     case K_NOT: return to_tf(e->args[0], c, !neg);
     case X_IF: {
         /* As TLC, a guard that evaluates without a state chooses its branch,
-           which ends a recursion; else IF p THEN A ELSE B is
-           (p /\ A) \/ (~p /\ B), negated in A and B. */
+           at any level, which ends a recursion; else IF p THEN A ELSE B is
+           (p /\ A) \/ (~p /\ B), negated in A and B, or one predicate. */
         Value *g = stateless_value(e->args[0], c);
         if (g && g->kind == V_BOOL) {   /* counted as a call: a recursion passes here, a level of it deeper than the call's */
             deeper();
@@ -23959,6 +24047,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
             eval_depth--;
             return t;
         }
+        if (level <= 2) return tf_atom(e, c, neg);
         TF *then = tf_new(TF_AND, to_tf(e->args[0], c, 0), to_tf(e->args[1], c, neg));
         TF *other = tf_new(TF_AND, to_tf(e->args[0], c, 1), to_tf(e->args[2], c, neg));
         return tf_new(TF_OR, then, other);
@@ -35302,10 +35391,10 @@ static void reset_check(void) {
     Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(java_frames); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
-    Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
+    Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
