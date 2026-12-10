@@ -197,4 +197,51 @@ partial def Expr.rename (f : String → Option (Option (List Expr) → Expr)) (b
   | .case arms o => .case (arms.map fun (p, e) => (p.rename f bound, e.rename f bound)) (o.map (·.rename f bound))
   | e => e
 
+/-- The actions of each `ENABLED A`, `WF_v(A)` and `SF_v(A)` of `e`. -/
+partial def Expr.enabledActs (e : Expr) : List Expr :=
+  match e with
+  | .op "ENABLED" [a] => [a]
+  | .op "WF_" [v, a] | .op "SF_" [v, a] => [a, v]
+  | .op _ args => args.flatMap Expr.enabledActs
+  | .bind _ _ S body => S.enabledActs ++ body.enabledActs
+  | .lambda _ body => body.enabledActs
+  | .record fs | .recordSet fs => fs.flatMap (·.2.enabledActs)
+  | .except f us => f.enabledActs ++ us.flatMap fun (ks, v) => ks.flatMap Expr.enabledActs ++ v.enabledActs
+  | .letIn _ _ d body => d.enabledActs ++ body.enabledActs
+  | .case arms other => arms.flatMap (fun (p, a) => p.enabledActs ++ a.enabledActs) ++ (other.map Expr.enabledActs).getD []
+  | _ => []
+
+/-- Whether `e` is an instance's marked action (`markEnabled`). -/
+def Expr.marked : Expr → Bool
+  | .op "$in" _ | .op "<<A>>_" [.op "$in" _, _] => true
+  | _ => false
+
+/-- `e`'s twin, where an instance's `ENABLED` reads it (`markEnabled`):
+each name of `xs`, which stands for a variable of the instance's module,
+and of `ds`, its definitions, written with `^`. -/
+def Expr.twin (xs ds : List String) (e : Expr) : Expr :=
+  e.rename fun x => if xs.contains x || ds.contains x then some fun
+    | some args => .op (x ++ "^") args
+    | none => .name (x ++ "^")
+  else none
+
+/-- `e`, a definition of an instance, with each `ENABLED A`, `WF_v(A)` and
+`SF_v(A)` marked `$in(A, <<<<x^, x>>, ...>>, T)`, `T` the twin of `A` (of
+`<<A>>_v`). `xs` are the names the instance gives its module's variables
+and `ds` its definitions. As Specifying Systems has `I!(ENABLED A)`
+(§17.8), the variables `A` names, through the definitions it uses, are
+`ENABLED`'s own: in `T` each `x` is `x^`, which `ENABLED` takes as a
+variable valued `x` (`enabledAt`); an expression passed in as an argument
+is not `A`'s and keeps `x`. One an inner instance marked keeps its marks. -/
+def Expr.markEnabled (xs ds : List String) (e : Expr) : Expr :=
+  let tup := Expr.op "<<>>" (xs.map fun x => .op "<<>>" [.name (x ++ "^"), .name x])
+  let mark (a t : Expr) : Expr := match a with
+    | .op "$in" _ => a
+    | a => .op "$in" [a, tup, t.twin xs ds]
+  if xs.isEmpty then e else e.rename fun
+    | "ENABLED" => some fun | some [a] => .op "ENABLED" [mark a a] | args => .op "ENABLED" (args.getD [])
+    | "WF_" => some fun | some [v, a] => .op "WF_" [v, mark a (.op "<<A>>_" [a, v])] | args => .op "WF_" (args.getD [])
+    | "SF_" => some fun | some [v, a] => .op "SF_" [v, mark a (.op "<<A>>_" [a, v])] | args => .op "SF_" (args.getD [])
+    | _ => none
+
 end Ref

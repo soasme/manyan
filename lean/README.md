@@ -75,7 +75,16 @@ behavior Manyan prints, it also says whether that is a behavior of the
 specification that shows the error. Modules beside `M.tla` that it
 extends or instantiates are read too: `I!D` is `D` with the
 substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
-`I(k) == INSTANCE N WITH v <- e` with `p` for `k`. The configuration's
+`I(k) == INSTANCE N WITH v <- e` with `p` for `k`. But an `ENABLED`,
+`WF_v` or `SF_v` of `N` takes `N`'s variables as its own, as
+Specifying Systems (§17.8) has `I!(ENABLED A)`: in `A`, through the
+definitions it uses, `v` is `e` and `v'` a next value apart from those of
+the instancing module's variables; an expression passed in as an
+argument, from outside the instance or from `N` outside the `ENABLED`,
+keeps `v <- e` (`markEnabled`, `enabledAt`: `ENABLED` reads a twin of
+`A`; `InstEnabled`, `tlc/test57`). Over a universe, whose states give no
+such values, it is `unknown`; where `INSTANCE N` gives `v` itself, `v'` is
+the instancing module's. The configuration's
 `D <- [N] E` and `D = [N] e` replace the definition `D` of `N` alone, as
 TLC does, though TLC leaves `D` as it is where an instance in a `LET`
 names it (`LET M == INSTANCE N IN M!D`, not `M!E` of an `E` that uses

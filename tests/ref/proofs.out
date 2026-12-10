@@ -184,3 +184,5 @@ property Prop proved
 property Two not proved
 property None not proved
 property Oth proved
+InstEnabled
+not proved: the module or what is checked of it is not of the fragment

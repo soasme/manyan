@@ -1617,13 +1617,37 @@ inductive AtomE (θ : _root_.String → List Bool) (O R : List _root_.String) : 
   | conn {o a b} : (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ O R a → AtomE θ O R b → AtomE θ O R (.op o [a, b])
 
 universe u in
+/-- An expression of the fragment is no instance's marked action
+(`markEnabled`): `$in` is no operator of it. -/
+theorem enabledAt_core {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : Expr} (cy : Core θ (opsOf defs S) Rs y)
+    {c : Ctx} {s : State} {ρ : Env} : enabledAt c s ρ y = enabledBy c s ρ y := by
+  have hO : ∀ x ∈ reserved, x ∉ opsOf defs S := fun x hx h => by
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 h
+    exact (mo.hr q (List.mem_filter.1 hq).1).1 hx
+  have hin : ∀ {args}, ¬ Core θ (opsOf defs S) Rs (.op "$in" args) := fun ce => by
+    rcases ce.op_known (hO _ (by simp [reserved])) with h | h | h | h | h | h
+    · exact absurd h (by decide)
+    · have := List.mem_map_of_mem (f := Prod.fst) h
+      simp [preOps] at this
+    all_goals exact absurd h (by decide)
+  have hm : enabledMarks y = none := by
+    rcases hy : enabledMarks y with _ | vs
+    · rfl
+    · unfold enabledMarks at hy
+      split at hy
+      next => exact absurd cy hin
+      next => exact absurd (cy.args_inv (hO "<<A>>_" (by simp [reserved])) (by decide) _ (.head _)) hin
+      next => cases hy
+  unfold enabledAt; rw [hm]
+
 /-- Where ref finds an atom TRUE or FALSE at a step, with values bound,
 it is in every model that tells apart the values ref tells apart. -/
 theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {w : World}
     (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hst : w.states = none) {w₀ : World} {k : _root_.Nat}
-    (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
     {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) {ρ : Env} (hρ : ValsOk Rs ρ) :
@@ -1654,7 +1678,7 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     have ev' : ((tie Oracle.exec w n).ev (.mk s (some t) false) ρ (.op "ENABLED" [y]) >>= asBool) = .ok b := by
       rw [ev]; rfl
     have hiff := enabled_iff mo (fun x => by rw [hd₀]; exact hwd x) (hv₀.trans hwv) hM hι hΓw hsol hW hs hρ cy
-      (ev_enabled hst hen hl ev')
+      (by rw [← enabledAt_core mo cy]; exact ev_enabled hst hen hl ev')
     rw [sem_enabled mo hΓw hsol hW hρ]
     unfold ofProp
     split <;> rename_i hP
@@ -1739,7 +1763,7 @@ theorem atom_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hst : w.states = none) {w₀ : World} {k : _root_.Nat}
-    (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
     {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) {a : Expr × Env}
@@ -1769,7 +1793,7 @@ theorem property_holds_model {Γ : List (_root_.String × Val)}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
     (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
-    (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k)))
+    (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
@@ -1832,7 +1856,7 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
     {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
-    (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k)))
+    (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)

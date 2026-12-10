@@ -189,6 +189,13 @@ def withParts (mods : List Module) : List Module :=
         | .error _ => none
     { m with defs := m.defs ++ parts.foldl (fun out p => if out.any (·.1 == p.1) then out else out ++ [p]) [] }
 
+/-- The definitions of `defs` that `xs` name, and those they use, in turn. -/
+partial def reachable (defs : List (String × List String × Expr)) (xs : List String) (seen : List String := []) :
+    List String :=
+  match xs.find? fun x => !seen.contains x && defs.any (·.1 == x) with
+  | none => seen
+  | some x => reachable defs (xs ++ (defs.filter (·.1 == x)).flatMap (·.2.2.uses)) (seen ++ [x])
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
@@ -257,7 +264,16 @@ partial def flattenParts (mods : List Module) (m : Module) (over : List (String 
           let qs := (List.range k).map (s!"#q{·}")
           (inner v, i.params ++ qs, .op y (qs.map Expr.name))
         | _, _ => (inner v, i.params, e)
-    out := { out with defs := out.defs ++ substs ++ n.defs.map fun (d, ps, e) => (p ++ d, fresh ++ ps, e.rename f ps),
+    -- the names `N`'s variables stand for, which its `ENABLED` takes as its own,
+    -- reading the twins of its definitions (`markEnabled`)
+    let reach := reachable n.defs (n.defs.flatMap fun (_, _, e) => e.enabledActs.flatMap Expr.uses)
+    let xs := if (n.defs.all fun (_, _, e) => e.enabledActs.isEmpty) then []
+      else n.vars.filterMap fun v => if p.isEmpty && trivial v then none else some (inner v)
+    let ds := reach.map (p ++ ·)
+    let twins := if xs.isEmpty then [] else n.defs.filterMap fun (d, ps, e) =>
+      if reach.contains d then some (p ++ d ++ "^", fresh ++ ps, (e.rename f ps).twin xs ds) else none
+    out := { out with defs := out.defs ++ substs ++ twins ++ n.defs.map fun (d, ps, e) =>
+                        (p ++ d, fresh ++ ps, (e.rename f ps).markEnabled xs ds),
                       -- the configuration's names, the same in every instance
                       arities := out.arities ++ n.arities.filter (·.1.startsWith "$cfg!") }
   let mine := m.defs.map fun (d, ps, e) =>
@@ -807,6 +823,26 @@ def enabledBy (c : Ctx) (s : State) (ρ : Env) (e : Expr) : M Bool := do
   let _ ← genStates c (some s) ρ e
   pure false
 
+/-- Where an instance marks `ENABLED A` (`markEnabled`), the variables it
+takes as its own, each with the name whose value it has in the current
+state, and what it reads: `$in(A, <<<<x^, x>>, ...>>, T)`, or
+`<<$in(A, ..., T)>>_e` of `WF_e(A)` and `SF_e(A)`, reads `T`. -/
+def enabledMarks : Expr → Option (List (String × String) × Expr)
+  | .op "$in" [_, .op "<<>>" xs, t] | .op "<<A>>_" [.op "$in" [_, .op "<<>>" xs, t], _] =>
+    some (xs.filterMap (fun | .op "<<>>" [.name x, .name y] => some (x, y) | _ => none), t)
+  | _ => none
+
+/-- `ENABLED e` in `s`. Where an instance `I == INSTANCE N WITH v <- e`
+marks it, its `v` is `e` and its `v'` a variable of its own, as
+Specifying Systems (§17.8) has `I!(ENABLED A)`: it reads `A`'s twin,
+whose `I$v^` is a variable here, valued `e` in `s`. -/
+def enabledAt (c : Ctx) (s : State) (ρ : Env) (e : Expr) : M Bool :=
+  match enabledMarks e with
+  | none => enabledBy c s ρ e
+  | some (xs, t) => do
+    let own ← xs.mapM fun (x, y) => do pure (x, ← c.ev (.mk s none false) [] (.name y))
+    enabledBy (world .exec { c.w with vars := c.w.vars ++ xs.map (·.1) }) (s ++ own) ρ t
+
 /-- The model a module, its configuration and a universe give: with no
 universe, one whose behaviors can be checked but not searched. -/
 def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
@@ -816,7 +852,7 @@ def mkModel (m : Module) (cfg : Config) (univ : Option Expr) : M Model := do
     | some u => do (← asSet (← c0.ev .empty [] u)).mapM (asState m.vars)
     | none => pure []
   let w := { w with states := univ.map fun _ => states }
-  let w := if univ.isSome then w else { w with enabled := some (enabledBy (world .exec w)) }
+  let w := if univ.isSome then w else { w with enabled := some (enabledAt (world .exec w)) }
   let c := world .exec w
   let vars := Expr.op "<<>>" (m.vars.map .name)
   let (init, box, next, fairness) ← match cfg.spec, cfg.init, cfg.next with

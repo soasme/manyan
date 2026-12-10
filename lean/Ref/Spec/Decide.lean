@@ -755,7 +755,7 @@ enumerates added, and, of no universe, has none. -/
 theorem mkModel_ctx {m : Module} {cfg : Config} {md : Ref.Model} (h : mkModel m cfg none = .ok md) :
     ∃ w w' : World, mkWorld m cfg = .ok w ∧ md.c = tie Oracle.exec w' fuel ∧ w'.defs = w.defs ∧
       w'.vars = w.vars ∧ md.univ = none ∧ w'.states = none ∧
-      w'.enabled = some (enabledBy (tie Oracle.exec { w with states := none } fuel)) := by
+      w'.enabled = some (enabledAt (tie Oracle.exec { w with states := none } fuel)) := by
   unfold mkModel at h
   obtain ⟨w, hw, h⟩ := bind_ok h
   obtain ⟨states, -, h⟩ := bind_ok h

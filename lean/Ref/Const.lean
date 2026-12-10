@@ -75,11 +75,15 @@ theorem tie_const (O : Oracle) (w : World) : ∀ n m ρ e, (tie O w n).constLeve
           have ho := h.1
           simp only [hmap]
           have hσ : ∀ a ∈ args, (tie O w n).ev σ1 ρ a = (tie O w n).ev σ2 ρ a := fun a h => ha a h σ1 σ2
+          have hin : (o == "$in") = false := by
+            cases e : (o == "$in")
+            · rfl
+            · simp only [beq_iff_eq] at e; subst e; simp [Ctx.strictOps] at ho
           split <;> (try contradiction)
           · split
             · rw [hσ _ (by simp)]
               congr 1; funext g; split <;> exact hσ _ (by simp)
-            · rfl
+            · simp only [hin, Bool.false_eq_true, ↓reduceIte]
           all_goals split <;> first | rfl | (simp [Ctx.strictOps] at ho; done) |
             (simp (disch := simp) only [hσ])
       | _ => simp [Ctx.constLevel] at h

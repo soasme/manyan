@@ -846,6 +846,8 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
   | some _, _ => undef s!"{o} applied to arguments, though it takes none"
   -- IF evaluates only the branch it takes.
   | none, [p, a, b] => if o == "IF" then do c.ev σ ρ (if ← guard (c.ev σ ρ p) then a else b)
+                       -- an instance's marked action (`Expr.markEnabled`) is the action
+                       else if o == "$in" then c.ev σ ρ p
                        else strictOp
   | none, [e] => match o with
     | "'" => if σ.primed then undef "a primed expression primed again"
@@ -858,7 +860,10 @@ def op (σ : St) (ρ : Env) (o : String) (args : List Expr) : M Val :=
         | some t => c.ev (.mk t none false) ρ (.op "ENABLED" [e])
         | none => undef "ENABLED primed where there is no next state"
       else match c.w.states with
-      | some ts => .bool <$> anyOf (ts.map fun t => c.ev (.mk σ.cur (some t) false) ρ e >>= asBool)
+      | some ts =>
+        -- an instance's `ENABLED` primes its own variables, which the universe has not
+        if e.marked then unknown "ENABLED of an instance over a universe" else
+        .bool <$> anyOf (ts.map fun t => c.ev (.mk σ.cur (some t) false) ρ e >>= asBool)
       | none => match c.w.enabled with
         | some f => .bool <$> f σ.cur ρ e
         | none => unknown "ENABLED without a universe of states"

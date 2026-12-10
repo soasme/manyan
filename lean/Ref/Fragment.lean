@@ -150,7 +150,7 @@ end
 
 /-- The operators `op` treats apart from the rest. -/
 def special : List String :=
-  ["IF", "'", "UNCHANGED", "ENABLED", "[]", "<>", "=", "#", "[A]_", "<<A>>_", "~>", "WF_", "SF_",
+  ["IF", "$in", "'", "UNCHANGED", "ENABLED", "[]", "<>", "=", "#", "[A]_", "<<A>>_", "~>", "WF_", "SF_",
    "/\\", "\\/", "=>"]
 
 theorem op_strict (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o ∉ special) :
