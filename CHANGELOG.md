@@ -63,7 +63,10 @@ Unreleased:
   subexpression of what has none. A nested module's errors are its file's,
   printed once, with no "Substitution error" where it is instantiated.
   As SANY, a module may be named by a keyword, `MODULE ELSE`, and so
-  instantiated, `I == INSTANCE ELSE`.
+  instantiated, `I == INSTANCE ELSE`. `[a, b]` parses, to the error of
+  `[A]`. A LET that redefines a built-in goes on, as SANY's, the built-in
+  standing. A level error of `WF`, `SF`, `[A]_v` or `<<A>>_v` names
+  `$WF` and so on, as SANY does, not the prime of its subscript.
 - With `-dump` and `-continue`, an invariant that fails to evaluate no
   longer writes its state's successors as edges twice, where TLC's
   replay of the step fails before it finds them again.

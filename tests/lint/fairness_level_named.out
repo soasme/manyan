@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 7, col 9 to line 7, col 32 of module fairness_level_named
+Level error in applying operator $WF:
+The level of argument 1 exceeds the maximum level allowed by the operator.

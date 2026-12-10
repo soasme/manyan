@@ -1,0 +1,19 @@
+SEMANTIC ERROR
+line 8, col 6 to line 8, col 6 of module builtin_forms_go_on
+Unsupported expression type `['.
+line 8, col 16 to line 8, col 16 of module builtin_forms_go_on
+Unsupported expression type `['.
+line 9, col 10 to line 9, col 21 of module builtin_forms_go_on
+Operator STRING already defined or declared.
+line 9, col 20 to line 9, col 21 of module builtin_forms_go_on
+Unknown operator: `zz'.
+line 9, col 10 to line 9, col 21 of module builtin_forms_go_on
+Symbol STRING is a built-in operator, and cannot be redefined.
+line 9, col 26 to line 9, col 26 of module builtin_forms_go_on
+Unknown operator: `c'.
+line 10, col 10 to line 10, col 22 of module builtin_forms_go_on
+Operator \union already defined or declared.
+line 10, col 10 to line 10, col 22 of module builtin_forms_go_on
+Symbol \union is a built-in operator, and cannot be redefined.
+line 11, col 10 to line 11, col 32 of module builtin_forms_go_on
+Function name `BOOLEAN' already defined or declared.

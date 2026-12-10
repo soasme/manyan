@@ -4180,12 +4180,13 @@ static Expr *parse_primary(void) {
                 finish(e);
                 return e;
             }
-            if (is_op(peek(), "]")) {   /* [A]: SANY's error as it resolves it */
-                next();
-                P->limit = saved;
+            if (is_op(peek(), "]") || is_op(peek(), ",")) {   /* [A] or [a, b]: SANY's error as it resolves it */
                 e = mk_expr(X_SQACT, t);
-                e->n = 1;
-                e->args = args_array(&first, 1);
+                e->named = 1;
+                PUSH(e->args, e->n, first);
+                while (is_op(peek(), ",") && next()) PUSH(e->args, e->n, parse_expr());
+                expect_op("]");
+                P->limit = saved;
                 finish(e);
                 return e;
             }
@@ -9633,7 +9634,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
         unresolved(e);
         return;
     }
-    if (e->kind == X_SQACT && e->n == 1) {   /* [A] without its subscript: as SANY, at the [, A unresolved */
+    if (e->kind == X_SQACT && e->named) {   /* [A] without its subscript, or [a, b]: as SANY, at the [, A unresolved */
         Expr at = *e;
         at.l2 = at.l1, at.c2 = at.c1;
         semantic_note(&at, "Unsupported expression type `['.");
@@ -9781,11 +9782,14 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                     semantic_note(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                 }
-            if (is_core_op(d->name) || builtin_name(d->name)) {
-                Expr span = def_span(d);
-                semantic_error(&span, d->kind == D_FCN ? "Function name `%s' already defined or declared." : "Operator %s already defined or declared.", sany_name(d->name));
-            }
             d->local = 2;   /* a LET definition: bound in the environment */
+            if (is_core_op(d->name) || builtin_name(d->name)) {   /* as SANY, as it is met and, an operator, once its body is resolved; the built-in stands */
+                Expr span = def_span(d);
+                semantic_note(&span, d->kind == D_FCN ? "Function name `%s' already defined or declared." : "Operator %s already defined or declared.", sany_name(d->name));
+                resolve_def(d, inner);
+                if (d->kind != D_FCN) semantic_note(&span, "Symbol %s is a built-in operator, and cannot be redefined.", sany_name(d->name));
+                continue;
+            }
             resolve_def(d, inner);
             if (!d->recursive) inner = bind(inner, d->name, d);
             real[nreal++] = d;
@@ -10513,7 +10517,8 @@ static void check_argument(Expr *e, const char *op, int i, Expr *a, int cap, int
 
 /* The operands of e, the first of level at most first, the others at most rest. */
 static void check_operands(Expr *e, int first, int rest, int max) {
-    for (int i = 0; i < e->n; i++) check_argument(e, S(e->op), i, e->args[i], i ? rest : first, max);
+    const char *name = e->kind == X_WF ? "$WF" : e->kind == X_SF ? "$SF" : e->kind == X_SQACT ? "$SquareAct" : e->kind == X_ANGLEACT ? "$AngleAct" : S(e->op);
+    for (int i = 0; i < e->n; i++) check_argument(e, name, i, e->args[i], i ? rest : first, max);
 }
 
 /* SANY's name for a built-in operator whose arguments may be at most
@@ -34814,7 +34819,11 @@ static void fmt_expr_body(Fmt *f, Expr *e, int indent, int flat, int open_ok) {
         fmt_puts(f, e->kind == X_SQACT ? "[" : "<<");
         fmt_expr(f, e->args[0], indent, flat, 1);
         fmt_close_line(f, indent);
-        if (e->n == 1) { fmt_puts(f, "]"); return; }   /* [A], as written */
+        if (e->named) {   /* [A] or [a, b], as written */
+            for (int i = 1; i < e->n; i++) { fmt_puts(f, ", "); fmt_expr(f, e->args[i], indent, flat, 1); }
+            fmt_puts(f, "]");
+            return;
+        }
         fmt_puts(f, e->kind == X_SQACT ? "]_" : ">>_");
         int par = subscript_needs_parens(e->args[1]);
         if (par) fmt_puts(f, "(");
