@@ -746,7 +746,7 @@ reports an invariant violated, a run of the specification, its initial
 predicate and each step its actions allow, ends at a state the
 invariant is false of, in every such model. Its premises are checkers
 that run (`modOk?`, `specOk?`): the module's definitions, its initial
-predicate, actions and invariants are of the fragment `Core` and its set
+predicate, actions, invariants and constraints are of the fragment `Core` and its set
 expressions `SetE` (`Ref/Spec/Correct.lean`); the configuration gives
 constants values and substitutes definitions `C <- D`. The definitions
 are taken in an order the checker is given in which each mentions only
@@ -756,10 +756,11 @@ definition the fragment does not read, as a specification's temporal
 formula, is opaque.
 
 `model_invariant_holds`: where `ref model` reports an invariant not
-violated, of such a module and a configuration with no constraints, the
-invariant holds at every state of every behavior of the specification,
-in every model whose constants are as `ref` has them, whatever values
-its states take (`Ref/Spec/Complete.lean`). Each state a model allows,
+violated, of such a module and configuration, the invariant holds at
+every state of every behavior of the specification in its constraints
+and action constraints, as TLC's model is, in every model whose
+constants are as `ref` has them, whatever values its states take
+(`Ref/Spec/Complete.lean`). Each state a model allows,
 `ref` enumerates: a condition `ref` finds FALSE of a state it has given
 some variables is FALSE of every state that agrees on those, `x' = e`
 gives `x` the value the model gives `e`, and `x' \in S` one of `S`'s
@@ -801,8 +802,9 @@ reading of its atoms that agrees with `ref` wherever `ref` answers).
 Not proved there yet:
 
 - An atom of a temporal formula TLA⁺ leaves open is not yet read as each
-  value it may have; nor is a specification with a constraint, nor
-  `ENABLED` over a universe.
+  value it may have; nor is a counterexample of a specification with a
+  constraint (a lasso through a state outside it), nor `ENABLED` over a
+  universe.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).

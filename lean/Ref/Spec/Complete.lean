@@ -1011,6 +1011,21 @@ theorem partitionM_true {α} {p : α → Ref.M Bool} : ∀ {l : List α} {y n}, 
           · simp only [ite_true, Except.ok.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl⟩ := h; exact .tail _ this
 
+theorem partitionM_total {α} {p : α → Ref.M Bool} : ∀ {l : List α} {y n}, partitionM p l = .ok (y, n) →
+    ∀ x ∈ l, ∃ b, p x = .ok b
+  | [], _, _, _, _, hx => by cases hx
+  | a :: l, y, n, h, x, hx => by
+    simp only [partitionM, bind, Except.bind] at h
+    cases hb : p a with
+    | error => rw [hb] at h; cases h
+    | ok b =>
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact ⟨b, hb⟩
+      · rw [hb] at h
+        cases hl : partitionM p l with
+        | error => simp only [hl] at h; cases h
+        | ok r => obtain ⟨y', n'⟩ := r; exact partitionM_total hl x hx
+
 theorem candidates_gen {md : Ref.Model} (hu : md.univ = none) {s a cs} (h : md.candidates s a = .ok cs) :
     genStates md.c s a.2 a.1 = .ok cs := by
   unfold Model.candidates at h
@@ -1027,30 +1042,35 @@ theorem candidates_gen {md : Ref.Model} (hu : md.univ = none) {s a cs} (h : md.c
 
 /-- The initial predicate of `md` in a model, of a state any of the
 model's: a value for each of the module's variables, `default` for every
-other name; its conjuncts true or false as they say. -/
+other name; its conjuncts true or false as they say; in the constraints,
+as TLC's model is. -/
 def modelInit (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val))
     (defs : List (_root_.String × List _root_.String × Expr)) (vars : List _root_.String) (md : Ref.Model)
     (m : _root_.String → U) : Prop :=
-  (∀ x ∉ vars, m x = M.default) ∧ ∀ e pos, Ltl.atom (e, ([] : Env)) pos ∈ md.init →
-    (M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m, false⟩) ↔ pos = true)
+  (∀ x ∉ vars, m x = M.default) ∧ (∀ e pos, Ltl.atom (e, ([] : Env)) pos ∈ md.init →
+    (M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m, false⟩) ↔ pos = true)) ∧
+  ∀ e ∈ md.constraints, M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m, false⟩)
 
 /-- A step of `md` in a model, to a state any of the model's: one every
-action of `md.box` allows. -/
+action of `md.box` allows, in the constraints and action constraints. -/
 def modelStep (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val))
     (defs : List (_root_.String × List _root_.String × Expr)) (vars : List _root_.String) (md : Ref.Model)
     (m m' : _root_.String → U) : Prop :=
   (∀ x ∉ vars, m' x = M.default) ∧
-    ∀ e, (e, ([] : Env)) ∈ md.box → M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m', false⟩)
+    (∀ e, (e, ([] : Env)) ∈ md.box → M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m', false⟩)) ∧
+    (∀ e ∈ md.constraints, M.holds (M.sem (M.constScope ι Γ) defs e ⟨m', m', false⟩)) ∧
+    ∀ e ∈ md.actionConstraints, M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m', false⟩)
 
 universe u in
 /-- A model's states of a behavior of the specification, of a module and
-specification of the fragment with no constraints, are ref's: an initial
+specification of the fragment, its constraints too, are ref's: an initial
 one is a state ref finds initial, and a step from a state ref reaches is
 a step of ref's search, each to a state of ref's values. -/
 theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     {init outside : List State} (hin : md.initial = .ok (init, outside))
@@ -1067,10 +1087,38 @@ theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String �
   have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
       (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
     .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
-  have hinM : ∀ s t, md.inModel s t = .ok true := by
-    intro s t; unfold Model.inModel; rw [hcon, hacon]; cases s <;> rfl
+  -- a state the model's constraints allow, ref's allow
+  have inM : ∀ {s0 : Option State} {t : State} {b}, StateOk M ι w.vars t →
+      (∀ e ∈ md.constraints, M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι t t))) →
+      (∀ s1, s0 = some s1 → StateOk M ι w.vars s1 ∧
+        ∀ e ∈ md.actionConstraints, M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι s1 t))) →
+      md.inModel s0 t = .ok b → b = true := by
+    intro s0 t b ht hK hA h
+    unfold Model.inModel at h
+    obtain ⟨b1, h1, h⟩ := bind_ok h
+    have e1 : b1 = true := by
+      cases b1
+      · obtain ⟨e, he, hf⟩ := by simpa using allM_ok h1
+        simp only [Ref.holds, hc] at hf
+        exact absurd ((fragment_holds hM hι mo hΓw hwd rfl (stRep_state ht) (hk e he) hf).1 (hK e he)) (by simp)
+      · rfl
+    subst e1
+    cases s0 with
+    | none => have : Except.ok (ε := Err) true = .ok b := h; cases this; rfl
+    | some s1 =>
+      obtain ⟨hs1, hA⟩ := hA s1 rfl
+      obtain ⟨b2, h2, h⟩ := bind_ok h
+      have e2 : b2 = true := by
+        cases b2
+        · obtain ⟨e, he, hf⟩ := by simpa using allM_ok h2
+          simp only [Ref.holds, hc] at hf
+          exact absurd ((fragment_holds hM hι mo hΓw hwd rfl (stRep_step hs1 ht) (hak e he) hf).1 (hA e he))
+            (by simp)
+        · rfl
+      subst e2
+      have : Except.ok (ε := Err) true = .ok b := h; cases this; rfl
   refine ⟨fun m hb0 => ?_, fun s hrs hok m' hst => ?_⟩
-  obtain ⟨hm, hI⟩ := hb0
+  obtain ⟨hm, hI, hK⟩ := hb0
   unfold Model.initial at hin
   obtain ⟨is, his, hpart⟩ := bind_ok hin
   unfold Model.initStates at his
@@ -1108,8 +1156,11 @@ theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String �
     · rfl
   subst hbt
   have hui := (filterM_ok hf u).2 ⟨hu', hbb⟩
-  exact ⟨u, partitionM_true hpart u hui (hinM none u), hok, hbu⟩
-  obtain ⟨hm, hB⟩ := hst
+  obtain ⟨bi, hbi⟩ := partitionM_total hpart u hui
+  have hbi' := inM hok (fun e he => by have := hK e he; rw [hbu] at this; exact this) (fun _ e => by cases e) hbi
+  subst hbi'
+  exact ⟨u, partitionM_true hpart u hui hbi, hok, hbu⟩
+  obtain ⟨hm, hB, hK, hA⟩ := hst
   obtain ⟨⟨ts, out⟩, hsucc⟩ := hall s hrs
   have hsucc0 := hsucc
   unfold Model.successors at hsucc
@@ -1154,18 +1205,24 @@ theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String �
     · rfl
   subst hbt
   have hui := (filterM_ok hf u).2 ⟨hu', hbb⟩
+  obtain ⟨bi, hbi⟩ := partitionM_total hpart u hui
   have hin2 : u ∈ ts := partitionM_true hpart u hui (by
-    simp [hinM, pure, Except.pure, bind, Except.bind])
+    obtain ⟨bm, hbm, -⟩ := bind_ok hbi
+    have := inM hok' (fun e he => by have := hK e he; rw [hbu] at this; exact this)
+      (fun s1 e => by cases e; exact ⟨hok, fun e he => by have := hA e he; rw [hbu] at this; exact this⟩) hbm
+    subst this
+    simp [hbm, pure, Except.pure, bind, Except.bind])
   exact ⟨u, ⟨ts, out, hsucc0, hin2⟩, hok', hbu⟩
 
 universe u in
 /-- Each state of each behavior of the specification in a model, of a
-module and specification of the fragment with no constraints, is one
+module and specification of the fragment, its constraints too, is one
 ref's search reaches, of ref's values. -/
 theorem behavior_reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     {init outside : List State} (hin : md.initial = .ok (init, outside))
@@ -1175,7 +1232,7 @@ theorem behavior_reached {Γ : List (_root_.String × Val)} {defs : List (_root_
     (hbs : ∀ i, b (i + 1) = b i ∨ modelStep M ι Γ defs vars md (b i) (b (i + 1))) :
     ∀ k, ∃ s, (searched md.successors init).Reachable s ∧ StateOk M ι vars s ∧
       b k = fun x => ((s.lookup x).map (M.ofVal ι)).getD M.default := by
-  obtain ⟨hI0, hS⟩ := reached mo hc hwd hwv hu hcon hacon hi hb hin hall hM hι hΓw
+  obtain ⟨hI0, hS⟩ := reached mo hc hwd hwv hu hk hak hi hb hin hall hM hι hΓw
   intro k
   induction k with
   | zero =>
@@ -1192,13 +1249,14 @@ theorem behavior_reached {Γ : List (_root_.String × Val)} {defs : List (_root_
 
 universe u in
 /-- Each behavior of the specification in a model, its every step one the
-specification allows, of a module and specification of the fragment with
-no constraints, is a run of ref's search, of ref's values: from a state
+specification allows, of a module and specification of the fragment, its
+constraints too, is a run of ref's search, of ref's values: from a state
 ref finds initial, step by step. -/
 theorem behavior_run {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     {init outside : List State} (hin : md.initial = .ok (init, outside))
@@ -1208,7 +1266,7 @@ theorem behavior_run {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
     (hbs : ∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) :
     ∃ r : _root_.Nat → State, r 0 ∈ init ∧ (∀ k, (searched md.successors init).step (r k) (r (k + 1))) ∧
       ∀ k, StateOk M ι vars (r k) ∧ b k = fun x => ((r k).lookup x).map (M.ofVal ι) |>.getD M.default := by
-  obtain ⟨hI0, hS⟩ := reached mo hc hwd hwv hu hcon hacon hi hb hin hall hM hι hΓw
+  obtain ⟨hI0, hS⟩ := reached mo hc hwd hwv hu hk hak hi hb hin hall hM hι hΓw
   let P (k : _root_.Nat) (s : State) : Prop := (searched md.successors init).Reachable s ∧ StateOk M ι vars s ∧
     b k = fun x => ((s.lookup x).map (M.ofVal ι)).getD M.default
   have h0 : ∃ s, s ∈ init ∧ P 0 s := by
@@ -1227,14 +1285,15 @@ theorem behavior_run {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
 
 universe u in
 /-- Where `ref model` reports a property holds, of a module and
-specification of the fragment with no constraints: each behavior of the
+specification of the fragment, its constraints too: each behavior of the
 specification in a model is a run of ref's search, of ref's values, of
 which the property holds as *Specifying Systems* defines its temporal
 operators (`TSat`) where the fairness holds of it. -/
 theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
@@ -1251,7 +1310,7 @@ theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.S
   rw [hin] at hin'
   cases hin'
   refine ⟨e, hxe, fun V M hM ι hι hΓw b hb0 hbs => ?_⟩
-  obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hcon hacon hi hb hin
+  obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hk hak hi hb hin
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hb0 hbs
   exact ⟨run, hok, hts run h0 hs⟩
 
@@ -1280,11 +1339,12 @@ holds at every state of every behavior of the specification, in every
 model of TLAPS's axioms where the module's constants are as ref has
 them, whatever values the model has: each such state is one ref
 reached. The module, its initial predicate's conjuncts, its actions and
-the invariants are of the fragment; the model has no constraints. -/
+the invariants and constraints are of the fragment. -/
 theorem invariant_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     (he : ∀ x e, (x, e) ∈ md.invariants → Core (opsOf defs S) Rs e)
@@ -1295,7 +1355,7 @@ theorem invariant_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.
       ∀ k, M.holds (M.sem (M.constScope ι Γ) defs e ⟨b k, b k, false⟩) := by
   obtain ⟨init, outside, hin, hall⟩ := Model.check_invariant_holds h hxe hx
   intro V M hM ι hι hΓw b hb0 hbs k
-  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hcon hacon hi hb hin (fun s hs => (hall s hs).2)
+  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hk hak hi hb hin (fun s hs => (hall s hs).2)
     hM hι hΓw hb0 hbs k
   subst hwv
   have hh := (hall s hrs).1
@@ -1362,14 +1422,15 @@ theorem deadlock_reached {Γ : List (_root_.String × Val)} {defs : List (_root_
 
 universe u in
 /-- Where `ref model` checks deadlock and reports none, of a module and
-specification of the fragment with no constraints, the next-state
+specification of the fragment, its constraints too, the next-state
 action allows a step from each state of each behavior of the
 specification, in every model where the constants, and the states ref
 enumerates as the action's steps, are as ref has them. -/
 theorem deadlock_free {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
     (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core (opsOf defs S) Rs a.1) (hdl : md.deadlock = true)
@@ -1382,7 +1443,7 @@ theorem deadlock_free {Γ : List (_root_.String × Val)} {defs : List (_root_.St
         M.holds (M.sem (M.constScope ι Γ) defs a.1 ⟨b k, m', false⟩) := by
   obtain ⟨init, outside, hin, hall⟩ := Model.check_no_deadlock h hd hdl hna
   intro V M hM ι hι hΓw hW b hb0 hbs k
-  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hcon hacon hi hb hin (fun s hs => (hall s hs).2)
+  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hk hak hi hb hin (fun s hs => (hall s hs).2)
     hM hι hΓw hb0 hbs k
   subst hwv
   obtain ⟨nx, ρ⟩ := a
@@ -1585,7 +1646,7 @@ theorem atom_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
 
 universe u in
 /-- Where `ref model` reports a property holds, of a module and
-specification of the fragment with no constraints and no universe, and
+specification of the fragment, its constraints too, and no universe, and
 the formula `f` it searched for, the fairness and the property's
 negation as `toLtl` writes them (`toLtl_sat`), has atoms of the fragment
 or `ENABLED` of one: no behavior of the specification in a model that
@@ -1595,7 +1656,8 @@ theorem property_holds_model {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
     (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
@@ -1616,7 +1678,7 @@ theorem property_holds_model {Γ : List (_root_.String × Val)}
   rw [hin] at hin'
   cases hin'
   refine ⟨e, f, hxe, hf, fun hfc V M hM ι hι hΓw hW b hb0 hbs hsat => ?_⟩
-  obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hcon hacon hi hb hin
+  obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hk hak hi hb hin
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hb0 hbs
   obtain ⟨hv, hns⟩ := hn run h0 hs
   refine hns ((Ltl.sat_congr _ ?_).2 hsat)
@@ -1707,8 +1769,10 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
   have hm : ∀ i, M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)) =
       ⟨fun x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default,
        fun x => (((lasso trace j hj (i + 1)).lookup x).map (M.ofVal ι)).getD M.default, false⟩ := fun _ => rfl
-  refine ⟨⟨fun x hx => by simp only; rw [stateOk_none (ok 0) hx]; rfl, fun e' pos hat => ?_⟩,
-    fun i => ⟨fun x hx => by simp only; rw [stateOk_none (ok (i + 1)) hx]; rfl, fun e' hbe => ?_⟩, ?_⟩
+  refine ⟨⟨fun x hx => by simp only; rw [stateOk_none (ok 0) hx]; rfl, fun e' pos hat => ?_,
+      fun e he => (by rw [hcon] at he; cases he)⟩,
+    fun i => ⟨fun x hx => by simp only; rw [stateOk_none (ok (i + 1)) hx]; rfl, fun e' hbe => ?_,
+      fun e he => (by rw [hcon] at he; cases he), fun e he => (by rw [hacon] at he; cases he)⟩, ?_⟩
   · have h1 := allM_true h0 _ hat
     simp only [Ltl.holdsInit, hc] at h1
     obtain ⟨bb, eb, hpos⟩ := bind_ok h1

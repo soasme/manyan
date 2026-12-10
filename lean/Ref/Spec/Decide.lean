@@ -578,23 +578,27 @@ theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? O R e =
   · exact .inl (core?_sound h)
 
 /-- Whether what `ref model` checks of the module is of the fragment: its
-initial predicate's conjuncts, its actions and invariants, with no
-universe (`invariant_violated`'s premises). -/
+initial predicate's conjuncts, its actions, invariants and constraints,
+with no universe (`invariant_violated`'s premises). -/
 def specOk? (O R : List _root_.String) (md : Ref.Model) : Bool :=
   md.univ.isNone &&
   md.init.all (fun f => match f with
     | .atom (e, ρ) _ => ρ.isEmpty && core? O R e
     | _ => false) &&
   md.box.all (fun a => a.2.isEmpty && core? O R a.1) &&
-  md.invariants.all fun q => core? O R q.2
+  md.invariants.all (fun q => core? O R q.2) &&
+  (md.constraints ++ md.actionConstraints).all (core? O R)
 
 theorem specOk?_sound {O R : List _root_.String} {md : Ref.Model} (h : specOk? O R md = true) :
     md.univ = none ∧ (∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core O R e) ∧
-    (∀ a ∈ md.box, a.2 = [] ∧ Core O R a.1) ∧ (∀ x e, (x, e) ∈ md.invariants → Core O R e) := by
-  simp only [specOk?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff] at h
-  obtain ⟨⟨⟨hu, hi⟩, hb⟩, he⟩ := h
+    (∀ a ∈ md.box, a.2 = [] ∧ Core O R a.1) ∧ (∀ x e, (x, e) ∈ md.invariants → Core O R e) ∧
+    (∀ e ∈ md.constraints, Core O R e) ∧ (∀ e ∈ md.actionConstraints, Core O R e) := by
+  simp only [specOk?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff,
+    List.mem_append] at h
+  obtain ⟨⟨⟨⟨hu, hi⟩, hb⟩, he⟩, hk⟩ := h
   refine ⟨hu, fun f hf => ?_, fun a ha => ⟨(hb a ha).1, core?_sound (hb a ha).2⟩,
-    fun x e hm => core?_sound (he _ hm)⟩
+    fun x e hm => core?_sound (he _ hm), fun e h => core?_sound (hk e (.inl h)),
+    fun e h => core?_sound (hk e (.inr h))⟩
   have := hi f hf
   split at this
   · rename_i e ρ pos
@@ -708,12 +712,12 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
       ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, he⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, he, hk, hak⟩ := specOk?_sound hspec
   exact invariant_violated (modOk?_sound hok) hc hwd hv hu hi hb he h hx
 
 universe u in
 /-- Where `ref model` reports an invariant of a module not violated, of
-such a configuration with no constraints, and the checkers find the
+such a configuration and the checkers find the
 module and what `ref model` checks of it of the fragment, the invariant
 holds at every state of every behavior of the specification, in every
 model of TLAPS's axioms where the constants are as ref has them. -/
@@ -721,7 +725,7 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = 
     (h5 : cfg.modSubsts = [])
     (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
-    (hcon : md.constraints = []) (hacon : md.actionConstraints = []) {order S Rs : List _root_.String}
+    {order S Rs : List _root_.String}
     (hord : (substDefs cfg.substs m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
     (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
@@ -738,8 +742,8 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = 
       ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, he⟩ := specOk?_sound hspec
-  exact invariant_holds (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb he h hxe hx
+  obtain ⟨-, hi, hb, he, hk, hak⟩ := specOk?_sound hspec
+  exact invariant_holds (modOk?_sound hok) hc hwd hv hu hk hak hi hb he h hxe hx
 
 universe u in
 /-- Where `ref model` reports a deadlock, of such a configuration, and the
@@ -764,12 +768,12 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h2 : cfg.modConsts =
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
         ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
   exact deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h hd
 
 universe u in
 /-- Where `ref model` checks deadlock and reports none, of such a
-configuration with no constraints, and the checkers find the module,
+configuration and the checkers find the module,
 what `ref model` checks of it and its next-state action of the fragment,
 the action allows a step from each state of each behavior of the
 specification, in every model where the constants, and the states ref
@@ -778,7 +782,7 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h2 : cfg.modConsts = []
     (h5 : cfg.modSubsts = [])
     (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
-    (hcon : md.constraints = []) (hacon : md.actionConstraints = []) {order S Rs : List _root_.String}
+    {order S Rs : List _root_.String}
     (hord : (substDefs cfg.substs m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
     (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
@@ -791,12 +795,12 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h2 : cfg.modConsts = []
       ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
         M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨b k, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
-  exact deadlock_free (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb (nextOk?_sound hnext) hdl h hd hna
+  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  exact deadlock_free (modOk?_sound hok) hc hwd hv hu hk hak hi hb (nextOk?_sound hnext) hdl h hd hna
 
 universe u in
 /-- Where `ref model` reports a property holds, of such a configuration
-with no constraints, and the checkers find the module and what `ref
+and the checkers find the module and what `ref
 model` checks of it of the fragment: each behavior of the specification
 in a model of TLAPS's axioms, where the constants are as ref has them, is
 a run of ref's search, of which the property holds as *Specifying
@@ -805,7 +809,7 @@ theorem model_property_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = [
     (h5 : cfg.modSubsts = [])
     (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
-    (hcon : md.constraints = []) (hacon : md.actionConstraints = []) {order S Rs : List _root_.String}
+    {order S Rs : List _root_.String}
     (hord : (substDefs cfg.substs m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
     (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
@@ -819,12 +823,12 @@ theorem model_property_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = [
           b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
         ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
-  exact property_holds (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb h hx
+  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  exact property_holds (modOk?_sound hok) hc hwd hv hu hk hak hi hb h hx
 
 universe u in
 /-- Where `ref model` reports a property holds, of such a configuration
-with no constraints, and the checkers find the module, what `ref model`
+and the checkers find the module, what `ref model`
 checks of it, and the atoms of the formula it searched for (the
 fairness and the property's negation, as `toLtl` writes them) of the
 fragment or `ENABLED` of one: no behavior of the specification in a
@@ -835,7 +839,6 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modCons
     (h5 : cfg.modSubsts = [])
     (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
-    (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
     {order S Rs : List _root_.String}
     (hord : (substDefs cfg.substs m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
@@ -853,8 +856,8 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modCons
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
-  obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hcon hacon hst hen
+  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
     hd''.symm hv''.symm hi hb h hx
   exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨h1, atomOk?_sound h2⟩)⟩
 
@@ -893,7 +896,7 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
     hd''.symm hv''.symm hi hb h hx
   exact ⟨e, f, hxe, hf, trace, j, hj, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨h1, atomOk?_sound h2⟩)⟩
