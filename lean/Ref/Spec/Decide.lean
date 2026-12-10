@@ -604,32 +604,42 @@ theorem mkModel_ctx {m : Module} {cfg : Config} {md : Ref.Model} (h : mkModel m 
 
 universe u in
 /-- Where `ref model` reports an invariant of a module violated, of a
-configuration that gives constants values and substitutes for none, and
-the checkers find the module (its constants `Γ`, as `mkWorld` gives
-them; its definitions in an order `order` that names each) and what
-`ref model` checks of it of the fragment, a run of the specification
-ends at a state the invariant is false of, in every model of TLAPS's
-axioms where the constants and the run's states are as ref has them. -/
+configuration that gives constants values and substitutes for constants
+or definitions `C <- D` only definitions `D` of the module, and the
+checkers find the module (its constants `Γ`, as `mkWorld` gives them; its
+definitions, each `C` defined as its `D` is, in an order `order` that
+names each) and what `ref model` checks of it of the fragment, a run of
+the specification ends at a state the invariant is false of, in every
+model of TLAPS's axioms where the constants and the run's states are as
+ref has them. -/
 theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h4 : cfg.substs = []) (h5 : cfg.modSubsts = []) {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model}
-    (hmd : mkModel m cfg none = .ok md) {order S Rs : List _root_.String}
-    (hord : m.defs.all (fun q => decide (q.1 ∈ order)) = true)
-    (hok : modOk? (constsOf w.defs m.defs.length) (reorder m.defs order) m.vars S Rs = true)
-    (hspec : specOk? (opsOf (reorder m.defs order) S) Rs md = true) {r} (h : md.check = .ok r) {x d}
-    (hx : (x, d) ∈ r.invariants) :
+    (h5 : cfg.modSubsts = [])
+    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.substs m.defs ++ m.defs).all (fun q => decide (q.1 ∈ order)) = true)
+    (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    {r} (h : md.check = .ok r) {x d} (hx : (x, d) ∈ r.invariants) :
     ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ constsOf w.defs m.defs.length, M.Wf ι q.2) → (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
-      (specSys M ι (constsOf w.defs m.defs.length) (reorder m.defs order) md).init (p 0) ∧
-      (∀ i < k, (specSys M ι (constsOf w.defs m.defs.length) (reorder m.defs order) md).step (p i) (p (i + 1))) ∧
-      ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs m.defs.length)) (reorder m.defs order) e
-        (M.moment ι (p k) (p k))) := by
-  obtain ⟨Γ, rfl⟩ := mkWorld_consts m cfg h2 h3 h4 h5 hw
+      (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
+      (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
+      (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).init (p 0) ∧
+      (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
+      ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
+  have hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
+  obtain ⟨Γ, rfl⟩ := mkWorld_substs m cfg h2 h3 h5 hs hw
   rw [constsOf_eq] at hok ⊢
   obtain ⟨w₀, w', hw₀, hc, hd, hv, -⟩ := mkModel_ctx hmd
   rw [hw] at hw₀; cases hw₀
   obtain ⟨hu, hi, hb, he⟩ := specOk?_sound hspec
-  have hord' : ∀ q ∈ m.defs, q.1 ∈ order := by simpa using hord
+  have hord' : ∀ q ∈ substDefs cfg.substs m.defs ++ m.defs, q.1 ∈ order := fun q hq =>
+    of_decide_eq_true (List.all_eq_true.1 hord q hq)
   refine invariant_violated (modOk?_sound hok) hc (fun y => ?_) hv hu hi hb he h hx
   rw [hd]
   simp only [modWorld, List.lookup_append, reorder_lookup hord']

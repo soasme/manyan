@@ -9,8 +9,8 @@ import Ref.Check
 made before it, mean in `sem`'s scope what they mean where they are made
 (`defsRep_scopeOf`), and what ref gives an expression of the fragment in
 the module every model gives it, as `sem` means it (`module_sound`), in
-the world ref makes of the module and a model's constants
-(`mkWorld_consts`).
+the world ref makes of the module and a model's constants and
+substitutions (`mkWorld_substs`).
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -332,19 +332,96 @@ theorem mapM_vals {α} {f : α → Ref.M (_root_.String × Def)} (hf : ∀ a r, 
     exact ⟨(x, v) :: Γ, rfl⟩
 
 omit M in
-/-- Ref's world of a module, of a model that gives constants values but
-substitutes for none: the constants' values, then its definitions as
-`defsEnv` has them, and its variables. -/
-theorem mkWorld_consts (m : Module) (cfg : Config) (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h4 : cfg.substs = []) (h5 : cfg.modSubsts = []) {w : World} (hw : mkWorld m cfg = .ok w) :
-    ∃ Γ : List (_root_.String × Val), w = { defs := constEnv Γ ++ defsEnv m.defs, vars := m.vars } := by
+/-- The definitions `C <- D` gives: `C` defined as `D` is. -/
+def substDefs (substs : List (_root_.String × _root_.String)) (defs : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  substs.filterMap fun p => (defs.find? (·.1 == p.2)).map fun q => (p.1, q.2)
+
+omit M in
+theorem mapM_fst {α β} {f : α × β → Ref.M (α × Def)} (hf : ∀ a r, f a = .ok r → r.1 = a.1) :
+    ∀ {l : List (α × β)} {r}, l.mapM f = .ok r → r.map (·.1) = l.map (·.1)
+  | [], r, e => by cases e; rfl
+  | a :: l, r, e => by
+    rw [List.mapM_cons] at e
+    obtain ⟨b, eb, e⟩ := bind_ok e
+    obtain ⟨r', er, e⟩ := bind_ok e
+    cases e
+    simp [hf a b eb, mapM_fst hf er]
+
+omit M in
+theorem lookup_map_find {α} (F : _root_.String × List _root_.String × Expr → α) (y : _root_.String) :
+    ∀ l : List (_root_.String × List _root_.String × Expr), (l.map fun x => (x.1, F x)).lookup y = (l.find? (·.1 == y)).map F
+  | [] => rfl
+  | (x, q) :: l => by
+    simp only [List.map_cons, List.lookup, List.find?_cons]
+    by_cases e : y = x
+    · subst e; simp
+    · have h1 : (y == x) = false := by simpa using e
+      have h2 : (x == y) = false := by simpa using Ne.symm e
+      simp only [h1, h2]
+      exact lookup_map_find F y l
+
+omit M in
+theorem mapM_pure {α β} {f : α → Ref.M β} {g : α → β} : ∀ {l : List α}, (∀ a ∈ l, f a = .ok (g a)) →
+    l.mapM f = .ok (l.map g)
+  | [], _ => rfl
+  | a :: l, h => by
+    rw [List.mapM_cons, h a (.head _), mapM_pure fun b hb => h b (.tail _ hb)]; rfl
+
+omit M in
+/-- Ref's world of a module, of a model that gives constants values and
+substitutes for constants or definitions `C <- D` only definitions `D` of
+the module: the constants' values, then `C` defined as `D`, then the
+module's definitions as `defsEnv` has them, and its variables. -/
+theorem mkWorld_substs (m : Module) (cfg : Config) (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
+    (h5 : cfg.modSubsts = []) (hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1))
+    {w : World} (hw : mkWorld m cfg = .ok w) :
+    ∃ Γ : List (_root_.String × Val), w = { defs := constEnv Γ ++ defsEnv (substDefs cfg.substs m.defs ++ m.defs), vars := m.vars } := by
+  have hd : (m.defs.map fun x => (x.1, if x.2.1 = [] then Def.expr x.2.2 [] else Def.op x.2.1 x.2.2 [])) = defsEnv m.defs := by
+    simp [defsEnv]
   unfold mkWorld at hw
-  simp [h2, h3, h4, h5] at hw
-  obtain ⟨r, er, rfl⟩ := map_ok hw
+  simp [h2, h3, h5] at hw
+  obtain ⟨consts, ec, hw⟩ := bind_ok hw
+  obtain ⟨subs, es, rfl⟩ := map_ok hw
+  have hn : consts.map (·.1) = cfg.consts.map (·.1) := mapM_fst (fun a r e => by
+    obtain ⟨v, -, rfl⟩ := map_ok e; rfl) ec
   obtain ⟨Γ, rfl⟩ := mapM_vals (fun a r e => by
     obtain ⟨v, -, rfl⟩ := map_ok e
-    exact ⟨v, rfl⟩) er
-  exact ⟨Γ, by simp [defsEnv]⟩
+    exact ⟨v, rfl⟩) ec
+  refine ⟨Γ, ?_⟩
+  have hn' : (constEnv Γ).map (·.1) = cfg.consts.map (·.1) := hn
+  let F : _root_.String × List _root_.String × Expr → Def := fun x => if x.2.1 = [] then Def.expr x.2.2 [] else Def.op x.2.1 x.2.2 []
+  let G := fun p : _root_.String × _root_.String => (p.1, ((m.defs.find? (·.1 == p.2)).map F).getD (.val (.bool true)))
+  obtain rfl : subs = cfg.substs.map G := by
+    rw [mapM_pure (g := G) (fun p hp => ?_)] at es
+    · exact (Except.ok.inj es).symm
+    have hl : List.lookup p.2 (constEnv Γ ++ List.map (fun x => (x.1, F x)) m.defs) = (m.defs.find? (·.1 == p.2)).map F := by
+      rw [List.lookup_append, lookup_of_not_mem (by rw [hn']; exact (hs p hp).1), lookup_map_find]; rfl
+    obtain ⟨q, hq, eq⟩ := List.mem_map.1 (hs p hp).2
+    have hf : (m.defs.find? (·.1 == p.2)).isSome := List.find?_isSome.2 ⟨q, hq, by simpa using eq⟩
+    obtain ⟨q', e'⟩ := Option.isSome_iff_exists.1 hf
+    show (match List.lookup p.2 (constEnv Γ ++ List.map (fun x => (x.1, F x)) m.defs) with
+      | some d => pure (p.1, d) | none => _) = _
+    rw [hl, e']
+    simp only [Option.map_some, G, e', Option.getD_some]
+    rfl
+  have hsub : ∀ l : List (_root_.String × _root_.String), (∀ p ∈ l, p.2 ∈ m.defs.map (·.1)) →
+      l.map G = defsEnv (substDefs l m.defs) := by
+    intro l
+    induction l with
+    | nil => intro _; rfl
+    | cons p l ih =>
+      intro hl
+      obtain ⟨q, hq, eq⟩ := List.mem_map.1 (hl p (.head _))
+      have hf : (m.defs.find? (fun x => x.1 == p.2)).isSome := List.find?_isSome.2 ⟨q, hq, by simpa using eq⟩
+      obtain ⟨q', e'⟩ := Option.isSome_iff_exists.1 hf
+      have := ih fun p hp => hl p (.tail _ hp)
+      simp only [substDefs, defsEnv] at this ⊢
+      have e'' : List.find? (fun x => x.fst == p.snd) m.defs = some q' := e'
+      simp only [List.map_cons, List.filterMap_cons, e'', Option.map_some, ← this, G, F, Option.getD_some]
+      simp
+  rw [hsub _ fun p hp => (hs p hp).2]
+  simp [defsEnv, substDefs]
 
 /-- A module's definitions, of distinct names none reserved, each of the
 fragment and mentioning no definition made after it nor itself, above a
@@ -456,7 +533,7 @@ structure ModOk (Γ : List (_root_.String × Val)) (defs : List (_root_.String �
     (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs)
   hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
 
-/-- The world ref makes of a module (`mkWorld_consts`). -/
+/-- The world ref makes of a module (`mkWorld_substs`). -/
 def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars : List _root_.String) : World :=
   { defs := constEnv Γ ++ defsEnv defs, vars }

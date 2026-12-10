@@ -147,7 +147,7 @@ namespace Ref
 #assert_axioms Spec.Model.den_local Spec.Model.den_local_set
 -- What ref gives an expression of the fragment in a module whose definitions mention only those
 -- before them, every model gives it, as `sem` means it in the module (`Ref/Spec/Module.lean`).
-#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_consts
+#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_substs
 -- An invariant `ref model` reports violated, of a module, specification and invariant of the fragment, is false at
 -- a state a run of the specification reaches, in every model where the constants and the run's states are as
 -- ref has them (`Ref/Spec/Verdict.lean`).
