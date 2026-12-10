@@ -35,6 +35,12 @@ Unreleased:
   each error: every illegal parameter, repeat, missing and extra one, then
   the rest of the module. An error found again at the same place is
   reported once, as SANY reports it. Found by `make fuzz-lint-oracle`.
+  So do an unknown `A!B!op`, a LET's RECURSIVE operator left undefined,
+  an operator argument of the wrong arity or with selector arguments (then
+  SANY's "Argument number N"), a DEF entry or MODULE name that names
+  nothing (then "Empty BY" or "Empty USE or HIDE statement." when nothing
+  is left), and a definition clashing with a symbol of another kind or
+  arity ("Multiply-defined symbol", once its body is resolved).
 - With `-continue -dump`, the successors of a step whose evaluation failed
   are written, as TLC writes them. An initial state of a model without
   invariants is no longer checked against an empty list (an undefined

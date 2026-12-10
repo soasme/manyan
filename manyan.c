@@ -4757,11 +4757,12 @@ static int proof_ahead(int level) {
    step sets the level: its number, or one deeper for <*> and <+>; <+> only
    begins a proof, as SANY. */
 static Expr *parse_proof(int level) {
-    if (is_kw(peek(), "PROOF")) next();
+    Tok *proof = is_kw(peek(), "PROOF") ? next() : NULL;
     Tok *t = peek();
     Expr *e = mk_expr(X_PROOF, t);
     if (is_kw(t, "BY")) {
         Expr *by = mk_step(next(), S_BY);
+        if (proof) by->l1 = proof->line, by->c1 = proof->col, by->pos = proof->pos;   /* as SANY, from PROOF */
         parse_only(by);
         parse_use_body(by);
         finish(by);
@@ -8412,6 +8413,17 @@ static int defined_in(Module *m, Def *x) {
 static void redefined_at(Def *old, Def *d, Expr *where, Expr *at);
 static void redefined(Def *old, Def *d, Expr *where) { redefined_at(old, d, where, NULL); }
 
+/* Definition d of old's name, its body resolved: as SANY adds it, an error
+   if their kinds or arities differ (its "already defined" was before). */
+static void redefined_after(Def *old, Def *d) {
+    if (sany_kind(old) == sany_kind(d) && def_arity(old) == def_arity(d)) return;
+    Expr here = def_span(d), there = sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
+    Buf t = {0};
+    file_loc_text(&t, &there);
+    semantic_note(&here, "Multiply-defined symbol '%s': this definition or declaration conflicts \nwith the one at %s.", S(d->name), t.s);
+    xfree(t.s);
+}
+
 static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
     int defined = sany_kind(d) == D_OP && d->kind != D_RECURSIVE, spanned = defined || d->thm;
     Expr here = spanned ? def_span(d) : *where, there = at ? *at : sany_kind(old) == D_OP || old->thm ? def_span(old) : *old->where;
@@ -8528,10 +8540,12 @@ static void defined_again(Module *m, Def *d, int all) {
     }
 }
 
+static void redefined_after(Def *old, Def *d);
 static void check_outer(Module *m, Def *d) {
     Sym *s = m->outer ? module_lookup(m, d->name) : NULL;
     if (!s || (m->nsyms && s >= m->syms && s < m->syms + m->nsyms)) return;   /* its own: add_sym's */
     redefined(s->def, d, d->where);   /* as SANY, as if in one module */
+    if (d->kind == D_OP || d->kind == D_FCN) redefined_after(s->def, d);
 }
 
 /* SANY's warnings so far, all of them printed as each file's module is
@@ -9090,8 +9104,9 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
 static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_name, Def *op, Expr *call, Seg *seg);
 
 /* A name of path e that names nothing: as SANY, named by all the names
-   of e before a selector, A!B!C, and located to the last of them. */
-static _Noreturn void unknown_path(Expr *e) {
+   of e before a selector, A!B!C, and located to the last of them; it goes
+   on, e's arguments unresolved. */
+static void unknown_path(Expr *e) {
     const char *first = S(e->segs[0].name);
     if (!strcmp(first, "TRUE") || !strcmp(first, "FALSE") || !strcmp(first, "BOOLEAN") || !strcmp(first, "STRING")) {
         Expr at = *e;
@@ -9106,7 +9121,8 @@ static _Noreturn void unknown_path(Expr *e) {
     Tok *t = e->mod->toks;
     while (t->line < e->segs[last].line || (t->line == e->segs[last].line && t->col < e->segs[last].col)) t++;
     at.l2 = t->eline, at.c2 = t->ecol;
-    semantic_error(&at, "Unknown operator: `%s'.", name.s);
+    semantic_note(&at, "Unknown operator: `%s'.", name.s);
+    unresolved(e);
 }
 
 /* The arguments of segment s of call e, which applies d. */
@@ -9153,7 +9169,7 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
             for (int k = 0; k < sym->npath; k++) path[np++] = sym->path[k];
             d = sym->def;
         }
-        if (!d) unknown_path(e);
+        if (!d) { unknown_path(e); return; }
         if (i + 1 < e->nseg && d->kind == D_INST) {
             check_arity(e, d, s->n, s->args);
             resolve_call_args(d, s, sc, e);
@@ -9166,13 +9182,20 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
                 semantic_error(seg_at(e, s), "Cannot take subexpression of `%s'.", S(d->name));
             resolve_call_args(d, s, sc, e);
             d = subexpression(e, d, i, &args, &nargs, want_arity > 0, sc);
-            if (want_arity > 0 && def_arity(d) != want_arity)
-                semantic_error(e, "Expected arity %d but found operator of arity %d.", want_arity, def_arity(d));
+            if (want_arity > 0 && def_arity(d) != want_arity) {   /* as SANY, it goes on */
+                semantic_note(e, "Expected arity %d but found operator of arity %d.", want_arity, def_arity(d));
+                unresolved(e);
+                return;
+            }
             break;
         } else {
             int da = def_arity(d);
             if (want_arity > 0) {
-                if (da != want_arity) semantic_error(e, "Expected arity %d but found operator of arity %d.", want_arity, da);
+                if (da != want_arity) {
+                    semantic_note(e, "Expected arity %d but found operator of arity %d.", want_arity, da);
+                    unresolved(e);
+                    return;
+                }
             } else {
                 check_arity(e, d, s->n, s->args);
                 resolve_call_args(d, s, sc, e);
@@ -9308,12 +9331,15 @@ static int operator_shaped(Expr *a) {
 }
 
 /* As SANY, no selector of a name where an operator is wanted has
-   arguments: they are the operator's. */
-static void selectors_bare(Expr *a) {
+   arguments: they are the operator's. Whether one has. */
+static int selectors_bare(Expr *a) {
     for (int i = 0; a->kind == X_NAME && a->nseg > 1 && i < a->nseg; i++)
-        if (a->segs[i].n)
-            semantic_error(seg_at(a, &a->segs[i]), "Selector `%s' should not have argument(s).",
-                           a->segs[i].sel == SEL_NULL ? "!(...)" : S(a->segs[i].name));
+        if (a->segs[i].n) {
+            semantic_note(seg_at(a, &a->segs[i]), "Selector `%s' should not have argument(s).",
+                          a->segs[i].sel == SEL_NULL ? "!(...)" : S(a->segs[i].name));
+            return 1;
+        }
+    return 0;
 }
 
 /* I!F where an operator of arity want is, with I's parameters not given:
@@ -9337,7 +9363,10 @@ static void instance_lambda(Expr *a, Scope *sc, int want) {
     }
     if (!n || !d || a->nseg > 32) return;
     n += take[a->nseg - 1] = def_arity(d);
-    if (n != want) semantic_error(a, "Expected arity %d but found operator of arity %d.", want, n);
+    if (n != want) {
+        semantic_note(a, "Expected arity %d but found operator of arity %d.", want, n);
+        return;
+    }
     Def *op = NEW(Def);
     op->kind = D_OP;
     op->name = intern("LAMBDA");
@@ -9380,8 +9409,7 @@ static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_na
     if (!operator_shaped(a)) {
         semantic_note(a, "An expression appears as argument number %d (counting from 1) to operator '%s', in a position an operator is required.",
                       idx + 1, op_name);
-    } else {
-        selectors_bare(a);
+    } else if (!selectors_bare(a)) {
         if (a->kind == X_NAME && a->nseg > 1) instance_lambda(a, sc, want);
         if (a->kind == X_BOOL || a->kind == X_OP)   /* TRUE, STRING: SANY's built-in constants */
             semantic_note(a, "Expected arity %d but found operator of arity 0.", want);
@@ -9669,7 +9697,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             e->defs[nreal++] = d;
         }
         e->ndefs = nreal;
-        if (undefined) semantic_error(undefined->where, "Symbol %s declared in RECURSIVE statement but not defined.", S(undefined->name));
+        if (undefined) semantic_note(undefined->where, "Symbol %s declared in RECURSIVE statement but not defined.", S(undefined->name));
         resolve_args(e->args, e->n, inner);
         return;
     }
@@ -9722,30 +9750,33 @@ static Scope *resolve_assume(Expr *e, Scope *sc, int nested) {
 }
 
 /* MODULE M in a proof: the module itself, one it has loaded, or one
-   nested before. */
-static void resolve_module_name(Expr *x) {
+   nested before. Whether it is: SANY goes on, without it. */
+static int resolve_module_name(Expr *x) {
     Module *f = find_module(x->op);
-    if (f && !f->outer) return;
+    if (f && !f->outer) return 1;
     for (Module *m = cur_module; m; m = m->outer) {
-        if (m->name == x->op) return;
+        if (m->name == x->op) return 1;
         for (int k = 0; k < m->nunits; k++)
-            if (m->units[k].kind == 3 && m->units[k].module->name == x->op && m->units[k].module->pos < x->pos) return;
+            if (m->units[k].kind == 3 && m->units[k].module->name == x->op && m->units[k].module->pos < x->pos) return 1;
     }
-    semantic_error(x, "Module `%s' used without being extended or instantiated.", S(x->op));
+    semantic_note(x, "Module `%s' used without being extended or instantiated.", S(x->op));
+    return 0;
 }
 
 /* A DEF clause's entry: the name of an operator, function, instance,
-   theorem or assumption, which a proof may expand, or MODULE M. */
-static void resolve_def_entry(Expr *x, Scope *sc) {
-    if (x->kind == X_MODULE) { resolve_module_name(x); return; }
-    if (x->nseg > 1) return;   /* I!F: not checked */
+   theorem or assumption, which a proof may expand, or MODULE M. Whether
+   it is: SANY goes on, without it. */
+static int resolve_def_entry(Expr *x, Scope *sc) {
+    if (x->kind == X_MODULE) return resolve_module_name(x);
+    if (x->nseg > 1) return 1;   /* I!F: not checked */
     int name = x->nseg ? x->segs[0].name : x->op;
     Def *d = scope_lookup(sc, name);
     Sym *sym = d ? NULL : module_lookup(cur_module, name);
     if (sym) d = sym->def;
-    if (!d && !is_core_op(name) && !builtin_name(name)) semantic_error(x, "Unknown operator: `%s'.", S(name));
-    if (!d || (d->kind != D_OP && d->kind != D_FCN && d->kind != D_INST && d->kind != D_THM) || S(name)[0] == '<')
-        semantic_error(x, "DEF clause entry should describe a defined operator.");
+    if (!d && !is_core_op(name) && !builtin_name(name)) semantic_note(x, "Unknown operator: `%s'.", S(name));
+    if (d && (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST || d->kind == D_THM) && S(name)[0] != '<') return 1;
+    semantic_note(x, "DEF clause entry should describe a defined operator.");
+    return 0;
 }
 
 /* A proof, a step of it, or a USE or HIDE, with the names in scope at
@@ -9760,17 +9791,8 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
     }
     in_proof_expr++;
     if (e->def && strchr("*+", S(e->def->name)[1])) semantic_error(e->def->where, "<*> and <+> cannot be used for a named step.");
-    if ((e->op == S_BY || e->op == S_USE || e->op == S_HIDE) && !e->field) {
-        Expr *at = NEW(Expr);
-        *at = *e;
-        at->l2 = at->l1, at->c2 = at->c1 + (e->op == S_BY ? 1 : e->op == S_USE ? 2 : 3);
-        if (e->num) {   /* as SANY, to ONLY, and another message */
-            Tok *only = &e->mod->toks[e->num - 1];
-            at->l2 = only->line, at->c2 = only->col + 3;
-            semantic_error(at, e->op == S_BY ? "Empty BY" : "Empty USE or HIDE statement.");
-        }
-        semantic_error(at, "Empty BY, USE, or HIDE");
-    }
+    int listed = e->field;   /* of BY, USE or HIDE, what it lists that SANY keeps */
+    if ((e->op == S_BY || e->op == S_USE || e->op == S_HIDE) && !e->field && !e->num) semantic_note(e, "Empty BY, USE, or HIDE");
     Scope *after = sc, *in = sc;   /* the scope of the steps after, of its proof */
     int saved_in_def = in_def_body;
     in_def_body = e->def != NULL;   /* a label in a numbered step only */
@@ -9818,7 +9840,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         for (int i = 2; i < e->n; i++) {
             Expr *x = e->args[i];
             fact_now = e->op <= S_HIDE ? x : NULL;
-            if (x->kind == X_MODULE) resolve_module_name(x);
+            if (x->kind == X_MODULE) listed -= !resolve_module_name(x);
             else if (x->kind != X_ASSUMEPROVE) resolve_expr(x, sc);
             else if (e->op == S_SUFFICES) after = resolve_assume(x, sc, 0);
             else in = resolve_assume(x, sc, 0);
@@ -9831,7 +9853,9 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         }
     }
     in_def_body = saved_in_def;
-    for (int i = 0; e->args[1] && i < e->args[1]->n; i++) resolve_def_entry(e->args[1]->args[i], sc);
+    for (int i = 0; e->args[1] && i < e->args[1]->n; i++) listed -= !resolve_def_entry(e->args[1]->args[i], sc);
+    if ((e->op == S_BY || e->op == S_USE || e->op == S_HIDE) && !listed)   /* as SANY, at the whole of it */
+        semantic_note(e, e->op == S_BY ? "Empty BY" : "Empty USE or HIDE statement.");
     if (e->def) {   /* checked once */
         after = bind(after, e->def->name, e->def);
         Scope *s = NEW(Scope);
@@ -10117,6 +10141,8 @@ static void resolve_module(Module *m) {
                 if (d->kind == D_FCN) defined_again(m, d, 1);
                 check_outer(m, d);
                 Sym *again = own_sym(m, d->name);   /* reported by defined_again: the first stays */
+                if (d->kind != D_INST && again && again->def != d && again->def->kind != D_RECURSIVE && !again->npath && !is_core_op(d->name) && !builtin_name(d->name))
+                    redefined_after(again->def, d);
                 if (d->kind == D_INST || !again || again->def->kind == D_RECURSIVE || again->npath || is_core_op(d->name) || builtin_name(d->name))
                     add_sym(m, d->name, d, NULL, 0, u->local && !d->recursive, d->where);   /* as SANY, RECURSIVE's is not LOCAL */
             } else {
