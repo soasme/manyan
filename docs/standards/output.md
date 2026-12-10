@@ -55,14 +55,16 @@ in Manyan, in this Specification, or in the tool.
 Everything is printed on standard output, in the order it happens. The
 first line is `manyan version V`, but for `-fmt` (§10). Standard error
 has only a command line Manyan cannot run, as `manyan: unknown option
--x`, with exit status 255.
+-x`, with exit status 255, and, past a minute of a search, one line on
+what keeps it to one process where `-workers` asks for more.
 
 TLC's banner and its lines of the run's stages, times and progress
 (`Running ...`, `Parsing file`, `Semantic processing`, `Starting...`,
 `Computing initial states...`, `Progress(...)`, `Checking temporal
 properties for ...`, `Finished checking temporal properties`, the average
 outdegree, the fingerprint-collision estimate, `Finished in`) are not
-printed, but with `-tool` (§11). Nor are SANY's (`Parsing file`,
+printed, but with `-tool` (§11), and for `Progress(...)`, which a search
+prints each minute after its first. Nor are SANY's (`Parsing file`,
 `Semantic processing of module`, `Linting of module`).
 
 ### 3.2 Normalized output
@@ -404,7 +406,7 @@ Where Manyan's output differs from TLC's, SANY's or Apalache's by
 decision:
 
 - TLC's banner, stage, timing and progress lines are not printed but with
-  `-tool` (§3.1); the first line is `manyan version V`.
+  `-tool`, or a search's progress past its first minute (§3.1); the first line is `manyan version V`.
 - `-symbolic` prints counterexamples in TLC's form, not Apalache's, and
   exits with TLC's statuses (§7); Apalache's `.tla` and `.json`
   counterexamples are not written.

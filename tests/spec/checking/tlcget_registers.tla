@@ -1,7 +1,8 @@
 ---- MODULE tlcget_registers ----
 \* Numbered and named ("s:") registers, and TLCGet("all") and "all:named":
-\* each register to the tuple of its value in each worker, which in Manyan
-\* is one. TLCGetOrDefault reads a named one too.
+\* each register to the tuple of its value in each worker, here one.
+\* TLCGetOrDefault reads a named one too.
+\* options: -workers 1
 EXTENDS Naturals, TLC, TLCExt
 VARIABLE x
 ASSUME TLCSet(6, "a") /\ TLCSet(1, 5) /\ TLCSet("s:b", 1) /\ TLCSet("s:a", {2})

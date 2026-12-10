@@ -13630,37 +13630,104 @@ static Value *decode(const char **p);
 static int starting;   /* the model is being read: TLC's checker, which TLCGet asks, does not exist yet */
 /* TLCSet's registers, numbered by a natural or named by a string "s:...",
    each its value encoded, as values do not outlive the state being
-   expanded. A named one's key is -1 - its string's id. */
+   expanded. A named one's key is -1 - its string's id. As TLC, each of
+   its workers has its own: a worker expanding a state sets and reads its
+   own, the checker otherwise (Init, ASSUME, postconditions) sets all and
+   reads worker 0's. A simulation is TLC's with one worker. */
 typedef struct { int64_t key; Buf val; } Register;
-static Register *registers;
+typedef struct { Register *r; int n; } Registers;
+static Registers *registers;   /* each TLC worker's */
 static int nregisters;
+static int tlc_nworkers, w_id;
+static int as_worker;   /* expanding a state, as a worker of TLC: the search is worker 0, the process forked i is i + 1 */
+static int tlc_worker(void) { return forked ? w_id + 1 : 0; }
 static Value *register_key(int64_t key) { return key < 0 ? mk_str((int)(-1 - key)) : mk_int(key); }
-static Buf *register_at(Value *k, int make) {
-    if (in_worker) worker_cannot();
-    int64_t key = k->kind == V_INT ? k->u.i : -1 - (int64_t)k->u.i;
-    for (int i = 0; i < nregisters; i++) if (registers[i].key == key) return &registers[i].val;
+static int64_t register_id(Value *k) { return k->kind == V_INT ? k->u.i : -1 - (int64_t)k->u.i; }
+static Buf *register_in(Registers *rs, int64_t key, int make) {
+    for (int i = 0; i < rs->n; i++) if (rs->r[i].key == key) return &rs->r[i].val;
     if (!make) return NULL;
-    registers = xrealloc(registers, sizeof(Register) * (size_t)(nregisters + 1));
-    registers[nregisters] = (Register){key, {0}};
-    return &registers[nregisters++].val;
+    rs->r = xrealloc(rs->r, sizeof(Register) * (size_t)(rs->n + 1));
+    rs->r[rs->n] = (Register){key, {0}};
+    return &rs->r[rs->n++].val;
+}
+/* TLC's worker w's registers. */
+static Registers *registers_of(int w) {
+    if (!nregisters) registers = xcalloc((size_t)tlc_nworkers, sizeof(Registers)), nregisters = tlc_nworkers;
+    return &registers[w];
+}
+/* A worker's own registers are in its process; the others are as the
+   level began, so it leaves the checker's reads and writes to the search. */
+static Registers *own_registers(void) {
+    if (!as_worker && in_worker) worker_cannot();
+    return registers_of(as_worker ? tlc_worker() : 0);
 }
 static Value *register_get(Value *k) {
-    Buf *b = starting ? NULL : register_at(k, 0);
+    Buf *b = starting ? NULL : register_in(own_registers(), register_id(k), 0);
     if (!b) return NULL;
     const char *p = b->s;
     return decode(&p);
 }
+/* What a worker set expanding a state, to undo if the search expands it again. */
+typedef struct { int64_t key; Buf val; int had; } Undo;
+static Undo *undos;
+static int nundos;
+static void register_set(Value *k, Value *v) {
+    int64_t key = register_id(k);
+    Registers *rs = own_registers();
+    if (in_worker) {
+        int i = 0;
+        while (i < nundos && undos[i].key != key) i++;
+        if (i == nundos) {
+            Buf *old = register_in(rs, key, 0);
+            undos = xrealloc(undos, sizeof(Undo) * (size_t)(nundos + 1));
+            undos[nundos++] = (Undo){key, old ? *old : (Buf){0}, old != NULL};
+            if (old) *old = (Buf){0};
+        }
+    }
+    Buf val = {0};
+    encode(&val, v);
+    if (as_worker) {
+        Buf *b = register_in(rs, key, 1);
+        xfree(b->s);
+        *b = val;
+        return;
+    }
+    for (int w = 0; w < nregisters; w++) {
+        Buf *b = register_in(&registers[w], key, 1);
+        b->n = 0;
+        buf_add(b, val.s, val.n);
+    }
+    xfree(val.s);
+}
+/* Ends a worker's expansion of a state: what it set stays, or is undone. */
+static void registers_kept(int keep) {
+    Registers *rs = registers_of(tlc_worker());
+    for (int i = nundos - 1; i >= 0; i--) {
+        if (keep) { xfree(undos[i].val.s); continue; }
+        int j = 0;
+        while (rs->r[j].key != undos[i].key) j++;
+        xfree(rs->r[j].val.s);
+        if (undos[i].had) rs->r[j].val = undos[i].val;
+        else memmove(&rs->r[j], &rs->r[j + 1], sizeof(Register) * (size_t)(--rs->n - j));
+    }
+    nundos = 0;
+}
 /* TLCGet("all") or "all:named": the numbered or named registers, each to
-   the tuple of its value in each worker, which in manyan is the one. */
+   the tuple of its value in each worker; as TLC, those worker 0 has. */
 static Value *registers_all(int named) {
     if (in_worker) worker_cannot();
+    Registers *first = registers_of(0);
     List keys = {0}, vals = {0};
-    for (int i = 0; i < nregisters; i++)
-        if ((registers[i].key < 0) == named) {
-            const char *p = registers[i].val.s;
-            Value *t = mk_tuple(1);
-            t->u.fcn.vals[0] = decode(&p);
-            list_add(&keys, register_key(registers[i].key)), list_add(&vals, t);
+    for (int i = 0; i < first->n; i++)
+        if ((first->r[i].key < 0) == named) {
+            Value *t = mk_tuple(nregisters);
+            for (int w = 0; w < nregisters; w++) {
+                Buf *b = register_in(&registers[w], first->r[i].key, 0);
+                if (!b) fail("TLCGet(%s) was undefined.", pretty(register_key(first->r[i].key)));
+                const char *p = b->s;
+                t->u.fcn.vals[w] = decode(&p);
+            }
+            list_add(&keys, register_key(first->r[i].key)), list_add(&vals, t);
         }
     return mk_fcn_from(&keys, &vals);
 }
@@ -13738,11 +13805,7 @@ NATIVE(n_tlcset) {
     }
     if (a[0]->kind == V_STR ? strncmp(S(a[0]->u.i), "s:", 2) : a[0]->kind != V_INT || a[0]->u.i < 0)
         fail_module("The first argument of TLCSet should be a nonnegative integer, but instead it is:\n%s", pretty(a[0]));
-    Buf tmp = {0};
-    encode(&tmp, a[1]);
-    Buf *b = register_at(a[0], 1);
-    xfree(b->s);
-    *b = tmp;
+    register_set(a[0], a[1]);
     return TRUEV;
 }
 
@@ -18022,6 +18085,7 @@ static int check_posts(int after_error) {
     sigjmp_buf here;
     handler = &here;
     checking_posts = 1;
+    as_worker = 0;   /* the checker's, after an error in a worker too */
     for (int i = 0, written = !te_spec; i <= nposts && !status; i++) {
         if (!written && (i == nposts || !posts[i].module)) {   /* TLC's own, after the command line's */
             written = 1;
@@ -19548,12 +19612,18 @@ static Value *tlc_revision(void) {
    the time. */
 static int last_seen(int s);
 static int live_expanded = -1;   /* see search_counter */
+static int64_t *level_counts;    /* with workers, shared: the counts as the level began, which a worker reads */
 static int64_t search_counter(const char *key) {
     if (!strcmp(key, "duration")) return time(NULL) - started;
     int which = !strcmp(key, "distinct") ? 1 : !strcmp(key, "queue") ? 2 : !strcmp(key, "diameter") ? 3
               : !strcmp(key, "generated") ? 4 : 0;
     if (!which || simulating) return -1;
-    if (in_worker) worker_cannot();   /* the counts are the search's, not a worker's */
+    /* TLC's workers read the counts as the others change them: a worker
+       here reads them as its level began. */
+    if (in_worker) {
+        if (!as_worker || live_expanded >= 0) worker_cannot();
+        return level_counts[which];
+    }
     /* In an atom of a temporal property on state live_expanded or a step
        from it, the counts as TLC checks it: once it has expanded the state. */
     if (live_expanded >= 0 && which <= 2) {
@@ -19666,9 +19736,44 @@ static void print_counts_after(int s) {
     report_counts(gen_after[s], seen + 1, seen - s, state_depth(seen));
 }
 
+/* TLC's report of the search's progress each minute, the first after a
+   minute: what a long check has found so far, and what keeps it to one
+   process if -workers asks for more. */
+static int64_t progress_ms, progress_generated, progress_expanded;
+static int progress_distinct, progress_noted;
+static const char *one_process;   /* what makes one process expand the states, whatever -workers says */
+static int64_t given_back;        /* states the workers gave back to the search */
+static void progress_from_now(void) {
+    progress_ms = run_ms(), progress_generated = generated, progress_distinct = nstates, progress_expanded = expanded;
+}
+static void progress(void) {
+    int64_t ms = run_ms();
+    if (ms - progress_ms < 60000) return;
+    double minutes = (double)(ms - progress_ms) / 60000;
+    char g[32], d[32], l[32], gm[32], dm[32];
+    message(2200, M_INFO, "Progress(%d) at %s: %s states generated (%s s/min), %s distinct states found (%s ds/min), %s states left on queue.\n",
+            max_depth, now_text(), grouped(generated, g), grouped((int64_t)((double)(generated - progress_generated) / minutes), gm),
+            grouped(nstates, d), grouped((int64_t)((double)(nstates - progress_distinct) / minutes), dm), grouped(nstates - expanded, l));
+    fflush(stdout);
+    if (!progress_noted && one_process)
+        fprintf(stderr, "manyan: with %s, one process expands the states, whatever -workers says\n", one_process), progress_noted = 1;
+    else if (!progress_noted && given_back * 2 > expanded - progress_expanded)
+        fprintf(stderr, "manyan: the workers gave back %lld of the %lld states expanded in the last minute, for one process to expand (docs/manual.md, Workers)\n",
+                (long long)given_back, (long long)(expanded - progress_expanded)), progress_noted = 1;
+    given_back = 0;
+    progress_from_now();
+}
+
 /* Expands state idx: its successors join the search. Returns the exit
    status of a violation it reports, 0 if none. */
+static int expand_successors(int idx);
 static int expand_state(int idx) {
+    as_worker = 1;
+    int status = expand_successors(idx);
+    as_worker = 0;
+    return status;
+}
+static int expand_successors(int idx) {
     expansion_printed = 0;
     expanding = idx;
     expanded = idx + 1;
@@ -19790,6 +19895,7 @@ static pid_t *worker_pids;
 static int workers_running, forked_strs, forked_fp_gen;
 static double growth = 1;      /* new states per state expanded, on the last level */
 static size_t max_claims, results_size;
+static size_t *registers_at;   /* where each worker's registers are in its results, as its level ended */
 
 /* What a worker's successors may fill of its results, the headers of a
    batch kept. */
@@ -19874,6 +19980,8 @@ static void share_search(void) {
     results_size = ((size_t)1 << 34) >> shift;
     results = xmalloc(sizeof(char *) * (size_t)nworkers);
     for (int i = 0; i < nworkers; i++) results[i] = shared(results_size);
+    registers_at = shared(sizeof(size_t) * (size_t)nworkers);
+    level_counts = shared(sizeof(int64_t) * 5);
 #endif
 }
 
@@ -19993,6 +20101,7 @@ static int worker_emit(void) {
 }
 
 static void worker_expand(int idx) {
+    as_worker = 1;
     w_unit = idx;
     size_t head = w_n;
     w_n += 2 * sizeof(int);
@@ -20018,6 +20127,8 @@ static void worker_expand(int idx) {
         if (succ_count == 0 && check_deadlock) w_clean = 0;
     }
     eval_restore(saved);
+    as_worker = 0;
+    registers_kept(w_clean);
     if (!w_clean) { w_n = head + 2 * sizeof(int); w_found = 0; }
     int header[2] = {w_clean, w_found};
     memcpy(results[w_id] + head, header, sizeof header);
@@ -20088,6 +20199,38 @@ static int expand_batch(void) {
     return 1;
 }
 
+/* A worker's registers, after the results of its level, for the search. */
+static void registers_out(void) {
+    Registers *rs = registers_of(tlc_worker());
+    size_t n = sizeof(int);
+    for (int i = 0; i < rs->n; i++) n += sizeof(int64_t) + sizeof(size_t) + rs->r[i].val.n;
+    if (w_n + n > results_size) _exit(1);   /* the search reports a worker stopped */
+    char *p = results[w_id] + w_n;
+    memcpy(p, &rs->n, sizeof(int)), p += sizeof(int);
+    for (int i = 0; i < rs->n; i++) {
+        memcpy(p, &rs->r[i].key, sizeof(int64_t)), p += sizeof(int64_t);
+        memcpy(p, &rs->r[i].val.n, sizeof(size_t)), p += sizeof(size_t);
+        memcpy(p, rs->r[i].val.s, rs->r[i].val.n), p += rs->r[i].val.n;
+    }
+    registers_at[w_id] = w_n;
+}
+
+/* The search takes worker w's registers as its level ended. */
+static void registers_back(int w) {
+    Registers *rs = registers_of(w + 1);
+    for (int i = 0; i < rs->n; i++) xfree(rs->r[i].val.s);
+    const char *p = results[w] + registers_at[w];
+    memcpy(&rs->n, p, sizeof(int)), p += sizeof(int);
+    rs->r = xrealloc(rs->r, sizeof(Register) * (size_t)(rs->n ? rs->n : 1));
+    for (int i = 0; i < rs->n; i++) {
+        size_t n;
+        rs->r[i] = (Register){0};
+        memcpy(&rs->r[i].key, p, sizeof(int64_t)), p += sizeof(int64_t);
+        memcpy(&n, p, sizeof(size_t)), p += sizeof(size_t);
+        buf_add(&rs->r[i].val, p, n), p += n;
+    }
+}
+
 static _Noreturn void worker_main(int id) {
     in_worker = forked = 1;
     quit = NULL;
@@ -20103,6 +20246,7 @@ static _Noreturn void worker_main(int id) {
         gen_init = 0;   /* forked as Init was computed */
         w_n = w_budget = 0;
         while (expand_batch()) {}
+        registers_out();
         fflush(stdout);
         if (write(from_worker[id][1], "x", 1) != 1) _exit(1);
     }
@@ -20198,6 +20342,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     if (job == EXPAND && fp_full()) fp_spill();
     if (workers_running && (nstrs != forked_strs || fp_gen != forked_fp_gen || nforked < want)) stop_workers();
     if (!workers_running) start_workers(want);
+    for (int i = 1; i <= 4; i++) level_counts[i] = search_counter(i == 1 ? "distinct" : i == 2 ? "queue" : i == 3 ? "diameter" : "generated");
     control->lo = lo;
     control->hi = hi;
     control->level = job == EXPAND ? state_depth(lo) : 0;
@@ -20224,8 +20369,10 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     int r = job == INIT ? merge_init(lo, hi) : job == ATOMS || job == EVALS || job == FPS || job == ORDERS || job == GROUPS || job == OFFERS || job == STEPS || job == PEMS ? merge_atoms() : merge_level(lo, hi);
     atomic_store(&control->next, control->nbatches);   /* after an error, the workers stop */
     char c;
-    for (int i = 0; i < nforked; i++)
+    for (int i = 0; i < nforked; i++) {
         if (read(from_worker[i][0], &c, 1) != 1) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
+        registers_back(i);
+    }
     intern_frozen = 0;
     control->job = EXPAND;
     return r;
@@ -20253,6 +20400,7 @@ static int merge_level(int lo, int hi) {
         while (!atomic_load(&batches[b].done))
             if (!steal_batch()) sched_yield();
         /* A batch given back has no results: the search expands it. */
+        progress();
         const char *p = batches[b].worker < 0 ? NULL : results[batches[b].worker] + batches[b].off;
         int end = lo + (b + 1) * BATCH < hi ? lo + (b + 1) * BATCH : hi;
         for (int idx = lo + b * BATCH; idx < end; idx++) {
@@ -20263,6 +20411,7 @@ static int merge_level(int lo, int hi) {
                 p += sizeof header + sizeof(Found) * (size_t)header[1];
                 if (header[0] && mergeable(f, header[1])) { merge_state(idx, f, header[1]); continue; }
             }
+            given_back++;
             int status = expand_state(idx);
             if (status || exit_requested) return status;
         }
@@ -20979,6 +21128,8 @@ static int search(void) {
         return MANYAN_ERROR;
     }
     if (dump_file || npossibles) nworkers = 1;
+    if (tlc_nworkers > 1 && nworkers == 1)
+        one_process = !FORKS ? "a build that cannot fork" : keep_going ? "-continue" : coverage >= 0 ? "-coverage" : dump_file ? "-dump" : "_POSSIBLE";
     if (nworkers > 1) share_search();
     else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_STATES, 0))) {
         capstates = MAX_STATES, states_mapped = 1;
@@ -21222,6 +21373,7 @@ static int search(void) {
     queue_only = metadir && !ntemporal_props && !validating;   /* the verdict reads the deepest states again */
     gen_emit = next_emit;
     clock_gettime(CLOCK_MONOTONIC, &checkpoint_last);
+    progress_from_now();
     int last = validating ? trace_lines()->n : INT_MAX;   /* the trace's last level: no step of it leaves there */
     for (int lo = start; lo < nstates;) {
         int depth = state_depth(lo), hi = depth < nlevels ? level_at[depth] : nstates, status = 0;   /* its level's end */
@@ -21231,6 +21383,7 @@ static int search(void) {
             if (!(status = expand_state(idx)) && idx % 256 == 255) {
                 if (nworkers <= 1) let_go(idx + 1);
                 checkpoint_due(idx + 1);
+                progress();
             }
         if (status) return status;
         if (exit_requested) break;
@@ -21470,10 +21623,10 @@ static Value *trace_value(void) {
     return t;
 }
 
-/* TLCGet("stats") of a search: its counts, as TLC's of one worker. */
+/* TLCGet("stats") of a search: its counts, and the worker evaluating it, as TLC's. */
 static Value *search_stats(void) {
     const char *names[] = {"worker", "duration", "generated", "diameter", "distinct", "initial", "queue"};
-    Value *vals[] = {mk_int(0), mk_int(search_counter("duration")), mk_int(search_counter("generated")),
+    Value *vals[] = {mk_int(as_worker ? tlc_worker() : 0), mk_int(search_counter("duration")), mk_int(search_counter("generated")),
                      mk_int(search_counter("diameter")), mk_int(search_counter("distinct")),
                      mk_int(gen_init ? generated : initials), mk_int(search_counter("queue"))};
     return mk_record(7, names, vals);
@@ -35162,7 +35315,7 @@ static void reset_check(void) {
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
-    Z(starting); Z(registers); Z(nregisters); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
+    Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(one_process); Z(given_back); Z(registers_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(generated); Z(initials); Z(found);
@@ -35313,6 +35466,7 @@ static int check_model(const ManyanOptions *o) {
     wide_ints = o->integers == 64 || o->symbolic;
     set_bound = o->max_set_size_given ? o->max_set_size : 1000000;
     coverage = o->coverage_given ? o->coverage : -1;
+    tlc_nworkers = o->workers > 1 && !o->simulate ? o->workers : 1;   /* a simulation is TLC's with one worker */
     allow_io = o->allow_io, nio_files = 0;
     if (!read_messages(o->messages_as_errors, o->suppress_messages, o->nowarning)) return MANYAN_ERROR;
     if (o->fpmem > 1)
@@ -35601,9 +35755,8 @@ static int check_model(const ManyanOptions *o) {
         dump_text = o->dump_text;
         if (!dump_text) fputs(DUMP_HEAD, dump_file);
     }
-    /* A simulation is TLC's with one worker; -continue reports in the search's order.
-       A 32-bit build has one worker, which prints what any number print. */
-    tlc_nworkers = o->workers > 1 ? o->workers : 1;
+    /* -continue reports in the search's order. A 32-bit build has one
+       worker, which prints what TLC's of any number print. */
     nworkers = o->workers > 1 && !o->simulate && !o->keep_going && coverage < 0 && FORKS ? o->workers : 1;
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);

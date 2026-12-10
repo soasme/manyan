@@ -1,0 +1,8 @@
+<<<<0, 0, 0>>>>
+Finished computing initial states: 1 distinct state generated.
+<<7, 9, 5>>
+<<3, 8000, 8000, 0>>
+Model checking completed. No error has been found.
+22801 states generated, 8000 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 58.
+exit 0
