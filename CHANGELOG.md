@@ -20,8 +20,12 @@ Unreleased:
 - A search that runs past a minute prints TLC's `Progress(...)` line each
   minute, where a long check printed nothing until it ended; and once, on
   standard error, what keeps it to one process when `-workers` asks for
-  more: `-continue`, `-coverage`, `-dump`, `_POSSIBLE`, or workers giving
-  back most states.
+  more: `-dump`, `-coverage` with `SYMMETRY`, `VIEW` or `-continue`, or
+  workers giving back most states.
+- With `-workers N`, `-continue`, `-coverage` and `_POSSIBLE` predicates
+  are checked by N processes, where they took one: the workers report
+  violations as Manyan's own search, in its order, and count coverage and
+  `_POSSIBLE` witnesses for Manyan to sum, so the output is the same.
 
 - A module's PlusCal translation is checked as SANY checks it: SANY's
   warning that the algorithm or its translation changed since the one

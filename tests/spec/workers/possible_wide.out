@@ -1,0 +1,9 @@
+Finished computing initial states: 1 distinct state generated.
+[Corner |-> 62, Step |-> 420, Never |-> 0]
+Error: The _POSSIBLE predicate Never at line 14, col 10 to line 14, col 23 of module possible_wide was never witnessed.
+Others may be unwitnessed too; only witnessed predicates appear with a
+non-zero count in the record printed above.
+See https://explain.tlapl.us/possible-conditions for additional details.
+26461 states generated, 9261 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 61.
+exit 10
