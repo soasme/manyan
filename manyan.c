@@ -5361,7 +5361,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n\n\nAssert(val, out) == IF val = TRUE THEN TRUE\n"
      "                                  ELSE CHOOSE v : TRUE\n"
      "JavaTime == CHOOSE n : n \\in Nat\n"
-     "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nTLCGet(i) == CHOOSE n : TRUE\n"
+     "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nTLCGet(i) == CHOOSE n : TRUE\n"
      "TLCSet(i, v) == TRUE\n"
      "\nd :> e == [x \\in {d} |-> e]\n"
      "f @@ g == [x \\in (DOMAIN f) \\cup (DOMAIN g) |->\n"
@@ -5377,7 +5377,7 @@ static const struct { const char *name, *text; } standard_modules[] = {
      "\n\n\n\n\n\n\n\nAny == CHOOSE x : TRUE\n"
      "\nToString(v) == (CHOOSE x \\in [a : v, b : STRING] : TRUE).b\n"
      "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nTLCEval(v) == v\n"
-     "\n\n\n\n\n\n=============================================================================\n"},
+     "\n=============================================================================\n"},
     {"Bags",
      "---- MODULE Bags ----\n"
      "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nLOCAL INSTANCE Naturals\n"
@@ -8255,16 +8255,21 @@ static int nsemantic_found;
 static Module builtins_module;
 static Expr in_builtins = {.mod = &builtins_module};
 
+static Buf semantic_keys;   /* each error found, by SANY's code, as "\1code\1located message" */
+static int semantic_code;   /* SANY's code of the error now noted, where two of its messages read alike */
 static void found_error(Expr *where, const char *msg) {
-    Buf at = {0}, one = {0};   /* located, as SANY, in the module of the file */
+    Buf at = {0}, one = {0}, key = {0};   /* located, as SANY, in the module of the file */
     if (where && where->mod == &builtins_module) buf_puts(&at, "In module --TLA+ BUILTINS--");
     else if (where && where->mod) file_loc_text(&at, where);
     buf_printf(&one, "%s\n\n%s\n\n", at.s ? at.s : "Unknown location", msg);
-    const char *s = semantic_found.s;   /* as SANY, an error once however often it is found */
-    while (s && (s = strstr(s, one.s)) && s != semantic_found.s && strncmp(s - 2, "\n\n", 2)) s++;
-    if (!s) buf_puts(&semantic_found, one.s), nsemantic_found++;
+    buf_printf(&key, "\1%d\1%s", semantic_code, one.s);
+    if (!semantic_keys.s || !strstr(semantic_keys.s, key.s)) {   /* as SANY, an error, by its code, once however often it is found */
+        buf_puts(&semantic_keys, key.s);
+        buf_puts(&semantic_found, one.s), nsemantic_found++;
+    }
     xfree(at.s);
     xfree(one.s);
+    xfree(key.s);
 }
 
 /* The errors so far, as SANY prints them once it has processed a module. */
@@ -9991,6 +9996,7 @@ static int *sany_decl_order(Module *t) {
     return order;
 }
 
+static Module *fcn_again;   /* the module of the function about to be resolved, whose name is checked after its bounds */
 static void resolve_def(Def *d, Scope *sc) {
     d->mod = cur_module;
     Scope *inner = sc, *saved_lb = label_bounds;
@@ -10015,6 +10021,7 @@ static void resolve_def(Def *d, Scope *sc) {
         tmp.bounds = d->bounds;
         tmp.nb = d->nb;
         resolve_bounds(&tmp, &inner);
+        if (fcn_again) defined_again(fcn_again, d, 1), fcn_again = NULL;
         Scope *self = NEW(Scope);   /* its name, checked where it is defined */
         self->name = d->name, self->def = d, self->next = inner;
         inner = self;
@@ -10258,7 +10265,8 @@ static void resolve_module(Module *m) {
                 if (own && own->def == d) add_decl(m, d);   /* not one again, which SANY ignores */
             } else if (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST) {
                 if (d->recursive && pending_rec > 0) pending_rec--;
-                if (d->kind != D_INST && d->kind != D_FCN) defined_again(m, d, 1);   /* as SANY, an error before its body's; a function's after */
+                if (d->kind != D_INST && d->kind != D_FCN) defined_again(m, d, 1);   /* as SANY, an error before its body's; a function's between its bounds' and its body's */
+                fcn_again = d->kind == D_FCN ? m : NULL;
                 for (int k = 0; d->recursive == 2 && k < i; k++)   /* as SANY, where the definition is */
                     if (m->units[k].kind == 4 && m->units[k].def->kind == D_RECURSIVE && m->units[k].def->name == d->name
                         && def_arity(d) != m->units[k].def->arity) {
@@ -10267,10 +10275,9 @@ static void resolve_module(Module *m) {
                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                     }
                 resolve_def(d, NULL);
-                if (d->kind == D_FCN) defined_again(m, d, 1);
                 check_outer(m, d);
                 Sym *again = own_sym(m, d->name);   /* reported by defined_again: the first stays */
-                if (d->kind != D_INST && again && again->def != d && again->def->kind != D_RECURSIVE && !again->npath && !is_core_op(d->name) && !builtin_name(d->name))
+                if (d->kind != D_INST && d->kind != D_FCN && again && again->def != d && again->def->kind != D_RECURSIVE && !again->npath && !is_core_op(d->name) && !builtin_name(d->name))
                     redefined_after(again->def, d);
                 if (d->kind == D_INST || !again || again->def->kind == D_RECURSIVE || again->npath || is_core_op(d->name) || builtin_name(d->name))
                     add_sym(m, d->name, d, NULL, 0, u->local && !d->recursive, d->where);   /* as SANY, RECURSIVE's is not LOCAL */
@@ -10501,8 +10508,10 @@ static void check_ho_arg(Expr *where, const char *ctx_name, int is_inst, Def *p,
                 if (is_inst)
                     semantic_error(where, "Level error when instantiating module '%s':\nThe level of the argument %d of the operator %s' \nmust be at most %d.",
                                    ctx_name, j, S(p->name), fmax);
-                semantic_error(where, "Level error in applying operator %s:\nThe level of argument %d exceeds the maximum level allowed by the operator.",
-                               ctx_name, m + 1);
+                semantic_code = 1;   /* SANY's co-parameter error, which reads as an argument's */
+                semantic_note(where, "Level error in applying operator %s:\nThe level of argument %d exceeds the maximum level allowed by the operator.",
+                              ctx_name, m + 1);
+                semantic_code = 0;
             }
             check_levels(mapped, fmax);
         } else if (q->kind == D_PARAM || q->kind == D_CONST || q->kind == D_VAR) {
@@ -35119,7 +35128,7 @@ static void reset_check(void) {
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
-    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
+    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);

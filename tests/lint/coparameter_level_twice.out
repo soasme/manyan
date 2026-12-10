@@ -1,0 +1,10 @@
+SEMANTIC ERROR
+line 9, col 6 to line 9, col 14 of module coparameter_level_twice
+Level error in applying operator Ap:
+The level of argument 1 exceeds the maximum level allowed by the operator.
+line 9, col 6 to line 9, col 14 of module coparameter_level_twice
+Level error in applying operator Ap:
+The level of argument 2 exceeds the maximum level allowed by the operator.
+line 9, col 6 to line 9, col 14 of module coparameter_level_twice
+Level error in applying operator Ap:
+The level of argument 2 exceeds the maximum level allowed by the operator.

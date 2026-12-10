@@ -1,0 +1,24 @@
+line 6, col 7 to line 6, col 12 of module record_field_tlc_location
+
+The field name "TLCGet" in the record constructor is identical to the existing definition or declaration
+named TLCGet, located at line 80, col 1 to line 80, col 28 of module TLC.
+The field in the record will not take the value of the TLCGet definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [TLCGet |-> ...] = {"TLCGet"} holds true.
+
+line 6, col 21 to line 6, col 32 of module record_field_tlc_location
+
+The field name "Permutations" in the record constructor is identical to the existing definition or declaration
+named Permutations, located at line 86, col 1 to line 87, col 54 of module TLC.
+The field in the record will not take the value of the Permutations definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [Permutations |-> ...] = {"Permutations"} holds true.
+
+line 6, col 41 to line 6, col 48 of module record_field_tlc_location
+
+The field name "ToString" in the record constructor is identical to the existing definition or declaration
+named ToString, located at line 126, col 1 to line 126, col 58 of module TLC.
+The field in the record will not take the value of the ToString definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [ToString |-> ...] = {"ToString"} holds true.
+OK

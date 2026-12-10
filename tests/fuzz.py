@@ -1221,7 +1221,10 @@ def sim(engine, tlc, runs, seed, reference=None):
         options = [rng.choice(["-simulate", "-generate"]), f"num={num}", "-depth", str(rng.randint(1, 30)),
                    "-seed", str(rng.randint(0, 999))] + ["-continue"] * (rng.random() < 0.3)
         options += [o for o in ["-difftrace", "-nowarning"] if rng.random() < 0.3]
-        options += rng.choice([[], [], [], ["-dumpTrace", "json", "trace.json"], ["-dumpTrace", "tla", "trace.tla"]])
+        dump = rng.choice([[], [], [], ["-dumpTrace", "json", "trace.json"], ["-dumpTrace", "tla", "trace.tla"]])
+        # TLC's trace modules use CommunityModules: a test's own shorter copy of one,
+        # beside it, fails TLC's parse, which Manyan, needing none, does not (docs/manual.md).
+        options += [] if dump[1:2] == ["tla"] and path.with_suffix(".files").is_dir() else dump
         ours = spec_runner.run(engine + options, path, MEMORY)
         theirs = spec_runner.run(spec_runner.oracle_command(tlc) + options, path, MEMORY)
         # A temporal property's counterexample differs, and is reported, where its
@@ -1637,7 +1640,9 @@ def fuzz_lint(engine, runs, seed, sany=None):
                 theirs, sout = lint_runner.run(sany_cmd, mod, True, MEMORY)
                 if theirs == "SEMANTIC ERROR\n":   # SANY failed within: only that there is one
                     ours = ours.split("\n", 1)[0] + "\n"
-                bad = ours != theirs or "runtime error" in out or "Sanitizer" in out
+                # A seed whose expected output is the semantics' may be one SANY wrongly refuses to parse.
+                differs = ours != theirs and not (theirs == "PARSE ERROR\n" and re.search(r"^\\\* semantics: ", text, flags=re.M))
+                bad = differs or "runtime error" in out or "Sanitizer" in out
                 if bad:
                     failed += 1
                     kept = ROOT / ".obj" / f"diff-lint-{seed}-{i}.tla"

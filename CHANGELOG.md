@@ -73,7 +73,14 @@ Unreleased:
   an action where a temporal formula is wanted. So do a subexpression
   selector's errors (where what it selects has an error of its own,
   SANY's "Subexpression selection failed") and a label's. Every SANY
-  case in the lint suite now gets all of SANY's errors.
+  case in the lint suite now gets all of SANY's errors. An error is a
+  repeat, as in SANY, only with the same code: a co-parameter's level
+  error, reading as an argument's, is reported beside it. A function
+  named as an operator before it is an error between its bounds' errors
+  and its body's, and no "Multiply-defined" one.
+- TLC.tla's text is the TLC jar's again, line for line: SANY's warnings
+  citing its definitions, as a record field named `TLCGet`, cite the
+  lines TLC's own SANY does.
 - With `-dump` and `-continue`, an invariant that fails to evaluate no
   longer writes its state's successors as edges twice, where TLC's
   replay of the step fails before it finds them again.

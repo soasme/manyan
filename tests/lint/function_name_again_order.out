@@ -1,0 +1,9 @@
+SEMANTIC ERROR
+line 6, col 14 to line 6, col 20 of module function_name_again_order
+Unknown operator: `Unknown'.
+line 6, col 1 to line 6, col 27 of module function_name_again_order
+Function name `PrintT' already defined or declared.
+line 6, col 26 to line 6, col 27 of module function_name_again_order
+Unknown operator: `zz'.
+line 7, col 6 to line 7, col 7 of module function_name_again_order
+Unknown operator: `yy'.
