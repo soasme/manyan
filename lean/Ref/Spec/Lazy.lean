@@ -1280,6 +1280,17 @@ theorem subseteq_memRep {k : _root_.Nat} (hk : k ≤ K) {a b r : Val} {A B : U} 
     · rintro hx x ⟨u, hu, rfl⟩; exact hx u hu
   | _ => simp [Ctx.all, unknown, throw, throwThe, MonadExceptOf.throw] at et
 
+/-- `a \subseteq b` of `a` a set kept unevaluated is `unknown`: ref enumerates no such set. -/
+theorem subseteq_setRep {k : _root_.Nat} (hk : k ≤ K) {a b r : Val} {A B : U} (hι : ∀ x y, ι x = ι y → x = y)
+    (ra : SetRep M ι w K a A) (rb : MemRep M ι w K b B)
+    (e : (tie Oracle.exec w k).strict "\\subseteq" [a, b] = .ok r) : Rep M ι r (M.subset A B) := by
+  rcases ra with ra | ⟨⟨L, rfl⟩, -, -⟩
+  · exact subseteq_memRep h hk ra rb e
+  have e' : (tie Oracle.exec w k).strict2 "\\subseteq" (.lazy L) b = .ok r := by rw [← e]; unfold Ctx.strict; rfl
+  rw [strict2_subseteq] at e'
+  obtain ⟨t, et, -⟩ := bool_map_ok e'
+  cases L <;> simp [Ctx.all, tie, Oracle.exec, unknown, throw, throwThe, MonadExceptOf.throw] at et
+
 /-! ## Cardinality -/
 
 omit h in

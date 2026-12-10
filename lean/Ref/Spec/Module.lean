@@ -68,6 +68,9 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {ρ
   | .memSet _ ca cs =>
     exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
       (den_local_set cs fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cs.not_lambda
+  | .subSet ca cs =>
+    exact den_op_congr2 a (den_local_set ca fun x hx => a x (.arg (.head _) hx))
+      (den_local_set cs fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cs.not_lambda
   | @Core.bind _ _ _ b y s _ _ _ _ _ cs cb =>
     have hS := den_local cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
