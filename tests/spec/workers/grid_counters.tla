@@ -1,5 +1,7 @@
 ---- MODULE grid_counters ----
-\* TLCGet's counters in a level the workers expand: the search's, as TLC's.
+\* TLCGet's counters in a wide level: the search's, as TLC's with one
+\* worker. With more, a worker reads them as its level began.
+\* options: -workers 1
 EXTENDS Naturals, TLC
 VARIABLES x, y, z
 Init == x = 0 /\ y = 0 /\ z = 0
