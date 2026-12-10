@@ -4034,10 +4034,12 @@ static Expr *parse_primary(void) {
                 while (is_name(peek_at(k)) && is_op(peek_at(k + 1), ",")) k += 2;
                 if (k && is_name(peek_at(k)) && is_op(peek_at(k + 1), "\\in")) syntax_error("expected :");
             }
+            Tok *tuple = NULL;   /* {<<a, b>> \in S}: the tuple taken for a binder, SANY's error as it resolves it */
             if (binder_ahead()) {
                 e = mk_expr(X_FILTER, t);
                 int start = P->pos;
                 Tok *open = peek();
+                if (is_op(open, "<<")) tuple = open;
                 Bound b = {.tuple = is_op(peek(), "<<"), .pos = peek()->pos};
                 if (b.tuple) next();
                 b.line = peek()->line;
@@ -4065,15 +4067,10 @@ static Expr *parse_primary(void) {
                         return e;
                     }
                 }
-                if (b.tuple) {   /* SANY's, of the tuple taken for a binder */
-                    Expr *at = mk_expr(X_NAME, open);
-                    Tok *close = &P->t[start + 2 * b.n];
-                    at->l2 = close->eline, at->c2 = close->ecol;
-                    semantic_error_later(at, "Unexpected token found.");
-                }
                 P->pos = start;
             }
             Expr *first = parse_expr();
+            if (tuple && first->n == 2 && first->args[0]->kind == X_TUPLE && first->args[0]->pos == tuple->pos) first->args[0]->field = 1;
             if (is_op(peek(), ":")) {
                 next();
                 e = mk_expr(X_MAP, t);
@@ -4106,17 +4103,14 @@ static Expr *parse_primary(void) {
             if ((peek()->kind == T_IDENT && is_op(peek_at(1), ":")) || (is_field(peek()) && is_op(peek_at(1), "|->"))) {
                 int set = is_op(peek_at(1), ":");
                 e = mk_expr(set ? X_RCDSET : X_RECORD, t);
-                Tok *twice = NULL;   /* a field named again, an error once the constructor parses */
                 do {
                     Tok *field = peek();
                     int name = e->nseg ? expect_ident() : expect_field();
-                    for (int i = 0; i < e->nseg && !twice; i++) if (e->segs[i].name == name) twice = field;
                     PUSH(e->segs, e->nseg, ((Seg){.name = name, .line = field->line, .col = field->col}));
                     expect_op(set ? ":" : "|->");
                     PUSH(e->args, e->n, parse_expr());
                 } while (is_op(peek(), ",") && next());
                 expect_op("]");
-                if (twice) semantic_error_later(mk_expr(X_NAME, twice), "Non-unique fields in constructor.");
                 P->limit = saved;
                 finish(e);
                 return e;
@@ -9643,6 +9637,25 @@ static Expr *except_at(Expr *f, Path *p, Expr *e) {
 }
 
 static void resolve_expr_body(Expr *e, Scope *sc) {
+    if (e->kind == X_TUPLE && e->field) {   /* {<<a, b>> \in S}: as SANY, a binder without its : */
+        semantic_note(e, "Unexpected token found.");
+        semantic_note(e, "Need name or step number here, not `N_IdentifierTuple'.");
+        unresolved(e);
+        return;
+    }
+    if (e->kind == X_RECORD || e->kind == X_RCDSET) {   /* as SANY, each field checked, then its value */
+        for (int i = 0; i < e->n; i++) {
+            for (int j = 0; j < i; j++)
+                if (e->segs[j].name == e->segs[i].name) {
+                    Expr at = *e;
+                    at.l1 = at.l2 = e->segs[i].line, at.c1 = e->segs[i].col, at.c2 = at.c1 + width(S(e->segs[i].name)) - 1;
+                    semantic_note(&at, "Non-unique fields in constructor.");
+                }
+            resolve_expr(e->args[i], sc);
+        }
+        PUSH(cur_module->records, cur_module->nrecords, e);
+        return;
+    }
     switch (e->kind) {
     case X_NUM: case X_BOOL:
         return;
@@ -9795,7 +9808,6 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
         return;
     default:
         resolve_args(e->args, e->n, sc);
-        if (e->kind == X_RECORD || e->kind == X_RCDSET) PUSH(cur_module->records, cur_module->nrecords, e);
         return;
     }
 }

@@ -43,6 +43,10 @@ Unreleased:
   arity ("Multiply-defined symbol", once its body is resolved).
   And RECURSIVE's errors (a LET's arity check no longer misses a
   definition after another), a HIDE's facts, and a temporal goal's steps.
+  A record's field named again, and `{<<a, b>> \in S}` (a tuple taken
+  for a binder), are errors as SANY resolves them, in their place among
+  the others, not after the module parses; `-fmt`, which does not resolve
+  names, formats such a module.
 - An operator substituted in an `INSTANCE` is non-Leibniz as SANY finds it,
   through the operators it calls and the instances it calls them through,
   and found when levels are checked, as SANY finds it: Manyan accepted
