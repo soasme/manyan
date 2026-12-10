@@ -1,5 +1,18 @@
 Unreleased:
 
+- With `-workers N`, a spec that keeps `TLCSet` registers or reads the
+  search's counts (`TLCGet("distinct")`, `"queue"`, `"generated"`,
+  `"diameter"`, `"stats"`) is checked by N processes, where every state was
+  expanded again by Manyan alone, slower than with one worker. As TLC's,
+  each worker has its own registers and `TLCGet("all")` gives the value in
+  each of the N, and a worker reads the counts as its level began: what
+  such a spec prints depends on N, as it does with TLC.
+- A search that runs past a minute prints TLC's `Progress(...)` line each
+  minute, where a long check printed nothing until it ended; and once, on
+  standard error, what keeps it to one process when `-workers` asks for
+  more: `-continue`, `-coverage`, `-dump`, `_POSSIBLE`, or workers giving
+  back most states (a `Print`, a new string).
+
 - A module's PlusCal translation is checked as SANY checks it: SANY's
   warning that the algorithm or its translation changed since the one
   was made from the other (4803 to 4805), and that the translator added

@@ -123,8 +123,11 @@ its file without it.
 A run prints TLC's report on standard output: the initial states, then
 either `Model checking completed. No error has been found.` or the first
 error with its trace, then the state counts and the depth of the search.
-Manyan leaves out TLC's banner, timing and progress lines; everything else
-matches TLC's text ([Output Specification](standards/output.md)).
+Manyan leaves out TLC's banner, timing and progress lines, but for a
+search that runs past a minute: there it prints TLC's `Progress(...)`
+line each minute, and once, on standard error, what keeps it to one
+process if `-workers` asks for more (see [Workers](#workers)); everything
+else matches TLC's text ([Output Specification](standards/output.md)).
 
 At an error, model checking and simulation write a trace spec as TLC
 does, `M_TTrace_<seconds>.tla` beside the spec, and print `Trace
@@ -466,6 +469,17 @@ expansion reports anything (an error, a violation, a deadlock, output from
 `Print`) is expanded again by Manyan itself, so the output, including which
 violation is reported and its trace, is the same for every N. Levels
 smaller than 256 states are expanded by Manyan alone.
+
+What a spec reads of the search itself is TLC's with N workers, and
+depends on N, as TLC's does. Each worker has its own `TLCSet` registers:
+expanding a state, a worker sets and reads its own; Init, `ASSUME` and the
+postconditions set all of them and read worker 0's, which is Manyan's; and
+`TLCGet("all")` and `"all:named"` give each register's value in each of
+the N workers. What a worker set expanding a state that Manyan expands
+again is undone first, so each expansion counts once. In a worker,
+`TLCGet("distinct")`, `"queue"`, `"diameter"`, `"generated"` and
+`"stats"` give the counts as its level began, as TLC's workers read counts
+the others change, and `TLCGet("stats").worker` is the worker's number.
 
 The initial states are computed by the workers too, when `Init` chooses
 among enough alternatives (an element of `x \in S`, a disjunct, a
