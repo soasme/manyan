@@ -1,0 +1,12 @@
+Finished computing initial states: 1 states generated, with 1 of them distinct.
+Starting level 2: 1 states generated, 1 distinct states found.
+Error: Evaluating invariant Inv failed.
+Error: The behavior up to this point is:
+State 1:
+x = 0
+
+State 2:
+x = 1
+
+3 states generated, 1 distinct states found.
+exit 255

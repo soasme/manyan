@@ -20448,6 +20448,7 @@ static int dfid_stop;              /* an error ends the iteration once back at a
 static int dfid_nonleaf;           /* no successor of the state expanded is new to the iteration */
 static List dfid_found;            /* an action's successors */
 static Value **dfid_succ;          /* the successor checked, NULL while they are generated */
+static int dfid_outside;           /* it is outside the model */
 
 static int dfid_completed(int s) { return (s & DFID_LEVELED) == dfid_leveled || (s & DFID_DONE); }
 static int dfid_leaf(int s) { return s == 0 || s >> 2 == dfid_level; }
@@ -20527,6 +20528,9 @@ static int dfid_next(int s, int pos) {
         if (dfid_err(inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, 1)) {
             printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
             dfid_trace(0, s, dfid_succ);
+            /* TLC's replay of the step checks one outside the model again,
+               never seen: with -continue its error, silent, is the run's status */
+            if (inv && keep_going && dfid_outside) dfid_error = MANYAN_ERROR;
         }
         return dfid_nonleaf;
     }
@@ -20567,7 +20571,8 @@ static int dfid_expand(int s, int pos) {
                 return dfid_nonleaf;
             }
             int status = 0;   /* TLC's NEW: one outside the model too */
-            if (check_list(constraints, nconstraints, t) < 0 && check_actions(action_constraints, naction_constraints, cur_state, t) < 0) {
+            dfid_outside = check_list(constraints, nconstraints, t) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, t) >= 0;
+            if (!dfid_outside) {
                 uint64_t fp = fingerprint(t, cur_level + 1);
                 int found = fp_find(fp);
                 if (found >= 0) status = dfid_status[found];
@@ -34889,7 +34894,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(replay_invariant); Z(replay_action); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);

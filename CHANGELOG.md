@@ -30,8 +30,10 @@ Unreleased:
   finds after the failing successor. `-dump` writes a deadlocked state's
   stuttering step where a temporal property is checked, and simulating,
   an error normalizing the initial states is named as TLC names it (an
-  `EvalException` for a standard module's operator). Found by
-  `make fuzz-check` and `make fuzz-sim` with seed 1210.
+  `EvalException` for a standard module's operator). With `-dfid` and
+  `-continue`, an invariant failing on a successor outside the model
+  exits 255, as TLC. Found by `make fuzz-check` and `make fuzz-sim`
+  with seed 1210.
 - An `EXCEPT` on a function over the empty set with a key that is not a
   number, as `[x EXCEPT !["a"] = 2]` where `x` is `[i \in {} |-> 1]`,
   warns and changes nothing, as TLC, where Manyan failed ("Attempted to
