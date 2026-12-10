@@ -145,6 +145,9 @@ theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {Ï
   | .funSet ca cb =>
     exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
       (den_local_set cb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cb.not_lambda
+  | .setBin _ ca cb =>
+    exact den_op_congr2 a (den_local_set ca fun x hx => a x (.arg (.head _) hx))
+      (den_local_set cb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cb.not_lambda
   | .product cargs =>
     exact den_op_congr a (fun e he => den_local_set (cargs e he) fun x hx => a x (.arg he hx))
       fun e he => (cargs e he).not_lambda

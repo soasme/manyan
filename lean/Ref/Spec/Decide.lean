@@ -221,7 +221,8 @@ def setE? (O R : List _root_.String) : Expr → Bool
   | .op o args => core? O R (.op o args) || (o == "\\X" && args.attach.all fun ⟨a, _⟩ => setE? O R a) ||
     match args with
     | [a] => (o == "SUBSET" || o == "Seq") && setE? O R a
-    | [a, b] => o == "->" && core? O R a && setE? O R b
+    | [a, b] => (o == "->" && core? O R a && setE? O R b) ||
+        (decide (o ∈ ["\\cup", "\\cap", "\\"]) && setE? O R a && setE? O R b)
     | _ => false
   | .recordSet fs => fs.attach.all fun ⟨fe, _⟩ => setE? O R fe.2
   | e => core? O R e
@@ -390,9 +391,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? O
           · exact .subset (ihs O R a (by simp at hn; omega) ha)
           · exact .seq (ihs O R a (by simp at hn; omega) ha)
         · rename_i a b
-          simp only [Bool.and_eq_true, beq_iff_eq] at h
-          obtain ⟨⟨rfl, ha⟩, hb⟩ := h
-          exact .funSet (hc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
+          simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+          rcases h with ⟨⟨rfl, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩
+          · exact .funSet (hc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
+          · exact .setBin ho (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
         · cases h
     | recordSet fs =>
       unfold setE? at h

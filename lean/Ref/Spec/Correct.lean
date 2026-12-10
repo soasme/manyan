@@ -199,14 +199,14 @@ theorem strict_notin (c : Ctx) (a b : Val) : c.strict "\\notin" [a, b] = .bool <
   unfold Ctx.strict; rfl
 
 /-- The operators of sets ref may keep unevaluated. -/
-def setOps : List _root_.String := ["SUBSET", "Seq", "->", "\\X"]
+def setOps : List _root_.String := ["SUBSET", "Seq", "->", "\\X", "\\cup", "\\cap", "\\"]
 
 omit h in
 theorem op_set (c : Ctx) {σ ρ o args} (hl : c.lookup ρ o = none) (ho : o ∈ setOps) :
     c.op σ ρ o args = Ctx.op.strictOp c σ ρ o args := by
   simp only [setOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   unfold Ctx.op; rw [hl]
-  rcases ho with rfl | rfl | rfl | rfl
+  rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨f, rest⟩⟩⟩⟩ <;> rfl
 
 omit h in
@@ -344,6 +344,7 @@ inductive SetE : List _root_.String → List _root_.String → Expr → Prop
   | funSet {O R a b} : Core O R a → SetE O R b → SetE O R (.op "->" [a, b])
   | product {O R} {args : List Expr} : (∀ a ∈ args, SetE O R a) → SetE O R (.op "\\X" args)
   | recordSet {O R} {fs : List (_root_.String × Expr)} : (∀ fe ∈ fs, SetE O R fe.2) → SetE O R (.recordSet fs)
+  | setBin {O R o a b} : o ∈ ["\\cup", "\\cap", "\\"] → SetE O R a → SetE O R b → SetE O R (.op o [a, b])
 end
 
 /-- What `LET f[x \in Nat] == IF x = 0 THEN a ELSE b` asks of `f`, `x`,
@@ -931,6 +932,8 @@ theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {k 
   | .subset ca | .seq ca => exact den_pred_op1 a hp (fun h' => den_pred_set ca h' a) ca.not_lambda
   | .funSet ca cb =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred_set cb h' a) ca.not_lambda cb.not_lambda
+  | .setBin _ ca cb =>
+    exact den_pred_op2 a hp (fun h' => den_pred_set ca h' a) (fun h' => den_pred_set cb h' a) ca.not_lambda cb.not_lambda
   | .product cargs =>
     exact den_pred_op a hp (fun hps e he => den_pred_set (cargs e he) (hps e he) a) fun e he => (cargs e he).not_lambda
   | .recordSet cf =>
@@ -1022,6 +1025,11 @@ theorem den_setOp {ρ' : Scope U} {o : _root_.String} {args : List Expr} (ho : o
       rcases hm with rfl | rfl | rfl | rfl | rfl <;> simp at ho) l2 m
 
 omit h in
+theorem setBin_setOps {o : _root_.String} (ho : o ∈ ["\\cup", "\\cap", "\\"]) : o ∈ setOps := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+  rcases ho with rfl | rfl | rfl <;> decide
+
+omit h in
 theorem setOp_reserved : ∀ o ∈ setOps, o ∈ reserved ∧ o ∉ prelude.map (·.1) := by decide
 
 omit h in
@@ -1055,7 +1063,7 @@ theorem const_set_args {k n : _root_.Nat} {N O R ρ ρ' o args} (hr : EnvRep M �
   have ⟨l1, l2⟩ := hr.lookup_op (setOp_reserved o ho).1 (setOp_reserved o ho).2 (setOp_ne_self ho)
   have hst : Ctx.strictOps.contains o = true := by
     simp only [setOps, List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl | rfl | rfl <;> decide
+    rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   simp only [Ctx.constLevel, lookup_eq, hw, l1, hst, Bool.or_true, Bool.true_and, List.all_eq_true] at hk
   rw [den_setOp ho l2, den_setOp ho l2]
   congr 1
@@ -1216,6 +1224,12 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
   | n + 1, hk, @SetE.product _ _ _ cargs =>
     exact const_set_args hw hr (show "\\X" ∈ setOps by decide) hk fun d hd hd' =>
       const_den_set n hr (cargs d hd) hd' m₁ m₂ hm
+  | n + 1, hk, .setBin ho ca cb =>
+    refine const_set_args hw hr (setBin_setOps ho) hk fun d hd hd' => ?_
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl
+    · exact const_den_set n hr ca hd' m₁ m₂ hm
+    · exact const_den_set n hr cb hd' m₁ m₂ hm
 termination_by (n, 1)
 end
 
@@ -2192,7 +2206,7 @@ theorem eval_setOp {n N O R σ ρ ρ' o args v} (hr : EnvRep M ι Δ Δ' w N O R
   rw [op_set _ hl ho] at ev
   have hne : o ≠ "app" := by
     simp only [setOps, List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl | rfl | rfl <;> decide
+    rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   exact ⟨l2, strictOp_vals hne ev hf⟩
 
 /-- A set expression's value, enumerated or not, stands for the set. -/
@@ -2271,6 +2285,22 @@ theorem eval_set_rep {n N : _root_.Nat}
     obtain ⟨va, vb, ea, eb, rfl⟩ := mapM_two e2
     rw [den_setOp (by decide) l2]
     exact funSet_setRep h hι (ih σ m hs ρ ρ' a va hr ca ea) (ihS σ m hs ρ ρ' b vb hr cb eb) e3
+  | @setBin _ _ o a b ho ca cb =>
+    obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (setBin_setOps ho) ev
+      fun d hd => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+        rcases hd with rfl | rfl
+        · exact fS _ ca
+        · exact fS _ cb
+    obtain ⟨va, vb, ea, eb, rfl⟩ := mapM_two e2
+    rw [den_setOp (setBin_setOps ho) l2]
+    have ra := ihS σ m hs ρ ρ' a va hr ca ea
+    have rb := ihS σ m hs ρ ρ' b vb hr cb eb
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+    rcases ho with rfl | rfl | rfl
+    · exact cup_setRep h hι ra rb e3
+    · exact cap_setRep h hι ra rb e3
+    · exact setminus_setRep h hι ra rb e3
   | @product _ _ args cargs =>
     obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (by decide) ev fun d hd => fS _ (cargs d hd)
     obtain ⟨hl, hv'⟩ := mapM_getElem e2
