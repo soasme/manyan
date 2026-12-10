@@ -54,7 +54,7 @@ NOISE = re.compile(
     r"The average outdegree|  Estimates of the probability|  because two distinct states|"
     r"  calculated \(optimistic\)|  based on the actual fingerprints|Checking \d+ branches of temporal properties|"
     r"Warning: Please run the Java VM|GuardMalloc\[|Sysctl \(debug\.toggle_address_reuse\)|"
-    r"Linting of module|Trace exploration spec path: )")
+    r"Linting of module|Trace exploration spec path: |manyan: warning: with .*, one process checks the model)")
 # A simulation's counts and seed, kept but for their numbers: after an
 # error TLC's worker runs on until stopped, and a seed may be random.
 COUNTED = re.compile(r"^(Progress: \d+ states checked|The number of states generated: |Simulation using seed )")

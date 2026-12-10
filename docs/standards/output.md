@@ -55,8 +55,10 @@ in Manyan, in this Specification, or in the tool.
 Everything is printed on standard output, in the order it happens. The
 first line is `manyan version V`, but for `-fmt` (§10). Standard error
 has only a command line Manyan cannot run, as `manyan: unknown option
--x`, with exit status 255, and, past a minute of a search, one line on
-what keeps it to one process where `-workers` asks for more.
+-x`, with exit status 255; as a check starts, a warning where `-workers`
+asks for more processes than it can take (`manyan: warning: with -dump,
+one process checks the model, ...`); and, past a minute of a search,
+one line if the workers gave back most of the states.
 
 TLC's banner and its lines of the run's stages, times and progress
 (`Running ...`, `Parsing file`, `Semantic processing`, `Starting...`,
