@@ -426,6 +426,24 @@ theorem Model.check_invariant_witness {md : Model} {v} (h : md.check = .ok v) {x
       obtain ⟨h1, h2, h3⟩ := (hts t).1 ht
       exact .inr (.inr ⟨k, s.1, ss, t, rfl, hr, hss, h1, h2, h3, hf⟩)
 
+/-- Each state reachable in the constraints is one of the levels `ref
+model` searched, its steps found. -/
+theorem Model.explore_reachable {md : Model} {levels outside} (hex : md.explore = .ok (levels, outside)) :
+    ∃ init, md.initial = .ok (init, outside) ∧ ∀ s, (searched md.successors init).Reachable s →
+      ∃ k vv, At levels k vv ∧ vv.1 = s ∧ md.successors s = .ok (vv.2.1, vv.2.2) := by
+  obtain ⟨init, hi, -, hreach⟩ := Model.states_exact hex
+  obtain ⟨init', fuel, hi', hexp, -⟩ := Model.explore_eq hex
+  rw [hi] at hi'
+  cases hi'
+  refine ⟨init, hi, fun s hs => ?_⟩
+  have hs' := (hreach s).2 hs
+  simp only [graph, Array.toList_map, List.mem_map] at hs'
+  obtain ⟨vv, hvv, rfl⟩ := hs'
+  obtain ⟨ll, hll, hvl⟩ := List.mem_flatten.1 (by simpa using hvv)
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hll
+  have hat : At levels k vv := ⟨levels[k], by simp [hk], hvl⟩
+  exact ⟨k, vv, hat, rfl, (explore_sound hexp k vv hat).2⟩
+
 /-- An invariant `ref model` reports not violated holds at every state
 reachable in the constraints, each of whose steps `ref model` found. -/
 theorem Model.check_invariant_holds {md : Model} {v} (h : md.check = .ok v) {x e} (hxe : (x, e) ∈ md.invariants)
@@ -439,10 +457,7 @@ theorem Model.check_invariant_holds {md : Model} {v} (h : md.check = .ok v) {x e
     | error => rw [hx] at h; cases h
     | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
   obtain ⟨levels, outside, hex, he⟩ := Model.check_errors h
-  obtain ⟨init, hi, -, hreach⟩ := Model.states_exact hex
-  obtain ⟨init', fuel, hi', hexp, -⟩ := Model.explore_eq hex
-  rw [hi] at hi'
-  cases hi'
+  obtain ⟨init, hi, hreach⟩ := Model.explore_reachable hex
   refine ⟨init, outside, hi, fun s hs => ?_⟩
   unfold Model.errors at he
   obtain ⟨invs', hinv, he⟩ := peel he
@@ -469,18 +484,44 @@ theorem Model.check_invariant_holds {md : Model} {v} (h : md.check = .ok v) {x e
     | none => rfl
     | some _ => cases this
   subst hfb0
-  have hs' := (hreach s).2 hs
-  simp only [graph, Array.toList_map, List.mem_map] at hs'
-  obtain ⟨vv, hvv, rfl⟩ := hs'
-  obtain ⟨ll, hll, hvl⟩ := List.mem_flatten.1 (by simpa using hvv)
-  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hll
-  have hat : At levels k vv := ⟨levels[k], by simp [hk], hvl⟩
+  obtain ⟨k, vv, hat, rfl, hsucc⟩ := hreach s hs
   have hb := ((firstBad_ok hfb) 0).2 k vv (fun _ e => by cases e) hat
   dsimp only at hb
-  refine ⟨?_, _, (explore_sound hexp k vv hat).2⟩
+  refine ⟨?_, _, hsucc⟩
   cases hh : holds md.c vv.1 none [] e with
   | error => rw [hh] at hb; cases hb
   | ok b => rw [hh] at hb; cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
+
+/-- Where `ref model` checks deadlock and reports none, the next-state
+action allows a step from every state reachable in the constraints. -/
+theorem Model.check_no_deadlock {md : Model} {v} (h : md.check = .ok v) (hd : v.deadlock = none)
+    (hdl : md.deadlock = true) {a} (hn : md.next = some a) :
+    ∃ init outside, md.initial = .ok (init, outside) ∧
+      ∀ s, (searched md.successors init).Reachable s → md.moves a s = .ok true ∧ ∃ r, md.successors s = .ok r := by
+  have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
+    intro α β x f r h
+    cases hx : x with
+    | error => rw [hx] at h; cases h
+    | ok a => rw [hx] at h; exact ⟨a, rfl, h⟩
+  obtain ⟨levels, outside, hex, he⟩ := Model.check_errors h
+  obtain ⟨init, hi, hreach⟩ := Model.explore_reachable hex
+  refine ⟨init, outside, hi, fun s hs => ?_⟩
+  rw [hd] at he
+  unfold Model.errors at he
+  obtain ⟨invs', -, he⟩ := peel he
+  dsimp only at he
+  rw [hdl, hn] at he
+  obtain ⟨nx, ρ⟩ := a
+  dsimp only at he
+  obtain ⟨fb, hfb, he⟩ := peel he
+  simp only [pure, Except.pure, bind, Except.bind, Except.ok.injEq, Prod.mk.injEq, Option.map_eq_none_iff] at he
+  obtain ⟨-, rfl⟩ := he
+  obtain ⟨k, vv, hat, rfl, hsucc⟩ := hreach s hs
+  have hb := ((firstBad_ok hfb) 0).2 k vv (fun _ e => by cases e) hat
+  refine ⟨?_, _, hsucc⟩
+  cases hm : md.moves (nx, ρ) vv.1 with
+  | error => simp [hm, bind, Except.bind] at hb
+  | ok b => cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
 
 /-- A deadlock `Model.errors` reports at depth `d` is a state of level
 `d - 1` from which the next-state action allows no step. -/

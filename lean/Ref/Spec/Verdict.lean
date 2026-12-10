@@ -122,6 +122,55 @@ theorem ordered_mem {vars : List _root_.String} {t : State} (h : State.Ordered v
   subst e; exact hy
 
 universe u in
+/-- A run of states ref finds initial and steps, of a module, specification
+and actions of the fragment, is a run of the specification in every
+model where the constants and the run's states are as ref has them. -/
+theorem run_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    {is} (his : md.initStates = .ok is) {k : _root_.Nat} {p : _root_.Nat → State} (h0 : p 0 ∈ is)
+    (hs : ∀ i < k, ∃ ss, md.steps (p i) = .ok ss ∧ p (i + 1) ∈ ss) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
+      (∀ q ∈ Γ, M.Wf ι q.2) → (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
+      (∀ i ≤ k, StateOk M ι vars (p i)) ∧ (specSys M ι Γ defs md).init (p 0) ∧
+      ∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1)) := by
+  subst hwv
+  have good : ∀ i ≤ k, State.Ordered w.vars (p i) ∧ (∀ q ∈ p i, q.2.ground) ∧ (∀ q ∈ p i, Canon q.2) := by
+    intro i
+    induction i with
+    | zero =>
+      intro _
+      obtain ⟨a, b, c, -⟩ := (Model.initStates_iff mono_exec apart_exec hc hu his (p 0)).1 h0
+      exact ⟨a, b, c⟩
+    | succ i ih =>
+      intro hik
+      obtain ⟨ss, hss, hm⟩ := hs i (by omega)
+      obtain ⟨a, b, c, -⟩ := (Model.steps_iff mono_exec apart_exec hc hu (ih (by omega)).2.1 hss _).1 hm
+      exact ⟨a, b, c⟩
+  intro V M hM ι hι hΓw hpw
+  have ok : ∀ i ≤ k, StateOk M ι w.vars (p i) := fun i hik q hq =>
+    ⟨ordered_mem (good i hik).1 hq, ground_of_canon _ ((good i hik).2.2 q hq) ((good i hik).2.1 q hq), hpw i hik q hq⟩
+  refine ⟨ok, fun e' pos hat => ?_, fun i hik e' hbe => ?_⟩
+  · obtain ⟨-, -, -, hall⟩ := (Model.initStates_iff mono_exec apart_exec hc hu his (p 0)).1 h0
+    have h1 := allM_true hall _ hat
+    simp only [Ltl.holdsInit, hc] at h1
+    obtain ⟨b, eb, hpos⟩ := bind_ok h1
+    obtain ⟨e₀, pos₀, hf₀, ce⟩ := hi _ hat
+    cases hf₀
+    have hbp : b = pos := by simpa [pure, Except.pure] using hpos
+    subst hbp
+    exact fragment_holds hM hι mo hΓw hwd rfl (stRep_init (ok 0 (Nat.zero_le _))) ce eb
+  · obtain ⟨ss, hss, hm⟩ := hs i hik
+    obtain ⟨-, -, -, hst⟩ := (Model.steps_iff mono_exec apart_exec hc hu (good i (by omega)).2.1 hss _).1 hm
+    have h1 := allM_true hst _ hbe
+    simp only [Ref.holds, hc] at h1
+    exact (fragment_holds hM hι mo hΓw hwd rfl (stRep_step (ok i (by omega)) (ok (i + 1) (by omega)))
+      (hb _ hbe).2 h1).2 rfl
+
+universe u in
 /-- Where `ref model` reports an invariant violated, a run of the
 specification ends at a state the invariant is false of, in every model
 where the module's constants and the run's states are as ref has them.
@@ -157,41 +206,13 @@ theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_roo
         simp only [Nat.le_refl, ↓reduceIte, e', hk]
         exact ⟨ss, hss, hts⟩
   obtain ⟨is, his, k, p, h0, hs, hf⟩ := run
-  subst hwv
-  have good : ∀ i ≤ k, State.Ordered w.vars (p i) ∧ (∀ q ∈ p i, q.2.ground) ∧ (∀ q ∈ p i, Canon q.2) := by
-    intro i
-    induction i with
-    | zero =>
-      intro _
-      obtain ⟨a, b, c, -⟩ := (Model.initStates_iff mono_exec apart_exec hc hu his (p 0)).1 h0
-      exact ⟨a, b, c⟩
-    | succ i ih =>
-      intro hik
-      obtain ⟨ss, hss, hm⟩ := hs i (by omega)
-      obtain ⟨a, b, c, -⟩ := (Model.steps_iff mono_exec apart_exec hc hu (ih (by omega)).2.1 hss _).1 hm
-      exact ⟨a, b, c⟩
   refine ⟨e, hxe, k, p, fun V M hM ι hι hΓw hpw => ?_⟩
-  have ok : ∀ i ≤ k, StateOk M ι w.vars (p i) := fun i hik q hq =>
-    ⟨ordered_mem (good i hik).1 hq, ground_of_canon _ ((good i hik).2.2 q hq) ((good i hik).2.1 q hq), hpw i hik q hq⟩
-  refine ⟨fun e' pos hat => ?_, fun i hik e' hbe => ?_, ?_⟩
-  · obtain ⟨-, -, -, hall⟩ := (Model.initStates_iff mono_exec apart_exec hc hu his (p 0)).1 h0
-    have h1 := allM_true hall _ hat
-    simp only [Ltl.holdsInit, hc] at h1
-    obtain ⟨b, eb, hpos⟩ := bind_ok h1
-    obtain ⟨e₀, pos₀, hf₀, ce⟩ := hi _ hat
-    cases hf₀
-    have hbp : b = pos := by simpa [pure, Except.pure] using hpos
-    subst hbp
-    exact fragment_holds hM hι mo hΓw hwd rfl (stRep_init (ok 0 (Nat.zero_le _))) ce eb
-  · obtain ⟨ss, hss, hm⟩ := hs i hik
-    obtain ⟨-, -, -, hst⟩ := (Model.steps_iff mono_exec apart_exec hc hu (good i (by omega)).2.1 hss _).1 hm
-    have h1 := allM_true hst _ hbe
-    simp only [Ref.holds, hc] at h1
-    exact (fragment_holds hM hι mo hΓw hwd rfl (stRep_step (ok i (by omega)) (ok (i + 1) (by omega)))
-      (hb _ hbe).2 h1).2 rfl
-  · simp only [Ref.holds, hc] at hf
-    intro hh
-    exact absurd ((fragment_holds hM hι mo hΓw hwd rfl (stRep_state (ok k (Nat.le_refl _))) (he _ _ hxe) hf).1 hh)
-      Bool.false_ne_true
+  obtain ⟨ok, hinit, hstep⟩ := run_sound mo hc hwd hwv hu hi hb his h0 hs V M hM ι hι hΓw hpw
+  refine ⟨hinit, hstep, ?_⟩
+  subst hwv
+  simp only [Ref.holds, hc] at hf
+  intro hh
+  exact absurd ((fragment_holds hM hι mo hΓw hwd rfl (stRep_state (ok k (Nat.le_refl _))) (he _ _ hxe) hf).1 hh)
+    Bool.false_ne_true
 
 end Ref.Spec.Model

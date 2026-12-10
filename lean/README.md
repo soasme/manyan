@@ -757,9 +757,16 @@ gives `x` the value the model gives `e`, and `x' \in S` one of `S`'s
 values, one of which the model's is. So a behavior in any model is one
 of `ref`'s states, each reached.
 
+`model_deadlock_reached` and `model_deadlock_free`: a deadlock `ref
+model` reports is a state a run reaches from which no model allows the
+next-state action a step, to any state; where it reports none, each
+model allows a step from each state of each behavior, its states those
+`ref` enumerates, where they are as `ref` has them (`Wf`: a function's
+arguments, as `ref` has them, the model tells apart).
+
 Not proved there yet:
 
-- Deadlock and properties.
+- Properties.
 - `{x \in S : P}` and `[x \in S |-> e]` over a set kept unevaluated,
   which keep their environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).

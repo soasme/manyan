@@ -1031,6 +1031,126 @@ def modelStep (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String
     ∀ e, (e, ([] : Env)) ∈ md.box → M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m', false⟩)
 
 universe u in
+/-- Each state of each behavior of the specification in a model, of a
+module and specification of the fragment with no constraints, is one
+ref's search reaches, of ref's values. -/
+theorem behavior_reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    {init outside : List State} (hin : md.initial = .ok (init, outside))
+    (hall : ∀ s, (searched md.successors init).Reachable s → ∃ r, md.successors s = .ok r)
+    {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : ∀ a b, ι a = ι b → a = b)
+    (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) {b : _root_.Nat → _root_.String → V} (hb0 : modelInit M ι Γ defs vars md (b 0))
+    (hbs : ∀ i, b (i + 1) = b i ∨ modelStep M ι Γ defs vars md (b i) (b (i + 1))) :
+    ∀ k, ∃ s, (searched md.successors init).Reachable s ∧ StateOk M ι vars s ∧
+      b k = fun x => ((s.lookup x).map (M.ofVal ι)).getD M.default := by
+  subst hwv
+  have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
+      (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
+    .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
+  have hinM : ∀ s t, md.inModel s t = .ok true := by
+    intro s t; unfold Model.inModel; rw [hcon, hacon]; cases s <;> rfl
+  intro k
+  induction k with
+  | zero =>
+    obtain ⟨hm, hI⟩ := hb0
+    unfold Model.initial at hin
+    obtain ⟨is, his, hpart⟩ := bind_ok hin
+    unfold Model.initStates at his
+    obtain ⟨cs, hcs, hf⟩ := bind_ok his
+    have hg := candidates_gen hu hcs
+    rw [hc] at hg
+    obtain ⟨hA2, cA, hhA⟩ : md.initAtom.2 = [] ∧ Core (opsOf defs S) Rs md.initAtom.1 ∧
+        M.holds (M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) md.initAtom.1 (mom M ι none (b 0))) := by
+      unfold Model.initAtom
+      split
+      next a hfd =>
+        have hmem := List.mem_of_find?_eq_some hfd
+        obtain ⟨e', pos, he', ce'⟩ := hi _ hmem
+        cases he'
+        exact ⟨rfl, ce', (hI e' true hmem).2 rfl⟩
+      next => exact ⟨rfl, .bool true, (holds_of_rep (ι := ι) (rep_bool true)).2 rfl⟩
+    rw [hA2] at hg
+    obtain ⟨u, hu', hok, hbu⟩ :=
+      genStates_M hM hι rfl mo.hv (s := none) (fun _ e => by cases e) hm hr0 cA hhA hg
+    obtain ⟨bb, hbb⟩ := filterM_total hf u hu'
+    have hbt : bb = true := by
+      have ha := allM_ok hbb
+      cases bb
+      · simp only [Bool.false_eq_true, ↓reduceIte] at ha
+        obtain ⟨f, hfm, hff⟩ := ha
+        obtain ⟨e', pos, rfl, ce'⟩ := hi f hfm
+        simp only [Ltl.holdsInit, hc] at hff
+        obtain ⟨b', eb, hpos⟩ := bind_ok hff
+        have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_init hok) ce' eb
+        have h2 : M.holds (M.sem (M.constScope ι Γ) defs e' (initMoment M ι u)) ↔ pos = true := by
+          have := hI e' pos hfm; rw [hbu] at this; exact this
+        have hbp : b' = pos := Bool.eq_iff_iff.2 (h1.symm.trans h2)
+        subst hbp
+        simp [pure, Except.pure] at hpos
+      · rfl
+    subst hbt
+    have hui := (filterM_ok hf u).2 ⟨hu', hbb⟩
+    exact ⟨u, ⟨0, .init (partitionM_true hpart u hui (hinM none u))⟩, hok, hbu⟩
+  | succ k ih =>
+    obtain ⟨s, hrs, hok, hbk⟩ := ih
+    rcases hbs k with hst | ⟨hm, hB⟩
+    · exact ⟨s, hrs, hok, hst ▸ hbk⟩
+    · obtain ⟨⟨ts, out⟩, hsucc⟩ := hall s hrs
+      have hsucc0 := hsucc
+      unfold Model.successors at hsucc
+      obtain ⟨ss, hss, hpart⟩ := bind_ok hsucc
+      unfold Model.steps at hss
+      obtain ⟨cs, hcs, hf⟩ := bind_ok hss
+      have hg := candidates_gen hu hcs
+      rw [hc] at hg
+      obtain ⟨hA2, cA, hhA⟩ : md.stepAtom.2 = [] ∧ Core (opsOf defs S) Rs md.stepAtom.1 ∧
+          M.holds (M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) md.stepAtom.1
+            (mom M ι (some s) (b (k + 1)))) := by
+        unfold Model.stepAtom
+        cases hbx : md.box with
+        | nil => exact ⟨rfl, .bool true, (holds_of_rep (ι := ι) (rep_bool true)).2 rfl⟩
+        | cons a rest =>
+          have hmem : a ∈ md.box := hbx ▸ .head _
+          obtain ⟨ha2, ca⟩ := hb a hmem
+          refine ⟨ha2, ca, ?_⟩
+          obtain ⟨a1, a2⟩ := a
+          simp only at ha2
+          subst ha2
+          have := hB a1 hmem
+          rw [hbk] at this
+          exact this
+      rw [hA2] at hg
+      obtain ⟨u, hu', hok', hbu⟩ :=
+        genStates_M hM hι rfl mo.hv (s := some s) (fun _ e => by cases e; exact hok) hm hr0 cA hhA hg
+      obtain ⟨bb, hbb⟩ := filterM_total hf u hu'
+      have hbt : bb = true := by
+        have hbb' := hbb
+        unfold Model.step at hbb'
+        have ha := allM_ok hbb'
+        cases bb
+        · simp only [Bool.false_eq_true, ↓reduceIte] at ha
+          obtain ⟨⟨e', ρa⟩, ham, haf⟩ := ha
+          obtain ⟨ha2, ca⟩ := hb _ ham
+          simp only at ha2
+          subst ha2
+          simp only [Ref.holds, hc] at haf
+          have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_step hok hok') ca haf
+          have h2 := hB e' ham
+          rw [hbk, hbu] at h2
+          exact absurd (h1.1 h2) (by simp)
+        · rfl
+      subst hbt
+      have hui := (filterM_ok hf u).2 ⟨hu', hbb⟩
+      have hin2 : u ∈ ts := partitionM_true hpart u hui (by
+        simp [hinM, pure, Except.pure, bind, Except.bind])
+      obtain ⟨j, hj⟩ := hrs
+      exact ⟨u, ⟨j + 1, .step hj ⟨ts, out, hsucc0, hin2⟩⟩, hok', hbu⟩
+
+universe u in
 /-- Where `ref model` reports an invariant not violated, the invariant
 holds at every state of every behavior of the specification, in every
 model of TLAPS's axioms where the module's constants are as ref has
@@ -1050,116 +1170,123 @@ theorem invariant_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.
       (∀ i, b (i + 1) = b i ∨ modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
       ∀ k, M.holds (M.sem (M.constScope ι Γ) defs e ⟨b k, b k, false⟩) := by
   obtain ⟨init, outside, hin, hall⟩ := Model.check_invariant_holds h hxe hx
-  intro V M hM ι hι hΓw b hb0 hbs
+  intro V M hM ι hι hΓw b hb0 hbs k
+  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hcon hacon hi hb hin (fun s hs => (hall s hs).2)
+    hM hι hΓw hb0 hbs k
   subst hwv
-  have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
-      (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
-    .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
-  have hinM : ∀ s t, md.inModel s t = .ok true := by
-    intro s t; unfold Model.inModel; rw [hcon, hacon]; cases s <;> rfl
-  have key : ∀ k, ∃ s, (searched md.successors init).Reachable s ∧ StateOk M ι w.vars s ∧
-      b k = fun x => ((s.lookup x).map (M.ofVal ι)).getD M.default := by
-    intro k
-    induction k with
-    | zero =>
-      obtain ⟨hm, hI⟩ := hb0
-      unfold Model.initial at hin
-      obtain ⟨is, his, hpart⟩ := bind_ok hin
-      unfold Model.initStates at his
-      obtain ⟨cs, hcs, hf⟩ := bind_ok his
-      have hg := candidates_gen hu hcs
-      rw [hc] at hg
-      obtain ⟨hA2, cA, hhA⟩ : md.initAtom.2 = [] ∧ Core (opsOf defs S) Rs md.initAtom.1 ∧
-          M.holds (M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) md.initAtom.1 (mom M ι none (b 0))) := by
-        unfold Model.initAtom
-        split
-        next a hfd =>
-          have hmem := List.mem_of_find?_eq_some hfd
-          obtain ⟨e', pos, he', ce'⟩ := hi _ hmem
-          cases he'
-          exact ⟨rfl, ce', (hI e' true hmem).2 rfl⟩
-        next => exact ⟨rfl, .bool true, (holds_of_rep (ι := ι) (rep_bool true)).2 rfl⟩
-      rw [hA2] at hg
-      obtain ⟨u, hu', hok, hbu⟩ :=
-        genStates_M hM hι rfl mo.hv (s := none) (fun _ e => by cases e) hm hr0 cA hhA hg
-      obtain ⟨bb, hbb⟩ := filterM_total hf u hu'
-      have hbt : bb = true := by
-        have ha := allM_ok hbb
-        cases bb
-        · simp only [Bool.false_eq_true, ↓reduceIte] at ha
-          obtain ⟨f, hfm, hff⟩ := ha
-          obtain ⟨e', pos, rfl, ce'⟩ := hi f hfm
-          simp only [Ltl.holdsInit, hc] at hff
-          obtain ⟨b', eb, hpos⟩ := bind_ok hff
-          have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_init hok) ce' eb
-          have h2 : M.holds (M.sem (M.constScope ι Γ) defs e' (initMoment M ι u)) ↔ pos = true := by
-            have := hI e' pos hfm; rw [hbu] at this; exact this
-          have hbp : b' = pos := Bool.eq_iff_iff.2 (h1.symm.trans h2)
-          subst hbp
-          simp [pure, Except.pure] at hpos
-        · rfl
-      subst hbt
-      have hui := (filterM_ok hf u).2 ⟨hu', hbb⟩
-      exact ⟨u, ⟨0, .init (partitionM_true hpart u hui (hinM none u))⟩, hok, hbu⟩
-    | succ k ih =>
-      obtain ⟨s, hrs, hok, hbk⟩ := ih
-      rcases hbs k with hst | ⟨hm, hB⟩
-      · exact ⟨s, hrs, hok, hst ▸ hbk⟩
-      · obtain ⟨⟨ts, out⟩, hsucc⟩ := (hall s hrs).2
-        have hsucc0 := hsucc
-        unfold Model.successors at hsucc
-        obtain ⟨ss, hss, hpart⟩ := bind_ok hsucc
-        unfold Model.steps at hss
-        obtain ⟨cs, hcs, hf⟩ := bind_ok hss
-        have hg := candidates_gen hu hcs
-        rw [hc] at hg
-        obtain ⟨hA2, cA, hhA⟩ : md.stepAtom.2 = [] ∧ Core (opsOf defs S) Rs md.stepAtom.1 ∧
-            M.holds (M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) md.stepAtom.1
-              (mom M ι (some s) (b (k + 1)))) := by
-          unfold Model.stepAtom
-          cases hbx : md.box with
-          | nil => exact ⟨rfl, .bool true, (holds_of_rep (ι := ι) (rep_bool true)).2 rfl⟩
-          | cons a rest =>
-            have hmem : a ∈ md.box := hbx ▸ .head _
-            obtain ⟨ha2, ca⟩ := hb a hmem
-            refine ⟨ha2, ca, ?_⟩
-            obtain ⟨a1, a2⟩ := a
-            simp only at ha2
-            subst ha2
-            have := hB a1 hmem
-            rw [hbk] at this
-            exact this
-        rw [hA2] at hg
-        obtain ⟨u, hu', hok', hbu⟩ :=
-          genStates_M hM hι rfl mo.hv (s := some s) (fun _ e => by cases e; exact hok) hm hr0 cA hhA hg
-        obtain ⟨bb, hbb⟩ := filterM_total hf u hu'
-        have hbt : bb = true := by
-          have hbb' := hbb
-          unfold Model.step at hbb'
-          have ha := allM_ok hbb'
-          cases bb
-          · simp only [Bool.false_eq_true, ↓reduceIte] at ha
-            obtain ⟨⟨e', ρa⟩, ham, haf⟩ := ha
-            obtain ⟨ha2, ca⟩ := hb _ ham
-            simp only at ha2
-            subst ha2
-            simp only [Ref.holds, hc] at haf
-            have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_step hok hok') ca haf
-            have h2 := hB e' ham
-            rw [hbk, hbu] at h2
-            exact absurd (h1.1 h2) (by simp)
-          · rfl
-        subst hbt
-        have hui := (filterM_ok hf u).2 ⟨hu', hbb⟩
-        have hin2 : u ∈ ts := partitionM_true hpart u hui (by
-          simp [hinM, pure, Except.pure, bind, Except.bind])
-        obtain ⟨j, hj⟩ := hrs
-        exact ⟨u, ⟨j + 1, .step hj ⟨ts, out, hsucc0, hin2⟩⟩, hok', hbu⟩
-  intro k
-  obtain ⟨s, hrs, hok, hbk⟩ := key k
   have hh := (hall s hrs).1
   simp only [Ref.holds, hc] at hh
   rw [hbk]
   exact (fragment_holds hM hι mo hΓw hwd rfl (stRep_state hok) (he x e hxe) hh).2 rfl
+
+universe u in
+/-- Where `ref model` reports a deadlock, a run of the specification ends
+at a state from which the next-state action allows no step, to any state
+of the model's, in every model where the constants and the run's states
+are as ref has them. The module, its initial predicate's conjuncts, its
+actions and the next-state action are of the fragment. -/
+theorem deadlock_reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    {r} (h : md.check = .ok r) {d} (hd : r.deadlock = some d) :
+    ∃ a, md.next = some a ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
+      M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ Γ, M.Wf ι q.2) →
+      (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
+      (specSys M ι Γ defs md).init (p 0) ∧ (∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1))) ∧
+      ∀ m' : _root_.String → V, (∀ x ∉ vars, m' x = M.default) →
+        ¬ M.holds (M.sem (M.constScope ι Γ) defs a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
+  obtain ⟨levels, outside, nx, ρ, hex, hnx, k, s, -, hk, hmv⟩ := Model.check_deadlock h hd
+  obtain ⟨init, fuel, hin, he, -⟩ := Model.explore_eq hex
+  obtain ⟨is, his, p, h0, hs, hpk⟩ := reach_run hin (explore_sound he k s hk).1
+  refine ⟨(nx, ρ), hnx, k, p, fun V M hM ι hι hΓw hpw => ?_⟩
+  obtain ⟨ok, hinit, hstep⟩ := run_sound mo hc hwd hwv hu hi hb his h0 hs V M hM ι hι hΓw hpw
+  refine ⟨hinit, hstep, fun m' hm' hh => ?_⟩
+  subst hwv
+  obtain ⟨hρ, cn⟩ := hn _ hnx
+  simp only at hρ cn
+  subst hρ
+  have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
+      (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
+    .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
+  rw [← hpk] at hmv
+  unfold Model.moves at hmv
+  obtain ⟨cs, hcs, hany⟩ := bind_ok hmv
+  have hg := candidates_gen hu hcs
+  rw [hc] at hg
+  obtain ⟨u, hu', hoku, hbu⟩ :=
+    genStates_M hM hι rfl mo.hv (s := some (p k)) (fun _ e => by cases e; exact ok k (Nat.le_refl _)) hm' hr0 cn hh hg
+  have ha := anyM_ok hany
+  simp only [Bool.false_eq_true, ↓reduceIte] at ha
+  have hf := ha u hu'
+  cases hq : Ref.holds md.c (p k) (some u) [] nx with
+  | error => simp [hq, bind, Except.bind] at hf
+  | ok b =>
+    have hb0 : b = false := by
+      cases b
+      · rfl
+      · simp [hq, bind, Except.bind, pure, Except.pure] at hf
+    subst hb0
+    simp only [Ref.holds, hc] at hq
+    have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_step (ok k (Nat.le_refl _)) hoku) cn hq
+    rw [hbu] at hh
+    exact absurd (h1.1 hh) (by simp)
+
+
+universe u in
+/-- Where `ref model` checks deadlock and reports none, of a module and
+specification of the fragment with no constraints, the next-state
+action allows a step from each state of each behavior of the
+specification, in every model where the constants, and the states ref
+enumerates as the action's steps, are as ref has them. -/
+theorem deadlock_free {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core (opsOf defs S) Rs a.1) (hdl : md.deadlock = true)
+    {r} (h : md.check = .ok r) (hd : r.deadlock = none) {a} (hna : md.next = some a) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
+      (∀ q ∈ Γ, M.Wf ι q.2) → (∀ s cs, md.candidates (some s) a = .ok cs → ∀ t ∈ cs, ∀ q ∈ t, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ vars, m' x = M.default) ∧
+        M.holds (M.sem (M.constScope ι Γ) defs a.1 ⟨b k, m', false⟩) := by
+  obtain ⟨init, outside, hin, hall⟩ := Model.check_no_deadlock h hd hdl hna
+  intro V M hM ι hι hΓw hW b hb0 hbs k
+  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hcon hacon hi hb hin (fun s hs => (hall s hs).2)
+    hM hι hΓw hb0 hbs k
+  subst hwv
+  obtain ⟨nx, ρ⟩ := a
+  obtain ⟨hρ, cn⟩ := hn _ hna
+  simp only at hρ cn
+  subst hρ
+  have hmv := (hall s hrs).1
+  unfold Model.moves at hmv
+  obtain ⟨cs, hcs, hany⟩ := bind_ok hmv
+  have ha := anyM_ok hany
+  simp only [↓reduceIte] at ha
+  obtain ⟨t, ht, hf⟩ := ha
+  cases hq : Ref.holds md.c s (some t) [] nx with
+  | error => simp [hq, bind, Except.bind] at hf
+  | ok bb =>
+    have hbt : bb = true := by
+      cases bb
+      · simp [hq, bind, Except.bind, pure, Except.pure] at hf
+      · rfl
+    subst hbt
+    obtain ⟨hot, hgt, hct⟩ := candidates_canon hc hu hcs t ht
+    have hokt : StateOk M ι w.vars t := fun q hq =>
+      ⟨ordered_mem hot hq, ground_of_canon _ (hct q hq) (hgt q hq), hW s cs hcs t ht q hq⟩
+    simp only [Ref.holds, hc] at hq
+    have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_step hok hokt) cn hq
+    refine ⟨fun x => ((t.lookup x).map (M.ofVal ι)).getD M.default, fun x hx => ?_, ?_⟩
+    · show ((t.lookup x).map (M.ofVal ι)).getD M.default = M.default
+      rw [stateOk_none hokt hx]; rfl
+    · rw [hbk]; exact h1.2 rfl
 
 end Ref.Spec.Model

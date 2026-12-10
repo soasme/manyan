@@ -573,6 +573,16 @@ theorem specOk?_sound {O R : List _root_.String} {md : Ref.Model} (h : specOk? O
     exact ⟨e, pos, rfl, core?_sound hc⟩
   · cases this
 
+/-- The next-state action `ref model` checks deadlock of, of the fragment. -/
+def nextOk? (O R : List _root_.String) (md : Ref.Model) : Bool :=
+  md.next.all fun a => a.2.isEmpty && core? O R a.1
+
+theorem nextOk?_sound {O R : List _root_.String} {md : Ref.Model} (h : nextOk? O R md = true) :
+    ∀ a, md.next = some a → a.2 = [] ∧ Core O R a.1 := by
+  intro a ha
+  simp only [nextOk?, ha, Option.all_some, Bool.and_eq_true, List.isEmpty_iff] at h
+  exact ⟨h.1, core?_sound h.2⟩
+
 /-- The constants of a world `mkWorld` makes of a module of `k` definitions. -/
 def constsOf (defs : Env) (k : _root_.Nat) : List (_root_.String × Val) :=
   (defs.take (defs.length - k)).filterMap fun (x, d) => match d with
@@ -699,5 +709,58 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = 
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨-, hi, hb, he⟩ := specOk?_sound hspec
   exact invariant_holds (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb he h hxe hx
+
+universe u in
+/-- Where `ref model` reports a deadlock, of such a configuration, and the
+checkers find the module, what `ref model` checks of it and its
+next-state action of the fragment, a run of the specification ends at a
+state from which the action allows no step, in every model where the
+constants and the run's states are as ref has them. -/
+theorem model_deadlock_reached {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
+    (h5 : cfg.modSubsts = [])
+    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
+    (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    {r} (h : md.check = .ok r) {d} (hd : r.deadlock = some d) :
+    ∃ a, md.next = some a ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
+      M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
+      (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
+      (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).init (p 0) ∧ (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
+      ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
+        ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
+  exact deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h hd
+
+universe u in
+/-- Where `ref model` checks deadlock and reports none, of such a
+configuration with no constraints, and the checkers find the module,
+what `ref model` checks of it and its next-state action of the fragment,
+the action allows a step from each state of each behavior of the
+specification, in every model where the constants, and the states ref
+enumerates as the action's steps, are as ref has them. -/
+theorem model_deadlock_free {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
+    (h5 : cfg.modSubsts = [])
+    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    (hcon : md.constraints = []) (hacon : md.actionConstraints = []) {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
+    (hok : modOk? (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    (hdl : md.deadlock = true) {r} (h : md.check = .ok r) (hd : r.deadlock = none) {a} (hna : md.next = some a) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) → (∀ s cs, md.candidates (some s) a = .ok cs → ∀ t ∈ cs, ∀ q ∈ t, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
+        M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨b k, m', false⟩) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+  obtain ⟨-, hi, hb, -⟩ := specOk?_sound hspec
+  exact deadlock_free (modOk?_sound hok) hc hwd hv hu hcon hacon hi hb (nextOk?_sound hnext) hdl h hd hna
 
 end Ref.Spec.Model
