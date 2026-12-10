@@ -774,13 +774,19 @@ arguments, as `ref` has them, the model tells apart).
 every step one it allows, is a run of `ref`'s search, of `ref`'s values
 (`behavior_run`), and a property `ref model` reports holds holds of that
 run as *Specifying Systems* defines the temporal operators (`TSat`).
+`model_property_holds_model`: of a specification with no fairness, where
+the atoms of the formula `ref model` searched for, the property's
+negation as `toLtl` writes it, are of the fragment, no behavior of the
+specification in a model satisfies that formula, its atoms meaning what
+they mean in the model.
 
 Not proved there yet:
 
-- Properties of the model's behavior itself: `TSat` reads atoms,
-  `ENABLED` among them, as `ref` evaluates them, and takes the fairness
-  as `ref` reads it as a premise. An atom TLA⁺ leaves open is not yet
-  read as each value it may have.
+- Fairness of the model's behavior itself: `TSat` reads atoms, `ENABLED`
+  among them, as `ref` evaluates them, and takes the fairness as `ref`
+  reads it as a premise; the model's meaning of the atoms is proved only
+  where there is no fairness and they are of the fragment. An atom TLA⁺
+  leaves open is not yet read as each value it may have.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).
@@ -797,7 +803,8 @@ What the proofs rest on but do not cover, each checked another way:
   where it finds none, `checkNone` checks a certificate of that.
 - A set kept unevaluated is decided only where one depth decides it:
   `make fuzz-ref` compares each random expression with its twins.
-- That each behavior of a specification is a run `ref model` searches.
+- That each behavior of a specification is a run `ref model` searches,
+  beyond the fragment (`behavior_run` proves it within).
   Enumeration is proved complete (`Model.initStates_iff`,
   `Model.steps_iff`), but the initial predicate is evaluated as the
   next state from none (`Ltl.holdsInit`), as enumeration evaluates it,

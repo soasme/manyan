@@ -1240,6 +1240,70 @@ theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.S
     (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hb0 hbs
   exact ⟨run, hok, hts run h0 hs⟩
 
+/-- A formula means the same of two behaviors where each of its atoms
+does at each of their steps. -/
+theorem Ltl.sat_congr {α σ τ : Type _} {I : α → σ → σ → Bool → Prop} {J : α → τ → τ → Bool → Prop} :
+    ∀ (f : Ltl α) {r : _root_.Nat → σ} {b : _root_.Nat → τ},
+      f.All (fun a => ∀ k pos, I a (r k) (r (k + 1)) pos ↔ J a (b k) (b (k + 1)) pos) → (f.Sat I r ↔ f.Sat J b)
+  | .atom _ _, _, _, h => h 0 _
+  | .tt, _, _, _ | .ff, _, _, _ => Iff.rfl
+  | .and f g, _, _, h => and_congr (Ltl.sat_congr f h.1) (Ltl.sat_congr g h.2)
+  | .or f g, _, _, h => or_congr (Ltl.sat_congr f h.1) (Ltl.sat_congr g h.2)
+  | .always f, _, _, h => forall_congr' fun i => Ltl.sat_congr f (h.imp fun _ ha k => ha (i + k))
+  | .eventually f, _, _, h => exists_congr fun i => Ltl.sat_congr f (h.imp fun _ ha k => ha (i + k))
+
+theorem Ltl.All.and {α : Type _} {P Q : α → Prop} : ∀ {f : Ltl α}, f.All P → f.All Q → f.All fun a => P a ∧ Q a
+  | .atom _ _, hp, hq => ⟨hp, hq⟩
+  | .tt, _, _ | .ff, _, _ => trivial
+  | .and f g, hp, hq | .or f g, hp, hq =>
+    ⟨Ltl.All.and (f := f) hp.1 hq.1, Ltl.All.and (f := g) hp.2 hq.2⟩
+  | .always f, hp, hq | .eventually f, hp, hq => Ltl.All.and (f := f) hp hq
+
+universe u in
+/-- Where `ref model` reports a property holds, of a module and
+specification of the fragment with no constraints and no fairness, and
+the formula `f` it searched for, the property's negation as `toLtl`
+writes it (`toLtl_sat`), has atoms of the fragment: no behavior of the
+specification in a model satisfies `f`, its atoms meaning what they mean
+in the model. -/
+theorem property_holds_model {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hfair : md.fairness = [])
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
+    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+      (f.All (fun a => a.2 = [] ∧ Core (opsOf defs S) Rs a.1) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
+      (∀ q ∈ Γ, M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
+      (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      ¬ f.Sat (fun a s t pos => M.holds (M.sem (M.constScope ι Γ) defs a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+  obtain ⟨levels, outside, e, hex, -, -⟩ := Model.check_property h hx
+  obtain ⟨init, hin, hall⟩ := Model.explore_reachable hex
+  obtain ⟨e, init', outside', f, hxe, hin', hf, hn⟩ := Model.check_holds h hx
+  rw [hin] at hin'
+  cases hin'
+  refine ⟨e, f, hxe, hf, fun hfc V M hM ι hι hΓw b hb0 hbs hsat => ?_⟩
+  obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hcon hacon hi hb hin
+    (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hb0 hbs
+  obtain ⟨hv, hns⟩ := hn run h0 hs
+  rw [hfair] at hns
+  refine hns ((Ltl.sat_congr f ?_).2 hsat)
+  have hboth := Ltl.All.and hv hfc
+  refine hboth.imp fun a ⟨hva, ha2, ca⟩ k pos => ?_
+  obtain ⟨v, ev⟩ := hva k
+  have hm : M.moment ι (run k) (run (k + 1)) = ⟨b k, b (k + 1), false⟩ := by
+    rw [(hok k).2, (hok (k + 1)).2]; rfl
+  have hd := fragment_holds hM hι mo hΓw hwd hwv (stRep_step (hok k).1 (hok (k + 1)).1) ca
+    (n := n) (b := v) (by rw [← hc, ← ha2]; exact ev)
+  rw [hm] at hd
+  show md.atom a (run k) (run (k + 1)) = .ok pos ↔ _
+  rw [ev, hd]
+  cases v <;> cases pos <;> simp
+
 universe u in
 /-- Where `ref model` reports an invariant not violated, the invariant
 holds at every state of every behavior of the specification, in every

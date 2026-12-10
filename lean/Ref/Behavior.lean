@@ -875,7 +875,7 @@ inductive Ltl (α : Type) where
 
 /-- `f` holds of the behavior `b`, `I a s t pos` saying that the atom `a`
 is `pos` of the step from `s` to `t`. -/
-def Ltl.Sat (I : α → σ → σ → Bool → Prop) (b : Nat → σ) : Ltl α → Prop
+def Ltl.Sat {σ : Type _} (I : α → σ → σ → Bool → Prop) (b : Nat → σ) : Ltl α → Prop
   | .atom a pos => I a (b 0) (b 1) pos
   | .tt => True
   | .ff => False
