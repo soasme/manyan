@@ -33,6 +33,8 @@ inductive Mentions (x : _root_.String) : Expr → Prop
   | guard {arms : List (Expr × Expr)} {other a} : a ∈ arms → Mentions x a.1 → Mentions x (.case arms other)
   | arm {arms : List (Expr × Expr)} {other a} : a ∈ arms → Mentions x a.2 → Mentions x (.case arms other)
   | other {arms o} : Mentions x o → Mentions x (.case arms (some o))
+  | lamParam {ps e} : x ∈ ps → Mentions x (.lambda ps e)
+  | lamBody {ps e} : Mentions x e → Mentions x (.lambda ps e)
 
 /-- Scopes that look up alike the names `e` mentions. -/
 def Agree (ρ ρ' : Scope U) (e : Expr) : Prop := ∀ x, Mentions x e → ρ.lookup x = ρ'.lookup x
@@ -61,26 +63,44 @@ theorem Agree.unders {ρ ρ' : Scope U} {e : Expr} (l : Scope U)
     (a : ∀ x, Mentions x e → x ∉ l.map (·.1) → ρ.lookup x = ρ'.lookup x) : Agree (l ++ ρ) (l ++ ρ') e :=
   fun x hx => lookup_append_congr l (a x hx)
 
-theorem denArgs_congr {ρ ρ' : Scope U} : ∀ {args : List Expr}, (∀ a ∈ args, M.den ρ a = M.den ρ' a) →
-    (∀ g, .name g ∈ args → ρ.lookup g = ρ'.lookup g) → (∀ a ∈ args, ∀ ps b, a ≠ .lambda ps b) →
+/-- `denArgs` alike where the arguments mean alike, an operator's name is
+looked up alike, and a `LAMBDA`'s body means alike of any arguments. -/
+theorem denArgs_congr_lam {ρ ρ' : Scope U} : ∀ {args : List Expr}, (∀ a ∈ args, M.den ρ a = M.den ρ' a) →
+    (∀ g, .name g ∈ args → ρ.lookup g = ρ'.lookup g) →
+    (∀ ps b, .lambda ps b ∈ args → ∀ es : List (Exp U),
+      M.den (ps.zip (es.map .exp) ++ ρ) b = M.den (ps.zip (es.map .exp) ++ ρ') b) →
     M.denArgs ρ args = M.denArgs ρ' args
   | [], _, _, _ => by rw [denArgs, denArgs]
-  | a :: args, hd, hl, hn => by
-    have ih := denArgs_congr (args := args) (fun b hb => hd b (.tail _ hb))
-      (fun g hg => hl g (.tail _ hg)) (fun b hb => hn b (.tail _ hb))
+  | a :: args, hd, hl, hb => by
+    have ih := denArgs_congr_lam (args := args) (fun b hb => hd b (.tail _ hb))
+      (fun g hg => hl g (.tail _ hg)) (fun ps b hm => hb ps b (.tail _ hm))
     have e1 := hd a (.head _)
     cases a with
     | name g =>
       have := hl g (.head _)
       simp only [denArgs, this, ih, e1]
-    | lambda ps b => exact absurd rfl (hn _ (.head _) ps b)
+    | lambda ps b =>
+      have := hb ps b (.head _)
+      simp only [denArgs, ih, this]
     | _ => simp only [denArgs, ih, e1]
+
+theorem denArgs_congr {ρ ρ' : Scope U} {args : List Expr} (hd : ∀ a ∈ args, M.den ρ a = M.den ρ' a)
+    (hl : ∀ g, .name g ∈ args → ρ.lookup g = ρ'.lookup g) (hn : ∀ a ∈ args, ∀ ps b, a ≠ .lambda ps b) :
+    M.denArgs ρ args = M.denArgs ρ' args :=
+  denArgs_congr_lam hd hl fun ps b hm => absurd rfl (hn _ hm ps b)
 
 theorem den_op_congr' {ρ ρ' : Scope U} {o : _root_.String} {args : List Expr} (ho : ρ.lookup o = ρ'.lookup o)
     (hl : ∀ g, .name g ∈ args → ρ.lookup g = ρ'.lookup g)
     (hd : ∀ e ∈ args, M.den ρ e = M.den ρ' e) (hn : ∀ e ∈ args, ∀ ps b, e ≠ .lambda ps b) :
     M.den ρ (.op o args) = M.den ρ' (.op o args) := by
   rw [den, den, ho, denArgs_congr hd hl hn, denList_eq, denList_eq, List.map_congr_left hd]
+
+theorem den_op_congr_lam {ρ ρ' : Scope U} {o : _root_.String} {args : List Expr} (ho : ρ.lookup o = ρ'.lookup o)
+    (hl : ∀ g, .name g ∈ args → ρ.lookup g = ρ'.lookup g) (hd : ∀ e ∈ args, M.den ρ e = M.den ρ' e)
+    (hb : ∀ ps b, .lambda ps b ∈ args → ∀ es : List (Exp U),
+      M.den (ps.zip (es.map .exp) ++ ρ) b = M.den (ps.zip (es.map .exp) ++ ρ') b) :
+    M.den ρ (.op o args) = M.den ρ' (.op o args) := by
+  rw [den, den, ho, denArgs_congr_lam hd hl hb, denList_eq, denList_eq, List.map_congr_left hd]
 
 theorem den_op_congr {ρ ρ' : Scope U} {o : _root_.String} {args : List Expr} (a : Agree ρ ρ' (.op o args))
     (hd : ∀ e ∈ args, M.den ρ e = M.den ρ' e) (hn : ∀ e ∈ args, ∀ ps b, e ≠ .lambda ps b) :
@@ -130,6 +150,7 @@ inductive PredOnly (f x : _root_.String) : Bool → Expr → Prop
       (∀ q ∈ us, ∀ a ∈ q.1, PredOnly f x k a) → (∀ q ∈ us, PredOnly f x k q.2) → PredOnly f x k (.except g us)
   | case {k} {arms : List (Expr × Expr)} {other : Option Expr} : (∀ a ∈ arms, PredOnly f x k a.1) →
       (∀ a ∈ arms, PredOnly f x k a.2) → (∀ o ∈ other, PredOnly f x k o) → PredOnly f x k (.case arms other)
+  | lambda {k} {ps : List _root_.String} {b} : f ∉ ps → x ∉ ps → PredOnly f x k b → PredOnly f x k (.lambda ps b)
 
 omit M in
 theorem lookup_zip_none {β : Type _} {z : _root_.String} : ∀ {ps : List _root_.String} {bs : List β},

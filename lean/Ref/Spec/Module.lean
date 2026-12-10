@@ -48,9 +48,18 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {ρ
   match ce with
   | .bool _ | .int _ | .str _ => rfl
   | .name .. => rw [den, den, a _ .name]
-  | .op _ hargs | .call _ hargs | .pre _ hargs =>
+  | .op _ hargs | .pre _ hargs =>
     exact den_op_congr a (fun e he => den_local (hargs e he) fun x hx => a x (.arg he hx))
       fun e he => (hargs e he).not_lambda
+  | @Core.call _ O _ o args _ hargs hlam _ =>
+    refine den_op_congr_lam (a o .op) (fun g hg => a g (.arg hg .name)) (fun e he => ?_) (fun qs b hm es => ?_)
+    · cases hla : opArgLike O e
+      · exact den_local (hargs e he hla) fun x hx => a x (.arg he hx)
+      · cases e with
+        | lambda => simp only [den]
+        | name g => rw [den, den, a g (.arg he .name)]
+        | _ => simp [opArgLike] at hla
+    · exact den_local (hlam _ hm qs b rfl) (Agree.unders _ fun x hx _ => a x (.arg hm (.lamBody hx)))
   | .prime ce | .unchanged ce =>
     exact den_op_congr1 a (den_local ce fun x hx => a x (.arg (.head _) hx)) ce.not_lambda
   | .boxAct ca cv | .angleAct ca cv =>
@@ -84,7 +93,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {ρ
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local_set cd fun x hx => a x (.letDef hx)]
     exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
-  | @Core.letOp _ _ _ _ ps d _ _ hps _ _ cd cb =>
+  | @Core.letOp _ _ _ _ ps d _ _ hps _ _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_iff, hps, ↓reduceIte]
     have hF : ∀ as, M.den (M.bindParams ps as ++ ρ) d = M.den (M.bindParams ps as ++ ρ') d := fun as =>
       den_local cd fun x hx => by rw [List.lookup_append, List.lookup_append, a x (.letDef hx)]
@@ -460,7 +469,8 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
     (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1))
-    (hc : ∀ q ∈ defs, (Core θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+    (hc : ∀ q ∈ defs, (Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
+      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
       (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs))
@@ -510,7 +520,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     have : (y == x') = false := by
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hy' y (.head _) hy
     simp only [List.lookup, this]
-  rcases hc _ hq with ⟨cd, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hps, hS, hxR⟩
+  rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hps, hS, hxR⟩
   rotate_left
   · simp only at hps hS cd hxR; subst hps
     refine .inr (.inr (.inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_, hxR⟩))))
@@ -532,11 +542,12 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     | cons => simp at h1
   by_cases hps : ps = []
   · subst hps
+    replace cd : Core θ (opsOf defs S) Rs d := cd
     refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, hxR⟩))
     rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local cd agree]
   · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     refine .inr (.inr (.inr (.inl ⟨ps, d, by rw [defsEnv_some hn hq, hne]; rfl, ?_, hps, fun p hp => ((hr _ hq).2 p hp).1,
-      fun p hp => ((hr _ hq).2 p hp).2, cd, ?_⟩)))
+      fun p hp => ((hr _ hq).2 p hp).2, hfo, cd, ?_⟩)))
     · rw [hl, meaningOf, hne]; simp only [Bool.false_eq_true, ↓reduceIte]
       congr 2; funext as; exact den_local cd (agree.append _)
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
@@ -554,7 +565,8 @@ structure ModOk (θ : _root_.String → List Bool) (Γ : List (_root_.String × 
   hn : (defs.map (·.1)).Nodup
   hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs
   hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1)
-  hc : ∀ q ∈ defs, (Core θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+  hc : ∀ q ∈ defs, (Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
+      (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
     (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs)

@@ -21,6 +21,9 @@ deadlock proved
 EnabledNot
 property Stops proved
 property Moves proved
+OpArg
+invariant Inv proved
+property Moves proved
 Weak
 deadlock proved
 property P proved

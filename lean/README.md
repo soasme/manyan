@@ -754,7 +754,9 @@ are taken in an order the checker is given in which each mentions only
 those before it, as `ref`'s flattening may put an instance's definitions
 first; a configuration's constant may override a definition; and a
 definition the fragment does not read, as a specification's temporal
-formula, is opaque.
+formula, is opaque. An operator may take operators: a `LAMBDA` or the name
+of one with no operator parameter, where the operator's parameter is
+one (`OpArg`).
 
 `model_invariant_holds`: where `ref model` reports an invariant not
 violated, of such a module and configuration, the invariant holds at
@@ -811,8 +813,10 @@ Not proved there yet:
   constraint (a lasso through a state outside it), nor `ENABLED` over a
   universe.
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
-  environment; `RECURSIVE` operators; operators as
-  arguments; a substitution for a built-in (`Nat <- NatOverride`).
+  environment; `RECURSIVE` operators; an operator passed to an operator
+  that itself takes one (its kinds `θ`, which `kindsOf` guesses from the
+  bodies, must be first-order: a `LAMBDA` or a name with no operator
+  parameter, `OpArgOk`); a substitution for a built-in (`Nat <- NatOverride`).
 
 `ref proof M.tla M.cfg` says which of `ref model`'s verdicts (with no
 universe) these theorems cover, one line for each invariant, for
