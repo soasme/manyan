@@ -17,7 +17,7 @@ the state does not give. `x' = e` gives `x` the value of `e`, which is
 namespace Ref.Spec.Model
 open Ref
 
-variable {U : Type _} {M : Model U}
+variable {U : Type _} {M : Model U} {θ : _root_.String → List Bool}
 
 /-- The moment of a step from `s` to the model's state `m`, or of none,
 of `m` alone. -/
@@ -50,7 +50,7 @@ theorem part_put {ι : _root_.String → U} {t : State} {m : _root_.String → U
 
 /-- `$self` stands for a value, where it stands for anything. -/
 theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w : World} {N O R} {ρ : Env}
-    {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {d : Def}
+    {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {d : Def}
     (e : (ρ.lookup "$self" <|> Δ.lookup "$self") = some d) : ∃ L, d = .val L := by
   have ne : ∀ {x : _root_.String}, x ∉ reserved → ("$self" == x) = false := fun hx =>
     beq_false_of_ne fun h => hx (h ▸ by simp [reserved])
@@ -66,7 +66,7 @@ theorem EnvRep.self_val {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w
 
 /-- A name that stands for an operator is no name ref reserves. -/
 theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w : World} {N O R} {ρ : Env}
-    {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {f ps d ρ₀}
+    {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {f ps d ρ₀}
     (e : (ρ.lookup f <|> Δ.lookup f) = some (.op ps d ρ₀)) : f ∉ reserved := by
   intro hf
   by_cases hs : f = "$self"
@@ -74,8 +74,8 @@ theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w 
   · rw [(hr.lookup_prelude hf hs).1] at e; cases e
 
 /-- The arguments of a call of what no name ref reserves are of the fragment. -/
-theorem Core.call_inv {O R f} {args : List Expr} (ce : Core O R (.op f args)) (hf : f ∉ reserved) :
-    ∀ a ∈ args, Core O R a := by
+theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args)) (hf : f ∉ reserved) :
+    ∀ a ∈ args, Core θ O R a := by
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
   | call _ hargs => exact hargs
@@ -148,7 +148,7 @@ theorem CaseOther_arm (h : M.Axioms) {ps es : List U} (hl : ps.length = es.lengt
 
 /-- A name ref finds no definition of is no operator's. -/
 theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w : World} (hw : w.defs = Δ) {n N O R}
-    {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {o : _root_.String}
+    {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {o : _root_.String}
     (hl : (tie Oracle.exec w n).lookup ρ o = none) : o ∉ O := by
   intro ho
   rw [lookup_eq, hw] at hl
@@ -159,8 +159,8 @@ theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w :
 
 /-- The arguments of an operator no definition names but `\in`,
 `\subseteq`, `app`, are of the fragment. -/
-theorem Core.args_inv {O R o} {args : List Expr} (ce : Core O R (.op o args)) (hO : o ∉ O)
-    (hm : o ∉ ["\\in", "\\notin", "\\subseteq", "app"]) : ∀ a ∈ args, Core O R a := by
+theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args)) (hO : o ∉ O)
+    (hm : o ∉ ["\\in", "\\notin", "\\subseteq", "app"]) : ∀ a ∈ args, Core θ O R a := by
   cases ce with
   | op _ hargs => exact hargs
   | call ho _ => exact absurd ho hO
@@ -173,7 +173,7 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core O R (.op o args)) (h
   | appSelf => simp at hm
 
 /-- The operators of the fragment no definition names. -/
-theorem Core.op_known {O R o} {args : List Expr} (ce : Core O R (.op o args)) (hO : o ∉ O) :
+theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args)) (hO : o ∉ O) :
     o ∈ coreOps ∨ (o, args.length) ∈ preOps ∨ o = "'" ∨ o = "UNCHANGED" ∨ o = "[A]_" ∨ o = "<<A>>_" := by
   cases ce with
   | op ho _ => exact .inl ho
@@ -187,8 +187,8 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core O R (.op o args)) (h
   | appSelf => exact .inl (by decide)
 
 /-- `a \in S`, `a \subseteq S`: `a` of the fragment, `S` of its sets. -/
-theorem Core.set_inv {O R o} {a S : Expr} (ce : Core O R (.op o [a, S])) (hO : o ∉ O)
-    (ho : o ∈ ["\\in", "\\subseteq"]) : Core O R a ∧ SetE O R S := by
+theorem Core.set_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO : o ∉ O)
+    (ho : o ∈ ["\\in", "\\subseteq"]) : Core θ O R a ∧ SetE θ O R S := by
   cases ce with
   | op _ hargs => exact ⟨hargs a (by simp), .core (hargs S (by simp))⟩
   | call ho' _ => exact absurd ho' hO
@@ -205,7 +205,7 @@ include h hι hw hv
 omit h hι in
 /-- The variable ref finds `e` names is what `e` means, in any moment. -/
 theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope U} (e : Expr) (x : _root_.String),
-    EnvRep M ι Δ Δ' w N O R ρ ρ' → Core O R e → (Gen.mk (tie Oracle.exec w n) s).var fuel ρ e = some x →
+    EnvRep M ι θ Δ Δ' w N O R ρ ρ' → Core θ O R e → (Gen.mk (tie Oracle.exec w n) s).var fuel ρ e = some x →
     ∀ mo, M.den ρ' e mo = mo.cur x
   | 0, _, _, _, _, _, _, _, _, _, hg, _ => by cases hg
   | fuel + 1, N, O, R, ρ, ρ', e, x, hr, ce, hg, mo => by
@@ -262,9 +262,9 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
 
 omit h hι hw hv in
 /-- `LET x(ps) == d IN body`: `body` of the fragment where `x` stands for `d`. -/
-theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {x ps d body}
-    (ce : Core O R (.letIn x ps d body)) : ∃ O' R' ρ'',
-      EnvRep M ι Δ Δ' w N O' R' ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) ρ'' ∧ Core O' R' body ∧
+theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {x ps d body}
+    (ce : Core θ O R (.letIn x ps d body)) : ∃ O' R' ρ'',
+      EnvRep M ι θ Δ Δ' w N O' R' ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) ρ'' ∧ Core θ O' R' body ∧
       M.den ρ' (.letIn x ps d body) = M.den ρ'' body := by
   cases ce with
   | letIn hx hR cd cb => exact ⟨_, _, _, .expr hx hR cd hr hr, cb, by rw [den]; rfl⟩
@@ -278,9 +278,9 @@ theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w 
 
 omit h hι hv in
 /-- A name of the fragment that stands for an expression means it. -/
-theorem name_expr {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {y : _root_.String}
-    (ce : Core O R (.name y)) {n d ρ₀} (hl : (tie Oracle.exec w n).lookup ρ y = some (.expr d ρ₀)) :
-    ∃ O₀ R₀ ρ₀', EnvRep M ι Δ Δ' w N O₀ R₀ ρ₀ ρ₀' ∧ Core O₀ R₀ d ∧ M.den ρ' (.name y) = M.den ρ₀' d := by
+theorem name_expr {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {y : _root_.String}
+    (ce : Core θ O R (.name y)) {n d ρ₀} (hl : (tie Oracle.exec w n).lookup ρ y = some (.expr d ρ₀)) :
+    ∃ O₀ R₀ ρ₀', EnvRep M ι θ Δ Δ' w N O₀ R₀ ρ₀ ρ₀' ∧ Core θ O₀ R₀ d ∧ M.den ρ' (.name y) = M.den ρ₀' d := by
   cases ce with
   | name hy _ hyO hyR =>
   rw [lookup_eq, hw] at hl
@@ -295,8 +295,8 @@ theorem name_expr {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w 
 
 omit h hι hv in
 /-- No name of the fragment stands for an operator of no parameters. -/
-theorem name_op_nil {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {y : _root_.String}
-    (ce : Core O R (.name y)) {n d ρ₀} (hl : (tie Oracle.exec w n).lookup ρ y = some (.op [] d ρ₀)) : False := by
+theorem name_op_nil {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {y : _root_.String}
+    (ce : Core θ O R (.name y)) {n d ρ₀} (hl : (tie Oracle.exec w n).lookup ρ y = some (.op [] d ρ₀)) : False := by
   cases ce with
   | name hy _ hyO hyR =>
   rw [lookup_eq, hw] at hl
@@ -308,11 +308,11 @@ theorem name_op_nil {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' 
 omit h hι in
 /-- The variable `x = e` gives a value is what the model's state gives `x`. -/
 theorem target_M {n} {s : Option State} {m : _root_.String → U} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope U}
-    (l : Expr) (x : _root_.String), EnvRep M ι Δ Δ' w N O R ρ ρ' → Core O R l →
+    (l : Expr) (x : _root_.String), EnvRep M ι θ Δ Δ' w N O R ρ ρ' → Core θ O R l →
     (Gen.mk (tie Oracle.exec w n) s).target fuel ρ l = some x → M.den ρ' l (mom M ι s m) = m x
   | 0, _, _, _, _, _, _, _, _, _, hg => by cases hg
   | fuel + 1, N, O, R, ρ, ρ', l, x, hr, ce, hg => by
-    have viaVar : ∀ {e}, Core O R e → (if (Gen.mk (tie Oracle.exec w n) s).cur.isNone then
+    have viaVar : ∀ {e}, Core θ O R e → (if (Gen.mk (tie Oracle.exec w n) s).cur.isNone then
         (Gen.mk (tie Oracle.exec w n) s).var fuel ρ e else none) = some x → M.den ρ' e (mom M ι s m) = m x := by
       intro e ce hg
       split at hg
@@ -367,8 +367,8 @@ theorem target_M {n} {s : Option State} {m : _root_.String → U} : ∀ fuel {N 
 
 omit h hι hw in
 /-- A variable means the moment's value of it. -/
-theorem den_var {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w N O R ρ ρ') {y : _root_.String}
-    (ce : Core O R (.name y)) (hl : (ρ.lookup y <|> Δ.lookup y) = none) (hy : y ∈ w.vars) (mo : Moment U) :
+theorem den_var {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {y : _root_.String}
+    (ce : Core θ O R (.name y)) (hl : (ρ.lookup y <|> Δ.lookup y) = none) (hy : y ∈ w.vars) (mo : Moment U) :
     M.den ρ' (.name y) mo = mo.cur y := by
   cases ce with
   | name hy0 hy' _ _ =>
@@ -385,7 +385,7 @@ omit hι in
 /-- Where `v` means the same at two moments, the variables ref finds
 `UNCHANGED v` keeps are the same at both. -/
 theorem leaves_den {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope U} (v : Expr) (xs : List _root_.String),
-    EnvRep M ι Δ Δ' w N O R ρ ρ' → Core O R v → (Gen.mk (tie Oracle.exec w n) s).leaves fuel ρ v = some xs →
+    EnvRep M ι θ Δ Δ' w N O R ρ ρ' → Core θ O R v → (Gen.mk (tie Oracle.exec w n) s).leaves fuel ρ v = some xs →
     ∀ mo1 mo2, M.den ρ' v mo1 = M.den ρ' v mo2 → ∀ x ∈ xs, mo1.cur x = mo2.cur x
   | 0, _, _, _, _, _, _, _, _, _, hg => by cases hg
   | fuel + 1, N, O, R, ρ, ρ', v, xs, hr, ce, hg => by
@@ -500,7 +500,7 @@ theorem keep_part {n} {s0 : State} {m : _root_.String → U} (hs0 : StateOk M ι
 /-- A condition keeps `t` where it holds of the model's state. -/
 theorem guard_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
     (hst : StRep M ι (nextAt s t) (mom M ι s m)) {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι s m))) {ts}
+    (hr : EnvRep M ι θ Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core θ O R e) (hh : M.holds (M.den ρ' e (mom M ι s m))) {ts}
     (hts : (do pure (if (← (Gen.mk (tie Oracle.exec w n) s).cond t ρ e) == some false then [] else [t]) :
       Ref.M (List State)) = .ok ts) : t ∈ ts := by
   cases hc : (Gen.mk (tie Oracle.exec w n) s).cond t ρ e with
@@ -524,7 +524,7 @@ theorem guard_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
 /-- A condition ref decides is as the model has it. -/
 theorem cond_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
     (hst : StRep M ι (nextAt s t) (mom M ι s m)) {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {p : Expr} (cp : Core O R p) {b : Bool}
+    (hr : EnvRep M ι θ Δ Δ' w n O R ρ ρ') {p : Expr} (cp : Core θ O R p) {b : Bool}
     (hc : (Gen.mk (tie Oracle.exec w n) s).cond t ρ p = .ok (some b)) :
     M.holds (M.den ρ' p (mom M ι s m)) ↔ b = true := by
   unfold Gen.cond at hc
@@ -538,8 +538,8 @@ theorem cond_M {n O R} {s : Option State} {t : State} {m : _root_.String → U}
 the current state is the model's. -/
 theorem keeps_M {n} {s0 t : State} {m : _root_.String → U} (hs0 : StateOk M ι w.vars s0)
     (ho : State.Ordered w.vars t) (hp : Part M ι t m) {fuel O R}
-    {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e v : Expr} {xs : List _root_.String}
-    (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι (some s0) m))) (cv : Core O R v)
+    {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w n O R ρ ρ') {e v : Expr} {xs : List _root_.String}
+    (ce : Core θ O R e) (hh : M.holds (M.den ρ' e (mom M ι (some s0) m))) (cv : Core θ O R v)
     (hlv : (Gen.mk (tie Oracle.exec w n) (some s0)).leaves fuel ρ v = some xs)
     (heq : M.den ρ' v { mom M ι (some s0) m with cur := m, primed := true } = M.den ρ' v (mom M ι (some s0) m)) {r}
     (hg : (do pure (if (← (Gen.mk (tie Oracle.exec w n) (some s0)).cond
@@ -562,7 +562,7 @@ theorem keeps_M {n} {s0 t : State} {m : _root_.String → U} (hs0 : StateOk M ι
 values whose meanings are the state's, extending `t`. -/
 theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 → StateOk M ι w.vars s0)
     (m : _root_.String → U) :
-    ∀ fuel t ρ e ts {O R} {ρ' : Scope U}, EnvRep M ι Δ Δ' w n O R ρ ρ' → Core O R e → State.Ordered w.vars t →
+    ∀ fuel t ρ e ts {O R} {ρ' : Scope U}, EnvRep M ι θ Δ Δ' w n O R ρ ρ' → Core θ O R e → State.Ordered w.vars t →
     Part M ι t m → (Gen.mk (tie Oracle.exec w n) s).states fuel t ρ e = .ok ts →
     M.holds (M.den ρ' e (mom M ι s m)) → ∃ u ∈ ts, Part M ι u m ∧ State.Sub t u ∧ State.Ordered w.vars u
   | 0, _, _, _, _, _, _, _, _, _, _, _, hg, _ => by cases hg
@@ -824,7 +824,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
               exact keeps_M h hι hw hv (hs s0 rfl) ho hp hr ce hh cv hlv e hg
         next => exact guard hg
     next x S body =>
-      obtain ⟨hx, hR, cS, cb⟩ : x ∉ reserved ∧ x ∉ R ∧ SetE O R S ∧ Core O R body := by
+      obtain ⟨hx, hR, cS, cb⟩ : x ∉ reserved ∧ x ∉ R ∧ SetE θ O R S ∧ Core θ O R body := by
         cases ce with
         | bind _ _ hx hR cS cb => exact ⟨hx, hR, .core cS, cb⟩
         | quant _ hx hR cS cb => exact ⟨hx, hR, cS, cb⟩
@@ -850,7 +850,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           obtain ⟨u', hu', h'⟩ := states_M n s hs m fuel t _ body r' (.val hx hR rv hr) cb ho hp hr' hB
           exact ⟨u', hsub u' hu', h'⟩
     next arms other =>
-      obtain ⟨cp, ce', co⟩ : (∀ a ∈ arms, Core O R a.1) ∧ (∀ a ∈ arms, Core O R a.2) ∧ (∀ o ∈ other, Core O R o) := by
+      obtain ⟨cp, ce', co⟩ : (∀ a ∈ arms, Core θ O R a.1) ∧ (∀ a ∈ arms, Core θ O R a.2) ∧ (∀ o ∈ other, Core θ O R o) := by
         cases ce with
         | case hp he ho => exact ⟨hp, he, ho⟩
       cases hgd : arms.mapM (fun (p, _) => (Gen.mk (tie Oracle.exec w n) s).cond t ρ p) with
@@ -938,7 +938,7 @@ one `genStates` gives, of the variables: of ref's values, the model's
 state its meaning. -/
 theorem genStates_vars {n} {s : Option State} (hs : ∀ s0, s = some s0 → StateOk M ι w.vars s0)
     {m : _root_.String → U} {O R} {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι s m)))
+    (hr : EnvRep M ι θ Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core θ O R e) (hh : M.holds (M.den ρ' e (mom M ι s m)))
     {us} (hg : genStates (tie Oracle.exec w n) s ρ e = .ok us) :
     ∃ u ∈ us, StateOk M ι w.vars u ∧ ∀ x ∈ w.vars, m x = ((u.lookup x).map (M.ofVal ι)).getD M.default := by
   unfold genStates at hg
@@ -976,7 +976,7 @@ theorem genStates_vars {n} {s : Option State} (hs : ∀ s0, s = some s0 → Stat
 one `genStates` gives: of ref's values, the model's state its meaning. -/
 theorem genStates_M {n} {s : Option State} (hs : ∀ s0, s = some s0 → StateOk M ι w.vars s0)
     {m : _root_.String → U} (hm : ∀ x ∉ w.vars, m x = M.default) {O R} {ρ : Env} {ρ' : Scope U}
-    (hr : EnvRep M ι Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core O R e) (hh : M.holds (M.den ρ' e (mom M ι s m)))
+    (hr : EnvRep M ι θ Δ Δ' w n O R ρ ρ') {e : Expr} (ce : Core θ O R e) (hh : M.holds (M.den ρ' e (mom M ι s m)))
     {us} (hg : genStates (tie Oracle.exec w n) s ρ e = .ok us) :
     ∃ u ∈ us, StateOk M ι w.vars u ∧ m = fun x => ((u.lookup x).map (M.ofVal ι)).getD M.default := by
   obtain ⟨u, hu, hok, hx⟩ := genStates_vars h hι hw hv hs hr ce hh hg
@@ -1067,12 +1067,12 @@ specification of the fragment, its constraints too, are ref's: an initial
 one is a state ref finds initial, and a step from a state ref reaches is
 a step of ref's search, each to a state of ref's values. -/
 theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {init outside : List State} (hin : md.initial = .ok (init, outside))
     (hall : ∀ s, (searched md.successors init).Reachable s → ∃ r, md.successors s = .ok r)
     {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : ∀ a b, ι a = ι b → a = b)
@@ -1084,7 +1084,7 @@ theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String �
       ∃ u, (searched md.successors init).step s u ∧ StateOk M ι vars u ∧
         m' = fun x => ((u.lookup x).map (M.ofVal ι)).getD M.default) := by
   subst hwv
-  have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
+  have hr0 : EnvRep M ι θ w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
       (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
     .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
   -- a state the model's constraints allow, ref's allow
@@ -1125,7 +1125,7 @@ theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String �
   obtain ⟨cs, hcs, hf⟩ := bind_ok his
   have hg := candidates_gen hu hcs
   rw [hc] at hg
-  obtain ⟨hA2, cA, hhA⟩ : md.initAtom.2 = [] ∧ Core (opsOf defs S) Rs md.initAtom.1 ∧
+  obtain ⟨hA2, cA, hhA⟩ : md.initAtom.2 = [] ∧ Core θ (opsOf defs S) Rs md.initAtom.1 ∧
       M.holds (M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) md.initAtom.1 (mom M ι none m)) := by
     unfold Model.initAtom
     split
@@ -1169,7 +1169,7 @@ theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String �
   obtain ⟨cs, hcs, hf⟩ := bind_ok hss
   have hg := candidates_gen hu hcs
   rw [hc] at hg
-  obtain ⟨hA2, cA, hhA⟩ : md.stepAtom.2 = [] ∧ Core (opsOf defs S) Rs md.stepAtom.1 ∧
+  obtain ⟨hA2, cA, hhA⟩ : md.stepAtom.2 = [] ∧ Core θ (opsOf defs S) Rs md.stepAtom.1 ∧
       M.holds (M.den (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) md.stepAtom.1
         (mom M ι (some s) m')) := by
     unfold Model.stepAtom
@@ -1219,12 +1219,12 @@ universe u in
 module and specification of the fragment, its constraints too, is one
 ref's search reaches, of ref's values. -/
 theorem behavior_reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {init outside : List State} (hin : md.initial = .ok (init, outside))
     (hall : ∀ s, (searched md.successors init).Reachable s → ∃ r, md.successors s = .ok r)
     {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : ∀ a b, ι a = ι b → a = b)
@@ -1253,12 +1253,12 @@ specification allows, of a module and specification of the fragment, its
 constraints too, is a run of ref's search, of ref's values: from a state
 ref finds initial, step by step. -/
 theorem behavior_run {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {init outside : List State} (hin : md.initial = .ok (init, outside))
     (hall : ∀ s, (searched md.successors init).Reachable s → ∃ r, md.successors s = .ok r)
     {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : ∀ a b, ι a = ι b → a = b)
@@ -1290,12 +1290,12 @@ specification in a model is a run of ref's search, of ref's values, of
 which the property holds as *Specifying Systems* defines its temporal
 operators (`TSat`) where the fairness holds of it. -/
 theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e, (x, e) ∈ md.properties ∧
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
@@ -1341,13 +1341,13 @@ them, whatever values the model has: each such state is one ref
 reached. The module, its initial predicate's conjuncts, its actions and
 the invariants and constraints are of the fragment. -/
 theorem invariant_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
-    (he : ∀ x e, (x, e) ∈ md.invariants → Core (opsOf defs S) Rs e)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (he : ∀ x e, (x, e) ∈ md.invariants → Core θ (opsOf defs S) Rs e)
     {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants) (hx : ∀ d, (x, d) ∉ r.invariants) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ Γ, M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
@@ -1371,12 +1371,12 @@ of the model's, in every model where the constants and the run's states
 are as ref has them. The module, its initial predicate's conjuncts, its
 actions and the next-state action are of the fragment. -/
 theorem deadlock_reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
-    (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {d} (h : md.ReportsDeadlock d) :
     ∃ a, md.next = some a ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ Γ, M.Wf ι q.2) →
@@ -1393,7 +1393,7 @@ theorem deadlock_reached {Γ : List (_root_.String × Val)} {defs : List (_root_
   obtain ⟨hρ, cn⟩ := hn _ hnx
   simp only at hρ cn
   subst hρ
-  have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
+  have hr0 : EnvRep M ι θ w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
       (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
     .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
   rw [← hpk] at hmv
@@ -1427,13 +1427,13 @@ action allows a step from each state of each behavior of the
 specification, in every model where the constants, and the states ref
 enumerates as the action's steps, are as ref has them. -/
 theorem deadlock_free {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
-    (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core (opsOf defs S) Rs a.1) (hdl : md.deadlock = true)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    (hn : ∀ a, md.next = some a → a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1) (hdl : md.deadlock = true)
     {r} (h : md.check = .ok r) (hd : r.deadlock = none) {a} (hna : md.next = some a) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ Γ, M.Wf ι q.2) → (∀ s cs, md.candidates (some s) a = .ok cs → ∀ t ∈ cs, ∀ q ∈ t, M.Wf ι q.2) →
@@ -1527,12 +1527,12 @@ theorem genStates_open {w : World} (n : _root_.Nat) {s0 : State} {ρ e us}
 
 /-- Of `ENABLED`, TLAPS's meaning: some next state the action allows. -/
 theorem sem_enabled {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {ι : _root_.String → U}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {ι : _root_.String → U}
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v) {ρ : Env} (hρ : ValsOk Rs ρ)
     (a : Expr) (m : Moment U) :
     semIn M ι (M.constScope ι Γ) defs ρ (.op "ENABLED" [a]) m =
       M.ofProp (∃ t, M.holds (semIn M ι (M.constScope ι Γ) defs ρ a { cur := m.cur, nxt := t })) := by
-  have hr0 : EnvRep M ι (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs)
+  have hr0 : EnvRep M ι θ (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs)
       (modWorld Γ defs vars) 0 (opsOf defs S) Rs [] (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
     .nil (mo.defsRep hΓw)
   unfold semIn
@@ -1546,11 +1546,11 @@ universe u in
 it, in every model that tells apart the values ref tells apart: some
 next state, of any values, `A` allows from `s`. -/
 theorem enabled_iff {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {w : World} {n : _root_.Nat}
     (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
     {V : Type u} {M : Model V} (hM : M.Axioms) {ι : _root_.String → V} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
-    {s : State} (hs : StateOk M ι vars s) {ρ : Env} (hρ : ValsOk Rs ρ) {e : Expr} (ce : Core (opsOf defs S) Rs e)
+    {s : State} (hs : StateOk M ι vars s) {ρ : Env} (hρ : ValsOk Rs ρ) {e : Expr} (ce : Core θ (opsOf defs S) Rs e)
     {b : Bool} (hb : enabledBy (tie Oracle.exec w n) s ρ e = .ok b) :
     (∃ t, M.holds (semIn M ι (M.constScope ι Γ) defs ρ e { cur := (M.moment ι s s).cur, nxt := t })) ↔
       b = true := by
@@ -1567,7 +1567,7 @@ theorem enabled_iff {Γ : List (_root_.String × Val)} {defs : List (_root_.Stri
     cases hb
     simp only [Bool.false_eq_true, iff_false, not_exists]
     intro t ht
-    have hr0 : EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
+    have hr0 : EnvRep M ι θ w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w n (opsOf defs S) Rs []
         (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) :=
       .nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)
     obtain ⟨u, hu, hok, hx⟩ := genStates_vars hM hι rfl mo.hv (s := some s) (m := t)
@@ -1620,27 +1620,27 @@ theorem ev_enabled {O : Oracle} {w : World} {n : _root_.Nat} {f} (hst : w.states
 
 /-- An atom of a temporal formula ref decides: of the fragment, `ENABLED`
 of one, or `~`, `/\\`, `\\/` and `=>` of such. -/
-inductive AtomE (O R : List _root_.String) : Expr → Prop
-  | core {e} : Core O R e → AtomE O R e
-  | enabled {y} : Core O R y → AtomE O R (.op "ENABLED" [y])
-  | not {a} : AtomE O R a → AtomE O R (.op "~" [a])
-  | conn {o a b} : (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE O R a → AtomE O R b → AtomE O R (.op o [a, b])
+inductive AtomE (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr → Prop
+  | core {e} : Core θ O R e → AtomE θ O R e
+  | enabled {y} : Core θ O R y → AtomE θ O R (.op "ENABLED" [y])
+  | not {a} : AtomE θ O R a → AtomE θ O R (.op "~" [a])
+  | conn {o a b} : (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ O R a → AtomE θ O R b → AtomE θ O R (.op o [a, b])
 
 universe u in
 /-- Where ref finds an atom TRUE or FALSE at a step, with values bound,
 it is in every model that tells apart the values ref tells apart. -/
 theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {w : World}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {w : World}
     (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hst : w.states = none) {w₀ : World} {k : _root_.Nat}
     (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
     {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) {ρ : Env} (hρ : ValsOk Rs ρ) :
-    ∀ {e : Expr}, AtomE (opsOf defs S) Rs e → ∀ {n : _root_.Nat} {b : Bool},
+    ∀ {e : Expr}, AtomE θ (opsOf defs S) Rs e → ∀ {n : _root_.Nat} {b : Bool},
       (tie Oracle.exec w n).ev (.mk s (some t) false) ρ e = .ok (.bool b) →
       semIn M ι (M.constScope ι Γ) defs ρ e (M.moment ι s t) = if b then M.TRUE else M.FALSE := by
-  have hr : ∀ N, EnvRep M ι w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w N (opsOf defs S) Rs ρ
+  have hr : ∀ N, EnvRep M ι θ w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w N (opsOf defs S) Rs ρ
       (M.constScope ι (vals ρ) ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) := fun N =>
     envRep_vals hW (.nil ((mo.defsRep hΓw).congr fun x => (hwd x).symm)) hρ
   -- `ev` at depth `m + 1` is `eval` at `m`: an operator applied there
@@ -1746,14 +1746,14 @@ universe u in
 /-- Where ref finds an atom of a temporal formula TRUE or FALSE at a step,
 every model that tells apart the values ref tells apart does. -/
 theorem atom_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hst : w.states = none) {w₀ : World} {k : _root_.Nat}
     (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
     {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) {a : Expr × Env}
-    (ha : ValsOk Rs a.2 ∧ AtomE (opsOf defs S) Rs a.1)
+    (ha : ValsOk Rs a.2 ∧ AtomE θ (opsOf defs S) Rs a.1)
     {v : Bool} (ev : md.atom a s t = .ok v) :
     M.holds (semIn M ι (M.constScope ι Γ) defs a.2 a.1 (M.moment ι s t)) ↔ v = true := by
   unfold Model.atom Ref.holds at ev
@@ -1775,17 +1775,17 @@ tells apart the values ref tells apart satisfies `f`, its atoms meaning
 what they mean in the model. -/
 theorem property_holds_model {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core (opsOf defs S) Rs e)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
     (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
-      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ AtomE (opsOf defs S) Rs a.1) →
+      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ AtomE θ (opsOf defs S) Rs a.1) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ Γ, M.Wf ι q.2) → (∀ v, Ground v → Canon v → M.Wf ι v) →
       ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
@@ -1839,17 +1839,17 @@ writes them, where the atoms of `f` are of the fragment or `ENABLED` of
 one, meaning what they mean in the model. -/
 theorem property_violated_model {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
     (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
     (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledBy (tie Oracle.exec w₀ k)))
     (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
       ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
-      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ AtomE (opsOf defs S) Rs a.1) →
+      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ AtomE θ (opsOf defs S) Rs a.1) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ Γ, M.Wf ι q.2) → (∀ v, Ground v → Canon v → M.Wf ι v) →
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default

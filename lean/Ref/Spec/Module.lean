@@ -15,7 +15,7 @@ substitutions (`mkWorld_substs`).
 namespace Ref.Spec.Model
 open Ref
 
-variable {U : Type _} {M : Model U}
+variable {U : Type _} {M : Model U} {θ : _root_.String → List Bool}
 
 /-- `natRec f x a b` means alike in scopes where `Nat` does and its body
 does beneath the names it binds. -/
@@ -43,7 +43,7 @@ theorem den_natRec {ρ ρ' : Scope U} {f x : _root_.String} {a b : Expr} (hx : x
 
 mutual
 /-- `den` reads of its scope only the names `e` mentions. -/
-theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
+theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
     M.den ρ e = M.den ρ' e := by
   match ce with
   | .bool _ | .int _ | .str _ => rfl
@@ -59,18 +59,18 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
   | .memSet _ ca cs =>
     exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
       (den_local_set cs fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cs.not_lambda
-  | @Core.bind _ _ b y s _ _ _ _ _ cs cb =>
+  | @Core.bind _ _ _ b y s _ _ _ _ _ cs cb =>
     have hS := den_local cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
       fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
     have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h _ => exact h (by simp)
     cases b <;> first | contradiction | (rw [den, den] <;> first | exact hany | simp only [hS, hB])
-  | @Core.select _ _ y s _ _ _ cs cb =>
+  | @Core.select _ _ _ y s _ _ _ cs cb =>
     have hS := den_local cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
       fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
     rw [den, den]; simp only [hS, hB, a _ (.select rfl)]
-  | @Core.quant _ _ b y s _ hb _ _ cs cb =>
+  | @Core.quant _ _ _ b y s _ hb _ _ cs cb =>
     have hS := den_local_set cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
       fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
@@ -84,7 +84,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [den_local_set cd fun x hx => a x (.letDef hx)]
     exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
-  | @Core.letOp _ _ _ ps d _ _ hps _ _ cd cb =>
+  | @Core.letOp _ _ _ _ ps d _ _ hps _ _ cd cb =>
     rw [den, den]; simp only [List.isEmpty_iff, hps, ↓reduceIte]
     have hF : ∀ as, M.den (M.bindParams ps as ++ ρ) d = M.den (M.bindParams ps as ++ ρ') d := fun as =>
       den_local cd fun x hx => by rw [List.lookup_append, List.lookup_append, a x (.letDef hx)]
@@ -103,7 +103,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
   | .appSelf _ _ ca =>
     exact den_op_congr2 a (by rw [den, den, a _ (.arg (.head _) .name)])
       (den_local ca fun x hx => a x (.arg (.tail _ (.head _)) hx)) nofun ca.not_lambda
-  | @Core.recfcn _ _ x f s b hx _ _ cs cb =>
+  | @Core.recfcn _ _ _ x f s b hx _ _ cs cb =>
     have hS := den_local cs fun x hx => a x (.bindSet hx)
     have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
     have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
@@ -118,7 +118,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
         simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
         exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
     rw [den, den]; simp only [hS, hB]
-  | @Core.recfcnSet _ _ x f s b hx _ _ cs _ cb =>
+  | @Core.recfcnSet _ _ _ x f s b hx _ _ cs _ cb =>
     have hS := den_local_set cs fun x hx => a x (.bindSet hx)
     have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
     have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
@@ -133,13 +133,13 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
         simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
         exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
     rw [den, den]; simp only [hS, hB]
-  | @Core.letRecNat _ _ g y a' b' body _ hy _ _ cI _ _ cb =>
+  | @Core.letRecNat _ _ _ g y a' b' body _ hy _ _ cI _ _ cb =>
     have hD := den_natRec (M := M) hy (by rw [den, den, a _ (.letDef (.bindSet .name))])
       (fun _ _ a' => den_local cI a') fun z hz h1 h2 _ => a z (.letDef (.bindBody h2 (.letBody h1 hz)))
     rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
     rw [hD]
     exact den_local cb (Agree.unders [(g, _)] fun z hz hn => a z (.letBody (by simpa using hn) hz))
-  | @Core.case _ _ arms other cg ca co =>
+  | @Core.case _ _ _ arms other cg ca co =>
     have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
       (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by
         rw [den_local (cg q hq) fun x hx => a x (.guard hq hx), den_local (ca q hq) fun x hx => a x (.arm hq hx)]
@@ -150,7 +150,7 @@ theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core O R e) {ρ ρ
     | some o => rw [den, den, denArms_eq, denArms_eq, hA, hO o rfl]
 
 /-- So does a set expression's. -/
-theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
+theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
     M.den ρ e = M.den ρ' e := by
   match cs with
   | .core ce => exact den_local ce a
@@ -175,14 +175,14 @@ theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE O R e) {�
       (den_local_set ca fun x hx => a x (.arg (.tail _ (.head _)) hx))
       (den_local_set cb fun x hx => a x (.arg (.tail _ (.tail _ (.head _))) hx))
       cp.not_lambda ca.not_lambda cb.not_lambda
-  | @SetE.filter _ _ y s _ _ _ cs cb =>
+  | @SetE.filter _ _ _ y s _ _ _ cs cb =>
     have hS := den_local_set cs fun x hx => a x (.bindSet hx)
     have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
       fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
     rw [den, den]; simp only [hS, hB]
 end
 
-theorem den_local_natRec {O R : List _root_.String} {f x : _root_.String} {a b : Expr} (hn : NatRecOk O R f x a b)
+theorem den_local_natRec {O R : List _root_.String} {f x : _root_.String} {a b : Expr} (hn : NatRecOk θ O R f x a b)
     {ρ ρ' : Scope U} (ag : Agree ρ ρ' (natRec f x a b)) : M.den ρ (natRec f x a b) = M.den ρ' (natRec f x a b) :=
   den_natRec hn.hx (by rw [den, den, ag _ (.bindSet .name)]) (fun _ _ a => den_local hn.core a)
     fun z hz h1 h2 _ => ag z (.bindBody h2 (.letBody h1 hz))
@@ -460,12 +460,12 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
     (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1))
-    (hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-      (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-      (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b) ∨
+    (hc : ∀ q ∈ defs, (Core θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+      (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+      (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
       (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs))
     (hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2) :
-    DefsRep M ι (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S)
+    DefsRep M ι θ (constEnv Γ ++ defsEnv defs) (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S)
       Rs := by
   have names : ∀ o ∈ reserved, o ∉ defs.map (·.1) := fun o ho h => by
     obtain ⟨q, hq, rfl⟩ := List.mem_map.1 h; exact (hr q hq).1 ho
@@ -547,16 +547,16 @@ be set expressions), and mention no definition made after them nor
 themselves (those `Rs`, recursive functions over `Nat`, are named only
 where applied; the rest of `Rs`, as a temporal formula, are not read); its constants, of values with nothing kept unevaluated,
 are named apart from them. -/
-structure ModOk (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
+structure ModOk (θ : _root_.String → List Bool) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Prop where
   hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars
   hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
   hn : (defs.map (·.1)).Nodup
   hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs
   hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1)
-  hc : ∀ q ∈ defs, (Core (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-    (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
-    (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk (opsOf defs S) Rs q.1 y a b) ∨
+  hc : ∀ q ∈ defs, (Core θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+    (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
+    (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
     (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs)
   hm : ∀ pre q post, defs = pre ++ q :: post → ∀ y ∈ q.1 :: post.map (·.1), ¬ Mentions y q.2.2
 
@@ -567,8 +567,8 @@ def modWorld (Γ : List (_root_.String × Val)) (defs : List (_root_.String × L
 
 theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
     {defs : List (_root_.String × List _root_.String × Expr)} {vars S Rs : List _root_.String}
-    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) :
-    DefsRep M ι (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) Rs :=
+    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) :
+    DefsRep M ι θ (modWorld Γ defs vars).defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) (opsOf defs S) Rs :=
   defsRep_scopeOf (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr mo.hRs mo.hc
     mo.hm
 
@@ -581,10 +581,10 @@ The module is of the fragment (`ModOk`), its constants' values standing
 for their elements. -/
 theorem module_sound (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
     {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
     {s : State} {t : Option State} (hs : ∀ p ∈ s, p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
     (ht : ∀ t' ∈ t, ∀ p ∈ t', p.1 ∈ vars ∧ Ground p.2 ∧ M.Wf ι p.2)
-    {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
+    {e : Expr} (ce : Core θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : Ref.sem Oracle.exec (modWorld Γ defs vars) n (.mk s t false) [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s))) :=
   sem_sound h hι (w := modWorld Γ defs vars) mo.hv (mo.defsRep hw) hs ht ce ev
