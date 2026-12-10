@@ -464,10 +464,12 @@ With `-workers N`, N processes expand states: Manyan forks N - 1 once the
 search reaches a level of 256 states or more, and is the last itself. They
 share the state store and the fingerprint set, read-only, and expand the
 level in batches of 32 states; Manyan merges their successors in the order one
-process would find them, and expands a batch while it waits for one. A state whose
-expansion reports anything (an error, a violation, a deadlock, output from
-`Print`) is expanded again by Manyan itself, so the output, including which
-violation is reported and its trace, is the same for every N. Levels
+process would find them, and expands a batch while it waits for one. What
+a worker's `Print` prints Manyan prints as it merges the state, in order.
+A state whose expansion reports anything else (an error, a violation, a
+deadlock, `Print` in an invariant of a new state, which another worker may
+check too) is expanded again by Manyan itself, so the output, including
+which violation is reported and its trace, is the same for every N. Levels
 smaller than 256 states are expanded by Manyan alone.
 
 What a spec reads of the search itself is TLC's with N workers, and

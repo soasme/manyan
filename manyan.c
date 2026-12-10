@@ -661,6 +661,7 @@ static uint64_t hash_bytes(const void *p, size_t n, uint64_t h) {
 
 static int in_worker;   /* this process expands states for the search: it changes no shared data */
 static int forked;      /* this process is a worker the search forked */
+static int as_worker;   /* expanding a state, as a worker of TLC: the search is worker 0, the process forked i is i + 1 */
 static int exit_requested;   /* TLCSet("exit", TRUE) */
 static _Noreturn void worker_cannot(void);
 
@@ -13677,25 +13678,36 @@ static Value *printable(Value *v, const char *null) {
 static FILE *user_file;   /* where Print writes, -userFile; NULL for standard output */
 static int reprinting;    /* a constant computed again, which has printed */
 static int expansion_printed;   /* since the state being expanded began */
+static Buf w_printed;     /* what a worker printed expanding a state, which the search prints as it merges the state */
+static int settling;      /* a worker checks the invariants of a successor another may check too */
+
+/* Print's line s, or s and t: a worker expanding a state keeps it for the
+   search, which prints in order. */
+static void print_line(const char *s, const char *t) {
+    if (reprinting) return;
+    if (in_worker) {
+        if (!as_worker || settling) worker_cannot();
+        buf_printf(&w_printed, t ? "%s  %s\n" : "%s\n", s, t);
+        return;
+    }
+    FILE *out = user_file ? user_file : stdout;
+    fprintf(out, t ? "%s  %s\n" : "%s\n", s, t);
+    fflush(out);
+    expansion_printed = 1;
+}
 
 NATIVE(n_print) {
     UNUSED;
     printable(a[0], NORMALIZED), printable(a[1], NORMALIZED);
-    if (in_worker) worker_cannot();   /* the search prints in order */
     effects++;
-    FILE *out = user_file ? user_file : stdout;
-    if (!reprinting) fprintf(out, "%s  %s\n", pretty(a[0]), pretty(a[1])), expansion_printed = 1;
-    fflush(out);
+    print_line(pretty(a[0]), pretty(a[1]));
     return a[1];
 }
 
 NATIVE(n_printt) {
     UNUSED;
-    if (in_worker) worker_cannot();
     effects++;
-    FILE *out = user_file ? user_file : stdout;
-    if (!reprinting) fprintf(out, "%s\n", pretty(printable(a[0], NORMALIZED))), expansion_printed = 1;
-    fflush(out);
+    print_line(pretty(printable(a[0], NORMALIZED)), NULL);
     return TRUEV;
 }
 
@@ -13727,7 +13739,6 @@ typedef struct { Register *r; int n; } Registers;
 static Registers *registers;   /* each TLC worker's */
 static int nregisters;
 static int tlc_nworkers, w_id;
-static int as_worker;   /* expanding a state, as a worker of TLC: the search is worker 0, the process forked i is i + 1 */
 static int tlc_worker(void) { return forked ? w_id + 1 : 0; }
 static Value *register_key(int64_t key) { return key < 0 ? mk_str((int)(-1 - key)) : mk_int(key); }
 static int64_t register_id(Value *k) { return k->kind == V_INT ? k->u.i : -1 - (int64_t)k->u.i; }
@@ -19987,7 +19998,7 @@ static size_t *registers_at;   /* where each worker's registers are in its resul
 
 /* What a worker's successors may fill of its results, the headers of a
    batch kept. */
-static size_t results_room(void) { return results_size - BATCH * 2 * sizeof(int); }
+static size_t results_room(void) { return results_size - BATCH * 3 * sizeof(int); }
 
 static int w_id;               /* in a worker: its number */
 static size_t w_n;             /* bytes used of its region */
@@ -20104,6 +20115,7 @@ static void settle(Claim *c) {
     sigjmp_buf here;
     handler = &here;
     volatile int ok = 0;
+    settling = 1;
     if (!sigsetjmp(here, 0) && check_list(invariants, ninvariants, succ) < 0 &&
         (!gen_init || check_list(implied_inits, nimplied_inits, succ) < 0)) {
         w_bytes.n = 0;
@@ -20115,6 +20127,7 @@ static void settle(Claim *c) {
         }
         ok = w_end <= 2 * store.cap;   /* else the search keeps it */
     }
+    settling = 0;
     eval_restore(s);
     uint64_t o = owner(CLAIMED);
     if (!atomic_compare_exchange_strong(&c->owner, &o, owner(WRITING))) return;
@@ -20192,9 +20205,10 @@ static void worker_expand(int idx) {
     as_worker = 1;
     w_unit = idx;
     size_t head = w_n;
-    w_n += 2 * sizeof(int);
+    w_n += 3 * sizeof(int);
     w_clean = 1;
     w_found = 0;
+    w_printed.n = 0;
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
@@ -20216,9 +20230,12 @@ static void worker_expand(int idx) {
     }
     eval_restore(saved);
     as_worker = 0;
+    if (w_n + w_printed.n > results_room()) w_clean = 0;
     registers_kept(w_clean);
-    if (!w_clean) { w_n = head + 2 * sizeof(int); w_found = 0; }
-    int header[2] = {w_clean, w_found};
+    if (!w_clean) { w_n = head + 3 * sizeof(int); w_found = 0; w_printed.n = 0; }
+    memcpy(results[w_id] + w_n, w_printed.s, w_printed.n);
+    w_n += w_printed.n;
+    int header[3] = {w_clean, w_found, (int)w_printed.n};
     memcpy(results[w_id] + head, header, sizeof header);
     arena_reset(&scratch_arena);
 }
@@ -20487,17 +20504,26 @@ static int merge_level(int lo, int hi) {
     for (int b = 0; b < control->nbatches; b++) {
         while (!atomic_load(&batches[b].done))
             if (!steal_batch()) sched_yield();
-        /* A batch given back has no results: the search expands it. */
         progress();
+        /* A batch given back has no results: the search expands it. */
         const char *p = batches[b].worker < 0 ? NULL : results[batches[b].worker] + batches[b].off;
         int end = lo + (b + 1) * BATCH < hi ? lo + (b + 1) * BATCH : hi;
         for (int idx = lo + b * BATCH; idx < end; idx++) {
             if (p) {
-                int header[2];
+                int header[3];
                 memcpy(header, p, sizeof header);
                 const Found *f = (const Found *)(p + sizeof header);
-                p += sizeof header + sizeof(Found) * (size_t)header[1];
-                if (header[0] && mergeable(f, header[1])) { merge_state(idx, f, header[1]); continue; }
+                const char *printed = (const char *)(f + header[1]);
+                p = printed + header[2];
+                if (header[0] && mergeable(f, header[1])) {
+                    if (header[2] && !reprinting) {
+                        FILE *out = user_file ? user_file : stdout;
+                        fwrite(printed, 1, (size_t)header[2], out);
+                        fflush(out);
+                    }
+                    merge_state(idx, f, header[1]);
+                    continue;
+                }
             }
             given_back++;
             int status = expand_state(idx);
@@ -35403,7 +35429,7 @@ static void reset_check(void) {
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
-    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed);
+    Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
     Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(one_process); Z(given_back); Z(registers_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);

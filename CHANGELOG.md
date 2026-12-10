@@ -1,5 +1,9 @@
 Unreleased:
 
+- With `-workers N`, a state whose actions or constraints `Print` is
+  expanded by a worker, which keeps what it prints for Manyan to print as
+  it merges the state, in order; such states were expanded again by
+  Manyan alone.
 - With `-workers N`, a spec that keeps `TLCSet` registers or reads the
   search's counts (`TLCGet("distinct")`, `"queue"`, `"generated"`,
   `"diameter"`, `"stats"`) is checked by N processes, where every state was
@@ -11,7 +15,7 @@ Unreleased:
   minute, where a long check printed nothing until it ended; and once, on
   standard error, what keeps it to one process when `-workers` asks for
   more: `-continue`, `-coverage`, `-dump`, `_POSSIBLE`, or workers giving
-  back most states (a `Print`, a new string).
+  back most states (a new string).
 
 - A module's PlusCal translation is checked as SANY checks it: SANY's
   warning that the algorithm or its translation changed since the one
