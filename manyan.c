@@ -19898,12 +19898,17 @@ static void print_counts_after(int s) {
     report_counts(gen_after[s], seen + 1, seen - s, state_depth(seen));
 }
 
+/* The warning, as the check starts, that why keeps it to one process
+   though -workers asks for more. */
+static void one_process(const char *why) {
+    fprintf(stderr, "manyan: warning: with %s, one process checks the model, whatever -workers says (docs/manual.md, Workers)\n", why);
+}
+
 /* TLC's report of the search's progress each minute, the first after a
-   minute: what a long check has found so far, and what keeps it to one
-   process if -workers asks for more. */
+   minute: what a long check has found so far, and once if the workers
+   gave back most states. */
 static int64_t progress_ms, progress_generated, progress_expanded;
 static int progress_distinct, progress_noted;
-static const char *one_process;   /* what makes one process expand the states, whatever -workers says */
 static int64_t given_back;        /* states the workers gave back to the search */
 static void progress_from_now(void) {
     progress_ms = run_ms(), progress_generated = generated, progress_distinct = nstates, progress_expanded = expanded;
@@ -19917,9 +19922,7 @@ static void progress(void) {
             max_depth, now_text(), grouped(generated, g), grouped((int64_t)((double)(generated - progress_generated) / minutes), gm),
             grouped(nstates, d), grouped((int64_t)((double)(nstates - progress_distinct) / minutes), dm), grouped(nstates - expanded, l));
     fflush(stdout);
-    if (!progress_noted && one_process)
-        fprintf(stderr, "manyan: with %s, one process expands the states, whatever -workers says\n", one_process), progress_noted = 1;
-    else if (!progress_noted && given_back * 2 > expanded - progress_expanded)
+    if (!progress_noted && given_back * 2 > expanded - progress_expanded)
         fprintf(stderr, "manyan: the workers gave back %lld of the %lld states expanded in the last minute, for one process to expand (docs/manual.md, Workers)\n",
                 (long long)given_back, (long long)(expanded - progress_expanded)), progress_noted = 1;
     given_back = 0;
@@ -21376,7 +21379,7 @@ static int search(void) {
     }
     if (dump_file || (coverage >= 0 && (nsymmetry || view_expr || keep_going))) nworkers = 1;   /* where a worker may count a state's coverage twice */
     if (tlc_nworkers > 1 && nworkers == 1)
-        one_process = !FORKS ? "a build that cannot fork" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW";
+        one_process(!FORKS ? "a build that cannot fork" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW");
     if (nworkers > 1) share_search();
     else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_STATES, 0))) {
         capstates = MAX_STATES, states_mapped = 1;
@@ -35564,7 +35567,7 @@ static void reset_check(void) {
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
-    Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(one_process); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
+    Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(generated); Z(initials); Z(found);
@@ -36006,6 +36009,7 @@ static int check_model(const ManyanOptions *o) {
     }
     /* A 32-bit build has one worker, which prints what TLC's of any number print. */
     nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
+    if (o->workers > 1 && o->simulate) one_process("-simulate");
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
     sym_max_error = o->max_error > 0 ? o->max_error : 1;

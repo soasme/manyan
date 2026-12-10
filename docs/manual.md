@@ -125,8 +125,8 @@ either `Model checking completed. No error has been found.` or the first
 error with its trace, then the state counts and the depth of the search.
 Manyan leaves out TLC's banner, timing and progress lines, but for a
 search that runs past a minute: there it prints TLC's `Progress(...)`
-line each minute, and once, on standard error, what keeps it to one
-process if `-workers` asks for more (see [Workers](#workers)); everything
+line each minute, and once, on standard error, if the workers gave back
+most of the states (see [Workers](#workers)); everything
 else matches TLC's text ([Output Specification](standards/output.md)).
 
 At an error, model checking and simulation write a trace spec as TLC
@@ -496,6 +496,25 @@ each worker, which they compute and Manyan merges in order. An `Init`
 that, down to those choices, fails, prints or draws a random element,
 or `-coverage`, is computed by Manyan alone;
 so is a slice whose states report anything, in its turn.
+
+### One process
+
+These checks take one process whatever `-workers` says, and Manyan warns
+on standard error as the check starts (`manyan: warning: with -dump, one
+process checks the model, ...`):
+
+| With | Why |
+|---|---|
+| `-simulate` | a simulation draws its behaviors one after another, from one seed |
+| `-dump` | the file is written as each state is found and each step taken, in one process's order, an `ALIAS` label evaluated there |
+| `-coverage` with `SYMMETRY`, `VIEW` or `-continue` | a worker may count a state's coverage that another finds again |
+| a build that cannot fork (WebAssembly, 32-bit, Windows without Cygwin) | there are no workers to fork |
+
+`-dfid` with more than one worker is an error, as it is TLC's. Short of
+those, one process expands what the workers cannot share out: a level
+smaller than 256 states, the states the workers give back (above), and
+`Init` with `-coverage`; and if the workers give back most states for a
+minute, Manyan says so on standard error.
 
 ## Library
 

@@ -1,5 +1,9 @@
 Unreleased:
 
+- With `-workers N`, a check that takes one process all the same
+  (`-simulate`, `-dump`, `-coverage` with `SYMMETRY`, `VIEW` or
+  `-continue`, a build that cannot fork) warns so on standard error as it
+  starts; the manual lists them (Workers, One process).
 - With `-workers N`, a worker makes strings no state held before
   (`ToString`, `\o`) itself, in a table the workers share, where it gave
   each such state back and the workers were started again at every level
@@ -19,9 +23,7 @@ Unreleased:
   such a spec prints depends on N, as it does with TLC.
 - A search that runs past a minute prints TLC's `Progress(...)` line each
   minute, where a long check printed nothing until it ended; and once, on
-  standard error, what keeps it to one process when `-workers` asks for
-  more: `-dump`, `-coverage` with `SYMMETRY`, `VIEW` or `-continue`, or
-  workers giving back most states.
+  standard error, if the workers gave back most states.
 - With `-workers N`, `-continue`, `-coverage` and `_POSSIBLE` predicates
   are checked by N processes, where they took one: the workers report
   violations as Manyan's own search, in its order, and count coverage and
