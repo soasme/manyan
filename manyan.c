@@ -30275,6 +30275,7 @@ static int sym_behavior(SVal ***st, int **picks, int *nenabled, int **enabled, i
             }
             handler = &here;
         }
+        at = n;   /* a property that fails to evaluate, on the behavior */
         if (!wrong && prop >= 0) {
             int l = stutter ? n - 1 : 0, m = n - !stutter;   /* the lasso's states */
             for (; l < n - 1 && !stutter; l++) {
@@ -30293,13 +30294,13 @@ static int sym_behavior(SVal ***st, int **picks, int *nenabled, int **enabled, i
         eval_restore(es);
     }
     nwitnesses = ngen_values = 0;
-    if (failed == n && (!expr_level(invariants[bad].expr) || n == 1)) {   /* as model checking: before the search, or in the initial state */
+    if (failed == n && bad >= 0 && (!expr_level(invariants[bad].expr) || n == 1)) {   /* as model checking: before the search, or in the initial state */
         if (expr_level(invariants[bad].expr) && error_module != 1) print_initial_error(s[0]);
         else print_general_error();   /* not for a standard module's operator */
         sym_replay_status = MANYAN_FAILURE_EVAL;
         return 0;
     }
-    if (failed == n) {   /* the invariant is an unknown value where it fails: the failure, as model checking reports it */
+    if (failed == n && bad >= 0) {   /* the invariant is an unknown value where it fails: the failure, as model checking reports it */
         begin_message(2111, M_ERROR);
         printf("Evaluating invariant %s failed.\n", S(invariants[bad].name));
         print_error_text();
@@ -30308,7 +30309,7 @@ static int sym_behavior(SVal ***st, int **picks, int *nenabled, int **enabled, i
         sym_replay_status = MANYAN_FAILURE_SAFETY_EVAL;
         return 0;
     }
-    if (failed >= 0) {   /* Init, or the step from state failed, fails to evaluate, as it would in model checking */
+    if (failed >= 0) {   /* Init, the step to state failed, or the property, fails to evaluate, as it would in model checking */
         print_error();
         if (failed) sym_print(s, act_of, failed);
         sym_replay_status = error_module == 1 ? MANYAN_ERROR : eval_failure_status();

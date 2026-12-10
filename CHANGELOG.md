@@ -31,8 +31,8 @@ Unreleased:
 - `-symbolic` stops with an evaluation error its replay meets, as model
   checking reports it and with its status, where it called the behavior
   its own bug: an invariant that fails in a state the behavior reaches
-  (as `Head(<<>>)`), `Init`, or a step. Found by FuzzTLA's pbt corpus,
-  17 times in 166 entries.
+  (as `Head(<<>>)`), `Init`, a step, or a temporal property on the
+  behavior. Found by FuzzTLA's pbt corpus, 17 times in 166 entries.
 
 2026-12-09 0.23.2:
 
