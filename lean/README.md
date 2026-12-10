@@ -720,6 +720,43 @@ unevaluated (`Ref/Sets.lean`):
   (`pow_int`); and `a..b` lists the integers from `a` to `b`, each once
   (`range_mem`).
 
+## Proved against TLAPS
+
+`Ref/Spec` is a second definition of TLA⁺, for `ref` to be proved
+against rather than tested: the object logic of TLAPS, ported from
+`tlapm`'s `isabelle/*.thy` into Lean (`Model`, its axioms `Axioms`, of
+which `Ref/Spec/Models.lean` builds a model), and `den`, what an expression
+means in such a model (`Ref/Spec/Den.lean`). TLAPS proves less than the
+reference that runs assumes: it cannot prove `1 # "a"`, so a model may
+make them equal, and every claim below is made in every model of the
+axioms where the module's constants and the states are as `ref` has
+them (`Wf`).
+
+`model_invariant_violated` (`Ref/Spec/Decide.lean`): where `ref model`
+reports an invariant violated, a run of the specification, its initial
+predicate and each step its actions allow, ends at a state the
+invariant is false of, in every such model. Its premises are checkers
+that run (`modOk?`, `specOk?`): the module's definitions, its initial
+predicate, actions and invariants are of the fragment `Core` and its set
+expressions `SetE` (`Ref/Spec/Correct.lean`); the configuration gives
+constants values and substitutes definitions `C <- D`. The definitions
+are taken in an order the checker is given in which each mentions only
+those before it, as `ref`'s flattening may put an instance's definitions
+first; a configuration's constant may override a definition; and a
+definition the fragment does not read, as a specification's temporal
+formula, is opaque.
+
+Not proved there yet:
+
+- The other verdicts: that no invariant is violated, deadlock and
+  properties. Each needs enumeration complete in every model, which
+  `Model.initStates_iff` proves of `ref`'s own evaluation only.
+- `{x \in S : P}` and `[x \in S |-> e]` over a set kept unevaluated,
+  which keep their environment; `RECURSIVE` operators; operators as
+  arguments; a substitution for a built-in (`Nat <- NatOverride`).
+- The initial predicate is read at the moment `ref` reads it, the next
+  state from none, not shown to mean what it means of a state alone.
+
 ## Checked, not proved
 
 What the proofs rest on but do not cover, each checked another way:
