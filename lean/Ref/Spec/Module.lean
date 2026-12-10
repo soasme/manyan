@@ -220,6 +220,64 @@ theorem defsEnv_some {x : _root_.String} {ps : List _root_.String} {d : Expr} :
       exact defsEnv_some (List.nodup_cons.1 hn).2 ht
 
 omit M in
+/-- A module's definitions in the order `order` names them. -/
+def reorder (defs : List (_root_.String × List _root_.String × Expr)) (order : List _root_.String) :
+    List (_root_.String × List _root_.String × Expr) :=
+  order.filterMap fun x => defs.find? (·.1 == x)
+
+omit M in
+theorem defsEnv_lookup (x : _root_.String) : ∀ defs : List (_root_.String × List _root_.String × Expr),
+    (defsEnv defs).lookup x = (defs.find? (·.1 == x)).map fun q => if q.2.1.isEmpty then .expr q.2.2 [] else .op q.2.1 q.2.2 []
+  | [] => rfl
+  | (y, ps, d) :: defs => by
+    simp only [defsEnv, List.map_cons, List.lookup, List.find?_cons]
+    by_cases e : x = y
+    · subst e; simp
+    · have h1 : (x == y) = false := by simpa using e
+      have h2 : (y == x) = false := by simpa using Ne.symm e
+      simp only [h1, h2]
+      exact defsEnv_lookup x defs
+
+omit M in
+theorem reorder_find (defs : List (_root_.String × List _root_.String × Expr)) (x : _root_.String) :
+    ∀ order : List _root_.String,
+    (reorder defs order).find? (·.1 == x) = if x ∈ order then defs.find? (·.1 == x) else none
+  | [] => by simp [reorder]
+  | y :: order => by
+    have ih := reorder_find defs x order
+    simp only [reorder, List.filterMap_cons] at ih ⊢
+    cases hy : defs.find? (·.1 == y) with
+    | none =>
+      simp only
+      rw [ih]
+      by_cases e : x = y
+      · subst e; simp [hy]
+      · simp [e]
+    | some q =>
+      have hq : q.1 = y := by simpa using List.find?_some hy
+      simp only [List.find?_cons]
+      by_cases e : x = y
+      · subst e; simp [hq, hy]
+      · have : (q.1 == x) = false := by simpa [hq] using Ne.symm e
+        simp only [this]
+        rw [ih]; simp [e]
+
+omit M in
+/-- Of every definition's name, the order gives the definitions ref looks up. -/
+theorem reorder_lookup {defs : List (_root_.String × List _root_.String × Expr)} {order : List _root_.String}
+    (h : ∀ q ∈ defs, q.1 ∈ order) (x : _root_.String) : (defsEnv (reorder defs order)).lookup x = (defsEnv defs).lookup x := by
+  rw [defsEnv_lookup, defsEnv_lookup, reorder_find]
+  split
+  · rfl
+  · rename_i hx
+    cases e : defs.find? (·.1 == x) with
+    | none => rfl
+    | some q =>
+      have := List.find?_some e
+      simp only [beq_iff_eq] at this
+      exact absurd (this ▸ h q (List.mem_of_find?_eq_some e)) hx
+
+omit M in
 theorem lookup_map_snd {α β} (g : α → β) (x : _root_.String) : ∀ l : List (_root_.String × α),
     (l.map fun p => (p.1, g p.2)).lookup x = (l.lookup x).map g
   | [] => rfl

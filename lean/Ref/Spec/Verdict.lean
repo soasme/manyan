@@ -68,18 +68,18 @@ theorem stRep_init {ι : _root_.String → U} {s : State} (hs : StateOk M ι var
 /-- What ref gives an expression of the fragment in the module, at a
 moment its state stands for, every model gives it. -/
 theorem fragment_rep (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
-    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : w.defs = (modWorld Γ defs vars).defs)
+    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
     {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
     (ev : (tie Oracle.exec w n).ev σ [] e = .ok v) :
     Rep M ι v (M.sem (M.constScope ι Γ) defs e m) := by
   subst hwv
-  exact ev_sound h hι (w := w) hwd mo.hv (N := n) hs (.nil (mo.defsRep hw)) (Nat.le_refl _) ce ev
+  exact ev_sound h hι (w := w) rfl mo.hv (N := n) hs (.nil ((mo.defsRep hw).congr fun x => (hwd x).symm)) (Nat.le_refl _) ce ev
 
 /-- Where ref finds an expression of the fragment TRUE or FALSE at a
 moment, every model does. -/
 theorem fragment_holds (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
-    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : w.defs = (modWorld Γ defs vars).defs)
+    (mo : ModOk Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
     (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι vars σ m)
     {e : Expr} (ce : Core (opsOf defs S) Rs e) {n : _root_.Nat} {b : Bool}
     (ev : ((tie Oracle.exec w n).ev σ [] e >>= asBool) = .ok b) :
@@ -129,7 +129,7 @@ The module, its initial predicate's conjuncts, its actions and the
 invariants are of the fragment. -/
 theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (mo : ModOk Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
-    (hc : md.c = tie Oracle.exec w n) (hwd : w.defs = (modWorld Γ defs vars).defs) (hwv : w.vars = vars)
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
     (hu : md.univ = none)
     (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core (opsOf defs S) Rs e)
     (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core (opsOf defs S) Rs a.1)

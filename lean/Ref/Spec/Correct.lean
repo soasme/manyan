@@ -379,6 +379,12 @@ def DefsRep (M : Model U) (ι : _root_.String → U) (Δ : Env) (Δ' : Scope U) 
       NatRecOk OD RD x y a b ∧ x ∈ OD ∧ x ∈ RD) ∨
     (∃ d, Δ.lookup x = some (.expr d []) ∧ x ∉ OD ∧ x ∈ RD)
 
+omit h in
+/-- `DefsRep` reads `Δ` only through its lookups. -/
+theorem DefsRep.congr {Δ₁ Δ₂ : Env} {Δ' : Scope U} {OD RD : List _root_.String} (hl : ∀ x, Δ₁.lookup x = Δ₂.lookup x)
+    (hD : DefsRep M ι Δ₁ Δ' OD RD) : DefsRep M ι Δ₂ Δ' OD RD := by
+  simpa only [DefsRep, hl] using hD
+
 /-- A function ref keeps unevaluated, `L`, stands for `F` to depth `N`:
 where ref applies it, below that depth, to a value written its one way,
 it gives `F`'s value there. -/

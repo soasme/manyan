@@ -158,6 +158,6 @@ namespace Ref
 -- An invariant `ref model` reports violated, of a configuration giving constants values, where the checkers find
 -- the module and what it checks of the fragment, is false at a state a run of the specification reaches
 -- (`Ref/Spec/Decide.lean`).
-#assert_axioms Spec.Model.mkModel_ctx Spec.Model.constsOf_eq Spec.Model.model_invariant_violated
+#assert_axioms Spec.Model.mkModel_ctx Spec.Model.constsOf_eq Spec.Model.reorder_lookup Spec.Model.DefsRep.congr Spec.Model.model_invariant_violated
 
 end Ref
