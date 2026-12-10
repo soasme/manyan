@@ -63,7 +63,8 @@ not proved: the module or what is checked of it is not of the fragment
 Primed
 not proved: the module or what is checked of it is not of the fragment
 Forms
-not proved: the module or what is checked of it is not of the fragment
+invariant Inv not proved
+invariant Small proved
 scope/Trailing
 invariant Two proved
 deadlock proved
@@ -121,7 +122,8 @@ property Not5 proved where it holds
 property Never9 proved where it holds
 property Ends proved where it holds
 OpenEnabled
-not proved: the module or what is checked of it is not of the fragment
+invariant Inv proved
+deadlock proved
 UnboundKept
 deadlock proved
 AssumeNamedFalse
@@ -190,3 +192,6 @@ SubsetSet
 invariant Inv proved
 invariant Small proved
 deadlock proved
+EnabledInv
+invariant Live proved
+invariant Stuck proved

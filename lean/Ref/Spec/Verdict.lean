@@ -4,11 +4,11 @@ import Ref.Graph
 /-!
 # Verdicts
 
-What `ref model` reports of a module of the fragment, its specification
-and invariants of the fragment too, holds in every model of TLAPS's
-axioms where the constants and the states it reports are as ref has them
-(`Wf`): an invariant it reports violated is false at a state a run of the
-specification reaches (`invariant_violated`).
+What ref finds of a module of the fragment holds in every model of
+TLAPS's axioms where the constants and the states are as ref has them
+(`Wf`): an expression TRUE or FALSE at a state is so in the model
+(`fragment_holds`), and a run of ref's search is a run of the
+specification (`run_sound`). The verdicts are in `Ref/Spec/Complete.lean`.
 -/
 namespace Ref.Spec.Model
 open Ref
@@ -217,50 +217,5 @@ theorem run_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     simp only [Ref.holds, hc] at h1
     exact (fragment_holds hM hι mo hΓw hsol hwd rfl (stRep_step (ok i (by omega)) (ok (i + 1) (by omega)))
       (hb _ hbe).2 h1).2 rfl
-
-universe u in
-/-- Where `ref model` reports an invariant violated, by the whole search
-or one cut short, a run of the specification ends at a state the invariant is false of, in every model
-where the module's constants and the run's states are as ref has them.
-The module, its initial predicate's conjuncts, its actions and the
-invariants are of the fragment. -/
-theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
-    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
-    (hu : md.univ = none)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
-    (he : ∀ x e, (x, e) ∈ md.invariants → Core θ (opsOf defs S) Rs e)
-    {x d} (h : md.ReportsInvariant x d) :
-    ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
-      M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ Γ, M.Wf ι q.2) → M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs →
-      (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
-      (specSys M ι Γ defs md).init (p 0) ∧ (∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1))) ∧
-      ¬ M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι (p k) (p k))) := by
-  obtain ⟨e, init, outside, hxe, hin, hw⟩ := Model.reports_invariant h
-  have run : ∃ is, md.initStates = .ok is ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), p 0 ∈ is ∧
-      (∀ i < k, ∃ ss, md.steps (p i) = .ok ss ∧ p (i + 1) ∈ ss) ∧ Ref.holds md.c (p k) none [] e = .ok false := by
-    rcases hw with ⟨k, s, -, hr, hf⟩ | ⟨-, t, is, his, ht, -, hf⟩ | ⟨k, s, ss, t, -, hr, hss, hts, -, -, hf⟩
-    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
-      exact ⟨is, his, k, p, h0, hs, hk ▸ hf⟩
-    · exact ⟨is, his, 0, fun _ => t, ht, fun _ h => absurd h (Nat.not_lt_zero _), hf⟩
-    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
-      refine ⟨is, his, k + 1, fun i => if i ≤ k then p i else t, by simpa using h0, fun i hi => ?_,
-        show Ref.holds md.c (if k + 1 ≤ k then p (k + 1) else t) none [] e = .ok false by rw [if_neg (by omega)]; exact hf⟩
-      by_cases e' : i + 1 ≤ k
-      · simp only [Nat.le_of_succ_le e', e', ↓reduceIte]; exact hs i (by omega)
-      · have : i = k := by omega
-        subst this
-        simp only [Nat.le_refl, ↓reduceIte, e', hk]
-        exact ⟨ss, hss, hts⟩
-  obtain ⟨is, his, k, p, h0, hs, hf⟩ := run
-  refine ⟨e, hxe, k, p, fun V M hM ι hι hΓw hsol hpw => ?_⟩
-  obtain ⟨ok, hinit, hstep⟩ := run_sound mo hc hwd hwv hu hi hb his h0 hs V M hM ι hι hΓw hsol hpw
-  refine ⟨hinit, hstep, ?_⟩
-  subst hwv
-  simp only [Ref.holds, hc] at hf
-  intro hh
-  exact absurd ((fragment_holds hM hι mo hΓw hsol hwd rfl (stRep_state (ok k (Nat.le_refl _))) (he _ _ hxe) hf).1 hh)
-    Bool.false_ne_true
 
 end Ref.Spec.Model

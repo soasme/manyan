@@ -1464,36 +1464,6 @@ theorem Ltl.All.and {α : Type _} {P Q : α → Prop} : ∀ {f : Ltl α}, f.All 
   | .always f, hp, hq | .eventually f, hp, hq => Ltl.All.and (f := f) hp hq
 
 universe u in
-/-- Where `ref model` reports an invariant not violated, the invariant
-holds at every state of every behavior of the specification, in every
-model of TLAPS's axioms where the module's constants are as ref has
-them, whatever values the model has: each such state is one ref
-reached. The module, its initial predicate's conjuncts, its actions and
-the invariants and constraints are of the fragment. -/
-theorem invariant_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
-    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none)
-    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
-    (he : ∀ x e, (x, e) ∈ md.invariants → Core θ (opsOf defs S) Rs e)
-    {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants) (hx : ∀ d, (x, d) ∉ r.invariants) :
-    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ Γ, M.Wf ι q.2) → M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
-      (∀ i, b (i + 1) = b i ∨ modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
-      ∀ k, M.holds (M.sem (M.constScope ι Γ) defs e ⟨b k, b k, false⟩) := by
-  obtain ⟨init, outside, hin, hall⟩ := Model.check_invariant_holds h hxe hx
-  intro V M hM ι hι hΓw hsol b hb0 hbs k
-  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hk hak hi hb hin (fun s hs => (hall s hs).2)
-    hM hι hΓw hsol hb0 hbs k
-  subst hwv
-  have hh := (hall s hrs).1
-  simp only [Ref.holds, hc] at hh
-  rw [hbk]
-  exact (fragment_holds hM hι mo hΓw hsol hwd rfl (stRep_state hok) (he x e hxe) hh).2 rfl
-
-universe u in
 /-- Where `ref model` reports a deadlock, by the whole search or one cut
 short, a run of the specification ends
 at a state from which the next-state action allows no step, to any state
@@ -1749,12 +1719,39 @@ theorem ev_enabled {O : Oracle} {w : World} {n : _root_.Nat} {f} (hst : w.states
     exact hb
 
 /-- An atom of a temporal formula ref decides: of the fragment, `ENABLED`
-of one, or `~`, `/\\`, `\\/` and `=>` of such. -/
+of one, or `~`, `<=>`, `/\\`, `\\/` and `=>` of such. -/
 inductive AtomE (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr → Prop
   | core {e} : Core θ O R e → AtomE θ O R e
   | enabled {y} : Core θ O R y → AtomE θ O R (.op "ENABLED" [y])
   | not {a} : AtomE θ O R a → AtomE θ O R (.op "~" [a])
+  | iff {a b} : AtomE θ O R a → AtomE θ O R b → AtomE θ O R (.op "<=>" [a, b])
   | conn {o a b} : (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ O R a → AtomE θ O R b → AtomE θ O R (.op o [a, b])
+
+theorem AtomE.not_lambda {O R : List _root_.String} {e : Expr} (ae : AtomE θ O R e) (ps : List _root_.String) (b : Expr) :
+    e ≠ .lambda ps b := by
+  cases ae with
+  | core ce => exact ce.not_lambda ps b
+  | _ => nofun
+
+theorem den_local_atom {O R : List _root_.String} {e : Expr} (ae : AtomE θ O R e) :
+    ∀ {ρ ρ' : Scope U}, Agree ρ ρ' e → M.den ρ e = M.den ρ' e := by
+  induction ae with
+  | core ce => exact den_local ce
+  | enabled cy => exact fun a => den_op_congr1 a (den_local cy fun x hx => a x (.arg (.head _) hx)) cy.not_lambda
+  | not ha ih => exact fun a => den_op_congr1 a (ih fun x hx => a x (.arg (.head _) hx)) ha.not_lambda
+  | iff ha hb iha ihb =>
+    exact fun a => den_op_congr2 a (iha fun x hx => a x (.arg (.head _) hx))
+      (ihb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ha.not_lambda hb.not_lambda
+  | conn _ ha hb iha ihb =>
+    exact fun a => den_op_congr2 a (iha fun x hx => a x (.arg (.head _) hx))
+      (ihb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ha.not_lambda hb.not_lambda
+
+/-- An invariant ref decides: an atom, or the name of a definition of no
+parameters that is one. -/
+inductive InvE (θ : _root_.String → List Bool) (O R : List _root_.String)
+    (defs : List (_root_.String × List _root_.String × Expr)) : Expr → Prop
+  | atom {e} : AtomE θ O R e → InvE θ O R defs e
+  | name {y d} : (y, [], d) ∈ defs → AtomE θ O R d → InvE θ O R defs (.name y)
 
 universe u in
 /-- An expression of the fragment is no instance's marked action
@@ -1790,16 +1787,17 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
     (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
-    {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) {ρ : Env} (hρ : ValsOk Rs ρ) :
+    {s : State} (hs : StateOk M ι vars s) {t : Option State} {μ : Moment U}
+    (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur) {ρ : Env} (hρ : ValsOk Rs ρ) :
     ∀ {e : Expr}, AtomE θ (opsOf defs S) Rs e → ∀ {n : _root_.Nat} {b : Bool},
-      (tie Oracle.exec w n).ev (.mk s (some t) false) ρ e = .ok (.bool b) →
-      semIn M ι (M.constScope ι Γ) defs ρ e (M.moment ι s t) = if b then M.TRUE else M.FALSE := by
+      (tie Oracle.exec w n).ev (.mk s t false) ρ e = .ok (.bool b) →
+      semIn M ι (M.constScope ι Γ) defs ρ e μ = if b then M.TRUE else M.FALSE := by
   have hr : ∀ N, EnvRep M ι θ w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w N (opsOf defs S) Rs ρ
       (M.constScope ι (vals ρ) ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) := fun N =>
     envRep_vals hW (.nil ((mo.defsRep hΓw hsol).congr fun x => (hwd x).symm)) hρ
   -- `ev` at depth `m + 1` is `eval` at `m`: an operator applied there
-  have step : ∀ {n o args b}, (tie Oracle.exec w n).ev (.mk s (some t) false) ρ (.op o args) = .ok (.bool b) →
-      ∃ m, n = m + 1 ∧ ∃ v, (tie Oracle.exec w m).op (.mk s (some t) false) ρ o args = .ok v ∧ v.canon = .bool b := by
+  have step : ∀ {n o args b}, (tie Oracle.exec w n).ev (.mk s t false) ρ (.op o args) = .ok (.bool b) →
+      ∃ m, n = m + 1 ∧ ∃ v, (tie Oracle.exec w m).op (.mk s t false) ρ o args = .ok v ∧ v.canon = .bool b := by
     intro n o args b ev
     cases n with
     | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
@@ -1811,15 +1809,16 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
   induction ae with
   | core ce =>
     intro n b ev
-    rw [(fragment_rep_in hM hι mo hΓw hsol hwd hwv (stRep_step hs ht) hW hρ ce ev).2.2, ofVal_bool]
+    rw [(fragment_rep_in hM hι mo hΓw hsol hwd hwv hsm hW hρ ce ev).2.2, ofVal_bool]
   | @enabled y cy =>
     intro n b ev
     have hl := ((hr n).lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).1
-    have ev' : ((tie Oracle.exec w n).ev (.mk s (some t) false) ρ (.op "ENABLED" [y]) >>= asBool) = .ok b := by
+    have ev' : ((tie Oracle.exec w n).ev (.mk s t false) ρ (.op "ENABLED" [y]) >>= asBool) = .ok b := by
       rw [ev]; rfl
     have hiff := enabled_iff mo (fun x => by rw [hd₀]; exact hwd x) (hv₀.trans hwv) hM hι hΓw hsol hW hs hρ cy
       (by rw [← enabledAt_core mo cy]; exact ev_enabled hst hen hl ev')
     rw [sem_enabled mo hΓw hsol hW hρ]
+    rw [hmc]
     unfold ofProp
     split <;> rename_i hP
     · cases hiff.1 hP; rfl
@@ -1832,12 +1831,12 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     have ⟨l1, l2⟩ := (hr n).lookup_core ho
     obtain ⟨m, rfl, v, ev, hv⟩ := step ev
     have hl : (tie Oracle.exec w m).lookup ρ "~" = none := by rw [lookup_eq, l1]
-    rcases op_shape (tie Oracle.exec w m) (σ := .mk s (some t) false) (args := [a]) hl ho with
+    rcases op_shape (tie Oracle.exec w m) (σ := .mk s t false) (args := [a]) hl ho with
       e1 | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
     · rw [e1] at ev
       obtain ⟨vs, e2, e3⟩ := strictOp_ok ev
       simp only [List.mapM_cons, List.mapM_nil, bind, Except.bind, pure, Except.pure] at e2
-      rcases ea : operand "~" ((tie Oracle.exec w m).ev (.mk s (some t) false) ρ a) with _ | va
+      rcases ea : operand "~" ((tie Oracle.exec w m).ev (.mk s t false) ρ a) with _ | va
       · rw [ea] at e2; cases e2
       rw [ea] at e2; cases e2
       have ea' := operand_ok_iff.1 ea
@@ -1869,25 +1868,62 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false]; unfold Model.not; exact cond_neg not_holds_false _ _
       · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true]; unfold Model.not; exact cond_pos rfl _ _
     all_goals first | exact absurd h (by decide) | (rcases h with h | h | h <;> exact absurd h (by decide))
+  | @iff a c _ _ iha ihc =>
+    intro n b ev
+    have ho : "<=>" ∈ coreOps := by decide
+    have ⟨l1, l2⟩ := (hr n).lookup_core ho
+    obtain ⟨m, rfl, v, ev, hv⟩ := step ev
+    have hl : (tie Oracle.exec w m).lookup ρ "<=>" = none := by rw [lookup_eq, l1]
+    rcases op_shape (tie Oracle.exec w m) (σ := .mk s t false) (args := [a, c]) hl ho with
+      e1 | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
+    · rw [e1] at ev
+      obtain ⟨vs, e2, e3⟩ := strictOp_ok ev
+      obtain ⟨va, vc, ea, ec, rfl⟩ := mapM_two e2
+      rcases e3 with ⟨h, -⟩ | ⟨vs', e3, e4⟩
+      · exact absurd h.symm (by decide)
+      obtain ⟨fa, fc, efa, efc, rfl⟩ := mapM_two e3
+      have e5 : (tie Oracle.exec w m).strict2 "<=>" fa fc = .ok v := e4
+      have r := (iff_rep (M := M) (ι := ι) e5).2.2
+      rw [strict2_iff] at e5
+      obtain ⟨x, y, rfl, rfl, -⟩ := bools_ok e5
+      have forced : ∀ {u z}, (tie Oracle.exec w m).force u = .ok (.bool z) → u = .bool z := fun ef => by
+        unfold Ctx.force at ef
+        split at ef
+        · obtain ⟨g, eg, ef⟩ := bind_ok ef
+          obtain ⟨_, _, h⟩ := map_ok ef
+          cases h
+        · cases ef; rfl
+      have ea' := operand_ok_iff.1 ea
+      have ec' := operand_ok_iff.1 ec
+      rw [forced efa] at ea'
+      rw [forced efc] at ec'
+      have ia := iha ea'
+      have ic := ihc ec'
+      unfold semIn at ia ic ⊢
+      rw [den_coreOp ho l2]
+      simp only [List.map, ia, ic]
+      cases canon_bool hv
+      simpa only [ofVal_bool] using r
+    all_goals first | exact absurd h (by decide) | (rcases h with h | h | h <;> exact absurd h (by decide))
   | @conn o a c ho _ _ iha ihc =>
     intro n b ev
     have ho' : o ∈ coreOps := by rcases ho with rfl | rfl | rfl <;> decide
     have ⟨l1, l2⟩ := (hr n).lookup_core ho'
     obtain ⟨m, rfl, v, ev, hv⟩ := step ev
     have hl : (tie Oracle.exec w m).lookup ρ o = none := by rw [lookup_eq, l1]
-    have e1 : (tie Oracle.exec w m).op (.mk s (some t) false) ρ o [a, c] =
-        .bool <$> connective o ((tie Oracle.exec w m).ev (.mk s (some t) false) ρ a >>= asBool)
-          ((tie Oracle.exec w m).ev (.mk s (some t) false) ρ c >>= asBool) := by
+    have e1 : (tie Oracle.exec w m).op (.mk s t false) ρ o [a, c] =
+        .bool <$> connective o ((tie Oracle.exec w m).ev (.mk s t false) ρ a >>= asBool)
+          ((tie Oracle.exec w m).ev (.mk s t false) ρ c >>= asBool) := by
       unfold Ctx.op; rw [hl]; rcases ho with rfl | rfl | rfl <;> rfl
     rw [e1] at ev
     obtain ⟨r, ec, rfl⟩ := bool_map_ok ev
     cases canon_bool hv
-    have side : ∀ d, (∀ {n b}, (tie Oracle.exec w n).ev (.mk s (some t) false) ρ d = .ok (.bool b) →
-        semIn M ι (M.constScope ι Γ) defs ρ d (M.moment ι s t) = if b then M.TRUE else M.FALSE) →
-        ∀ b', ((tie Oracle.exec w m).ev (.mk s (some t) false) ρ d >>= asBool) = .ok b' →
-        semIn M ι (M.constScope ι Γ) defs ρ d (M.moment ι s t) = if b' then M.TRUE else M.FALSE := by
+    have side : ∀ d, (∀ {n b}, (tie Oracle.exec w n).ev (.mk s t false) ρ d = .ok (.bool b) →
+        semIn M ι (M.constScope ι Γ) defs ρ d μ = if b then M.TRUE else M.FALSE) →
+        ∀ b', ((tie Oracle.exec w m).ev (.mk s t false) ρ d >>= asBool) = .ok b' →
+        semIn M ι (M.constScope ι Γ) defs ρ d μ = if b' then M.TRUE else M.FALSE := by
       intro d ih b' eb
-      rcases ed : (tie Oracle.exec w m).ev (.mk s (some t) false) ρ d with _ | vd
+      rcases ed : (tie Oracle.exec w m).ev (.mk s t false) ρ d with _ | vd
       · rw [ed] at eb; cases eb
       rw [ed] at eb; simp only [bind, Except.bind] at eb
       cases asBool_ok eb
@@ -1914,10 +1950,134 @@ theorem atom_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
   rw [hc] at ev
   obtain ⟨va, ea, eb⟩ := bind_ok ev
   cases asBool_ok eb
-  rw [atomE_den mo hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol hW hs ht ha.1 ha.2 ea]
+  rw [atomE_den mo hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol hW hs (stRep_step hs ht) rfl ha.1 ha.2 ea]
   cases v
   · simp only [Bool.false_eq_true, ↓reduceIte, iff_false]; exact not_holds_false
   · simp only [↓reduceIte, iff_true]; rfl
+
+universe u in
+/-- Where ref finds an invariant, of the fragment or of `ENABLED`, TRUE or
+FALSE at a state, every model does; where it has `ENABLED`, every model
+that tells apart the values ref tells apart. -/
+theorem invariant_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat}
+    (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀))) (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
+    (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs)
+    {s : State} (hs : StateOk M ι vars s) {e : Expr} (ie : InvE θ (opsOf defs S) Rs defs e)
+    (hW : ¬ Core θ (opsOf defs S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v)
+    {b : Bool} (ev : Ref.holds md.c s none [] e = .ok b) :
+    M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι s s)) ↔ b = true := by
+  unfold Ref.holds at ev
+  rw [hc] at ev
+  by_cases ce : Core θ (opsOf defs S) Rs e
+  · subst hwv
+    exact fragment_holds hM hι mo hΓw hsol hwd rfl (stRep_state hs) ce ev
+  obtain ⟨va, ea, eb⟩ := bind_ok ev
+  cases asBool_ok eb
+  have hden : ∀ {d n b}, AtomE θ (opsOf defs S) Rs d →
+      (tie Oracle.exec w n).ev (.mk s none false) [] d = .ok (.bool b) →
+      M.sem (M.constScope ι Γ) defs d (M.moment ι s s) = if b then M.TRUE else M.FALSE := fun ae ev =>
+    atomE_den mo hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol (hW ce) hs (stRep_state hs) rfl (fun _ h => by cases h) ae ev
+  suffices h : M.sem (M.constScope ι Γ) defs e (M.moment ι s s) = if b then M.TRUE else M.FALSE by
+    rw [h]
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, iff_false]; exact not_holds_false
+    · simp only [↓reduceIte, iff_true]; rfl
+  cases ie with
+  | atom ae => exact hden ae ea
+  | @name y d hq ae =>
+    obtain ⟨hl, Δ₀, hl', ag⟩ := mo.lookup_def hq (M.constScope ι Γ ++ M.preludeScope)
+    cases n with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
+    | succ m =>
+      rw [tie_ev] at ea
+      obtain ⟨v, ev', hv⟩ := map_ok ea
+      have hlk : (tie Oracle.exec w m).lookup [] y = some (.expr d []) := by
+        rw [lookup_eq]; simp [hwd y, hl]
+      have ev'' : (tie Oracle.exec w m).ev (.mk s none false) [] d = .ok v := by
+        simpa [Ctx.eval, hlk] using ev'
+      cases canon_bool hv.symm
+      unfold Model.sem
+      rw [den, hl', den_local_atom ae ag]
+      exact hden ae ev''
+
+universe u in
+/-- Where `ref model` reports an invariant not violated, the invariant
+holds at every state of every behavior of the specification, in every
+model of TLAPS's axioms where the module's constants are as ref has
+them, whatever values the model has: each such state is one ref
+reached. The module, its initial predicate's conjuncts, its actions and
+the invariants and constraints are of the fragment. -/
+theorem invariant_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hu : md.univ = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hk : ∀ e ∈ md.constraints, Core θ (opsOf defs S) Rs e) (hak : ∀ e ∈ md.actionConstraints, Core θ (opsOf defs S) Rs e)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants) (he : InvE θ (opsOf defs S) Rs defs e)
+    (hx : ∀ d, (x, d) ∉ r.invariants) :
+    ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
+      (∀ q ∈ Γ, M.Wf ι q.2) → M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs →
+      (¬ Core θ (opsOf defs S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
+      ∀ k, M.holds (M.sem (M.constScope ι Γ) defs e ⟨b k, b k, false⟩) := by
+  obtain ⟨init, outside, hin, hall⟩ := Model.check_invariant_holds h hxe hx
+  intro V M hM ι hι hΓw hsol hW b hb0 hbs k
+  obtain ⟨s, hrs, hok, hbk⟩ := behavior_reached mo hc hwd hwv hu hk hak hi hb hin (fun s hs => (hall s hs).2)
+    hM hι hΓw hsol hb0 hbs k
+  rw [hbk]
+  exact (invariant_den mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol hok he hW (hall s hrs).1).2 rfl
+
+universe u in
+/-- Where `ref model` reports an invariant violated, by the whole search
+or one cut short, a run of the specification ends at a state the invariant is false of, in every model
+where the module's constants and the run's states are as ref has them.
+The module, its initial predicate's conjuncts, its actions and the
+invariants are of the fragment. -/
+theorem invariant_violated {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+    (hu : md.univ = none)
+    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    {x d} (h : md.ReportsInvariant x d) (he : ∀ e, (x, e) ∈ md.invariants → InvE θ (opsOf defs S) Rs defs e) :
+    ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
+      M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ Γ, M.Wf ι q.2) → M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs →
+      (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
+      (¬ Core θ (opsOf defs S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) → 
+      (specSys M ι Γ defs md).init (p 0) ∧ (∀ i < k, (specSys M ι Γ defs md).step (p i) (p (i + 1))) ∧
+      ¬ M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι (p k) (p k))) := by
+  obtain ⟨e, init, outside, hxe, hin, hw⟩ := Model.reports_invariant h
+  have run : ∃ is, md.initStates = .ok is ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), p 0 ∈ is ∧
+      (∀ i < k, ∃ ss, md.steps (p i) = .ok ss ∧ p (i + 1) ∈ ss) ∧ Ref.holds md.c (p k) none [] e = .ok false := by
+    rcases hw with ⟨k, s, -, hr, hf⟩ | ⟨-, t, is, his, ht, -, hf⟩ | ⟨k, s, ss, t, -, hr, hss, hts, -, -, hf⟩
+    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
+      exact ⟨is, his, k, p, h0, hs, hk ▸ hf⟩
+    · exact ⟨is, his, 0, fun _ => t, ht, fun _ h => absurd h (Nat.not_lt_zero _), hf⟩
+    · obtain ⟨is, his, p, h0, hs, hk⟩ := reach_run hin hr
+      refine ⟨is, his, k + 1, fun i => if i ≤ k then p i else t, by simpa using h0, fun i hi => ?_,
+        show Ref.holds md.c (if k + 1 ≤ k then p (k + 1) else t) none [] e = .ok false by rw [if_neg (by omega)]; exact hf⟩
+      by_cases e' : i + 1 ≤ k
+      · simp only [Nat.le_of_succ_le e', e', ↓reduceIte]; exact hs i (by omega)
+      · have : i = k := by omega
+        subst this
+        simp only [Nat.le_refl, ↓reduceIte, e', hk]
+        exact ⟨ss, hss, hts⟩
+  obtain ⟨is, his, k, p, h0, hs, hf⟩ := run
+  refine ⟨e, hxe, k, p, fun V M hM ι hι hΓw hsol hpw hW => ?_⟩
+  obtain ⟨ok, hinit, hstep⟩ := run_sound mo hc hwd hwv hu hi hb his h0 hs V M hM ι hι hΓw hsol hpw
+  refine ⟨hinit, hstep, ?_⟩
+  intro hh
+  exact absurd ((invariant_den mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol (ok k (Nat.le_refl _)) (he _ hxe) hW
+    hf).1 hh) Bool.false_ne_true
 
 universe u in
 /-- Where `ref model` reports a property holds, of a module and

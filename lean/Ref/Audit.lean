@@ -152,9 +152,11 @@ namespace Ref
 -- (`Ref/Spec/Module.lean`), where each operator has one that satisfies its definition (`Solvable`;
 -- so has each that does not apply itself: `ModOk.solvable`).
 #assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_substs Spec.Model.ModOk.solvable
--- An invariant `ref model` reports violated, of a module, specification and invariant of the fragment, is false at
--- a state a run of the specification reaches, in every model where the constants and the run's states are as
--- ref has them (`Ref/Spec/Verdict.lean`).
+-- An invariant `ref model` reports violated, of a module and specification of the fragment, the invariant of it
+-- or `ENABLED` of it (`InvE`), is false at a state a run of the specification reaches, in every model where the
+-- constants and the run's states are as ref has them, and, of `ENABLED`, that tells apart the values ref tells
+-- apart (`Ref/Spec/Complete.lean`).
+#assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.den_local_atom Spec.Model.invariant_den
 #assert_axioms Spec.Model.invariant_violated
 -- An invariant `ref model` reports not violated holds at every state of every behavior of the specification, in
 -- every model where the constants are as ref has them: each state a model allows, ref enumerates, of ref's values
@@ -171,7 +173,7 @@ namespace Ref
 #assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds Spec.Model.property_holds_model
 #assert_axioms Spec.Model.atom_holds Spec.Model.property_violated_model
 -- Checkers of the fragment answer true only of its expressions (`Ref/Spec/Decide.lean`).
-#assert_axioms Spec.Model.atomOk?_sound Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
+#assert_axioms Spec.Model.atomOk?_sound Spec.Model.invOk?_sound Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
 #assert_axioms Spec.Model.mentions?_complete Spec.Model.laterOk?_sound Spec.Model.modOk?_sound Spec.Model.specOk?_sound
 -- An invariant `ref model` reports violated, of a configuration giving constants values, where the checkers find
 -- the module and what it checks of the fragment, is false at a state a run of the specification reaches

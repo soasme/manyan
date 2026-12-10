@@ -609,6 +609,30 @@ theorem ModOk.defsRep {ι : _root_.String → U} {Γ : List (_root_.String × Va
   defsRep_scopeOf (fun p hp => ⟨(mo.hΓ p hp).1, (mo.hΓ p hp).2.1, (mo.hΓ p hp).2.2, hw p hp⟩) mo.hn mo.hr mo.hRs mo.hc
     mo.hm hsol
 
+/-- A definition without parameters: ref reads its name as its body, and
+the module's scope gives the name the body's meaning in a scope that
+agrees with it on what the body mentions. -/
+theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {y : _root_.String} {d : Expr}
+    (hq : (y, [], d) ∈ defs) (κ : Scope U) :
+    (modWorld Γ defs vars).defs.lookup y = some (.expr d []) ∧
+      ∃ Δ₀, (M.scopeOf κ defs).lookup y = some (.exp (M.den Δ₀ d)) ∧ Agree Δ₀ (M.scopeOf κ defs) d := by
+  have hg : Γ.lookup y = none := lookup_of_not_mem fun h => by
+    obtain ⟨p, hp, e⟩ := List.mem_map.1 h
+    exact (mo.hΓ p hp).2.1 (e ▸ List.mem_map_of_mem (f := (·.1)) hq)
+  refine ⟨?_, ?_⟩
+  · rw [modWorld, List.lookup_append, constEnv, lookup_map_snd _ y Γ, hg, defsEnv_some mo.hn hq]; rfl
+  obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hq
+  have hn' := hsplit ▸ mo.hn
+  simp only [List.map_append, List.map_cons, List.nodup_append, List.nodup_cons, List.mem_cons] at hn'
+  obtain ⟨hlater, hself⟩ := mo.hm pre _ post hsplit
+  refine ⟨M.scopeOf κ pre, ?_, fun x hx => ?_⟩
+  · rw [hsplit, scopeOf_append, scopeOf_cons, scopeOf_lookup hn'.2.1.1]; simp [List.lookup, meaningOf]
+  · rw [hsplit, scopeOf_append, scopeOf_cons, scopeOf_lookup fun h => hlater x h hx]
+    have : (x == y) = false := by
+      rw [beq_eq_false_iff_ne]; rintro rfl; exact hself rfl hx
+    simp only [List.lookup, this]
+
 /-- A module none of whose definitions applies itself is `Solvable`: each
 operator's definition is satisfied by the operator it gives. -/
 theorem ModOk.solvable {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}

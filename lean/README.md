@@ -755,9 +755,12 @@ them (`Wf`).
 reports an invariant violated, by its whole search or one cut short, a run of the specification, its initial
 predicate and each step its actions allow, ends at a state the
 invariant is false of, in every such model. Its premises are checkers
-that run (`modOk?`, `specOk?`): the module's definitions, its initial
-predicate, actions, invariants and constraints are of the fragment `Core` and its set
-expressions `SetE` (`Ref/Spec/Correct.lean`); the configuration gives
+that run (`modOk?`, `specOk?`, `invOk?`): the module's definitions, its initial
+predicate, actions and constraints are of the fragment `Core` and its set
+expressions `SetE` (`Ref/Spec/Correct.lean`), and the invariant is of
+it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
+or names a definition that is (`InvE`; of `ENABLED`, in a model that
+tells apart the values `ref` tells apart); the configuration gives
 constants values and substitutes definitions `C <- D`. The definitions
 are taken in an order the checker is given in which each mentions only
 those before it, as `ref`'s flattening may put an instance's definitions
@@ -802,7 +805,7 @@ every step one it allows, is a run of `ref`'s search, of `ref`'s values
 run as *Specifying Systems* defines the temporal operators (`TSat`).
 `model_property_holds_model`: where the atoms of the formula `ref model`
 searched for, the fairness and the property's negation as `toLtl` writes
-them, are of the fragment, `ENABLED` of one, or `~`, `/\`, `\/` and `=>`
+them, are of the fragment, `ENABLED` of one, or `~`, `<=>`, `/\`, `\/` and `=>`
 of such (`AtomE`, `atomOk?`; `atomE_den`: where `ref` finds one `TRUE`
 or `FALSE`, so is it in the model), each with the
 values a quantifier binds in it, as `\A i \in S : WF_v(A(i))` binds `i`

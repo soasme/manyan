@@ -682,6 +682,7 @@ def atomOk? (θ : _root_.String → List Bool) (O R : List _root_.String) (e : E
   core? θ O R e || match e with
   | .op "ENABLED" [y] => core? θ O R y
   | .op "~" [a] => atomOk? θ O R a
+  | .op "<=>" [a, b] => atomOk? θ O R a && atomOk? θ O R b
   | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && atomOk? θ O R a && atomOk? θ O R b
   | _ => false
 
@@ -692,31 +693,52 @@ theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? θ O R 
   split at h
   · exact .enabled (core?_sound h)
   · exact .not (atomOk?_sound h)
+  · simp only [Bool.and_eq_true] at h
+    exact .iff (atomOk?_sound h.1) (atomOk?_sound h.2)
   · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
     exact .conn (by rcases h.1.1 with (h | h) | h <;> simp [h]) (atomOk?_sound h.1.2) (atomOk?_sound h.2)
   · cases h
 
+/-- Whether an invariant is of `InvE`. -/
+def invOk? (θ : _root_.String → List Bool) (O R : List _root_.String)
+    (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
+  atomOk? θ O R e || match e with
+  | .name y => match defs.lookup y with
+    | some ([], d) => atomOk? θ O R d
+    | _ => false
+  | _ => false
+
+theorem invOk?_sound {O R : List _root_.String} {defs : List (_root_.String × List _root_.String × Expr)} {e : Expr}
+    (h : invOk? θ O R defs e = true) : InvE θ O R defs e := by
+  unfold invOk? at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact .atom (atomOk?_sound h)
+  split at h
+  · split at h
+    · exact .name (mem_of_lookup ‹_›) (atomOk?_sound h)
+    · cases h
+  · cases h
+
 /-- Whether what `ref model` checks of the module is of the fragment: its
-initial predicate's conjuncts, its actions, invariants and constraints,
-with no universe (`invariant_violated`'s premises). -/
+initial predicate's conjuncts, its actions and constraints, with no
+universe. -/
 def specOk? (θ : _root_.String → List Bool) (O R : List _root_.String) (md : Ref.Model) : Bool :=
   md.univ.isNone &&
   md.init.all (fun f => match f with
     | .atom (e, ρ) _ => ρ.isEmpty && core? θ O R e
     | _ => false) &&
   md.box.all (fun a => a.2.isEmpty && core? θ O R a.1) &&
-  md.invariants.all (fun q => core? θ O R q.2) &&
   (md.constraints ++ md.actionConstraints).all (core? θ O R)
 
 theorem specOk?_sound {O R : List _root_.String} {md : Ref.Model} (h : specOk? θ O R md = true) :
     md.univ = none ∧ (∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ O R e) ∧
-    (∀ a ∈ md.box, a.2 = [] ∧ Core θ O R a.1) ∧ (∀ x e, (x, e) ∈ md.invariants → Core θ O R e) ∧
+    (∀ a ∈ md.box, a.2 = [] ∧ Core θ O R a.1) ∧
     (∀ e ∈ md.constraints, Core θ O R e) ∧ (∀ e ∈ md.actionConstraints, Core θ O R e) := by
   simp only [specOk?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff,
     List.mem_append] at h
-  obtain ⟨⟨⟨⟨hu, hi⟩, hb⟩, he⟩, hk⟩ := h
+  obtain ⟨⟨⟨hu, hi⟩, hb⟩, hk⟩ := h
   refine ⟨hu, fun f hf => ?_, fun a ha => ⟨(hb a ha).1, core?_sound (hb a ha).2⟩,
-    fun x e hm => core?_sound (he _ hm), fun e h => core?_sound (hk e (.inl h)),
+    fun e h => core?_sound (hk e (.inl h)),
     fun e h => core?_sound (hk e (.inr h))⟩
   have := hi f hf
   split at this
@@ -819,13 +841,15 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
       (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
-    {x d} (h : md.ReportsInvariant x d) :
+    {x d} (h : md.ReportsInvariant x d) (hinv : ∀ e, (x, e) ∈ md.invariants → invOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs
+      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e = true) :
     ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
       M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
+      (¬ Core θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) →
       (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).init (p 0) ∧
       (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
@@ -833,8 +857,10 @@ theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts
       ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, he, hk, hak⟩ := specOk?_sound hspec
-  exact invariant_violated (modOk?_sound hok) hc hwd hv hu hi hb he h
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  exact invariant_violated (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hi hb h fun e he => invOk?_sound (hinv e he)
 
 universe u in
 /-- Where `ref model` reports an invariant of a module not violated, of
@@ -852,11 +878,13 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = 
     (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
       (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
     (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
-    {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants) (hx : ∀ d, (x, d) ∉ r.invariants) :
+    {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants)
+    (hinv : invOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e = true) (hx : ∀ d, (x, d) ∉ r.invariants) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
       M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
+      (¬ Core θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) →
       ∀ b : _root_.Nat → _root_.String → V,
       modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
@@ -865,8 +893,10 @@ theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = 
       ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, he, hk, hak⟩ := specOk?_sound hspec
-  exact invariant_holds (modOk?_sound hok) hc hwd hv hu hk hak hi hb he h hxe hx
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
+  exact invariant_holds (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb h hxe (invOk?_sound hinv) hx
 
 universe u in
 /-- Where `ref model` reports a deadlock, of such a configuration, and the
@@ -893,7 +923,7 @@ theorem model_deadlock_reached {m : Module} {cfg : Config} (h2 : cfg.modConsts =
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
         ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   exact deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h
 
 universe u in
@@ -922,7 +952,7 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h2 : cfg.modConsts = []
       ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
         M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨b k, m', false⟩) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   exact deadlock_free (modOk?_sound hok) hc hwd hv hu hk hak hi hb (nextOk?_sound hnext) hdl h hd hna
 
 universe u in
@@ -952,7 +982,7 @@ theorem model_property_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = [
           b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
         ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
-  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   exact property_holds (modOk?_sound hok) hc hwd hv hu hk hak hi hb h hx
 
 universe u in
@@ -987,7 +1017,7 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modCons
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
     hd''.symm hv''.symm hi hb h hx
   exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, atomOk?_sound h2⟩)⟩
@@ -1029,7 +1059,7 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, -, hk, hak⟩ := specOk?_sound hspec
+  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
     hd''.symm hv''.symm hi hb h hx
   exact ⟨e, f, hxe, hf, trace, j, hj, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, atomOk?_sound h2⟩)⟩
@@ -1136,7 +1166,8 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
   | none => ["not proved: the module or what is checked of it is not of the fragment"]
   | some (order, S, Rs) =>
     let θ := kindsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order)
-    let O := opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S
+    let defs := reorder (substDefs cfg.substs m.defs ++ m.defs) order
+    let O := opsOf defs S
     let atoms : Ltl (Expr × Env) → List (Expr × Env) := fun f =>
       let rec go : Ltl (Expr × Env) → List (Expr × Env)
         | .atom a _ => [a] | .tt | .ff => []
@@ -1147,7 +1178,8 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
     let recur := if (substDefs cfg.substs m.defs ++ m.defs).any (fun q => mentions? q.1 q.2.2) then
       " its recursive operators have solutions" else ""
     let proved := if recur.isEmpty then "proved" else "proved where" ++ recur
-    md.invariants.map (fun (x, _) => s!"invariant {x} {proved}") ++
+    md.invariants.map (fun (x, e) =>
+      if invOk? θ O Rs defs e then s!"invariant {x} {proved}" else s!"invariant {x} not proved") ++
     (if md.deadlock then
       [if nextOk? θ O Rs md then s!"deadlock {proved}" else "deadlock not proved"] else []) ++
     md.properties.map fun (x, e) =>
