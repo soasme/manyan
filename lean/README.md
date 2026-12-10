@@ -806,8 +806,12 @@ Not proved there yet:
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment; `RECURSIVE` operators; operators as
   arguments; a substitution for a built-in (`Nat <- NatOverride`).
-- The initial predicate is read at the moment `ref` reads it, the next
-  state from none, not shown to mean what it means of a state alone.
+
+`ref` evaluates the initial predicate as enumeration does, the state as
+the next from none (`Ltl.holdsInit`); the claims above read it, as TLA⁺
+does, of the state alone, as the invariants are (`stRep_init`: primed,
+`ref` reads nothing primed, so its state stands for the moment either
+way).
 
 ## Checked, not proved
 
@@ -822,12 +826,9 @@ What the proofs rest on but do not cover, each checked another way:
 - That each behavior of a specification is a run `ref model` searches,
   beyond the fragment (`behavior_run` proves it within).
   Enumeration is proved complete (`Model.initStates_iff`,
-  `Model.steps_iff`), but the initial predicate is evaluated as the
-  next state from none (`Ltl.holdsInit`), as enumeration evaluates it,
-  and that is not proved to mean what the same predicate means of the
-  first state; so `Model.check_holds_spec` takes the run to be one the
-  search found. `tests/ref_model_spec.py` compares the distinct states
-  and the depth with TLC's.
+  `Model.steps_iff`), but outside the fragment `Model.check_holds_spec`
+  takes the run to be one the search found. `tests/ref_model_spec.py`
+  compares the distinct states and the depth with TLC's.
 
 ## What it decides
 

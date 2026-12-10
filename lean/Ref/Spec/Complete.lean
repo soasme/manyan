@@ -20,10 +20,10 @@ open Ref
 variable {U : Type _} {M : Model U}
 
 /-- The moment of a step from `s` to the model's state `m`, or of none,
-`m` initial. -/
+of `m` alone. -/
 noncomputable def mom (M : Model U) (ι : _root_.String → U) : Option State → (_root_.String → U) → Moment U
   | some s, m => { cur := (M.moment ι s s).cur, nxt := m }
-  | none, m => { cur := m, nxt := m, primed := true }
+  | none, m => { cur := m, nxt := m }
 
 /-- The variables `t` gives, each a value whose meaning is `m`'s. -/
 def Part (M : Model U) (ι : _root_.String → U) (t : State) (m : _root_.String → U) : Prop :=
@@ -33,9 +33,10 @@ theorem stRep_part {ι : _root_.String → U} {vars : List _root_.String} {s : O
     {m : _root_.String → U} (hs : ∀ s0, s = some s0 → StateOk M ι vars s0)
     (ht : Part M ι t m) : StRep M ι (nextAt s t) (mom M ι s m) := by
   cases s with
-  | none => exact ⟨rfl, fun x v e => ht x v (by simpa using e), fun t' et x v e => by cases et; exact ht x v e⟩
+  | none => exact ⟨fun _ => rfl, fun x v e => ht x v (by simpa using e), fun h => by simp [nextAt] at h⟩
   | some s0 =>
-    exact ⟨rfl, fun x v e => stateOk_lookup (hs s0 rfl) (by simpa using e), fun t' et x v e => by cases et; exact ht x v e⟩
+    exact ⟨fun e => (by cases e), fun x v e => stateOk_lookup (hs s0 rfl) (by simpa using e),
+      fun _ t' et x v e => by cases et; exact ht x v e⟩
 
 theorem part_put {ι : _root_.String → U} {t : State} {m : _root_.String → U} (hp : Part M ι t m) (g : Gen) {x v}
     (r : Rep M ι v (m x)) : Part M ι (g.put t x v) m := by
@@ -1031,7 +1032,7 @@ def modelInit (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String
     (defs : List (_root_.String × List _root_.String × Expr)) (vars : List _root_.String) (md : Ref.Model)
     (m : _root_.String → U) : Prop :=
   (∀ x ∉ vars, m x = M.default) ∧ ∀ e pos, Ltl.atom (e, ([] : Env)) pos ∈ md.init →
-    (M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m, true⟩) ↔ pos = true)
+    (M.holds (M.sem (M.constScope ι Γ) defs e ⟨m, m, false⟩) ↔ pos = true)
 
 /-- A step of `md` in a model, to a state any of the model's: one every
 action of `md.box` allows. -/
@@ -1098,8 +1099,8 @@ theorem reached {Γ : List (_root_.String × Val)} {defs : List (_root_.String �
       obtain ⟨e', pos, rfl, ce'⟩ := hi f hfm
       simp only [Ltl.holdsInit, hc] at hff
       obtain ⟨b', eb, hpos⟩ := bind_ok hff
-      have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_init hok) ce' eb
-      have h2 : M.holds (M.sem (M.constScope ι Γ) defs e' (initMoment M ι u)) ↔ pos = true := by
+      have h1 := fragment_holds hM hι mo hΓw hwd rfl (stRep_init hok rfl) ce' eb
+      have h2 : M.holds (M.sem (M.constScope ι Γ) defs e' (M.moment ι u u)) ↔ pos = true := by
         have := hI e' pos hfm; rw [hbu] at this; exact this
       have hbp : b' = pos := Bool.eq_iff_iff.2 (h1.symm.trans h2)
       subst hbp
@@ -1512,7 +1513,7 @@ theorem enabled_iff {Γ : List (_root_.String × Val)} {defs : List (_root_.Stri
     have hf := anyOf_false hany _ (List.mem_map_of_mem hu)
     have := (fragment_holds hM hι mo hΓw hwd rfl (σ := .mk s (some u) false)
       (m := { cur := (M.moment ι s s).cur, nxt := t })
-      ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et x v e => by
+      ⟨fun e => (by cases e), fun _ _ e => stateOk_lookup hs (by simpa using e), fun _ t' et x v e => by
         cases et; show M.Rep ι v (t x); rw [hx x (hok _ (mem_of_lookup e)).1]; exact stateOk_lookup hok e⟩
         ce hf).1 ht
     cases this
@@ -1715,7 +1716,7 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
     cases hf₀
     have hbp : bb = pos := by simpa [pure, Except.pure] using hpos
     subst hbp
-    exact fragment_holds hM hι mo hΓw hwd hwv (stRep_init (ok 0)) ce eb
+    exact fragment_holds hM hι mo hΓw hwd hwv (stRep_init (ok 0) rfl) ce eb
   · have h1 := allM_true (hsteps i) _ hbe
     simp only [Ref.holds, hc] at h1
     exact (fragment_holds hM hι mo hΓw hwd hwv (stRep_step (ok i) (ok (i + 1))) (hb _ hbe).2 h1).2 rfl

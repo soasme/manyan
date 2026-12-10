@@ -278,12 +278,14 @@ theorem strictOp_vals {c : Ctx} {σ ρ o args v} (ho : o ≠ "app") (e : Ctx.op.
   cases e2; exact e3
 
 /-- A state of ref's stands for a moment of `den`'s: each variable it gives
-for its element, under a prime the next state's; and a name no variable
-(`vars`) the next moment keeps. -/
+for its element, under a prime the next state's, and, where it is not
+primed, so is the moment and the next state stands for the next moment.
+Primed, ref reads nothing primed (`x'`, `UNCHANGED` are `undef`), so the
+moment may be either. -/
 def StRep (M : Model U) (ι : _root_.String → U) : St → Moment U → Prop
-  | .mk cur nxt p, m => p = m.primed ∧
+  | .mk cur nxt p, m => (m.primed = true → p = true) ∧
     (∀ x v, (if p then nxt.bind (·.lookup x) else cur.lookup x) = some v → Rep M ι v (m.cur x)) ∧
-    (∀ t, nxt = some t → ∀ x v, t.lookup x = some v → Rep M ι v (m.nxt x))
+    (p = false → ∀ t, nxt = some t → ∀ x v, t.lookup x = some v → Rep M ι v (m.nxt x))
 
 /-- `IF x = 0 THEN a ELSE b`. -/
 def natIf (x : _root_.String) (a b : Expr) : Expr := .op "IF" [.op "=" [.name x, .int 0], a, b]
@@ -1670,7 +1672,8 @@ theorem unchanged_rep {n N O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) 
   unfold Ctx.unchanged at eb
   cases p
   · simp only [St.primed, St.cur, St.nxt, Bool.false_eq_true, ↓reduceIte] at eb
-    unfold prime; rw [← hp]; simp only [Bool.false_eq_true, ↓reduceIte]
+    have hmp : m.primed = false := by cases e : m.primed; rfl; exact absurd (hp e) (by simp)
+    unfold prime; rw [hmp]; simp only [Bool.false_eq_true, ↓reduceIte]
     split at eb
     · rename_i hk
       cases eb
@@ -1679,10 +1682,10 @@ theorem unchanged_rep {n N O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) 
     · obtain ⟨v1, e1, eb⟩ := bind_ok eb
       obtain ⟨v2, e2, eb⟩ := bind_ok eb
       have r1 := ihe (.mk cur nxt true) { m with cur := m.nxt, primed := true }
-        ⟨rfl, fun x v' hx => by
+        ⟨fun _ => rfl, fun x v' hx => by
           simp only [↓reduceIte, Option.bind_eq_some_iff] at hx
           obtain ⟨t, ht, hx⟩ := hx
-          exact hnxt t ht x v' hx, hnxt⟩ v1 e1
+          exact hnxt rfl t ht x v' hx, fun h => by cases h⟩ v1 e1
       have r2 := ihe _ m hs v2 e2
       exact eq_rep h hι r1 r2 eb
   · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
@@ -2062,12 +2065,13 @@ theorem eval_rep {n N : _root_.Nat}
     · simp only [St.primed, St.cur, St.nxt, Bool.false_eq_true, ↓reduceIte] at ev
       rw [den, l.2]
       show Rep M ι v (M.prime (M.den ρ' e) m)
-      unfold prime; rw [← hp]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ih (.mk cur nxt true) { m with cur := m.nxt, primed := true } ⟨rfl, fun x v' hx => ?_, hnxt⟩
-        ρ ρ' e v hr ce ev
+      have hmp : m.primed = false := by cases e : m.primed; rfl; exact absurd (hp e) (by simp)
+      unfold prime; rw [hmp]; simp only [Bool.false_eq_true, ↓reduceIte]
+      refine ih (.mk cur nxt true) { m with cur := m.nxt, primed := true } ⟨fun _ => rfl, fun x v' hx => ?_,
+        fun h => by cases h⟩ ρ ρ' e v hr ce ev
       simp only [↓reduceIte, Option.bind_eq_some_iff] at hx
       obtain ⟨t, ht, hx⟩ := hx
-      exact hnxt t ht x v' hx
+      exact hnxt rfl t ht x v' hx
     · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at ev
   | @unchanged _ _ e ce =>
     generalize hc : tie Oracle.exec w n = c at ih ev
@@ -2583,7 +2587,8 @@ theorem sem_sound {OD RD : List _root_.String} (hD : DefsRep M ι w.defs Δ' OD 
     have := hr _ (mem_of_lookup e)
     rw [e]; exact ⟨this.2.1, this.2.2, rfl⟩
   exact ev_sound h hι (Δ := w.defs) rfl hv (n := n) (N := n) (σ := .mk s t false) (m := M.moment ι s (t.getD s))
-    ⟨rfl, fun x v e => rep s hs x v (by simpa using e), fun t' et x v e => by subst et; exact rep t' (ht t' rfl) x v e⟩
+    ⟨fun e => (by cases e), fun x v e => rep s hs x v (by simpa using e),
+      fun _ t' et x v e => by subst et; exact rep t' (ht t' rfl) x v e⟩
     (.nil hD) (Nat.le_refl _) ce ev
 end
 

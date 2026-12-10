@@ -15,19 +15,13 @@ open Ref
 
 variable {U : Type _} {M : Model U}
 
-/-- The moment ref reads an initial predicate at: `s` as the next state,
-of none. `den` reads `primed` only to make a prime under a prime
-`default`, so of an initial predicate, a state predicate, it is `s`. -/
-noncomputable def initMoment (M : Model U) (ι : _root_.String → U) (s : State) : Moment U :=
-  { M.moment ι s s with primed := true }
-
 /-- The specification of `md`, as `sem` means it in the module: its
 initial predicate's conjuncts true or false as they say, each step one
 every action of `md.box` allows. -/
 def specSys (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val))
     (defs : List (_root_.String × List _root_.String × Expr)) (md : Ref.Model) : Sys State where
   init s := ∀ e pos, Ltl.atom (e, ([] : Env)) pos ∈ md.init →
-    (M.holds (M.sem (M.constScope ι Γ) defs e (initMoment M ι s)) ↔ pos = true)
+    (M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι s s)) ↔ pos = true)
   step s t := ∀ e, (e, ([] : Env)) ∈ md.box → M.holds (M.sem (M.constScope ι Γ) defs e (M.moment ι s t))
 
 section
@@ -51,15 +45,19 @@ theorem stateOk_none {ι : _root_.String → U} {s : State} (hs : StateOk M ι v
 
 theorem stRep_step {ι : _root_.String → U} {s t : State} (hs : StateOk M ι vars s) (ht : StateOk M ι vars t) :
     StRep M ι (.mk s (some t) false) (M.moment ι s t) :=
-  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup ht e⟩
+  ⟨fun e => (by cases e), fun _ _ e => stateOk_lookup hs (by simpa using e),
+    fun _ t' et _ _ e => by cases et; exact stateOk_lookup ht e⟩
 
 theorem stRep_state {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) :
     StRep M ι (.mk s none false) (M.moment ι s s) :=
-  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' (et : none = some t') => absurd et (by simp)⟩
+  ⟨fun e => (by cases e), fun _ _ e => stateOk_lookup hs (by simpa using e),
+    fun _ t' (et : none = some t') => absurd et (by simp)⟩
 
-theorem stRep_init {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) :
-    StRep M ι (.mk [] (some s) true) (initMoment M ι s) :=
-  ⟨rfl, fun _ _ e => stateOk_lookup hs (by simpa using e), fun t' et _ _ e => by cases et; exact stateOk_lookup hs e⟩
+/-- An initial state, as ref evaluates the initial predicate, stands for
+every moment that has it current, primed or not, whatever the next. -/
+theorem stRep_init {ι : _root_.String → U} {s : State} (hs : StateOk M ι vars s) {m : Moment U}
+    (hm : m.cur = (M.moment ι s s).cur) : StRep M ι (.mk [] (some s) true) m :=
+  ⟨fun _ => rfl, fun _ _ e => by rw [hm]; exact stateOk_lookup hs (by simpa using e), fun h => by cases h⟩
 
 /-- What ref gives an expression of the fragment in the module, at a
 moment its state stands for, every model gives it. -/
@@ -158,7 +156,7 @@ theorem run_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     cases hf₀
     have hbp : b = pos := by simpa [pure, Except.pure] using hpos
     subst hbp
-    exact fragment_holds hM hι mo hΓw hwd rfl (stRep_init (ok 0 (Nat.zero_le _))) ce eb
+    exact fragment_holds hM hι mo hΓw hwd rfl (stRep_init (ok 0 (Nat.zero_le _)) rfl) ce eb
   · obtain ⟨ss, hss, hm⟩ := hs i hik
     obtain ⟨-, -, -, hst⟩ := (Model.steps_iff mono_exec apart_exec hc hu (good i (by omega)).2.1 hss _).1 hm
     have h1 := allM_true hst _ hbe
