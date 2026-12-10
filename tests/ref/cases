@@ -18,6 +18,7 @@ Strong weak.tlc
 Guarded guarded_cycle.itf.json
 Guarded guarded_cycle.itf.json U
 Partial partial.itf.json
+UndefInit partial.itf.json
 DieHard diehard_diff.tlc
 Alias alias.tlc
 AliasHidden alias.tlc
