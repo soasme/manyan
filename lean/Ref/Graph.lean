@@ -326,6 +326,21 @@ theorem outsideOf_mem {levels init p t d} (h : (p, t, d) ∈ outsideOf levels in
     rw [List.mem_zipIdx_iff_getElem?] at hlk
     exact .inr ⟨k, v, ⟨l, by simpa using hlk, hv⟩, rfl, ht, rfl⟩
 
+/-- The states the search finds in the constraints, of level `k` at
+`k + 1`, and the steps from them, at `k + 2`. -/
+theorem insideOf_mem {levels p t d} (h : (p, t, d) ∈ insideOf levels) :
+    ∃ k v, At levels k v ∧ (p = none ∧ t = v.1 ∧ d = k + 1 ∨ p = some v.1 ∧ t ∈ v.2.1 ∧ d = k + 2) := by
+  unfold insideOf at h
+  obtain ⟨⟨l, k⟩, hlk, h⟩ := List.mem_flatMap.1 h
+  obtain ⟨v, hv, h⟩ := List.mem_flatMap.1 h
+  rw [List.mem_zipIdx_iff_getElem?] at hlk
+  refine ⟨k, v, ⟨l, by simpa using hlk, hv⟩, ?_⟩
+  rcases List.mem_cons.1 h with e | h
+  · cases e; exact .inl ⟨rfl, rfl, rfl⟩
+  · obtain ⟨t', ht, e⟩ := List.mem_map.1 h
+    cases e
+    exact .inr ⟨rfl, ht, rfl⟩
+
 /-- An invariant `Model.errors` reports violated at depth `d` is false at
 a state of the levels there: one of level `d - 1`, or one outside the
 constraints found at `d`. -/
@@ -638,13 +653,13 @@ theorem mapM_mem {α β} {f : α → M β} : ∀ {l : List α} {r}, l.mapM f = .
         · obtain ⟨x, hx, e⟩ := mapM_mem hl y hy
           exact ⟨x, .tail _ hx, e⟩
 
-/-- Each property's verdict `ref model` prints: violated where a state
-outside the constraints violates it (`outsideViolates`), else where the
+/-- Each property's verdict `ref model` prints: violated where a state or
+step TLC checks as it finds it violates it (`boxViolates`), else where the
 search of the product finds a fair violation (`Model.violatedIn`). -/
 theorem Model.check_prop {md : Model} {v} (h : md.check = .ok v) {x b} (hm : (x, .ok b) ∈ v.properties) :
     ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
-      (outsideViolates md.c (outsideOf levels init) e = .ok true ∧ b = false ∨
-       outsideViolates md.c (outsideOf levels init) e = .ok false ∧
+      (boxViolates md.c (md.found levels init) e = .ok true ∧ b = false ∨
+       boxViolates md.c (md.found levels init) e = .ok false ∧
          md.violatedIn (graph levels) e = .ok !b) := by
   have peel : ∀ {α β} {x : M α} {f : α → M β} {r}, x >>= f = .ok r → ∃ a, x = .ok a ∧ f a = .ok r := by
     intro α β x f r h
@@ -757,18 +772,18 @@ theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, 
   obtain ⟨init, f, hi, hf, hn⟩ := Model.violatedIn_false hx hv
   exact ⟨e, init, outside, f, hxe, hi, hf, hn⟩
 
-/-- A state outside the constraints violates `[]P` or `[][A]_v`: `P` is
-false at one, or `A` at the step to one. -/
-theorem outsideViolates_true {c : Ctx} {outside e} (h : outsideViolates c outside e = .ok true) :
-    (∃ p ρ, boxOf c e = .ok (some (p, ρ, false)) ∧ ∃ q t d, (q, t, d) ∈ outside ∧ holds c t none ρ p = .ok false) ∨
-    (∃ a ρ, boxOf c e = .ok (some (a, ρ, true)) ∧ ∃ s t d, (some s, t, d) ∈ outside ∧
+/-- A state or step of `found` violates `[]P` or `[][A]_v`: `P` is false
+at a state, or `A` at a step. -/
+theorem boxViolates_true {c : Ctx} {found e} (h : boxViolates c found e = .ok true) :
+    (∃ p ρ, boxOf c e = .ok (some (p, ρ, false)) ∧ ∃ q t d, (q, t, d) ∈ found ∧ holds c t none ρ p = .ok false) ∨
+    (∃ a ρ, boxOf c e = .ok (some (a, ρ, true)) ∧ ∃ s t d, (some s, t, d) ∈ found ∧
       holds c s (some t) ρ a = .ok false) := by
   have neg : ∀ {x : M Bool}, (do pure !(← x) : M Bool) = .ok true → x = .ok false := by
     intro x hx
     cases x with
     | error => cases hx
     | ok b => cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
-  unfold outsideViolates at h
+  unfold boxViolates at h
   cases hb : boxOf c e with
   | error => simp [hb, bind, Except.bind] at h
   | ok r =>
@@ -808,13 +823,14 @@ theorem Model.violatedIn_true {md : Model} {g e} (h : md.violatedIn g e = .ok tr
     · simp [hv, unknown, throw, throwThe, MonadExceptOf.throw] at h
     · exact ⟨_, j, hv⟩
 
-/-- Where `ref model` says a property is violated, a state outside the
-constraints violates its `[]P` or `[][A]_v`, or a fair behavior of the
+/-- Where `ref model` says a property is violated, a state or step TLC
+checks as it finds it (`insideOf_mem`, `outsideOf_mem`) violates its `[]P`
+or `[][A]_v`, or a fair behavior of the
 specification violates it: a lasso `validate` accepts
 (`Model.validate_sound`). -/
 theorem Model.check_violated {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, .ok false) ∈ v.properties) :
     ∃ levels init e, md.explore = .ok (levels, init) ∧ (x, e) ∈ md.properties ∧
-      (outsideViolates md.c (outsideOf levels init) e = .ok true ∨
+      (boxViolates md.c (md.found levels init) e = .ok true ∨
        ∃ trace j, md.validate trace (some j) (some e) true = .ok true) := by
   obtain ⟨levels, init, e, hx, hxe, ⟨ho, _⟩ | ⟨_, hv⟩⟩ := Model.check_prop h hm
   · exact ⟨levels, init, e, hx, hxe, .inl ho⟩

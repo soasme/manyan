@@ -1,0 +1,8 @@
+states 2
+init 1
+depth 2
+property Stay violated
+property NotOne violated
+property Not5 holds
+property Never9 violated
+property Ends holds

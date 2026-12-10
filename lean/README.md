@@ -84,7 +84,10 @@ extends `X` too, TLC gives the instance `X`'s constant definitions with
 the specification's constants, not the instance's; `ref` substitutes
 them. `CONSTRAINT` is TLC's, not TLA⁺'s:
 a state outside it is checked against the invariants, the step to it
-against the action properties, and it is not explored.
+against the action properties, and it is not explored. Where there are
+constraints, a property's `[]P` and `[][A]_v` are checked, as TLC checks
+them, on each state and step found, in them or not: a behavior of the
+constrained graph need not be fair (`ConstrainedFair`).
 
 With no universe the levels may never end. `ref model` then searches 16
 levels, then 256, 4096 and 65536, until the search ends or its levels
@@ -171,8 +174,8 @@ behavior of the specification, it satisfies the fairness and it
 violates the property, as `Ltl.Sat` defines them
 (`Model.validate_sound`). A lasso that does not pass, or a search
 `checkNone` rejects, is `unknown`. So each violation `ref model` reports
-is such a lasso, or a state outside the constraints at which the
-property's `[]P` or `[][A]_v` is false (`Model.check_violated`). A
+is such a lasso, or a state or step TLC checks as it finds it at which
+the property's `[]P` or `[][A]_v` is false (`Model.check_violated`). A
 property ref cannot decide is reported on its own, `property P unknown:
 why`, and the verdicts on the invariants, a deadlock and the other
 properties stand. A verdict that rests on a value TLA⁺ leaves open is
@@ -268,7 +271,7 @@ shows (`Flip`), each form TLC enumerates (`Gen`), a condition TLC cannot
 enumerate, which ref decides once the state is whole (`Ungen`,
 `Guarded`, and `Undecided` for `IF` and `CASE`), an initial predicate that reads a variable before giving it
 (`Order`), `(ENABLED A)'` (`PrimedEnabled`), state and action
-constraints (`Constrained`), stuttering forever (`Stutter`), a function
+constraints (`Constrained`, `ConstrainedProps`, `ConstrainedFair`), stuttering forever (`Stutter`), a function
 applied outside its domain (`Partial`), an operator of a module not
 extended (`NoExt`), and traces with a wrong initial state, step, loop or
 `-difftrace` state. `make mutants-ref` builds `ref` with a plausible bug

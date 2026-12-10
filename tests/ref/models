@@ -41,6 +41,7 @@ FunDef
 InstanceParams
 InstanceDeclared
 ConstrainedProps
+ConstrainedFair
 AssumeNamedFalse
 Keeps
 OverrideIn

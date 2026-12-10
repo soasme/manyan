@@ -1009,13 +1009,26 @@ def leastBad (outside : List (Option State × State × Nat)) (found : Option Nat
     M (Option Nat) :=
   outside.foldlM (init := found) fun l (_, t, d) => do pure (if ← bad t then some (min d (l.getD d)) else l)
 
-/-- Whether a state outside the constraints violates the property `e`:
-it is no behavior's, but TLC checks `[]P` on it, and `[][A]_v` on the
-step to it. -/
-def outsideViolates (c : Ctx) (outside : List (Option State × State × Nat)) (e : Expr) : M Bool := do
+/-- The states the search finds in the constraints, each of level `d` at
+`d + 1`, and the steps from them, at `d + 2`. -/
+def insideOf (levels : List (List (Visit State (List State)))) : List (Option State × State × Nat) :=
+  levels.zipIdx.flatMap fun (l, d) => l.flatMap fun (s, ins, _) => (none, s, d + 1) :: ins.map (some s, ·, d + 2)
+
+/-- The states and steps on which TLC checks a property's `[]P` and
+`[][A]_v` as it finds them: those outside the constraints, which are no
+behavior's, and, where there are constraints, those in them, which need
+not be a fair behavior's. -/
+def Model.found (md : Model) (levels : List (List (Visit State (List State)))) (initOutside : List State) :
+    List (Option State × State × Nat) :=
+  outsideOf levels initOutside ++
+    if md.constraints.isEmpty && md.actionConstraints.isEmpty then [] else insideOf levels
+
+/-- Whether a state of `found` violates the property `e`'s `[]P`, or a
+step of it its `[][A]_v`. -/
+def boxViolates (c : Ctx) (found : List (Option State × State × Nat)) (e : Expr) : M Bool := do
   match ← boxOf c e with
-  | some (p, ρ, false) => outside.anyM fun (_, t, _) => do pure !(← holds c t none ρ p)
-  | some (a, ρ, true) => outside.anyM fun
+  | some (p, ρ, false) => found.anyM fun (_, t, _) => do pure !(← holds c t none ρ p)
+  | some (a, ρ, true) => found.anyM fun
       | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
       | (none, _, _) => pure false
   | none => pure false
@@ -1044,7 +1057,7 @@ def Model.check (md : Model) : M Verdict := outcome do
   let g := graph levels
   let (invariants, deadlock) ← md.errors levels initOutside
   let properties := md.properties.map fun (x, e) => (x, outcome do
-    pure !(← if ← outsideViolates md.c (outsideOf levels initOutside) e then pure true else md.violatedIn g e))
+    pure !(← if ← boxViolates md.c (md.found levels initOutside) e then pure true else md.violatedIn g e))
   pure { states := g.states.size, init := g.init.length, depth := levels.length,
          invariants, deadlock, properties }
 
