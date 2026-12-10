@@ -473,7 +473,10 @@ which violation is reported and its trace, is the same for every N. Levels
 smaller than 256 states are expanded by Manyan alone.
 
 What a spec reads of the search itself is TLC's with N workers, and
-depends on N, as TLC's does. Each worker has its own `TLCSet` registers:
+depends on N, as TLC's does. A worker interns a string no state held
+before as Manyan does, in a table they share: strings are ordered as they
+are first made, by whichever process makes one first, so sets of them
+may print in another order with workers, as TLC's. Each worker has its own `TLCSet` registers:
 expanding a state, a worker sets and reads its own; Init, `ASSUME` and the
 postconditions set all of them and read worker 0's, which is Manyan's; and
 `TLCGet("all")` and `"all:named"` give each register's value in each of
