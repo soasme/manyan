@@ -18150,7 +18150,7 @@ static int nposts;
    -1 where never evaluated. */
 static Check *possibles;
 static int npossibles;
-static int64_t *possible_counts;
+static int64_t *possible_counts, *possibles_before;   /* before: as a worker began a state */
 
 /* Counts an evaluation of a _POSSIBLE predicate, which TLC adds to the
    constraints, as satisfied. */
@@ -18938,10 +18938,31 @@ static int ncov_lets;
 static Expr *cov_enumerated;   /* the set gen enumerates once it is evaluated */
 static EvalFn eval_cov_fns[K_WHILE + 1];
 
+static Cov **cov_all;   /* every node, in the order made: the same in every worker */
+
+/* Adds by to a count. A worker expanding a state notes it, to undo if the
+   search expands the state again. */
+typedef struct { int64_t *at, by; } CovUndo;
+static int cov_noting;   /* a worker expanding a state with coverage */
+static CovUndo *cov_undos;
+static size_t ncov_undos, capcov_undos;
+static void cov_undo_note(int64_t *at, int64_t by) {
+    if (ncov_undos == capcov_undos) {
+        capcov_undos = capcov_undos ? 2 * capcov_undos : 256;
+        cov_undos = xrealloc(cov_undos, sizeof(CovUndo) * capcov_undos);
+    }
+    cov_undos[ncov_undos++] = (CovUndo){at, by};
+}
+static inline void cov_inc(int64_t *at, int64_t by) {
+    *at += by;
+    if (__builtin_expect(cov_noting, 0)) cov_undo_note(at, by);
+}
+
 /* A node for e, the last under up if any. */
 static Cov *cov_add(Cov *up, Expr *e) {
     Cov *n = NEW(Cov);
-    ncov++;
+    if (!(ncov & (ncov - 1))) cov_all = xrealloc(cov_all, sizeof(Cov *) * (size_t)(ncov ? 2 * ncov : 1));
+    cov_all[ncov++] = n;
     n->e = e, n->up = up, n->root = up ? up->root : n;
     n->mark.kind = X_BOOL, n->mark.num = 1, n->mark.made = COV_MARK;
     if (!up) return n;
@@ -19153,7 +19174,7 @@ static void cov_bound_args(Expr *e, Ctx c, Cov *n) {
     for (int i = 0; i < e->n; i++) {
         Env *b = e->args[i]->kind == K_BOUND ? env_find(c.env, e->args[i]->def) : NULL;
         Cov *a = b && b->v && !b->stateful ? cov_find(n, e->args[i]) : NULL;
-        if (a && a != n) a->count++;
+        if (a && a != n) cov_inc(&a->count, 1);
     }
 }
 
@@ -19172,14 +19193,14 @@ static void cov_fcnset(Cov *n, Expr *e, Value *v) {
     if (!enumerable(v->u.l.a) || !enumerable(v->u.l.b)) return;   /* TLC fails enumerating it */
     int64_t d = set_size(v->u.l.a), r = set_size(v->u.l.b), p = 1;
     if (d < 0 || r < 0) return;
-    if (!d) { n->cost++; return; }
+    if (!d) { cov_inc(&n->cost, 1); return; }
     if (!r) return;
     Cov *t = e->args[1]->kind == X_SETENUM ? cov_find(n, e->args[1]) : NULL;
     for (int64_t i = 0; i < d; i++) {
-        if (t) t->cost += 1 + p * r + (i ? p : 0);   /* the first, the steps, the steps after a reset */
+        if (t) cov_inc(&t->cost, 1 + p * r + (i ? p : 0));   /* the first, the steps, the steps after a reset */
         p = p * r > INT32_MAX ? INT32_MAX : p * r;
     }
-    n->cost += d * p;
+    cov_inc(&n->cost, d * p);
 }
 
 /* A LET definition's value, as TLC's, at a reference e made from n: of a
@@ -19218,13 +19239,13 @@ static Value *eval_cov(Expr *e, Ctx c) {
         cov_at = r;
         Value *v = eval_cov(e, c);
         cov_at = NULL;
-        if (r->rel == 'C' && v->kind == V_BOOL) *(v->u.i ? &r->cost : &r->count) += 1;
+        if (r->rel == 'C' && v->kind == V_BOOL) cov_inc(v->u.i ? &r->cost : &r->count, 1);
         return v;
     }
     Cov *n = cov_find(at, e);
     /* As TLC, an operator's application stepped through is not evaluated,
        nor what UNCHANGED keeps. */
-    if (n && !n->kept && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) n->count++;
+    if (n && !n->kept && (n != at || e->kind < K_BOUND || e->kind > K_INSTCALL)) cov_inc(&n->count, 1);
     cov_at = n ? n : at;
     Value *v;
     switch (e->kind) {
@@ -19244,14 +19265,14 @@ static Value *eval_cov(Expr *e, Ctx c) {
     case K_IN: case K_NOTIN:
         if (n && e->args[1]->kind == X_SETENUM && !literal(e->args[1])) {   /* its elements, as the set literal_member skips */
             Cov *s = cov_find(n, e->args[1]);
-            if (s) s->count++, cov_at = s;
+            if (s) cov_inc(&s->count, 1), cov_at = s;
         }
         break;
     }
     v = eval_kind[e->kind](e, c);
-    if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) n->cost += v->n;   /* as TLC's, made a function of its domain */
+    if (n && n != at && v->kind == V_FCN && e->kind == X_FCN) cov_inc(&n->cost, v->n);   /* as TLC's, made a function of its domain */
     if (n && n != at && e->kind == X_SETENUM && (e == cov_enumerated || cov_bound_set(at->e, e)) && is_set(v))
-        n->cost += elements(v)->n + 1;   /* as TLC's, enumerated to its end */
+        cov_inc(&n->cost, elements(v)->n + 1);   /* as TLC's, enumerated to its end */
     if (n && n != at && e == cov_enumerated && e->kind == X_FCNSET) cov_fcnset(n, e, v);
     cov_at = at;
     return v;
@@ -19295,14 +19316,14 @@ static int cov_emit(Cov *leaf) {
     Cov *r = leaf->root, *at = cov_at;
     int was = nstates;
     cov_reached++;
-    if (gen_init) leaf->count++, r->count += r->rel == 'I';
+    if (gen_init) cov_inc(&leaf->count, 1), cov_inc(&r->count, r->rel == 'I');
     cov_at = NULL;
     int stop = gen_emit();
     cov_at = at;
     if (!gen_init && r->rel == 'N' && gen_emit != enabled_emit) {
-        r->count++;
+        cov_inc(&r->count, 1);
         if (simulating) r->cost++;
-        else if (nstates > was) {
+        else if (nstates > was) {   /* a worker's new states are counted as the search merges them */
             r->cost++;
             for (int i = 0; i < nvars && !stop; i++) cov_hll_add(cov_hll + 1024 * i, tlc_fp(gen_target[i]));   /* one no check stopped at */
         }
@@ -19327,7 +19348,7 @@ static int cov_cont(Cov *leaf, Cont *k) {
         Value *v = k->unchanged ? BOOLV(kept(k->e, k->c)) : eval(k->e, k->c);
         if (v->kind != V_BOOL) not_boolean(k->e, v);
         if (!v->u.i) {
-            if (gen_init && leaf->root->rel == 'I') leaf->root->cost++;
+            if (gen_init && leaf->root->rel == 'I') cov_inc(&leaf->root->cost, 1);
             return 0;
         }
     }
@@ -19336,7 +19357,7 @@ static int cov_cont(Cov *leaf, Cont *k) {
 
 /* As TLC's, the variables an UNCHANGED keeps count the steps through it. */
 static void cov_count_kept(Cov *n) {
-    for (Cov *k = n->kids; k; k = k->next) k->count += k->kept, cov_count_kept(k);
+    for (Cov *k = n->kids; k; k = k->next) cov_inc(&k->count, k->kept), cov_count_kept(k);
 }
 
 /* The rest after a step through leaf: in an action it counts the steps
@@ -19349,11 +19370,13 @@ static int cov_rest(Cov *leaf, Cont *k) {
     if (!gen_init && cov_reached != was) {
         if (leaf->unchanged) cov_count_kept(leaf);
         else if (leaf->e && leaf->e->kind == X_SQACT) {   /* the step that keeps its e */
-            for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) k->count += k->kept, cov_count_kept(k);
-        } else leaf->count++;
+            for (Cov *k = leaf->kids; k; k = k->next) if (k->e == leaf->e->args[1]) cov_inc(&k->count, k->kept), cov_count_kept(k);
+        } else cov_inc(&leaf->count, 1);
     }
     return stop;
 }
+
+static int worker_emit(void);
 
 /* gen with coverage: a step through e is at its node, its continuation
    after its mark; one that reaches the mark goes on as TLC's. */
@@ -19366,7 +19389,7 @@ static int gen_cov(Expr *e, Ctx c, Cont *k) {
         ncov_lets--;
         return stop;
     }
-    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit) ? actions[cur_action].cov : NULL;
+    Cov *at = cov_at, *p = at ? at : gen_init ? cov_inits : (gen_emit == next_emit || gen_emit == sim_succ_emit || gen_emit == worker_emit) ? actions[cur_action].cov : NULL;
     if (!p) return gen_untracked(e, c, k);
     Cov *n = cov_find(p, e);
     if (!n) n = p;
@@ -20034,7 +20057,7 @@ static pid_t *worker_pids;
 static int workers_running, forked_fp_gen;
 static double growth = 1;      /* new states per state expanded, on the last level */
 static size_t max_claims, results_size;
-static size_t *registers_at;   /* where each worker's registers are in its results, as its level ended */
+static size_t *tallies_at;   /* where each worker's tallies are in its results, as its level ended */
 
 /* What a worker's successors may fill of its results, the headers of a
    batch kept. */
@@ -20149,7 +20172,7 @@ static void share_search(void) {
     results_size = ((size_t)1 << 34) >> shift;
     results = xmalloc(sizeof(char *) * (size_t)nworkers);
     for (int i = 0; i < nworkers; i++) results[i] = shared(results_size);
-    registers_at = shared(sizeof(size_t) * (size_t)nworkers);
+    tallies_at = shared(sizeof(size_t) * (size_t)nworkers);
     level_counts = shared(sizeof(int64_t) * 5);
     share_strings(shift);
 #endif
@@ -20200,6 +20223,7 @@ static void settle(Claim *c) {
     }
     settling = 0;
     eval_restore(s);
+    if (!ok) w_clean = 0;   /* the search expands the state, which reports it, and what the worker did is undone */
     uint64_t o = owner(CLAIMED);
     if (!atomic_compare_exchange_strong(&c->owner, &o, owner(WRITING))) return;
     if (ok) {
@@ -20257,7 +20281,12 @@ static int worker_emit(void) {
             int made = 0;
             Claim *c = claim(fp, &made);
             if (!c) { atomic_store(&control->starved, 1); w_clean = 0; return 1; }
+            /* the values of a state new to the level, which coverage counts; one the search added meanwhile has them counted already */
+            for (int i = 0; made && coverage >= 0 && !gen_init && i < nvars; i++) cov_hll_add(cov_hll + 1024 * i, tlc_fp(succ[i]));
             if (made || nsymmetry || view_expr) own(c);
+            int st;   /* coverage counts a step to a state the search expands as its own once, by the search */
+            while (coverage >= 0 && ((st = atomic_load(&c->owner) & 3) == CLAIMED || st == WRITING)) sched_yield();
+            if (coverage >= 0 && st == FAILED) { w_clean = 0; return 1; }
             f.seen = CLAIM - (int)(c - claims);
         }
     } else if (check_list(invariants, ninvariants, succ) >= 0 ||
@@ -20273,13 +20302,15 @@ static int worker_emit(void) {
 }
 
 static void worker_expand(int idx) {
-    as_worker = 1;
+    as_worker = 1, cov_noting = coverage >= 0;
     w_unit = idx;
     size_t head = w_n;
     w_n += 3 * sizeof(int);
     w_clean = 1;
     w_found = 0;
     w_printed.n = 0;
+    for (int i = 0; i < npossibles; i++) possibles_before[i] = possible_counts[i];
+    ncov_undos = 0;
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
@@ -20300,9 +20331,11 @@ static void worker_expand(int idx) {
         if (succ_count == 0 && check_deadlock) w_clean = 0;
     }
     eval_restore(saved);
-    as_worker = 0;
+    as_worker = cov_noting = 0;
     if (w_n + w_printed.n > results_room()) w_clean = 0;
     registers_kept(w_clean);
+    for (int i = 0; i < npossibles && !w_clean; i++) possible_counts[i] = possibles_before[i];   /* the search counts them */
+    while (!w_clean && ncov_undos) ncov_undos--, *cov_undos[ncov_undos].at -= cov_undos[ncov_undos].by;
     if (!w_clean) { w_n = head + 3 * sizeof(int); w_found = 0; w_printed.n = 0; }
     memcpy(results[w_id] + w_n, w_printed.s, w_printed.n);
     w_n += w_printed.n;
@@ -20375,27 +20408,50 @@ static int expand_batch(void) {
     return 1;
 }
 
-/* A worker's registers, after the results of its level, for the search. */
-static void registers_out(void) {
+/* What a worker keeps of its own for the search, after the results of
+   its level: its registers, and the _POSSIBLE predicates it found true
+   since it last told, -1 for one it did not evaluate. */
+static void tallies_out(void) {
     Registers *rs = registers_of(tlc_worker());
-    size_t n = sizeof(int);
+    size_t cov_bytes = coverage >= 0 ? 2 * sizeof(int64_t) * (size_t)ncov + 1024 * (size_t)nvars : 0;
+    size_t n = sizeof(int) + sizeof(int64_t) * (size_t)npossibles + cov_bytes;
     for (int i = 0; i < rs->n; i++) n += sizeof(int64_t) + sizeof(size_t) + rs->r[i].val.n;
     if (w_n + n > results_size) _exit(1);   /* the search reports a worker stopped */
     char *p = results[w_id] + w_n;
+    memcpy(p, possible_counts, sizeof(int64_t) * (size_t)npossibles), p += sizeof(int64_t) * (size_t)npossibles;
+    for (int i = 0; i < npossibles; i++) possible_counts[i] = -1;
+    for (int64_t i = 0; cov_bytes && i < ncov; i++) {
+        memcpy(p, &cov_all[i]->count, sizeof(int64_t)), p += sizeof(int64_t);
+        memcpy(p, &cov_all[i]->cost, sizeof(int64_t)), p += sizeof(int64_t);
+        cov_all[i]->count = cov_all[i]->cost = 0;
+    }
+    if (cov_bytes) memcpy(p, cov_hll, 1024 * (size_t)nvars), p += 1024 * (size_t)nvars;
     memcpy(p, &rs->n, sizeof(int)), p += sizeof(int);
     for (int i = 0; i < rs->n; i++) {
         memcpy(p, &rs->r[i].key, sizeof(int64_t)), p += sizeof(int64_t);
         memcpy(p, &rs->r[i].val.n, sizeof(size_t)), p += sizeof(size_t);
         memcpy(p, rs->r[i].val.s, rs->r[i].val.n), p += rs->r[i].val.n;
     }
-    registers_at[w_id] = w_n;
+    tallies_at[w_id] = w_n;
 }
 
-/* The search takes worker w's registers as its level ended. */
-static void registers_back(int w) {
+/* The search takes worker w's tallies as its level ended. */
+static void tallies_back(int w) {
+    const char *p = results[w] + tallies_at[w];
+    for (int i = 0; i < npossibles; i++, p += sizeof(int64_t)) {
+        int64_t n;
+        memcpy(&n, p, sizeof n);
+        if (n >= 0) possible_counts[i] = (possible_counts[i] > 0 ? possible_counts[i] : 0) + n;
+    }
+    for (int64_t i = 0; coverage >= 0 && i < ncov; i++) {   /* what it counted since it told */
+        int64_t count, cost;
+        memcpy(&count, p, sizeof count), p += sizeof count;
+        memcpy(&cost, p, sizeof cost), p += sizeof cost;
+        cov_all[i]->count += count, cov_all[i]->cost += cost;
+    }
+    for (int i = 0; coverage >= 0 && i < 1024 * nvars; i++, p++) if ((unsigned char)*p > cov_hll[i]) cov_hll[i] = (unsigned char)*p;
     Registers *rs = registers_of(w + 1);
     for (int i = 0; i < rs->n; i++) xfree(rs->r[i].val.s);
-    const char *p = results[w] + registers_at[w];
     memcpy(&rs->n, p, sizeof(int)), p += sizeof(int);
     rs->r = xrealloc(rs->r, sizeof(Register) * (size_t)(rs->n ? rs->n : 1));
     for (int i = 0; i < rs->n; i++) {
@@ -20413,6 +20469,8 @@ static _Noreturn void worker_main(int id) {
     gen_emit = worker_emit;
     w_id = id;
     w_at = w_end = wv_at = wv_end = 0;   /* the search's chunks are its own */
+    for (int i = 0; i < npossibles; i++) possible_counts[i] = -1;   /* the search's are its own too */
+    for (int64_t i = 0; coverage >= 0 && i < ncov; i++) cov_all[i]->count = cov_all[i]->cost = 0;
     char c;
     while (read(to_worker[id][0], &c, 1) == 1) {
         fp_table = control->fp_table;
@@ -20422,7 +20480,7 @@ static _Noreturn void worker_main(int id) {
         gen_init = 0;   /* forked as Init was computed */
         w_n = w_budget = 0;
         while (expand_batch()) {}
-        registers_out();
+        tallies_out();
         fflush(stdout);
         if (write(from_worker[id][1], "x", 1) != 1) _exit(1);
     }
@@ -20489,6 +20547,7 @@ static void merge_found(int parent, const Found *f, int nfound) {
                 int depth = parent < 0 ? 1 : state_depth(parent) + 1;
                 found = add_record(c->loc, c->key, parent, f[k].action, depth);
                 if (depth > max_depth) max_depth = depth;
+                if (coverage >= 0 && parent >= 0) actions[f[k].action].cov->cost++;   /* a new state the action found, as cov_emit counts */
             }
             c->merged = found + 1;
         }
@@ -20544,7 +20603,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     char c;
     for (int i = 0; i < nforked; i++) {
         if (read(from_worker[i][0], &c, 1) != 1) { fputs("manyan: a worker stopped\n", stderr); stop(MANYAN_ERROR); }
-        registers_back(i);
+        tallies_back(i);
     }
     nstrs = atomic_load(shared_nstrs);   /* the workers' too */
     intern_frozen = 0;
@@ -20688,7 +20747,7 @@ static void init_slice(int s) {
    compute cleanly (an error, a violation, output, a draw) the search
    computes itself, in its turn. */
 static int init_parallel(void) {
-    if (nworkers < 2 || ntemporal_props) return 0;
+    if (nworkers < 2 || ntemporal_props || coverage >= 0) return 0;   /* coverage counts Init in one process */
     int total = init_slices();
     if (!total) return 0;
     int per = total / (16 * nworkers) > 1 ? total / (16 * nworkers) : 1;
@@ -21310,9 +21369,9 @@ static int search(void) {
         fputs("manyan: -checkpoint and -recover keep not what -continue found\n", stderr);
         return MANYAN_ERROR;
     }
-    if (dump_file || npossibles) nworkers = 1;
+    if (dump_file || (coverage >= 0 && (nsymmetry || view_expr || keep_going))) nworkers = 1;   /* where a worker may count a state's coverage twice */
     if (tlc_nworkers > 1 && nworkers == 1)
-        one_process = !FORKS ? "a build that cannot fork" : keep_going ? "-continue" : coverage >= 0 ? "-coverage" : dump_file ? "-dump" : "_POSSIBLE";
+        one_process = !FORKS ? "a build that cannot fork" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW";
     if (nworkers > 1) share_search();
     else if (!states && (states = region("states", sizeof(StateRec) * (size_t)MAX_STATES, 0))) {
         capstates = MAX_STATES, states_mapped = 1;
@@ -23887,6 +23946,7 @@ static int setup_model(void) {
             possibles = xrealloc(possibles, sizeof(Check) * (size_t)npossibles);
             possibles[npossibles - 1] = (*list)[*n - 1];
             possible_counts = xrealloc(possible_counts, sizeof(int64_t) * (size_t)npossibles);
+            possibles_before = xrealloc(possibles_before, sizeof(int64_t) * (size_t)npossibles);
             possible_counts[npossibles - 1] = -1;
         } else if (k[0] == '_') {
             fprintf(stderr, "manyan: %s is not supported\n", k);
@@ -35499,7 +35559,7 @@ static void reset_check(void) {
     Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(except_seen); Z(nexcept_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
-    Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(one_process); Z(given_back); Z(registers_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
+    Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(one_process); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(generated); Z(initials); Z(found);
@@ -35521,7 +35581,7 @@ static void reset_check(void) {
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
     Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_path); Z(ntrace_path); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
-    Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts);
+    Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_successor); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
     Z(dump_ranked); Z(dump_nranked); Z(picked_explored); Z(violation_fresh); Z(fingerprinting); Z(started);
@@ -35564,7 +35624,7 @@ static void reset_check(void) {
     Z(allow_io); Z(io_files); Z(nio_files); Z(decoded_full); Z(ndecodes);
     Z(dfid_status); Z(dfid_capstatus); Z(dfid_stack); Z(dfid_succs); Z(dfid_capsuccs); Z(dfid_from); Z(dfid_at);
     Z(dfid_error); Z(dfid_pos); Z(dfid_again_pos); Z(dfid_stop); Z(dfid_found); Z(dfid_succ); Z(dfid_level); Z(dfid_leveled); Z(dfid_top); Z(dfid_nonleaf); Z(terse); Z(tool);
-    Z(cov_at); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
+    Z(cov_at); Z(cov_all); Z(cov_noting); Z(cov_undos); Z(ncov_undos); Z(capcov_undos); Z(cov_roots); Z(ncov_roots); Z(cov_inits); Z(cov_reached); Z(cov_stop); Z(cov_hll); Z(cov_due); Z(ncov_walking);
     Z(cov_lets); Z(ncov_lets); Z(cov_walking); Z(cov_enumerated); Z(ncov); Z(eval_cov_fns); Z(exception_buf);
     sym_ovf_guard = L_TRUE;
     coverage = dfid_max = -1;
@@ -35939,9 +35999,8 @@ static int check_model(const ManyanOptions *o) {
         dump_text = o->dump_text;
         if (!dump_text) fputs(DUMP_HEAD, dump_file);
     }
-    /* -continue reports in the search's order. A 32-bit build has one
-       worker, which prints what TLC's of any number print. */
-    nworkers = o->workers > 1 && !o->simulate && !o->keep_going && coverage < 0 && FORKS ? o->workers : 1;
+    /* A 32-bit build has one worker, which prints what TLC's of any number print. */
+    nworkers = o->workers > 1 && !o->simulate && FORKS ? o->workers : 1;
     if (o->length < 0) { fprintf(stderr, "manyan: -length must be non-negative\n"); return MANYAN_ERROR; }
     sym_length = o->length_given ? o->length : (o->length ? o->length : 10);
     sym_max_error = o->max_error > 0 ? o->max_error : 1;
