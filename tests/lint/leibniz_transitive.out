@@ -1,0 +1,16 @@
+SEMANTIC ERROR
+line 8, col 1 to line 8, col 68 of module leibniz_transitive
+Error in instantiating module 'test212a':
+ A non-Leibniz operator substituted for 'Op2'.
+line 11, col 1 to line 11, col 60 of module leibniz_transitive
+Error in instantiating module 'test212a':
+ A non-Leibniz operator substituted for 'Op'.
+line 12, col 1 to line 12, col 69 of module leibniz_transitive
+Error in instantiating module 'test212a':
+ A non-Leibniz operator substituted for 'Op'.
+line 13, col 1 to line 13, col 68 of module leibniz_transitive
+Error in instantiating module 'test212a':
+ A non-Leibniz operator substituted for 'Op2'.
+line 16, col 1 to line 16, col 61 of module leibniz_transitive
+Error in instantiating module 'test212a':
+ A non-Leibniz operator substituted for 'Op'.

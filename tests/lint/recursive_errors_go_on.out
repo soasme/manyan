@@ -1,0 +1,15 @@
+SEMANTIC ERROR
+line 7, col 10 to line 7, col 25 of module recursive_errors_go_on
+Function F has operator arguments in its RECURSIVE declaration.
+line 5, col 20 to line 5, col 23 of module recursive_errors_go_on
+Symbol F declared in RECURSIVE statement but not defined.
+line 11, col 10 to line 11, col 21 of module recursive_errors_go_on
+Definition of H has different arity than its RECURSIVE declaration.
+line 12, col 10 to line 12, col 15 of module recursive_errors_go_on
+The operator H requires 1 arguments.
+line 14, col 1 to line 14, col 10 of module recursive_errors_go_on
+A VARIABLE declaration may not appear within a recursive definition section.
+line 15, col 1 to line 15, col 18 of module recursive_errors_go_on
+Definition of P has different arity than its RECURSIVE declaration.
+line 15, col 13 to line 15, col 18 of module recursive_errors_go_on
+The operator P requires 1 arguments.

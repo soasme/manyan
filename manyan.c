@@ -8681,6 +8681,7 @@ static void resolve_module(Module *m);
 static void check_levels(Expr *e, int max);
 static void check_def_levels(Def *d);
 static void check_theorem_levels(Unit *u);
+static void cap_constants(Expr *e);
 
 static Def *scope_lookup(Scope *sc, int name) {
     for (; sc; sc = sc->next) if (sc->name == name) return sc->def;
@@ -8843,30 +8844,95 @@ static int is_core_op(int name) {
     return 0;
 }
 
-static int non_leibniz_expr(Expr *e, Def *p, int under) {
+/* As SANY's level checking computes allParams and nonLeibnizParams: whether
+   p, a parameter or a declaration, occurs in e, through the definitions it
+   calls and the substitutions of the instances it calls them through; and
+   whether it occurs where an operator, as ' or ENABLED, is not Leibniz. */
+static Def *leibniz_busy[64];
+static int nleibniz_busy;
+
+static int leibniz_enter(Def *d) {
+    for (int i = 0; i < nleibniz_busy; i++) if (leibniz_busy[i] == d) return 0;   /* recursive: as it is so far */
+    if (nleibniz_busy == 64) return 0;
+    leibniz_busy[nleibniz_busy++] = d;
+    return 1;
+}
+
+static int non_leibniz_in(Expr *e, Def *p);
+
+/* The children of e, as one list: f of each until it holds. */
+static int leibniz_any(Expr *e, Def *p, int (*f)(Expr *, Def *)) {
+    for (int i = 0; i < e->n; i++) if (e->args[i] && f(e->args[i], p)) return 1;
+    for (int i = 0; i < e->nb; i++) if (f(e->bounds[i].set, p)) return 1;
+    if (e->kind == X_LET) for (int i = 0; i < e->ndefs; i++) if (f(e->defs[i]->body, p)) return 1;
+    if (e->kind == X_LAMBDA && f(e->def->body, p)) return 1;
+    if (e->kind == X_EXCEPT)
+        for (int i = 0; i < e->n - 1; i++)
+            for (int k = 0; k < e->paths[i].n; k++) if (f(e->paths[i].keys[k], p)) return 1;
+    if (e->kind == K_INSTCALL)
+        for (int i = 0; i < e->nseg; i++)
+            for (int k = 0; k < e->segs[i].n; k++) if (f(e->segs[i].args[k], p)) return 1;
+    return 0;
+}
+
+static int occurs_in(Expr *e, Def *p) {
     if (!e) return 0;
-    if ((e->kind == K_BOUND || e->kind == K_PARAMCALL) && e->def == p) return under;
-    int u = under;
+    if (e->def == p) return 1;
+    Def *d = (e->kind == K_CALL || e->kind == K_INSTCALL) ? e->def : NULL;
+    if (d && d->body && d->kind == D_OP && leibniz_enter(d)) {   /* what it calls mentions */
+        int in = occurs_in(d->body, p);
+        nleibniz_busy--;
+        if (in) return 1;
+    }
+    return leibniz_any(e, p, occurs_in);
+}
+
+/* Whether d is not Leibniz in its parameter i. */
+static int leibniz_arg_not(Def *d, int i) {
+    if (!d || d->kind != D_OP || !d->body || i >= d->nparams || !leibniz_enter(d)) return 0;
+    int r = non_leibniz_in(d->body, d->params[i]);
+    nleibniz_busy--;
+    return r;
+}
+
+static int non_leibniz_in(Expr *e, Def *p) {
+    if (!e) return 0;
     switch (e->kind) {
     case K_PRIME: case K_UNCHANGED: case K_ENABLED: case K_ALWAYS: case K_EVENTUALLY:
     case K_LEADSTO: case K_WHILE: case K_CDOT: case X_SQACT: case X_ANGLEACT: case X_WF: case X_SF:
-        u = 1;
+        if (leibniz_any(e, p, occurs_in)) return 1;
         break;
     }
-    for (int i = 0; i < e->n; i++) if (non_leibniz_expr(e->args[i], p, u)) return 1;
-    for (int i = 0; i < e->nb; i++) if (non_leibniz_expr(e->bounds[i].set, p, u)) return 1;
-    if (e->kind == X_LET) for (int i = 0; i < e->ndefs; i++) if (non_leibniz_expr(e->defs[i]->body, p, u)) return 1;
-    if (e->kind == X_LAMBDA && non_leibniz_expr(e->def->body, p, u)) return 1;
-    if (e->kind == X_EXCEPT)
-        for (int i = 0; i < e->n - 1; i++)
-            for (int k = 0; k < e->paths[i].n; k++) if (non_leibniz_expr(e->paths[i].keys[k], p, u)) return 1;
-    return 0;
+    Def *d = (e->kind == K_CALL || e->kind == K_INSTCALL) ? e->def : NULL;
+    if (d && d->body && d->kind == D_OP) {
+        for (int i = 0; i < e->n; i++) if (leibniz_arg_not(d, i) && occurs_in(e->args[i], p)) return 1;
+        if (leibniz_enter(d)) {   /* what it calls, of p free in it */
+            int in = non_leibniz_in(d->body, p);
+            nleibniz_busy--;
+            if (in) return 1;
+        }
+    }
+    for (int k = 0; d && e->kind == K_INSTCALL && k < e->ndefs; k++) {   /* through each instance's substitutions */
+        Def *inst = e->defs[k];
+        Seg *args = &e->segs[k];
+        for (int j = 0; j < inst->nsubst; j++) {
+            Def *y = inst->subst_decl[j];
+            Expr *with = inst->subst_expr[j];
+            int used = occurs_in(d->body, y), unfree = non_leibniz_in(d->body, y);
+            if (used && non_leibniz_in(with, p)) return 1;
+            if (unfree && occurs_in(with, p)) return 1;
+            for (int a = 0; a < args->n && a < inst->nparams; a++)
+                if (occurs_in(args->args[a], p) &&
+                    ((used && non_leibniz_in(with, inst->params[a])) || (unfree && occurs_in(with, inst->params[a])))) return 1;
+        }
+    }
+    return leibniz_any(e, p, non_leibniz_in);
 }
 
 static int is_non_leibniz(Def *d) {
     if (!d || d->kind != D_OP || !d->body) return 0;
     for (int i = 0; i < d->nparams; i++)
-        if (non_leibniz_expr(d->body, d->params[i], 0)) return 1;
+        if (non_leibniz_in(d->body, d->params[i])) return 1;
     return 0;
 }
 
@@ -9658,6 +9724,7 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
     case X_LET: {
         Scope *inner = sc;
         int nreal = 0;
+        Def **real = NEWN(Def *, e->ndefs + 1);   /* its definitions, without RECURSIVE declarations */
         Def *undefined = NULL;   /* as SANY, an error once the LET is resolved */
         for (int i = 0; i < e->ndefs; i++) {
             Def *d = e->defs[i];
@@ -9678,14 +9745,15 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                     continue;
                 }
                 found->recursive = 2;
-                inner = bind(inner, found->name, found);
+                if (found->kind == D_FCN && d->arity && !undefined) undefined = d;   /* as SANY, a function defines none with parameters */
+                inner = bind(inner, found->name, def_arity(found) == d->arity ? found : d);   /* as SANY, the declaration's arity */
                 continue;
             }
             for (int j = 0; d->recursive == 2 && j < i; j++)   /* as SANY, where the definition is */
                 if (e->defs[j]->kind == D_RECURSIVE && e->defs[j]->name == d->name && def_arity(d) != e->defs[j]->arity) {
                     Expr span = def_span(d);
-                    semantic_error(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
-                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
+                    semantic_note(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
+                                                       : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                 }
             if (is_core_op(d->name) || builtin_name(d->name)) {
                 Expr span = def_span(d);
@@ -9694,8 +9762,9 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
             d->local = 2;   /* a LET definition: bound in the environment */
             resolve_def(d, inner);
             if (!d->recursive) inner = bind(inner, d->name, d);
-            e->defs[nreal++] = d;
+            real[nreal++] = d;
         }
+        e->defs = real;
         e->ndefs = nreal;
         if (undefined) semantic_note(undefined->where, "Symbol %s declared in RECURSIVE statement but not defined.", S(undefined->name));
         resolve_args(e->args, e->n, inner);
@@ -9849,7 +9918,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         for (int i = 2; e->op == S_HIDE && i < e->n; i++) {   /* once all are */
             Expr *x = e->args[i];
             if (x->kind != X_MODULE && !(x->def && (x->def->kind == D_THM || x->def->thm)))
-                semantic_error(x, "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.");
+                semantic_note(x, "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.");
         }
     }
     in_def_body = saved_in_def;
@@ -9959,13 +10028,6 @@ static void resolve_def(Def *d, Scope *sc) {
             if (decl->arity > 0 && nsemantic_found > found) {   /* as SANY, then of the substitution */
                 semantic_note(&in_builtins, "An operator must be substituted for symbol '%s', and it must have arity %d.", S(decl->name), decl->arity);
                 continue;
-            }
-            if (decl->arity > 0 && exprs[i]->def && is_non_leibniz(exprs[i]->def)) {
-                if (!module_constant(t) && expr_level(exprs[i]) > 0)   /* as SANY, its level first */
-                    semantic_error(d->where, "Level error in instantiating module '%s':\nThe level of the expression or operator substituted for '%s' \nmust be at most 0.",
-                                   S(t->name), S(decl->name));
-                semantic_error(d->where, "Error in instantiating module '%s':\n A non-Leibniz operator substituted for '%s'.",
-                               S(t->name), S(decl->name));
             }
         }
         d->nsubst = t->ndecls;
@@ -10120,7 +10182,7 @@ static void resolve_module(Module *m) {
                     int last = i;
                     while (last + 1 < m->nunits && m->units[last + 1].group == u->group) last++;
                     Expr at = text_span(m, u->pos, m->units[last].end);
-                    semantic_error(&at, "A %sdeclaration may not appear within a recursive definition section.", d->kind == D_VAR ? "VARIABLE " : "");
+                    semantic_note(&at, "A %sdeclaration may not appear within a recursive definition section.", d->kind == D_VAR ? "VARIABLE " : "");
                 }
                 d->mod = m;
                 check_outer(m, d);
@@ -10134,8 +10196,8 @@ static void resolve_module(Module *m) {
                     if (m->units[k].kind == 4 && m->units[k].def->kind == D_RECURSIVE && m->units[k].def->name == d->name
                         && def_arity(d) != m->units[k].def->arity) {
                         Expr span = def_span(d);
-                        semantic_error(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
-                                                        : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
+                        semantic_note(&span, d->kind == D_FCN ? "Function %s has operator arguments in its RECURSIVE declaration."
+                                                       : "Definition of %s has different arity than its RECURSIVE declaration.", S(d->name));
                     }
                 resolve_def(d, NULL);
                 if (d->kind == D_FCN) defined_again(m, d, 1);
@@ -10180,7 +10242,8 @@ static void resolve_module(Module *m) {
             }
             found->recursive = 2;
             pending_rec++;
-            add_sym(m, u->def->name, found, NULL, 0, 0, found->where);
+            if (found->kind == D_FCN && u->def->arity) PUSH(undefined_rec, nundefined_rec, u->def);   /* as SANY, a function defines none with parameters */
+            add_sym(m, u->def->name, def_arity(found) == u->def->arity ? found : u->def, NULL, 0, 0, found->where);
         } else if (u->kind == 1) {
             Def *d = u->def;
             resolve_def(d, NULL);
@@ -10248,9 +10311,17 @@ static void resolve_module(Module *m) {
             check_levels(u->expr, 3);
             int l = expr_level(u->expr);
             if (l) semantic_error(u->where, "Level error: assumptions must be level 0 (Constant), \nbut this one has level %d.", l);
+            cap_constants(u->expr);
         } else if (u->kind == 6) check_theorem_levels(u);
         else if (u->kind == 4 && u->def->body && u->def->body->kind != X_ASSUMEPROVE) check_levels(u->def->body, 3);
         else if (u->kind == 1 || (u->kind == 0 && u->def->kind != D_CONST && u->def->kind != D_VAR)) check_def_levels(u->def);
+    }
+    if (nsemantic_found) {   /* the errors of its levels SANY goes on past */
+        m->failed = 1;
+        print_semantic_errors();
+        m->resolved = 2;
+        cur_module = saved;
+        return;
     }
     if (!m->outer) { print_warnings(m); lint_records(m); }
     m->resolved = 2;
@@ -10339,9 +10410,11 @@ static void check_ho_arg(Expr *where, const char *ctx_name, int is_inst, Def *p,
     for (int j = 0; j < p->arity; j++) {
         int fmax = j < F->nparams ? level_max(F->params[j]) : 3;
         if (p->arg_min && p->arg_min[j] > fmax) {
-            if (is_inst)
-                semantic_error(where, "Level error in instantiating module '%s':\nThe level of the argument %d of the operator %s \nmust be at least %d.",
-                               ctx_name, j + 1, S(F->name), p->arg_min[j]);
+            if (is_inst) {
+                semantic_note(where, "Level error in instantiating module '%s':\nThe level of the argument %d of the operator %s \nmust be at least %d.",
+                              ctx_name, j + 1, S(F->name), p->arg_min[j]);
+                continue;
+            }
             semantic_error(where, "Level error in applying operator %s:\nThe permitted level of argument %d of the operator argument %d \nmust be at least %d.",
                            ctx_name, j + 1, at + 1, p->arg_min[j]);
         }
@@ -10602,9 +10675,11 @@ static void check_def_levels(Def *d) {
             Def *decl = d->subst_decl[i];
             Expr *x = d->subst_expr[i];
             int max = decl->kind == D_CONST && !module_constant(d->target) ? 0 : level_max(decl);
-            if (expr_level(x) > max)
-                semantic_error(d->where, "Level error in instantiating module '%s':\nThe level of the expression or operator substituted for '%s' \nmust be at most %d.",
-                               S(d->target->name), S(decl->name), max);
+            if (expr_level(x) > max)   /* as SANY, each error of an instance's substitutions, going on */
+                semantic_note(d->where, "Level error in instantiating module '%s':\nThe level of the expression or operator substituted for '%s' \nmust be at most %d.",
+                              S(d->target->name), S(decl->name), max);
+            if (decl->arity > 0 && x->def && is_non_leibniz(x->def))
+                semantic_note(d->where, "Error in instantiating module '%s':\n A non-Leibniz operator substituted for '%s'.", S(d->target->name), S(decl->name));
             check_levels(x, level_max(decl));
             if (decl->arity > 0)
                 check_ho_arg(d->where, S(d->target->name), 1, decl, x, d->subst_decl, d->subst_expr, d->nsubst);
@@ -10623,10 +10698,26 @@ static void check_def_levels(Def *d) {
 
 /* What a theorem or step asserts, or a fact: ASSUME ... PROVE by its
    parts, and the set of a NEW constant no temporal formula. */
+/* As SANY, each constant whose level reaches e, an assumption or ASSUME
+   ... PROVE, at most an action: no temporal formula is substituted for it. */
+static void cap_constants(Expr *e) {
+    if (!e) return;
+    Def *d = e->def;
+    if (e->kind == K_DECL && d->kind == D_CONST && level_max(d) > 2) d->level_max = 3;
+    if ((e->kind == K_CALL || e->kind == K_INSTCALL) && d && d->kind == D_OP && d->body && leibniz_enter(d)) {
+        cap_constants(d->body);
+        nleibniz_busy--;
+    }
+    for (int i = 0; i < e->n; i++) cap_constants(e->args[i]);
+    for (int i = 0; i < e->nb; i++) cap_constants(e->bounds[i].set);
+    if (e->kind == X_LET) for (int i = 0; i < e->ndefs; i++) cap_constants(e->defs[i]->body);
+}
+
 static void check_assertion_levels(Expr *e) {
     if (e->kind == X_MODULE) return;
     if (e->kind != X_ASSUMEPROVE && e->kind != X_NEW) { check_levels(e, 3); return; }
     for (int i = 0; i < e->n; i++) check_assertion_levels(e->args[i]);
+    if (e->kind == X_ASSUMEPROVE) cap_constants(e);
     if (e->kind == X_NEW && e->n && expr_level(e->args[0]) == 3)
         semantic_error(e, "Level error:\nTemporal formula used as set.");
 }
@@ -10645,8 +10736,8 @@ static void check_temporal_proof(Expr *p) {
     for (int i = 0; p && p->kind == X_PROOF && i < p->n; i++) {
         Expr *s = p->args[i];
         if ((s->op == S_TAKE || s->op == S_WITNESS || s->op == S_HAVE) && step_assertion_level(s))
-            semantic_error(s, "Non-constant TAKE, WITNESS, or HAVE for temporal goal.");
-        if (s->op == S_CASE && step_assertion_level(s)) semantic_error(s, "Non-constant CASE for temporal goal.");
+            semantic_note(s, "Non-constant TAKE, WITNESS, or HAVE for temporal goal.");   /* as SANY, going on */
+        if (s->op == S_CASE && step_assertion_level(s)) semantic_note(s, "Non-constant CASE for temporal goal.");
         if (s->op == S_CASE || s->op == S_QED) check_temporal_proof(s->args[0]);
     }
 }
@@ -34945,7 +35036,7 @@ static void reset_check(void) {
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
-    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument);
+    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);

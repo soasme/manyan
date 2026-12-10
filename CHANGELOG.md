@@ -41,6 +41,14 @@ Unreleased:
   nothing (then "Empty BY" or "Empty USE or HIDE statement." when nothing
   is left), and a definition clashing with a symbol of another kind or
   arity ("Multiply-defined symbol", once its body is resolved).
+  And RECURSIVE's errors (a LET's arity check no longer misses a
+  definition after another), a HIDE's facts, and a temporal goal's steps.
+- An operator substituted in an `INSTANCE` is non-Leibniz as SANY finds it,
+  through the operators it calls and the instances it calls them through,
+  and found when levels are checked, as SANY finds it: Manyan accepted
+  `Op <- G` for `G(c) == F(c)`, `F(b) == b'`, and `Op <- I!NonLeibniz`.
+  A constant in an assumption or `ASSUME ... PROVE` is at most an action,
+  as SANY bounds it: Manyan accepted a temporal formula substituted for it.
 - With `-continue -dump`, the successors of a step whose evaluation failed
   are written, as TLC writes them. An initial state of a model without
   invariants is no longer checked against an empty list (an undefined

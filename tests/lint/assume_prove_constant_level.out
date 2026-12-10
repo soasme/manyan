@@ -1,0 +1,9 @@
+SEMANTIC ERROR
+line 6, col 1 to line 6, col 78 of module assume_prove_constant_level
+Level error in instantiating module 'assume_prove_constant_level_inner':
+The level of the expression or operator substituted for 'D'
+must be at most 2.
+line 7, col 1 to line 7, col 78 of module assume_prove_constant_level
+Level error in instantiating module 'assume_prove_constant_level_inner':
+The level of the expression or operator substituted for 'E'
+must be at most 2.
