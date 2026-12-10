@@ -18548,7 +18548,9 @@ static int violation_fresh;
    TLC prints it inside its check, without a postcondition, so an error
    printing it fails the check, and then the step, which stops the search. */
 static void print_unfingerprinted(Expr **fps, int n);
-static const char OUT_OF_MEMORY[];
+static const char OUT_OF_MEMORY[] = "Java ran out of memory.  Running Java with a larger memory allocation\n"
+    "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
+    "number of successor states, or if TLC must compute the value of a huge set.\n";
 static int continued_trace(const char *check, int name, Value **st) {
     int failed = trace_states(expanding, st, cur_action, 2);
     if (!failed) return 0;
@@ -21614,10 +21616,6 @@ static void sim_print(States *trace) {
     sim_printing = 0;
     found_behavior(trace->a, trace->act, trace->n, 0, 0);
 }
-
-static const char OUT_OF_MEMORY[] = "Java ran out of memory.  Running Java with a larger memory allocation\n"
-    "pool (heap) may fix this.  But it won't help if some state has an enormous\n"
-    "number of successor states, or if TLC must compute the value of a huge set.\n";
 
 /* An error TLC catches as an exception: one raised outside its evaluator,
    and in a simulated behavior (in_behavior) a TLCRuntimeException, is
