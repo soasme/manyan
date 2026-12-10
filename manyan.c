@@ -20548,6 +20548,11 @@ static void merge_found(int parent, const Found *f, int nfound) {
                 found = add_record(c->loc, c->key, parent, f[k].action, depth);
                 if (depth > max_depth) max_depth = depth;
                 if (coverage >= 0 && parent >= 0) actions[f[k].action].cov->cost++;   /* a new state the action found, as cov_emit counts */
+                if (ntemporal_props && parent < 0) {   /* as init_emit, the properties on an initial state, in order */
+                    Region *r = region_open();
+                    live_init(decode_state(found));
+                    region_close(r);
+                }
             }
             c->merged = found + 1;
         }
@@ -20747,7 +20752,7 @@ static void init_slice(int s) {
    compute cleanly (an error, a violation, output, a draw) the search
    computes itself, in its turn. */
 static int init_parallel(void) {
-    if (nworkers < 2 || ntemporal_props || coverage >= 0) return 0;   /* coverage counts Init in one process */
+    if (nworkers < 2 || coverage >= 0) return 0;   /* coverage counts Init in one process */
     int total = init_slices();
     if (!total) return 0;
     int per = total / (16 * nworkers) > 1 ? total / (16 * nworkers) : 1;
