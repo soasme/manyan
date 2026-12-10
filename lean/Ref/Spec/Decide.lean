@@ -217,7 +217,8 @@ def core? (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr �
     (decide (o ∈ O) && kindsFit? θ O R o args && args.attach.all fun ⟨a, _⟩ =>
       if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else core? θ O R a) ||
     match args with
-    | [a] => (o == "'" || o == "UNCHANGED") && core? θ O R a
+    | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) ||
+        ((o == "Cardinality" || o == "IsFiniteSet") && setE? θ O R a)
     | [a, b] => ((o == "\\in" || o == "\\notin") && core? θ O R a && setE? θ O R b) ||
         (o == "\\subseteq" && setE? θ O R a && setE? θ O R b) ||
         ((o == "[A]_" || o == "<<A>>_") && core? θ O R a && core? θ O R b) ||
@@ -337,9 +338,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         · split at h
           · rename_i a
             simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-            obtain ⟨ho | ho, ha⟩ := h <;> subst ho
-            · exact .prime (ihc O R a (by simp at hn; omega) ha)
-            · exact .unchanged (ihc O R a (by simp at hn; omega) ha)
+            rcases h with ⟨ho | ho, ha⟩ | ⟨ho, ha⟩
+            · subst ho; exact .prime (ihc O R a (by simp at hn; omega) ha)
+            · subst ho; exact .unchanged (ihc O R a (by simp at hn; omega) ha)
+            · exact .preSet ho (ihs O R a (by simp at hn; omega) ha)
           · rename_i a b
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
             rcases h with ((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h

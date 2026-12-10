@@ -882,13 +882,17 @@ theorem records_rep {names : List _root_.String} (hn : names.Nodup) {ls : List (
 
 /-! ## Sets, enumerated or kept unevaluated -/
 
+/-- A set with more members than any number. -/
+def Infinite (M : Model U) (S : U) : Prop :=
+  ∀ n, ∃ l : List U, l.Nodup ∧ n < l.length ∧ ∀ u ∈ l, M.holds (M.mem u S)
+
 /-- A value standing for a set: with nothing kept unevaluated, or kept
-unevaluated and as `\in` answers of it. -/
+unevaluated, as `\in` answers of it, and infinite where ref says so. -/
 def SetRep (M : Model U) (ι : _root_.String → U) (w : World) (K : _root_.Nat) (v : Val) (S : U) : Prop :=
-  Rep M ι v S ∨ ((∃ L, v = .lazy L) ∧ v.isSet ∧ MemRep M ι w K v S)
+  Rep M ι v S ∨ ((∃ L, v = .lazy L) ∧ v.isSet ∧ MemRep M ι w K v S ∧ ∀ L, v = .lazy L → L.infinite → M.Infinite S)
 
 theorem SetRep.memRep (hι : ∀ x y, ι x = ι y → x = y) {v : Val} {S : U} (r : SetRep M ι w K v S) : MemRep M ι w K v S :=
-  r.elim (memRep_of_rep h hι) (·.2.2)
+  r.elim (memRep_of_rep h hι) (·.2.2.1)
 
 omit h in
 theorem SetRep.force (c : Ctx) {v : Val} {S : U} (r : SetRep M ι w K v S) : c.force v = pure v := by
@@ -897,8 +901,35 @@ theorem SetRep.force (c : Ctx) {v : Val} {S : U} (r : SetRep M ι w K v S) : c.f
   · cases L <;> first | rfl | simp [Val.isSet] at hs
 
 omit h in
-theorem setRep_lazy {L : Lazy} {S : U} (hs : (Val.lazy L).isSet) (r : MemRep M ι w K (.lazy L) S) :
-    SetRep M ι w K (.lazy L) S := .inr ⟨⟨L, rfl⟩, hs, r⟩
+theorem setRep_lazy {L : Lazy} {S : U} (hs : (Val.lazy L).isSet) (r : MemRep M ι w K (.lazy L) S)
+    (hi : L.infinite → M.Infinite S) : SetRep M ι w K (.lazy L) S :=
+  .inr ⟨⟨L, rfl⟩, hs, r, fun _ e => by cases e; exact hi⟩
+
+omit h in
+theorem SetRep.infinite {L : Lazy} {S : U} (r : SetRep M ι w K (.lazy L) S) (hi : L.infinite) : M.Infinite S := by
+  rcases r with ⟨g, -⟩ | ⟨-, -, -, r⟩
+  · cases g
+  · exact r L rfl hi
+
+omit h in
+theorem infinite_mono {A B : U} (hA : M.Infinite A) (hAB : ∀ u, M.holds (M.mem u A) → M.holds (M.mem u B)) :
+    M.Infinite B := fun n => by
+  obtain ⟨l, nd, hn, hl⟩ := hA n
+  exact ⟨l, nd, hn, fun u hu => hAB u (hl u hu)⟩
+
+omit h in
+/-- A set with distinct members for each number is infinite. -/
+theorem infinite_of_inj {S : U} (f : _root_.Nat → U) (hf : ∀ i j, f i = f j → i = j)
+    (hm : ∀ i, M.holds (M.mem (f i) S)) : M.Infinite S := fun n =>
+  ⟨(List.range (n + 1)).map f, List.Pairwise.map _ (fun i j hne e => hne (hf i j e)) List.nodup_range, by simp,
+    fun u hu => by obtain ⟨i, -, rfl⟩ := List.mem_map.1 hu; exact hm i⟩
+
+theorem infinite_Nat : M.Infinite M.Nat :=
+  infinite_of_inj (fun i => M.ofInt i) (fun i j e => by have := ofInt_inj h e; omega)
+    fun i => (ofInt_mem_Nat h).2 (by omega)
+
+theorem infinite_Int : M.Infinite M.Int :=
+  infinite_of_inj (fun i => M.ofInt i) (fun i j e => by have := ofInt_inj h e; omega) fun i => ofInt_mem_Int h i
 
 omit h in
 theorem ofVal_nil : M.ofVal ι (.set []) = M.emptyset := by simp [enum]
@@ -981,6 +1012,125 @@ omit h in
 theorem unknown_not_ok {α} {why : _root_.String} {r : α} : (unknown why : Ref.M α) ≠ .ok r := by
   simp [unknown, throw, throwThe, MonadExceptOf.throw]
 
+/-- A sequence of elements of `S` is in `Seq(S)`. -/
+theorem seqOf_mem_Seq {l : List U} {S : U} (hl : ∀ u ∈ l, M.holds (M.mem u S)) :
+    M.holds (M.mem (M.seqOf l) (M.Seq S)) :=
+  (holds_mem_Seq h).2 ⟨l.length, (holds_mem_FuncSet h).2 ⟨by unfold seqOf; exact h.fcnIsAFcn _ _,
+    by unfold seqOf; exact DOMAIN_Fcn h _ _, fun x hx => by
+      obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
+      rw [seqOf_apply h hi]; exact hl _ (List.getElem_mem hi)⟩⟩
+
+theorem infinite_union_left {A B : U} (hA : M.Infinite A) : M.Infinite (M.union A B) :=
+  infinite_mono hA fun _ hu => (holds_mem_union h).2 (.inl hu)
+
+theorem infinite_union_right {A B : U} (hB : M.Infinite B) : M.Infinite (M.union A B) :=
+  infinite_mono hB fun _ hu => (holds_mem_union h).2 (.inr hu)
+
+/-- An infinite set less a finite one is infinite. -/
+theorem infinite_setminus {A : U} (l : List U) (hA : M.Infinite A) : M.Infinite (M.setminus A (M.enum l)) := fun n => by
+  classical
+  obtain ⟨l', nd, hn, hl⟩ := hA (n + l.length)
+  refine ⟨l'.filter (fun u => decide (u ∉ l)), nd.filter _, ?_, fun u hu => ?_⟩
+  · have := nd.length_le_of_subset (l₂ := l'.filter (fun u => decide (u ∉ l)) ++ l) fun u hu => by
+      by_cases hul : u ∈ l
+      · exact List.mem_append_right _ hul
+      · exact List.mem_append_left _ (List.mem_filter.2 ⟨hu, by simpa using hul⟩)
+    simp only [List.length_append] at this
+    omega
+  · obtain ⟨hu, hn⟩ := List.mem_filter.1 hu
+    unfold setminus notin
+    rw [holds_mem_subsetOf h, holds_not, holds_mem_enum h]
+    exact ⟨hl u hu, by simpa using hn⟩
+
+/-- `Seq(S)` of a set with a member is infinite: a sequence of each length. -/
+theorem infinite_Seq {A x : U} (hx : M.holds (M.mem x A)) : M.Infinite (M.Seq A) :=
+  infinite_of_inj (fun i => M.seqOf (List.replicate i x))
+    (fun i j e => by
+      have := congrArg M.Len e
+      rw [Len_seqOf h, Len_seqOf h] at this
+      have := ofInt_inj h this
+      simp only [List.length_replicate] at this
+      omega)
+    fun i => seqOf_mem_Seq h fun u hu => by rw [List.eq_of_mem_replicate hu]; exact hx
+
+/-- A product of sets with members, one infinite, is infinite. -/
+theorem infinite_Product {Ss : List U} {i : _root_.Nat} (hi : i < Ss.length) (hS : M.Infinite Ss[i])
+    (hne : ∀ j (hj : j < Ss.length), ∃ x, M.holds (M.mem x Ss[j])) : M.Infinite (M.Product (M.tuple Ss)) := fun n => by
+  classical
+  let cs : List U := List.ofFn fun j : Fin Ss.length => Classical.choose (hne j j.2)
+  have hcs : cs.length = Ss.length := by simp [cs]
+  have hc : ∀ j (hj : j < cs.length), M.holds (M.mem cs[j] (Ss[j]'(by omega))) := fun j hj => by
+    simp only [cs, List.getElem_ofFn]; exact Classical.choose_spec (hne j _)
+  let f : U → U := fun u => M.seqOf (cs.set i u)
+  have hfi : ∀ u, M.fapply (f u) (M.ofInt (i + 1)) = u := fun u => by
+    simp only [f]; rw [seqOf_apply h (by simp [hcs, hi])]; simp
+  obtain ⟨l, nd, hn, hl⟩ := hS n
+  refine ⟨l.map f, List.Pairwise.map _ (fun u v hne e => hne (by rw [← hfi u, ← hfi v, e])) nd, by simpa using hn,
+    fun u hu => ?_⟩
+  obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hu
+  rw [tuple_eq h, ← tuple_eq h, holds_mem_Product h]
+  refine ⟨by simp only [f]; unfold seqOf; exact h.fcnIsAFcn _ _,
+    by simp only [f]; unfold seqOf; rw [DOMAIN_Fcn h]; simp [hcs], fun j hj => ?_⟩
+  simp only [f]
+  rw [seqOf_apply h (by simp [hcs, hj]), List.getElem_set]
+  split
+  · subst_vars; exact hl v hv
+  · exact hc j (by simp [hcs, hj])
+
+theorem infinite_cup {a b : Val} {A B : U} (ra : SetRep M ι w K a A) (rb : SetRep M ι w K b B)
+    (hi : (Lazy.cup a b).infinite) : M.Infinite (M.union A B) := by
+  have hA : ∀ L, a = .lazy L → L.infinite → M.Infinite (M.union A B) := fun L e hL => by
+    subst e; exact infinite_union_left h (ra.infinite hL)
+  have hB : ∀ L, b = .lazy L → L.infinite → M.Infinite (M.union A B) := fun L e hL => by
+    subst e; exact infinite_union_right h (rb.infinite hL)
+  cases a <;> cases b <;> simp only [Lazy.infinite, Bool.or_eq_true] at hi
+  all_goals first
+    | exact hA _ rfl hi | exact hB _ rfl hi
+    | (rcases hi with hi | hi <;> first | exact hA _ rfl hi | exact hB _ rfl hi)
+
+omit h in
+/-- What `manyProduct` asks of the factors: one `Nat`, `Int` or `STRING`,
+each that or enumerated with a member. -/
+theorem manyProduct_parts {vs : List Val} (hm : manyProduct vs) :
+    (∃ i, ∃ hi : i < vs.length, vs[i] = .lazy .nat ∨ vs[i] = .lazy .int ∨ vs[i] = .lazy .string) ∧
+    ∀ i (hi : i < vs.length), (vs[i] = .lazy .nat ∨ vs[i] = .lazy .int ∨ vs[i] = .lazy .string) ∨
+      ∃ y l, vs[i] = .set (y :: l) := by
+  unfold manyProduct at hm
+  simp only [Bool.and_eq_true, List.any_eq_true, List.all_eq_true, Bool.or_eq_true] at hm
+  obtain ⟨⟨f, hf, hmf⟩, hall⟩ := hm
+  refine ⟨?_, fun j hj => ?_⟩
+  · obtain ⟨i, hi, e⟩ := List.mem_iff_getElem.1 hf
+    refine ⟨i, hi, ?_⟩
+    rw [e]; clear e hall hf
+    cases f with
+    | lazy L => cases L <;> simp at hmf ⊢
+    | _ => simp at hmf
+  · have := hall vs[j] (List.getElem_mem hj)
+    generalize vs[j] = f at this ⊢
+    clear hall hf hmf
+    cases f with
+    | lazy L => cases L <;> simp at this ⊢
+    | set l => cases l <;> simp at this ⊢
+    | _ => simp at this
+
+theorem infinite_of_manyProduct {vs : List Val} {Ss : List U} (hl : vs.length = Ss.length)
+    (rs : ∀ i (h1 : i < vs.length) (h2 : i < Ss.length), SetRep M ι w K vs[i] Ss[i])
+    (hm : manyProduct vs) : M.Infinite (M.Product (M.tuple Ss)) := by
+  obtain ⟨⟨i, hi, hiv⟩, hall⟩ := manyProduct_parts hm
+  have inf : ∀ j (h1 : j < vs.length) (h2 : j < Ss.length),
+      (vs[j] = .lazy .nat ∨ vs[j] = .lazy .int ∨ vs[j] = .lazy .string) → M.Infinite Ss[j] := fun j h1 h2 hj => by
+    have r := rs j h1 h2
+    rcases hj with e | e | e <;> rw [e] at r <;> exact r.infinite rfl
+  refine infinite_Product h (by omega) (inf i hi (by omega) hiv) fun j hj => ?_
+  rcases hall j (by omega) with hj' | ⟨y, l, e⟩
+  · obtain ⟨l, -, hn, hl'⟩ := inf j (by omega) hj hj' 0
+    exact ⟨l[0], hl' _ (List.getElem_mem hn)⟩
+  · have r := rs j (by omega) hj
+    rw [e] at r
+    rcases r with ⟨-, -, e2⟩ | ⟨⟨_, e'⟩, -⟩
+    · exact ⟨M.ofVal ι y, by rw [e2, ofVal_set, holds_mem_enum h]; exact List.mem_map_of_mem (List.mem_cons_self ..)⟩
+    · cases e'
+
 theorem cup_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b r : Val} {A B : U}
     (ra : SetRep M ι w K a A) (rb : SetRep M ι w K b B) (e : (tie Oracle.exec w k).strict "\\cup" [a, b] = .ok r) :
     SetRep M ι w (K + 1) r (M.union A B) := by
@@ -990,7 +1140,7 @@ theorem cup_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a b 
     split at e
     · exact (hn _ _ rfl rfl).elim
     · split at e
-      · cases e; exact setRep_lazy rfl (memRep_cup h (ra.memRep h hι) (rb.memRep h hι))
+      · cases e; exact setRep_lazy rfl (memRep_cup h (ra.memRep h hι) (rb.memRep h hι)) (infinite_cup h ra rb)
       · exact absurd e unknown_not_ok
   rcases ra with ra | ⟨⟨L, rfl⟩, -, -⟩
   · rcases rb with rb | ⟨⟨L', rfl⟩, -, -⟩
@@ -1030,7 +1180,7 @@ theorem cap_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} (hk :
       rw [holds_mem_subsetOf h, holds_mem_subsetOf h, and_comm]
     · cases hL
   · split at e
-    · cases e; exact setRep_lazy rfl (memRep_cap h ma mb)
+    · cases e; exact setRep_lazy rfl (memRep_cap h ma mb) fun e => by cases a <;> simp [Lazy.infinite] at e
     · exact absurd e unknown_not_ok
 
 theorem setminus_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} (hk : k ≤ K) {a b r : Val} {A B : U}
@@ -1056,7 +1206,14 @@ theorem setminus_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} 
         rw [holds_not, ← this]; cases t' <;> simp) el e
     · cases hL
   · split at e
-    · cases e; exact setRep_lazy rfl (memRep_diff h (ra.memRep h hι) mb)
+    · cases e
+      refine setRep_lazy rfl (memRep_diff h (ra.memRep h hι) mb) fun hi => ?_
+      cases a <;> try (simp [Lazy.infinite] at hi; done)
+      cases b <;> try (simp [Lazy.infinite] at hi; done)
+      simp only [Lazy.infinite] at hi
+      rcases rb with ⟨-, -, rfl⟩ | ⟨⟨_, e⟩, -⟩
+      · rw [ofVal_set]; exact infinite_setminus h _ (ra.infinite hi)
+      · cases e
     · exact absurd e unknown_not_ok
 
 theorem subset_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r : Val} {A : U}
@@ -1064,7 +1221,7 @@ theorem subset_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a
     SetRep M ι w (K + 1) r (M.SUBSET A) := by
   rw [strict_SUBSET] at e
   have lazy : a.isSet → r = .lazy (.subset a) → SetRep M ι w (K + 1) r (M.SUBSET A) := fun hs hr => by
-    subst hr; exact setRep_lazy rfl (memRep_subset h (ra.memRep h hι))
+    subst hr; exact setRep_lazy rfl (memRep_subset h (ra.memRep h hι)) fun e => by simp [Lazy.infinite] at e
   rcases ra with ra | ⟨⟨L, rfl⟩, hs, _⟩
   · obtain ⟨ga, wa, rfl⟩ := ra
     cases ga with
@@ -1086,7 +1243,18 @@ theorem seq_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a r 
     · rw [ra.2.2]; exact .inl (seq_empty_rep h)
     · cases hL
   · split at e
-    · cases e; exact setRep_lazy rfl (memRep_seq h (ra.memRep h hι))
+    · cases e
+      refine setRep_lazy rfl (memRep_seq h (ra.memRep h hι)) fun hi => ?_
+      cases a with
+      | set l =>
+        cases l with
+        | nil => simp [Lazy.infinite] at hi
+        | cons y l =>
+          rcases ra with ⟨-, -, rfl⟩ | ⟨⟨_, e⟩, -⟩
+          · exact infinite_Seq h (x := M.ofVal ι y)
+              (by rw [ofVal_set, holds_mem_enum h]; exact List.mem_map_of_mem (List.mem_cons_self ..))
+          · cases e
+      | _ => simp [Lazy.infinite] at hi
     · exact absurd e unknown_not_ok
 
 omit h in
@@ -1099,7 +1267,7 @@ theorem funSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {k : _root_.Nat} {a
   rw [strict_funSet] at e
   unfold Ctx.funSet at e
   have lazy : r = .lazy (.funSet a b) → SetRep M ι w (K + 1) r (M.FuncSet A B) := fun hr => by
-    subst hr; exact setRep_lazy rfl (memRep_funSet h hι ra (rb.memRep h hι))
+    subst hr; exact setRep_lazy rfl (memRep_funSet h hι ra (rb.memRep h hι)) fun e => by simp [Lazy.infinite] at e
   obtain ⟨ga, wa, rfl⟩ := ra
   split at e
   · exact absurd e unknown_not_ok
@@ -1135,6 +1303,7 @@ theorem product_setRep (hι : ∀ x y, ι x = ι y → x = y) {vs : List Val} {S
   unfold Ctx.product at e
   have lazy : r = .lazy (.product vs) → SetRep M ι w (K + 1) r (M.Product (M.tuple Ss)) := fun hr => by
     subst hr; exact setRep_lazy rfl (memRep_product h hl fun i h1 h2 => (rs i h1 h2).memRep h hι)
+      (infinite_of_manyProduct h hl rs)
   split at e
   · exact absurd e unknown_not_ok
   split at e
@@ -1218,6 +1387,7 @@ theorem recordSet_setRep (hι : ∀ x y, ι x = ι y → x = y) {fields : List (
   have lazy : r = .lazy (.recordSet fields) →
       SetRep M ι w (K + 1) r (M.EnumFuncSet (M.tuple (fields.map fun f => M.str f.1)) (M.tuple Ss)) := fun hr => by
     subst hr; exact setRep_lazy rfl (memRep_recordSet h hι hl fun i h1 h2 => (rs i h1 h2).memRep h hι)
+      fun e => by simp [Lazy.infinite] at e
   have vl : (fields.map Prod.snd).length = Ss.length := by simpa using hl
   have vrs : ∀ i (h1 : i < (fields.map Prod.snd).length) (h2 : i < Ss.length),
       SetRep M ι w K (fields.map Prod.snd)[i] Ss[i] := fun i h1 h2 => by
@@ -1366,14 +1536,6 @@ theorem pow_rep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb
 
 /-! ## `STRING` -/
 
-/-- A sequence of elements of `S` is in `Seq(S)`. -/
-theorem seqOf_mem_Seq {l : List U} {S : U} (hl : ∀ u ∈ l, M.holds (M.mem u S)) :
-    M.holds (M.mem (M.seqOf l) (M.Seq S)) :=
-  (holds_mem_Seq h).2 ⟨l.length, (holds_mem_FuncSet h).2 ⟨by unfold seqOf; exact h.fcnIsAFcn _ _,
-    by unfold seqOf; exact DOMAIN_Fcn h _ _, fun x hx => by
-      obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hx
-      rw [seqOf_apply h hi]; exact hl _ (List.getElem_mem hi)⟩⟩
-
 /-- A pair of nibbles is a character. -/
 theorem char_mem_Char {a b : _root_.Nat} (ha : a < 16) (hb : b < 16) :
     M.holds (M.mem (M.char (M.numeral a) (M.numeral b)) M.Char) := by
@@ -1432,6 +1594,15 @@ theorem memRep_string : MemRep M ι w K (.lazy .string) M.String := fun n _ a r 
       | _ :: _, e => simp only [Val.isFcn, ↓reduceIte] at e; exact absurd (soft_ok e) apart_not_ok
     | _ => exact absurd e apart_not_ok
 
+theorem infinite_String : M.Infinite M.String :=
+  infinite_of_inj (fun i => M.str (String.ofList (List.replicate i 'a')))
+    (fun i j e => by
+      have := congrArg (fun t => t.toList.length) (str_inj h e)
+      simpa using this)
+    fun i => str_mem_String h fun ch hc => by
+      have : ch = 'a' := List.eq_of_mem_replicate (by simpa using hc)
+      subst this; decide
+
 /-! ## `IsFiniteSet` -/
 
 /-- `IsFiniteSet(S)`, as FiniteSets defines it: some sequence of `S`'s
@@ -1451,6 +1622,24 @@ theorem isFinite_enum (l : List U) : M.holds (M.isFiniteOf (M.enum l)) := by
   rw [holds_bEx]
   refine ⟨M.ofInt (i + 1), ?_, by rw [seqOf_apply h hi]; exact holds_eq.2 rfl⟩
   rw [Len_seqOf h, ← one_eq h]; exact (holds_mem_seqDom h).2 ⟨i, hi, rfl⟩
+
+/-- An infinite set is not finite: a sequence of length `n` has at most
+`n` of its members. -/
+theorem not_isFinite {S : U} (hS : M.Infinite S) : ¬ M.holds (M.isFiniteOf S) := by
+  unfold isFiniteOf
+  rw [holds_bEx]
+  rintro ⟨sq, hsq, hall⟩
+  obtain ⟨n, hf⟩ := (holds_mem_Seq h).1 hsq
+  obtain ⟨-, hd, -⟩ := (holds_mem_FuncSet h).1 hf
+  obtain ⟨l, nd, hn, hl⟩ := hS n
+  have := nd.length_le_of_subset (l₂ := (List.range n).map fun (i : _root_.Nat) => M.fapply sq (M.ofInt ((i : _root_.Int) + 1))) fun u hu => by
+    have hu := (holds_bAll.1 hall) u (hl u hu)
+    obtain ⟨k, hk, he⟩ := holds_bEx.1 hu
+    rw [Len_of_DOMAIN h hd, ← one_eq h, holds_mem_seqDom h] at hk
+    obtain ⟨i, hi, rfl⟩ := hk
+    exact List.mem_map.2 ⟨i, List.mem_range.2 hi, holds_eq.1 he⟩
+  simp only [List.length_map, List.length_range] at this
+  omega
 
 /-- `IsFiniteSet(S)` of an enumerated `S`: TRUE, in every model. -/
 theorem isFinite_rep {k : _root_.Nat} {a r : Val} {A : U} (ra : Rep M ι a A)

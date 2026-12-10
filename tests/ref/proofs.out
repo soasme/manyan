@@ -195,3 +195,11 @@ deadlock proved
 EnabledInv
 invariant Live proved
 invariant Stuck proved
+FiniteSet
+invariant Card proved
+invariant Fin proved
+invariant NatProd proved
+invariant IntLess proved
+invariant Seqs proved
+invariant Strings proved
+invariant Wrong proved

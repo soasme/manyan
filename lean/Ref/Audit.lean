@@ -145,6 +145,9 @@ namespace Ref
 -- `Cardinality` of n distinct elements is n, as FiniteSets defines it by a recursive function, and `a ^ b` the power
 -- `CHOOSE`n; ref's of an enumerated set is (`Ref/Spec/Card.lean`, `Ref/Spec/Lazy.lean`).
 #assert_axioms Spec.Model.card_enum Spec.Model.card_rep Spec.Model.powOf_ofInt Spec.Model.powOf_ofInt_neg Spec.Model.pow_rep
+-- A set ref keeps unevaluated and marks infinite is infinite in every model, so not `IsFiniteSet`; `Cardinality` and
+-- `IsFiniteSet` of a set expression are as ref has them (`Ref/Spec/Lazy.lean`, `Ref/Spec/Correct.lean`).
+#assert_axioms Spec.Model.not_isFinite Spec.Model.infinite_of_manyProduct Spec.Model.infinite_setminus Spec.Model.infinite_Seq Spec.Model.infinite_String Spec.Model.preSet_rep Spec.Model.SetE.denArgs
 -- `den` reads of its scope only the names an expression mentions (`Ref/Spec/Module.lean`).
 #assert_axioms Spec.Model.den_local Spec.Model.den_local_set
 -- What ref gives an expression of the fragment in a module whose definitions mention only those

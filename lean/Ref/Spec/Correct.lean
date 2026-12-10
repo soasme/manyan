@@ -19,7 +19,9 @@ expressions; `IF`, `~`, `/\`, `\/`, `=>`, `<=>`, `=`, `#`, `\in` and `\notin`
 left, `subseteq_setRep`), `\subset`, `\supseteq`, `\supset`,
 `\cup`, `\cap`, `\`, `UNION`, `{...}`, `<<...>>`, `a..b`, `DOMAIN`, `f[a]`,
 `+`, `-`, `*`, `\div`, `%`, `<`, `<=`, `>`, `>=`, unary `-`; `Len`, `Head`,
-`Tail`, `\o`, `Append`, `SubSeq`, `Cardinality`, `^`, `IsFiniteSet`; over a set, `\A`, `\E`, `CHOOSE`,
+`Tail`, `\o`, `Append`, `SubSeq`, `Cardinality`, `^`, `IsFiniteSet` (`Cardinality` and
+`IsFiniteSet` of those sets too: of one not enumerated, ref answers only
+that one it finds infinite is not finite, `preSet_rep`, `not_isFinite`); over a set, `\A`, `\E`, `CHOOSE`,
 `{x \in S : P}`, `{e : x \in S}` and `[x \in S |-> e]`; recursive
 functions `f[x \in S] == e` over a set ref enumerates (`recfcn_rep`: ref's
 function is the one `CHOOSE` picks, the only one satisfying the
@@ -359,6 +361,7 @@ inductive Core (θ : _root_.String → List Bool) : List _root_.String → List 
   | memSet {O R o a S} : (o = "\\in" ∨ o = "\\notin") → Core θ O R a → SetE θ O R S → Core θ O R (.op o [a, S])
   | subSet {O R a S} : SetE θ O R a → SetE θ O R S → Core θ O R (.op "\\subseteq" [a, S])
   | pre {O R o} {args : List Expr} : (o, args.length) ∈ preOps → (∀ a ∈ args, Core θ O R a) → Core θ O R (.op o args)
+  | preSet {O R o a} : (o = "Cardinality" ∨ o = "IsFiniteSet") → SetE θ O R a → Core θ O R (.op o [a])
   | letOp {O R} {x : _root_.String} {ps : List _root_.String} {d body : Expr} : x ∉ reserved → ps ≠ [] →
       (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R) → (∀ p ∈ opsIn ps (θ x), ∀ j, kindAt θ p j = false) →
       Core θ (opsIn ps (θ x) ++ O) R d → Core θ (x :: O) R body → Core θ O R (.letIn x ps d body)
@@ -933,6 +936,7 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
   | .memSet _ ca cs =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred_set cs h' a) ca.not_lambda cs.not_lambda
+  | .preSet _ cs => exact den_pred_op1 a hp (fun h' => den_pred_set cs h' a) cs.not_lambda
   | .subSet ca cs =>
     exact den_pred_op2 a hp (fun h' => den_pred_set ca h' a) (fun h' => den_pred_set cs h' a) ca.not_lambda cs.not_lambda
   | .appSelf _ _ ca =>
@@ -1167,6 +1171,38 @@ theorem denArgs_exp {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ
       · exact absurd hx hg
       · exact absurd hx hgR
     | _ => simp [denArgs, ih]
+
+omit h in
+/-- A set expression passed to an operator, not the name of an operator
+with parameters, is passed as its meaning. -/
+theorem SetE.denArgs {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {a : Expr}
+    (cs : SetE θ O R a) (hop : ∀ g, a = .name g → ∀ ps d ρ₀, (ρ.lookup g <|> Δ.lookup g) = some (.op ps d ρ₀) → ps = []) :
+    M.denArgs ρ' [a] = [.exp (M.den ρ' a)] := by
+  have nop : ∀ g, a = .name g → ∀ f, ρ'.lookup g ≠ some (.op f) := fun g hg f hf => by
+    subst hg
+    have hres : g ∉ reserved → False := fun hgr => by
+      rcases hr.lookup hgr with ⟨-, h2, -⟩ | ⟨_, _, -, h2, -⟩ | ⟨_, _, _, _, _, -, h2, -⟩ |
+        ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, hps, -⟩, -⟩ | ⟨_, _, _, _, _, -, h2, -⟩ | ⟨_, _, _, -, -, -, h2, -⟩ |
+        ⟨_, _, _, _, _, _, _, -, h2, -⟩ | ⟨_, _, -, hxO, hR⟩
+      all_goals first | (rw [h2] at hf; cases hf) | skip
+      · exact hps (hop g rfl ps d ρ₀ h1)
+      · cases cs with
+        | core ce => cases ce with | name _ _ _ hxR => exact hxR hR
+        | name _ _ hxR => exact hxR hR
+        | nat | int | string => exact hgr (by decide)
+    cases cs with
+    | core ce => cases ce with | name hgr => exact hres hgr
+    | name hgr => exact hres hgr
+    | nat | int | string =>
+      rw [(hr.lookup_op (by simp [reserved]) (by decide) (by decide)).2] at hf; cases hf
+  cases a with
+  | lambda ps b => exact absurd rfl (cs.not_lambda ps b)
+  | name g =>
+    simp only [Model.denArgs]
+    split
+    · rename_i f e; exact absurd e (nop g rfl f)
+    · rfl
+  | _ => simp only [Model.denArgs]
 
 omit h in
 theorem opsIn_nil : ∀ (ps : List _root_.String), opsIn ps [] = []
@@ -1428,12 +1464,12 @@ theorem pre_ne_self {o : _root_.String} {k : _root_.Nat} (ho : (o, k) ∈ preOps
 
 omit h in
 theorem den_pre {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {o : _root_.String}
-    {args : List Expr} (ho : (o, args.length) ∈ preOps) (hargs : ∀ a ∈ args, Core θ O R a) (m : Moment U) :
-    M.den ρ' (.op o args) m = M.preludeOp o (args.map (M.den ρ' · m)) := by
+    {args : List Expr} (ho : (o, args.length) ∈ preOps) (hargs : M.denArgs ρ' args = args.map fun a => .exp (M.den ρ' a))
+    (m : Moment U) : M.den ρ' (.op o args) m = M.preludeOp o (args.map (M.den ρ' · m)) := by
   obtain ⟨ps, ρ₀, d, hl, hd⟩ := preludeScope_pre (M := M) ho
   obtain ⟨-, l2⟩ := hr.lookup_prelude (pre_reserved _ ho) (pre_ne_self ho)
   rw [den, l2, hl]; simp only
-  rw [denArgs_exp hr hargs, show args.map (fun a => Arg.exp (M.den ρ' a)) = (args.map (M.den ρ')).map .exp by
+  rw [hargs, show args.map (fun a => Arg.exp (M.den ρ' a)) = (args.map (M.den ρ')).map .exp by
     simp [List.map_map], hd _ m (by simp)]
   simp [List.map_map]; rfl
 
@@ -1532,13 +1568,30 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
       rw [const_den_set n hr ca (hk.2 a (by simp)) m₁ m₂, const_den_set n hr cs (hk.2 S (by simp)) m₁ m₂]
     | @pre _ _ o args ho hargs =>
       obtain ⟨l1, -⟩ := hr.lookup_prelude (pre_reserved _ ho) (pre_ne_self ho)
-      rw [den_pre hr ho hargs, den_pre hr ho hargs]
+      rw [den_pre hr ho (denArgs_exp hr hargs), den_pre hr ho (denArgs_exp hr hargs)]
       have hst : Ctx.strictOps.contains o = true := by
         simp only [preOps, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at ho
         rcases ho with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
       simp only [Ctx.constLevel, lookup_eq, hw, l1, hst, Bool.and_eq_true, List.all_eq_true] at hk
       congr 1
       exact List.map_congr_left fun a ha => const_den n hr (hargs a ha) (hk.2 a ha) m₁ m₂
+    | @preSet _ _ o a ho cs =>
+      have ho1 : (o, [a].length) ∈ preOps := by rw [List.length_singleton]; rcases ho with rfl | rfl <;> decide
+      obtain ⟨l1, -⟩ := hr.lookup_prelude (pre_reserved _ ho1) (pre_ne_self ho1)
+      have hst : Ctx.strictOps.contains o = true := by rcases ho with rfl | rfl <;> decide
+      simp only [Ctx.constLevel, lookup_eq, hw, l1, hst, Bool.and_eq_true, List.all_eq_true] at hk
+      have hka := hk.2 a (by simp)
+      have hd := cs.denArgs hr fun g hg ps d ρ₀ h1 => by
+        subst hg
+        cases ps with
+        | nil => rfl
+        | cons =>
+          cases n with
+          | zero => simp [Ctx.constLevel] at hka
+          | succ n' => simp [Ctx.constLevel, lookup_eq, hw, h1] at hka
+      rw [den_pre hr ho1 hd, den_pre hr ho1 hd]
+      simp only [List.map_cons, List.map_nil]
+      rw [const_den_set n hr cs hka m₁ m₂]
     | @appSelf _ _ f a hfO hfR ca =>
       have ⟨l1, l2⟩ := hr.lookup_core (show "app" ∈ coreOps by decide)
       simp only [Ctx.constLevel, lookup_eq, hw, l1, Bool.and_eq_true, List.all_eq_true] at hk
@@ -1656,6 +1709,33 @@ theorem pre_rep {n : _root_.Nat} {o : _root_.String} {vs : List Val} {v : Val} (
   · exact card_rep h hι (rep a (.head _)) e
   · exact pow_rep h (rep a (.head _)) (rep b (.tail _ (.head _))) e
   · exact isFinite_rep h (rep a (.head _)) e
+
+omit hw hv in
+/-- `Cardinality(S)` and `IsFiniteSet(S)` of a set expression, enumerated
+or not: of a set not enumerated, ref answers only that an infinite one is
+not finite. -/
+theorem preSet_rep {K k : _root_.Nat} {o : _root_.String}
+    (ho : o = "Cardinality" ∨ o = "IsFiniteSet") {a r : Val} {A : U} (ra : SetRep M ι w K a A)
+    (e : (tie Oracle.exec w k).strict o [a] = .ok r) : Rep M ι r (M.preludeOp o [A]) := by
+  rcases ra with ra | ⟨⟨L, rfl⟩, -, -, hi⟩
+  · rcases ho with rfl | rfl
+    · exact card_rep h hι ra e
+    · exact isFinite_rep h ra e
+  rcases ho with rfl | rfl
+  · have e' : (tie Oracle.exec w k).strict1 "Cardinality" (.lazy L) = .ok r := by rw [← e]; unfold Ctx.strict; rfl
+    change (if L.infinite then _ else if (Val.lazy L).isSet then _ else _) = Except.ok r at e'
+    split at e'
+    · simp [undef, throw, throwThe, MonadExceptOf.throw] at e'
+    split at e' <;> simp [Functor.map, Except.map, Oracle.exec, unknown, undef, throw, throwThe, MonadExceptOf.throw] at e'
+  · have e' : (tie Oracle.exec w k).strict1 "IsFiniteSet" (.lazy L) = .ok r := by rw [← e]; unfold Ctx.strict; rfl
+    change boolean (if L.infinite then _ else if (Val.lazy L).isSet then _ else _) = Except.ok r at e'
+    split at e'
+    · rename_i hL
+      cases e'
+      refine rep_of_holds (X := M.isFiniteOf A) (by unfold isFiniteOf bEx; exact isBool_Ex) ?_
+      simp only [Bool.false_eq_true, iff_false]
+      exact not_isFinite h (hi L rfl hL)
+    split at e' <;> simp [Functor.map, Except.map, Oracle.exec, unknown, boolean, undef, throw, throwThe, MonadExceptOf.throw] at e'
 
 omit hι hw hv in
 theorem rep_canon {v : Val} {u : U} (r : Rep M ι v u) : Rep M ι v.canon u := by
@@ -2721,8 +2801,37 @@ theorem eval_rep {n N : _root_.Nat}
       · simp [preOps] at ho
       · rw [mapM_force c fun v hv => (hg v hv).1] at e3; cases e3; exact e4
     have hlen : vs.length = args.length := by simpa using (congrArg List.length hm).symm
-    rw [den_pre hr ho hargs, hm]
+    rw [den_pre hr ho (denArgs_exp hr hargs), hm]
     exact pre_rep h hι (hlen ▸ ho) hg (hc ▸ e4)
+  | @preSet _ _ o a ho cs =>
+    have ho1 : (o, [a].length) ∈ preOps := by rw [List.length_singleton]; rcases ho with rfl | rfl <;> decide
+    obtain ⟨l1, -⟩ := hr.lookup_prelude (pre_reserved _ ho1) (pre_ne_self ho1)
+    generalize hc : tie Oracle.exec w n = c at ih ihS ev
+    have hl : c.lookup ρ o = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    have hop : c.op σ ρ o [a] = Ctx.op.strictOp c σ ρ o [a] := by
+      rcases ho with rfl | rfl <;> (unfold Ctx.op; rw [hl]; rfl)
+    rw [hop] at ev
+    obtain ⟨vs, e2, e3⟩ := strictOp_vals (by rcases ho with rfl | rfl <;> decide) ev fun b hb vb eb => by
+      simp only [List.mem_singleton] at hb; subst hb; exact (ihS σ m hs ρ ρ' b vb hr cs eb).force c
+    obtain ⟨va, ea, rfl⟩ := mapM_one e2
+    have hd := cs.denArgs hr fun g hg ps d ρ₀ h1 => by
+      subst hg
+      cases ps with
+      | nil => rfl
+      | cons =>
+        subst hc
+        cases n with
+        | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ea
+        | succ n' =>
+          change Val.canon <$> (tie Oracle.exec w n').eval σ ρ (.name g) = .ok va at ea
+          simp [Ctx.eval, lookup_eq, hw, h1, undef, throw, throwThe, MonadExceptOf.throw, Functor.map,
+            Except.map] at ea
+    rw [den_pre hr ho1 hd]
+    simp only [List.map_cons, List.map_nil]
+    have ra := ihS σ m hs ρ ρ' a va hr cs ea
+    subst hc
+    exact preSet_rep h hι ho ra e3
 
 omit hι hw hv in
 /-- `{x \in S : P}` kept unevaluated, of an `S` that stands for `A` as `\in`
@@ -2801,21 +2910,21 @@ theorem eval_set_rep {n N : _root_.Nat}
     simp only [Ctx.eval, hl, tie_w, show w.vars.contains "Nat" = false by simpa using hv "Nat" (by simp),
       Bool.false_eq_true, ↓reduceIte, Ctx.constant] at ev
     cases ev
-    rw [den, l2]; exact setRep_lazy rfl (memRep_nat h)
+    rw [den, l2]; exact setRep_lazy rfl (memRep_nat h) fun _ => infinite_Nat h
   | int =>
     obtain ⟨l1, l2⟩ := hr.lookup_op (show "Int" ∈ reserved by simp [reserved]) (by decide) (by decide)
     have hl : (tie Oracle.exec w n).lookup ρ "Int" = none := by rw [lookup_eq, hw, l1]
     simp only [Ctx.eval, hl, tie_w, show w.vars.contains "Int" = false by simpa using hv "Int" (by simp),
       Bool.false_eq_true, ↓reduceIte, Ctx.constant] at ev
     cases ev
-    rw [den, l2]; exact setRep_lazy rfl (memRep_int h)
+    rw [den, l2]; exact setRep_lazy rfl (memRep_int h) fun _ => infinite_Int h
   | string =>
     obtain ⟨l1, l2⟩ := hr.lookup_op (show "STRING" ∈ reserved by simp [reserved]) (by decide) (by decide)
     have hl : (tie Oracle.exec w n).lookup ρ "STRING" = none := by rw [lookup_eq, hw, l1]
     simp only [Ctx.eval, hl, tie_w, show w.vars.contains "STRING" = false by simpa using hv "STRING" (by simp),
       Bool.false_eq_true, ↓reduceIte, Ctx.constant] at ev
     cases ev
-    rw [den, l2]; exact setRep_lazy rfl (memRep_string h)
+    rw [den, l2]; exact setRep_lazy rfl (memRep_string h) fun _ => infinite_String h
   | @subset _ _ a ca =>
     obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (by decide) ev fun b hb => by
       simp only [List.mem_singleton] at hb; subst hb; exact fS _ ca
@@ -2909,7 +3018,7 @@ theorem eval_set_rep {n N : _root_.Nat}
     obtain ⟨S₀, es, ef⟩ := bind_ok eS
     have rS := ihS' σ m hs ρ ρ' s S₀ hr cs' es
     rw [rS.force] at ef; cases ef
-    rcases rS with rS | ⟨⟨L, rfl⟩, hL, mS⟩
+    rcases rS with rS | ⟨⟨L, rfl⟩, hL, mS, -⟩
     · exact .inl (binder_rep h hι ih hs hr nofun nofun hx hxR cs'.not_any cp rS ev)
     · unfold Ctx.binder Ctx.whole at ev
       simp only [hL, ↓reduceIte] at ev
@@ -2917,7 +3026,7 @@ theorem eval_set_rep {n N : _root_.Nat}
       · exact absurd ev unknown_not_ok
       cases ev
       rw [den]
-      exact setRep_lazy rfl (memRep_filter h hs hr hx hxR cp mS sb (by omega))
+      exact setRep_lazy rfl (memRep_filter h hs hr hx hxR cp mS sb (by omega)) fun e => by simp [Lazy.infinite] at e
 
 /-- Where ref's evaluator gives a value of an expression of the fragment,
 with its names bound to values, every model of TLAPS's axioms gives the
@@ -2955,9 +3064,10 @@ theorem ev_both (n : _root_.Nat) :
       · rw [e1] at ev; cases ev
       rw [e1] at ev; cases ev
     · exact rep_canon h (eval_rep h hι hw hv ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow (by omega) hs hr ce e1)
-    · rcases eval_set_rep h hι hw hv ih ihS ihLow (by omega) hs hr cs (by omega) hN sb e1 with r | ⟨⟨L, rfl⟩, hL, r⟩
+    · rcases eval_set_rep h hι hw hv ih ihS ihLow (by omega) hs hr cs (by omega) hN sb e1 with r | ⟨⟨L, rfl⟩, hL, r, hi⟩
       · exact .inl (rep_canon h r)
-      · exact .inr ⟨⟨L, by unfold Val.canon; rfl⟩, by unfold Val.canon; exact hL, by unfold Val.canon; exact r⟩
+      · exact .inr ⟨⟨L, by unfold Val.canon; rfl⟩, by unfold Val.canon; exact hL, by unfold Val.canon; exact r,
+          by unfold Val.canon; exact hi⟩
 
 theorem ev_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m)
     {ρ : Env} {ρ' : Scope U} {e : Expr} {v : Val} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') (hN : n ≤ N) (ce : Core θ O R e)
