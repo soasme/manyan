@@ -31,6 +31,10 @@ Unreleased:
   tlaplus/Examples' tcp/APtcp); and a function applied outside its domain
   to an integer or Boolean result is any such value, as Apalache leaves
   it, not the value at its last key.
+- A label's parameters are checked as SANY checks them, going on past
+  each error: every illegal parameter, repeat, missing and extra one, then
+  the rest of the module. An error found again at the same place is
+  reported once, as SANY reports it. Found by `make fuzz-lint-oracle`.
 - With `-continue -dump`, the successors of a step whose evaluation failed
   are written, as TLC writes them. An initial state of a model without
   invariants is no longer checked against an empty list (an undefined

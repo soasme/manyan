@@ -1,0 +1,18 @@
+SEMANTIC ERROR
+line 5, col 43 to line 5, col 43 of module label_param_errors_all
+Illegal parameter c of label `l'.
+line 5, col 46 to line 5, col 46 of module label_param_errors_all
+Illegal parameter d of label `l'.
+line 5, col 32 to line 5, col 56 of module label_param_errors_all
+Repeated formal parameter a
+in label `l'.
+line 5, col 32 to line 5, col 56 of module label_param_errors_all
+Label l must contain formal parameter `b'.
+line 5, col 32 to line 5, col 56 of module label_param_errors_all
+Label l declares extra parameter(s)  c  d
+line 6, col 26 to line 6, col 26 of module label_param_errors_all
+Illegal parameter y of label `m'.
+line 6, col 21 to line 6, col 36 of module label_param_errors_all
+Label m declares extra parameter(s)  y
+line 7, col 6 to line 7, col 14 of module label_param_errors_all
+Unknown operator: `undefined'.

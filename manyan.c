@@ -8292,12 +8292,15 @@ static Module builtins_module;
 static Expr in_builtins = {.mod = &builtins_module};
 
 static void found_error(Expr *where, const char *msg) {
-    Buf at = {0};   /* located, as SANY, in the module of the file */
+    Buf at = {0}, one = {0};   /* located, as SANY, in the module of the file */
     if (where && where->mod == &builtins_module) buf_puts(&at, "In module --TLA+ BUILTINS--");
     else if (where && where->mod) file_loc_text(&at, where);
-    buf_printf(&semantic_found, "%s\n\n%s\n\n", at.s ? at.s : "Unknown location", msg);
-    nsemantic_found++;
+    buf_printf(&one, "%s\n\n%s\n\n", at.s ? at.s : "Unknown location", msg);
+    const char *s = semantic_found.s;   /* as SANY, an error once however often it is found */
+    while (s && (s = strstr(s, one.s)) && s != semantic_found.s && strncmp(s - 2, "\n\n", 2)) s++;
+    if (!s) buf_puts(&semantic_found, one.s), nsemantic_found++;
     xfree(at.s);
+    xfree(one.s);
 }
 
 /* The errors so far, as SANY prints them once it has processed a module. */
@@ -9483,27 +9486,32 @@ static void resolve_expr(Expr *e, Scope *sc) {
     resolve_expr_body(e, sc);
     if (!labeled) return;
     label_bounds = saved_lb;
-    Label *l = e->label;   /* its parameters, as SANY, once its expression is resolved */
+    Label *l = e->label;   /* its parameters, as SANY, once its expression is resolved; it goes on past each error */
     Expr *at = label_span(e);
-    for (int i = 0; i < l->n; i++)
-        for (int j = 0; j < i; j++)
-            if (l->names[i] == l->names[j]) semantic_error(at, "Repeated formal parameter %s \nin label `%s'.", S(l->names[i]), S(l->name));
     Def **defs = NEWN(Def *, l->n);
     for (int i = 0; i < l->n; i++)
-        if (!(defs[i] = scope_lookup(sc, l->names[i])))
-            semantic_error(l->at[i], "Illegal parameter %s of label `%s'.", S(l->names[i]), S(l->name));
+        if (!(defs[i] = scope_lookup(sc, l->names[i]))) {
+            semantic_note(l->at[i], "Illegal parameter %s of label `%s'.", S(l->names[i]), S(l->name));
+            defs[i] = NEW(Def);   /* as SANY, one of its own */
+            defs[i]->kind = D_BOUND;
+            defs[i]->name = l->names[i];
+        }
+    for (int i = 0, j; i < l->n; i++) {
+        for (j = 0; j < i && defs[j] != defs[i]; j++) {}
+        if (j < i) semantic_note(at, "Repeated formal parameter %s \nin label `%s'.", S(l->names[i]), S(l->name));
+    }
     Scope *bound[64];   /* as SANY, in the order they are bound */
     int nbound = 0;
     for (Scope *s = label_bounds; s && nbound < 64; s = s->next) bound[nbound++] = s;
     while (nbound--) {
         int found = 0;
         for (int i = 0; i < l->n && !found; i++) found = l->names[i] == bound[nbound]->name;
-        if (!found) semantic_error(at, "Label %s must contain formal parameter `%s'.", S(l->name), S(bound[nbound]->name));
+        if (!found) semantic_note(at, "Label %s must contain formal parameter `%s'.", S(l->name), S(bound[nbound]->name));
     }
     Buf extra = {0};   /* as SANY, all of them */
     for (int i = 0; i < l->n; i++)
         if (!scope_lookup(label_bounds, l->names[i])) buf_printf(&extra, " %s ", S(l->names[i]));
-    if (extra.s) semantic_error(at, "Label %s declares extra parameter(s) %s ", S(l->name), extra.s);
+    if (extra.s) semantic_note(at, "Label %s declares extra parameter(s) %s ", S(l->name), extra.s);
     l->defs = defs;
 }
 
