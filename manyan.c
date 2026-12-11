@@ -1548,12 +1548,15 @@ struct Env {
 /* kept: the values of the substitutions in the state whose values are
    in state, as TLC keeps a LazyValue, for the search's scratch arena
    while it is not reset (resets). */
+/* Values kept for a state: its variables' values when they were computed. */
+typedef struct { Value **state, **vals; unsigned resets; } Values;
+
 struct Inst {
     Def *def;
     Env *env;
     Inst *parent;
-    unsigned resets;
-    Value **state, **kept;
+    Value **state;   /* ENABLED's mark: the state it assigns */
+    Values kept;
 };
 
 typedef Value *(*EvalFn)(Expr *e, Ctx c);
@@ -2962,6 +2965,7 @@ struct Def {
     unsigned level_walk;  /* the walk of subst_level that last entered it */
     Value *cache;         /* a constant definition without parameters, once evaluated */
     int uncached;         /* one that failed as TLC started: evaluated each time, as in TLC */
+    char state_kept;      /* of state level and no effect, kept for a state (state_def): 1 yes, 2 no, 0 unknown */
     int effectful;        /* one that had an effect as it was computed */
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
     unsigned char memo;   /* 0 unknown, 1 its calls are memoized, 2 not */
@@ -2980,6 +2984,7 @@ struct Def {
     Def **subst_decl;
     Expr **subst_expr;
     char *subst_kept;     /* each substitution: 1 if its value is kept for a state (Inst), 2 if not; 0 unknown */
+    Values kept_at[2];    /* its value in a state, and primed (state_def); an instance's, its substitutions' (substitution_value) */
     Module *subst_in;     /* a declaration's: the module subst_at was found for (subst_index) */
     int subst_at;
     Expr *where;          /* the definition's location */
@@ -11725,21 +11730,30 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
     Def *id = in->def;
     Expr *x = id->subst_expr[i];
     Ctx outer = {in->env, in->parent};
-    if (shifted || gen_init || !cur_state || arena != &scratch_arena) return eval(x, outer);
+    if (shifted > 1 || gen_init || !cur_state || arena != &scratch_arena) return eval(x, outer);
     if (!id->subst_kept) id->subst_kept = xcalloc((size_t)id->nsubst, 1);
     if (!id->subst_kept[i]) id->subst_kept[i] = x->kind != K_DECL && expr_level(x) == 1 ? 1 : 2;
     if (id->subst_kept[i] == 2) return eval(x, outer);
-    if (!in->state || in->resets != scratch_resets || memcmp(in->state, cur_state, sizeof(Value *) * (size_t)nvars)) {
-        held_by(in);
-        in->resets = scratch_resets;
-        in->state = NEWN(Value *, nvars);
-        memcpy(in->state, cur_state, sizeof(Value *) * (size_t)nvars);
-        in->kept = NEWN(Value *, id->nsubst);
+    /* An instance of no context substitutes alike in every call of it: kept
+       by its definition, for the state and for the state primed. */
+    void *holder = !in->env && !in->parent ? (void *)id : shifted ? NULL : (void *)in;
+    if (!holder) return eval(x, outer);
+    Values *k = holder == id ? &id->kept_at[shifted] : &in->kept;
+    if (!k->state || k->resets != scratch_resets || memcmp(k->state, cur_state, sizeof(Value *) * (size_t)nvars)) {
+        held_by(holder);
+        k->resets = scratch_resets;
+        k->state = NEWN(Value *, nvars);
+        memcpy(k->state, cur_state, sizeof(Value *) * (size_t)nvars);
+        k->vals = NEWN(Value *, id->nsubst);
     }
-    if (in->kept[i]) return in->kept[i];
+    if (k->vals[i]) {   /* read as the state it was computed from */
+        state_reads++;
+        if (shifted) moving_reads++;
+        return k->vals[i];
+    }
     Value *v = eval(x, outer);
-    held_by(in);
-    return in->kept[i] = v;
+    held_by(holder);
+    return k->vals[i] = v;
 }
 
 /* The value of d through the substitutions of c's instances, or NULL if
@@ -13200,6 +13214,33 @@ static __attribute__((noinline)) Value *cache_def(Def *d) {
     return d->cache;
 }
 
+static int def_scan(Def *d);
+enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16 };
+
+/* Definition d of the spec, of state level and no effect, computed once
+   for each state it is evaluated in, and for each state primed: it has one
+   value there, and TLC's evaluating it again shows only in its coverage. */
+static Value *state_def(Def *d) {
+    if (!d->state_kept)
+        d->state_kept = !d->uncached && def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) ? 1 : 2;
+    if (d->state_kept == 2 || shifted > 1 || gen_init || !cur_state || arena != &scratch_arena || coverage >= 0 || keep_lazy)
+        return eval_body(d->body, (Ctx){NULL, NULL});
+    Values *k = &d->kept_at[shifted];
+    if (k->state && k->resets == scratch_resets && !memcmp(k->state, cur_state, sizeof(Value *) * (size_t)nvars)) {
+        state_reads++;   /* read as the state it was computed from */
+        if (shifted) moving_reads++;
+        return k->vals[0];
+    }
+    unsigned long seen = effects;
+    Value *v = eval_body(d->body, (Ctx){NULL, NULL});
+    if (effects != seen) return v;
+    held_by(d);
+    k->resets = scratch_resets;
+    k->state = memcpy(NEWN(Value *, nvars), cur_state, sizeof(Value *) * (size_t)nvars);
+    k->vals = NEWN(Value *, 1);
+    return k->vals[0] = v;
+}
+
 /* A call of d itself, whatever the configuration replaces it with. */
 static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     if (d->kind == D_CONST || d->kind == D_VAR) return decl_value(d, c, call);
@@ -13242,6 +13283,7 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     if (n == 0 && !in && !d->scoped) {   /* a definition of the spec, computed once if constant */
         if (d->cache) return d->cache;
         if (def_level(d) == 0 && !keep_lazy && !d->uncached) return cache_def(d);
+        if (!c.inst) return state_def(d);
     }
     Env *env = d->scoped ? c.env : NULL;
     for (int i = 0; i < n; i++) {
@@ -16247,8 +16289,6 @@ static uint64_t index_hash[64];
 /* What a definition's body may do, from what it is made of: loop, over a
    set or by recursion; or have an effect, as a native that is not a
    function of its arguments, or an operator not known here; or print. */
-enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16 };
-
 static int impure_native(Def *d) {
     Native f = d->native;
     return d->api || f == n_print || f == n_printt || f == n_tlcset || f == n_randomelement || f == n_randomsubset ||
