@@ -17212,6 +17212,18 @@ static int fp_find(uint64_t fp) {
     return -1;
 }
 
+/* Asks for what fp_find(fp) reads first: its slot; with record, the slot
+   at hand, the fingerprint of the state there. */
+static inline void fp_prefetch(uint64_t fp, int record) {
+    if (!fp_size) return;
+    FpSlot *slot = &fp_table[fp & (uint64_t)(fp_size - 1)];
+    if (!record) __builtin_prefetch(slot);
+    else if (slot->state && slot->state >> 30 == fp >> 62) {
+        int s = FP_INDEX(slot->state);
+        __builtin_prefetch(fp_recent ? (void *)&fp_recent[s - fp_spilled] : (void *)&states[s]);
+    }
+}
+
 static void fp_put(FpSlot *table, int size, uint64_t fp, int idx) {
     int j = (int)(fp & (uint64_t)(size - 1));
     while (table[j].state) j = (j + 1) & (size - 1);
@@ -20401,7 +20413,7 @@ static int fg_plain_after(Value *v, Value *old) {
 static int fg_emit(void) {
     if (fg_assigned != nvars) fg_bail();   /* the interpreter reports it */
     uint64_t fp = 0;
-    if (seen_first()) fp = fingerprint(succ, cur_level + 1);   /* a failure fails the action */
+    if (seen_first()) fp = fingerprint(succ, cur_level + 1), fp_prefetch(fp, 0);   /* a failure fails the action */
     else for (int i = 0; i < nvars; i++) if (!fg_plain_after(succ[i], cur_state[i])) fg_bail();
     if (fg_nout == fg_capout) {
         fg_capout = fg_capout ? 2 * fg_capout : 64;
@@ -20912,6 +20924,7 @@ static int fast_expand(int from) {
     }
     fast_ctx = outer;
     eval_restore(es);
+    if (seen_first()) for (int i = 0; i < fg_nout; i++) fp_prefetch(fg_fps[i], 1);
     return a < nactions ? a + 1 : a;
 }
 
