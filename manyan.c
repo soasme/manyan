@@ -1970,7 +1970,7 @@ static int each_function(Value **dom, int nd, Value *rng, int range, int (*fn)(V
 }
 
 static Value *fcn_copy(Value *f) {
-    Value *c = NEW(Value);
+    Value *c = alloc_raw(sizeof(Value));
     *c = *f;
     c->u.fcn.vals = alloc_raw(sizeof(Value *) * (size_t)f->n);
     if (f->n) memcpy(c->u.fcn.vals, f->u.fcn.vals, sizeof(Value *) * (size_t)f->n);
@@ -2591,7 +2591,7 @@ static int reducible(Value *s) {
 /* s, as a set TLC holds as its definition. */
 static Value *held(Value *s) {
     if (s->kind != V_SET || s->made == MADE_HELD) return s;
-    Value *t = NEW(Value);
+    Value *t = alloc_raw(sizeof(Value));
     *t = *s;
     t->made = MADE_HELD;
     return t;
@@ -2845,7 +2845,7 @@ static inline uint64_t pair_hash(Value *f, int i, Value *val);
 
 /* f with the value val at key, which is its i-th argument unless f is a lambda. */
 static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
-    Value *g = NEW(Value);
+    Value *g = alloc_raw(sizeof(Value));
     *g = *f;
     if (f->kind == V_LAMBDA) {
         g->n = f->n + 1;
@@ -12691,7 +12691,7 @@ static __attribute__((noinline)) Value *ev_domain(Expr *e, Ctx c) {
     if (!is_fcn(f) && f->kind != V_LAMBDA) fail_at(e, "Attempted to apply the operator DOMAIN to a non-function\n(%s)", kind_string(f));
     Value *d = fcn_domain(f);
     if (user_set(d) && source(e)) {   /* TLC gives the overridden set DOMAIN's source */
-        Value *t = NEW(Value);
+        Value *t = alloc_raw(sizeof(Value));
         *t = *d;
         t->u.l.expr = source(e);
         d = t;
@@ -13290,7 +13290,7 @@ static Value **copy_values(Value **vs, int n, long *budget);
 static Value *copy_value(Value *v, long *budget) {
     if (v->kind == V_BOOL || v->kind == V_STR) return v;
     if (--*budget < 0) return NULL;
-    Value *c = NEW(Value);
+    Value *c = alloc_raw(sizeof(Value));
     *c = *v;
     switch (v->kind) {
     case V_INT: case V_MODEL: case V_INTERVAL: return c;
