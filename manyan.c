@@ -18932,8 +18932,10 @@ struct Fast {
 typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; int level; Expr *arg; Inst *arg_inst; } FEnv;   /* level: gen_level of what d stands for; arg: a parameter's argument, in arg_inst */
 
 /* A check compiled: whole, and as its conjuncts (leaves), each with the
-   variables it reads (reads, bit i for variable i). */
-typedef struct { Fast *root, **leaves; uint64_t *reads; int nleaves; } FastCheck;
+   variables it reads (reads, bit i for variable i) and the innermost
+   definition it is of (within); the definitions whose bodies the leaves
+   are (defs). */
+typedef struct { Fast *root, **leaves; uint64_t *reads; Def **within, **defs; int nleaves, ndefs; } FastCheck;
 
 static int fast_slots, fast_budget, fast_depth;   /* slots: of the check, guards or action being compiled */
 static Inst *fast_inst;   /* the instance being compiled in */
@@ -20104,12 +20106,22 @@ static uint64_t def_reads(Def *d, List *seen) {
     return m;
 }
 
-/* The conjuncts of e, through definitions of no parameters. */
-static void check_leaves(Expr *e, List *out) {
+/* The conjuncts of e, through definitions of no parameters (defs), each
+   with the innermost of them it is of (within). */
+static void check_leaves(Expr *e, Def *in, List *out, List *within, List *defs) {
     Def *d = e->def;
-    if (e->kind == K_AND) for (int i = 0; i < e->n; i++) check_leaves(e->args[i], out);
-    else if (e->kind == K_CALL && !e->n && d->kind == D_OP && !d->replacement && !d->native && !d->recursive && d->local != 2 && d->body) check_leaves(d->body, out);
-    else list_add(out, (Value *)e);
+    if (e->kind == K_AND) for (int i = 0; i < e->n; i++) check_leaves(e->args[i], in, out, within, defs);
+    else if (e->kind == K_CALL && !e->n && d->kind == D_OP && !d->replacement && !d->native && !d->recursive && d->local != 2 && d->body) {
+        list_add(defs, (Value *)d);
+        check_leaves(d->body, d, out, within, defs);
+    } else list_add(out, (Value *)e), list_add(within, (Value *)in);
+}
+
+/* Whether definition d, of no parameters, is TRUE in the state checked,
+   as its compiled call keeps it (fr_kept). */
+static int kept_true(Def *d) {
+    Fast *k = d ? d->fast : NULL;
+    return k && k->run == fr_kept && k->stamp == fast_stamp && k->v == TRUEV;
 }
 
 /* c compiled, or &fast_none. */
@@ -20123,9 +20135,12 @@ static FastCheck *fast_check(Check *c) {
             fc->root = root;
         }
     }
-    List leaves = {0};
-    if (fc && nvars <= 64) check_leaves(c->expr, &leaves);
+    List leaves = {0}, within = {0}, defs = {0};
+    if (fc && nvars <= 64) check_leaves(c->expr, NULL, &leaves, &within, &defs);
     if (leaves.n > 1) {
+        fc->ndefs = defs.n;
+        fc->defs = memcpy(xcalloc((size_t)defs.n + 1, sizeof(Def *)), defs.v, sizeof(Def *) * (size_t)defs.n);
+        fc->within = memcpy(xcalloc((size_t)leaves.n, sizeof(Def *)), within.v, sizeof(Def *) * (size_t)leaves.n);
         fc->leaves = xcalloc((size_t)leaves.n, sizeof *fc->leaves);
         fc->reads = xcalloc((size_t)leaves.n, sizeof *fc->reads);
         for (int i = 0; i < leaves.n && fc->leaves; i++) {
@@ -20164,7 +20179,12 @@ static int fast_holds(Check *c) {
         else {
             v = TRUEV;
             for (int i = 0; i < fc->nleaves && v && v->kind == V_BOOL && v->u.i; i++)
-                if (fc->reads[i] & ~check_same) v = RUN(fc->leaves[i]);
+                if ((fc->reads[i] & ~check_same) && !kept_true(fc->within[i])) v = RUN(fc->leaves[i]);
+            /* each definition the leaves are TRUE: kept for the state, as its own call keeps it */
+            for (int i = 0; v == TRUEV && i < fc->ndefs; i++) {
+                Fast *k = fc->defs[i]->fast;
+                if (k && k->run == fr_kept) k->stamp = fast_stamp, k->v = TRUEV;
+            }
         }
     }
     eval_restore(es);
