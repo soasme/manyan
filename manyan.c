@@ -19664,12 +19664,13 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             if (ld->kind != D_OP || ld->recursive || !ld->body) return fast_interp(e, env);
             FEnv *nb = xcalloc(1, sizeof *nb);
             nb->d = ld;
-            if (!ld->nparams && !(nb->f = fast_compile(ld->body, inner))) return NULL;
+            if (!ld->nparams && !(nb->f = fast_compile(ld->body, inner))) return fast_interp(e, env);
             nb->level = ld->nparams ? 2 : gen_level(ld->body, inner);
             nb->scope = inner;   /* an operator: inlined where it is called */
             nb->next = inner, inner = nb;
         }
-        return fast_compile(e->args[0], inner);
+        Fast *in = fast_compile(e->args[0], inner);
+        return in ? in : fast_interp(e, env);   /* the interpreter's, its operators its own */
     }
     default:
         return fast_interp(e, env);
