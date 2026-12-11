@@ -1637,6 +1637,11 @@ static int vcmp(Value *a, Value *b) {
         int c = a->kind == V_SET ? atoms_cmp(a->u.set.elems, b->u.set.elems, a->n) : atoms_cmp(a->u.fcn.vals, b->u.fcn.vals, a->n);
         if (c != NOT_ATOMS) return c;
     }
+    if (a->kind == V_FCN && b->kind == V_FCN && a->n == b->n) {   /* a record of atoms, as the case below: its domain, then its values */
+        int c = atoms_cmp(a->u.fcn.keys, b->u.fcn.keys, a->n);
+        if (!c) c = atoms_cmp(a->u.fcn.vals, b->u.fcn.vals, a->n);
+        if (c != NOT_ATOMS) return c;
+    }
     if (a->kind == V_LAMBDA || b->kind == V_LAMBDA) realize_both(&a, &b);
     /* Comparing the parts of a value TLC made with a source names it in
        the fingerprint stack trace of an error there. */
