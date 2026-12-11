@@ -19082,7 +19082,7 @@ static int primes_name(Expr *e, Def *p, int under) {
 /* Whether a call of d can bind its parameters to the arguments' values:
    not where its body primes what an argument reads. */
 static int inlinable(Def *d, Expr **args, int n) {
-    if (n != d->nparams || fast_depth > 32) return 0;
+    if (n != d->nparams || fast_depth > 32 || d->value) return 0;   /* d->value: the configuration's, D = v */
     for (int i = 0; i < n; i++) if (d->params[i]->arity || (fast_level(args[i]) && primes_name(d->body, d->params[i], 0))) return 0;
     return 1;
 }
@@ -19132,6 +19132,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     case K_CALL:
         if ((b = fenv_find(env, d))) return b->f ? b->f : fast_inline(d, e->args, e->n, b->scope, env);
         if (d->local == 2) return fast_open ? fast_interp(e, env) : NULL;   /* the generator's LET */
+        if (d->value) return fast_interp(e, env);   /* the configuration's, D = v */
         if (d->intop && e->n == 2 && !d->replacement) {
             if (!(f = fast_args(fr_intop, e->args, 2, env))) return NULL;
             f->i = d->intop;
@@ -19826,6 +19827,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
     }
     case K_CALL:
         if ((b = fenv_find(env, d))) return gen_inline(d, e->args, e->n, b->scope, env);   /* a LET's, its body generated */
+        if (d->value) break;   /* the configuration's, D = v */
         if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
             if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
             return gen_inline(d, e->args, e->n, NULL, env);
