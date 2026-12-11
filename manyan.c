@@ -1060,6 +1060,49 @@ static Value **str_atom(int id, int model) { return &str_atoms[2 * id + model]; 
 static Value *mk_str(int id) { return atom_of(str_atom(id, 0), V_STR, id); }
 static Value *mk_model(int id) { return atom_of(str_atom(id, 1), V_MODEL, id); }
 
+/* One array of fields for each list of field names, in the permanent
+   arena: records with the same fields share it, so comparing them skips
+   their names (keys == keys). A list of anything but strings is its own. */
+typedef struct { uint64_t h; int n; Value **keys; } Shape;
+static Shape *shapes;
+static size_t nshapes, capshapes;
+
+static Value **shared_keys(Value **keys, int n) {
+    uint64_t h = (uint64_t)n;
+    for (int i = 0; i < n; i++) {
+        if (keys[i]->kind != V_STR) return keys;
+        h = (h ^ (uint64_t)keys[i]->u.i) * 0x9e3779b97f4a7c15ULL;
+    }
+    if (2 * (nshapes + 1) > capshapes) {
+        size_t cap = capshapes ? 2 * capshapes : 64;
+        Shape *t = xcalloc(cap, sizeof *t);
+        for (size_t i = 0; i < capshapes; i++)
+            if (shapes[i].keys) {
+                size_t j = shapes[i].h & (cap - 1);
+                while (t[j].keys) j = (j + 1) & (cap - 1);
+                t[j] = shapes[i];
+            }
+        xfree(shapes);
+        shapes = t, capshapes = cap;
+    }
+    size_t j = h & (capshapes - 1);
+    for (; shapes[j].keys; j = (j + 1) & (capshapes - 1)) {
+        Shape *sh = &shapes[j];
+        if (sh->h != h || sh->n != n) continue;
+        int i = 0;
+        while (i < n && sh->keys[i]->u.i == keys[i]->u.i) i++;
+        if (i == n) return sh->keys;
+    }
+    Arena *saved = arena;
+    arena = &perm_arena;
+    Value **k = alloc_raw(sizeof(Value *) * (size_t)(n ? n : 1));
+    arena = saved;
+    for (int i = 0; i < n; i++) k[i] = mk_str((int)keys[i]->u.i);
+    shapes[j] = (Shape){h, n, k};
+    nshapes++;
+    return k;
+}
+
 static Value *mk_tuple(int n) {
     Value *v = NEW(Value);
     v->kind = V_TUPLE;
@@ -17104,7 +17147,7 @@ static Value *decode(const char **p) {
             sum += pair_hash(f, i, f->u.fcn.vals[i] = decode(p));
         }
         f->u.fcn.hash = sum;
-        if (tag == 'R') f->made = MADE_RECORD;
+        if (tag == 'R') f->made = MADE_RECORD, f->u.fcn.keys = shared_keys(f->u.fcn.keys, n);
         f->range = tag == 'N';
         return f;
     }
@@ -20018,6 +20061,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         List keys = {0}, vals = {0};
         for (int i = 0; i < e->n; i++) list_add(&keys, mk_str(e->segs[i].name)), list_add(&vals, mk_int(i));
         f->v = mk_fcn_from(&keys, &vals);   /* the sorted fields, each with its place in e */
+        f->v->u.fcn.keys = shared_keys(f->v->u.fcn.keys, e->n);
         arena = saved;
         f->slot = xcalloc((size_t)e->n, sizeof *f->slot);
         for (int i = 0; i < e->n; i++) {
@@ -38533,7 +38577,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
+    Z(shapes); Z(nshapes); Z(capshapes); Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
