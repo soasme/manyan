@@ -18955,11 +18955,36 @@ static Fast *fast_args(FastFn run, Expr **args, int n, FEnv *env) {
     return f;
 }
 
+/* Whether e reads p where it is primed: under ', UNCHANGED, ENABLED or
+   an action, or as an argument it passes on to an operator. */
+static int primes_name(Expr *e, Def *p, int under) {
+    if (!e) return 0;
+    if (e->def == p && (e->kind == K_BOUND || e->kind == K_CALL)) return under;
+    switch (e->kind) {
+    case K_PRIME: case K_UNCHANGED: case K_ENABLED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_PARAMCALL: case K_INSTCALL:
+        under = 1;
+        break;
+    case K_CALL: if (!e->def->native) under = 1; break;
+    case X_EXCEPT: if (fast_level(e) > 1) under = 1; break;   /* @' is the base's, primed */
+    default: break;
+    }
+    for (int i = 0; i < e->n; i++) if (primes_name(e->args[i], p, under)) return 1;
+    for (int i = 0; i < e->nb; i++) if (primes_name(e->bounds[i].set, p, under)) return 1;
+    if (e->kind == X_LET)
+        for (int i = 0; i < e->ndefs; i++) if (primes_name(e->defs[i]->body, p, under)) return 1;
+    if (e->kind == X_EXCEPT)
+        for (int i = 0; i < e->n - 1; i++)
+            for (int k = 0; k < e->paths[i].n; k++) if (primes_name(e->paths[i].keys[k], p, under)) return 1;
+    for (int i = 0; i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) if (primes_name(e->segs[i].args[k], p, under)) return 1;
+    return 0;
+}
+
 /* Whether a call of d can bind its parameters to the arguments' values:
    not where its body primes what an argument reads. */
 static int inlinable(Def *d, Expr **args, int n) {
     if (n != d->nparams || fast_depth > 32) return 0;
-    for (int i = 0; i < n; i++) if (d->params[i]->arity || (fast_level(args[i]) && fast_level(d->body) > 1)) return 0;
+    for (int i = 0; i < n; i++) if (d->params[i]->arity || (fast_level(args[i]) && primes_name(d->body, d->params[i], 0))) return 0;
     return 1;
 }
 
@@ -19218,7 +19243,7 @@ static int fast_guards(Expr *e, Ctx c) {
    formula too, which the generator evaluates once every variable has a
    value. */
 typedef struct GNode GNode;
-typedef struct GCont { GNode *g; struct GCont *next; } GCont;
+typedef struct GCont { GNode *g; struct GCont *next; Value **vals; } GCont;   /* vals: g's binding, a \A's (gn_forall) */
 typedef int (*GenFn)(GNode *g, Value **s, GCont *k);
 struct GNode {
     GenFn gen;
@@ -19229,8 +19254,9 @@ struct GNode {
     Expr *e;        /* what it is compiled from, and where */
     FEnv *env;
     Fast *x;        /* what it evaluates: a value, a condition, a set */
-    Fast **sets;    /* \E: each name's set */
-    int *slot;      /* \E: each name's slot */
+    Fast **sets;    /* \E, \A: each name's set */
+    int *slot;      /* \E, \A: each name's slot */
+    GNode *up;      /* a \A's body: the \A */
 };
 
 static int fg_assigned;     /* the variables with a value */
@@ -19302,15 +19328,35 @@ static int fg_emit(void) {
     return 0;
 }
 
+/* k's binding in s, the old values in old. */
+static void fg_bind(GCont *k, Value **s, Value **old) {
+    GNode *f = k->g->up;
+    for (int j = 0; j < f->n; j++) old[j] = s[f->slot[j]], s[f->slot[j]] = k->vals[j];
+}
+static void fg_unbind(GCont *k, Value **s, Value **old) {
+    GNode *f = k->g->up;
+    for (int j = 0; j < f->n; j++) s[f->slot[j]] = old[j];
+}
+
 /* gen_cont: the next conjunct; once every variable has a value, the rest
    as formulas. */
 static int fg_cont(Value **s, GCont *k) {
     if (!k) return fg_emit();
+    Value *old[16];
     if (fg_assigned == nvars) {
-        for (; k; k = k->next) if (!fg_bool(gform(k->g), s)) return 0;
+        for (; k; k = k->next) {
+            if (k->vals) fg_bind(k, s, old);
+            int t = fg_bool(gform(k->g), s);
+            if (k->vals) fg_unbind(k, s, old);
+            if (!t) return 0;
+        }
         return fg_emit();
     }
-    return k->g->gen(k->g, s, k->next);
+    if (!k->vals) return k->g->gen(k->g, s, k->next);
+    fg_bind(k, s, old);
+    int r = k->g->gen(k->g, s, k->next);
+    fg_unbind(k, s, old);
+    return r;
 }
 
 static int fg_assign(int var, Value *v, Value **s, GCont *k) {
@@ -19326,7 +19372,7 @@ static int gn_formula(GNode *g, Value **s, GCont *k) { return fg_bool(gform(g), 
 
 static int gn_and(GNode *g, Value **s, GCont *k) {
     GCont c[g->n];
-    for (int i = g->n - 1; i >= 1; i--) c[i] = (GCont){g->a[i], k}, k = &c[i];
+    for (int i = g->n - 1; i >= 1; i--) c[i] = (GCont){g->a[i], k, NULL}, k = &c[i];
     return g->a[0]->gen(g->a[0], s, k);
 }
 
@@ -19366,6 +19412,35 @@ static int gn_kept(GNode *g, Value **s, GCont *k) {
     return fast_eq(cur_state[g->var], succ[g->var]) ? fg_cont(s, k) : 0;
 }
 FRUN(fr_kept_var) { (void)s; return succ[f->i] ? BOOLV(fast_eq(cur_state[f->i], succ[f->i])) : NULL; }
+
+/* \A: the conjunction of the body for each binding, in for_bindings'
+   order, the first, then the others from the last (gen_untracked). */
+static int gn_forall(GNode *g, Value **s, GCont *k) {
+    int nb = g->n, total = 1;
+    Value *sets[16];
+    for (int j = 0; j < nb; j++) {
+        Value *t = fg_run(g->sets[j], s);
+        if (!is_set(t) || user_set(t) || (t->kind == V_INTERVAL && t->u.range.hi - t->u.range.lo >= 1 << 16)) fg_bail();
+        sets[j] = enumerate(t);
+        if (!sets[j]->n) return fg_cont(s, k);
+        if (__builtin_mul_overflow(total, sets[j]->n, &total) || total > 1 << 16) fg_bail();
+    }
+    GNode *body = g->a[0];
+    Value **vals = NEWN(Value *, (size_t)total * (size_t)nb);
+    int index[16] = {0};
+    for (int i = 0; i < total; i++) {
+        for (int j = 0; j < nb; j++) vals[i * nb + j] = sets[j]->u.set.elems[index[j]];
+        for (int j = 0; j < nb && ++index[j] == sets[j]->n; j++) index[j] = 0;
+    }
+    GCont *c = NEWN(GCont, (size_t)total);
+    for (int i = 1; i < total; i++) c[i] = (GCont){body, k, vals + i * nb}, k = &c[i];
+    c[0] = (GCont){body, NULL, vals};
+    Value *old[16];
+    fg_bind(&c[0], s, old);
+    int r = body->gen(body, s, k);
+    fg_unbind(&c[0], s, old);
+    return r;
+}
 
 /* \E: the bindings in for_bindings' order, the body for each. */
 static int gn_exists(GNode *g, Value **s, GCont *k) {
@@ -19414,9 +19489,12 @@ static int primed_var(Expr *e) {
 
 /* Whether the generator could find a variable to assign in e, the left of
    = or \in, through names it resolves (assignable). */
-static int may_assign(Expr *e) {
+static Env *fg_env;   /* the names bound around the action being compiled */
+static int may_assign(Expr *e, FEnv *env) {
+    Env *b;
     switch (e->kind) {
-    case K_PRIME: case K_BOUND: case K_INSTCALL: case X_LET: return 1;
+    case K_BOUND: return !fenv_find(env, e->def) && (!(b = env_find(fg_env, e->def)) || b->e);   /* a value assigns nothing */
+    case K_PRIME: case K_INSTCALL: case X_LET: return 1;
     case K_CALL: return e->n == 0;
     default: return 0;
     }
@@ -19501,14 +19579,14 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if (!(g->x = fast_compile(e->args[0], env))) return NULL;
         for (int i = 0; i < g->n; i++) if (!(g->a[i] = gen_compile(e->args[i + 1], env))) return NULL;
         break;
-    case X_EXISTS: {
+    case X_EXISTS: case X_FORALL: {
         int names = 0;
         for (int i = 0; i < e->nb; i++) {
             if (e->bounds[i].tuple || !e->bounds[i].set) return NULL;
             names += e->bounds[i].n;
         }
         if (names > 15) return NULL;
-        g = gnode(gn_exists, 1);
+        g = gnode(e->kind == X_EXISTS ? gn_exists : gn_forall, 1);
         g->n = names;
         g->sets = xcalloc((size_t)names, sizeof *g->sets);
         g->slot = xcalloc((size_t)names, sizeof *g->slot);
@@ -19525,6 +19603,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
             }
         }
         if (!(g->a[0] = gen_compile(e->args[0], inner))) return NULL;
+        g->a[0]->up = g;
         break;
     }
     case X_LET: {
@@ -19552,7 +19631,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
     case K_EQ: case K_IN: {
         int var = primed_var(e->args[0]);
         if (var < 0) {
-            if (may_assign(e->args[0])) return NULL;
+            if (may_assign(e->args[0], env)) return NULL;
             break;
         }
         g = gnode(e->kind == K_EQ ? gn_assign : gn_member, 0);
@@ -19567,9 +19646,9 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if (e->args[0]->kind == K_UNCHANGED) return NULL;
         break;
     case K_SUBSETEQ:
-        if (may_assign(e->args[0])) return NULL;
+        if (may_assign(e->args[0], env)) return NULL;
         break;
-    case X_FORALL: case X_CASE: case K_BOUND: case K_PARAMCALL: case K_INSTCALL: case X_SQACT: case X_ANGLEACT: case K_CDOT:
+    case X_CASE: case K_BOUND: case K_PARAMCALL: case K_INSTCALL: case X_SQACT: case X_ANGLEACT: case K_CDOT:
     case X_NUM: case X_STR:
         return NULL;
     default:
@@ -19591,6 +19670,7 @@ static FastAct *fast_act(Action *a) {
         FastAct *fa = &fast_act_none;
         if (!(expr_scan(a->e) & (SCAN_IMPURE | SCAN_PRINTS))) {
             fast_budget = 20000, fast_depth = 0, fast_open = a->c.env != NULL, fast_slots = 0;
+            fg_env = a->c.env;
             GNode *g = gen_compile(a->e, NULL);
             fast_open = 0;
             if (g && fast_slots <= 256) {
