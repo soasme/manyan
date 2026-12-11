@@ -1,3 +1,13 @@
+2026-12-12 0.25.2:
+
+- A constant definition that TLC bounds above constant level is computed
+  once only where it can be without a state, as TLC computes it as it
+  starts; else at each use. 0.25.1 computed one such as
+  `Small == x * (IF ENABLED Next THEN 2 ELSE 1) < 4` (of constant level by
+  Naturals' `a * b == TRUE`, as SANY has it) in the first state and kept
+  that value in every other, so a constraint or invariant reading it
+  through ENABLED could miss a violation or a state.
+
 2026-12-12 0.25.1:
 
 - A set built from a set of records or a product larger than
