@@ -19325,6 +19325,14 @@ FRUN(fr_map) {
 
 /* {e1, ..., eN}, as ev_setenum makes it. */
 FRUN(fr_setenum) {
+    if (f->n == 1) {   /* {e}: nothing to sort */
+        Value *v = RUN(f->a[0]);
+        if (!v) return NULL;
+        Value *r = mk_set(1);
+        r->u.set.elems[0] = v;
+        r->u.set.source = source(f->e);
+        return r;
+    }
     List l = {0};
     for (int i = 0; i < f->n; i++) {
         Value *v = RUN(f->a[i]);
