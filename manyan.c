@@ -21208,10 +21208,42 @@ static void live_first(void);
 
 /* Whether a step to st violates an action property, which TLC checks
    for every step. */
+/* The successors of the state expanded whose steps held the action
+   properties, by fingerprint (step_fp), where those have no effect: a step
+   to one again holds them again. Each kept with its expansion's
+   memo_epoch. */
+typedef struct { uint64_t fp; unsigned epoch; } StepHeld;
+static StepHeld *steps_held;
+static size_t nsteps_held, capsteps_held;   /* nsteps_held: of the expansion of held_epoch */
+static unsigned held_epoch;
+static int steps_pure;   /* 1 the action properties have no effect, 2 not, 0 unknown */
+
+static StepHeld *step_held(uint64_t fp) {
+    if (held_epoch != memo_epoch) held_epoch = memo_epoch, nsteps_held = 0;
+    if (2 * (nsteps_held + 1) > capsteps_held) {
+        xfree(steps_held);
+        capsteps_held = capsteps_held ? 2 * capsteps_held : 256;
+        steps_held = xcalloc(capsteps_held, sizeof *steps_held);
+        nsteps_held = 0;
+    }
+    size_t j = fmix(fp) & (capsteps_held - 1);
+    while (steps_held[j].epoch == memo_epoch && steps_held[j].fp != fp) j = (j + 1) & (capsteps_held - 1);
+    return &steps_held[j];
+}
+
 static int action_violated(Value **st) {
+    if (!naction_props) return 0;
+    if (!steps_pure) {
+        steps_pure = 1;
+        for (int i = 0; i < naction_props; i++)
+            if (action_props[i].possible || (expr_scan(action_props[i].expr) & (SCAN_IMPURE | SCAN_PRINTS))) steps_pure = 2;
+    }
+    StepHeld *held = step_known && steps_pure == 1 && memo_epoch ? step_held(step_fp) : NULL;
+    if (held && held->epoch == memo_epoch) return step_known = 0;
     step_state = step_known ? st : NULL;
     int bad = check_actions(action_props, naction_props, cur_state, st);
     step_state = NULL, step_known = 0;
+    if (bad < 0 && held) held->fp = step_fp, held->epoch = memo_epoch, nsteps_held++;
     if (bad < 0) return 0;
     live_first();
     message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
@@ -38177,7 +38209,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(subst_memos); Z(subst_memo_arena);
+    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
