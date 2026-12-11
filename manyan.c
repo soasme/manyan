@@ -18921,7 +18921,9 @@ struct Fast {
    a LET to inline, with the names around it. */
 typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; int level; Expr *arg; Inst *arg_inst; } FEnv;   /* level: gen_level of what d stands for; arg: a parameter's argument, in arg_inst */
 
-typedef struct { Fast *root; } FastCheck;
+/* A check compiled: whole, and as its conjuncts (leaves), each with the
+   variables it reads (reads, bit i for variable i). */
+typedef struct { Fast *root, **leaves; uint64_t *reads; int nleaves; } FastCheck;
 
 static int fast_slots, fast_budget, fast_depth;   /* slots: of the check, guards or action being compiled */
 static Inst *fast_inst;   /* the instance being compiled in */
@@ -20043,6 +20045,40 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     }
 }
 
+/* The variables e reads, bit i for variable i of the spec's: all of them
+   through an instance or past the 64th. */
+static uint64_t def_reads(Def *d, List *seen);
+static uint64_t expr_reads(Expr *e, List *seen) {
+    if (!e) return 0;
+    Def *d = e->def;
+    if (e->kind == K_INSTCALL || (e->kind == K_DECL && d->kind == D_VAR && (d->replacement || d->var_index < 0 || d->var_index >= 64))) return ~(uint64_t)0;
+    uint64_t m = e->kind == K_DECL && d->kind == D_VAR ? (uint64_t)1 << d->var_index : 0;
+    if (d && (e->kind == K_CALL || e->kind == K_PARAMCALL || e->kind == X_OPREF || e->kind == X_LAMBDA)) m |= def_reads(d, seen);
+    for (int i = 0; i < e->n; i++) m |= expr_reads(e->args[i], seen);
+    for (int i = 0; i < e->nb; i++) m |= expr_reads(e->bounds[i].set, seen);
+    for (int i = 0; e->kind == X_EXCEPT && i < e->n - 1; i++)
+        for (int k = 0; k < e->paths[i].n; k++) m |= expr_reads(e->paths[i].keys[k], seen);
+    for (int i = 0; e->kind == X_LET && i < e->ndefs; i++) m |= def_reads(e->defs[i], seen);
+    return m;
+}
+static uint64_t def_reads(Def *d, List *seen) {
+    if (d->replacement) d = d->replacement;
+    if (d->kind != D_OP && d->kind != D_FCN) return 0;
+    for (int i = 0; i < seen->n; i++) if ((Def *)seen->v[i] == d) return 0;
+    list_add(seen, (Value *)d);
+    uint64_t m = expr_reads(d->body, seen);
+    for (int i = 0; i < d->nb; i++) m |= expr_reads(d->bounds[i].set, seen);
+    return m;
+}
+
+/* The conjuncts of e, through definitions of no parameters. */
+static void check_leaves(Expr *e, List *out) {
+    Def *d = e->def;
+    if (e->kind == K_AND) for (int i = 0; i < e->n; i++) check_leaves(e->args[i], out);
+    else if (e->kind == K_CALL && !e->n && d->kind == D_OP && !d->replacement && !d->native && !d->recursive && d->local != 2 && d->body) check_leaves(d->body, out);
+    else list_add(out, (Value *)e);
+}
+
 /* c compiled, or &fast_none. */
 static FastCheck *fast_check(Check *c) {
     FastCheck *fc = NULL;
@@ -20054,8 +20090,27 @@ static FastCheck *fast_check(Check *c) {
             fc->root = root;
         }
     }
+    List leaves = {0};
+    if (fc && nvars <= 64) check_leaves(c->expr, &leaves);
+    if (leaves.n > 1) {
+        fc->leaves = xcalloc((size_t)leaves.n, sizeof *fc->leaves);
+        fc->reads = xcalloc((size_t)leaves.n, sizeof *fc->reads);
+        for (int i = 0; i < leaves.n && fc->leaves; i++) {
+            List seen = {0};
+            fast_budget = 20000, fast_depth = 0, fast_slots = 0;
+            fc->reads[i] = expr_reads((Expr *)leaves.v[i], &seen);
+            fc->leaves[i] = fast_compile((Expr *)leaves.v[i], NULL);
+            if (!fc->leaves[i] || fast_slots > 256) fc->leaves = NULL;
+        }
+        fc->nleaves = fc->leaves ? leaves.n : 0;
+    }
     return fc ? fc : (FastCheck *)&fast_none;
 }
+
+/* The variables the state checked has as the state it is a step from,
+   whose invariants held (next_emit): those its checks' conjuncts that
+   read only them hold again. */
+static uint64_t check_same;
 
 /* Whether c holds in cur_state, as the fast check finds; 0 if it does not
    or cannot tell. */
@@ -20072,7 +20127,12 @@ static int fast_holds(Check *c) {
     silent_errors = 1;
     if (!sigsetjmp(here, 0)) {
         Value **s = slots;
-        v = RUN(fc->root);
+        if (!fc->nleaves || !check_same) v = RUN(fc->root);
+        else {
+            v = TRUEV;
+            for (int i = 0; i < fc->nleaves && v && v->kind == V_BOOL && v->u.i; i++)
+                if (fc->reads[i] & ~check_same) v = RUN(fc->leaves[i]);
+        }
     }
     eval_restore(es);
     region_close(r);
@@ -21402,6 +21462,15 @@ static int try_fingerprint(Value **st, uint64_t *fp) {
     return ok;
 }
 
+/* The invariants of st, a step from cur_state, whose invariants held. */
+static int check_step(Value **st) {
+    if (!keep_going && !simulating && !shifted && nvars <= 64)
+        for (int i = 0; i < nvars; i++) check_same |= (uint64_t)(st[i] == cur_state[i]) << i;
+    int bad = check_list(invariants, ninvariants, st);
+    check_same = 0;
+    return bad;
+}
+
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -21447,7 +21516,7 @@ static int next_emit(void) {
        are checked each time it is found. */
     if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, st) >= 0) {
         violation_fresh = 0;
-        int known = outside_held(st, 0), bad = known ? -1 : check_list(invariants, ninvariants, st);
+        int known = outside_held(st, 0), bad = known ? -1 : check_step(st);
         if (bad < 0 && !known) outside_held(st, 1);
         if (bad >= 0) {
             live_first();
@@ -21482,7 +21551,7 @@ static int next_emit(void) {
         keep_made(idx, st);
         if (dump_file) dump_edge(expanding, fp, cur_action), dump_node(idx, st, cur_state);
         if (depth > max_depth) max_depth = depth;
-        int bad = check_list(invariants, ninvariants, st);
+        int bad = check_step(st);
         if (ntemporal_props) add_edge(expanding, idx, cur_action);
         if (bad >= 0) {
             live_first();
