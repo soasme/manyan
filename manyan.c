@@ -19021,6 +19021,17 @@ FRUN(fr_choose) {
     return NULL;
 }
 
+/* {e1, ..., eN}, as ev_setenum makes it. */
+FRUN(fr_setenum) {
+    List l = {0};
+    for (int i = 0; i < f->n; i++) {
+        Value *v = RUN(f->a[i]);
+        if (!v) return NULL;
+        list_add(&l, v);
+    }
+    return enum_set(&l, source(f->e));
+}
+
 /* S \cap T and S \ T, as ev_cup makes them. */
 FRUN(fr_setop) {
     Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
@@ -19601,6 +19612,10 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         return f;
     case X_IF: return fast_args(fr_if, e->args, 3, env);
     case X_TUPLE: return fast_args(fr_tuple, e->args, e->n, env);
+    case X_SETENUM:
+        if (!(f = fast_args(fr_setenum, e->args, e->n, env))) return NULL;
+        f->e = e;
+        return f;
     case X_RECORD: {
         if (!(f = fast_args(fr_record, e->args, e->n, env))) return NULL;
         Arena *saved = arena;
