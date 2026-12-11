@@ -18899,8 +18899,13 @@ static int gen_level(Expr *e, FEnv *env) {
     case X_LET: return 2;
     default: break;
     }
-    for (int i = 0; i < e->n && l < 2; i++) { int x = gen_level(e->args[i], env); if (x > l) l = x; }
     for (int i = 0; i < e->nb && l < 2; i++) { int x = gen_level(e->bounds[i].set, env); if (x > l) l = x; }
+    int names = 0;
+    for (int i = 0; i < e->nb; i++) names += e->bounds[i].n;
+    FEnv bound[names ? names : 1];   /* what e binds: values */
+    for (int i = 0, k = 0; i < e->nb; i++)
+        for (int j = 0; j < e->bounds[i].n; j++, k++) bound[k] = (FEnv){.d = e->bounds[i].defs[j], .next = env}, env = &bound[k];
+    for (int i = 0; i < e->n && l < 2; i++) { int x = gen_level(e->args[i], env); if (x > l) l = x; }
     if (e->kind == X_EXCEPT)
         for (int i = 0; i < e->n - 1; i++)
             for (int k = 0; k < e->paths[i].n; k++) { int x = gen_level(e->paths[i].keys[k], env); if (x > l) l = x; }
@@ -19419,6 +19424,27 @@ static int may_assign(Expr *e) {
 
 static GNode *gen_compile(Expr *e, FEnv *env);
 
+/* Whether the generator may go on from e more than once: through a
+   disjunction or \E in it, which is a choice even where it assigns
+   nothing (gen_untracked). */
+static int branches(Expr *e, int depth) {
+    if (!e || depth > 32) return 1;
+    switch (e->kind) {
+    case K_OR: case X_EXISTS: case X_APPLY: case K_BOUND: case K_PARAMCALL: case K_INSTCALL: return 1;
+    case K_AND: for (int i = 0; i < e->n; i++) if (branches(e->args[i], depth)) return 1; return 0;
+    case X_FORALL: case X_LET: return branches(e->args[0], depth);
+    case X_IF: return branches(e->args[1], depth) || branches(e->args[2], depth);
+    case K_IMPLIES: return branches(e->args[1], depth);
+    case X_CASE: for (int i = 1; i < e->n; i += 2) if (branches(e->args[i], depth)) return 1; return 0;
+    case K_CALL: {
+        Def *d = e->def->replacement ? e->def->replacement : e->def;
+        if (d->kind != D_OP || d->native || (!e->n && d->local != 2 && def_level(d) == 0)) return 0;   /* a formula */
+        return !d->body || branches(d->body, depth + 1);
+    }
+    default: return 0;
+    }
+}
+
 static GNode *gen_kept_of(Expr *e, FEnv *env, GNode **list, int *n) {
     if (e->kind == X_TUPLE) {
         for (int i = 0; i < e->n; i++) if (!gen_kept_of(e->args[i], env, list, n)) return NULL;
@@ -19464,7 +19490,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
     GNode *g = NULL;
     Def *d = e->def;
     FEnv *b;
-    if (e->kind != K_BOUND && e->kind != X_NUM && e->kind != X_STR && gen_level(e, env) <= 1) goto formula;   /* assigns nothing */
+    if (e->kind != X_NUM && e->kind != X_STR && gen_level(e, env) <= 1 && !branches(e, 0)) goto formula;   /* assigns nothing, once */
     switch (e->kind) {
     case K_AND: case K_OR:
         g = gnode(e->kind == K_AND ? gn_and : gn_or, e->n);
