@@ -140,7 +140,7 @@ theorem equal_false {a b} (ga : Ground a) (gb : Ground b) (wa : M.Wf ι a) (wb :
     rename_i x hx y hy
     have wx := wf_set.1 wa
     have wy := wf_set.1 wb
-    unfold Ctx.equal at e
+    rw [Ctx.equal_set] at e
     obtain ⟨m, hm, em⟩ := allOf_false e
     intro eq
     rw [ofVal_set, ofVal_set] at eq

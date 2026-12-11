@@ -91,7 +91,7 @@ theorem equal_atomSet {χ w n} {S T : Val} {x y : List Val}
       rw [equal_lazy_right _ hTs (hTi t rfl), hSs, tie_O]; rfl
     | set y' =>
       cases hSx x' rfl; cases hTx y' rfl
-      unfold Ctx.equal at h
+      rw [Ctx.equal_set] at h
       cases b
       · obtain ⟨m', hm', e⟩ := allOf_false h
         rcases List.mem_cons.1 hm' with rfl | hm'

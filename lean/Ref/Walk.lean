@@ -28,6 +28,38 @@ def anyStep (a r : M Bool) : M Bool :=
 theorem anyOf_cons (a : M Bool) (l : List (M Bool)) : anyOf (a :: l) = anyStep a (anyOf l) := by
   rcases a with e | ⟨_ | _⟩ <;> rfl
 
+theorem anyOf_of_mem : ∀ {l : List (M Bool)}, .ok true ∈ l → anyOf l = .ok true
+  | a :: l, h => by
+    rw [anyOf_cons]
+    rcases List.mem_cons.1 h with rfl | h
+    · rfl
+    · have := anyOf_of_mem h
+      rcases a with _ | ⟨_ | _⟩ <;> simp [anyStep, this]
+
+theorem allOf_of_false {l : List (M Bool)} (h : .ok false ∈ l) : allOf l = .ok false := by
+  unfold allOf
+  rw [anyOf_of_mem (List.mem_map.2 ⟨_, h, rfl⟩)]; rfl
+
+theorem allOfLazy_eq (a : Unit → M Bool) (l : List (Unit → M Bool)) :
+    allOfLazy a l = allOf (a () :: l.map (· ())) := by
+  suffices ∀ acc, allOfLazy.go a acc l = allOf (a () :: acc.reverse ++ l.map (· ())) by
+    simpa [allOfLazy] using this []
+  induction l with
+  | nil => intro acc; simp [allOfLazy.go]
+  | cons t ts ih =>
+    intro acc
+    unfold allOfLazy.go
+    split
+    · next h => exact (allOf_of_false (by simp [h])).symm
+    · rw [ih]; simp
+
+/-- Two enumerated sets' `=`, as `allOf` of the sizes and the members. -/
+theorem Ctx.equal_set (c : Ctx) (x y : List Val) : c.equal (.set x) (.set y) =
+    let apart (l : List Val) := allOf ((pairs l).map fun (u, v) => (! ·) <$> c.eq u v)
+    allOf ((if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
+      if ← apart x then (! ·) <$> apart y else pure true) :: (x.map (c.mem · (.set y))) ++ (y.map (c.mem · (.set x)))) := by
+  simp only [Ctx.equal, allOfLazy_eq, List.map_append, List.map_map, Function.comp_def, List.cons_append]
+
 /-- Lists of results related one by one. -/
 inductive Pointwise (R : M Bool → M Bool → Prop) : List (M Bool) → List (M Bool) → Prop
   | nil : Pointwise R [] []
@@ -421,7 +453,7 @@ theorem member_rel (v S) : r.R (c1.member v S) (c2.member v S) := by
   unfold Ctx.member; walk
 
 theorem equal_rel (a b) : r.R (c1.equal a b) (c2.equal a b) := by
-  unfold Ctx.equal; walk
+  unfold Ctx.equal; simp only [allOfLazy_eq, List.map_append, List.map_map, Function.comp_def]; walk
 
 theorem apply_rel (f a) : r.R (c1.apply f a) (c2.apply f a) := by
   unfold Ctx.apply; walk

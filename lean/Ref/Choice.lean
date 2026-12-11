@@ -368,7 +368,7 @@ theorem equal_sound (a b r) (ha : Ground a) (hb : Ground b) (h : c.equal a b = .
                  exact c.kinds_false hc.apart h)
   · -- sets
     rename_i x hx y hy
-    unfold Ctx.equal at h
+    rw [Ctx.equal_set] at h
     cases r
     · obtain ⟨m, hm, e⟩ := allOf_false h
       symm; rw [Bool.eq_false_iff]; intro hf
@@ -564,7 +564,7 @@ theorem choose_eq_lazy (χ O w n) {l l' : List Val} (hl : l.all Val.ground = fal
     (h' : (Oracle.classical χ).choose s' (some l') = .ok r') : (tie O w n).eq r' r = .ok true := by
   obtain rfl := choose_one χ hl s h
   rw [show (tie O w (n + 2)).eq = (tie O w (n + 1)).equal from rfl] at heq
-  unfold Ctx.equal at heq
+  rw [Ctx.equal_set] at heq
   have hm := allOf_true heq _ (List.mem_append_right _ (List.mem_map_of_mem (choose_mem χ s' h')))
   rw [show (tie O w (n + 1)).mem = (tie O w n).member from rfl] at hm
   unfold Ctx.member at hm

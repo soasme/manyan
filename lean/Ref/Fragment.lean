@@ -1155,6 +1155,7 @@ theorem equal_good (k) (hk : k ≤ N) {S T P Q} (hS : Atoms χ w N S P) (hT : At
   unfold Ctx.equal
   split
   case h_5 x y =>
+    simp only [allOfLazy_eq, List.map_append, List.map_map, Function.comp_def]
     have hx := hS.2.2.2.1 x rfl
     have hy := hT.2.2.2.1 y rfl
     have ax : ∀ u ∈ x, u.atom := fun u hu => hS.2.2.1 u ((hx u).1 hu)
@@ -2142,7 +2143,7 @@ theorem Fits.eq_good {Lj Lk} : ∀ {κ} (k), k ≤ Lk → k ≤ Lj → EqAt χ w
     | zero => exact Good.unknown
     | succ j =>
     rw [tie_eq]
-    simp only [Ctx.equal]
+    simp only [Ctx.equal_set]
     have heq : ∀ i < j, EqAt χ w i (Fits χ w Lj Lk κ) (Den.eqv κ) := fun i hi =>
       Fits.eq_good i (by omega) (by omega)
     have closed : ∀ {S : Den (.set κ)} y y', Den.eqv κ y y' → Den.mem κ S y' → Den.mem κ S y :=
