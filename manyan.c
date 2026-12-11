@@ -19388,6 +19388,17 @@ FRUN(fr_except) {
     return g;
 }
 
+/* Whether functions x and g of n keys each have the same atoms as keys,
+   in order: those veq finds equal, as it compares them. */
+static int same_atom_keys(Value *x, Value *g) {
+    if (x->u.fcn.keys == g->u.fcn.keys) return 1;
+    for (int i = 0; i < x->n; i++) {
+        Value *a = x->u.fcn.keys[i], *b = g->u.fcn.keys[i];
+        if (a != b && (a->kind != b->kind || !fast_atom(a) || a->u.i != b->u.i)) return 0;
+    }
+    return 1;
+}
+
 /* x = [g EXCEPT ![k] = e] (fr_eq of fr_except of one key, as fast_update
    finds it): where x has g's domain as g keeps it, compared with g at
    each other key, in veq's order, the new value not made. */
@@ -19403,7 +19414,7 @@ FRUN(fr_eq_except) {
     fast_at = at, at_value = saved;
     if (!nv) return NULL;
     int same;
-    if (x->kind == g->kind && x->n == g->n && x->range == g->range && x->made == g->made && (x->kind == V_TUPLE || x->u.fcn.keys == g->u.fcn.keys)) {
+    if (x->kind == g->kind && x->n == g->n && x->range == g->range && x->made == g->made && (x->kind == V_TUPLE || same_atom_keys(x, g))) {
         same = 1;
         for (int i = 0; i < x->n && same; i++) same = fast_eq(x->u.fcn.vals[i], i == k ? nv : g->u.fcn.vals[i]);
     } else same = fast_eq(x, fcn_update(g, k, key, nv));
