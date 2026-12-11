@@ -2722,7 +2722,10 @@ static int fcn_index(Value *f, Value *a) {
     int models = f->n && f->u.fcn.keys[0]->kind == V_MODEL && f->u.fcn.keys[f->n - 1]->kind == V_MODEL;
     if (a->kind == V_MODEL ? !models : f->n && f->u.fcn.keys[0]->kind == V_MODEL) {
         /* A domain mixing model values with others: compare for equality. */
-        for (int i = 0; i < f->n; i++) if (veq(a, f->u.fcn.keys[i])) return i;
+        for (int i = 0; i < f->n; i++) {
+            Value *k = f->u.fcn.keys[i];
+            if (a->kind == V_MODEL || k->kind == V_MODEL ? a->kind == k->kind && a->u.i == k->u.i : veq(a, k)) return i;   /* veq's rule */
+        }
         return -1;
     }
     if (f->n && (a->kind == V_INT || a->kind == V_MODEL) && f->u.fcn.keys[0]->kind == a->kind) {
@@ -2930,6 +2933,7 @@ struct Expr {
     Value *value;         /* X_SETENUM of literals of one kind, or a fixed product: its value, once computed */
     Inst *inst;           /* K_INSTCALL from the root module through instances without parameters: its chain */
     Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is; X_ANGLEACT: ~UNCHANGED v, once made */
+    struct Fast *fast;    /* K_AND in an action: its guards compiled (fast_guards), once tried */
 };
 
 enum { D_OP, D_FCN, D_CONST, D_VAR, D_BOUND, D_PARAM, D_INST, D_RECURSIVE, D_THM };   /* D_THM: a theorem's or assumption's name */
@@ -2995,6 +2999,7 @@ struct Def {
     Expr *where;          /* the definition's location */
     const char *notes;    /* the comments before it, for annotations: @type */
     int part;             /* a copy whose body is part of the original's, as an instance sees it (in_instance) */
+    struct Fast *fast;    /* D_OP without parameters: its fast node, which fast checks share */
 };
 
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c);
@@ -15697,6 +15702,7 @@ static Ctx instance_ctx(Expr *e, Ctx c) {
 }
 
 static int gen_untracked(Expr *e, Ctx c, Cont *k);
+static int fast_guards(Expr *e, Ctx c);
 
 /* TLC's incomplete action composition, behind its Java property: s goes
    to u by A \cdot B when s goes to some t by A and t to u by B. As TLC,
@@ -15847,9 +15853,13 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         return e->num ? gen_cont(k) : 0;
     case X_NUM: case X_STR:
         not_relation(e);
-    case K_AND:
-        for (int i = e->n - 1; i >= 1; i--) k = mk_cont(e->args[i], c, k);
-        return gen(e->args[0], c, k);
+    case K_AND: {
+        int from = fast_guards(e, c);
+        if (from < 0) return 0;
+        if (from == e->n) return gen_cont(k);
+        for (int i = e->n - 1; i > from; i--) k = mk_cont(e->args[i], c, k);
+        return gen(e->args[from], c, k);
+    }
     case K_OR:
         if (choosing()) {   /* from a random disjunct, by a random prime step */
             int n = e->n, i = rng_index(n), p = rng_prime();
@@ -17070,7 +17080,7 @@ static Value **decode_state(int idx) {
 
 /* expr, in ctx; possible: 1 + its _POSSIBLE's index; where: a property's
    part's location, as TLCGet("spec") gives it; cov: its coverage */
-typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; Cov *cov; } Check;
+typedef struct { Def *def; Expr *expr; Ctx ctx; int name, possible; Expr *where; Cov *cov; void *fast; } Check;   /* fast: its fast_check, once made */
 
 static Expr *init_expr, *next_expr;
 /* The last of the initial predicates, which a simulation names an initial
@@ -17101,7 +17111,7 @@ static int nfairness;
 
 static void add_check(Check **list, int *n, Def *d, Expr *e, Ctx c, int name) {
     *list = xrealloc(*list, sizeof(Check) * (size_t)(*n + 1));
-    (*list)[*n] = (Check){d, e, c, name, 0, NULL, NULL};
+    (*list)[*n] = (Check){d, e, c, name, 0, NULL, NULL, NULL};
     (*n)++;
 }
 
@@ -18474,6 +18484,582 @@ static _Noreturn void not_boolean_check(Check *c) {
     not_boolean_formula(c->def && c->def->body && c->expr->kind == K_CALL && c->expr->def == c->def ? c->def->body : c->expr);
 }
 
+/* ---------------------------------------------------------------- fast checks */
+
+/* An invariant or constraint compiled for speed: a tree of nodes that
+   evaluate as the interpreter does, in its order, with its short cuts,
+   names bound in slots, operators inlined (their arguments by name, as
+   the interpreter binds them), and closed constant parts computed once.
+   It only says when the check holds: on any other outcome (FALSE, an
+   error, a value it does not handle) it gives up and the interpreter
+   evaluates the check again, as it always did, so what is reported and
+   how stays the interpreter's. A part it does not compile is evaluated
+   by the interpreter, with the names it reads bound to their values. */
+typedef struct Fast Fast;
+typedef Value *(*FastFn)(Fast *f, Value **s);
+struct Fast {
+    FastFn run;
+    Fast **a;
+    int n;
+    int i;          /* the variable, the slot, the operator or the field */
+    Value *v;       /* a constant */
+    Expr *e;        /* where the interpreter evaluates */
+    int *slot;      /* a quantifier's: each name's */
+    unsigned stamp; /* a definition's: the checks of the state it was found TRUE or FALSE for */
+    Def **defs;     /* what the interpreter's part reads */
+};
+
+/* What a name stands for as a check compiles: a node, or an operator of
+   a LET to inline, with the names around it. */
+typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; } FEnv;
+
+typedef struct { Fast *root; } FastCheck;
+
+static int fast_slots, fast_budget, fast_depth;   /* slots: of all checks, which share definitions' nodes */
+static unsigned fast_stamp;   /* the checks of one state: a definition's value found in them stays */
+static int fast_open;         /* compiling guards: a name not bound here is the generator's */
+static Ctx fast_ctx;          /* evaluating guards: the generator's names */
+static Fast fast_none;   /* a check that does not compile */
+
+#define FRUN(name) static Value *name(Fast *f, Value **s)
+#define RUN(x) ((x)->run((x), s))
+
+static inline int fast_atom(Value *v) { return v->kind <= V_MODEL; }
+
+FRUN(fr_const) { (void)s; return f->v; }
+FRUN(fr_var) { (void)s; return cur_state[f->i]; }
+FRUN(fr_slot) { return s[f->i]; }
+FRUN(fr_envref) {
+    (void)s;
+    Env *b = env_find(fast_ctx.env, f->e->def);
+    return b ? force(b) : NULL;
+}
+FRUN(fr_and) {
+    for (int i = 0; i < f->n; i++) {
+        Value *v = RUN(f->a[i]);
+        if (!v || v->kind != V_BOOL) return NULL;
+        if (!v->u.i) return v;
+    }
+    return TRUEV;
+}
+FRUN(fr_or) {
+    for (int i = 0; i < f->n; i++) {
+        Value *v = RUN(f->a[i]);
+        if (!v || v->kind != V_BOOL) return NULL;
+        if (v->u.i) return v;
+    }
+    return FALSEV;
+}
+FRUN(fr_not) {
+    Value *v = RUN(f->a[0]);
+    return v && v->kind == V_BOOL ? BOOLV(!v->u.i) : NULL;
+}
+FRUN(fr_implies) {
+    Value *v = RUN(f->a[0]);
+    if (!v || v->kind != V_BOOL) return NULL;
+    if (!v->u.i) return TRUEV;
+    v = RUN(f->a[1]);
+    return v && v->kind == V_BOOL ? v : NULL;
+}
+FRUN(fr_equiv) {
+    Value *x = RUN(f->a[0]), *y = x ? RUN(f->a[1]) : NULL;
+    return y && x->kind == V_BOOL && y->kind == V_BOOL ? BOOLV(x->u.i == y->u.i) : NULL;
+}
+static inline int fast_eq(Value *x, Value *y) {
+    if (x == y) return 1;
+    if (x->kind == y->kind && fast_atom(x)) return x->u.i == y->u.i;
+    return veq(x, y);
+}
+FRUN(fr_eq) {
+    Value *x = RUN(f->a[0]), *y = x ? RUN(f->a[1]) : NULL;
+    return y ? BOOLV(fast_eq(x, y) == !f->i) : NULL;   /* i: # */
+}
+/* x \in t as set_member finds it, with no error where it has none: the
+   common shapes here, in its order, any other by it. */
+static int fast_in(Value *x, Value *t) {
+    if (x->kind == V_LAZY || x->kind == V_LAMBDA) return set_member(x, t);
+    if (t->kind == V_INTERVAL && x->kind == V_INT) return x->u.i >= t->u.range.lo && x->u.i <= t->u.range.hi;
+    if (t->kind == V_SET && !t->u.set.product && fast_atom(x) && x->kind != V_MODEL && t->n <= 16) {
+        int i = 0;
+        for (; i < t->n && t->u.set.elems[i]->kind == x->kind; i++)
+            if (t->u.set.elems[i]->u.i == x->u.i) return 1;
+        if (i == t->n) return 0;
+    }
+    if (t->kind == V_LAZY) switch (t->lazy) {
+    case L_NAT: if (x->kind == V_INT) return x->u.i >= 0; break;
+    case L_INT: if (x->kind == V_INT) return 1; break;
+    case L_SUBSET:   /* each element in the base, in order */
+        if (x->kind == V_SET) {
+            for (int i = 0; i < x->n; i++) if (!fast_in(x->u.set.elems[i], t->u.l.a)) return 0;
+            return 1;
+        }
+        break;
+    case L_CUP: case L_CAP: case L_DIFF: {
+        int in = fast_in(x, t->u.l.a);
+        if (t->lazy == L_CUP ? !in : in) in = fast_in(x, t->u.l.b) == (t->lazy != L_DIFF);
+        return in;
+    }
+    case L_RCDSET:   /* each field's name, then its value in its set */
+        if (x->kind != V_FCN || x->made != MADE_RECORD || !x->n) break;
+        if (x->n != t->n) return 0;
+        for (int i = 0; i < t->n; i++) {
+            Value *k = x->u.fcn.keys[i], *name = t->u.l.names[i];
+            if (k->kind != V_STR || name->kind != V_STR) return set_member(x, t);
+            if (k->u.i != name->u.i) return 0;
+            if (!fast_in(x->u.fcn.vals[i], t->u.l.names[t->n + i])) return 0;
+        }
+        return 1;
+    case L_FCNSET: {   /* [lo..hi -> T]: a domain of the numbers lo to hi, then each value in T */
+        Value *dom = t->u.l.a;
+        if (dom->kind == V_SET && x->kind == V_FCN && x->made != MADE_RECORD) {   /* a domain of atoms: key by key, as set_member */
+            if (dom->n != x->n) return 0;
+            for (int i = 0; i < x->n; i++)
+                if (x->u.fcn.keys[i]->kind != dom->u.set.elems[i]->kind || !fast_atom(x->u.fcn.keys[i])) return set_member(x, t);
+            for (int i = 0; i < x->n; i++) {
+                if (x->u.fcn.keys[i]->u.i != dom->u.set.elems[i]->u.i) return 0;
+                if (!fast_in(x->u.fcn.vals[i], t->u.l.b)) return 0;
+            }
+            return 1;
+        }
+        int tuple = x->kind == V_TUPLE, numbers = x->kind == V_FCN && x->range && x->made != MADE_RECORD;
+        if (dom->kind != V_INTERVAL || !(tuple || numbers)) break;
+        int64_t size = dom->u.range.hi < dom->u.range.lo ? 0 : dom->u.range.hi - dom->u.range.lo + 1;
+        if (size != x->n) return 0;
+        if (x->n && (tuple ? 1 : x->u.fcn.keys[0]->u.i) != dom->u.range.lo) return 0;
+        for (int i = 0; i < x->n; i++) if (!fast_in(x->u.fcn.vals[i], t->u.l.b)) return 0;
+        return 1;
+    }
+    }
+    return set_member(x, t);
+}
+FRUN(fr_in) {
+    Value *x = RUN(f->a[0]), *t = x ? RUN(f->a[1]) : NULL;
+    return t ? BOOLV(fast_in(x, t) == !f->i) : NULL;   /* i: \notin */
+}
+FRUN(fr_apply) {
+    Value *g = RUN(f->a[0]), *x = g ? RUN(f->a[1]) : NULL;
+    if (!x) return NULL;
+    if (g->kind == V_TUPLE && x->kind == V_INT && x->u.i >= 1 && x->u.i <= g->n) return g->u.fcn.vals[x->u.i - 1];
+    if (g->kind == V_LAMBDA) return NULL;
+    if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL) && g->u.fcn.keys[0]->kind == x->kind &&
+        (x->kind == V_INT || g->u.fcn.keys[g->n - 1]->kind == V_MODEL)) {   /* fcn_index's consecutive keys */
+        int64_t i = x->u.i - g->u.fcn.keys[0]->u.i;
+        if (i >= 0 && i < g->n && g->u.fcn.keys[i]->kind == x->kind && g->u.fcn.keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
+    }
+    if (g->kind == V_FCN && fast_atom(x) && g->n <= 64)   /* a key it has: of its kind, found by any of fcn_index's ways */
+        for (int i = 0; i < g->n; i++)
+            if (g->u.fcn.keys[i]->kind == x->kind && g->u.fcn.keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
+    return fcn_apply(g, x, f->e);
+}
+FRUN(fr_dot) {
+    Value *r = RUN(f->a[0]);
+    if (!r || r->kind != V_FCN || r->made != MADE_RECORD) return NULL;
+    Value *field = mk_str(f->i);
+    int i = f->e->field;
+    if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) f->e->field = i = fcn_index(r, field);
+    return i >= 0 ? r->u.fcn.vals[i] : NULL;
+}
+FRUN(fr_if) {
+    Value *c = RUN(f->a[0]);
+    if (!c || c->kind != V_BOOL) return NULL;
+    return RUN(f->a[c->u.i ? 1 : 2]);
+}
+FRUN(fr_intop) {
+    Value *x = RUN(f->a[0]), *y = x ? RUN(f->a[1]) : NULL;
+    if (!y || x->kind != V_INT || y->kind != V_INT) return NULL;
+    int64_t a = x->u.i, b = y->u.i, v;
+    switch (f->i) {
+    case '<': return BOOLV(a < b);
+    case 'l': return BOOLV(a <= b);
+    case '>': return BOOLV(a > b);
+    case 'g': return BOOLV(a >= b);
+    case '+': if (!__builtin_add_overflow(a, b, &v) && int_fits(v)) return mk_int(v); break;
+    case '-': if (!__builtin_sub_overflow(a, b, &v) && int_fits(v)) return mk_int(v); break;
+    case '*': if (!__builtin_mul_overflow(a, b, &v) && int_fits(v)) return mk_int(v); break;
+    }
+    return NULL;
+}
+/* A definition without parameters: TRUE or FALSE, once for the checks of a state. */
+FRUN(fr_kept) {
+    if (f->stamp == fast_stamp) return f->v;
+    Value *v = RUN(f->a[0]);
+    if (v && v->kind == V_BOOL) f->stamp = fast_stamp, f->v = v;
+    return v;
+}
+FRUN(fr_tuple) {
+    Value *t = mk_tuple(f->n);
+    for (int i = 0; i < f->n; i++)
+        if (!(t->u.fcn.vals[i] = RUN(f->a[i]))) return NULL;
+    return t;
+}
+
+/* \A and \E over bounds of names, f->n sets then the body, iterated as
+   for_bindings does: the sets in order, an empty one ending it, the first
+   name the fastest. */
+static Value *fast_quant(Fast *f, Value **s, int all) {
+    int nb = f->n - 1;
+    Value *sets[16];
+    int index[16];
+    for (int k = 0; k < nb; k++) {
+        Value *t = RUN(f->a[k]);
+        if (!t || !is_set(t) || user_set(t)) return NULL;
+        if (nb == 1 && t->kind == V_INTERVAL) {   /* one by one, as the interpreter */
+            interval_size(t);
+            Fast *body = f->a[1];
+            for (int64_t x = t->u.range.lo; x <= t->u.range.hi; x++) {
+                s[f->slot[0]] = mk_int(x);
+                Value *v = RUN(body);
+                if (!v || v->kind != V_BOOL) return NULL;
+                if (v->u.i != all) return v;
+            }
+            return BOOLV(all);
+        }
+        sets[k] = enumerate(t);
+        index[k] = 0;
+        if (!sets[k]->n) return BOOLV(all);
+    }
+    for (;;) {
+        for (int k = 0; k < nb; k++) s[f->slot[k]] = sets[k]->u.set.elems[index[k]];
+        Value *v = RUN(f->a[nb]);
+        if (!v || v->kind != V_BOOL) return NULL;
+        if (v->u.i != all) return v;
+        int k = 0;
+        for (; k < nb && ++index[k] == sets[k]->n; k++) index[k] = 0;
+        if (k == nb) return BOOLV(all);
+    }
+}
+FRUN(fr_forall) { return fast_quant(f, s, 1); }
+FRUN(fr_exists) { return fast_quant(f, s, 0); }
+
+/* A part the interpreter evaluates, with the names it reads bound. */
+FRUN(fr_interp) {
+    Env *env = fast_ctx.env;
+    for (int i = 0; i < f->n; i++) {
+        Value *v = RUN(f->a[i]);
+        if (!v) return NULL;
+        env = mk_binding(f->defs[i], v, env);
+    }
+    return eval(f->e, (Ctx){env, fast_ctx.inst});
+}
+
+static Fast *fast_node(FastFn run, int n) {
+    Fast *f = xcalloc(1, sizeof *f);
+    f->run = run;
+    f->n = n;
+    f->a = n ? xcalloc((size_t)n, sizeof *f->a) : NULL;
+    return f;
+}
+
+static FEnv *fenv_find(FEnv *env, Def *d) {
+    for (; env; env = env->next) if (env->d == d) return env;
+    return NULL;
+}
+
+/* The names of env that e reads, each once; -1 if one is an operator. */
+static int fast_refs(Expr *e, FEnv *env, FEnv **out, int n) {
+    if (!e || n < 0) return n;
+    if (e->kind == K_BOUND || e->kind == K_CALL || e->kind == K_PARAMCALL) {
+        FEnv *b = e->def ? fenv_find(env, e->def) : NULL;
+        if (b) {
+            if (!b->f) return -1;
+            int seen = 0;
+            for (int i = 0; i < n; i++) seen |= out[i] == b;
+            if (!seen) {
+                if (n == 64) return -1;
+                out[n++] = b;
+            }
+        }
+    }
+    for (int i = 0; i < e->n; i++) n = fast_refs(e->args[i], env, out, n);
+    for (int i = 0; i < e->nb; i++) n = fast_refs(e->bounds[i].set, env, out, n);
+    if (e->kind == X_LET)
+        for (int i = 0; i < e->ndefs; i++) {
+            n = fast_refs(e->defs[i]->body, env, out, n);
+            for (int j = 0; j < e->defs[i]->nb; j++) n = fast_refs(e->defs[i]->bounds[j].set, env, out, n);
+        }
+    if (e->kind == X_EXCEPT)
+        for (int i = 0; i < e->n - 1; i++)
+            for (int k = 0; k < e->paths[i].n; k++) n = fast_refs(e->paths[i].keys[k], env, out, n);
+    for (int i = 0; i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) n = fast_refs(e->segs[i].args[k], env, out, n);
+    return n;
+}
+
+static Fast *fast_interp(Expr *e, FEnv *env) {
+    FEnv *refs[64];
+    int n = fast_refs(e, env, refs, 0);
+    if (n < 0) return NULL;
+    Fast *f = fast_node(fr_interp, n);
+    f->e = e;
+    f->defs = n ? xcalloc((size_t)n, sizeof *f->defs) : NULL;
+    for (int i = 0; i < n; i++) f->a[i] = refs[i]->f, f->defs[i] = refs[i]->d;
+    return f;
+}
+
+/* e's value, computed now, if it is closed and constant and computing it
+   has no effect and does not fail. */
+/* Whether e names what a binding or a LET stands for. */
+static int fast_names(Expr *e) {
+    if (!e) return 0;
+    if (e->kind == K_BOUND || e->kind == K_PARAMCALL || (e->kind == K_CALL && e->def && e->def->local == 2)) return 1;
+    for (int i = 0; i < e->n; i++) if (fast_names(e->args[i])) return 1;
+    for (int i = 0; i < e->nb; i++) if (fast_names(e->bounds[i].set)) return 1;
+    if (e->kind == X_LET)
+        for (int i = 0; i < e->ndefs; i++) if (fast_names(e->defs[i]->body)) return 1;
+    if (e->kind == X_EXCEPT)
+        for (int i = 0; i < e->n - 1; i++)
+            for (int k = 0; k < e->paths[i].n; k++) if (fast_names(e->paths[i].keys[k])) return 1;
+    for (int i = 0; i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) if (fast_names(e->segs[i].args[k])) return 1;
+    return 0;
+}
+
+static Value *fast_fold(Expr *e, FEnv *env) {
+    FEnv *refs[64];
+    if (e->kind == K_BOUND || (fast_open && fast_names(e)) || fast_refs(e, env, refs, 0) != 0 || expr_level(e) != 0 || (expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS)))
+        return NULL;
+    Value *volatile v = NULL;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    arena = &perm_arena;
+    if (!sigsetjmp(here, 0)) v = eval(e, (Ctx){NULL, NULL});
+    eval_restore(es);
+    return v;
+}
+
+static Fast *fast_compile(Expr *e, FEnv *env);
+
+static Fast *fast_args(FastFn run, Expr **args, int n, FEnv *env) {
+    Fast *f = fast_node(run, n);
+    for (int i = 0; i < n; i++) if (!(f->a[i] = fast_compile(args[i], env))) return NULL;
+    return f;
+}
+
+/* A call of d, inlined: its body with its parameters bound by name to
+   the arguments, in scope, the names around a LET's operator. */
+static Fast *fast_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
+    if (n != d->nparams || fast_depth > 32) return NULL;
+    for (int i = 0; i < n; i++) {
+        if (d->params[i]->arity) return NULL;
+        FEnv *b = xcalloc(1, sizeof *b);
+        if (!(b->f = fast_compile(args[i], env))) return NULL;
+        b->d = d->params[i], b->next = scope, scope = b;
+    }
+    fast_depth++;
+    Fast *f = fast_compile(d->body, scope);
+    fast_depth--;
+    return f;
+}
+
+static Fast *fast_compile(Expr *e, FEnv *env) {
+    if (!e || --fast_budget < 0) return NULL;
+    Value *v = fast_fold(e, env);
+    if (v) {
+        Fast *f = fast_node(fr_const, 0);
+        f->v = v;
+        return f;
+    }
+    Def *d = e->def;
+    FEnv *b;
+    Fast *f;
+    switch (e->kind) {
+    case K_BOUND:
+        b = fenv_find(env, d);
+        if (!b && fast_open) {
+            f = fast_node(fr_envref, 0);
+            f->e = e;
+            return f;
+        }
+        return b && b->f ? b->f : NULL;
+    case K_DECL:
+        if (d->kind == D_VAR && d->var_index >= 0 && !d->replacement) {
+            f = fast_node(fr_var, 0);
+            f->i = d->var_index;
+            return f;
+        }
+        return fast_interp(e, env);
+    case K_CALL:
+        if ((b = fenv_find(env, d))) return b->f ? b->f : fast_inline(d, e->args, e->n, b->scope, env);
+        if (d->local == 2) return fast_open ? fast_interp(e, env) : NULL;   /* the generator's LET */
+        if (d->intop && e->n == 2 && !d->replacement) {
+            if (!(f = fast_args(fr_intop, e->args, 2, env))) return NULL;
+            f->i = d->intop;
+            return f;
+        }
+        if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
+            if (e->n || !(f = fast_inline(d, NULL, 0, NULL, env))) return e->n ? fast_inline(d, e->args, e->n, NULL, env) : NULL;
+            if (!d->fast) {   /* one node for each definition, which all checks share */
+                d->fast = fast_node(fr_kept, 1);
+                d->fast->a[0] = f;
+            }
+            return d->fast;
+        }
+        return fast_interp(e, env);
+    case K_AND: return fast_args(fr_and, e->args, e->n, env);
+    case K_OR: return fast_args(fr_or, e->args, e->n, env);
+    case K_NOT: return fast_args(fr_not, e->args, 1, env);
+    case K_IMPLIES: return fast_args(fr_implies, e->args, 2, env);
+    case K_EQUIV: return fast_args(fr_equiv, e->args, 2, env);
+    case K_EQ: case K_NEQ:
+        if (!(f = fast_args(fr_eq, e->args, 2, env))) return NULL;
+        f->i = e->kind == K_NEQ;
+        return f;
+    case K_IN: case K_NOTIN:
+        if (!(f = fast_args(fr_in, e->args, 2, env))) return NULL;
+        f->i = e->kind == K_NOTIN;
+        return f;
+    case X_IF: return fast_args(fr_if, e->args, 3, env);
+    case X_TUPLE: return fast_args(fr_tuple, e->args, e->n, env);
+    case X_APPLY: {
+        int k = e->args[0]->kind;
+        if (e->n != 2 || !(k == K_DECL || k == K_BOUND || k == X_APPLY || k == X_DOT)) return fast_interp(e, env);
+        if (!(f = fast_args(fr_apply, e->args, 2, env))) return NULL;
+        f->e = e;
+        return f;
+    }
+    case X_DOT:
+        if (!(f = fast_args(fr_dot, e->args, 1, env))) return NULL;
+        f->e = e, f->i = e->op;
+        return f;
+    case X_FORALL: case X_EXISTS: {
+        int names = 0;
+        for (int i = 0; i < e->nb; i++) {
+            if (e->bounds[i].tuple || !e->bounds[i].set) return fast_interp(e, env);
+            names += e->bounds[i].n;
+        }
+        if (names > 15) return fast_interp(e, env);
+        f = fast_node(e->kind == X_FORALL ? fr_forall : fr_exists, names + 1);
+        f->slot = xcalloc((size_t)names, sizeof *f->slot);
+        FEnv *inner = env;
+        for (int i = 0, k = 0; i < e->nb; i++) {
+            Fast *set = fast_compile(e->bounds[i].set, env);
+            if (!set) return NULL;
+            for (int j = 0; j < e->bounds[i].n; j++, k++) {
+                f->a[k] = set;
+                Fast *sl = fast_node(fr_slot, 0);
+                sl->i = f->slot[k] = fast_slots++;
+                FEnv *nb = xcalloc(1, sizeof *nb);
+                nb->d = e->bounds[i].defs[j], nb->f = sl, nb->next = inner, inner = nb;
+            }
+        }
+        if (!(f->a[names] = fast_compile(e->args[0], inner))) return NULL;
+        return f;
+    }
+    case X_LET: {
+        FEnv *inner = env;
+        for (int i = 0; i < e->ndefs; i++) {
+            Def *ld = e->defs[i];
+            if (ld->kind != D_OP || ld->recursive || !ld->body) return fast_interp(e, env);
+            FEnv *nb = xcalloc(1, sizeof *nb);
+            nb->d = ld;
+            if (!ld->nparams && !(nb->f = fast_compile(ld->body, inner))) return NULL;
+            nb->scope = inner;   /* an operator: inlined where it is called */
+            nb->next = inner, inner = nb;
+        }
+        return fast_compile(e->args[0], inner);
+    }
+    default:
+        return fast_interp(e, env);
+    }
+}
+
+/* c compiled, or &fast_none. */
+static FastCheck *fast_check(Check *c) {
+    FastCheck *fc = NULL;
+    fast_budget = 20000, fast_depth = 0;
+    if (!c->ctx.env && !c->ctx.inst && !c->possible && !(expr_scan(c->expr) & (SCAN_IMPURE | SCAN_PRINTS)) && expr_level(c->expr) <= 1) {
+        Fast *root = fast_compile(c->expr, NULL);
+        if (root && root->run != fr_interp && root->run != fr_const && fast_slots <= 256) {
+            fc = xcalloc(1, sizeof *fc);
+            fc->root = root;
+        }
+    }
+    return fc ? fc : (FastCheck *)&fast_none;
+}
+
+/* Whether c holds in cur_state, as the fast check finds; 0 if it does not
+   or cannot tell. */
+static int fast_holds(Check *c) {
+    if (!c->fast) c->fast = fast_check(c);
+    FastCheck *fc = c->fast;
+    if (fc == (FastCheck *)&fast_none) return 0;
+    Value *slots[256];
+    Value *volatile v = NULL;
+    Region *r = region_open();
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) {
+        Value **s = slots;
+        v = RUN(fc->root);
+    }
+    eval_restore(es);
+    region_close(r);
+    return v && v->kind == V_BOOL && v->u.i;
+}
+
+/* A conjunct the generator evaluates as a formula, continuing once if it
+   is TRUE: it can be passed over when it is. */
+static int fast_passable(Expr *e) {
+    switch (e->kind) {
+    case K_EQ: case K_NEQ: case K_IN: case K_NOTIN: return 1;
+    case K_NOT: return e->args[0]->kind != K_UNCHANGED;
+    case K_CALL: return e->def->native && !e->def->replacement;
+    default: return 0;
+    }
+}
+
+/* The guards of e, a conjunction of an action: its first conjuncts with no
+   prime, compiled; a[n] past them, the passable ones first, i of them. */
+static Fast *fast_guards_of(Expr *e) {
+    int n = 0;
+    while (n < e->n && e->args[n]->kind != K_BOUND && expr_level(e->args[n]) <= 1 &&
+           !(expr_scan(e->args[n]) & (SCAN_IMPURE | SCAN_PRINTS))) n++;
+    if (!n) return &fast_none;
+    Fast *g = fast_node(NULL, n);
+    fast_open = 1, fast_budget = 5000, fast_depth = 0;
+    for (int i = 0; i < n; i++)
+        if (!(g->a[i] = fast_compile(e->args[i], NULL))) { fast_open = 0; return &fast_none; }
+    fast_open = 0;
+    while (g->i < n && fast_passable(e->args[g->i])) g->i++;
+    return g;
+}
+
+static int next_emit(void);
+
+/* Where the generator goes on in e, a conjunction, from the current state
+   in c: -1 if a guard is FALSE, which leaves it nothing, as the interpreter
+   would find; past the guards it passes when they are all TRUE; else 0. */
+static int fast_guards(Expr *e, Ctx c) {
+    if (gen_emit != next_emit || gen_init || shifted || slicing || simulating || coverage >= 0 || c.inst) return 0;
+    if (!e->fast) e->fast = fast_guards_of(e);
+    Fast *g = e->fast;
+    if (g == &fast_none) return 0;
+    Value *slots[256];
+    volatile int r = 0;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    fast_ctx = c;
+    if (!sigsetjmp(here, 0)) {
+        Value **s = slots;
+        int i = 0;
+        for (; i < g->n; i++) {
+            Value *v = RUN(g->a[i]);
+            if (!v || v->kind != V_BOOL) break;
+            if (!v->u.i) { r = -1; break; }
+        }
+        if (i == g->n) r = g->i;
+    }
+    fast_ctx = (Ctx){NULL, NULL};
+    eval_restore(es);
+    return r;
+}
+
 /* The first of the checks that st, a step after the state at cur_level
    (Init's 0), fails, or -1. */
 static int check_list(Check *list, int n, Value **st) {
@@ -18482,6 +19068,7 @@ static int check_list(Check *list, int n, Value **st) {
     gen_target = NULL;   /* st is complete */
     cur_level++;
     int bad = -1;
+    fast_stamp++;
     for (int i = 0; i < n && bad < 0; i++) {
         error_check = &list[i];
         error_state = st;
@@ -18490,6 +19077,7 @@ static int check_list(Check *list, int n, Value **st) {
         if (list == constraints && body && (body->kind == X_NUM || body->kind == X_STR))
             fail("class tla2sany.semantic.OpDefNode cannot be cast to class tlc2.value.impl.Value "
                  "(tla2sany.semantic.OpDefNode and tlc2.value.impl.Value are in unnamed module of loader 'app')");
+        if (coverage < 0 && !tracking && fast_holds(&list[i])) continue;
         Value *v = eval(list[i].expr, list[i].ctx);
         if (v->kind != V_BOOL) {
             cur_state = saved;
