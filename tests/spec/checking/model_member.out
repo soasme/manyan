@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = {}
+
+State 2: <Next line 8, col 30 to line 8, col 58 of module model_member>
+s = {a}
+
+State 3: <Next line 8, col 30 to line 8, col 58 of module model_member>
+s = {a, c}
+
+6 states generated, 6 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12

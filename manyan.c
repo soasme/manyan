@@ -19019,7 +19019,7 @@ FRUN(fr_eq) {
 static int fast_in(Value *x, Value *t) {
     if (x->kind == V_LAZY || x->kind == V_LAMBDA) return set_member(x, t);
     if (t->kind == V_INTERVAL && x->kind == V_INT) return x->u.i >= t->u.range.lo && x->u.i <= t->u.range.hi;
-    if (t->kind == V_SET && !t->u.set.product && fast_atom(x) && x->kind != V_MODEL && t->n <= 16) {
+    if (t->kind == V_SET && !t->u.set.product && fast_atom(x) && t->n <= 16) {
         int i = 0;
         for (; i < t->n && t->u.set.elems[i]->kind == x->kind; i++)
             if (t->u.set.elems[i]->u.i == x->u.i) return 1;
