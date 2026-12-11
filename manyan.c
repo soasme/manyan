@@ -19117,7 +19117,7 @@ FRUN(fr_native) {
     for (int i = 0; i < f->n; i++) if (!(vals[i] = RUN(f->a[i]))) return NULL;
     return call_native(f->e->def, f->e, vals, fast_ctx);
 }
-static int fast_native(Native n) { return n == n_len || n == n_concat || n == n_append || n == n_head || n == n_tail || n == n_subseq; }
+static int fast_native(Native n) { return n == n_cardinality || n == n_len || n == n_concat || n == n_append || n == n_head || n == n_tail || n == n_subseq; }
 
 /* [f EXCEPT !p = x, ...]: a[0] f, then each clause's keys, slot[c] of
    them, and its value, with @ the value it replaces (fast_at, and the
