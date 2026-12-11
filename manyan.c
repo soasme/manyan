@@ -4156,8 +4156,9 @@ static Expr *parse_primary(void) {
         if (is_op(t, "[")) {
             next();
             int saved = P->limit;
-                    /* As SANY, a record's first field may be a keyword too: [IF |-> 1]. */
-            if ((peek()->kind == T_IDENT && is_op(peek_at(1), ":")) || (is_field(peek()) && is_op(peek_at(1), "|->"))) {
+            /* As SANY, a record's first field may be a keyword too: [IF |-> 1];
+               a set of records', a name: [FALSE : S]. */
+            if ((is_name(peek()) && is_op(peek_at(1), ":")) || (is_field(peek()) && is_op(peek_at(1), "|->"))) {
                 int set = is_op(peek_at(1), ":");
                 e = mk_expr(set ? X_RCDSET : X_RECORD, t);
                 do {
@@ -6144,18 +6145,27 @@ static int has_code(Codes c, int code);
 static int as_error(int code);
 static Buf raised_warnings;
 static int nraised;
+static Buf warning_keys;   /* each warning given, as "\1code\1located message" */
 
-/* SANY's warning of code in the module of file: an error where
-   -messagesAsErrors makes it one. */
+/* SANY's warning of code in the module of file, once however often it is
+   found: an error where -messagesAsErrors makes it one. */
 static void sany_warning(Module *file, int code, const char *fmt, ...) {
     if (has_code(suppressed, code)) return;
+    Buf text = {0}, key = {0};
+    va_list ap;
+    va_start(ap, fmt);
+    buf_vprintf(&text, fmt, ap);
+    va_end(ap);
+    buf_printf(&key, "\1%d\1%s", code, text.s);
+    int seen = warning_keys.s && strstr(warning_keys.s, key.s);
+    if (!seen) buf_puts(&warning_keys, key.s);
+    xfree(key.s);
+    if (seen) { xfree(text.s); return; }
     int raised = as_error(code);
     Buf *b = raised ? &raised_warnings : &file->warnings;
     if (raised) buf_puts(b, "Warning treated as error: ");
-    va_list ap;
-    va_start(ap, fmt);
-    buf_vprintf(b, fmt, ap);
-    va_end(ap);
+    buf_puts(b, text.s);
+    xfree(text.s);
     if (raised) buf_puts(b, "\n"), nraised++;   /* as SANY logs an error */
     file->nwarnings++;
 }
@@ -10452,6 +10462,7 @@ static void resolve_module(Module *m) {
                 semantic_error(u->def->where, "Symbol %s declared in RECURSIVE statement but not defined.", S(u->def->name));
             }
             if (own) redefined(own->def, u->def, u->def->where);
+            int taken = own && own->def->recursive != 2;   /* as SANY, the declaration not added: none defines it */
             Def *found = NULL;
             for (int k = i + 1; k < m->nunits && !found; k++)
                 if (m->units[k].kind == 0 && m->units[k].def->name == u->def->name &&
@@ -10465,7 +10476,7 @@ static void resolve_module(Module *m) {
             }
             found->recursive = 2, found->rec_decl = u->def;
             pending_rec++;
-            if (found->kind == D_FCN && u->def->arity) PUSH(undefined_rec, nundefined_rec, u->def);   /* as SANY, a function defines none with parameters */
+            if (taken || (found->kind == D_FCN && u->def->arity)) PUSH(undefined_rec, nundefined_rec, u->def);   /* as SANY, a function defines none with parameters */
             add_sym(m, u->def->name, def_arity(found) == u->def->arity ? found : u->def, NULL, 0, 0, found->where);
         } else if (u->kind == 1) {
             Def *d = u->def;
@@ -35579,7 +35590,7 @@ static void reset_check(void) {
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
-    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
+    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(warning_keys); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
     Z(level_walks); Z(param_probe); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(at_value); Z(keep_lazy); Z(cur_level);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(enabled_mark); Z(nowarning); Z(as_errors); Z(suppressed);

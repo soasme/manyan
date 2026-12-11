@@ -1,0 +1,22 @@
+line 6, col 16 to line 6, col 20 of module keyword_rcdset_field
+
+The field name "FALSE" in the record constructor is identical to the existing definition or declaration
+named FALSE, located at In module --TLA+ BUILTINS--.
+The field in the record will not take the value of the FALSE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [FALSE |-> ...] = {"FALSE"} holds true.
+
+line 7, col 18 to line 7, col 21 of module keyword_rcdset_field
+
+The field name "TRUE" in the record constructor is identical to the existing definition or declaration
+named TRUE, located at In module --TLA+ BUILTINS--.
+The field in the record will not take the value of the TRUE definition or declaration.
+In TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.
+Therefore, DOMAIN [TRUE |-> ...] = {"TRUE"} holds true.
+
+{[FALSE |-> 1, b |-> 2]}
+Finished computing initial states: 0 distinct states generated.
+Model checking completed. No error has been found.
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 0

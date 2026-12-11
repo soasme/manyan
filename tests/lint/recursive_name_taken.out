@@ -1,0 +1,17 @@
+SEMANTIC ERROR
+line 7, col 11 to line 7, col 15 of module recursive_name_taken
+Multiply-defined symbol 'x2': this definition or declaration conflicts
+with the one at line 6, col 1 to line 6, col 7 of module recursive_name_taken.
+line 8, col 1 to line 8, col 14 of module recursive_name_taken
+Operator x2 already defined or declared.
+line 8, col 12 to line 8, col 14 of module recursive_name_taken
+The operator x2 requires 0 arguments.
+line 8, col 1 to line 8, col 14 of module recursive_name_taken
+Multiply-defined symbol 'x2': this definition or declaration conflicts
+with the one at line 6, col 1 to line 6, col 7 of module recursive_name_taken.
+line 11, col 1 to line 11, col 10 of module recursive_name_taken
+Operator y2 already defined or declared.
+line 7, col 11 to line 7, col 15 of module recursive_name_taken
+Symbol x2 declared in RECURSIVE statement but not defined.
+line 10, col 11 to line 10, col 15 of module recursive_name_taken
+Symbol y2 declared in RECURSIVE statement but not defined.

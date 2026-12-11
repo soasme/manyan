@@ -973,6 +973,8 @@ def model_verdict(reference, directory, name, trace=None):
         elif w[0] == "deadlock":
             v["deadlock"] = int(w[1])
         elif w[0] == "property":
+            if w[2] not in ("holds", "violated"):   # unknown: or undefined:, lean/ cannot say
+                return {"skip": line.strip()}
             v["properties"][w[1]] = w[2] == "holds"
         elif w[0] == "trace":
             v["trace"] = w[1] == "valid"

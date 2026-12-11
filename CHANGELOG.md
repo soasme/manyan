@@ -31,6 +31,15 @@ Unreleased:
 - With `-workers N` and temporal properties, the initial states are
   computed by the workers, where Manyan computed them alone; it evaluates
   the properties on each as it merges them, in order.
+- As SANY, a set of records' first field may be `TRUE`, `FALSE`,
+  `BOOLEAN` or `STRING`: `[FALSE : S]` is a set of records with the field
+  `"FALSE"`, where Manyan failed to parse it. Found by
+  `make fuzz-lint-oracle` (seed 1215).
+- As SANY, a `RECURSIVE` declaration of a name already defined is not
+  added, so the definition after it does not define it: `Symbol ... declared
+  in RECURSIVE statement but not defined`, which Manyan left out; and a
+  warning found twice at one place is given once, as SANY gives it. Found
+  by `make fuzz-lint-oracle` (seed 1241).
 - A temporal property's counterexample under a `VIEW` or `SYMMETRY` is
   printed, as TLC prints it, with each state the successor of the one
   before. Manyan printed the state it had kept with that fingerprint,
