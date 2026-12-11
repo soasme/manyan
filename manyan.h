@@ -142,6 +142,11 @@ const char *manyan_eval(long id, const char *expr);
 typedef struct ManyanCall ManyanCall;   /* the call being evaluated */
 typedef ManyanValue *(*ManyanNative)(ManyanCall *call, ManyanValue **args);
 #define MANYAN_LAZY (-1)
+/* ARITY | MANYAN_PURE: the operator is a function of its arguments alone
+   and has no effect, so Manyan may compute it in the compiled form of an
+   action or invariant that calls it; without it, Manyan leaves that whole
+   form to its interpreter. */
+#define MANYAN_PURE (1 << 16)
 int manyan_define(const char *module, const char *name, int arity, ManyanNative fn, const char *java);
 
 /* == Modules ==

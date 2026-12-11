@@ -76,7 +76,11 @@ manyan_define("SequencesExt", "SetToSeq", 1, set_to_seq,
 Arguments arrive evaluated. With arity `MANYAN_LAZY` the operator takes any
 number of them unevaluated, as TLC's evaluation methods do, and evaluates
 each it needs with `manyan_arg`; returning `NULL` then leaves the call to the
-definition, as `Serialize` does for a format other than `TXT`.
+definition, as `Serialize` does for a format other than `TXT`. An arity
+or'ed with `MANYAN_PURE` says the operator is a function of its arguments
+alone with no effect, so that the compiled form of an action or invariant
+calling it can call it too; without it Manyan interprets that action or
+invariant whole.
 
 Values are made and read with the functions `manyan.h` declares. A record is a
 function from strings (`manyan_record` makes one TLC's Java makes as a

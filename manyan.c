@@ -1658,7 +1658,7 @@ static int vcmp(Value *a, Value *b) {
         if (c != NOT_ATOMS) return c;
     }
     if (a->kind == V_FCN && b->kind == V_FCN && a->n == b->n) {   /* a record of atoms, as the case below: its domain, then its values */
-        int c = atoms_cmp(a->u.fcn.keys, b->u.fcn.keys, a->n);
+        int c = a->u.fcn.keys == b->u.fcn.keys ? 0 : atoms_cmp(a->u.fcn.keys, b->u.fcn.keys, a->n);
         if (!c) c = atoms_cmp(a->u.fcn.vals, b->u.fcn.vals, a->n);
         if (c != NOT_ATOMS) return c;
     }
@@ -2975,6 +2975,7 @@ struct Def {
     int nb;
     Module *mod;
     Native native;
+    char api_pure;        /* its native is of MANYAN_PURE */
     ManyanNative api;        /* a native of manyan_define: native is then n_defined, which marks it */
     int lazy;             /* a native of TLC's evaluation methods: it evaluates the call's arguments itself, unless given values */
     char intop;           /* a native of Naturals on two integers: '<', 'l' (\leq), '>', 'g' (\geq), '+', '-', '*' */
@@ -13434,13 +13435,16 @@ static Value *api_call(Def *d, Expr *call, Value **args, Ctx c) {
     return d->api(&tc, args);
 }
 
-static struct { const char *module, *name; int arity; ManyanNative fn; const char *java; } *defined;
+static struct { const char *module, *name; int arity, pure; ManyanNative fn; const char *java; } *defined;
 static int ndefined;
 
 int manyan_define(const char *module, const char *name, int arity, ManyanNative fn, const char *java) {
     void *grown = realloc(defined, sizeof *defined * (size_t)(ndefined + 1));
     if (!grown) return -1;
     defined = grown;
+    int pure = arity != MANYAN_LAZY && (arity & MANYAN_PURE);
+    if (pure) arity &= ~MANYAN_PURE;
+    defined[ndefined].pure = pure;
     defined[ndefined].module = module, defined[ndefined].name = name, defined[ndefined].arity = arity;
     defined[ndefined].fn = fn, defined[ndefined++].java = java;
     return 0;
@@ -15106,7 +15110,7 @@ static void bind_natives(void) {
             for (int k = 0; k < ndefined; k++)
                 if (!strcmp(defined[k].module, S(m->name)) && !strcmp(defined[k].name, S(d->name))
                     && (defined[k].arity == MANYAN_LAZY || d->nparams == defined[k].arity)) {
-                    d->native = n_defined, d->api = defined[k].fn;
+                    d->native = n_defined, d->api = defined[k].fn, d->api_pure = (char)defined[k].pure;
                     d->lazy = defined[k].arity == MANYAN_LAZY;
                     d->java = defined[k].java;
                 }
@@ -16370,7 +16374,7 @@ static uint64_t index_hash[64];
    function of its arguments, or an operator not known here; or print. */
 static int impure_native(Def *d) {
     Native f = d->native;
-    return d->api || f == n_print || f == n_printt || f == n_tlcset || f == n_randomelement || f == n_randomsubset ||
+    return (d->api && !d->api_pure) || f == n_print || f == n_printt || f == n_tlcset || f == n_randomelement || f == n_randomsubset ||
            f == n_randomsetofsubsets || f == n_javatime || f == n_tlcget || f == n_tlcgetordefault || f == n_trace ||
            f == n_counterexample || f == n_picksuccessor || f == n_tlcdefer;
 }

@@ -1719,8 +1719,14 @@ int manyan_std_init(void) {
         {"UndirectedGraphs", "ConnectedComponents", 1, connected_components,
          OVERRIDE("UndirectedGraphs", "connectedComponents(" J_V ")")},
     };
-    for (size_t i = 0; i < sizeof natives / sizeof *natives; i++)
-        if (manyan_define(natives[i].module, natives[i].name, natives[i].arity, natives[i].fn, natives[i].java)) return -1;
+    /* Those that read or write the environment or a file (manyan_io); the others are pure. */
+    static const ManyanNative io[] = {io_env, io_exec, io_env_exec, json_deserialize, nd_json_deserialize, json_serialize,
+                                      nd_json_serialize, csv_write, csv_write_record, csv_read, csv_records};
+    for (size_t i = 0; i < sizeof natives / sizeof *natives; i++) {
+        int pure = natives[i].arity != MANYAN_LAZY;
+        for (size_t k = 0; k < sizeof io / sizeof *io; k++) pure &= natives[i].fn != io[k];
+        if (manyan_define(natives[i].module, natives[i].name, natives[i].arity | (pure ? MANYAN_PURE : 0), natives[i].fn, natives[i].java)) return -1;
+    }
     if (manyan_module("__apalache_folds", apalache_folds) || manyan_module("__apalache_internal", apalache_internal) ||
         manyan_module("Apalache", apalache)) return -1;
     done = 1;

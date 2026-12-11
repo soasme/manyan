@@ -116,6 +116,7 @@ pub const MANYAN_OTHER: c_int = 7;
 
 pub type ManyanNative = unsafe extern "C" fn(call: *mut ManyanCall, args: *mut *mut ManyanValue) -> *mut ManyanValue;
 pub const MANYAN_LAZY: c_int = -1;
+pub const MANYAN_PURE: c_int = 1 << 16;
 
 unsafe extern "C" {
     pub fn manyan_check(options: *const ManyanOptions) -> c_int;
