@@ -1,0 +1,34 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ s = {}
+/\ t = {}
+
+State 2: <Next line 13, col 28 to line 13, col 51 of module memo_instance>
+/\ s = {1}
+/\ t = {}
+
+State 3: <Next line 13, col 28 to line 13, col 51 of module memo_instance>
+/\ s = {1, 2}
+/\ t = {}
+
+State 4: <Next line 13, col 28 to line 13, col 51 of module memo_instance>
+/\ s = {1, 2, 3}
+/\ t = {}
+
+State 5: <Next line 14, col 28 to line 14, col 51 of module memo_instance>
+/\ s = {1, 2, 3}
+/\ t = {1}
+
+State 6: <Next line 14, col 28 to line 14, col 51 of module memo_instance>
+/\ s = {1, 2, 3}
+/\ t = {1, 2}
+
+State 7: <Next line 14, col 28 to line 14, col 51 of module memo_instance>
+/\ s = {1, 2, 3}
+/\ t = {1, 2, 3}
+
+193 states generated, 64 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 7.
+exit 11

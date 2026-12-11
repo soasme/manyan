@@ -1623,6 +1623,22 @@ static inline int atoms_cmp(Value **x, Value **y, int n) {
     return 0;
 }
 
+/* Tuples a and b of atoms and such tuples, nested at most 4 deep, as vcmp
+   compares them: by length, then part by part; NOT_ATOMS when it meets a
+   pair that are neither atoms of one kind nor tuples. */
+static int tuples_cmp(Value *a, Value *b, int depth) {
+    if (a->n != b->n) return a->n < b->n ? -1 : 1;
+    for (int i = 0; i < a->n; i++) {
+        Value *x = a->u.fcn.vals[i], *y = b->u.fcn.vals[i];
+        int c;
+        if (x->kind == y->kind && x->kind <= V_MODEL) c = (x->u.i > y->u.i) - (x->u.i < y->u.i);
+        else if (x->kind == V_TUPLE && y->kind == V_TUPLE && depth < 4) c = tuples_cmp(x, y, depth + 1);
+        else return NOT_ATOMS;
+        if (c) return c;
+    }
+    return 0;
+}
+
 /* The standard order (§7.4). Model values come first; other values of
    different kinds cannot be compared. */
 /* The key of b, a function over keys that are not integers, where a is
@@ -1652,7 +1668,8 @@ static int vcmp(Value *a, Value *b) {
     Expr *src = value_source(a);
     int c = 0;
     if (a->kind == V_TUPLE && b->kind == V_TUPLE) {
-        if (a->n != b->n) return a->n < b->n ? -1 : 1;
+        if ((c = tuples_cmp(a, b, 0)) != NOT_ATOMS) return c;
+        c = 0;
         fp_enter(src);
         for (int i = 0; i < a->n && !c; i++) {
             Value *x = a->u.fcn.vals[i], *y = b->u.fcn.vals[i];
@@ -1713,8 +1730,8 @@ static int vcmp(Value *a, Value *b) {
 /* vcmp, inline for atoms and tuples of atoms, the common elements of sets. */
 static inline int vcmp_quick(Value *a, Value *b) {
     if (a->kind == b->kind && a->kind <= V_MODEL) return (a->u.i > b->u.i) - (a->u.i < b->u.i);
-    if (a->kind == V_TUPLE && b->kind == V_TUPLE && a->n == b->n) {
-        int c = atoms_cmp(a->u.fcn.vals, b->u.fcn.vals, a->n);
+    if (a->kind == V_TUPLE && b->kind == V_TUPLE) {
+        int c = tuples_cmp(a, b, 0);
         if (c != NOT_ATOMS) return c;
     }
     return vcmp(a, b);
@@ -2987,6 +3004,8 @@ struct Def {
     void *fast_rec;       /* a recursive operator's compiled body (fast_rec) */
     unsigned char smemo;  /* 0 unknown, 1 its calls (an instance: through it) kept for the state expanded (state_memo_call), 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
+    unsigned char vmemo;  /* 1: its calls of other arguments are not kept (vmemo_call), too few found again */
+    unsigned short vmisses;   /* such calls in a row not found */
     int local;
     const char *builtin;  /* D_PARAM: an operator named as one of SANY's built-in operators, as \in in _ \in _: the name SANY reports */
     int scoped;           /* D_OP: a subexpression of a LET definition, evaluated in its call's scope */
@@ -12319,7 +12338,7 @@ static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     Value *vals[4];
     if (!d->replacement && plain_args(d, e, c, vals)) return call_native(d, e, vals, c);
     if (c.inst && d->cache && d->mod == root && !d->replacement) return d->cache;   /* the root module's, the same inside an instance */
-    if (d->memo != 2 && !c.inst) return memo_call(d, e, c);
+    if (d->memo != 2) return memo_call(d, e, c);
     if (d->smemo != 2 && memo_state == cur_state && memo_state && !shifted) return state_memo_call(d, e, c);
     return call_def(d, e->args, e->n, c, e);
 }
@@ -16540,29 +16559,147 @@ static void memo_room(void) {
     xfree(old);
 }
 
+/* Calls memo_call keeps that the table above cannot: of arguments that
+   are sets, functions, records or tuples, or through instances whose
+   substitutions are all constants. Kept for as long as their memory
+   lasts: each argument copied, found again only if equal part by part,
+   in how each part was made and what made it, so that the call found is
+   the same call. A definition whose calls are seldom found again is not
+   kept so. */
+#define VMEMOS 4096
+#define VMEMO_BYTES ((size_t)64 << 20)
+#define VMEMO_PARTS 4096   /* parts of the arguments, hashed and copied */
+typedef struct { Def *d, *path[4]; uint64_t h; Value *a[MEMO_ARGS], *v; } VMemo;
+static VMemo *vmemos;
+static Arena vmemo_arena;
+
+/* The instances of in, outermost last, into path; -1 if more than 4, or
+   one has parameters or substitutes a constant with what is not one (a
+   constant definition reads no variable). */
+static int memo_path(Inst *in, Def **path) {
+    int n = 0;
+    for (; in; in = in->parent) {
+        Def *id = in->def;
+        if (n == 4 || in->env || id == &enabled_mark) return -1;
+        if (!id->vmemo) {
+            id->vmemo = 2;   /* on an instance's Def: 2 kept, 3 not */
+            for (int i = 0; i < id->nsubst; i++)
+                if (id->subst_decl[i]->kind != D_VAR && expr_level(id->subst_expr[i]) > 0) id->vmemo = 3;
+        }
+        if (id->vmemo == 3) return -1;
+        path[n++] = id;
+    }
+    return n;
+}
+
+/* v's hash, of every part and how it was made; 0 if a part is not a
+   value vmemo_call keeps, or past *budget parts. */
+static uint64_t memo_hash(Value *v, long *budget) {
+    if (--*budget < 0) return 0;
+    switch (v->kind) {
+    case V_BOOL: case V_INT: case V_STR: case V_MODEL: return fmix(atom_word(v->kind, v->u.i)) | 1;
+    case V_INTERVAL: return wymix((uint64_t)v->u.range.lo ^ 0x8ebc6af09c88c6e3ULL, (uint64_t)v->u.range.hi ^ 0x589965cc75374cc3ULL) | 1;
+    case V_SET: case V_TUPLE: case V_FCN: {
+        if (v->kind == V_SET && v->u.set.product) return 0;
+        uint64_t head;
+        memcpy(&head, v, sizeof head);
+        uint64_t h = wymix(head ^ 0x1d8e4e27c47d124fULL, (uint64_t)(uintptr_t)(v->kind == V_SET ? v->u.set.source : v->u.fcn.source));
+        for (int i = 0; i < v->n; i++) {
+            uint64_t k = v->kind == V_FCN ? memo_hash(v->u.fcn.keys[i], budget) : 1;
+            uint64_t x = memo_hash(v->kind == V_SET ? v->u.set.elems[i] : v->u.fcn.vals[i], budget);
+            if (!k || !x) return 0;
+            h = wymix(h ^ k, x ^ 0x9e3779b97f4a7c15ULL);
+        }
+        return h | 1;
+    }
+    default: return 0;
+    }
+}
+
+/* Whether a and b, of memo_hash's values, are equal part by part. */
+static int memo_same(Value *a, Value *b) {
+    if (a == b) return 1;
+    if (memcmp(a, b, offsetof(Value, u))) return 0;   /* kind, how made, n */
+    switch (a->kind) {
+    case V_BOOL: case V_INT: case V_STR: case V_MODEL: return a->u.i == b->u.i;
+    case V_INTERVAL: return a->u.range.lo == b->u.range.lo && a->u.range.hi == b->u.range.hi;
+    case V_SET:
+        if (a->u.set.source != b->u.set.source) return 0;
+        for (int i = 0; i < a->n; i++) if (!memo_same(a->u.set.elems[i], b->u.set.elems[i])) return 0;
+        return 1;
+    default:
+        if (a->u.fcn.source != b->u.fcn.source) return 0;
+        for (int i = 0; i < a->n; i++)
+            if ((a->kind == V_FCN && !memo_same(a->u.fcn.keys[i], b->u.fcn.keys[i])) || !memo_same(a->u.fcn.vals[i], b->u.fcn.vals[i])) return 0;
+        return 1;
+    }
+}
+
+static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
+    Env *env = NULL;
+    for (int i = 0; i < n; i++) env = mk_binding(d->params[i], a[i], env);
+    Ctx body = {env, inst};
+    if (d->vmemo) return eval_body(d->body, body);
+    long budget = VMEMO_PARTS;
+    uint64_t h = fmix((uint64_t)(uintptr_t)d);
+    for (int i = 0; i < 4; i++) h = fmix(h ^ (uint64_t)(uintptr_t)path[i]);
+    for (int i = 0; i < n; i++) {
+        uint64_t x = memo_hash(a[i], &budget);
+        if (!x) return eval_body(d->body, body);
+        h = wymix(h ^ x, (uint64_t)i ^ 0xe7037ed1a0b428dbULL);
+    }
+    if (!vmemos) vmemos = xcalloc(VMEMOS, sizeof *vmemos);
+    VMemo *m = &vmemos[h & (VMEMOS - 1)];
+    int hit = m->d == d && m->h == h && !memcmp(m->path, path, sizeof m->path);
+    for (int i = 0; i < n && hit; i++) hit = memo_same(m->a[i], a[i]);
+    if (hit) {
+        d->vmisses = 0;
+        return m->v;
+    }
+    if (++d->vmisses == 4096) d->vmemo = 1;
+    unsigned long seen = effects;
+    Value *v = eval_body(d->body, body);
+    if (effects != seen || v->kind == V_LAZY || v->kind == V_LAMBDA || v->kind == V_OPER) return v;
+    if (arena_bytes(&vmemo_arena) > VMEMO_BYTES) {
+        arena_reset(&vmemo_arena);
+        memset(vmemos, 0, VMEMOS * sizeof *vmemos);
+    }
+    Arena *saved = arena;
+    arena = &vmemo_arena;
+    budget = VMEMO_PARTS;
+    VMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, copy_value(v, &budget)};
+    for (int i = 0; i < n && k.v; i++) if (!(k.a[i] = copy_value(a[i], &budget))) k.v = NULL;
+    arena = saved;
+    if (!k.v) return v;
+    *m = k;
+    return k.v;
+}
+
 static Value *memo_call(Def *d, Expr *e, Ctx c) {
     if (!d->memo) d->memo = memo_candidate(d) ? 1 : 2;
-    if (d->memo == 2 || keep_lazy || e->n != d->nparams) return call_def(d, e->args, e->n, c, e);
+    Def *path[4] = {0};
+    if (d->memo == 2 || keep_lazy || e->n != d->nparams || memo_path(c.inst, path) < 0) return call_def(d, e->args, e->n, c, e);
     Value *a[MEMO_ARGS];
     int all = 1;
     for (int i = 0; i < e->n; i++) {
         Expr *x = e->args[i];
         Env *b = x->kind == K_BOUND ? env_find(c.env, x->def) : NULL;
         a[i] = b && holds(b) ? b->v : x->kind == X_NUM || x->kind == X_STR || x->kind == X_BOOL ? eval(x, c) : NULL;
-        if (a[i] && a[i]->kind > V_MODEL) {   /* not kept: after enough such calls, none is */
+        if (a[i] && a[i]->kind > V_MODEL && d->vmemo) {   /* not kept: after enough such calls, none is */
             if (++d->unkept == 64) d->memo = 2;
             return call_def(d, e->args, e->n, c, e);
         }
         all &= a[i] != NULL;
     }
     if (!all && !memo_args(e, c, a)) return call_def(d, e->args, e->n, c, e);
-    Env *env = NULL;
-    int scalar = 1;
-    for (int i = 0; i < e->n; i++) env = mk_binding(d->params[i], a[i], env), scalar &= a[i]->kind <= V_MODEL;
+    int scalar = !c.inst;
+    for (int i = 0; i < e->n; i++) scalar &= a[i]->kind <= V_MODEL;
     if (!scalar) {
-        if (++d->unkept == 64) d->memo = 2;
-        return eval_body(d->body, (Ctx){env, NULL});
+        if (d->vmemo && ++d->unkept == 64) d->memo = 2;
+        return vmemo_call(d, a, e->n, c.inst, path);
     }
+    Env *env = NULL;
+    for (int i = 0; i < e->n; i++) env = mk_binding(d->params[i], a[i], env);
     d->unkept = 0;
     memo_room();
     size_t j = memo_slot(d, a, e->n);
@@ -19288,10 +19425,31 @@ static int fast_level(Expr *e) {
         if (e->def->kind == D_CONST && e->def->replacement) return def_fast_level(e->def->replacement);
         l = e->def->kind == D_VAR ? 1 : e->def->kind == D_CONST ? 0 : 2;
         break;
-    case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_INSTCALL: case K_PARAMCALL:
+    case K_PARAMCALL:   /* an operator constant: as the configuration replaces it, or a constant */
+        if (e->def->kind != D_CONST) return 2;
+        if (e->def->replacement) l = def_fast_level(e->def->replacement);
+        break;
+    case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT:
     case K_ALWAYS: case K_EVENTUALLY: case K_LEADSTO: case X_WF: case X_SF: case K_WHILE: case X_TFORALL: case X_TEXISTS:
     case K_ENABLED:
         return 2;
+    case K_INSTCALL: {   /* the definition's, through instances as fast_instance takes them: its variables' then */
+        Def *d = e->def;
+        if (d->replacement) return 2;
+        l = d->kind == D_VAR ? 1 : d->kind == D_CONST || d->native ? 0 : def_fast_level(d);
+        int vars = 0;
+        for (int i = 0; i < e->ndefs; i++) {
+            Def *id = e->defs[i];
+            if (id->nparams) return 2;
+            for (int k = 0; k < id->nsubst; k++) {
+                int x = fast_level(id->subst_expr[k]);
+                if (x > (id->subst_decl[k]->kind == D_VAR)) return 2;
+                if (x > vars) vars = x;
+            }
+        }
+        if (l && vars > l) l = vars;
+        break;
+    }
     case K_CALL: case X_OPREF: {
         Def *d = e->def;
         if (!d) return 2;
@@ -20202,7 +20360,8 @@ static int may_assign(Expr *e, FEnv *env) {
     Env *b;
     switch (e->kind) {
     case K_BOUND: return !fenv_find(env, e->def) && (!(b = env_find(fg_env, e->def)) || b->e);   /* a value assigns nothing */
-    case K_PRIME: case K_INSTCALL: case X_LET: return 1;
+    case K_PRIME: case X_LET: return 1;
+    case K_INSTCALL: return e->n == 0;   /* as assignable follows it */
     case K_CALL: return e->n == 0 && gen_level(e, env) > 1;   /* below, no primed variable */
     default: return 0;
     }
@@ -37904,7 +38063,7 @@ static void reset_check(void) {
     Z(generating); Z(slicing); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
-    Z(memos); Z(nmemos); Z(capmemos); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
+    Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
