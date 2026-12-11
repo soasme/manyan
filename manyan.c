@@ -1981,7 +1981,6 @@ static Value **product_sets(Value *s, int64_t *total) {
         *total *= sets[i]->n;
         if (*total > 100000000) fail("Attempted to enumerate a set with too many elements.");
     }
-    bounded(*total);
     return sets;
 }
 
@@ -2205,6 +2204,7 @@ static Value *enumerate_lazy(Value *s) {
         fp_enter(s->u.l.expr);
         int64_t total;
         Value **sets = product_sets(s, &total);
+        bounded(total);   /* held whole; a filter takes its elements in turn (each_filtered) */
         Value *out = mk_set((int)total);
         out->n = 0;
         each_product(s, sets, function_keep, out);
@@ -12722,7 +12722,7 @@ static Value *product(Expr *e, Ctx c) {
     fp_enter(s->u.l.expr);   /* sizing its parts, as TLC enumerating it */
     int64_t n = set_is_infinite(s) ? -1 : set_size(s);
     fp_leave(s->u.l.expr);
-    if (n < 0 || n >= 2000000) return s;
+    if (n < 0 || n >= 2000000 || n > set_bound) return s;   /* held whole only where TLC could */
     Value *t = held(enumerate(s));
     t->u.set.product = s;   /* as TLC, RandomElement draws each part */
     return t;
