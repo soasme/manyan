@@ -20432,7 +20432,7 @@ static int fg_emit(void) {
         fg_fps = xrealloc(fg_fps, sizeof *fg_fps * (size_t)fg_capout);
     }
     fg_fps[fg_nout] = fp;
-    fg_out[fg_nout++] = memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars);
+    fg_out[fg_nout++] = memcpy(alloc_raw(sizeof(Value *) * (size_t)nvars), succ, sizeof(Value *) * (size_t)nvars);
     return 0;
 }
 
@@ -20948,9 +20948,9 @@ static int fast_emit(int a) {
         emit_fp = fg_fps[i], emit_fp_known = seen_first();
         int stop = gen_emit();
         emit_fp_known = 0;
-        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
         if (stop) break;
     }
+    if (fg_last[a] > fg_first[a]) memset(succ, 0, sizeof(Value *) * (size_t)nvars);
     return 1;
 }
 
@@ -21621,8 +21621,7 @@ static int next_emit(void) {
         violation_fresh = 0;
         return 1;
     }
-    Value **st = NEWN(Value *, nvars);
-    memcpy(st, succ, sizeof(Value *) * (size_t)nvars);
+    Value **st = memcpy(alloc_raw(sizeof(Value *) * (size_t)nvars), succ, sizeof(Value *) * (size_t)nvars);
     /* A state kept passed the constraints when it was found, and passes
        them again if they read only it: it is looked up first. */
     uint64_t fp = emit_fp;
@@ -22766,8 +22765,10 @@ static int expand_one(int idx) {
         cur_action = a;
         next_state = succ;
         gen_target = succ;
-        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
-        if (!fast_emit(a)) gen(actions[a].e, actions[a].c, NULL);
+        if (!fast_emit(a)) {
+            memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+            gen(actions[a].e, actions[a].c, NULL);
+        }
         if (violation) {
             /* TLC's worker takes the violation as an exception, then adds the
                state to its temporal checks as ever: -dump writes its stuttering step */
