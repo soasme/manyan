@@ -1,11 +1,14 @@
 Unreleased:
 
-- The oracle is TLC 1.8.0 at 6926ea7, the v1.8.0 release's jar now: as
+- The oracle is TLC 1.8.0 at 308bdb6, the v1.8.0 release's jar now: as
   it, a record and a tuple, or another function it does not make a record
   of, compare as functions, where both refused to (`[a |-> 1] = <<1, 2>>`
   is `FALSE`, `{<<1, 2>>, [a |-> 1]}` has 2 elements); of one length, the
   record's string keys meet the other's integers, which TLC cannot
-  compare. `TLCGet("revision")` is 6926ea7's.
+  compare. TLC's "Argument mismatch in operator application." of a tuple
+  pattern `<<a, b>> \in S` matched with a value that is not such a tuple
+  names the pattern's first name on the next line, where it printed `%1`.
+  `TLCGet("revision")` is 308bdb6's.
 - As TLC, two sets of one form it keeps as written compare by their parts,
   enumerating neither: `[Nat -> {"d1"}] = [Nat -> {"d1"}]`,
   `[n1 : Nat] # [n1 : Int]`, `(STRING \X {"d1"}) = (STRING \X {"d1"})` and

@@ -11882,7 +11882,7 @@ static int for_bindings(Bound *bs, int nb, Ctx c, BindFn fn, void *data) {
             Value *v = sets[k]->u.set.elems[index[k]];
             if (!b->tuple) { env = mk_binding(b->defs[slot[k]], v, env); continue; }
             if (!is_fcn(v) || !fcn_is_tuple(v) || v->n != b->n)
-                fail("Argument mismatch in operator application.%%1");   /* sic: TLC's message leaves its parameter out */
+                fail("Argument mismatch in operator application.\n%s", loc_str(b->at[0]));   /* where the pattern's first name is */
             for (int j = 0; j < b->n; j++) env = mk_binding(b->defs[j], v->u.fcn.vals[j], env);
         }
         if (fn((Ctx){env, c.inst}, data)) return 1;
@@ -12024,7 +12024,7 @@ static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which nam
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
 
 /* The codes TLC and SANY know: TLC's EC constants and SANY's ErrorCode
-   values, as ranges, as of TLC 6926ea7. */
+   values, as ranges, as of TLC 308bdb6. */
 static const int known_codes[][2] = {
     {-123456, -123456}, {-1, 0}, {1000, 1003}, {1005, 1005}, {1101, 1102}, {2000, 2001}, {2100, 2149},
     {2154, 2274}, {2279, 2288}, {2300, 2301}, {2400, 2405}, {2501, 2502}, {2772, 2780}, {3000, 3002},
@@ -15485,7 +15485,7 @@ static int gen_exists_random(Expr *e, Ctx c, Cont *k) {
             Value *v = cur[j];
             if (!b->tuple) { env = mk_binding(b->defs[slot[j]], v, env); continue; }
             if (!is_fcn(v) || !fcn_is_tuple(v) || v->n != b->n)
-                fail("Argument mismatch in operator application.%%1");   /* sic, as for_bindings */
+                fail("Argument mismatch in operator application.\n%s", loc_str(b->at[0]));   /* as for_bindings */
             for (int m = 0; m < b->n; m++) env = mk_binding(b->defs[m], v->u.fcn.vals[m], env);
         }
         int r = gen(e->args[0], (Ctx){env, c.inst}, k);
@@ -19838,8 +19838,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1796950389), mk_str(intern("2026-12-11T00:53:09.227Z")), mk_int(9114),
-                     mk_str(intern("6926ea7")), mk_str(intern("2026.12.11.005309"))};
+    Value *vals[] = {mk_int(1796964375), mk_str(intern("2026-12-11T04:46:15.216Z")), mk_int(9115),
+                     mk_str(intern("308bdb6")), mk_str(intern("2026.12.11.044615"))};
     return mk_record(5, names, vals);
 }
 

@@ -10,5 +10,5 @@ ASSUME AssertError("TLC expected a boolean value, but did not find one. line 9, 
 ASSUME AssertError("A non-boolean expression (an integer) was used as a condition of a CASE. line 10, col 169 to line 10, col 173 of module non_boolean_messages", CASE 1 + 1 -> 2)
 ASSUME AssertError("Attempted to access record by a non-string argument: 1", [a |-> 1][1])
 ASSUME AssertError("Attempted to check if the value:\n\"a\"\nis in the integer interval 1..3", (1 .. 3) \cup {"a"} = {})
-ASSUME AssertError("Argument mismatch in operator application.%1", \E <<a, b>> \in {1} : TRUE)
+ASSUME AssertError("Argument mismatch in operator application.\nline 13, col 140 to line 13, col 140 of module non_boolean_messages", \E <<a, b>> \in {1} : TRUE)
 ====
