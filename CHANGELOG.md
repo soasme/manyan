@@ -6,6 +6,16 @@ Unreleased:
   is `FALSE`, `{<<1, 2>>, [a |-> 1]}` has 2 elements); of one length, the
   record's string keys meet the other's integers, which TLC cannot
   compare. `TLCGet("revision")` is 6926ea7's.
+- As TLC, two sets of one form it keeps as written compare by their parts,
+  enumerating neither: `[Nat -> {"d1"}] = [Nat -> {"d1"}]`,
+  `[n1 : Nat] # [n1 : Int]`, `(STRING \X {"d1"}) = (STRING \X {"d1"})` and
+  `SUBSET (1..64) = SUBSET (1..64)` are answered where Manyan failed
+  enumerating them or took long; and `[S -> {w}]` has one element whatever
+  `S` is (`Cardinality([Nat -> {"d1"}])`, of `[(SUBSET (1..40)) -> {"d1"}]`),
+  as does a domain `UNION` of a large set, which TLC asks only whether it
+  is empty. Found running TLC's test-model `EmptySetEqAssume`: of its 448
+  assumptions Manyan failed 59; 22 are left, 21 of them TLC's error text
+  after the first line, which the Standard leaves open.
 - With `-workers N`, a check that takes one process all the same
   (`-simulate`, `-dump`, `-coverage` with `SYMMETRY`, `VIEW` or
   `-continue`, a build that cannot fork) warns so on standard error as it

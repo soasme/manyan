@@ -391,6 +391,16 @@ an interval when its bounds are. Enumerating `SUBSET S` of an `S` of 31
 elements or more fails counting it, as TLC: `Overflow when computing the
 number of elements in:` and the set.
 
+Two sets of one form that TLC keeps are compared by their parts, as TLC,
+enumerating neither: `SUBSET A = SUBSET B` is `A = B`; `[S -> T] = [U -> V]`
+is decided by an empty `S` or `U` (the set is `{<<>>}`), then an empty `T`
+or `V` (the set is `{}`), else it is `S = U /\ T = V`; sets of records
+compare their fields and sets, and products their sets, an empty one
+deciding first. `[S -> T]` of a `T` of one element has one element, and is
+finite, whatever `S` is. A product `S \X T` of under 2,000,000 elements is
+enumerated where it is evaluated, so one with a part `[S -> {w}]` whose `S`
+cannot be enumerated fails there, where TLC counts it: a known difference.
+
 A `UNION S` that TLC keeps is taken by quantifiers, set images and
 `x \in S` in an action one element of `S` after another, in the standard
 order of `S`, with any duplicates; `CHOOSE`, filters and functions take it

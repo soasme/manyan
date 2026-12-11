@@ -1616,8 +1616,6 @@ static inline int atoms_cmp(Value **x, Value **y, int n) {
     return 0;
 }
 
-static int as_record(Value *f);
-
 /* The standard order (§7.4). Model values come first; other values of
    different kinds cannot be compared. */
 /* The key of b, a function over keys that are not integers, where a is
@@ -1723,12 +1721,32 @@ static _Noreturn void equality_error(Value *a, Value *b) {
     fail("Attempted to check equality of %s %s with non-%s:\n%s", k, pretty(a), k, pretty(b));
 }
 
-/* Whether TLC makes a record of the function, its domain all strings. */
-static int as_record(Value *f) {
-    if (f->kind == V_TUPLE) return f->n == 0;
-    for (int i = 0; i < f->n; i++) if (f->u.fcn.keys[i]->kind != V_STR) return 0;
+static int tlc_empty(Value *s);
+/* The set of functions, records or tuples TLC keeps s as, or NULL. */
+static Value *product_of(Value *s) {
+    if (s->kind == V_SET && s->u.set.product) s = s->u.set.product;
+    return s->kind == V_LAZY && (s->lazy == L_FCNSET || s->lazy == L_RCDSET || s->lazy == L_TIMES) ? s : NULL;
+}
+
+/* [S -> T] = [U -> V], and sets of records or tuples, as TLC compares two
+   of one form, enumerating neither: an empty domain or co-domain, or an
+   empty set, decides; else the parts do. */
+static int same_product(Value *a, Value *b) {
+    if (a->lazy == L_FCNSET) {
+        int unit = tlc_empty(a->u.l.a);
+        if (unit || tlc_empty(b->u.l.a)) return unit == tlc_empty(b->u.l.a);
+        int none = tlc_empty(a->u.l.b);
+        if (none || tlc_empty(b->u.l.b)) return none == tlc_empty(b->u.l.b);
+        return veq(a->u.l.a, b->u.l.a) && veq(a->u.l.b, b->u.l.b);
+    }
+    if (tlc_empty(a)) return tlc_empty(b);
+    if (tlc_empty(b) || a->n != b->n) return 0;
+    for (int i = 0; i < a->n; i++)
+        if ((a->lazy == L_RCDSET && a->u.l.names[i]->u.i != b->u.l.names[i]->u.i) || !veq(a->u.l.names[a->n + i], b->u.l.names[b->n + i]))
+            return 0;
     return 1;
 }
+
 static int veq(Value *a, Value *b) {
     if (a == b) return 1;
     if (a->kind == V_LAMBDA || b->kind == V_LAMBDA) realize_both(&a, &b);
@@ -1751,6 +1769,9 @@ static int veq(Value *a, Value *b) {
             return interval_size(a) == interval_size(b) && (a->n == 0 || a->u.range.lo == b->u.range.lo);
         if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == b->lazy && a->lazy <= L_STRING) return 1;
         if (number_set(a) && number_set(b)) return 0;
+        Value *pa = product_of(a), *pb = product_of(b);
+        if (pa && pb && pa->lazy == pb->lazy) return same_product(pa, pb);
+        if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == L_SUBSET && b->lazy == L_SUBSET) return veq(a->u.l.a, b->u.l.a);
         if (set_is_infinite(a) || set_is_infinite(b)) {
             if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == b->lazy && a->lazy == L_SEQ)
                 return veq(a->u.l.a, b->u.l.a);
@@ -1849,6 +1870,12 @@ static int tlc_empty(Value *s) {
         for (int i = 0; i < s->n; i++) if (tlc_empty(s->u.l.names[s->n + i])) return 1;
         return 0;
     }
+    if (s->lazy == L_UNION && is_set(s->u.l.a) && !set_is_infinite(s->u.l.a)) {   /* TLC looks for a first element */
+        Value *sets = enumerate(s->u.l.a);
+        int i = 0;
+        for (; i < sets->n && is_set(sets->u.set.elems[i]) && !user_set(sets->u.set.elems[i]); i++) if (!tlc_empty(sets->u.set.elems[i])) return 0;
+        if (i == sets->n) return 1;   /* else enumerating fails as TLC's */
+    }
     return enumerate(s)->n == 0;
 }
 
@@ -1856,8 +1883,8 @@ static int lazy_is_infinite(Value *s) {
     switch (s->lazy) {
     case L_NAT: case L_INT: case L_STRING: case L_SEQ: case L_ANY: return 1;
     case L_SUBSET: case L_FILTER: case L_UNION: return set_is_infinite(s->u.l.a);
-    case L_FCNSET:   /* as TLC's isFinite, finite when R is finite and empty */
-        if (!set_is_infinite(s->u.l.b) && set_size(s->u.l.b) == 0) return 0;
+    case L_FCNSET:   /* as TLC's isFinite, finite when R is finite with one element or none */
+        if (!set_is_infinite(s->u.l.b) && set_size(s->u.l.b) <= 1) return 0;
         if (set_is_infinite(s->u.l.a)) return 1;
         return set_size(s->u.l.a) != 0 && set_is_infinite(s->u.l.b);
     case L_CUP: return set_is_infinite(s->u.l.a) || set_is_infinite(s->u.l.b);
@@ -2347,9 +2374,10 @@ static int64_t set_size(Value *s) {
     if (s->lazy == L_FCNSET) {
         if (tlc_empty(s->u.l.a)) return 1;
         if (tlc_empty(s->u.l.b)) return 0;
+        int64_t r = set_size(s->u.l.b);
+        if (r == 1) return 1;
         if ((k = set_size(s->u.l.a)) < 0) return -1;
         if (k == 0) return 1;
-        int64_t r = set_size(s->u.l.b);
         if (r < 0) return -1;
         for (; k > 0 && n; k--) if ((n *= r) > 2147483647) return -1;
         return n;
@@ -2642,7 +2670,6 @@ static Value *set_union(Value *a, Value *b) {
     if (reducible(a) && !a->n) return b;   /* as it is */
     if (reducible(a) && reducible(b)) {
         if (unsorted(a) || unsorted(b)) return cup_unsorted(a, b);
-        Value *ea = enumerate(a), *eb = enumerate(b);
         Value *r = cup_merge(a, b);
         bounded(r->n);
         return r;
