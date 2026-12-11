@@ -21539,8 +21539,10 @@ static int outside_hash(Value *v, uint64_t *h) {
 }
 
 /* Whether st is outside the model with its invariants known to hold; if
-   not, and add, it is now. */
-static int outside_held(Value **st, int add) {
+   not, its hash is kept in outside_h for outside_add. */
+static uint64_t outside_h[2];   /* 0, 0 for none */
+static int outside_held(Value **st) {
+    outside_h[0] = outside_h[1] = 0;
     if (!outside_on) {
         outside_on = coverage < 0 ? 1 : 2;
         for (int i = 0; i < ninvariants; i++)
@@ -21565,9 +21567,20 @@ static int outside_held(Value **st, int add) {
         h[0] = wymix(h[0] ^ v[0], 0x2d358dccaa6c78a5ULL), h[1] = wymix(h[1] ^ v[1], 0x8bb84b93962eacc9ULL);
     }
     if (!h[0] && !h[1]) h[0] = 1;
+    outside_h[0] = h[0], outside_h[1] = h[1];
+    if (!capoutside) return 0;
+    size_t j = h[0] & (capoutside - 1);
+    for (; outside[2 * j] || outside[2 * j + 1]; j = (j + 1) & (capoutside - 1))
+        if (outside[2 * j] == h[0] && outside[2 * j + 1] == h[1]) return 1;
+    return 0;
+}
+
+/* The state outside_held last hashed, its invariants found to hold. */
+static void outside_add(void) {
+    uint64_t *h = outside_h;
+    if (!h[0] && !h[1]) return;
     if (2 * (noutside + 1) > capoutside) {
-        if (capoutside >= (size_t)1 << 23) return 0;   /* 128 MB: none more */
-        if (!add) return 0;
+        if (capoutside >= (size_t)1 << 23) return;   /* 128 MB: none more */
         uint64_t *old = outside;
         size_t n = capoutside;
         capoutside = n ? 2 * n : 1 << 12;
@@ -21581,10 +21594,8 @@ static int outside_held(Value **st, int add) {
         xfree(old);
     }
     size_t j = h[0] & (capoutside - 1);
-    for (; outside[2 * j] || outside[2 * j + 1]; j = (j + 1) & (capoutside - 1))
-        if (outside[2 * j] == h[0] && outside[2 * j + 1] == h[1]) return 1;
-    if (add) outside[2 * j] = h[0], outside[2 * j + 1] = h[1], noutside++;
-    return 0;
+    while (outside[2 * j] || outside[2 * j + 1]) j = (j + 1) & (capoutside - 1);
+    outside[2 * j] = h[0], outside[2 * j + 1] = h[1], noutside++;
 }
 
 /* Whether next_emit looks a successor up before the constraints, if any:
@@ -21666,8 +21677,8 @@ static int next_emit(void) {
        are checked each time it is found. */
     if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, st) >= 0) {
         violation_fresh = 0;
-        int known = outside_held(st, 0), bad = known ? -1 : check_step(st);
-        if (bad < 0 && !known) outside_held(st, 1);
+        int known = outside_held(st), bad = known ? -1 : check_step(st);
+        if (bad < 0 && !known) outside_add();
         if (bad >= 0) {
             live_first();
             message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
@@ -38507,7 +38518,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
+    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
