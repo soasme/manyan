@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-11 0.24.0:
 
 - The `manyan` crate's `Options::simulate` checks random behaviors instead
   of every state, as `-simulate num=N -depth D -seed S` does.
