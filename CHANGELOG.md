@@ -1,3 +1,22 @@
+2026-12-12 0.25.0:
+
+- faster checking, of the same states with the same checks: actions,
+  invariants, constraints, action guards and liveness atoms are compiled
+  the first time they are checked, each part the interpreter's where it is
+  not compiled or where evaluating it fails, so a failure is reported as
+  before. Actions generate their successors compiled; each successor is
+  fingerprinted as it is found, and one already seen is looked up before
+  the constraints are evaluated, where there is no action constraint,
+  VIEW or symmetry. A definition of state level and no effect is computed
+  once per state, a pure lazy function applied again gives the value it
+  gave, and two functions of atoms compare as atoms. On the slowest
+  tlaplus/Examples models, with one worker, CPU seconds against 0.24.0:
+  MCBoulanger 69.0 -> 43.3, MCKVSSafetySmall 35.6 -> 25.2, PaxosCommit
+  25.1 -> 17.2, cf1s_folklore 28.7 -> 19.0, BufferedRandomAccessFile
+  11.4 -> 6.3, MCCheckpointCoordination 50.9 -> 43.0, SlushMedium
+  51.6 -> 44.7, MCPaxosSmall 19.8 -> 18.3; the bench's closure 0.85 ->
+  0.48 s, counters 1.10 -> 0.72 s
+
 2026-12-11 0.24.0:
 
 - The `manyan` crate's `Options::simulate` checks random behaviors instead
