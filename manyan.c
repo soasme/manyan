@@ -22661,9 +22661,9 @@ static int expand_one(int idx) {
     for (int a = 0, ready = 0; a < nactions; a++) {
         if (a == ready) ready = fast_expand(a);
         cur_action = a;
-        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
         next_state = succ;
         gen_target = succ;
+        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
         if (!fast_emit(a)) gen(actions[a].e, actions[a].c, NULL);
         if (violation) {
             /* TLC's worker takes the violation as an exception, then adds the
@@ -27384,8 +27384,55 @@ static int atom_holds_on(TF *t, int s, Value **next);
 /* As TLC's LNAction, <<A>>_v of a temporal formula, or of WF_v(A) and
    SF_v(A), tests its subscript first: a step that leaves v unchanged
    decides it. [A]_v TLC evaluates as any action, A first. */
+/* The spec's variables v names, through definitions of no parameters: a
+   tuple of them or one; their number, -1 if not such (up to 64). */
+static int subscript_var_slots(Expr *v, int *at) {
+    while (v->kind == K_CALL && !v->n && v->def->kind == D_OP && !v->def->replacement && !v->def->native && v->def->body) v = v->def->body;
+    Expr *one[1] = {v};
+    Expr **xs = v->kind == X_TUPLE ? v->args : one;
+    int n = v->kind == X_TUPLE ? v->n : 1;
+    if (n > 64) return -1;
+    for (int i = 0; i < n; i++) {
+        Def *d = xs[i]->def;
+        if (xs[i]->kind != K_DECL || d->kind != D_VAR || d->replacement || d->var_index < 0) return -1;
+        at[i] = d->var_index;
+    }
+    return n;
+}
+
+/* Whether v, a subscript of the spec's variables, is the same in
+   cur_state and next_state, as veq finds it for the values it names; -1
+   if not such, or where veq fails (the caller's error then). */
+static struct { Expr *v; int n, at[64]; } subscripts[64];
+static int nsubscripts;
+static int stutters_fast(Expr *v) {
+    int k = 0;
+    while (k < nsubscripts && subscripts[k].v != v) k++;
+    if (k == nsubscripts) {
+        if (k == 64) return -1;
+        subscripts[k].v = v, subscripts[k].n = subscript_var_slots(v, subscripts[k].at), nsubscripts++;
+    }
+    int n = subscripts[k].n, *at = subscripts[k].at;
+    if (n < 0) return -1;
+    volatile int same = 1;
+    for (int i = 0; i < n && same == 1; i++) {
+        Value *a = cur_state[at[i]], *b = next_state[at[i]];
+        if (a == b) continue;
+        EvalState es = eval_save();
+        sigjmp_buf here;
+        handler = &here;
+        silent_errors = 1;
+        same = -1;
+        if (!sigsetjmp(here, 0)) same = veq(a, b);
+        eval_restore(es);
+    }
+    return same;
+}
+
 static int stutters(Expr *e, Ctx c) {
     if (e->kind != X_ANGLEACT) return 0;
+    int same = c.inst ? -1 : stutters_fast(e->args[1]);
+    if (same >= 0) return same;
     Value *now = eval(e->args[1], c);
     return veq(now, eval_primed(e->args[1], c));
 }
@@ -38329,7 +38376,7 @@ static void reset_check(void) {
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
-    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
+    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
