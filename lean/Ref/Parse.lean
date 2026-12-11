@@ -431,6 +431,13 @@ def instanceAhead : P Bool := do
     k := k + 1
   pure ((← peek k) == .sym "==" && (← peek (k + 1)) == .id "INSTANCE")
 
+/-- A subscript written as a name, `_v` or `WF_v`: `TRUE` and `FALSE`
+are the Booleans, as anywhere else. -/
+def subName : String → Expr
+  | "TRUE" => .bool true
+  | "FALSE" => .bool false
+  | x => .name x
+
 mutual
 partial def expr (min : Nat := 0) : P Expr := do
   let mut lhs ← primary
@@ -498,7 +505,7 @@ partial def subscript : P Expr := do
     while (← isSym "!") && (match ← peek 1 with | .id _ => true | _ => false) do
       let _ ← next
       x := x ++ "!" ++ (← ident)
-    pure (.name x)
+    pure (subName x)
   | t => throw s!"expected a subscript, not {repr t}"
 
 /-- An aligned list of `/\` or `\/` items, starting at its first bullet. -/
@@ -708,7 +715,7 @@ partial def primary : P Expr := do
       let _ ← next
       f := f ++ "!" ++ (← ident)
     if f.startsWith "WF_" || f.startsWith "SF_" then do
-      let v ← if f.length > 3 then pure (.name (f.drop 3).toString) else primary
+      let v ← if f.length > 3 then pure (subName (f.drop 3).toString) else primary
       expect "("
       let a ← list ")"
       -- WF_Op(x)(A): the subscript an operator applied, its arguments first

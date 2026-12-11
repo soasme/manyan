@@ -171,6 +171,7 @@ partial def items (es : List Expr) : Option String := do
 partial def sub (v : Expr) : Option (String × Bool) := do
   match v with
   | .name x => if surface x then pure ("_" ++ x, true) else none
+  | .bool b => pure ("_" ++ if b then "TRUE" else "FALSE", true)
   | v => pure ("_ " ++ (← show_ v).atom, false)
 
 partial def op (o : String) (args : List Expr) : Option Shown := do
@@ -189,6 +190,7 @@ partial def op (o : String) (args : List Expr) : Option Shown := do
   | "WF_", [v, a] | "SF_", [v, a] => do
     let v ← match v with
       | .name x => if surface x then pure x else none
+      | .bool b => pure (if b then "TRUE" else "FALSE")
       | v => pure (" " ++ (← show_ v).atom)
     pure { s := s!"{o}{v}({(← show_ a).s})", top := 99 }
   | "\\X", fs@(_ :: _ :: _) => do
