@@ -19325,7 +19325,12 @@ static int fg_assigned;     /* the variables with a value */
 static int fg_open;         /* the action has names bound around it, the generator's (fast_open) */
 static int *fg_slots;       /* the slots of the action being generated */
 static Value ***fg_out;     /* the successors found */
+static uint64_t *fg_fps;    /* their fingerprints, where seen_first */
 static int fg_nout, fg_capout;
+static int seen_first(void);
+static uint64_t fingerprint(Value **st, int64_t level);
+static uint64_t emit_fp;    /* the fingerprint of the successor next_emit is given, if emit_fp_known */
+static int emit_fp_known;
 
 static _Noreturn void fg_bail(void) { raise_error(); }
 
@@ -19391,10 +19396,19 @@ static int fg_plain_after(Value *v, Value *old) {
     }
 }
 
+/* A successor kept: one that fingerprints, which next_emit would, as it
+   would; with seen_first, its fingerprint, which it then looks up first. */
 static int fg_emit(void) {
     if (fg_assigned != nvars) fg_bail();   /* the interpreter reports it */
-    for (int i = 0; i < nvars; i++) if (!fg_plain_after(succ[i], cur_state[i])) fg_bail();
-    if (fg_nout == fg_capout) fg_out = xrealloc(fg_out, sizeof *fg_out * (size_t)(fg_capout = fg_capout ? 2 * fg_capout : 64));
+    uint64_t fp = 0;
+    if (seen_first()) fp = fingerprint(succ, cur_level + 1);   /* a failure fails the action */
+    else for (int i = 0; i < nvars; i++) if (!fg_plain_after(succ[i], cur_state[i])) fg_bail();
+    if (fg_nout == fg_capout) {
+        fg_capout = fg_capout ? 2 * fg_capout : 64;
+        fg_out = xrealloc(fg_out, sizeof *fg_out * (size_t)fg_capout);
+        fg_fps = xrealloc(fg_fps, sizeof *fg_fps * (size_t)fg_capout);
+    }
+    fg_fps[fg_nout] = fp;
     fg_out[fg_nout++] = memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars);
     return 0;
 }
@@ -19808,7 +19822,9 @@ static int fast_emit(int a) {
     if (fg_first[a] < 0) return 0;
     for (int i = fg_first[a]; i < fg_last[a]; i++) {
         memcpy(succ, fg_out[i], sizeof(Value *) * (size_t)nvars);
+        emit_fp = fg_fps[i], emit_fp_known = seen_first();
         int stop = gen_emit();
+        emit_fp_known = 0;
         memset(succ, 0, sizeof(Value *) * (size_t)nvars);
         if (stop) break;
     }
@@ -20400,8 +20416,8 @@ static int next_emit(void) {
     memcpy(st, succ, sizeof(Value *) * (size_t)nvars);
     /* A state kept passed the constraints when it was found, and passes
        them again if they read only it: it is looked up first. */
-    uint64_t fp = 0;
-    int have_fp = seen_first() && try_fingerprint(st, &fp);
+    uint64_t fp = emit_fp;
+    int have_fp = emit_fp_known || (seen_first() && try_fingerprint(st, &fp));
     if (have_fp) {
         int found = fp_find(fp);
         if (found >= 0) {
