@@ -766,7 +766,9 @@ in a module `N` (`Config.allSubsts`: the substitution of `$cfg!N!C`, the
 name flattening gives `N`'s `C`). The definitions
 are taken in an order the checker is given in which each mentions only
 those before it, as `ref`'s flattening may put an instance's definitions
-first; a configuration's constant may override a definition; and a
+first, and names apart a parameter named as a definition (`Ign(P(_))`
+beside `P == ...` takes `P#`, `Module.paramsApart`: a bound name means
+the same by any name); a configuration's constant may override a definition; and a
 definition the fragment does not read, as a specification's temporal
 formula or an operator nothing applies, is opaque. An operator may apply itself (`RECURSIVE`): TLAPS
 has no recursive operators, and `Ref/Spec/Den.lean` reads one as its

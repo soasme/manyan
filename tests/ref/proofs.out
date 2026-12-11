@@ -217,3 +217,5 @@ invariant Wrong proved
 OverNext
 invariant Inv proved
 deadlock proved
+ParamApart
+property P proved

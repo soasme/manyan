@@ -294,9 +294,28 @@ partial def flattenParts (mods : List Module) (m : Module) (over : List (String 
   let mine := mine.map fun (d, ps, e) => (d, ps, e.rename capture)
   pure { out with defs := out.defs ++ mine, arities := given ++ out.arities }
 
-/-- `flattenParts` of the modules with the parts of definitions they name (`withParts`). -/
+/-- `m` with each parameter named as one of its definitions, as
+`Ign(P(_)) == FALSE` before `P == ...`, named apart: `P#` (more `#`
+while taken). A bound name means the same by any name; so each name is
+bound once, as the theorems take it (`ModOk`). -/
+def Module.paramsApart (m : Module) : Module :=
+  let names := m.defs.map (·.1)
+  { m with defs := m.defs.map fun (x, ps, e) =>
+      let clash := ps.filter names.contains
+      if clash.isEmpty then (x, ps, e) else
+      let fresh (p : String) : String := Id.run do
+        let mut q := p ++ "#"
+        for _ in [0:ps.length + names.length] do
+          if names.contains q || ps.contains q then q := q ++ "#"
+        pure q
+      let new (p : String) : String := if clash.contains p then fresh p else p
+      (x, ps.map new, e.rename fun y => if clash.contains y then
+        some fun | none => .name (new y) | some as => .op (new y) as else none) }
+
+/-- `flattenParts` of the modules with the parts of definitions they
+name (`withParts`), parameters named apart (`paramsApart`). -/
 def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) : M Module :=
-  match withParts (m :: mods) with
+  Module.paramsApart <$> match withParts (m :: mods) with
   | m :: mods => flattenParts mods m over
   | [] => flattenParts mods m over
 
