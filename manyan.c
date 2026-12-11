@@ -19332,11 +19332,11 @@ static int fast_holds(Check *c) {
 /* e in c, a formula of the states cur_state and next_state, as its fast
    form finds it: 1 or 0, or -1 if it has none or cannot tell. Each e and c
    compiled once. */
+static struct { Expr *e; Env *env; Fast *f; } formulas[256];
+static int nformulas;
 static int fast_formula(Expr *e, Ctx c) {
-    static struct { Expr *e; Env *env; Fast *f; } known[256];
-    static int nknown;
     Fast *f = NULL;
-    for (int i = 0; i < nknown && !f; i++) if (known[i].e == e && known[i].env == c.env) f = known[i].f;
+    for (int i = 0; i < nformulas && !f; i++) if (formulas[i].e == e && formulas[i].env == c.env) f = formulas[i].f;
     if (!f) {
         f = &fast_none;
         if (!c.inst && coverage < 0 && !tracking && !(expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS))) {
@@ -19345,7 +19345,7 @@ static int fast_formula(Expr *e, Ctx c) {
             fast_open = 0;
             if (g && g->run != fr_interp && fast_slots <= 256) f = g;
         }
-        if (nknown < 256) known[nknown].e = e, known[nknown].env = c.env, known[nknown++].f = f;
+        if (nformulas < 256) formulas[nformulas].e = e, formulas[nformulas].env = c.env, formulas[nformulas++].f = f;
     }
     if (f == &fast_none) return -1;
     Value *slots[256];
@@ -19888,7 +19888,7 @@ static FastAct *fast_act(Action *a) {
     return a->fast == &fast_act_none ? NULL : a->fast;
 }
 
-static int *fg_first, *fg_last;   /* each action's successors in fg_out; fg_first -1 if the interpreter's */
+static int *fg_first, *fg_last, fg_capacts;   /* each action's successors in fg_out; fg_first -1 if the interpreter's */
 
 /* The successors of the actions from the current state, from action
    from on, as the compiled forms find them, before any is emitted, up to
@@ -19897,8 +19897,7 @@ static int *fg_first, *fg_last;   /* each action's successors in fg_out; fg_firs
    so what is generated after a violation stops the search is only not
    used. The action after the last generated. */
 static int fast_expand(int from) {
-    static int cap;
-    if (cap < nactions) fg_first = xrealloc(fg_first, sizeof(int) * (size_t)nactions), fg_last = xrealloc(fg_last, sizeof(int) * (size_t)nactions), cap = nactions;
+    if (fg_capacts < nactions) fg_first = xrealloc(fg_first, sizeof(int) * (size_t)nactions), fg_last = xrealloc(fg_last, sizeof(int) * (size_t)nactions), fg_capacts = nactions;
     fg_first[from] = -1;
     if (gen_emit != next_emit || gen_init || shifted || slicing || simulating || coverage >= 0 || tracking) return from + 1;
     Value *slots[256];
@@ -20485,14 +20484,15 @@ static int outside_held(Value **st, int add) {
 /* Whether next_emit looks a successor up before the constraints, if any:
    they read only the state, which its fingerprint is of (no VIEW, no
    symmetry), and nothing counts their evaluations. */
+static int seen_first_known;   /* 0 not known, 1 not, 2 so */
 static int seen_first(void) {
-    static int known = -1;
-    if (known < 0) {
-        known = !naction_constraints && !view_expr && !nsymmetry;
+    if (!seen_first_known) {
+        int known = !naction_constraints && !view_expr && !nsymmetry;
         for (int i = 0; i < nconstraints && known; i++)
             known = !constraints[i].possible && !(expr_scan(constraints[i].expr) & (SCAN_IMPURE | SCAN_PRINTS));
+        seen_first_known = known + 1;
     }
-    return known && coverage < 0 && !tracking;
+    return seen_first_known == 2 && coverage < 0 && !tracking;
 }
 
 /* st's fingerprint in *fp, unless computing it fails. */
@@ -37328,6 +37328,9 @@ static void reset_check(void) {
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
+    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
+    Z(formulas); Z(nformulas); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
+    Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
