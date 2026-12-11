@@ -18513,7 +18513,7 @@ struct Fast {
 
 /* What a name stands for as a check compiles: a node, or an operator of
    a LET to inline, with the names around it. */
-typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; } FEnv;
+typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; int level; } FEnv;   /* level: gen_level of what d stands for */
 
 typedef struct { Fast *root; } FastCheck;
 
@@ -18875,6 +18875,40 @@ static int fast_level(Expr *e) {
     return l;
 }
 
+static int fast_names(Expr *e);
+static FEnv *fenv_find(FEnv *env, Def *d);
+
+/* fast_level of e, its names those env binds, at the levels of what they
+   stand for; any other the generator's, 2. */
+static int gen_level(Expr *e, FEnv *env) {
+    if (!e) return 0;
+    if (!fast_names(e)) return fast_level(e);
+    FEnv *b;
+    int l = 0;
+    switch (e->kind) {
+    case K_BOUND: return (b = fenv_find(env, e->def)) ? b->level : 2;
+    case K_PARAMCALL: case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_INSTCALL: case K_ENABLED:
+        return 2;
+    case K_CALL:
+        if (e->def->local == 2) {
+            if (!(b = fenv_find(env, e->def)) || e->n) return 2;
+            l = b->level;
+        } else if (!e->def->native) l = def_fast_level(e->def->replacement ? e->def->replacement : e->def);
+        break;
+    case K_DECL: l = fast_level(e); break;
+    case X_LET: return 2;
+    default: break;
+    }
+    for (int i = 0; i < e->n && l < 2; i++) { int x = gen_level(e->args[i], env); if (x > l) l = x; }
+    for (int i = 0; i < e->nb && l < 2; i++) { int x = gen_level(e->bounds[i].set, env); if (x > l) l = x; }
+    if (e->kind == X_EXCEPT)
+        for (int i = 0; i < e->n - 1; i++)
+            for (int k = 0; k < e->paths[i].n; k++) { int x = gen_level(e->paths[i].keys[k], env); if (x > l) l = x; }
+    for (int i = 0; i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) { int x = gen_level(e->segs[i].args[k], env); if (x > l) l = x; }
+    return l;
+}
+
 /* Whether e names what a binding or a LET stands for. */
 static int fast_names(Expr *e) {
     if (!e) return 0;
@@ -18931,7 +18965,7 @@ static Fast *fast_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
     for (int i = 0; i < n; i++) {
         FEnv *b = xcalloc(1, sizeof *b);
         if (!(b->f = fast_compile(args[i], env))) return NULL;
-        b->d = d->params[i], b->next = scope, scope = b;
+        b->d = d->params[i], b->next = scope, b->level = gen_level(args[i], env), scope = b;
     }
     fast_depth++;
     Fast *f = fast_compile(d->body, scope);
@@ -19061,6 +19095,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             FEnv *nb = xcalloc(1, sizeof *nb);
             nb->d = ld;
             if (!ld->nparams && !(nb->f = fast_compile(ld->body, inner))) return NULL;
+            nb->level = ld->nparams ? 2 : gen_level(ld->body, inner);
             nb->scope = inner;   /* an operator: inlined where it is called */
             nb->next = inner, inner = nb;
         }
@@ -19416,7 +19451,7 @@ static GNode *gen_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
     for (int i = 0; i < n; i++) {
         FEnv *b = xcalloc(1, sizeof *b);
         if (!(b->f = fast_compile(args[i], env))) return NULL;
-        b->d = d->params[i], b->next = scope, scope = b;
+        b->d = d->params[i], b->next = scope, b->level = gen_level(args[i], env), scope = b;
     }
     fast_depth++;
     GNode *g = gen_compile(d->body, scope);
@@ -19429,6 +19464,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
     GNode *g = NULL;
     Def *d = e->def;
     FEnv *b;
+    if (e->kind != K_BOUND && e->kind != X_NUM && e->kind != X_STR && gen_level(e, env) <= 1) goto formula;   /* assigns nothing */
     switch (e->kind) {
     case K_AND: case K_OR:
         g = gnode(e->kind == K_AND ? gn_and : gn_or, e->n);
@@ -19473,6 +19509,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
             FEnv *nb = xcalloc(1, sizeof *nb);
             nb->d = ld;
             if (!ld->nparams && !(nb->f = fast_compile(ld->body, inner))) return NULL;
+            nb->level = ld->nparams ? 2 : gen_level(ld->body, inner);
             nb->scope = inner;
             nb->next = inner, inner = nb;
         }
@@ -19512,6 +19549,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
     default:
         break;
     }
+formula:
     if (!g) g = gnode(gn_formula, 0);
     g->e = e, g->env = env;
     return g;
