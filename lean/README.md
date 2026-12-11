@@ -801,6 +801,13 @@ arguments, as `ref` has them, the model tells apart).
 `A` of the fragment, is TLAPS's: some next state, of any values, `A`
 allows, in every model that tells apart the values `ref` tells apart.
 
+`enabledAt_marked`: `ENABLED A` where an instance `I == INSTANCE N WITH
+x <- e` marks `A`, its twin `T` of the fragment, is *Specifying Systems*'
+`I!(ENABLED A)` (§17.8): some next state, of any values, `T` allows from
+the current state with each `x^` valued `e` there (`atomIn`, which reads
+an atom so and otherwise as `semIn`). `WF_v(A)` of a marked `A` has its
+mark only under `ENABLED`: its `<<A>>_v` is `A`'s own (`Expr.unmark`).
+
 `model_property_holds`: each behavior of the specification in a model,
 every step one it allows, is a run of `ref`'s search, of `ref`'s values
 (`behavior_run`), and a property `ref model` reports holds holds of that
@@ -809,11 +816,12 @@ run as *Specifying Systems* defines the temporal operators (`TSat`).
 searched for, the fairness and the property's negation as `toLtl` writes
 them, are of the fragment, `ENABLED` of one, or `~`, `<=>`, `/\`, `\/` and `=>`
 of such (`AtomE`, `atomOk?`; `atomE_den`: where `ref` finds one `TRUE`
-or `FALSE`, so is it in the model), each with the
+or `FALSE`, so is it in the model), or an instance's `ENABLED` of one
+(`PropAtom`, `propAtomOk?`, `propAtom_holds`), each with the
 values a quantifier binds in it, as `\A i \in S : WF_v(A(i))` binds `i`
 (`valsOk?`, `semIn`; `FairEach`), no behavior of
-the specification satisfies that formula, its atoms meaning what they
-mean in the model, in a model that tells apart the values `ref` tells
+the specification satisfies that formula, its atoms meaning what
+`atomIn` has them mean in the model, in a model that tells apart the values `ref` tells
 apart. `WF_v(A)` and `SF_v(A)` are so read as TLAPS reads them
 (`enabled_iff`).
 
@@ -831,7 +839,8 @@ Not proved there yet:
 - An atom of a temporal formula TLA⁺ leaves open is not yet read as each
   value it may have; nor is a counterexample of a specification with a
   constraint (a lasso through a state outside it), nor `ENABLED` over a
-  universe.
+  universe, nor an instance's `ENABLED` in an invariant (`atomIn` reads
+  only a property's atoms).
 - `[x \in S |-> e]` over a set kept unevaluated, which keeps its
   environment (over `S1 \X ... \X Sn` of the fragment it is: `Core.fcnX`,
   `ref` answering `unknown` for a product too large to enumerate); an operator passed to an operator

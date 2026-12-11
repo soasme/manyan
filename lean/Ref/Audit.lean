@@ -171,12 +171,14 @@ namespace Ref
 #assert_axioms Spec.Model.deadlock_reached Spec.Model.deadlock_free
 -- `ENABLED A` where ref answers it without a universe is TLAPS's
 #assert_axioms Spec.Model.enabled_iff
+-- `ENABLED A` an instance marks, where ref answers it so, is Specifying Systems' `I!(ENABLED A)` (`atomIn`)
+#assert_axioms Spec.Model.enabledAt_marked
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
 -- (`Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds Spec.Model.property_holds_model
-#assert_axioms Spec.Model.atom_holds Spec.Model.property_violated_model
+#assert_axioms Spec.Model.atom_holds Spec.Model.propAtom_holds Spec.Model.property_violated_model
 -- Checkers of the fragment answer true only of its expressions (`Ref/Spec/Decide.lean`).
-#assert_axioms Spec.Model.atomOk?_sound Spec.Model.invOk?_sound Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
+#assert_axioms Spec.Model.atomOk?_sound Spec.Model.propAtomOk?_sound Spec.Model.invOk?_sound Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
 #assert_axioms Spec.Model.mentions?_complete Spec.Model.laterOk?_sound Spec.Model.modOk?_sound Spec.Model.specOk?_sound
 -- An invariant `ref model` reports violated, of a configuration giving constants values, where the checkers find
 -- the module and what it checks of the fragment, is false at a state a run of the specification reaches

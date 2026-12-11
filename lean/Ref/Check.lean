@@ -436,9 +436,9 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
   -- WF_v(A) == <>[](ENABLED <<A>>_v) => []<><<A>>_v, its premise negated: []<>~ENABLED <<A>>_v.
   -- SF_v(A): []<> in place of <>[], negated <>[]~.
   | .op "WF_" [v, a] => pure (or (always (eventually (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
-                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a, v])))))
+                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a.unmark, v])))))
   | .op "SF_" [v, a] => pure (or (eventually (always (leaf c ρ (!pos) (.op "ENABLED" [.op "<<A>>_" [a, v]]))))
-                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a, v])))))
+                               (always (eventually (leaf c ρ pos (.op "<<A>>_" [a.unmark, v])))))
   | .op "IF" [p, a, b] =>
     -- a guard of constant level is a constant: the formula is the branch it chooses
     match constBool c ρ p with

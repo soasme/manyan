@@ -198,7 +198,7 @@ invariant Outer proved
 invariant EP not proved
 invariant ES not proved
 deadlock proved
-property Fair not proved
+property Fair proved
 SubsetSet
 invariant Inv proved
 invariant Small proved

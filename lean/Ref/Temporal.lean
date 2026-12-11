@@ -40,10 +40,10 @@ def TSat (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat) (b : Nat → State) : Pro
       ¬ ∀ j, ¬ TSat c ρ g depth fun k => b (i + (j + k))
   -- `WF_v(A) == []([]ENABLED <<A>>_v => <><<A>>_v)`
   | .op "WF_" [v, a] => ∀ i, (∀ j, Atom c ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (i + (j + k))) →
-      ¬ ∀ j, ¬ Atom c ρ (.op "<<A>>_" [a, v]) fun k => b (i + (j + k))
+      ¬ ∀ j, ¬ Atom c ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (i + (j + k))
   -- `SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v`
   | .op "SF_" [v, a] => (∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (i + (j + k))) →
-      ∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "<<A>>_" [a, v]) fun k => b (i + (j + k))
+      ∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (i + (j + k))
   | .op "IF" [p, a, g] => (Atom c ρ p b → TSat c ρ a depth b) ∧ (¬ Atom c ρ p b → TSat c ρ g depth b)
   -- `CASE` on guards of constant level: the arm of the one guard TRUE, or `OTHER`.
   | .case arms other => match caseArm c ρ arms other, @caseArm_lt c ρ arms other with
@@ -363,19 +363,19 @@ theorem toLtl_sat {O w n} (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat) {f : 
     cases pos
     · simp only [Bool.false_eq_true, ite_false, Bool.not_false] at hv ⊢
       rw [conj_iff (A := ∃ i, ∀ j, Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) (fun k => b (i + j + k)))
-        (B := ∃ i, ∀ j, ¬ Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) (fun k => b (i + j + k)))
+        (B := ∃ i, ∀ j, ¬ Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) (fun k => b (i + j + k)))
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h])
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h]) hv]
       have := wf_logic (fun m => Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
-        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) fun k => b (m + k))
+        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
       simp only [iff_false]; rw [← this]; simp only [not_or, Classical.not_forall, not_exists, Classical.not_not]
     · simp only [ite_true, Bool.not_true] at hv ⊢
       rw [disj_iff (A := ∀ i, ∃ j, ¬ Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) (fun k => b (i + j + k)))
-        (B := ∀ i, ∃ j, Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) (fun k => b (i + j + k)))
+        (B := ∀ i, ∃ j, Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) (fun k => b (i + j + k)))
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h])
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h]) hv]
       rw [wf_logic (fun m => Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
-        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) fun k => b (m + k))]
+        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))]
       simp
   · -- SF_v(a)
     next v a =>
@@ -391,19 +391,19 @@ theorem toLtl_sat {O w n} (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat) {f : 
     cases pos
     · simp only [Bool.false_eq_true, ite_false, Bool.not_false] at hv ⊢
       rw [conj_iff (A := ∀ i, ∃ j, Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) (fun k => b (i + j + k)))
-        (B := ∃ i, ∀ j, ¬ Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) (fun k => b (i + j + k)))
+        (B := ∃ i, ∀ j, ¬ Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) (fun k => b (i + j + k)))
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h])
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h]) hv]
       have := sf_logic (fun m => Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
-        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) fun k => b (m + k))
+        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
       simp only [iff_false]; rw [← this]; simp only [not_or, Classical.not_forall, not_exists, Classical.not_not]
     · simp only [ite_true, Bool.not_true] at hv ⊢
       rw [disj_iff (A := ∃ i, ∀ j, ¬ Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) (fun k => b (i + j + k)))
-        (B := ∀ i, ∃ j, Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) (fun k => b (i + j + k)))
+        (B := ∀ i, ∃ j, Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) (fun k => b (i + j + k)))
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h])
         (fun h => by simp only [Ltl.Sat, Ltl.All] at h ⊢; simp [ix _ _ h]) hv]
       rw [sf_logic (fun m => Atom (tie O w n) ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
-        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a, v]) fun k => b (m + k))]
+        (fun m => Atom (tie O w n) ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))]
       simp
   · -- IF p THEN a ELSE g
     next p a g =>

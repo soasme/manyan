@@ -701,6 +701,28 @@ theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? θ O R 
     exact .conn (by rcases h.1.1 with (h | h) | h <;> simp [h]) (atomOk?_sound h.1.2) (atomOk?_sound h.2)
   · cases h
 
+/-- Whether a property's atom is of `PropAtom`. -/
+def propAtomOk? (θ : _root_.String → List Bool) (O R vars : List _root_.String) (e : Expr) : Bool :=
+  atomOk? θ O R e || match e with
+  | .op "ENABLED" [y] => match enabledMarks y with
+    | some (xs, t) => core? θ O R t && xs.all fun p => core? θ O R (.name p.2) && !decide (p.1 ∈ vars) &&
+        !decide (p.1 ∈ ["BOOLEAN", "Nat", "Int", "STRING"])
+    | none => false
+  | _ => false
+
+theorem propAtomOk?_sound {O R vars : List _root_.String} {e : Expr} (h : propAtomOk? θ O R vars e = true) :
+    PropAtom θ O R vars e := by
+  unfold propAtomOk? at h
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact .atom (atomOk?_sound h)
+  split at h
+  · split at h
+    · rename_i hm
+      simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+      exact .marked hm (core?_sound h.1) fun p hp => ⟨core?_sound (h.2 p hp).1.1, (h.2 p hp).1.2, (h.2 p hp).2⟩
+    · cases h
+  · cases h
+
 /-- Whether an invariant is of `InvE`. -/
 def invOk? (θ : _root_.String → List Bool) (O R : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (e : Expr) : Bool :=
@@ -991,11 +1013,11 @@ universe u in
 /-- Where `ref model` reports a property holds, of such a configuration
 and the checkers find the module, what `ref model`
 checks of it, and the atoms of the formula it searched for (the
-fairness and the property's negation, as `toLtl` writes them) of the
-fragment or `ENABLED` of one: no behavior of the specification in a
-model of TLAPS's axioms, where the constants are as ref has them, that
-tells apart the values ref tells apart, satisfies that formula, its
-atoms meaning what they mean in the model. -/
+fairness and the property's negation, as `toLtl` writes them) of
+`PropAtom`: no behavior of the specification in a model of TLAPS's
+axioms, where the constants are as ref has them, that tells apart the
+values ref tells apart, satisfies that formula, its atoms meaning what
+`atomIn` has them mean in the model. -/
 theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
     (h5 : cfg.modSubsts = [])
     (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
@@ -1008,31 +1030,31 @@ theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modCons
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
-          atomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs m.vars a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
       M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
         (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
       (∀ v, Ground v → Canon v → M.Wf ι v) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (semIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨e, f, hxe, hf, hn⟩ := property_holds_model (modOk?_sound hok) hc hwd hv hu hk hak hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, atomOk?_sound h2⟩)⟩
+  exact ⟨e, f, hxe, hf, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, propAtomOk?_sound h2⟩)⟩
 
 universe u in
 /-- Where `ref model` reports a property violated, of such a
 configuration with no constraints, and the checkers find the module,
 what `ref model` checks of it, and the atoms of the formula it searched
 for (the fairness and the property's negation, as `toLtl` writes them)
-of the fragment or `ENABLED` of one: it has a lasso of states that, in
-every model of TLAPS's axioms where the constants are as ref has them,
-that tells apart the values ref tells apart, draws a behavior of the
-specification satisfying that formula, its atoms meaning what they mean
+of `PropAtom`: it has a lasso of states that, in every model of TLAPS's
+axioms where the constants are as ref has them, that tells apart the
+values ref tells apart, draws a behavior of the specification
+satisfying that formula, its atoms meaning what `atomIn` has them mean
 in the model. -/
 theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
     (h5 : cfg.modSubsts = [])
@@ -1048,7 +1070,7 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
       ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
-          atomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs a.1 = true) →
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs m.vars a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
       (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
       M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
@@ -1057,14 +1079,14 @@ theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modC
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
       modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) ∧
       (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
-      (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (semIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+      (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
   obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model (modOk?_sound hok) hc hwd hv hcon hacon hst hen
     hd''.symm hv''.symm hi hb h hx
-  exact ⟨e, f, hxe, hf, trace, j, hj, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, atomOk?_sound h2⟩)⟩
+  exact ⟨e, f, hxe, hf, trace, j, hj, fun ha => hn (ha.imp fun _ ⟨h1, h2⟩ => ⟨valsOk?_sound h1, propAtomOk?_sound h2⟩)⟩
 
 /-- An order of `defs` putting each after those it mentions, where one
 does: a guess `laterOk?` confirms. -/
@@ -1188,7 +1210,7 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
     md.properties.map fun (x, e) =>
       match toLtl md.c [] false e with
       | .ok f =>
-        if (atoms (md.fairness.foldl .and f)).all (fun a => valsOk? Rs a.2 && atomOk? θ O Rs a.1) then
+        if (atoms (md.fairness.foldl .and f)).all (fun a => valsOk? Rs a.2 && propAtomOk? θ O Rs m.vars a.1) then
           if md.constraints.isEmpty && md.actionConstraints.isEmpty then s!"property {x} {proved}"
           else s!"property {x} proved where it holds" ++ (if recur.isEmpty then "" else " and" ++ recur)
         else s!"property {x} not proved"

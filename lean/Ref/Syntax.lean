@@ -216,6 +216,11 @@ def Expr.marked : Expr → Bool
   | .op "$in" _ | .op "<<A>>_" [.op "$in" _, _] => true
   | _ => false
 
+/-- `e` with an instance's mark (`markEnabled`) taken off: the action. -/
+def Expr.unmark : Expr → Expr
+  | .op "$in" (a :: _) => a
+  | e => e
+
 /-- `e`'s twin, where an instance's `ENABLED` reads it (`markEnabled`):
 each name of `xs`, which stands for a variable of the instance's module,
 and of `ds`, its definitions, written with `^`. -/

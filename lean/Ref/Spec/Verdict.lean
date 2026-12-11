@@ -79,6 +79,23 @@ noncomputable def semIn (M : Model U) (ι : _root_.String → U) (κ : Scope U)
 theorem semIn_nil {ι : _root_.String → U} {κ : Scope U} {defs : List (_root_.String × List _root_.String × Expr)}
     {e : Expr} : semIn M ι κ defs [] e = M.sem κ defs e := rfl
 
+/-- What an atom of a temporal formula means: as `semIn`, but `ENABLED A`
+where an instance `I == INSTANCE N WITH x <- e` marks `A`
+(`Expr.markEnabled`) is Specifying Systems' `I!(ENABLED A)` (§17.8):
+`ENABLED` of `A`'s twin `T` (`enabledMarks`), whose `x^` is `e` in the
+current state, its `x^'` as any next state has it. -/
+noncomputable def atomIn (M : Model U) (ι : _root_.String → U) (κ : Scope U)
+    (defs : List (_root_.String × List _root_.String × Expr)) (ρ : Env) (e : Expr) : Exp U :=
+  match e with
+  | .op "ENABLED" [y] => match enabledMarks y with
+    | some (xs, t) => fun m => M.ofProp (∃ n, M.holds (semIn M ι κ defs ρ t
+        { cur := fun x => match xs.lookup x with
+            | some z => semIn M ι κ defs [] (.name z) m
+            | none => m.cur x,
+          nxt := n }))
+    | none => semIn M ι κ defs ρ e
+  | _ => semIn M ι κ defs ρ e
+
 theorem envRep_vals {ι : _root_.String → U} (hW : ∀ v, Ground v → Canon v → M.Wf ι v) {Δ : Env} {Δ' : Scope U}
     {w : World} {N : _root_.Nat} {O R : List _root_.String} (h0 : EnvRep M ι θ Δ Δ' w N O R [] Δ') :
     ∀ {ρ : Env}, ValsOk R ρ → EnvRep M ι θ Δ Δ' w N O R ρ (M.constScope ι (vals ρ) ++ Δ')
