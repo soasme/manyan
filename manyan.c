@@ -305,9 +305,12 @@ static void *grow(void *v, int n, size_t size) {
 #define PUSH(v, n, x) ((v) = grow((v), (n), sizeof *(v)), (v)[(n)++] = (x))
 
 static unsigned scratch_resets;   /* a value's address names it only between two */
+static unsigned value_frees;      /* the same, for any arena reset */
+static unsigned region_closes[65];   /* of the region at each depth, which frees what was made deeper */
 
 static void arena_reset(Arena *a) {
     scratch_resets += a == &scratch_arena;
+    value_frees++;
     Chunk *c = a->head;
     while (c && c->next) { Chunk *next = c->next; xfree(c); c = next; }
     if (c) c->used = 0;
@@ -370,6 +373,7 @@ static void region_close(Region *r) {
     if (!r) return;
     nregions--;
     if (r->kept) return;
+    region_closes[nregions]++;
     while (r->a->head != r->c) {   /* one is kept: a loop crossing a chunk's end crosses it each time */
         Chunk *c = r->a->head;
         r->a->head = c->next;
@@ -2910,6 +2914,7 @@ struct Expr {
     unsigned char made;   /* made by manyan, not written: no frame of TLC's call stack */
     unsigned char bullet; /* parsed as a bullet list (/\ or \/) */
     unsigned char named;  /* X_OP: an infix or postfix operator written as a name, + or +(a, b) */
+    unsigned char pure;   /* X_FCN: computing it has no effect: 1 yes, 2 no, 0 unknown (lambda_apply) */
     int op;               /* operator or name; field of X_DOT */
     int n;
     int field;            /* X_DOT: where the field was in the last record */
@@ -11435,21 +11440,51 @@ static _Noreturn void lambda_outside(Value *f, Value *a, int why, int argno, Exp
 
 static Value *lambda_body(Value *f, Value *a);
 
+/* Lazy functions applied, with their values: a lambda is a value, its
+   body pure where kept, so applied again it is the same, while the memory
+   of f and a is not freed and the states it reads are the same. */
+typedef struct { Value *f, *a, *v, **cur, **next; unsigned frees, closes; int keep_lazy, depth; } LambdaMemo;
+enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16 };   /* expr_scan */
+static int expr_scan(Expr *e);
+static inline uint64_t elem_hash(Value *v);
+static LambdaMemo lambda_memo[1024];
+
 static Value *lambda_apply(Value *f, Value *a) {
     for (int i = f->n - 1; i >= 0; i--)
         if (veq(f->u.l.names[2 * i], a)) return f->u.l.names[2 * i + 1];
-    if (!f->u.l.made_in) return lambda_body(f, a);
-    Value **cur = cur_state, **next = next_state;
-    int64_t level = cur_level;
-    cur_state = f->u.l.made_in->cur;
-    next_state = f->u.l.made_in->next;
-    cur_level = f->u.l.made_in->level;
-    shifted++;
-    Value *v = lambda_body(f, a);
-    shifted--;
-    cur_level = level;
-    cur_state = cur;
-    next_state = next;
+    LambdaMemo *m = NULL;
+    Expr *e = f->u.l.expr;
+    if (!f->n && !f->u.l.binder && e && coverage < 0 && !tracking) {
+        if (!e->pure) e->pure = expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS) ? 2 : 1;
+        if (e->pure == 1) {
+            m = &lambda_memo[(((uintptr_t)f >> 4) ^ (uintptr_t)elem_hash(a)) & 1023];
+            if (m->f == f && m->frees == value_frees && m->depth <= nregions && m->cur == cur_state && m->next == next_state && m->keep_lazy == keep_lazy) {
+                unsigned closes = 0;
+                for (int i = 0; i < m->depth; i++) closes += region_closes[i];
+                if (m->closes == closes && veq(m->a, a)) return m->v;
+            }
+        }
+    }
+    Value *v;
+    if (!f->u.l.made_in) v = lambda_body(f, a);
+    else {
+        Value **cur = cur_state, **next = next_state;
+        int64_t level = cur_level;
+        cur_state = f->u.l.made_in->cur;
+        next_state = f->u.l.made_in->next;
+        cur_level = f->u.l.made_in->level;
+        shifted++;
+        v = lambda_body(f, a);
+        shifted--;
+        cur_level = level;
+        cur_state = cur;
+        next_state = next;
+    }
+    if (m) {
+        unsigned closes = 0;
+        for (int i = 0; i < nregions; i++) closes += region_closes[i];
+        *m = (LambdaMemo){f, a, v, cur_state, next_state, value_frees, closes, keep_lazy, nregions};
+    }
     return v;
 }
 
@@ -13227,7 +13262,6 @@ static __attribute__((noinline)) Value *cache_def(Def *d) {
 }
 
 static int def_scan(Def *d);
-enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16 };
 
 /* Definition d of the spec, of state level and no effect, computed once
    for each state it is evaluated in, and for each state primed: it has one
