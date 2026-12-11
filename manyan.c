@@ -20064,10 +20064,12 @@ static int check_actions(Check *list, int n, Value **from, Value **to) {
     Value **saved_cur = cur_state, **saved_next = next_state;
     cur_state = from;
     next_state = to;
+    fast_stamp++;
     int bad = -1;
     for (int i = 0; i < n && bad < 0; i++) {
         error_check = &list[i];
         error_state = to;
+        if (!list[i].possible && fast_formula(list[i].expr, list[i].ctx) == 1) continue;   /* else as the interpreter finds it */
         Value *v = eval(list[i].expr, list[i].ctx);
         if (v->kind != V_BOOL) not_boolean_check(&list[i]);
         if (!(list[i].possible ? count_possible(&list[i], v) : v->u.i)) bad = i;
@@ -20076,6 +20078,7 @@ static int check_actions(Check *list, int n, Value **from, Value **to) {
     error_state = NULL;
     cur_state = saved_cur;
     next_state = saved_next;
+    fast_stamp++;
     return bad;
 }
 
