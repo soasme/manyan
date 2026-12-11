@@ -11806,7 +11806,7 @@ static Value *copy_value(Value *v, long *budget);
 static Value **step_state;
 static uint64_t step_fp;
 static int step_known;   /* step_fp is the successor's being checked, while next_emit checks it */
-#define SUBST_MEMOS 4096
+#define SUBST_MEMOS (1 << 16)
 #define SUBST_MEMO_BYTES ((size_t)64 << 20)
 typedef struct { Def *id; int i; uint64_t fp; Value *v; } SubstMemo;
 static SubstMemo *subst_memos;
