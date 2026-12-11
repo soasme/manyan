@@ -18565,7 +18565,7 @@ static inline int fast_atom(Value *v) { return v->kind <= V_MODEL; }
 FRUN(fr_const) { (void)s; return f->v; }
 FRUN(fr_var) { (void)s; return cur_state[f->i]; }
 FRUN(fr_slot) { return s[f->i]; }
-FRUN(fr_primed) { (void)s; return succ[f->i]; }   /* x' in an action: its value, NULL until assigned */
+FRUN(fr_primed) { (void)s; return next_state ? next_state[f->i] : NULL; }   /* x': its value, NULL until assigned */
 FRUN(fr_envref) {
     (void)s;
     Env *b = env_find(fast_ctx.env, f->e->def);
@@ -19291,6 +19291,42 @@ static int fast_holds(Check *c) {
     eval_restore(es);
     region_close(r);
     return v && v->kind == V_BOOL && v->u.i;
+}
+
+/* e in c, a formula of the states cur_state and next_state, as its fast
+   form finds it: 1 or 0, or -1 if it has none or cannot tell. Each e and c
+   compiled once. */
+static int fast_formula(Expr *e, Ctx c) {
+    static struct { Expr *e; Env *env; Fast *f; } known[256];
+    static int nknown;
+    Fast *f = NULL;
+    for (int i = 0; i < nknown && !f; i++) if (known[i].e == e && known[i].env == c.env) f = known[i].f;
+    if (!f) {
+        f = &fast_none;
+        if (!c.inst && coverage < 0 && !tracking && !(expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS))) {
+            fast_budget = 20000, fast_depth = 0, fast_slots = 0, fast_open = c.env != NULL;
+            Fast *g = fast_compile(e, NULL);
+            fast_open = 0;
+            if (g && g->run != fr_interp && fast_slots <= 256) f = g;
+        }
+        if (nknown < 256) known[nknown].e = e, known[nknown].env = c.env, known[nknown++].f = f;
+    }
+    if (f == &fast_none) return -1;
+    Value *slots[256];
+    Value *volatile v = NULL;
+    Ctx outer = fast_ctx;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    fast_ctx = c;
+    if (!sigsetjmp(here, 0)) {
+        Value **s = slots;
+        v = RUN(f);
+    }
+    fast_ctx = outer;
+    eval_restore(es);
+    return v && v->kind == V_BOOL ? (int)v->u.i : -1;
 }
 
 /* A conjunct the generator evaluates as a formula, continuing once if it
@@ -26330,6 +26366,8 @@ static int stutters(Expr *e, Ctx c) {
 }
 
 static int atoms_quiet;   /* their prints made as TLC makes them (live_print_state): none again */
+static int fast_formula(Expr *e, Ctx c);
+
 static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     Value **saved_cur = cur_state, **saved_next = next_state;
     int saved_shifted = shifted, quiet = reprinting;
@@ -26339,7 +26377,10 @@ static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     shifted = 0;
     arena = &scratch_arena;
     reprinting |= atoms_quiet;
-    int v = next && stutters(e, c) ? 0 : eval_bool(e, c);
+    fast_stamp++;
+    int v = next && stutters(e, c) ? 0 : fast_formula(e, c);
+    if (v < 0) v = eval_bool(e, c);
+    fast_stamp++;
     reprinting = quiet;
     cur_state = saved_cur;
     next_state = saved_next;
