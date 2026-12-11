@@ -2982,6 +2982,7 @@ struct Def {
     char state_kept;      /* of state level and no effect, kept for a state (state_def): 1 yes, 2 no, 0 unknown */
     int effectful;        /* one that had an effect as it was computed */
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
+    int scan_depth;       /* while def_scan scans it: its depth in the scan */
     unsigned char memo;   /* 0 unknown, 1 its calls are memoized, 2 not */
     unsigned char smemo;  /* 0 unknown, 1 its calls (an instance: through it) kept for the state expanded (state_memo_call), 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
@@ -16379,20 +16380,34 @@ static int expr_scan(Expr *e) {
     return f;
 }
 
+/* A recursion loops, and is what its definitions do together: a scan
+   that meets a definition still being scanned further out is not all of
+   it, and is not kept (scan_cut, the outermost depth met). */
+static int scan_depth, scan_cut = INT_MAX;
 static int def_scan(Def *d) {
     if (d->replacement) d = d->replacement;
-    if (d->scan & SCAN_BUSY) return SCAN_LOOPS | SCAN_IMPURE;   /* recursion */
-    if (!(d->scan & SCAN_DONE)) {
-        int f = 0;
-        if (d->native) f = (impure_native(d) ? SCAN_IMPURE : 0) | (d->native == n_print || d->native == n_printt ? SCAN_PRINTS : 0);
-        else {
-            d->scan = SCAN_BUSY;
-            f = expr_scan(d->body);
-            for (int i = 0; i < d->nb; i++) f |= expr_scan(d->bounds[i].set);
-        }
-        d->scan = (unsigned char)(SCAN_DONE | f);
+    if (d->scan & SCAN_BUSY) {   /* recursion */
+        if (d->scan_depth < scan_cut) scan_cut = d->scan_depth;
+        return SCAN_LOOPS;
     }
-    return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS);
+    if (d->scan & SCAN_DONE) return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS);
+    int f = 0;
+    if (d->native) f = (impure_native(d) ? SCAN_IMPURE : 0) | (d->native == n_print || d->native == n_printt ? SCAN_PRINTS : 0);
+    else {
+        int cut = scan_cut;
+        scan_cut = INT_MAX;
+        d->scan = SCAN_BUSY;
+        d->scan_depth = ++scan_depth;
+        f = expr_scan(d->body);
+        for (int i = 0; i < d->nb; i++) f |= expr_scan(d->bounds[i].set);
+        scan_depth--;
+        d->scan = 0;
+        int whole = scan_cut >= d->scan_depth;
+        scan_cut = whole || cut < scan_cut ? cut : scan_cut;
+        if (!whole) return f;
+    }
+    d->scan = (unsigned char)(SCAN_DONE | f);
+    return f;
 }
 
 /* Whether evaluating e in env can have no effect: what its names are bound
@@ -18830,6 +18845,8 @@ FRUN(fr_tuple) {
 }
 FRUN(fr_kept_var) { (void)s; return next_state && next_state[f->i] ? BOOLV(fast_eq(cur_state[f->i], next_state[f->i])) : NULL; }   /* UNCHANGED x */
 
+static int var_slot(Def *d);
+
 /* The variables UNCHANGED e keeps, in vars: e a variable, a tuple of them,
    or a definition of either; none for <<>>, as TLC's. */
 static int kept_vars(Expr *e, int *vars, int *n) {
@@ -18839,8 +18856,8 @@ static int kept_vars(Expr *e, int *vars, int *n) {
     }
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !e->def->replacement && e->def->local != 2 && e->def->body)
         return kept_vars(e->def->body, vars, n);
-    if (e->kind != K_DECL || e->def->kind != D_VAR || e->def->var_index < 0 || e->def->replacement || *n == 64) return 0;
-    vars[(*n)++] = e->def->var_index;
+    if (e->kind != K_DECL || var_slot(e->def) < 0 || *n == 64) return 0;
+    vars[(*n)++] = var_slot(e->def);
     return 1;
 }
 
@@ -19111,6 +19128,19 @@ static int fast_names(Expr *e) {
     return 0;
 }
 
+/* The instance the action being compiled is in, if any. */
+static Inst *fast_inst;
+
+/* The state's slot of variable d: the spec's, or, in an instance of no
+   parameters, the one its substitution names. -1 if none. */
+static int var_slot(Def *d) {
+    if (d->kind != D_VAR || d->replacement) return -1;
+    if (d->var_index >= 0 || !fast_inst) return d->var_index;
+    int i = subst_index(fast_inst->def, d);
+    Expr *x = i >= 0 ? fast_inst->def->subst_expr[i] : NULL;
+    return x && x->kind == K_DECL && x->def->kind == D_VAR && !x->def->replacement ? x->def->var_index : -1;
+}
+
 /* e's value, computed now, if it is closed and constant and computing it
    has no effect and does not fail. */
 static Value *fast_fold(Expr *e, FEnv *env) {
@@ -19123,7 +19153,7 @@ static Value *fast_fold(Expr *e, FEnv *env) {
     handler = &here;
     silent_errors = 1;
     arena = &perm_arena;
-    if (!sigsetjmp(here, 0)) v = eval(e, (Ctx){NULL, NULL});
+    if (!sigsetjmp(here, 0)) v = eval(e, (Ctx){NULL, fast_inst});
     eval_restore(es);
     return v;
 }
@@ -19258,9 +19288,9 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         }
         return b && b->f ? b->f : NULL;
     case K_DECL:
-        if (d->kind == D_VAR && d->var_index >= 0 && !d->replacement) {
+        if (var_slot(d) >= 0) {
             f = fast_node(fr_var, 0);
-            f->i = d->var_index;
+            f->i = var_slot(d);
             return f;
         }
         return fast_interp(e, env);
@@ -19279,7 +19309,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             return f;
         }
         if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
-            if (e->n || fast_level(d->body) > 1) return fast_inline(d, e->args, e->n, NULL, env);
+            if (e->n || fast_level(d->body) > 1 || fast_inst) return fast_inline(d, e->args, e->n, NULL, env);   /* an instance's: its own */
             if (!d->fast) {   /* one node for each definition, which all checks share */
                 int slots = fast_slots, open = fast_open;
                 fast_slots = 0, fast_open = 0;
@@ -19295,9 +19325,9 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         }
         return fast_interp(e, env);
     case K_PRIME:
-        if (e->args[0]->kind == K_DECL && e->args[0]->def->kind == D_VAR && e->args[0]->def->var_index >= 0 && !e->args[0]->def->replacement) {
+        if (e->args[0]->kind == K_DECL && var_slot(e->args[0]->def) >= 0) {
             f = fast_node(fr_primed, 0);
-            f->i = e->args[0]->def->var_index;
+            f->i = var_slot(e->args[0]->def);
             return f;
         }
         return fast_interp(e, env);
@@ -19621,8 +19651,9 @@ static inline int fg_bool(Fast *f, Value **s) {
 static Fast *gform(GNode *g) {
     if (!g->f) {
         int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
-        fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots;
+        fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = fast_ctx.inst;
         g->f = fast_compile(g->e, g->env);
+        fast_inst = NULL;
         if (!g->f || fast_slots > 256) g->f = &fast_none;
         else *fg_slots = fast_slots;
         fast_budget = budget, fast_depth = depth, fast_open = open, fast_slots = slots;
@@ -19840,8 +19871,7 @@ static GNode *gnode(GenFn gen, int n) {
 /* The variable x of x', or -1. */
 static int primed_var(Expr *e) {
     if (e->kind != K_PRIME || e->args[0]->kind != K_DECL) return -1;
-    Def *d = e->args[0]->def;
-    return d->kind == D_VAR && d->var_index >= 0 && !d->replacement ? d->var_index : -1;
+    return var_slot(e->args[0]->def);
 }
 
 /* Whether the generator could find a variable to assign in e, the left of
@@ -20010,15 +20040,29 @@ typedef struct { GNode *root; int slots; } FastAct;
 static FastAct fast_act_none;
 
 /* Action a's compiled form, or NULL. */
+/* Whether the forms compiled in instance in are as the module's own: of
+   no parameters, its variables substituted by the spec's, its constants by
+   constants. What is known of a definition's level then holds in it. */
+static int fast_instance(Inst *in) {
+    if (!in) return 1;
+    if (in->parent || in->env) return 0;
+    Def *id = in->def;
+    for (int i = 0; i < id->nsubst; i++) {
+        Expr *x = id->subst_expr[i];
+        if (id->subst_decl[i]->kind == D_VAR ? x->kind != K_DECL || x->def->kind != D_VAR || x->def->var_index < 0 || x->def->replacement : expr_level(x) != 0) return 0;
+    }
+    return 1;
+}
+
 static FastAct *fast_act(Action *a) {
-    if (a->c.inst) return NULL;
     if (!a->fast) {
         FastAct *fa = &fast_act_none;
-        if (!(expr_scan(a->e) & (SCAN_IMPURE | SCAN_PRINTS))) {
+        if (fast_instance(a->c.inst) && !(expr_scan(a->e) & (SCAN_IMPURE | SCAN_PRINTS))) {
             fast_budget = 20000, fast_depth = 0, fast_open = a->c.env != NULL, fast_slots = 0;
             fg_env = a->c.env;
+            fast_inst = a->c.inst;
             GNode *g = gen_compile(a->e, NULL);
-            fast_open = 0;
+            fast_open = 0, fast_inst = NULL;
             if (g && fast_slots <= 256) {
                 fa = xcalloc(1, sizeof *fa);
                 fa->root = g;
@@ -37483,7 +37527,7 @@ static void reset_check(void) {
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
-    Z(formulas); Z(nformulas); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
+    Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
