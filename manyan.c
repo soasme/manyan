@@ -20363,13 +20363,13 @@ static int outside_held(Value **st, int add) {
     return 0;
 }
 
-/* Whether next_emit looks a successor up before the constraints: they
-   read only the state, which its fingerprint is of (no VIEW, no
+/* Whether next_emit looks a successor up before the constraints, if any:
+   they read only the state, which its fingerprint is of (no VIEW, no
    symmetry), and nothing counts their evaluations. */
 static int seen_first(void) {
     static int known = -1;
     if (known < 0) {
-        known = nconstraints && !naction_constraints && !view_expr && !nsymmetry;
+        known = !naction_constraints && !view_expr && !nsymmetry;
         for (int i = 0; i < nconstraints && known; i++)
             known = !constraints[i].possible && !(expr_scan(constraints[i].expr) & (SCAN_IMPURE | SCAN_PRINTS));
     }
@@ -21532,6 +21532,8 @@ static int expand_successors(int idx) {
     cur_level = expanding_depth = state_depth(idx);
     cur_state = expanding_state = expanded_state(idx);
     fast_stamp++;
+    /* Its values' hashes, which a successor's that shares or updates them then reuses. */
+    if (seen_first()) for (int i = 0; i < nvars; i++) elem_hash(cur_state[i]);
     draw_restart(cur_state);
     succ_count = 0;
     dump_nredo = 0;
