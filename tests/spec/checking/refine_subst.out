@@ -1,0 +1,26 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Action property line 6, col 36 to line 6, col 68 of module RefineInner is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ f = FALSE
+/\ s = {}
+
+State 2: <Next line 9, col 28 to line 9, col 71 of module refine_subst>
+/\ f = FALSE
+/\ s = {1}
+
+State 3: <Next line 9, col 28 to line 9, col 71 of module refine_subst>
+/\ f = FALSE
+/\ s = {1, 2}
+
+State 4: <Next line 10, col 12 to line 10, col 33 of module refine_subst>
+/\ f = TRUE
+/\ s = {1, 2}
+
+State 5: <Next line 11, col 12 to line 11, col 62 of module refine_subst>
+/\ f = TRUE
+/\ s = {1, 2, 3, 4}
+
+37 states generated, 17 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 5.
+exit 13

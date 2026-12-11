@@ -18664,6 +18664,7 @@ struct Fast {
     int *slot;      /* a quantifier's: each name's */
     unsigned stamp; /* a definition's: the checks of the state it was found TRUE or FALSE for */
     Def **defs;     /* what the interpreter's part reads */
+    Inst *inst;     /* the instance it is in */
 };
 
 /* What a name stands for as a check compiles: a node, or an operator of
@@ -18673,6 +18674,8 @@ typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; int level; } F
 typedef struct { Fast *root; } FastCheck;
 
 static int fast_slots, fast_budget, fast_depth;   /* slots: of the check, guards or action being compiled */
+static Inst *fast_inst;   /* the instance being compiled in */
+static int fast_instance(Inst *in);
 static unsigned fast_stamp;   /* the state cur_state is: a definition's value found for it stays (fr_kept) */
 static int fast_open;         /* compiling guards: a name not bound here is the generator's */
 static Ctx fast_ctx;          /* evaluating guards: the generator's names */
@@ -18896,9 +18899,27 @@ static int kept_vars(Expr *e, int *vars, int *n) {
 
 static Fast *fast_node(FastFn run, int n);
 /* UNCHANGED e as a formula, or NULL. */
-static Fast *fast_unchanged(Expr *e) {
+static Fast *fast_interp(Expr *e, FEnv *env);
+
+/* UNCHANGED e as the interpreter finds it: e as fr_interp binds it. */
+FRUN(fr_unchanged) {
+    Env *env = fast_ctx.env;
+    for (int i = 0; i < f->n; i++) {
+        Value *v = RUN(f->a[i]);
+        if (!v) return NULL;
+        env = mk_binding(f->defs[i], v, env);
+    }
+    return BOOLV(kept(f->e, (Ctx){env, f->inst}));
+}
+
+/* UNCHANGED e compiled: by its variables' slots, else the interpreter's. */
+static Fast *fast_unchanged(Expr *e, FEnv *env) {
     int vars[64], n = 0;
-    if (!kept_vars(e, vars, &n)) return NULL;
+    if (!kept_vars(e, vars, &n)) {
+        Fast *f = fast_interp(e, env);
+        if (f) f->run = fr_unchanged;
+        return f;
+    }
     Fast *f = fast_node(fr_and, n);
     for (int i = 0; i < n; i++) f->a[i] = fast_node(fr_kept_var, 0), f->a[i]->i = vars[i];
     return f;
@@ -19088,7 +19109,7 @@ FRUN(fr_interp) {
         if (!v) return NULL;
         env = mk_binding(f->defs[i], v, env);
     }
-    return eval(f->e, (Ctx){env, fast_ctx.inst});
+    return eval(f->e, (Ctx){env, f->inst});
 }
 
 static Fast *fast_node(FastFn run, int n) {
@@ -19139,7 +19160,7 @@ static Fast *fast_interp(Expr *e, FEnv *env) {
     int n = fast_refs(e, env, refs, 0);
     if (n < 0) return NULL;
     Fast *f = fast_node(fr_interp, n);
-    f->e = e;
+    f->e = e, f->inst = fast_inst;
     f->defs = n ? xcalloc((size_t)n, sizeof *f->defs) : NULL;
     for (int i = 0; i < n; i++) f->a[i] = refs[i]->f, f->defs[i] = refs[i]->d;
     return f;
@@ -19198,6 +19219,7 @@ static int fast_level(Expr *e) {
 
 static int fast_names(Expr *e);
 static FEnv *fenv_find(FEnv *env, Def *d);
+static Env *fg_env;   /* the names bound around the action being compiled, while it is */
 
 /* fast_level of e, its names those env binds, at the levels of what they
    stand for; any other the generator's, 2. */
@@ -19207,7 +19229,11 @@ static int gen_level(Expr *e, FEnv *env) {
     FEnv *b;
     int l = 0;
     switch (e->kind) {
-    case K_BOUND: return (b = fenv_find(env, e->def)) ? b->level : 2;
+    case K_BOUND: {
+        if ((b = fenv_find(env, e->def))) return b->level;
+        Env *v = env_find(fg_env, e->def);
+        return v && !v->e ? 1 : 2;   /* a value bound around the action: no primed variable */
+    }
     case K_PARAMCALL: case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_INSTCALL: case K_ENABLED:
         return 2;
     case K_CALL:
@@ -19252,8 +19278,6 @@ static int fast_names(Expr *e) {
 }
 
 /* The instance the action being compiled is in, if any. */
-static Inst *fast_inst;
-
 /* The state's slot of variable d: the spec's, or, in an instance of no
    parameters, the one its substitution names. -1 if none. */
 static int var_slot(Def *d) {
@@ -19478,6 +19502,23 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             return d->fast == &fast_none ? fast_interp(e, env) : d->fast;
         }
         return fast_interp(e, env);
+    case K_INSTCALL: {   /* from the spec's module through one instance of no parameters: its body, inlined in it */
+        Def *id = e->ndefs == 1 ? e->defs[0] : NULL;
+        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
+            return fast_interp(e, env);
+        Inst *in = instance_chain(e, (Ctx){NULL, NULL});
+        if (!fast_instance(in) || !inlinable(d, e->args, e->n)) return fast_interp(e, env);
+        FEnv *scope = NULL;
+        for (int i = 0; i < e->n; i++) {
+            FEnv *b = xcalloc(1, sizeof *b);
+            if (!(b->f = fast_compile(e->args[i], env))) return NULL;
+            b->d = d->params[i], b->next = scope, b->level = gen_level(e->args[i], env), scope = b;
+        }
+        fast_depth++, fast_inst = in;
+        f = fast_compile(d->body, scope);
+        fast_depth--, fast_inst = NULL;
+        return f;
+    }
     case K_PRIME:
         if (e->args[0]->kind == K_DECL && var_slot(e->args[0]->def) >= 0) {
             f = fast_node(fr_primed, 0);
@@ -19552,10 +19593,10 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (!(f->a[1] = fast_compile(e->args[0], nb))) return NULL;
         return f;
     }
-    case K_UNCHANGED: return (f = fast_unchanged(e->args[0])) ? f : fast_interp(e, env);
+    case K_UNCHANGED: return fast_unchanged(e->args[0], env);
     case X_SQACT: case X_ANGLEACT: {   /* [A]_v: A \/ UNCHANGED v; <<A>>_v: A /\ ~UNCHANGED v */
-        Fast *u = fast_unchanged(e->args[1]);
-        if (!u) return fast_interp(e, env);
+        Fast *u = fast_unchanged(e->args[1], env);
+        if (!u) return NULL;
         f = fast_node(e->kind == X_SQACT ? fr_or : fr_and, 2);
         if (!(f->a[0] = fast_compile(e->args[0], env))) return NULL;
         if (e->kind == X_ANGLEACT) { Fast *n = fast_node(fr_not, 1); n->a[0] = u; u = n; }
@@ -19674,20 +19715,21 @@ static int fast_holds(Check *c) {
 /* e in c, a formula of the states cur_state and next_state, as its fast
    form finds it: 1 or 0, or -1 if it has none or cannot tell. Each e and c
    compiled once. */
-static struct { Expr *e; Env *env; Fast *f; } formulas[256];
+static struct { Expr *e; Env *env; Inst *inst; Fast *f; } formulas[256];
 static int nformulas;
 static int fast_formula(Expr *e, Ctx c) {
     Fast *f = NULL;
-    for (int i = 0; i < nformulas && !f; i++) if (formulas[i].e == e && formulas[i].env == c.env) f = formulas[i].f;
+    for (int i = 0; i < nformulas && !f; i++)
+        if (formulas[i].e == e && formulas[i].env == c.env && formulas[i].inst == c.inst) f = formulas[i].f;
     if (!f) {
         f = &fast_none;
-        if (!c.inst && coverage < 0 && !tracking && !(expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS))) {
-            fast_budget = 20000, fast_depth = 0, fast_slots = 0, fast_open = c.env != NULL;
+        if (fast_instance(c.inst) && coverage < 0 && !tracking && !(expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS))) {
+            fast_budget = 20000, fast_depth = 0, fast_slots = 0, fast_open = c.env != NULL, fast_inst = c.inst;
             Fast *g = fast_compile(e, NULL);
-            fast_open = 0;
-            if (g && g->run != fr_interp && fast_slots <= 256) f = g;
+            fast_open = 0, fast_inst = NULL;
+            if (g && g->run != fr_interp && g->run != fr_unchanged && fast_slots <= 256) f = g;
         }
-        if (nformulas < 256) formulas[nformulas].e = e, formulas[nformulas].env = c.env, formulas[nformulas++].f = f;
+        if (nformulas < 256) formulas[nformulas].e = e, formulas[nformulas].env = c.env, formulas[nformulas].inst = c.inst, formulas[nformulas++].f = f;
     }
     if (f == &fast_none) return -1;
     Value *slots[256];
@@ -20047,13 +20089,12 @@ static int primed_var(Expr *e) {
 
 /* Whether the generator could find a variable to assign in e, the left of
    = or \in, through names it resolves (assignable). */
-static Env *fg_env;   /* the names bound around the action being compiled */
 static int may_assign(Expr *e, FEnv *env) {
     Env *b;
     switch (e->kind) {
     case K_BOUND: return !fenv_find(env, e->def) && (!(b = env_find(fg_env, e->def)) || b->e);   /* a value assigns nothing */
     case K_PRIME: case K_INSTCALL: case X_LET: return 1;
-    case K_CALL: return e->n == 0;
+    case K_CALL: return e->n == 0 && gen_level(e, env) > 1;   /* below, no primed variable */
     default: return 0;
     }
 }
@@ -20212,7 +20253,9 @@ static FastAct fast_act_none;
 
 /* Action a's compiled form, or NULL. */
 /* Whether the forms compiled in instance in are as the module's own: of
-   no parameters, its variables substituted by the spec's, its constants by
+   no parameters, its variables substituted by expressions of state level
+   (one by a variable of the spec read from its slot, var_slot; another by
+   the interpreter, which keeps its value for the state), its constants by
    constants. What is known of a definition's level then holds in it. */
 static int fast_instance(Inst *in) {
     if (!in) return 1;
@@ -20220,7 +20263,7 @@ static int fast_instance(Inst *in) {
     Def *id = in->def;
     for (int i = 0; i < id->nsubst; i++) {
         Expr *x = id->subst_expr[i];
-        if (id->subst_decl[i]->kind == D_VAR ? x->kind != K_DECL || x->def->kind != D_VAR || x->def->var_index < 0 || x->def->replacement : expr_level(x) != 0) return 0;
+        if (expr_level(x) > (id->subst_decl[i]->kind == D_VAR)) return 0;
     }
     return 1;
 }
@@ -20233,7 +20276,7 @@ static FastAct *fast_act(Action *a) {
             fg_env = a->c.env;
             fast_inst = a->c.inst;
             GNode *g = gen_compile(a->e, NULL);
-            fast_open = 0, fast_inst = NULL;
+            fast_open = 0, fast_inst = NULL, fg_env = NULL;
             if (g && fast_slots <= 256) {
                 fa = xcalloc(1, sizeof *fa);
                 fa->root = g;
