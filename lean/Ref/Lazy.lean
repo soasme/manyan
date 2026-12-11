@@ -422,14 +422,6 @@ theorem equal_atoms_ne {χ} (c : Ctx) (hO : c.O = .classical χ) {u v : Val} (hu
 theorem feq_atom_iff {u : Val} (hu : u.atom) (v) : v.feq u = true ↔ v = u := by
   cases u <;> simp [Val.atom] at hu <;> cases v <;> simp [Val.feq]
 
-theorem anyOf_of_mem : ∀ {l : List (M Bool)}, .ok true ∈ l → anyOf l = .ok true
-  | a :: l, h => by
-    rw [anyOf_cons]
-    rcases List.mem_cons.1 h with rfl | h
-    · rfl
-    · have := anyOf_of_mem h
-      rcases a with _ | ⟨_ | _⟩ <;> simp [anyStep, this]
-
 /-- At any depth, an atom is never apart from itself. -/
 theorem eq_atom_self (O w) (hO : O.Apart) (n) (u : Val) (hu : u.atom) : (tie O w n).eq u u ≠ .ok false := by
   cases n with
@@ -915,6 +907,7 @@ theorem equal_twin {v} (hv : Probe v) :
     simp only [Val.isSet, ite_true]
     intro b1 b2 h1 h2
     rw [same_ok h2]
+    rw [Ctx.equal_set] at h1
     have ex v : (tie (.classical χ) w (n + 2)).mem v (.set x) = .ok true ↔ v ∈ x :=
       mem_atoms _ _ _ (apart_classical χ) hx v
     have ey v : (tie (.classical χ) w (n + 2)).mem v (.lazy s) = .ok true ↔ v ∈ y :=

@@ -293,6 +293,16 @@ def anyOf : List (M Bool) → M Bool
 def allOf (l : List (M Bool)) : M Bool :=
   (! ·) <$> anyOf (l.map fun r => (! ·) <$> r)
 
+/-- `allOf (a () :: l)`, but `FALSE` at the first of `l` that is
+`FALSE`, without running the rest or `a`. -/
+def allOfLazy (a : Unit → M Bool) (l : List (Unit → M Bool)) : M Bool := go [] l
+where
+  go (acc : List (M Bool)) : List (Unit → M Bool) → M Bool
+    | [] => allOf (a () :: acc.reverse)
+    | t :: ts => match t () with
+      | .ok false => .ok false
+      | r => go (r :: acc) ts
+
 /-- An answer of Booleans, each a Boolean whatever TLA⁺ leaves open: a
 Boolean whatever it leaves open. -/
 def boolean {α} : M α → M α
@@ -1013,10 +1023,12 @@ def equal (a b : Val) : M Bool :=
     -- the others' have as many members: of different sizes, they differ,
     -- whatever TLA⁺ leaves open about the members, as `{1} = SUBSET {1, 2}`,
     -- which compares 1 with {} and {1}.
+    -- Telling the elements apart takes a pair of each: it waits for the
+    -- members, of which one not in the other set is enough.
     let apart (l : List Val) := allOf ((pairs l).map fun (u, v) => (! ·) <$> c.eq u v)
-    let sizes : M Bool := if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
+    let sizes (_ : Unit) : M Bool := if x.length == y.length || !(x.all Val.ground && y.all Val.ground) then pure true else do
       if ← apart x then (! ·) <$> apart y else pure true
-    allOf (sizes :: (x.map (c.mem · b)) ++ (y.map (c.mem · a)))
+    allOfLazy sizes ((x.map fun u (_ : Unit) => c.mem u b) ++ (y.map fun u (_ : Unit) => c.mem u a))
   | .fcn x, .fcn y => do
     if !(← c.eq (.set (x.map Prod.fst)) (.set (y.map Prod.fst))) then return false
     allOf (x.map fun (k, v) => do c.eq v (← part (c.app b k)))
