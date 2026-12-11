@@ -214,7 +214,7 @@ def core? (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr �
   | .op o args =>
     ((decide (o ∈ coreOps) || decide ((o, args.length) ∈ preOps)) &&
       args.attach.all fun ⟨a, _⟩ => core? θ O R a) ||
-    (decide (o ∈ O) && kindsFit? θ O R o args && args.attach.all fun ⟨a, _⟩ =>
+    (decide (o ∈ O) && !decide (o ∈ R) && kindsFit? θ O R o args && args.attach.all fun ⟨a, _⟩ =>
       if opArgLike O a then (match a with | .lambda _ b => core? θ O R b | _ => true) else core? θ O R a) ||
     match args with
     | [a] => ((o == "'" || o == "UNCHANGED") && core? θ O R a) ||
@@ -321,13 +321,13 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
         unfold core? at h
         simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_attach,
           true_implies, Subtype.forall] at h
-        rcases h with (⟨ho, ha⟩ | ⟨⟨hO, hkf⟩, ha⟩) | h
+        rcases h with (⟨ho, ha⟩ | ⟨⟨⟨hO, hoR⟩, hkf⟩, ha⟩) | h
         · have hargs : ∀ a ∈ args, Core θ O R a := fun a hm =>
             ihc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (ha a hm)
           rcases ho with ho | ho
           · exact .op ho hargs
           · exact .pre ho hargs
-        · refine .call hO (fun a hm hl => ?_) (fun a hm qs b e => ?_) (kindsFit?_sound hkf)
+        · refine .call hO (fun a hm hl => ?_) (fun a hm qs b e => ?_) (kindsFit?_sound hkf) (by simpa using hoR)
           · have := ha a hm
             simp only [hl, Bool.false_eq_true, ↓reduceIte] at this
             exact ihc O R a (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) this
@@ -663,7 +663,7 @@ def modOk? (θ : _root_.String → List Bool) (Γ : List (_root_.String × Val))
       (opsIn q.2.1 (θ q.1)).all (firstOrder? θ) && !decide (q.1 ∈ Rs)) ||
     (q.2.1.isEmpty && decide (q.1 ∈ S) && setE? θ (opsOf defs S) Rs q.2.2 && !decide (q.1 ∈ Rs)) ||
     (q.2.1.isEmpty && decide (q.1 ∈ S) && decide (q.1 ∈ Rs) && natRecOk? θ (opsOf defs S) Rs q.1 q.2.2) ||
-    (q.2.1.isEmpty && !decide (q.1 ∈ S) && decide (q.1 ∈ Rs))) &&
+    (decide (q.1 ∈ Rs) && (!q.2.1.isEmpty || !decide (q.1 ∈ S)))) &&
   laterOk? defs
 
 theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
@@ -673,11 +673,11 @@ theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
   obtain ⟨⟨⟨⟨⟨⟨hv, hΓ⟩, hn⟩, hr⟩, hRs⟩, hc⟩, hm⟩ := h
   refine ⟨hv, fun p hp => ⟨(hΓ p hp).1.1, (hΓ p hp).1.2, groundCanon?_sound (hΓ p hp).2⟩, hn,
     fun q hq => ⟨(hr q hq).1, fun p hp => (hr q hq).2 p hp⟩, hRs, fun q hq => ?_, laterOk?_sound hm⟩
-  rcases hc q hq with ((⟨⟨h1, hfo⟩, h2⟩ | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨⟨h1, h2⟩, h3⟩
+  rcases hc q hq with ((⟨⟨h1, hfo⟩, h2⟩ | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩) | ⟨h1, h2⟩
   · exact .inl ⟨core?_sound h1, fun p hp => firstOrder?_sound (hfo p hp), h2⟩
   · exact .inr (.inl ⟨h1, h2, setE?_sound h3, h4⟩)
   · exact .inr (.inr (.inl ⟨h1, h2, h3, natRecOk?_sound h4⟩))
-  · exact .inr (.inr (.inr ⟨h1, h2, h3⟩))
+  · exact .inr (.inr (.inr ⟨h1, fun h0 => h2.resolve_left (by simp [h0])⟩))
 
 /-- Whether an atom of a temporal formula is of `AtomE`. -/
 def atomOk? (θ : _root_.String → List Bool) (O R : List _root_.String) (e : Expr) : Bool :=
@@ -1082,7 +1082,8 @@ def topo (defs : List (_root_.String × List _root_.String × Expr)) : List _roo
   pure (placed ++ rest.map (·.1))
 
 /-- Which definitions of `defs` are sets (`S`) and which are read only as
-recursive functions or not at all (`Rs`): a guess `modOk?` confirms. -/
+recursive functions or not at all (`Rs`: of the rest, those outside
+`Core`, operators too): a guess `modOk?` confirms. -/
 def setsOf (θ : _root_.String → List Bool) (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String × List _root_.String :=
   Id.run do
   let N := (defs.filter fun q => q.2.1.isEmpty && match q.2.2 with
@@ -1093,8 +1094,8 @@ def setsOf (θ : _root_.String → List Bool) (defs : List (_root_.String × Lis
   for _ in [0:2 * defs.length + 2] do
     S := N ++ (defs.filter fun q => q.2.1.isEmpty && !N.contains q.1 && !core? θ (opsOf defs S) N q.2.2 &&
       setE? θ (opsOf defs S) N q.2.2).map (·.1)
-    Rs := N ++ (defs.filter fun q => q.2.1.isEmpty && !N.contains q.1 && !S.contains q.1 &&
-      !core? θ (opsOf defs S) Rs q.2.2).map (·.1)
+    Rs := N ++ (defs.filter fun q => !N.contains q.1 && !(q.2.1.isEmpty && S.contains q.1) &&
+      !core? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2).map (·.1)
   pure (S, Rs)
 
 /-- The subexpressions of `e`, `e` first. -/
@@ -1176,7 +1177,7 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
         | .and f g | .or f g => go f ++ go g
         | .always f | .eventually f => go f
       go f
-    -- `Solvable` holds of a module none of whose definitions applies itself (`ModOk.solvable`).
+    -- `Solvable` holds of a module none of whose definitions applies itself (`solvable`).
     let recur := if (substDefs cfg.substs m.defs ++ m.defs).any (fun q => mentions? q.1 q.2.2) then
       " its recursive operators have solutions" else ""
     let proved := if recur.isEmpty then "proved" else "proved where" ++ recur

@@ -149,17 +149,17 @@ namespace Ref
 -- `IsFiniteSet` of a set expression are as ref has them (`Ref/Spec/Lazy.lean`, `Ref/Spec/Correct.lean`).
 #assert_axioms Spec.Model.not_isFinite Spec.Model.infinite_of_manyProduct Spec.Model.infinite_setminus Spec.Model.infinite_Seq Spec.Model.infinite_String Spec.Model.preSet_rep Spec.Model.SetE.denArgs
 -- `den` reads of its scope only the names an expression mentions (`Ref/Spec/Module.lean`).
-#assert_axioms Spec.Model.den_local Spec.Model.den_local_set
+#assert_axioms Spec.Model.den_agree
 -- What ref gives an expression of the fragment in a module whose definitions mention only those
 -- before them, and an operator itself, every model gives it, as `sem` means it in the module
 -- (`Ref/Spec/Module.lean`), where each operator has one that satisfies its definition (`Solvable`;
--- so has each that does not apply itself: `ModOk.solvable`).
-#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_substs Spec.Model.ModOk.solvable
+-- so has each that does not apply itself: `solvable`).
+#assert_axioms Spec.Model.module_sound Spec.Model.mkWorld_substs Spec.Model.solvable
 -- An invariant `ref model` reports violated, of a module and specification of the fragment, the invariant of it
 -- or `ENABLED` of it (`InvE`), is false at a state a run of the specification reaches, in every model where the
 -- constants and the run's states are as ref has them, and, of `ENABLED`, that tells apart the values ref tells
 -- apart (`Ref/Spec/Complete.lean`).
-#assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.den_local_atom Spec.Model.invariant_den
+#assert_axioms Spec.Model.ModOk.lookup_def Spec.Model.invariant_den
 #assert_axioms Spec.Model.invariant_violated
 -- An invariant `ref model` reports not violated holds at every state of every behavior of the specification, in
 -- every model where the constants are as ref has them: each state a model allows, ref enumerates, of ref's values

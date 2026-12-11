@@ -76,10 +76,10 @@ theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w 
 /-- The arguments of a call of what no name ref reserves are of the fragment. -/
 theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args)) (hf : f ∉ reserved) :
     (∀ a ∈ args, opArgLike O a = false → Core θ O R a) ∧ (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) ∧
-    (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ f j = true ∧ OpArgOk θ R a) := by
+    (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ f j = true ∧ OpArgOk θ R a) ∧ f ∉ R := by
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
-  | call _ hargs hlam hk => exact ⟨hargs, hlam, hk⟩
+  | call _ hargs hlam hk hfR => exact ⟨hargs, hlam, hk, hfR⟩
   | memSet ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
   | subSet => exact absurd (reserved_of_core (by decide)) hf
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
@@ -156,7 +156,7 @@ theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w :
   intro ho
   rw [lookup_eq, hw] at hl
   rcases hr.lookup (hr.ops o ho) with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1, -⟩
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩
   · exact hn ho
   all_goals rw [hl] at h1; cases h1
 
@@ -261,11 +261,11 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
           have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ f
           rw [hw, hlk] at hl
           have hf := hr.op_free hl.symm
-          obtain ⟨hargs, hlam, hka⟩ := ce.call_inv hf
+          obtain ⟨hargs, hlam, hka, hfR⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1, -⟩
-          all_goals rw [← hl] at h1; cases h1
+            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩
+          all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
           rw [e]
@@ -514,7 +514,7 @@ theorem den_var {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ' w
   cases ce with
   | name hy0 hy' _ _ =>
   rcases hr.lookup hy0 with ⟨-, h2, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, _, h1, -⟩ |
-    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1, -⟩
+    ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ | ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1 | ⟨_, h1⟩, -⟩
   · have hb : y ≠ "BOOLEAN" := fun e => hv "BOOLEAN" (by simp) (e ▸ hy)
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hy'
     rw [den, h2]
@@ -582,11 +582,11 @@ theorem leaves_den {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : S
         · rename_i hlen
           rw [lookup_eq, hw] at hlk
           have hf := hr.op_free hlk
-          obtain ⟨hargs, hlam, hka⟩ := ce.call_inv hf
+          obtain ⟨hargs, hlam, hka, hfR⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1, -⟩
-          all_goals rw [hlk] at h1; cases h1
+            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩
+          all_goals first | exact absurd hJ hfR | (rw [hlk] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
           rw [e]
@@ -718,11 +718,11 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           have hl' := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ f
           rw [hw, hl] at hl'
           have hf := hr.op_free hl'.symm
-          obtain ⟨hargs, hlam, hka⟩ := ce.call_inv hf
+          obtain ⟨hargs, hlam, hka, hfR⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
-            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, h1, -⟩
-          all_goals rw [← hl'] at h1; cases h1
+            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩
+          all_goals first | exact absurd hJ hfR | (rw [← hl'] at h1; cases h1)
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
           rw [e] at hh
@@ -1736,19 +1736,6 @@ theorem AtomE.not_lambda {O R : List _root_.String} {e : Expr} (ae : AtomE θ O 
   | core ce => exact ce.not_lambda ps b
   | _ => nofun
 
-theorem den_local_atom {O R : List _root_.String} {e : Expr} (ae : AtomE θ O R e) :
-    ∀ {ρ ρ' : Scope U}, Agree ρ ρ' e → M.den ρ e = M.den ρ' e := by
-  induction ae with
-  | core ce => exact den_local ce
-  | enabled cy => exact fun a => den_op_congr1 a (den_local cy fun x hx => a x (.arg (.head _) hx)) cy.not_lambda
-  | not ha ih => exact fun a => den_op_congr1 a (ih fun x hx => a x (.arg (.head _) hx)) ha.not_lambda
-  | iff ha hb iha ihb =>
-    exact fun a => den_op_congr2 a (iha fun x hx => a x (.arg (.head _) hx))
-      (ihb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ha.not_lambda hb.not_lambda
-  | conn _ ha hb iha ihb =>
-    exact fun a => den_op_congr2 a (iha fun x hx => a x (.arg (.head _) hx))
-      (ihb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ha.not_lambda hb.not_lambda
-
 /-- An invariant ref decides: an atom, or the name of a definition of no
 parameters that is one. -/
 inductive InvE (θ : _root_.String → List Bool) (O R : List _root_.String)
@@ -2004,7 +1991,7 @@ theorem invariant_den {Γ : List (_root_.String × Val)} {defs : List (_root_.St
         simpa [Ctx.eval, hlk] using ev'
       cases canon_bool hv.symm
       unfold Model.sem
-      rw [den, hl', den_local_atom ae ag]
+      rw [den, hl', den_agree _ ag]
       exact hden ae ev''
 
 universe u in

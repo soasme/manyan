@@ -77,7 +77,8 @@ deadlock proved
 Assign
 invariant Inv proved
 Bag
-not proved: the module or what is checked of it is not of the fragment
+invariant Ok not proved
+deadlock proved
 BagScope
 undefined: Cardinality, an operator of FiniteSets, which BagScope does not extend
 Labels
@@ -187,7 +188,17 @@ property Two not proved
 property None not proved
 property Oth proved
 InstEnabled
-not proved: the module or what is checked of it is not of the fragment
+invariant E not proved
+invariant EU not proved
+invariant EA not proved
+invariant Nested not proved
+invariant Try not proved
+invariant Direct proved
+invariant Outer proved
+invariant EP not proved
+invariant ES not proved
+deadlock proved
+property Fair not proved
 SubsetSet
 invariant Inv proved
 invariant Small proved

@@ -5,7 +5,7 @@ import Ref.Check
 # A module's definitions
 
 `den` reads of its scope only the names an expression mentions
-(`den_local`). So a module's definitions, each mentioning only those
+(`den_agree`). So a module's definitions, each mentioning only those
 made before it, mean in `sem`'s scope what they mean where they are made
 (`defsRep_scopeOf`), and what ref gives an expression of the fragment in
 the module every model gives it, as `sem` means it (`module_sound`), in
@@ -17,196 +17,77 @@ open Ref
 
 variable {U : Type _} {M : Model U} {θ : _root_.String → List Bool}
 
-/-- `natRec f x a b` means alike in scopes where `Nat` does and its body
-does beneath the names it binds. -/
-theorem den_natRec {ρ ρ' : Scope U} {f x : _root_.String} {a b : Expr} (hx : x ∉ reserved)
-    (hS : M.den ρ (.name "Nat") = M.den ρ' (.name "Nat"))
-    (hI : ∀ ρ₀ ρ₀' : Scope U, Agree ρ₀ ρ₀' (natIf x a b) → M.den ρ₀ (natIf x a b) = M.den ρ₀' (natIf x a b))
-    (ag : ∀ z, Mentions z (natIf x a b) → z ≠ f → z ≠ x → z ≠ "$self" → ρ.lookup z = ρ'.lookup z) :
-    M.den ρ (natRec f x a b) = M.den ρ' (natRec f x a b) := by
-  have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
-  have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
-      (.letIn f [] (.name "$self") (natIf x a b)) =
-      M.den ((f, .exp fun _ => F) :: (x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) (natIf x a b) :=
-    fun F u ρ₀ => by rw [den]; simp [den, List.lookup, hsx]
-  have hB : ∀ (F u : U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
-      (.letIn f [] (.name "$self") (natIf x a b)) = M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
-      (.letIn f [] (.name "$self") (natIf x a b)) := fun F u => by
-    rw [hL, hL]
-    exact hI _ _ (Agree.unders [(f, _), (x, _), ("$self", _)] fun z hz hn => by
-      simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
-      exact ag z hz hn.1 hn.2.1 hn.2.2)
-  unfold natRec
-  conv => lhs; rw [den]
-  conv => rhs; rw [den]
-  simp only [hS, hB]
-
-mutual
 /-- `den` reads of its scope only the names `e` mentions. -/
-theorem den_local {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
-    M.den ρ e = M.den ρ' e := by
-  match ce with
-  | .bool _ | .int _ | .str _ => rfl
-  | .name .. => rw [den, den, a _ .name]
-  | .op _ hargs | .pre _ hargs =>
-    exact den_op_congr a (fun e he => den_local (hargs e he) fun x hx => a x (.arg he hx))
-      fun e he => (hargs e he).not_lambda
-  | @Core.call _ O _ o args _ hargs hlam _ =>
-    refine den_op_congr_lam (a o .op) (fun g hg => a g (.arg hg .name)) (fun e he => ?_) (fun qs b hm es => ?_)
-    · cases hla : opArgLike O e
-      · exact den_local (hargs e he hla) fun x hx => a x (.arg he hx)
-      · cases e with
-        | lambda => simp only [den]
-        | name g => rw [den, den, a g (.arg he .name)]
-        | _ => simp [opArgLike] at hla
-    · exact den_local (hlam _ hm qs b rfl) (Agree.unders _ fun x hx _ => a x (.arg hm (.lamBody hx)))
-  | .prime ce | .unchanged ce =>
-    exact den_op_congr1 a (den_local ce fun x hx => a x (.arg (.head _) hx)) ce.not_lambda
-  | .boxAct ca cv | .angleAct ca cv =>
-    exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
-      (den_local cv fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cv.not_lambda
-  | .memSet _ ca cs =>
-    exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
-      (den_local_set cs fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cs.not_lambda
-  | .subSet ca cs =>
-    exact den_op_congr2 a (den_local_set ca fun x hx => a x (.arg (.head _) hx))
-      (den_local_set cs fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cs.not_lambda
-  | .preSet _ cs => exact den_op_congr1 a (den_local_set cs fun x hx => a x (.arg (.head _) hx)) cs.not_lambda
-  | @Core.bind _ _ _ b y s _ _ _ _ _ cs cb =>
-    have hS := den_local cs fun x hx => a x (.bindSet hx)
-    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
-    have hany : s ≠ .name "$any" := by rintro rfl; cases cs with | name _ h _ => exact h (by simp)
-    cases b <;> first | contradiction | (rw [den, den] <;> first | exact hany | simp only [hS, hB])
-  | @Core.select _ _ _ y s _ _ _ cs cb =>
-    have hS := den_local cs fun x hx => a x (.bindSet hx)
-    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
-    rw [den, den]; simp only [hS, hB, a _ (.select rfl)]
-  | @Core.quant _ _ _ b y s _ hb _ _ cs cb =>
-    have hS := den_local_set cs fun x hx => a x (.bindSet hx)
-    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
-    have hany : s ≠ .name "$any" := by rintro rfl; have := cs.not_any; simp at this
-    rcases hb with rfl | rfl | rfl | rfl <;> (rw [den, den] <;> first | exact hany | simp only [hS, hB])
-  | @Core.fcnX _ _ _ y Ss _ _ _ cs cb =>
-    have hS := den_op_congr (fun x hx => a x (.bindSet hx))
-      (fun e he => den_local (cs e he) fun x hx => a x (.bindSet (.arg he hx))) fun e he => (cs e he).not_lambda
-    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
-    conv => lhs; rw [den]
-    conv => rhs; rw [den]
-    simp only [hS, hB]
-  | .letIn _ _ cd cb =>
-    rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
-    rw [den_local cd fun x hx => a x (.letDef hx)]
-    exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
-  | .letSet _ _ cd cb =>
-    rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
-    rw [den_local_set cd fun x hx => a x (.letDef hx)]
-    exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
-  | @Core.letOp _ _ _ _ ps d _ _ hps _ _ _ cd cb =>
-    rw [den, den]; simp only [List.isEmpty_iff, hps, ↓reduceIte]
-    have hF : ∀ as, M.den (M.bindParams ps as ++ ρ) d = M.den (M.bindParams ps as ++ ρ') d := fun as =>
-      den_local cd fun x hx => by rw [List.lookup_append, List.lookup_append, a x (.letDef hx)]
-    simp only [hF]
-    exact den_local cb (Agree.unders [(_, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
-  | .record cf =>
-    rw [den, den, denFields_eq, denFields_eq,
-      List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe => den_local (cf fe hfe) fun x hx => a x (.field hfe hx)]
-  | .except _ cf ck cv =>
-    rw [den, den, denUpdates_eq, denUpdates_eq, den_local cf fun x hx => a x (.exceptFcn hx)]
+theorem den_agree : ∀ (e : Expr) {ρ ρ' : Scope U}, Agree ρ ρ' e → M.den ρ e = M.den ρ' e
+  | .bool _, _, _, _ | .int _, _, _, _ | .str _, _, _, _ => rfl
+  | .lambda .., _, _, _ => by rw [den, den]
+  | .name x, _, _, a => by rw [den, den, a _ .name]
+  | .op o args, _, _, a =>
+    den_op_congr_lam (a o .op) (fun g hg => a g (.arg hg .name))
+      (fun e he => have := List.sizeOf_lt_of_mem he; den_agree e fun x hx => a x (.arg he hx))
+      fun ps b hm _ =>
+        have : sizeOf b < sizeOf (Expr.lambda ps b) := by simp; omega
+        have := List.sizeOf_lt_of_mem hm
+        den_agree b ((show Agree _ _ b from fun x hx => a x (.arg hm (.lamBody hx))).append _)
+  | .bind b y s body, ρ, ρ', a => by
+    have hS := den_agree s fun x hx => a x (.bindSet hx)
+    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) body = M.den ((y, .exp fun _ => u) :: ρ') body :=
+      fun u => den_agree body (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
+    have hR : ∀ (F u : U), M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ) body =
+        M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ') body := fun F u =>
+      den_agree body (Agree.unders [(y, _), ("$self", _)] fun x hx hn => a x (.bindBody (by simp at hn; exact hn.1) hx))
+    cases b
+    case select => rw [den, den]; simp only [hS, hB, a _ (.select rfl)]
+    all_goals
+      by_cases hs : s = .name "$any"
+      · subst hs
+        conv => lhs; rw [den]
+        conv => rhs; rw [den]
+        simp only [hB, hS, hR]
+      · rw [den, den] <;> first | exact hs | simp only [hS, hB, hR]
+  | .record fs, ρ, ρ', a => by
+    have hF : fs.map (M.den ρ ·.2) = fs.map (M.den ρ' ·.2) := List.map_congr_left fun (fe : _root_.String × Expr) hfe =>
+      have : sizeOf fe.2 < sizeOf fe := by cases fe; simp; omega
+      have := List.sizeOf_lt_of_mem hfe
+      den_agree fe.2 fun x hx => a x (.field hfe hx)
+    rw [den, den, denFields_eq, denFields_eq, hF]
+  | .recordSet fs, ρ, ρ', a => by
+    have hF : fs.map (M.den ρ ·.2) = fs.map (M.den ρ' ·.2) := List.map_congr_left fun (fe : _root_.String × Expr) hfe =>
+      have : sizeOf fe.2 < sizeOf fe := by cases fe; simp; omega
+      have := List.sizeOf_lt_of_mem hfe
+      den_agree fe.2 fun x hx => a x (.fieldSet hfe hx)
+    rw [den, den, denFields_eq, denFields_eq, hF]
+  | .except f us, _, _, a => by
+    rw [den, den, denUpdates_eq, denUpdates_eq, den_agree f fun x hx => a x (.exceptFcn hx)]
     congr 1; funext m; congr 1
     refine List.map_congr_left fun q hq => ?_
-    rw [List.map_congr_left fun k hk => den_local (ck q hq k hk) fun x hx => a x (.exceptKey hq hk hx)]
+    have h1 : sizeOf q.1 < sizeOf q := by cases q; simp; omega
+    have h2 : sizeOf q.2 < sizeOf q := by cases q; simp; omega
+    have h3 := List.sizeOf_lt_of_mem hq
+    rw [List.map_congr_left fun k hk => have h4 := List.sizeOf_lt_of_mem hk
+      den_agree k fun x hx => a x (.exceptKey hq hk hx)]
     congr 1; funext old
-    rw [den_local (cv q hq) ((show Agree ρ ρ' _ from fun x hx => a x (.exceptVal hq hx)).cons _ _)]
-  | .appSelf _ _ ca =>
-    exact den_op_congr2 a (by rw [den, den, a _ (.arg (.head _) .name)])
-      (den_local ca fun x hx => a x (.arg (.tail _ (.head _)) hx)) nofun ca.not_lambda
-  | @Core.recfcn _ _ _ x f s b hx _ _ cs cb =>
-    have hS := den_local cs fun x hx => a x (.bindSet hx)
-    have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
-    have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
-        (.letIn f [] (.name "$self") b) =
-        M.den ((f, .exp fun _ => F) :: (x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) b := fun F u ρ₀ => by
-      rw [den]; simp [den, List.lookup, hsx]
-    have hB : ∀ (F u : U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
-        (.letIn f [] (.name "$self") b) = M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
-        (.letIn f [] (.name "$self") b) := fun F u => by
-      rw [hL, hL]
-      exact den_local cb (Agree.unders [(f, _), (x, _), ("$self", _)] fun z hz hn => by
-        simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
-        exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
-    rw [den, den]; simp only [hS, hB]
-  | @Core.recfcnSet _ _ _ x f s b hx _ _ cs _ cb =>
-    have hS := den_local_set cs fun x hx => a x (.bindSet hx)
-    have hsx : ("$self" == x) = false := by simp; rintro rfl; exact hx (by simp [reserved])
-    have hL : ∀ (F u : U) (ρ₀ : Scope U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀)
-        (.letIn f [] (.name "$self") b) =
-        M.den ((f, .exp fun _ => F) :: (x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ₀) b := fun F u ρ₀ => by
-      rw [den]; simp [den, List.lookup, hsx]
-    have hB : ∀ (F u : U), M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ)
-        (.letIn f [] (.name "$self") b) = M.den ((x, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ')
-        (.letIn f [] (.name "$self") b) := fun F u => by
-      rw [hL, hL]
-      exact den_local cb (Agree.unders [(f, _), (x, _), ("$self", _)] fun z hz hn => by
-        simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
-        exact a z (.bindBody hn.2.1 (.letBody hn.1 hz)))
-    rw [den, den]; simp only [hS, hB]
-  | @Core.letRecNat _ _ _ g y a' b' body _ hy _ _ cI _ _ cb =>
-    have hD := den_natRec (M := M) hy (by rw [den, den, a _ (.letDef (.bindSet .name))])
-      (fun _ _ a' => den_local cI a') fun z hz h1 h2 _ => a z (.letDef (.bindBody h2 (.letBody h1 hz)))
-    rw [den, den]; simp only [List.isEmpty_nil, ↓reduceIte]
-    rw [hD]
-    exact den_local cb (Agree.unders [(g, _)] fun z hz hn => a z (.letBody (by simpa using hn) hz))
-  | @Core.case _ _ _ arms other cg ca co =>
+    rw [den_agree q.2 ((show Agree _ _ q.2 from fun x hx => a x (.exceptVal hq hx)).cons _ _)]
+  | .letIn y ps d body, ρ, ρ', a => by
+    have hB : ∀ m : Meaning U, M.den ((y, m) :: ρ) body = M.den ((y, m) :: ρ') body := fun m =>
+      den_agree body (Agree.unders [(y, _)] fun x hx hn => a x (.letBody (by simpa using hn) hx))
+    have hD : ∀ l : Scope U, M.den (l ++ ρ) d = M.den (l ++ ρ') d := fun l =>
+      den_agree d ((show Agree _ _ d from fun x hx => a x (.letDef hx)).append l)
+    have hD0 := hD []
+    simp only [List.nil_append] at hD0
+    rw [den, den]; simp only [hB, hD, hD0]
+  | .case arms other, ρ, ρ', a => by
     have hA := List.map_congr_left (l := arms) (f := fun q => (M.den ρ q.1, M.den ρ q.2))
       (g := fun q => (M.den ρ' q.1, M.den ρ' q.2)) fun q hq => by
-        rw [den_local (cg q hq) fun x hx => a x (.guard hq hx), den_local (ca q hq) fun x hx => a x (.arm hq hx)]
-    have hO : ∀ o (ho : o ∈ other), M.den ρ o = M.den ρ' o := fun o ho =>
-      den_local (co o ho) fun x hx => a x (by cases ho; exact .other hx)
+        have h1 : sizeOf q.1 < sizeOf q := by cases q; simp; omega
+        have h2 : sizeOf q.2 < sizeOf q := by cases q; simp; omega
+        have := List.sizeOf_lt_of_mem hq
+        rw [den_agree q.1 fun x hx => a x (.guard hq hx), den_agree q.2 fun x hx => a x (.arm hq hx)]
     cases other with
     | none => rw [den, den, denArms_eq, denArms_eq, hA]
-    | some o => rw [den, den, denArms_eq, denArms_eq, hA, hO o rfl]
-
-/-- So does a set expression's. -/
-theorem den_local_set {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) {ρ ρ' : Scope U} (a : Agree ρ ρ' e) :
-    M.den ρ e = M.den ρ' e := by
-  match cs with
-  | .core ce => exact den_local ce a
-  | .name .. | .nat | .int | .string => rw [den, den, a _ .name]
-  | .subset ca | .seq ca =>
-    exact den_op_congr1 a (den_local_set ca fun x hx => a x (.arg (.head _) hx)) ca.not_lambda
-  | .funSet ca cb =>
-    exact den_op_congr2 a (den_local ca fun x hx => a x (.arg (.head _) hx))
-      (den_local_set cb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cb.not_lambda
-  | .setBin _ ca cb =>
-    exact den_op_congr2 a (den_local_set ca fun x hx => a x (.arg (.head _) hx))
-      (den_local_set cb fun x hx => a x (.arg (.tail _ (.head _)) hx)) ca.not_lambda cb.not_lambda
-  | .product cargs =>
-    exact den_op_congr a (fun e he => den_local_set (cargs e he) fun x hx => a x (.arg he hx))
-      fun e he => (cargs e he).not_lambda
-  | .recordSet cf =>
-    rw [den, den, denFields_eq, denFields_eq,
-      List.map_congr_left (f := fun fe => M.den ρ fe.2) fun fe hfe =>
-        den_local_set (cf fe hfe) fun x hx => a x (.fieldSet hfe hx)]
-  | .ite cp ca cb =>
-    exact den_op_congr3 a (den_local cp fun x hx => a x (.arg (.head _) hx))
-      (den_local_set ca fun x hx => a x (.arg (.tail _ (.head _)) hx))
-      (den_local_set cb fun x hx => a x (.arg (.tail _ (.tail _ (.head _))) hx))
-      cp.not_lambda ca.not_lambda cb.not_lambda
-  | @SetE.filter _ _ _ y s _ _ _ cs cb =>
-    have hS := den_local_set cs fun x hx => a x (.bindSet hx)
-    have hB : ∀ (u : U), M.den ((y, .exp fun _ => u) :: ρ) _ = M.den ((y, .exp fun _ => u) :: ρ') _ :=
-      fun u => den_local cb (Agree.unders [(y, _)] fun x hx hn => a x (.bindBody (by simpa using hn) hx))
-    rw [den, den]; simp only [hS, hB]
-end
-
-theorem den_local_natRec {O R : List _root_.String} {f x : _root_.String} {a b : Expr} (hn : NatRecOk θ O R f x a b)
-    {ρ ρ' : Scope U} (ag : Agree ρ ρ' (natRec f x a b)) : M.den ρ (natRec f x a b) = M.den ρ' (natRec f x a b) :=
-  den_natRec hn.hx (by rw [den, den, ag _ (.bindSet .name)]) (fun _ _ a => den_local hn.core a)
-    fun z hz h1 h2 _ => ag z (.bindBody h2 (.letBody h1 hz))
+    | some o => rw [den, den, denArms_eq, denArms_eq, hA, den_agree o fun x hx => a x (.other hx)]
+termination_by e => sizeOf e
+decreasing_by all_goals first | (simp_wf; omega) | (decreasing_tactic <;> omega)
 
 /-- A definition's meaning in scope `ρ`. -/
 noncomputable def meaningOf (M : Model U) (ρ : Scope U) (x : _root_.String) (ps : List _root_.String) (d : Expr) :
@@ -486,7 +367,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
-      (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs))
+      (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S)))
     (hm : ∀ pre q post, defs = pre ++ q :: post → (∀ y ∈ post.map (·.1), ¬ Mentions y q.2.2) ∧
       (q.2.1 = [] → ¬ Mentions q.1 q.2.2))
     (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) :
@@ -538,31 +419,40 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     have : (y == x') = false := by
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hself hps hy
     simp only [List.lookup, this]
-  rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hps, hS, hxR⟩
+  rcases hc _ hq with ⟨cd, hfo, hxR⟩ | ⟨hps, hS, cd, hxR⟩ | ⟨hps, hS, hxR, y, a, b, hdq, hnr⟩ | ⟨hxR, hS⟩
   rotate_left
   · simp only at hps hS cd hxR; subst hps
     refine .inr (.inr (.inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, ?_, hxR⟩))))
-    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_set cd (agree rfl)]
+    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_agree _ (agree rfl)]
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
   · simp only at hps hS hxR hdq hnr; subst hps hdq
     refine .inr (.inr (.inr (.inr (.inr (.inl ⟨y, a, b, by rw [defsEnv_some hn hq]; rfl, ?_, hnr, ?_, hxR⟩)))))
-    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local_natRec hnr (agree rfl)]
+    · rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_agree _ (agree rfl)]
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hS]⟩, rfl⟩
-  · simp only at hps hS hxR; subst hps
-    refine .inr (.inr (.inr (.inr (.inr (.inr ⟨d, by rw [defsEnv_some hn hq]; rfl, fun ho => hS ?_, hxR⟩)))))
-    obtain ⟨⟨x'', ps', d'⟩, hq', e⟩ := List.mem_map.1 ho
-    obtain ⟨hq', hf⟩ := List.mem_filter.1 hq'
-    simp only at e hf; subst e
-    have h1 := defsEnv_some hn hq
-    rw [defsEnv_some hn hq'] at h1
-    cases ps' with
-    | nil => simpa using hf
-    | cons => simp at h1
+  · simp only at hS hxR
+    have hd' := defsEnv_some hn hq
+    have hcase : ((defsEnv defs).lookup x' = some (.expr d []) ∧ ps = []) ∨
+        ((defsEnv defs).lookup x' = some (.op ps d []) ∧ ps ≠ []) := by
+      cases ps with
+      | nil => exact .inl ⟨by simpa using hd', rfl⟩
+      | cons => exact .inr ⟨by simpa using hd', nofun⟩
+    refine .inr (.inr (.inr (.inr (.inr (.inr ⟨d, hcase.elim (fun h => .inl h.1) fun h => .inr ⟨ps, h.1⟩,
+      fun ho => ?_, hxR⟩)))))
+    rcases hcase with ⟨h0, rfl⟩ | ⟨h1, hne⟩
+    · obtain ⟨⟨x'', ps', d'⟩, hq', e⟩ := List.mem_map.1 ho
+      obtain ⟨hq', hf⟩ := List.mem_filter.1 hq'
+      simp only at e hf; subst e
+      have h2 := defsEnv_some hn hq'
+      rw [h0] at h2
+      cases ps' with
+      | nil => exact absurd (by simpa using hf) (hS rfl)
+      | cons => simp at h2
+    · exact ⟨ps, hne, h1⟩
   by_cases hps : ps = []
   · subst hps
     replace cd : Core θ (opsOf defs S) Rs d := cd
     refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, hxR⟩))
-    rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_local cd (agree rfl)]
+    rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_agree _ (agree rfl)]
   · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     refine .inr (.inr (.inr (.inl ⟨ps, d, M.opOf (M.scopeOf κ pre) x' ps d, by rw [defsEnv_some hn hq, hne]; rfl,
       by rw [hl, meaningOf, hne]; rfl, fun as => ?_, hps, fun p hp => ((hr _ hq).2 p hp).1,
@@ -572,7 +462,7 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
       have e : M.opOf (M.scopeOf κ pre) x' ps d = Classical.choose hex := by unfold opOf; rw [dif_pos hex]
       have ag : Agree ((x', .op (M.opOf (M.scopeOf κ pre) x' ps d)) :: M.scopeOf κ pre) (M.scopeOf κ defs) d := by
         simpa only [meaningOf, hne, Bool.false_eq_true, ↓reduceIte] using agree'
-      rw [← den_local cd (ag.append (M.bindParams ps as)), e]
+      rw [← den_agree _ (ag.append (M.bindParams ps as)), e]
       exact Classical.choose_spec hex as
     · exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hq, by simp [hne]⟩, rfl⟩
 
@@ -580,7 +470,8 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
 reserved, are of the fragment (those `S` names, without parameters, may
 be set expressions), and mention no definition made after them nor
 themselves (those `Rs`, recursive functions over `Nat`, are named only
-where applied; the rest of `Rs`, as a temporal formula, are not read); its constants, of values with nothing kept unevaluated,
+where applied; the rest of `Rs`, as a temporal formula or an operator
+none applies, are not read); its constants, of values with nothing kept unevaluated,
 are named apart from them. -/
 structure ModOk (θ : _root_.String → List Bool) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Prop where
@@ -593,7 +484,7 @@ structure ModOk (θ : _root_.String → List Bool) (Γ : List (_root_.String × 
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
-    (q.2.1 = [] ∧ q.1 ∉ S ∧ q.1 ∈ Rs)
+    (q.1 ∈ Rs ∧ (q.2.1 = [] → q.1 ∉ S))
   hm : ∀ pre q post, defs = pre ++ q :: post → (∀ y ∈ post.map (·.1), ¬ Mentions y q.2.2) ∧
     (q.2.1 = [] → ¬ Mentions q.1 q.2.2)
 
@@ -634,18 +525,13 @@ theorem ModOk.lookup_def {Γ : List (_root_.String × Val)} {defs : List (_root_
       rw [beq_eq_false_iff_ne]; rintro rfl; exact hself rfl hx
     simp only [List.lookup, this]
 
-/-- A module none of whose definitions applies itself is `Solvable`: each
+/-- Definitions none of which applies itself are `Solvable`: each
 operator's definition is satisfied by the operator it gives. -/
-theorem ModOk.solvable {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hno : ∀ q ∈ defs, ¬ Mentions q.1 q.2.2)
+theorem solvable {defs : List (_root_.String × List _root_.String × Expr)} (hno : ∀ q ∈ defs, ¬ Mentions q.1 q.2.2)
     (κ : Scope U) : M.Solvable κ defs := by
   intro pre x ps d post e hps
   have hq : (x, ps, d) ∈ defs := e ▸ List.mem_append_right _ (.head _)
-  have cd : Core θ (opsIn ps (θ x) ++ opsOf defs S) Rs d := by
-    rcases mo.hc _ hq with ⟨cd, -⟩ | ⟨h0, -⟩ | ⟨h0, -⟩ | ⟨h0, -⟩
-    · exact cd
-    all_goals exact absurd h0 hps
-  refine ⟨fun as => M.den (M.bindParams ps as ++ M.scopeOf κ pre) d, fun as => den_local cd (Agree.append ?_ _)⟩
+  refine ⟨fun as => M.den (M.bindParams ps as ++ M.scopeOf κ pre) d, fun as => den_agree _ (Agree.append ?_ _)⟩
   intro y hy
   have : (y == x) = false := by
     rw [beq_eq_false_iff_ne]; rintro rfl; exact hno _ hq hy
