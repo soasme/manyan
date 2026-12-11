@@ -2935,6 +2935,8 @@ struct Expr {
     unsigned char bullet; /* parsed as a bullet list (/\ or \/) */
     unsigned char named;  /* X_OP: an infix or postfix operator written as a name, + or +(a, b) */
     unsigned char pure;   /* X_FCN: computing it has no effect: 1 yes, 2 no, 0 unknown (lambda_apply) */
+    unsigned char apure;  /* arg_pure: 1 no effect but what its names are bound to (anames), 2 may have one, 0 unknown */
+    int nanames;
     int op;               /* operator or name; field of X_DOT */
     int n;
     int field;            /* X_DOT: where the field was in the last record */
@@ -2959,6 +2961,7 @@ struct Expr {
     Inst *inst;           /* K_INSTCALL from the root module through instances without parameters: its chain */
     Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is; X_ANGLEACT: ~UNCHANGED v, once made */
     struct Fast *fast;    /* K_AND in an action: its guards compiled (fast_guards), once tried */
+    Expr **anames;        /* arg_pure: its names bound in an environment, one of each definition */
 };
 
 enum { D_OP, D_FCN, D_CONST, D_VAR, D_BOUND, D_PARAM, D_INST, D_RECURSIVE, D_THM };   /* D_THM: a theorem's or assumption's name */
@@ -16518,28 +16521,50 @@ static int def_scan(Def *d) {
     return f;
 }
 
-/* Whether evaluating e in env can have no effect: what its names are bound
-   to evaluated, or itself so. */
-static int arg_pure(Expr *e, Env *env) {
+static int arg_name(Expr *e) { return e->kind == K_BOUND || (e->kind == K_CALL && e->def->local == 2 && !e->def->nparams); }   /* a LET definition's too */
+
+/* Whether e can have no effect but what its names are bound to; those
+   names, one of each definition, added to top's (anames). */
+static int arg_shape(Expr *e, Expr *top) {
     if (!e) return 1;
-    if (e->kind == K_BOUND || (e->kind == K_CALL && e->def->local == 2 && !e->def->nparams)) {   /* a LET definition's too */
-        Env *b = env_find(env, e->def);
-        if (!b) return 0;
-        if (holds(b)) return 1;
-        if (!b->pure) b->pure = b->e && arg_pure(b->e, b->ctx_env) ? 1 : 2;
-        return b->pure == 1;
+    if (arg_name(e)) {
+        for (int i = 0; i < top->nanames; i++) if (top->anames[i]->def == e->def) return 1;
+        PUSH(top->anames, top->nanames, e);
+        return 1;
     }
     if (e->kind == K_PARAMCALL || e->kind == X_LET || e->kind == X_LAMBDA || e->nb) return 0;   /* names bound inside, or unknown */
     if (e->kind == K_CALL || e->kind == K_INSTCALL || e->kind == X_OPREF) {
         if (!e->def || e->def->local == 2 || e->def->scoped || (def_scan(e->def) & SCAN_IMPURE)) return 0;
         for (int i = 0; i < e->ndefs; i++) if (e->defs[i]->nsubst) return 0;
     }
-    for (int i = 0; i < e->n; i++) if (!arg_pure(e->args[i], env)) return 0;
+    for (int i = 0; i < e->n; i++) if (!arg_shape(e->args[i], top)) return 0;
     if (e->kind == X_EXCEPT)
         for (int i = 0; i < e->n - 1; i++)
-            for (int k = 0; k < e->paths[i].n; k++) if (!arg_pure(e->paths[i].keys[k], env)) return 0;
+            for (int k = 0; k < e->paths[i].n; k++) if (!arg_shape(e->paths[i].keys[k], top)) return 0;
     for (int i = 0; i < e->nseg; i++)
-        for (int k = 0; k < e->segs[i].n; k++) if (!arg_pure(e->segs[i].args[k], env)) return 0;
+        for (int k = 0; k < e->segs[i].n; k++) if (!arg_shape(e->segs[i].args[k], top)) return 0;
+    return 1;
+}
+
+/* Whether evaluating e in env can have no effect: what its names are bound
+   to evaluated, or itself so. Its shape is found once (arg_shape); its
+   names, each time. */
+static int arg_pure(Expr *e, Env *env) {
+    if (!e) return 1;
+    if (!e->apure) {
+        Arena *saved = arena;
+        arena = &perm_arena;
+        e->apure = arg_shape(e, e) ? 1 : 2;
+        arena = saved;
+    }
+    if (e->apure == 2) return 0;
+    for (int i = 0; i < e->nanames; i++) {
+        Env *b = env_find(env, e->anames[i]->def);
+        if (!b) return 0;
+        if (holds(b)) continue;
+        if (!b->pure) b->pure = b->e && arg_pure(b->e, b->ctx_env) ? 1 : 2;
+        if (b->pure != 1) return 0;
+    }
     return 1;
 }
 
