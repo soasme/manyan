@@ -19021,6 +19021,41 @@ FRUN(fr_choose) {
     return NULL;
 }
 
+/* {x \in S : P} (fr_filter) and {e : x \in S} (fr_map) of one name, over
+a set TLC holds as its elements, sorted, or an interval, as ev_filter and
+ev_map make them; any other set the interpreter's, a[2]. a[0] S, a[1] P
+or e, x in slot i. */
+static int fast_held(Value *t) { return t->kind == V_INTERVAL || (t->kind == V_SET && t->made != MADE_HELD); }
+FRUN(fr_filter) {
+    Value *t = RUN(f->a[0]);
+    if (!t) return NULL;
+    if (!fast_held(t)) return f->a[2] ? RUN(f->a[2]) : NULL;
+    List out = {0};
+    int64_t n = t->kind == V_INTERVAL ? (t->u.range.hi >= t->u.range.lo ? t->u.range.hi - t->u.range.lo + 1 : 0) : t->n;
+    for (int64_t j = 0; j < n; j++) {
+        Value *x = s[f->i] = t->kind == V_INTERVAL ? mk_int(t->u.range.lo + j) : t->u.set.elems[j];
+        Value *p = RUN(f->a[1]);
+        if (!p || p->kind != V_BOOL) return NULL;
+        if (p->u.i) list_add(&out, x), bounded(out.n);
+    }
+    return list_set(&out);
+}
+FRUN(fr_map) {
+    Value *t = RUN(f->a[0]);
+    if (!t) return NULL;
+    if (!fast_held(t)) return f->a[2] ? RUN(f->a[2]) : NULL;
+    List out = {0};
+    int64_t n = t->kind == V_INTERVAL ? (t->u.range.hi >= t->u.range.lo ? t->u.range.hi - t->u.range.lo + 1 : 0) : t->n;
+    for (int64_t j = 0; j < n; j++) {
+        s[f->i] = t->kind == V_INTERVAL ? mk_int(t->u.range.lo + j) : t->u.set.elems[j];
+        Value *v = RUN(f->a[1]);
+        if (!v) return NULL;
+        list_add(&out, v);
+        bounded(out.n);
+    }
+    return enum_set(&out, NULL);
+}
+
 /* {e1, ..., eN}, as ev_setenum makes it. */
 FRUN(fr_setenum) {
     List l = {0};
@@ -19650,10 +19685,11 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (!(f = fast_args(fr_setop, e->args, 2, env))) return NULL;
         f->i = e->kind, f->e = e;
         return f;
-    case X_FCN: case X_CHOOSE: {   /* of one name */
+    case X_FCN: case X_CHOOSE: case X_FILTER: case X_MAP: {   /* of one name */
         if (e->nb != 1 || e->bounds[0].n != 1 || e->bounds[0].tuple || !e->bounds[0].set) return fast_interp(e, env);
-        f = fast_node(e->kind == X_FCN ? fr_fcn : fr_choose, 2);
+        f = fast_node(e->kind == X_FCN ? fr_fcn : e->kind == X_CHOOSE ? fr_choose : e->kind == X_FILTER ? fr_filter : fr_map, e->kind == X_FILTER || e->kind == X_MAP ? 3 : 2);
         f->e = e;
+        if (e->kind == X_FILTER || e->kind == X_MAP) f->a[2] = fast_interp(e, env);
         if (!(f->a[0] = fast_compile(e->bounds[0].set, env))) return NULL;
         Fast *sl = fast_node(fr_slot, 0);
         sl->i = f->i = fast_slots++;
