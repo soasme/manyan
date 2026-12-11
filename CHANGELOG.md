@@ -1,3 +1,14 @@
+2026-12-12 0.25.1:
+
+- A set built from a set of records or a product larger than
+  `-maxSetSize` (1000000 by default) is checked by its elements again, as
+  TLC: a constraint or filter over it no longer fails with "too many
+  elements" (CoffeeCan1000Beans, 501500 states, failed in 0.25.0).
+- A constant definition that TLC bounds above constant level, because it
+  uses a name of a state variable, is computed once again where it has no
+  effect; one with `Print` or `TLCGet` is computed at each use, as TLC
+  (MCLeastCircularSubstringMedium took 186 s in 0.25.0, 1.4 s again).
+
 2026-12-12 0.25.0:
 
 - faster checking, of the same states with the same checks: actions,
