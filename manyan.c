@@ -19136,17 +19136,70 @@ static Fast *fast_args(FastFn run, Expr **args, int n, FEnv *env) {
     return f;
 }
 
+static int primes_name(Expr *e, Def *p, int under);
+
+/* Whether a call of d primes its argument i. */
+static int call_primes(Def *d, int i) {
+    static int depth;
+    if (d->replacement) d = d->replacement;
+    if (d->native || d->intop) return 0;
+    if (d->kind != D_OP || !d->body || d->recursive || i >= d->nparams || d->params[i]->arity || depth > 16) return 1;
+    depth++;
+    int v = primes_name(d->body, d->params[i], 0);
+    depth--;
+    return v;
+}
+
+/* Whether e calls its definition as a call of it in its own module: a
+   call, or one through instances of no substitution and no argument. */
+static int plain_call(Expr *e) {
+    if (e->kind == K_CALL) return 1;
+    if (e->kind != K_INSTCALL) return 0;
+    for (int i = 0; i < e->ndefs; i++) if (e->defs[i]->nsubst || e->defs[i]->nparams) return 0;
+    return 1;
+}
+
+/* Whether e reads @ where it is primed, as primes_name has it. */
+static int primes_at(Expr *e, int under) {
+    if (!e) return 0;
+    switch (e->kind) {
+    case X_AT: return under;
+    case X_EXCEPT: return primes_at(e->args[0], under);   /* its @ are its own */
+    default: break;
+    }
+    if (plain_call(e)) {
+        for (int i = 0; i < e->n; i++) if (primes_at(e->args[i], under || call_primes(e->def, i))) return 1;
+        return 0;
+    }
+    switch (e->kind) {
+    case K_PRIME: case K_UNCHANGED: case K_ENABLED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_PARAMCALL: case K_INSTCALL:
+        under = 1;
+        break;
+    default: break;
+    }
+    for (int i = 0; i < e->n; i++) if (primes_at(e->args[i], under)) return 1;
+    for (int i = 0; i < e->nb; i++) if (primes_at(e->bounds[i].set, under)) return 1;
+    if (e->kind == X_LET)
+        for (int i = 0; i < e->ndefs; i++) if (primes_at(e->defs[i]->body, under)) return 1;
+    for (int i = 0; i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) if (primes_at(e->segs[i].args[k], under)) return 1;
+    return 0;
+}
+
 /* Whether e reads p where it is primed: under ', UNCHANGED, ENABLED or
    an action, or as an argument it passes on to an operator. */
 static int primes_name(Expr *e, Def *p, int under) {
     if (!e) return 0;
     if (e->def == p && (e->kind == K_BOUND || e->kind == K_CALL)) return under;
     switch (e->kind) {
-    case K_PRIME: case K_UNCHANGED: case K_ENABLED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_PARAMCALL: case K_INSTCALL:
+    case K_PRIME: case K_UNCHANGED: case K_ENABLED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_PARAMCALL:
         under = 1;
         break;
-    case K_CALL: if (!e->def->native) under = 1; break;
-    case X_EXCEPT: if (fast_level(e) > 1) under = 1; break;   /* @' is the base's, primed */
+    case K_CALL: case K_INSTCALL:
+        if (!plain_call(e)) { under = 1; break; }
+        for (int i = 0; i < e->n; i++) if (primes_name(e->args[i], p, under || call_primes(e->def, i))) return 1;
+        return 0;
+    case X_EXCEPT: for (int i = 1; i < e->n; i++) under |= primes_at(e->args[i], 0); break;   /* @' is the base's, primed */
     default: break;
     }
     for (int i = 0; i < e->n; i++) if (primes_name(e->args[i], p, under)) return 1;
