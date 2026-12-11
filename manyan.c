@@ -2978,7 +2978,7 @@ struct Def {
     int level_checked;
     unsigned level_walk;  /* the walk of subst_level that last entered it */
     Value *cache;         /* a constant definition without parameters, once evaluated */
-    int uncached;         /* one that failed as TLC started: evaluated each time, as in TLC */
+    int uncached;         /* one that failed as TLC started, or of an effect TLC evaluates each time: so too here */
     char state_kept;      /* of state level and no effect, kept for a state (state_def): 1 yes, 2 no, 0 unknown */
     int effectful;        /* one that had an effect as it was computed */
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
@@ -25006,9 +25006,12 @@ static void evaluate_constant(Def *d) {
         d->cache = def_value(d, (Ctx){NULL, NULL});   /* TLC keeps a function definition computed in full, if it can be */
     }
     if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && def_level(d) == 0) {
-        /* TLCGet's is evaluated each time, as one that fails */
-        if (!level_bound(d->body) && !sigsetjmp(here, 0)) call_def(d, NULL, 0, (Ctx){NULL, NULL}, NULL);
-        else d->uncached = 1;
+        /* TLC evaluates one each time where its level bound is not
+           constant, as one that fails: seen only where it has an effect
+           (TLCGet's); without, it is computed once, as it is used */
+        if (level_bound(d->body)) d->uncached = (def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) != 0;
+        else if (sigsetjmp(here, 0)) d->uncached = 1;
+        else call_def(d, NULL, 0, (Ctx){NULL, NULL}, NULL);
     }
     eval_restore(s);
 }
