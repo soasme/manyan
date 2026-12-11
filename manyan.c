@@ -16745,12 +16745,36 @@ static Value **decoded_ids;
 static size_t ndecoded_ids;
 static int decoding_ids;
 
+/* The search decodes each interned value of the states it expands once
+   too, in ids_arena, until that holds IDS_BUDGET bytes (ids_drop). */
+#define IDS_BUDGET ((size_t)256 << 20)
+static Value **search_ids;
+static size_t nsearch_ids;
+static Arena ids_arena;
+static int ids_on;
+
 /* A value of a state, with its hash: the successors that keep or update it
    need not hash it again. */
 static Value *decode(const char **p) {
     if (**p == 'v') {
         uint32_t id;
         const char *q = interned_at(p, &id);
+        if (ids_on && !decoding_ids) {
+            if (id >= nsearch_ids) {
+                size_t n = nsearch_ids ? nsearch_ids : 1024;
+                while (n <= id) n *= 2;
+                search_ids = xrealloc(search_ids, sizeof(Value *) * n);
+                memset(search_ids + nsearch_ids, 0, sizeof(Value *) * (n - nsearch_ids));
+                nsearch_ids = n;
+            }
+            if (!search_ids[id]) {
+                Arena *saved = arena;
+                arena = &ids_arena;
+                search_ids[id] = decode(&q);
+                arena = saved;
+            }
+            return search_ids[id];
+        }
         if (!decoding_ids) return decode(&q);
         if (id >= ndecoded_ids) {
             size_t n = ndecoded_ids ? ndecoded_ids : 1024;
@@ -20272,7 +20296,21 @@ static void keep_made(int idx, Value **st) {
     }
     arena = saved;
 }
-static Value **expanded_state(int idx) { return idx < nmade && made_states[idx] ? made_states[idx] : decode_state(idx); }
+static Value **expanded_state(int idx) {
+    if (idx < nmade && made_states[idx]) return made_states[idx];
+    ids_on = !dump_file;
+    Value **st = decode_state(idx);
+    ids_on = 0;
+    return st;
+}
+
+/* The values ids_arena holds let go, between two expansions, past its budget. */
+static void ids_drop(void) {
+    if (arena_bytes(&ids_arena) < IDS_BUDGET) return;
+    arena_reset(&ids_arena);
+    memset(search_ids, 0, sizeof(Value *) * nsearch_ids);
+    scratch_resets++;   /* a value's address may now be another's */
+}
 static int dump_actions, dump_text;   /* dump_text: -dump FILE, each state as a trace prints it */
 static int *dump_ranked, dump_nranked, dump_written, dump_unclosed;
 static const char DUMP_HEAD[] = "strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor=\"white\";\n";
@@ -21836,6 +21874,7 @@ static int expand_state(int idx) {
 static int expand_one(int idx);
 static int expand_successors(int idx) {
     if (state_memo_arena.head && state_memo_arena.head->next) arena_reset(&state_memo_arena);
+    ids_drop();
     memo_epoch++;
     int v = expand_one(idx);
     memo_state = NULL;
@@ -37528,7 +37567,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
+    Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
