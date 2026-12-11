@@ -36,6 +36,13 @@ Unreleased:
   where Manyan printed it and then waited for ever: the temporal checks'
   cut at the deadlock gave the workers a job within their level. Found by
   `make fuzz` workers (round 1223).
+- As SANY, only a name's definition may be an instance, `I == INSTANCE M`
+  or `I(p) == INSTANCE M`: an operator's, `-. a == INSTANCE M`, is a parse
+  error at `INSTANCE`, where Manyan took it for an instance. A path that
+  names nothing is named, as SANY names it, by all its names, its
+  selectors left out (`F!1!lab` is `` `F!lab' ``); and a prefix operator
+  nothing defines is located at the operator after a label too. Found by
+  `make fuzz-lint-oracle` (seeds 1243, 1244).
 - As SANY, a set of records' first field may be `TRUE`, `FALSE`,
   `BOOLEAN` or `STRING`: `[FALSE : S]` is a set of records with the field
   `"FALSE"`, where Manyan failed to parse it. Found by

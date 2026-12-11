@@ -1,0 +1,9 @@
+SEMANTIC ERROR
+line 6, col 14 to line 6, col 14 of module unknown_path_selectors
+Could not find declaration or definition of symbol '-.'.
+line 6, col 14 to line 6, col 15 of module unknown_path_selectors
+Couldn't resolve prefix operator symbol `-.'.
+line 7, col 6 to line 7, col 12 of module unknown_path_selectors
+Unknown operator: `F!lab'.
+line 8, col 6 to line 8, col 22 of module unknown_path_selectors
+Unknown operator: `F!G!H!lab'.

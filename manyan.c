@@ -4523,6 +4523,7 @@ static Def *parse_definition(int local) {
     Def *d;
     Def **params = NULL;
     int np = 0;
+    int named = is_name(t) && (is_op(peek_at(1), "==") || is_op(peek_at(1), "("));   /* as SANY, only it may be an instance */
     if (is_name(t) && is_op(peek_at(1), "==")) {
         d = new_def(D_OP, t->id, t);
         next();
@@ -4573,7 +4574,7 @@ static Def *parse_definition(int local) {
     d->notes = notes;
     d->nparams = np;
     d->params = params;
-    if (is_kw(peek(), "INSTANCE")) {
+    if (named && is_kw(peek(), "INSTANCE")) {
         Tok *start = peek();
         next();
         Def *inst = parse_instance(start, d->name);
@@ -8449,12 +8450,12 @@ static void unresolved_symbol(Expr *e) {
     if (a->pos == e->pos && a->end == e->end)   /* an operator argument, -. alone, applied by operator_def */
         semantic_error(e, "Could not find declaration or definition of symbol '%s'.", S(e->op));
     int prefix = e->n == 1 && (a->pl1 ? a->ppos : a->pos) > e->pos;
-    int from = prefix ? e->pos : a->pl1 ? a->pend : a->end;
+    int from = a->pl1 ? a->pend : a->end;
     Expr at = *e;
     const char *name = S(e->op);   /* an infix or postfix one as written: (+), not \oplus; ≈, not \approx */
     for (int i = 0; i < e->mod->ntoks; i++) {
         Tok *t = &e->mod->toks[i];
-        if (t->pos < from) continue;
+        if (prefix ? t->line != e->l1 || t->col != e->c1 : t->pos < from) continue;   /* a prefix one's pos is its label's */
         at.l1 = t->line, at.c1 = t->col, at.l2 = t->eline, at.c2 = t->ecol;
         if (!prefix) name = t->text ? t->text : S(t->id);
         break;
@@ -9298,8 +9299,8 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
 static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_name, Def *op, Expr *call, Seg *seg);
 
 /* A name of path e that names nothing: as SANY, named by all the names
-   of e before a selector, A!B!C, and located to the last of them; it goes
-   on, e's arguments unresolved. */
+   of e, its selectors left out (A!1!B is A!B), and located to the last of
+   them; it goes on, e's arguments unresolved. */
 static void unknown_path(Expr *e) {
     const char *first = S(e->segs[0].name);
     if (!strcmp(first, "TRUE") || !strcmp(first, "FALSE") || !strcmp(first, "BOOLEAN") || !strcmp(first, "STRING")) {
@@ -9311,8 +9312,8 @@ static void unknown_path(Expr *e) {
     }
     Buf name = {0};
     int last = 0;
-    for (int k = 0; k < e->nseg && !e->segs[k].sel; last = k++)
-        buf_printf(&name, "%s%s", k ? "!" : "", sany_name(e->segs[k].name));
+    for (int k = 0; k < e->nseg; k++)
+        if (!e->segs[k].sel) buf_printf(&name, "%s%s", k ? "!" : "", sany_name(e->segs[k].name)), last = k;
     Expr at = *e;
     Tok *t = e->mod->toks;
     while (t->line < e->segs[last].line || (t->line == e->segs[last].line && t->col < e->segs[last].col)) t++;
