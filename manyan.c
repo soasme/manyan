@@ -2984,6 +2984,7 @@ struct Def {
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
     int scan_depth;       /* while def_scan scans it: its depth in the scan */
     unsigned char memo;   /* 0 unknown, 1 its calls are memoized, 2 not */
+    void *fast_rec;       /* a recursive operator's compiled body (fast_rec) */
     unsigned char smemo;  /* 0 unknown, 1 its calls (an instance: through it) kept for the state expanded (state_memo_call), 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
     int local;
@@ -13271,11 +13272,14 @@ static int def_scan(Def *d);
 /* Definition d of the spec, of state level and no effect, computed once
    for each state it is evaluated in, and for each state primed: it has one
    value there, and TLC's evaluating it again shows only in its coverage. */
+static Value *fcndef_value(Def *d, Ctx c);
+static Value *def_body_value(Def *d) { return d->kind == D_FCN ? fcndef_value(d, (Ctx){NULL, NULL}) : eval_body(d->body, (Ctx){NULL, NULL}); }
+
 static Value *state_def(Def *d) {
     if (!d->state_kept)
         d->state_kept = !d->uncached && def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) ? 1 : 2;
     if (d->state_kept == 2 || shifted > 1 || gen_init || !cur_state || arena != &scratch_arena || coverage >= 0 || keep_lazy)
-        return eval_body(d->body, (Ctx){NULL, NULL});
+        return def_body_value(d);
     Values *k = &d->kept_at[shifted];
     if (k->state && k->resets == scratch_resets && !memcmp(k->state, cur_state, sizeof(Value *) * (size_t)nvars)) {
         state_reads++;   /* read as the state it was computed from */
@@ -13283,7 +13287,7 @@ static Value *state_def(Def *d) {
         return k->vals[0];
     }
     unsigned long seen = effects;
-    Value *v = eval_body(d->body, (Ctx){NULL, NULL});
+    Value *v = def_body_value(d);
     if (effects != seen) return v;
     held_by(d);
     k->resets = scratch_resets;
@@ -13299,8 +13303,8 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     if (ngen_values && is_gen(d)) return gen_value(call);
     if (d->kind == D_FCN) {
         if (d->local != 2 && d->level == 0 && d->cache) return d->cache;
-        Value *v = fcndef_value(d, c);
-        return v;
+        if (d->local != 2 && !d->scoped && !c.inst && def_level(d) == 1) return state_def(d);   /* of the state: once in it */
+        return fcndef_value(d, c);
     }
     if (d->kind == D_PARAM) {
         Env *b = env_find(c.env, d);
@@ -18818,7 +18822,7 @@ FRUN(fr_apply) {
     Value *g = RUN(f->a[0]), *x = g ? RUN(f->a[1]) : NULL;
     if (!x) return NULL;
     if (g->kind == V_TUPLE && x->kind == V_INT && x->u.i >= 1 && x->u.i <= g->n) return g->u.fcn.vals[x->u.i - 1];
-    if (g->kind == V_LAMBDA) return NULL;
+    if (g->kind == V_LAMBDA) return lambda_apply(g, x);   /* as fcn_apply */
     if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL) && g->u.fcn.keys[0]->kind == x->kind &&
         (x->kind == V_INT || g->u.fcn.keys[g->n - 1]->kind == V_MODEL)) {   /* fcn_index's consecutive keys */
         int64_t i = x->u.i - g->u.fcn.keys[0]->u.i;
@@ -18898,6 +18902,61 @@ static Fast *fast_unchanged(Expr *e) {
     Fast *f = fast_node(fr_and, n);
     for (int i = 0; i < n; i++) f->a[i] = fast_node(fr_kept_var, 0), f->a[i]->i = vars[i];
     return f;
+}
+
+/* A call of a recursive operator d (e): its arguments evaluated, then its
+   body, compiled once with its parameters in the first slots of a frame
+   of its own (d->fast_rec). Near the stack's end, the interpreter's. */
+typedef struct { Fast *body; int slots; } FastRec;
+static FastRec fast_rec_none;
+FRUN(fr_rcall) {
+    FastRec *r = f->e->def->fast_rec;
+    if (!r || r == &fast_rec_none || stack_low()) return NULL;
+    Value *frame[r->slots];
+    for (int i = 0; i < f->n; i++) if (!(frame[i] = RUN(f->a[i]))) return NULL;
+    return r->body->run(r->body, frame);
+}
+
+/* [x \in S |-> e] of one name, as fcn_in_full makes it, its domain one
+   ev_fcn computes in full: a[0] S, a[1] e, x in slot i. */
+FRUN(fr_fcn) {
+    Value *dom = RUN(f->a[0]);
+    if (!dom || keep_lazy || !bounds_reducible(dom, 1)) return NULL;
+    int range = interval_domain(dom, f->e->bounds, 1);
+    dom = enumerate(dom);
+    Value *g = mk_fcn(dom->n);
+    memcpy(g->u.fcn.keys, dom->u.set.elems, sizeof(Value *) * (size_t)dom->n);
+    for (int j = 0; j < dom->n; j++) {
+        s[f->i] = dom->u.set.elems[j];
+        if (!(g->u.fcn.vals[j] = RUN(f->a[1]))) return NULL;
+    }
+    g->made = MADE_LAMBDA;
+    g->range = range && dom->n;
+    return g;
+}
+
+/* CHOOSE x \in S : P of one name, as ev_choose finds it: a[0] S, a[1] P, x
+   in slot i; none found, the interpreter's. */
+FRUN(fr_choose) {
+    Value *t = RUN(f->a[0]);
+    if (!t || !is_set(t) || user_set(t)) return NULL;
+    t = enumerate(t);
+    for (int j = 0; j < t->n; j++) {
+        s[f->i] = t->u.set.elems[j];
+        Value *v = RUN(f->a[1]);
+        if (!v || v->kind != V_BOOL) return NULL;
+        if (v->u.i) return t->u.set.elems[j];
+    }
+    return NULL;
+}
+
+/* S \cap T and S \ T, as ev_cup makes them. */
+FRUN(fr_setop) {
+    Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
+    if (!b) return NULL;
+    Value *r = f->i == K_CAP ? set_inter(a, b) : set_minus(a, b);
+    if (r != a && r != b && r->kind == V_LAZY && r->lazy >= L_CUP) r->u.l.expr = source(f->e);
+    return r;
 }
 
 /* S \cup T of two sets TLC holds sorted, as cup_merge makes it: an element
@@ -19093,6 +19152,7 @@ static Fast *fast_interp(Expr *e, FEnv *env) {
 static int fast_level(Expr *e);
 static int def_fast_level(Def *d) {
     if (d->native || (d->kind == D_CONST && !d->replacement)) return 0;
+    if (d->recursive && d->kind == D_OP && d->body) { int l = def_level(d); return l > 1 ? 2 : l; }
     if (d->kind != D_OP || !d->body || d->fast_level < 0) return 2;   /* < 0: recursive */
     if (!d->fast_level) {
         d->fast_level = -1;
@@ -19330,6 +19390,32 @@ static Fast *fast_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
     return f;
 }
 
+/* Whether recursive operator d compiles, compiling it the first time:
+   of state level at most, no parameter an operator. */
+static int fast_rec(Def *d) {
+    if (!d->fast_rec) {
+        d->fast_rec = &fast_rec_none;
+        int ok = stack_floor && d->nparams <= 16 && def_level(d) <= 1;   /* the stack's end known */
+        for (int i = 0; i < d->nparams && ok; i++) ok = !d->params[i]->arity;
+        if (ok) {
+            FastRec *r = xcalloc(1, sizeof *r);
+            int slots = fast_slots, open = fast_open, depth = fast_depth;
+            fast_slots = d->nparams, fast_open = 0, fast_depth = 0;
+            FEnv *env = NULL;
+            for (int i = 0; i < d->nparams; i++) {
+                FEnv *b = xcalloc(1, sizeof *b);
+                b->d = d->params[i], b->f = fast_node(fr_slot, 0), b->f->i = i, b->level = 1, b->next = env, env = b;
+            }
+            d->fast_rec = r;   /* its own calls, as it is compiled */
+            r->body = fast_compile(d->body, env);
+            r->slots = fast_slots;
+            if (!r->body || r->slots > 256) d->fast_rec = &fast_rec_none;
+            fast_slots = slots, fast_open = open, fast_depth = depth;
+        }
+    }
+    return d->fast_rec != &fast_rec_none;
+}
+
 static Fast *fast_compile(Expr *e, FEnv *env) {
     if (!e || --fast_budget < 0) return NULL;
     Value *v = fast_fold(e, env);
@@ -19368,6 +19454,11 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         }
         if (d->native && !d->replacement && !d->api && fast_native(d->native) && e->n == d->nparams) {
             if (!(f = fast_args(fr_native, e->args, e->n, env))) return NULL;
+            f->e = e;
+            return f;
+        }
+        if (d->kind == D_OP && d->recursive && !d->native && !d->replacement && !d->scoped && d->local != 2 && d->body && !fast_inst && e->n == d->nparams && fast_rec(d)) {
+            if (!(f = fast_args(fr_rcall, e->args, e->n, env))) return NULL;
             f->e = e;
             return f;
         }
@@ -19445,6 +19536,22 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     }
     case X_AT: return fast_node(fr_at, 0);
     case K_CUP: return e->args[0]->kind == X_SETENUM ? fast_interp(e, env) : fast_args(fr_cup, e->args, 2, env);   /* ev_cup compares those as TLC does */
+    case K_CAP: case K_SETMINUS:
+        if (!(f = fast_args(fr_setop, e->args, 2, env))) return NULL;
+        f->i = e->kind, f->e = e;
+        return f;
+    case X_FCN: case X_CHOOSE: {   /* of one name */
+        if (e->nb != 1 || e->bounds[0].n != 1 || e->bounds[0].tuple || !e->bounds[0].set) return fast_interp(e, env);
+        f = fast_node(e->kind == X_FCN ? fr_fcn : fr_choose, 2);
+        f->e = e;
+        if (!(f->a[0] = fast_compile(e->bounds[0].set, env))) return NULL;
+        Fast *sl = fast_node(fr_slot, 0);
+        sl->i = f->i = fast_slots++;
+        FEnv *nb = xcalloc(1, sizeof *nb);
+        nb->d = e->bounds[0].defs[0], nb->f = sl, nb->level = gen_level(e->bounds[0].set, env), nb->next = env;
+        if (!(f->a[1] = fast_compile(e->args[0], nb))) return NULL;
+        return f;
+    }
     case K_UNCHANGED: return (f = fast_unchanged(e->args[0])) ? f : fast_interp(e, env);
     case X_SQACT: case X_ANGLEACT: {   /* [A]_v: A \/ UNCHANGED v; <<A>>_v: A /\ ~UNCHANGED v */
         Fast *u = fast_unchanged(e->args[1]);
