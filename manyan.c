@@ -18721,6 +18721,18 @@ FRUN(fr_tuple) {
         if (!(t->u.fcn.vals[i] = RUN(f->a[i]))) return NULL;
     return t;
 }
+/* [a |-> x, ...]: its fields sorted when compiled, v->u.fcn.keys, which
+   each record shares; slot[i] the place of the i-th field. */
+FRUN(fr_record) {
+    Value *r = NEW(Value);
+    r->kind = V_FCN, r->n = f->n, r->made = MADE_RECORD;
+    r->u.fcn.keys = f->v->u.fcn.keys;
+    r->u.fcn.vals = alloc_raw(sizeof(Value *) * (size_t)f->n);
+    for (int i = 0; i < f->n; i++)
+        if (!(r->u.fcn.vals[f->slot[i]] = RUN(f->a[i]))) return NULL;
+    r->u.fcn.source = source(f->e);
+    return r;
+}
 
 /* \A and \E over bounds of names, f->n sets then the body, iterated as
    for_bindings does: the sets in order, an empty one ending it, the first
@@ -19082,6 +19094,22 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         return f;
     case X_IF: return fast_args(fr_if, e->args, 3, env);
     case X_TUPLE: return fast_args(fr_tuple, e->args, e->n, env);
+    case X_RECORD: {
+        if (!(f = fast_args(fr_record, e->args, e->n, env))) return NULL;
+        Arena *saved = arena;
+        arena = &perm_arena;
+        List keys = {0}, vals = {0};
+        for (int i = 0; i < e->n; i++) list_add(&keys, mk_str(e->segs[i].name)), list_add(&vals, mk_int(i));
+        f->v = mk_fcn_from(&keys, &vals);   /* the sorted fields, each with its place in e */
+        arena = saved;
+        f->slot = xcalloc((size_t)e->n, sizeof *f->slot);
+        for (int i = 0; i < e->n; i++) {
+            if (i && veq(f->v->u.fcn.keys[i - 1], f->v->u.fcn.keys[i])) return fast_interp(e, env);   /* a field twice */
+            f->slot[f->v->u.fcn.vals[i]->u.i] = i;
+        }
+        f->e = e;
+        return f;
+    }
     case X_APPLY: {
         int k = e->args[0]->kind;
         if (e->n != 2 || !(k == K_DECL || k == K_BOUND || k == X_APPLY || k == X_DOT)) return fast_interp(e, env);
@@ -19308,6 +19336,15 @@ static int fg_plain(Value *v) {
    which fingerprinted. */
 static int fg_plain_after(Value *v, Value *old) {
     if (v == old) return 1;
+    if (old && v->kind == V_SET && old->kind == V_SET && old->n != v->n) {   /* elements added or taken, in order */
+        for (int i = 0, j = 0; i < v->n; i++) {
+            Value *x = v->u.set.elems[i];
+            while (j < old->n && old->u.set.elems[j] != x && j + 1 < old->n && old->u.set.elems[j + 1] == x) j++;
+            if (j < old->n && old->u.set.elems[j] == x) j++;
+            else if (!fg_plain(x)) return 0;
+        }
+        return 1;
+    }
     if (!old || old->kind != v->kind || old->n != v->n) return fg_plain(v);
     switch (v->kind) {
     case V_FCN:
