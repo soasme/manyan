@@ -16569,7 +16569,7 @@ static void memo_room(void) {
 #define VMEMOS 4096
 #define VMEMO_BYTES ((size_t)64 << 20)
 #define VMEMO_PARTS 4096   /* parts of the arguments, hashed and copied */
-typedef struct { Def *d, *path[4]; uint64_t h; Value *a[MEMO_ARGS], *v; } VMemo;
+typedef struct { Def *d, *path[4]; uint64_t h; Value *a[MEMO_ARGS], *v; int keep_lazy; } VMemo;
 static VMemo *vmemos;
 static Arena vmemo_arena;
 
@@ -16650,7 +16650,7 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     }
     if (!vmemos) vmemos = xcalloc(VMEMOS, sizeof *vmemos);
     VMemo *m = &vmemos[h & (VMEMOS - 1)];
-    int hit = m->d == d && m->h == h && !memcmp(m->path, path, sizeof m->path);
+    int hit = m->d == d && m->h == h && m->keep_lazy == keep_lazy && !memcmp(m->path, path, sizeof m->path);
     for (int i = 0; i < n && hit; i++) hit = memo_same(m->a[i], a[i]);
     if (hit) {
         d->vmisses = 0;
@@ -16667,7 +16667,7 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     Arena *saved = arena;
     arena = &vmemo_arena;
     budget = VMEMO_PARTS;
-    VMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, copy_value(v, &budget)};
+    VMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, copy_value(v, &budget), keep_lazy};
     for (int i = 0; i < n && k.v; i++) if (!(k.a[i] = copy_value(a[i], &budget))) k.v = NULL;
     arena = saved;
     if (!k.v) return v;
@@ -16678,12 +16678,12 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
 static Value *memo_call(Def *d, Expr *e, Ctx c) {
     if (!d->memo) d->memo = memo_candidate(d) ? 1 : 2;
     Def *path[4] = {0};
-    if (d->memo == 2 || keep_lazy || e->n != d->nparams || memo_path(c.inst, path) < 0) return call_def(d, e->args, e->n, c, e);
+    if (d->memo == 2 || e->n != d->nparams || memo_path(c.inst, path) < 0) return call_def(d, e->args, e->n, c, e);
     Value *a[MEMO_ARGS];
     int all = 1;
     for (int i = 0; i < e->n; i++) {
         Expr *x = e->args[i];
-        Env *b = x->kind == K_BOUND ? env_find(c.env, x->def) : NULL;
+        Env *b = x->kind == K_BOUND || (x->kind == K_CALL && x->def->local == 2 && !x->def->nparams) ? env_find(c.env, x->def) : NULL;
         a[i] = b && holds(b) ? b->v : x->kind == X_NUM || x->kind == X_STR || x->kind == X_BOOL ? eval(x, c) : NULL;
         if (a[i] && a[i]->kind > V_MODEL && d->vmemo) {   /* not kept: after enough such calls, none is */
             if (++d->unkept == 64) d->memo = 2;
@@ -16691,8 +16691,9 @@ static Value *memo_call(Def *d, Expr *e, Ctx c) {
         }
         all &= a[i] != NULL;
     }
-    if (!all && !memo_args(e, c, a)) return call_def(d, e->args, e->n, c, e);
-    int scalar = !c.inst;
+    /* With TLC's KeepLazy, only of arguments already computed, kept apart */
+    if (!all && (keep_lazy || !memo_args(e, c, a))) return call_def(d, e->args, e->n, c, e);
+    int scalar = !c.inst && !keep_lazy;
     for (int i = 0; i < e->n; i++) scalar &= a[i]->kind <= V_MODEL;
     if (!scalar) {
         if (d->vmemo && ++d->unkept == 64) d->memo = 2;
@@ -19531,15 +19532,35 @@ static int fast_names(Expr *e) {
     return 0;
 }
 
-/* The instance the action being compiled is in, if any. */
-/* The state's slot of variable d: the spec's, or, in an instance of no
-   parameters, the one its substitution names. -1 if none. */
+/* The state's slot of variable d: the spec's, or, in instances of no
+   parameters, the one their substitutions name, each a variable of the
+   module around. -1 if none. */
 static int var_slot(Def *d) {
     if (d->kind != D_VAR || d->replacement) return -1;
-    if (d->var_index >= 0 || !fast_inst) return d->var_index;
-    int i = subst_index(fast_inst->def, d);
-    Expr *x = i >= 0 ? fast_inst->def->subst_expr[i] : NULL;
-    return x && x->kind == K_DECL && x->def->kind == D_VAR && !x->def->replacement ? x->def->var_index : -1;
+    if (d->var_index >= 0) return d->var_index;
+    for (Inst *in = fast_inst; in; in = in->parent) {
+        int i = subst_index(in->def, d);
+        Expr *x = i >= 0 ? in->def->subst_expr[i] : NULL;
+        if (!x || x->kind != K_DECL || x->def->kind != D_VAR || x->def->replacement) return -1;
+        d = x->def;
+    }
+    return d->var_index;
+}
+
+/* The instances instance call e goes through from the one being compiled
+   in, as fast_instance takes them, kept for the forms compiled in them;
+   NULL if one is not. */
+static Inst *fast_chain(Expr *e) {
+    Inst *in = fast_inst;
+    for (int i = 0; i < e->ndefs; i++) {
+        Def *id = e->defs[i];
+        if (id->nparams || id->local == 2) return NULL;
+        Inst *next = xcalloc(1, sizeof *next);
+        next->def = id, next->parent = in, in = next;
+        for (int k = 0; k < id->nsubst; k++)
+            if (expr_level(id->subst_expr[k]) > (id->subst_decl[k]->kind == D_VAR)) return NULL;
+    }
+    return in;
 }
 
 /* e's value, computed now, if it is closed and constant and computing it
@@ -19560,6 +19581,13 @@ static Value *fast_fold(Expr *e, FEnv *env) {
 }
 
 static Fast *fast_compile(Expr *e, FEnv *env);
+
+/* Whether calls of d are the interpreter's, which keeps them (memo_call):
+   a recursive one, compiled (fast_rec), is computed. */
+static int fast_memo(Def *d) {
+    if (!d->memo) d->memo = memo_candidate(d) ? 1 : 2;
+    return d->memo == 1 && !d->recursive;
+}
 
 static Fast *fast_args(FastFn run, Expr **args, int n, FEnv *env) {
     Fast *f = fast_node(run, n);
@@ -19735,6 +19763,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             f->e = e;
             return f;
         }
+        if (fast_memo(d)) return fast_interp(e, env);
         if (d->kind == D_OP && d->recursive && !d->native && !d->replacement && !d->scoped && d->local != 2 && d->body && !fast_inst && e->n == d->nparams && fast_rec(d)) {
             if (!(f = fast_args(fr_rcall, e->args, e->n, env))) return NULL;
             f->e = e;
@@ -19756,16 +19785,15 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             return d->fast == &fast_none ? fast_interp(e, env) : d->fast;
         }
         return fast_interp(e, env);
-    case K_INSTCALL: {   /* from the spec's module through one instance of no parameters: its body, inlined in it */
-        Def *id = e->ndefs == 1 ? e->defs[0] : NULL;
-        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
+    case K_INSTCALL: {   /* through instances of no parameters (fast_chain): its body, inlined in them */
+        if (d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body || fast_memo(d))
             return fast_interp(e, env);   /* d->value: D = [M] v */
         if (ninst_consts && !e->n) {   /* as TLC computed it as it started (ev_instcall) */
             if (!e->value) e->value = inst_const(e);
             if (e->value != &computed_each_time) return fast_interp(e, env);
         }
-        Inst *in = instance_chain(e, (Ctx){NULL, NULL});
-        if (!fast_instance(in) || !inlinable(d, e->args, e->n)) return fast_interp(e, env);
+        Inst *in = fast_chain(e), *outer = fast_inst;
+        if (!in || !inlinable(d, e->args, e->n)) return fast_interp(e, env);
         FEnv *scope = NULL;
         for (int i = 0; i < e->n; i++) {
             FEnv *b = xcalloc(1, sizeof *b);
@@ -19774,7 +19802,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         }
         fast_depth++, fast_inst = in;
         f = fast_compile(d->body, scope);
-        fast_depth--, fast_inst = NULL;
+        fast_depth--, fast_inst = outer;
         return f;
     }
     case K_PRIME:
@@ -20519,12 +20547,10 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if (may_assign(e->args[0], env)) return NULL;
         break;
     case X_CASE: return gen_case(e, 0, env);
-    case K_INSTCALL: {   /* from the spec's module through one instance of no parameters: its body, inlined in it */
-        Def *id = e->ndefs == 1 ? e->defs[0] : NULL;
-        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
-            return NULL;
-        Inst *in = instance_chain(e, (Ctx){NULL, NULL});
-        if (!fast_instance(in) || !inlinable(d, e->args, e->n)) return NULL;
+    case K_INSTCALL: {   /* through instances of no parameters (fast_chain): its body, inlined in them */
+        if (d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body) return NULL;
+        Inst *in = fast_chain(e), *outer = fast_inst;
+        if (!in || !inlinable(d, e->args, e->n)) return NULL;
         if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
         FEnv *scope = NULL;
         for (int i = 0; i < e->n; i++) {
@@ -20534,7 +20560,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         }
         fast_depth++, fast_inst = in;
         g = gen_compile(d->body, scope);
-        fast_depth--, fast_inst = NULL;
+        fast_depth--, fast_inst = outer;
         return g;
     }
     case K_PARAMCALL: {   /* an operator constant: the definition it stands for, inlined */
