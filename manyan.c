@@ -3020,7 +3020,7 @@ struct Def {
     int nsubst;
     Def **subst_decl;
     Expr **subst_expr;
-    char *subst_kept;     /* each substitution: 1 if its value is kept for a state (Inst), 2 if not; 0 unknown */
+    char *subst_kept;     /* each substitution: 1 if its value is kept for a state (Inst), 3 also by its fingerprint (subst_memo), 2 if not; 0 unknown */
     Values kept_at[2];    /* its value in a state, and primed (state_def); an instance's, its substitutions' (substitution_value) */
     Module *subst_in;     /* a declaration's: the module subst_at was found for (subst_index) */
     int subst_at;
@@ -11791,6 +11791,21 @@ static Expr *substitute(Def *d, Ctx *c) {
 static Def enabled_mark;
 static int enabled_slot(Def *d);
 
+/* The successor a step is checked to (next_emit), its fingerprint the
+   state's: no VIEW, no symmetry. A substitution of no effect, of an
+   instance of no context, read in it is kept by that fingerprint, as the
+   search keeps the state: found again each time a step goes to it. */
+static inline uint64_t fmix(uint64_t h);
+static Value *copy_value(Value *v, long *budget);
+static Value **step_state;
+static uint64_t step_fp;
+static int step_known;   /* step_fp is the successor's being checked, while next_emit checks it */
+#define SUBST_MEMOS 4096
+#define SUBST_MEMO_BYTES ((size_t)64 << 20)
+typedef struct { Def *id; int i; uint64_t fp; Value *v; } SubstMemo;
+static SubstMemo *subst_memos;
+static Arena subst_memo_arena;
+
 /* The value of substitution i of instance in, in the current state:
    kept while the state's values are, as TLC keeps a LazyValue for the
    states it computed it in. Kept in the search, for a substitution of
@@ -11801,7 +11816,8 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
     Ctx outer = {in->env, in->parent};
     if (shifted > 1 || gen_init || !cur_state || arena != &scratch_arena) return eval(x, outer);
     if (!id->subst_kept) id->subst_kept = xcalloc((size_t)id->nsubst, 1);
-    if (!id->subst_kept[i]) id->subst_kept[i] = x->kind != K_DECL && expr_level(x) == 1 ? 1 : 2;
+    if (!id->subst_kept[i])
+        id->subst_kept[i] = x->kind == K_DECL || expr_level(x) != 1 ? 2 : expr_scan(x) & (SCAN_IMPURE | SCAN_PRINTS) ? 1 : 3;
     if (id->subst_kept[i] == 2) return eval(x, outer);
     /* An instance of no context substitutes alike in every call of it: kept
        by its definition, for the state and for the state primed. */
@@ -11820,9 +11836,34 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
         if (shifted) moving_reads++;
         return k->vals[i];
     }
+    SubstMemo *m = NULL;
+    if (holder == id && id->subst_kept[i] == 3 && shifted == 1 && cur_state == step_state) {
+        if (!subst_memos) subst_memos = xcalloc(SUBST_MEMOS, sizeof *subst_memos);
+        m = &subst_memos[fmix(step_fp ^ (uint64_t)(uintptr_t)id ^ (uint64_t)i << 40) & (SUBST_MEMOS - 1)];
+        if (m->id == id && m->i == i && m->fp == step_fp) {
+            held_by(holder);
+            return k->vals[i] = m->v;
+        }
+    }
     Value *v = eval(x, outer);
+    if (m) {
+        Arena *saved = arena;
+        arena = &subst_memo_arena;
+        long budget = 4096;
+        Value *kept = copy_value(v, &budget);
+        arena = saved;
+        if (kept) *m = (SubstMemo){id, i, step_fp, kept};
+    }
     held_by(holder);
     return k->vals[i] = v;
+}
+
+/* subst_memo_arena past its budget let go, between two expansions. */
+static void subst_memos_drop(void) {
+    if (arena_bytes(&subst_memo_arena) < SUBST_MEMO_BYTES) return;
+    arena_reset(&subst_memo_arena);
+    memset(subst_memos, 0, SUBST_MEMOS * sizeof *subst_memos);
+    scratch_resets++;   /* a value's address may now be another's */
 }
 
 /* The value of d through the substitutions of c's instances, or NULL if
@@ -21168,7 +21209,9 @@ static void live_first(void);
 /* Whether a step to st violates an action property, which TLC checks
    for every step. */
 static int action_violated(Value **st) {
+    step_state = step_known ? st : NULL;
     int bad = check_actions(action_props, naction_props, cur_state, st);
+    step_state = NULL, step_known = 0;
     if (bad < 0) return 0;
     live_first();
     message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
@@ -21327,6 +21370,8 @@ static int next_emit(void) {
        them again if they read only it: it is looked up first. */
     uint64_t fp = emit_fp;
     int have_fp = emit_fp_known || (seen_first() && try_fingerprint(st, &fp));
+    int by_fp = !view_expr && !nsymmetry && coverage < 0 && !tracking;
+    step_known = have_fp && by_fp, step_fp = fp;
     if (have_fp) {
         int found = fp_find(fp);
         if (found >= 0) {
@@ -21359,6 +21404,7 @@ static int next_emit(void) {
         fingerprinting = 1;
         fp = fingerprint(st, cur_level + 1);
         fingerprinting = 0;
+        step_known = by_fp, step_fp = fp;
     }
     int found = fp_find(fp);
     if (found < 0 && npicked_explored && picked_seen(fp)) {   /* seen, as PickSuccessor marked it */
@@ -22438,6 +22484,7 @@ static int expand_one(int idx);
 static int expand_successors(int idx) {
     if (state_memo_arena.head && state_memo_arena.head->next) arena_reset(&state_memo_arena);
     ids_drop();
+    subst_memos_drop();
     memo_epoch++;
     int v = expand_one(idx);
     memo_state = NULL, exp_vals = NULL;
@@ -38130,7 +38177,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees);
+    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
