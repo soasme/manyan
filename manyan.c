@@ -268,21 +268,24 @@ static void free_check(void) {
     maps = NULL, nmaps = 0;
 }
 
-/* Memory the caller fills, 8-byte aligned; alloc's is zeroed. */
-static void *alloc_raw(size_t n) {
-    if (n > SIZE_MAX - sizeof(Chunk) - 7) return linked(NULL, 0);
-    n = (n + 7) & ~(size_t)7;
+/* A fresh chunk at the head of the arena, for n bytes (rounded). */
+static __attribute__((cold, noinline)) Chunk *chunk_for(size_t n) {
+    if (n > SIZE_MAX - sizeof(Chunk) - 7) linked(NULL, 0);
     Chunk *c = arena->head;
-    if (!c || n > c->size - c->used) {
-        size_t size = n > 1 << 20 ? n : 1 << 20;
-        Chunk *fresh = size == 1 << 20 && arena->spare ? arena->spare : xmalloc(sizeof(Chunk) + size);
-        if (fresh == arena->spare) arena->spare = NULL;
+    size_t size = n > 1 << 20 ? n : 1 << 20;
+    Chunk *fresh = size == 1 << 20 && arena->spare ? arena->spare : xmalloc(sizeof(Chunk) + size);
+    if (fresh == arena->spare) arena->spare = NULL;
+    fresh->next = c; fresh->used = 0; fresh->size = size; fresh->below = c ? c->below + c->used : 0;
+    return arena->head = fresh;
+}
 
-        fresh->next = c; fresh->used = 0; fresh->size = size; fresh->below = c ? c->below + c->used : 0;
-        arena->head = c = fresh;
-    }
+/* Memory the caller fills, 8-byte aligned; alloc's is zeroed. */
+static inline void *alloc_raw(size_t n) {
+    Chunk *c = arena->head;
+    size_t r = (n + 7) & ~(size_t)7;
+    if (__builtin_expect(!c || n > SIZE_MAX - 8 || r > c->size - c->used, 0)) c = chunk_for(n > SIZE_MAX - 8 ? n : r);
     void *p = c->data + c->used;
-    c->used += n;
+    c->used += r;
     return p;
 }
 
