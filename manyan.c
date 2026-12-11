@@ -16752,6 +16752,10 @@ static Value **search_ids;
 static size_t nsearch_ids;
 static Arena ids_arena;
 static int ids_on;
+/* The state expanded, while it is, and the id of each of its values
+   interned whole, plus 1: a successor that keeps one is stored with it. */
+static Value **exp_vals;
+static uint32_t *exp_ids;
 
 /* A value of a state, with its hash: the successors that keep or update it
    need not hash it again. */
@@ -17694,6 +17698,7 @@ static void encode_state(Buf *b, Value **st) {
         enc_last_id = xcalloc((size_t)nvars + 1, sizeof(uint32_t));
     }
     for (int i = 0; i < nvars; i++) {
+        if (!enc_whole[i] && exp_vals && st[i] == exp_vals[i] && exp_ids[i]) { put_tagged(b, 'v', exp_ids[i] - 1); continue; }   /* as intern_into finds it */
         if (enc_whole[i] == 2) { encode(b, st[i]); continue; }
         uint32_t id = 0;
         if (enc_whole[i]) enc_saved[i] += intern_parts(b, st[i]);
@@ -20299,8 +20304,16 @@ static void keep_made(int idx, Value **st) {
 static Value **expanded_state(int idx) {
     if (idx < nmade && made_states[idx]) return made_states[idx];
     ids_on = !dump_file;
-    Value **st = decode_state(idx);
+    Value **st = NEWN(Value *, nvars);
+    const char *p = store.s + state_off(idx);
+    if (!exp_ids) exp_ids = xcalloc((size_t)nvars + 1, sizeof(uint32_t));
+    for (int i = 0; i < nvars; i++) {
+        exp_ids[i] = 0;
+        if (*p == 'v' && ids_on) { const char *q = p; interned_at(&q, &exp_ids[i]); exp_ids[i]++; }
+        st[i] = decode(&p);
+    }
     ids_on = 0;
+    exp_vals = st;
     return st;
 }
 
@@ -21877,7 +21890,7 @@ static int expand_successors(int idx) {
     ids_drop();
     memo_epoch++;
     int v = expand_one(idx);
-    memo_state = NULL;
+    memo_state = NULL, exp_vals = NULL;
     return v;
 }
 
@@ -37567,7 +37580,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
+    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
