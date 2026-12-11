@@ -761,7 +761,9 @@ expressions `SetE` (`Ref/Spec/Correct.lean`), and the invariant is of
 it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
 or names a definition that is (`InvE`; of `ENABLED`, in a model that
 tells apart the values `ref` tells apart); the configuration gives
-constants values and substitutes definitions `C <- D`. The definitions
+constants values and substitutes definitions `C <- D`, and `C <- [N] D`
+in a module `N` (`Config.allSubsts`: the substitution of `$cfg!N!C`, the
+name flattening gives `N`'s `C`). The definitions
 are taken in an order the checker is given in which each mentions only
 those before it, as `ref`'s flattening may put an instance's definitions
 first; a configuration's constant may override a definition; and a

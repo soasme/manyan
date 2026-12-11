@@ -214,3 +214,6 @@ invariant IntLess proved
 invariant Seqs proved
 invariant Strings proved
 invariant Wrong proved
+OverNext
+invariant Inv proved
+deadlock proved

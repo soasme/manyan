@@ -307,6 +307,11 @@ def modelValues (defs : Env) (e : Expr) : Env :=
   (e.names.filter fun n => (defs.lookup n).isNone && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).map
     fun n => (n, .val (.model n))
 
+/-- The configuration's substitutions `C <- D`, and `C <- [N] D` as one
+for `$cfg!N!C`, the name `flattenParts` gives `N`'s `C`. -/
+def Config.allSubsts (cfg : Config) : List (String × String) :=
+  cfg.substs ++ cfg.modSubsts.map fun ((n, x, y) : String × String × String) => (s!"$cfg!{n}!{x}", y)
+
 /-- The world of a module and its configuration: the configuration's
 constants and substitutions over the module's definitions; a constant's
 names that nothing defines are model values. -/
@@ -323,7 +328,7 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
       (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
     let body := Expr.case (rows.map fun (_, args, e) => (guard args, e)) none
     (f, Def.op ps body (modelValues [] body))
-  let substs ← (cfg.substs ++ cfg.modSubsts.map fun ((n, x, y) : String × String × String) => (s!"$cfg!{n}!{x}", y)).mapM fun (x, y) => match (consts ++ ops ++ defs).lookup y with
+  let substs ← cfg.allSubsts.mapM fun (x, y) => match (consts ++ ops ++ defs).lookup y with
     | some d => pure (x, d)
     | none =>
       -- an operator of the language or a standard module: Plus <- +, PLen <- Len

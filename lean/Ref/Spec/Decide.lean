@@ -818,17 +818,16 @@ only definitions `D` of the module: its definitions are the module's,
 each `C` defined as its `D` is, in an order `order` that names each, and
 its constants `mkWorld`'s. -/
 theorem model_world {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true) :
     ∃ w' n, md.c = tie Oracle.exec w' n ∧ w'.vars = m.vars ∧ md.univ = none ∧ ∀ y, w'.defs.lookup y =
-      (modWorld (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars).defs.lookup y := by
-  have hs : ∀ p ∈ cfg.substs, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
-  obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg h2 h3 h5 hs hw
+      (modWorld (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars).defs.lookup y := by
+  have hs : ∀ p ∈ cfg.allSubsts, p.2 ∉ cfg.consts.map (·.1) ∧ p.2 ∈ m.defs.map (·.1) := by simpa using hsub
+  obtain ⟨Γ, hΓ, rfl⟩ := mkWorld_substs m cfg h2 h3 hs hw
   rw [constsOf_eq]
   obtain ⟨w₀, w', hw₀, hc, hd, hv, hu, -⟩ := mkModel_ctx hmd
   rw [hw] at hw₀; cases hw₀
@@ -856,31 +855,30 @@ the specification ends at a state the invariant is false of, in every
 model of TLAPS's axioms where the constants and the run's states are as
 ref has them. -/
 theorem model_invariant_violated {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
-    {x d} (h : md.ReportsInvariant x d) (hinv : ∀ e, (x, e) ∈ md.invariants → invOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs
-      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e = true) :
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true)
+    {x d} (h : md.ReportsInvariant x d) (hinv : ∀ e, (x, e) ∈ md.invariants → invOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e = true) :
     ∃ e, (x, e) ∈ md.invariants ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
       M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
-      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
+      (∀ q ∈ constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length, M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
-      (¬ Core θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) →
-      (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).init (p 0) ∧
-      (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
-      ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+      (¬ Core θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) →
+      (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (p 0) ∧
+      (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
+      ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e (M.moment ι (p k) (p k))) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
@@ -893,30 +891,29 @@ module and what `ref model` checks of it of the fragment, the invariant
 holds at every state of every behavior of the specification, in every
 model of TLAPS's axioms where the constants are as ref has them. -/
 theorem model_invariant_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true)
     {r} (h : md.check = .ok r) {x e} (hxe : (x, e) ∈ md.invariants)
-    (hinv : invOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e = true) (hx : ∀ d, (x, d) ∉ r.invariants) :
+    (hinv : invOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e = true) (hx : ∀ d, (x, d) ∉ r.invariants) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length, M.Wf ι q.2) →
-      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
-      (¬ Core θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) →
+      (∀ q ∈ constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length, M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) →
+      (¬ Core θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs e → ∀ v, Ground v → Canon v → M.Wf ι v) →
       ∀ b : _root_.Nat → _root_.String → V,
-      modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
-      (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length))
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+      modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      ∀ k, M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length))
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e ⟨b k, b k, false⟩) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
@@ -929,24 +926,23 @@ next-state action of the fragment, a run of the specification ends at a
 state from which the action allows no step, in every model where the
 constants and the run's states are as ref has them. -/
 theorem model_deadlock_reached {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true)
     {d} (h : md.ReportsDeadlock d) :
     ∃ a, md.next = some a ∧ ∃ (k : _root_.Nat) (p : _root_.Nat → State), ∀ (V : Type u) (M : Model V),
-      M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
-      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
+      M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) → (∀ q ∈ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) →
       (∀ i ≤ k, ∀ q ∈ p i, M.Wf ι q.2) →
-      (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).init (p 0) ∧ (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
+      (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).init (p 0) ∧ (∀ i < k, (specSys M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md).step (p i) (p (i + 1))) ∧
       ∀ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) →
-        ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+        ¬ M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.1 ⟨(M.moment ι (p k) (p k)).cur, m', false⟩) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 hsub hw hmd hord
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   exact deadlock_reached (modOk?_sound hok) hc hwd hv hu hi hb (nextOk?_sound hnext) h
 
@@ -958,24 +954,23 @@ the action allows a step from each state of each behavior of the
 specification, in every model where the constants, and the states ref
 enumerates as the action's steps, are as ref has them. -/
 theorem model_deadlock_free {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true) (hnext : nextOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true)
     (hdl : md.deadlock = true) {r} (h : md.check = .ok r) (hd : r.deadlock = none) {a} (hna : md.next = some a) :
     ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
-      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) → (∀ s cs, md.candidates (some s) a = .ok cs → ∀ t ∈ cs, ∀ q ∈ t, M.Wf ι q.2) →
-      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
-      (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) → (∀ s cs, md.candidates (some s) a = .ok cs → ∀ t ∈ cs, ∀ q ∈ t, M.Wf ι q.2) →
+      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, b (i + 1) = b i ∨ modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∀ k, ∃ m' : _root_.String → V, (∀ x ∉ m.vars, m' x = M.default) ∧
-        M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.1 ⟨b k, m', false⟩) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+        M.holds (M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.1 ⟨b k, m', false⟩) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 hsub hw hmd hord
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   exact deadlock_free (modOk?_sound hok) hc hwd hv hu hk hak hi hb (nextOk?_sound hnext) hdl h hd hna
 
@@ -987,25 +982,24 @@ in a model of TLAPS's axioms, where the constants are as ref has them, is
 a run of ref's search, of which the property holds as *Specifying
 Systems* defines its temporal operators where the fairness holds. -/
 theorem model_property_holds {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e, (x, e) ∈ md.properties ∧
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
-      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
-      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
       ∃ run : _root_.Nat → State, (∀ k, StateOk M ι m.vars (run k) ∧
           b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
         ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 hsub hw hmd hord
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
   exact property_holds (modOk?_sound hok) hc hwd hv hu hk hak hi hb h hx
 
@@ -1019,26 +1013,25 @@ axioms, where the constants are as ref has them, that tells apart the
 values ref tells apart, satisfies that formula, its atoms meaning what
 `atomIn` has them mean in the model. -/
 theorem model_property_holds_model {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
-          propAtomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs m.vars a.1 = true) →
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
-      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
-      (∀ v, Ground v → Canon v → M.Wf ι v) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) →
-      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) →
+      (∀ v, Ground v → Canon v → M.Wf ι v) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
+      ¬ (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h2 h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
@@ -1057,30 +1050,29 @@ values ref tells apart, draws a behavior of the specification
 satisfying that formula, its atoms meaning what `atomIn` has them mean
 in the model. -/
 theorem model_property_violated_model {m : Module} {cfg : Config} (h2 : cfg.modConsts = []) (h3 : cfg.rows = [])
-    (h5 : cfg.modSubsts = [])
-    (hsub : cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
     {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
     (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
     {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.substs m.defs ++ m.defs).all
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true)
     {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
     ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
       ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
       ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
-          propAtomOk? θ (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs m.vars a.1 = true) →
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars a.1 = true) →
       ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, (∀ a b, ι a = ι b → a = b) →
-      (∀ q ∈ (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length), M.Wf ι q.2) →
-      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) ++ M.preludeScope)
-        (reorder (substDefs cfg.substs m.defs ++ m.defs) order) →
+      (∀ q ∈ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length), M.Wf ι q.2) →
+      M.Solvable (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) ++ M.preludeScope)
+        (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) →
       (∀ v, Ground v → Canon v → M.Wf ι v) →
       let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
-      modelInit M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b 0) ∧
-      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
-      (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)) (reorder (substDefs cfg.substs m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h2 h3 h5 hsub hw hmd hord
+      modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) ∧
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
+      (md.fairness.foldl .and f).Sat (fun a s t pos => M.holds (atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h2 h3 hsub hw hmd hord
   obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
   obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
   obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
@@ -1146,15 +1138,15 @@ take, where the module (flattened, as `ref model` reads it), the
 configuration and what `ref model` checks of them are of the fragment. -/
 def fragmentOf? (m : Module) (cfg : Config) (w : World) (md : Ref.Model) :
     Option (List _root_.String × List _root_.String × List _root_.String) :=
-  let all := substDefs cfg.substs m.defs ++ m.defs
+  let all := substDefs cfg.allSubsts m.defs ++ m.defs
   let order := topo ((all.foldl (fun acc q => if acc.any (·.1 == q.1) then acc else acc ++ [q]) []).filter
     fun q => !decide (q.1 ∈ cfg.consts.map (·.1)))
   let defs := reorder all order
   let θ := kindsOf defs
   let S := (setsOf θ defs).1
   let Rs := (setsOf θ defs).2
-  if cfg.modConsts.isEmpty && cfg.rows.isEmpty && cfg.modSubsts.isEmpty &&
-    cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) &&
+  if cfg.modConsts.isEmpty && cfg.rows.isEmpty &&
+    cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) &&
     all.all (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) &&
     modOk? θ (constsOf w.defs all.length) defs m.vars S Rs && specOk? θ (opsOf defs S) Rs md
   then some (order, S, Rs) else none
@@ -1163,24 +1155,24 @@ def fragmentOf? (m : Module) (cfg : Config) (w : World) (md : Ref.Model) :
 share. -/
 theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Model} {order S Rs : List _root_.String}
     (h : fragmentOf? m cfg w md = some (order, S, Rs)) :
-    cfg.modConsts = [] ∧ cfg.rows = [] ∧ cfg.modSubsts = [] ∧
-    cfg.substs.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
-    (substDefs cfg.substs m.defs ++ m.defs).all
+    cfg.modConsts = [] ∧ cfg.rows = [] ∧
+    cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.consts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
+    (substDefs cfg.allSubsts m.defs ++ m.defs).all
       (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.consts.map (·.1))) = true ∧
-    modOk? (kindsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order))
-      (constsOf w.defs (substDefs cfg.substs m.defs ++ m.defs).length)
-      (reorder (substDefs cfg.substs m.defs ++ m.defs) order) m.vars S Rs = true ∧
-    specOk? (kindsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order))
-      (opsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order) S) Rs md = true := by
+    modOk? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true ∧
+    specOk? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs md = true := by
   unfold fragmentOf? at h
   dsimp only at h
   split at h
   · rename_i hc
     simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
-    obtain ⟨⟨⟨⟨⟨⟨h2, h3⟩, h5⟩, hs⟩, ho⟩, hm⟩, hp⟩ := hc
+    obtain ⟨⟨⟨⟨⟨h2, h3⟩, hs⟩, ho⟩, hm⟩, hp⟩ := hc
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨h2, h3, h5, hs, ho, hm, hp⟩
+    exact ⟨h2, h3, hs, ho, hm, hp⟩
   · cases h
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
@@ -1190,8 +1182,8 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
   match fragmentOf? m cfg w md with
   | none => ["not proved: the module or what is checked of it is not of the fragment"]
   | some (order, S, Rs) =>
-    let θ := kindsOf (reorder (substDefs cfg.substs m.defs ++ m.defs) order)
-    let defs := reorder (substDefs cfg.substs m.defs ++ m.defs) order
+    let θ := kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
+    let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
     let O := opsOf defs S
     let atoms : Ltl (Expr × Env) → List (Expr × Env) := fun f =>
       let rec go : Ltl (Expr × Env) → List (Expr × Env)
@@ -1200,7 +1192,7 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List 
         | .always f | .eventually f => go f
       go f
     -- `Solvable` holds of a module none of whose definitions applies itself (`solvable`).
-    let recur := if (substDefs cfg.substs m.defs ++ m.defs).any (fun q => mentions? q.1 q.2.2) then
+    let recur := if (substDefs cfg.allSubsts m.defs ++ m.defs).any (fun q => mentions? q.1 q.2.2) then
       " its recursive operators have solutions" else ""
     let proved := if recur.isEmpty then "proved" else "proved where" ++ recur
     md.invariants.map (fun (x, e) =>
