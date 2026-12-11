@@ -18901,14 +18901,27 @@ static Fast *fast_node(FastFn run, int n);
 /* UNCHANGED e as a formula, or NULL. */
 static Fast *fast_interp(Expr *e, FEnv *env);
 
-/* UNCHANGED e as the interpreter finds it: e as fr_interp binds it. */
-FRUN(fr_unchanged) {
-    Env *env = fast_ctx.env;
+/* What the interpreter evaluates f->e in, as fr_interp: the names it
+   reads bound, a LET's operator as the LET binds it (let_env). */
+static int fr_env(Fast *f, Value **s, Env **out) {
+    Env *env = fast_ctx.env, *values;
     for (int i = 0; i < f->n; i++) {
+        if (!f->a[i]) continue;
         Value *v = RUN(f->a[i]);
-        if (!v) return NULL;
+        if (!v) return 0;
         env = mk_binding(f->defs[i], v, env);
     }
+    values = env;
+    for (int i = 0; i < f->n; i++) if (!f->a[i]) env = mk_thunk(f->defs[i], f->defs[i]->body, (Ctx){NULL, f->inst}, env);
+    for (Env *b = env; b != values; b = b->next) b->ctx_env = env;
+    *out = env;
+    return 1;
+}
+
+/* UNCHANGED e as the interpreter finds it: e as fr_interp binds it. */
+FRUN(fr_unchanged) {
+    Env *env;
+    if (!fr_env(f, s, &env)) return NULL;
     return BOOLV(kept(f->e, (Ctx){env, f->inst}));
 }
 
@@ -19103,12 +19116,8 @@ FRUN(fr_exists) { return fast_quant(f, s, 0); }
 
 /* A part the interpreter evaluates, with the names it reads bound. */
 FRUN(fr_interp) {
-    Env *env = fast_ctx.env;
-    for (int i = 0; i < f->n; i++) {
-        Value *v = RUN(f->a[i]);
-        if (!v) return NULL;
-        env = mk_binding(f->defs[i], v, env);
-    }
+    Env *env;
+    if (!fr_env(f, s, &env)) return NULL;
     return eval(f->e, (Ctx){env, f->inst});
 }
 
@@ -19125,18 +19134,22 @@ static FEnv *fenv_find(FEnv *env, Def *d) {
     return NULL;
 }
 
-/* The names of env that e reads, each once; -1 if one is an operator. */
+/* The names of env that e reads, each once: a LET's operator, with the
+   names it reads where it is defined. -1 if two are of one definition. */
 static int fast_refs(Expr *e, FEnv *env, FEnv **out, int n) {
     if (!e || n < 0) return n;
     if (e->kind == K_BOUND || e->kind == K_CALL || e->kind == K_PARAMCALL) {
         FEnv *b = e->def ? fenv_find(env, e->def) : NULL;
         if (b) {
-            if (!b->f) return -1;
             int seen = 0;
-            for (int i = 0; i < n; i++) seen |= out[i] == b;
+            for (int i = 0; i < n; i++) {
+                if (out[i]->d == b->d && out[i] != b) return -1;
+                seen |= out[i] == b;
+            }
             if (!seen) {
                 if (n == 64) return -1;
                 out[n++] = b;
+                if (!b->f) n = fast_refs(b->d->body, b->scope, out, n);
             }
         }
     }
