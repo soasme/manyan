@@ -19570,12 +19570,12 @@ static int fast_level(Expr *e);
 static int def_fast_level(Def *d) {
     if (d->native || (d->kind == D_CONST && !d->replacement)) return 0;
     if (d->recursive && d->kind == D_OP && d->body) { int l = def_level(d); return l > 1 ? 2 : l; }
-    if (d->kind != D_OP || !d->body || d->fast_level < 0) return 2;   /* < 0: recursive */
+    if ((d->kind != D_OP && d->kind != D_FCN) || !d->body || d->fast_level < 0) return 2;   /* < 0: recursive */
     if (!d->fast_level) {
         d->fast_level = -1;
         int b = fast_level(d->body);
         for (int i = 0; i < d->nb; i++) { int x = fast_level(d->bounds[i].set); if (x > b) b = x; }
-        d->fast_level = (signed char)(b + 1);
+        d->fast_level = (signed char)(d->kind == D_FCN && b ? 3 : b + 1);   /* a function of state level the interpreter's, kept for the state */
     }
     return d->fast_level - 1;
 }
