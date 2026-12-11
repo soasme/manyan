@@ -338,21 +338,38 @@ def mkWorld (m : Module) (cfg : Config) : M World := do
 /-- Atoms are state predicates and actions of a step (`Ref/Behavior.lean`). -/
 abbrev Formula := Ltl (Expr × Env)
 
-/-- Whether an expression is temporal, its definitions expanded. -/
-partial def temporal (c : Ctx) (ρ : Env) (depth : Nat) : Expr → Bool
-  | .op o args =>
-    ["[]", "<>", "~>", "WF_", "SF_"].contains o || args.any (temporal c ρ depth) ||
-    (depth > 0 && match c.lookup ρ o with
-      | some (.op _ body ρ') => temporal c ρ' (depth - 1) body
-      | _ => false)
-  | .name x => depth > 0 && match c.lookup ρ x with
-    | some (.expr e ρ') | some (.op [] e ρ') => temporal c ρ' (depth - 1) e
-    | _ => false
-  | .letIn _ _ d b => temporal c ρ depth d || temporal c ρ depth b
-  | .bind _ _ s b => temporal c ρ depth s || temporal c ρ depth b
-  | .case arms o => arms.any (fun (p, e) => temporal c ρ depth p || temporal c ρ depth e) ||
-      (o.map (temporal c ρ depth)).getD false
-  | _ => false
+/-- Whether an expression is temporal, its definitions expanded: each of
+the world's once, as one found not temporal stays so. -/
+partial def temporal (c : Ctx) (ρ : Env) (depth : Nat) (e : Expr) : Bool :=
+  (go ρ depth e).run' [] |>.run
+where
+  -- `x`'s body `b`, in `ρ'`, unless `x`, a definition of the world, was expanded before
+  expand (ρ : Env) (x : String) (ρ' : Env) (depth : Nat) (b : Expr) : StateM (List String) Bool := do
+    if (ρ.lookup x).isNone then
+      if (← get).contains x then return false
+      modify (x :: ·)
+    go ρ' depth b
+  go (ρ : Env) (depth : Nat) : Expr → StateM (List String) Bool
+    | .op o args => do
+      if ["[]", "<>", "~>", "WF_", "SF_"].contains o then return true
+      if ← args.anyM (go ρ depth) then return true
+      if depth == 0 then return false
+      match c.lookup ρ o with
+      | some (.op _ body ρ') => expand ρ o ρ' (depth - 1) body
+      | _ => return false
+    | .name x => do
+      if depth == 0 then return false
+      match c.lookup ρ x with
+      | some (.expr e ρ') | some (.op [] e ρ') => expand ρ x ρ' (depth - 1) e
+      | _ => return false
+    | .letIn _ _ d b => do pure ((← go ρ depth d) || (← go ρ depth b))
+    | .bind _ _ S b => do pure ((← go ρ depth S) || (← go ρ depth b))
+    | .case arms o => do
+      if ← arms.anyM (fun (p, e) => do pure ((← go ρ depth p) || (← go ρ depth e))) then return true
+      match o with
+      | some e => go ρ depth e
+      | none => return false
+    | _ => return false
 
 /-- `f /\ g`, a constant side deciding it or dropped. -/
 def Ltl.conj : Ltl α → Ltl α → Ltl α
