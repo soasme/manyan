@@ -21006,6 +21006,8 @@ static int fingerprinting;
 static uint64_t *outside;   /* pairs of words; 0, 0 for none */
 static size_t noutside, capoutside;
 static int outside_on;      /* 1 kept, 2 not, 0 unknown */
+static uint64_t *outside_cur;   /* the expanded state's variables' hashes, and the value hashed, by threes */
+static unsigned outside_epoch, outside_frees;
 
 static int outside_hash(Value *v, uint64_t *h) {
     switch (v->kind) {
@@ -21040,8 +21042,23 @@ static int outside_held(Value **st, int add) {
             if (invariants[i].possible || (expr_scan(invariants[i].expr) & (SCAN_IMPURE | SCAN_PRINTS))) outside_on = 2;
     }
     if (outside_on == 2 || tracking) return 0;
+    /* Each variable's value hashed on its own, the state's kept for its
+       expansion: a successor shares most of them. */
+    if (outside_epoch != memo_epoch || outside_frees != value_frees || !outside_cur) {
+        outside_epoch = memo_epoch, outside_frees = value_frees;
+        outside_cur = xrealloc(outside_cur, sizeof *outside_cur * 3 * (size_t)nvars);
+        memset(outside_cur, 0, sizeof *outside_cur * 3 * (size_t)nvars);
+    }
     uint64_t h[2] = {1, 2};
-    for (int i = 0; i < nvars; i++) if (!outside_hash(st[i], h)) return 0;
+    for (int i = 0; i < nvars; i++) {
+        uint64_t *c = outside_cur + 3 * i, v[2] = {3, 4};
+        if (c[2] == (uintptr_t)st[i]) v[0] = c[0], v[1] = c[1];   /* the value at that address, while none is freed */
+        else {
+            if (!outside_hash(st[i], v)) return 0;
+            if (cur_state && st[i] == cur_state[i]) c[0] = v[0], c[1] = v[1], c[2] = (uintptr_t)st[i];
+        }
+        h[0] = wymix(h[0] ^ v[0], 0x2d358dccaa6c78a5ULL), h[1] = wymix(h[1] ^ v[1], 0x8bb84b93962eacc9ULL);
+    }
     if (!h[0] && !h[1]) h[0] = 1;
     if (2 * (noutside + 1) > capoutside) {
         if (capoutside >= (size_t)1 << 23) return 0;   /* 128 MB: none more */
@@ -37924,7 +37941,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
+    Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
