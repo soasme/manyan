@@ -19238,9 +19238,25 @@ static int fg_plain(Value *v) {
     }
 }
 
+/* fg_plain, but for the parts v shares with old, a value of a state kept,
+   which fingerprinted. */
+static int fg_plain_after(Value *v, Value *old) {
+    if (v == old) return 1;
+    if (!old || old->kind != v->kind || old->n != v->n) return fg_plain(v);
+    switch (v->kind) {
+    case V_FCN:
+        if (v->u.fcn.keys != old->u.fcn.keys)
+            for (int i = 0; i < v->n; i++) if (!fg_plain_after(v->u.fcn.keys[i], old->u.fcn.keys[i])) return 0;
+        /* fall through */
+    case V_TUPLE: for (int i = 0; i < v->n; i++) if (!fg_plain_after(v->u.fcn.vals[i], old->u.fcn.vals[i])) return 0; return 1;
+    case V_SET: for (int i = 0; i < v->n; i++) if (!fg_plain_after(v->u.set.elems[i], old->u.set.elems[i])) return 0; return 1;
+    default: return fg_plain(v);
+    }
+}
+
 static int fg_emit(void) {
     if (fg_assigned != nvars) fg_bail();   /* the interpreter reports it */
-    for (int i = 0; i < nvars; i++) if (succ[i] != cur_state[i] && !fg_plain(succ[i])) fg_bail();
+    for (int i = 0; i < nvars; i++) if (!fg_plain_after(succ[i], cur_state[i])) fg_bail();
     if (fg_nout == fg_capout) fg_out = xrealloc(fg_out, sizeof *fg_out * (size_t)(fg_capout = fg_capout ? 2 * fg_capout : 64));
     fg_out[fg_nout++] = memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars);
     return 0;
