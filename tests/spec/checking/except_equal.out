@@ -1,0 +1,36 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Action property Prop is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ f = <<0, 0, 0>>
+/\ n = 0
+/\ r = [a |-> 0, b |-> 0]
+/\ t = <<0, 0>>
+
+State 2: <Next line 8, col 12 to line 8, col 109 of module except_equal>
+/\ f = <<0, 1, 0>>
+/\ n = 1
+/\ r = [a |-> 0, b |-> 1]
+/\ t = <<1, 0>>
+
+State 3: <Next line 9, col 12 to line 9, col 75 of module except_equal>
+/\ f = <<1, 1, 1, 1>>
+/\ n = 2
+/\ r = [a |-> 0, b |-> 1]
+/\ t = <<1, 0>>
+
+State 4: <Next line 10, col 12 to line 10, col 76 of module except_equal>
+/\ f = <<1, 1, 1, 2>>
+/\ n = 3
+/\ r = [a |-> 0, b |-> 1]
+/\ t = <<1, 0>>
+
+State 5: <Next line 11, col 12 to line 11, col 76 of module except_equal>
+/\ f = <<3, 1, 1, 2>>
+/\ n = 4
+/\ r = [a |-> 0, b |-> 1]
+/\ t = <<1, 0>>
+
+5 states generated, 5 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 13

@@ -19361,6 +19361,28 @@ FRUN(fr_except) {
     return g;
 }
 
+/* x = [g EXCEPT ![k] = e] (fr_eq of fr_except of one key, as fast_update
+   finds it): where x has g's domain as g keeps it, compared with g at
+   each other key, in veq's order, the new value not made. */
+FRUN(fr_eq_except) {
+    Fast *u = f->a[1];
+    Value *x = RUN(f->a[0]), *g = x ? RUN(u->a[0]) : NULL, *key = g ? RUN(u->a[1]) : NULL;
+    if (!key || (g->kind != V_FCN && g->kind != V_TUPLE) || (g->made == MADE_RECORD && key->kind != V_STR) || (g->kind == V_TUPLE && key->kind != V_INT)) return NULL;
+    int k = fcn_index(g, key);
+    if (k < 0) return NULL;
+    Value *at = fast_at, *saved = at_value;
+    fast_at = at_value = g->u.fcn.vals[k];
+    Value *nv = RUN(u->a[2]);
+    fast_at = at, at_value = saved;
+    if (!nv) return NULL;
+    int same;
+    if (x->kind == g->kind && x->n == g->n && x->range == g->range && x->made == g->made && (x->kind == V_TUPLE || x->u.fcn.keys == g->u.fcn.keys)) {
+        same = 1;
+        for (int i = 0; i < x->n && same; i++) same = fast_eq(x->u.fcn.vals[i], i == k ? nv : g->u.fcn.vals[i]);
+    } else same = fast_eq(x, fcn_update(g, k, key, nv));
+    return BOOLV(same == !f->i);
+}
+
 /* [a |-> x, ...]: its fields sorted when compiled, v->u.fcn.keys, which
    each record shares; slot[i] the place of the i-th field. */
 FRUN(fr_record) {
@@ -19897,6 +19919,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     case K_EQ: case K_NEQ:
         if (!(f = fast_args(fr_eq, e->args, 2, env))) return NULL;
         f->i = e->kind == K_NEQ;
+        if (f->a[1]->run == fr_except && f->a[1]->i == 1 && f->a[1]->slot[0] == 1) f->run = fr_eq_except;
         return f;
     case K_IN: case K_NOTIN:
         if (e->args[1]->kind == K_DOMAIN) {
