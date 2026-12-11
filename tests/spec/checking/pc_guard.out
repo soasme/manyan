@@ -1,0 +1,31 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to check equality of integer 7 with non-integer:
+"a"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ n = 0
+/\ pc = <<"a", "a">>
+
+State 2: <A(1) line 8, col 12 to line 10, col 24 of module pc_guard>
+/\ n = 1
+/\ pc = <<"b", "a">>
+
+State 3: <B(1) line 11, col 12 to line 13, col 24 of module pc_guard>
+/\ n = 2
+/\ pc = <<"a", "a">>
+
+State 4: <A(2) line 8, col 12 to line 10, col 24 of module pc_guard>
+/\ n = 3
+/\ pc = <<"a", "b">>
+
+State 5: <B(2) line 11, col 12 to line 13, col 24 of module pc_guard>
+/\ n = 4
+/\ pc = <<"a", 7>>
+
+20 states generated, 13 distinct states found, 3 states left on queue.
+The depth of the complete state graph search is 6.
+exit 75

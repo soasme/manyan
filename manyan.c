@@ -20780,7 +20780,15 @@ formula:
     return g;
 }
 
-typedef struct { GNode *root; int slots; } FastAct;
+/* An action compiled. Its guard: a first conjunct v[k] = "label", as
+   PlusCal's pc[self] = "label", with v variable gvar and k an atom fixed
+   for the action (gkind, gkey), found at index gidx of v's value last;
+   guarded is 0 until looked for, then 1 if it has one, else -1. */
+typedef struct {
+    GNode *root;
+    int slots, guarded, gvar, gkind, gidx;
+    int64_t gkey, glabel;
+} FastAct;
 static FastAct fast_act_none;
 
 /* Action a's compiled form, or NULL. */
@@ -20818,6 +20826,39 @@ static FastAct *fast_act(Action *a) {
         a->fast = fa;
     }
     return a->fast == &fast_act_none ? NULL : a->fast;
+}
+
+/* Looks for fa's guard, as fast_expand runs it. */
+static void guard_find(FastAct *fa, Value **s) {
+    GNode *g = fa->root->gen == gn_and ? fa->root->a[0] : fa->root;
+    fa->guarded = -1;
+    if (g->gen != gn_formula) return;
+    Fast *q = gform(g), *ap = q->a[0], *key, *label = q->a[1];
+    if (q->run != fr_eq || q->i || label->run != fr_const || label->v->kind != V_STR || ap->run != fr_apply ||
+        ap->a[0]->run != fr_var || ((key = ap->a[1])->run != fr_const && key->run != fr_envref)) return;
+    Value *k = RUN(key);
+    if (!k || k->kind > V_MODEL) return;
+    fa->gvar = ap->a[0]->i, fa->gkind = k->kind, fa->gkey = k->u.i, fa->glabel = label->v->u.i, fa->gidx = 0;
+    fa->guarded = 1;
+}
+
+/* Whether fa's guard is FALSE in the current state: v's value is a
+   function with key k, at which it has a string other than the label. */
+static int guard_fails(FastAct *fa) {
+    Value *g = cur_state[fa->gvar];
+    if (g->kind == V_TUPLE && fa->gkind == V_INT && fa->gkey >= 1 && fa->gkey <= g->n) {
+        Value *v = g->u.fcn.vals[fa->gkey - 1];
+        return v->kind == V_STR && v->u.i != fa->glabel;
+    }
+    if (g->kind != V_FCN) return 0;
+    int i = fa->gidx;
+    if (i >= g->n || (int)g->u.fcn.keys[i]->kind != fa->gkind || g->u.fcn.keys[i]->u.i != fa->gkey) {
+        for (i = 0; i < g->n && ((int)g->u.fcn.keys[i]->kind != fa->gkind || g->u.fcn.keys[i]->u.i != fa->gkey); i++) {}
+        if (i == g->n) return 0;
+        fa->gidx = i;
+    }
+    Value *v = g->u.fcn.vals[i];
+    return v->kind == V_STR && v->u.i != fa->glabel;
 }
 
 static int *fg_first, *fg_last, fg_capacts;   /* each action's successors in fg_out; fg_first -1 if the interpreter's */
@@ -20858,6 +20899,11 @@ static int fast_expand(int from) {
         fg_open = actions[a].c.env != NULL, fg_slots = &fa->slots;
         fast_ctx = actions[a].c;
         Value **s = slots;
+        if (!fa->guarded) guard_find(fa, s);
+        if (fa->guarded > 0 && guard_fails(fa)) {
+            fg_last[a] = fg_nout;
+            continue;
+        }
         fa->root->gen(fa->root, s, NULL);
         fg_last[a] = fg_nout;
     }
