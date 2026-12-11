@@ -1657,7 +1657,6 @@ static int vcmp(Value *a, Value *b) {
         return a->u.i < b->u.i ? -1 : a->u.i > b->u.i;
     }
     if (is_fcn(a) && is_fcn(b)) {
-        if (a->made == MADE_RECORD && !as_record(b)) compare_error(a, b);
         if (a->n != b->n) return a->n < b->n ? -1 : 1;
         fp_enter(src);
         Value *k = not_interval_key(a, b);
@@ -1737,7 +1736,6 @@ static int veq(Value *a, Value *b) {
     Expr *src = value_source(a);   /* named in an error in its parts, as vcmp */
     int same = 1;
     if (is_fcn(a) && is_fcn(b)) {
-        if (a->made == MADE_RECORD && !as_record(b)) equality_error(a, b);
         if (a->n != b->n) return 0;
         fp_enter(src);
         Value *k = not_interval_key(a, b);
@@ -1992,7 +1990,6 @@ static Value *enumerate_functions(Value **dom, int nd, Value *rng, int range) {
 static _Noreturn void count_infinite(Value *s);
 
 static Value *cup_merge(Value *a, Value *b);
-static int record_mismatch(Value *a, Value *b);
 static _Noreturn void sort_error(Value *a, Value *b);
 static Value **elements_slot(Value *s);
 static Value *enumerate_lazy(Value *s);
@@ -2235,7 +2232,7 @@ static Value *enumerate_lazy(Value *s) {
             if (!is_set(a) || user_set(a) || !is_set(b) || user_set(b))
                 fail("Attempted to enumerate S \\cup T when S:\n%s\nand T:\n%s\nare not both enumerable", pretty(a), pretty(b));
             Value *ea = enumerate(a), *eb = enumerate(b);
-            if (kinds_differ(ea, eb) || record_mismatch(ea, eb)) sort_error(a, b);
+            if (kinds_differ(ea, eb)) sort_error(a, b);
             bounded((int64_t)ea->n + eb->n);   /* TLC's vector holds both, the same twice */
             set = cup_merge(a, b);
         } else if (s->lazy == L_CAP) {
@@ -2590,36 +2587,13 @@ static int kinds_differ(Value *a, Value *b) {
     return ka >= 0 && kb >= 0 && ka != kb;
 }
 
-static int has_record(Value *s) {
-    for (int i = 0; i < s->n; i++)
-        if (s->u.set.elems[i]->kind == V_FCN && s->u.set.elems[i]->made == MADE_RECORD) return 1;
-    return 0;
-}
-
-static int has_non_record(Value *s) {
-    for (int i = 0; i < s->n; i++) {
-        Value *e = s->u.set.elems[i];
-        if (e->kind == V_LAMBDA) e = realize(e);
-        if (is_fcn(e) && !as_record(e)) return 1;
-    }
-    return 0;
-}
-
-/* 1 if a has a record and b a non-record function, -1 if vice versa, 0 else. */
-static int record_mismatch(Value *a, Value *b) {
-    if (elem_kind(a) != V_FCN || elem_kind(b) != V_FCN) return 0;
-    if (has_record(a) && has_non_record(b)) return 1;
-    if (has_record(b) && has_non_record(a)) return -1;
-    return 0;
-}
-
 /* S \cup T of two finite sets, enumerated. */
 static Value *cup_merge(Value *s, Value *b) {
     Value *a = enumerate(s);
     b = enumerate(b);
     if (!b->n) return a;
     if (!a->n) return b;
-    if (kinds_differ(a, b) || record_mismatch(a, b) > 0) cup_error(s->kind == V_INTERVAL ? s : a, b);
+    if (kinds_differ(a, b)) cup_error(s->kind == V_INTERVAL ? s : a, b);
     /* Both are sorted: merge them. */
     Value *r = mk_set(a->n + b->n);
     Value **x = a->u.set.elems, **y = b->u.set.elems, **out = r->u.set.elems;
@@ -2669,11 +2643,6 @@ static Value *set_union(Value *a, Value *b) {
     if (reducible(a) && reducible(b)) {
         if (unsorted(a) || unsorted(b)) return cup_unsorted(a, b);
         Value *ea = enumerate(a), *eb = enumerate(b);
-        if (ea->n && eb->n && record_mismatch(ea, eb) < 0) {
-            for (int j = 0; j < eb->n; j++)
-                for (int i = 0; i < ea->n; i++) veq(ea->u.set.elems[i], eb->u.set.elems[j]);
-            return lazy_op(L_CUP, a, b);
-        }
         Value *r = cup_merge(a, b);
         bounded(r->n);
         return r;
@@ -12028,7 +11997,7 @@ static int json_traced;  /* -dumpTrace json: TLC reads its _JsonTrace, which nam
 static const char *first_trace;   /* the first -dumpTrace's format, whose postcondition TLC checks first */
 
 /* The codes TLC and SANY know: TLC's EC constants and SANY's ErrorCode
-   values, as ranges, as of TLC ee917f6. */
+   values, as ranges, as of TLC 6926ea7. */
 static const int known_codes[][2] = {
     {-123456, -123456}, {-1, 0}, {1000, 1003}, {1005, 1005}, {1101, 1102}, {2000, 2001}, {2100, 2149},
     {2154, 2274}, {2279, 2288}, {2300, 2301}, {2400, 2405}, {2501, 2502}, {2772, 2780}, {3000, 3002},
@@ -19842,8 +19811,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1796535005), mk_str(intern("2026-12-06T05:30:05.2Z")), mk_int(9109),
-                     mk_str(intern("ee917f6")), mk_str(intern("2026.12.06.053005"))};
+    Value *vals[] = {mk_int(1796950389), mk_str(intern("2026-12-11T00:53:09.227Z")), mk_int(9114),
+                     mk_str(intern("6926ea7")), mk_str(intern("2026.12.11.005309"))};
     return mk_record(5, names, vals);
 }
 

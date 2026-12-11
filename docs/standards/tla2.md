@@ -26,7 +26,7 @@ observable results. It follows *Specifying Systems* (Lamport, 2002) and the
 TLA⁺ Version 2 language changes. Where those leave a choice open (the order
 in which values print, which errors are reported, how many states are
 counted), this version follows TLC 1.8.0 (tla2tools v1.8.0, built from
-commit ee917f6).
+commit 6926ea7).
 
 The proof language (§12) is parsed only as far as needed to skip it.
 

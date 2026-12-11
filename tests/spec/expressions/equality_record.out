@@ -1,6 +1,4 @@
-Error: Evaluating assumption line 4, col 8 to line 4, col 32 of module equality_record failed.
-Attempted to check equality of record:
-[a |-> 1]
-with non-record
-<<1>>
+Error: Evaluating assumption line 5, col 8 to line 5, col 32 of module equality_record failed.
+Attempted to compare an integer with non-integer:
+"a".
 exit 10

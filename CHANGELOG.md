@@ -1,5 +1,11 @@
 Unreleased:
 
+- The oracle is TLC 1.8.0 at 6926ea7, the v1.8.0 release's jar now: as
+  it, a record and a tuple, or another function it does not make a record
+  of, compare as functions, where both refused to (`[a |-> 1] = <<1, 2>>`
+  is `FALSE`, `{<<1, 2>>, [a |-> 1]}` has 2 elements); of one length, the
+  record's string keys meet the other's integers, which TLC cannot
+  compare. `TLCGet("revision")` is 6926ea7's.
 - With `-workers N`, a check that takes one process all the same
   (`-simulate`, `-dump`, `-coverage` with `SYMMETRY`, `VIEW` or
   `-continue`, a build that cannot fork) warns so on standard error as it

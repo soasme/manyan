@@ -1,9 +1,6 @@
-Error: Evaluating assumption line 5, col 8 to line 5, col 79 of module union_record_tuple failed.
-Attempted to apply the operator overridden by the Java method
-public static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),
-but it produced the following error:
-Attempted to compare record:
-[a |-> 5, b |-> FALSE]
-with non-record
-<<-3>>
-exit 10
+2
+Finished computing initial states: 0 distinct states generated.
+Model checking completed. No error has been found.
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 0
