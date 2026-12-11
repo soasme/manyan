@@ -3000,6 +3000,7 @@ struct Def {
     const char *notes;    /* the comments before it, for annotations: @type */
     int part;             /* a copy whose body is part of the original's, as an instance sees it (in_instance) */
     struct Fast *fast;    /* D_OP without parameters: its fast node, which fast checks share */
+    signed char fast_level;   /* fast_level of its body, plus 1; 0 unknown, -1 being found */
 };
 
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c);
@@ -12139,6 +12140,7 @@ static int nexcept_seen;
    with -tool, which leaves the line out. */
 static void warn_except(Expr *e) {
     if (!warns(2144)) return;
+    if (silent_errors) raise_error();   /* a try: the evaluation it falls back on warns */
     if (in_worker) worker_cannot();   /* the search prints in order */
     Buf b = {0};
     buf_puts(&b, warned || tool ? "+" : "-");
@@ -16113,14 +16115,14 @@ static int enabled(Expr *a, Ctx c) {
 /* The next-state action split at its disjunctions, constant existential
    quantifiers, and the definitions it uses; each part is named by the
    definition it belongs to and located by its expression (Output §5.1). */
-typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; } Action;   /* op: the definition whose arguments label it; cov: its coverage */
+typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *fast; } Action;   /* op: the definition whose arguments label it; cov: its coverage; fast: its fast_gen form, once tried */
 
 static Action *actions;
 static int nactions;
 
 static void add_action(Expr *e, Ctx c, int name, Expr *loc, Def *op) {
     actions = xrealloc(actions, sizeof(Action) * (size_t)(nactions + 1));
-    actions[nactions] = (Action){e, c, name, loc, op, NULL};
+    actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL};
     nactions++;
 }
 
@@ -18515,8 +18517,8 @@ typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; } FEnv;
 
 typedef struct { Fast *root; } FastCheck;
 
-static int fast_slots, fast_budget, fast_depth;   /* slots: of all checks, which share definitions' nodes */
-static unsigned fast_stamp;   /* the checks of one state: a definition's value found in them stays */
+static int fast_slots, fast_budget, fast_depth;   /* slots: of the check, guards or action being compiled */
+static unsigned fast_stamp;   /* the state cur_state is: a definition's value found for it stays (fr_kept) */
 static int fast_open;         /* compiling guards: a name not bound here is the generator's */
 static Ctx fast_ctx;          /* evaluating guards: the generator's names */
 static Fast fast_none;   /* a check that does not compile */
@@ -18529,6 +18531,7 @@ static inline int fast_atom(Value *v) { return v->kind <= V_MODEL; }
 FRUN(fr_const) { (void)s; return f->v; }
 FRUN(fr_var) { (void)s; return cur_state[f->i]; }
 FRUN(fr_slot) { return s[f->i]; }
+FRUN(fr_primed) { (void)s; return succ[f->i]; }   /* x' in an action: its value, NULL until assigned */
 FRUN(fr_envref) {
     (void)s;
     Env *b = env_find(fast_ctx.env, f->e->def);
@@ -18587,6 +18590,12 @@ static int fast_in(Value *x, Value *t) {
     }
     if (t->kind == V_LAZY) switch (t->lazy) {
     case L_NAT: if (x->kind == V_INT) return x->u.i >= 0; break;
+    case L_SEQ:   /* each value in the base, in order */
+        if (x->kind == V_TUPLE) {
+            for (int i = 0; i < x->n; i++) if (!fast_in(x->u.fcn.vals[i], t->u.l.a)) return 0;
+            return 1;
+        }
+        break;
     case L_INT: if (x->kind == V_INT) return 1; break;
     case L_SUBSET:   /* each element in the base, in order */
         if (x->kind == V_SET) {
@@ -18631,6 +18640,24 @@ static int fast_in(Value *x, Value *t) {
     }
     }
     return set_member(x, t);
+}
+/* x \in DOMAIN g, for g a tuple or a function: by its keys where x is
+   one of them or of their one kind, else as its domain's set_member. */
+FRUN(fr_indomain) {
+    Value *x = RUN(f->a[0]), *g = x ? RUN(f->a[1]) : NULL;
+    if (!g || (g->kind != V_TUPLE && g->kind != V_FCN)) return NULL;
+    int in;
+    if (g->kind == V_TUPLE && x->kind == V_INT) in = x->u.i >= 1 && x->u.i <= g->n;
+    else if (g->kind == V_FCN && fast_atom(x) && x->kind != V_MODEL) {
+        int i = 0, same = 1;
+        for (; i < g->n; i++) {
+            Value *k = g->u.fcn.keys[i];
+            if (k->kind != x->kind) same = 0;
+            else if (k->u.i == x->u.i) break;
+        }
+        in = i < g->n ? 1 : same ? 0 : set_member(x, fcn_domain(g));
+    } else in = set_member(x, fcn_domain(g));
+    return BOOLV(in == !f->i);
 }
 FRUN(fr_in) {
     Value *x = RUN(f->a[0]), *t = x ? RUN(f->a[1]) : NULL;
@@ -18679,10 +18706,12 @@ FRUN(fr_intop) {
     }
     return NULL;
 }
-/* A definition without parameters: TRUE or FALSE, once for the checks of a state. */
-FRUN(fr_kept) {
+/* A definition without parameters, of state level: TRUE or FALSE, once for a state. */
+FRUN(fr_kept) {   /* its own i slots, as checks share it */
     if (f->stamp == fast_stamp) return f->v;
-    Value *v = RUN(f->a[0]);
+    Value *own[f->i + 1];
+    Value *v = f->a[0]->run(f->a[0], own);
+    (void)s;
     if (v && v->kind == V_BOOL) f->stamp = fast_stamp, f->v = v;
     return v;
 }
@@ -18796,8 +18825,56 @@ static Fast *fast_interp(Expr *e, FEnv *env) {
     return f;
 }
 
-/* e's value, computed now, if it is closed and constant and computing it
-   has no effect and does not fail. */
+/* The level of e by what it reads, for the fast checks: 0 if no variable,
+   1 if variables, 2 if a primed one or an action, through the definitions
+   it calls; a native by its arguments. Where unsure, 2. (expr_level is
+   SANY's, which takes a standard operator's level from its stand-in body.) */
+static int fast_level(Expr *e);
+static int def_fast_level(Def *d) {
+    if (d->native || (d->kind == D_CONST && !d->replacement)) return 0;
+    if (d->kind != D_OP || !d->body || d->fast_level < 0) return 2;   /* < 0: recursive */
+    if (!d->fast_level) {
+        d->fast_level = -1;
+        int b = fast_level(d->body);
+        for (int i = 0; i < d->nb; i++) { int x = fast_level(d->bounds[i].set); if (x > b) b = x; }
+        d->fast_level = (signed char)(b + 1);
+    }
+    return d->fast_level - 1;
+}
+
+static int fast_level(Expr *e) {
+    if (!e) return 0;
+    int l = 0;
+    switch (e->kind) {
+    case K_DECL:
+        if (e->def->kind == D_CONST && e->def->replacement) return def_fast_level(e->def->replacement);
+        l = e->def->kind == D_VAR ? 1 : e->def->kind == D_CONST ? 0 : 2;
+        break;
+    case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT: case K_INSTCALL: case K_PARAMCALL:
+    case K_ALWAYS: case K_EVENTUALLY: case K_LEADSTO: case X_WF: case X_SF: case K_WHILE: case X_TFORALL: case X_TEXISTS:
+    case K_ENABLED:
+        return 2;
+    case K_CALL: case X_OPREF: {
+        Def *d = e->def;
+        if (!d) return 2;
+        if (d->replacement) d = d->replacement;
+        if (!d->native && d->kind != D_PARAM && d->local != 2) l = def_fast_level(d);
+        break;
+    }
+    default: break;
+    }
+    for (int i = 0; i < e->n && l < 2; i++) { int x = fast_level(e->args[i]); if (x > l) l = x; }
+    for (int i = 0; i < e->nb && l < 2; i++) { int x = fast_level(e->bounds[i].set); if (x > l) l = x; }
+    if (e->kind == X_LET)
+        for (int i = 0; i < e->ndefs && l < 2; i++) { int x = fast_level(e->defs[i]->body); if (x > l) l = x; }
+    if (e->kind == X_EXCEPT)
+        for (int i = 0; i < e->n - 1; i++)
+            for (int k = 0; k < e->paths[i].n; k++) { int x = fast_level(e->paths[i].keys[k]); if (x > l) l = x; }
+    for (int i = 0; i < e->nseg; i++)
+        for (int k = 0; k < e->segs[i].n; k++) { int x = fast_level(e->segs[i].args[k]); if (x > l) l = x; }
+    return l;
+}
+
 /* Whether e names what a binding or a LET stands for. */
 static int fast_names(Expr *e) {
     if (!e) return 0;
@@ -18814,9 +18891,11 @@ static int fast_names(Expr *e) {
     return 0;
 }
 
+/* e's value, computed now, if it is closed and constant and computing it
+   has no effect and does not fail. */
 static Value *fast_fold(Expr *e, FEnv *env) {
     FEnv *refs[64];
-    if (e->kind == K_BOUND || (fast_open && fast_names(e)) || fast_refs(e, env, refs, 0) != 0 || expr_level(e) != 0 || (expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS)))
+    if (e->kind == K_BOUND || (fast_open && fast_names(e)) || fast_refs(e, env, refs, 0) != 0 || fast_level(e) != 0 || (expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS)))
         return NULL;
     Value *volatile v = NULL;
     EvalState es = eval_save();
@@ -18837,12 +18916,19 @@ static Fast *fast_args(FastFn run, Expr **args, int n, FEnv *env) {
     return f;
 }
 
+/* Whether a call of d can bind its parameters to the arguments' values:
+   not where its body primes what an argument reads. */
+static int inlinable(Def *d, Expr **args, int n) {
+    if (n != d->nparams || fast_depth > 32) return 0;
+    for (int i = 0; i < n; i++) if (d->params[i]->arity || (fast_level(args[i]) && fast_level(d->body) > 1)) return 0;
+    return 1;
+}
+
 /* A call of d, inlined: its body with its parameters bound by name to
    the arguments, in scope, the names around a LET's operator. */
 static Fast *fast_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
-    if (n != d->nparams || fast_depth > 32) return NULL;
+    if (!inlinable(d, args, n)) return NULL;
     for (int i = 0; i < n; i++) {
-        if (d->params[i]->arity) return NULL;
         FEnv *b = xcalloc(1, sizeof *b);
         if (!(b->f = fast_compile(args[i], env))) return NULL;
         b->d = d->params[i], b->next = scope, scope = b;
@@ -18889,12 +18975,26 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             return f;
         }
         if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
-            if (e->n || !(f = fast_inline(d, NULL, 0, NULL, env))) return e->n ? fast_inline(d, e->args, e->n, NULL, env) : NULL;
+            if (e->n || fast_level(d->body) > 1) return fast_inline(d, e->args, e->n, NULL, env);
             if (!d->fast) {   /* one node for each definition, which all checks share */
-                d->fast = fast_node(fr_kept, 1);
-                d->fast->a[0] = f;
+                int slots = fast_slots, open = fast_open;
+                fast_slots = 0, fast_open = 0;
+                f = fast_inline(d, NULL, 0, NULL, NULL);
+                if (f && fast_slots <= 256) {
+                    d->fast = fast_node(fr_kept, 1);
+                    d->fast->a[0] = f;
+                    d->fast->i = fast_slots;
+                } else d->fast = &fast_none;
+                fast_slots = slots, fast_open = open;
             }
-            return d->fast;
+            return d->fast == &fast_none ? fast_interp(e, env) : d->fast;
+        }
+        return fast_interp(e, env);
+    case K_PRIME:
+        if (e->args[0]->kind == K_DECL && e->args[0]->def->kind == D_VAR && e->args[0]->def->var_index >= 0 && !e->args[0]->def->replacement) {
+            f = fast_node(fr_primed, 0);
+            f->i = e->args[0]->def->var_index;
+            return f;
         }
         return fast_interp(e, env);
     case K_AND: return fast_args(fr_and, e->args, e->n, env);
@@ -18907,6 +19007,12 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         f->i = e->kind == K_NEQ;
         return f;
     case K_IN: case K_NOTIN:
+        if (e->args[1]->kind == K_DOMAIN) {
+            Expr *args[2] = {e->args[0], e->args[1]->args[0]};
+            if (!(f = fast_args(fr_indomain, args, 2, env))) return NULL;
+            f->i = e->kind == K_NOTIN;
+            return f;
+        }
         if (!(f = fast_args(fr_in, e->args, 2, env))) return NULL;
         f->i = e->kind == K_NOTIN;
         return f;
@@ -18968,8 +19074,8 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
 /* c compiled, or &fast_none. */
 static FastCheck *fast_check(Check *c) {
     FastCheck *fc = NULL;
-    fast_budget = 20000, fast_depth = 0;
-    if (!c->ctx.env && !c->ctx.inst && !c->possible && !(expr_scan(c->expr) & (SCAN_IMPURE | SCAN_PRINTS)) && expr_level(c->expr) <= 1) {
+    fast_budget = 20000, fast_depth = 0, fast_slots = 0;
+    if (!c->ctx.env && !c->ctx.inst && !c->possible && !(expr_scan(c->expr) & (SCAN_IMPURE | SCAN_PRINTS)) && fast_level(c->expr) <= 1) {
         Fast *root = fast_compile(c->expr, NULL);
         if (root && root->run != fr_interp && root->run != fr_const && fast_slots <= 256) {
             fc = xcalloc(1, sizeof *fc);
@@ -19016,13 +19122,13 @@ static int fast_passable(Expr *e) {
    prime, compiled; a[n] past them, the passable ones first, i of them. */
 static Fast *fast_guards_of(Expr *e) {
     int n = 0;
-    while (n < e->n && e->args[n]->kind != K_BOUND && expr_level(e->args[n]) <= 1 &&
+    while (n < e->n && e->args[n]->kind != K_BOUND && fast_level(e->args[n]) <= 1 &&
            !(expr_scan(e->args[n]) & (SCAN_IMPURE | SCAN_PRINTS))) n++;
     if (!n) return &fast_none;
     Fast *g = fast_node(NULL, n);
-    fast_open = 1, fast_budget = 5000, fast_depth = 0;
+    fast_open = 1, fast_budget = 5000, fast_depth = 0, fast_slots = 0;
     for (int i = 0; i < n; i++)
-        if (!(g->a[i] = fast_compile(e->args[i], NULL))) { fast_open = 0; return &fast_none; }
+        if (!(g->a[i] = fast_compile(e->args[i], NULL)) || fast_slots > 256) { fast_open = 0; return &fast_none; }
     fast_open = 0;
     while (g->i < n && fast_passable(e->args[g->i])) g->i++;
     return g;
@@ -19044,6 +19150,7 @@ static int fast_guards(Expr *e, Ctx c) {
     sigjmp_buf here;
     handler = &here;
     silent_errors = 1;
+    Ctx outer = fast_ctx;
     fast_ctx = c;
     if (!sigsetjmp(here, 0)) {
         Value **s = slots;
@@ -19055,9 +19162,426 @@ static int fast_guards(Expr *e, Ctx c) {
         }
         if (i == g->n) r = g->i;
     }
-    fast_ctx = (Ctx){NULL, NULL};
+    fast_ctx = outer;
     eval_restore(es);
     return r;
+}
+
+/* ---------------------------------------------------------------- fast actions */
+
+/* An action compiled for speed: the generator's ways (gen_untracked) over
+   nodes in place of expressions, and fast nodes for what it evaluates.
+   Its successors are kept, then emitted in order once the action is done;
+   on any error, or a value it does not handle, they are dropped and the
+   interpreter generates the action as before, so what it finds and
+   reports, and in what order, stays the interpreter's. Each node has its
+   formula too, which the generator evaluates once every variable has a
+   value. */
+typedef struct GNode GNode;
+typedef struct GCont { GNode *g; struct GCont *next; } GCont;
+typedef int (*GenFn)(GNode *g, Value **s, GCont *k);
+struct GNode {
+    GenFn gen;
+    GNode **a;
+    int n;
+    int var;        /* assigned, or kept */
+    Fast *f;        /* the formula, compiled when first needed (gform) */
+    Expr *e;        /* what it is compiled from, and where */
+    FEnv *env;
+    Fast *x;        /* what it evaluates: a value, a condition, a set */
+    Fast **sets;    /* \E: each name's set */
+    int *slot;      /* \E: each name's slot */
+};
+
+static int fg_assigned;     /* the variables with a value */
+static int fg_open;         /* the action has names bound around it, the generator's (fast_open) */
+static int *fg_slots;       /* the slots of the action being generated */
+static Value ***fg_out;     /* the successors found */
+static int fg_nout, fg_capout;
+
+static _Noreturn void fg_bail(void) { raise_error(); }
+
+static inline Value *fg_run(Fast *f, Value **s) {
+    Value *v = RUN(f);
+    if (!v) fg_bail();
+    return v;
+}
+
+static inline int fg_bool(Fast *f, Value **s) {
+    Value *v = fg_run(f, s);
+    if (v->kind != V_BOOL) fg_bail();
+    return (int)v->u.i;
+}
+
+static Fast *gform(GNode *g) {
+    if (!g->f) {
+        int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
+        fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots;
+        g->f = fast_compile(g->e, g->env);
+        if (!g->f || fast_slots > 256) g->f = &fast_none;
+        else *fg_slots = fast_slots;
+        fast_budget = budget, fast_depth = depth, fast_open = open, fast_slots = slots;
+    }
+    if (g->f == &fast_none) fg_bail();
+    return g->f;
+}
+
+/* Whether v is made of values a state holds as they are: none kept as a
+   definition, which fingerprinting may fail on. */
+static int fg_plain(Value *v) {
+    switch (v->kind) {
+    case V_BOOL: case V_INT: case V_STR: case V_MODEL: case V_INTERVAL: return 1;
+    case V_FCN: for (int i = 0; i < v->n; i++) if (!fg_plain(v->u.fcn.keys[i])) return 0;   /* fall through */
+    case V_TUPLE: for (int i = 0; i < v->n; i++) if (!fg_plain(v->u.fcn.vals[i])) return 0; return 1;
+    case V_SET: for (int i = 0; i < v->n; i++) if (!fg_plain(v->u.set.elems[i])) return 0; return 1;
+    default: return 0;
+    }
+}
+
+static int fg_emit(void) {
+    if (fg_assigned != nvars) fg_bail();   /* the interpreter reports it */
+    for (int i = 0; i < nvars; i++) if (succ[i] != cur_state[i] && !fg_plain(succ[i])) fg_bail();
+    if (fg_nout == fg_capout) fg_out = xrealloc(fg_out, sizeof *fg_out * (size_t)(fg_capout = fg_capout ? 2 * fg_capout : 64));
+    fg_out[fg_nout++] = memcpy(NEWN(Value *, nvars), succ, sizeof(Value *) * (size_t)nvars);
+    return 0;
+}
+
+/* gen_cont: the next conjunct; once every variable has a value, the rest
+   as formulas. */
+static int fg_cont(Value **s, GCont *k) {
+    if (!k) return fg_emit();
+    if (fg_assigned == nvars) {
+        for (; k; k = k->next) if (!fg_bool(gform(k->g), s)) return 0;
+        return fg_emit();
+    }
+    return k->g->gen(k->g, s, k->next);
+}
+
+static int fg_assign(int var, Value *v, Value **s, GCont *k) {
+    succ[var] = v;
+    fg_assigned++;
+    int r = fg_cont(s, k);
+    succ[var] = NULL;
+    fg_assigned--;
+    return r;
+}
+
+static int gn_formula(GNode *g, Value **s, GCont *k) { return fg_bool(gform(g), s) ? fg_cont(s, k) : 0; }
+
+static int gn_and(GNode *g, Value **s, GCont *k) {
+    GCont c[g->n];
+    for (int i = g->n - 1; i >= 1; i--) c[i] = (GCont){g->a[i], k}, k = &c[i];
+    return g->a[0]->gen(g->a[0], s, k);
+}
+
+static int gn_or(GNode *g, Value **s, GCont *k) {
+    for (int i = 0; i < g->n; i++) if (g->a[i]->gen(g->a[i], s, k)) return 1;
+    return 0;
+}
+
+static int gn_if(GNode *g, Value **s, GCont *k) {
+    GNode *b = g->a[fg_bool(g->x, s) ? 0 : 1];
+    return b->gen(b, s, k);
+}
+
+static int gn_implies(GNode *g, Value **s, GCont *k) {
+    return fg_bool(g->x, s) ? g->a[0]->gen(g->a[0], s, k) : fg_cont(s, k);
+}
+
+/* x' = e: e assigned to x, or the formula once x has a value. */
+static int gn_assign(GNode *g, Value **s, GCont *k) {
+    if (succ[g->var]) return gn_formula(g, s, k);
+    return fg_assign(g->var, fg_run(g->x, s), s, k);
+}
+
+/* x' \in S: each element in turn (gen_member). */
+static int gn_member(GNode *g, Value **s, GCont *k) {
+    if (succ[g->var]) return gn_formula(g, s, k);
+    Value *t = fg_run(g->x, s);
+    if (!is_set(t) || user_set(t) || (t->kind == V_LAZY && t->lazy == L_FILTER && !t->u.l.b)) fg_bail();
+    t = elements(t);
+    for (int i = 0; i < t->n; i++) if (fg_assign(g->var, t->u.set.elems[i], s, k)) return 1;
+    return 0;
+}
+
+/* UNCHANGED x: its value kept, or compared once it has one (unchanged_now). */
+static int gn_kept(GNode *g, Value **s, GCont *k) {
+    if (!succ[g->var]) return fg_assign(g->var, cur_state[g->var], s, k);
+    return fast_eq(cur_state[g->var], succ[g->var]) ? fg_cont(s, k) : 0;
+}
+FRUN(fr_kept_var) { (void)s; return succ[f->i] ? BOOLV(fast_eq(cur_state[f->i], succ[f->i])) : NULL; }
+
+/* \E: the bindings in for_bindings' order, the body for each. */
+static int gn_exists(GNode *g, Value **s, GCont *k) {
+    int nb = g->n;
+    Value *sets[16];
+    int index[16];
+    GNode *body = g->a[0];
+    for (int j = 0; j < nb; j++) {
+        Value *t = fg_run(g->sets[j], s);
+        if (!is_set(t) || user_set(t)) fg_bail();
+        if (nb == 1 && t->kind == V_INTERVAL) {
+            interval_size(t);
+            for (int64_t x = t->u.range.lo; x <= t->u.range.hi; x++) {
+                s[g->slot[0]] = mk_int(x);
+                if (body->gen(body, s, k)) return 1;
+            }
+            return 0;
+        }
+        sets[j] = enumerate(t);
+        index[j] = 0;
+        if (!sets[j]->n) return 0;
+    }
+    for (;;) {
+        for (int j = 0; j < nb; j++) s[g->slot[j]] = sets[j]->u.set.elems[index[j]];
+        if (body->gen(body, s, k)) return 1;
+        int j = 0;
+        for (; j < nb && ++index[j] == sets[j]->n; j++) index[j] = 0;
+        if (j == nb) return 0;
+    }
+}
+
+static GNode *gnode(GenFn gen, int n) {
+    GNode *g = xcalloc(1, sizeof *g);
+    g->gen = gen;
+    g->n = n;
+    g->a = n ? xcalloc((size_t)n, sizeof *g->a) : NULL;
+    return g;
+}
+
+/* The variable x of x', or -1. */
+static int primed_var(Expr *e) {
+    if (e->kind != K_PRIME || e->args[0]->kind != K_DECL) return -1;
+    Def *d = e->args[0]->def;
+    return d->kind == D_VAR && d->var_index >= 0 && !d->replacement ? d->var_index : -1;
+}
+
+/* Whether the generator could find a variable to assign in e, the left of
+   = or \in, through names it resolves (assignable). */
+static int may_assign(Expr *e) {
+    switch (e->kind) {
+    case K_PRIME: case K_BOUND: case K_INSTCALL: case X_LET: return 1;
+    case K_CALL: return e->n == 0;
+    default: return 0;
+    }
+}
+
+static GNode *gen_compile(Expr *e, FEnv *env);
+
+static GNode *gen_kept_of(Expr *e, FEnv *env, GNode **list, int *n) {
+    if (e->kind == X_TUPLE) {
+        for (int i = 0; i < e->n; i++) if (!gen_kept_of(e->args[i], env, list, n)) return NULL;
+        return list[0];
+    }
+    if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !e->def->replacement && e->def->local != 2 && e->def->body)
+        return gen_kept_of(e->def->body, env, list, n);
+    if (e->kind != K_DECL || e->def->kind != D_VAR || e->def->var_index < 0 || e->def->replacement || *n == 64) return NULL;
+    GNode *g = gnode(gn_kept, 0);
+    g->var = e->def->var_index;
+    g->f = fast_node(fr_kept_var, 0);
+    g->f->i = g->var;
+    return list[(*n)++] = g;
+}
+
+/* UNCHANGED e: each variable in turn, as a conjunction. */
+static GNode *gen_unchanged_of(Expr *e, FEnv *env) {
+    GNode *list[64];
+    int n = 0;
+    if (!gen_kept_of(e, env, list, &n)) return NULL;
+    if (n == 1) return list[0];
+    GNode *g = gnode(gn_and, n);
+    g->f = fast_node(fr_and, n);
+    for (int i = 0; i < n; i++) g->a[i] = list[i], g->f->a[i] = list[i]->f;
+    return g;
+}
+
+static GNode *gen_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
+    if (!inlinable(d, args, n)) return NULL;
+    for (int i = 0; i < n; i++) {
+        FEnv *b = xcalloc(1, sizeof *b);
+        if (!(b->f = fast_compile(args[i], env))) return NULL;
+        b->d = d->params[i], b->next = scope, scope = b;
+    }
+    fast_depth++;
+    GNode *g = gen_compile(d->body, scope);
+    fast_depth--;
+    return g;
+}
+
+static GNode *gen_compile(Expr *e, FEnv *env) {
+    if (!e || --fast_budget < 0) return NULL;
+    GNode *g = NULL;
+    Def *d = e->def;
+    FEnv *b;
+    switch (e->kind) {
+    case K_AND: case K_OR:
+        g = gnode(e->kind == K_AND ? gn_and : gn_or, e->n);
+        for (int i = 0; i < e->n; i++) if (!(g->a[i] = gen_compile(e->args[i], env))) return NULL;
+        break;
+    case X_IF: case K_IMPLIES:
+        g = gnode(e->kind == X_IF ? gn_if : gn_implies, e->kind == X_IF ? 2 : 1);
+        if (!(g->x = fast_compile(e->args[0], env))) return NULL;
+        for (int i = 0; i < g->n; i++) if (!(g->a[i] = gen_compile(e->args[i + 1], env))) return NULL;
+        break;
+    case X_EXISTS: {
+        int names = 0;
+        for (int i = 0; i < e->nb; i++) {
+            if (e->bounds[i].tuple || !e->bounds[i].set) return NULL;
+            names += e->bounds[i].n;
+        }
+        if (names > 15) return NULL;
+        g = gnode(gn_exists, 1);
+        g->n = names;
+        g->sets = xcalloc((size_t)names, sizeof *g->sets);
+        g->slot = xcalloc((size_t)names, sizeof *g->slot);
+        FEnv *inner = env;
+        for (int i = 0, j = 0; i < e->nb; i++) {
+            Fast *set = fast_compile(e->bounds[i].set, env);
+            if (!set) return NULL;
+            for (int m = 0; m < e->bounds[i].n; m++, j++) {
+                g->sets[j] = set;
+                Fast *sl = fast_node(fr_slot, 0);
+                sl->i = g->slot[j] = fast_slots++;
+                FEnv *nb = xcalloc(1, sizeof *nb);
+                nb->d = e->bounds[i].defs[m], nb->f = sl, nb->next = inner, inner = nb;
+            }
+        }
+        if (!(g->a[0] = gen_compile(e->args[0], inner))) return NULL;
+        break;
+    }
+    case X_LET: {
+        FEnv *inner = env;
+        for (int i = 0; i < e->ndefs; i++) {
+            Def *ld = e->defs[i];
+            if (ld->kind != D_OP || ld->recursive || !ld->body) return NULL;
+            FEnv *nb = xcalloc(1, sizeof *nb);
+            nb->d = ld;
+            if (!ld->nparams && !(nb->f = fast_compile(ld->body, inner))) return NULL;
+            nb->scope = inner;
+            nb->next = inner, inner = nb;
+        }
+        return gen_compile(e->args[0], inner);
+    }
+    case K_CALL:
+        if ((b = fenv_find(env, d))) return gen_inline(d, e->args, e->n, b->scope, env);   /* a LET's, its body generated */
+        if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
+            if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+            return gen_inline(d, e->args, e->n, NULL, env);
+        }
+        if (!d->native || d->replacement) return NULL;
+        break;
+    case K_EQ: case K_IN: {
+        int var = primed_var(e->args[0]);
+        if (var < 0) {
+            if (may_assign(e->args[0])) return NULL;
+            break;
+        }
+        g = gnode(e->kind == K_EQ ? gn_assign : gn_member, 0);
+        g->var = var;
+        if (!(g->x = fast_compile(e->args[1], env))) return NULL;
+        break;
+    }
+    case K_UNCHANGED:
+        if (!(g = gen_unchanged_of(e->args[0], env))) return NULL;
+        return g;
+    case K_NOT:
+        if (e->args[0]->kind == K_UNCHANGED) return NULL;
+        break;
+    case K_SUBSETEQ:
+        if (may_assign(e->args[0])) return NULL;
+        break;
+    case X_FORALL: case X_CASE: case K_BOUND: case K_PARAMCALL: case K_INSTCALL: case X_SQACT: case X_ANGLEACT: case K_CDOT:
+    case X_NUM: case X_STR:
+        return NULL;
+    default:
+        break;
+    }
+    if (!g) g = gnode(gn_formula, 0);
+    g->e = e, g->env = env;
+    return g;
+}
+
+typedef struct { GNode *root; int slots; } FastAct;
+static FastAct fast_act_none;
+
+/* Action a's compiled form, or NULL. */
+static FastAct *fast_act(Action *a) {
+    if (a->c.inst) return NULL;
+    if (!a->fast) {
+        FastAct *fa = &fast_act_none;
+        if (!(expr_scan(a->e) & (SCAN_IMPURE | SCAN_PRINTS))) {
+            fast_budget = 20000, fast_depth = 0, fast_open = a->c.env != NULL, fast_slots = 0;
+            GNode *g = gen_compile(a->e, NULL);
+            fast_open = 0;
+            if (g && fast_slots <= 256) {
+                fa = xcalloc(1, sizeof *fa);
+                fa->root = g;
+                fa->slots = fast_slots;
+            }
+        }
+        a->fast = fa;
+    }
+    return a->fast == &fast_act_none ? NULL : a->fast;
+}
+
+static int *fg_first, *fg_last;   /* each action's successors in fg_out; fg_first -1 if the interpreter's */
+
+/* The successors of the actions from the current state, from action
+   from on, as the compiled forms find them, before any is emitted, up to
+   one that fails or has none, which is left to the interpreter: what
+   follows it the interpreter may never reach. Generating has no effect,
+   so what is generated after a violation stops the search is only not
+   used. The action after the last generated. */
+static int fast_expand(int from) {
+    static int cap;
+    if (cap < nactions) fg_first = xrealloc(fg_first, sizeof(int) * (size_t)nactions), fg_last = xrealloc(fg_last, sizeof(int) * (size_t)nactions), cap = nactions;
+    fg_first[from] = -1;
+    if (gen_emit != next_emit || gen_init || shifted || slicing || simulating || coverage >= 0 || tracking) return from + 1;
+    Value *slots[256];
+    volatile int a = from;
+    Ctx outer = fast_ctx;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    fg_nout = 0;
+    next_state = gen_target = succ;
+    memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+    if (sigsetjmp(here, 0)) {   /* action a failed */
+        fast_ctx = outer;
+        eval_restore(es);
+        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+        fg_first[a] = -1;
+        return a + 1;
+    }
+    handler = &here;
+    silent_errors = 1;
+    for (; a < nactions; a++) {
+        FastAct *fa = fast_act(&actions[a]);
+        fg_first[a] = -1;
+        if (!fa) break;
+        cur_action = a;
+        fg_first[a] = fg_nout, fg_assigned = 0;
+        fg_open = actions[a].c.env != NULL, fg_slots = &fa->slots;
+        fast_ctx = actions[a].c;
+        Value **s = slots;
+        fa->root->gen(fa->root, s, NULL);
+        fg_last[a] = fg_nout;
+    }
+    fast_ctx = outer;
+    eval_restore(es);
+    return a < nactions ? a + 1 : a;
+}
+
+/* Emits the successors of action a fast_expand found; 0 if it left a to
+   the interpreter. */
+static int fast_emit(int a) {
+    if (fg_first[a] < 0) return 0;
+    for (int i = fg_first[a]; i < fg_last[a]; i++) {
+        memcpy(succ, fg_out[i], sizeof(Value *) * (size_t)nvars);
+        int stop = gen_emit();
+        memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+        if (stop) break;
+    }
+    return 1;
 }
 
 /* The first of the checks that st, a step after the state at cur_level
@@ -19068,7 +19592,7 @@ static int check_list(Check *list, int n, Value **st) {
     gen_target = NULL;   /* st is complete */
     cur_level++;
     int bad = -1;
-    fast_stamp++;
+    fast_stamp++;   /* st, then the state before again */
     for (int i = 0; i < n && bad < 0; i++) {
         error_check = &list[i];
         error_state = st;
@@ -19092,6 +19616,7 @@ static int check_list(Check *list, int n, Value **st) {
     cur_state = saved;
     gen_target = target;
     cur_level--;
+    fast_stamp++;
     return bad;
 }
 
@@ -19524,6 +20049,98 @@ static int action_violated(Value **st) {
 /* Whether a successor is being fingerprinted: TLC does it outside Next. */
 static int fingerprinting;
 
+/* States outside the model whose invariants held, as TLC checks them each
+   time it finds one: kept by a hash of their values, 128 bits of it, which
+   leaves them as they are (a fingerprint normalizes what it hashes). Only
+   where the invariants have no effect and count nothing, so a state found
+   again holds them again. */
+static uint64_t *outside;   /* pairs of words; 0, 0 for none */
+static size_t noutside, capoutside;
+static int outside_on;      /* 1 kept, 2 not, 0 unknown */
+
+static int outside_hash(Value *v, uint64_t *h) {
+    switch (v->kind) {
+    case V_BOOL: case V_INT: case V_STR: case V_MODEL: {
+        uint64_t w = atom_word(v->kind, v->u.i);
+        h[0] = wymix(h[0] ^ w, 0xa0761d6478bd642fULL), h[1] = wymix(h[1] ^ w, 0xe7037ed1a0b428dbULL);
+        return 1;
+    }
+    case V_INTERVAL:
+        h[0] = wymix(h[0] ^ (uint64_t)v->u.range.lo, 0x8ebc6af09c88c6e3ULL ^ (uint64_t)v->u.range.hi);
+        h[1] = wymix(h[1] ^ (uint64_t)v->u.range.hi, 0x589965cc75374cc3ULL ^ (uint64_t)v->u.range.lo);
+        return 1;
+    case V_SET: case V_TUPLE: case V_FCN: {
+        uint64_t tag = (uint64_t)v->kind << 32 | (uint32_t)v->n;
+        h[0] = wymix(h[0] ^ tag, 0x1d8e4e27c47d124fULL), h[1] = wymix(h[1] ^ tag, 0x9e3779b97f4a7c15ULL);
+        for (int i = 0; i < v->n; i++) {
+            if (v->kind == V_FCN && !outside_hash(v->u.fcn.keys[i], h)) return 0;
+            if (!outside_hash(v->kind == V_SET ? v->u.set.elems[i] : v->u.fcn.vals[i], h)) return 0;
+        }
+        return 1;
+    }
+    default: return 0;
+    }
+}
+
+/* Whether st is outside the model with its invariants known to hold; if
+   not, and add, it is now. */
+static int outside_held(Value **st, int add) {
+    if (!outside_on) {
+        outside_on = coverage < 0 ? 1 : 2;
+        for (int i = 0; i < ninvariants; i++)
+            if (invariants[i].possible || (expr_scan(invariants[i].expr) & (SCAN_IMPURE | SCAN_PRINTS))) outside_on = 2;
+    }
+    if (outside_on == 2 || tracking) return 0;
+    uint64_t h[2] = {1, 2};
+    for (int i = 0; i < nvars; i++) if (!outside_hash(st[i], h)) return 0;
+    if (!h[0] && !h[1]) h[0] = 1;
+    if (2 * (noutside + 1) > capoutside) {
+        if (capoutside >= (size_t)1 << 23) return 0;   /* 128 MB: none more */
+        if (!add) return 0;
+        uint64_t *old = outside;
+        size_t n = capoutside;
+        capoutside = n ? 2 * n : 1 << 12;
+        outside = xcalloc(2 * capoutside, sizeof *outside);
+        for (size_t i = 0; i < n; i++)
+            if (old[2 * i] || old[2 * i + 1]) {
+                size_t j = old[2 * i] & (capoutside - 1);
+                while (outside[2 * j] || outside[2 * j + 1]) j = (j + 1) & (capoutside - 1);
+                outside[2 * j] = old[2 * i], outside[2 * j + 1] = old[2 * i + 1];
+            }
+        xfree(old);
+    }
+    size_t j = h[0] & (capoutside - 1);
+    for (; outside[2 * j] || outside[2 * j + 1]; j = (j + 1) & (capoutside - 1))
+        if (outside[2 * j] == h[0] && outside[2 * j + 1] == h[1]) return 1;
+    if (add) outside[2 * j] = h[0], outside[2 * j + 1] = h[1], noutside++;
+    return 0;
+}
+
+/* Whether next_emit looks a successor up before the constraints: they
+   read only the state, which its fingerprint is of (no VIEW, no
+   symmetry), and nothing counts their evaluations. */
+static int seen_first(void) {
+    static int known = -1;
+    if (known < 0) {
+        known = nconstraints && !naction_constraints && !view_expr && !nsymmetry;
+        for (int i = 0; i < nconstraints && known; i++)
+            known = !constraints[i].possible && !(expr_scan(constraints[i].expr) & (SCAN_IMPURE | SCAN_PRINTS));
+    }
+    return known && coverage < 0 && !tracking;
+}
+
+/* st's fingerprint in *fp, unless computing it fails. */
+static int try_fingerprint(Value **st, uint64_t *fp) {
+    volatile int ok = 0;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) *fp = fingerprint(st, cur_level + 1), ok = 1;
+    eval_restore(es);
+    return ok;
+}
+
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -19550,11 +20167,25 @@ static int next_emit(void) {
     }
     Value **st = NEWN(Value *, nvars);
     memcpy(st, succ, sizeof(Value *) * (size_t)nvars);
+    /* A state kept passed the constraints when it was found, and passes
+       them again if they read only it: it is looked up first. */
+    uint64_t fp = 0;
+    int have_fp = seen_first() && try_fingerprint(st, &fp);
+    if (have_fp) {
+        int found = fp_find(fp);
+        if (found >= 0) {
+            if (ntemporal_props) add_edge(expanding, found, cur_action);
+            if (dump_file) dump_edge(expanding, state_fp(found), cur_action);
+            violation_fresh = 0;
+            return action_violated(st);
+        }
+    }
     /* As TLC: a state outside the model is not kept, but its invariants
        are checked each time it is found. */
     if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, st) >= 0) {
         violation_fresh = 0;
-        int bad = check_list(invariants, ninvariants, st);
+        int known = outside_held(st, 0), bad = known ? -1 : check_list(invariants, ninvariants, st);
+        if (bad < 0 && !known) outside_held(st, 1);
         if (bad >= 0) {
             live_first();
             message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
@@ -19568,9 +20199,11 @@ static int next_emit(void) {
         }
         return action_violated(st);
     }
-    fingerprinting = 1;
-    uint64_t fp = fingerprint(st, cur_level + 1);
-    fingerprinting = 0;
+    if (!have_fp) {
+        fingerprinting = 1;
+        fp = fingerprint(st, cur_level + 1);
+        fingerprinting = 0;
+    }
     int found = fp_find(fp);
     if (found < 0 && npicked_explored && picked_seen(fp)) {   /* seen, as PickSuccessor marked it */
         if (dump_file) dump_edge(expanding, fp, cur_action);
@@ -20651,16 +21284,18 @@ static int expand_successors(int idx) {
     expanded = idx + 1;
     cur_level = expanding_depth = state_depth(idx);
     cur_state = expanding_state = expanded_state(idx);
+    fast_stamp++;
     draw_restart(cur_state);
     succ_count = 0;
     dump_nredo = 0;
     if (dump_file) dump_from = ftell(dump_file);
-    for (int a = 0; a < nactions; a++) {
+    for (int a = 0, ready = 0; a < nactions; a++) {
+        if (a == ready) ready = fast_expand(a);
         cur_action = a;
         memset(succ, 0, sizeof(Value *) * (size_t)nvars);
         next_state = succ;
         gen_target = succ;
-        gen(actions[a].e, actions[a].c, NULL);
+        if (!fast_emit(a)) gen(actions[a].e, actions[a].c, NULL);
         if (violation) {
             /* TLC's worker takes the violation as an exception, then adds the
                state to its temporal checks as ever: -dump writes its stuttering step */
