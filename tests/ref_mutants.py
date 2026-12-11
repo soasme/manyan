@@ -236,6 +236,8 @@ MUTANTS = [
      'if x.top == 100 && x.absorb == 100 then x.s else x.paren', 'if x.top == 100 then x.s else x.paren'),
     ("printing: a CASE guard that would read on unparenthesized", 'Ref/Print.lean',
      'pure ((← show_ p).shut, ← show_ a)', 'pure ((← show_ p).s, ← show_ a)'),
+    ("a parameter named as a definition not named apart", 'Ref/Check.lean',
+     'if clash.isEmpty then (x, ps, e) else', 'if true then (x, ps, e) else'),
 ]
 
 def failing():
