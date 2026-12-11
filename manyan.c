@@ -18854,6 +18854,15 @@ static Fast *fast_unchanged(Expr *e) {
     return f;
 }
 
+/* A call of a native of the sequences that fails only as its arguments
+   do, as call_native makes it: e the call. */
+FRUN(fr_native) {
+    Value *vals[3];
+    for (int i = 0; i < f->n; i++) if (!(vals[i] = RUN(f->a[i]))) return NULL;
+    return call_native(f->e->def, f->e, vals, fast_ctx);
+}
+static int fast_native(Native n) { return n == n_len || n == n_concat || n == n_append || n == n_head || n == n_tail || n == n_subseq; }
+
 /* [f EXCEPT !p = x, ...]: a[0] f, then each clause's keys, slot[c] of
    them, and its value, with @ the value it replaces (fast_at, and the
    interpreter's at_value). A key outside the domain the interpreter
@@ -19209,6 +19218,11 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (d->intop && e->n == 2 && !d->replacement) {
             if (!(f = fast_args(fr_intop, e->args, 2, env))) return NULL;
             f->i = d->intop;
+            return f;
+        }
+        if (d->native && !d->replacement && !d->api && fast_native(d->native) && e->n == d->nparams) {
+            if (!(f = fast_args(fr_native, e->args, e->n, env))) return NULL;
+            f->e = e;
             return f;
         }
         if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
