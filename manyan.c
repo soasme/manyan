@@ -18755,6 +18755,32 @@ FRUN(fr_tuple) {
         if (!(t->u.fcn.vals[i] = RUN(f->a[i]))) return NULL;
     return t;
 }
+FRUN(fr_kept_var) { (void)s; return next_state && next_state[f->i] ? BOOLV(fast_eq(cur_state[f->i], next_state[f->i])) : NULL; }   /* UNCHANGED x */
+
+/* The variables UNCHANGED e keeps, in vars: e a variable, a tuple of them,
+   or a definition of either; none for <<>>, as TLC's. */
+static int kept_vars(Expr *e, int *vars, int *n) {
+    if (e->kind == X_TUPLE) {
+        for (int i = 0; i < e->n; i++) if (!kept_vars(e->args[i], vars, n)) return 0;
+        return *n > 0;
+    }
+    if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !e->def->replacement && e->def->local != 2 && e->def->body)
+        return kept_vars(e->def->body, vars, n);
+    if (e->kind != K_DECL || e->def->kind != D_VAR || e->def->var_index < 0 || e->def->replacement || *n == 64) return 0;
+    vars[(*n)++] = e->def->var_index;
+    return 1;
+}
+
+static Fast *fast_node(FastFn run, int n);
+/* UNCHANGED e as a formula, or NULL. */
+static Fast *fast_unchanged(Expr *e) {
+    int vars[64], n = 0;
+    if (!kept_vars(e, vars, &n)) return NULL;
+    Fast *f = fast_node(fr_and, n);
+    for (int i = 0; i < n; i++) f->a[i] = fast_node(fr_kept_var, 0), f->a[i]->i = vars[i];
+    return f;
+}
+
 /* [f EXCEPT !p = x, ...]: a[0] f, then each clause's keys, slot[c] of
    them, and its value, with @ the value it replaces (fast_at, and the
    interpreter's at_value). A key outside the domain the interpreter
@@ -19184,6 +19210,16 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         return f;
     }
     case X_AT: return fast_node(fr_at, 0);
+    case K_UNCHANGED: return (f = fast_unchanged(e->args[0])) ? f : fast_interp(e, env);
+    case X_SQACT: case X_ANGLEACT: {   /* [A]_v: A \/ UNCHANGED v; <<A>>_v: A /\ ~UNCHANGED v */
+        Fast *u = fast_unchanged(e->args[1]);
+        if (!u) return fast_interp(e, env);
+        f = fast_node(e->kind == X_SQACT ? fr_or : fr_and, 2);
+        if (!(f->a[0] = fast_compile(e->args[0], env))) return NULL;
+        if (e->kind == X_ANGLEACT) { Fast *n = fast_node(fr_not, 1); n->a[0] = u; u = n; }
+        f->a[1] = u;
+        return f;
+    }
     case X_EXCEPT: {
         int n = 1;
         for (int c = 0; c < e->n - 1; c++) {
@@ -19591,7 +19627,7 @@ static int gn_kept(GNode *g, Value **s, GCont *k) {
     if (!succ[g->var]) return fg_assign(g->var, cur_state[g->var], s, k);
     return fast_eq(cur_state[g->var], succ[g->var]) ? fg_cont(s, k) : 0;
 }
-FRUN(fr_kept_var) { (void)s; return succ[f->i] ? BOOLV(fast_eq(cur_state[f->i], succ[f->i])) : NULL; }
+
 
 /* \A: the conjunction of the body for each binding, in for_bindings'
    order, the first, then the others from the last (gen_untracked). */
@@ -19703,31 +19739,19 @@ static int branches(Expr *e, int depth) {
     }
 }
 
-static GNode *gen_kept_of(Expr *e, FEnv *env, GNode **list, int *n) {
-    if (e->kind == X_TUPLE) {
-        for (int i = 0; i < e->n; i++) if (!gen_kept_of(e->args[i], env, list, n)) return NULL;
-        return list[0];
-    }
-    if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !e->def->replacement && e->def->local != 2 && e->def->body)
-        return gen_kept_of(e->def->body, env, list, n);
-    if (e->kind != K_DECL || e->def->kind != D_VAR || e->def->var_index < 0 || e->def->replacement || *n == 64) return NULL;
-    GNode *g = gnode(gn_kept, 0);
-    g->var = e->def->var_index;
-    g->f = fast_node(fr_kept_var, 0);
-    g->f->i = g->var;
-    return list[(*n)++] = g;
-}
-
 /* UNCHANGED e: each variable in turn, as a conjunction. */
-static GNode *gen_unchanged_of(Expr *e, FEnv *env) {
-    GNode *list[64];
-    int n = 0;
-    if (!gen_kept_of(e, env, list, &n)) return NULL;
-    if (n == 1) return list[0];
-    GNode *g = gnode(gn_and, n);
+static GNode *gen_unchanged_of(Expr *e) {
+    int vars[64], n = 0;
+    if (!kept_vars(e, vars, &n)) return NULL;
+    GNode *g = gnode(gn_and, n), *k = NULL;
     g->f = fast_node(fr_and, n);
-    for (int i = 0; i < n; i++) g->a[i] = list[i], g->f->a[i] = list[i]->f;
-    return g;
+    for (int i = 0; i < n; i++) {
+        k = g->a[i] = gnode(gn_kept, 0);
+        k->var = vars[i];
+        g->f->a[i] = k->f = fast_node(fr_kept_var, 0);
+        k->f->i = vars[i];
+    }
+    return n == 1 ? k : g;
 }
 
 static GNode *gen_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
@@ -19820,7 +19844,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         break;
     }
     case K_UNCHANGED:
-        if (!(g = gen_unchanged_of(e->args[0], env))) return NULL;
+        if (!(g = gen_unchanged_of(e->args[0]))) return NULL;
         return g;
     case K_NOT:
         if (e->args[0]->kind == K_UNCHANGED) return NULL;
