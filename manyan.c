@@ -20314,20 +20314,16 @@ static int outside_hash(Value *v, uint64_t *h) {
 }
 
 /* Whether st is outside the model with its invariants known to hold; if
-   not, and add, it is now. fp, if not 0, is its fingerprint, of its values
-   as they are (seen_first), which keys it. */
-static int outside_held(Value **st, uint64_t fp, int add) {
+   not, and add, it is now. */
+static int outside_held(Value **st, int add) {
     if (!outside_on) {
         outside_on = coverage < 0 ? 1 : 2;
         for (int i = 0; i < ninvariants; i++)
             if (invariants[i].possible || (expr_scan(invariants[i].expr) & (SCAN_IMPURE | SCAN_PRINTS))) outside_on = 2;
     }
     if (outside_on == 2 || tracking) return 0;
-    uint64_t h[2] = {fp, ~fp};
-    if (!fp) {
-        h[0] = 1, h[1] = 2;
-        for (int i = 0; i < nvars; i++) if (!outside_hash(st[i], h)) return 0;
-    }
+    uint64_t h[2] = {1, 2};
+    for (int i = 0; i < nvars; i++) if (!outside_hash(st[i], h)) return 0;
     if (!h[0] && !h[1]) h[0] = 1;
     if (2 * (noutside + 1) > capoutside) {
         if (capoutside >= (size_t)1 << 23) return 0;   /* 128 MB: none more */
@@ -20419,8 +20415,8 @@ static int next_emit(void) {
        are checked each time it is found. */
     if (check_list(constraints, nconstraints, st) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, st) >= 0) {
         violation_fresh = 0;
-        int known = outside_held(st, fp, 0), bad = known ? -1 : check_list(invariants, ninvariants, st);
-        if (bad < 0 && !known) outside_held(st, fp, 1);
+        int known = outside_held(st, 0), bad = known ? -1 : check_list(invariants, ninvariants, st);
+        if (bad < 0 && !known) outside_held(st, 1);
         if (bad >= 0) {
             live_first();
             message(2110, M_ERROR, "Invariant %s is violated.\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
