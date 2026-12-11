@@ -19834,6 +19834,7 @@ struct GNode {
     Fast **sets;    /* \E, \A: each name's set */
     int *slot;      /* \E, \A: each name's slot */
     GNode *up;      /* a \A's body: the \A */
+    Inst *inst;     /* the instance it is in */
 };
 
 static int fg_assigned;     /* the variables with a value */
@@ -19864,7 +19865,7 @@ static inline int fg_bool(Fast *f, Value **s) {
 static Fast *gform(GNode *g) {
     if (!g->f) {
         int budget = fast_budget, depth = fast_depth, open = fast_open, slots = fast_slots;
-        fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = fast_ctx.inst;
+        fast_budget = 5000, fast_depth = 0, fast_open = fg_open, fast_slots = *fg_slots, fast_inst = g->inst;
         g->f = fast_compile(g->e, g->env);
         fast_inst = NULL;
         if (!g->f || fast_slots > 256) g->f = &fast_none;
@@ -19982,6 +19983,8 @@ static int gn_or(GNode *g, Value **s, GCont *k) {
     return 0;
 }
 
+static int gn_bail(GNode *g, Value **s, GCont *k) { (void)g, (void)s, (void)k; fg_bail(); }
+
 static int gn_if(GNode *g, Value **s, GCont *k) {
     GNode *b = g->a[fg_bool(g->x, s) ? 0 : 1];
     return b->gen(b, s, k);
@@ -20075,7 +20078,7 @@ static int gn_exists(GNode *g, Value **s, GCont *k) {
 
 static GNode *gnode(GenFn gen, int n) {
     GNode *g = xcalloc(1, sizeof *g);
-    g->gen = gen;
+    g->gen = gen, g->inst = fast_inst;
     g->n = n;
     g->a = n ? xcalloc((size_t)n, sizeof *g->a) : NULL;
     return g;
@@ -20147,6 +20150,16 @@ static GNode *gen_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
     fast_depth++;
     GNode *g = gen_compile(d->body, scope);
     fast_depth--;
+    return g;
+}
+
+/* CASE e from arm i on: the first whose guard is TRUE, as IFs; none, the
+   interpreter's, which reports it. */
+static GNode *gen_case(Expr *e, int i, FEnv *env) {
+    if (i + 1 >= e->n) return gnode(gn_bail, 0);
+    if (!e->args[i]) return gen_compile(e->args[i + 1], env);   /* OTHER */
+    GNode *g = gnode(gn_if, 2);
+    if (!(g->x = fast_compile(e->args[i], env)) || !(g->a[0] = gen_compile(e->args[i + 1], env)) || !(g->a[1] = gen_case(e, i + 2, env))) return NULL;
     return g;
 }
 
@@ -20236,7 +20249,26 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
     case K_SUBSETEQ:
         if (may_assign(e->args[0], env)) return NULL;
         break;
-    case X_CASE: case K_BOUND: case K_PARAMCALL: case K_INSTCALL: case X_SQACT: case X_ANGLEACT: case K_CDOT:
+    case X_CASE: return gen_case(e, 0, env);
+    case K_INSTCALL: {   /* from the spec's module through one instance of no parameters: its body, inlined in it */
+        Def *id = e->ndefs == 1 ? e->defs[0] : NULL;
+        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
+            return NULL;
+        Inst *in = instance_chain(e, (Ctx){NULL, NULL});
+        if (!fast_instance(in) || !inlinable(d, e->args, e->n)) return NULL;
+        if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+        FEnv *scope = NULL;
+        for (int i = 0; i < e->n; i++) {
+            FEnv *nb = xcalloc(1, sizeof *nb);
+            if (!(nb->f = fast_compile(e->args[i], env))) return NULL;
+            nb->d = d->params[i], nb->next = scope, nb->level = gen_level(e->args[i], env), scope = nb;
+        }
+        fast_depth++, fast_inst = in;
+        g = gen_compile(d->body, scope);
+        fast_depth--, fast_inst = NULL;
+        return g;
+    }
+    case K_BOUND: case K_PARAMCALL: case X_SQACT: case X_ANGLEACT: case K_CDOT:
     case X_NUM: case X_STR:
         return NULL;
     default:
