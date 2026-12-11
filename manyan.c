@@ -11447,7 +11447,7 @@ static Value *lambda_body(Value *f, Value *a);
    body pure where kept, so applied again it is the same, while the memory
    of f and a is not freed and the states it reads are the same. */
 typedef struct { Value *f, *a, *v, **cur, **next; unsigned frees, closes; int keep_lazy, depth; } LambdaMemo;
-enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16 };   /* expr_scan */
+enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16, SCAN_PARAM = 32 };   /* expr_scan */
 static int expr_scan(Expr *e);
 static inline uint64_t elem_hash(Value *v);
 static LambdaMemo lambda_memo[1024];
@@ -11458,7 +11458,7 @@ static Value *lambda_apply(Value *f, Value *a) {
     LambdaMemo *m = NULL;
     Expr *e = f->u.l.expr;
     if (!f->n && !f->u.l.binder && e && coverage < 0 && !tracking) {
-        if (!e->pure) e->pure = expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS) ? 2 : 1;
+        if (!e->pure) e->pure = expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS | SCAN_PARAM) ? 2 : 1;   /* an operator it is given, as it is */
         if (e->pure == 1) {
             m = &lambda_memo[(((uintptr_t)f >> 4) ^ (uintptr_t)elem_hash(a)) & 1023];
             if (m->f == f && m->frees == value_frees && m->depth <= nregions && m->cur == cur_state && m->next == next_state && m->keep_lazy == keep_lazy) {
@@ -16363,7 +16363,9 @@ static int expr_scan(Expr *e) {
     int f = 0;
     switch (e->kind) {
     case X_FILTER: case X_MAP: case X_FORALL: case X_EXISTS: case X_CHOOSE: case X_FCN: f = SCAN_LOOPS; break;
-    case K_PARAMCALL: f = SCAN_IMPURE; break;
+    case K_PARAMCALL:   /* a definition's parameter: the operator given it, where it is called with it */
+        f = e->def->kind == D_PARAM ? SCAN_PARAM : def_scan(e->def);
+        break;
     case K_CALL: case X_OPREF: if (e->def) f = def_scan(e->def); break;
     case K_INSTCALL:
         f = def_scan(e->def);
@@ -16384,6 +16386,41 @@ static int expr_scan(Expr *e) {
     return f;
 }
 
+static int declares(Module *m, Def *d) {
+    for (int i = 0; i < m->ndecls; i++) if (m->decls[i] == d) return 1;
+    return 0;
+}
+
+/* What the instances in m (and the modules nested in it) substitute for
+   constant d of theirs, as a scan; SCAN_IMPURE if one does not, or a LET
+   instantiates a module of d. */
+static int substituted_scan(Module *m, Def *d) {
+    int f = 0;
+    for (int i = 0; i < m->nlet_targets; i++) {
+        Module *t = find_module(m->let_targets[i]);
+        if (!t || declares(t, d)) return SCAN_IMPURE;
+    }
+    for (int u = 0; u < m->nunits; u++) {
+        Def *id = m->units[u].def;
+        if (m->units[u].kind != 0 || !id || id->kind != D_INST || !id->target || !declares(id->target, d)) continue;
+        int i = subst_index(id, d);
+        if (i < 0) return SCAN_IMPURE;
+        f |= expr_scan(id->subst_expr[i]);
+    }
+    for (int i = 0; i < m->nnested; i++) f |= substituted_scan(m->nested[i], d);
+    return f;
+}
+
+/* The scan of a call of operator constant d: of the operator the
+   configuration replaces it by, or what every instance of its module
+   substitutes; SCAN_IMPURE in the spec's own module. */
+static int const_scan(Def *d) {
+    if (!root || declares(root, d)) return SCAN_IMPURE;
+    int f = 0;
+    for (int i = 0; i < nmodules && !(f & SCAN_IMPURE); i++) f |= substituted_scan(modules[i], d);
+    return f;
+}
+
 /* A recursion loops, and is what its definitions do together: a scan
    that meets a definition still being scanned further out is not all of
    it, and is not kept (scan_cut, the outermost depth met). */
@@ -16394,7 +16431,7 @@ static int def_scan(Def *d) {
         if (d->scan_depth < scan_cut) scan_cut = d->scan_depth;
         return SCAN_LOOPS;
     }
-    if (d->scan & SCAN_DONE) return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS);
+    if (d->scan & SCAN_DONE) return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS | SCAN_PARAM);
     int f = 0;
     if (d->native) f = (impure_native(d) ? SCAN_IMPURE : 0) | (d->native == n_print || d->native == n_printt ? SCAN_PRINTS : 0);
     else {
@@ -16402,7 +16439,7 @@ static int def_scan(Def *d) {
         scan_cut = INT_MAX;
         d->scan = SCAN_BUSY;
         d->scan_depth = ++scan_depth;
-        f = expr_scan(d->body);
+        f = d->kind == D_CONST && d->arity ? const_scan(d) : expr_scan(d->body);
         for (int i = 0; i < d->nb; i++) f |= expr_scan(d->bounds[i].set);
         scan_depth--;
         d->scan = 0;
@@ -18669,7 +18706,7 @@ struct Fast {
 
 /* What a name stands for as a check compiles: a node, or an operator of
    a LET to inline, with the names around it. */
-typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; int level; } FEnv;   /* level: gen_level of what d stands for */
+typedef struct FEnv { Def *d; Fast *f; struct FEnv *scope, *next; int level; Expr *arg; Inst *arg_inst; } FEnv;   /* level: gen_level of what d stands for; arg: a parameter's argument, in arg_inst */
 
 typedef struct { Fast *root; } FastCheck;
 
@@ -19432,7 +19469,7 @@ static Fast *fast_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
 static int fast_rec(Def *d) {
     if (!d->fast_rec) {
         d->fast_rec = &fast_rec_none;
-        int ok = stack_floor && d->nparams <= 16 && def_level(d) <= 1;   /* the stack's end known */
+        int ok = stack_floor && !d->value && d->nparams <= 16 && def_level(d) <= 1;   /* the stack's end known */
         for (int i = 0; i < d->nparams && ok; i++) ok = !d->params[i]->arity;
         if (ok) {
             FastRec *r = xcalloc(1, sizeof *r);
@@ -19517,8 +19554,12 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         return fast_interp(e, env);
     case K_INSTCALL: {   /* from the spec's module through one instance of no parameters: its body, inlined in it */
         Def *id = e->ndefs == 1 ? e->defs[0] : NULL;
-        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
-            return fast_interp(e, env);
+        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
+            return fast_interp(e, env);   /* d->value: D = [M] v */
+        if (ninst_consts && !e->n) {   /* as TLC computed it as it started (ev_instcall) */
+            if (!e->value) e->value = inst_const(e);
+            if (e->value != &computed_each_time) return fast_interp(e, env);
+        }
         Inst *in = instance_chain(e, (Ctx){NULL, NULL});
         if (!fast_instance(in) || !inlinable(d, e->args, e->n)) return fast_interp(e, env);
         FEnv *scope = NULL;
@@ -20159,7 +20200,7 @@ static GNode *gen_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
     for (int i = 0; i < n; i++) {
         FEnv *b = xcalloc(1, sizeof *b);
         if (!(b->f = fast_compile(args[i], env))) return NULL;
-        b->d = d->params[i], b->next = scope, b->level = gen_level(args[i], env), scope = b;
+        b->d = d->params[i], b->next = scope, b->level = gen_level(args[i], env), b->arg = args[i], b->arg_inst = fast_inst, scope = b;
     }
     fast_depth++;
     GNode *g = gen_compile(d->body, scope);
@@ -20245,6 +20286,10 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         break;
     case K_EQ: case K_IN: {
         int var = primed_var(e->args[0]);
+        if (var < 0 && e->args[0]->kind == K_BOUND && (b = fenv_find(env, e->args[0]->def)) && b->arg) {   /* a parameter its argument x' is passed to */
+            Inst *in = fast_inst;
+            fast_inst = b->arg_inst, var = primed_var(b->arg), fast_inst = in;
+        }
         if (var < 0) {
             if (may_assign(e->args[0], env)) return NULL;
             break;
@@ -20266,7 +20311,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
     case X_CASE: return gen_case(e, 0, env);
     case K_INSTCALL: {   /* from the spec's module through one instance of no parameters: its body, inlined in it */
         Def *id = e->ndefs == 1 ? e->defs[0] : NULL;
-        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
+        if (!id || fast_inst || id->nparams || id->local == 2 || d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body)
             return NULL;
         Inst *in = instance_chain(e, (Ctx){NULL, NULL});
         if (!fast_instance(in) || !inlinable(d, e->args, e->n)) return NULL;
@@ -20275,14 +20320,31 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         for (int i = 0; i < e->n; i++) {
             FEnv *nb = xcalloc(1, sizeof *nb);
             if (!(nb->f = fast_compile(e->args[i], env))) return NULL;
-            nb->d = d->params[i], nb->next = scope, nb->level = gen_level(e->args[i], env), scope = nb;
+            nb->d = d->params[i], nb->next = scope, nb->level = gen_level(e->args[i], env), nb->arg = e->args[i], nb->arg_inst = fast_inst, scope = nb;
         }
         fast_depth++, fast_inst = in;
         g = gen_compile(d->body, scope);
         fast_depth--, fast_inst = NULL;
         return g;
     }
-    case K_BOUND: case K_PARAMCALL: case X_SQACT: case X_ANGLEACT: case K_CDOT:
+    case K_PARAMCALL: {   /* an operator constant: the definition it stands for, inlined */
+        Ctx at = {NULL, NULL};
+        Def *op = d->kind == D_CONST ? const_operator(d, (Ctx){NULL, fast_inst}, &at) : NULL;   /* as gen does */
+        if (!op || at.env || at.inst || op->kind != D_OP || op->native || op->recursive || op->scoped || op->local == 2 || !op->body ||
+            !inlinable(op, e->args, e->n)) return NULL;
+        FEnv *scope = NULL;
+        for (int i = 0; i < e->n; i++) {
+            FEnv *nb = xcalloc(1, sizeof *nb);
+            if (!(nb->f = fast_compile(e->args[i], env))) return NULL;
+            nb->d = op->params[i], nb->next = scope, nb->level = gen_level(e->args[i], env), nb->arg = e->args[i], nb->arg_inst = fast_inst, scope = nb;
+        }
+        Inst *in = fast_inst;
+        fast_depth++, fast_inst = NULL;
+        g = gen_compile(op->body, scope);
+        fast_depth--, fast_inst = in;
+        return g;
+    }
+    case K_BOUND: case X_SQACT: case X_ANGLEACT: case K_CDOT:
     case X_NUM: case X_STR:
         return NULL;
     default:
