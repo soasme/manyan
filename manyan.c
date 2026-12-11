@@ -16607,7 +16607,8 @@ static void memo_room(void) {
 /* Calls memo_call keeps that the table above cannot: of arguments that
    are sets, functions, records or tuples, or through instances whose
    substitutions are all constants. Kept for as long as their memory
-   lasts: each argument copied, found again only if equal part by part,
+   lasts, each value given out a copy, as it may be held anywhere: each
+   argument copied, found again only if equal part by part,
    in how each part was made and what made it, so that the call found is
    the same call. A definition whose calls are seldom found again is not
    kept so. */
@@ -16680,11 +16681,35 @@ static int memo_same(Value *a, Value *b) {
     }
 }
 
+/* The calls vmemo_call found last, by their arguments' addresses: a call
+   of the same arguments, none of whose memory was let go since (as
+   LambdaMemo), is the same call, found without hashing them. */
+typedef struct { Def *d, *path[4]; Value *a[MEMO_ARGS], *v; unsigned frees, closes; int depth, keep_lazy; } VMemoAt;
+static VMemoAt vmemo_at[1024];
+
+/* A value kept, copied where the caller is. */
+static Value *memo_out(Value *v) {
+    long budget = VMEMO_PARTS;
+    return copy_value(v, &budget);
+}
+
+static unsigned closes_below(int depth) {
+    unsigned closes = 0;
+    for (int i = 0; i < depth; i++) closes += region_closes[i];
+    return closes;
+}
+
 static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     Env *env = NULL;
     for (int i = 0; i < n; i++) env = mk_binding(d->params[i], a[i], env);
     Ctx body = {env, inst};
     if (d->vmemo) return eval_body(d->body, body);
+    uint64_t ha = fmix((uint64_t)(uintptr_t)d);
+    for (int i = 0; i < n; i++) ha = fmix(ha ^ (uint64_t)(uintptr_t)a[i]);
+    VMemoAt *q = &vmemo_at[ha & 1023];
+    int at = q->d == d && q->frees == value_frees && q->depth <= nregions && q->keep_lazy == keep_lazy && !memcmp(q->path, path, sizeof q->path);
+    for (int i = 0; i < n && at; i++) at = q->a[i] == a[i];
+    if (at && q->closes == closes_below(q->depth)) return memo_out(q->v);
     long budget = VMEMO_PARTS;
     uint64_t h = fmix((uint64_t)(uintptr_t)d);
     for (int i = 0; i < 4; i++) h = fmix(h ^ (uint64_t)(uintptr_t)path[i]);
@@ -16697,9 +16722,12 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     VMemo *m = &vmemos[h & (VMEMOS - 1)];
     int hit = m->d == d && m->h == h && m->keep_lazy == keep_lazy && !memcmp(m->path, path, sizeof m->path);
     for (int i = 0; i < n && hit; i++) hit = memo_same(m->a[i], a[i]);
+    VMemoAt found = {d, {path[0], path[1], path[2], path[3]}, {0}, NULL, value_frees, closes_below(nregions), nregions, keep_lazy};
+    memcpy(found.a, a, sizeof(Value *) * (size_t)n);
     if (hit) {
         d->vmisses = 0;
-        return m->v;
+        found.v = m->v, *q = found;
+        return memo_out(m->v);
     }
     if (++d->vmisses == 4096) d->vmemo = 1;
     unsigned long seen = effects;
@@ -16708,6 +16736,7 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     if (arena_bytes(&vmemo_arena) > VMEMO_BYTES) {
         arena_reset(&vmemo_arena);
         memset(vmemos, 0, VMEMOS * sizeof *vmemos);
+        memset(vmemo_at, 0, sizeof vmemo_at);
     }
     Arena *saved = arena;
     arena = &vmemo_arena;
@@ -16717,7 +16746,8 @@ static Value *vmemo_call(Def *d, Value **a, int n, Inst *inst, Def **path) {
     arena = saved;
     if (!k.v) return v;
     *m = k;
-    return k.v;
+    if (value_frees == found.frees && closes_below(found.depth) == found.closes) found.v = k.v, *q = found;   /* the arguments still as they were */
+    return v;
 }
 
 static Value *memo_call(Def *d, Expr *e, Ctx c) {
@@ -38207,7 +38237,7 @@ static void reset_check(void) {
     Z(cappnodes); Z(pnodes_mapped); Z(psearch); Z(product_file); Z(product_used); Z(product_size); Z(product_backed); Z(natom_files); Z(pnodes_of_own); Z(pnodes_of); Z(product_arena); Z(sccs_file); Z(live_cap); Z(nlive_cap); Z(live_cap_backed); Z(tlc_fps); Z(tlc_fps_backed); Z(step_atoms_backed);
     Z(ntlc_fps); Z(live_orders); Z(nlive_orders); Z(live_order_at); Z(order_slot); Z(order_cap); Z(order_used); Z(order_pend); Z(order_ncap); Z(steps_found);
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
-    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
+    Z(value_frees); Z(region_closes); Z(lambda_memo); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
