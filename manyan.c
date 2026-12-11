@@ -2983,6 +2983,7 @@ struct Def {
     int effectful;        /* one that had an effect as it was computed */
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
     unsigned char memo;   /* 0 unknown, 1 its calls are memoized, 2 not */
+    unsigned char smemo;  /* 0 unknown, 1 its calls (an instance: through it) kept for the state expanded (state_memo_call), 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
     int local;
     const char *builtin;  /* D_PARAM: an operator named as one of SANY's built-in operators, as \in in _ \in _: the name SANY reports */
@@ -12307,6 +12308,8 @@ static inline __attribute__((always_inline)) Value *int_call(Def *d, Expr *e, Ct
     return call_native(d, e, vals, c);
 }
 
+static Value **memo_state;   /* the state expanded, while it is */
+static Value *state_memo_call(Def *d, Expr *e, Ctx c);
 static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     Def *d = e->def;
     if (d->kind == D_VAR && !d->replacement) return decl_value(d, c, e);
@@ -12315,6 +12318,7 @@ static __attribute__((noinline)) Value *ev_call(Expr *e, Ctx c) {
     if (!d->replacement && plain_args(d, e, c, vals)) return call_native(d, e, vals, c);
     if (c.inst && d->cache && d->mod == root && !d->replacement) return d->cache;   /* the root module's, the same inside an instance */
     if (d->memo != 2 && !c.inst) return memo_call(d, e, c);
+    if (d->smemo != 2 && memo_state == cur_state && memo_state && !shifted) return state_memo_call(d, e, c);
     return call_def(d, e->args, e->n, c, e);
 }
 
@@ -16523,6 +16527,75 @@ static Value *memo_call(Def *d, Expr *e, Ctx c) {
     memos[j] = m;
     nmemos++;
     return kept;
+}
+
+/* Calls of state-level definitions with parameters while a state is
+   expanded, in that state: their BOOLEAN values, which each step from it
+   that evaluates them again shares. Each made as ever (call_def), with its
+   arguments found once more, without effect, for the key; copied, to be
+   compared. Through instances of no parameters and of no primed
+   substitution only. */
+#define STATE_MEMOS 4096
+typedef struct { Def *d, *path[4]; uint64_t h; Value *a[MEMO_ARGS]; unsigned epoch; char v; } StateMemo;
+static StateMemo state_memos[STATE_MEMOS];
+static Arena state_memo_arena;
+static unsigned memo_epoch;  /* its expansion's */
+
+static int state_memo_def(Def *d) {
+    if (d->kind != D_OP || d->native || d->replacement || !d->body || d->local == 2 || d->scoped || d->uncached || d->nparams < 1 || d->nparams > MEMO_ARGS) return 0;
+    for (int i = 0; i < d->nparams; i++) if (d->params[i]->arity) return 0;
+    return def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS));
+}
+
+static int state_memo_path(Inst *in, Def **path) {
+    int n = 0;
+    for (; in; in = in->parent) {
+        Def *id = in->def;
+        if (n == 4 || in->env || id == &enabled_mark) return -1;
+        if (!id->smemo) {
+            id->smemo = 1;
+            for (int i = 0; i < id->nsubst; i++) if (expr_level(id->subst_expr[i]) > 1) id->smemo = 2;
+        }
+        if (id->smemo == 2) return -1;
+        path[n++] = id;
+    }
+    return n;
+}
+
+static Value *state_memo_call(Def *d, Expr *e, Ctx c) {
+    if (!d->smemo) d->smemo = state_memo_def(d) ? 1 : 2;
+    Def *path[4] = {0};
+    Value *a[MEMO_ARGS] = {0};
+    if (d->smemo == 2 || e->n != d->nparams || keep_lazy || coverage >= 0 || tracking || state_memo_path(c.inst, path) < 0) return call_def(d, e->args, e->n, c, e);
+    for (int i = 0; i < e->n; i++) {
+        Expr *x = e->args[i];
+        Env *b = x->kind == K_BOUND ? env_find(c.env, x->def) : NULL;
+        if (b && holds(b)) a[i] = b->v;
+    }
+    if (!memo_args(e, c, a)) return call_def(d, e->args, e->n, c, e);
+    uint64_t h = fmix((uint64_t)(uintptr_t)d);
+    for (int i = 0; i < 4; i++) h = fmix(h ^ (uint64_t)(uintptr_t)path[i]);
+    for (int i = 0; i < e->n; i++) {
+        if (a[i]->kind > V_SET) return call_def(d, e->args, e->n, c, e);
+        h = fmix(h ^ elem_hash(a[i]));
+    }
+    StateMemo *m = &state_memos[h & (STATE_MEMOS - 1)];
+    int hit = m->epoch == memo_epoch && m->d == d && m->h == h && !memcmp(m->path, path, sizeof path);
+    for (int i = 0; i < e->n && hit; i++) hit = veq(m->a[i], a[i]);
+    if (hit) {
+        state_reads++;   /* read as the state it was computed in */
+        return BOOLV(m->v);
+    }
+    Value *v = call_def(d, e->args, e->n, c, e);
+    if (v->kind != V_BOOL) return v;
+    Arena *saved = arena;
+    arena = &state_memo_arena;
+    long budget = 256;
+    StateMemo k = {d, {path[0], path[1], path[2], path[3]}, h, {0}, memo_epoch, (char)v->u.i};
+    for (int i = 0; i < e->n && budget >= 0; i++) if (!(k.a[i] = copy_value(a[i], &budget))) budget = -1;
+    arena = saved;
+    if (budget >= 0) *m = k;
+    return v;
 }
 
 /* The hash of pair i of f, with value val: the key's hash and the value's,
@@ -21646,12 +21719,21 @@ static int expand_state(int idx) {
     as_worker = 0;
     return status;
 }
+static int expand_one(int idx);
 static int expand_successors(int idx) {
+    if (state_memo_arena.head && state_memo_arena.head->next) arena_reset(&state_memo_arena);
+    memo_epoch++;
+    int v = expand_one(idx);
+    memo_state = NULL;
+    return v;
+}
+
+static int expand_one(int idx) {
     expansion_printed = 0;
     expanding = idx;
     expanded = idx + 1;
     cur_level = expanding_depth = state_depth(idx);
-    cur_state = expanding_state = expanded_state(idx);
+    cur_state = memo_state = expanding_state = expanded_state(idx);
     fast_stamp++;
     /* Its values' hashes, which a successor's that shares or updates them then reuses. */
     if (seen_first()) for (int i = 0; i < nvars; i++) elem_hash(cur_state[i]);
@@ -37332,7 +37414,7 @@ static void reset_check(void) {
     Z(steps_cap); Z(steps_order); Z(steps_ncap); Z(sim_edges); Z(nsim_edges); Z(fair_rest); Z(fair_rest_c);
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
-    Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
+    Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on);
     Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at);
