@@ -154,7 +154,7 @@ typedef struct Cov Cov;
 /* Values and expressions live in arenas. The permanent arena holds the
    modules and everything computed before the search; the scratch arena
    holds what the search computes for one state and is reset after it. */
-typedef struct Chunk { struct Chunk *next; size_t used, size; _Alignas(16) char data[]; } Chunk;
+typedef struct Chunk { struct Chunk *next; size_t used, size, below; _Alignas(16) char data[]; } Chunk;   /* below: the used bytes of the chunks after it */
 typedef struct { Chunk *head, *spare; } Arena;   /* spare: a chunk a region dropped, for the next */
 
 static Arena perm_arena, scratch_arena;
@@ -278,7 +278,7 @@ static void *alloc_raw(size_t n) {
         Chunk *fresh = size == 1 << 20 && arena->spare ? arena->spare : xmalloc(sizeof(Chunk) + size);
         if (fresh == arena->spare) arena->spare = NULL;
 
-        fresh->next = c; fresh->used = 0; fresh->size = size;
+        fresh->next = c; fresh->used = 0; fresh->size = size; fresh->below = c ? c->below + c->used : 0;
         arena->head = c = fresh;
     }
     void *p = c->data + c->used;
@@ -313,7 +313,7 @@ static void arena_reset(Arena *a) {
     value_frees++;
     Chunk *c = a->head;
     while (c && c->next) { Chunk *next = c->next; xfree(c); c = next; }
-    if (c) c->used = 0;
+    if (c) c->used = 0, c->below = 0;
     a->head = c;
 }
 
@@ -332,13 +332,16 @@ static void arena_join(Arena *a, Arena *b) {
     else if (last) a->head = b->head;
     xfree(b->spare);
     b->head = b->spare = NULL;
+    int n = 0;   /* each chunk's below again, from the last */
+    for (Chunk *c = a->head; c; c = c->next) n++;
+    Chunk **all = xmalloc(sizeof(Chunk *) * (size_t)(n + 1));
+    n = 0;
+    for (Chunk *c = a->head; c; c = c->next) all[n++] = c;
+    for (int i = n - 1; i >= 0; i--) all[i]->below = i + 1 < n ? all[i + 1]->below + all[i + 1]->used : 0;
+    xfree(all);
 }
 
-static size_t arena_bytes(Arena *a) {
-    size_t n = 0;
-    for (Chunk *c = a->head; c; c = c->next) n += c->used;
-    return n;
-}
+static size_t arena_bytes(Arena *a) { return a->head ? a->head->used + a->head->below : 0; }
 
 /* What one iteration of a loop made, a quantifier's body or a filter's
    test, from where its arena stood: dropped after it, unless a value made
