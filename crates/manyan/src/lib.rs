@@ -6,7 +6,7 @@
 //! assert_eq!(outcome.status, manyan::Status::Safety);
 //! ```
 
-use std::ffi::{CStr, CString, c_char, c_int};
+use std::ffi::{CStr, CString, c_char, c_int, c_long};
 use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -121,12 +121,27 @@ pub struct Options {
     pub workers: u32,
     /// Expressions checked as invariants after the configuration's.
     pub invariants: Vec<String>,
+    /// Random behaviors instead of every state, as `-simulate`; `None` to
+    /// check every state.
+    pub simulate: Option<Simulate>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { config: None, check_deadlock: true, workers: 1, invariants: Vec::new() }
+        Self { config: None, check_deadlock: true, workers: 1, invariants: Vec::new(), simulate: None }
     }
+}
+
+/// A simulation: `behaviors` random behaviors of `depth` states each, as
+/// `-simulate num=N -depth D -seed S`.
+#[derive(Debug, Clone, Default)]
+pub struct Simulate {
+    /// Behaviors to make; 0 for no end.
+    pub behaviors: u64,
+    /// States in a behavior; 0 for 100.
+    pub depth: u64,
+    /// The seed; `None` for a random one.
+    pub seed: Option<i64>,
 }
 
 /// What a check found.
@@ -203,6 +218,13 @@ pub fn check(spec: &Path, options: &Options) -> Result<Outcome, Error> {
     opts.check_deadlock = options.check_deadlock as c_int;
     opts.workers = options.workers as c_int;
     opts.invariants = invariants.as_ptr();
+    if let Some(sim) = &options.simulate {
+        opts.simulate = 1;
+        opts.traces = sim.behaviors.try_into().unwrap_or(c_long::MAX);
+        opts.depth = sim.depth.try_into().unwrap_or(c_long::MAX);
+        opts.seed = sim.seed.unwrap_or(0);
+        opts.seed_given = sim.seed.is_some() as c_int;
+    }
     opts.result = &mut result;
 
     let capture = Capture::start()?;

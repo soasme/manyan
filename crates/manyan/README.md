@@ -27,6 +27,8 @@ fn main() -> Result<(), manyan::Error> {
 }
 ```
 
+`Options::simulate` checks random behaviors instead of every state, as `-simulate` does.
+
 `manyan` builds Manyan's C11 engine from source via [`manyan-sys`](https://crates.io/crates/manyan-sys). Checks in one process run one at a time; use `Options::workers` for parallel state exploration within a check.
 
 See [the manual](https://manyan.julin.ai/manual/library/) for the options, exit statuses, and C API.

@@ -1,5 +1,7 @@
 Unreleased:
 
+- The `manyan` crate's `Options::simulate` checks random behaviors instead
+  of every state, as `-simulate num=N -depth D -seed S` does.
 - The oracle is TLC 1.8.0 at 308bdb6, the v1.8.0 release's jar now: as
   it, a record and a tuple, or another function it does not make a record
   of, compare as functions, where both refused to (`[a |-> 1] = <<1, 2>>`

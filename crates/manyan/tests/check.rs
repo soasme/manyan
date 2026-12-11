@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use manyan::{Error, Options, Status, Value, check};
+use manyan::{Error, Options, Simulate, Status, Value, check};
 
 const DIE_HARD: &str = r#"---- MODULE DieHard ----
 EXTENDS Naturals
@@ -246,7 +246,7 @@ fn options_config_deadlock_workers_invariants() {
     for workers in [0, 1, 4] {
         let out = check(
             &dir.path().join("D"),
-            &Options { config: Some(custom_cfg.clone()), check_deadlock: false, workers, invariants: Vec::new() },
+            &Options { config: Some(custom_cfg.clone()), check_deadlock: false, workers, invariants: Vec::new(), simulate: None },
         )
         .unwrap();
         assert_eq!(out.status, Status::Ok, "workers={workers}: {}", out.output);
@@ -256,7 +256,13 @@ fn options_config_deadlock_workers_invariants() {
     // Multiple invariants via Options::invariants (operator name + inline expression)
     let out = check(
         &dir.path().join("D"),
-        &Options { config: Some(custom_cfg), check_deadlock: false, workers: 4, invariants: vec!["small <= 3".into(), "NotSolved".into()] },
+        &Options {
+            config: Some(custom_cfg),
+            check_deadlock: false,
+            workers: 4,
+            invariants: vec!["small <= 3".into(), "NotSolved".into()],
+            simulate: None,
+        },
     )
     .unwrap();
     assert_eq!(out.status, Status::Safety, "{}", out.output);
@@ -372,4 +378,27 @@ fn deep_recursion_on_a_small_stack() {
         .unwrap()
         .join()
         .unwrap();
+}
+
+#[test]
+fn simulation_finds_a_violation_and_counts_a_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("DieHard.tla"), DIE_HARD).unwrap();
+    std::fs::write(dir.path().join("DieHard.cfg"), "INIT Init\nNEXT Next\nINVARIANT NotSolved\n").unwrap();
+    let sim = |seed| Options { simulate: Some(Simulate { behaviors: 1000, depth: 20, seed: Some(seed) }), ..Options::default() };
+
+    // a random walk reaches big = 4, and the same seed the same walk
+    let found = check(&dir.path().join("DieHard"), &sim(7)).unwrap();
+    assert_eq!(found.status, Status::Safety, "{}", found.output);
+    assert_eq!(found.violated, ["NotSolved"]);
+    assert_eq!(found.states.last().unwrap().field("big"), Some(&Value::Int(4)));
+    assert_eq!(found.actions.len(), found.states.len());
+    assert_eq!(check(&dir.path().join("DieHard"), &sim(7)).unwrap().states, found.states);
+
+    // no violation: every behavior made, each of `depth` states
+    let spec = cycle(dir.path(), "[](x < 3)", false);
+    let ok = check(&spec, &Options { simulate: Some(Simulate { behaviors: 5, depth: 4, seed: Some(1) }), ..Options::default() }).unwrap();
+    assert_eq!(ok.status, Status::Ok, "{}", ok.output);
+    assert!(ok.states.is_empty());
+    assert_eq!((ok.generated, ok.distinct), (Some(21), None)); // the initial state, then 5 behaviors of 4 more
 }
