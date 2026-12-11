@@ -18755,6 +18755,33 @@ FRUN(fr_tuple) {
         if (!(t->u.fcn.vals[i] = RUN(f->a[i]))) return NULL;
     return t;
 }
+/* [f EXCEPT !p = x, ...]: a[0] f, then each clause's keys, slot[c] of
+   them, and its value, with @ the value it replaces (fast_at, and the
+   interpreter's at_value). A key outside the domain the interpreter
+   warns of. */
+static Value *fast_at;
+FRUN(fr_at) { (void)s; (void)f; return fast_at; }
+static Value *fast_update(Value *g, Fast **keys, int n, Fast *val, Value **s) {
+    Value *key = RUN(keys[0]);
+    if (!key || (g->kind != V_FCN && g->kind != V_TUPLE) || (g->made == MADE_RECORD && key->kind != V_STR) || (g->kind == V_TUPLE && key->kind != V_INT)) return NULL;
+    int k = fcn_index(g, key);
+    if (k < 0) return NULL;
+    Value *old = g->u.fcn.vals[k], *nv;
+    if (n > 1) nv = fast_update(old, keys + 1, n - 1, val, s);
+    else {
+        Value *at = fast_at, *saved = at_value;
+        fast_at = at_value = old;
+        nv = RUN(val);
+        fast_at = at, at_value = saved;
+    }
+    return nv ? fcn_update(g, k, key, nv) : NULL;
+}
+FRUN(fr_except) {
+    Value *g = RUN(f->a[0]);
+    for (int c = 0, i = 1; g && c < f->i; i += f->slot[c] + 1, c++) g = fast_update(g, f->a + i, f->slot[c], f->a[i + f->slot[c]], s);
+    return g;
+}
+
 /* [a |-> x, ...]: its fields sorted when compiled, v->u.fcn.keys, which
    each record shares; slot[i] the place of the i-th field. */
 FRUN(fr_record) {
@@ -19146,9 +19173,41 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     }
     case X_APPLY: {
         int k = e->args[0]->kind;
-        if (e->n != 2 || !(k == K_DECL || k == K_BOUND || k == X_APPLY || k == X_DOT)) return fast_interp(e, env);
-        if (!(f = fast_args(fr_apply, e->args, 2, env))) return NULL;
+        if (e->n < 2 || !(k == K_DECL || k == K_BOUND || k == X_APPLY || k == X_DOT)) return fast_interp(e, env);
+        if (e->n == 2) {
+            if (!(f = fast_args(fr_apply, e->args, 2, env))) return NULL;
+        } else {   /* f[a, b]: f[<<a, b>>] */
+            f = fast_node(fr_apply, 2);
+            if (!(f->a[0] = fast_compile(e->args[0], env)) || !(f->a[1] = fast_args(fr_tuple, e->args + 1, e->n - 1, env))) return NULL;
+        }
         f->e = e;
+        return f;
+    }
+    case X_AT: return fast_node(fr_at, 0);
+    case X_EXCEPT: {
+        int n = 1;
+        for (int c = 0; c < e->n - 1; c++) {
+            if (fast_level(e->args[c + 1]) > 1) return fast_interp(e, env);   /* @' is the interpreter's */
+            n += e->paths[c].n + 1;
+        }
+        f = fast_node(fr_except, n);
+        f->i = e->n - 1;
+        f->slot = xcalloc((size_t)f->i, sizeof *f->slot);
+        if (!(f->a[0] = fast_compile(e->args[0], env))) return NULL;
+        for (int c = 0, i = 1; c < e->n - 1; c++) {
+            Path *p = &e->paths[c];
+            f->slot[c] = p->n;
+            for (int k = 0; k < p->n; k++, i++) {
+                if (p->fields[k] >= 0) {
+                    Arena *saved = arena;
+                    arena = &perm_arena;
+                    f->a[i] = fast_node(fr_const, 0);
+                    f->a[i]->v = mk_str(p->fields[k]);
+                    arena = saved;
+                } else if (!(f->a[i] = fast_compile(p->keys[k], env))) return NULL;
+            }
+            if (!(f->a[i++] = fast_compile(e->args[c + 1], env))) return NULL;
+        }
         return f;
     }
     case X_DOT:
