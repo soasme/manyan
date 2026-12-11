@@ -18876,7 +18876,7 @@ FRUN(fr_apply) {
 FRUN(fr_dot) {
     Value *r = RUN(f->a[0]);
     if (!r || r->kind != V_FCN || r->made != MADE_RECORD) return NULL;
-    Value *field = mk_str(f->i);
+    Value *field = f->v;
     int i = f->e->field;
     if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) f->e->field = i = fcn_index(r, field);
     return i >= 0 ? r->u.fcn.vals[i] : NULL;
@@ -19700,7 +19700,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     }
     case X_DOT:
         if (!(f = fast_args(fr_dot, e->args, 1, env))) return NULL;
-        f->e = e, f->i = e->op;
+        f->e = e, f->v = mk_str(e->op);
         return f;
     case X_FORALL: case X_EXISTS: {
         int names = 0;
