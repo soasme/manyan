@@ -25052,7 +25052,8 @@ static void worker_fps(int lo, int hi) {
 static void orders_fill(void);
 
 /* Those of the states up to nstates; with workers in shared memory, the
-   workers computing them if they are many. */
+   workers computing them if they are many, unless they are at a level:
+   the search's liveness cut at a deadlock it reports as it merges one. */
 static void tlc_fps_fill(void) {
     int from = ntlc_fps;
     if (from == nstates) return;
@@ -25066,7 +25067,7 @@ static void tlc_fps_fill(void) {
     }
     else tlc_fps = xrealloc(tlc_fps, sizeof(uint64_t) * (size_t)nstates);
     ntlc_fps = nstates;
-    if (nworkers > 1 && !in_worker && !nsymmetry && !view_expr && nstates - from >= 1 << 16) {
+    if (nworkers > 1 && !in_worker && !intern_frozen && !nsymmetry && !view_expr && nstates - from >= 1 << 16) {
         stop_workers();
         run_level(from, nstates, 1024, 0, FPS);
         orders_fill();

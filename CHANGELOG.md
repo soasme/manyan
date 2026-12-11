@@ -31,6 +31,11 @@ Unreleased:
 - With `-workers N` and temporal properties, the initial states are
   computed by the workers, where Manyan computed them alone; it evaluates
   the properties on each as it merges them, in order.
+- With `-workers N` and temporal properties, a deadlock found past 2^16
+  states, in a level the workers expanded, is reported and the check ends,
+  where Manyan printed it and then waited for ever: the temporal checks'
+  cut at the deadlock gave the workers a job within their level. Found by
+  `make fuzz` workers (round 1223).
 - As SANY, a set of records' first field may be `TRUE`, `FALSE`,
   `BOOLEAN` or `STRING`: `[FALSE : S]` is a set of records with the field
   `"FALSE"`, where Manyan failed to parse it. Found by
