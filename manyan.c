@@ -26147,8 +26147,9 @@ static void evaluate_constant(Def *d) {
     if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && def_level(d) == 0) {
         /* TLC evaluates one each time where its level bound is not
            constant, as one that fails: seen only where it has an effect
-           (TLCGet's); without, it is computed once, as it is used */
-        if (level_bound(d->body)) d->uncached = (def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) != 0;
+           (TLCGet's); without, it is computed once, if it can be without a
+           state (x * 1 is of level 0 by Naturals' a*b == TRUE, and fails) */
+        if (level_bound(d->body) && def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) d->uncached = 1;
         else if (sigsetjmp(here, 0)) d->uncached = 1;
         else call_def(d, NULL, 0, (Ctx){NULL, NULL}, NULL);
     }
