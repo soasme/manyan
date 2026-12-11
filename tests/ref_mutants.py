@@ -253,6 +253,9 @@ def failing():
         out = m + ''.join(u) + '.model.out'
         got = subprocess.run([R, 'model', f'{m}.tla', f'{m}.cfg'] + u, capture_output=True, text=True).stdout
         if got != open(out).read(): bad.append(f'model {m} {" ".join(u)}'.strip())
+    proofs = ''.join(f'{m}\n' + subprocess.run([R, 'proof', f'{m}.tla', f'{m}.cfg'], capture_output=True, text=True).stdout
+                     for m, *u in map(str.split, open('models')) if not u)
+    if proofs != open('proofs.out').read(): bad.append('proofs')
     got = subprocess.run([R], stdin=open('exprs'), capture_output=True, text=True).stdout
     if got != open('exprs.out').read(): bad.append('exprs')
     got = subprocess.run([R, 'print'], stdin=open('prints'), capture_output=True, text=True).stdout
