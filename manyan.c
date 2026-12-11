@@ -17737,6 +17737,11 @@ static uint64_t tlc_state_fp(Value **st, int64_t level) {
     return fp;
 }
 
+/* The hashes of a variable's values under the permutations, kept by its
+   value's hash (and the variable): a value equal to one hashed before has
+   them, as its hash says, with the odds a fingerprint has. */
+#define PERM_KEPT 4096
+static uint64_t *perm_hashes_kept;
 static uint64_t *fp_fps, *fp_vh;
 static Value **fp_last;
 static unsigned *fp_last_resets;
@@ -17752,6 +17757,7 @@ static uint64_t fingerprint(Value **st, int64_t level) {
        its hashes under the permutations, h[p] the same for all if unmoved,
        are kept. */
     if (!fp_fps) {
+        perm_hashes_kept = xcalloc(PERM_KEPT * (size_t)(nsymmetry + 1), sizeof(uint64_t));
         fp_fps = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry);
         fp_vh = xmalloc(sizeof(uint64_t) * (size_t)nsymmetry * (size_t)nvars);
         fp_last = xcalloc((size_t)nvars, sizeof(Value *));
@@ -17761,9 +17767,13 @@ static uint64_t fingerprint(Value **st, int64_t level) {
     for (int i = 0; i < nvars; i++) {
         uint64_t *h = fp_vh + (size_t)i * (size_t)nsymmetry;
         if (st[i] != fp_last[i] || fp_last_resets[i] != scratch_resets) {
-            if (!permuted_hashes(st[i], h, 0, 0)) {
-                uint64_t same = elem_hash(st[i]);
-                for (int p = 0; p < nsymmetry; p++) h[p] = same;
+            uint64_t same = elem_hash(st[i]);
+            uint64_t *kept = perm_hashes_kept + (fmix(same ^ (uint64_t)i) & (PERM_KEPT - 1)) * (size_t)(nsymmetry + 1);
+            if (kept[0] == same && same) memcpy(h, kept + 1, sizeof(uint64_t) * (size_t)nsymmetry);
+            else {
+                if (!permuted_hashes(st[i], h, 0, 0)) for (int p = 0; p < nsymmetry; p++) h[p] = same;
+                kept[0] = same;
+                memcpy(kept + 1, h, sizeof(uint64_t) * (size_t)nsymmetry);
             }
             fp_last[i] = st[i];
             fp_last_resets[i] = scratch_resets;
@@ -38349,7 +38359,7 @@ static void reset_check(void) {
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits);
     Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
-    Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh);
+    Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
