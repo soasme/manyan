@@ -1,0 +1,9 @@
+SEMANTIC ERROR
+line 8, col 54 to line 8, col 54 of module instance_lambda_body_error
+Cannot take subexpression of `a'.
+line 9, col 50 to line 9, col 52 of module instance_lambda_body_error
+Unknown operator: `Foo'.
+line 10, col 36 to line 10, col 38 of module instance_lambda_body_error
+Unknown operator: `Bar'.
+In module --TLA+ BUILTINS--
+An operator must be substituted for symbol 'Step', and it must have arity 2.

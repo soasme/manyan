@@ -1,0 +1,9 @@
+Unrecoverable error:
+ -- Missing `;' before line 10, column 1.
+
+Warnings (1) during syntax parsing of pluscal_missing_semicolon.tla:
+
+In module pluscal_missing_semicolon
+
+The PlusCal algorithm in module pluscal_missing_semicolon has changed since its last translation.
+OK

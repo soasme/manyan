@@ -1,0 +1,10 @@
+Unrecoverable error:
+ -- Expected "begin" but found "{"
+    line 9, column 1.
+
+Warnings (1) during syntax parsing of pluscal_parse_error.tla:
+
+In module pluscal_parse_error
+
+The PlusCal algorithm in module pluscal_parse_error has changed since its last translation.
+OK

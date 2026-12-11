@@ -5955,21 +5955,21 @@ static int sany_next(Module *m, int ext, Module **from) {
    interns their names and strings, and so orders them, as TLC does: each
    time the next one extended, else the next one instantiated. TLC extends
    the root with _TLCTrace last when it sets up a trace spec. */
-static void pluscal_validate(Module *m);
+static void pluscal_validate(Module *m, Module *root);
 static void pluscal_keep(Module *m, const char *text);
 static void read_in_sany_order(Module *root, int trace, int loaded) {
     /* room was left for them: _TLCTrace, read only for the names it interns, then -loadTrace's module */
     if (trace) root->extends[root->nextends++] = intern("_TLCTrace");
     for (int i = 0; loaded && i < root->nextends; i++) loaded = root->extends[i] != intern("_JsonTrace");   /* -dumpTrace json's */
     if (loaded) root->extends[root->nextends++] = intern("_JsonTrace");
-    pluscal_validate(NULL), pluscal_validate(root);
+    pluscal_validate(NULL, root), pluscal_validate(root, root);
     for (;;) {
         Module *from = NULL;
         int name = -1, ext = 1;
         for (; ext >= 0 && name < 0; ext--) sany_stamp++, name = sany_next(root, ext, &from);
         if (name < 0) break;
         Module *m = read_module(name, from);
-        if (ext == 0) pluscal_validate(m);
+        if (ext == 0) pluscal_validate(m, root);
         ahead = xrealloc(ahead, sizeof *ahead * (size_t)(nahead + 1));
         ahead[nahead++] = (struct Ahead){name, m};
     }
@@ -6208,6 +6208,15 @@ static int pc_in(const char *s, const char *const *words) { while (*words) if (!
 
 static jmp_buf pc_jmp;
 static _Noreturn void pc_fail(void) { longjmp(pc_jmp, 1); }
+static Buf pc_why;   /* the translator's message for the failure, where Manyan knows it */
+static _Noreturn void pc_fail_why(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    pc_why.n = 0;
+    buf_vprintf(&pc_why, fmt, ap);
+    va_end(ap);
+    pc_fail();
+}
 
 static char *pc_cat(const char *a, const char *b) {
     char *s = alloc(strlen(a) + strlen(b) + 1);
@@ -6882,7 +6891,14 @@ static PExpr *pa_expr(int define) {
 
 static PExpr *pa_full_expr(void) { PExpr *e = pa_expr(0); if (!e->lines->n) pc_fail(); return e; }
 
-static void pa_must(const char *s) { if (strcmp(pa_token(), s)) pc_fail(); }
+static _Noreturn void pa_error(const char *fmt, const char *tok) {   /* pcal.ParseAlgorithm.ParsingError, at the token */
+    pc_fail_why("%s\"%s\"\n    line %d, column %d", fmt, tok, pa.at[0] + 1, pa.at[1] + 1);
+}
+
+static void pa_must(const char *s) {
+    const char *t = pa_token();
+    if (strcmp(t, s)) pa_error(pc_cat(pc_cat("Expected \"", s), "\" but found "), t);
+}
 
 /* Takes s; a `;' may be left out before what cannot follow one. */
 static void pa_gobble(const char *s) {
@@ -6890,7 +6906,8 @@ static void pa_gobble(const char *s) {
         if (pc_in(pa_peek(1), (const char *const[]){"end", "begin", "else", "elsif", "or", "do", "macro", "procedure", "process",
                                                     "fair", "define", "}", "{", NULL})) return;
         if (pc_in(pa_peek(1), (const char *const[]){"if", "either", "while", "with", "call", "return", "goto", "print",
-                                                    "assert", "skip", NULL})) pc_fail();
+                                                    "assert", "skip", NULL}))
+            pc_fail_why("Missing `;' before line %d, column %d", pa.lat_at[0][0] + 1, pa.lat_at[0][1] + 1);
     }
     pa_must(s);
 }
@@ -6899,7 +6916,7 @@ static int pa_eq_or_in(void) {
     const char *t = pa_token();
     if (!strcmp(t, "=")) return 1;
     if (!strcmp(t, "\\in") || !strcmp(t, "∈")) return 0;
-    pc_fail();
+    pa_error("Expected \"=\" or \"\\in\"  but found ", t);
 }
 
 static void pa_comma_or_semi(void) { pa_gobble(pa_is(",") ? "," : ";"); }
@@ -8277,25 +8294,58 @@ static int pc_recorded(const char *line, const char **pcal, const char **tla) {
     return 0;
 }
 
+/* SANY's warning, from the algorithm's checksum sum and the recorded ones. */
+static int pluscal_changed(char **raw, int begin, int end, const char *pcal, const char *tla, const char *sum) {
+    int pcal_changed = pcal != re_none && strcmp(pcal, sum), tla_changed = 0;
+    if (tla != re_none) {
+        unsigned crc = 0;
+        char tsum[16];
+        for (int i = begin + 1; i < end; i++) crc = pc_crc(raw[i], strlen(raw[i]), crc);
+        snprintf(tsum, sizeof tsum, "%x", crc);
+        tla_changed = strcmp(tla, tsum) != 0;
+    }
+    return pcal_changed && tla_changed ? 4803 : pcal_changed ? 4804 : tla_changed ? 4805 : 0;
+}
+
+/* After the translator fails, as pcal.Validator: its message, then the
+   checksums compared, the algorithm's that of an empty AST, Java's
+   object's, which no recorded one is, but "fair" for --fair. Where
+   Manyan does not know the message, nothing. */
+static int pluscal_failed(char **raw, char **l, int begin, int end, int fair, Buf *says) {
+    says->n = 0;
+    if (!pc_why.n) return 0;
+    buf_printf(says, "\nUnrecoverable error:\n -- %s.\n\n", pc_why.s);   /* println'd */
+    if (begin < 0) return -1;
+    const char *pcal, *tla;
+    if (!pc_recorded(l[begin], &pcal, &tla)) return 0;
+    char sum[16] = "";
+    if (fair) snprintf(sum, sizeof sum, "%x", pc_crc("fair", 4, 0));
+    return pluscal_changed(raw, begin, end, pcal, tla, fair ? sum : "-");
+}
+
 /* SANY's warning on a module's PlusCal translation (pcal.Validator): 4803
    if the algorithm and its translation have changed since the one was
    made from the other, 4804 the algorithm alone, 4805 the translation
    alone, or 0. raw is the module's lines, from its MODULE line to its
    ====, one with `algorithm' past its start; says has what the
-   translator prints as it goes. Where this is unsure of the
-   translator's verdict, as where it fails, 0. */
+   translator prints as it goes. -1 where SANY fails once the translator
+   is done, an END TRANSLATION without its BEGIN. Where this is unsure of
+   the translator's verdict, as where it fails, 0. */
 static int pluscal_check(char **raw, int n, Buf *says) {
-    if (setjmp(pc_jmp)) return says->n = 0, 0;
-    char **l = pc_detab(raw, n);
+    char **volatile l = NULL;   /* volatile: read after a longjmp */
+    volatile int begin = -1, end = -1, fair = 0;
+    if (setjmp(pc_jmp)) return pluscal_failed(raw, l, begin, end, fair, says);
+    pc_why.n = 0;
+    l = pc_detab(raw, n);
     pc_find_options(l, n);
-    int line = 0, col = -1, fair = 0;
+    int line = 0, col = -1;
     for (; line < n; line++) {
         const char *at = strstr(l[line], "--algorithm");
         if (!at && (at = strstr(l[line], "--fair"))) fair = 1;
         if (at) { col = (int)(at - l[line]) + (fair ? 6 : 11); break; }
     }
-    int begin = pc_token_pair(l, n, 0, "BEGIN", "TRANSLATION"), end = pc_token_pair(l, n, begin + 1, "END", "TRANSLATION");
-    if (begin < 0 || end < 0 || col < 0) return 0;
+    begin = pc_token_pair(l, n, 0, "BEGIN", "TRANSLATION"), end = pc_token_pair(l, n, begin + 1, "END", "TRANSLATION");
+    if (end < 0 || col < 0) return 0;   /* an END TRANSLATION alone: SANY fails after translating (-1) */
     pc_src = NEWN(PLine, n), pc_nsrc = n;
     for (int i = 0; i < n; i++) pc_src[i] = pc_codepoints(l[i]);
     int cp = pc_codepoints(pc_strndup(l[line], (size_t)col)).n;
@@ -8310,6 +8360,7 @@ static int pluscal_check(char **raw, int n, Buf *says) {
     pc_steps(a);
     for (int i = 0; i < pst.nsyms; i++) if (pa.has_default && !strcmp(pst.syms[i].id, "defaultInitValue")) pc_fail();
     const char *pcal, *tla;
+    if (begin < 0) return -1;
     if (!pc_recorded(l[begin], &pcal, &tla)) return 0;
     Buf b = {0};
     pp_depth = 0;
@@ -8318,14 +8369,7 @@ static int pluscal_check(char **raw, int n, Buf *says) {
     char sum[16];
     snprintf(sum, sizeof sum, "%x", pc_crc(b.s, b.n, 0));
     xfree(b.s);
-    int pcal_changed = pcal != re_none && strcmp(pcal, sum), tla_changed = 0;
-    if (tla != re_none) {
-        unsigned crc = 0;
-        for (int i = begin + 1; i < end; i++) crc = pc_crc(raw[i], strlen(raw[i]), crc);
-        snprintf(sum, sizeof sum, "%x", crc);
-        tla_changed = strcmp(tla, sum) != 0;
-    }
-    return pcal_changed && tla_changed ? 4803 : pcal_changed ? 4804 : tla_changed ? 4805 : 0;
+    return pluscal_changed(raw, begin, end, pcal, tla, sum);
 }
 
 /* SANY's warnings on the PlusCal of the modules it checks, which it
@@ -8335,7 +8379,7 @@ static int npc_warnings;
 
 /* Checks m's PlusCal as SANY does the root's and each module it reaches
    as an extension, in the order it reads them. */
-static void pluscal_validate(Module *m) {
+static void pluscal_validate(Module *m, Module *root) {
     if (!m) {   /* the translator's defaults, before SANY reads the root */
         pc_opt.version = 1903, pc_opt.fairness = "", pc_opt.label_root = "Lbl_";
         return;
@@ -8344,6 +8388,12 @@ static void pluscal_validate(Module *m) {
     int code = m->npluscal ? pluscal_check(m->pluscal, m->npluscal, &says) : 0;
     if (says.n) printf("%s", says.s);
     xfree(says.s);
+    if (code < 0) {   /* pcal.Validator reads the line of a BEGIN TRANSLATION there is not */
+        printf("\nFatal errors while parsing TLA+ spec in file %s\n\n"
+               "java.lang.ArrayIndexOutOfBoundsException: Index -1 out of bounds for length %d\n\n", root->path, m->npluscal);
+        parse_failed();
+        stop(MANYAN_ERROR_PARSE);
+    }
     static const char *const what[] = {
         "Both the PlusCal algorithm and its TLA+ translation in module %s have changed since the last translation.",
         "The PlusCal algorithm in module %s has changed since its last translation.",
@@ -10257,7 +10307,7 @@ static void resolve_def(Def *d, Scope *sc) {
                 semantic_error(exprs[i], "An operator must be substituted for symbol '%s', and it must have arity %d.", S(decl->name), decl->arity);
             int found = nsemantic_found;
             resolve_arg(exprs[i], inner, decl->arity, i, S(t->name), NULL, NULL, NULL);
-            if (decl->arity > 0 && nsemantic_found > found) {   /* as SANY, then of the substitution */
+            if (decl->arity > 0 && nsemantic_found > found && exprs[i]->kind != X_LAMBDA) {   /* as SANY, then of the substitution; a LAMBDA is one all the same */
                 semantic_note(&in_builtins, "An operator must be substituted for symbol '%s', and it must have arity %d.", S(decl->name), decl->arity);
                 continue;
             }
@@ -35589,7 +35639,7 @@ static void reset_check(void) {
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
-    Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
+    Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(root_text); Z(config_text); Z(cur_module);
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(warning_keys); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);

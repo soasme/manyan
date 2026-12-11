@@ -36,6 +36,10 @@ Unreleased:
   where Manyan printed it and then waited for ever: the temporal checks'
   cut at the deadlock gave the workers a job within their level. Found by
   `make fuzz` workers (round 1223).
+- As SANY, a `LAMBDA` substituted for an operator of its arity, whose
+  body has an error, is given that error alone, not also SANY's "An
+  operator must be substituted" error, which a name that fails gets.
+  Found by `make fuzz-lint-oracle` (seed 1233).
 - As SANY, only a name's definition may be an instance, `I == INSTANCE M`
   or `I(p) == INSTANCE M`: an operator's, `-. a == INSTANCE M`, is a parse
   error at `INSTANCE`, where Manyan took it for an instance. A path that
@@ -62,8 +66,15 @@ Unreleased:
 - A module's PlusCal translation is checked as SANY checks it: SANY's
   warning that the algorithm or its translation changed since the one
   was made from the other (4803 to 4805), and that the translator added
-  labels or renamed symbols. Where the translator fails on the algorithm,
-  nothing is said, as the manual notes.
+  labels or renamed symbols. Where the translator fails on the algorithm
+  for an assignment to no variable, or a token it expected and did not
+  find (`Expected "begin" but found "{"`, a `;` left out), its error, and
+  SANY's warning that the algorithm changed: its checksum after a failure
+  is an empty one's, which no recorded one is (fuzz-lint-oracle seed
+  1244). Otherwise nothing is said, as the manual notes. An `END
+  TRANSLATION` without its `BEGIN` fails as SANY fails, once the
+  algorithm is translated: an `ArrayIndexOutOfBoundsException`, a parse
+  error (seed 1233).
 
 - A behavior of the initial state alone, as of an error in its step, is
   printed as the state is, not by the `ALIAS`, as TLC prints it. With
