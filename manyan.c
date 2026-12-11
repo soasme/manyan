@@ -18900,6 +18900,40 @@ static Fast *fast_unchanged(Expr *e) {
     return f;
 }
 
+/* S \cup T of two sets TLC holds sorted, as cup_merge makes it: an element
+   of T found in S by halving, any other set by cup_merge. */
+FRUN(fr_cup) {
+    Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
+    if (!b || a->kind != V_SET || b->kind != V_SET) return NULL;
+    if (!a->n) return b;
+    if (!b->n) return a;
+    if (kinds_differ(a, b)) return NULL;   /* the interpreter's error */
+    Value *r;
+    if (b->n > 1) r = cup_merge(a, b);
+    else {
+        Value *e = b->u.set.elems[0], **x = a->u.set.elems;
+        int lo = 0, hi = a->n;
+        while (lo < hi) {
+            int mid = (lo + hi) / 2, c = vcmp(e, x[mid]);
+            if (!c) { lo = -1; break; }
+            if (c < 0) hi = mid; else lo = mid + 1;
+        }
+        int found = lo < 0;
+        r = mk_set(a->n + !found);
+        Value **out = r->u.set.elems;
+        if (found) memcpy(out, x, sizeof *x * (size_t)a->n);
+        else {
+            memcpy(out, x, sizeof *x * (size_t)lo);
+            out[lo] = e;
+            memcpy(out + lo + 1, x + lo, sizeof *x * (size_t)(a->n - lo));
+        }
+        int known = e->kind <= V_MODEL || (e->kind == V_SET ? e->u.set.hash != 0 : (e->kind == V_TUPLE || e->kind == V_FCN) && e->u.fcn.hash != 0);
+        if (a->u.set.hash && known) r->u.set.hash = a->u.set.hash + (found ? 0 : elem_hash(e));
+    }
+    bounded(r->n);
+    return r;
+}
+
 /* A call of a native of the sequences that fails only as its arguments
    do, as call_native makes it: e the call. */
 FRUN(fr_native) {
@@ -19410,6 +19444,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         return f;
     }
     case X_AT: return fast_node(fr_at, 0);
+    case K_CUP: return e->args[0]->kind == X_SETENUM ? fast_interp(e, env) : fast_args(fr_cup, e->args, 2, env);   /* ev_cup compares those as TLC does */
     case K_UNCHANGED: return (f = fast_unchanged(e->args[0])) ? f : fast_interp(e, env);
     case X_SQACT: case X_ANGLEACT: {   /* [A]_v: A \/ UNCHANGED v; <<A>>_v: A /\ ~UNCHANGED v */
         Fast *u = fast_unchanged(e->args[1]);
