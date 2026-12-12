@@ -21007,12 +21007,23 @@ static int gn_member(GNode *g, Value **s, GCont *k) {
     return 0;
 }
 
-/* UNCHANGED x: its value kept, or compared once it has one (unchanged_now). */
-static int gn_kept(GNode *g, Value **s, GCont *k) {
-    if (!succ[g->var]) return fg_assign(g->var, cur_state[g->var], s, k);
-    return fast_eq(cur_state[g->var], succ[g->var]) ? fg_cont(s, k) : 0;
-}
 
+/* UNCHANGED <<x, y, ...>>: each kept, or compared once it has a value
+   (unchanged_now), all at once, as their conjunction. */
+static int gn_kept_all(GNode *g, Value **s, GCont *k) {
+    int set[64], m = 0, r = 0;
+    for (int i = 0; i < g->n; i++) {
+        int v = g->slot[i];
+        if (!succ[v]) succ[v] = cur_state[v], set[m++] = v;
+        else if (!fast_eq(cur_state[v], succ[v])) goto out;
+    }
+    fg_assigned += m;
+    r = fg_cont(s, k);
+    fg_assigned -= m;
+out:
+    while (m) succ[set[--m]] = NULL;
+    return r;
+}
 
 /* \A: the conjunction of the body for each binding, in for_bindings'
    order, the first, then the others from the last (gen_untracked). */
@@ -21123,7 +21134,7 @@ static int branches(Expr *e, int depth) {
     }
 }
 
-/* UNCHANGED e: each variable in turn, as a conjunction. */
+/* UNCHANGED e: each variable in turn, as a conjunction (gn_kept_all). */
 static GNode *gen_unchanged_of(Expr *e) {
     int vars[64], n = 0;
     if (!kept_vars(e, vars, &n)) return NULL;
@@ -21132,15 +21143,15 @@ static GNode *gen_unchanged_of(Expr *e) {
         t->e = e, t->f = fast_node(fr_and, 0);
         return t;
     }
-    GNode *g = gnode(gn_and, n), *k = NULL;
+    GNode *g = gnode(gn_kept_all, 0);
+    g->n = n, g->slot = xcalloc((size_t)n, sizeof *g->slot);
     g->f = fast_node(fr_and, n);
     for (int i = 0; i < n; i++) {
-        k = g->a[i] = gnode(gn_kept, 0);
-        k->var = vars[i];
-        g->f->a[i] = k->f = fast_node(fr_kept_var, 0);
-        k->f->i = vars[i];
+        g->slot[i] = vars[i];
+        g->f->a[i] = fast_node(fr_kept_var, 0);
+        g->f->a[i]->i = vars[i];
     }
-    return n == 1 ? k : g;
+    return g;
 }
 
 static GNode *gen_inline(Def *d, Expr **args, int n, FEnv *scope, FEnv *env) {
