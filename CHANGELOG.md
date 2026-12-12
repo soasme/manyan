@@ -1,3 +1,13 @@
+2026-12-12 0.26.0:
+
+- `-validateTrace` reads a string of the trace as the model value of that
+  name where the spec has one, in a set and in a function's domain and
+  range too: before, only where the state held that model value, so a
+  trace's model values in a `#map` or `#set` matched none. A string is
+  still a string where the state has one there.
+- The Rust crate's `Options` take `validate_trace`, as `-validateTrace`:
+  a struct literal naming every field names it too.
+
 2026-12-12 0.25.3:
 
 - With `-workers`, a level of more new states than the workers can note
