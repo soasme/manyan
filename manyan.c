@@ -19747,6 +19747,15 @@ static int def_fast_level(Def *d) {
     return d->fast_level - 1;
 }
 
+/* Whether substitution j of instance i of call e's path may be passed
+   over in what e is: one of a declaration e's definition never uses, as
+   an operator constant the configuration gives an action. */
+static int subst_unused(Expr *e, int i, int j) {
+    List seen = {0};
+    Def *k = e->defs[i]->subst_decl[j];
+    return !(i + 1 < e->ndefs ? path_uses(e, i + 1, k, &seen) : def_uses(e->def, k, &seen));
+}
+
 static int fast_level(Expr *e) {
     if (!e) return 0;
     int l = 0;
@@ -19773,7 +19782,10 @@ static int fast_level(Expr *e) {
             if (id->nparams) return 2;
             for (int k = 0; k < id->nsubst; k++) {
                 int x = fast_level(id->subst_expr[k]);
-                if (x > (id->subst_decl[k]->kind == D_VAR)) return 2;
+                if (x > (id->subst_decl[k]->kind == D_VAR)) {
+                    if (subst_unused(e, i, k)) continue;
+                    return 2;
+                }
                 if (x > vars) vars = x;
             }
         }
@@ -19887,7 +19899,7 @@ static Inst *fast_chain(Expr *e) {
         Inst *next = xcalloc(1, sizeof *next);
         next->def = id, next->parent = in, in = next;
         for (int k = 0; k < id->nsubst; k++)
-            if (expr_level(id->subst_expr[k]) > (id->subst_decl[k]->kind == D_VAR)) return NULL;
+            if (expr_level(id->subst_expr[k]) > (id->subst_decl[k]->kind == D_VAR) && !subst_unused(e, i, k)) return NULL;
     }
     return in;
 }

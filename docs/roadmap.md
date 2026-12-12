@@ -277,6 +277,13 @@ TypeScript code already do through `manyan.h`.
    least kept where several find it; the level's new states sorted by
    position once it is done, which is one process's order; a violation
    cutting the level at the least position. Init's slices the same way.
+   First, on a quiet machine, measure how much of the one process's time
+   at eight workers is the merge (MCKVSSafetyMedium, MultiPaxos_MC); on
+   MCBoulanger it may be a sixth of it, most of the rest expanding
+   batches as a worker does. A smaller step, if the merge is what
+   bounds it: the workers fingerprint each successor and drop those of
+   earlier levels, reading the seen table the one process alone writes
+   (shared, grown between levels); the order and counts stay as they are.
 
 ## Considering
 
