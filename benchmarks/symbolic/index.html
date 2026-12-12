@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symbolic Benchmark — Manyan</title>
+<meta name="description" content="-symbolic against Apalache on the models of tlaplus/Examples that Apalache checks.">
+<link rel="canonical" href="https://manyan.julin.ai/benchmarks/symbolic/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Symbolic Benchmark — Manyan">
+<meta property="og:description" content="-symbolic against Apalache on the models of tlaplus/Examples that Apalache checks.">
+<meta property="og:url" content="https://manyan.julin.ai/benchmarks/symbolic/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Symbolic Benchmark — Manyan">
+<meta name="twitter:description" content="-symbolic against Apalache on the models of tlaplus/Examples that Apalache checks.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Symbolic Benchmark", "description": "-symbolic against Apalache on the models of tlaplus/Examples that Apalache checks.", "url": "https://manyan.julin.ai/benchmarks/symbolic/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Benchmarks"}, {"@type": "ListItem", "position": 3, "name": "Symbolic Benchmark", "item": "https://manyan.julin.ai/benchmarks/symbolic/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.26.2</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html">Manual</a><a href="../../reference/standard/index.html">Reference</a><a href="../../benchmarks/index.html" class="active">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html" class="active">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Benchmarks</div>
+      
+      <h1>Symbolic Benchmark</h1>
+      <!-- results -->
+
+<p>tlaplus/Examples at ca168055339d, the models its manifests check with Apalache, to length 5. Measured on arm64 Darwin 25.5.0, one run, wall-clock seconds.</p>
+<p>46 models: 46 same. Where manyan gives Apalache's outcome, it is 266.9x as fast (geometric mean).</p>
+<table>
+<thead>
+<tr>
+<th>model</th>
+<th>outcome</th>
+<th style="text-align: right;">Apalache</th>
+<th style="text-align: right;">Manyan</th>
+<th style="text-align: right;">speedup</th>
+<th>result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CigaretteSmokers/APCigaretteSmokers</td>
+<td>NoError</td>
+<td style="text-align: right;">2.59</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">439.9x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>CoffeeCan/APCoffeeCan</td>
+<td>NoError</td>
+<td style="text-align: right;">1.76</td>
+<td style="text-align: right;">0.03</td>
+<td style="text-align: right;">70.3x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>DieHard/APDieHarder</td>
+<td>NoError</td>
+<td style="text-align: right;">3.50</td>
+<td style="text-align: right;">0.04</td>
+<td style="text-align: right;">95.0x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>DiningPhilosophers/APDiningPhilosophersPCal</td>
+<td>NoError</td>
+<td style="text-align: right;">6.53</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">1149.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Disruptor/APDisruptor_MPMC</td>
+<td>NoError</td>
+<td style="text-align: right;">3.62</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">310.3x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Disruptor/APDisruptor_SPMC</td>
+<td>NoError</td>
+<td style="text-align: right;">2.38</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">407.3x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>EinsteinRiddle/Einstein</td>
+<td>Error FindSolution 1</td>
+<td style="text-align: right;">2.39</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">205.2x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>FiniteMonotonic/APCRDT</td>
+<td>NoError</td>
+<td style="text-align: right;">11.03</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">951.2x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>FiniteMonotonic/APReplicatedLog</td>
+<td>NoError</td>
+<td style="text-align: right;">1.89</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">327.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>FlashProtocol/APFlashWithMutex</td>
+<td>NoError</td>
+<td style="text-align: right;">36.73</td>
+<td style="text-align: right;">0.36</td>
+<td style="text-align: right;">102.0x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>GermanProtocol/APGermanCMPWithMutex</td>
+<td>NoError</td>
+<td style="text-align: right;">5.31</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">455.7x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>GermanProtocol/APGermanControl</td>
+<td>NoError</td>
+<td style="text-align: right;">2.15</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">183.2x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>GermanProtocol/APGermanData</td>
+<td>NoError</td>
+<td style="text-align: right;">2.95</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">208.1x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>MisraReachability/APParReach</td>
+<td>NoError</td>
+<td style="text-align: right;">2.38</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">207.5x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>MissionariesAndCannibals/APMissionariesAndCannibals</td>
+<td>NoError</td>
+<td style="text-align: right;">1.96</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">344.1x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Moving_Cat_Puzzle/APCat</td>
+<td>NoError</td>
+<td style="text-align: right;">1.60</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">290.2x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>ReadersWriters/APReadersWriters</td>
+<td>NoError</td>
+<td style="text-align: right;">2.07</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">369.1x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpanningTree/APSpanTree</td>
+<td>ExecutionsTooShort</td>
+<td style="text-align: right;">1.75</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">150.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/AsynchronousInterface/APAsynchInterface</td>
+<td>NoError</td>
+<td style="text-align: right;">1.45</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">256.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/AsynchronousInterface/APChannel</td>
+<td>NoError</td>
+<td style="text-align: right;">1.55</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">275.8x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/Composing/APChannel</td>
+<td>NoError</td>
+<td style="text-align: right;">1.55</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">272.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/Composing/APHourClock</td>
+<td>NoError</td>
+<td style="text-align: right;">1.35</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">240.7x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/FIFO/APChannel</td>
+<td>NoError</td>
+<td style="text-align: right;">1.55</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">273.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/FIFO/APInnerFIFO</td>
+<td>NoError</td>
+<td style="text-align: right;">1.76</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">296.0x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/FIFO/APInnerFIFOInstanced</td>
+<td>NoError</td>
+<td style="text-align: right;">1.71</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">307.8x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/FIFO/APMCInnerFIFO</td>
+<td>NoError</td>
+<td style="text-align: right;">1.81</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">325.6x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/HourClock/APHourClock</td>
+<td>NoError</td>
+<td style="text-align: right;">1.36</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">235.3x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/HourClock/APHourClock2</td>
+<td>NoError</td>
+<td style="text-align: right;">1.50</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">126.7x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/Liveness/APHourClock</td>
+<td>NoError</td>
+<td style="text-align: right;">1.45</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">259.8x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>SpecifyingSystems/Liveness/APLiveHourClock</td>
+<td>NoError</td>
+<td style="text-align: right;">1.45</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">256.8x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>acp/APACP_SB</td>
+<td>NoError</td>
+<td style="text-align: right;">3.31</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">285.6x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>barriers/APBarrier</td>
+<td>NoError</td>
+<td style="text-align: right;">2.08</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">369.3x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>bcastFolklore/APbcastFolklore</td>
+<td>NoError</td>
+<td style="text-align: right;">3.15</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">268.9x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>bosco/APbosco</td>
+<td>NoError</td>
+<td style="text-align: right;">14.98</td>
+<td style="text-align: right;">0.05</td>
+<td style="text-align: right;">300.1x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>c1cs/APc1cs</td>
+<td>NoError</td>
+<td style="text-align: right;">3.70</td>
+<td style="text-align: right;">0.22</td>
+<td style="text-align: right;">16.6x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>chang_roberts/APChangRoberts</td>
+<td>NoError</td>
+<td style="text-align: right;">6.30</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">1120.0x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>ewd426/APTokenRing</td>
+<td>NoError</td>
+<td style="text-align: right;">3.57</td>
+<td style="text-align: right;">0.02</td>
+<td style="text-align: right;">190.3x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>ewd840/APEWD840</td>
+<td>NoError</td>
+<td style="text-align: right;">2.49</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">441.0x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>ewd840/APSyncTerminationDetection</td>
+<td>NoError</td>
+<td style="text-align: right;">2.40</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">204.7x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>glowingRaccoon/APclean</td>
+<td>NoError</td>
+<td style="text-align: right;">1.66</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">292.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>glowingRaccoon/APstages</td>
+<td>NoError</td>
+<td style="text-align: right;">1.73</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">309.4x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>lamport_mutex/APLamportMutex</td>
+<td>NoError</td>
+<td style="text-align: right;">9.57</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">842.0x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>nbacg_guer01/APnbacg_guer01</td>
+<td>NoError</td>
+<td style="text-align: right;">5.86</td>
+<td style="text-align: right;">0.08</td>
+<td style="text-align: right;">69.9x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>spanning/APspanning</td>
+<td>NoError</td>
+<td style="text-align: right;">1.97</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">346.2x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>tcp/APtcp</td>
+<td>NoError</td>
+<td style="text-align: right;">13.31</td>
+<td style="text-align: right;">0.02</td>
+<td style="text-align: right;">535.3x</td>
+<td>same</td>
+</tr>
+<tr>
+<td>transaction_commit/APTCommit</td>
+<td>NoError</td>
+<td style="text-align: right;">2.07</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">367.4x</td>
+<td>same</td>
+</tr>
+</tbody>
+</table>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../benchmarks/full/index.html">&larr; Full Benchmark</a>
+        <a class="pager-link" href="../../benchmarks/etcd/index.html">etcd Trace Validation &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col"></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

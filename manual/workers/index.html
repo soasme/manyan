@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workers — Manyan</title>
+<meta name="description" content="Parallel checking with -workers: deterministic, with the same violation and trace for any number of workers.">
+<link rel="canonical" href="https://manyan.julin.ai/manual/workers/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Workers — Manyan">
+<meta property="og:description" content="Parallel checking with -workers: deterministic, with the same violation and trace for any number of workers.">
+<meta property="og:url" content="https://manyan.julin.ai/manual/workers/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Workers — Manyan">
+<meta name="twitter:description" content="Parallel checking with -workers: deterministic, with the same violation and trace for any number of workers.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Workers", "description": "Parallel checking with -workers: deterministic, with the same violation and trace for any number of workers.", "url": "https://manyan.julin.ai/manual/workers/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Manual"}, {"@type": "ListItem", "position": 3, "name": "Workers", "item": "https://manyan.julin.ai/manual/workers/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.26.2</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html" class="active">Manual</a><a href="../../reference/standard/index.html">Reference</a><a href="../../benchmarks/index.html">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html" class="active">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Manual</div>
+      
+      <h1>Workers</h1>
+      <p>With <code>-workers N</code>, N processes expand states: Manyan forks N - 1 once the
+search reaches a level of 256 states or more, and is the last itself. They
+share the state store and the fingerprint set, read-only, and expand the
+level in batches of 32 states; Manyan merges their successors in the order one
+process would find them, and expands a batch while it waits for one. What
+a worker's <code>Print</code> prints Manyan prints as it merges the state, in order.
+A state whose expansion reports anything else (an error, a violation, a
+deadlock, <code>Print</code> in an invariant of a new state, which another worker may
+check too) is expanded again by Manyan itself, so the output, including
+which violation is reported and its trace, is the same for every N. Levels
+smaller than 256 states are expanded by Manyan alone. A level is shared
+out in parts whose new states the workers can note, at most 2^26 at a
+time: each part as many states as, by the successors of the level
+before, fill half that, and half as many after a part that overflowed,
+whose last states Manyan expands itself.</p>
+<p>What a spec reads of the search itself is TLC's with N workers, and
+depends on N, as TLC's does. A worker interns a string no state held
+before as Manyan does, in a table they share: strings are ordered as they
+are first made, by whichever process makes one first, so sets of them
+may print in another order with workers, as TLC's. Each worker has its own <code>TLCSet</code> registers:
+expanding a state, a worker sets and reads its own; Init, <code>ASSUME</code> and the
+postconditions set all of them and read worker 0's, which is Manyan's; and
+<code>TLCGet("all")</code> and <code>"all:named"</code> give each register's value in each of
+the N workers. What a worker set expanding a state that Manyan expands
+again is undone first, so each expansion counts once. In a worker,
+<code>TLCGet("distinct")</code>, <code>"queue"</code>, <code>"diameter"</code>, <code>"generated"</code> and
+<code>"stats"</code> give the counts as its level began, as TLC's workers read counts
+the others change, and <code>TLCGet("stats").worker</code> is the worker's number.
+What is counted for the check, the <code>_POSSIBLE</code> predicates' witnesses and
+<code>-coverage</code>'s counts, each worker counts for itself and Manyan sums, as
+TLC does, so they do not depend on N.</p>
+<p>The initial states are computed by the workers too, when <code>Init</code> chooses
+among enough alternatives (an element of <code>x \in S</code>, a disjunct, a
+binding of <code>\E</code>): its first choices split it into slices, at least 32 for
+each worker, which they compute and Manyan merges in order. An <code>Init</code>
+that, down to those choices, fails, prints or draws a random element,
+or <code>-coverage</code>, is computed by Manyan alone;
+so is a slice whose states report anything, in its turn.</p>
+<h2 id="one-process">One process<a class="anchor" href="#one-process" aria-label="Link to One process">#</a></h2>
+<p>These checks take one process whatever <code>-workers</code> says, and Manyan warns
+on standard error as the check starts (<code>manyan: warning: with -dump, one
+process checks the model, ...</code>):</p>
+<table>
+<thead>
+<tr>
+<th>With</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-simulate</code></td>
+<td>a simulation draws its behaviors one after another, from one seed</td>
+</tr>
+<tr>
+<td><code>-dump</code></td>
+<td>the file is written as each state is found and each step taken, in one process's order, an <code>ALIAS</code> label evaluated there</td>
+</tr>
+<tr>
+<td><code>-coverage</code> with <code>SYMMETRY</code>, <code>VIEW</code> or <code>-continue</code></td>
+<td>a worker may count a state's coverage that another finds again</td>
+</tr>
+<tr>
+<td>a build that cannot fork (WebAssembly, 32-bit, Windows without Cygwin)</td>
+<td>there are no workers to fork</td>
+</tr>
+</tbody>
+</table>
+<p><code>-dfid</code> with more than one worker is an error, as it is TLC's. Short of
+those, one process expands what the workers cannot share out: a level
+smaller than 256 states, the states the workers give back (above), and
+<code>Init</code> with <code>-coverage</code>; and if the workers give back most states for a
+minute, Manyan says so on standard error.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/exit-statuses/index.html">&larr; Exit Statuses</a>
+        <a class="pager-link" href="../../manual/library/index.html">C Library &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#one-process">One process</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

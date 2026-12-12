@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap — Manyan</title>
+<meta name="description" content="Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.">
+<link rel="canonical" href="https://manyan.julin.ai/roadmap/">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Roadmap — Manyan">
+<meta property="og:description" content="Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.">
+<meta property="og:url" content="https://manyan.julin.ai/roadmap/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Roadmap — Manyan">
+<meta name="twitter:description" content="Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Roadmap", "description": "Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.", "url": "https://manyan.julin.ai/roadmap/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Project"}, {"@type": "ListItem", "position": 3, "name": "Roadmap", "item": "https://manyan.julin.ai/roadmap/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body data-root="../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../index.html"><img class="brand-mark" src="../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.26.2</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../index.html" class="active">Get Started</a><a href="../manual/building/index.html">Manual</a><a href="../reference/standard/index.html">Reference</a><a href="../benchmarks/index.html">Benchmarks</a><a href="../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../index.html">Manyan</a></li><li><a href="../get-started/why/index.html">Why Manyan?</a></li><li><a href="../get-started/install/index.html">Installation</a></li><li><a href="../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../manual/building/index.html">Building</a></li><li><a href="../manual/running/index.html">Running</a></li><li><a href="../manual/configuration/index.html">Model Configuration</a></li><li><a href="../manual/checks/index.html">What Is Checked</a></li><li><a href="../manual/simulation/index.html">Simulation</a></li><li><a href="../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../manual/typecheck/index.html">Type Checking</a></li><li><a href="../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../manual/workers/index.html">Workers</a></li><li><a href="../manual/library/index.html">C Library</a></li><li><a href="../manual/testing/index.html">Testing</a></li><li><a href="../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../benchmarks/index.html">Benchmark</a></li><li><a href="../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../roadmap/index.html" class="active">Roadmap</a></li><li><a href="../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Project</div>
+      
+      <h1>Roadmap</h1>
+      <p>Manyan aims to be the TLC people run every day. It should give the answers
+TLA⁺ means and the output people know from TLC, start instantly, need
+nothing installed, and be easy to embed. Past that, it can check what TLC
+cannot: TLA⁺ that TLC leaves out, and properties that are not TLA⁺-shaped,
+opt-in, on the same core.</p>
+<p>The goals come in order. A later goal never costs an earlier one.</p>
+<h2 id="the-oracles">The oracles<a class="anchor" href="#the-oracles" aria-label="Link to The oracles">#</a></h2>
+<p>What a specification means is decided by <code>ref</code>, the reference semantics
+of TLA⁺ in Lean 4 (<code>lean/</code>, <a href="../reference.md">reference.md</a>), not by TLC or
+Apalache. A verdict, a count of states or a counterexample is right when
+<code>ref</code> says so; <code>ref</code> answers <code>unknown</code> rather than guess, and its proofs
+are what make it worth trusting.</p>
+<p>What Manyan prints is decided by its <a href="../reference/output/">Output
+Specification</a>: the messages, their order, the
+traces and the exit statuses. It begins as TLC's output, so that people
+and tools that read TLC read Manyan, and may change where TLC's is wrong
+or unclear.</p>
+<p>TLC and Apalache are cross-checks and guides. Running them on the same
+specifications finds where Manyan, <code>ref</code> or they are wrong; a difference
+is settled against TLA⁺'s semantics, and one that stays is written down.</p>
+<h2 id="1-right-and-known-where-it-differs-from-tlc">1. Right, and known where it differs from TLC<a class="anchor" href="#1-right-and-known-where-it-differs-from-tlc" aria-label="Link to 1. Right, and known where it differs from TLC">#</a></h2>
+<p>Every other goal relies on people trusting a result from Manyan as much as one
+from TLC. Its answers are checked against <code>ref</code>; its output against TLC
+until the output specification, then against that.</p>
+<ul>
+<li>Run the specs of <a href="https://github.com/tlaplus/Examples">tlaplus/Examples</a>
+  against TLC (<code>make full-bench</code>) and publish how many give identical
+  output (<a href="../benchmarks/full/">full benchmark</a>). Each spec that differs becomes
+  a test in <code>tests/spec</code>, then a fix. The goal is all of them.</li>
+<li>Keep passing <a href="https://github.com/tlaplus/model-checker-hardening">tlaplus/model-checker-hardening</a>:
+  since 0.18.0 Manyan agrees with TLC on all 2000 entries of its pbt
+  campaign. A campaign on a local build is a regular check before each
+  release, and each entry that differs becomes a test, then a fix.</li>
+<li>Check and pass <a href="https://github.com/tlaplus/ValidationTestSuite">tlaplus/ValidationTestSuite</a>,
+  TLC's qualification suite for ISO 26262 and other safety-critical use:
+  tests made from pairwise combinations of over 100 features of a subset
+  of TLA⁺. Run what it generates with Manyan in TLC's place, with one
+  worker, two and all, and with <code>-symbolic</code> in Apalache's, and publish
+  how many pass, as the full benchmark does. Each difference becomes a
+  test in <code>tests/spec</code>, then a fix, but for those its <code>explanation.yaml</code>
+  accepts of TLC. It pins TLC 1.7.2, where Manyan is cross-checked with 1.8.0.</li>
+<li>The <a href="../manual/limitations/">manual</a> lists the gaps left by decision,
+  each with its reason; one is reopened when a specification needs it.
+  Its known gaps are to be closed. Two differences are TLC's threads'
+  timing and stay: the order of <code>Print</code> output in a simulation that
+  stops early, and the counts after an error stops a simulation, as
+  TLC's worker runs on until stopped (the runners keep those lines but
+  for their numbers).</li>
+<li>Follow new TLC releases: re-pin the TLC jar and re-bless the tests that
+  changed.</li>
+<li>Give TLC's counterexample to a temporal property. Of 1200 random graphs
+  <code>tests/fuzz.py live</code> makes on seeds 7, 11, 13 and 17, each checked with
+  the same random <code>-fp</code>, all but one print what TLC prints, that one by
+  a blank line before an error (<a href="../manual/limitations/">known gap</a>).
+  Manyan orders a state's successors as TLC's table of them does, by
+  TLC's fingerprints, checks
+  the properties as TLC does, by its possible error models, and builds
+  TLC's tableau of particles. A simulation searches its behavior as
+  TLC's <code>LiveCheck1</code> does, and prints the lasso it finds where TLC
+  prints the behavior's first states.</li>
+<li>Check Manyan against the semantics of TLA⁺, not only TLC: <code>make
+  fuzz-prove</code> asks TLAPS to prove the value Manyan prints, <code>make
+  fuzz-ref</code> compares it with <code>lean/</code>, a reference semantics in Lean 4,
+  and <code>make fuzz-model</code> Manyan's verdicts, counts and traces; <code>lean/</code>
+  proves that its computable oracle agrees with the classical one, and
+  that its evaluator respects <code>=</code> for values with nothing kept
+  unevaluated, and for sets kept unevaluated in membership, <code>=</code>,
+  <code>\subseteq</code>, quantifiers, <code>CHOOSE</code>, <code>IsFiniteSet</code> and <code>Cardinality</code>
+  between two such sets, or one and the enumeration of its atoms; the
+  definition has values of different kinds apart, <code>=</code> transitive among
+  sets kept unevaluated, <code>e = e</code> for any <code>e</code>, and answers that do not
+  change with depth. Next: <code>e = e'</code> for <code>e'</code> written otherwise, a
+  definition that decides membership in sets of sets (<code>\A x \in SUBSET
+  Nat : P</code>, which needs a recursion without end to be <code>undef</code>), and
+  a relation between values written differently beyond one level of
+  nesting (done: sets of sets of atoms and functions from atoms,
+  <code>mem_twins</code>, <code>choose_twins</code>, <code>equal_fcn_twin</code>; the evaluator by
+  induction for a fragment of sets of atoms however written: literals,
+  <code>\cup</code>, <code>\cap</code>, <code>\</code>, set filter and map, <code>=</code>, <code>\in</code>, <code>\subseteq</code>,
+  Boolean operators, <code>\A</code> and <code>\E</code>, integer arithmetic, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>,
+  <code>&gt;=</code>, <code>a..b</code>, <code>IF</code>, <code>LET</code> and definitions with or without arguments,
+  functions from atoms to values of any kind, records and tuples, with
+  <code>f[a]</code>, <code>DOMAIN</code>, <code>EXCEPT</code> and <code>=</code>, recursive functions to a plain
+  kind (atoms, Booleans, sets of a plain kind) or to functions to one
+  the body builds enumerated (tuples, records, <code>EXCEPT</code>; not yet to
+  functions kept unevaluated),
+  sets of any kind (sets of sets and of functions, at any depth:
+  literals, <code>\cup</code>, <code>\cap</code>, <code>\</code>, filters and maps) with <code>\in</code>, <code>=</code>,
+  <code>\A</code>, <code>\E</code> and <code>CHOOSE</code> over them, denotations by kind (<code>Den</code>);
+  <code>Frag.good</code>, by induction on a level, a depth and the expression, and
+  <code>Frag.twins</code>)
+  (<code>make fuzz-ref</code> tests them with twins of each expression written
+  otherwise).</li>
+<li>Model more of Manyan's algorithms in <code>tests/tla</code>, such as symmetry, and
+  fuzz what the models cannot reach. The parallel search, the slicing of
+  Init, the search for a fair cycle, the tableau, level checking and
+  canonical formatting have models.</li>
+</ul>
+<h2 id="2-fast-where-tlc-is-slow">2. Fast where TLC is slow<a class="anchor" href="#2-fast-where-tlc-is-slow" aria-label="Link to 2. Fast where TLC is slow">#</a></h2>
+<ul>
+<li>Most specs are small or medium and get checked again after every edit.
+  They should finish in milliseconds, fast enough to check on save, in a
+  pre-commit hook or in CI.</li>
+<li>Large models should fit in less memory per state, and state spaces
+  larger than RAM should check at disk speed. <code>-metadir</code> maps the
+  states, their records and liveness's steps from files, and keeps the
+  fingerprint set as TLC's <code>DiskFPSet</code> does: the latest fingerprints in
+  <code>-fpmem</code>'s share of the memory, the older ones in a sorted file. Under
+  a Linux cgroup's limit without swap, PaxosCommit (1.32M states, 164 MB
+  in memory) is killed under 100 MB without it; with it, on a 4-core
+  Linux, it checks in 68 s uncapped, 74 s under 50 MB, 109 s under
+  30 MB and 250 s under 20 MB. Without a temporal property, the states
+  expanded leave the store's file as TLC's <code>DiskStateQueue</code> lets them
+  go, and a trace rebuilds them from each state's fingerprint and
+  predecessor, as TLC's <code>TLCTrace</code> does: of 823K states (bench/counters),
+  the peak resident memory is 36 MB. The fingerprint file is runs merged
+  as they grow, and holds up to 2^31 states. Still in memory, in order of
+  what to move next:</li>
+<li>The values states share, interned once (<code>vals</code>), which TLC does
+    not share: each of its states holds its own, and goes to disk with
+    it. Most models have far fewer values than states, but one whose
+    states each make new values (a history, a growing sequence) is
+    bounded by them. <code>vals</code> could be mapped from a file in the run's
+    directory, as the states are, for the system to page; to do when a
+    model needs it.</li>
+<li>A little of a temporal property's check. Its product with the
+    tableau, the lists of each state's nodes, the cache of its
+    conditions, its arrays of an element per state, and each worker's
+    search fields and stacks are in files with <code>-metadir</code>, as TLC keeps
+    its behavior graph on disk. Of 823K states, <code>[]&lt;&gt;P</code> under fairness
+    checks under a 45 MB limit with one worker in 17 s, as without a
+    limit, and under 30 MB in 364 s; under 110 MB with four workers in
+    15.2 s. Of 5.76M states (8 processes), under 200 MB in 191 s, 127 s
+    without a limit. Still in memory: the pages of the checker's heap it
+    writes, and the decoded states, up to a sixteenth of the memory.</li>
+<li>Checking should scale with cores, liveness checking included.</li>
+<li>Since 6c39f84 liveness evaluates every condition of the properties and
+  fairness on every state and step after the search, as TLC does as it
+  expands each state, so an error there is TLC's. It is more than the
+  check needs, which evaluated only what its search reached, and the
+  workers share it: on a 4-core Linux, AllocatorImplementation takes
+  2.5s with one worker where it took 1.7s. What it costs is the
+  evaluations, which TLC makes too: 122 ENABLED a state there, 108 of
+  them the fairness of each of 36 messages. Decoding the states again is
+  1% of it, so evaluating them in the search would not save it; making
+  each evaluation cheaper does.</li>
+<li>A speedup is kept with its measure in its commit and the changelog,
+  and no regression in <code>bench/quick.sh</code>; <code>docs/benchmark.md</code> is measured
+  again at each release, and a regression there stops it.</li>
+</ul>
+<h2 id="3-embeddable">3. Embeddable<a class="anchor" href="#3-embeddable" aria-label="Link to 3. Embeddable">#</a></h2>
+<ul>
+<li>Make <code>manyan.h</code> a stable C API: load a spec, check it, and walk the result
+  without parsing printed text.</li>
+<li>Build bindings on that API: Python first, then an editor or language
+  server integration.</li>
+<li>Done in 0.14.0: the executable on PyPI, a WebAssembly build on npm, and
+  a browser playground that checks a pasted spec with nothing installed.</li>
+</ul>
+<h2 id="4-beyond-tlc">4. Beyond TLC<a class="anchor" href="#4-beyond-tlc" aria-label="Link to 4. Beyond TLC">#</a></h2>
+<p>Everything here is opt-in, by an option or a module of Manyan's own, and
+never changes what a spec TLC can check prints. Each needs an oracle as
+<code>ref</code> is for goal 1: another tool, a proof, or a spec TLC checks that means
+the same.</p>
+<p>A checker for any checker: <code>ref</code>, from <code>lean/</code>, checks a counterexample
+TLC, Apalache, Quint or Manyan prints against what TLA⁺ means, and finds
+a small model's verdict, with proofs (<a href="../reference.md">reference.md</a>).
+Left: a proof that the tableau decides temporal properties, and one
+that enumerating an action's states leaves none out.</p>
+<p>TLA⁺ that TLC does not check:</p>
+<ul>
+<li><strong>Unbounded models.</strong> A variable over <code>Nat</code> with no constraint, a
+  quantifier over an infinite set that is only tested for membership. The
+  symbolic engine bounds the steps; past it, k-induction or IC3 over the
+  same encoding can prove an invariant of every reachable state, and
+  report a counterexample of any length.</li>
+<li><strong>Reals.</strong> The Reals module's operators, exactly: rationals for <code>+</code>,
+  <code>-</code>, <code>*</code> and <code>/</code>, and real arithmetic in the symbolic engine's solver.</li>
+<li><strong><code>\EE</code> and <code>\AA</code>.</strong> Temporal quantification hides a variable. On a
+  finite model <code>\EE x : F</code> is the projection of F's automaton, so a
+  property with a hidden variable is checked without a refinement mapping
+  to write.</li>
+<li><strong><code>-+-&gt;</code>.</strong> An assumption/guarantee spec: M holds one step longer than
+  E has. Its safety parts check on prefixes, as invariants of the product
+  with E's automaton.</li>
+<li><strong>Temporal formulas past TLC's fragment,</strong> as <code>&lt;&gt;&lt;&lt;A&gt;&gt;_v</code> and any nesting
+  of <code>[]</code>, <code>&lt;&gt;</code> and actions: a tableau for the whole of TLA's temporal
+  logic, with TLC's output where TLC checks the formula.</li>
+</ul>
+<p>Properties that are not TLA⁺-shaped, in spec languages that make them
+first-class, on the state graph the search already builds:</p>
+<ul>
+<li><strong>Reachability.</strong> "From every reachable state a reset can still be
+  reached": branching-time operators, as CTL's <code>AG EF</code>, which TLA⁺, a
+  linear-time logic, cannot state. Checked in time linear in the graph,
+  with a path as the witness.</li>
+<li><strong>Probability.</strong> Actions that choose with weights make a Markov chain
+  or decision process: the probability of reaching a state, the expected
+  steps to it, exactly, in rationals. Oracle: PRISM or Storm.</li>
+<li><strong>Hypersafety.</strong> Properties of pairs of behaviors, as noninterference
+  or determinism: the product of the graph with itself, and HyperLTL's
+  fragment for which that is enough.</li>
+<li><strong>Graph primitives.</strong> Graphs as values, with paths, reachability,
+  components and cuts computed in C, where the Graphs module defines
+  them by set comprehension.</li>
+<li><strong>Real-time actions.</strong> Clocks, guards and deadlines with dense time,
+  checked by zones as timed automata are, where TLA⁺'s <code>now</code> must be
+  made finite for TLC. Oracle: UPPAAL.</li>
+</ul>
+<p>The core's API (goal 3) is where they meet: a language compiles to states,
+actions and the properties the core checks, as tanny's models of Rust and
+TypeScript code already do through <code>manyan.h</code>.</p>
+<h2 id="next">Next<a class="anchor" href="#next" aria-label="Link to Next">#</a></h2>
+<ol>
+<li>
+<p><strong>An output specification (0.24.0).</strong> A document that says what
+   Manyan prints for each outcome of each mode (model checking,
+   simulation, <code>-symbolic</code>, <code>-typecheck</code>, <code>-lint</code>, <code>-fmt</code>): each message
+   and its wording, where it comes in the output, the form of a state, a
+   trace and a lasso, the counts, and the exit status. It starts as what
+   TLC and Apalache print, the differences already decided listed in it,
+   and changes by a new version of it, not by a new version of TLC. The
+   tests' expected outputs are then checked against it, by the runners,
+   instead of blessed from TLC; TLC and Apalache remain cross-checks, and
+   a difference from them is a decision written in the specification or
+   a bug. Version 0.1 is written (<a href="../reference/output/">output.md</a>); left:
+   a runner's <code>--oracle</code> reporting a difference from TLC against §12's
+   decisions instead of failing, and blessing from Manyan once a change
+   is a new version of it.</p>
+</li>
+<li>
+<p><strong>Liveness on every core.</strong> The workers evaluate a lone error model's
+   <code>&lt;&gt;[]</code> conditions on a large product, and the conditions after the
+   search, which since 6c39f84 are all that TLC evaluates, and compute
+   the states' TLC fingerprints and the order of their steps
+   (<a href="../benchmarks/optimizations/">optimizations</a>).
+   Left on one process: building the product, its nodes' search and
+   lookup, and the search of a lone error model's components. At N = 7
+   with <code>[]&lt;&gt;(token = 0)</code>, of 5.7s with four workers, building takes
+   about 1.2s, a third of it the kernel zeroing the product's new pages,
+   and the search 0.9s. Both keep TLC's order, so moving them takes a
+   product whose nodes the workers can make, and a search that finds
+   whether a component is accepted without it, the one process then
+   searching again, as TLC, only for a counterexample. Set aside until
+   a spec needs it: a redesign of the core for about a third of that
+   check, where Manyan is already over 20 times faster than TLC on the
+   liveness bench.</p>
+</li>
+<li>
+<p><strong>Values past memory.</strong> <code>vals</code> in a file of <code>-metadir</code>'s run
+   directory (goal 2), when a model's distinct values outgrow memory.</p>
+</li>
+<li>
+<p><strong>The reference semantics.</strong> In <code>lean/</code>: functions kept unevaluated
+   that a recursive function returns, <code>e = e'</code> for <code>e'</code> written
+   otherwise, and membership in sets of sets, which change <code>sem</code> itself
+   (<a href="https://github.com/soasme/manyan/blob/main/lean/README.md">lean/README.md</a>).</p>
+</li>
+<li>
+<p><strong>The search on every core.</strong> The workers expand a level's states,
+   but the one process merges every successor they find, in order, so
+   a large model gains little past a few workers: in December 2026, of
+   tlaplus/Examples on an M-series laptop, eight workers took 338 s
+   where one took 363 s; MCKVSSafetyMedium (17.2M states) 150 s where
+   one took 227 s. To keep TLC's counts, order and first violation
+   without that merge: one seen table the workers share, by
+   compare-and-swap; each new state with its position, its parent's
+   index in the level then its own among the parent's successors, the
+   least kept where several find it; the level's new states sorted by
+   position once it is done, which is one process's order; a violation
+   cutting the level at the least position. Init's slices the same way.
+   First, on a quiet machine, measure how much of the one process's time
+   at eight workers is the merge (MCKVSSafetyMedium, MultiPaxos_MC); on
+   MCBoulanger it may be a sixth of it, most of the rest expanding
+   batches as a worker does. A smaller step, if the merge is what
+   bounds it: the workers fingerprint each successor and drop those of
+   earlier levels, reading the seen table the one process alone writes
+   (shared, grown between levels); the order and counts stay as they are.</p>
+</li>
+</ol>
+<h2 id="considering">Considering<a class="anchor" href="#considering" aria-label="Link to Considering">#</a></h2>
+<h3 id="tlaps">TLAPS<a class="anchor" href="#tlaps" aria-label="Link to TLAPS">#</a></h3>
+<p>Manyan already parses and resolves proof syntax as SANY does, and <code>-fmt</code>
+and <code>-lint</code> handle proofs (<code>tests/lint/proof_*.tla</code>). Checking proofs
+means obligations first, then provers.</p>
+<p><code>lean/Ref/Spec</code> ports TLAPS's own logic, Isabelle/TLA⁺, so <code>ref</code> defines
+meaning as TLAPS does (values left open are unknown, connectives apply to
+any value): Manyan and TLAPS agree on what an obligation means. That
+removes the semantic mismatch, not the provers.</p>
+<p>Worth doing, in order:</p>
+<ol>
+<li><strong>Obligations, conformant with tlapm.</strong> <code>tlapm -N --toolbox 0 0
+   --printallobs</code> prints the obligations without proving them, so they
+   can be tested against <code>tlapm</code> as Manyan's output is tested against
+   TLC. Moderate work that fits how Manyan is built.</li>
+<li><strong>Counterexamples to obligations on finite instances.</strong> Find a false
+   step before spending hours proving it. <code>ref</code> says precisely when an
+   obligation is false in some model, and its concrete models give the
+   witnesses. Neither TLC nor TLAPS does this well today.</li>
+<li><strong>Hand proving off to an existing tool.</strong> Shell out to <code>tlapm</code>, or
+   emit SMT for Z3, instead of reimplementing Zenon, LS4 or Isabelle.</li>
+</ol>
+<p>Building provers into Manyan breaks the one C file, no dependencies rule,
+and each prover is a project of its own. Obligations could be stated as
+Lean theorems over <code>Spec.Model</code> and discharged by tactics, as a research
+backend later, not part of Manyan.</p>
+<h2 id="what-stays">What stays<a class="anchor" href="#what-stays" aria-label="Link to What stays">#</a></h2>
+<ul>
+<li>The core language in one C file and one header, and the operators TLC
+  computes in Java in another pair, on the core's API; no dependencies.</li>
+<li>A verdict is TLA⁺'s, as <code>ref</code> decides it; TLC and Apalache are checked
+  against it too, and where they differ the manual says so.</li>
+<li>How a result is printed is the output specification's (TLC's until it
+  exists). It changes deliberately, by a new version, never by accident.</li>
+<li>With any number of workers, the output is identical to a one-worker run.</li>
+</ul>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../benchmarks/apalache-gaps/index.html">&larr; Apalache Gaps</a>
+        <a class="pager-link" href="../changelog/index.html">Changelog &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#the-oracles">The oracles</a></li><li><a href="#1-right-and-known-where-it-differs-from-tlc">1. Right, and known where it differs from TLC</a></li><li><a href="#2-fast-where-tlc-is-slow">2. Fast where TLC is slow</a></li><li><a href="#3-embeddable">3. Embeddable</a></li><li><a href="#4-beyond-tlc">4. Beyond TLC</a></li><li><a href="#next">Next</a></li><li><a href="#considering">Considering</a></li><li class="toc-h3"><a href="#tlaps">TLAPS</a></li><li><a href="#what-stays">What stays</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../assets/docs.js"></script>
+</body>
+</html>

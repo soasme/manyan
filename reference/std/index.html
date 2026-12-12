@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standard Modules — Manyan</title>
+<meta name="description" content="The operators of TLC&#x27;s standard modules and CommunityModules that Manyan computes in C, and how to write one.">
+<link rel="canonical" href="https://manyan.julin.ai/reference/std/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Standard Modules — Manyan">
+<meta property="og:description" content="The operators of TLC&#x27;s standard modules and CommunityModules that Manyan computes in C, and how to write one.">
+<meta property="og:url" content="https://manyan.julin.ai/reference/std/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Standard Modules — Manyan">
+<meta name="twitter:description" content="The operators of TLC&#x27;s standard modules and CommunityModules that Manyan computes in C, and how to write one.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Standard Modules", "description": "The operators of TLC's standard modules and CommunityModules that Manyan computes in C, and how to write one.", "url": "https://manyan.julin.ai/reference/std/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Reference"}, {"@type": "ListItem", "position": 3, "name": "Standard Modules", "item": "https://manyan.julin.ai/reference/std/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.26.2</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html">Manual</a><a href="../../reference/standard/index.html" class="active">Reference</a><a href="../../benchmarks/index.html">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/std/index.html" class="active">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Reference</div>
+      
+      <h1>Standard Modules</h1>
+      <p>TLC computes some operators of its modules in Java instead of from their
+TLA⁺ definitions: the operators of its own standard modules and some of
+CommunityModules'. Manyan computes them in C. This document lists them and
+says how one is written.</p>
+<h2 id="built-in">Built in<a class="anchor" href="#built-in" aria-label="Link to Built in">#</a></h2>
+<p>Naturals, Integers, Reals, Sequences, FiniteSets, TLC, Bags,
+Randomization, RealTime, Toolbox, TLCExt and Json are built into <code>manyan.c</code>: a
+spec need not supply them, and one it supplies is read in their place. Of
+TLCExt, <code>TLCFP</code> is TLC's fingerprint of the value under <code>-fp</code>'s
+polynomial, which TLC picks at random without it
+(<a href="../../manual/limitations/">limitations</a>).
+<code>PickSuccessor(e)</code> asks on standard input, as TLC does, whether to take
+each step to a state not yet seen where <code>e</code> is false: yes (or an empty
+line), no, explored (taken, but not expanded), or print the two states or
+what changes. At the end of the input Manyan stops, where TLC asks
+again while it reports the error.</p>
+<h2 id="communitymodules">CommunityModules<a class="anchor" href="#communitymodules" aria-label="Link to CommunityModules">#</a></h2>
+<p>A module of <a href="https://github.com/tlaplus/CommunityModules">CommunityModules</a>
+is read from the spec's directory, as TLC reads it from its class path. Its
+operators come from their definitions, except those below: TLC overrides
+them in Java from the jar, and Manyan in <code>manyan-std.c</code>, giving what that Java
+gives, error messages included.</p>
+<table>
+<thead>
+<tr>
+<th>module</th>
+<th>operators</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BagsExt</td>
+<td><code>FoldBag</code></td>
+</tr>
+<tr>
+<td>Bitwise</td>
+<td><code>And</code>, <code>Or</code>, <code>Xor</code>, <code>Not</code>, <code>shiftR</code>, on Java's 32-bit ints</td>
+</tr>
+<tr>
+<td>Combinatorics</td>
+<td><code>choose</code></td>
+</tr>
+<tr>
+<td>CSV</td>
+<td><code>CSVWrite</code>, <code>CSVWriteRecord</code>, <code>CSVRead</code>, <code>CSVRecords</code> (a line too short for <code>CSVRead</code>'s columns fails in <code>CSVRead</code>, where TLC fails when the record is used)</td>
+</tr>
+<tr>
+<td>FiniteSetsExt</td>
+<td><code>FoldSet</code>, <code>Quantify</code> (not <code>kSubset</code>, a set TLC's Java keeps unevaluated: Manyan's is the definition's, the same set, but its errors are the definition's, for a first argument not a number, a second not a set, a non-set tested for membership, and a set of an infinite one printed)</td>
+</tr>
+<tr>
+<td>Functions</td>
+<td><code>FoldFunction</code>, <code>FoldFunctionOnSet</code>, <code>IsInjective</code>, <code>AntiFunction</code></td>
+</tr>
+<tr>
+<td>Graphs</td>
+<td><code>SimplePath</code>, <code>AreConnectedIn</code>, <code>IsStronglyConnected</code></td>
+</tr>
+<tr>
+<td>IOUtils</td>
+<td><code>IOEnv</code>, <code>atoi</code>, <code>IOExec</code>, <code>IOEnvExec</code>, <code>Serialize</code> (format <code>TXT</code>; another format is the definition's)</td>
+</tr>
+<tr>
+<td>Json</td>
+<td><code>ToJson</code>, <code>ToJsonArray</code>, <code>ToJsonObject</code>, <code>JsonSerialize</code>, <code>ndJsonSerialize</code>, <code>JsonDeserialize</code>, <code>ndJsonDeserialize</code> (a record literal in an <code>ASSUME</code> is written in TLC's order, where TLC writes it as written)</td>
+</tr>
+<tr>
+<td>SequencesExt</td>
+<td><code>SetToSeq</code>, <code>SetToSeqs</code>, <code>Contains</code>, <code>LongestCommonPrefix</code>, <code>FoldSeq</code>, <code>FoldLeft</code>, <code>FoldRight</code>, <code>FoldLeftDomain</code>, <code>FoldRightDomain</code>, <code>ReplaceFirstSubSeq</code> and <code>ReplaceAllSubSeqs</code> (of strings; of other values the definitions'), <code>SelectInSeq</code>, <code>SelectInSubSeq</code>, <code>SelectLastInSeq</code>, <code>SelectLastInSubSeq</code>, <code>RemoveFirst</code>, <code>RemoveFirstMatch</code>, <code>Suffixes</code>, <code>AllSubSeqs</code>, <code>IsPrefix</code></td>
+</tr>
+<tr>
+<td>Statistics</td>
+<td><code>ChiSquare</code></td>
+</tr>
+<tr>
+<td>SVG</td>
+<td><code>SVGElemToString</code>, <code>NodeOfRingNetwork</code></td>
+</tr>
+<tr>
+<td>UndirectedGraphs</td>
+<td><code>ConnectedComponents</code></td>
+</tr>
+</tbody>
+</table>
+<p>Those that run a program, read the environment, or read or write a file
+work only with <code>-allow-io</code> (<code>ManyanOptions.allow_io</code>), as the
+<a href="../../manual/running/">manual</a> says.</p>
+<h2 id="writing-one">Writing one<a class="anchor" href="#writing-one" aria-label="Link to Writing one">#</a></h2>
+<p>A native operator is a C function on the values of <code>manyan.h</code>. <code>manyan_define</code>
+binds it to an operator of every module of that name, when the operator's
+definition takes as many arguments, as TLC binds its Java by name. The last
+argument is the Java method as TLC names it when the operator fails; Manyan
+prints it in the same place. As TLC, Manyan casts each argument to its
+parameter's class there, <code>tlc2.value.impl.StringValue</code> say, and fails as
+Java's cast does on another value.</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>#include &quot;manyan.h&quot;
+
+/* SequencesExt&#x27;s SetToSeq(S): S&#x27;s elements, in TLC&#x27;s order. */
+static ManyanValue *set_to_seq(ManyanCall *call, ManyanValue **a) {
+    ManyanValue *s = manyan_elements(a[0]);
+    if (!s) manyan_fail(call, &quot;Attempted to enumerate a set that is not enumerable:\n%s&quot;, manyan_print(a[0]));
+    ManyanValue *elems[manyan_size(s) + 1];
+    for (size_t i = 0; i &lt; manyan_size(s); i++) elems[i] = manyan_element(s, i);
+    return manyan_tuple(manyan_size(s), elems);
+}
+
+manyan_define(&quot;SequencesExt&quot;, &quot;SetToSeq&quot;, 1, set_to_seq,
+           &quot;public static tlc2.value.impl.Value tlc2.overrides.SequencesExt.SetToSeq(tlc2.value.impl.Value)&quot;);
+</code></pre></div>
+<p>Arguments arrive evaluated. With arity <code>MANYAN_LAZY</code> the operator takes any
+number of them unevaluated, as TLC's evaluation methods do, and evaluates
+each it needs with <code>manyan_arg</code>; returning <code>NULL</code> then leaves the call to the
+definition, as <code>Serialize</code> does for a format other than <code>TXT</code>. An arity
+or'ed with <code>MANYAN_PURE</code> says the operator is a function of its arguments
+alone with no effect, so that the compiled form of an action or invariant
+calling it can call it too; without it Manyan interprets that action or
+invariant whole.</p>
+<p>Values are made and read with the functions <code>manyan.h</code> declares. A record is a
+function from strings (<code>manyan_record</code> makes one TLC's Java makes as a
+<code>RecordValue</code>), a sequence a tuple, and the elements of sets and the keys
+of functions come in TLC's order. Values belong to the evaluation that
+made them; a native keeps none past its return. An error does not return:
+<code>manyan_fail</code> for one TLC's Java raises as an <code>EvalException</code>, which TLC
+prints as it is, and <code>manyan_throw</code> for another exception, which TLC prints
+under the Java method that threw it, so memory a native needs across one
+comes from <code>manyan_alloc</code>, which lives as values do. <code>manyan_format</code> is Java's
+<code>String.format</code> on strings, <code>manyan_to_string</code> a value as TLC's
+<code>toString</code> writes it, on one line, and <code>manyan_apply</code> an operator passed as
+an argument, as the folds apply theirs. A native that runs a program, or
+reads or writes the environment or a file, calls <code>manyan_io</code> with the
+file's path first: it fails unless <code>-allow-io</code> lets it, or <code>-dumpTrace</code>
+names that file.</p>
+<p>Each new native gets a test in <code>tests/spec/stdlib</code>, its expected output
+from TLC with the CommunityModules jar (<code>make bless</code>), and a stub of the
+module in the test's <code>.files</code> directory with the definition TLC overrides.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/output/index.html">&larr; The Manyan Output Specification</a>
+        <a class="pager-link" href="../../benchmarks/index.html">Benchmark &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#built-in">Built in</a></li><li><a href="#communitymodules">CommunityModules</a></li><li><a href="#writing-one">Writing one</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

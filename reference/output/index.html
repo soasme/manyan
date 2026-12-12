@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Manyan Output Specification — Manyan</title>
+<meta name="description" content="What Manyan prints for each outcome of each mode, and its exit statuses: TLC&#x27;s output at first, changed only by a new version.">
+<link rel="canonical" href="https://manyan.julin.ai/reference/output/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="The Manyan Output Specification — Manyan">
+<meta property="og:description" content="What Manyan prints for each outcome of each mode, and its exit statuses: TLC&#x27;s output at first, changed only by a new version.">
+<meta property="og:url" content="https://manyan.julin.ai/reference/output/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The Manyan Output Specification — Manyan">
+<meta name="twitter:description" content="What Manyan prints for each outcome of each mode, and its exit statuses: TLC&#x27;s output at first, changed only by a new version.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "The Manyan Output Specification", "description": "What Manyan prints for each outcome of each mode, and its exit statuses: TLC's output at first, changed only by a new version.", "url": "https://manyan.julin.ai/reference/output/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Reference"}, {"@type": "ListItem", "position": 3, "name": "The Manyan Output Specification", "item": "https://manyan.julin.ai/reference/output/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.26.2</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html">Manual</a><a href="../../reference/standard/index.html" class="active">Reference</a><a href="../../benchmarks/index.html">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../manual/limitations/index.html">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html" class="active">The Manyan Output Specification</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Reference</div>
+      
+      <h1>The Manyan Output Specification</h1>
+      <p>Version 0.1, for Manyan 0.24.0. What Manyan prints.</p>
+<h2 id="contents">Contents<a class="anchor" href="#contents" aria-label="Link to Contents">#</a></h2>
+<ul>
+<li><a href="#1-scope">1 Scope</a></li>
+<li><a href="#2-conformance">2 Conformance</a></li>
+<li><a href="#3-streams">3 Streams</a></li>
+<li><a href="#4-exit-status">4 Exit status</a></li>
+<li><a href="#5-model-checking">5 Model checking</a></li>
+<li><a href="#6-simulation">6 Simulation</a></li>
+<li><a href="#7-symbolic-checking">7 Symbolic checking</a></li>
+<li><a href="#8-type-checking">8 Type checking</a></li>
+<li><a href="#9-linting">9 Linting</a></li>
+<li><a href="#10-formatting">10 Formatting</a></li>
+<li><a href="#11-tool-output">11 Tool output</a></li>
+<li><a href="#12-differences">12 Differences</a></li>
+<li><a href="#13-versions">13 Versions</a></li>
+<li><a href="#14-exclusions">14 Exclusions</a></li>
+</ul>
+<h2 id="1-scope">1 Scope<a class="anchor" href="#1-scope" aria-label="Link to 1 Scope">#</a></h2>
+<p>This Specification defines what Manyan prints for each outcome of each
+mode (model checking, simulation, <code>-symbolic</code>, <code>-typecheck</code>, <code>-lint</code>,
+<code>-fmt</code>): each message and its wording, where it comes, the form of a
+state, a trace and a lasso, the counts, and the exit status.</p>
+<p>What a specification means, and so which verdict, which states and which
+counterexample, is not decided here: it is the <a href="../../reference/standard/">Standard</a>'s, and
+<code>ref</code>'s (<a href="../../reference.md">reference.md</a>). This Specification says how
+they are written. "Standard §N" below is a section of the Standard.</p>
+<p>Version 0.1 is what TLC 1.8.0 (tla2tools, commit ee917f6) prints for
+model checking and simulation, what its SANY prints for <code>-lint</code>, and what
+Apalache 0.63.0 prints for <code>-typecheck</code>, with the differences of §12.
+From here it changes by a new version of itself (§13), not by a new
+version of TLC or Apalache.</p>
+<h2 id="2-conformance">2 Conformance<a class="anchor" href="#2-conformance" aria-label="Link to 2 Conformance">#</a></h2>
+<p>Manyan conforms when, for every test, it prints the normalized output
+(§3.2) this Specification gives and exits with the status it gives. The
+tests' expected outputs (<code>tests/spec</code>, <code>tests/lint</code>, <code>tests/symbolic</code>,
+<code>tests/typecheck</code>, <code>tests/fmt</code>) are instances of it.</p>
+<p>TLC, SANY and Apalache run the same tests as cross-checks. Where one of
+them prints otherwise, the difference is a decision §12 lists, or a bug:
+in Manyan, in this Specification, or in the tool.</p>
+<h2 id="3-streams">3 Streams<a class="anchor" href="#3-streams" aria-label="Link to 3 Streams">#</a></h2>
+<h3 id="31-what-is-printed">3.1 What is printed<a class="anchor" href="#31-what-is-printed" aria-label="Link to 3.1 What is printed">#</a></h3>
+<p>Everything is printed on standard output, in the order it happens. The
+first line is <code>manyan version V</code>, but for <code>-fmt</code> (§10). Standard error
+has only a command line Manyan cannot run, as <code>manyan: unknown option
+-x</code>, with exit status 255; as a check starts, a warning where <code>-workers</code>
+asks for more processes than it can take (<code>manyan: warning: with -dump,
+one process checks the model, ...</code>); and, past a minute of a search,
+one line if the workers gave back most of the states.</p>
+<p>TLC's banner and its lines of the run's stages, times and progress
+(<code>Running ...</code>, <code>Parsing file</code>, <code>Semantic processing</code>, <code>Starting...</code>,
+<code>Computing initial states...</code>, <code>Progress(...)</code>, <code>Checking temporal
+properties for ...</code>, <code>Finished checking temporal properties</code>, the average
+outdegree, the fingerprint-collision estimate, <code>Finished in</code>) are not
+printed, but with <code>-tool</code> (§11), and for <code>Progress(...)</code>, which a search
+prints each minute after its first. Nor are SANY's (<code>Parsing file</code>,
+<code>Semantic processing of module</code>, <code>Linting of module</code>).</p>
+<h3 id="32-normalized-output">3.2 Normalized output<a class="anchor" href="#32-normalized-output" aria-label="Link to 3.2 Normalized output">#</a></h3>
+<p>Normalized output is the standard output with these lines removed: the
+version and start-up banner, <code>Parsing file</code>, <code>Semantic processing</code>,
+<code>Starting...</code>, <code>Computing initial states...</code>, <code>Computed N initial
+states...</code>, <code>Progress(...)</code>, <code>Checking temporal properties for</code>,
+<code>Finished checking temporal properties</code>, <code>Implied-temporal checking</code>,
+<code>Finished in</code>, a simulation's <code>Progress: N states checked.</code>, <code>The number
+of states generated:</code> and <code>Simulation using seed</code>, the average
+outdegree, the fingerprint-collision report, and the block that begins <code>Error: The error occurred when TLC was
+evaluating the nested expressions</code>. Timestamps are removed from <code>Finished
+computing initial states</code>, and runs of blank lines are one blank line.
+When parsing or semantic analysis fails, the normalized output is the
+single line <code>Error: Parsing or semantic analysis failed.</code>: the
+diagnostics before it are §9's, and <code>-lint</code>'s tests compare them. The
+exit status follows as a final line
+<code>exit N</code>.</p>
+<h2 id="4-exit-status">4 Exit status<a class="anchor" href="#4-exit-status" aria-label="Link to 4 Exit status">#</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td>no error; for <code>-lint</code>, <code>-fmt</code> and <code>-typecheck</code>, a correct module</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td>an assumption or a postcondition (Standard §10.9) is false or fails</td>
+</tr>
+<tr>
+<td style="text-align: right;">11</td>
+<td>deadlock</td>
+</tr>
+<tr>
+<td style="text-align: right;">12</td>
+<td>an invariant is violated</td>
+</tr>
+<tr>
+<td style="text-align: right;">13</td>
+<td>a temporal or action property is violated</td>
+</tr>
+<tr>
+<td style="text-align: right;">14</td>
+<td>an <code>Assert</code> failed</td>
+</tr>
+<tr>
+<td style="text-align: right;">75</td>
+<td>an evaluation error</td>
+</tr>
+<tr>
+<td style="text-align: right;">76</td>
+<td>an invariant is not a state predicate, or cannot be evaluated in a state the search reached</td>
+</tr>
+<tr>
+<td style="text-align: right;">77</td>
+<td>a temporal property is a tautology</td>
+</tr>
+<tr>
+<td style="text-align: right;">120</td>
+<td><code>-typecheck</code>, <code>-symbolic</code>: a type error</td>
+</tr>
+<tr>
+<td style="text-align: right;">150</td>
+<td>the module does not parse or fails semantic checks</td>
+</tr>
+<tr>
+<td style="text-align: right;">151</td>
+<td>the configuration names what the spec does not have, or a constant invariant that is not <code>TRUE</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">255</td>
+<td>another error: a command line Manyan cannot run, a configuration that does not parse, a typing input error, an error TLC reports as unexpected</td>
+</tr>
+</tbody>
+</table>
+<p>Which error has which status is §5.2's table.</p>
+<h2 id="5-model-checking">5 Model checking<a class="anchor" href="#5-model-checking" aria-label="Link to 5 Model checking">#</a></h2>
+<h3 id="51-results">5.1 Results<a class="anchor" href="#51-results" aria-label="Link to 5.1 Results">#</a></h3>
+<p>Output printed by <code>Print</code> and <code>PrintT</code> while assumptions are checked comes
+first. Then</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Finished computing initial states: N distinct states generated.
+</code></pre></div>
+<p>or, when the initial predicate produced some state more than once,
+<code>Finished computing initial states: G states generated, with N of them
+distinct.</code></p>
+<p>and, for a correct model,</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Model checking completed. No error has been found.
+N states generated, M distinct states found, 0 states left on queue.
+The depth of the complete state graph search is D.
+</code></pre></div>
+<p>A violation prints its error (§5.2), then, if there is a trace,
+<code>Error: The behavior up to this point is:</code> and the trace, then the counts.
+Each state of a trace is <code>State i: &lt;Action line l1, col c1 to line l2, col
+c2 of module M&gt;</code> (<code>&lt;Initial predicate&gt;</code> for the first) followed by the
+state as a junction list <code>/\ v = value</code> of its variables in TLC's order
+(below), a single variable without the bullet, and a blank line. The action
+is named by the definition the step's disjunct belongs to, with the
+values of its constant arguments, <code>&lt;Inc(1,2) ...&gt;</code>, and located by that
+disjunct. A definition seen through an instance that substitutes, as SANY
+substitutes each declared name it does not, is one action, <code>I!A</code>, located
+at the <code>INSTANCE</code> statement; a step of a specification's <code>[][N]_v</code> that
+is no definition is <code>Action</code>, there too through such an instance. In a
+simulation the initial predicate is named and located likewise.</p>
+<p>With an <code>ALIAS</code>, each state of a trace, a counterexample, a simulated
+behavior, or an initial state that violates an invariant or property is
+printed as the alias's value on the step from it to the state after it,
+the last state's to itself and a cycle's last to the state it goes back
+to, with <code>TLCGet("level")</code> the state's number: a record is printed as the
+state, its fields as variables in the order its constructor gives them,
+any other value leaves the state as it is. TLC resolves the alias as it
+prints a state, so an undefined name, a constant, or one with parameters
+is, like an error evaluating it, printed as a variable <code>_ALIASEvalError</code>,
+a string of the error's message, after the state's variables.</p>
+<p>A record's field <code>_format</code>, a string, is the Java format each other field
+is printed with, as <code>String.format(_format, name, value)</code> with the value
+as TLC prints it: <code>%s</code> and <code>%S</code>, with the flag <code>-</code>, a width, a precision
+and an argument index <code>n$</code>, <code>%b</code>, <code>%h</code>, <code>%n</code> and <code>%%</code>. Any other
+conversion, or a third argument, is Java's exception, which ends the
+trace before the state's number as an error building it does (below).</p>
+<p>TLC builds a trace by evaluating Init, and Next from each state, until it
+finds the state, so what they print is printed again as the trace is
+printed. After a deadlock, a violated invariant or action property, or a
+successor not completely specified, it builds the trace once more, for the
+postconditions (Standard §10.9), before the counts; so too after an error in Next on a state
+with no successor generated before it, when deadlock is checked. An error
+building a state ends the trace there, reported as <code>Error: TLC threw an
+unexpected exception.</code> with <code>tlc2.tool.EvalException</code> and its message.</p>
+<p>TLC's order of the variables is the reverse of the order in which SANY's
+context of the root module, a <code>java.util.Hashtable</code>, enumerates them. The
+table holds the names of SANY's 72 built-in operators, put in reverse
+order of their definition, then the module's symbols in the order SANY
+meets them: those of each extended module that are not LOCAL, in that
+module's order; then, in the module's text, each declared or defined name,
+the name of a RECURSIVE operator where it is declared, the name of a named
+theorem or assumption, and the name of a nested module. An instance puts
+the definitions of the instantiated module, then its named theorems and
+assumptions, as that module's own table enumerates them; a named instance
+<code>I</code> puts each as <code>I!Op</code>, its module instances too, then <code>I</code>. A name's hash
+is Java's <code>String.hashCode</code>; the table starts with 11 buckets, puts a new
+entry at the head of its bucket, and when it holds three quarters of its
+capacity it grows to twice plus one, moving entries from the last bucket
+to the first, each to the head of its new bucket. It enumerates the
+buckets from the last to the first, each from its head.</p>
+<p>A liveness counterexample is introduced by <code>Error: Temporal property P was
+violated.</code> and <code>Error: The following behavior constitutes a
+counter-example:</code>; it ends with <code>Back to state i: &lt;Action ...&gt;</code> when it
+loops back to state <code>i</code>, or <code>State n: Stuttering</code> when it stutters forever.</p>
+<h3 id="52-errors">5.2 Errors<a class="anchor" href="#52-errors" aria-label="Link to 5.2 Errors">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>First line</th>
+<th>Exit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>assumption false</td>
+<td><code>Error: Assumption line l, col c to line l2, col c2 of module M is false.</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td>assumption fails to evaluate</td>
+<td><code>Error: Evaluating assumption line ... of module M failed.</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td>postcondition false, after the search</td>
+<td><code>Error: Postcondition P at line ... of module M is false.</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td>postcondition fails to evaluate, after the search</td>
+<td><code>Error: Evaluating postcondition P at line ... of module M failed.</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td>deadlock</td>
+<td><code>Error: Deadlock reached.</code></td>
+<td>11</td>
+</tr>
+<tr>
+<td>invariant fails in an initial state</td>
+<td><code>Error: Invariant Inv is violated by the initial state:</code></td>
+<td>12</td>
+</tr>
+<tr>
+<td>invariant fails</td>
+<td><code>Error: Invariant Inv is violated.</code></td>
+<td>12</td>
+</tr>
+<tr>
+<td>action property</td>
+<td><code>Error: Action property P is violated.</code></td>
+<td>13</td>
+</tr>
+<tr>
+<td>temporal property</td>
+<td><code>Error: Temporal property P was violated.</code>, P each PROPERTY the counterexample violates (<code>Temporal properties P and Q were violated.</code>)</td>
+<td>13</td>
+</tr>
+<tr>
+<td><code>Assert</code></td>
+<td><code>Error: The first argument of Assert evaluated to FALSE; the second argument was:</code></td>
+<td>14</td>
+</tr>
+<tr>
+<td>successor not specified</td>
+<td><code>Error: Successor state is not completely specified by the next-state action. The following variable is not defined: v.</code>; with several actions, <code>by action A of the next-state relation</code></td>
+<td>75</td>
+</tr>
+<tr>
+<td>invariant not Boolean</td>
+<td><code>Error: TLC expected a boolean value, but did not find one. ...</code></td>
+<td>75</td>
+</tr>
+<tr>
+<td>constraint defined as a number or string</td>
+<td>TLC's <code>ClassCastException</code>: <code>Error: class tla2sany.semantic.OpDefNode cannot be cast to class tlc2.value.impl.Value (...)</code>, then <code>While working on the initial state:</code> and the state</td>
+<td>75</td>
+</tr>
+<tr>
+<td>error evaluating an invariant in an initial state</td>
+<td>the evaluation message, then <code>While working on the initial state:</code> and the state</td>
+<td>75</td>
+</tr>
+<tr>
+<td>error computing a function constructor in full (Standard §6.6)</td>
+<td>the evaluation message (and the trace, in an action), then <code>Error: TLC was unable to fingerprint.</code>, a blank line, <code>Fingerprint Stack Trace:</code>, TLC's call stack as it evaluates Init or Next again, outermost first, as <code>0. Line l1, column c1 to line l2, column c2 in M</code> (through an instance that substitutes, the <code>INSTANCE</code> statement after the call, the call left out for a part of the <code>SPECIFICATION</code>; <code>UNION {S}</code> with its set <code>{S}</code>), then the constructors entered within its innermost expression (without a call stack, the constructors being computed, innermost first, numbered down to <code>0) line l1, col c1 to line l2, col c2 of module M</code>), a blank line, <code>Reason:</code> and the message again</td>
+<td>75</td>
+</tr>
+<tr>
+<td>fingerprinting an initial state that holds a function over an infinite domain</td>
+<td><code>Attempted to compute the number of elements in the overridden value Nat.</code> (TLC's error counting the domain), then <code>While working on the initial state:</code> and the state</td>
+<td>75</td>
+</tr>
+<tr>
+<td>error evaluating a constraint or action constraint on a successor</td>
+<td><code>Error: TLC threw an unexpected exception.</code>, the evaluation message, and the trace to the successor</td>
+<td>75</td>
+</tr>
+<tr>
+<td>error fingerprinting a successor</td>
+<td><code>Error: TLC threw an unexpected exception.</code>, the message, the trace to the state, then, seeking the successor again by equality, the exception again for a value TLC has no fingerprint for (<code>Nat</code>), or TLC's <code>NullPointerException</code> for a set it cannot compare</td>
+<td>75</td>
+</tr>
+<tr>
+<td>error evaluating an invariant in a new state</td>
+<td><code>Error: Evaluating invariant Inv failed.</code>, the evaluation message, and the trace to the new state</td>
+<td>76</td>
+</tr>
+<tr>
+<td>other error evaluating an action</td>
+<td>the evaluation message (below), with the trace to the state</td>
+<td>255</td>
+</tr>
+<tr>
+<td>no next-state action, and no invariant or property</td>
+<td><code>Finished computing initial states: ...</code>, then <code>Error: No next state actions defined to generate successor states from.</code></td>
+<td>75</td>
+</tr>
+<tr>
+<td>a property part that is an action not under <code>[]</code></td>
+<td><code>Error: The formula P at L is an action-level formula (i.e., it contains no temporal operators). ...</code>, the part named as properties are (Standard §10.5), advising <code>[]</code> for <code>[A]_v</code>, <code>[]&lt;&gt;</code> for <code>&lt;&lt;A&gt;&gt;_v</code>, <code>[][A]_v</code> otherwise</td>
+<td>151</td>
+</tr>
+<tr>
+<td>the fairness and the negated properties' disjunction with more than 2^31 - 1 disjuncts in TLC's disjunctive normal form, which does not reach under temporal operators, an <code>SF</code> two and a <code>WF</code> one</td>
+<td><code>Error: TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.</code>, before checking</td>
+<td>255</td>
+</tr>
+<tr>
+<td>every temporal property's negation FALSE by its constants alone (<code>&lt;&gt;P \/ (1 = 1)</code>), <code>FALSE</code> folded through <code>/\</code>, <code>\/</code> and <code>&lt;&gt;</code> but not <code>[]</code>, in model checking</td>
+<td><code>Error: Temporal formula is a tautology (its negation is unsatisfiable).</code>, before checking</td>
+<td>77</td>
+</tr>
+<tr>
+<td>constant not assigned</td>
+<td><code>Error: The constant parameter K is not assigned a value by the configuration file.</code></td>
+<td>151</td>
+</tr>
+<tr>
+<td>an invariant with primes or temporal operators, checked before the configuration's other names</td>
+<td><code>Error: The invariant Inv is not a state predicate (one with no primes or temporal operators).</code></td>
+<td>76</td>
+</tr>
+<tr>
+<td>a constant invariant, property, constraint or action constraint, other than a literal, that is not <code>TRUE</code> (one that is is dropped); constant as TLC bounds levels, every argument of a call counting, used or not</td>
+<td><code>Error: The invariant of Inv is equal to v</code>, <code>property</code>, <code>constraint</code> or <code>action constraint</code> for the others</td>
+<td>151</td>
+</tr>
+<tr>
+<td>a temporal formula evaluated as a predicate or action</td>
+<td><code>Error: TLC encountered a temporal formula ([]A) when evaluating a predicate or action.</code>, the operator as <code>[]A</code>, <code>&lt;&gt;A</code>, <code>a ~&gt; b</code>, <code>a -+-&gt; formula</code>, <code>WF</code>, <code>SF</code>, <code>\EE</code> or <code>\AA</code></td>
+<td>75</td>
+</tr>
+<tr>
+<td>action composition <code>A \cdot B</code></td>
+<td><code>The current version of TLC does not support action composition.</code></td>
+<td>75</td>
+</tr>
+<tr>
+<td>configuration names an undefined operator</td>
+<td><code>Error: The initial predicate Op specified in the configuration file</code></td>
+<td>151</td>
+</tr>
+<tr>
+<td>parse or semantic error</td>
+<td><code>Error: Parsing or semantic analysis failed.</code></td>
+<td>150</td>
+</tr>
+<tr>
+<td>a decimal in the spec (Standard §3.5)</td>
+<td><code>Error: TLC can't handle real numbers.</code> and the decimal as written</td>
+<td>151</td>
+</tr>
+<tr>
+<td>a numeral above 2^31 - 1 (Standard §3.5)</td>
+<td><code>Error: TLC can't handle a number this big.</code> and the numeral</td>
+<td>255</td>
+</tr>
+<tr>
+<td>a property TLC cannot check, such as <code>\EE x : F</code> or <code>\AA x : F</code></td>
+<td><code>Error: TLC cannot handle the temporal formula</code> and its location, before checking</td>
+<td>255</td>
+</tr>
+</tbody>
+</table>
+<p>The evaluation messages, as the line after <code>Error: Evaluating assumption</code>
+or as the first line of an action error:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Message</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a \div 0</code>, <code>a % 0</code></td>
+<td><code>The second argument of \div is 0.</code></td>
+</tr>
+<tr>
+<td><code>0 ^ 0</code></td>
+<td><code>0^0 is undefined.</code></td>
+</tr>
+<tr>
+<td>result outside 32 bits</td>
+<td><code>Overflow when computing a+b</code> (the operator and operands)</td>
+</tr>
+<tr>
+<td><code>f[a]</code> outside <code>DOMAIN f</code></td>
+<td><code>Attempted to apply function:</code> / <code>f</code> / <code>to argument a, which is not in the domain of the function.</code></td>
+</tr>
+<tr>
+<td><code>t[i]</code> for a tuple <code>t</code></td>
+<td><code>Attempted to apply tuple</code> / <code>t</code> / <code>to integer i which is out of domain.</code></td>
+</tr>
+<tr>
+<td><code>r["f"]</code> for a record <code>r</code></td>
+<td><code>Attempted to apply the record</code> / <code>r</code> / <code>to nonexistent record field f.</code></td>
+</tr>
+<tr>
+<td><code>r.f</code> for a record <code>r</code></td>
+<td><code>Attempted to select nonexistent field "f" from the record</code> / <code>r</code> / location</td>
+</tr>
+<tr>
+<td><code>f[a]</code> for a lazy <code>f</code> (Standard §6.6)</td>
+<td><code>In applying the function</code> / <code>f,</code> / <code>the first argument is:</code> / <code>a</code> / <code>which is not in its domain.</code>; with several bounds, <code>the argument number k is:</code>, or <code>the argument list is:</code> and <code>which does not match its formal parameter.</code> when <code>a</code> is not a tuple. Where <code>f[a]</code> is part of an action or the initial predicate (Standard §10.2), TLC binds <code>a</code> itself and reports a RuntimeException: <code>which</code> follows <code>a</code> on its line, but on the next for a tuple pattern among several bounds, the location of <code>f</code> follows, and an <code>a</code> that is no tuple for several bounds is <code>Attempted to apply a function to an argument not in its domain.</code></td>
+</tr>
+<tr>
+<td><code>CHOOSE</code> with no witness</td>
+<td><code>Attempted to compute the value of an expression of form</code> / <code>CHOOSE x \in S: P, but no element of S satisfied P.</code></td>
+</tr>
+<tr>
+<td><code>CASE</code> with no true guard</td>
+<td><code>Attempted to evaluate a CASE with no conditions true.</code></td>
+</tr>
+<tr>
+<td><code>1 = "a"</code></td>
+<td><code>Attempted to check equality of integer 1 with non-integer:</code> / <code>"a"</code></td>
+</tr>
+<tr>
+<td><code>&lt;&lt;&gt;&gt; = {}</code></td>
+<td><code>Attempted to check equality of the function &lt;&lt; &gt;&gt; with the value:</code> / <code>{}</code></td>
+</tr>
+<tr>
+<td>a non-Boolean <code>/\</code> operand</td>
+<td><code>Attempted to evaluate an expression of form P /\ Q when P was</code> / <code>an integer.</code></td>
+</tr>
+<tr>
+<td>quantifier over <code>Nat</code></td>
+<td><code>TLC encountered a non-enumerable quantifier bound</code> / <code>Nat.</code></td>
+</tr>
+<tr>
+<td><code>+</code>, <code>-</code>, <code>*</code>, <code>\div</code>, <code>%</code>, <code>^</code>, <code>..</code> of a non-integer</td>
+<td><code>Cannot cast tlc2.value.impl.BoolValue to tlc2.value.impl.IntValue</code>, naming the class TLC keeps the value in</td>
+</tr>
+<tr>
+<td><code>x \in v</code> for a value <code>v</code> that is not a set</td>
+<td><code>Attempted to check if the value:</code> / <code>x</code> / <code>is an element of the integer 2</code> (or <code>the string</code>, <code>the boolean</code>, <code>the function</code>); for a tuple, <code>Attempted to check set membership in a tuple value.</code>; for a record, <code>Attempted to check if element:</code> / <code>x</code> / <code>is in the record:</code> / <code>v</code></td>
+</tr>
+<tr>
+<td>a value of the wrong kind in <code>Seq(S)</code>, <code>SUBSET S</code>, <code>[S -&gt; T]</code>, <code>[a : S]</code>, <code>S \X T</code></td>
+<td>TLC's message for that set, such as <code>Attempted to check if non-record</code> / <code>x</code> / <code>is in the set of records:</code> / <code>S</code></td>
+</tr>
+<tr>
+<td>comparing <code>Nat</code>, <code>Int</code>, <code>STRING</code> or <code>Seq(S)</code> with another set</td>
+<td><code>Attempted to compare overridden value Nat with non-overridden value:</code> / <code>S</code></td>
+</tr>
+<tr>
+<td>enumerating or counting a set with an infinite part</td>
+<td>TLC's message for the part, such as <code>Attempted to compute the number of elements in the overridden value Nat.</code></td>
+</tr>
+</tbody>
+</table>
+<p>An error inside an operator of Standard §8, which TLC implements in Java, such as
+in the test of <code>SelectSeq</code>, follows a preamble for each such operator it is
+inside, outermost first: <code>Attempted to apply the operator overridden by the
+Java method</code> / its signature, as in <code>public static tlc2.value.impl.Value
+tlc2.module.Sequences.SelectSeq(tlc2.value.impl.Value,tlc2.value.impl.Value),</code>
+/ <code>but it produced the following error:</code>. The location of the inner error,
+if any, ends the message. Errors that TLC raises as <code>EvalException</code>s, which
+are those the operators of Standard §8 raise about their own arguments, have no
+preamble.</p>
+<p>A message that names an expression is followed by its location, <code>line l,
+col c to line l2, col c2 of module M</code>.</p>
+<h3 id="53-trace-specs">5.3 Trace specs<a class="anchor" href="#53-trace-specs" aria-label="Link to 5.3 Trace specs">#</a></h3>
+<p>At an error with a behavior, model checking and simulation write a trace
+spec beside the specification, as TLC does, and print, after the counts,</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Trace exploration spec path: ./M_TTrace_N.tla
+</code></pre></div>
+<p>N being the seconds since 1970 when the check started. The line is not
+compared (§3.2).</p>
+<h2 id="6-simulation">6 Simulation<a class="anchor" href="#6-simulation" aria-label="Link to 6 Simulation">#</a></h2>
+<p>A simulation (Standard §10.8) prints <code>Computed N initial states...</code> and
+<code>Finished computing initial states: ...</code> (§5.1), then, if a behavior
+violates something, the error and the behavior as model checking prints
+them (§5.2), each state labeled with the action that took it, the first
+with the initial predicate's name and location. It ends with three lines:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Progress: N states checked, T traces generated (trace length: mean=M, var(x)=V, sd=D)
+The number of states generated: N
+Simulation using seed S and aril A
+</code></pre></div>
+<p><code>Progress</code> comes first when no error was found, last after one. The
+counts and the seed are not compared (§3.2). After an error the trace spec
+line follows (§5.3).</p>
+<h2 id="7-symbolic-checking">7 Symbolic checking<a class="anchor" href="#7-symbolic-checking" aria-label="Link to 7 Symbolic checking">#</a></h2>
+<p><code>-symbolic</code> prints as model checking does (§5): an error and its
+behavior, or a lasso ending <code>Back to state i: ...</code> for a temporal
+property, but no <code>Finished computing initial states</code> line and no counts.
+When nothing is violated it prints</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Model checking completed. No error has been found in behaviors of up to N steps.
+</code></pre></div>
+<p>and exits with 0. A violation exits with model checking's status (§4):
+11, 12 or 13. With <code>-max-error N</code>, each violation is printed in turn. A
+behavior whose replay fails to evaluate <code>Init</code>, a step, the invariant or
+the property is reported as model checking reports that error, with the
+behavior up to it (all of it, for a property), and its status: 75, 76
+for an invariant past the initial state, or 255 for an error inside a
+standard module's operator, as TLC's in Java.</p>
+<p>A specification it refuses (<a href="../../manual/symbolic/">manual</a>)
+prints one error, as model checking prints errors, with TLC's status for
+it, or the type checker's report (§8).</p>
+<h2 id="8-type-checking">8 Type checking<a class="anchor" href="#8-type-checking" aria-label="Link to 8 Type checking">#</a></h2>
+<p><code>-typecheck M</code> prints <code>Type checking M.tla</code>, then Apalache's verdict:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code> &gt; Your types are purrfect!
+Type checker [OK]
+</code></pre></div>
+<p>with exit status 0, or each error as <code>[M.tla:l1:c1-l2:c2]: message</code>, the
+definitions whose type could not be computed as <code>[M.tla:...]: Error when
+computing the type of D</code>, then</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code> &gt; Snowcat asks you to fix the types. Meow.
+Type checker [FAILED]
+</code></pre></div>
+<p>with exit status 120. A missing or unreadable annotation is <code>Typing input
+error: message</code>, exit status 255. <code>-symbolic</code> type checks first and prints
+the same, without the <code>Type checking</code> line.</p>
+<h2 id="9-linting">9 Linting<a class="anchor" href="#9-linting" aria-label="Link to 9 Linting">#</a></h2>
+<p><code>-lint</code> prints what SANY prints, without its banner and progress (§3.1),
+and nothing more when the module is correct (exit status 0).</p>
+<p>A syntax error is</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>***Parse Error***
+Encountered &quot;====&quot;: unexpected token at line 3, column 1 in P.tla
+</code></pre></div>
+<p>and semantic errors a block per module processed, its count of all the
+errors so far, each error its location and message, separated by blank
+lines:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>Semantic errors:
+
+*** Errors: 2
+
+line 2, col 6 to line 2, col 6 of module Bad
+
+Unknown operator: `Y&#x27;.
+</code></pre></div>
+<p>Warnings come as SANY's <code>*** Warnings: N</code> block, and a PlusCal
+translation out of date as <code>Warnings (N) during syntax parsing of M.tla:</code>.
+Any error ends the output with <code>Error: Parsing or semantic analysis
+failed.</code> and exit status 150. Model checking prints the same before it
+stops (§5.2), and its normalized output keeps only that last line (§3.2).</p>
+<h2 id="10-formatting">10 Formatting<a class="anchor" href="#10-formatting" aria-label="Link to 10 Formatting">#</a></h2>
+<p><code>-fmt M.tla</code> prints the module and nothing else: no version line. The
+layout is Manyan's own, one for every module, and keeps the module's
+comments and proofs and its meaning; formatting the output again prints
+it unchanged. A module that does not parse prints its error as <code>-lint</code>
+does (§9), exit status 150.</p>
+<h2 id="11-tool-output">11 Tool output<a class="anchor" href="#11-tool-output" aria-label="Link to 11 Tool output">#</a></h2>
+<p>With <code>-tool</code>, each message is framed as TLC frames it for the Toolbox:</p>
+<div class="code-wrap"><div class="code-head"><span class="code-label">text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>@!@!@STARTMSG 2190:0 @!@!@
+Finished computing initial states: 1 distinct state generated at 2026-12-10 01:25:57.
+@!@!@ENDMSG 2190 @!@!@
+</code></pre></div>
+<p>The first number is TLC's code for the message (its class <code>EC</code>), the
+second its class: 0 information, 1 error, 2 TLC bug, 3 warning, 4 a state
+of a trace. A state of a trace is numbered <code>i:</code> instead of <code>State i:</code>.
+The lines §3.1 leaves out are printed, as messages, and a time is the
+local time. Output a specification prints, as with <code>Print</code>, is not
+framed.</p>
+<h2 id="12-differences">12 Differences<a class="anchor" href="#12-differences" aria-label="Link to 12 Differences">#</a></h2>
+<p>Where Manyan's output differs from TLC's, SANY's or Apalache's by
+decision:</p>
+<ul>
+<li>TLC's banner, stage, timing and progress lines are not printed but with
+  <code>-tool</code>, or a search's progress past its first minute (§3.1); the first line is <code>manyan version V</code>.</li>
+<li><code>-symbolic</code> prints counterexamples in TLC's form, not Apalache's, and
+  exits with TLC's statuses (§7); Apalache's <code>.tla</code> and <code>.json</code>
+  counterexamples are not written.</li>
+<li>The trace spec's behavior in Java's serialization (<code>M_TTrace_N.bin</code>) is
+  not written (§5.3).</li>
+</ul>
+<p>Where it differs by a gap, not yet closed, is in the manual's known gaps
+(<a href="../../manual/building/">manual</a>).</p>
+<h2 id="13-versions">13 Versions<a class="anchor" href="#13-versions" aria-label="Link to 13 Versions">#</a></h2>
+<ul>
+<li>0.1 (Manyan 0.24.0): TLC 1.8.0's, SANY's and Apalache 0.63.0's output,
+  with §12's differences.</li>
+</ul>
+<p>A change to what Manyan prints is a new version of this Specification,
+listed here with what changed, and the tests' expected outputs change
+with it.</p>
+<h2 id="14-exclusions">14 Exclusions<a class="anchor" href="#14-exclusions" aria-label="Link to 14 Exclusions">#</a></h2>
+<p>Not covered: the files Manyan writes (<code>-dump</code>, <code>-dumpTrace</code>, the trace
+spec's contents, <code>-simulate file=</code>, ITF), which are TLC's and Apalache's
+formats; <code>-coverage</code>'s statistics; <code>-h</code>'s usage text; the library's
+results (<code>manyan.h</code>), Python's and JavaScript's; and MCP's.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/standard/index.html">&larr; The Manyan TLA⁺ Standard</a>
+        <a class="pager-link" href="../../reference/std/index.html">Standard Modules &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#contents">Contents</a></li><li><a href="#1-scope">1 Scope</a></li><li><a href="#2-conformance">2 Conformance</a></li><li><a href="#3-streams">3 Streams</a></li><li class="toc-h3"><a href="#31-what-is-printed">3.1 What is printed</a></li><li class="toc-h3"><a href="#32-normalized-output">3.2 Normalized output</a></li><li><a href="#4-exit-status">4 Exit status</a></li><li><a href="#5-model-checking">5 Model checking</a></li><li class="toc-h3"><a href="#51-results">5.1 Results</a></li><li class="toc-h3"><a href="#52-errors">5.2 Errors</a></li><li class="toc-h3"><a href="#53-trace-specs">5.3 Trace specs</a></li><li><a href="#6-simulation">6 Simulation</a></li><li><a href="#7-symbolic-checking">7 Symbolic checking</a></li><li><a href="#8-type-checking">8 Type checking</a></li><li><a href="#9-linting">9 Linting</a></li><li><a href="#10-formatting">10 Formatting</a></li><li><a href="#11-tool-output">11 Tool output</a></li><li><a href="#12-differences">12 Differences</a></li><li><a href="#13-versions">13 Versions</a></li><li><a href="#14-exclusions">14 Exclusions</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

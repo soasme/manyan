@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limitations — Manyan</title>
+<meta name="description" content="What Manyan leaves out of TLC by decision, and why.">
+<link rel="canonical" href="https://manyan.julin.ai/manual/limitations/">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Manyan">
+<meta property="og:title" content="Limitations — Manyan">
+<meta property="og:description" content="What Manyan leaves out of TLC by decision, and why.">
+<meta property="og:url" content="https://manyan.julin.ai/manual/limitations/">
+<meta property="og:image" content="https://manyan.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Manyan: A fast model checker for TLA⁺, compatible with TLC and Apalache.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Limitations — Manyan">
+<meta name="twitter:description" content="What Manyan leaves out of TLC by decision, and why.">
+<meta name="twitter:image" content="https://manyan.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Limitations", "description": "What Manyan leaves out of TLC by decision, and why.", "url": "https://manyan.julin.ai/manual/limitations/", "image": "https://manyan.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Manyan", "url": "https://manyan.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://manyan.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Manual"}, {"@type": "ListItem", "position": 3, "name": "Limitations", "item": "https://manyan.julin.ai/manual/limitations/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.png" width="22" height="22" alt=""><span>Manyan</span><span class="version-tag">0.26.2</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../manual/building/index.html" class="active">Manual</a><a href="../../reference/standard/index.html">Reference</a><a href="../../benchmarks/index.html">Benchmarks</a><a href="../../playground/index.html">Playground</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/manyan" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Manyan</a></li><li><a href="../../get-started/why/index.html">Why Manyan?</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Manual</div><ul class="nav-list"><li><a href="../../manual/building/index.html">Building</a></li><li><a href="../../manual/running/index.html">Running</a></li><li><a href="../../manual/configuration/index.html">Model Configuration</a></li><li><a href="../../manual/checks/index.html">What Is Checked</a></li><li><a href="../../manual/simulation/index.html">Simulation</a></li><li><a href="../../manual/symbolic/index.html">Symbolic Checking</a></li><li><a href="../../manual/typecheck/index.html">Type Checking</a></li><li><a href="../../manual/exit-statuses/index.html">Exit Statuses</a></li><li><a href="../../manual/workers/index.html">Workers</a></li><li><a href="../../manual/library/index.html">C Library</a></li><li><a href="../../manual/testing/index.html">Testing</a></li><li><a href="../../manual/limitations/index.html" class="active">Limitations</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/standard/index.html">The Manyan TLA⁺ Standard</a></li><li><a href="../../reference/output/index.html">The Manyan Output Specification</a></li><li><a href="../../reference/std/index.html">Standard Modules</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Benchmarks</div><ul class="nav-list"><li><a href="../../benchmarks/index.html">Benchmark</a></li><li><a href="../../benchmarks/full/index.html">Full Benchmark</a></li><li><a href="../../benchmarks/symbolic/index.html">Symbolic Benchmark</a></li><li><a href="../../benchmarks/etcd/index.html">etcd Trace Validation</a></li><li><a href="../../benchmarks/optimizations/index.html">Optimizations</a></li><li><a href="../../benchmarks/apalache-gaps/index.html">Apalache Gaps</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../playground/index.html">Playground</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="https://temporal-typing.julin.ai/">Temporal Typing &nearr;</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="../../index.html" class="active">Manyan</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Manual</div>
+      
+      <h1>Limitations</h1>
+      <p>Not supported, by decision, each for the reason given:</p>
+<ul>
+<li>the proof language: TLC checks no proof, and neither does Manyan. It
+  parses and resolves proofs as SANY.</li>
+<li><code>-debugger</code> and <code>-debug</code>: the first serves TLC's state to a debugger
+  front-end, as the TLA⁺ VSCode extension, over the Debug Adapter
+  Protocol; the second prints TLC's own internals.</li>
+<li><code>-dumpTrace tlc</code> and <code>-loadTrace tlc</code>, which write and read a trace in
+  Java's serialization: <code>-dumpTrace json</code> and <code>-loadTrace json</code> keep the
+  same behavior in an open format. <code>-dumpTrace</code>'s other formats are
+  written by CommunityModules' operators that Manyan does not have.</li>
+<li>TLC's checkpoints, which are its JVM's (Manyan's <code>-recover</code> reads its
+  own), and distributed checking.</li>
+<li>the checks of temporal properties during the search on a state space
+  without end: TLC makes them at its progress reports, by the clock, the
+  first a few seconds in, and stops at a violation found there; Manyan
+  makes them once 2^16 states are found and each time they double. A
+  check that never ends otherwise, as one with <code>-continue</code> reporting a
+  violated invariant at each state, stops at another state than TLC's.</li>
+<li><code>-dfid</code>'s order: TLC picks the initial state and the successor to
+  search next at random, so where a state is reached on several paths
+  its counts and traces change from run to run. Manyan takes the first.</li>
+<li><code>-terse</code> where Manyan has computed what TLC keeps: a function TLC
+  keeps lazy prints in full once Manyan has had it in full, and an error
+  that compares a set prints it in full, as TLC does where it enumerates
+  it, but not always where TLC does.</li>
+<li>where an error stops a simulation, Manyan counts the states and
+  behaviors generated up to it. TLC's worker runs on until the error
+  stops it, so its counts are larger, and vary from run to run.</li>
+<li>the configuration's <code>_PERIODIC</code> is evaluated, as TLC does, at a
+  simulation's last progress report; TLC evaluates it at its report each
+  minute too, which Manyan does not print. <code>_RL_REWARD</code> is read only by
+  TLC's reinforcement learning simulation, which a Java property turns
+  on and which learns by TLC's fingerprints. <code>_POSSIBLE</code> is not read
+  with <code>-symbolic</code>.</li>
+<li>TLC picks its fingerprints' polynomial at random on each run, so a
+  temporal property's counterexample, the order in which what its
+  conditions print shows, <code>TLCFP</code>, and the draws of
+  <code>RandomElement</code>, <code>RandomSubset</code> and <code>RandomSetOfSubsets</code> in <code>Init</code> and
+  <code>Next</code> when model checking, which TLC seeds with the state's
+  fingerprint, change from run to run. Manyan takes TLC's first, or the
+  one <code>-fp</code> gives, and so prints what TLC prints with the same <code>-fp</code>.
+  TLC fingerprints a model value by its name's index in its table of
+  names, which the configuration's begin; one <code>TLCModelValue</code> makes is
+  indexed after the names SANY reads, and Manyan's index is another.</li>
+</ul>
+<p><code>Trace</code> is the behavior to the state evaluated; to
+rebuild it TLC evaluates <code>Init</code> again, and with more than one initial
+state may give a shorter one. In a simulation
+that stops at an error before its last behavior, TLC's worker goes on
+with the next one while the behavior is printed, so its <code>Print</code> output
+may come between the states; Manyan stops at the error. There a temporal
+property is checked on the whole graph of each behavior, where TLC may
+miss a counterexample of a property such as <code>P ~&gt; Q</code>, or report another.
+A simulated behavior prints each record with its fields in the standard
+order; TLC prints a record in its constructor's order until it first
+compares or fingerprints it, which it does as it goes. Real numbers
+(<code>Reals</code>, decimals) and <code>\AA</code>/<code>\EE</code> give TLC's errors, as TLC cannot
+check them either. <code>RandomElement</code>, <code>RandomSubset</code> and
+<code>RandomSetOfSubsets</code> draw as TLC in a simulation, and in the assumptions
+and constants when model checking. A temporal property's counterexample
+whose cycle comes back into the state it starts in goes back to it;
+TLC prints it stuttering there, a behavior fairness may rule out.
+In <code>[f EXCEPT ![d] = e]</code>, <code>@'</code> is <code>(f[d])'</code>, which TLC takes as <code>@</code> in
+the current state
+(<a href="https://github.com/tlaplus/tlaplus/issues/1521">tlaplus#1521</a>).
+SANY reads <code>{y \in E}</code>, with no colon, with all of <code>E</code> as the right side
+of <code>\in</code>, unchecked for precedence: <code>{y \in S /\ P}</code> is <code>{y \in (S /\
+P)}</code> to TLC, and <code>{y \in S = T}</code> parses. Manyan follows TLA⁺'s
+precedence: the first is <code>{(y \in S) /\ P}</code>, the second a conflict.
+SANY also parses <code>\A &lt;&lt;&gt;&gt; \in S : P</code>, a tuple of no names, and a label
+named with an instance's prefix, <code>A!B!l(x) :: e</code>
+(<a href="https://github.com/tlaplus/tlaplus/issues/888">tlaplus#888</a>,
+<a href="https://github.com/tlaplus/tlaplus/issues/885">#885</a>); Manyan rejects both.
+SANY rejects <code>[&lt;&lt; ... &gt;&gt; ...]</code> and <code>{&lt;&lt; ... &gt;&gt; ...}</code> whose tuple holds
+<code>&lt;&lt;A&gt;&gt;_v</code> when <code>\in</code> follows a later <code>&gt;&gt;</code>, its lookahead for a bound
+tuple not counting <code>&gt;&gt;_</code> as a closer; Manyan accepts them.
+Under a temporal operator, TLC evaluates each constant part of a formula
+as it builds its tableau, a conjunct after <code>FALSE</code> or an <code>IF</code> branch no
+state takes among them, and fails if one does: <code>&lt;&gt;(FALSE /\ Head(&lt;&lt;&gt;&gt;)
+= 1)</code> is violated, and <code>&lt;&gt;(IF x &gt; 5 THEN Head(&lt;&lt;&gt;&gt;) = 1 ELSE x = 3)</code>
+holds where <code>x</code> reaches 3. Manyan evaluates them as TLA⁺ defines <code>/\</code>
+and <code>IF</code>.
+In <code>ENABLED</code>, TLC fails on <code>UNCHANGED e</code> where <code>e</code> is neither a variable
+nor a tuple of them, as <code>x + 1</code>, and reads a variable not yet primed,
+with the message of a <code>WF_v(A)</code> whose <code>A</code> does not prime <code>v</code>. Manyan
+takes the rest of the action first, then keeps what is still
+unassigned: <code>ENABLED UNCHANGED (x + 1)</code> is TRUE, and so is
+<code>ENABLED (UNCHANGED (x % 2) /\ x' = x + 2)</code>. Neither checker chooses a
+value for a variable no conjunct assigns, as <code>ENABLED &lt;&lt;x &lt;= 1&gt;&gt;_y</code>
+needs; TLC's message there is the <code>WF_v(A)</code> one, Manyan's that <code>y</code> is
+undefined, TLC's own for <code>ENABLED (x &lt;= 1 /\ y' # y)</code>.
+A property TLC rejects because its tableau cannot take an action ("Temporal
+formulas containing actions must be of forms &lt;&gt;[]A or []&lt;&gt;A") or a <code>CASE</code>
+("TLC cannot handle the temporal formula") is checked when deciding its
+<code>IF</code>s and <code>CASE</code>s whose guards are constants, and expanding its
+<code>RECURSIVE</code> calls, leaves parts it can check: <code>IF FALSE THEN []TRUE ELSE
+[][x']_v</code> is the action property <code>[][x']_v</code>, as is <code>R(FALSE)</code> with
+<code>R(d) == IF d THEN [][x']_v ELSE R(~d)</code> (<a href="https://github.com/tlaplus/tlaplus/issues/1389">tlaplus#1389</a>).
+A <code>CASE</code> is decided only where one guard is true, or none and it has an
+<code>OTHER</code>: of two true guards TLA+ chooses an arm no one knows. Where TLC
+checks a property, Manyan splits it as TLC does.
+<code>[&lt;&lt;&gt;&gt; EXCEPT !["a"] = 1]</code> is <code>&lt;&lt;&gt;&gt;</code>, with TLC's warning that the
+<code>EXCEPT</code> names a key outside the domain, as TLC gives it for
+<code>[i \in {} |-&gt; 1]</code>, the same value; TLC fails on the tuple <code>&lt;&lt;&gt;&gt;</code>.</p>
+<p>Known gaps, not decisions, each to be closed:</p>
+<ul>
+<li>In a module with semantic errors, Manyan reports them as SANY does, each
+  module's so far as it is processed, but stops at some kinds SANY goes on
+  past, as an illegal label parameter, a RECURSIVE declaration's arity, or a
+  level error in an instance, and reports only the errors before it. Of
+  SANY's own tests and Manyan's, 51 of 14638 end so (<code>tests/lint_runner.py
+  --complete</code> lists them).</li>
+<li>Under symmetry, TLC evaluates a temporal property's conditions on
+  each successor a state's actions make, and generates again from the
+  successor itself, where Manyan takes the states it keeps, one of each
+  symmetry class: what they print shows fewer times, with those states'
+  values.</li>
+<li>In a simulation, a temporal property's conditions print where Manyan
+  evaluates them on the behavior's product, not each time TLC's
+  simulator does.</li>
+<li>With <code>-continue</code>, after the exception TLC reports past a temporal
+  property's finite counterexample, it prints again what the last
+  state's actions print, after the behavior up to it; Manyan does not.</li>
+<li>With <code>-noGenerateSpecTE</code>, an error in one of Naturals' operators TLC
+  computes in Java names its class <code>Integers</code>, as without; TLC names
+  <code>Naturals</code> until it reports a first error, and reads Integers then.</li>
+<li>Where TLC fails with a Java exception or hangs, Manyan reports what
+  the model does instead. A simulation's counterexample is the lasso TLC's
+  search finds; TLC prints the behavior's first states instead, as many
+  as the lasso has, which may not violate the property; it then names
+  none, "Temporal properties were violated."</li>
+<li>With temporal properties, <code>-dump dot FILE</code> writes the state graph as
+  TLC does; TLC also writes <code>FILE_liveness.dot</code>, its graph of states and
+  tableau nodes named by its fingerprints, which Manyan does not. A
+  property <code>[]P</code> whose <code>P</code> is a LET defining an action TLC checks as a
+  temporal property, with the same verdict, where Manyan checks it as an
+  invariant: TLC's <code>-dump FILE</code> then writes each state again after its
+  successors.</li>
+<li>With some <code>-fp</code> seeds, TLC closes a liveness counterexample whose cycle
+  ends where it starts, in its state but not its tableau node, by
+  printing that state again and <code>State N: Stuttering</code> with the cycle's
+  first number, and, without fairness, its warning that the stuttering
+  may come of that, where Manyan prints <code>Back to state N</code>. Both are
+  behaviors that violate the property.</li>
+<li>For an error in a temporal property's condition, TLC prints the
+  positions of the expressions it was evaluating, which Manyan leaves
+  out, printing a blank line in their place. TLC leaves them out too
+  when another <code>~&gt;</code> is conjoined before the one that fails, as in
+  <code>(s = 3 ~&gt; []TRUE) /\ (Head(&lt;&lt;&gt;&gt;) = s ~&gt; FALSE)</code>, and then prints no
+  blank line; Manyan still does.</li>
+<li>TLC keeps a set it makes unsorted until it must sort it, and tests
+  membership in it by comparing each element in turn for equality.
+  Manyan sorts a set whose elements compare as it makes it, and keeps it
+  as TLC does only where they do not, as <code>{1, "a"}</code>, or where it is
+  written in place, as in <code>1 \in {"a", "b"}</code>. So where membership in
+  another such set fails, Manyan reports the error TLC reports for a
+  sorted set: <code>{1, "a"} \cap {"a"}</code> fails in TLC comparing "a" with 1
+  for equality ("Attempted to check equality of string "a" with
+  non-string"), and in Manyan comparing 1 with "a" ("Attempted to
+  compare integer 1 with non-integer"). So too where a value of another
+  kind is tested for membership in a set TLC has not sorted, an operand
+  of <code>\cup</code>, as in <code>3 \in (SUBSET (1..7)) \cup {{3}}</code>, or the domain of
+  a function not yet computed, as <code>LET g == [x \in {"a", "b"} |-&gt; 1] IN
+  g[{1}]</code>: TLC names the set's first element written, Manyan the one its
+  search compares first.</li>
+<li>Manyan stores a state's sets by their elements, so a successor made
+  from a stored state holds a variable it leaves unchanged by its
+  elements, where TLC holds the set it was made as: <code>-dump</code> prints
+  <code>SUBSET (1..7)</code> of such a state by its 128 elements, where TLC prints
+  it as written (Standard §7.6). A trace and a counterexample rebuild
+  their states as TLC does, and print as TLC.</li>
+<li>Four of tlaplus/Examples print other output than TLC, for the reasons
+  the <a href="../../benchmarks/full/">full benchmark</a> gives.</li>
+<li><code>-symbolic</code> and <code>-typecheck</code>: what Apalache does that they do not is in
+  <a href="../../benchmarks/apalache-gaps/">Apalache gaps</a>.</li>
+<li>A module's PlusCal translation is checked as SANY checks it, for
+  <code>-lint</code> and a check alike: a translation older than its algorithm
+  (4803, 4804, 4805), labels the translator would add, symbols it would
+  rename. Where the translator fails on the algorithm, SANY prints why
+  (<code>Unrecoverable error</code>) and may still warn; Manyan prints it, and
+  warns, for an assignment to what is no variable of the algorithm and
+  for a token the parser expected and did not find (<code>Expected "begin"
+  but found "{"</code>, a <code>;</code> left out), and otherwise says nothing for that
+  module. So too where SANY would fail
+  as it writes the translation, and for a module SANY reads first by
+  <code>INSTANCE</code> and later by <code>EXTENDS</code>, which SANY checks and Manyan does
+  not.</li>
+</ul>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../manual/testing/index.html">&larr; Testing</a>
+        <a class="pager-link" href="../../reference/standard/index.html">The Manyan TLA⁺ Standard &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col"></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search options, operators, exit statuses..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>
