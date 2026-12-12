@@ -246,7 +246,14 @@ fn options_config_deadlock_workers_invariants() {
     for workers in [0, 1, 4] {
         let out = check(
             &dir.path().join("D"),
-            &Options { config: Some(custom_cfg.clone()), check_deadlock: false, workers, invariants: Vec::new(), simulate: None },
+            &Options {
+                config: Some(custom_cfg.clone()),
+                check_deadlock: false,
+                workers,
+                invariants: Vec::new(),
+                simulate: None,
+                validate_trace: None,
+            },
         )
         .unwrap();
         assert_eq!(out.status, Status::Ok, "workers={workers}: {}", out.output);
@@ -262,6 +269,7 @@ fn options_config_deadlock_workers_invariants() {
             workers: 4,
             invariants: vec!["small <= 3".into(), "NotSolved".into()],
             simulate: None,
+            validate_trace: None,
         },
     )
     .unwrap();
@@ -401,4 +409,31 @@ fn simulation_finds_a_violation_and_counts_a_pass() {
     assert_eq!(ok.status, Status::Ok, "{}", ok.output);
     assert!(ok.states.is_empty());
     assert_eq!((ok.generated, ok.distinct), (Some(21), None)); // the initial state, then 5 behaviors of 4 more
+}
+
+#[test]
+fn trace_validation_finds_the_behavior_or_the_trace_s_first_state_none_has() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("DieHard.tla"), DIE_HARD).unwrap();
+    std::fs::write(dir.path().join("DieHard.cfg"), "INIT Init\nNEXT Next\n").unwrap();
+    let validate = |lines: &[&str]| {
+        let trace = dir.path().join("trace.ndjson");
+        std::fs::write(&trace, lines.join("\n") + "\n").unwrap();
+        let options = Options { check_deadlock: false, validate_trace: Some(trace), ..Options::default() };
+        check(&dir.path().join("DieHard"), &options).unwrap()
+    };
+
+    // fill the big jug, pour it into the small one: some variables or none a state
+    let o = validate(&[r#"{"small": 0, "big": 0}"#, r#"{"big": 5}"#, r#"{}"#]);
+    assert_eq!(o.status, Status::Ok, "{}", o.output);
+    assert!(o.output.contains("The trace's 3 states are a behavior of the specification."), "{}", o.output);
+    assert_eq!(o.depth, Some(3));
+
+    // no step fills both jugs: the behavior of the trace's first 2 states
+    let o = validate(&[r#"{"small": 0, "big": 0}"#, r#"{"big": 5}"#, r#"{"small": 3, "big": 5}"#, r#"{"small": 3, "big": 4}"#]);
+    assert_ne!(o.status, Status::Ok, "{}", o.output);
+    assert!(o.output.contains("No behavior of the specification has the trace's first 4 states."), "{}", o.output);
+    let jugs: Vec<_> = o.states.iter().map(|s| (s.field("small").cloned(), s.field("big").cloned())).collect();
+    let some = |s, b| (Some(Value::Int(s)), Some(Value::Int(b)));
+    assert_eq!(jugs, [some(0, 0), some(0, 5), some(3, 5)]);
 }
