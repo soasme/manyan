@@ -3006,6 +3006,7 @@ struct Expr {
     Value *value;         /* X_SETENUM of literals of one kind, or a fixed product: its value, once computed */
     Inst *inst;           /* K_INSTCALL from the root module through instances without parameters: its chain */
     Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is; X_ANGLEACT: ~UNCHANGED v, once made */
+    void *fast_fcn;       /* X_FCN: its compiled bodies (lambda_fast) */
     struct Fast *fast;    /* K_AND in an action: its guards compiled (fast_guards), once tried */
     Expr **anames;        /* arg_pure: its names bound in an environment, one of each definition */
 };
@@ -3055,7 +3056,7 @@ struct Def {
     int scan_depth;       /* while def_scan scans it: its depth in the scan */
     unsigned char memo;   /* 0 unknown, 1 its calls are memoized, 2 not */
     void *fast_rec;       /* a recursive operator's compiled body (fast_rec) */
-    void *fast_fcn;       /* a function definition's compiled bodies (fcndef_fast) */
+    void *fast_fcn;       /* a function definition's compiled bodies (lambda_fast) */
     unsigned char smemo;  /* 0 unknown, 1 its calls (an instance: through it) kept for the state expanded (state_memo_call), 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
     unsigned char vmemo;  /* 1: its calls of other arguments are not kept (vmemo_call), too few found again */
@@ -11577,9 +11578,9 @@ static Expr *lambda_bind(Value *f, Value *a, Ctx *c, Expr *where) {
 
 static Value *eval_body(Expr *body, Ctx c);
 
-static Value *fcndef_fast(Def *d, Inst *in, Value *a);
+static Value *lambda_fast(Value *f, Value *a);
 static Value *lambda_body(Value *f, Value *a) {
-    Value *fast = f->u.l.binder ? fcndef_fast(f->u.l.binder, f->u.l.inst, a) : NULL;
+    Value *fast = lambda_fast(f, a);
     if (fast) return fast;
     Ctx c;
     Expr *body = lambda_bind(f, a, &c, NULL);
@@ -11856,6 +11857,9 @@ static Value *copy_value(Value *v, long *budget);
 static Value **step_state;
 static uint64_t step_fp;
 static int step_known;   /* step_fp is the successor's being checked, while next_emit checks it */
+static Value *fast_value(Expr *e, Ctx c);
+static unsigned fast_stamp;   /* the state cur_state is: a definition's value found for it stays (fr_kept) */
+
 #define SUBST_MEMOS (1 << 16)
 #define SUBST_MEMO_BYTES ((size_t)64 << 20)
 typedef struct { Def *id; int i; uint64_t fp; Value *v; } SubstMemo;
@@ -11901,7 +11905,13 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
             return k->vals[i] = m->v;
         }
     }
-    Value *v = eval(x, outer);
+    Value *v = NULL;
+    if (id->subst_kept[i] == 3) {   /* compiled, its definitions kept for this state alone */
+        fast_stamp++;
+        v = fast_value(x, outer);
+        fast_stamp++;
+    }
+    if (!v) v = eval(x, outer);
     if (m) {
         Arena *saved = arena;
         arena = &subst_memo_arena;
@@ -19061,7 +19071,6 @@ typedef struct { Fast *root, **leaves; uint64_t *reads; Def **within, **defs; in
 static int fast_slots, fast_budget, fast_depth;   /* slots: of the check, guards or action being compiled */
 static Inst *fast_inst;   /* the instance being compiled in */
 static int fast_instance(Inst *in);
-static unsigned fast_stamp;   /* the state cur_state is: a definition's value found for it stays (fr_kept) */
 static int fast_open;         /* compiling guards: a name not bound here is the generator's */
 static Ctx fast_ctx;          /* evaluating guards: the generator's names */
 static Fast fast_none;   /* a check that does not compile */
@@ -20052,8 +20061,8 @@ static int inst_same(Inst *a, Inst *b) {
     return a == b;
 }
 
-static FastFcn *fast_fcn(Def *d, Inst *in) {
-    FastFcn *r = d->fast_fcn;
+static FastFcn *fast_fcn(void **holder, Bound *b, int nb, Expr *body, Inst *in) {
+    FastFcn *r = *holder;
     while (r && !inst_same(r->in, in)) r = r->next;
     if (r) return r->body ? r : NULL;
     Inst *chain = NULL, **at = &chain;   /* the instances' definitions, kept */
@@ -20062,9 +20071,8 @@ static FastFcn *fast_fcn(Def *d, Inst *in) {
         *at = xcalloc(1, sizeof **at), (*at)->def = i->def, at = &(*at)->parent;
     }
     r = xcalloc(1, sizeof *r);
-    r->in = chain, r->next = d->fast_fcn, d->fast_fcn = r;
-    Bound *b = &d->bounds[0];
-    if (d->local == 2 || d->nb != 1 || !b->set || (b->n != 1 && !b->tuple) || (expr_scan(d->body) & (SCAN_IMPURE | SCAN_PRINTS))) return NULL;
+    r->in = chain, r->next = *holder, *holder = r;
+    if (nb != 1 || !b->set || (b->n != 1 && !b->tuple) || (expr_scan(body) & (SCAN_IMPURE | SCAN_PRINTS))) return NULL;
     int slots = fast_slots, budget = fast_budget, open = fast_open, depth = fast_depth;
     Inst *outer = fast_inst;
     fast_slots = 1, fast_budget = 20000, fast_open = 0, fast_depth = 0, fast_inst = chain;
@@ -20079,18 +20087,22 @@ static FastFcn *fast_fcn(Def *d, Inst *in) {
             x->f->a[0] = sl, x->f->i = k, x->f->slot = xcalloc(1, sizeof *x->f->slot), x->f->slot[0] = b->n;
         }
     }
-    Fast *dom = fast_compile(b->set, NULL), *body = dom ? fast_compile(d->body, env) : NULL;
-    if (body && fast_slots <= 256) r->dom = dom, r->body = body, r->slots = fast_slots;
+    Fast *dom = fast_compile(b->set, NULL), *f = dom ? fast_compile(body, env) : NULL;
+    if (f && fast_slots <= 256) r->dom = dom, r->body = f, r->slots = fast_slots;
     fast_slots = slots, fast_budget = budget, fast_open = open, fast_depth = depth, fast_inst = outer;
     return r->body ? r : NULL;
 }
 
-/* Function definition d at a, in the instances in, as fcndef_apply
-   finds it: compiled, where a is in its domain, as bind_arg finds it;
-   NULL where the interpreter is to find it, or reports what it does. */
-static Value *fcndef_fast(Def *d, Inst *in, Value *a) {
+/* Lazy function f at a, as lambda_body finds it: compiled, where a is in
+   its domain, as bind_arg finds it; NULL where the interpreter is to find
+   it, or reports what it does. A function definition's, or [x \in S |-> e]
+   made where no name was bound. */
+static Value *lambda_fast(Value *f, Value *a) {
     if (coverage >= 0 || tracking || keep_lazy) return NULL;
-    FastFcn *r = fast_fcn(d, in);
+    Def *d = f->u.l.binder;
+    Expr *e = f->u.l.expr;
+    FastFcn *r = d ? (d->local == 2 ? NULL : fast_fcn(&d->fast_fcn, d->bounds, d->nb, d->body, f->u.l.inst))
+                   : e && !f->u.l.env ? fast_fcn(&e->fast_fcn, e->bounds, e->nb, e->args[0], f->u.l.inst) : NULL;
     if (!r) return NULL;
     Value *frame[r->slots], *volatile v = NULL;
     frame[0] = a;
@@ -20098,6 +20110,7 @@ static Value *fcndef_fast(Def *d, Inst *in, Value *a) {
     sigjmp_buf here;
     handler = &here;
     silent_errors = 1;
+    at_value = f->u.l.b;
     if (!sigsetjmp(here, 0)) {
         Value **s = frame, *dom = RUN(r->dom);
         if (dom && is_set(dom) && !user_set(dom) && fast_in(a, dom)) v = RUN(r->body);
@@ -20494,12 +20507,11 @@ static int fast_holds(Check *c) {
     return v && v->kind == V_BOOL && v->u.i;
 }
 
-/* e in c, a formula of the states cur_state and next_state, as its fast
-   form finds it: 1 or 0, or -1 if it has none or cannot tell. Each e and c
-   compiled once. */
+/* e in c, of the states cur_state and next_state, as its fast form finds
+   it, or NULL if it has none or cannot tell. Each e and c compiled once. */
 static struct { Expr *e; Env *env; Inst *inst; Fast *f; } formulas[256];
 static int nformulas;
-static int fast_formula(Expr *e, Ctx c) {
+static Value *fast_value(Expr *e, Ctx c) {
     Fast *f = NULL;
     for (int i = 0; i < nformulas && !f; i++)
         if (formulas[i].e == e && formulas[i].env == c.env && formulas[i].inst == c.inst) f = formulas[i].f;
@@ -20513,7 +20525,7 @@ static int fast_formula(Expr *e, Ctx c) {
         }
         if (nformulas < 256) formulas[nformulas].e = e, formulas[nformulas].env = c.env, formulas[nformulas].inst = c.inst, formulas[nformulas++].f = f;
     }
-    if (f == &fast_none) return -1;
+    if (f == &fast_none) return NULL;
     Value *slots[256];
     Value *volatile v = NULL;
     Ctx outer = fast_ctx;
@@ -20528,6 +20540,12 @@ static int fast_formula(Expr *e, Ctx c) {
     }
     fast_ctx = outer;
     eval_restore(es);
+    return v;
+}
+
+/* Formula e in c as its fast form finds it: 1 or 0, or -1 if it cannot tell. */
+static int fast_formula(Expr *e, Ctx c) {
+    Value *v = fast_value(e, c);
     return v && v->kind == V_BOOL ? (int)v->u.i : -1;
 }
 
