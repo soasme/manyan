@@ -251,3 +251,5 @@ deadlock proved
 Extend
 invariant TypeOK proved
 invariant Within proved
+TLCOps
+invariant Small proved
