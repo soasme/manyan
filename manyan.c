@@ -3055,6 +3055,7 @@ struct Def {
     int scan_depth;       /* while def_scan scans it: its depth in the scan */
     unsigned char memo;   /* 0 unknown, 1 its calls are memoized, 2 not */
     void *fast_rec;       /* a recursive operator's compiled body (fast_rec) */
+    void *fast_fcn;       /* a function definition's compiled bodies (fcndef_fast) */
     unsigned char smemo;  /* 0 unknown, 1 its calls (an instance: through it) kept for the state expanded (state_memo_call), 2 not */
     unsigned char unkept; /* calls in a row whose arguments were not of one value each */
     unsigned char vmemo;  /* 1: its calls of other arguments are not kept (vmemo_call), too few found again */
@@ -11576,7 +11577,10 @@ static Expr *lambda_bind(Value *f, Value *a, Ctx *c, Expr *where) {
 
 static Value *eval_body(Expr *body, Ctx c);
 
+static Value *fcndef_fast(Def *d, Inst *in, Value *a);
 static Value *lambda_body(Value *f, Value *a) {
+    Value *fast = f->u.l.binder ? fcndef_fast(f->u.l.binder, f->u.l.inst, a) : NULL;
+    if (fast) return fast;
     Ctx c;
     Expr *body = lambda_bind(f, a, &c, NULL);
     Value *saved = at_value;
@@ -19228,6 +19232,17 @@ FRUN(fr_if) {
     if (!c || c->kind != V_BOOL) return NULL;
     return RUN(f->a[c->u.i ? 1 : 2]);
 }
+/* CASE p1 -> e1 [] ...: each condition then its value, OTHER's NULL, as
+   ev_case finds it; none TRUE, the interpreter's error. */
+FRUN(fr_case) {
+    for (int i = 0; i + 1 < f->n; i += 2) {
+        if (!f->a[i]) return RUN(f->a[i + 1]);
+        Value *c = RUN(f->a[i]);
+        if (!c || c->kind != V_BOOL) return NULL;
+        if (c->u.i) return RUN(f->a[i + 1]);
+    }
+    return NULL;
+}
 FRUN(fr_intop) {
     Value *x = RUN(f->a[0]), *y = x ? RUN(f->a[1]) : NULL;
     if (!y || x->kind != V_INT || y->kind != V_INT) return NULL;
@@ -19397,10 +19412,24 @@ FRUN(fr_filter) {
     }
     return list_set(&out);
 }
-FRUN(fr_map) {
+/* Part i of a tuple of slot[0] parts, as <<x, y>> \in S binds x and y;
+   the interpreter's error where it is not one. */
+FRUN(fr_part) {
     Value *t = RUN(f->a[0]);
+    return t->kind == V_TUPLE && t->n == f->slot[0] ? t->u.fcn.vals[f->i] : NULL;
+}
+FRUN(fr_map) {   /* over any set ev_map enumerates (bound_set), as it does; a constant one's elements kept (v) */
+    Value *t = f->v ? f->v : RUN(f->a[0]);
     if (!t) return NULL;
-    if (!fast_held(t)) return f->a[2] ? RUN(f->a[2]) : NULL;
+    if (t->kind == V_LAZY && is_set(t) && !user_set(t)) {
+        int keep = f->a[0]->run == fr_const;
+        Arena *saved = arena;
+        if (keep) arena = &perm_arena;
+        t = enumerate(t);
+        arena = saved;
+        if (keep) f->v = t;
+    }
+    if (t->kind != V_INTERVAL && t->kind != V_SET) return f->a[2] ? RUN(f->a[2]) : NULL;
     List out = {0};
     int64_t n = t->kind == V_INTERVAL ? (t->u.range.hi >= t->u.range.lo ? t->u.range.hi - t->u.range.lo + 1 : 0) : t->n;
     for (int64_t j = 0; j < n; j++) {
@@ -19982,6 +20011,70 @@ static int fast_rec(Def *d) {
     return d->fast_rec != &fast_rec_none;
 }
 
+/* A function definition f[x \in S] == e of one name or one tuple of
+   names, compiled in the instances in: S, and e with the argument in
+   slot 0. */
+typedef struct FastFcn { Fast *dom, *body; int slots; Inst *in; struct FastFcn *next; } FastFcn;
+
+static int inst_same(Inst *a, Inst *b) {
+    for (; a && b; a = a->parent, b = b->parent) if (a->def != b->def) return 0;
+    return a == b;
+}
+
+static FastFcn *fast_fcn(Def *d, Inst *in) {
+    FastFcn *r = d->fast_fcn;
+    while (r && !inst_same(r->in, in)) r = r->next;
+    if (r) return r->body ? r : NULL;
+    Inst *chain = NULL, **at = &chain;   /* the instances' definitions, kept */
+    for (Inst *i = in; i; i = i->parent) {
+        if (i->env || i->def == &enabled_mark) return NULL;   /* of parameters: as the interpreter */
+        *at = xcalloc(1, sizeof **at), (*at)->def = i->def, at = &(*at)->parent;
+    }
+    r = xcalloc(1, sizeof *r);
+    r->in = chain, r->next = d->fast_fcn, d->fast_fcn = r;
+    Bound *b = &d->bounds[0];
+    if (d->local == 2 || d->nb != 1 || !b->set || (b->n != 1 && !b->tuple) || (expr_scan(d->body) & (SCAN_IMPURE | SCAN_PRINTS))) return NULL;
+    int slots = fast_slots, budget = fast_budget, open = fast_open, depth = fast_depth;
+    Inst *outer = fast_inst;
+    fast_slots = 1, fast_budget = 20000, fast_open = 0, fast_depth = 0, fast_inst = chain;
+    Fast *sl = fast_node(fr_slot, 0);
+    FEnv *env = NULL;
+    for (int k = 0; k < b->n; k++) {
+        FEnv *x = xcalloc(1, sizeof *x);
+        x->d = b->defs[k], x->level = 1, x->next = env, env = x;
+        if (!b->tuple) x->f = sl;
+        else {
+            x->f = fast_node(fr_part, 1);
+            x->f->a[0] = sl, x->f->i = k, x->f->slot = xcalloc(1, sizeof *x->f->slot), x->f->slot[0] = b->n;
+        }
+    }
+    Fast *dom = fast_compile(b->set, NULL), *body = dom ? fast_compile(d->body, env) : NULL;
+    if (body && fast_slots <= 256) r->dom = dom, r->body = body, r->slots = fast_slots;
+    fast_slots = slots, fast_budget = budget, fast_open = open, fast_depth = depth, fast_inst = outer;
+    return r->body ? r : NULL;
+}
+
+/* Function definition d at a, in the instances in, as fcndef_apply
+   finds it: compiled, where a is in its domain, as bind_arg finds it;
+   NULL where the interpreter is to find it, or reports what it does. */
+static Value *fcndef_fast(Def *d, Inst *in, Value *a) {
+    if (coverage >= 0 || tracking || keep_lazy) return NULL;
+    FastFcn *r = fast_fcn(d, in);
+    if (!r) return NULL;
+    Value *frame[r->slots], *volatile v = NULL;
+    frame[0] = a;
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) {
+        Value **s = frame, *dom = RUN(r->dom);
+        if (dom && is_set(dom) && !user_set(dom) && fast_in(a, dom)) v = RUN(r->body);
+    }
+    eval_restore(es);
+    return v;
+}
+
 static Fast *fast_compile(Expr *e, FEnv *env) {
     if (!e || --fast_budget < 0) return NULL;
     Value *v = fast_fold(e, env);
@@ -20100,6 +20193,10 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (f->a[1]->run == fr_const) f->run = fr_in_const;
         return f;
     case X_IF: return fast_args(fr_if, e->args, 3, env);
+    case X_CASE:
+        f = fast_node(fr_case, e->n);
+        for (int i = 0; i < e->n; i++) if (e->args[i] && !(f->a[i] = fast_compile(e->args[i], env))) return NULL;
+        return f;
     case X_TUPLE: return fast_args(fr_tuple, e->args, e->n, env);
     case X_SETENUM:
         if (!(f = fast_args(fr_setenum, e->args, e->n, env))) return NULL;
@@ -20141,16 +20238,25 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (!(f = fast_args(fr_setop, e->args, 2, env))) return NULL;
         f->i = e->kind, f->e = e;
         return f;
-    case X_FCN: case X_CHOOSE: case X_FILTER: case X_MAP: {   /* of one name */
-        if (e->nb != 1 || e->bounds[0].n != 1 || e->bounds[0].tuple || !e->bounds[0].set) return fast_interp(e, env);
+    case X_FCN: case X_CHOOSE: case X_FILTER: case X_MAP: {   /* of one name, or of one tuple of names */
+        if (e->nb != 1 || (e->bounds[0].n != 1 && !e->bounds[0].tuple) || !e->bounds[0].set) return fast_interp(e, env);
         f = fast_node(e->kind == X_FCN ? fr_fcn : e->kind == X_CHOOSE ? fr_choose : e->kind == X_FILTER ? fr_filter : fr_map, e->kind == X_FILTER || e->kind == X_MAP ? 3 : 2);
         f->e = e;
         if (e->kind == X_FILTER || e->kind == X_MAP) f->a[2] = fast_interp(e, env);
         if (!(f->a[0] = fast_compile(e->bounds[0].set, env))) return NULL;
         Fast *sl = fast_node(fr_slot, 0);
         sl->i = f->i = fast_slots++;
-        FEnv *nb = xcalloc(1, sizeof *nb);
-        nb->d = e->bounds[0].defs[0], nb->f = sl, nb->level = gen_level(e->bounds[0].set, env), nb->next = env;
+        Bound *b = &e->bounds[0];
+        FEnv *nb = env;
+        for (int k = 0; k < b->n; k++) {   /* a tuple's names: each its part */
+            FEnv *x = xcalloc(1, sizeof *x);
+            x->d = b->defs[k], x->level = gen_level(b->set, env), x->next = nb, nb = x;
+            if (!b->tuple) x->f = sl;
+            else {
+                x->f = fast_node(fr_part, 1);
+                x->f->a[0] = sl, x->f->i = k, x->f->slot = xcalloc(1, sizeof *x->f->slot), x->f->slot[0] = b->n;
+            }
+        }
         if (!(f->a[1] = fast_compile(e->args[0], nb))) return NULL;
         return f;
     }
