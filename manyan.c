@@ -19450,6 +19450,15 @@ FRUN(fr_rcall) {
     return r->body->run(r->body, frame);
 }
 
+/* LET's body (a[0]), its definitions' slots (slot, i of them) emptied
+   first; a definition (fr_letdef) computes its body (a[0]) where first
+   used, into its slot (i). */
+FRUN(fr_let) {
+    for (int j = 0; j < f->i; j++) s[f->slot[j]] = NULL;
+    return RUN(f->a[0]);
+}
+FRUN(fr_letdef) { return s[f->i] ? s[f->i] : (s[f->i] = RUN(f->a[0])); }
+
 /* [x \in S |-> e] of one name, as fcn_in_full makes it, its domain one
    ev_fcn computes in full: a[0] S, a[1] e, x in slot i. */
 FRUN(fr_fcn) {
@@ -20588,20 +20597,33 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (!(f->a[names] = fast_compile(e->args[0], inner))) return NULL;
         return f;
     }
-    case X_LET: {
+    case X_LET: {   /* a definition of no parameters computed where first used, kept in a slot for the rest */
         FEnv *inner = env;
+        int *slot = xcalloc((size_t)e->ndefs, sizeof *slot), kept = 0;
         for (int i = 0; i < e->ndefs; i++) {
             Def *ld = e->defs[i];
             if (ld->kind != D_OP || ld->recursive || !ld->body) return fast_interp(e, env);
             FEnv *nb = xcalloc(1, sizeof *nb);
             nb->d = ld;
-            if (!ld->nparams && !(nb->f = fast_compile(ld->body, inner))) return fast_interp(e, env);
+            if (!ld->nparams) {
+                Fast *body = fast_compile(ld->body, inner);
+                if (!body) return fast_interp(e, env);
+                if (body->run == fr_const || body->run == fr_slot) nb->f = body;
+                else {
+                    nb->f = fast_node(fr_letdef, 1);
+                    nb->f->a[0] = body, nb->f->i = slot[kept++] = fast_slots++;
+                }
+            }
             nb->level = ld->nparams ? 2 : gen_level(ld->body, inner);
             nb->scope = inner;   /* an operator: inlined where it is called */
             nb->next = inner, inner = nb;
         }
         Fast *in = fast_compile(e->args[0], inner);
-        return in ? in : fast_interp(e, env);   /* the interpreter's, its operators its own */
+        if (!in) return fast_interp(e, env);   /* the interpreter's, its operators its own */
+        if (!kept) return in;
+        f = fast_node(fr_let, 1);
+        f->a[0] = in, f->slot = slot, f->i = kept;
+        return f;
     }
     default:
         return fast_interp(e, env);
