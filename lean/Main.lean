@@ -239,6 +239,7 @@ def proof (args : List String) : IO UInt32 := do
   | .error why => IO.println s!"error: {why}"
   | .ok cfg => IO.println <| answer do
     let m ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++ cfg.modConsts.map (fun (n, x, _) => (n, x)))
+    let (m, cfg) := Spec.Model.overrides m cfg
     pure ("\n".intercalate (Spec.Model.proofReport m cfg (← mkWorld m cfg) (← mkModel m cfg none)))
   pure 0
 

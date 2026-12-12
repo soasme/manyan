@@ -858,14 +858,19 @@ Not proved there yet:
   `ref` answering `unknown` for a product too large to enumerate); an operator passed to an operator
   that itself takes one (its kinds `θ`, which `kindsOf` guesses from the
   bodies, must be first-order: a `LAMBDA` or a name with no operator
-  parameter, `OpArgOk`); a substitution for a built-in (`Nat <- NatOverride`).
+  parameter, `OpArgOk`); an operator with parameters whose value is a set
+  (`LimitedSeq(S) == UNION {[1..n -> S] : n \in 0..3}`), which stays opaque.
 
 `ref proof M.tla M.cfg` says which of `ref model`'s verdicts (with no
 universe) these theorems cover, one line for each invariant, for
 deadlock and for each property: `proved`, `not proved`, or `proved where
 it holds` (a property of a specification with constraints). It runs the
 checkers on the order, sets and opaque definitions it guesses
-(`fragmentOf?`, `fragmentOf?_sound`). `make test-ref` pins its answer
+(`fragmentOf?`, `fragmentOf?_sound`), on the module as TLC reads it: a
+configuration's override of a built-in, `Nat <- NatOverride` or `Seq <-
+LimitedSeq`, is the definition written in its place (`overrides`). Where
+the module is not of the fragment, it names the first part that is not
+(`fragmentWhy`). `make test-ref` pins its answer
 for each model of `tests/ref` (`proofs.out`).
 
 `ref` evaluates the initial predicate as enumeration does, the state as

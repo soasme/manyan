@@ -41,6 +41,17 @@ partial def Expr.names : Expr → List String
   | .case arms o => arms.flatMap (fun (p, e) => p.names ++ e.names) ++ (o.map Expr.names).getD []
   | _ => []
 
+/-- The names `e` binds: its quantifiers', `LAMBDA`s' and `LET`s'. -/
+partial def Expr.bound : Expr → List String
+  | .op _ args => args.flatMap Expr.bound
+  | .bind _ x s b => x :: s.bound ++ b.bound
+  | .lambda ps b => ps ++ b.bound
+  | .record fs | .recordSet fs => fs.flatMap (·.2.bound)
+  | .except f us => f.bound ++ us.flatMap fun (p, e) => p.flatMap Expr.bound ++ e.bound
+  | .letIn x ps d b => x :: ps ++ d.bound ++ b.bound
+  | .case arms o => arms.flatMap (fun (p, e) => p.bound ++ e.bound) ++ (o.map Expr.bound).getD []
+  | _ => []
+
 /-- A state as a key: the evaluator keeps each value one way
 (`Ref/Canon.lean`), so equal finite states have the same key. -/
 def stateKey (s : State) : List (List Int) := s.map (·.2.enc)

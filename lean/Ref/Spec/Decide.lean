@@ -1219,6 +1219,24 @@ theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Mode
     exact ⟨h2, h3, hs, ho, hm, hp⟩
   · cases h
 
+/-- `m` and `cfg` with each override of an operator of the language or
+a standard module, `Seq <- D` or `Nat <- D` of `m`'s definition `D`, as
+`D` written in its place: TLC reads the module so, and the fragment's
+operators keep their meaning. An override is left where `m` binds either
+name or `D` mentions the one it overrides. -/
+def overrides (m : Module) (cfg : Config) : Module × Config :=
+  cfg.substs.foldl (fun (m, cfg) (x, y) =>
+    let binds := (m.defs.flatMap (fun q => q.2.1 ++ q.2.2.bound) ++ m.assumes.flatMap Expr.bound).any
+      fun z => z == x || z == y
+    let r (e : Expr) : Expr := e.rename fun z => if z == x then some (·.elim (.name y) (.op y)) else none
+    match m.defs.lookup y with
+    | some (_, d) =>
+      if decide (x ∈ reserved) && !binds && (r d).same d then
+        ({ m with defs := m.defs.map (fun (z, ps, e) => (z, ps, r e)), assumes := m.assumes.map r },
+         { cfg with substs := cfg.substs.filter (· != (x, y)) })
+      else (m, cfg)
+    | none => (m, cfg)) (m, cfg)
+
 /-- Where `fragmentOf?` finds `m`, `cfg` and what `ref model` checks of
 them not of the fragment, the first part that is not. -/
 def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : _root_.String :=
@@ -1242,7 +1260,14 @@ def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : _root
   match defs.find? (fun q => !defOk? θ defs S Rs q) with
   | some q => s!"the definition {q.1}"
   | none =>
-  if !modOk? θ (constsOf w.defs all.length) defs m.vars S Rs then "the module's names or constants" else
+  match all.find? (fun q => decide (q.1 ∈ reserved)) with
+  | some q => s!"the override of {q.1}"
+  | none =>
+  let Γ := constsOf w.defs all.length
+  match Γ.find? (fun p => decide (p.1 ∈ reserved) || decide (p.1 ∈ defs.map (·.1)) || !groundCanon? p.2) with
+  | some p => s!"the constant {p.1}"
+  | none =>
+  if !modOk? θ Γ defs m.vars S Rs then "a name the module defines or binds" else
   if md.univ.isSome then "the universe" else
   if !md.init.all (initOk? θ O Rs) then "the initial predicate" else
   if !md.box.all (fun a => a.2.isEmpty && core? θ O Rs a.1) then "the next-state action" else

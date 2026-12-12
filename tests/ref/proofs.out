@@ -239,3 +239,7 @@ property Live proved
 property Live1 proved
 property Live2 proved
 property Live3 proved
+Override
+invariant TypeOK proved
+invariant InSeq not proved
+deadlock proved
