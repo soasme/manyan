@@ -49,14 +49,14 @@ def TSat (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat) (b : Nat → State) : Pro
   | .case arms other => match caseArm c ρ arms other, @caseArm_lt c ρ arms other with
     | some a, lt => have := lt rfl; TSat c ρ a depth b
     | none, _ => False
-  | .letIn x ps d body => TSat c ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) body depth b
+  | .letIn x ps d body => TSat c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) body depth b
   | .bind .all x s body => ∀ vs, (c.ev .empty ρ s >>= asSet) = .ok vs → ∀ v ∈ vs, TSat c ((x, .val v) :: ρ) body depth b
   | .bind .ex x s body => ∀ vs, (c.ev .empty ρ s >>= asSet) = .ok vs → ∃ v ∈ vs, TSat c ((x, .val v) :: ρ) body depth b
   | .name x => match c.lookup ρ x with
     | some (.expr d ρ') | some (.op [] d ρ') => TSat c ρ' d (depth + 1) b
     | _ => False
   | .op f args => match c.lookup ρ f with
-    | some (.op ps body ρ') => ps.length = args.length ∧ TSat c (ps.zip (args.map (c.arg ρ)) ++ ρ') body (depth + 1) b
+    | some (.op ps body ρ') => ps.length = args.length ∧ TSat c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') body (depth + 1) b
     | _ => False
   | _ => False
 termination_by (1001 - depth, sizeOf e)

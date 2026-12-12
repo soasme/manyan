@@ -1,0 +1,7 @@
+states 9
+init 1
+depth 5
+property Live holds
+property Live1 holds
+property Live2 holds
+property Live3 holds

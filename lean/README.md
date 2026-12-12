@@ -165,7 +165,8 @@ or `UNCHANGED`, nor name undefined but `Nat`, `Int`, `STRING` and
 `BOOLEAN` (`UnboundKept`), evaluates alike in every state (`tie_const`). An `IF`
 on such a guard is the branch it takes, and a `CASE` on such guards the
 arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
-`CASE` of several guards TRUE, which chooses among their arms, or of
+`LET` or an operator's argument of such is its value, as `\A` and `\E`
+bind one (`foldDef`); a `CASE` of several guards TRUE, which chooses among their arms, or of
 guards not constant, is unknown. So where `ref model` says a property holds, it
 holds, so defined, of every fair run of the system it searched: it
 evaluates each atom on each step of the graph, and where one has no

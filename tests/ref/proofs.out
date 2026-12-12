@@ -234,3 +234,8 @@ ActEnabled
 deadlock proved
 property Step proved
 property Again proved
+LiveArg
+property Live proved
+property Live1 proved
+property Live2 proved
+property Live3 proved

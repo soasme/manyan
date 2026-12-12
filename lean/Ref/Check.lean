@@ -412,6 +412,17 @@ state (`tie_const`), if it is a Boolean. -/
 def constBool (c : Ctx) (ρ : Env) (e : Expr) : Option Bool :=
   if c.constLevel 100 ρ e then (c.ev .empty ρ e >>= asBool).toOption else none
 
+/-- What a temporal formula binds a name to: an expression of constant
+level is its value, the same in every state (`tie_const`), as `\\A` and
+`\\E` bind one. -/
+def foldDef (c : Ctx) : Def → Def
+  | .expr e ρ => if c.constLevel 100 ρ e then
+      match c.ev .empty ρ e with
+      | .ok v => .val v
+      | .error _ => .expr e ρ
+    else .expr e ρ
+  | d => d
+
 /-- A part not temporal (or its negation, if not `pos`): its atom, or the
 constant it is, if of constant level. -/
 def leaf (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) : Formula :=
@@ -491,7 +502,7 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
   | .case arms other => match h : caseArm c ρ arms other with
     | some a => have := caseArm_lt h; toLtl c ρ pos a depth
     | none => unknown "a CASE in a temporal formula whose guards are not constant, or of several TRUE"
-  | .letIn x ps d b => toLtl c ((x, if ps.isEmpty then .expr d ρ else .op ps d ρ) :: ρ) pos b depth
+  | .letIn x ps d b => toLtl c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) pos b depth
   | .bind .all x s b | .bind .ex x s b => do
     let quantified := match e with | .bind .all .. => true | _ => false
     let vs ← asSet (← c.ev .empty ρ s)
@@ -504,7 +515,7 @@ def toLtl (c : Ctx) (ρ : Env) (pos : Bool) (e : Expr) (depth : Nat := 0) : M Fo
   | .op f args => match c.lookup ρ f with
     | some (.op ps body ρ') =>
       if ps.length != args.length then undef s!"{f} applied to {args.length} arguments"
-      else toLtl c (ps.zip (args.map (c.arg ρ)) ++ ρ') pos body (depth + 1)
+      else toLtl c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') pos body (depth + 1)
     | _ => unknown s!"the temporal operator {f}"
   | _ => unknown "a temporal formula of this form"
 termination_by (1001 - depth, sizeOf e)
