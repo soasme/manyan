@@ -20104,7 +20104,13 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         return fast_interp(e, env);
     case K_CALL:
         if ((b = fenv_find(env, d))) return b->f ? b->f : fast_inline(d, e->args, e->n, b->scope, env);
-        if (d->local == 2) return fast_open ? fast_interp(e, env) : NULL;   /* the generator's LET */
+        if (d->local == 2) {   /* the generator's LET: one of no parameters around the action, its body compiled */
+            Env *x = fg_env && !d->nparams ? env_find(fg_env, d) : NULL, *in = fg_env;
+            while (x && in && in != x->ctx_env) in = in->next;
+            if (x && x->e && in && x->ctx_inst == fast_inst && !(expr_scan(x->e) & (SCAN_IMPURE | SCAN_PRINTS)) &&
+                (f = fast_compile(x->e, NULL))) return f;
+            return fast_open ? fast_interp(e, env) : NULL;
+        }
         if (d->value) return fast_interp(e, env);   /* the configuration's, D = v */
         if (d->intop && e->n == 2 && !d->replacement) {
             if (!(f = fast_args(fr_intop, e->args, 2, env))) return NULL;
