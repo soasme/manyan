@@ -19176,6 +19176,17 @@ FRUN(fr_in) {
     Value *x = RUN(f->a[0]), *t = x ? RUN(f->a[1]) : NULL;
     return t ? BOOLV(fast_in(x, t) == !f->i) : NULL;   /* i: \notin */
 }
+FRUN(fr_in_const) {   /* fr_in, the set a constant: of a few atoms, as fast_in looks */
+    Value *x = RUN(f->a[0]), *t = f->a[1]->v;
+    if (!x) return NULL;
+    if (t->kind == V_SET && !t->u.set.product && fast_atom(x) && t->n <= 16) {
+        int i = 0;
+        for (; i < t->n && t->u.set.elems[i]->kind == x->kind; i++)
+            if (t->u.set.elems[i]->u.i == x->u.i) return BOOLV(!f->i);
+        if (i == t->n) return BOOLV(f->i);
+    }
+    return BOOLV(fast_in(x, t) == !f->i);
+}
 static inline Value *apply_node(Fast *f, Value *g, Value *x);
 FRUN(fr_apply) {
     Value *g = RUN(f->a[0]), *x = g ? RUN(f->a[1]) : NULL;
@@ -19189,7 +19200,7 @@ FRUN(fr_apply_var_slot) {   /* v[x], x a slot */
     Value *g = cur_state[f->a[0]->i], *x = s[f->a[1]->i];
     return g && x ? apply_node(f, g, x) : NULL;
 }
-static inline Value *apply_node(Fast *f, Value *g, Value *x) {
+static inline __attribute__((always_inline)) Value *apply_node(Fast *f, Value *g, Value *x) {
     if (g->kind == V_TUPLE && x->kind == V_INT && x->u.i >= 1 && x->u.i <= g->n) return g->u.fcn.vals[x->u.i - 1];
     if (g->kind == V_LAMBDA) return lambda_apply(g, x);   /* as fcn_apply */
     if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL) && g->u.fcn.keys[0]->kind == x->kind &&
@@ -19205,7 +19216,7 @@ static inline Value *apply_node(Fast *f, Value *g, Value *x) {
 static inline Value *dot_node(Fast *f, Value *r);
 FRUN(fr_dot) { Value *r = RUN(f->a[0]); return r ? dot_node(f, r) : NULL; }
 FRUN(fr_dot_slot) { Value *r = s[f->a[0]->i]; return r ? dot_node(f, r) : NULL; }   /* r.a, r a slot */
-static inline Value *dot_node(Fast *f, Value *r) {
+static inline __attribute__((always_inline)) Value *dot_node(Fast *f, Value *r) {
     if (r->kind != V_FCN || r->made != MADE_RECORD) return NULL;
     Value *field = f->v;
     int i = f->e->field;
@@ -20086,6 +20097,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         }
         if (!(f = fast_args(fr_in, e->args, 2, env))) return NULL;
         f->i = e->kind == K_NOTIN;
+        if (f->a[1]->run == fr_const) f->run = fr_in_const;
         return f;
     case X_IF: return fast_args(fr_if, e->args, 3, env);
     case X_TUPLE: return fast_args(fr_tuple, e->args, e->n, env);
