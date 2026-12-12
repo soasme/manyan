@@ -872,8 +872,10 @@ checkers on the order, sets and opaque definitions it guesses
 configuration's override of a built-in, `Nat <- NatOverride` or `Seq <-
 LimitedSeq`, is the definition written in its place (`overrides`). Where
 the module is not of the fragment, it names the first part that is not
-(`fragmentWhy`). `make test-ref` pins its answer
-for each model of `tests/ref` (`proofs.out`).
+(`fragmentWhy`): in the initial predicate or the next-state action, the
+least expression the checkers refuse, followed into the definitions it
+calls (`coreWhy`). `make test-ref` pins its answer for each model of
+`tests/ref` (`proofs.out`).
 
 `ref` evaluates the initial predicate as enumeration does, the state as
 the next from none (`Ltl.holdsInit`); the claims above read it, as TLA⁺

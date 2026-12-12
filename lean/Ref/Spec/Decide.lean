@@ -1,4 +1,5 @@
 import Ref.Spec.Complete
+import Ref.Print
 
 /-!
 # Deciding the fragment
@@ -1260,6 +1261,39 @@ def overrides (m : Module) (cfg : Config) : Module × Config :=
       else (m, cfg)
     | none => (m, cfg)) (m, cfg)
 
+/-- Of `e`, which `core?` refuses, the least part neither `core?` nor
+`setE?` takes: where the fragment stops, within the definition `defs`
+has of a name it calls; with the parts it lies in, innermost first. -/
+partial def coreWhy (θ : Kinds) (defs : List (_root_.String × List _root_.String × Expr))
+    (O R : List _root_.String) (e : Expr) : List Expr :=
+  -- each part, with the names it adds to `O` and to `R`
+  let kids : List (List _root_.String × List _root_.String × Expr) := match e with
+    | .op _ args => args.map fun a => match a with
+      | .lambda _ b => ([], [], b)
+      | a => ([], [], a)
+    | .bind .recfcn _ s (.letIn f _ _ body) => [([], [], s), ([f], [f], body)]
+    | .bind _ _ s body => [([], [], s), ([], [], body)]
+    | .letIn x ps d body => [([], [], d), (if ps.isEmpty && core? θ O R d then [] else [x], [], body)]
+    | .record fs => fs.map (([], [], ·.2))
+    | .except f us => ([], [], f) :: us.flatMap fun q => (q.1 ++ [q.2]).map (([], [], ·))
+    | .case arms other => arms.flatMap (fun a => [([], [], a.1), ([], [], a.2)]) ++ other.toList.map (([], [], ·))
+    | _ => []
+  match kids.find? fun (o, r, k) => !core? θ (o ++ O) (r ++ R) k && !setE? θ (o ++ O) (r ++ R) k with
+  | some (o, r, k) => coreWhy θ defs (o ++ O) (r ++ R) k ++ [e]
+  | none =>
+    let callee := match e with
+      | .name x | .op x _ => defs.find? (·.1 == x)
+      | _ => none
+    match callee with
+    | some (x, ps, d) => coreWhy θ (defs.filter (·.1 != x)) (opsIn ps (θ x) ++ O) R d ++ [e]
+    | none => [e]
+
+/-- The first of `es` TLA⁺ writes, cut short. -/
+def shortly (es : List Expr) : _root_.String :=
+  match es.findSome? print with
+  | some s => if s.length ≤ 60 then s else (s.take 57).toString ++ "..."
+  | none => "a part"
+
 /-- Where `fragmentOf?` finds `m`, `cfg` and what `ref model` checks of
 them not of the fragment, the first part that is not. -/
 def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : _root_.String :=
@@ -1292,8 +1326,14 @@ def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : _root
   | none =>
   if !modOk? θ Γ defs m.vars S Rs then "a name the module defines or binds" else
   if md.univ.isSome then "the universe" else
-  if !md.init.all (initOk? θ O Rs) then "the initial predicate" else
-  if !md.box.all (fun a => a.2.isEmpty && core? θ O Rs a.1) then "the next-state action" else
+  match md.init.find? (!initOk? θ O Rs ·) with
+  | some (.atom (e, []) _) => s!"{shortly (coreWhy θ defs O Rs e)} in the initial predicate"
+  | some _ => "the initial predicate"
+  | none =>
+  match md.box.find? (fun a => !(a.2.isEmpty && core? θ O Rs a.1)) with
+  | some (e, []) => s!"{shortly (coreWhy θ defs O Rs e)} in the next-state action"
+  | some _ => "the next-state action"
+  | none =>
   if !md.constraints.all (invOk? θ O Rs defs) then "a constraint" else "an action constraint"
 
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem

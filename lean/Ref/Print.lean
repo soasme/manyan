@@ -180,6 +180,7 @@ partial def op (o : String) (args : List Expr) : Option Shown := do
   | "'", [e] => pure { s := s!"{(← show_ e).atom}'" }
   | "<<>>", es => pure { s := s!"<<{← items es}>>" }
   | "{}", es => pure { s := s!"\{{← items es}}" }
+  | "->", [a, b] => pure { s := s!"[{(← show_ a).shut} -> {(← show_ b).shut}]" }
   | "IF", [p, a, b] => pure (open_ s!"IF {(← show_ p).s} THEN {(← show_ a).s} ELSE {(← show_ b).s}")
   | "[A]_", [a, v] => do
     let (t, named) ← sub v

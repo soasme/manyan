@@ -61,7 +61,7 @@ property Done proved
 Table
 not proved: an operator the configuration defines by rows is not of the fragment
 Primed
-not proved: the next-state action is not of the fragment
+not proved: Next in the next-state action is not of the fragment
 Forms
 invariant Inv not proved
 invariant Small proved
@@ -90,7 +90,7 @@ property P proved
 Order
 deadlock proved
 PrimedEnabled
-not proved: the next-state action is not of the fragment
+not proved: ENABLED A in the next-state action is not of the fragment
 Undecided
 invariant Inv proved
 deadlock proved
