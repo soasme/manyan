@@ -230,3 +230,7 @@ invariant Inv proved
 QuantEnabled
 invariant Inv proved
 invariant Some proved
+ActEnabled
+deadlock proved
+property Step proved
+property Again proved

@@ -3199,6 +3199,17 @@ theorem ev_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Mo
     (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) : Rep M ι v (M.den ρ' e m) :=
   (ev_both h hι hw hv n).1 N O R σ m hs ρ ρ' e v hr hN ce ev
 
+/-- `UNCHANGED v` where ref answers, for `v` the subscript of `[A]_v` or
+`<<A>>_v`: of the fragment, or one of `Nat`, `Int` and `STRING`. -/
+theorem unchanged_sub {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U} (hs : StRep M ι σ m)
+    {ρ : Env} {ρ' : Scope U} {v : Expr} (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') (hN : n ≤ N)
+    (cv : Core θ O R v ∨ ∃ x ∈ ["Nat", "Int", "STRING"], v = .name x) {b : Bool}
+    (eb : (tie Oracle.exec w n).unchanged σ ρ v = .ok b) :
+    M.eq (M.prime (M.den ρ' v) m) (M.den ρ' v m) = if b then M.TRUE else M.FALSE := by
+  rcases cv with cv | ⟨x, hx, rfl⟩
+  · rw [(unchanged_rep h hι hw hs hr cv (fun _ _ hs' _ e' => ev_sound h hι hw hv hs' hr hN cv e') eb).2.2, ofVal_bool]
+  · rw [(unchanged_builtin h hι hw hv hs hr hx eb).2.2, ofVal_bool]
+
 /-- A set expression's value stands for the set, as `\in` asks of it at
 depths to the one it is evaluated at. -/
 theorem ev_set_sound {n N : _root_.Nat} {O R : List _root_.String} {σ : St} {m : Moment U}

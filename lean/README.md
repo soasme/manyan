@@ -761,7 +761,8 @@ expressions `SetE` (`Ref/Spec/Correct.lean`; a subscript `[A]_v` and
 `<<A>>_v`, `WF_v` and `SF_v` too may be `Nat`, `Int` or `STRING`, which
 no step changes), and the invariant is of
 it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
-or `\A` and `\E` of such over a set, or names a definition that is
+`\A` and `\E` of such over a set, `[A]_v` and `<<A>>_v` of such, or
+names a definition that is
 (`InvE`; of `ENABLED`, in a model that tells apart the values `ref`
 tells apart), and so is each constraint
 and action constraint (where one has `ENABLED`, `model_invariant_holds`, `model_deadlock_free`

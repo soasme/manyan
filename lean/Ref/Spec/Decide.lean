@@ -210,6 +210,11 @@ def builtinSet : Expr → Bool
   | .name x => decide (x ∈ ["Nat", "Int", "STRING"])
   | _ => false
 
+theorem builtinSet_sound {e : Expr} (h : builtinSet e = true) : ∃ x ∈ ["Nat", "Int", "STRING"], e = .name x := by
+  cases e with
+  | name x => simp only [builtinSet, decide_eq_true_eq] at h; exact ⟨x, h, rfl⟩
+  | _ => simp [builtinSet] at h
+
 mutual
 /-- Whether `e` is of the fragment `Core θ O R`. -/
 def core? (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr → Bool
@@ -358,13 +363,10 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
                 rcases ho with rfl | rfl
                 · exact .boxAct ca cb
                 · exact .angleAct ca cb
-              · cases b with
-                | name x =>
-                  simp only [builtinSet, decide_eq_true_eq] at hb
-                  rcases ho with rfl | rfl
-                  · exact .boxSet ca hb
-                  · exact .angleSet ca hb
-                | _ => simp [builtinSet] at hb
+              · obtain ⟨x, hx, rfl⟩ := builtinSet_sound hb
+                rcases ho with rfl | rfl
+                · exact .boxSet ca hx
+                · exact .angleSet ca hx
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -700,7 +702,8 @@ def atomOk? (θ : _root_.String → List Bool) (O R : List _root_.String) (e : E
   | .op "ENABLED" [y] => core? θ O R y
   | .op "~" [a] => atomOk? θ O R a
   | .op "<=>" [a, b] => atomOk? θ O R a && atomOk? θ O R b
-  | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && atomOk? θ O R a && atomOk? θ O R b
+  | .op o [a, b] => ((o == "/\\" || o == "\\/" || o == "=>") && atomOk? θ O R a && atomOk? θ O R b) ||
+      ((o == "[A]_" || o == "<<A>>_") && atomOk? θ O R a && (core? θ O R b || builtinSet b))
   | .bind b x s body => (b matches .all || b matches .ex) && !decide (x ∈ reserved) && !decide (x ∈ R) &&
       setE? θ O R s && atomOk? θ O R body
   | _ => false
@@ -715,7 +718,10 @@ theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? θ O R 
   · simp only [Bool.and_eq_true] at h
     exact .iff (atomOk?_sound h.1) (atomOk?_sound h.2)
   · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-    exact .conn (by rcases h.1.1 with (h | h) | h <;> simp [h]) (atomOk?_sound h.1.2) (atomOk?_sound h.2)
+    rcases h with ⟨⟨ho, ha⟩, hb⟩ | ⟨⟨ho, ha⟩, hb⟩
+    · exact .conn (by rcases ho with (h | h) | h <;> simp [h]) (atomOk?_sound ha) (atomOk?_sound hb)
+    · exact .act (by rcases ho with h | h <;> simp [h]) (atomOk?_sound ha)
+        (hb.imp core?_sound builtinSet_sound)
   · rename_i b x s body h
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
     obtain ⟨⟨⟨⟨hb, hx⟩, hxR⟩, hs⟩, hbody⟩ := h

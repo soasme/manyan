@@ -1674,8 +1674,8 @@ theorem ev_enabled {O : Oracle} {w : World} {n : _root_.Nat} {f} (hst : w.states
     exact hb
 
 /-- An atom of a temporal formula ref decides: of the fragment, `ENABLED`
-of one, or `~`, `<=>`, `/\\`, `\\/` and `=>` of such, or `\\A` and `\\E`
-of one over a set. -/
+of one, or `~`, `<=>`, `/\\`, `\\/` and `=>` of such, `\\A` and `\\E`
+of one over a set, or `[A]_v` and `<<A>>_v` of one. -/
 inductive AtomE (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr → Prop
   | core {e} : Core θ O R e → AtomE θ O R e
   | enabled {y} : Core θ O R y → AtomE θ O R (.op "ENABLED" [y])
@@ -1684,6 +1684,8 @@ inductive AtomE (θ : _root_.String → List Bool) (O R : List _root_.String) : 
   | conn {o a b} : (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ O R a → AtomE θ O R b → AtomE θ O R (.op o [a, b])
   | quant {b x s body} : (b = .all ∨ b = .ex) → x ∉ reserved → x ∉ R → SetE θ O R s → AtomE θ O R body →
       AtomE θ O R (.bind b x s body)
+  | act {o a v} : (o = "[A]_" ∨ o = "<<A>>_") → AtomE θ O R a →
+      (Core θ O R v ∨ ∃ x ∈ ["Nat", "Int", "STRING"], v = .name x) → AtomE θ O R (.op o [a, v])
 
 theorem AtomE.not_lambda {O R : List _root_.String} {e : Expr} (ae : AtomE θ O R e) (ps : List _root_.String) (b : Expr) :
     e ≠ .lambda ps b := by
@@ -1752,6 +1754,17 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       rw [tie_ev] at ev
       obtain ⟨v, ev, hv⟩ := map_ok ev
       exact ⟨m, rfl, v, by simpa [Ctx.eval] using ev, hv.symm⟩
+  -- a side tested at depth `m`, of an atom that is TRUE or FALSE where ref answers
+  have side : ∀ {ρ m} d, (∀ {n b}, (tie Oracle.exec w n).ev (.mk s t false) ρ d = .ok (.bool b) →
+      semIn M ι (M.constScope ι Γ) defs ρ d μ = if b then M.TRUE else M.FALSE) →
+      ∀ b', ((tie Oracle.exec w m).ev (.mk s t false) ρ d >>= asBool) = .ok b' →
+      semIn M ι (M.constScope ι Γ) defs ρ d μ = if b' then M.TRUE else M.FALSE := by
+    intro ρ m d ih b' eb
+    rcases ed : (tie Oracle.exec w m).ev (.mk s t false) ρ d with _ | vd
+    · rw [ed] at eb; cases eb
+    rw [ed] at eb; simp only [bind, Except.bind] at eb
+    cases asBool_ok eb
+    exact ih ed
   intro e ae
   induction ae with
   | core ce =>
@@ -1865,16 +1878,6 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     rw [e1] at ev
     obtain ⟨r, ec, rfl⟩ := bool_map_ok ev
     cases canon_bool hv
-    have side : ∀ d, (∀ {n b}, (tie Oracle.exec w n).ev (.mk s t false) ρ d = .ok (.bool b) →
-        semIn M ι (M.constScope ι Γ) defs ρ d μ = if b then M.TRUE else M.FALSE) →
-        ∀ b', ((tie Oracle.exec w m).ev (.mk s t false) ρ d >>= asBool) = .ok b' →
-        semIn M ι (M.constScope ι Γ) defs ρ d μ = if b' then M.TRUE else M.FALSE := by
-      intro d ih b' eb
-      rcases ed : (tie Oracle.exec w m).ev (.mk s t false) ρ d with _ | vd
-      · rw [ed] at eb; cases eb
-      rw [ed] at eb; simp only [bind, Except.bind] at eb
-      cases asBool_ok eb
-      exact ih ed
     unfold semIn
     rw [den_coreOp ho' l2]
     exact connective_rep ho (side a (iha hρ)) (side c (ihc hρ)) ec
@@ -1912,6 +1915,39 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       · rcases hq with rfl | rfl <;> cases L <;>
           simp [Ctx.binder, Ctx.all, Ctx.any, boolean, unknown, undef, throw, throwThe,
             MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind, tie_O, Oracle.exec] at ev
+  | @act o a v ho _ cv iha =>
+    intro ρ hρ n b ev
+    obtain ⟨m, rfl, r, ev, hv⟩ := step ev
+    have hU : ∀ {b'}, (tie Oracle.exec w m).unchanged (.mk s t false) ρ v = .ok b' →
+        M.eq (M.prime (semIn M ι (M.constScope ι Γ) defs ρ v) μ) (semIn M ι (M.constScope ι Γ) defs ρ v μ) =
+          if b' then M.TRUE else M.FALSE :=
+      unchanged_sub hM hι (w := w) rfl (by rw [hwv]; exact mo.hv) hsm (hr hρ m) (Nat.le_refl _) cv
+    rcases ho with rfl | rfl
+    · obtain ⟨l1, l2⟩ := (hr hρ m).lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+      have hl : (tie Oracle.exec w m).lookup ρ "[A]_" = none := by rw [lookup_eq, l1]
+      rw [op_boxAct _ hl] at ev
+      obtain ⟨r, ec, rfl⟩ := bool_map_ok ev
+      cases canon_bool hv
+      unfold semIn
+      rw [den, l2]
+      exact connective_rep (o := "\\/") (.inr (.inl rfl)) (side a (iha hρ)) (fun _ eu => hU eu) ec
+    · obtain ⟨l1, l2⟩ := (hr hρ m).lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+      have hl : (tie Oracle.exec w m).lookup ρ "<<A>>_" = none := by rw [lookup_eq, l1]
+      rw [op_angleAct _ hl] at ev
+      obtain ⟨r, ec, rfl⟩ := bool_map_ok ev
+      cases canon_bool hv
+      unfold semIn
+      rw [den, l2]
+      refine connective_rep (o := "/\\") (.inl rfl) (side a (iha hρ)) (fun b' eb' => ?_) ec
+      rcases eu : (tie Oracle.exec w m).unchanged (.mk s t false) ρ v with _ | b0
+      · rw [eu] at eb'; cases eb'
+      rw [eu] at eb'; cases eb'
+      show M.cond (M.eq (M.prime (semIn M ι (M.constScope ι Γ) defs ρ v) μ) (semIn M ι (M.constScope ι Γ) defs ρ v μ))
+        M.FALSE M.TRUE = _
+      rw [hU eu]
+      cases b0
+      · show M.cond M.FALSE M.FALSE M.TRUE = _; rw [cond_neg not_holds_false]; rfl
+      · show M.cond M.TRUE M.FALSE M.TRUE = _; rw [cond_pos rfl]; rfl
 
 universe u in
 /-- Where ref finds an atom of a temporal formula TRUE or FALSE at a step,
@@ -1978,6 +2014,7 @@ theorem atomIn_atomE {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
   | iff => exact absurd (Expr.op.inj he).1 (by decide)
   | conn ho => rcases ho with rfl | rfl | rfl <;> exact absurd (Expr.op.inj he).1 (by decide)
   | quant => cases he
+  | act ho => rcases ho with rfl | rfl <;> exact absurd (Expr.op.inj he).1 (by decide)
 
 /-- What `xs.mapM` gives, each name with the value `f` gives its pair's
 other: a name's first value is its first pair's. -/
