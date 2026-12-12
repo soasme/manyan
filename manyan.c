@@ -2886,6 +2886,7 @@ static Value *mk_fcn_from(List *keys, List *vals) {
 /* A copy of f whose value at key is val; key must be in the domain. */
 static inline uint64_t pair_hash(Value *f, int i, Value *val);
 
+static int fg_plain(Value *v);
 /* f with the value val at key, which is its i-th argument unless f is a lambda. */
 static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     Value *g = alloc_raw(sizeof(Value));
@@ -2903,10 +2904,11 @@ static Value *fcn_update(Value *f, int i, Value *key, Value *val) {
     g->u.fcn.vals[i] = val;
     if (f->made == MADE_RECORD) g->anew = 1;
     else g->u.fcn.source = NULL;   /* a tuple TLC makes anew */
-    /* Kept up to date only with a hash known: TLC hashes a set when it
-       fingerprints the state, where an error is its own. */
+    /* Kept up to date only with a hash known, or of a plain value, which
+       hashing cannot fail: TLC hashes a set when it fingerprints the
+       state, where an error is its own. */
     int known = val->kind <= V_MODEL || (val->kind == V_SET ? val->u.set.hash != 0
-              : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0);
+              : (val->kind == V_TUPLE || val->kind == V_FCN) && val->u.fcn.hash != 0) || (f->u.fcn.hash && fg_plain(val));
     if (f->u.fcn.hash && known) g->u.fcn.hash = f->u.fcn.hash - pair_hash(f, i, f->u.fcn.vals[i]) + pair_hash(f, i, val);
     else g->u.fcn.hash = 0;
     return g;
@@ -20846,6 +20848,8 @@ struct GNode {
     int *slot;      /* \E, \A: each name's slot */
     GNode *up;      /* a \A's body: the \A */
     Inst *inst;     /* the instance it is in */
+    GNode *rest;    /* \E: its body past the conjuncts tested before its bindings (nhoist) */
+    int nhoist;     /* \E: those conjuncts, -1 until found */
 };
 
 static int fg_assigned;     /* the variables with a value */
@@ -21075,17 +21079,49 @@ static int gn_forall(GNode *g, Value **s, GCont *k) {
     return r;
 }
 
-/* \E: the bindings in for_bindings' order, the body for each. */
+static GNode *gnode(GenFn gen, int n);
+/* Whether f reads one of the n slots. */
+static int fast_reads_slots(Fast *f, int *slot, int n) {
+    if (f->run == fr_slot) for (int j = 0; j < n; j++) if (f->i == slot[j]) return 1;
+    for (int i = 0; i < f->n; i++) if (f->a[i] && fast_reads_slots(f->a[i], slot, n)) return 1;
+    return 0;
+}
+
+/* The conjuncts that begin \E's body and read none of its names: each the
+   same for every binding, so tested once, before them (g->nhoist), the
+   body past them g->rest. */
+static void exists_hoist(GNode *g) {
+    GNode *body = g->a[0];
+    g->nhoist = 0;   /* if a conjunct does not compile: none */
+    if (body->gen != gn_and) return;
+    int h = 0;
+    while (h < body->n - 1 && body->a[h]->gen == gn_formula && !fast_reads_slots(gform(body->a[h]), g->slot, g->n)) h++;
+    if (!h) return;
+    GNode *rest = gnode(gn_and, body->n - h);
+    for (int i = h; i < body->n; i++) rest->a[i - h] = body->a[i];
+    g->rest = rest->n == 1 ? rest->a[0] : rest;
+    g->nhoist = h;
+}
+
+/* \E: the bindings in for_bindings' order, the body for each; once its
+   sets have elements, the conjuncts of the body that read none of them
+   first, as each binding would find them. */
 static int gn_exists(GNode *g, Value **s, GCont *k) {
     int nb = g->n;
     Value *sets[16];
     int index[16];
     GNode *body = g->a[0];
+    if (g->nhoist < 0) exists_hoist(g);
     for (int j = 0; j < nb; j++) {
         Value *t = fg_run(g->sets[j], s);
         if (!is_set(t) || user_set(t)) fg_bail();
         if (nb == 1 && t->kind == V_INTERVAL) {
             interval_size(t);
+            if (g->nhoist) {
+                if (t->u.range.lo > t->u.range.hi) return 0;
+                for (int i = 0; i < g->nhoist; i++) if (!fg_bool(gform(body->a[i]), s)) return 0;
+                body = g->rest;
+            }
             for (int64_t x = t->u.range.lo; x <= t->u.range.hi; x++) {
                 s[g->slot[0]] = mk_int(x);
                 if (body->gen(body, s, k)) return 1;
@@ -21095,6 +21131,10 @@ static int gn_exists(GNode *g, Value **s, GCont *k) {
         sets[j] = enumerate(t);
         index[j] = 0;
         if (!sets[j]->n) return 0;
+    }
+    if (g->nhoist) {
+        for (int i = 0; i < g->nhoist; i++) if (!fg_bool(gform(body->a[i]), s)) return 0;
+        body = g->rest;
     }
     for (;;) {
         for (int j = 0; j < nb; j++) s[g->slot[j]] = sets[j]->u.set.elems[index[j]];
@@ -21222,7 +21262,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         }
         if (names > 15) return NULL;
         g = gnode(e->kind == X_EXISTS ? gn_exists : gn_forall, 1);
-        g->n = names;
+        g->n = names, g->nhoist = -1;
         g->sets = xcalloc((size_t)names, sizeof *g->sets);
         g->slot = xcalloc((size_t)names, sizeof *g->slot);
         FEnv *inner = env;
