@@ -19614,6 +19614,7 @@ FRUN(fr_subseteq) {
 
 /* S \cup T of two sets TLC holds sorted, as cup_merge makes it: an element
    of T found in S by halving, any other set by cup_merge. */
+static int fg_plain(Value *v);
 FRUN(fr_cup) {
     Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
     if (!b || a->kind != V_SET || b->kind != V_SET) return NULL;
@@ -19639,7 +19640,7 @@ FRUN(fr_cup) {
             out[lo] = e;
             memcpy(out + lo + 1, x + lo, sizeof *x * (size_t)(a->n - lo));
         }
-        int known = e->kind <= V_MODEL || (e->kind == V_SET ? e->u.set.hash != 0 : (e->kind == V_TUPLE || e->kind == V_FCN) && e->u.fcn.hash != 0);
+        int known = e->kind <= V_MODEL || (e->kind == V_SET ? e->u.set.hash != 0 : (e->kind == V_TUPLE || e->kind == V_FCN) && e->u.fcn.hash != 0) || fg_plain(e);
         if (a->u.set.hash && known) r->u.set.hash = a->u.set.hash + (found ? 0 : elem_hash(e));
     }
     bounded(r->n);
