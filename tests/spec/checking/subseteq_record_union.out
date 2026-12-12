@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant TypeOK is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ msgs = {}
+/\ pc = <<"send", "send", "send">>
+
+State 2: <Send(3) line 11, col 12 to line 12, col 100 of module subseteq_record_union>
+/\ msgs = {[type |-> "ask", from |-> 3], [type |-> "tell", to |-> 3, n |-> 0]}
+/\ pc = <<"send", "send", "tell">>
+
+State 3: <Tell1(3) line 13, col 13 to line 14, col 85 of module subseteq_record_union>
+/\ msgs = { [type |-> "ask", from |-> 3],
+  [type |-> "tell", to |-> 1, n |-> 3],
+  [type |-> "tell", to |-> 2, n |-> 3],
+  [type |-> "tell", to |-> 3, n |-> 0],
+  [type |-> "tell", to |-> 3, n |-> 3] }
+/\ pc = <<"send", "send", "done">>
+
+13 states generated, 10 distinct states found, 5 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12

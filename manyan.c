@@ -19602,6 +19602,10 @@ FRUN(fr_subseteq) {
         return TRUEV;
     }
     if (!(b = RUN(f->a[1]))) return NULL;
+    if (a->kind == V_SET && b->kind == V_LAZY && !user_set(b)) {   /* each element sought as fast_in finds it */
+        for (int i = 0; i < a->n; i++) if (!fast_in(a->u.set.elems[i], b)) return FALSEV;
+        return TRUEV;
+    }
     if (a->n > b->n && a->kind == V_SET && b->kind == V_SET) return plain_elems(a) && plain_elems(b) ? FALSEV : BOOLV(subseteq(a, b));
     if (!plain_elems(a) || !plain_elems(b)) return BOOLV(subseteq(a, b));
     for (int i = 0, j = 0; i < a->n; i++, j++) {
@@ -19622,8 +19626,16 @@ FRUN(fr_cup) {
     if (!b->n) return a;
     if (kinds_differ(a, b)) return NULL;   /* the interpreter's error */
     Value *r;
-    if (b->n > 1) r = cup_merge(a, b);
-    else {
+    if (b->n > 1) {
+        r = cup_merge(a, b);
+        if (a->u.set.hash && fg_plain(b)) {   /* S's hash with those of the elements it did not have */
+            uint64_t sum = a->u.set.hash;
+            for (int i = 0, k = 0; k < r->n; k++)
+                if (i < a->n && r->u.set.elems[k] == a->u.set.elems[i]) i++;
+                else sum += elem_hash(r->u.set.elems[k]);
+            r->u.set.hash = sum;
+        }
+    } else {
         Value *e = b->u.set.elems[0], **x = a->u.set.elems;
         int lo = 0, hi = a->n;
         while (lo < hi) {
@@ -20971,6 +20983,13 @@ static int fg_assign(int var, Value *v, Value **s, GCont *k) {
 
 static int gn_formula(GNode *g, Value **s, GCont *k) { return fg_bool(gform(g), s) ? fg_cont(s, k) : 0; }
 
+/* g's conjuncts after the first, which holds. */
+static int gn_and_after(GNode *g, Value **s) {
+    GCont c[g->n], *k = NULL;
+    for (int i = g->n - 1; i >= 1; i--) c[i] = (GCont){g->a[i], k, NULL}, k = &c[i];
+    return fg_cont(s, k);
+}
+
 static int gn_and(GNode *g, Value **s, GCont *k) {
     GCont c[g->n];
     for (int i = g->n - 1; i >= 1; i--) c[i] = (GCont){g->a[i], k, NULL}, k = &c[i];
@@ -21377,13 +21396,14 @@ static void guard_find(FastAct *fa, Value **s) {
     fa->guarded = 1;
 }
 
-/* Whether fa's guard is FALSE in the current state: v's value is a
-   function with key k, at which it has a string other than the label. */
+/* fa's guard in the current state: 1 FALSE, v's value a function with key
+   k at which it has a string other than the label; 2 TRUE, the label
+   itself; 0 left to its formula. */
 static int guard_fails(FastAct *fa) {
     Value *g = cur_state[fa->gvar];
     if (g->kind == V_TUPLE && fa->gkind == V_INT && fa->gkey >= 1 && fa->gkey <= g->n) {
         Value *v = g->u.fcn.vals[fa->gkey - 1];
-        return v->kind == V_STR && v->u.i != fa->glabel;
+        return v->kind != V_STR ? 0 : v->u.i != fa->glabel ? 1 : 2;
     }
     if (g->kind != V_FCN) return 0;
     int i = fa->gidx;
@@ -21393,7 +21413,7 @@ static int guard_fails(FastAct *fa) {
         fa->gidx = i;
     }
     Value *v = g->u.fcn.vals[i];
-    return v->kind == V_STR && v->u.i != fa->glabel;
+    return v->kind != V_STR ? 0 : v->u.i != fa->glabel ? 1 : 2;
 }
 
 static int *fg_first, *fg_last, fg_capacts;   /* each action's successors in fg_out; fg_first -1 if the interpreter's */
@@ -21435,11 +21455,13 @@ static int fast_expand(int from) {
         fast_ctx = actions[a].c;
         Value **s = slots;
         if (!fa->guarded) guard_find(fa, s);
-        if (fa->guarded > 0 && guard_fails(fa)) {
+        int guard = fa->guarded > 0 ? guard_fails(fa) : 0;
+        if (guard == 1) {
             fg_last[a] = fg_nout;
             continue;
         }
-        fa->root->gen(fa->root, s, NULL);
+        if (guard == 2 && fa->root->gen == gn_and) gn_and_after(fa->root, s);   /* the guard holds: the rest */
+        else fa->root->gen(fa->root, s, NULL);
         fg_last[a] = fg_nout;
     }
     fast_ctx = outer;
