@@ -14845,9 +14845,15 @@ NATIVE(n_tlcstate) { UNUSED; return state_record(cur_state ? cur_state : NEWN(Va
 /* -validateTrace's reading of a value of the trace, e, as the state has
    v there, NULL where it has none: ITF's #set, #tup, #map and #bigint
    are what they encode, a JSON array a set where v is one, else a
-   sequence, and a string a model value where v is that model value. */
+   sequence, and a string a string where v is one, else the model value
+   of that name where the spec has one, as in a set or a function's
+   domain, where no v is a model value to read it by. */
 static Value *trace_read(Value *e, Value *v) {
-    if (e->kind == V_STR) return v && v->kind == V_MODEL && v->u.i == e->u.i ? v : e;
+    if (e->kind == V_STR) {
+        if (v && v->kind == V_STR) return e;
+        Value *m = *str_atom((int)e->u.i, 1);
+        return m ? m : e;
+    }
     List keys = {0}, vals = {0};
     if (e->kind == V_TUPLE) {
         int as_set = v && is_set(v), as_seq = v && v->kind == V_TUPLE && v->n == e->n;
@@ -14866,7 +14872,9 @@ static Value *trace_read(Value *e, Value *v) {
         for (int i = 0; i < x->n; i++) {
             Value *p = x->u.fcn.vals[i];
             if (p->kind != V_TUPLE || p->n != 2) fail("A #map of the trace should be a sequence of pairs, but instead it is:\n%s", pretty(x));
-            list_add(&keys, trace_read(p->u.fcn.vals[0], NULL)), list_add(&vals, trace_read(p->u.fcn.vals[1], NULL));
+            Value *k = trace_read(p->u.fcn.vals[0], NULL), *f = NULL;   /* the value v maps k to, to read its own by */
+            for (int j = 0; v && v->kind == V_FCN && j < v->n && !f; j++) if (veq(v->u.fcn.keys[j], k)) f = v->u.fcn.vals[j];
+            list_add(&keys, k), list_add(&vals, trace_read(p->u.fcn.vals[1], f));
         }
         return mk_fcn_from(&keys, &vals);
     }

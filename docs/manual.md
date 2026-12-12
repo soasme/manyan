@@ -250,8 +250,11 @@ next-state relation from the one before, as in TLC's trace validation,
 where each event is an action: a state repeated is a step only where
 `Next` allows it, though TLA⁺ has stuttering in every behavior. In
 ndJSON an array is a sequence, or a set where the variable has one
-there, and a string is a model value where the variable has that model
-value; in ITF `#set`, `#tup`, `#map` and `#bigint` are what they encode.
+there; in ITF `#set`, `#tup`, `#map` and `#bigint` are what they encode.
+In both a string is a string where the variable has one there, else the
+model value of that name where the spec has one, as ITF writes a model
+value: so in a set, or as a function's argument, a string is that model
+value, though the state has no model value there to read it by.
 Fields from `#` on, as ITF's `#meta`, are not variables; any other field
 must be one.
 

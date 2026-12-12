@@ -124,11 +124,15 @@ pub struct Options {
     /// Random behaviors instead of every state, as `-simulate`; `None` to
     /// check every state.
     pub simulate: Option<Simulate>,
+    /// A trace, ndJSON or ITF (`.itf.json`), each state a record of some
+    /// variables: check that the spec has a behavior with those states,
+    /// as `-validateTrace`; `None` to check the spec.
+    pub validate_trace: Option<PathBuf>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { config: None, check_deadlock: true, workers: 1, invariants: Vec::new(), simulate: None }
+        Self { config: None, check_deadlock: true, workers: 1, invariants: Vec::new(), simulate: None, validate_trace: None }
     }
 }
 
@@ -204,6 +208,7 @@ pub fn check(spec: &Path, options: &Options) -> Result<Outcome, Error> {
     let c = |s: &str| CString::new(s).map_err(|_| Error::Nul);
     let spec_c = c(&spec.to_string_lossy())?;
     let config_c = options.config.as_ref().map(|p| c(&p.to_string_lossy())).transpose()?;
+    let trace_c = options.validate_trace.as_ref().map(|p| c(&p.to_string_lossy())).transpose()?;
     let invariants_c: Vec<CString> = options.invariants.iter().map(|s| c(s)).collect::<Result<_, _>>()?;
     let mut invariants: Vec<*const c_char> = invariants_c.iter().map(|s| s.as_ptr()).collect();
     invariants.push(ptr::null());
@@ -225,6 +230,7 @@ pub fn check(spec: &Path, options: &Options) -> Result<Outcome, Error> {
         opts.seed = sim.seed.unwrap_or(0);
         opts.seed_given = sim.seed.is_some() as c_int;
     }
+    opts.validate_trace = trace_c.as_ref().map_or(ptr::null(), |s| s.as_ptr());
     opts.result = &mut result;
 
     let capture = Capture::start()?;

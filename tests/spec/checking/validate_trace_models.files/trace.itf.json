@@ -1,0 +1,5 @@
+{"vars": ["owner", "held", "name"], "states": [
+  {"held": {"#set": []}, "name": "p1"},
+  {"owner": {"#map": [["p2", {"#bigint": "1"}]]}, "held": {"#set": ["p2"]}, "name": "p1"},
+  {"owner": {"#map": [["p1", {"#bigint": "1"}], ["p2", {"#bigint": "1"}]]}, "held": {"#set": ["p1", "p2"]}}
+]}
