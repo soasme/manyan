@@ -15986,6 +15986,34 @@ static int gen_member_take(Value *v, void *data) {
     return !slicing || choice_take() ? gen_assign(g->var, v, g->k) : 0;
 }
 
+/* Init is computed again for each slice: a filter it draws from, made to
+   last and of no effect, has its elements found once, in the order it
+   draws them; NULL where that fails, left to it. */
+static struct { Value *s, *elems; } drawn[16];
+static int ndrawn;
+static Value *filter_drawn(Value *s) {
+    for (int i = 0; i < ndrawn; i++) if (drawn[i].s == s) return drawn[i].elems;
+    if (ndrawn == 16 || !s->perm || expr_scan(s->u.l.expr) & (SCAN_IMPURE | SCAN_PRINTS)) return NULL;
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    slicing = 0;
+    arena = &perm_arena;
+    Value *volatile r = NULL;
+    List l = {0};
+    if (!sigsetjmp(here, 0) && !each_filtered(s, bounded_keep, &l)) {
+        r = mk_set(l.n);
+        memcpy(r->u.set.elems, l.v, sizeof(Value *) * (size_t)l.n);
+    }
+    eval_restore(es);
+    error_restore(&er);
+    slicing = 1;
+    drawn[ndrawn].s = s, drawn[ndrawn++].elems = r;
+    return r;
+}
+
 static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     /* TLC enumerates any set it can, failing there for an infinite one. */
     if (!is_set(s) || user_set(s))
@@ -16001,7 +16029,10 @@ static int gen_member(int var, Value *s, Expr *e, Cont *k) {
     }
     int r = 0;
     if (slicing && !choice_begin()) return 0;
-    if (s->kind == V_LAZY && s->lazy == L_FILTER && !s->u.l.b) {   /* as TLC, one element at a time */
+    Value *t = slicing && s->kind == V_LAZY && s->lazy == L_FILTER && !s->u.l.b ? filter_drawn(s) : NULL;
+    if (t) {
+        for (int i = 0; i < t->n && !r; i++) if (choice_take()) r = gen_assign(var, t->u.set.elems[i], k);
+    } else if (s->kind == V_LAZY && s->lazy == L_FILTER && !s->u.l.b) {   /* as TLC, one element at a time */
         GenMember g = {var, k};
         r = each_filtered(s, gen_member_take, &g);
     } else {
@@ -38718,7 +38749,7 @@ static void reset_check(void) {
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(generated); Z(initials); Z(found);
-    Z(generating); Z(slicing); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
+    Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
