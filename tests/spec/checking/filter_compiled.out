@@ -1,0 +1,14 @@
+Finished computing initial states: 2 distinct states generated.
+Error: Evaluating invariant Bad failed.
+Attempted to evaluate an expression of form {x \in S : P(x)} when P was an integer.
+line 11, col 37 to line 11, col 61 of module filter_compiled
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 3
+
+State 2: <Next line 9, col 9 to line 9, col 55 of module filter_compiled>
+x = 4
+
+5 states generated, 4 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 76

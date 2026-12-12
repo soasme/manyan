@@ -3006,7 +3006,7 @@ struct Expr {
     Value *value;         /* X_SETENUM of literals of one kind, or a fixed product: its value, once computed */
     Inst *inst;           /* K_INSTCALL from the root module through instances without parameters: its chain */
     Expr *fcn;            /* X_AT: the function its EXCEPT clause updates, of whose level it is; X_ANGLEACT: ~UNCHANGED v, once made */
-    void *fast_fcn;       /* X_FCN: its compiled bodies (lambda_fast) */
+    void *fast_fcn;       /* X_FCN, X_FILTER: its compiled bodies (lambda_fast, filter_fast) */
     struct Fast *fast;    /* K_AND in an action: its guards compiled (fast_guards), once tried */
     Expr **anames;        /* arg_pure: its names bound in an environment, one of each definition */
 };
@@ -12123,7 +12123,10 @@ static int map_fn(Ctx c, void *data) {
 
 /* Whether v satisfies the predicate of a lazy filter, testing membership
    in it (member) or enumerating it. */
+static Value *filter_fast(Value *s, Value *v);
 static Value *filter_member_test(Value *s, Value *v, int member) {
+    Value *fast = filter_fast(s, v);
+    if (fast) return fast;
     Expr *e = s->u.l.expr;
     Bound *b = &e->bounds[0];
     Env *env = s->u.l.env;
@@ -19666,7 +19669,7 @@ FRUN(fr_selectseq) {
     for (int i = 0; i < l.n; i++) t->u.fcn.vals[i] = l.v[i];
     return t;
 }
-static int fast_native(Native n) { return n == n_range || n == n_cardinality || n == n_len || n == n_concat || n == n_append || n == n_head || n == n_tail || n == n_subseq; }
+static int fast_native(Native n) { return n == n_range || n == n_mod || n == n_div || n == n_cardinality || n == n_len || n == n_concat || n == n_append || n == n_head || n == n_tail || n == n_subseq; }
 
 /* [f EXCEPT !p = x, ...]: a[0] f, then each clause's keys, slot[c] of
    them, and its value, with @ the value it replaces (fast_at, and the
@@ -20258,6 +20261,30 @@ static Value *lambda_fast(Value *f, Value *a) {
     }
     eval_restore(es);
     return v;
+}
+
+/* Whether v satisfies the predicate of filter s, by its fast form: of a
+   filter of one name made where no other is bound; NULL where the
+   interpreter is to find it, or reports what it does. */
+static Value *filter_fast(Value *s, Value *v) {
+    Expr *e = s->u.l.expr;
+    if (coverage >= 0 || tracking || keep_lazy || s->u.l.env || s->u.l.made_in || e->bounds[0].tuple) return NULL;
+    FastFcn *r = fast_fcn(&e->fast_fcn, e->bounds, e->nb, e->args[0], s->u.l.inst);
+    if (!r) return NULL;
+    Value *frame[r->slots], *volatile p = NULL;
+    frame[0] = v;
+    Region *g = region_open();
+    EvalState es = eval_save();
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) {
+        Value **s = frame;
+        p = RUN(r->body);
+    }
+    eval_restore(es);
+    region_close(g);
+    return p && p->kind == V_BOOL ? p : NULL;
 }
 
 static Fast *fast_compile(Expr *e, FEnv *env) {
