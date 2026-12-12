@@ -3,7 +3,7 @@ members = ["manyan-sys", "manyan"]
 resolver = "3"
 
 [workspace.package]
-version = "0.25.3"
+version = "0.26.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
@@ -13,7 +13,7 @@ authors = ["Ju Lin <soasme@gmail.com>"]
 keywords = ["tla", "tlaplus", "model-checker", "tlc", "formal-verification"]
 
 [workspace.dependencies]
-manyan-sys = { version = "0.25.3", path = "manyan-sys" }
+manyan-sys = { version = "0.26.1", path = "manyan-sys" }
 cc = "1.2"
 libc = "0.2"
 tempfile = "3"

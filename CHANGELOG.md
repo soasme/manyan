@@ -1,3 +1,19 @@
+2026-12-13 0.26.1:
+
+- Faster checking with one worker: much more of a spec runs compiled
+  (refinement mappings and calls through instances, recursive operators,
+  CHOOSE, set enumerations, filters and maps, `\cup`, `\cap`, `\`,
+  `\subseteq`, CASE, LET, sequence operators, `%` and `\div`); a stored
+  value is decoded once per expansion; invariant conjuncts and action
+  properties that read only unchanged variables are not checked again;
+  guards that cannot hold skip their action at once; hashes under
+  SYMMETRY are kept per value. On the tlaplus/Examples models,
+  MCPaxosSmall takes about a fifth of 0.26.0's instructions,
+  MCCheckpointCoordination about a third, SlushMedium and MCBoulanger
+  about three fifths. Every staged Examples model reports what 0.26.0
+  reports.
+- The version files say 0.26.1 again: 0.26.0 was released from a branch.
+
 2026-12-12 0.26.0:
 
 - `-validateTrace` reads a string of the trace as the model value of that
