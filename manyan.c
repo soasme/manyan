@@ -20467,7 +20467,8 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     }
     case X_APPLY: {
         int k = e->args[0]->kind;
-        if (e->n < 2 || !(k == K_DECL || k == K_BOUND || k == X_APPLY || k == X_DOT)) return fast_interp(e, env);
+        if (e->n < 2 || !(k == K_DECL || k == K_BOUND || k == X_APPLY || k == X_DOT || (k == K_CALL && !e->args[0]->n))) return fast_interp(e, env);
+        if (k == K_CALL && !(fast_fold(e->args[0], env))) return fast_interp(e, env);   /* a definition's, of a value once: else applied as ev_apply does, at the argument */
         if (e->n == 2) {
             if (!(f = fast_args(fr_apply, e->args, 2, env))) return NULL;
         } else {   /* f[a, b]: f[<<a, b>>] */
