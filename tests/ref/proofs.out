@@ -223,3 +223,5 @@ StringSub
 deadlock proved
 property P proved
 property Q proved
+ConstrEnabled
+invariant Inv proved

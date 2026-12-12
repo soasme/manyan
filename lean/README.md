@@ -756,13 +756,16 @@ reports an invariant violated, by its whole search or one cut short, a run of th
 predicate and each step its actions allow, ends at a state the
 invariant is false of, in every such model. Its premises are checkers
 that run (`modOk?`, `specOk?`, `invOk?`): the module's definitions, its initial
-predicate, actions and constraints are of the fragment `Core` and its set
+predicate, actions and action constraints are of the fragment `Core` and its set
 expressions `SetE` (`Ref/Spec/Correct.lean`; a subscript `[A]_v` and
 `<<A>>_v`, `WF_v` and `SF_v` too may be `Nat`, `Int` or `STRING`, which
 no step changes), and the invariant is of
 it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
 or names a definition that is (`InvE`; of `ENABLED`, in a model that
-tells apart the values `ref` tells apart); the configuration gives
+tells apart the values `ref` tells apart), and so is each constraint
+(where one has `ENABLED`, `model_invariant_holds`, `model_deadlock_free`
+and `model_property_holds` hold in a model that tells apart the values
+`ref` tells apart: `constraints_den`); the configuration gives
 constants values and substitutes definitions `C <- D`, and `C <- [N] D`
 in a module `N` (`Config.allSubsts`: the substitution of `$cfg!N!C`, the
 name flattening gives `N`'s `C`). The definitions
