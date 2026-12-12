@@ -19345,7 +19345,7 @@ static int var_slot(Def *d);
 static int kept_vars(Expr *e, int *vars, int *n) {
     if (e->kind == X_TUPLE) {
         for (int i = 0; i < e->n; i++) if (!kept_vars(e->args[i], vars, n)) return 0;
-        return *n > 0;
+        return 1;
     }
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !e->def->replacement && e->def->local != 2 && e->def->body)
         return kept_vars(e->def->body, vars, n);
@@ -19382,10 +19382,47 @@ FRUN(fr_unchanged) {
     return BOOLV(kept(f->e, (Ctx){env, f->inst}));
 }
 
-/* UNCHANGED e compiled: by its variables' slots, else the interpreter's. */
+static int fast_level(Expr *e);
+static Fast *fast_compile(Expr *e, FEnv *env);
+static Value *fr_interp(Fast *f, Value **s);
+
+/* Compiled e in the next state, as eval_primed finds it, its definitions
+   kept for that state alone; NULL where it has not every value yet. */
+static Value *fast_primed(Fast *f, Value **s) {
+    if (!next_state) return NULL;
+    for (int i = 0; i < nvars; i++) if (!next_state[i]) return NULL;
+    Value **cur = cur_state, **next = next_state;
+    cur_state = next, next_state = NULL, shifted++, cur_level++, fast_stamp++;
+    Value *v = RUN(f);
+    cur_state = cur, next_state = next, shifted--, cur_level--, fast_stamp++;
+    return v;
+}
+
+/* A variable instance f->inst substitutes expression f->i for: its value
+   kept for the state (substitution_value), as decl_value finds it. */
+FRUN(fr_subst) { (void)s; return substitution_value(f->inst, f->i); }
+
+/* e' of compiled e. */
+FRUN(fr_primed_expr) { return fast_primed(f->a[0], s); }
+
+/* UNCHANGED e of compiled e: e in the state, then in the next, as kept
+   finds it. */
+FRUN(fr_unchanged_expr) {
+    Value *now = RUN(f->a[0]), *then = now ? fast_primed(f->a[0], s) : NULL;
+    return then ? BOOLV(veq(now, then)) : NULL;
+}
+
+/* UNCHANGED e compiled: by its variables' slots, else e compiled in each
+   state, else the interpreter's. */
 static Fast *fast_unchanged(Expr *e, FEnv *env) {
     int vars[64], n = 0;
     if (!kept_vars(e, vars, &n)) {
+        Fast *g = fast_level(e) <= 1 ? fast_compile(e, env) : NULL;
+        if (g && g->run != fr_interp) {
+            Fast *f = fast_node(fr_unchanged_expr, 1);
+            f->a[0] = g;
+            return f;
+        }
         Fast *f = fast_interp(e, env);
         if (f) f->run = fr_unchanged;
         return f;
@@ -19613,7 +19650,23 @@ FRUN(fr_native) {
     for (int i = 0; i < f->n; i++) if (!(vals[i] = RUN(f->a[i]))) return NULL;
     return call_native(f->e->def, f->e, vals, fast_ctx);
 }
-static int fast_native(Native n) { return n == n_cardinality || n == n_len || n == n_concat || n == n_append || n == n_head || n == n_tail || n == n_subseq; }
+/* SelectSeq(s, LAMBDA x: e): e compiled for each element in turn, as
+   n_selectseq applies it; the interpreter's where s is not a sequence or
+   e not a boolean, which it reports. */
+FRUN(fr_selectseq) {
+    Value *x = RUN(f->a[0]);
+    if (!x || !(x->kind == V_TUPLE || (is_fcn(x) && !x->n))) return NULL;
+    List l = {0};
+    for (int i = 0; i < x->n; i++) {
+        Value *r = (s[f->i] = x->u.fcn.vals[i], RUN(f->a[1]));
+        if (!r || r->kind != V_BOOL) return NULL;
+        if (r->u.i) list_add(&l, x->u.fcn.vals[i]), bounded(l.n);
+    }
+    Value *t = mk_tuple(l.n);
+    for (int i = 0; i < l.n; i++) t->u.fcn.vals[i] = l.v[i];
+    return t;
+}
+static int fast_native(Native n) { return n == n_range || n == n_cardinality || n == n_len || n == n_concat || n == n_append || n == n_head || n == n_tail || n == n_subseq; }
 
 /* [f EXCEPT !p = x, ...]: a[0] f, then each clause's keys, slot[c] of
    them, and its value, with @ the value it replaces (fast_at, and the
@@ -20233,6 +20286,14 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             f->i = var_slot(d);
             return f;
         }
+        if (d->kind == D_VAR && !d->replacement && d->var_index < 0 && fast_inst && fast_inst->def != &enabled_mark) {
+            int i = subst_index(fast_inst->def, d);   /* a variable its instance substitutes an expression for */
+            if (i >= 0 && fast_inst->def->subst_expr[i]->kind != X_OPREF) {
+                f = fast_node(fr_subst, 0);
+                f->inst = fast_inst, f->i = i;
+                return f;
+            }
+        }
         return fast_interp(e, env);
     case K_CALL:
         if ((b = fenv_find(env, d))) return b->f ? b->f : fast_inline(d, e->args, e->n, b->scope, env);
@@ -20253,6 +20314,18 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
                 if (k) f->run = k;
             }
             return f;
+        }
+        if (d->native == n_selectseq && !d->replacement && e->n == 2 && e->args[1]->kind == X_LAMBDA && e->args[1]->def->nparams == 1 &&
+            !e->args[1]->def->params[0]->arity) {
+            Def *op = e->args[1]->def;
+            f = fast_node(fr_selectseq, 2);
+            f->e = e;
+            Fast *sl = fast_node(fr_slot, 0);
+            sl->i = f->i = fast_slots++;
+            FEnv *x = xcalloc(1, sizeof *x);
+            x->d = op->params[0], x->f = sl, x->level = gen_level(e->args[0], env), x->next = env;
+            if ((f->a[0] = fast_compile(e->args[0], env)) && (f->a[1] = fast_compile(op->body, x))) return f;
+            return fast_interp(e, env);
         }
         if (d->native && !d->replacement && !d->api && fast_native(d->native) && e->n == d->nparams) {
             if (!(f = fast_args(fr_native, e->args, e->n, env))) return NULL;
@@ -20306,6 +20379,14 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             f = fast_node(fr_primed, 0);
             f->i = var_slot(e->args[0]->def);
             return f;
+        }
+        if (fast_level(e->args[0]) <= 1) {   /* e' of e of state level: e in the next state */
+            Fast *g = fast_compile(e->args[0], env);
+            if (g && g->run != fr_interp) {
+                f = fast_node(fr_primed_expr, 1);
+                f->a[0] = g;
+                return f;
+            }
         }
         return fast_interp(e, env);
     case K_AND: return fast_args(fr_and, e->args, e->n, env);
@@ -21019,6 +21100,11 @@ static int branches(Expr *e, int depth) {
 static GNode *gen_unchanged_of(Expr *e) {
     int vars[64], n = 0;
     if (!kept_vars(e, vars, &n)) return NULL;
+    if (!n) {   /* UNCHANGED <<>>: TRUE, as gen_unchanged goes on */
+        GNode *t = gnode(gn_formula, 0);
+        t->e = e, t->f = fast_node(fr_and, 0);
+        return t;
+    }
     GNode *g = gnode(gn_and, n), *k = NULL;
     g->f = fast_node(fr_and, n);
     for (int i = 0; i < n; i++) {
@@ -27947,10 +28033,18 @@ static int stutters_fast(Expr *v) {
     return same;
 }
 
+static int fast_formula(Expr *e, Ctx c);
 static int stutters(Expr *e, Ctx c) {
     if (e->kind != X_ANGLEACT) return 0;
     int same = c.inst ? -1 : stutters_fast(e->args[1]);
     if (same >= 0) return same;
+    if (!e->fcn) {   /* ~UNCHANGED v, as gen makes it */
+        Arena *saved = arena;
+        arena = &perm_arena;
+        e->fcn = synth(K_NOT, e, 1, synth(K_UNCHANGED, e, 1, e->args[1], NULL), NULL);
+        arena = saved;
+    }
+    if ((same = fast_formula(e->fcn->args[0], c)) >= 0) return same;
     Value *now = eval(e->args[1], c);
     return veq(now, eval_primed(e->args[1], c));
 }

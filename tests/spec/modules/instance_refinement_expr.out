@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Action property line 8, col 17 to line 8, col 29 of module Counter is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ n = 0
+/\ box = <<>>
+
+State 2: <Add line 8, col 8 to line 8, col 101 of module instance_refinement_expr>
+/\ n = 1
+/\ box = <<"pl">>
+
+State 3: <Add line 8, col 8 to line 8, col 101 of module instance_refinement_expr>
+/\ n = 2
+/\ box = <<"pl", "tok">>
+
+State 4: <Add line 8, col 8 to line 8, col 101 of module instance_refinement_expr>
+/\ n = 3
+/\ box = <<"pl", "tok", "pl">>
+
+5 states generated, 5 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 4.
+exit 13
