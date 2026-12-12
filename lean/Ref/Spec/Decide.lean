@@ -667,6 +667,16 @@ theorem valsOk?_sound {R : List _root_.String} {ρ : Env} (h : valsOk? R ρ = tr
     exact ⟨v, rfl, g, code_inj (ground_canon v h3.1) h3.1 h3.2 ▸ canon_canon v⟩
   | _ => simp at h3
 
+/-- Whether a definition is of the fragment: an operator of it, a set,
+`Nat`'s recursive function, or opaque. -/
+def defOk? (θ : _root_.String → List Bool) (defs : List (_root_.String × List _root_.String × Expr))
+    (S Rs : List _root_.String) (q : _root_.String × List _root_.String × Expr) : Bool :=
+  (core? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 &&
+      (opsIn q.2.1 (θ q.1)).all (firstOrder? θ) && !decide (q.1 ∈ Rs)) ||
+    (q.2.1.isEmpty && decide (q.1 ∈ S) && setE? θ (opsOf defs S) Rs q.2.2 && !decide (q.1 ∈ Rs)) ||
+    (q.2.1.isEmpty && decide (q.1 ∈ S) && decide (q.1 ∈ Rs) && natRecOk? θ (opsOf defs S) Rs q.1 q.2.2) ||
+    (decide (q.1 ∈ Rs) && (!q.2.1.isEmpty || !decide (q.1 ∈ S)))
+
 /-- Whether a module is of the fragment, those `S` of its definitions set
 expressions and those `Rs` recursive functions over `Nat` (`ModOk`). -/
 def modOk? (θ : _root_.String → List Bool) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
@@ -676,16 +686,12 @@ def modOk? (θ : _root_.String → List Bool) (Γ : List (_root_.String × Val))
   decide (defs.map (·.1)).Nodup &&
   defs.all (fun q => !decide (q.1 ∈ reserved) && q.2.1.all fun p => !decide (p ∈ reserved) && !decide (p ∈ Rs)) &&
   Rs.all (fun x => decide (x ∈ defs.map (·.1))) &&
-  defs.all (fun q => (core? θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 &&
-      (opsIn q.2.1 (θ q.1)).all (firstOrder? θ) && !decide (q.1 ∈ Rs)) ||
-    (q.2.1.isEmpty && decide (q.1 ∈ S) && setE? θ (opsOf defs S) Rs q.2.2 && !decide (q.1 ∈ Rs)) ||
-    (q.2.1.isEmpty && decide (q.1 ∈ S) && decide (q.1 ∈ Rs) && natRecOk? θ (opsOf defs S) Rs q.1 q.2.2) ||
-    (decide (q.1 ∈ Rs) && (!q.2.1.isEmpty || !decide (q.1 ∈ S)))) &&
+  defs.all (defOk? θ defs S Rs) &&
   laterOk? defs
 
 theorem modOk?_sound {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
     {vars S Rs : List _root_.String} (h : modOk? θ Γ defs vars S Rs = true) : ModOk θ Γ defs vars S Rs := by
-  simp only [modOk?, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, Bool.not_eq_true',
+  simp only [modOk?, defOk?, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, Bool.not_eq_true',
     decide_eq_false_iff_not, decide_eq_true_eq, List.isEmpty_iff] at h
   obtain ⟨⟨⟨⟨⟨⟨hv, hΓ⟩, hn⟩, hr⟩, hRs⟩, hc⟩, hm⟩ := h
   refine ⟨hv, fun p hp => ⟨(hΓ p hp).1.1, (hΓ p hp).1.2, groundCanon?_sound (hΓ p hp).2⟩, hn,
@@ -771,15 +777,18 @@ theorem invOk?_sound {O R : List _root_.String} {defs : List (_root_.String × L
     · cases h
   · cases h
 
+/-- Whether a part of the initial predicate is of the fragment. -/
+def initOk? (θ : _root_.String → List Bool) (O R : List _root_.String) : Formula → Bool
+  | .atom (e, ρ) _ => ρ.isEmpty && core? θ O R e
+  | _ => false
+
 /-- Whether what `ref model` checks of the module is of the fragment: its
 initial predicate's conjuncts, its actions and constraints, with no
 universe. -/
 def specOk? (θ : _root_.String → List Bool) (O R : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) (md : Ref.Model) : Bool :=
   md.univ.isNone &&
-  md.init.all (fun f => match f with
-    | .atom (e, ρ) _ => ρ.isEmpty && core? θ O R e
-    | _ => false) &&
+  md.init.all (initOk? θ O R) &&
   md.box.all (fun a => a.2.isEmpty && core? θ O R a.1) &&
   md.constraints.all (invOk? θ O R defs) && md.actionConstraints.all (invOk? θ O R defs)
 
@@ -788,8 +797,7 @@ theorem specOk?_sound {O R : List _root_.String} {defs : List (_root_.String × 
     md.univ = none ∧ (∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ O R e) ∧
     (∀ a ∈ md.box, a.2 = [] ∧ Core θ O R a.1) ∧
     (∀ e ∈ md.constraints, InvE θ O R defs e) ∧ (∀ e ∈ md.actionConstraints, InvE θ O R defs e) := by
-  simp only [specOk?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff,
-    List.mem_append] at h
+  simp only [specOk?, initOk?, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff] at h
   obtain ⟨⟨⟨⟨hu, hi⟩, hb⟩, hk⟩, hak⟩ := h
   refine ⟨hu, fun f hf => ?_, fun a ha => ⟨(hb a ha).1, core?_sound (hb a ha).2⟩,
     fun e h => invOk?_sound (hk e h), fun e h => invOk?_sound (hak e h)⟩
@@ -1211,12 +1219,41 @@ theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Mode
     exact ⟨h2, h3, hs, ho, hm, hp⟩
   · cases h
 
+/-- Where `fragmentOf?` finds `m`, `cfg` and what `ref model` checks of
+them not of the fragment, the first part that is not. -/
+def fragmentWhy (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : _root_.String :=
+  let all := substDefs cfg.allSubsts m.defs ++ m.defs
+  let consts := cfg.consts.map (·.1)
+  let order := topo ((all.foldl (fun acc q => if acc.any (·.1 == q.1) then acc else acc ++ [q]) []).filter
+    fun q => !decide (q.1 ∈ consts))
+  let defs := reorder all order
+  let θ := kindsOf defs
+  let S := (setsOf θ defs).1
+  let Rs := (setsOf θ defs).2
+  let O := opsOf defs S
+  if !cfg.modConsts.isEmpty then "a constant of an instance the configuration sets" else
+  if !cfg.rows.isEmpty then "an operator the configuration defines by rows" else
+  match cfg.allSubsts.find? (fun p => decide (p.2 ∈ consts) || !decide (p.2 ∈ m.defs.map (·.1))) with
+  | some (x, y) => s!"the substitution {x} <- {y}"
+  | none =>
+  match all.find? (fun q => !decide (q.1 ∈ order) && !decide (q.1 ∈ consts)) with
+  | some q => s!"{q.1}, which applies itself through others"
+  | none =>
+  match defs.find? (fun q => !defOk? θ defs S Rs q) with
+  | some q => s!"the definition {q.1}"
+  | none =>
+  if !modOk? θ (constsOf w.defs all.length) defs m.vars S Rs then "the module's names or constants" else
+  if md.univ.isSome then "the universe" else
+  if !md.init.all (initOk? θ O Rs) then "the initial predicate" else
+  if !md.box.all (fun a => a.2.isEmpty && core? θ O Rs a.1) then "the next-state action" else
+  if !md.constraints.all (invOk? θ O Rs defs) then "a constraint" else "an action constraint"
+
 /-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
 above says it is right in every model of TLAPS's axioms: the invariants,
 deadlock and each property, one line each. -/
 def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) : List _root_.String :=
   match fragmentOf? m cfg w md with
-  | none => ["not proved: the module or what is checked of it is not of the fragment"]
+  | none => [s!"not proved: {fragmentWhy m cfg w md} is not of the fragment"]
   | some (order, S, Rs) =>
     let θ := kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order

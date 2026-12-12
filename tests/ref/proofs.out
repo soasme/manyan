@@ -59,9 +59,9 @@ property Done proved
 Nested
 property Done proved
 Table
-not proved: the module or what is checked of it is not of the fragment
+not proved: an operator the configuration defines by rows is not of the fragment
 Primed
-not proved: the module or what is checked of it is not of the fragment
+not proved: the next-state action is not of the fragment
 Forms
 invariant Inv not proved
 invariant Small proved
@@ -90,12 +90,12 @@ property P proved
 Order
 deadlock proved
 PrimedEnabled
-not proved: the module or what is checked of it is not of the fragment
+not proved: the next-state action is not of the fragment
 Undecided
 invariant Inv proved
 deadlock proved
 OpConst
-not proved: the module or what is checked of it is not of the fragment
+not proved: the substitution Plus <- + is not of the fragment
 Preamble
 deadlock proved
 LetInstance
