@@ -19176,9 +19176,20 @@ FRUN(fr_in) {
     Value *x = RUN(f->a[0]), *t = x ? RUN(f->a[1]) : NULL;
     return t ? BOOLV(fast_in(x, t) == !f->i) : NULL;   /* i: \notin */
 }
+static inline Value *apply_node(Fast *f, Value *g, Value *x);
 FRUN(fr_apply) {
     Value *g = RUN(f->a[0]), *x = g ? RUN(f->a[1]) : NULL;
-    if (!x) return NULL;
+    return x ? apply_node(f, g, x) : NULL;
+}
+FRUN(fr_apply_var) {   /* fr_apply of a variable, v[x] */
+    Value *g = cur_state[f->a[0]->i], *x = g ? RUN(f->a[1]) : NULL;
+    return x ? apply_node(f, g, x) : NULL;
+}
+FRUN(fr_apply_var_slot) {   /* v[x], x a slot */
+    Value *g = cur_state[f->a[0]->i], *x = s[f->a[1]->i];
+    return g && x ? apply_node(f, g, x) : NULL;
+}
+static inline Value *apply_node(Fast *f, Value *g, Value *x) {
     if (g->kind == V_TUPLE && x->kind == V_INT && x->u.i >= 1 && x->u.i <= g->n) return g->u.fcn.vals[x->u.i - 1];
     if (g->kind == V_LAMBDA) return lambda_apply(g, x);   /* as fcn_apply */
     if (g->kind == V_FCN && g->n && (x->kind == V_INT || x->kind == V_MODEL) && g->u.fcn.keys[0]->kind == x->kind &&
@@ -19191,9 +19202,11 @@ FRUN(fr_apply) {
             if (g->u.fcn.keys[i]->kind == x->kind && g->u.fcn.keys[i]->u.i == x->u.i) return g->u.fcn.vals[i];
     return fcn_apply(g, x, f->e);
 }
-FRUN(fr_dot) {
-    Value *r = RUN(f->a[0]);
-    if (!r || r->kind != V_FCN || r->made != MADE_RECORD) return NULL;
+static inline Value *dot_node(Fast *f, Value *r);
+FRUN(fr_dot) { Value *r = RUN(f->a[0]); return r ? dot_node(f, r) : NULL; }
+FRUN(fr_dot_slot) { Value *r = s[f->a[0]->i]; return r ? dot_node(f, r) : NULL; }   /* r.a, r a slot */
+static inline Value *dot_node(Fast *f, Value *r) {
+    if (r->kind != V_FCN || r->made != MADE_RECORD) return NULL;
     Value *field = f->v;
     int i = f->e->field;
     if (i < 0 || i >= r->n || r->u.fcn.keys[i] != field) f->e->field = i = fcn_index(r, field);
@@ -20106,6 +20119,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
             f = fast_node(fr_apply, 2);
             if (!(f->a[0] = fast_compile(e->args[0], env)) || !(f->a[1] = fast_args(fr_tuple, e->args + 1, e->n - 1, env))) return NULL;
         }
+        if (f->a[0]->run == fr_var) f->run = f->a[1]->run == fr_slot ? fr_apply_var_slot : fr_apply_var;
         f->e = e;
         return f;
     }
@@ -20167,6 +20181,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     case X_DOT:
         if (!(f = fast_args(fr_dot, e->args, 1, env))) return NULL;
         f->e = e, f->v = mk_str(e->op);
+        if (f->a[0]->run == fr_slot) f->run = fr_dot_slot;
         return f;
     case X_FORALL: case X_EXISTS: {
         int names = 0;
@@ -20966,7 +20981,7 @@ static void guard_find(FastAct *fa, Value **s) {
     fa->guarded = -1;
     if (g->gen != gn_formula) return;
     Fast *q = gform(g), *ap = q->a[0], *key, *label = q->a[1];
-    if ((q->run != fr_eq && q->run != fr_eq_atom) || q->i || label->run != fr_const || label->v->kind != V_STR || ap->run != fr_apply ||
+    if ((q->run != fr_eq && q->run != fr_eq_atom) || q->i || label->run != fr_const || label->v->kind != V_STR || (ap->run != fr_apply && ap->run != fr_apply_var && ap->run != fr_apply_var_slot) ||
         ap->a[0]->run != fr_var || ((key = ap->a[1])->run != fr_const && key->run != fr_envref)) return;
     Value *k = RUN(key);
     if (!k || k->kind > V_MODEL) return;
