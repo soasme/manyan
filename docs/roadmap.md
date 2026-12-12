@@ -265,6 +265,19 @@ TypeScript code already do through `manyan.h`.
    otherwise, and membership in sets of sets, which change `sem` itself
    ([lean/README.md](../lean/README.md)).
 
+5. **The search on every core.** The workers expand a level's states,
+   but the one process merges every successor they find, in order, so
+   a large model gains little past a few workers: in December 2026, of
+   tlaplus/Examples on an M-series laptop, eight workers took 338 s
+   where one took 363 s; MCKVSSafetyMedium (17.2M states) 150 s where
+   one took 227 s. To keep TLC's counts, order and first violation
+   without that merge: one seen table the workers share, by
+   compare-and-swap; each new state with its position, its parent's
+   index in the level then its own among the parent's successors, the
+   least kept where several find it; the level's new states sorted by
+   position once it is done, which is one process's order; a violation
+   cutting the level at the least position. Init's slices the same way.
+
 ## Considering
 
 ### TLAPS
