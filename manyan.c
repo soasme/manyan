@@ -21609,7 +21609,7 @@ static void print_counts_after(int s) {
 /* The warning, as the check starts, that why keeps it to one process
    though -workers asks for more. */
 static void one_process(const char *why) {
-    fprintf(stderr, "manyan: warning: with %s, one process checks the model, whatever -workers says (docs/manual.md, Workers)\n", why);
+    fprintf(stderr, "manyan: warning: with %s, one process checks the model, whatever -workers says (https://manyan.julin.ai/manual/workers/)\n", why);
 }
 
 /* TLC's report of the search's progress each minute, the first after a
@@ -21631,7 +21631,7 @@ static void progress(void) {
             grouped(nstates, d), grouped((int64_t)((double)(nstates - progress_distinct) / minutes), dm), grouped(nstates - expanded, l));
     fflush(stdout);
     if (!progress_noted && given_back * 2 > expanded - progress_expanded)
-        fprintf(stderr, "manyan: the workers gave back %lld of the %lld states expanded in the last minute, for one process to expand (docs/manual.md, Workers)\n",
+        fprintf(stderr, "manyan: the workers gave back %lld of the %lld states expanded in the last minute, for one process to expand (https://manyan.julin.ai/manual/workers/)\n",
                 (long long)given_back, (long long)(expanded - progress_expanded)), progress_noted = 1;
     given_back = 0;
     progress_from_now();
@@ -21732,6 +21732,9 @@ static int expand_successors(int idx) {
    state whose invariants failed, itself, so it reports exactly what one
    process would. */
 #define PARALLEL_LEVEL 256    /* smaller levels are expanded by the search alone */
+#ifndef CLAIMS_LOG2
+#define CLAIMS_LOG2 27        /* the claim table's most entries, as a power of two */
+#endif
 #define BATCH 32
 #define CLAIM_CHUNK 64
 #define STORE_CHUNK (1 << 16)
@@ -21770,7 +21773,7 @@ static char **results;   /* each worker's region */
 static int (*to_worker)[2], (*from_worker)[2];
 static pid_t *worker_pids;
 static int workers_running, forked_fp_gen;
-static double growth = 1;      /* new states per state expanded, on the last level */
+static double growth = 1;      /* successors per state expanded, on the last level: at most its new states */
 static size_t max_claims, results_size;
 static size_t *tallies_at;   /* where each worker's tallies are in its results, as its level ended */
 
@@ -21882,7 +21885,7 @@ static void share_search(void) {
     intern_region_size = ((size_t)1 << 34) >> shift;
     intern_region = shared(intern_region_size);
     batches = shared(sizeof(Batch) * (size_t)(capstates / BATCH + 1));
-    max_claims = ((size_t)1 << 27) >> shift;
+    max_claims = ((size_t)1 << CLAIMS_LOG2) >> shift;
     claims = shared(sizeof(Claim) * max_claims);
     results_size = ((size_t)1 << 34) >> shift;
     results = xmalloc(sizeof(char *) * (size_t)nworkers);
@@ -22332,7 +22335,7 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
 }
 
 /* A level in parts whose new states fit the claim table, by the last
-   level's growth: the workers give back what does not fit, for the
+   level's successors: the workers give back what does not fit, for the
    search to expand alone, and a part that ran out halves the next. */
 static int expand_level(int lo, int hi) {
     double g = growth > 1 ? growth : 1;
@@ -23351,6 +23354,7 @@ static int search(void) {
     int last = validating ? trace_lines()->n : INT_MAX;   /* the trace's last level: no step of it leaves there */
     for (int lo = start; lo < nstates;) {
         int depth = state_depth(lo), hi = depth < nlevels ? level_at[depth] : nstates, status = 0;   /* its level's end */
+        int64_t generated_before = generated;
         if (depth >= last) break;
         if (nworkers > 1 && hi - lo >= PARALLEL_LEVEL && !exit_requested) status = expand_level(lo, hi);
         else for (int idx = lo; idx < hi && !status && !exit_requested; idx++)
@@ -23361,7 +23365,7 @@ static int search(void) {
             }
         if (status) return status;
         if (exit_requested) break;
-        growth = (double)(nstates - hi) / (hi - lo);
+        growth = (double)(generated - generated_before) / (hi - lo);
         lo = hi;
         live_watch(lo);
         let_go(lo);
