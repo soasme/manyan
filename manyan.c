@@ -19085,6 +19085,11 @@ FRUN(fr_eq) {
     Value *x = RUN(f->a[0]), *y = x ? RUN(f->a[1]) : NULL;
     return y ? BOOLV(fast_eq(x, y) == !f->i) : NULL;   /* i: # */
 }
+FRUN(fr_eq_atom) {   /* fr_eq, the right operand an atom */
+    Value *x = RUN(f->a[0]), *k = f->a[1]->v;
+    if (!x) return NULL;
+    return BOOLV((x->kind == k->kind ? x->u.i == k->u.i : fast_eq(x, k)) == !f->i);
+}
 /* x \in t as set_member finds it, with no error where it has none: the
    common shapes here, in its order, any other by it. */
 static int fast_in(Value *x, Value *t) {
@@ -19214,6 +19219,21 @@ FRUN(fr_intop) {
     }
     return NULL;
 }
+/* fr_intop of one operator, the right operand a number: x < k, x + k, ... */
+#define FR_INTK(name, expr)   \
+    FRUN(name) {   \
+        Value *x = RUN(f->a[0]);   \
+        if (!x || x->kind != V_INT) return NULL;   \
+        int64_t a = x->u.i, b = f->a[1]->v->u.i, v; (void)v;   \
+        expr;   \
+    }
+FR_INTK(fr_lt_k, return BOOLV(a < b))
+FR_INTK(fr_le_k, return BOOLV(a <= b))
+FR_INTK(fr_gt_k, return BOOLV(a > b))
+FR_INTK(fr_ge_k, return BOOLV(a >= b))
+FR_INTK(fr_add_k, return !__builtin_add_overflow(a, b, &v) && int_fits(v) ? mk_int(v) : NULL)
+FR_INTK(fr_sub_k, return !__builtin_sub_overflow(a, b, &v) && int_fits(v) ? mk_int(v) : NULL)
+
 /* A definition without parameters, of state level: TRUE or FALSE, once for a state. */
 FRUN(fr_kept) {   /* its own i slots, as checks share it */
     if (f->stamp == fast_stamp) return f->v;
@@ -19972,6 +19992,11 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (d->intop && e->n == 2 && !d->replacement) {
             if (!(f = fast_args(fr_intop, e->args, 2, env))) return NULL;
             f->i = d->intop;
+            if (f->a[1]->run == fr_const && f->a[1]->v->kind == V_INT) {
+                FastFn k = f->i == '<' ? fr_lt_k : f->i == 'l' ? fr_le_k : f->i == '>' ? fr_gt_k : f->i == 'g' ? fr_ge_k
+                         : f->i == '+' ? fr_add_k : f->i == '-' ? fr_sub_k : NULL;
+                if (k) f->run = k;
+            }
             return f;
         }
         if (d->native && !d->replacement && !d->api && fast_native(d->native) && e->n == d->nparams) {
@@ -20037,6 +20062,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
         if (!(f = fast_args(fr_eq, e->args, 2, env))) return NULL;
         f->i = e->kind == K_NEQ;
         if (f->a[1]->run == fr_except && f->a[1]->i == 1 && f->a[1]->slot[0] == 1) f->run = fr_eq_except;
+        else if (f->a[1]->run == fr_const && fast_atom(f->a[1]->v)) f->run = fr_eq_atom;
         return f;
     case K_IN: case K_NOTIN:
         if (e->args[1]->kind == K_DOMAIN) {
@@ -20940,7 +20966,7 @@ static void guard_find(FastAct *fa, Value **s) {
     fa->guarded = -1;
     if (g->gen != gn_formula) return;
     Fast *q = gform(g), *ap = q->a[0], *key, *label = q->a[1];
-    if (q->run != fr_eq || q->i || label->run != fr_const || label->v->kind != V_STR || ap->run != fr_apply ||
+    if ((q->run != fr_eq && q->run != fr_eq_atom) || q->i || label->run != fr_const || label->v->kind != V_STR || ap->run != fr_apply ||
         ap->a[0]->run != fr_var || ((key = ap->a[1])->run != fr_const && key->run != fr_envref)) return;
     Value *k = RUN(key);
     if (!k || k->kind > V_MODEL) return;
