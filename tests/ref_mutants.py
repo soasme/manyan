@@ -238,8 +238,8 @@ MUTANTS = [
      'pure ((← show_ p).shut, ← show_ a)', 'pure ((← show_ p).s, ← show_ a)'),
     ("a parameter named as a definition not named apart", 'Ref/Check.lean',
      'if clash.isEmpty then (x, ps, e) else', 'if true then (x, ps, e) else'),
-    ("a subscript any name, not only Nat, Int and STRING", 'Ref/Spec/Decide.lean',
-     '| .name x => decide (x ∈ ["Nat", "Int", "STRING"])', '| .name _ => true'),
+    ("STRING not of constant level", 'Ref/Sem.lean',
+     '!c.w.vars.contains x && ["Nat", "Int", "STRING", "BOOLEAN"].contains x', '!c.w.vars.contains x && ["Nat", "Int", "BOOLEAN"].contains x'),
 ]
 
 def failing():
