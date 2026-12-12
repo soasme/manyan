@@ -208,7 +208,7 @@ def coreOps : List _root_.String :=
   ["IF", "~", "/\\", "\\/", "=>", "<=>", "=", "#", "\\in", "\\notin", "{}",
    "+", "-", "*", "<", "<=", ">", ">=", "-.", "<<>>", "..", "DOMAIN", "app",
    "\\subseteq", "\\cup", "\\cap", "\\", "Len", "\\div", "%", "\\supseteq", "\\subset", "\\supset",
-   "UNION"]
+   "UNION", ":>", "@@"]
 
 omit h in
 /-- A list of values standing for a list's elements. -/
@@ -542,6 +542,13 @@ theorem strict1_tail : c.strict1 "Tail" a = (do
     | _ :: rest => pure (Ref.tuple rest)) := by unfold Ctx.strict1; rfl
 theorem strict2_append : c.strict2 "Append" a b = (do pure (Ref.tuple ((← Ctx.seqArg a) ++ [b]))) := by
   unfold Ctx.strict2; rfl
+theorem strict2_oneArg : c.strict2 ":>" a b = pure (.fcn [(a, b)]) := by unfold Ctx.strict2; rfl
+theorem strict2_extend : c.strict2 "@@" a b = (match a, b with
+    | .fcn f, .fcn g => do
+      let rest ← g.filterM fun (k, _) => (! ·) <$> anyOf (f.map fun (k', _) => c.eq k k')
+      pure (.fcn (f ++ rest))
+    | _, _ => if a.isFcn && b.isFcn then unknown "@@ of a function not enumerated"
+              else unknown "@@ of a value whose domain TLA⁺ leaves open") := by unfold Ctx.strict2; rfl
 theorem strict1_union : c.strict1 "UNION" a = (do
     let members ← asSet a
     if !members.all Val.isSet then unknown "UNION of values whose elements TLA⁺ leaves open" else
@@ -1323,6 +1330,120 @@ theorem append_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι
     concat_seqOf h n1 f1 (seqOf_Len_apply h _).1 (seqOf_Len_apply h _).2, ← List.map_append, ← tuple_eq h]
   exact r
 
+omit hι hc in
+theorem oneArg_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 ":>" a b = .ok r) : Rep M ι r (M.op ":>" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_oneArg] at e; cases e
+  refine ⟨.fcn (fun p hp => ?_) (fun p hp => ?_) (fun p hp q hq _ => ?_), wf_fcn.2 ⟨fun p hp => ?_, by simp⟩, ?_⟩
+  · simp only [List.mem_singleton] at hp; subst hp; exact ra.1
+  · simp only [List.mem_singleton] at hp; subst hp; exact rb.1
+  · simp only [List.mem_singleton] at hp hq; subst hp hq; exact feq_refl rb.1
+  · simp only [List.mem_singleton] at hp; subst hp; exact ⟨ra.2.1, rb.2.1⟩
+  · show M.Fcn (M.enum [M.ofVal ι a]) (fun _ => M.ofVal ι b) = _
+    rw [ofVal_fcn]
+    apply Fcn_congr h; intro z hz
+    simp only [List.map_cons, List.map_nil, holds_mem_enum h, List.mem_singleton] at hz ⊢
+    subst hz
+    exact (lookup_ofVal (g := [(a, b)]) (by simp) (.head _)).symm
+
+/-- `f @@ g`'s graph: `f`'s, then the pairs of `g` whose keys ref finds
+apart from all of `f`'s. -/
+theorem extend_rep {a b r : Val} (ra : Rep M ι a (M.ofVal ι a)) (rb : Rep M ι b (M.ofVal ι b))
+    (e : c.strict2 "@@" a b = .ok r) : Rep M ι r (M.op "@@" [M.ofVal ι a, M.ofVal ι b]) := by
+  rw [strict2_extend] at e
+  obtain ⟨ga, wa, -⟩ := ra
+  obtain ⟨gb, wb, -⟩ := rb
+  cases ga with
+  | @fcn f fk fv ff =>
+    cases gb with
+    | @fcn g gk gv gf =>
+      obtain ⟨rest, er, e⟩ := bind_ok e
+      cases e
+      have wf := wf_fcn.1 wa
+      have wg := wf_fcn.1 wb
+      -- the test `filterM` makes of a pair of `g`: its key apart from all of `f`'s
+      have test : ∀ q ∈ g, ∀ t, (match q with | (k, _) => (! ·) <$> anyOf (f.map fun (k', _) => c.eq k k') : Ref.M Bool) = .ok t →
+          (t = true ↔ ∀ p ∈ f, M.ofVal ι q.1 ≠ M.ofVal ι p.1) := by
+        intro q hq t et
+        obtain ⟨k, v⟩ := q
+        obtain ⟨u, eu, et⟩ := bind_ok et
+        cases et
+        cases u
+        · simp only [Bool.not_false, true_iff]
+          intro p hp
+          have := anyOf_false eu _ (List.mem_map_of_mem (f := fun (x : Val × Val) => c.eq k x.1) hp)
+          exact fun eq => by
+            have := (eq_sound h hι w n (gk _ hq) (fk p hp) (wg.1 _ hq).1 (wf.1 p hp).1 (hc ▸ this)).2 eq
+            cases this
+        · simp only [Bool.not_true, Bool.false_eq_true, false_iff, Classical.not_forall, Classical.not_not]
+          obtain ⟨m, hm, em⟩ := anyOf_true eu
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hm
+          exact ⟨p, hp, (eq_sound h hι w n (gk _ hq) (fk p hp) (wg.1 _ hq).1 (wf.1 p hp).1 (hc ▸ em)).1 rfl⟩
+      have inRest : ∀ q, q ∈ rest ↔ q ∈ g ∧ ∀ p ∈ f, M.ofVal ι q.1 ≠ M.ofVal ι p.1 := fun q => by
+        rw [filterM_ok er q]
+        constructor
+        · rintro ⟨hq, et⟩; exact ⟨hq, (test q hq true et).1 rfl⟩
+        · rintro ⟨hq, ha⟩
+          obtain ⟨t, et⟩ := filterM_total er q hq
+          cases (test q hq t et).2 ha
+          exact ⟨hq, et⟩
+      have sub : rest.Sublist g := by
+        classical
+        rw [filterM_eq (q := fun q => decide (q ∈ rest)) (fun q hq t et => by
+          cases t with
+          | true => exact (decide_eq_true ((filterM_ok er q).2 ⟨hq, et⟩)).symm
+          | false => exact (decide_eq_false fun hm => by
+              have := ((filterM_ok er q).1 hm).2; rw [et] at this; cases this).symm) er]
+        exact List.filter_sublist
+      have nd : ((f ++ rest).map fun p => M.ofVal ι p.1).Nodup := by
+        rw [List.map_append, List.nodup_append]
+        refine ⟨wf.2, (sub.map _).nodup wg.2, fun x hx y hy exy => ?_⟩
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
+        obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hy
+        exact (inRest q).1 hq |>.2 p hp exy.symm
+      have mem : ∀ p ∈ f ++ rest, p ∈ f ∨ p ∈ g := fun p hp =>
+        (List.mem_append.1 hp).imp id fun hp => ((inRest p).1 hp).1
+      refine ⟨.fcn (fun p hp => (mem p hp).elim (fk p) (gk p)) (fun p hp => (mem p hp).elim (fv p) (gv p))
+        (fun p hp q hq fe => ?_), wf_fcn.2 ⟨fun p hp => (mem p hp).elim (wf.1 p) (wg.1 p), nd⟩, ?_⟩
+      · rcases List.mem_append.1 hp with hp | hp <;> rcases List.mem_append.1 hq with hq | hq
+        · exact ff p hp q hq fe
+        · exact absurd (feq_sound h (wf.1 p hp).1 (wg.1 q ((inRest q).1 hq).1).1 fe).symm (((inRest q).1 hq).2 p hp)
+        · exact absurd (feq_sound h (wg.1 p ((inRest p).1 hp).1).1 (wf.1 q hq).1 fe) (((inRest p).1 hp).2 q hq)
+        · exact gf p ((inRest p).1 hp).1 q ((inRest q).1 hq).1 fe
+      · show M.extend _ _ = _
+        simp only [extend, ofVal_fcn, DOMAIN_Fcn h]
+        have hdom : M.union (M.enum (f.map fun p => M.ofVal ι p.1)) (M.enum (g.map fun p => M.ofVal ι p.1)) =
+            M.enum ((f ++ rest).map fun p => M.ofVal ι p.1) := by
+          apply ext h; intro z
+          rw [holds_mem_union h, holds_mem_enum h, holds_mem_enum h, holds_mem_enum h, List.map_append, List.mem_append]
+          constructor
+          · rintro (hz | hz)
+            · exact .inl hz
+            · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hz
+              by_cases ha : ∀ p ∈ f, M.ofVal ι q.1 ≠ M.ofVal ι p.1
+              · exact .inr (List.mem_map_of_mem ((inRest q).2 ⟨hq, ha⟩))
+              · simp only [Classical.not_forall, Classical.not_not] at ha
+                obtain ⟨p, hp, ep⟩ := ha
+                exact .inl (ep ▸ List.mem_map_of_mem hp)
+          · rintro (hz | hz)
+            · exact .inl hz
+            · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hz
+              exact .inr (List.mem_map_of_mem ((inRest q).1 hq).1)
+        rw [hdom]
+        apply Fcn_congr h; intro z hz
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
+        rw [lookup_ofVal nd hp]
+        rcases List.mem_append.1 hp with hp' | hp'
+        · rw [cond_pos ((holds_mem_enum h).2 (List.mem_map_of_mem (f := fun p => M.ofVal ι p.1) hp')),
+            Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem hp')), lookup_ofVal wf.2 hp']
+        · have hq := (inRest p).1 hp'
+          rw [cond_neg (fun hm => by
+              obtain ⟨p', hp'', ep⟩ := List.mem_map.1 ((holds_mem_enum h).1 hm)
+              exact hq.2 p' hp'' ep.symm),
+            Fcn_apply h ((holds_mem_enum h).2 (List.mem_map_of_mem hq.1)), lookup_ofVal wg.2 hq.1]
+    | _ => (try simp only at e) <;> (split at e <;> cases e)
+  | _ => cases b <;> (try simp only at e) <;> (split at e <;> cases e)
+
 /-- The strict operators the theorem covers, of values that stand for their operands. -/
 theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ coreOps)
     (hvs : ∀ v ∈ vs, Ground v ∧ M.Wf ι v)
@@ -1330,7 +1451,7 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
   have rep : ∀ v ∈ vs, Rep M ι v (M.ofVal ι v) := fun v hv => ⟨(hvs v hv).1, (hvs v hv).2, rfl⟩
   simp only [coreOps, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals unfold Ctx.strict at e; split at e
   all_goals first | contradiction | (simp at *; done) | skip
   all_goals first
@@ -1357,6 +1478,8 @@ theorem strict_rep {o : _root_.String} {vs : List Val} {r : Val} (ho : o ∈ cor
     | exact subset_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact supset_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
     | exact union_rep h hι hc (rep _ (.head _)) e
+    | exact oneArg_rep h (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
+    | exact extend_rep h hι hc (rep _ (.head _)) (rep _ (.tail _ (.head _))) e
 
 end
 

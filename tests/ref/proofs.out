@@ -248,3 +248,6 @@ invariant TypeOK proved
 invariant Short proved
 invariant Moves proved
 deadlock proved
+Extend
+invariant TypeOK proved
+invariant Within proved
