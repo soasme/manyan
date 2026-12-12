@@ -358,6 +358,8 @@ inductive Core (θ : _root_.String → List Bool) : List _root_.String → List 
   | unchanged {O R e} : Core θ O R e → Core θ O R (.op "UNCHANGED" [e])
   | boxAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "[A]_" [a, v])
   | angleAct {O R a v} : Core θ O R a → Core θ O R v → Core θ O R (.op "<<A>>_" [a, v])
+  | boxSet {O R a x} : Core θ O R a → x ∈ ["Nat", "Int", "STRING"] → Core θ O R (.op "[A]_" [a, .name x])
+  | angleSet {O R a x} : Core θ O R a → x ∈ ["Nat", "Int", "STRING"] → Core θ O R (.op "<<A>>_" [a, .name x])
   | memSet {O R o a S} : (o = "\\in" ∨ o = "\\notin") → Core θ O R a → SetE θ O R S → Core θ O R (.op o [a, S])
   | subSet {O R a S} : SetE θ O R a → SetE θ O R S → Core θ O R (.op "\\subseteq" [a, S])
   | pre {O R o} {args : List Expr} : (o, args.length) ∈ preOps → (∀ a ∈ args, Core θ O R a) → Core θ O R (.op o args)
@@ -398,6 +400,15 @@ inductive SetE (θ : _root_.String → List Bool) : List _root_.String → List 
   | filter {O R x s p} : x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R p → SetE θ O R (.bind .filter x s p)
   | ite {O R p a b} : Core θ O R p → SetE θ O R a → SetE θ O R b → SetE θ O R (.op "IF" [p, a, b])
 end
+
+omit h in
+/-- `Nat`, `Int` and `STRING`, the subscripts of `Core.boxSet`, are set expressions. -/
+theorem SetE.builtin {θ O R x} (hx : x ∈ ["Nat", "Int", "STRING"]) : SetE θ O R (.name x) := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | rfl
+  · exact .nat
+  · exact .int
+  · exact .string
 
 /-- What `LET f[x \in Nat] == IF x = 0 THEN a ELSE b` asks of `f`, `x`,
 `a` and `b`: `f` applied in `a` nowhere, in `b` only at `x - 1`. -/
@@ -936,6 +947,9 @@ theorem den_pred {O R : List _root_.String} {e : Expr} (ce : Core θ O R e) {k f
   | .prime ce | .unchanged ce => exact den_pred_op1 a hp (fun h' => den_pred ce h' a) ce.not_lambda
   | .boxAct ca cv | .angleAct ca cv =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred cv h' a) ca.not_lambda cv.not_lambda
+  | .boxSet ca _ | .angleSet ca _ =>
+    exact den_pred_op2 a hp (fun h' => den_pred ca h' a)
+      (fun h' => by cases h' with | name h1 h2 => rw [den, den, a.other _ h1 h2]) ca.not_lambda (by simp)
   | .memSet _ ca cs =>
     exact den_pred_op2 a hp (fun h' => den_pred ca h' a) (fun h' => den_pred_set cs h' a) ca.not_lambda cs.not_lambda
   | .preSet _ cs => exact den_pred_op1 a hp (fun h' => den_pred_set cs h' a) cs.not_lambda
@@ -1549,10 +1563,10 @@ theorem const_den {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' e} (hr : EnvRe
     | unchanged =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "UNCHANGED" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
-    | boxAct =>
+    | boxAct | boxSet =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
-    | angleAct =>
+    | angleAct | angleSet =>
       obtain ⟨l1, -⟩ := hr.lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
       simp [Ctx.constLevel, lookup_eq, hw, l1, Ctx.strictOps] at hk
     | @memSet _ _ o a S ho' ca cs =>
@@ -2106,6 +2120,32 @@ theorem unchanged_rep {n N O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) 
   · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
 
 
+/-- `UNCHANGED x` of `x` one of `Nat`, `Int` and `STRING`, which ref finds
+of constant level and so TRUE without evaluating it: the set is the same
+in the next state. -/
+theorem unchanged_builtin {n N O R} {σ : St} {m : Moment U} (hs : StRep M ι σ m) {ρ : Env} {ρ' : Scope U}
+    (hr : EnvRep M ι θ Δ Δ' w N O R ρ ρ') {x : _root_.String} (hx : x ∈ ["Nat", "Int", "STRING"])
+    {b : Bool} (eb : (tie Oracle.exec w n).unchanged σ ρ (.name x) = .ok b) :
+    Rep M ι (.bool b) (M.eq (M.prime (M.den ρ' (.name x)) m) (M.den ρ' (.name x) m)) := by
+  obtain ⟨cur, nxt, p⟩ := σ
+  obtain ⟨hp, -, -⟩ := hs
+  have hk : (tie Oracle.exec w n).constLevel 100 ρ (.name x) = true := by
+    have hx' : x = "Nat" ∨ x = "Int" ∨ x = "STRING" := by simpa using hx
+    obtain ⟨l1, -⟩ := hr.lookup_op (o := x) (by rcases hx' with rfl | rfl | rfl <;> simp [reserved])
+      (by rcases hx' with rfl | rfl | rfl <;> decide) (by rcases hx' with rfl | rfl | rfl <;> decide)
+    have hxv := hv x (by rcases hx' with rfl | rfl | rfl <;> simp)
+    simp only [Ctx.constLevel, lookup_eq, hw, l1, tie_w]
+    rcases hx' with rfl | rfl | rfl <;> simp [hxv]
+  unfold Ctx.unchanged at eb
+  cases p
+  · simp only [St.primed, Bool.false_eq_true, ↓reduceIte, hk] at eb
+    cases eb
+    have hmp : m.primed = false := by cases e : m.primed; rfl; exact absurd (hp e) (by simp)
+    unfold prime; rw [hmp]; simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [const_den_set hw 100 hr (.builtin hx) hk _ m]
+    exact rep_of_holds isBool_eq (by simp [holds_eq])
+  · simp [St.primed, undef, throw, throwThe, MonadExceptOf.throw] at eb
+
 omit h hι hw hv in
 /-- A product kept unevaluated is of its factors. -/
 theorem product_lazy {vs : List Val} {L : Lazy} (e : Ctx.product vs = .ok (.lazy L)) : L = .product vs := by
@@ -2594,6 +2634,40 @@ theorem eval_rep {n N : _root_.Nat}
       rw [eu] at eb'; cases eb'
       have r := unchanged_rep h hι hw hs hr cu (fun σ' m' hs' v' e' => ih σ' m' hs' ρ ρ' u v' hr cu e') eu
       rw [r.2.2, ofVal_bool]
+      cases b0
+      · show M.cond M.FALSE M.FALSE M.TRUE = _; rw [cond_neg not_holds_false]; rfl
+      · show M.cond M.TRUE M.FALSE M.TRUE = _; rw [cond_pos rfl]; rfl
+  | @boxSet _ _ a x ca hx =>
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl : c.lookup ρ "[A]_" = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [op_boxAct c hl] at ev
+    obtain ⟨b, eb, rfl⟩ := bool_map_ok ev
+    rw [den, l2]
+    show Rep M ι _ (M.disj (M.den ρ' a m) (M.eq (M.prime (M.den ρ' (.name x)) m) (M.den ρ' (.name x) m)))
+    subst hc
+    refine rep_ofBool (connective_rep (o := "\\/") (.inr (.inl rfl)) (fun b' eb' => ?_) (fun b' eb' => ?_) eb)
+    · obtain ⟨va, ea, eb'⟩ := bind_ok eb'
+      rw [(ih σ m hs ρ ρ' a va hr ca ea).2.2]; exact asBool_rep b' eb'
+    · rw [(unchanged_builtin h hι hw hv hs hr hx eb').2.2, ofVal_bool]
+  | @angleSet _ _ a x ca hx =>
+    generalize hc : tie Oracle.exec w n = c at ih ev
+    obtain ⟨l1, l2⟩ := hr.lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
+    have hl : c.lookup ρ "<<A>>_" = none := by rw [← hc, lookup_eq, hw, l1]
+    simp only [Ctx.eval] at ev
+    rw [op_angleAct c hl] at ev
+    obtain ⟨b, eb, rfl⟩ := bool_map_ok ev
+    rw [den, l2]
+    show Rep M ι _ (M.conj (M.den ρ' a m) (M.not (M.eq (M.prime (M.den ρ' (.name x)) m) (M.den ρ' (.name x) m))))
+    subst hc
+    refine rep_ofBool (connective_rep (o := "/\\") (.inl rfl) (fun b' eb' => ?_) (fun b' eb' => ?_) eb)
+    · obtain ⟨va, ea, eb'⟩ := bind_ok eb'
+      rw [(ih σ m hs ρ ρ' a va hr ca ea).2.2]; exact asBool_rep b' eb'
+    · rcases eu : (tie Oracle.exec w n).unchanged σ ρ (.name x) with _ | b0
+      · rw [eu] at eb'; cases eb'
+      rw [eu] at eb'; cases eb'
+      rw [(unchanged_builtin h hι hw hv hs hr hx eu).2.2, ofVal_bool]
       cases b0
       · show M.cond M.FALSE M.FALSE M.TRUE = _; rw [cond_neg not_holds_false]; rfl
       · show M.cond M.TRUE M.FALSE M.TRUE = _; rw [cond_pos rfl]; rfl

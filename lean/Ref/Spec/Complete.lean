@@ -86,7 +86,7 @@ theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args))
   | preSet ho _ => exact absurd (by rcases ho with rfl | rfl <;> decide) hf
   | prime => exact absurd (by simp [reserved]) hf
   | unchanged => exact absurd (by simp [reserved]) hf
-  | boxAct | angleAct => exact absurd (by simp [reserved]) hf
+  | boxAct | angleAct | boxSet | angleSet => exact absurd (by simp [reserved]) hf
   | appSelf => exact absurd (reserved_of_core (by decide)) hf
 
 /-- An element of a set ref has is one of its values. -/
@@ -161,9 +161,11 @@ theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w :
   all_goals rw [hl] at h1; cases h1
 
 /-- The arguments of an operator no definition names but `\in`,
-`\subseteq`, `app`, `Cardinality`, `IsFiniteSet`, are of the fragment. -/
+`\subseteq`, `app`, `Cardinality`, `IsFiniteSet`, `[A]_` and `<<A>>_`
+(`Core.act_inv`), are of the fragment. -/
 theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args)) (hO : o ∉ O)
-    (hm : o ∉ ["\\in", "\\notin", "\\subseteq", "app", "Cardinality", "IsFiniteSet"]) : ∀ a ∈ args, Core θ O R a := by
+    (hm : o ∉ ["\\in", "\\notin", "\\subseteq", "app", "Cardinality", "IsFiniteSet", "[A]_", "<<A>>_"]) :
+    ∀ a ∈ args, Core θ O R a := by
   cases ce with
   | op _ hargs => exact hargs
   | call ho _ => exact absurd ho hO
@@ -173,9 +175,21 @@ theorem Core.args_inv {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   | preSet ho => rcases ho with rfl | rfl <;> simp at hm
   | prime c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
   | unchanged c => intro a ha; simp only [List.mem_singleton] at ha; subst ha; exact c
-  | boxAct ca cv | angleAct ca cv =>
-    intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha; rcases ha with rfl | rfl <;> assumption
-  | appSelf => simp at hm
+  | boxAct | angleAct | boxSet | angleSet | appSelf => simp at hm
+
+/-- `[A]_v` and `<<A>>_v`: `A` of the fragment, `v` too or one of `Nat`,
+`Int` and `STRING`. -/
+theorem Core.act_inv {O R o} {a v : Expr} (ce : Core θ O R (.op o [a, v])) (hO : o ∉ O)
+    (ho : o = "[A]_" ∨ o = "<<A>>_") :
+    Core θ O R a ∧ (Core θ O R v ∨ ∃ x ∈ ["Nat", "Int", "STRING"], v = .name x) := by
+  cases ce with
+  | op ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
+  | memSet ho' => rcases ho with rfl | rfl <;> exact absurd ho' (by decide)
+  | pre ho' _ => rcases ho with rfl | rfl <;> exact absurd ho' (by simp only [List.length_cons, List.length_nil]; decide)
+  | call ho' _ => exact absurd ho' hO
+  | subSet | appSelf => simp at ho
+  | boxAct ca cv | angleAct ca cv => exact ⟨ca, .inl cv⟩
+  | boxSet ca hx | angleSet ca hx => exact ⟨ca, .inr ⟨_, hx, rfl⟩⟩
 
 /-- The operators of the fragment no definition names. -/
 theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args)) (hO : o ∉ O) :
@@ -189,8 +203,8 @@ theorem Core.op_known {O R o} {args : List Expr} (ce : Core θ O R (.op o args))
   | preSet ho _ => exact .inr (.inl (by rw [List.length_singleton]; rcases ho with rfl | rfl <;> decide))
   | prime _ => exact .inr (.inr (.inl rfl))
   | unchanged _ => exact .inr (.inr (.inr (.inl rfl)))
-  | boxAct _ _ => exact .inr (.inr (.inr (.inr (.inl rfl))))
-  | angleAct _ _ => exact .inr (.inr (.inr (.inr (.inr rfl))))
+  | boxAct _ _ | boxSet _ _ => exact .inr (.inr (.inr (.inr (.inl rfl))))
+  | angleAct _ _ | angleSet _ _ => exact .inr (.inr (.inr (.inr (.inr rfl))))
   | appSelf => exact .inl (by decide)
 
 /-- `a \in S`: `a` of the fragment, `S` of its sets. -/
@@ -201,7 +215,7 @@ theorem Core.set_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
   | call ho' _ => exact absurd ho' hO
   | memSet _ ca cs => exact ⟨ca, cs⟩
   | pre _ hargs => exact ⟨hargs a (by simp), .core (hargs S (by simp))⟩
-  | subSet | boxAct | angleAct | appSelf => exact absurd ho (by decide)
+  | subSet | boxAct | angleAct | boxSet | angleSet | appSelf => exact absurd ho (by decide)
 
 /-- `a \subseteq S`: `a` and `S` of the fragment's sets. -/
 theorem Core.sub_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO : o ∉ O) (ho : o = "\\subseteq") :
@@ -212,7 +226,7 @@ theorem Core.sub_inv {O R o} {a S : Expr} (ce : Core θ O R (.op o [a, S])) (hO 
   | subSet ca cs => exact ⟨ca, cs⟩
   | pre _ hargs => exact ⟨.core (hargs a (by simp)), .core (hargs S (by simp))⟩
   | memSet ho' => rcases ho' with rfl | rfl <;> exact absurd ho (by decide)
-  | boxAct | angleAct | appSelf => exact absurd ho (by decide)
+  | boxAct | angleAct | boxSet | angleSet | appSelf => exact absurd ho (by decide)
 
 section
 variable (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y) {Δ : Env} {Δ' : Scope U}
@@ -763,16 +777,31 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
                 exact ⟨u, List.mem_append_right _ hu, h'⟩
         next a v =>
           dsimp only at hg
-          have cs := ce.args_inv (hr.not_op hw hl) (by decide)
+          obtain ⟨ca, cv⟩ := ce.act_inv (hr.not_op hw hl) (.inl rfl)
           have l := hr.lookup_op (show "[A]_" ∈ reserved by simp [reserved]) (by decide) (by decide)
           obtain ⟨f, r, hf, hrr, rfl⟩ := append2_ok hg
           have hh' := hh
           rw [den, l.2] at hh'
           change M.holds (M.disj (M.den ρ' a _) (M.eq (M.prime (M.den ρ' v) _) (M.den ρ' v _))) at hh'
           rcases holds_disj.1 hh' with ha | hu
-          · obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ a f hr (cs a (by simp)) ho hp hf ha
+          · obtain ⟨u, hu, h'⟩ := states_M n s hs m fuel t ρ a f hr ca ho hp hf ha
             exact ⟨u, List.mem_append_left _ hu, h'⟩
-          · have cv := cs v (by simp)
+          · rcases cv with cv | ⟨x, hx, rfl⟩
+            rotate_left
+            · -- a subscript `Nat`, `Int` or `STRING` has no variables: no leaves
+              have hlv : ∀ s0, (Gen.mk (tie Oracle.exec w n) s0).leaves fuel ρ (.name x) = none := fun s0 => by
+                have hx' : x = "Nat" ∨ x = "Int" ∨ x = "STRING" := by simpa using hx
+                obtain ⟨l1, -⟩ := hr.lookup_op (o := x) (by rcases hx' with rfl | rfl | rfl <;> simp [reserved])
+                  (by rcases hx' with rfl | rfl | rfl <;> decide) (by rcases hx' with rfl | rfl | rfl <;> decide)
+                have hxv := hv x (by rcases hx' with rfl | rfl | rfl <;> simp)
+                cases fuel with
+                | zero => rfl
+                | succ k => simp [Gen.leaves, lookup_eq, hw, l1, tie_w, hxv]
+              cases s with
+              | none => exact ⟨t, List.mem_append_right _ (guard_M h hι hw hv hst hr ce hh hrr), hp, .refl _, ho⟩
+              | some s0 =>
+                rw [hlv] at hrr
+                exact ⟨t, List.mem_append_right _ (guard_M h hι hw hv hst hr ce hh hrr), hp, .refl _, ho⟩
             cases s with
             | none => exact ⟨t, List.mem_append_right _ (guard_M h hι hw hv hst hr ce hh hrr), hp, .refl _, ho⟩
             | some s0 =>
@@ -789,11 +818,11 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
                 exact ⟨u, List.mem_append_right _ hu', h'⟩
         next a v =>
           dsimp only at hg
-          have cs := ce.args_inv (hr.not_op hw hl) (by decide)
+          have ca := (ce.act_inv (hr.not_op hw hl) (.inr rfl)).1
           have l := hr.lookup_op (show "<<A>>_" ∈ reserved by simp [reserved]) (by decide) (by decide)
           rw [den, l.2] at hh
           change M.holds (M.conj (M.den ρ' a _) _) at hh
-          exact states_M n s hs m fuel t ρ a ts hr (cs a (by simp)) ho hp hg (holds_conj.1 hh).1
+          exact states_M n s hs m fuel t ρ a ts hr ca ho hp hg (holds_conj.1 hh).1
         next p a b =>
           dsimp only at hg
           have cs := ce.args_inv (hr.not_op hw hl) (by decide)
@@ -1762,7 +1791,7 @@ theorem enabledMarks_core {Γ : List (_root_.String × Val)} {defs : List (_root
   · unfold enabledMarks at hy
     split at hy
     next => exact absurd cy hin
-    next => exact absurd (cy.args_inv (hO "<<A>>_" (by simp [reserved])) (by decide) _ (.head _)) hin
+    next => exact absurd (cy.act_inv (hO "<<A>>_" (by simp [reserved])) (.inr rfl)).1 hin
     next => cases hy
 
 theorem enabledAt_core {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}

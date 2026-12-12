@@ -205,6 +205,11 @@ theorem kindsFit?_sound {θ : _root_.String → List Bool} {O R : List _root_.St
   simp only [hl, Bool.not_true, Bool.false_or, Bool.and_eq_true] at this
   exact ⟨this.1, opArgOk?_sound this.2⟩
 
+/-- Whether `e` is `Nat`, `Int` or `STRING`, a subscript no state changes. -/
+def builtinSet : Expr → Bool
+  | .name x => decide (x ∈ ["Nat", "Int", "STRING"])
+  | _ => false
+
 mutual
 /-- Whether `e` is of the fragment `Core θ O R`. -/
 def core? (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr → Bool
@@ -221,7 +226,7 @@ def core? (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr �
         ((o == "Cardinality" || o == "IsFiniteSet") && setE? θ O R a)
     | [a, b] => ((o == "\\in" || o == "\\notin") && core? θ O R a && setE? θ O R b) ||
         (o == "\\subseteq" && setE? θ O R a && setE? θ O R b) ||
-        ((o == "[A]_" || o == "<<A>>_") && core? θ O R a && core? θ O R b) ||
+        ((o == "[A]_" || o == "<<A>>_") && core? θ O R a && (core? θ O R b || builtinSet b)) ||
         match a with
         | .name f => o == "app" && decide (f ∈ O) && decide (f ∈ R) && core? θ O R b
         | _ => false
@@ -347,9 +352,19 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             rcases h with ((⟨⟨ho, ha⟩, hb⟩ | ⟨⟨rfl, ha⟩, hb⟩) | ⟨⟨ho, ha⟩, hb⟩) | h
             · exact .memSet ho (ihc O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
             · exact .subSet (ihs O R a (by simp at hn; omega) ha) (ihs O R b (by simp at hn; omega) hb)
-            · rcases ho with rfl | rfl
-              · exact .boxAct (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
-              · exact .angleAct (ihc O R a (by simp at hn; omega) ha) (ihc O R b (by simp at hn; omega) hb)
+            · have ca := ihc O R a (by simp at hn; omega) ha
+              rcases hb with hb | hb
+              · have cb := ihc O R b (by simp at hn; omega) hb
+                rcases ho with rfl | rfl
+                · exact .boxAct ca cb
+                · exact .angleAct ca cb
+              · cases b with
+                | name x =>
+                  simp only [builtinSet, decide_eq_true_eq] at hb
+                  rcases ho with rfl | rfl
+                  · exact .boxSet ca hb
+                  · exact .angleSet ca hb
+                | _ => simp [builtinSet] at hb
             · split at h
               · rename_i f
                 simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h

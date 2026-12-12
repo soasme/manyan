@@ -757,7 +757,9 @@ predicate and each step its actions allow, ends at a state the
 invariant is false of, in every such model. Its premises are checkers
 that run (`modOk?`, `specOk?`, `invOk?`): the module's definitions, its initial
 predicate, actions and constraints are of the fragment `Core` and its set
-expressions `SetE` (`Ref/Spec/Correct.lean`), and the invariant is of
+expressions `SetE` (`Ref/Spec/Correct.lean`; a subscript `[A]_v` and
+`<<A>>_v`, `WF_v` and `SF_v` too may be `Nat`, `Int` or `STRING`, which
+no step changes), and the invariant is of
 it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
 or names a definition that is (`InvE`; of `ENABLED`, in a model that
 tells apart the values `ref` tells apart); the configuration gives

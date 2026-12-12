@@ -219,3 +219,7 @@ invariant Inv proved
 deadlock proved
 ParamApart
 property P proved
+StringSub
+deadlock proved
+property P proved
+property Q proved
