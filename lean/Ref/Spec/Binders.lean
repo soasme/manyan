@@ -117,6 +117,45 @@ theorem mapM_keyed {α} {k : α → Val} {f : α → Ref.M Val} : ∀ {l : List 
     obtain ⟨vs, ev, rfl⟩ := mapM_keyed e2
     exact ⟨r :: vs, by rw [List.mapM_cons, er, ev]; rfl, rfl⟩
 
+section tests
+variable {c : Ctx} {σ : St} {ρ : Env} {x : _root_.String} {body : Expr} {B : U → U} {l : List Val}
+  (hT : ∀ u ∈ l, ∀ b, (c.ev σ ((x, .val u) :: ρ) body >>= asBool) = .ok b → (M.holds (B (M.ofVal ι u)) ↔ b = true))
+include hT
+
+omit hι in
+theorem all_holds {r : Bool} (e : allOf (l.map fun u => c.ev σ ((x, .val u) :: ρ) body >>= asBool) = .ok r) :
+    M.holds (M.bAll (M.enum (l.map (M.ofVal ι))) B) ↔ r = true := by
+  rw [holds_bAll]
+  cases r
+  · obtain ⟨mm, hm, em⟩ := allOf_false e
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
+    simp only [Bool.false_eq_true, iff_false]
+    intro hall
+    have := hall (M.ofVal ι u) ((holds_mem_enum h).2 (List.mem_map_of_mem hu))
+    rw [hT u hu _ em] at this; simp at this
+  · have hall := allOf_true e
+    simp only [iff_true]
+    intro z hz
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
+    exact (hT u hu _ (hall _ (List.mem_map_of_mem hu))).2 rfl
+
+omit hι in
+theorem ex_holds {r : Bool} (e : anyOf (l.map fun u => c.ev σ ((x, .val u) :: ρ) body >>= asBool) = .ok r) :
+    M.holds (M.bEx (M.enum (l.map (M.ofVal ι))) B) ↔ r = true := by
+  rw [holds_bEx]
+  cases r
+  · have hall := anyOf_false e
+    simp only [Bool.false_eq_true, iff_false, not_exists, not_and]
+    intro z hz
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
+    rw [hT u hu _ (hall _ (List.mem_map_of_mem hu))]; simp
+  · obtain ⟨mm, hm, em⟩ := anyOf_true e
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
+    simp only [iff_true]
+    exact ⟨M.ofVal ι u, (holds_mem_enum h).2 (List.mem_map_of_mem hu), (hT u hu _ em).2 rfl⟩
+
+end tests
+
 section binders
 variable {c : Ctx} (hc : c = tie Oracle.exec w n) {σ : St} {ρ : Env} {x : _root_.String} {body : Expr}
   {B : U → U}
@@ -130,38 +169,6 @@ theorem test_holds {u : Val} (hu : u ∈ l) {b : Bool}
   obtain ⟨r, er, eb⟩ := bind_ok e
   cases asBool_ok eb
   exact holds_of_rep (hB u (hl u hu).1 (hl u hu).2 _ er)
-
-omit hι in
-theorem all_holds {r : Bool} (e : allOf (l.map fun u => c.ev σ ((x, .val u) :: ρ) body >>= asBool) = .ok r) :
-    M.holds (M.bAll (M.enum (l.map (M.ofVal ι))) B) ↔ r = true := by
-  rw [holds_bAll]
-  cases r
-  · obtain ⟨mm, hm, em⟩ := allOf_false e
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
-    simp only [Bool.false_eq_true, iff_false]
-    intro hall
-    have := hall (M.ofVal ι u) ((holds_mem_enum h).2 (List.mem_map_of_mem hu))
-    rw [test_holds hB hl hu em] at this; simp at this
-  · have hall := allOf_true e
-    simp only [iff_true]
-    intro z hz
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
-    exact (test_holds hB hl hu (hall _ (List.mem_map_of_mem hu))).2 rfl
-
-omit hι in
-theorem ex_holds {r : Bool} (e : anyOf (l.map fun u => c.ev σ ((x, .val u) :: ρ) body >>= asBool) = .ok r) :
-    M.holds (M.bEx (M.enum (l.map (M.ofVal ι))) B) ↔ r = true := by
-  rw [holds_bEx]
-  cases r
-  · have hall := anyOf_false e
-    simp only [Bool.false_eq_true, iff_false, not_exists, not_and]
-    intro z hz
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ((holds_mem_enum h).1 hz)
-    rw [test_holds hB hl hu (hall _ (List.mem_map_of_mem hu))]; simp
-  · obtain ⟨mm, hm, em⟩ := anyOf_true e
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hm
-    simp only [iff_true]
-    exact ⟨M.ofVal ι u, (holds_mem_enum h).2 (List.mem_map_of_mem hu), (test_holds hB hl hu em).2 rfl⟩
 
 omit hι in
 include hc in

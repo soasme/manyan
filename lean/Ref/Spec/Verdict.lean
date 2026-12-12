@@ -117,6 +117,19 @@ theorem fragment_rep_in (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y
   exact ev_sound h hι (w := w) rfl mo.hv (N := n) hs
     (envRep_vals hW (.nil ((mo.defsRep hw hsol).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) ce ev
 
+/-- What ref gives a set expression of the fragment, with values bound,
+at a moment, stands for the set every model gives it. -/
+theorem fragment_set_rep_in (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)
+    (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2) (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) {σ : St} {m : Moment U} (hs : StRep M ι σ m) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
+    {ρ : Env} (hρ : ValsOk Rs ρ)
+    {e : Expr} (cs : SetE θ (opsOf defs S) Rs e) {n : _root_.Nat} {v : Val}
+    (ev : (tie Oracle.exec w n).ev σ ρ e = .ok v) :
+    SetRep M ι w n v (semIn M ι (M.constScope ι Γ) defs ρ e m) := by
+  subst hwv
+  exact ev_set_sound h hι (w := w) rfl mo.hv (N := n) hs
+    (envRep_vals hW (.nil ((mo.defsRep hw hsol).congr fun x => (hwd x).symm)) hρ) (Nat.le_refl _) cs ev
+
 /-- Where ref finds an expression of the fragment TRUE or FALSE, with
 values bound, at a moment, every model does. -/
 theorem fragment_holds_in (h : M.Axioms) {ι : _root_.String → U} (hι : ∀ x y, ι x = ι y → x = y)

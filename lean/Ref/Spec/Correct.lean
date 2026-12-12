@@ -2065,13 +2065,13 @@ theorem binder_rep {n N : _root_.Nat}
       · exfalso; simp_all
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [eS, ofVal_set]
-      exact rep_of_holds isBool_All ((all_holds h hB hl (boolean_ok er)))
+      exact rep_of_holds isBool_All ((all_holds h (fun _ hu _ e => test_holds hB hl hu e) (boolean_ok er)))
     · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
       split
       · exfalso; simp_all
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [eS, ofVal_set]
-      exact rep_of_holds isBool_Ex ((ex_holds h hB hl (boolean_ok er)))
+      exact rep_of_holds isBool_Ex ((ex_holds h (fun _ hu _ e => test_holds hB hl hu e) (boolean_ok er)))
     · split
       · exfalso; simp_all
       simp only [Bool.false_eq_true, ↓reduceIte]
@@ -2086,6 +2086,38 @@ theorem binder_rep {n N : _root_.Nat}
     cases b <;> simp [Ctx.binder, Ctx.all, Ctx.any, Val.isSet, asSet, boolean, unknown, undef, throw, throwThe,
       MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind] at ev hr1 hr2
 
+
+omit hι hw hv in
+/-- `\\A` and `\\E` over a set with nothing kept unevaluated, where ref
+tests its body at each member as every model does. -/
+theorem quant_rep {n : _root_.Nat} {σ : St} {m : Moment U} {ρ : Env} {ρ' : Scope U}
+    {b : Binder} {x : _root_.String} {s body : Expr} {S₀ v : Val} (hb : b = .all ∨ b = .ex)
+    (hany : (s matches .name "$any") = false) (rS : Rep M ι S₀ (M.den ρ' s m))
+    (hT : ∀ l, S₀ = .set l → ∀ u ∈ l, ∀ r, ((tie Oracle.exec w n).ev σ ((x, .val u) :: ρ) body >>= asBool) = .ok r →
+      (M.holds (M.den ((x, .exp fun _ => M.ofVal ι u) :: ρ') body m) ↔ r = true))
+    (ev : (tie Oracle.exec w n).binder σ ρ b x S₀ body = .ok v) :
+    Rep M ι v (M.den ρ' (.bind b x s body) m) := by
+  obtain ⟨gS, wS, eS⟩ := rS
+  simp only [den]
+  cases gS with
+  | @set l gl =>
+    unfold Ctx.binder at ev
+    rcases hb with rfl | rfl <;> simp only at ev ⊢
+    · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
+      split
+      · exfalso; simp_all
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [eS, ofVal_set]
+      exact rep_of_holds isBool_All ((all_holds h (hT l rfl) (boolean_ok er)))
+    · obtain ⟨r, er, rfl⟩ := bool_map_ok ev
+      split
+      · exfalso; simp_all
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [eS, ofVal_set]
+      exact rep_of_holds isBool_Ex ((ex_holds h (hT l rfl) (boolean_ok er)))
+  | _ =>
+    rcases hb with rfl | rfl <;> simp [Ctx.binder, Ctx.all, Ctx.any, boolean, unknown, throw, throwThe,
+      MonadExceptOf.throw, Functor.map, Except.map] at ev
 
 omit hv in
 /-- `UNCHANGED e` where ref answers, of `e` as every model has it where ref

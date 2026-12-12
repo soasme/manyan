@@ -227,3 +227,6 @@ ConstrEnabled
 invariant Inv proved
 AConstrEnabled
 invariant Inv proved
+QuantEnabled
+invariant Inv proved
+invariant Some proved

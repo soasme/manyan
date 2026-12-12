@@ -701,6 +701,8 @@ def atomOk? (θ : _root_.String → List Bool) (O R : List _root_.String) (e : E
   | .op "~" [a] => atomOk? θ O R a
   | .op "<=>" [a, b] => atomOk? θ O R a && atomOk? θ O R b
   | .op o [a, b] => (o == "/\\" || o == "\\/" || o == "=>") && atomOk? θ O R a && atomOk? θ O R b
+  | .bind b x s body => (b matches .all || b matches .ex) && !decide (x ∈ reserved) && !decide (x ∈ R) &&
+      setE? θ O R s && atomOk? θ O R body
   | _ => false
 
 theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? θ O R e = true) : AtomE θ O R e := by
@@ -714,6 +716,11 @@ theorem atomOk?_sound {O R : List _root_.String} {e : Expr} (h : atomOk? θ O R 
     exact .iff (atomOk?_sound h.1) (atomOk?_sound h.2)
   · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
     exact .conn (by rcases h.1.1 with (h | h) | h <;> simp [h]) (atomOk?_sound h.1.2) (atomOk?_sound h.2)
+  · rename_i b x s body h
+    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
+    obtain ⟨⟨⟨⟨hb, hx⟩, hxR⟩, hs⟩, hbody⟩ := h
+    exact .quant (by cases b <;> simp_all) hx hxR (setE?_sound hs)
+      (atomOk?_sound hbody)
   · cases h
 
 /-- Whether a property's atom is of `PropAtom`. -/

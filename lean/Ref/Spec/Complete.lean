@@ -1674,13 +1674,16 @@ theorem ev_enabled {O : Oracle} {w : World} {n : _root_.Nat} {f} (hst : w.states
     exact hb
 
 /-- An atom of a temporal formula ref decides: of the fragment, `ENABLED`
-of one, or `~`, `<=>`, `/\\`, `\\/` and `=>` of such. -/
+of one, or `~`, `<=>`, `/\\`, `\\/` and `=>` of such, or `\\A` and `\\E`
+of one over a set. -/
 inductive AtomE (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr → Prop
   | core {e} : Core θ O R e → AtomE θ O R e
   | enabled {y} : Core θ O R y → AtomE θ O R (.op "ENABLED" [y])
   | not {a} : AtomE θ O R a → AtomE θ O R (.op "~" [a])
   | iff {a b} : AtomE θ O R a → AtomE θ O R b → AtomE θ O R (.op "<=>" [a, b])
   | conn {o a b} : (o = "/\\" ∨ o = "\\/" ∨ o = "=>") → AtomE θ O R a → AtomE θ O R b → AtomE θ O R (.op o [a, b])
+  | quant {b x s body} : (b = .all ∨ b = .ex) → x ∉ reserved → x ∉ R → SetE θ O R s → AtomE θ O R body →
+      AtomE θ O R (.bind b x s body)
 
 theorem AtomE.not_lambda {O R : List _root_.String} {e : Expr} (ae : AtomE θ O R e) (ps : List _root_.String) (b : Expr) :
     e ≠ .lambda ps b := by
@@ -1732,17 +1735,17 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
     (hM : M.Axioms) {ι : _root_.String → U} (hι : ∀ a b, ι a = ι b → a = b)
     (hΓw : ∀ q ∈ Γ, M.Wf ι q.2) (hsol : M.Solvable (M.constScope ι Γ ++ M.preludeScope) defs) (hW : ∀ v, Ground v → Canon v → M.Wf ι v)
     {s : State} (hs : StateOk M ι vars s) {t : Option State} {μ : Moment U}
-    (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur) {ρ : Env} (hρ : ValsOk Rs ρ) :
-    ∀ {e : Expr}, AtomE θ (opsOf defs S) Rs e → ∀ {n : _root_.Nat} {b : Bool},
+    (hsm : StRep M ι (.mk s t false) μ) (hmc : μ.cur = (M.moment ι s s).cur) :
+    ∀ {e : Expr}, AtomE θ (opsOf defs S) Rs e → ∀ {ρ : Env}, ValsOk Rs ρ → ∀ {n : _root_.Nat} {b : Bool},
       (tie Oracle.exec w n).ev (.mk s t false) ρ e = .ok (.bool b) →
       semIn M ι (M.constScope ι Γ) defs ρ e μ = if b then M.TRUE else M.FALSE := by
-  have hr : ∀ N, EnvRep M ι θ w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w N (opsOf defs S) Rs ρ
-      (M.constScope ι (vals ρ) ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) := fun N =>
+  have hr : ∀ {ρ : Env}, ValsOk Rs ρ → ∀ N, EnvRep M ι θ w.defs (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) w N (opsOf defs S) Rs ρ
+      (M.constScope ι (vals ρ) ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) defs) := fun hρ N =>
     envRep_vals hW (.nil ((mo.defsRep hΓw hsol).congr fun x => (hwd x).symm)) hρ
   -- `ev` at depth `m + 1` is `eval` at `m`: an operator applied there
-  have step : ∀ {n o args b}, (tie Oracle.exec w n).ev (.mk s t false) ρ (.op o args) = .ok (.bool b) →
+  have step : ∀ {ρ n o args b}, (tie Oracle.exec w n).ev (.mk s t false) ρ (.op o args) = .ok (.bool b) →
       ∃ m, n = m + 1 ∧ ∃ v, (tie Oracle.exec w m).op (.mk s t false) ρ o args = .ok v ∧ v.canon = .bool b := by
-    intro n o args b ev
+    intro ρ n o args b ev
     cases n with
     | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
     | succ m =>
@@ -1752,11 +1755,11 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
   intro e ae
   induction ae with
   | core ce =>
-    intro n b ev
+    intro ρ hρ n b ev
     rw [(fragment_rep_in hM hι mo hΓw hsol hwd hwv hsm hW hρ ce ev).2.2, ofVal_bool]
   | @enabled y cy =>
-    intro n b ev
-    have hl := ((hr n).lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).1
+    intro ρ hρ n b ev
+    have hl := ((hr hρ n).lookup_op (show "ENABLED" ∈ reserved by simp [reserved]) (by decide) (by decide)).1
     have ev' : ((tie Oracle.exec w n).ev (.mk s t false) ρ (.op "ENABLED" [y]) >>= asBool) = .ok b := by
       rw [ev]; rfl
     have hiff := enabled_iff mo (fun x => by rw [hd₀]; exact hwd x) (hv₀.trans hwv) hM hι hΓw hsol hW hs hρ cy
@@ -1770,9 +1773,9 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       · rfl
       · exact absurd (hiff.2 rfl) hP
   | @not a _ ih =>
-    intro n b ev
+    intro ρ hρ n b ev
     have ho : "~" ∈ coreOps := by decide
-    have ⟨l1, l2⟩ := (hr n).lookup_core ho
+    have ⟨l1, l2⟩ := (hr hρ n).lookup_core ho
     obtain ⟨m, rfl, v, ev, hv⟩ := step ev
     have hl : (tie Oracle.exec w m).lookup ρ "~" = none := by rw [lookup_eq, l1]
     rcases op_shape (tie Oracle.exec w m) (σ := .mk s t false) (args := [a]) hl ho with
@@ -1802,7 +1805,7 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
           cases h
         · cases ef; rfl
       subst hva
-      have ia := ih ea'
+      have ia := ih hρ ea'
       unfold semIn at ia ⊢
       rw [den_coreOp ho l2]
       simp only [List.map, ia]
@@ -1813,9 +1816,9 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       · simp only [↓reduceIte, Bool.not_true, Bool.false_eq_true]; unfold Model.not; exact cond_pos rfl _ _
     all_goals first | exact absurd h (by decide) | (rcases h with h | h | h <;> exact absurd h (by decide))
   | @iff a c _ _ iha ihc =>
-    intro n b ev
+    intro ρ hρ n b ev
     have ho : "<=>" ∈ coreOps := by decide
-    have ⟨l1, l2⟩ := (hr n).lookup_core ho
+    have ⟨l1, l2⟩ := (hr hρ n).lookup_core ho
     obtain ⟨m, rfl, v, ev, hv⟩ := step ev
     have hl : (tie Oracle.exec w m).lookup ρ "<=>" = none := by rw [lookup_eq, l1]
     rcases op_shape (tie Oracle.exec w m) (σ := .mk s t false) (args := [a, c]) hl ho with
@@ -1841,8 +1844,8 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       have ec' := operand_ok_iff.1 ec
       rw [forced efa] at ea'
       rw [forced efc] at ec'
-      have ia := iha ea'
-      have ic := ihc ec'
+      have ia := iha hρ ea'
+      have ic := ihc hρ ec'
       unfold semIn at ia ic ⊢
       rw [den_coreOp ho l2]
       simp only [List.map, ia, ic]
@@ -1850,9 +1853,9 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       simpa only [ofVal_bool] using r
     all_goals first | exact absurd h (by decide) | (rcases h with h | h | h <;> exact absurd h (by decide))
   | @conn o a c ho _ _ iha ihc =>
-    intro n b ev
+    intro ρ hρ n b ev
     have ho' : o ∈ coreOps := by rcases ho with rfl | rfl | rfl <;> decide
-    have ⟨l1, l2⟩ := (hr n).lookup_core ho'
+    have ⟨l1, l2⟩ := (hr hρ n).lookup_core ho'
     obtain ⟨m, rfl, v, ev, hv⟩ := step ev
     have hl : (tie Oracle.exec w m).lookup ρ o = none := by rw [lookup_eq, l1]
     have e1 : (tie Oracle.exec w m).op (.mk s t false) ρ o [a, c] =
@@ -1874,7 +1877,41 @@ theorem atomE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String
       exact ih ed
     unfold semIn
     rw [den_coreOp ho' l2]
-    exact connective_rep ho (side a iha) (side c ihc) ec
+    exact connective_rep ho (side a (iha hρ)) (side c (ihc hρ)) ec
+  | @quant q x s body hq hx hxR cs _ ih =>
+    intro ρ hρ n b ev
+    cases n with
+    | zero => simp [tie, unknown, throw, throwThe, MonadExceptOf.throw] at ev
+    | succ m =>
+      rw [tie_ev] at ev
+      obtain ⟨v, ev, hv⟩ := map_ok ev
+      simp only [Ctx.eval] at ev
+      obtain ⟨S₁, eS, ev⟩ := bind_ok ev
+      obtain ⟨S₀, es, ef⟩ := bind_ok eS
+      have hcS := ev_canon es
+      have rS := fragment_set_rep_in hM hι mo hΓw hsol hwd hwv hsm hW hρ cs es
+      rw [rS.force] at ef; cases ef
+      rcases rS with rS | ⟨⟨L, rfl⟩, -, -⟩
+      · have r := rep_canon hM (quant_rep hM hq cs.not_any rS (fun l hl u hu b' e => ?_) ev)
+        · rw [← hv] at r
+          unfold semIn
+          rw [r.2.2, ofVal_bool]
+        · subst hl
+          obtain ⟨r, er, eb⟩ := bind_ok e
+          cases asBool_ok eb
+          have hc : Canon u := by cases hcS with | set hl _ => exact hl u hu
+          have hg : Ground u := by obtain ⟨gS, -, -⟩ := rS; cases gS with | set gl => exact gl u hu
+          show M.holds (semIn M ι (M.constScope ι Γ) defs ((x, .val u) :: ρ) body μ) ↔ _
+          rw [ih (fun p hp => ?_) er]
+          · cases b'
+            · simp only [Bool.false_eq_true, ↓reduceIte, iff_false]; exact not_holds_false
+            · simp only [↓reduceIte, iff_true]; rfl
+          · rcases List.mem_cons.1 hp with rfl | hp
+            · exact ⟨hx, hxR, u, rfl, hg, hc⟩
+            · exact hρ p hp
+      · rcases hq with rfl | rfl <;> cases L <;>
+          simp [Ctx.binder, Ctx.all, Ctx.any, boolean, unknown, undef, throw, throwThe,
+            MonadExceptOf.throw, Functor.map, Except.map, bind, Except.bind, tie_O, Oracle.exec] at ev
 
 universe u in
 /-- Where ref finds an atom of a temporal formula TRUE or FALSE at a step,
@@ -1894,7 +1931,7 @@ theorem atom_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
   rw [hc] at ev
   obtain ⟨va, ea, eb⟩ := bind_ok ev
   cases asBool_ok eb
-  rw [atomE_den mo hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol hW hs (stRep_step hs ht) rfl ha.1 ha.2 ea]
+  rw [atomE_den mo hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol hW hs (stRep_step hs ht) rfl ha.2 ha.1 ea]
   cases v
   · simp only [Bool.false_eq_true, ↓reduceIte, iff_false]; exact not_holds_false
   · simp only [↓reduceIte, iff_true]; rfl
@@ -1940,6 +1977,7 @@ theorem atomIn_atomE {Γ : List (_root_.String × Val)} {defs : List (_root_.Str
   | not => exact absurd (Expr.op.inj he).1 (by decide)
   | iff => exact absurd (Expr.op.inj he).1 (by decide)
   | conn ho => rcases ho with rfl | rfl | rfl <;> exact absurd (Expr.op.inj he).1 (by decide)
+  | quant => cases he
 
 /-- What `xs.mapM` gives, each name with the value `f` gives its pair's
 other: a name's first value is its first pair's. -/
@@ -2100,7 +2138,7 @@ theorem invE_den {Γ : List (_root_.String × Val)} {defs : List (_root_.String 
   have hden : ∀ {d n b}, AtomE θ (opsOf defs S) Rs d →
       (tie Oracle.exec w n).ev (.mk s t false) [] d = .ok (.bool b) →
       M.sem (M.constScope ι Γ) defs d (M.moment ι s (t.getD s)) = if b then M.TRUE else M.FALSE := fun ae ev =>
-    atomE_den mo hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol (hW ce) hs hsm rfl (fun _ h => by cases h) ae ev
+    atomE_den mo hwd hwv hst hen hd₀ hv₀ hM hι hΓw hsol (hW ce) hs hsm rfl ae (fun _ h => by cases h) ev
   suffices h : M.sem (M.constScope ι Γ) defs e (M.moment ι s (t.getD s)) = if b then M.TRUE else M.FALSE by
     rw [h]
     cases b
