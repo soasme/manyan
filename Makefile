@@ -56,7 +56,7 @@ TLAPS_URL = https://github.com/tlaplus/tlapm/releases/download/1.6.0-pre/tlapm-1
 TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 
-.PHONY: all lib test test-spec test-again test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove test-ref proofs-ref mutants-ref fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean
+.PHONY: all lib test test-spec test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-prove test-ref proofs-ref mutants-ref fuzz-ref fuzz-model fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean
 
 all: manyan
 
@@ -92,7 +92,7 @@ else
 	$(CC) $(CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
 endif
 
-test: test-spec test-result test-again test-recover test-mcp test-python test-symbolic test-typecheck test-lint test-fmt
+test: test-spec test-result test-again test-claims test-recover test-mcp test-python test-symbolic test-typecheck test-lint test-fmt
 
 test-spec: manyan
 	python3 tests/spec_runner.py ./manyan --strict
@@ -119,6 +119,19 @@ test-again: $(OBJDIR)/manyan-again
 	python3 tests/typecheck_runner.py $(OBJDIR)/manyan-again --strict
 	python3 tests/lint_runner.py $(OBJDIR)/manyan-again --strict
 	python3 tests/fmt_runner.py $(OBJDIR)/manyan-again --strict
+
+# A claim table of 2^12, which levels outgrow: each is expanded in parts
+# that fit, by the workers, its states as one process finds them.
+$(OBJDIR)/manyan-claims: tests/claims.c $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c $(LDLIBS) -o $@
+
+test-claims: $(OBJDIR)/manyan-claims
+	python3 tests/spec_runner.py "$(OBJDIR)/manyan-claims -workers 4" --strict
+	cd tests/claims && ../../$(OBJDIR)/manyan-claims -given-back -workers 4 Subsets.tla > /dev/null 2> given-back.out; \
+		status=$$?; out=$$(cat given-back.out); rm -f given-back.out; \
+		test $$status = 0 && test "$$out" = "given back 0" || { echo "test-claims: exit $$status, $$out"; exit 1; }
+	@echo "claims                     ok"
 
 # manyan.c and manyan-std.c built to link at run time, as the Python
 # package's check() loads them.

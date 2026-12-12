@@ -470,7 +470,11 @@ A state whose expansion reports anything else (an error, a violation, a
 deadlock, `Print` in an invariant of a new state, which another worker may
 check too) is expanded again by Manyan itself, so the output, including
 which violation is reported and its trace, is the same for every N. Levels
-smaller than 256 states are expanded by Manyan alone.
+smaller than 256 states are expanded by Manyan alone. A level is shared
+out in parts whose new states the workers can note, at most 2^26 at a
+time: each part as many states as, by the successors of the level
+before, fill half that, and half as many after a part that overflowed,
+whose last states Manyan expands itself.
 
 What a spec reads of the search itself is TLC's with N workers, and
 depends on N, as TLC's does. A worker interns a string no state held
