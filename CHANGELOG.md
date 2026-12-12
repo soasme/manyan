@@ -1,4 +1,4 @@
-2026-12-13 0.26.1:
+2026-12-13 0.26.2:
 
 - Faster checking with one worker: much more of a spec runs compiled
   (refinement mappings and calls through instances, recursive operators,
@@ -12,7 +12,15 @@
   MCCheckpointCoordination about a third, SlushMedium and MCBoulanger
   about three fifths. Every staged Examples model reports what 0.26.0
   reports.
-- The version files say 0.26.1 again: 0.26.0 was released from a branch.
+- The oracle is TLC 1.8.0 at 3ebc60c, the v1.8.0 release's jar now, which
+  removes `TLCExt!Trace`; Manyan's `TLCExt` still has `Trace`.
+  `TLCGet("revision")` is 3ebc60c's.
+- The version files say 0.26.2 again: 0.26.0 was released from a branch.
+
+2026-12-13 0.26.1:
+
+- 0.26.2's speedups, on PyPI only: the release run stopped when TLC's
+  v1.8.0 jar was rebuilt under the same tag, before the other channels.
 
 2026-12-12 0.26.0:
 
