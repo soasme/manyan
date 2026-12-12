@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ r = {}
+/\ sent = {}
+
+State 2: <Next line 8, col 28 to line 8, col 75 of module subseteq_union>
+/\ r = {}
+/\ sent = {2}
+
+State 3: <Next line 8, col 28 to line 8, col 75 of module subseteq_union>
+/\ r = {}
+/\ sent = {2, 3}
+
+State 4: <Next line 9, col 37 to line 11, col 62 of module subseteq_union>
+/\ r = {2, 3}
+/\ sent = {2, 3}
+
+63 states generated, 36 distinct states found, 24 states left on queue.
+The depth of the complete state graph search is 4.
+exit 12

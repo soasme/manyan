@@ -19518,6 +19518,60 @@ FRUN(fr_setop) {
     return r;
 }
 
+/* S \subseteq T, as ev_cup finds it; the interpreter's where S is not
+   enumerable, which it reports. */
+static int plain_elems(Value *s) {
+    if (s->kind != V_SET || s->u.set.product || unsorted(s)) return 0;
+    for (int i = 0; i < s->n; i++) if (s->u.set.elems[i]->kind >= V_MODEL && s->u.set.elems[i]->kind != V_TUPLE) return 0;
+    return 1;
+}
+
+static Value *fr_cup(Fast *f, Value **s);
+
+/* The sets of the unions f is made of, as fr_cup makes them, n at most;
+   their number, or -1 where one is not a set it unites. */
+static int cup_parts(Fast *f, Value **s, Value **parts, int n) {
+    if (f->run != fr_cup) {
+        if (n < 1) return -1;
+        Value *v = RUN(f);
+        if (!v || v->kind != V_SET) return -1;
+        parts[0] = v;
+        return 1;
+    }
+    int k = cup_parts(f->a[0], s, parts, n);
+    int m = k < 0 ? -1 : cup_parts(f->a[1], s, parts + k, n - k);
+    return m < 0 ? -1 : k + m;
+}
+
+/* S \subseteq T, as ev_cup finds it, of which TLC keeps T a union of
+   sets as its parts (SetCupValue): each element of S sought in them.
+   Two sorted sets of atoms and tuples, as set_member compares them: in
+   one pass over both. The interpreter's where S is not enumerable,
+   which it reports. */
+FRUN(fr_subseteq) {
+    Value *a = RUN(f->a[0]), *b = NULL, *parts[8];
+    if (!a || !is_set(a) || user_set(a)) return NULL;
+    int n = a->kind == V_SET && f->a[1]->run == fr_cup ? cup_parts(f->a[1], s, parts, 8) : -1;
+    for (int i = 1; i < n; i++) if (kinds_differ(parts[0], parts[i])) n = -1;   /* fr_cup's error, the interpreter's */
+    if (n > 0) {
+        for (int i = 0; i < a->n; i++) {
+            int in = 0;
+            for (int k = 0; k < n && !in; k++) in = set_member(a->u.set.elems[i], parts[k]);
+            if (!in) return FALSEV;
+        }
+        return TRUEV;
+    }
+    if (!(b = RUN(f->a[1]))) return NULL;
+    if (a->n > b->n && a->kind == V_SET && b->kind == V_SET) return plain_elems(a) && plain_elems(b) ? FALSEV : BOOLV(subseteq(a, b));
+    if (!plain_elems(a) || !plain_elems(b)) return BOOLV(subseteq(a, b));
+    for (int i = 0, j = 0; i < a->n; i++, j++) {
+        int c = 1;
+        while (j < b->n && (c = vcmp_quick(a->u.set.elems[i], b->u.set.elems[j])) > 0) j++;
+        if (c) return FALSEV;
+    }
+    return TRUEV;
+}
+
 /* S \cup T of two sets TLC holds sorted, as cup_merge makes it: an element
    of T found in S by halving, any other set by cup_merge. */
 FRUN(fr_cup) {
@@ -19865,20 +19919,34 @@ static int gen_level(Expr *e, FEnv *env) {
     return l;
 }
 
-/* Whether e names what a binding or a LET stands for. */
+/* Whether e names what a binding or a LET stands for, but for a name e
+   binds itself. */
+static Def *names_bound[64];
+static int nnames_bound;
 static int fast_names(Expr *e) {
     if (!e) return 0;
-    if (e->kind == K_BOUND || e->kind == K_PARAMCALL || (e->kind == K_CALL && e->def && e->def->local == 2)) return 1;
-    for (int i = 0; i < e->n; i++) if (fast_names(e->args[i])) return 1;
+    if (e->kind == K_BOUND) {
+        for (int i = 0; i < nnames_bound; i++) if (names_bound[i] == e->def) return 0;
+        return 1;
+    }
+    if (e->kind == K_PARAMCALL || (e->kind == K_CALL && e->def && e->def->local == 2)) return 1;
     for (int i = 0; i < e->nb; i++) if (fast_names(e->bounds[i].set)) return 1;
+    int outer = nnames_bound, r = 0;
+    for (int i = 0; i < e->nb; i++)
+        for (int k = 0; k < e->bounds[i].n; k++) {
+            if (nnames_bound == 64) { nnames_bound = outer; return 1; }
+            names_bound[nnames_bound++] = e->bounds[i].defs[k];
+        }
+    for (int i = 0; i < e->n && !r; i++) r = fast_names(e->args[i]);
     if (e->kind == X_LET)
-        for (int i = 0; i < e->ndefs; i++) if (fast_names(e->defs[i]->body)) return 1;
+        for (int i = 0; i < e->ndefs && !r; i++) r = fast_names(e->defs[i]->body);
     if (e->kind == X_EXCEPT)
-        for (int i = 0; i < e->n - 1; i++)
-            for (int k = 0; k < e->paths[i].n; k++) if (fast_names(e->paths[i].keys[k])) return 1;
-    for (int i = 0; i < e->nseg; i++)
-        for (int k = 0; k < e->segs[i].n; k++) if (fast_names(e->segs[i].args[k])) return 1;
-    return 0;
+        for (int i = 0; i < e->n - 1 && !r; i++)
+            for (int k = 0; k < e->paths[i].n && !r; k++) r = fast_names(e->paths[i].keys[k]);
+    for (int i = 0; i < e->nseg && !r; i++)
+        for (int k = 0; k < e->segs[i].n && !r; k++) r = fast_names(e->segs[i].args[k]);
+    nnames_bound = outer;
+    return r;
 }
 
 /* The state's slot of variable d: the spec's, or, in instances of no
@@ -20304,6 +20372,7 @@ static Fast *fast_compile(Expr *e, FEnv *env) {
     }
     case X_AT: return fast_node(fr_at, 0);
     case K_CUP: return e->args[0]->kind == X_SETENUM ? fast_interp(e, env) : fast_args(fr_cup, e->args, 2, env);   /* ev_cup compares those as TLC does */
+    case K_SUBSETEQ: return fast_args(fr_subseteq, e->args, 2, env);
     case K_CAP: case K_SETMINUS:
         if (!(f = fast_args(fr_setop, e->args, 2, env))) return NULL;
         f->i = e->kind, f->e = e;
@@ -38787,7 +38856,7 @@ static void reset_check(void) {
     Z(draw_model); Z(draw_behaviors); Z(draw_seed); Z(draw_from); Z(draw_due); Z(init_draws); Z(tlc_primes);
     Z(tlc_cache); Z(ntlc_cache); Z(sim_initial); Z(post_trace); Z(npicked_explored); Z(fp_poly);
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(generated); Z(initials); Z(found);
-    Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
+    Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(names_bound); Z(nnames_bound); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
