@@ -225,3 +225,5 @@ property P proved
 property Q proved
 ConstrEnabled
 invariant Inv proved
+AConstrEnabled
+invariant Inv proved
