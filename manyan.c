@@ -21427,8 +21427,10 @@ static void guard_find(FastAct *fa, Value **s) {
     GNode *g = fa->root->gen == gn_and ? fa->root->a[0] : fa->root;
     fa->guarded = -1;
     if (g->gen != gn_formula) return;
-    Fast *q = gform(g), *ap = q->a[0], *key, *label = q->a[1];
-    if ((q->run != fr_eq && q->run != fr_eq_atom) || q->i || label->run != fr_const || label->v->kind != V_STR || (ap->run != fr_apply && ap->run != fr_apply_var && ap->run != fr_apply_var_slot) ||
+    Fast *q = gform(g), *ap, *key, *label;
+    if ((q->run != fr_eq && q->run != fr_eq_atom) || q->i) return;
+    ap = q->a[0], label = q->a[1];
+    if (label->run != fr_const || label->v->kind != V_STR || (ap->run != fr_apply && ap->run != fr_apply_var && ap->run != fr_apply_var_slot) ||
         ap->a[0]->run != fr_var || ((key = ap->a[1])->run != fr_const && key->run != fr_envref)) return;
     Value *k = RUN(key);
     if (!k || k->kind > V_MODEL) return;
