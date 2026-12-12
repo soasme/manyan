@@ -1,3 +1,12 @@
+2026-12-12 0.25.3:
+
+- With `-workers`, a level of more new states than the workers can note
+  at once (2^26) is shared out in parts that fit. Before, the workers
+  gave back every state of the level past that point, and one process
+  expanded the rest of the level: a check of over 100M states a level
+  ran on one core from then on. The warnings that link the manual now
+  link https://manyan.julin.ai/manual/workers/.
+
 2026-12-12 0.25.2:
 
 - A constant definition that TLC bounds above constant level is computed
