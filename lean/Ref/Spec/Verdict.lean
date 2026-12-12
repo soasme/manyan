@@ -13,7 +13,7 @@ specification (`run_sound`). The verdicts are in `Ref/Spec/Complete.lean`.
 namespace Ref.Spec.Model
 open Ref
 
-variable {U : Type _} {M : Model U} {θ : _root_.String → List Bool}
+variable {U : Type _} {M : Model U} {θ : Kinds}
 
 /-- The specification of `md`, as `sem` means it in the module: its
 initial predicate's conjuncts true or false as they say, each step one

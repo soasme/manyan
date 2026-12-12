@@ -758,7 +758,8 @@ predicate and each step its actions allow, ends at a state the
 invariant is false of, in every such model. Its premises are checkers
 that run (`modOk?`, `specOk?`, `invOk?`): the module's definitions, its initial
 predicate and actions are of the fragment `Core` and its set
-expressions `SetE` (`Ref/Spec/Correct.lean`; a subscript `[A]_v` and
+expressions `SetE` (`Ref/Spec/Correct.lean`, among them an operator
+whose body is one, applied where a set may be: `SetE.call`; a subscript `[A]_v` and
 `<<A>>_v`, `WF_v` and `SF_v` too may be `Nat`, `Int` or `STRING`, which
 no step changes), and the invariant is of
 it, or `ENABLED` of an action of it, or `~`, `<=>`, `/\`, `\/` and `=>` of such,
@@ -858,8 +859,9 @@ Not proved there yet:
   `ref` answering `unknown` for a product too large to enumerate); an operator passed to an operator
   that itself takes one (its kinds `θ`, which `kindsOf` guesses from the
   bodies, must be first-order: a `LAMBDA` or a name with no operator
-  parameter, `OpArgOk`); an operator with parameters whose value is a set
-  (`LimitedSeq(S) == UNION {[1..n -> S] : n \in 0..3}`), which stays opaque.
+  parameter, `OpArgOk`); `UNION`, as in `LimitedSeq(S) == UNION {[1..n -> S] :
+  n \in 0..3}`, whose operator stays opaque; a set operator applied where
+  a value is (`Nbrs(n) = {}`), or passed as an operator.
 
 `ref proof M.tla M.cfg` says which of `ref model`'s verdicts (with no
 universe) these theorems cover, one line for each invariant, for

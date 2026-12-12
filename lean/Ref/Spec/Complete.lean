@@ -17,7 +17,7 @@ the state does not give. `x' = e` gives `x` the value of `e`, which is
 namespace Ref.Spec.Model
 open Ref
 
-variable {U : Type _} {M : Model U} {θ : _root_.String → List Bool}
+variable {U : Type _} {M : Model U} {θ : Kinds}
 
 /-- The moment of a step from `s` to the model's state `m`, or of none,
 of `m` alone. -/
@@ -76,10 +76,11 @@ theorem EnvRep.op_free {ι : _root_.String → U} {Δ : Env} {Δ' : Scope U} {w 
 /-- The arguments of a call of what no name ref reserves are of the fragment. -/
 theorem Core.call_inv {O R f} {args : List Expr} (ce : Core θ O R (.op f args)) (hf : f ∉ reserved) :
     (∀ a ∈ args, opArgLike O a = false → Core θ O R a) ∧ (∀ a ∈ args, ∀ ps b, a = .lambda ps b → Core θ O R b) ∧
-    (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ f j = true ∧ OpArgOk θ R a) ∧ f ∉ R := by
+    (∀ j a, args[j]? = some a → opArgLike O a = true → kindAt θ f j = true ∧ OpArgOk θ R a) ∧ f ∉ R ∧
+    θ.sets f = false := by
   cases ce with
   | op ho _ => exact absurd (reserved_of_core ho) hf
-  | call _ hargs hlam hk hfR => exact ⟨hargs, hlam, hk, hfR⟩
+  | call _ hargs hlam hk hfR hfs => exact ⟨hargs, hlam, hk, hfR, hfs⟩
   | memSet ho _ _ => exact absurd (reserved_of_core (by rcases ho with rfl | rfl <;> decide)) hf
   | subSet => exact absurd (reserved_of_core (by decide)) hf
   | pre ho _ => exact absurd (pre_reserved _ ho) hf
@@ -275,7 +276,7 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
           have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ f
           rw [hw, hlk] at hl
           have hf := hr.op_free hl.symm
-          obtain ⟨hargs, hlam, hka, hfR⟩ := ce.call_inv hf
+          obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
             ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩
@@ -283,7 +284,7 @@ theorem var_M {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Scope 
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
           rw [e]
-          exact var_M fuel _ x r1 cd hg mo
+          exact var_M fuel _ x r1 (cd.core hfs) hg mo
         · cases hg
       · cases hg
     | _ => simp [Gen.var] at hg
@@ -300,7 +301,7 @@ theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ Δ'
   | letOp hx hps hp hpR hfo cd cb =>
     have e : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     refine ⟨_, _, _, ?_, cb, by rw [den, e]; rfl⟩
-    rw [e]; exact .op hx hps hp hpR (ks := θ x) (fun _ => rfl) hfo (fun _ _ => rfl) cd hr hr
+    rw [e]; exact .op hx hps hp hpR (ks := θ x) (fun _ => rfl) hfo (fun _ _ => rfl) (.of_core cd) hr hr
   | letRecNat hf hx hxR hxf cn pa pb cb =>
     exact ⟨_, _, _, .recNat ⟨hf, hx, hxR, hxf, cn, pa, pb⟩ hr hr, cb, by rw [den]; rfl⟩
 
@@ -390,6 +391,25 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         (rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg)
     | ite => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | recordSet | filter => simp [Gen.var] at hg
+    | @call _ _ f args _ hargs hlam hka hfR =>
+      simp only [Gen.var] at hg
+      split at hg
+      · rename_i ps d ρ₀ hlk
+        split at hg
+        · rename_i hlen
+          have hl := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ f
+          rw [hw, hlk] at hl
+          have hf := hr.op_free hl.symm
+          rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
+            ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
+            ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩
+          all_goals first | exact absurd hJ hfR | (rw [← hl] at h1; cases h1)
+          obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
+            (by simpa using hlen)
+          rw [e]
+          exact var_M_set fuel _ x r1 cd.setE hg mo
+        · cases hg
+      · cases hg
 
 omit h hι in
 /-- The variable `x = e` gives a value is what the model's state gives `x`. -/
@@ -519,6 +539,18 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
       rcases ho with rfl | rfl | rfl <;> (unfold Gen.target at hg; exact viaVar (.setBin (by simp) ca cb) hg)
     | ite cp ca cb => unfold Gen.target at hg; exact viaVar (.ite cp ca cb) hg
     | recordSet | filter => simp [Gen.target] at hg
+    | @call _ _ f args ho hargs hlam hka hfR =>
+      have cs : SetE θ O R (.op f args) := .call ho hargs hlam hka hfR
+      unfold Gen.target at hg
+      split at hg
+      next => cases hg
+      next => rename_i he; cases he; exact absurd (hr.ops _ ho) (by simp [reserved])
+      next => rename_i he; cases he
+      next => rename_i he; cases he
+      next =>
+        rename_i he1 he2
+        cases Nat.succ.inj he1; cases he2; exact viaVar cs hg
+      next => cases hg
 
 omit h hι hw in
 /-- A variable means the moment's value of it. -/
@@ -596,7 +628,7 @@ theorem leaves_den {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : S
         · rename_i hlen
           rw [lookup_eq, hw] at hlk
           have hf := hr.op_free hlk
-          obtain ⟨hargs, hlam, hka, hfR⟩ := ce.call_inv hf
+          obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
             ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩
@@ -604,7 +636,7 @@ theorem leaves_den {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : S
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
           rw [e]
-          exact leaves_den fuel d xs r1 cd hg
+          exact leaves_den fuel d xs r1 (cd.core hfs) hg
         · cases hg
       · cases hg
     next => cases hg
@@ -732,7 +764,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           have hl' := lookup_eq (O := Oracle.exec) (w := w) (n := n) ρ f
           rw [hw, hl] at hl'
           have hf := hr.op_free hl'.symm
-          obtain ⟨hargs, hlam, hka, hfR⟩ := ce.call_inv hf
+          obtain ⟨hargs, hlam, hka, hfR, hfs⟩ := ce.call_inv hf
           rcases hr.lookup hf with ⟨h1, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
             ⟨ps', d', ρ₀', G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
             ⟨_, _, _, _, _, _, _, h1, -⟩ | ⟨_, _, -, -, hJ⟩
@@ -740,7 +772,7 @@ theorem states_M (n : _root_.Nat) (s : Option State) (hs : ∀ s0, s = some s0 �
           obtain ⟨_, _, _, cd, r1, e⟩ := hr.callBound (O' := Oracle.exec) (n := n) hw hargs hlam hka h2 hb
             (by simpa using hlen)
           rw [e] at hh
-          exact states_M n s hs m fuel t _ body ts r1 cd ho hp hg hh
+          exact states_M n s hs m fuel t _ body ts r1 (cd.core hfs) ho hp hg hh
         next => exact guard hg
       next => exact guard hg
       next hl =>
@@ -1676,7 +1708,7 @@ theorem ev_enabled {O : Oracle} {w : World} {n : _root_.Nat} {f} (hst : w.states
 /-- An atom of a temporal formula ref decides: of the fragment, `ENABLED`
 of one, or `~`, `<=>`, `/\\`, `\\/` and `=>` of such, `\\A` and `\\E`
 of one over a set, or `[A]_v` and `<<A>>_v` of one. -/
-inductive AtomE (θ : _root_.String → List Bool) (O R : List _root_.String) : Expr → Prop
+inductive AtomE (θ : Kinds) (O R : List _root_.String) : Expr → Prop
   | core {e} : Core θ O R e → AtomE θ O R e
   | enabled {y} : Core θ O R y → AtomE θ O R (.op "ENABLED" [y])
   | not {a} : AtomE θ O R a → AtomE θ O R (.op "~" [a])
@@ -1695,7 +1727,7 @@ theorem AtomE.not_lambda {O R : List _root_.String} {e : Expr} (ae : AtomE θ O 
 
 /-- An invariant ref decides: an atom, or the name of a definition of no
 parameters that is one. -/
-inductive InvE (θ : _root_.String → List Bool) (O R : List _root_.String)
+inductive InvE (θ : Kinds) (O R : List _root_.String)
     (defs : List (_root_.String × List _root_.String × Expr)) : Expr → Prop
   | atom {e} : AtomE θ O R e → InvE θ O R defs e
   | name {y d} : (y, [], d) ∈ defs → AtomE θ O R d → InvE θ O R defs (.name y)
@@ -1976,7 +2008,7 @@ theorem atom_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.Strin
 an instance marks (`atomIn`), its twin of the fragment and each variable
 of the instance a name of no variable of the module, valued a name of the
 fragment. -/
-inductive PropAtom (θ : _root_.String → List Bool) (O R vars : List _root_.String) : Expr → Prop
+inductive PropAtom (θ : Kinds) (O R vars : List _root_.String) : Expr → Prop
   | atom {e} : AtomE θ O R e → PropAtom θ O R vars e
   | marked {y xs t} : enabledMarks y = some (xs, t) → Core θ O R t →
       (∀ p ∈ xs, Core θ O R (.name p.2) ∧ p.1 ∉ vars ∧ p.1 ∉ ["BOOLEAN", "Nat", "Int", "STRING"]) →

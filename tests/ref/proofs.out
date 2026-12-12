@@ -243,3 +243,8 @@ Override
 invariant TypeOK proved
 invariant InSeq not proved
 deadlock proved
+SetOp
+invariant TypeOK proved
+invariant Short proved
+invariant Moves proved
+deadlock proved

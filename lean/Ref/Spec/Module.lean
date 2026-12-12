@@ -15,7 +15,7 @@ substitutions (`mkWorld_substs`).
 namespace Ref.Spec.Model
 open Ref
 
-variable {U : Type _} {M : Model U} {θ : _root_.String → List Bool}
+variable {U : Type _} {M : Model U} {θ : Kinds}
 
 /-- `den` reads of its scope only the names `e` mentions. -/
 theorem den_agree : ∀ (e : Expr) {ρ ρ' : Scope U}, Agree ρ ρ' e → M.den ρ e = M.den ρ' e
@@ -363,7 +363,8 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     (hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2 ∧ M.Wf ι p.2)
     (hn : (defs.map (·.1)).Nodup) {S Rs : List _root_.String}
     (hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs) (hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1))
-    (hc : ∀ q ∈ defs, (Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
+    (hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
+      q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2) ∧
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
       (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
@@ -450,10 +451,12 @@ theorem defsRep_scopeOf {ι : _root_.String → U} {Γ : List (_root_.String × 
     · exact ⟨ps, hne, h1⟩
   by_cases hps : ps = []
   · subst hps
-    replace cd : Core θ (opsOf defs S) Rs d := cd
+    replace cd : Core θ (opsOf defs S) Rs d := cd.resolve_right fun h => h.1 rfl
     refine .inr (.inr (.inl ⟨d, by rw [defsEnv_some hn hq]; rfl, ?_, cd, hxR⟩))
     rw [hl, meaningOf]; simp only [List.isEmpty_nil, ↓reduceIte, den_agree _ (agree rfl)]
   · have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
+    replace cd : OpBody θ x' (opsIn ps (θ x') ++ opsOf defs S) Rs d :=
+      cd.elim .of_core fun ⟨_, hs, c⟩ => by unfold OpBody; simpa [hs] using c
     refine .inr (.inr (.inr (.inl ⟨ps, d, M.opOf (M.scopeOf κ pre) x' ps d, by rw [defsEnv_some hn hq, hne]; rfl,
       by rw [hl, meaningOf, hne]; rfl, fun as => ?_, hps, fun p hp => ((hr _ hq).2 p hp).1,
       fun p hp => ((hr _ hq).2 p hp).2, hfo, cd, ?_⟩)))
@@ -473,14 +476,15 @@ themselves (those `Rs`, recursive functions over `Nat`, are named only
 where applied; the rest of `Rs`, as a temporal formula or an operator
 none applies, are not read); its constants, of values with nothing kept unevaluated,
 are named apart from them. -/
-structure ModOk (θ : _root_.String → List Bool) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
+structure ModOk (θ : Kinds) (Γ : List (_root_.String × Val)) (defs : List (_root_.String × List _root_.String × Expr))
     (vars S Rs : List _root_.String) : Prop where
   hv : ∀ x ∈ ["BOOLEAN", "Nat", "Int", "STRING"], x ∉ vars
   hΓ : ∀ p ∈ Γ, p.1 ∉ reserved ∧ p.1 ∉ defs.map (·.1) ∧ Ground p.2
   hn : (defs.map (·.1)).Nodup
   hr : ∀ q ∈ defs, q.1 ∉ reserved ∧ ∀ p ∈ q.2.1, p ∉ reserved ∧ p ∉ Rs
   hRs : ∀ x ∈ Rs, x ∈ defs.map (·.1)
-  hc : ∀ q ∈ defs, (Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∧
+  hc : ∀ q ∈ defs, ((Core θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2 ∨
+      q.2.1 ≠ [] ∧ θ.sets q.1 = true ∧ SetE θ (opsIn q.2.1 (θ q.1) ++ opsOf defs S) Rs q.2.2) ∧
       (∀ p ∈ opsIn q.2.1 (θ q.1), ∀ j, kindAt θ p j = false) ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ SetE θ (opsOf defs S) Rs q.2.2 ∧ q.1 ∉ Rs) ∨
     (q.2.1 = [] ∧ q.1 ∈ S ∧ q.1 ∈ Rs ∧ ∃ y a b, q.2.2 = natRec q.1 y a b ∧ NatRecOk θ (opsOf defs S) Rs q.1 y a b) ∨
