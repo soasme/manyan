@@ -21004,23 +21004,30 @@ static void fg_unbind(GCont *k, Value **s, Value **old) {
 }
 
 /* gen_cont: the next conjunct; once every variable has a value, the rest
-   as formulas. */
+   as formulas. A \A's binding runs its body again while the frames that
+   began it are open, and the body binds the same slots they read: they
+   are given back as they were. */
 static int fg_cont(Value **s, GCont *k) {
     if (!k) return fg_emit();
     Value *old[16];
     if (fg_assigned == nvars) {
         for (; k; k = k->next) {
-            if (k->vals) fg_bind(k, s, old);
-            int t = fg_bool(gform(k->g), s);
-            if (k->vals) fg_unbind(k, s, old);
+            int n = k->vals ? *fg_slots : 0, t;
+            Value *frame[n ? n : 1];
+            if (n) memcpy(frame, s, sizeof(Value *) * (size_t)n), fg_bind(k, s, old);
+            t = fg_bool(gform(k->g), s);
+            if (n) memcpy(s, frame, sizeof(Value *) * (size_t)n);
             if (!t) return 0;
         }
         return fg_emit();
     }
     if (!k->vals) return k->g->gen(k->g, s, k->next);
+    int n = *fg_slots;
+    Value *frame[n ? n : 1];
+    memcpy(frame, s, sizeof(Value *) * (size_t)n);
     fg_bind(k, s, old);
     int r = k->g->gen(k->g, s, k->next);
-    fg_unbind(k, s, old);
+    memcpy(s, frame, sizeof(Value *) * (size_t)n);
     return r;
 }
 
