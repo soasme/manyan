@@ -220,3 +220,32 @@ gave it back.
 4. **Measure**, then widen the operators to the next models the leaderboard
    is slowest on (MCBoulanger, SlushMedium, KVS), and lift the first
    limits (workers, constraints) in the order they cost models.
+
+## Where it stands (0.28.0)
+
+`MANYAN_LAYOUT=lower` checks with one worker, not simulating; it is off by
+default. Every staged Examples model it finishes reports what the engine
+reports, and `compare` finds no successor that differs. Measured in G
+cycles, lower against the engine (`/usr/bin/time -l`, no PGO):
+PaxosCommit 38 against 40; MCBakery 5.4 against 4.6; MCBoulanger 90
+against 82; MCKVSSafetySmall 69 against 53; cf1s_folklore's search 16.5
+against 11.
+
+Left to address, in the order they cost:
+
+1. **Interpretation.** What remains is walking many small Ln nodes: the
+   switch in ly_id and ly_b, places found again, continuations. Compiling
+   each lowered action and check (by node shape, or as C as `-jit` does)
+   is the next step; the cheap ones are taken.
+2. **Liveness after a lowered search.** cf1s_folklore's temporal checks
+   take about 30G instructions more than the engine's, with the same edges
+   and decodes; fp_encoded unpacks a packed state each time it is printed
+   or hashed for TLC.
+3. **Initial states.** Each is packed variable by variable, with a jump
+   point each; MCBakery's 655200 are a quarter of its run.
+4. **Reach.** Workers, simulation, and a check's second run in one process
+   untested (layout_reset is checked by a driver, not by a test); PGO is
+   trained on the engine alone, so the layout code is built cold.
+5. **Models not compared to the end**: CoffeeCan3000Beans,
+   MCKVSSafetyMedium, ElevatorSafetyLarge and Medium, PConProof run past
+   120 s in lower mode.
