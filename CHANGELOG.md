@@ -1,3 +1,31 @@
+2026-12-15 0.28.0:
+
+- Fixed layouts, behind `MANYAN_LAYOUT` (off by default; docs/layout.md):
+  each variable's layout is taken from the invariants (`x \in S`), states
+  are stored packed in it, and actions, constraints, invariants and action
+  properties are lowered to code on the packed words, the engine computing
+  what does not lower. `MANYAN_LAYOUT=compare` checks every lowered
+  action's successors against the engine's; on the staged tlaplus/Examples
+  models none differs, and `lower` reports what the engine reports. It is
+  not yet faster in general (PaxosCommit 5% fewer cycles, MCBoulanger 10%
+  more); docs/layout.md says what is left.
+- An action's `\A` whose body is a choice (`\A v \in S : \E Q \in
+  Quorum : P(Q, v)`, as byzpaxos PConProof) runs its body for each
+  binding with the first binding's `\E` still open; the later bindings
+  gave its names back changed, so its next choice was tried on another
+  binding's values. The guard could hold or fail where TLC's does not:
+  PConProof generated 114,710,661 states where TLC generates
+  115,774,725, the states found the same; a spec could have been given
+  a step TLC does not take, or lost one. Wrong since 0.25.0.
+- With `-workers`, the successors after a state's printed output (Print,
+  PrintT) in a worker's results were read misaligned when the output was
+  not a multiple of 4 bytes, undefined behaviour in C; they are padded now
+  (caught by Safe-C).
+- The reference semantics (`lean/`): sets, `\in`, `SUBSET`, `[S -> T]`
+  and comparisons of values of one shape by order, constant-level
+  definitions evaluated once, and actions' states enumerated through a
+  table of definitions: faster on the reference tests.
+
 2026-12-14 0.27.0:
 
 - `-jit`: once a check has run about twice as long as compiling would
