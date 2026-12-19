@@ -1,0 +1,21 @@
+{
+  "name": "Manyan",
+  "short_name": "Manyan",
+  "description": "A fast model checker for TLA\u207a, compatible with TLC and Apalache.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#0e7490",
+  "icons": [
+    {
+      "src": "/assets/logo.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
