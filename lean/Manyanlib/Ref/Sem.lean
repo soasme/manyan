@@ -275,6 +275,29 @@ theorem mapRange_eq {α} (f : Nat → M α) : ∀ i k, mapRange f i k = (List.ra
 does not compute: `2^2147483647` is `unknown`. -/
 def powTooLarge (a b : Int) : Bool := a.natAbs > 1 && (a.natAbs.log2 + 1) * b.toNat > 2 ^ 24
 
+/-- `a ^ k`, where `a` is `-1`, `0` or `1` computed from `k`'s parity:
+Lean's runtime refuses a `Nat` exponent past 2^24. -/
+def ipow (a : Int) (k : Nat) : Int := if a.natAbs ≤ 1 then a ^ (if k = 0 then 0 else 2 - k % 2) else a ^ k
+
+theorem ipow_eq (a : Int) (k : Nat) : ipow a k = a ^ k := by
+  unfold ipow
+  split
+  · next ha =>
+    have h3 : a * a * a = a := by
+      rcases (by omega : a = -1 ∨ a = 0 ∨ a = 1) with rfl | rfl | rfl <;> decide
+    have step : ∀ j, a ^ (j + 3) = a ^ (j + 1) := fun j => by
+      simp only [Int.pow_succ]; rw [Int.mul_assoc (a ^ j), Int.mul_assoc (a ^ j), h3]
+    induction k using Nat.strongRecOn with
+    | ind k ih =>
+      match k, ih with
+      | 0, _ => rfl
+      | 1, _ => rfl
+      | 2, _ => rfl
+      | j + 3, ih =>
+        rw [step, ← ih (j + 1) (by omega)]
+        simp only [Nat.add_eq_zero_iff, show (j + 3) % 2 = (j + 1) % 2 by omega]; simp
+  · rfl
+
 /-- How many elements an enumeration may have. -/
 def limit : Nat := 100000
 
@@ -756,8 +779,8 @@ def arith (o : String) : Option (Int → Int → M Val) :=
   | "%" => some fun a b => if b > 0 then pure (.int (a % b)) else undef "% by a number that is not positive"
   -- ProtoReals' `^`: of `a # 0` to any integer power, of `0` to a positive one
   | "^" => some fun a b => if powTooLarge a b then unknown "a power too large to compute"
-            else if b > 0 || (b == 0 && a != 0) then pure (.int (a ^ b.toNat))
-            else if a == 1 || a == -1 then pure (.int (a ^ b.natAbs))
+            else if b > 0 || (b == 0 && a != 0) then pure (.int (ipow a b.toNat))
+            else if a == 1 || a == -1 then pure (.int (ipow a b.natAbs))
             else if a == 0 then undef "0 ^ b for b <= 0, outside ^'s domain"
             else unknown "a negative power, a real number that is not an integer"
   | "<" => some fun a b => pure (.bool (a < b))

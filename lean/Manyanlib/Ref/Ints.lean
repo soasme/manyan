@@ -51,8 +51,8 @@ theorem divmod (c : Ctx) (a b : Int) :
 `0` to a power not positive is outside the domain. -/
 theorem pow_int (c : Ctx) (a b : Int) : c.strict2 "^" (.int a) (.int b) =
     if powTooLarge a b then unknown "a power too large to compute"
-    else if b > 0 || (b == 0 && a != 0) then pure (.int (a ^ b.toNat))
-    else if a == 1 || a == -1 then pure (.int (a ^ b.natAbs))
+    else if b > 0 || (b == 0 && a != 0) then pure (.int (ipow a b.toNat))
+    else if a == 1 || a == -1 then pure (.int (ipow a b.natAbs))
     else if a == 0 then undef "0 ^ b for b <= 0, outside ^'s domain"
     else unknown "a negative power, a real number that is not an integer" := rfl
 
@@ -69,7 +69,7 @@ theorem arith_int (c : Ctx) (a b : Int) :
     c.strict2 "<=" (.int a) (.int b) = .ok (.bool (decide (a ≤ b))) ∧
     c.strict2 ">=" (.int a) (.int b) = .ok (.bool (decide (a ≥ b))) := by
   refine ⟨rfl, rfl, rfl, fun hb hl => ?_, rfl, rfl, rfl, rfl⟩
-  rw [pow_int, if_neg (by simp [hl]), ite_eq_left (by simp [hb])]; rfl
+  rw [pow_int, if_neg (by simp [hl]), ite_eq_left (by simp [hb]), ipow_eq]; rfl
 
 /-- `a..b`, of fewer elements than a set may enumerate: the integers from
 `a` to `b`, each once. -/
