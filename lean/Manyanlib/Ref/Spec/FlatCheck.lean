@@ -576,6 +576,28 @@ theorem subOkP?_val {mods : List Module} {n : _root_.Nat} {N : Module} {i : Inst
     exact .inr (.inl (List.mem_map.2 ⟨q, hq, by simpa using e⟩))
 
 omit M in
+/-- Whether the parameters `#q0, …` of the `LAMBDA` a name alone with `k`
+arguments is flattened to are distinct, neither fresh nor an image. -/
+def qFresh? (fresh imgs : List _root_.String) (k : _root_.Nat) : Bool :=
+  decide ((List.range k).map (s!"#q{·}")).Nodup &&
+    ((List.range k).map (s!"#q{·}")).all fun q => !fresh.contains q && !imgs.contains q
+
+omit M in
+theorem qFresh?_sound {i : Instance} {n' : Module} {z : _root_.String}
+    (h : qFresh? (instFresh i) ((n'.vars ++ n'.consts ++ n'.defs.map (·.1)).map (instInner i n')) (instK n' z) = true) :
+    QFresh (instR i n') (instFresh i) (instK n') z := by
+  simp only [qFresh?, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true'] at h
+  refine ⟨h.1, fun q hq => ⟨not_mem_iff_contains.1 (h.2 q hq).1, fun y y' hy he => ?_⟩⟩
+  unfold instR at hy
+  split at hy
+  · next hyc =>
+    cases hy
+    have h2 := (h.2 q hq).2
+    rw [← he, List.contains_iff_mem.2 (List.mem_map_of_mem (List.contains_iff_mem.1 hyc))] at h2
+    cases h2
+  · cases hy
+
+omit M in
 /-- Whether instance `i` of `N` (`n'` flattened), with parameters, is as
 `InstOkP` takes it, where definitions `D` are in scope over constants `Γ`. -/
 def instOkP? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N n' : Module)
@@ -603,7 +625,7 @@ def instOkP? (mods : List Module) (n : _root_.Nat) (nt : Bool) (i : Instance) (N
     untouched? i n' q.2.1 && q.2.1.all (!fresh.contains ·) &&
     (allNames q.2.2).all (fun z => !mentions? z q.2.2 || own.contains z ||
       own.all (fun y => instInner i n' y != z) && !fresh.contains z) &&
-    (bareNames q.2.2).all (fun z => !own.contains z || instK n' z == 0) &&
+    (bareNames q.2.2).all (fun z => !own.contains z || qFresh? fresh (own.map (instInner i n')) (instK n' z)) &&
     (opNames q.2.2).all (fun z => !own.contains z || instK n' z != 0)
 
 omit M in
@@ -663,7 +685,7 @@ theorem instOkP?_val {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' 
         · cases hy
     · have := h7 z (bare_bareNames hz)
       rw [instR_some hr] at this
-      simpa using this
+      exact qFresh?_sound (by simpa using this)
     · have := h8 z (applies_opNames hz)
       rw [instR_some hr] at this
       simpa using this

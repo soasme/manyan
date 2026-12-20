@@ -171,12 +171,12 @@ assumption 1 proved as written
 assumption 2 proved as written
 assumption 3 proved as written
 OpSubst
-assumption 1 proved
-assumption 2 proved
-assumption 3 proved
-assumption 4 proved
-assumption 5 proved
-assumption 6 proved
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+assumption 4 proved as written
+assumption 5 proved as written
+assumption 6 proved as written
 Theorems
 assumption 1 proved as written
 assumption 2 proved as written
@@ -556,3 +556,5 @@ undefined: Spec in SsWfPrimed: WF_ of an action as subscript (17.2)
 MutualRecursive
 invariant Inv proved
 deadlock proved
+OpBare
+invariant Inv proved as written

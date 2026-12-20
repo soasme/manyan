@@ -1246,7 +1246,10 @@ What the proofs rest on but do not cover, each checked another way:
   `InstOkP`, `Manyanlib/Ref/Spec/InstParams.lean`); an operator constant it
   substitutes by a `LAMBDA`, a definition's name or one of `p` is
   defined as without parameters, `p` first (`subOkP?`,
-  `tests/ref/OpParams`, `tests/spec/tlc/test206`). An instance of a module that
+  `tests/ref/OpParams`, `tests/spec/tlc/test206`); an operator of `N`
+  passed alone, `Apply(Twice, v)`, is `LAMBDA #q0 : I!Twice(#I0, .., #q0)`,
+  which reads no argument past its own (`BareIn`, `QFresh`,
+  `Manyanlib/Ref/Spec/Fit.lean`; `tests/ref/OpBare`). An instance of a module that
   itself instantiates is proved as that module is, for every value of
   its constants: where `nestOk?` holds of it, what it exports means
   what its flattening defines (`nestOk?_sound`, `FlatAt`,
