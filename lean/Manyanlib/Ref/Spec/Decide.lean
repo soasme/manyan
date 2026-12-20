@@ -2102,7 +2102,8 @@ def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model)
         s!"invariant {x} proved" ++ (if written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ (atomExprs e ++ modelExprs md) then " as written" else "")
       else s!"invariant {x} not proved: {shortly (atomWhy θ defs O Rs e)} is not of the fragment") ++
     (if md.deadlock then
-      [if nextOk? θ O Rs md then
+      [if md.next.isNone then "deadlock not proved: there is no next-state action"
+      else if nextOk? θ O Rs md then
         "deadlock proved" ++ (if md.next.any (written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ <| atomExprs ·.1 ++ modelExprs md) then " as written" else "")
       else "deadlock not proved"] else []) ++
     md.properties.map fun (x, e) =>

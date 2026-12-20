@@ -558,3 +558,5 @@ invariant Inv proved
 deadlock proved
 OpBare
 invariant Inv proved as written
+NoNext
+deadlock not proved: there is no next-state action
