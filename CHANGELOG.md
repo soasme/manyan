@@ -2,6 +2,8 @@ Unreleased:
 
 - manyan-sem: `(-1)^(2^70)`, `1^(2^70)` and `0^(2^70)` are 1, 1 and 0,
   where it crashed (Lean's runtime refuses so large an exponent).
+- manyan-sem proof: of a specification with no next-state action, the
+  deadlock line is "not proved"; it said "proved", which no theorem backs.
 
 2026-12-21 0.32.2:
 
