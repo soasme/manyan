@@ -1116,7 +1116,10 @@ checks first (`model_assume_holds`, `assumeReport`), for each invariant,
 for deadlock and for each property: `proved`, `not proved`, or `proved
 where it holds` (a property of a specification with constraints); `proved
 as written` is of the module as written, `modSem`'s (below), not only of
-its flattening. With
+its flattening. Each line that says `proved` is made by `claim` of its
+theorem, applied to the premises the report has checked
+(`Manyanlib/Ref/Spec/Report.lean`): a line no theorem backs does not
+compile. With
 a trace, `manyan-sem proof M.tla M.cfg TRACE` says which lines of `manyan-sem trace`
 they cover (`traceProofReport`): that it is a behavior, or the first
 state that is not, its first state not initial or the step to it one

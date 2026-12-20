@@ -29,7 +29,7 @@ behavior proved as written
 not a lasso proved as written
 Fair fair_loop_range.itf.json
 behavior proved as written
-not a lasso proved
+loop not proved: the trace's loop is past its end
 Rich rich_diff_stale.tlc
 behavior proved as written
 invariant NotAllDone proved as written
