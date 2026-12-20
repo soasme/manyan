@@ -33,6 +33,8 @@ jobs:
           [ "$crates" = "$version" ] || { echo "::error::crates/Cargo.toml says $crates, but manyan.h says $version"; exit 1; }
           sys=$(sed -n 's/^manyan-sys = { version = "\([^"]*\)".*/\1/p' crates/Cargo.toml)
           [ "$sys" = "$version" ] || { echo "::error::crates/Cargo.toml manyan-sys says $sys, but manyan.h says $version"; exit 1; }
+          lake=$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)
+          [ "$lake" = "$version" ] || { echo "::error::lakefile.toml says $lake, but manyan.h says $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   macos:
@@ -256,7 +258,9 @@ jobs:
           targets: x86_64-pc-windows-gnu
       - run: cargo test --manifest-path crates/Cargo.toml --workspace --target x86_64-pc-windows-gnu
 
-  # The reference semantics' checker, manyan-sem (lean/), its proofs checked.
+  # The reference semantics' checker, manyan-sem (lean/), its proofs checked,
+  # and Manyanlib's build for Lake: a project requiring Manyanlib at this tag
+  # downloads it (preferReleaseBuild), not rebuilding the proofs.
   sem:
     needs: version
     strategy:
@@ -273,8 +277,9 @@ jobs:
       - run: make test-sem
       - run: |
           dir=manyan-sem-${{ needs.version.outputs.version }}-${{ matrix.name }}
-          mkdir $dir && cp lean/.lake/build/bin/manyan-sem lean/README.md LICENSE $dir
+          mkdir $dir && cp .lake/build/bin/manyan-sem lean/README.md LICENSE $dir
           tar -czf $dir.tar.gz $dir
+          rm -r .lake/build/bin && lake pack && mv .lake/manyanlib-*.tar.gz .
       - uses: actions/upload-artifact@v4
         with:
           name: release-sem-${{ matrix.name }}

@@ -228,7 +228,7 @@ written and checked in Lean 4, in each Manyan release as `manyan-sem` is now. A
 model check covers one finite configuration; a proof covers every one:
 any number of processes, any quorums, logs and counters over `Nat`.
 
-What exists: `lean/Ref/Spec` ports TLAPS's own logic, Isabelle/TLA⁺, and
+What exists: `lean/Manyanlib/Ref/Spec` ports TLAPS's own logic, Isabelle/TLA⁺, and
 proves it consistent (`Spec/Models.lean`); lemmas of every model of it
 are proved there already (`Peano`, `Arith`, `Tuples`, `Card`). `manyan-sem proof`
 says a finite verdict holds in every model of those axioms, for that

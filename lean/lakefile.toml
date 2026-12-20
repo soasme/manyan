@@ -1,9 +1,0 @@
-name = "ref"
-defaultTargets = ["manyan-sem"]
-
-[[lean_lib]]
-name = "Ref"
-
-[[lean_exe]]
-name = "manyan-sem"
-root = "Main"

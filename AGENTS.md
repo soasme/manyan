@@ -41,7 +41,7 @@ a wrong reference passes wrong checkers.
 * Proofs must build. Any change to the evaluator, parser or search runs
   them (`make test-sem`, which builds `proofs-sem`), and a commit that says
   they build must have built them. A proof module is built only through
-  `lean/Ref/Audit.lean`, which lists the headline theorems and fails if one
+  `lean/Manyanlib/Ref/Audit.lean`, which lists the headline theorems and fails if one
   rests on an axiom beyond `propext`, `Classical.choice` and `Quot.sound`;
   a new headline theorem goes there, and its statement is read in full.
 * When the two disagree, neither wins by default: find which one is wrong

@@ -1,0 +1,21 @@
+name = "manyanlib"
+version = "0.31.1"
+description = "TLA⁺'s semantics in Lean: TLAPS's object logic, and evaluation and model checking proved against it"
+keywords = ["TLA+", "semantics", "model checking", "formal verification"]
+license = "MIT"
+readmeFile = "lean/README.md"
+srcDir = "lean"
+defaultTargets = ["Manyanlib", "manyan-sem"]
+testDriver = "ManyanlibTest"
+releaseRepo = "https://github.com/soasme/manyan"
+preferReleaseBuild = true
+
+[[lean_lib]]
+name = "Manyanlib"
+
+[[lean_lib]]
+name = "ManyanlibTest"
+
+[[lean_exe]]
+name = "manyan-sem"
+root = "Main"

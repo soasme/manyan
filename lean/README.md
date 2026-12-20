@@ -7,15 +7,61 @@ to be tested against. It follows *Specifying Systems* (chapter 16) and
 the definitions of the standard modules.
 
 ```sh
-lake build                       # .lake/build/bin/manyan-sem
-lake build Ref.Audit             # checks the proofs below, and what they rest on
+lake build                       # Manyanlib, and .lake/build/bin/manyan-sem
+lake test                        # ManyanlibTest, a client of the library
 echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/manyan-sem
 {1, 3, 5}
 printf '<<>>[1]\n' | .lake/build/bin/manyan-sem
 undefined: a function applied outside its domain
 ```
 
-`Ref/Audit.lean` lists the headline theorems, the statements to read in
+## Manyanlib: the semantics as a Lean library
+
+The same code is a library, `Manyanlib`, for Lean projects that read,
+evaluate or check TLA⁺, or prove things of what it means. The package
+is the repository's root (`lakefile.toml`, its sources in `lean/`); a
+project requires it at a release's tag, on the toolchain that release
+names in `lean-toolchain`:
+
+```toml
+[[require]]
+name = "manyanlib"
+git = "https://github.com/soasme/manyan"
+rev = "v0.32.0"
+```
+
+Each release carries Manyanlib's build for Linux x86-64 and macOS arm64
+(`manyanlib-<target>.tar.gz`), which `lake` downloads in place of
+checking the proofs again; elsewhere `lake build` builds them.
+
+```lean
+import Manyanlib
+open Manyanlib
+
+#eval match evalString "{x \in 1..5 : x % 2 = 1}" with
+  | .ok (.value v) => v.show      -- "{1, 3, 5}"
+  | _ => ""
+
+example {e : Expr} {v : Val} (hc : inFragment e = true) (h : eval e = .value v) :=
+  eval_sound hc h                 -- v is e's value in every model of TLAPS's axioms
+```
+
+| Module | Gives |
+|---|---|
+| `Manyanlib.Syntax` | `parseExpr`, `parseModules`, `parseConfig`; `Expr`, `Module`, `Config`, `Val`; `Val.show`, a value as TLC prints it |
+| `Manyanlib.Eval` | `eval`, `equal`, `evalString`; an `Outcome`: a `value`, `undefined` (TLA⁺ leaves it open) or `unknown` (not computed) |
+| `Manyanlib.Load` | `load`: a module from its file, and the modules it uses, as SANY finds them |
+| `Manyanlib.Check` | `check`: a model's verdict as TLC's (`Result`, `Verdict`); `proofReport`: which verdicts are theorems |
+| `Manyanlib.Semantics` | the trusted specification: `Model`, its `Axioms`, `den`, `sem`, `modSem`; `consistent` |
+| `Manyanlib.Theorems` | `eval_sound`, `equal_sound`, `inFragment`; `written_*`, of a module's verdicts as written |
+
+`import Manyanlib` takes all of them; `Manyanlib.Eval` alone builds no
+proofs. The names in `Manyanlib` are the API, kept from release to
+release; `Manyanlib.Ref.*` is the implementation, which changes. `manyan-sem`
+(`Main.lean`) is a client of it; `ManyanlibTest.lean` is one that uses
+nothing else, built by `make proofs-sem`.
+
+`Manyanlib/Ref/Audit.lean` lists the headline theorems, the statements to read in
 full, and fails if one rests on an axiom beyond Lean's three
 (`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
 `native_decide` or `implemented_by` beneath it would add one.
@@ -31,7 +77,7 @@ and `same` or `differs` whether every model has the two equal
 theorem covers (`tests/ref/exprs.proofs.out`).
 
 `manyan-sem print` writes an expression back as TLA⁺, with only the parentheses
-the precedence table needs (`Ref/Print.lean`), and checks that the
+the precedence table needs (`Manyanlib/Ref/Print.lean`), and checks that the
 parser reads the writing back as the same expression. The parser is
 `partial`, which Lean does not reason about, so that round trip is
 checked, not proved: `make test-sem` reads back the 10990 definitions of
@@ -59,7 +105,7 @@ one of them false.
 ```
 
 checks the model `M.tla` with `M.cfg` as TLA⁺ means it. With no `U` (or
-`-`), the states are enumerated as TLC enumerates them (`Ref/Gen.lean`):
+`-`), the states are enumerated as TLC enumerates them (`Manyanlib/Ref/Gen.lean`):
 an initial predicate's and an action's `x = e` and `x \in S` (primed, for
 an action) give a variable its value through `/\`, `\/`, `\E`, `IF`,
 `CASE`, `LET` and definitions, anything else is a condition, and each
@@ -68,7 +114,7 @@ that needs a variable not given yet keeps every state it might, for that
 check to decide; a value that needs one is `unknown`, so no state the
 predicate allows is left out. Otherwise `U` is an
 expression of `M`, as a name or `[x : 0..2]`, for the universe, a set of records of the variables
-that every behavior stays in (`Ref/Check.lean`). Its initial states are
+that every behavior stays in (`Manyanlib/Ref/Check.lean`). Its initial states are
 those of `U` that the initial predicate holds of. A step is a pair of
 them that the specification's `[][N]_v` allows, so `ENABLED`, `x' \in S`
 and a subscript that leaves a variable out mean what they mean in TLA⁺.
@@ -170,7 +216,7 @@ only prints it: a verdict it gives is `Model.check`'s
 (`Model.answer_whole`), the errors of a cut search those `manyan-sem model`
 reports (`Model.answer_cut`).
 
-`Ref/Behavior.lean` says what these verdicts mean, over behaviors. A
+`Manyanlib/Ref/Behavior.lean` says what these verdicts mean, over behaviors. A
 behavior is an infinite sequence of states, and a behavior of a system
 is one whose first state is initial and whose every step is a step of
 the system or a stutter, as in `Init /\ [][N]_v` (`Sys.Behaves`). The
@@ -203,7 +249,7 @@ the states it counts are the reachable states, each once
 counts one state of each class of states a permutation of model values
 maps to each other, `manyan-sem` counts them all.
 
-A property's verdict comes from the tableau (`Ref/Tableau.lean`).
+A property's verdict comes from the tableau (`Manyanlib/Ref/Tableau.lean`).
 `number` numbers a formula by its subformulas, each operand before the
 formula it is of (`number_spec`), and a behavior that satisfies a
 formula meets, at each step, one of the ways `expand` lists for it,
@@ -228,7 +274,7 @@ satisfies the fairness and violates it (`Model.check_holds`, by
 `Model.violatedIn_false`).
 The formula is the one `toLtl` writes of the property, in negation
 normal form, its definitions expanded and its parts of constant level
-folded (`Ref/Temporal.lean`). It holds of a behavior just where the
+folded (`Manyanlib/Ref/Temporal.lean`). It holds of a behavior just where the
 property means it does, `[]` as `Ltl.Sat` has it, and `<>F == ~[]~F`,
 `F ~> G == [](F => <>G)`, `WF_v(A) == []([]ENABLED <<A>>_v =>
 <><<A>>_v)` (written `[]<>(~ENABLED <<A>>_v \/ <<A>>_v)`, one `<>` for the
@@ -279,7 +325,7 @@ those found outside the constraints at `d`
 a state of level `d - 1` from which `Model.moves` finds no step
 (`Model.check_deadlock`).
 
-Enumeration (`Ref/Gen.lean`) leaves out no state a predicate or an action
+Enumeration (`Manyanlib/Ref/Gen.lean`) leaves out no state a predicate or an action
 allows (`genStates_complete`): from a current state with nothing kept
 unevaluated, or for an initial predicate from none, each state of the
 variables, in their order, with nothing kept unevaluated and each value
@@ -287,7 +333,7 @@ in the evaluator's order (`Val.canon`),
 that the action allows (`sem` says `TRUE`) is one `genStates` lists,
 wherever it answers. Each state it lists, `sem` checks, so none is
 wrong. A step is checked first along the part of the action that gave
-it (`Ref/Guide.lean`), the disjunct and the `\E` member it came from, at
+it (`Manyanlib/Ref/Guide.lean`), the disjunct and the `\E` member it came from, at
 a depth below `sem`'s: `TRUE` there is `TRUE` at every depth above
 (`sem_mono`), and decides `\/` and `\E` whatever the rest is; where it
 is not found `TRUE` so, `sem` checks the whole action
@@ -325,7 +371,7 @@ state current.
 ```
 
 checks a counterexample a model checker prints against what TLA⁺ means,
-without the checker: TLC, Apalache, Quint or Manyan (`Ref/Trace.lean`).
+without the checker: TLC, Apalache, Quint or Manyan (`Manyanlib/Ref/Trace.lean`).
 The trace is what TLC prints, its output as it is (the first trace in
 it, `Back to state K` or `Stuttering` ending a lasso), or ITF, as
 Apalache, Quint and Manyan's `-run-dir` write it:
@@ -351,7 +397,7 @@ P violated`, and a safety one where it says `behavior` and `invariant I`
 at its last state. It needs no universe: steps are evaluated, not
 searched for. `ENABLED`, which fairness uses, ranges over the states of
 the universe `U` if one is given, else over the states the action
-enumerates (`Ref/Gen.lean`), a variable it leaves open as in the
+enumerates (`Manyanlib/Ref/Gen.lean`), a variable it leaves open as in the
 current state; `FALSE` only where each of those gives each variable
 (`OpenEnabled`), `unknown` where it cannot. Each line is
 answered on its own: one that cannot be says `undefined` or `unknown`,
@@ -409,7 +455,7 @@ checks a trace in ITF whose states name some of the variables, as
 Manyan's `-validateTrace` does: whether some behavior's states are as the
 trace's have them, each after the first a step of the next-state action
 `A` of `[A]_v`, not a stutter where `A` does not allow one, as in TLC's
-trace validation, where each event is an action (`Ref/Validate.lean`).
+trace validation, where each event is an action (`Manyanlib/Ref/Validate.lean`).
 It prints `states N`, then `behavior`, or `not a behavior K` where some
 behavior has the trace's first K − 1 states and none its first K.
 A state is as the trace has it where each variable the trace names has
@@ -432,7 +478,7 @@ trace's in some such run, and every run's next state is one it gives
 `-next M.tla M.cfg TRACE` says which (`onTraceProofReport`;
 `tests/ref/validate-proofs.out`).
 
-The search is `explore` (`Ref/Behavior.lean`) of the states paired with
+The search is `explore` (`Manyanlib/Ref/Behavior.lean`) of the states paired with
 their place in the trace, its steps the model's from a state that the
 trace's next state has. It finds as many of the trace's states, from the
 first, as some behavior has (`Model.followed_iff`): its first k + 1 are
@@ -454,7 +500,7 @@ random models, against it.
 
 ## One definition, two oracles
 
-`sem O n ρ e` (`Ref/Sem.lean`) is the value of `e`. Some questions
+`sem O n ρ e` (`Manyanlib/Ref/Sem.lean`) is the value of `e`. Some questions
 have answers no program computes, like whether `\A x \in Nat : P` holds,
 or which value `CHOOSE` picks. The oracle `O` answers them:
 
@@ -473,26 +519,26 @@ or which value `CHOOSE` picks. The oracle `O` answers them:
   finite values the way TLC is.
 
 Both are the same `sem`, so the two cannot drift apart, and
-`Ref/Sound.lean` proves that they agree: where `sem Oracle.exec` has a
+`Manyanlib/Ref/Sound.lean` proves that they agree: where `sem Oracle.exec` has a
 value, `sem (Oracle.classical χ)` has no other, for every `χ`
 (`sem_agree`). The proof follows the evaluator one level at a time, as
 `exec` answers only where every choice function answers alike: `CHOOSE`
 among the elements of an enumerated set when exactly one satisfies it.
-`Ref/Mono.lean` proves that depth does not change an answer: where
+`Manyanlib/Ref/Mono.lean` proves that depth does not change an answer: where
 `sem O w n` has a value, so does `sem O w m` for every `m ≥ n`, the same
 one, and where it is `undef`, so is the deeper one (`sem_mono`,
 `sem_classical_mono`), for both oracles. So the definition is one: the
-answer of any depth that answers. `Ref/Ext.lean` proves that a next
+answer of any depth that answers. `Manyanlib/Ref/Ext.lean` proves that a next
 state enumeration has not finished giving values answers as every state
 completing it, where it answers (`sem_ext`). The three proofs are one
-walk over the evaluator, `Ref/Walk.lean`: contexts whose answers are
+walk over the evaluator, `Manyanlib/Ref/Walk.lean`: contexts whose answers are
 related give related answers, at states related, for any relation that
 holds of a result and itself and is kept by `>>=` and `anyOf` (`Rel`),
 `Agree` and `Refines` two, and any relation between states the
 evaluator keeps (`SRel`), the same state or one completing another.
 
 `CHOOSE` in an enumerated set is χ's choice of a value equal to one of
-the elements that satisfy it. `Ref/Choice.lean` proves that this depends
+the elements that satisfy it. `Manyanlib/Ref/Choice.lean` proves that this depends
 on those elements as a set, not on how the enumeration lists them:
 `Val.feq` (the same elements, the same graph) is an equivalence, the
 evaluator's `=` is `Val.feq` wherever it answers, at every depth and
@@ -507,11 +553,11 @@ takes values the evaluator has equal (`choose_eq_lazy`).
 That `P` answers alike on equal values follows from how the evaluator
 keeps them. Every value it computes has its sets and functions sorted by
 a code, each element once (`Val.canon`), so a value with nothing kept
-unevaluated is written one way. `Ref/Canon.lean` proves it: two such
+unevaluated is written one way. `Manyanlib/Ref/Canon.lean` proves it: two such
 values the evaluator computes are the same if they are equal
 (`computed_eq`, `computed_eq_eval`), so nothing it computes from them
 can differ, and sorting does not change what a value is (`canon_feq`). The
-compiled `manyan-sem` runs `tieFast` (`Ref/Fast.lean`) in place of `tie`: it
+compiled `manyan-sem` runs `tieFast` (`Manyanlib/Ref/Fast.lean`) in place of `tie`: it
 stops at the side or member that decides a connective, quantifier or
 `ENABLED`, leaves a value already in order unsorted, compares two values
 in place, not by their codes, reads the world's definitions from a table
@@ -542,8 +588,8 @@ are built once, not in each state (`constsTie_eq`, by `cached_ev`). A
 name of such a definition gives its value as it is, not looked over for
 order again (`evalC`): a value of `tie` is in order (`tie_ev_canon`).
 A value kept unevaluated, as `{x \in Nat : x < 2}`, is not written one
-way: it equals `{0, 1}` (`lt2_eq_pair` in `Ref/Lazy.lean`). For sets,
-`Ref/Lazy.lean` proves that the definition's answers depend only on
+way: it equals `{0, 1}` (`lt2_eq_pair` in `Manyanlib/Ref/Lazy.lean`). For sets,
+`Manyanlib/Ref/Lazy.lean` proves that the definition's answers depend only on
 their members: sets it has equal have the same members
 (`sameMembers_of_eq`), and then `v \in S`, `T \subseteq S` and `S = A`
 answer alike for them, and so do `\A`, `\E`, `S \subseteq T`, `S = C`,
@@ -562,7 +608,7 @@ writing the members of one and only among those with nothing kept
 unevaluated of the other. A proof that any expression answers alike
 when a part is replaced by a twin must follow every step of the
 evaluator with a relation between values written differently. That is
-not the walk of `Ref/Walk.lean`, which runs the same code over two
+not the walk of `Manyanlib/Ref/Walk.lean`, which runs the same code over two
 contexts: a twin takes another branch (a set enumerated, or kept
 unevaluated), so each operator needs its own lemma. One level of
 nesting is proved: `v = A` and `v = B`, for `A` a set of atoms and `B`
@@ -580,7 +626,7 @@ unevaluated, with the same domain and mapping each key alike, are
 applied alike (`apply_twin`), and `h = f` answers alike for either, `h`
 enumerated with distinct atoms as keys (`equal_fcn_twin`).
 
-`Ref/Twin.lean` gathers these into one relation. `Lift E` relates two
+`Manyanlib/Ref/Twin.lean` gathers these into one relation. `Lift E` relates two
 results as `E` relates values, where both are values (`Agree` is `Lift
 Eq`), and its `bind` takes related values to related continuations: the
 walk's `bind` for two values. `Twin` relates values written differently,
@@ -624,7 +670,7 @@ with twins in its context:
   twins giving twin results, which needs each case above. It is proved
   for one fragment, below.
 
-`Ref/Fragment.lean` proves the evaluator's answers by induction over
+`Manyanlib/Ref/Fragment.lean` proves the evaluator's answers by induction over
 the expressions of a fragment (`Frag ρ δ κ e`, by kind `κ`, `δ` giving
 the names `ρ` binds their denotations):
 - of any kind: `LET x == d IN e`, and names defined as `x == d`, in a
@@ -799,11 +845,11 @@ the reference gives both a value, it is the same.
 
 ## The standard modules' definitions
 
-`Ref/Sem.lean` computes an operator of a standard module directly, as
+`Manyanlib/Ref/Sem.lean` computes an operator of a standard module directly, as
 `Append(s, e)`, the tuple of `s`'s elements and `e`. That it is the
 module's operator rests on proofs that it meets the module's
 definition, of the evaluator at any depth past the second and for any
-oracle (`Ref/Seqs.lean`):
+oracle (`Manyanlib/Ref/Seqs.lean`):
 
 - a tuple of `n` elements maps each `i` in `1..n` to its `i`-th and is
   `undef` elsewhere (`app_tuple`), and is the sequence of its elements
@@ -813,7 +859,7 @@ oracle (`Ref/Seqs.lean`):
   each `i` maps to (`len_tuple`, `domain_tuple`, `head_tuple`,
   `tail_tuple`, `append_tuple`, `concat_tuple`, `subseq_tuple`).
 
-Those proofs restate each definition by hand. `Ref/Modules.lean` takes
+Those proofs restate each definition by hand. `Manyanlib/Ref/Modules.lean` takes
 the definitions as Sequences.tla writes them, the text manyan-sem's parser
 reads (`#guard`) and `tests/ref_modules.py` finds in the TLC jar's
 module, and proves the fragment's denotations of the built-ins are the
@@ -842,7 +888,7 @@ of members, `Den.Count` (`isFiniteSet_def`).
 
 And of sets, in any context whose `=` is `Val.feq` where it answers, as
 each depth's is (`eqSound_tie`), and of sets with nothing kept
-unevaluated (`Ref/Sets.lean`):
+unevaluated (`Manyanlib/Ref/Sets.lean`):
 
 - an enumerated set the evaluator builds lists each member once
   (`mkSet_sound`); `Cardinality` counts an enumeration's distinct
@@ -877,36 +923,36 @@ unevaluated (`Ref/Sets.lean`):
 
 ## Proved against TLAPS
 
-`Ref/Spec` is a second definition of TLA⁺, for `manyan-sem` to be proved
+`Manyanlib/Ref/Spec` is a second definition of TLA⁺, for `manyan-sem` to be proved
 against rather than tested: the object logic of TLAPS, ported from
 `tlapm`'s `isabelle/*.thy` into Lean (`Model`, its axioms `Axioms`, of
-which `Ref/Spec/Models.lean` builds a model), and `den`, what an expression
-means in such a model (`Ref/Spec/Den.lean`). TLAPS proves less than the
+which `Manyanlib/Ref/Spec/Models.lean` builds a model), and `den`, what an expression
+means in such a model (`Manyanlib/Ref/Spec/Den.lean`). TLAPS proves less than the
 reference that runs assumes: it cannot prove `1 # "a"`, so a model may
 make them equal, and every claim below is made in every model of the
 axioms where the module's constants are as `manyan-sem` has them and the
-configuration's model values are `Fresh` (`Ref/Spec/Rep.lean`): each is
+configuration's model values are `Fresh` (`Manyanlib/Ref/Spec/Rep.lean`): each is
 itself only, equal to no other value of
 `manyan-sem`'s, as TLC has them. So a model value `=` a number, string, set or
 function is `FALSE`, and one `\in Nat` or `Int` too; TLAPS cannot prove
 it, as it cannot `1 # "a"`, but the premise is not empty: the model of
-sets has such model values (`fresh_exists`, `Ref/Spec/Fresh.lean`).
+sets has such model values (`fresh_exists`, `Manyanlib/Ref/Spec/Fresh.lean`).
 Every model has each value these read (`Wf`: no function in it maps
 an element of the model twice): each the constants take, and each a
 quantifier binds in a property, whose functions' arguments `manyan-sem proof`
 finds apart by `=` (`ModOk.wf`, `ValsApart`, `wf_of_apart`), and each
-`manyan-sem` gives a variable (`genStates_ok`, `run_ok`, `Ref/Spec/Complete.lean`).
+`manyan-sem` gives a variable (`genStates_ok`, `run_ok`, `Manyanlib/Ref/Spec/Complete.lean`).
 No model tells apart every two values `manyan-sem` does: `""` is `<<>>` in
-every model, which `manyan-sem` leaves open (`not_all_wf`, `Ref/Spec/Apart.lean`),
+every model, which `manyan-sem` leaves open (`not_all_wf`, `Manyanlib/Ref/Spec/Apart.lean`),
 so a theorem that took that would say nothing.
 
-`model_invariant_violated` (`Ref/Spec/Decide.lean`): where `manyan-sem model`
+`model_invariant_violated` (`Manyanlib/Ref/Spec/Decide.lean`): where `manyan-sem model`
 reports an invariant violated, by its whole search or one cut short, a run of the specification, its initial
 predicate and each step its actions allow, ends at a state the
 invariant is false of, in every such model. Its premises are checkers
 that run (`modOk?`, `specOk?`, `invOk?`): the module's definitions, its initial
 predicate and actions are of the fragment `Core` and its set
-expressions `SetE` (`Ref/Spec/Correct.lean`, among them an operator
+expressions `SetE` (`Manyanlib/Ref/Spec/Correct.lean`, among them an operator
 whose body is one, applied where a set may be: `SetE.call`; `UNION` of
 `{e : x \in S}` and of `{S1, ..., Sn}` of set expressions, as in
 `LimitedSeq(S) == UNION {[1..n -> S] : n \in 0..3}`: `SetE.unionMap`,
@@ -928,24 +974,24 @@ are taken in an order the checker is given in which each mentions only
 those before it, as `manyan-sem`'s flattening may put an instance's definitions
 first, and names apart a parameter named as a definition (`Ign(P(_))`
 beside `P == ...` takes `P#`, `Module.paramsApart`: a bound name means
-the same by any name, `meaningOf_apart`, `Ref/Spec/Params.lean`). A
+the same by any name, `meaningOf_apart`, `Manyanlib/Ref/Spec/Params.lean`). A
 definition uses the names its body mentions but its own parameters
-(`Uses`, `Ref/Spec/Den.lean`), so Graphs' `Path(G)` does not use a
+(`Uses`, `Manyanlib/Ref/Spec/Den.lean`), so Graphs' `Path(G)` does not use a
 later `G == ...`; an operator applied to fewer arguments than it takes,
 which SANY rejects, means `default` at the parameters left
 (`bindParams`); an instance's constant or variable declared without
 arguments means its substitution's value, as SANY requires it to be one,
 and one declared with `k` (`CONSTANT Op(_, _)`) an operator of `k`
 arguments, those missing `default` and those past `k` dropped, as SANY
-applies it to `k` (`substMeaning`, `fitArgs`, `Ref/Spec/Instance.lean`); a configuration's constant may override a definition; and a
+applies it to `k` (`substMeaning`, `fitArgs`, `Manyanlib/Ref/Spec/Instance.lean`); a configuration's constant may override a definition; and a
 definition the fragment does not read, as a specification's temporal
 formula or an operator nothing applies, is opaque. An operator may apply itself (`RECURSIVE`): TLAPS
-has no recursive operators, and `Ref/Spec/Den.lean` reads one as
+has no recursive operators, and `Manyanlib/Ref/Spec/Den.lean` reads one as
 TLA⁺ 2 defines it: of arguments at a moment where expanding the
 definition a finite number of times computes a value, that value (`fixedAt`, `opOf`; Lamport, *TLA⁺
 Version 2: A Preliminary Guide*, §2), which every operator that
 satisfies the definition has too, and the definition holds there
-(`opOf_fixed`, `solution_fixed`, `Ref/Spec/Recursive.lean`); elsewhere
+(`opOf_fixed`, `solution_fixed`, `Manyanlib/Ref/Spec/Recursive.lean`); elsewhere
 it is unspecified. So each call manyan-sem evaluates is one that finite
 expansion fixes, and the theorems need no more of it: of each operator
 that agrees with what fewer expansions fix, the body has the value manyan-sem
@@ -989,7 +1035,7 @@ violated, of such a module and configuration, the invariant holds at
 every state of every behavior of the specification in its constraints
 and action constraints, as TLC's model is, in every model whose
 constants are as `manyan-sem` has them, whatever values its states take
-(`Ref/Spec/Complete.lean`). Each state a model allows,
+(`Manyanlib/Ref/Spec/Complete.lean`). Each state a model allows,
 `manyan-sem` enumerates: a condition `manyan-sem` finds FALSE of a state it has given
 some variables is FALSE of every state that agrees on those, `x' = e`
 gives `x` the value the model gives `e`, and `x' \in S` one of `S`'s
@@ -1099,7 +1145,7 @@ way).
 
 What the proofs rest on but do not cover, each checked another way:
 
-- The parser (`Ref/Parse.lean`) is `partial`: each expression it reads
+- The parser (`Manyanlib/Ref/Parse.lean`) is `partial`: each expression it reads
   is written back and read again (`manyan-sem print`, above).
 - Tarjan's algorithm, a loop, is not proved to find each fair cycle;
   where it finds none, `checkNone` checks a certificate of that.
@@ -1119,12 +1165,12 @@ What the proofs rest on but do not cover, each checked another way:
   them with TLC's.
 - Reading modules: finding each module's file (`uses`, `Main.lean`) is
   `partial`. The theorems are of the module flattened into one
-  (`flattenParts`, `Ref/Check.lean`). What a module means as written,
+  (`flattenParts`, `Manyanlib/Ref/Check.lean`). What a module means as written,
   its `EXTENDS` and `INSTANCE`s too, and each name of a part of a
   definition, `D!1` or `D!lab` (Specifying Systems §17.3), as the
-  definition of that part (`withParts`, `select`, `Ref/Check.lean`,
-  `Ref/Parse.lean`: read as the parser is, not proved), is `modSem`
-  (`Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
+  definition of that part (`withParts`, `select`, `Manyanlib/Ref/Check.lean`,
+  `Manyanlib/Ref/Parse.lean`: read as the parser is, not proved), is `modSem`
+  (`Manyanlib/Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
   in it are as Specifying Systems §17.8 has them; an `ENABLED A` of the
   instantiated module is not: `modSem` reads it as `ENABLED` of the
   substituted `A`, where §17.8 first renames the module's primed
@@ -1140,15 +1186,15 @@ What the proofs rest on but do not cover, each checked another way:
   each it extends, has no `LOCAL` definition and no `INSTANCE` but of
   a standard module (`LOCAL INSTANCE Naturals`, as Bags and
   SequencesExt have), whose operators are the prelude's
-  (`flatten_extends`, `Ref/Spec/Flatten.lean`), and the order the
+  (`flatten_extends`, `Manyanlib/Ref/Spec/Flatten.lean`), and the order the
   checker takes definitions in to keep it (`sem_reorder`,
-  `Ref/Spec/Order.lean`), with the parameters it names apart named back
-  (`scopeOf_unapart`, `Ref/Spec/Params.lean`); renaming, the step an instance takes, keeps
-  an expression's meaning (`den_rename`, `Ref/Spec/Rename.lean`). So
+  `Manyanlib/Ref/Spec/Order.lean`), with the parameters it names apart named back
+  (`scopeOf_unapart`, `Manyanlib/Ref/Spec/Params.lean`); renaming, the step an instance takes, keeps
+  an expression's meaning (`den_rename`, `Manyanlib/Ref/Spec/Rename.lean`). So
   is flattening a module that extends only such modules, with instances among its definitions,
   `I == INSTANCE N WITH c <- e` or `INSTANCE N WITH c <- e`
   (`flatten_instances`,
-  `Ref/Spec/Instances.lean`), where each `N`, with each module it
+  `Manyanlib/Ref/Spec/Instances.lean`), where each `N`, with each module it
   extends, is such a module, `N` has no
   `ENABLED` unless the instance keeps each of its variables (`WF_v(A)`
   of `INSTANCE N`, `tests/ref/InstEn`), no recursive definition, each
@@ -1156,27 +1202,27 @@ What the proofs rest on but do not cover, each checked another way:
   as many parameters or a name bound there
   (flattening defines `I!$Op(#p0, ..)`, its arguments read as values,
   as `Op` reads them: `lambdaEntry_meaning`, `nameEntry_meaning`,
-  `Ref/Spec/OpConst.lean`; `tests/ref/OpSteps`), and a variable an instance without
+  `Manyanlib/Ref/Spec/OpConst.lean`; `tests/ref/OpSteps`), and a variable an instance without
   a name keeps (`v <- v`, written or not) is applied nowhere (a name
   nothing binds means its free reading, `den_agreeF`,
-  `Ref/Spec/Free.lean`), and a name the module defines before an
+  `Manyanlib/Ref/Spec/Free.lean`), and a name the module defines before an
   instance without a name that gives it again, which flattening keeps
   in the instance's place, is used by none of the instance's own
   definitions or is written alike there, of names that mean the same
   at both (`scopeOf_drop`, `alike?_sound`; `tests/ref/InstEarlier`,
   `InstAlike`); in any order of the flattened definitions
   that defines each before it is used. `flatOk?`
-  (`Ref/Spec/FlatCheck.lean`) decides these premises at the scope a
+  (`Manyanlib/Ref/Spec/FlatCheck.lean`) decides these premises at the scope a
   model gives, the configuration's constants and the prelude
   (`flatOk?_sound`). A substitution of the configuration, `N <- D`,
   is read as the constant `N` of `D`'s value where manyan-sem finds that
   value, of the fragment, the same in a state and a primed one
   (`substConsts?`, `worldVal?_sound`, `scopeOf_substConsts`,
-  `Ref/Spec/Consts.lean`; `tests/ref/SubstVal`), and so is an override
+  `Manyanlib/Ref/Spec/Consts.lean`; `tests/ref/SubstVal`), and so is an override
   of an operator of the language, `Nat <- NatOverride`, which manyan-sem reads
   as `NatOverride` written in `Nat`'s place: the module as written
   with the constant `Nat` of that value (`overConsts?`,
-  `scopeOf_overConsts`, `Ref/Spec/Override.lean`; `tests/ref/NatOver`).
+  `scopeOf_overConsts`, `Manyanlib/Ref/Spec/Override.lean`; `tests/ref/NatOver`).
   An operator `F <- G` is not yet (`SubstOpen`, `Seq <- LimitedSeq`). `manyan-sem proof` runs it, with or without a trace, on
   each assumption, invariant and next-state action and each expression
   of the model, and of each atom of a property and its
@@ -1184,20 +1230,20 @@ What the proofs rest on but do not cover, each checked another way:
   where it holds, the line says `proved as written`, and its theorem
   is of the module as written (`written_invariant_holds`,
   `written_property_holds_model` and the others of
-  `Ref/Spec/Written.lean`); elsewhere its theorems are of the
+  `Manyanlib/Ref/Spec/Written.lean`); elsewhere its theorems are of the
   flattened module. An instance with parameters, `I(p) == INSTANCE N`,
   is proved as `N`'s definitions with `p` bound first: `ref` defines
   `I!D(#I0, .., q)`, each name of `N` applied to `#I0, ..` first
-  (`curryRen`, `den_curry`, `Ref/Spec/Curry.lean`), and `I!D(a, b)`
+  (`curryRen`, `den_curry`, `Manyanlib/Ref/Spec/Curry.lean`), and `I!D(a, b)`
   means `D(b)` in `N` with `p` bound to `a` (`instance_step_params`,
-  `InstOkP`, `Ref/Spec/InstParams.lean`); an operator constant it
+  `InstOkP`, `Manyanlib/Ref/Spec/InstParams.lean`); an operator constant it
   substitutes by a `LAMBDA`, a definition's name or one of `p` is
   defined as without parameters, `p` first (`subOkP?`,
   `tests/ref/OpParams`, `tests/spec/tlc/test206`). An instance of a module that
   itself instantiates is proved as that module is, for every value of
   its constants: where `nestOk?` holds of it, what it exports means
   what its flattening defines (`nestOk?_sound`, `FlatAt`,
-  `Ref/Spec/InstanceFlat.lean`), and the names its flattening adds,
+  `Manyanlib/Ref/Spec/InstanceFlat.lean`), and the names its flattening adds,
   its own instances' substitutions, are named apart from what the
   outer module mentions (`hiddenOf`, `instNames`); flattening places
   each instance's definitions where it is written (`interleave`), so a
@@ -1210,7 +1256,7 @@ What the proofs rest on but do not cover, each checked another way:
   `tests/ref` and the specs of `tests/spec` check it, and mutants of it
   are caught.
 - Reading the configuration and traces, TLC's text and ITF
-  (`Ref/Trace.lean`), is `partial`. `manyan-sem trace`'s theorems are of the
+  (`Manyanlib/Ref/Trace.lean`), is `partial`. `manyan-sem trace`'s theorems are of the
   states it read. `tests/ref/cases` checks it.
 - Printing: what `manyan-sem` prints of a value (`Val.show`, `Val.itf`) is not
   proved to be that value. It is read back (`manyan-sem print`, `make

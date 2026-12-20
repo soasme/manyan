@@ -288,15 +288,16 @@ fuzz-prove: manyan $(TLAPS)
 	python3 tests/fuzz.py prove ./manyan --tlapm $(TLAPS) --runs $(RUNS) --seed $(SEED)
 
 # The reference, and the proofs about it.
-SEM = lean/.lake/build/bin/manyan-sem
-$(SEM): lean/Main.lean lean/Ref/*.lean lean/Ref/Spec/*.lean lean/lakefile.toml
-	cd lean && lake build
+SEM = .lake/build/bin/manyan-sem
+$(SEM): lean/*.lean lean/Manyanlib/*.lean lean/Manyanlib/Ref/*.lean lean/Manyanlib/Ref/Spec/*.lean lakefile.toml
+	lake build manyan-sem
 
 # The proofs, built whenever manyan-sem is tested: lake rebuilds only what changed.
-# Ref/Audit.lean imports each proof and fails if a headline theorem rests on
+# lean/Manyanlib/Ref/Audit.lean imports each proof and fails if a headline theorem rests on
 # an axiom beyond Lean's three (a sorry, native_decide or implemented_by).
+# Manyanlib is the library's API over them; lake test builds ManyanlibTest, a client of it.
 proofs-sem: $(TLA_JAR)
-	cd lean && lake build Ref.Audit
+	lake build Manyanlib.Ref.Audit Manyanlib && lake test
 	python3 tests/ref_modules.py $(TLA_JAR)
 
 # manyan-sem trace on traces TLC prints and ITF: each line of tests/ref/cases is

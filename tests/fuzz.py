@@ -144,7 +144,7 @@ functions, records of numbers, strings, Booleans), as manyan -symbolic
 
 validate: behaviors manyan's simulator walks in random models, some of
 them changed, some naming only some variables, in ITF: -validateTrace
-against `manyan-sem validate`, whose search Ref/Validate.lean proves.
+against `manyan-sem validate`, whose search lean/Manyanlib/Ref/Validate.lean proves.
 
 mbt: the initial states and successors manyan.mbt's Model gives, walking
 random models breadth first, against `manyan-sem next` of the path walked.
@@ -2425,7 +2425,7 @@ def validate(engine, reference, runs, seed):
     """Behaviors manyan's simulator walks in a random Machine, written in
     ITF, half of them changed (a value, two states swapped, one repeated,
     or cut short), half of them naming only some variables in each state:
-    -validateTrace and `SEM validate` (Ref/Validate.lean, proved) agree
+    -validateTrace and `SEM validate` (lean/Manyanlib/Ref/Validate.lean, proved) agree
     whether one is a behavior, and if not, at which state it stops."""
     rng = random.Random(seed)
     counts, failed = collections.Counter(), 0
@@ -2493,7 +2493,7 @@ def validate(engine, reference, runs, seed):
 def mbt(lib, reference, runs, seed):
     """The initial states manyan.mbt's Model gives of a random Machine, and
     the successors it gives of each state it walks to, breadth first: those
-    `SEM next` gives of the path to that state (Ref/Validate.lean, proved).
+    `SEM next` gives of the path to that state (lean/Manyanlib/Ref/Validate.lean, proved).
     LIB is the library manyan.c builds to link, libmanyan."""
     sys.path.insert(0, str(ROOT / "python"))
     import manyan

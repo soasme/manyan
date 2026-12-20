@@ -11,7 +11,7 @@ small enough to read against its source, and proves the rest against it.
 
 ## The trusted core: TLAPS's object logic
 
-`Ref/Spec/` ports Isabelle/TLA+ (tlaplus/tlapm, `isabelle/*.thy`), the
+`Manyanlib/Ref/Spec/` ports Isabelle/TLA+ (tlaplus/tlapm, `isabelle/*.thy`), the
 logic TLAPS checks proofs in, line by line:
 
 - `PredicateLogic.thy`: `TRUE`, `FALSE`, `IF`, and the connectives defined

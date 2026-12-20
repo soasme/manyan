@@ -1,7 +1,9 @@
-import Ref.Trace
-import Ref.Validate
-import Ref.Print
-import Ref.Spec.Written
+import Manyanlib.Ref.Trace
+import Manyanlib.Ref.Validate
+import Manyanlib.Ref.Print
+import Manyanlib.Ref.Spec.Written
+import Manyanlib.Check
+import Manyanlib.Load
 
 /-!
 `manyan-sem` reads lines from its input and writes one line for each.
@@ -14,7 +16,7 @@ reference cannot compute it) or `error: ` (it does not parse), with why.
 
 `manyan-sem model M.tla M.cfg [UNIVERSE] [TRACE]` writes the verdict of a model,
 UNIVERSE the set of states its behaviors take, as `U` or `[x : 0..2]`,
-or `-` (or none) to enumerate them (`Ref/Gen.lean`):
+or `-` (or none) to enumerate them (`Manyanlib/Ref/Gen.lean`):
 
     states N          the distinct reachable states
     init N            the initial ones
@@ -32,7 +34,7 @@ state (a record of the variables), and for a property's lasso a line
 `trace valid N` or `trace invalid N`, N its states.
 
 `manyan-sem print [M.tla ...]` writes each expression back as TLA⁺
-(`Ref/Print.lean`) and checks that it reads back as itself: of each line
+(`Manyanlib/Ref/Print.lean`) and checks that it reads back as itself: of each line
 of its input, the writing or `error: ` and why; of each definition and
 assumption of the modules given, each that does not, and `read back N,
 K files not read`, N those with a writing, K files `manyan-sem` does not read,
@@ -41,7 +43,7 @@ each named on stderr with why.
 `manyan-sem validate M.tla M.cfg TRACE` checks a trace in ITF whose states
 name some of the variables, as `-validateTrace` does: `states N`, then
 `behavior` if some behavior's states are as its states have them, each
-after the first a step of the next-state relation (`Ref/Validate.lean`),
+after the first a step of the next-state relation (`Manyanlib/Ref/Validate.lean`),
 or `not a behavior K` if some behavior has its first K − 1 states and
 none its first K. `manyan-sem next M.tla M.cfg TRACE` prints, in ITF, a line
 each, the states that follow the trace one step further, or the initial
@@ -61,24 +63,7 @@ without, over the states an action enumerates:
     fair yes          the lasso satisfies the specification's fairness, or `no`
     property P holds  P holds of the lasso, or `violated`
 -/
-open Ref
-
-partial def Ref.Val.show : Val → String
-  | .bool b => if b then "TRUE" else "FALSE"
-  | .int n => toString n
-  | .str s => s!"\"{s}\""
-  | .model m => m
-  | .set l => "{" ++ ", ".intercalate (l.map Val.show) ++ "}"
-  | v@(.fcn g) => match v.seq? with
-    | some l => "<<" ++ ", ".intercalate (l.map Val.show) ++ ">>"
-    | none =>
-      if g.all (fun (k, _) => match k with | .str _ => true | _ => false) then
-        "[" ++ ", ".intercalate (g.map fun (k, v) => match k with
-          | .str f => s!"{f} |-> {v.show}" | _ => "") ++ "]"
-      else "(" ++ " @@ ".intercalate (g.map fun (k, v) => s!"{k.show} :> {v.show}") ++ ")"
-  | .lazy s => match s with
-    | .nat => "Nat" | .int => "Int" | .string => "STRING"
-    | _ => "<a set or function not enumerated>"
+open Manyanlib.Ref
 
 def answer (r : M String) : String :=
   match r with
@@ -160,59 +145,10 @@ def ends (md : Model) (what : String) (s : State) : M Bool :=
     | none => pure false
   | _ => pure true
 
-/-- The modules `m` uses that are files in `dirs`, the first that has
-one, each with the modules inside it, and theirs: SANY's own modules only
-from the first. One neither there, nor of SANY's own, nor of `own` (the
-others of `m`'s file) is an error, as SANY has it. -/
-partial def uses (dirs : List System.FilePath) (own : List String) (m : Module) (seen : List Module := []) :
-    IO (List Module) := do
-  let mut seen := seen
-  for x in m.extends_ ++ m.instances.map (·.module) do
-    if seen.any (·.name == x) then continue
-    -- one nested in a module `m` extends (Specifying Systems 17.5.7)
-    if let some n := seen.find? (fun n => n.name.endsWith ("/" ++ x) &&
-        m.extends_.contains ((n.name.splitOn "/").headD "")) then
-      seen := seen ++ [{ n with name := x }]
-      continue
-    -- a file beside, else one of SANY's own, else a file in the library
-    let dirs := if libraryModules.contains x then dirs.take 1 else dirs
-    let path ← dirs.findM? fun d => (d / (x ++ ".tla")).pathExists
-    let path := (path.getD ".") / (x ++ ".tla")
-    let text ← if ← path.pathExists then IO.FS.readFile path else match libraryText x with
-      | some t => pure t
-      | none => if libraryModules.contains x || own.contains x then continue else
-        throw (IO.userError s!"cannot find the module {x}")
-    match parseModules text with
-    | .ok (n :: ns) =>
-      let ns := ns.filter (·.name.startsWith (n.name ++ "/"))   -- not those after it
-      seen ← (n :: ns).foldlM (fun seen n => uses dirs own n seen) (seen ++ n :: ns)
-    | .ok [] => throw (IO.userError s!"{path}: no module")
-    | .error why => throw (IO.userError s!"{path}: {why}")
-  pure seen
-
 /-- The directories of `-DTLA-Library=d1:d2...`: searched in order after
 the module's own, for a module not of SANY's own, as TLC finds
 CommunityModules on its class path. -/
 initialize library : IO.Ref (List System.FilePath) ← IO.mkRef []
-
-/-- The modules `m` uses, `own` the others of its file, in SANY's order:
-one inside a module where it is seen (`moduleP`), a file in `dir` or the
-library, one of SANY's own, then one after `m` in its file. -/
-def modules (dir : System.FilePath) (m : Module) (own : List Module) : IO (List Module) := do
-  let dirs := dir :: (← library.get)
-  let inner := own.filter (·.name.startsWith (m.name ++ "/"))
-  let after := own.filter fun n => !inner.any (·.name == n.name)
-  let files ← (m :: inner ++ after).foldlM (fun seen n => uses dirs (own.map (·.name)) n seen) inner
-  pure (files ++ after.filter fun n =>
-    !files.any (·.name == n.name) && !libraryModules.contains n.name)
-
-/-- The module and configuration `manyan-sem` checks: `m` flattened, and each
-override of a built-in, `Nat <- D`, as `D` written in its place, as TLC
-reads it (`Spec.Model.overrides`). Every command checks these, so what
-`manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
-def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
-  pure (Spec.Model.overrides (← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
-    cfg.modConsts.map (fun (n, x, _) => (n, x)))) cfg)
 
 def model (args : List String) : IO UInt32 := do
   let (mPath, cPath, univ, trace) ← match args with
@@ -227,26 +163,31 @@ def model (args : List String) : IO UInt32 := do
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
+  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
   let out : Except String String := do
     let cfg ← parseConfig cText
     let univ ← if univ == "-" then pure none else some <$> parse univ
-    pure <| answer do
-      let (m, cfg) ← checked mods m cfg
+    pure <| match tText with
+    | none => match Manyanlib.check mods m cfg univ with
+      | .value .assumeFalse => "assume FALSE"
+      | .value .assumptionsHold => "assumptions hold"
+      | .value (.verdict v) => report v
+      -- With no universe the levels may never end: the search deepened,
+      -- its answer the whole search's verdict (`Model.answer_whole`) or the
+      -- errors of levels cut short (`Model.answer_cut`).
+      | .value (.cut n invariants deadlock) =>
+        "\n".intercalate (s!"cut {n}" :: invariants.map (fun (x, d) => s!"invariant {x} {d}") ++
+          (deadlock.map (fun d => [s!"deadlock {d}"])).getD [])
+      | .undefined why => s!"undefined: {why}"
+      | .unknown why => s!"unknown: {why}"
+    | some t => answer do
+      let (m, cfg) ← Manyanlib.checked mods m cfg
       -- The assumptions first, as TLC; with no behavior named, they are all there is to check.
       let c := world .exec (← mkWorld m cfg)
       for a in m.assumes do
         if !(← c.ev .empty [] a >>= asBool) then return "assume FALSE"
       if cfg.spec.isNone && cfg.init.isNone && cfg.next.isNone then return "assumptions hold"
       let md ← mkModel m cfg univ
-      -- With no universe the levels may never end: the search deepened,
-      -- its answer the whole search's verdict (`Model.answer_whole`) or the
-      -- errors of levels cut short (`Model.answer_cut`).
-      let some t := tText | match ← if md.univ.isNone then md.answer [16, 256, 4096, 65536] else .whole <$> md.check with
-        | .whole v => return report v
-        | .cut n invariants deadlock =>
-          return "\n".intercalate (s!"cut {n}" :: invariants.map (fun (x, d) => s!"invariant {x} {d}") ++
-            (deadlock.map (fun d => [s!"deadlock {d}"])).getD [])
       let text := report (← md.check)
       let (what, states, loopTo, prop) ← readTrace md m.vars t
       let ok ← md.validate states loopTo prop !(what.startsWith "safety ")
@@ -331,12 +272,12 @@ def checkTrace (args : List String) : IO UInt32 := do
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
+  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
   let out : Except String String := do
     let cfg ← parseConfig cText
     let univ ← univ.mapM parse
     pure <| answer do
-      let (m, cfg) ← checked mods m cfg
+      let (m, cfg) ← Manyanlib.checked mods m cfg
       let md ← mkModel m cfg univ
       let (trace, loopTo) ← traceOf md m cfg tText
       pure ("\n".intercalate (traceReport md trace loopTo))
@@ -371,29 +312,31 @@ def proof (args : List String) : IO UInt32 := do
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
+  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
   match parseConfig (← IO.FS.readFile cPath) with
   | .error why => IO.println s!"error: {why}"
-  | .ok cfg => IO.println <| answer do
+  | .ok cfg => IO.println <| match tText with
+    | none => match Manyanlib.proofReport mods m cfg with
+      | .value lines => "\n".intercalate lines
+      | .undefined why => s!"undefined: {why}"
+      | .unknown why => s!"unknown: {why}"
+    | some t => answer do
     -- the modules as written, each §17.3 name `D!p` defined as the part it selects
     let (m₀, mods₀) := match withParts (m :: mods) with
       | m' :: mods' => (m', mods')
       | [] => (m, mods)
     let cfg₀ := cfg
-    let (m, cfg) ← checked mods m cfg
+    let (m, cfg) ← Manyanlib.checked mods m cfg
     -- the overrides `checked` wrote in place, `Nat <- NatOverride`
     let O := cfg₀.substs.filter (!cfg.substs.contains ·)
     let w ← mkWorld m cfg
     "\n".intercalate <$> if cfg.spec.isNone && cfg.init.isNone && cfg.next.isNone then
-      pure (Spec.Model.assumeReport m cfg w (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map (·.1)) O)) else do
+      pure (Spec.Model.assumeReport m cfg w (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map Prod.fst) O)) else do
     let md ← mkModel m cfg none
-    match tText with
-    | none => pure (Spec.Model.proofReport m cfg w md (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map (·.1)) O))
-    | some t =>
-      if let some cmd := cmd then pure (Spec.Model.onTraceProofReport cmd m cfg w md (← readEvents md m.vars t)
-        (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map (·.1)) O)) else
-      let (trace, loopTo) ← traceOf md m cfg t
-      pure (Spec.Model.traceProofReport m cfg w md trace loopTo (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map (·.1)) O))
+    if let some cmd := cmd then pure (Spec.Model.onTraceProofReport cmd m cfg w md (← readEvents md m.vars t)
+      (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map Prod.fst) O)) else
+    let (trace, loopTo) ← traceOf md m cfg t
+    pure (Spec.Model.traceProofReport m cfg w md trace loopTo (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map Prod.fst) O))
   pure 0
 
 
@@ -430,7 +373,7 @@ def printBack : List String → IO UInt32
     pure (if bad == 0 then 0 else 1)
 
 /-- A value in ITF: a sequence an array, a record an object. -/
-partial def Ref.Val.itf : Val → Lean.Json
+partial def Manyanlib.Ref.Val.itf : Val → Lean.Json
   | .bool b => .bool b
   | .int n => Lean.Json.mkObj [("#bigint", .str (toString n))]
   | .str s => .str s
@@ -456,11 +399,11 @@ def onTrace (cmd : String) (args : List String) (f : Model → List Event → M 
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← modules ((System.FilePath.mk mPath).parent.getD ".") m own
+  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
   let out : Except String String := do
     let cfg ← parseConfig cText
     pure <| answer do
-      let (m, cfg) ← checked mods m cfg
+      let (m, cfg) ← Manyanlib.checked mods m cfg
       let md ← mkModel m cfg none
       f md (← readEvents md m.vars tText)
   match out with
