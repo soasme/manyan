@@ -279,7 +279,7 @@ jobs:
           dir=manyan-sem-${{ needs.version.outputs.version }}-${{ matrix.name }}
           mkdir $dir && cp .lake/build/bin/manyan-sem lean/README.md LICENSE $dir
           tar -czf $dir.tar.gz $dir
-          lake pack && mv .lake/manyanlib-*.tar.gz .
+          rm -r .lake/build/bin && lake pack && mv .lake/manyanlib-*.tar.gz .
       - uses: actions/upload-artifact@v4
         with:
           name: release-sem-${{ matrix.name }}
