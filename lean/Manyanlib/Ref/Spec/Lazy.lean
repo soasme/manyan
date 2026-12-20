@@ -1481,8 +1481,8 @@ theorem card_rep (hι : M.Fresh ι) {k : _root_.Nat} {a r : Val} {A : U} (ra : R
 omit h in
 theorem strict2_pow (c : Ctx) (a b : Val) : c.strict2 "^" a b =
     (do (fun x y => (if powTooLarge x y then unknown "a power too large to compute"
-            else if y > 0 || (y == 0 && x != 0) then pure (.int (x ^ y.toNat))
-            else if x == 1 || x == -1 then pure (.int (x ^ y.natAbs))
+            else if y > 0 || (y == 0 && x != 0) then pure (.int (ipow x y.toNat))
+            else if x == 1 || x == -1 then pure (.int (ipow x y.natAbs))
             else if x == 0 then undef "0 ^ b for b <= 0, outside ^'s domain"
             else unknown "a negative power, a real number that is not an integer" : Ref.M Val))
           (← asInt a) (← asInt b)) := by unfold Ctx.strict2; rfl
@@ -1501,7 +1501,7 @@ theorem pow_rep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb
   split at e2
   · rename_i hc
     cases e2
-    rw [powOf_ofInt h (by simp at hc; omega)]; exact rep_int _
+    rw [ipow_eq, powOf_ofInt h (by simp at hc; omega)]; exact rep_int _
   split at e2
   · rename_i hc0 hc
     cases e2
@@ -1510,7 +1510,7 @@ theorem pow_rep {k : _root_.Nat} {a b r : Val} {A B : U} (ra : Rep M ι a A) (rb
       simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq,
         not_or, not_and] at hc0
       rcases hx with rfl | rfl <;> omega
-    rw [powOf_ofInt_neg h hy hx]; exact rep_int _
+    rw [ipow_eq, powOf_ofInt_neg h hy hx]; exact rep_int _
   split at e2 <;> simp [undef, unknown, throw, throwThe, MonadExceptOf.throw] at e2
 
 /-! ## `STRING` -/
