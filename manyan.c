@@ -40123,9 +40123,9 @@ static int symbolic(void) {
     for (int i = 0; init && i < nsym_assumes; i++) {   /* of the constants chosen, as Apalache assumes them */
         Unit *u = sym_assumes[i];
         SVal *v = sym(u->expr, (SCtx){root_ctx, NULL}, P_POS);
-        if (v->kind == SV_UNDEF) { printf("Error: Evaluating assumption %s failed.\n%s\n", loc_str(u->expr), v->u.err); return MANYAN_VIOLATION_ASSUMPTION; }
+        if (v->kind == SV_UNDEF) { printf("Error: Evaluating assumption %s failed.\n%s\n", loc_str(u->expr), v->u.err); handler = NULL; return MANYAN_VIOLATION_ASSUMPTION; }
         int l = sv_lit(v, u->expr);
-        if (l == L_FALSE) { printf("Error: Assumption %s is false.\n", loc_str(u->expr)); return MANYAN_VIOLATION_ASSUMPTION; }
+        if (l == L_FALSE) { printf("Error: Assumption %s is false.\n", loc_str(u->expr)); handler = NULL; return MANYAN_VIOLATION_ASSUMPTION; }
         sat_unit(l);
     }
     sym_init = 1;
@@ -40166,7 +40166,7 @@ static int symbolic(void) {
                 if (!sym_enabled_refine(from)) continue;
                 if (found + 1 == sym_max_error) { bad = i; break; }
                 int ok = sym_report(st, picks, nenabled, enabled, depth, i, violated, from, found + 1);
-                handler = &here;
+                handler = ok ? &here : NULL;
                 if (!ok) return sym_replay_status;
                 found++;
                 sat_unit(sym_other_views(views, depth));
@@ -40183,7 +40183,10 @@ static int symbolic(void) {
             if (sym_lasso_violated(p, ls, kept)) prop = p;
             else if (as_tlc && sym_lasso_violated(p, (ls = sym_stutter(st, depth)), kept)) prop = p, stutter = 1;
             if (prop < 0) continue;
-            if (!sym_behavior(st, picks, nenabled, enabled, depth + 1, -1, prop, stutter, ls.start, &loop, &states, &act_of)) return sym_replay_status;
+            if (!sym_behavior(st, picks, nenabled, enabled, depth + 1, -1, prop, stutter, ls.start, &loop, &states, &act_of)) {
+                handler = NULL;
+                return sym_replay_status;
+            }
             handler = &here;
             lasso_depth = depth;
         }
