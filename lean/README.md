@@ -77,13 +77,14 @@ Of an expression of the fragment, with no module, the value `manyan-sem`
 gives is its meaning in every model of TLAPS's axioms (`model_value`),
 and `same` or `differs` whether every model has the two equal
 (`model_same`). `manyan-sem proof -values` says, line by line, which answers a
-theorem covers (`tests/ref/exprs.proofs.out`).
+theorem covers (`tests/ref/exprs.proofs.out`), each `proved` made of the
+theorem and the values it found (`proofLine`).
 
 `manyan-sem print` writes an expression back as TLA⁺, with only the parentheses
 the precedence table needs (`Manyanlib/Ref/Print.lean`), and checks that the
 parser reads the writing back as the same expression. The parser is
 `partial`, which Lean does not reason about, so that round trip is
-checked, not proved: `make test-sem` reads back the 10990 definitions of
+checked, not proved: `make test-sem` reads back the 14219 definitions of
 the specs in `tests/`, `tests/fuzz.py sem` writes back each random
 expression (2000 runs, none read back otherwise), and `tests/ref/prints`
 pins the precedence cases neither reaches. `make mutants-sem` plants a
