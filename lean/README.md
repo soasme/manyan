@@ -1199,7 +1199,10 @@ What the proofs rest on but do not cover, each checked another way:
   `Manyanlib/Ref/Spec/Order.lean`), with the parameters it names apart named back
   (`scopeOf_unapart`, `Manyanlib/Ref/Spec/Params.lean`); renaming, the step an instance takes, keeps
   an expression's meaning (`den_rename`, `Manyanlib/Ref/Spec/Rename.lean`). So
-  is flattening a module that extends only such modules, with instances among its definitions,
+  is flattening a module that extends only such modules, or ones with
+  `LOCAL` definitions, which flattening renames `N$x`: renamed apart,
+  each other name means what it did (`hide_lookup`, `ext_lookupL`,
+  `Manyanlib/Ref/Spec/Hide.lean`; `tests/ref/ExtLocal`), with instances among its definitions,
   `I == INSTANCE N WITH c <- e` or `INSTANCE N WITH c <- e`
   (`flatten_instances`,
   `Manyanlib/Ref/Spec/Instances.lean`), where each `N`, with each module it
@@ -1261,9 +1264,8 @@ What the proofs rest on but do not cover, each checked another way:
   substitution may name a definition before it (`tests/ref/OpNest`).
   Flattening other instances (an instance with parameters of a module
   that itself instantiates, of a module with `LOCAL` definitions,
-  `ENABLED` where a variable is substituted), a module that extends one
-  with an instance of a module of its own, and `LOCAL` definitions
-  is not yet proved to keep it:
+  `ENABLED` where a variable is substituted) and a module that extends one
+  with an instance of a module of its own are not yet proved to keep it:
   `tests/ref` and the specs of `tests/spec` check it, and mutants of it
   are caught.
 - Reading the configuration and traces, TLC's text and ITF
