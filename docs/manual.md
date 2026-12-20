@@ -863,6 +863,12 @@ Manyan answers as TLC does. Where TLC's answer is not what TLA⁺ defines,
   up as it is spelled, misses `\leq`, and rejects it ("not a legal target
   of a substitution"), as Manyan does; with `-strict` `<=` and `\leq` are
   one operator.
+- `RECURSIVE F(_)` then `LOCAL F(x) == ...`: SANY exports `F` to a
+  module that extends or instantiates this one, the `LOCAL` ignored, and
+  so does Manyan (CommunityModules' Bitwise defines `And` so). With
+  `-strict` `LOCAL` hides it, as for any other definition. SANY rejects
+  `LOCAL RECURSIVE F(_)`, as TLA⁺'s grammar does, with or without
+  `-strict`.
 - an instance's constant named as a conjunct of the specification or a
   property, as `I!D` with `D == c` in `I == INSTANCE M WITH c <-
   WF_x(Next)`: TLC looks `c` up without its substitute and stops ("The

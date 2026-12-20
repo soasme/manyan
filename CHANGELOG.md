@@ -1,3 +1,9 @@
+Unreleased:
+
+- `-strict`: a `LOCAL` definition of an operator declared `RECURSIVE` is
+  hidden from a module that extends or instantiates its module, as
+  `LOCAL` says; SANY, and Manyan by default, export it.
+
 2026-12-20 0.31.1:
 
 - More of `make fuzz-grid`, as TLC: membership in a set written as one,

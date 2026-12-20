@@ -10731,10 +10731,11 @@ static void resolve_module(Module *m) {
             if (own) redefined(own->def, u->def, u->def->where);
             int taken = own && own->def->recursive != 2;   /* as SANY, the declaration not added: none defines it */
             Def *found = NULL;
+            int hidden = 0;
             for (int k = i + 1; k < m->nunits && !found; k++)
                 if (m->units[k].kind == 0 && m->units[k].def->name == u->def->name &&
                     (m->units[k].def->kind == D_OP || m->units[k].def->kind == D_FCN))
-                    found = m->units[k].def;
+                    found = m->units[k].def, hidden = strict && m->units[k].local;   /* SANY exports a LOCAL one; -strict, as LOCAL says, not */
             if (!found) {   /* as SANY, an error once the module is resolved */
                 PUSH(undefined_rec, nundefined_rec, u->def);
                 add_sym(m, u->def->name, u->def, NULL, 0, 0, u->def->where);
@@ -10744,7 +10745,7 @@ static void resolve_module(Module *m) {
             found->recursive = 2, found->rec_decl = u->def;
             pending_rec++;
             if (taken || (found->kind == D_FCN && u->def->arity)) PUSH(undefined_rec, nundefined_rec, u->def);   /* as SANY, a function defines none with parameters */
-            add_sym(m, u->def->name, def_arity(found) == u->def->arity ? found : u->def, NULL, 0, 0, found->where);
+            add_sym(m, u->def->name, def_arity(found) == u->def->arity ? found : u->def, NULL, 0, hidden, found->where);
         } else if (u->kind == 1) {
             Def *d = u->def;
             resolve_def(d, NULL);
