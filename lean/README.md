@@ -41,7 +41,7 @@ checking the proofs again; elsewhere `lake build` builds them.
 import Manyanlib
 open Manyanlib
 
-#eval match evalString "{x \in 1..5 : x % 2 = 1}" with
+#eval match evalString "{x \\in 1..5 : x % 2 = 1}" with
   | .ok (.value v) => v.show      -- "{1, 3, 5}"
   | _ => ""
 
