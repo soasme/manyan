@@ -560,3 +560,7 @@ OpBare
 invariant Inv proved as written
 NoNext
 deadlock not proved: there is no next-state action
+ExtLocal
+assumption 1 proved as written
+invariant Inv proved as written
+deadlock proved as written
