@@ -245,8 +245,8 @@ unknown: INSTANCE Randomization, a library module the reference does not have
 CaseProp
 deadlock proved as written
 property Prop proved as written
-property Two not proved
-property None not proved
+property Two not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
+property None not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
 property Oth proved as written
 InstEnabled
 invariant E not proved: I!E is not of the fragment
