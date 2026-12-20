@@ -150,6 +150,13 @@ the module's own, for a module not of SANY's own, as TLC finds
 CommunityModules on its class path. -/
 initialize library : IO.Ref (List System.FilePath) ← IO.mkRef []
 
+/-- The modules `m`, of the file at `mPath`, uses (`modulesIn`), beside
+it and in the library; where one is missing or does not parse, `none`,
+and it prints `error: ` and why. -/
+def modulesOf (mPath : String) (m : Module) (own : List Module) : IO (Option (List Module)) := do
+  try some <$> Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
+  catch e => IO.println s!"error: {e}"; pure none
+
 def model (args : List String) : IO UInt32 := do
   let (mPath, cPath, univ, trace) ← match args with
     | [m, c] => pure (m, c, "-", none)
@@ -163,7 +170,7 @@ def model (args : List String) : IO UInt32 := do
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
+  let some mods ← modulesOf mPath m own | return 0
   let out : Except String String := do
     let cfg ← parseConfig cText
     let univ ← if univ == "-" then pure none else some <$> parse univ
@@ -272,7 +279,7 @@ def checkTrace (args : List String) : IO UInt32 := do
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
+  let some mods ← modulesOf mPath m own | return 0
   let out : Except String String := do
     let cfg ← parseConfig cText
     let univ ← univ.mapM parse
@@ -312,7 +319,7 @@ def proof (args : List String) : IO UInt32 := do
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
+  let some mods ← modulesOf mPath m own | return 0
   match parseConfig (← IO.FS.readFile cPath) with
   | .error why => IO.println s!"error: {why}"
   | .ok cfg => IO.println <| match tText with
@@ -404,7 +411,7 @@ def onTrace (cmd : String) (args : List String) (f : Model → List Event → M 
     | .ok (m :: own) => pure (m, own)
     | .ok [] => IO.println "error: no module"; return 0
     | .error why => IO.println s!"error: {why}"; return 0
-  let mods ← Manyanlib.modulesIn (((System.FilePath.mk mPath).parent.getD ".") :: (← library.get)) m own
+  let some mods ← modulesOf mPath m own | return 0
   let out : Except String String := do
     let cfg ← parseConfig cText
     pure <| answer do
