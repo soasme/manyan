@@ -388,7 +388,7 @@ structure InstOkP (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : M
     Untouched (instR i n') q.2.2.binders ∧ (∀ y ∈ q.2.2.binders, y ∉ instFresh i) ∧
     Untouched (instR i n') q.2.1 ∧ (∀ p ∈ q.2.1, p ∉ instFresh i) ∧
     (∀ z, Mentions z q.2.2 → instR i n' z = none → (∀ y, instR i n' y ≠ some z) ∧ z ∉ instFresh i) ∧
-    (∀ z, Bare z q.2.2 → instR i n' z ≠ none → instK n' z = 0) ∧
+    (∀ z, Bare z q.2.2 → instR i n' z ≠ none → QFresh (instR i n') (instFresh i) (instK n') z) ∧
     (∀ z, Applies z q.2.2 → instR i n' z ≠ none → instK n' z ≠ 0)
 
 omit M in
