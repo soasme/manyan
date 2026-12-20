@@ -5124,13 +5124,13 @@ theorem Frag.sound_step {j k} (hkj : k ≤ j) (ihj : ∀ j' < j, ∀ k' ≤ j', 
             split <;> rename_i h <;> (try simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
               beq_iff_eq, bne_iff_ne, ne_eq] at h)
             · rw [ite_eq_left (by omega)] at dv'
-              exact Good.pure ⟨_, dv, rfl, by first | (subst dv'; rfl) | (simp at dv'; subst dv'; rfl)⟩
+              exact Good.pure ⟨_, dv, rfl, by first | (subst dv'; rfl) | (simp at dv'; subst dv'; rfl) | (simp at dv'; subst dv'; rw [ipow_eq])⟩
             · rw [ite_eq_right (by omega)] at dv'
               first
               | cases dv'
               | split <;> rename_i h' <;> (try simp only [Bool.or_eq_true, beq_iff_eq] at h')
                 · rw [ite_eq_left (by omega)] at dv'
-                  exact Good.pure ⟨_, dv, rfl, by first | (subst dv'; rfl) | (simp at dv'; subst dv'; rfl)⟩
+                  exact Good.pure ⟨_, dv, rfl, by first | (subst dv'; rfl) | (simp at dv'; subst dv'; rfl) | (simp at dv'; subst dv'; rw [ipow_eq])⟩
                 · rw [ite_eq_right (by omega)] at dv'
                   cases dv'
   | neg hl _ hv iha =>

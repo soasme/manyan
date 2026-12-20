@@ -1,5 +1,7 @@
 Unreleased:
 
+- manyan-sem: `(-1)^(2^70)`, `1^(2^70)` and `0^(2^70)` are 1, 1 and 0,
+  where it crashed (Lean's runtime refuses so large an exponent).
 - Manyanlib: the repository is a Lake package, `manyanlib`, for Lean
   projects that read, evaluate or check TLA⁺ or prove things of its
   meaning: `parseExpr`, `eval`, `load`, `check`, the trusted semantics
