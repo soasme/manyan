@@ -1,6 +1,6 @@
 import Manyanlib.Eval
 import Manyanlib.Ref.Graph
-import Manyanlib.Ref.Spec.Written
+import Manyanlib.Ref.Spec.Report
 
 /-!
 # Checking a model
@@ -64,11 +64,14 @@ def proofReport (mods : List Module) (m : Module) (cfg : Config) : Outcome (List
     let (m, cfg) ← checked mods m cfg
     -- the overrides `checked` wrote in place, `Nat <- NatOverride`
     let O := cfg₀.substs.filter (!cfg.substs.contains ·)
-    let w ← mkWorld m cfg
-    let written := Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map (·.1)) O
-    if cfg.spec.isNone && cfg.init.isNone && cfg.next.isNone then
-      pure (Spec.Model.assumeReport m cfg w written)
-    else
-      pure (Spec.Model.proofReport m cfg w (← mkModel m cfg none) written)
+    let Ns := cfg.allSubsts.map (·.1)
+    match hw : mkWorld m cfg with
+    | .error e => throw e
+    | .ok w =>
+      if cfg.spec.isNone && cfg.init.isNone && cfg.next.isNone then
+        pure (Spec.Model.assumeReport mods₀ m₀ Ns O m cfg w hw)
+      else match hmd : mkModel m cfg none with
+        | .error e => throw e
+        | .ok md => pure (Spec.Model.proofReport mods₀ m₀ Ns O m cfg w hw md hmd)
 
 end Manyanlib
