@@ -159,6 +159,8 @@
   - Under `SYMMETRY` or a `VIEW`, a temporal property's counterexample may
     name an action that did not take the step it prints; its states and
     the verdict are right.
+- manyan-sem: `(-1)^(2^70)`, `1^(2^70)` and `0^(2^70)` are 1, 1 and 0,
+  where it crashed (Lean's runtime refuses so large an exponent).
 
 2026-12-21 0.32.3:
 
