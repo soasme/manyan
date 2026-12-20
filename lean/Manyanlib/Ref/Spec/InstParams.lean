@@ -43,11 +43,12 @@ theorem lookup_swap {l l' F : Scope U} (h : ∀ y ∈ l.map (·.1), y ∉ l'.map
     · rw [lookup_app_mem hl', lookup_app_mem hl']
     · rw [lookup_app_not hl', lookup_app_not hl', lookup_app_not hl]
 
+variable (M) in
 /-- Each name `r` renames means, in `ρ'`, an operator where `k` gives it
-arguments, else a value. -/
-def KindsOk {U : Type _} (r : _root_.String → Option _root_.String) (k : _root_.String → _root_.Nat) (ρ' : Scope U) : Prop :=
+arguments, one that reads none past them, else a value. -/
+def KindsOk (r : _root_.String → Option _root_.String) (k : _root_.String → _root_.Nat) (ρ' : Scope U) : Prop :=
   ∀ x x', r x = some x' → match ρ'.lookup x with
-    | some (.op _) => k x ≠ 0
+    | some (.op G) => k x ≠ 0 ∧ ∀ as, G as = G (M.fitArgs (k x) as)
     | some (.exp _) => k x = 0
     | none => True
 
@@ -58,12 +59,12 @@ theorem den_curry_def {r : _root_.String → Option _root_.String} {k : _root_.S
     {fresh : List _root_.String} {F : Scope U} {T : List (Arg U) → Scope U} {ps : List _root_.String} {d : Expr}
     (hnd : fresh.Nodup)
     (h : ∀ A, A.length = fresh.length → M.Cur r fresh A (M.bindParams fresh A ++ F) (T A))
-    (hK : ∀ A, A.length = fresh.length → KindsOk r k (T A))
+    (hK : ∀ A, A.length = fresh.length → M.KindsOk r k (T A))
     (hc : Untouched r ["@", "$self", "$any", "SelectSeq"]) (hcf : ∀ y ∈ ["@", "$self", "$any", "SelectSeq"], y ∉ fresh)
     (hps : Untouched r ps) (hpf : ∀ p ∈ ps, p ∉ fresh)
     (hU : Untouched r d.binders) (hUf : ∀ y ∈ d.binders, y ∉ fresh)
     (hI : ∀ z, Mentions z d → r z = none → (∀ y, r y ≠ some z) ∧ z ∉ fresh)
-    (hBare : ∀ z, Bare z d → r z ≠ none → k z = 0) (hApp : ∀ z, Applies z d → r z ≠ none → k z ≠ 0)
+    (hBare : ∀ z, Bare z d → r z ≠ none → QFresh r fresh k z) (hApp : ∀ z, Applies z d → r z ≠ none → k z ≠ 0)
     (A : List (Arg U)) (hA : A.length = fresh.length) (B : List (Arg U)) :
     M.den (M.bindParams (fresh ++ ps) (A ++ B) ++ F) (d.rename (curryRen (fresh.map .name) r k) ps) =
       M.den (M.bindParams ps B ++ T A) d := by
@@ -82,15 +83,15 @@ theorem den_curry_def {r : _root_.String → Option _root_.String} {k : _root_.S
     | none => intro hm; exact hm.elim
     | some μ => exact fun _ => ⟨μ, rfl⟩
   refine den_curry hnd hA.symm hc hcf d hcur' hps.1 hU hUf hI (fun z hz hr => ?_) (fun z hz hr => ?_)
-  · have hk := hBare z hz hr
-    obtain ⟨z', hz'⟩ := Option.ne_none_iff_exists'.1 hr
+  · obtain ⟨z', hz'⟩ := Option.ne_none_iff_exists'.1 hr
     have hkind := hK A hA z z' hz'
     obtain ⟨μ, hμ⟩ := hsome z hr
     rw [hT z hr, hμ]
     rw [hμ] at hkind
+    refine ⟨?_, hBare z hz hr⟩
     cases μ with
-    | exp v => exact ⟨hk, v, rfl⟩
-    | op G => exact absurd hk hkind
+    | exp v => exact hkind
+    | op G => exact hkind
   · have hk := hApp z hz hr
     obtain ⟨z', hz'⟩ := Option.ne_none_iff_exists'.1 hr
     have hkind := hK A hA z z' hz'
@@ -116,7 +117,7 @@ theorem scopeOf_curry (g : _root_.String → _root_.String) (fresh : List _root_
     (hnd : fresh.Nodup) (hne : fresh ≠ []) :
     ∀ (l : List (_root_.String × List _root_.String × Expr)) (r : _root_.String → Option _root_.String)
       (F : Scope U) (T : List (Arg U) → Scope U),
-      (∀ A, A.length = fresh.length → M.Cur r fresh A (M.bindParams fresh A ++ F) (T A) ∧ KindsOk r k (T A)) →
+      (∀ A, A.length = fresh.length → M.Cur r fresh A (M.bindParams fresh A ++ F) (T A) ∧ M.KindsOk r k (T A)) →
       (l.map (·.1)).Nodup → (∀ q ∈ l, r q.1 = none) → (∀ q ∈ l, ∀ y, r y ≠ some (g q.1)) →
       (∀ q ∈ l, ∀ q' ∈ l, g q.1 = g q'.1 → q.1 = q'.1) → (∀ q ∈ l, g q.1 ∉ fresh) → Later l →
       (∀ q ∈ l, k q.1 = q.2.1.length) →
@@ -126,12 +127,12 @@ theorem scopeOf_curry (g : _root_.String → _root_.String) (fresh : List _root_
         Untouched (extAll g r l) q.2.2.binders ∧ (∀ y ∈ q.2.2.binders, y ∉ fresh) ∧
         Untouched (extAll g r l) q.2.1 ∧ (∀ p ∈ q.2.1, p ∉ fresh) ∧
         (∀ z, Mentions z q.2.2 → extAll g r l z = none → (∀ y, extAll g r l y ≠ some z) ∧ z ∉ fresh) ∧
-        (∀ z, Bare z q.2.2 → extAll g r l z ≠ none → k z = 0) ∧
+        (∀ z, Bare z q.2.2 → extAll g r l z ≠ none → QFresh (extAll g r l) fresh k z) ∧
         (∀ z, Applies z q.2.2 → extAll g r l z ≠ none → k z ≠ 0)) →
       ∀ A, A.length = fresh.length →
         M.Cur (extAll g r l) fresh A (M.bindParams fresh A ++ M.scopeOf F (l.map fun q =>
           (g q.1, fresh ++ q.2.1, q.2.2.rename (curryRen (fresh.map .name) (extAll g r l) k) q.2.1)))
-          (M.scopeOf (T A) l) ∧ KindsOk (extAll g r l) k (M.scopeOf (T A) l)
+          (M.scopeOf (T A) l) ∧ M.KindsOk (extAll g r l) k (M.scopeOf (T A) l)
   | [], _, _, _, h, _, _, _, _, _, _, _, _, _, _, A, hA => h A hA
   | (x, ps, d) :: l, r, F, T, h, hn, hr, hg, hinj, hgf, hl, hk, hc, hcf, hQ, A, hA => by
     have hn' := List.nodup_cons.1 hn
@@ -165,10 +166,10 @@ theorem scopeOf_curry (g : _root_.String → _root_.String) (fresh : List _root_
             exact ⟨fun y hy => (hI z hz this).1 y (hsub y z hy), (hI z hz this).2⟩
           · have hRz : R z = none := by rw [hRr z hz hzp]; exact hzn
             exact ⟨fun y hy => (hI z hz hRz).1 y (hsub y z hy), (hI z hz hRz).2⟩)
-        (fun z hz hzr => hBare z hz fun e => hzr (by
+        (fun z hz hzr => (hBare z hz fun e => hzr (by
           cases e' : r z with
           | none => rfl
-          | some z' => exact absurd ((hsub z z' e').symm.trans e) (by simp)))
+          | some z' => exact absurd ((hsub z z' e').symm.trans e) (by simp))).sub hsub)
         (fun z hz hzr => hApp z hz fun e => hzr (by
           cases e' : r z with
           | none => rfl
@@ -182,7 +183,7 @@ theorem scopeOf_curry (g : _root_.String → _root_.String) (fresh : List _root_
         M.Cur (extR r x (g x)) fresh A
           (M.bindParams fresh A ++ (g x, M.meaningOf F (g x) (fresh ++ ps) (d.rename (curryRen (fresh.map .name) r k) ps)) :: F)
           ((x, M.meaningOf (T A) x ps d) :: T A) ∧
-        KindsOk (extR r x (g x)) k ((x, M.meaningOf (T A) x ps d) :: T A) := fun A hA => by
+        M.KindsOk (extR r x (g x)) k ((x, M.meaningOf (T A) x ps d) :: T A) := fun A hA => by
       obtain ⟨hcur, hkd⟩ := h A hA
       refine ⟨⟨fun z hz hi hzf => ?_, fun z hz => lookup_app_mem (by rwa [bindParams_keys]), fun z z' hz => ?_⟩, ?_⟩
       · have hzx : z ≠ x := fun e => by simp [extR, e] at hz
@@ -233,7 +234,7 @@ theorem scopeOf_curry (g : _root_.String → _root_.String) (fresh : List _root_
           by_cases hp : ps = []
           · subst hp; rw [meaningOf_nil]; rfl
           · rw [meaningOf_op hp hrec]
-            simpa using hp
+            exact ⟨by simpa using hp, fun as => by dsimp only; rw [bindParams_fit]⟩
         · have hrz : r z = some z' := by simpa [extR, hzx] using hz
           have := hkd z z' hrz
           simp only [List.lookup, beq_false_of_ne hzx]
@@ -346,7 +347,7 @@ theorem instance_step_params {ρ : Scope U} {decl : List _root_.String} {opd : _
         Untouched (extAll g (declR decl imgc) defs) q.2.1 ∧ (∀ p ∈ q.2.1, p ∉ fresh) ∧
         (∀ z, Mentions z q.2.2 → extAll g (declR decl imgc) defs z = none →
           (∀ y, extAll g (declR decl imgc) defs y ≠ some z) ∧ z ∉ fresh) ∧
-        (∀ z, Bare z q.2.2 → extAll g (declR decl imgc) defs z ≠ none → k z = 0) ∧
+        (∀ z, Bare z q.2.2 → extAll g (declR decl imgc) defs z ≠ none → QFresh (extAll g (declR decl imgc) defs) fresh k z) ∧
         (∀ z, Applies z q.2.2 → extAll g (declR decl imgc) defs z ≠ none → k z ≠ 0)) :
     ∀ x ∈ defs.map (·.1), (M.scopeOf ρ ((decl.map fun c => (imgc c, p ++ sp c, sb c)) ++
         defs.map fun q => (g q.1, fresh ++ q.2.1,
@@ -369,7 +370,7 @@ theorem instance_step_params {ρ : Scope U} {decl : List _root_.String} {opd : _
     simp only [σA]
     rw [lookup_map_self hzd, hent A hA z hzd]
   have hbase : ∀ A, A.length = fresh.length →
-      M.Cur (declR decl imgc) fresh A (M.bindParams fresh A ++ F0) (T A) ∧ KindsOk (declR decl imgc) k (T A) := by
+      M.Cur (declR decl imgc) fresh A (M.bindParams fresh A ++ F0) (T A) ∧ M.KindsOk (declR decl imgc) k (T A) := by
     intro A hA
     have hA' : A.length = p.length := hA.trans hfl
     refine ⟨⟨fun z hz _ hzf => ?_, fun z hz => lookup_app_mem (by rwa [bindParams_keys]), fun z z' hr => ?_⟩,
@@ -401,7 +402,8 @@ theorem instance_step_params {ρ : Scope U} {decl : List _root_.String} {opd : _
       unfold plainMeaning
       by_cases he : (sp z).isEmpty = true
       · rw [if_pos he]; dsimp only; rw [hkc z hzd, List.isEmpty_iff.1 he]; rfl
-      · rw [if_neg he]; dsimp only; rw [hkc z hzd]; simpa [List.isEmpty_iff] using he
+      · rw [if_neg he]; dsimp only; rw [hkc z hzd]
+        exact ⟨by simpa [List.isEmpty_iff] using he, fun as => by rw [bindParams_fit]⟩
   have hcur := scopeOf_curry g fresh k hfn hfne defs (declR decl imgc) F0 T hbase hnd
     (fun q hq => by
       have : q.1 ∉ decl := fun h => hdisj q.1 h (List.mem_map.2 ⟨q, hq, rfl⟩)

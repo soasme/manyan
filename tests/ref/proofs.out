@@ -556,3 +556,5 @@ undefined: Spec in SsWfPrimed: WF_ of an action as subscript (17.2)
 MutualRecursive
 invariant Inv proved
 deadlock proved
+OpBare
+invariant Inv proved as written
