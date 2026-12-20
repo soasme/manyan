@@ -1,5 +1,13 @@
 Unreleased:
 
+- Manyanlib: the repository is a Lake package, `manyanlib`, for Lean
+  projects that read, evaluate or check TLA⁺ or prove things of its
+  meaning: `parseExpr`, `eval`, `load`, `check`, the trusted semantics
+  (`Manyanlib.Model`) and the theorems of each answer (`eval_sound`,
+  `written_*`); each release carries its build for Lake to download
+  (`lean/README.md`). `manyan-sem` is built on it, and builds at the
+  root: `.lake/build/bin/manyan-sem`, no longer `lean/.lake/...`. The
+  modules are `Manyanlib.Ref.*`, once `Ref.*`.
 - `-strict`: a string differs from a record, or any function whose
   domain is not `1..Len`, as manyan-sem decides: `"a" = [a |-> 1, b |-> 2]`
   is `FALSE`; only functions on numbers were before.

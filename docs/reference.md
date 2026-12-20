@@ -15,9 +15,11 @@ has `manyan-sem` for Linux (x86-64) and macOS (arm64), named `ref` up to
 with [elan](https://github.com/leanprover/elan):
 
 ```sh
-cd lean && lake build                # .lake/build/bin/manyan-sem
-lake build Ref.Sound Ref.Choice Ref.Canon Ref.Lazy Ref.Mono Ref.Twin Ref.Fragment Ref.Behavior   # the proofs
+lake build      # the proofs, and .lake/build/bin/manyan-sem
 ```
+
+The same sources are a Lean library, Manyanlib, for use from Lean
+([lean/README.md](../lean/README.md)).
 
 ## A counterexample
 

@@ -1,6 +1,6 @@
 """Each mutant is manyan-sem with a plausible bug; tests/ref must catch each.
 
-A mutant is a change to lean/; it is built, and survives if every case
+A mutant is a change to lean/Manyanlib; it is built, and survives if every case
 of tests/ref/cases and tests/ref/models still prints what it should, and
 every expression of tests/ref/prints and of the specs still reads back. A
 mutant the proofs reject (an error in another file than the one changed)
@@ -10,9 +10,9 @@ The source is restored after each. Arguments keep only the mutants whose
 names hold one of them. Exits 1 if one survives."""
 import os, pathlib, re, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-L = str(root / 'lean')
+L = str(root / 'lean' / 'Manyanlib')
 T = str(root / 'tests' / 'ref')
-R = L + '/.lake/build/bin/manyan-sem'
+R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
     ("SF read as WF", 'Ref/Check.lean',
@@ -367,11 +367,11 @@ for name, f, a, b in MUTANTS:
         mutant = src
         for x, y in zip(a, b): mutant = mutant.replace(x, y)
         open(p, 'w').write(mutant)
-        r = subprocess.run(['lake', 'build', 'manyan-sem', 'Ref.Audit'], cwd=L, capture_output=True, text=True)
+        r = subprocess.run(['lake', 'build', 'manyan-sem', 'Manyanlib.Ref.Audit'], cwd=root, capture_output=True, text=True)
         if r.returncode != 0:
             # a theorem that no longer holds is a catch; an error in the mutated file, a bad mutant
             errors = re.findall(r'^error: (\S+?\.lean):', r.stdout + r.stderr, re.M)
-            if errors and f not in errors:
+            if errors and not any(e.endswith(f) for e in errors):
                 print(f'{name}: the proofs ({", ".join(sorted(set(errors)))})', flush=True); continue
             print(f'{name}: does not build'); survived += 1; continue
         bad = failing()
@@ -379,6 +379,6 @@ for name, f, a, b in MUTANTS:
         print(f'{name}: ' + (', '.join(bad) if bad else 'SURVIVED'), flush=True)
     finally:
         open(p, 'w').write(src)
-subprocess.run(['lake', 'build', 'manyan-sem', 'Ref.Audit'], cwd=L, capture_output=True)
+subprocess.run(['lake', 'build', 'manyan-sem', 'Manyanlib.Ref.Audit'], cwd=root, capture_output=True)
 print(f'{len(MUTANTS) - survived}/{len(MUTANTS)} mutants caught')
 sys.exit(1 if survived else 0)

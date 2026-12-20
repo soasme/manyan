@@ -55,4 +55,4 @@ ENABLED (A')
 (- A) * B
 A * - B
 error: @ bound, which names only an EXCEPT's old value
-error: unexpected Ref.Tok.sym "\\X"
+error: unexpected Manyanlib.Ref.Tok.sym "\\X"
