@@ -94,17 +94,33 @@ partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
   loop stdin stdout
 
 /-- Whether a theorem says `line`'s answer is right in every model of
-TLAPS's axioms (`Spec.Model.model_value`, `model_same`). -/
+TLAPS's axioms (`Spec.Model.model_value`, `model_same`): each `proved`
+is made of the theorem, of the values `line` finds. -/
 def proofLine (s : String) : String :=
-  let parts := match s.splitOn "\t" with
-    | [e, v] => [e, v]
-    | _ => [s]
-  match parts.mapM parse with
-  | .error why => s!"error: {why}"
-  | .ok es =>
-    if !es.all (Spec.Model.core? (Spec.Model.kindsOf []) [] []) then "not proved: not of the fragment"
-    else if (line s).startsWith "undefined" || (line s).startsWith "unknown" then "not proved: manyan-sem leaves it open"
-    else "proved"
+  let core (e : Expr) := Spec.Model.core? (Spec.Model.kindsOf []) [] [] e
+  let open_ := "not proved: manyan-sem leaves it open"
+  match s.splitOn "\t" with
+  | [e, v] =>
+    match parse e, parse v with
+    | .ok e₁, .ok e₂ =>
+      if h₁ : core e₁ then if h₂ : core e₂ then
+        match ha : evalE e₁, hb : evalE e₂ with
+        | .ok a, .ok b =>
+          match hr : (world .exec {}).eq a b with
+          | .ok _ => Spec.Model.claim (Spec.Model.model_same.{0} h₁ h₂ ha hb hr) "proved"
+          | .error _ => open_
+        | _, _ => open_
+      else "not proved: not of the fragment" else "not proved: not of the fragment"
+    | .error why, _ | _, .error why => s!"error: {why}"
+  | _ =>
+    match parse s with
+    | .ok e =>
+      if hc : core e then
+        match hv : evalE e with
+        | .ok _ => Spec.Model.claim (Spec.Model.model_value.{0} hc hv) "proved"
+        | .error _ => open_
+      else "not proved: not of the fragment"
+    | .error why => s!"error: {why}"
 
 def report (v : Verdict) : String :=
   "\n".intercalate ([s!"states {v.states}", s!"init {v.init}", s!"depth {v.depth}"] ++
