@@ -1781,6 +1781,27 @@ def fragmentOf? (m : Module) (cfg : Config) (w : World) (md : Ref.Model) :
     let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
     specOk? (kindsOf defs) (opsOf defs S) Rs defs md
 
+/-- What `moduleOf?` finds meets the premises the `model_` theorems share. -/
+theorem moduleOf?_sound {m : Module} {cfg : Config} {w : World} {order S Rs : List _root_.String}
+    (h : moduleOf? m cfg w = some (order, S, Rs)) :
+    cfg.rows = [] ∧
+    cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true ∧
+    (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true ∧
+    modOk? (kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order))
+      (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)
+      (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true := by
+  unfold moduleOf? at h
+  dsimp only at h
+  split at h
+  · rename_i hc
+    simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
+    obtain ⟨⟨⟨h3, hs⟩, ho⟩, hm⟩ := hc
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact ⟨h3, hs, ho, hm⟩
+  · cases h
+
 /-- What `fragmentOf?` finds meets the premises the `model_` theorems
 share. -/
 theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Model} {order S Rs : List _root_.String}
@@ -1796,16 +1817,7 @@ theorem fragmentOf?_sound {m : Module} {cfg : Config} {w : World} {md : Ref.Mode
       (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true := by
   unfold fragmentOf? at h
   obtain ⟨h, hp⟩ := Option.filter_eq_some_iff.1 h
-  unfold moduleOf? at h
-  dsimp only at h
-  split at h
-  · rename_i hc
-    simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
-    obtain ⟨⟨⟨h3, hs⟩, ho⟩, hm⟩ := hc
-    simp only [Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨h3, hs, ho, hm, hp⟩
-  · cases h
+  exact ⟨(moduleOf?_sound h).1, (moduleOf?_sound h).2.1, (moduleOf?_sound h).2.2.1, (moduleOf?_sound h).2.2.2, hp⟩
 
 /-- `m` and `cfg` with each override of an operator of the language or
 a standard module, `Seq <- D` or `Nat <- D` of `m`'s definition `D`, as
@@ -1969,156 +1981,5 @@ def worldVal? (θ : Kinds) (O Rs : List _root_.String) (w : World) (n : _root_.N
       | _ => none
     | _, _ => none
   else none
-
-/-- Of each line `ref trace` prints of `trace` (with no universe),
-whether a theorem above says it is right in every model of TLAPS's
-axioms: whether it is a behavior (`model_trace_behaves`,
-`model_trace_wrong`) and the first state each invariant is false of
-(`model_trace_invariant`), one line each, where ref decides it; a
-lasso's are not yet. -/
-def traceProofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model) (trace : List State)
-    (loopTo : Option _root_.Nat)
-    (written : (Expr → Option Val) → List (_root_.String × List _root_.String × Expr) → List _root_.String →
-      List Expr → Bool := fun _ _ _ _ => false) : List _root_.String :=
-  match fragmentOf? m cfg w md with
-  | none => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
-  | some (order, S, Rs) =>
-    if !trace.all (fun s => s.plain m.vars && s.canonical && s.apart) then
-      ["not proved: a state of the trace that is not of the module's variables, or a value of it whose functions' arguments = leaves open"]
-    else
-    let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
-    let O := opsOf defs S
-    let Γ := (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)
-    let provedOf (es : List Expr) := "proved" ++ (if written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ es then " as written" else "")
-    let open_ (r : M (Option _root_.Nat)) := r matches .error _
-    (if open_ (md.firstWrong trace) then "behavior not proved: ref trace leaves it open"
-     else s!"behavior {provedOf (modelExprs md)}") :: md.invariants.map (fun (x, e) =>
-      if !invOk? θ O Rs defs e then
-        s!"invariant {x} not proved: {shortly (atomWhy θ defs O Rs e)} is not of the fragment"
-      else if open_ (md.firstViolation trace e) then s!"invariant {x} not proved: ref trace leaves it open"
-      else s!"invariant {x} {provedOf [e]}") ++
-    lassoLines
-where
-  /-- Of a lasso, its `loop`, `fair` and `property` lines, as `ref trace`
-  prints them where it finds a behavior (`model_trace_lasso`,
-  `model_trace_sat`). -/
-  lassoLines : List _root_.String := Id.run do
-    let some (order, S, Rs) := fragmentOf? m cfg w md | return []
-    let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
-    let O := opsOf defs S
-    let Γ := (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)
-    let provedOf (es : List Expr) := "proved" ++ (if written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ es then " as written" else "")
-    let some j := loopTo | return []
-    if !(md.firstWrong trace matches .ok none) then return []
-    if h : j < trace.length then
-      match md.step (trace[trace.length - 1]'(by omega)) trace[j] with
-      | .ok true =>
-        let line (what : _root_.String) (f : Formula) : _root_.String :=
-          match f.atoms.find? (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O Rs m.vars defs a.2 a.1)) with
-          | some (e, ρ) => s!"{what} not proved: " ++
-            (if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O Rs e)} is not of the fragment"
-             else "a value it is evaluated with is not of the fragment")
-          | none => if holdsOnLasso md.atom trace j h f 0 matches .ok _ then
-              s!"{what} {provedOf (f.atoms.flatMap (atomExprs ·.1))}"
-            else s!"{what} not proved: ref trace leaves it open"
-        let fair := md.fairness.foldl .and .tt
-        (s!"loop {provedOf (modelExprs md)}" :: (if md.fairness.isEmpty then [] else [line "fair" fair])) ++
-          md.properties.map fun (x, e) => match toLtl md.c [] true e with
-            | .ok f => line s!"property {x}" f
-            | .error _ => s!"property {x} not proved: ref trace leaves it open"
-      | .ok false => [s!"not a lasso {provedOf (modelExprs md)}"]
-      | .error _ => ["loop not proved: ref trace leaves it open"]
-    else ["not a lasso proved"]
-
-/-- Of what `ref validate` or `ref next` (`cmd`) prints of `trace`,
-whether a theorem above says it is right in every model of TLAPS's
-axioms: that some behavior has the trace's first states, as many as
-`ref validate` finds (`model_validate_follows`), and none one more
-(`model_validate_none`); that each state `ref next` gives comes next in
-some behavior with the trace's states (`model_next_follows`), and none
-other (`model_next_all`). -/
-def onTraceProofReport (cmd : _root_.String) (m : Module) (cfg : Config) (w : World) (md : Ref.Model)
-    (trace : List Event)
-    (written : (Expr → Option Val) → List (_root_.String × List _root_.String × Expr) → List _root_.String →
-      List Expr → Bool := fun _ _ _ _ => false) : List _root_.String :=
-  match fragmentOf? m cfg w md with
-  | none => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
-  | some (order, S, Rs) =>
-    let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let Γ := (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)
-    let provedOf (es : List Expr) := "proved" ++ (if written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ es then " as written" else "")
-    let proved := provedOf (md.next.toList.map (·.1) ++ modelExprs md)
-    if !eventsOk? m.vars trace then
-      ["not proved: a value of the trace whose functions' arguments = leaves open"]
-    else if !actOk? (kindsOf defs) (opsOf defs S) Rs md then
-      ["not proved: the next-state action is not of the fragment"]
-    else if cmd == "next" then match md.reachedNext trace with
-      | .ok _ => [s!"next {proved}"]
-      | .error _ => ["not proved: ref next leaves it open"]
-    else match md.followed trace with
-      | .ok k =>
-        if k == trace.length then [s!"behavior {proved}"] else [s!"not a behavior {k + 1} {proved}"]
-      | .error _ => ["not proved: ref validate leaves it open"]
-
-/-- Whether a theorem above says `ref model` is right of each assumption
-it finds TRUE or FALSE, one line each. -/
-def assumeReport (m : Module) (cfg : Config) (w : World)
-    (written : (Expr → Option Val) → List (_root_.String × List _root_.String × Expr) → List _root_.String →
-      List Expr → Bool := fun _ _ _ _ => false) : List _root_.String :=
-  match moduleOf? m cfg w with
-  | none => [s!"not proved: {fragmentWhy m cfg w none} is not of the fragment"]
-  | some (order, S, Rs) =>
-    let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let θ := kindsOf defs
-    let O := opsOf defs S
-    let Γ := (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)
-    m.assumes.zipIdx.map fun (a, i) =>
-      if core? θ O Rs a then s!"assumption {i + 1} proved" ++ (if written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ [a] then " as written" else "")
-      else s!"assumption {i + 1} not proved: {shortly (coreWhy θ defs O Rs a)} is not of the fragment"
-
-/-- Of each verdict `ref model` gives of `m` and `cfg`, whether a theorem
-above says it is right in every model of TLAPS's axioms: the
-assumptions, which it checks first, the invariants, deadlock and each
-property, one line each, of the module as written where `written`
-holds of its definitions, constants and the expressions the verdict
-reads (`asWritten`, `written_invariant_holds` and the others of
-`Manyanlib/Ref/Spec/Written.lean`). -/
-def proofReport (m : Module) (cfg : Config) (w : World) (md : Ref.Model)
-    (written : (Expr → Option Val) → List (_root_.String × List _root_.String × Expr) → List _root_.String →
-      List Expr → Bool := fun _ _ _ _ => false) :
-    List _root_.String :=
-  (if (moduleOf? m cfg w).isSome then assumeReport m cfg w written else []) ++
-  match fragmentOf? m cfg w md with
-  | none => [s!"not proved: {fragmentWhy m cfg w (some md)} is not of the fragment"]
-  | some (order, S, Rs) =>
-    let θ := kindsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order)
-    let defs := reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order
-    let O := opsOf defs S
-    let Γ := (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)
-    md.invariants.map (fun (x, e) =>
-      if invOk? θ O Rs defs e then
-        s!"invariant {x} proved" ++ (if written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ (atomExprs e ++ modelExprs md) then " as written" else "")
-      else s!"invariant {x} not proved: {shortly (atomWhy θ defs O Rs e)} is not of the fragment") ++
-    (if md.deadlock then
-      [if md.next.isNone then "deadlock not proved: there is no next-state action"
-      else if nextOk? θ O Rs md then
-        "deadlock proved" ++ (if md.next.any (written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ <| atomExprs ·.1 ++ modelExprs md) then " as written" else "")
-      else "deadlock not proved"] else []) ++
-    md.properties.map fun (x, e) =>
-      match toLtl md.c [] false e with
-      | .ok f =>
-        match (md.fairness.foldl .and f).atoms.find? (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O Rs m.vars defs a.2 a.1)) with
-        | none =>
-          let written := if written (worldVal? (kindsOf defs) (opsOf defs S) Rs w fuel) defs Γ ((md.fairness.foldl .and f).atoms.flatMap (atomExprs ·.1) ++ modelExprs md)
-            then " as written" else ""
-          if md.constraints.isEmpty && md.actionConstraints.isEmpty then s!"property {x} proved{written}"
-          else s!"property {x} proved{written} where it holds"
-        | some (e, ρ) => s!"property {x} not proved: " ++
-          if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O Rs e)} is not of the fragment"
-          else "a value it is evaluated with is not of the fragment"
-      | .error _ => s!"property {x} not proved"
-
 
 end Manyanlib.Ref.Spec.Model
