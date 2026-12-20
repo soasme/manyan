@@ -21,7 +21,6 @@ import spec_runner
 
 # Tests whose verdict ref disagrees with, and why.
 DIFFERS = {
-    "book/book_not_machine_closed": "Specifying Systems 14.1: TLC cannot check a safety property of a spec not machine closed; P holds of its no behaviors",
     "checking/constraint_initial": "TLC counts the level of initial states the constraint drops: depth 1 of none",
     "errors/alias_format_width_continue": "TLC runs out of memory printing the behavior to the violation, and prints its initial state alone",
 }
