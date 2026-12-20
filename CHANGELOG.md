@@ -1,3 +1,8 @@
+Unreleased:
+
+- manyan-sem: `(-1)^(2^70)`, `1^(2^70)` and `0^(2^70)` are 1, 1 and 0,
+  where it crashed (Lean's runtime refuses so large an exponent).
+
 2026-12-21 0.32.3:
 
 - A specification's operator applied to arguments, or its `LET`, is
