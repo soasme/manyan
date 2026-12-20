@@ -307,9 +307,11 @@ $(SEM): lean/*.lean lean/Manyanlib/*.lean lean/Manyanlib/Ref/*.lean lean/Manyanl
 # The proofs, built whenever manyan-sem is tested: lake rebuilds only what changed.
 # lean/Manyanlib/Ref/Audit.lean imports each proof and fails if a headline theorem rests on
 # an axiom beyond Lean's three (a sorry, native_decide or implemented_by).
-# Manyanlib is the library's API over them; lake test builds ManyanlibTest, a client of it.
+# Manyanlib is the library's API over them; lake test builds ManyanlibTest, a client of it,
+# and each ```lean block of the docs must compile against it.
 proofs-sem: $(TLA_JAR)
 	lake build Manyanlib.Ref.Audit Manyanlib && lake test
+	python3 tests/lean_snippets.py
 	python3 tests/ref_modules.py $(TLA_JAR)
 
 # manyan-sem trace on traces TLC prints and ITF: each line of tests/ref/cases is
