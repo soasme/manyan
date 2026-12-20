@@ -61,6 +61,39 @@ theorem plain?_sound {mods : List Module} : ∀ {n m}, plain? mods n m = true �
     simp only [hf] at this
     exact this
 
+/-- Whether a module is `PlainL`. -/
+def plainL? (mods : List Module) : _root_.Nat → Module → Bool
+  | 0, _ => false
+  | n + 1, m => m.instances.all (fun i => (mods.find? (·.name == i.module)).isNone) &&
+      m.defs.all (fun q => !decide ("$capture" ∈ q.2.2.uses)) &&
+      decide ((flatL mods (n + 1) m).map (·.1)).Nodup && laterUses? (flatL mods (n + 1) m) &&
+      m.locals.all (fun x => (m.defs.map (·.1)).contains x) && partsOk? mods n m && ownOk? mods n m &&
+      hideOk? m (flatL mods (n + 1) m) &&
+      m.extends_.all fun x => match mods.find? (·.name == x) with
+        | some e => plainL? mods n e
+        | none => true
+
+theorem plainL?_sound {mods : List Module} : ∀ {n m}, plainL? mods n m = true → PlainL mods n m
+  | 0, _, h => by cases h
+  | n + 1, m, h => by
+    simp only [plainL?, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq,
+      decide_eq_false_iff_not, Option.isNone_iff_eq_none, List.contains_iff_mem] at h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨hi, hc⟩, hn⟩, hl⟩, hloc⟩, hp⟩, ho⟩, hh⟩, he⟩ := h
+    refine ⟨hi, hc, hn, laterUses?_sound hl, hloc, hp, ho, hh, fun x hx e hf => plainL?_sound ?_⟩
+    have := he x hx
+    simp only [hf] at this
+    exact this
+
+/-- The names the flattening of the modules `m` extends hides. -/
+def hidExt (mods : List Module) (k : _root_.Nat) (m : Module) : List _root_.String :=
+  ((extFlat mods k m).map (·.1)).filter fun y => !(extVis mods k m).contains y
+
+theorem hidExt_mem {mods : List Module} {k : _root_.Nat} {m : Module} {B : List _root_.String} :
+    ∀ y ∈ (extFlat mods k m).map (·.1), y ∉ extVis mods k m → (B ++ hidExt mods k m).contains y = true :=
+  fun y hy hv => by
+    simp only [List.contains_iff_mem, List.mem_append, hidExt, List.mem_filter]
+    exact .inr ⟨hy, by simpa [List.contains_iff_mem] using hv⟩
+
 /-- Whether a module is `Scoped` in `N`. -/
 def scoped? (mods : List Module) (N : List _root_.String) : _root_.Nat → Module → Bool
   | 0, _ => false
@@ -913,14 +946,14 @@ def nestOk? (mods : List Module) : _root_.Nat → Module → Bool
   | k + 1, N => match flattenParts mods N [] (k + 1) with
     | .error _ => false
     | .ok fN =>
-      let bad := N.instances.flatMap (instSubsts mods k)
+      let bad := N.instances.flatMap (instSubsts mods k) ++ hidExt mods k N
       let E := extFlat mods k N
       let W := E ++ (units N).flatMap (unitDefs mods k N)
       let Γ := declared mods (k + 1) N
       fN.locals.isEmpty && (namesSeq mods (k + 1) N).all (·.1) && Γ.all (declaredArity mods (k + 1) N · == 0) &&
       N.extends_.all (fun x => match mods.find? (·.name == x) with
-        | some n => plain? mods k n && scoped? mods (E.map (·.1)) k n
-        | none => true) &&
+        | some n => plainL? mods k n
+        | none => true) && partsOk? mods k N &&
       N.defs.all (fun q => !decide ("$capture" ∈ q.2.2.uses)) && N.instances.all (·.after ≤ N.defs.length) &&
       unitsOk? mods k (nestOk? mods k) bad N Γ E (units N) && decide (W.map (·.1)).Nodup &&
       decide (fN.defs.map (·.1)).Nodup && laterUses? W && laterUses? fN.defs && unitsLater? mods k (units N) &&
@@ -953,19 +986,16 @@ theorem nestOk?_sound {mods : List Module} : ∀ {k : _root_.Nat} {N : Module} {
     subst e
     simp only [nestOk?, hfN, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
       decide_eq_false_iff_not, List.isEmpty_iff, and_assoc] at h
-    obtain ⟨hloc, hall, hop, hext, hmc, ha, hu, hnw, hnd, hlw, hlf, hfw, hex⟩ := h
+    obtain ⟨hloc, hall, hop, hext, hse, hmc, ha, hu, hnw, hnd, hlw, hlf, hfw, hex⟩ := h
     have hdefs : (hideLocals fN).defs = fN.defs := (hideLocals_plain hloc).1
-    have hpe : ∀ x ∈ N.extends_, ∀ n, mods.find? (·.name == x) = some n → Plain mods k n := fun x hx n hf => by
-      have := hext x hx; simp only [hf, Bool.and_eq_true] at this; exact plain?_sound this.1
-    have hse : ∀ x ∈ N.extends_, ∀ n, mods.find? (·.name == x) = some n →
-        Scoped mods ((extFlat mods k N).map (·.1)) k n := fun x hx n hf => by
-      have := hext x hx; simp only [hf, Bool.and_eq_true] at this; exact scoped?_sound this.2
+    have hpe : ∀ x ∈ N.extends_, ∀ n, mods.find? (·.name == x) = some n → PlainL mods k n := fun x hx n hf => by
+      have := hext x hx; simp only [hf] at this; exact plainL?_sound this
     let κ (ρ : Scope U) : Scope U := (declared mods (k + 1) N).map fun c =>
       (c, M.substMeaning (declaredArity mods (k + 1) N c) ρ ((i.substs.lookup c).getD (.name c)))
     have hκ : ∀ ρ, ValScope (κ ρ) (declared mods (k + 1) N) := fun ρ =>
       valScope_map fun c hc => ⟨_, by rw [show declaredArity mods (k + 1) N c = 0 by simpa using hop c hc]; rfl⟩
     have hu' : ∀ ρ pre u post, units N = pre ++ u :: post → M.UnitOk mods k
-        (fun z => (N.instances.flatMap (instSubsts mods k)).contains z = true) N
+        (fun z => (N.instances.flatMap (instSubsts mods k) ++ hidExt mods k N).contains z = true) N
         (M.scopeOf (κ ρ ++ M.preludeScope) (extFlat mods k N ++ pre.flatMap (unitDefs mods k N))) u :=
       fun ρ pre u post eu => by
         refine unitOk?_val (fun _ _ _ h => nestOk?_sound h) (hκ ρ) ?_ (unitsOk?_at hu pre u post eu)
@@ -993,9 +1023,9 @@ theorem nestOk?_sound {mods : List Module} : ∀ {k : _root_.Nat} {N : Module} {
           simp [hx] at this
       · exact fun ⟨hk, hh⟩ => hxe x hk hh
     · have he := hxe x hx hH
-      have hxb : ¬ (N.instances.flatMap (instSubsts mods k)).contains x = true := by
+      have hxb : ¬ (N.instances.flatMap (instSubsts mods k) ++ hidExt mods k N).contains x = true := by
         simpa using (hex x he).2
-      have hag := flatten_agree (M := M) (κ := κ ρ) _ hfN hpe hse hmc (fun i hi => by simpa using ha i hi)
+      have hag := flatten_agree (M := M) (κ := κ ρ) _ hfN hpe hse hidExt_mem hmc (fun i hi => by simpa using ha i hi)
         (hu' ρ) hnw fN.defs (fun q => Iff.rfl) hnd (laterUses?_sound hlw) (laterUses?_sound hlf) x hxb
       have hin : x ∈ ((M.definedSeq mods (k + 1) N (κ ρ ++ M.preludeScope)).map (·.2)).map (·.1) := by
         rw [exportsOf_eq (M := M) (κ ρ ++ M.preludeScope), hfilt] at he
@@ -1009,12 +1039,12 @@ theorem nestOk?_sound {mods : List Module} : ∀ {k : _root_.Nat} {N : Module} {
 `flatten_instances` takes it, for `e` and constants `Γ`. -/
 def flatOk? (mods : List Module) (k : _root_.Nat) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
     (Γ : List _root_.String) (e : Expr) : Bool :=
-  let bad := m.instances.flatMap (instSubsts mods k)
+  let bad := m.instances.flatMap (instSubsts mods k) ++ hidExt mods k m
   let E := extFlat mods k m
   let W := E ++ (units m).flatMap (unitDefs mods k m)
   m.extends_.all (fun x => match mods.find? (·.name == x) with
-    | some n => plain? mods k n && scoped? mods (E.map (·.1)) k n
-    | none => true) &&
+    | some n => plainL? mods k n
+    | none => true) && partsOk? mods k m &&
   m.defs.all (fun q => !decide ("$capture" ∈ q.2.2.uses)) && m.instances.all (·.after ≤ m.defs.length) &&
   unitsOk? mods k (nestOk? mods k) bad m Γ E (units m) && decide (W.map (·.1)).Nodup && decide (D.map (·.1)).Nodup &&
   D.all (hasDef? fm.defs) && fm.defs.all (hasDef? D) && laterUses? W && laterUses? D && unitsLater? mods k (units m) &&
@@ -1031,21 +1061,18 @@ theorem flatOk?_in {mods : List Module} {k : _root_.Nat} {m fm : Module} {ι : _
       M.preludeScope)) e = M.den (P ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) e := by
   simp only [flatOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
     decide_eq_false_iff_not, and_assoc] at h
-  obtain ⟨hext, hmc, ha, hu, hnw, hnd, hD1, hD2, hlw, hlf, hfw, he⟩ := h
-  have hpe : ∀ x ∈ m.extends_, ∀ n, mods.find? (·.name == x) = some n → Plain mods k n := fun x hx n hf => by
-    have := hext x hx; simp only [hf, Bool.and_eq_true] at this; exact plain?_sound this.1
-  have hse : ∀ x ∈ m.extends_, ∀ n, mods.find? (·.name == x) = some n →
-      Scoped mods ((extFlat mods k m).map (·.1)) k n := fun x hx n hf => by
-    have := hext x hx; simp only [hf, Bool.and_eq_true] at this; exact scoped?_sound this.2
+  obtain ⟨hext, hse, hmc, ha, hu, hnw, hnd, hD1, hD2, hlw, hlf, hfw, he⟩ := h
+  have hpe : ∀ x ∈ m.extends_, ∀ n, mods.find? (·.name == x) = some n → PlainL mods k n := fun x hx n hf => by
+    have := hext x hx; simp only [hf] at this; exact plainL?_sound this
   have hu' : ∀ pre u post, units m = pre ++ u :: post → M.UnitOk mods k
-      (fun z => (m.instances.flatMap (instSubsts mods k)).contains z = true) m
+      (fun z => (m.instances.flatMap (instSubsts mods k) ++ hidExt mods k m).contains z = true) m
       (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) (extFlat mods k m ++ pre.flatMap (unitDefs mods k m))) u :=
     fun pre u post eu => by
       refine unitOk?_sound (fun N i n' h => nestOk?_sound h) ?_ (unitsOk?_at hu pre u post eu)
       refine List.Nodup.sublist ?_ hnw
       rw [eu, List.flatMap_append, List.flatMap_cons, List.map_append, List.map_append, List.map_append]
       exact List.Sublist.append_left (List.sublist_append_left _ _) _
-  have hag := flatten_agree (M := M) (κ := M.constScope ι Γ) _ hfl hpe hse hmc
+  have hag := flatten_agree (M := M) (κ := M.constScope ι Γ) _ hfl hpe hse hidExt_mem hmc
     (fun i hi => by simpa using ha i hi) hu' hnw D
     (fun q => ⟨fun h => hasDef?_sound (hD1 q h), fun h => hasDef?_sound (hD2 q h)⟩) hnd (laterUses?_sound hlw)
     (laterUses?_sound hlf)
