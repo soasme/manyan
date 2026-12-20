@@ -1,4 +1,4 @@
-import Manyanlib.Ref.Spec.Free
+import Manyanlib.Ref.Spec.Fit
 
 /-!
 # Renaming with arguments first
@@ -246,6 +246,29 @@ theorem curry_shape {pre : List Expr} {r : _root_.String → Option _root_.Strin
   | op o as => rw [curry_op hB]; split <;> exact ⟨fun _ h => (by cases h), fun _ _ h => (by cases h)⟩
   | _ => rw [Expr.rename] <;> simp_all
 
+variable (M) in
+/-- What a name `curryRen` renames, alone, means where it is defined, `k`
+its arguments: a value where it takes none, else an operator that reads
+no argument past `k` and `default` for each missing, as a definition. -/
+def BareIn (k : _root_.Nat) : Option (Meaning U) → Prop
+  | some (.exp _) => k = 0
+  | some (.op G) => k ≠ 0 ∧ ∀ as, G as = G (M.fitArgs k as)
+  | none => False
+
+omit M in
+/-- The parameters `#q0, …` of the `LAMBDA` `curryRen` makes of a name
+alone with `k` arguments: distinct, neither fresh nor an image. -/
+def QFresh (r : _root_.String → Option _root_.String) (fresh : List _root_.String) (k : _root_.String → _root_.Nat)
+    (x : _root_.String) : Prop :=
+  ((List.range (k x)).map (s!"#q{·}")).Nodup ∧ ∀ q ∈ (List.range (k x)).map (s!"#q{·}"),
+    q ∉ fresh ∧ ∀ y y', r y = some y' → y' ≠ q
+
+omit M in
+theorem QFresh.sub {r R : _root_.String → Option _root_.String} {fresh : List _root_.String}
+    {k : _root_.String → _root_.Nat} {x : _root_.String} (hsub : ∀ y z, r y = some z → R y = some z)
+    (h : QFresh R fresh k x) : QFresh r fresh k x :=
+  ⟨h.1, fun q hq => ⟨(h.2 q hq).1, fun y y' hy => (h.2 q hq).2 y y' (hsub y y' hy)⟩⟩
+
 /-- Renaming names to an operator applied to `A` first, none `e` binds,
 nor the fresh names, each renamed name alone a value (`isOp` false) and
 applied an operator (`isOp` true): `e` renamed means what `e` does where
@@ -256,7 +279,7 @@ theorem den_curry {r : _root_.String → Option _root_.String} {k : _root_.Strin
     ∀ (e : Expr) {ρ ρ' : Scope U} {B : List _root_.String}, M.Cur r fresh A ρ ρ' → (∀ x ∈ B, r x = none) →
       Untouched r e.binders → (∀ y ∈ e.binders, y ∉ fresh) →
       (∀ x, Mentions x e → r x = none → (∀ y, r y ≠ some x) ∧ x ∉ fresh) →
-      (∀ x, Bare x e → r x ≠ none → k x = 0 ∧ ∃ v, ρ'.lookup x = some (.exp v)) →
+      (∀ x, Bare x e → r x ≠ none → M.BareIn (k x) (ρ'.lookup x) ∧ QFresh r fresh k x) →
       (∀ x, Applies x e → r x ≠ none → ∃ G, ρ'.lookup x = some (.op G)) →
       M.den ρ (e.rename (curryRen (fresh.map .name) r k) B) = M.den ρ' e
   | .bool _, _, _, _, _, _, _, _, _, _, _ | .int _, _, _, _, _, _, _, _, _, _, _
@@ -269,11 +292,21 @@ theorem den_curry {r : _root_.String → Option _root_.String} {k : _root_.Strin
       simp only []
       rw [den, den, h.1 x hr (hI x .name hr).1 (hI x .name hr).2]
     | some x' =>
-      obtain ⟨hk, v, hv⟩ := hBare x .name (by rw [hr]; simp)
+      have hb := (hBare x .name (by rw [hr]; simp)).1
       obtain ⟨F, hF, hFG⟩ := h.2.2 x x' hr
-      rw [hv] at hFG
-      simp only [hk, ite_true]
-      rw [den, den, hF, hv, denArgs_fresh hnd hlen h.2.1, ← hFG]
+      cases hv : ρ'.lookup x with
+      | none => rw [hv] at hb; exact hb.elim
+      | some μ =>
+        rw [hv] at hb hFG
+        cases μ with
+        | exp v =>
+          simp only [BareIn] at hb
+          simp only [hb, ite_true]
+          rw [den, den, hF, hv, denArgs_fresh hnd hlen h.2.1, ← hFG]
+        | op G =>
+          simp only [BareIn] at hb
+          simp only [hb.1, ite_false]
+          rw [den, den, hv]
   | .op o args, ρ, ρ', B, h, hB, hU, hUf, hI, hBare, hApp => by
     have hU' : ∀ a ∈ args, Untouched r a.binders := fun a ha =>
       hU.mono fun y hy => by rw [Expr.binders]; exact List.mem_flatMap.2 ⟨a, ha, hy⟩
@@ -301,10 +334,32 @@ theorem den_curry {r : _root_.String → Option _root_.String} {k : _root_.Strin
             h.1 x hr (hI x (.arg ha .name) hr).1 (hI x (.arg ha .name) hr).2
           simp only [denArgs, hl, e1]
         | some x' =>
-          obtain ⟨hk, v, hv⟩ := hBare x (.arg ha .name) (by rw [hr]; simp)
+          obtain ⟨hb, hq⟩ := hBare x (.arg ha .name) (by rw [hr]; simp)
           rw [hr] at e1
-          simp only [hk, ite_true] at e1 ⊢
-          simp only [denArgs, hv, e1]
+          cases hv : ρ'.lookup x with
+          | none => rw [hv] at hb; exact hb.elim
+          | some μ =>
+            rw [hv] at hb
+            cases μ with
+            | exp v =>
+              simp only [BareIn] at hb
+              simp only [hb, ite_true] at e1 ⊢
+              simp only [denArgs, hv, e1]
+            | op G =>
+              simp only [BareIn] at hb
+              obtain ⟨F, hF, hFG⟩ := h.2.2 x x' hr
+              rw [hv] at hFG
+              simp only [hb.1, ite_false]
+              have hx' : x' ∉ (M.bindParams ((List.range (k x)).map (s!"#q{·}")) [] ).map (·.1) := by
+                rw [bindParams_keys]; exact fun hm => (hq.2 _ hm).2 x x' hr rfl
+              simp only [denArgs, hv]
+              congr 2
+              funext as
+              rw [den, lookup_app_not (by rw [bindParams_keys] at hx' ⊢; exact hx'), hF]
+              dsimp only
+              rw [denArgs_append, denArgs_fresh hnd hlen fun y hy => by
+                  rw [lookup_app_not (by rw [bindParams_keys]; exact fun hm => (hq.2 _ hm).1 hy)]; exact h.2.1 y hy,
+                denArgs_params hq.1, show ((List.range (k x)).map (s!"#q{·}")).length = k x by simp, hFG, ← hb.2]
       | lambda ps b =>
         rw [Expr.rename]
         simp only [denArgs]
@@ -322,11 +377,9 @@ theorem den_curry {r : _root_.String → Option _root_.String} {k : _root_.Strin
           · rcases List.mem_append.1 hx with hx | hx
             · exact hUl.1 x (List.mem_append_left _ hx)
             · exact hB x hx
-          · obtain ⟨hk, v, hv⟩ := hBare x (.arg ha (.lamBody hx)) hn
-            refine ⟨hk, v, ?_⟩
-            have hxl : x ∉ (M.bindParams ps (as.map .exp)).map (·.1) := fun h' =>
+          · have hxl : x ∉ (M.bindParams ps (as.map .exp)).map (·.1) := fun h' =>
               hn (hUl.1 x (List.mem_append_left _ (keys_zip h')))
-            rw [lookup_app_not hxl]; exact hv
+            rw [lookup_app_not hxl]; exact hBare x (.arg ha (.lamBody hx)) hn
           · obtain ⟨G, hG⟩ := hApp x (.arg ha (.lamBody hx)) hn
             refine ⟨G, ?_⟩
             have hxl : x ∉ (M.bindParams ps (as.map .exp)).map (·.1) := fun h' =>
@@ -375,9 +428,8 @@ theorem den_curry {r : _root_.String → Option _root_.String} {k : _root_.Strin
     have hself' : ∀ x x', r x = some x' → x' ≠ "$self" := fun x x' hr he => hc.2 x x' hr (by simp [he])
     have hselff : "$self" ∉ fresh := hcf _ (by simp)
     have hBb : ∀ (l : Scope U), (∀ z ∈ l.map (·.1), r z = none) → ∀ x, Bare x body → r x ≠ none →
-        k x = 0 ∧ ∃ v, (l ++ ρ').lookup x = some (.exp v) := fun l hl x hx hn => by
-      obtain ⟨hk, v, hv⟩ := hBare x (.bindBody hx) hn
-      exact ⟨hk, v, by rw [look l x fun h' => hn (hl x h')]; exact hv⟩
+        M.BareIn (k x) ((l ++ ρ').lookup x) ∧ QFresh r fresh k x := fun l hl x hx hn => by
+      rw [look l x fun h' => hn (hl x h')]; exact hBare x (.bindBody hx) hn
     have hAb : ∀ (l : Scope U), (∀ z ∈ l.map (·.1), r z = none) → ∀ x, Applies x body → r x ≠ none →
         ∃ G, (l ++ ρ').lookup x = some (.op G) := fun l hl x hx hn => by
       obtain ⟨G, hG⟩ := hApp x (.bindBody hx) hn
@@ -470,10 +522,8 @@ theorem den_curry {r : _root_.String → Option _root_.String} {k : _root_.Strin
         refine den_curry hnd hlen hc hcf q.2 (h.cons "@" _ hat hat' hatf) hB
           (hU.mono fun z hz => hq' z (List.mem_append_right _ hz)) (fun z hz => hUf z (hq' z (List.mem_append_right _ hz)))
           (fun x hx => hI x (.exceptVal hq hx)) (fun x hx hn => ?_) (fun x hx hn => ?_)
-        · obtain ⟨hk, v, hv⟩ := hBare x (.exceptVal hq hx) hn
-          exact ⟨hk, v, by
-            rw [show (("@", Meaning.exp fun _ => old) :: ρ') = [("@", Meaning.exp fun _ => old)] ++ ρ' from rfl,
-              lookup_app_not fun h' => hn (hl x h')]; exact hv⟩
+        · rw [show (("@", Meaning.exp fun _ => old) :: ρ') = [("@", Meaning.exp fun _ => old)] ++ ρ' from rfl,
+            lookup_app_not fun h' => hn (hl x h')]; exact hBare x (.exceptVal hq hx) hn
         · obtain ⟨G, hG⟩ := hApp x (.exceptVal hq hx) hn
           exact ⟨G, by
             rw [show (("@", Meaning.exp fun _ => old) :: ρ') = [("@", Meaning.exp fun _ => old)] ++ ρ' from rfl,
@@ -507,14 +557,14 @@ theorem den_curry {r : _root_.String → Option _root_.String} {k : _root_.Strin
     have look : ∀ (l : Scope U), (∀ z ∈ l.map (·.1), r z = none) → ∀ z, r z ≠ none → (l ++ ρ').lookup z = ρ'.lookup z :=
       fun l hl z hz => lookup_app_not fun h' => hz (hl z h')
     have hBd : ∀ (l : Scope U), (∀ z ∈ l.map (·.1), r z = none) → ∀ z, Bare z d → r z ≠ none →
-        k z = 0 ∧ ∃ v, (l ++ ρ').lookup z = some (.exp v) := fun l hl z hz hn => by
-      obtain ⟨hk, v, hv⟩ := hBare z (.letDef hz) hn; exact ⟨hk, v, by rw [look l hl z hn]; exact hv⟩
+        M.BareIn (k z) ((l ++ ρ').lookup z) ∧ QFresh r fresh k z := fun l hl z hz hn => by
+      rw [look l hl z hn]; exact hBare z (.letDef hz) hn
     have hAd : ∀ (l : Scope U), (∀ z ∈ l.map (·.1), r z = none) → ∀ z, Applies z d → r z ≠ none →
         ∃ G, (l ++ ρ').lookup z = some (.op G) := fun l hl z hz hn => by
       obtain ⟨G, hG⟩ := hApp z (.letDef hz) hn; exact ⟨G, by rw [look l hl z hn]; exact hG⟩
     have hBb : ∀ (l : Scope U), (∀ z ∈ l.map (·.1), r z = none) → ∀ z, Bare z body → r z ≠ none →
-        k z = 0 ∧ ∃ v, (l ++ ρ').lookup z = some (.exp v) := fun l hl z hz hn => by
-      obtain ⟨hk, v, hv⟩ := hBare z (.letBody hz) hn; exact ⟨hk, v, by rw [look l hl z hn]; exact hv⟩
+        M.BareIn (k z) ((l ++ ρ').lookup z) ∧ QFresh r fresh k z := fun l hl z hz hn => by
+      rw [look l hl z hn]; exact hBare z (.letBody hz) hn
     have hAb : ∀ (l : Scope U), (∀ z ∈ l.map (·.1), r z = none) → ∀ z, Applies z body → r z ≠ none →
         ∃ G, (l ++ ρ').lookup z = some (.op G) := fun l hl z hz hn => by
       obtain ⟨G, hG⟩ := hApp z (.letBody hz) hn; exact ⟨G, by rw [look l hl z hn]; exact hG⟩
