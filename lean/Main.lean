@@ -329,14 +329,19 @@ def proof (args : List String) : IO UInt32 := do
     let (m, cfg) ← Manyanlib.checked mods m cfg
     -- the overrides `checked` wrote in place, `Nat <- NatOverride`
     let O := cfg₀.substs.filter (!cfg.substs.contains ·)
-    let w ← mkWorld m cfg
+    let Ns := cfg.allSubsts.map Prod.fst
+    match hw : mkWorld m cfg with
+    | .error e => throw e
+    | .ok w =>
     "\n".intercalate <$> if cfg.spec.isNone && cfg.init.isNone && cfg.next.isNone then
-      pure (Spec.Model.assumeReport m cfg w (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map Prod.fst) O)) else do
-    let md ← mkModel m cfg none
-    if let some cmd := cmd then pure (Spec.Model.onTraceProofReport cmd m cfg w md (← readEvents md m.vars t)
-      (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map Prod.fst) O)) else
+      pure (Spec.Model.assumeReport mods₀ m₀ Ns O m cfg w hw) else do
+    match hmd : mkModel m cfg none with
+    | .error e => throw e
+    | .ok md =>
+    if let some cmd := cmd then
+      pure (Spec.Model.onTraceProofReport mods₀ m₀ Ns O cmd m cfg w hw md hmd (← readEvents md m.vars t)) else
     let (trace, loopTo) ← traceOf md m cfg t
-    pure (Spec.Model.traceProofReport m cfg w md trace loopTo (Spec.Model.asWritten mods₀ m₀ (cfg.allSubsts.map Prod.fst) O))
+    pure (Spec.Model.traceProofReport mods₀ m₀ Ns O m cfg w hw md hmd trace loopTo)
   pure 0
 
 

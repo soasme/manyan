@@ -6,7 +6,7 @@ import Manyanlib.Ref.Spec.Override
 `ref proof`'s theorems (`model_invariant_holds` and the others) are of
 the module `ref` checks: `flatten`'s, its instances' and extended
 modules' definitions made its own. Here they are of the module as
-written, its meaning `modSem`'s, where `asWritten` holds: each
+written, its meaning `modSem`'s, where they hold: each
 substitution of the configuration, `N <- D`, is a constant, `N` of `D`'s
 value (`substConsts?`), and so is each override `Nat <- NatOverride`
 (`overConsts?`), and `flatOk?` holds of each expression the model is of
@@ -778,16 +778,5 @@ theorem written_next_all {mods : List Module} {m₀ fm m : Module} {cfg : Config
     ((written_init hm).1 hx0) (fun i hi => ?_) hxt
   obtain ⟨h1, a, hna, hh⟩ := hxs i hi
   exact ⟨(written_step hm).1 h1, a, hna, by rw [← ha a hna]; exact hh⟩
-
-/-- Whether `ref proof`'s theorems of the module `m` read as `ref` reads it
-are of it as written: the configuration's substitutions `Ns` and the
-overrides `O` it wrote in place are constants `val` finds
-(`writtenConsts?`), and `writtenOk?` holds of each of `es`. -/
-def asWritten (mods : List Module) (m : Module) (Ns : List _root_.String) (O : List (_root_.String × _root_.String))
-    (val : Expr → Option Val) (D : List (_root_.String × List _root_.String × Expr)) (Γ : List _root_.String)
-    (es : List Expr) : Bool :=
-  match flattenParts mods m [] (mods.length + 1), writtenConsts? val Γ Ns O D with
-  | .ok fm, some (vs, D') => es.all (writtenOk? mods m fm D' (Γ ++ vs.map (·.1)) O)
-  | _, _ => false
 
 end Manyanlib.Ref.Spec.Model
