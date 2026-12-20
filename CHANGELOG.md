@@ -143,6 +143,12 @@ Unreleased:
   not `unexpected Manyanlib.Ref.Tok.sym "\\X"`), and a file or module it
   cannot find or read is an `error:` line, not an uncaught exception.
 - manyan-sem proof: each `not proved` of deadlock or a property says why.
+- manyan-sem proof: a model that extends a module with `LOCAL`
+  definitions is proved as written: flattening renames them apart
+  (`N$x`), and each other name means what it does in the module as
+  written (`hide_lookup`, `ext_lookupL`). 12 lines of tests/spec gain
+  "as written" (Bitwise of the community modules, `modules/extends`,
+  `recursive_local_hidden`); `tests/ref/ExtLocal` pins it.
 
 2026-12-21 0.32.3:
 
