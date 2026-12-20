@@ -19,6 +19,12 @@ inductive Tok where
   | bad (why : String)
   deriving BEq, Repr, Inhabited
 
+/-- The token as a module writes it. -/
+def Tok.text : Tok → String
+  | .num n => toString n
+  | .str s => s.quote
+  | .id s | .sym s | .bad s => s
+
 structure Token where
   tok : Tok
   col : Nat
@@ -256,12 +262,12 @@ def isId (t : String) : P Bool := return (← peek) == .id t
 
 def expect (t : String) : P Unit := do
   let got ← next
-  if got != .sym t && got != .id t then throw s!"expected {t}, not {repr got}"
+  if got != .sym t && got != .id t then throw s!"expected {t}, not {got.text}"
 
 def ident : P String := do
   match ← next with
   | .id x => pure x
-  | t => throw s!"expected a name, not {repr t}"
+  | t => throw s!"expected a name, not {t.text}"
 
 /-- A name declared, or an operator: `_++_` infix, `-._` prefix minus. -/
 def declName : P String := do
@@ -612,7 +618,7 @@ partial def subscript : P Expr := do
       let _ ← next
       x := x ++ "!" ++ (← ident)
     pure (subName x)
-  | t => throw s!"expected a subscript, not {repr t}"
+  | t => throw s!"expected a subscript, not {t.text}"
 
 /-- An aligned list of `/\` or `\/` items, starting at its first bullet. -/
 partial def junction (bullet : String) (col : Nat) : P Expr := do
@@ -859,7 +865,7 @@ partial def primary : P Expr := do
       f := f ++ "!" ++ c
     suffix (if args.isEmpty then .name f else .op f args.toList)
   | .sym "@" => suffix (.name "@")
-  | t => throw s!"unexpected {repr t}"
+  | t => throw s!"unexpected {t.text}"
 
 partial def suffix (e : Expr) : P Expr := do
   if ← isSym "[" then
@@ -1040,7 +1046,7 @@ end
 def runP {α} (p : P α) (s : String) : Except String α := do
   let toks ← tokenize s
   let (a, st) ← p.run { toks }
-  if st.pos < toks.size then throw s!"unexpected {repr toks[st.pos]!.tok}"
+  if st.pos < toks.size then throw s!"unexpected {toks[st.pos]!.tok.text}"
   pure a
 
 def parse (s : String) : Except String Expr := lower <$> runP (expr 0) s
@@ -1278,7 +1284,7 @@ def sections : List String :=
 def substTarget : P String := do
   match ← next with
   | .id y | .sym y => pure y
-  | t => throw s!"expected a name, not {repr t}"
+  | t => throw s!"expected a name, not {t.text}"
 
 /-- `[N]`, the module a configuration line is for, if any. -/
 def inModule : P (Option String) := do
@@ -1341,7 +1347,7 @@ partial def configP : P Config := do
         let _ ← next; let _ ← next
         c := { c with substs := c.substs ++ [(o, ← substTarget)] }
       else throw s!"unexpected {repr (Tok.sym o)} in the configuration"
-    | t => throw s!"unexpected {repr t} in the configuration"
+    | t => throw s!"unexpected {t.text} in the configuration"
   pure c
 
 def parseConfig (s : String) : Except String Config := runP configP s

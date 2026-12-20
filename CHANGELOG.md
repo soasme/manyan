@@ -166,6 +166,9 @@
   "proved" without one, and now say "not proved": deadlock, of a
   specification with no next-state action, and the loop of a trace whose
   loop index is past its end.
+- manyan-sem: a parse error names the token as written (`unexpected \X`,
+  not `unexpected Manyanlib.Ref.Tok.sym "\\X"`), and a module it cannot
+  find or read is an `error:` line, not an uncaught exception.
 
 2026-12-21 0.32.3:
 
