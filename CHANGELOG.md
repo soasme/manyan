@@ -1,3 +1,8 @@
+Unreleased:
+
+- `--version` prints the version and exits 0, as `-version` does; it
+  was an unknown option, exit 255, to tools that ask every checker.
+
 2026-12-21 0.32.1:
 
 - 0.32.0 did not reach crates.io: native Windows' recover test killed its

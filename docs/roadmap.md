@@ -391,6 +391,12 @@ checked, not trusted.
    It changes by a new version of itself, never by a new version of
    Apalache.
 
+7. **Modules from a jar.** A `-DTLA-Library` entry that is a `.jar` or
+   `.zip` is searched for modules as a directory is, its top-level
+   `.tla` entries only, so `CommunityModules-deps.jar` is passed as TLC
+   has it on its class path, not unzipped first (#135). Specular's
+   Manyan backend unzips it today.
+
 ## Considering
 
 ### GPU model checking

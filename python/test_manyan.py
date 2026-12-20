@@ -125,9 +125,11 @@ Inv == m # M""", "CONSTANT M = M\nINIT Init\nNEXT Next\nINVARIANT Inv\n")).resul
         self.assertIsNone(run.result)
 
     def test_version(self):
-        run = check(["-version"], {})
-        self.assertIsNone(run.result)
-        self.assertTrue(run.output.startswith("manyan version "))
+        for flag in ("-version", "--version"):
+            run = check([flag], {})
+            self.assertIsNone(run.result)
+            self.assertEqual(run.status, 0)
+            self.assertTrue(run.output.startswith("manyan version "))
 
     def test_lint(self):
         ok = check(["-lint", "M"], {"M.tla": "---- MODULE M ----\nEXTENDS Naturals\nA == 1 + 2\n====\n"}, lint=1)

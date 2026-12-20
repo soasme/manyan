@@ -46305,7 +46305,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             char *path = xmalloc(n + k + 1);
             sprintf(path, "%s%s", file, n >= k && strcmp(file + n - k, ext) == 0 ? "" : ext);
             o->dump = path;
-        } else if (strcmp(argv[i], "-version") == 0) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
+        } else if ((strcmp(argv[i], "-version") == 0 || strcmp(argv[i], "--version") == 0)) { printf("manyan version %s\n", MANYAN_VERSION); return 0; }
         else if (strcmp(argv[i], "-nowarning") == 0) o->nowarning = 1;
         else if (strcmp(argv[i], "-strict") == 0) o->strict = 1;
         else if (strcmp(argv[i], "-tool") == 0) o->tool = 1;
