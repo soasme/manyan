@@ -185,7 +185,8 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
                 s!"{line} as written"
             else line
           | none => line
-        else "deadlock not proved"] else []) ++
+        else if a.2.isEmpty then s!"deadlock not proved: {shortly (coreWhy θ defs O' Rs a.1)} is not of the fragment"
+        else "deadlock not proved: the next-state action is evaluated with bindings"] else []) ++
     md.properties.attach.map fun ⟨(x, e), hxe⟩ =>
       match hf : toLtl md.c [] false e with
       | .ok f =>
@@ -231,7 +232,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         | some (e, ρ) => s!"property {x} not proved: " ++
           if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
           else "a value it is evaluated with is not of the fragment"
-      | .error _ => s!"property {x} not proved"
+      | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
 
 /-- Of each line `ref trace` prints of `trace` (with no universe),
 whether a theorem says it is right in every model of TLAPS's axioms:
