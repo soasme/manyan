@@ -28,7 +28,21 @@ inductive Ty where
   | seq (t : Ty)
   | fcn (a b : Ty)
   | tuple (ts : List Ty)
-  | record (fs : List (String × Ty))
+  /-- `{f1: T1, .., r}`: the fields written, and those of the row `r`. -/
+  | record (fs : List (String × Ty)) (r : Option String)
+  /-- `A(T1) | .. | r`: a value of one of the tags written, or of the row `r`'s. -/
+  | variant (os : List (String × Ty)) (r : Option String)
+
+/-- What type variables stand for: a set each, and of a row, fields (or
+tags) with a set each. -/
+structure Assign (U : Type _) where
+  ty : String → U
+  row : String → List (String × U)
+
+/-- The fields written `fs`, then the row's that are not one of them. -/
+def withRow {U : Type _} (ν : Assign U) (fs : List (String × U)) : Option String → List (String × U)
+  | none => fs
+  | some r => fs ++ (ν.row r).filter fun f => !(fs.map (·.1)).contains f.1
 
 namespace Model
 variable {U : Type _}
@@ -40,39 +54,48 @@ def In (M : Model U) (x S : U) : Prop := M.holds (M.mem x S)
 `UNION {[S -> B] : S \in SUBSET A}`. -/
 def pfun (M : Model U) (A B : U) : U := M.UNION (M.setOfAll (M.SUBSET A) fun S => M.FuncSet S B)
 
+/-- `[k1 : S1, ...]`. -/
+noncomputable def recs (M : Model U) (fs : List (_root_.String × U)) : U :=
+  M.EnumFuncSet (M.tuple (fs.map fun f => M.str f.1)) (M.tuple (fs.map (·.2)))
+
+/-- `UNION {[{"A1"} -> S1], ...}`: the values `Variant(Ai, v)` of a `v` in `Si`. -/
+noncomputable def vars (M : Model U) (os : List (_root_.String × U)) : U :=
+  M.UNION (M.enum (os.map fun o => M.FuncSet (M.enum [M.str o.1]) o.2))
+
 end Model
 
 mutual
-/-- The set of `t`'s values, each type variable `a` the set `ν a`. -/
-def Ty.den {U : Type _} (M : Model U) (ν : String → U) : Ty → U
+/-- The set of `t`'s values, its variables standing for what `ν` gives. -/
+noncomputable def Ty.den {U : Type _} (M : Model U) (ν : Assign U) : Ty → U
   | .bool => M.enum [M.TRUE, M.FALSE]
   | .int => M.Int
   | .str => M.String
-  | .var a => ν a
+  | .var a => ν.ty a
   | .set t => M.SUBSET (t.den M ν)
   | .seq t => M.Seq (t.den M ν)
   | .fcn a b => M.pfun (a.den M ν) (b.den M ν)
   | .tuple ts => M.Product (M.tuple (Ty.dens M ν ts))
-  | .record fs => M.EnumFuncSet (M.tuple (fs.map fun f => M.str f.1)) (M.tuple (Ty.denFields M ν fs))
+  | .record fs r => M.recs (withRow ν (Ty.denFields M ν fs) r)
+  | .variant os r => M.vars (withRow ν (Ty.denFields M ν os) r)
   termination_by structural t => t
 
-def Ty.dens {U : Type _} (M : Model U) (ν : String → U) : List Ty → List U
+noncomputable def Ty.dens {U : Type _} (M : Model U) (ν : Assign U) : List Ty → List U
   | [] => []
   | t :: ts => t.den M ν :: Ty.dens M ν ts
   termination_by structural ts => ts
 
-def Ty.denFields {U : Type _} (M : Model U) (ν : String → U) : List (String × Ty) → List U
+noncomputable def Ty.denFields {U : Type _} (M : Model U) (ν : Assign U) : List (String × Ty) → List (String × U)
   | [] => []
-  | (_, t) :: fs => t.den M ν :: Ty.denFields M ν fs
+  | (x, t) :: fs => (x, t.den M ν) :: Ty.denFields M ν fs
   termination_by structural fs => fs
 end
 
-theorem Ty.dens_eq {U : Type _} (M : Model U) (ν : String → U) : ∀ ts, Ty.dens M ν ts = ts.map (Ty.den M ν)
+theorem Ty.dens_eq {U : Type _} (M : Model U) (ν : Assign U) : ∀ ts, Ty.dens M ν ts = ts.map (Ty.den M ν)
   | [] => rfl
   | t :: ts => by rw [Ty.dens, Ty.dens_eq M ν ts]; rfl
 
-theorem Ty.denFields_eq {U : Type _} (M : Model U) (ν : String → U) :
-    ∀ fs, Ty.denFields M ν fs = fs.map fun f => f.2.den M ν
+theorem Ty.denFields_eq {U : Type _} (M : Model U) (ν : Assign U) :
+    ∀ fs, Ty.denFields M ν fs = fs.map fun f => (f.1, f.2.den M ν)
   | [] => rfl
   | (_, t) :: fs => by rw [Ty.denFields, Ty.denFields_eq M ν fs]; rfl
 
@@ -173,11 +196,11 @@ theorem ty_inter {A S : U} (B : U) (hA : M.In A (M.SUBSET S)) : M.In (M.inter A 
 theorem ty_setminus {A S : U} (B : U) (hA : M.In A (M.SUBSET S)) : M.In (M.setminus A B) (M.SUBSET S) :=
   ty_subsetOf h _ hA
 
-theorem ty_setOfAll {A S T : U} {e : U → U} (hA : M.In A (M.SUBSET S)) (he : ∀ x, M.In x S → M.In (e x) T) :
+theorem ty_setOfAll {A T : U} {e : U → U} (he : ∀ x, M.In x A → M.In (e x) T) :
     M.In (M.setOfAll A e) (M.SUBSET T) :=
   (in_set h).2 fun y hy => by
     obtain ⟨x, hx, rfl⟩ := (holds_mem_setOfAll h).1 hy
-    exact he x ((in_set h).1 hA x hx)
+    exact he x hx
 
 theorem ty_SUBSET {A S : U} (hA : M.In A (M.SUBSET S)) : M.In (M.SUBSET A) (M.SUBSET (M.SUBSET S)) :=
   (in_set h).2 fun _ hB => (in_set h).2 fun x hx => (in_set h).1 hA x ((in_set h).1 hB x hx)
@@ -215,11 +238,11 @@ theorem in_pfun {f A B : U} : M.In f (M.pfun A B) ↔
   · rintro ⟨h1, h2, h3⟩
     exact ⟨_, (holds_mem_setOfAll h).2 ⟨M.DOMAIN f, (holds_mem_SUBSET h).2 h2, rfl⟩, (holds_mem_FuncSet h).2 ⟨h1, rfl, h3⟩⟩
 
-theorem ty_Fcn {D A B : U} {e : U → U} (hD : M.In D (M.SUBSET A)) (he : ∀ x, M.In x A → M.In (e x) B) :
+theorem ty_Fcn {D A B : U} {e : U → U} (hD : M.In D (M.SUBSET A)) (he : ∀ x, M.In x D → M.In (e x) B) :
     M.In (M.Fcn D e) (M.pfun A B) :=
   (in_pfun h).2 ⟨h.fcnIsAFcn _ _, fun x hx => (in_set h).1 hD x (DOMAIN_Fcn h D e ▸ hx), fun x hx => by
     have hx' : M.In x D := DOMAIN_Fcn h D e ▸ hx
-    rw [Fcn_apply h hx']; exact he x ((in_set h).1 hD x hx')⟩
+    rw [Fcn_apply h hx']; exact he x hx'⟩
 
 /-- `f[x]`, of `x \in DOMAIN f`. -/
 theorem ty_fapply {f x A B : U} (hf : M.In f (M.pfun A B)) (hx : M.In x (M.DOMAIN f)) : M.In (M.fapply f x) B :=
@@ -229,12 +252,13 @@ theorem ty_DOMAIN {f A B : U} (hf : M.In f (M.pfun A B)) : M.In (M.DOMAIN f) (M.
   (in_set h).2 ((in_pfun h).1 hf).2.1
 
 /-- `[f EXCEPT ![k] = e]`: of any `k`, one not in `DOMAIN f` changing nothing. -/
-theorem ty_except {f k e A B : U} (hf : M.In f (M.pfun A B)) (he : M.In e B) : M.In (M.except f k e) (M.pfun A B) := by
+theorem ty_except {f k e A B : U} (hf : M.In f (M.pfun A B)) (he : M.In k (M.DOMAIN f) → M.In e B) :
+    M.In (M.except f k e) (M.pfun A B) := by
   obtain ⟨-, h2, h3⟩ := (in_pfun h).1 hf
   unfold except
   refine (in_pfun h).2 ⟨h.fcnIsAFcn _ _, fun x hx => h2 x (by rwa [DOMAIN_Fcn h] at hx), fun x hx => ?_⟩
   rw [DOMAIN_Fcn h] at hx
-  rw [Fcn_apply h hx]; exact ty_cond (fun _ => he) fun _ => h3 x hx
+  rw [Fcn_apply h hx]; exact ty_cond (fun e' => he (holds_eq.1 e' ▸ hx)) fun _ => h3 x hx
 
 theorem ty_FuncSet {D R A B : U} (hD : M.In D (M.SUBSET A)) (hR : M.In R (M.SUBSET B)) :
     M.In (M.FuncSet D R) (M.SUBSET (M.pfun A B)) :=
