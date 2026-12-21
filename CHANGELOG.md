@@ -166,7 +166,7 @@ Unreleased:
   proved as written, read with `LET Q!$c == e` around it: a refinement
   property `Refines == Q!Spec`, and a specification or invariant of an
   instance's (`wrapLets`, `den_lets`). `tests/ref/RefineMap` pins it.
-- lean/: 47 laws of *Specifying Systems* (chapters 8, 16 and 17) proved
+- lean/: 48 laws of *Specifying Systems* (chapters 8, 14, 16 and 17) proved
   of the definition the proofs rest on (`Manyanlib/Ref/Spec/Laws.lean`).
 
 2026-12-21 0.32.3:
