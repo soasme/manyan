@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Spec.Laws
 import Manyanlib.Ref.Spec.Arith
+import Manyanlib.Ref.Spec.Lazy
 
 /-! # `tla`: a goal of TLAPS's model as a goal of Lean's own
 
@@ -44,6 +45,157 @@ theorem update_mem_FuncSet (h : M.Axioms) {f k S T : U} {e : U → U} :
   rw [holds_mem_FuncSet h, DOMAIN_update h]
   exact ⟨fun ⟨_, d, v⟩ => ⟨d, v⟩, fun ⟨d, v⟩ => ⟨h.fcnIsAFcn _ _, d, v⟩⟩
 
+/-! ## Records -/
+
+/-- `[k1 |-> e1, ...]`, as `den` has it: a function on the fields. -/
+noncomputable def record (M : Model U) (fs : List (_root_.String × U)) : U :=
+  M.Fcn (M.enum (fs.map fun f => M.str f.1)) fun y =>
+    M.Case (M.tuple (fs.map fun f => M.eq y (M.str f.1))) (M.tuple (fs.map (·.2)))
+
+/-- `[k1 : S1, ...]`. -/
+noncomputable def recordSet (M : Model U) (fs : List (_root_.String × U)) : U :=
+  M.EnumFuncSet (M.tuple (fs.map fun f => M.str f.1)) (M.tuple (fs.map (·.2)))
+
+/-- No field twice, as a `Bool` `simp` computes. -/
+def distinct : List _root_.String → Bool
+  | [] => true
+  | k :: ks => !ks.contains k && distinct ks
+
+theorem nodup_of_distinct : ∀ {ks : List _root_.String}, distinct ks = true → ks.Nodup
+  | [], _ => .nil
+  | k :: ks, e => by
+    simp only [distinct, Bool.and_eq_true, Bool.not_eq_true'] at e
+    refine List.nodup_cons.2 ⟨fun hk => ?_, nodup_of_distinct e.2⟩
+    rw [List.contains_iff_mem.2 hk] at e; exact absurd e.1 (by decide)
+
+private theorem denFields_map (ρ : Scope U) : ∀ fs : List (_root_.String × Expr),
+    M.denFields ρ fs = fs.map (M.den ρ ·.2)
+  | [] => by rw [Model.denFields]; rfl
+  | _ :: fs => by rw [Model.denFields, denFields_map ρ fs]; rfl
+
+theorem den_record (ρ : Scope U) (fs : List (_root_.String × Expr)) :
+    M.den ρ (.record fs) = fun m => M.record (fs.map fun f => (f.1, M.den ρ f.2 m)) := by
+  funext m; rw [Model.den, denFields_map]; simp only [record, List.map_map]; rfl
+
+theorem den_recordSet (ρ : Scope U) (fs : List (_root_.String × Expr)) :
+    M.den ρ (.recordSet fs) = fun m => M.recordSet (fs.map fun f => (f.1, M.den ρ f.2 m)) := by
+  funext m; rw [Model.den, denFields_map]; simp only [recordSet, List.map_map]; rfl
+
+theorem lookup_getElem : ∀ {fs : List (_root_.String × U)} {k : _root_.String}, (fs.map (·.1)).contains k = true →
+    ∃ i, ∃ hi : i < fs.length, fs[i].1 = k ∧ fs.lookup k = some fs[i].2
+  | [], _, e => by simp at e
+  | (k', v) :: fs, k, e => by
+    by_cases hk : k = k'
+    · subst hk; exact ⟨0, by simp, rfl, by simp [List.lookup]⟩
+    · have hb : (k == k') = false := beq_false_of_ne hk
+      have e' : (fs.map (·.1)).contains k = true := by
+        simp only [List.map_cons, List.contains_cons, Bool.or_eq_true] at e
+        rcases e with e | e
+        · exact absurd (by simpa using e) hk
+        · exact e
+      obtain ⟨i, hi, h1, h2⟩ := lookup_getElem e'
+      exact ⟨i + 1, by simp; omega, h1, by simpa [List.lookup, hb] using h2⟩
+
+/-- A record at one of its fields. -/
+theorem record_apply (h : M.Axioms) {fs : List (_root_.String × U)} {k : _root_.String}
+    (hd : distinct (fs.map (·.1)) = true) (hk : (fs.map (·.1)).contains k = true) :
+    M.fapply (M.record fs) (M.str k) = (fs.lookup k).getD M.default := by
+  obtain ⟨i, hi, h1, h2⟩ := lookup_getElem hk
+  rw [h2, Option.getD_some, record, Fcn_apply h ((holds_mem_enum h).2 (List.mem_map.2 ⟨_, List.getElem_mem hi, by rw [h1]⟩))]
+  refine Case_eq h (by simp) ⟨i, by simpa using hi, by simp [holds_eq, h1]⟩ fun j hj e => ?_
+  simp only [List.getElem_map, holds_eq] at e ⊢
+  have hj' : j < fs.length := by simpa using hj
+  have : j = i := ((nodup_of_distinct hd).getElem_inj (hi := by simpa using hj') (hj := by simpa using hi)).1
+    (by simp only [List.getElem_map]; rw [h1]; exact (str_inj h e).symm)
+  subst this; rfl
+
+theorem isAFcn_record (h : M.Axioms) (fs : List (_root_.String × U)) : M.holds (M.isAFcn (M.record fs)) :=
+  h.fcnIsAFcn _ _
+
+theorem DOMAIN_record (h : M.Axioms) (fs : List (_root_.String × U)) :
+    M.DOMAIN (M.record fs) = M.enum (fs.map fun f => M.str f.1) := DOMAIN_Fcn h _ _
+
+theorem lookup_at {fs : List (_root_.String × U)} (hd : distinct (fs.map (·.1)) = true) {i : _root_.Nat}
+    (hi : i < fs.length) : fs.lookup fs[i].1 = some fs[i].2 := by
+  obtain ⟨j, hj, h1, h2⟩ := lookup_getElem (fs := fs) (k := fs[i].1)
+    (List.contains_iff_mem.2 (List.mem_map.2 ⟨_, List.getElem_mem hi, rfl⟩))
+  have : j = i := ((nodup_of_distinct hd).getElem_inj (hi := by simpa using hj) (hj := by simpa using hi)).1
+    (by simpa using h1)
+  subst this; exact h2
+
+/-- Two records of the same fields, in the same order: equal just when
+their values are. -/
+theorem record_eq_iff (h : M.Axioms) {fs gs : List (_root_.String × U)} (hd : distinct (fs.map (·.1)) = true)
+    (hk : (fs.map (·.1) == gs.map (·.1)) = true) : M.record fs = M.record gs ↔ fs.map (·.2) = gs.map (·.2) := by
+  have hk : fs.map (·.1) = gs.map (·.1) := beq_iff_eq.1 hk
+  have hd' : distinct (gs.map (·.1)) = true := hk ▸ hd
+  have hl : fs.length = gs.length := by simpa using congrArg List.length hk
+  have key : ∀ i (h1 : i < fs.length) (h2 : i < gs.length), fs[i].1 = gs[i].1 := fun i h1 h2 => by
+    have := congrArg (·[i]?) hk; simpa [h1, h2] using this
+  constructor
+  · intro e
+    refine List.ext_getElem (by simp [hl]) fun i h1 h2 => ?_
+    have h1' : i < fs.length := by simpa using h1
+    have h2' : i < gs.length := by simpa using h2
+    have a := record_apply h hd (k := fs[i].1) (List.contains_iff_mem.2 (List.mem_map.2 ⟨_, List.getElem_mem h1', rfl⟩))
+    have b := record_apply h hd' (k := gs[i].1) (List.contains_iff_mem.2 (List.mem_map.2 ⟨_, List.getElem_mem h2', rfl⟩))
+    rw [lookup_at hd h1', Option.getD_some] at a
+    rw [lookup_at hd' h2', Option.getD_some, ← key i h1' h2', ← e, a] at b
+    simpa using b
+  · intro e
+    have : fs = gs := by
+      rw [← List.zip_unzip fs, ← List.zip_unzip gs]; simp only [List.unzip_fst, List.unzip_snd, hk, e]
+    rw [this]
+
+/-- Records of different fields differ: a field of `fs` is not `gs`'s. -/
+theorem record_eq_false (h : M.Axioms) {fs gs : List (_root_.String × U)}
+    (hk : ((fs.map (·.1)).any fun k => !(gs.map (·.1)).contains k) = true) : (M.record fs = M.record gs) ↔ False := by
+  refine ⟨fun e => ?_, False.elim⟩
+  obtain ⟨k, hk, hn⟩ := List.any_eq_true.1 hk
+  have hm : M.holds (M.mem (M.str k) (M.DOMAIN (M.record fs))) := by
+    rw [DOMAIN_record h, holds_mem_enum h]
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hk
+    exact List.mem_map.2 ⟨f, hf, rfl⟩
+  rw [e, DOMAIN_record h, holds_mem_enum h] at hm
+  obtain ⟨g, hg, e'⟩ := List.mem_map.1 hm
+  have : (gs.map (·.1)).contains k = true :=
+    List.contains_iff_mem.2 (List.mem_map.2 ⟨g, hg, str_inj h e'⟩)
+  rw [this] at hn; exact absurd hn (by decide)
+
+theorem record_eq_false' (h : M.Axioms) {fs gs : List (_root_.String × U)}
+    (hk : ((gs.map (·.1)).any fun k => !(fs.map (·.1)).contains k) = true) : (M.record fs = M.record gs) ↔ False :=
+  ⟨fun e => (record_eq_false h hk).1 e.symm, False.elim⟩
+
+/-- Records of more fields than another's differ. -/
+theorem record_ne_length (h : M.Axioms) {fs gs : List (_root_.String × U)} (hd : distinct (fs.map (·.1)) = true)
+    (hl : gs.length < fs.length) : M.record fs ≠ M.record gs := by
+  intro e
+  have sub : fs.map (·.1) ⊆ gs.map (·.1) := fun k hk => by
+    have hm : M.holds (M.mem (M.str k) (M.DOMAIN (M.record fs))) := by
+      rw [DOMAIN_record h, holds_mem_enum h]
+      obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hk
+      exact List.mem_map.2 ⟨f, hf, rfl⟩
+    rw [e, DOMAIN_record h, holds_mem_enum h] at hm
+    obtain ⟨g, hg, e'⟩ := List.mem_map.1 hm
+    exact List.mem_map.2 ⟨g, hg, str_inj h e'⟩
+  have := List.Nodup.length_le_of_subset (nodup_of_distinct hd) sub
+  simp only [List.length_map] at this; omega
+
+/-- `r \in [k1 : S1, ...]`. -/
+theorem holds_mem_recordSet (h : M.Axioms) {r : U} {fs : List (_root_.String × U)} :
+    M.holds (M.mem r (M.recordSet fs)) ↔ M.holds (M.isAFcn r) ∧ M.DOMAIN r = M.enum (fs.map fun f => M.str f.1) ∧
+      ∀ f ∈ fs, M.holds (M.mem (M.fapply r (M.str f.1)) f.2) := by
+  rw [recordSet, holds_mem_EnumFuncSet h (by simp)]
+  refine and_congr_right fun _ => and_congr_right fun _ => ⟨fun a f hf => ?_, fun a i h1 h2 => ?_⟩
+  · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hf
+    have := a i (by simpa using hi) (by simpa using hi)
+    simp only [List.getElem_map] at this; exact this
+  · simpa using a _ (List.getElem_mem (by simpa using h1))
+
+/-- `S \subseteq T`. -/
+theorem holds_subset {S T : U} :
+    M.holds (M.subset S T) ↔ ∀ x, M.holds (M.mem x S) → M.holds (M.mem x T) := law_subseteq
+
 theorem isAFcn_update (h : M.Axioms) (f k : U) (p : List U) (e : U → U) :
     M.holds (M.isAFcn (M.update f (k :: p) e)) := h.fcnIsAFcn _ _
 
@@ -57,11 +209,20 @@ sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic
 macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
-    try simp only [holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx,
+    simp (config := { failIfUnchanged := false }) only [holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_not, Model.notin,
       holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
-      List.not_mem_nil, or_false, List.cons.injEq, and_true] at *
-    grind [holds_mem_intvl' $h, str_inj $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
+      List.not_mem_nil, or_false, List.cons.injEq, and_true, holds_subset, holds_mem_recordSet $h,
+      isAFcn_record $h, DOMAIN_record $h, record_apply $h, record_eq_iff $h, record_eq_false $h, record_eq_false' $h,
+      distinct, List.contains_cons, List.contains_nil, List.any_cons, List.any_nil, List.map_cons, List.map_nil,
+      List.lookup, String.reduceBEq, List.cons_beq_cons, List.nil_beq_eq, List.isEmpty_nil, List.isEmpty_cons, Bool.and_true, Bool.true_and,
+      Bool.or_false, Bool.false_or, Bool.not_false, Bool.not_true, Bool.or_true, Bool.true_or, Option.getD_some,
+      List.forall_mem_cons, List.forall_mem_nil, forall_const, ite_true, ite_false] at *
+    intros
+    try and_intros
+    all_goals grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+      holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
+      record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h]))
 
 end Manyanlib.Ref.Spec

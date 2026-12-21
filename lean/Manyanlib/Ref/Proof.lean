@@ -420,7 +420,7 @@ theorem inv1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v p : Exp
       match stmt with
       | some st =>
         thms := thms ++
-          s!"\ntheorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
+          s!"\n{if body.endsWith "tla | sorry\n" then "set_option maxHeartbeats 4000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
         stmts := stmts ++ [(g.name, st, g.facts)]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
@@ -471,7 +471,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     out := out ++ s!"\n/-- {x} -/\ntheorem none_{j} \{U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup {x.quote} = none := S_none M c _ (by decide +kernel)\n"
   out := out ++ claims
-  let lemmas := ["Valid", "sem_eq", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
+  let lemmas := ["↓ Model.den_record", "↓ Model.den_recordSet", "Valid", "sem_eq", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
     "String.reduceBEq", "ite_true", "ite_false", "prim_other", "actOps", "free_var", "prim_prime", "prim_unchanged", "prim_box", "prime_step",
     "Model.bindParams", "List.zip", "List.zipWith_cons_cons", "List.zipWith_nil_left", "List.zipWith_nil_right",
     "List.length_cons", "List.length_nil", "List.replicate_zero", "List.cons_append", "List.nil_append", "List.append_nil",

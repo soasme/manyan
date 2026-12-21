@@ -1180,13 +1180,15 @@ Each step is tried at once. A step whose `BY` cites the three premises
 of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`) is proved by
 `inv1`; any other is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
-(`Spec/Tla.lean`) and calls `grind`. A step it cannot prove is left
+(`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 4000000
+heartbeats. A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
 rests on `sorryAx`. A step's `DEF` and `HIDE` are not read: every
 definition is unfolded. `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
-`Mutex`, all of it; `MutexWrong`, a false step, and `MutexType`, a `Next`
-that breaks `TypeOK`, each with that step open.
+`Mutex` and `TwoPhase` (two-phase commit, its messages records), all of
+it, for any number of processes; `MutexWrong`, a false step, and
+`MutexType`, a `Next` that breaks `TypeOK`, each with that step open.
 Not yet: operator constants (refused), modules with `INSTANCE`.
 
 ## Checked, not proved
