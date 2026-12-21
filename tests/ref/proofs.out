@@ -564,3 +564,5 @@ ExtLocal
 assumption 1 proved as written
 invariant Inv proved as written
 deadlock proved as written
+RefineMap
+property Refines proved as written

@@ -24,6 +24,11 @@ Unreleased:
   tests/spec gain "as written" (`config/constants`, `substitute_java`,
   `tlc/etest7`, five of ValidationTestSuite's `ConstantRank1`);
   `tests/ref/SubstOpen` pins it.
+- manyan-sem proof: an expression that names what flattening defines of an
+  instance's substitution, `Q!$c` of `Q == INSTANCE N WITH c <- e`, is
+  proved as written, read with `LET Q!$c == e` around it: a refinement
+  property `Refines == Q!Spec`, and a specification or invariant of an
+  instance's (`wrapLets`, `den_lets`). `tests/ref/RefineMap` pins it.
 
 2026-12-21 0.32.3:
 
