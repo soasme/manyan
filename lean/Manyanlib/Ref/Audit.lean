@@ -43,6 +43,7 @@ import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
+import Manyanlib.Ref.Spec.TypeRows
 
 /-!
 # What is proved, and on what
@@ -264,5 +265,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.written_trace_lasso Spec.Model.written_trace_sat
 #assert_axioms Spec.Model.written_validate_follows Spec.Model.written_validate_none
 #assert_axioms Spec.Model.written_next_follows Spec.Model.written_next_all
+
+-- An expression the rules of `HasTy` give a type, its names of values in theirs, has its value in the type, in
+-- every model, wherever `Need` holds (`Manyanlib/Ref/Spec/TypeSound.lean`); the rows of the type standard the
+-- rules cover (`Manyanlib/Ref/Spec/TypeRows.lean`).
+#assert_axioms Spec.Model.hasTy_sound Spec.Model.std_prelude Spec.rows_typed Spec.fcn2_typed
 
 end Manyanlib.Ref

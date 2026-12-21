@@ -159,6 +159,11 @@
   - Under `SYMMETRY` or a `VIEW`, a temporal property's counterexample may
     name an action that did not take the step it prints; its states and
     the verdict are right.
+- Manyanlib.Types: what a type annotation means, `x : T` as `x \in T`, and
+  the theorem that a well-typed expression has its value in its type in
+  every model of TLAPS's axioms, where its partial operators are applied
+  within their domains (`hasTy_sound`). 80 rows of the type annotation
+  standard are stated and typed in Lean (`typedRows`).
 - manyan-sem: `(-1)^(2^70)`, `1^(2^70)` and `0^(2^70)` are 1, 1 and 0,
   where it crashed (Lean's runtime refuses so large an exponent).
 - manyan-sem proof: each line that says "proved" is built from the theorem
