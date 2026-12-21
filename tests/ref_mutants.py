@@ -15,6 +15,10 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a conjunction's parts not checked", 'Manyanlib/Ref/Check.lean',
+     '| .and f g => f.boxes ++ g.boxes', '| .and _ _ => []'),
+    ("an initial predicate checked at each state", 'Manyanlib/Ref/Check.lean',
+     '| (p, ρ, .init), (none, t, 1) |', '| (p, ρ, .init), (_, t, _) |'),
     ("SF read as WF", 'Manyanlib/Ref/Check.lean',
      '| .op "SF_" [v, a] => pure (or (eventually (always (leaf',
      '| .op "SF_" [v, a] => pure (or (always (eventually (leaf'),

@@ -901,36 +901,45 @@ theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, 
   obtain ⟨init, f, hi, hf, hn⟩ := Model.violatedIn_false hx hv
   exact ⟨e, init, outside, f, hxe, hi, hf, hn⟩
 
-/-- A state or step of `found` violates `[]P` or `[][A]_v`: `P` is false
-at a state, or `A` at a step. -/
+/-- The parts of a formula a behavior satisfies hold where TLC checks
+them, on it: at its first state, at each, or on each step. So a part
+false there is a violation. -/
+theorem Ltl.boxes_sat {σ : Type _} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ} :
+    ∀ {f : Formula}, f.Sat I b → ∀ {p ρ k}, (p, ρ, k) ∈ f.boxes →
+      match k with
+      | .init => I (p, ρ) (b 0) (b 1) true
+      | _ => ∀ i, I (p, ρ) (b i) (b (i + 1)) true := by
+  intro f h p ρ k hm
+  induction f with
+  | and f g hf hg =>
+    rcases List.mem_append.1 (by simpa only [boxes] using hm) with hm | hm
+    · exact hf h.1 hm
+    · exact hg h.2 hm
+  | ff => exact h.elim
+  | atom a pos =>
+    obtain ⟨q, ρ'⟩ := a
+    cases pos <;> simp [boxes] at hm
+    obtain ⟨rfl, rfl, rfl⟩ := hm; exact h
+  | always f =>
+    unfold boxes at hm
+    split at hm <;> simp_all [Sat]
+  | _ => simp [boxes] at hm
+
+/-- Where `boxViolates`, a part of the property is false at a state or
+step of `found`. -/
 theorem boxViolates_true {c : Ctx} {found e} (h : boxViolates c found e = .ok true) :
-    (∃ p ρ, boxOf c e = .ok (some (p, ρ, false)) ∧ ∃ q t d, (q, t, d) ∈ found ∧ holds c t none ρ p = .ok false) ∨
-    (∃ a ρ, boxOf c e = .ok (some (a, ρ, true)) ∧ ∃ s t d, (some s, t, d) ∈ found ∧
-      holds c s (some t) ρ a = .ok false) := by
-  have neg : ∀ {x : M Bool}, (do pure !(← x) : M Bool) = .ok true → x = .ok false := by
-    intro x hx
-    cases x with
-    | error => cases hx
-    | ok b => cases b <;> simp_all [bind, Except.bind, pure, Except.pure]
+    ∃ f, toLtl c [] true e = .ok f ∧ ∃ b ∈ f.boxes, ∃ q ∈ found, boxFalse c b q = .ok true := by
   unfold boxViolates at h
-  cases hb : boxOf c e with
-  | error => simp [hb, bind, Except.bind] at h
-  | ok r =>
-    simp only [hb, bind, Except.bind] at h
-    split at h
-    · rename_i p ρ
-      have := anyM_ok h
-      simp only [ite_true] at this
-      obtain ⟨⟨q, t, d⟩, hm, ht⟩ := this
-      exact .inl ⟨p, ρ, rfl, q, t, d, hm, neg ht⟩
-    · rename_i a ρ
-      have := anyM_ok h
-      simp only [ite_true] at this
-      obtain ⟨⟨q, t, d⟩, hm, ht⟩ := this
-      cases q with
-      | none => simp [pure, Except.pure] at ht
-      | some s => exact .inr ⟨a, ρ, rfl, s, t, d, hm, neg ht⟩
-    · simp [pure, Except.pure] at h
+  cases hf : toLtl c [] true e with
+  | error => simp [hf, bind, Except.bind] at h
+  | ok f =>
+    simp only [hf, bind, Except.bind] at h
+    have := anyM_ok h
+    simp only [ite_true] at this
+    obtain ⟨b, hb, hq⟩ := this
+    have := anyM_ok hq
+    simp only [ite_true] at this
+    exact ⟨f, rfl, b, hb, this⟩
 
 /-- Where `violatedIn` finds a violation, the counterexample passed
 `validate`: `Model.validate_sound` says what it is. -/

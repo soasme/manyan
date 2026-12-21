@@ -1,0 +1,17 @@
+states 2
+init 1
+depth 2
+property States violated
+property Steps violated
+property Kept holds
+property Zero holds
+property NotZero violated
+property NotSeven violated
+property NotOneNow holds
+property Mixed violated
+property Each violated
+property EachNow violated
+property AllStay violated
+property Never violated
+property Nested holds
+property Avoided holds
