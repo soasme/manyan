@@ -488,3 +488,13 @@ install: manyan
 
 clean:
 	rm -f manyan libmanyan.so libmanyan.dylib javascript/manyan.mjs javascript/manyan.wasm
+
+.PHONY: lint lint-fix
+
+lint:
+	clang-tidy --config-file=.clang-tidy $(SRC) -- $(CFLAGS)
+
+# Run make lint first, then name the checks whose fixes to apply.
+lint-fix:
+	@test -n "$(strip $(CHECKS))" || { echo "Usage: make lint-fix CHECKS=check1,check2"; exit 1; }
+	clang-tidy --config-file=.clang-tidy --checks='-*,$(CHECKS)' --fix $(SRC) -- $(CFLAGS)
