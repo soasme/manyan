@@ -387,8 +387,11 @@ def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
           s!"\ntheorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st} := by\n  sorry\n"
         stmts := stmts ++ [(g.name, st, g.facts)]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
-    -- the theorem, of its steps: the last goal is what it claims
-    if let some (top, st, _) := stmts.getLast? then
+    -- the theorem, of its steps: its goal, or its proof's QED's
+    let top := match t.pf with
+      | .steps _ => s!"{base}_qed"
+      | _ => base
+    if let some (_, st, _) := stmts.find? (·.1 == top) then
       let rec term (fuel : Nat) (n : String) : Option String := match fuel with
         | 0 => none
         | fuel + 1 => do
@@ -397,6 +400,26 @@ def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
           pure s!"({n} M c h hA{String.join (args.map (" " ++ ·))})"
       if let some pf := term (stmts.length + 1) top then
         thms := thms ++ s!"\n/-- {base}, of its steps. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {st} :=\n  {pf}\n"
+        -- and of the specification's behaviors, as `specSys` has them
+        if let some (i, n, v, p) := invShape m t.stmt then
+          thms := thms ++ s!"
+/-- {base}: `{(print p).getD "?"}` holds at each state of each behavior of
+`specSys` where the constants have `Γ`'s values and the model `md` has
+`{(print i).getD "?"}` as an atom of the first state and `[{(print n).getD "?"}]_{(print v).getD "?"}` as an action of each step. -/
+theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
+    (Γ : List (_root_.String × Val)) (hΓ : Γ.map (·.1) = m.consts) (hA : Assumed M (cOf M ι Γ)) (md : Manyanlib.Ref.Model)
+    (hi : Ltl.atom (({exprLit i} : Expr), ([] : Env)) true ∈ md.init)
+    (hb : ((.op \"[A]_\" [{exprLit n}, {exprLit v}] : Expr), ([] : Env)) ∈ md.box) :
+    ∀ b, (specSys M ι Γ D md).Behaves b →
+      ∀ k, M.holds (M.sem (M.constScope ι Γ) D ({exprLit p}) (M.moment ι (b k) (b k))) :=
+  spec_of_steps (ρ := S M (cOf M ι Γ))
+    (by rw [constScope_eq (by rw [hΓ]; decide +kernel), hΓ]; rfl)
+    (laterUses?_sound (by decide +kernel)) (S_none M _ _ (by decide +kernel))
+    (by unfold S κ; exact statePred_of_check (by decide +kernel))
+    (by unfold S κ; exact statePred_of_check (by decide +kernel))
+    (by unfold S κ; exact statePred_of_check (by decide +kernel))
+    (fun b => by simpa only [sem_eq] using {base}_holds M (cOf M ι Γ) h hA b) hi hb
+"
   -- what the definitions and claims read that is not defined: a constant, else a variable or an operator of TLAPS
   let defined := D.map (·.1) ++ Spec.prelude.map (·.1)
   let free := (reads.filter (!defined.contains ·)).eraseDups

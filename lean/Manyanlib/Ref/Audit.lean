@@ -289,5 +289,6 @@ namespace Manyanlib.Ref
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
 #assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
 #assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
+#assert_axioms Spec.Model.spec_of_steps Spec.Model.constScope_eq Spec.Model.statePred_of_check
 
 end Manyanlib.Ref

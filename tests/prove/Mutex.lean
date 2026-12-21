@@ -594,5 +594,22 @@ theorem Safety_holds {U : Type} (M : Model U) (c : _root_.String → U)
       ∀ k, M.holds (sem M c (.name "Mutex") (stepAt b k)) :=
   (Safety_qed M c h hA (Safety_11 M c h hA) (Safety_12 M c h hA) (Safety_13 M c h hA))
 
+/-- Safety: `Mutex` holds at each state of each behavior of
+`specSys` where the constants have `Γ`'s values and the model `md` has
+`Init` as an atom of the first state and `[Next]_vars` as an action of each step. -/
+theorem Safety_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
+    (Γ : List (_root_.String × Val)) (hΓ : Γ.map (·.1) = m.consts) (hA : Assumed M (cOf M ι Γ)) (md : Manyanlib.Ref.Model)
+    (hi : Ltl.atom ((.name "Init" : Expr), ([] : Env)) true ∈ md.init)
+    (hb : ((.op "[A]_" [.name "Next", .name "vars"] : Expr), ([] : Env)) ∈ md.box) :
+    ∀ b, (specSys M ι Γ D md).Behaves b →
+      ∀ k, M.holds (M.sem (M.constScope ι Γ) D (.name "Mutex") (M.moment ι (b k) (b k))) :=
+  spec_of_steps (ρ := S M (cOf M ι Γ))
+    (by rw [constScope_eq (by rw [hΓ]; decide +kernel), hΓ]; rfl)
+    (laterUses?_sound (by decide +kernel)) (S_none M _ _ (by decide +kernel))
+    (by unfold S κ; exact statePred_of_check (by decide +kernel))
+    (by unfold S κ; exact statePred_of_check (by decide +kernel))
+    (by unfold S κ; exact statePred_of_check (by decide +kernel))
+    (fun b => by simpa only [sem_eq] using Safety_holds M (cOf M ι Γ) h hA b) hi hb
+
 
 end Mutex

@@ -1161,6 +1161,25 @@ does, of the state alone, as the invariants are (`stRep_init`: primed,
 `manyan-sem` reads nothing primed, so its state stands for the moment either
 way).
 
+## A module's own theorems (`manyan-sem prove`)
+
+`manyan-sem prove M.tla` reads `M`'s `THEOREM`s and their proofs
+(`<n>x.` steps, `BY`, `DEF`, `OBVIOUS`, `OMITTED`, `USE`, `HIDE`, `QED`;
+`SUFFICES`, `ASSUME`/`PROVE`, `CASE` and `PICK` are read and left open)
+and writes a Lean file with one goal for each step, of `modSem`, the
+module as written, in every model of TLAPS's axioms and for any values
+of the constants its `ASSUME`s hold of. A temporal claim is stated only
+as `Init /\ [][Next]_v => []P`, by INV1 (`Spec/Induction.lean`,
+`inv_rule`); other temporal steps are left open, said so in a comment.
+The file also proves the theorem from its steps (`<Thm>_holds`) and, for
+an INV1 theorem, of the specification's behaviors (`<Thm>_spec`): `P`
+holds at each state of each behavior of `specSys`, the system the
+checker's verdicts are proved of, where the model has `Init` as an atom
+of the first state and `[Next]_v` as an action of each step.
+`tests/prove/Mutex.lean` is such a file, its goals proved by hand.
+Not yet: operator constants (refused), modules with `INSTANCE`, and
+proving the steps without a hand proof.
+
 ## Checked, not proved
 
 What the proofs rest on but do not cover, each checked another way:

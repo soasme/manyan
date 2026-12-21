@@ -1,4 +1,4 @@
-import Manyanlib.Ref.Spec.Module
+import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Sequential
 
 /-!
@@ -500,6 +500,65 @@ theorem prim_box (a v : Exp U) : M.prim "[A]_" [a, v] = fun m => M.disj (a m) (M
 /-- `e'` at a step from `s` to `t`: `e` at `t`. -/
 theorem prime_step (e : Exp U) (s t : _root_.String → U) :
     M.prime e { cur := s, nxt := t } = e { cur := t, nxt := t, primed := true } := rfl
+
+/-! ## The specification's behaviors -/
+
+/-- The value the configuration `Γ` gives a constant. -/
+noncomputable def cOf (M : Model U) (ι : _root_.String → U) (Γ : List (_root_.String × Val)) (y : _root_.String) : U :=
+  ((Γ.lookup y).map (M.ofVal ι)).getD M.default
+
+/-- `constScope` gives each constant `cOf`'s value. -/
+theorem constScope_eq {ι : _root_.String → U} : ∀ {Γ : List (_root_.String × Val)}, (Γ.map (·.1)).Nodup →
+    M.constScope ι Γ = (Γ.map (·.1)).map fun y => (y, Meaning.exp fun _ => cOf M ι Γ y)
+  | [], _ => rfl
+  | (x, v) :: Γ, hnd => by
+    have hx := (List.nodup_cons.1 hnd).1
+    have ih := constScope_eq (ι := ι) (List.nodup_cons.1 hnd).2
+    simp only [constScope, List.map_cons, cOf, List.lookup, beq_self_eq_true, Option.map_some, Option.getD_some] at ih ⊢
+    refine congrArg _ (ih.trans (List.map_congr_left fun y hy => ?_))
+    have hne : y ≠ x := fun e => hx (e ▸ hy)
+    simp only [beq_false_of_ne hne]
+
+/-- Where `stateOkR?` holds of `e` in the definitions `D` and constants
+`xs`, `e` is a state predicate. -/
+theorem statePred_of_check {xs : List _root_.String} {c : _root_.String → U}
+    {D : List (_root_.String × List _root_.String × Expr)} {e : Expr} (h : stateOkR? D.reverse e = true) :
+    StatePred (M.den (M.scopeOf ((xs.map fun y => (y, Meaning.exp fun _ => c y)) ++ M.preludeScope) D) e) := by
+  have := stateOkR?_sound (M := M) (AllState.append (consts_state xs c) (preludeScope_state (M := M))) D.reverse e h
+  rw [List.reverse_reverse] at this
+  exact den_state e this
+
+/-- **INV1 of the specification.** What `inv_rule_den` gives, in the
+scope `specSys` reads the module's definitions in, is of each behavior of
+`specSys` where `Init` is an atom of its first state and `[Next]_v` an
+action of each step (as ref's model of `Init /\ [][Next]_v` has them):
+`Safe` holds at each of its states. -/
+theorem spec_of_steps {ρ : Scope U} {ι : _root_.String → U} {Γ : List (_root_.String × Val)}
+    {D : List (_root_.String × List _root_.String × Expr)} {md : Ref.Model} {Init Next v Safe : Expr}
+    (hρ : M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D = ρ) (hl : Later D) (hbox : ρ.lookup "[A]_" = none)
+    (hInit : StatePred (M.den ρ Init)) (hv : StatePred (M.den ρ v)) (hSafe : StatePred (M.den ρ Safe))
+    (hthm : ∀ b, M.holds (M.den ρ Init (stepAt b 0)) →
+      (∀ k, M.holds (M.den ρ (.op "[A]_" [Next, v]) (stepAt b k))) → ∀ k, M.holds (M.den ρ Safe (stepAt b k)))
+    (hi : Ltl.atom (Init, ([] : Env)) true ∈ md.init) (hb : (.op "[A]_" [Next, v], ([] : Env)) ∈ md.box) :
+    ∀ b, (specSys M ι Γ D md).Behaves b → ∀ k, M.holds (M.sem (M.constScope ι Γ) D Safe (M.moment ι (b k) (b k))) := by
+  have hs : ∀ e, M.sem (M.constScope ι Γ) D e = M.den ρ e := fun e => by
+    rw [Model.sem, scopeRec_flat hl, hρ]
+  have box : ∀ m, M.den ρ (.op "[A]_" [Next, v]) m = M.disj (M.den ρ Next m) (M.eq (M.prime (M.den ρ v) m) (M.den ρ v m)) :=
+    fun m => by rw [den, hbox]; rfl
+  intro b ⟨h0, hstep⟩ k
+  let b' : _root_.Nat → _root_.String → U := fun i => (M.moment ι (b i) (b i)).cur
+  have mom : ∀ i, stepAt b' i = M.moment ι (b i) (b (i + 1)) := fun _ => rfl
+  rw [hs, hSafe (M.moment ι (b k) (b k)) (M.moment ι (b k) (b (k + 1))) rfl, ← mom]
+  refine hthm b' ?_ (fun i => ?_) k
+  · have := (h0 Init true hi).2 rfl
+    rw [hs, hInit (M.moment ι (b 0) (b 0)) (M.moment ι (b 0) (b 1)) rfl] at this
+    rw [mom]; exact this
+  · rw [mom]
+    rcases hstep i with e | e
+    · rw [e, box, holds_disj, holds_eq]
+      exact .inr (hv _ _ rfl)
+    · have := e _ hb
+      rwa [hs] at this
 
 /-- **INV1.** Where `Init => Inv`, `Inv /\ [Next]_v => Inv'` and
 `Inv => Safe` hold of every two states, `Safe` holds at every step of
