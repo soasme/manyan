@@ -124,14 +124,7 @@ inductive HasTy (K : String → String → Prop) : Tys → Expr → Ty → Prop
       HasTy K Γ (.bind .fcn x s body) (.fcn T R)
   | select {Γ x s T body} : x ∉ builtins → HasTy K Γ s (.seq T) → HasTy K ((x, T) :: Γ) body .bool →
       HasTy K Γ (.bind .select x s body) (.seq T)
-  | exceptFcn {Γ f k e T R} : HasTy K Γ f (.fcn T R) → HasTy K Γ k T → HasTy K (("@", R) :: Γ) e R →
-      HasTy K Γ (.except f [([k], e)]) (.fcn T R)
-  | exceptSeq {Γ s i e T} : HasTy K Γ s (.seq T) → HasTy K Γ i .int → HasTy K (("@", T) :: Γ) e T →
-      HasTy K Γ (.except s [([i], e)]) (.seq T)
-  | exceptTuple {Γ t e Ts} {i : Nat} (hi : i < Ts.length) : HasTy K Γ t (.tuple Ts) →
-      HasTy K (("@", Ts[i]) :: Γ) e Ts[i] → HasTy K Γ (.except t [([.int (i + 1)], e)]) (.tuple Ts)
-  | exceptRec {Γ r e fs w k T} : (fs.map (·.1)).Nodup → (k, T) ∈ fs → HasTy K Γ r (.record fs w) →
-      HasTy K (("@", T) :: Γ) e T → HasTy K Γ (.except r [([.str k], e)]) (.record fs w)
+  | except {Γ f us T} : HasTy K Γ f T → HasUpdates K Γ T us → HasTy K Γ (.except f us) T
   | domTuple {Γ t Ts} : HasTy K Γ t (.tuple Ts) → HasTy K Γ (.op "DOMAIN" [t]) (.set .int)
   | domRec {Γ r fs w} : (∀ f ∈ fs, ∀ c ∈ f.1.toList, c.toNat < 256) → HasTy K Γ r (.record fs w) →
       HasTy K Γ (.op "DOMAIN" [r]) (.set .str)
@@ -157,6 +150,23 @@ inductive HasFields (K : String → String → Prop) : Tys → List (String × E
 inductive HasArms (K : String → String → Prop) : Tys → List (Expr × Expr) → Ty → Prop
   | nil {Γ T} : HasArms K Γ [] T
   | cons {Γ p e as T} : HasTy K Γ p .bool → HasTy K Γ e T → HasArms K Γ as T → HasArms K Γ ((p, e) :: as) T
+
+/-- `![k1]..[kn]` of a value of the first type is of the second. -/
+inductive HasPath (K : String → String → Prop) : Tys → Ty → List Expr → Ty → Prop
+  | nil {Γ T} : HasPath K Γ T [] T
+  | fcn {Γ k p A B T} : HasTy K Γ k A → HasPath K Γ B p T → HasPath K Γ (.fcn A B) (k :: p) T
+  | seq {Γ k p A T} : HasTy K Γ k .int → HasPath K Γ A p T → HasPath K Γ (.seq A) (k :: p) T
+  | tuple {Γ p Ts T} {i : Nat} (hi : i < Ts.length) : HasPath K Γ Ts[i] p T →
+      HasPath K Γ (.tuple Ts) (.int (i + 1) :: p) T
+  | record {Γ k p fs w A T} : (fs.map (·.1)).Nodup → (k, A) ∈ fs → HasPath K Γ A p T →
+      HasPath K Γ (.record fs w) (.str k :: p) T
+
+/-- Each update of a value of the type: `@` and the new value of the type
+at its path. -/
+inductive HasUpdates (K : String → String → Prop) : Tys → Ty → List (List Expr × Expr) → Prop
+  | nil {Γ T} : HasUpdates K Γ T []
+  | cons {Γ T p S e us} : HasPath K Γ T p S → HasTy K (("@", S) :: Γ) e S → HasUpdates K Γ T us →
+      HasUpdates K Γ T ((p, e) :: us)
 end
 
 namespace Model
@@ -191,6 +201,18 @@ def needOp (M : Model U) (o : _root_.String) (as : List (Exp U × Cond U)) : Con
   | "..", _ => True
   | o, as => o ∈ boolOps ∨ ∀ a ∈ as, a.2 m
 
+/-- What the update of `v` at a path needs, `c` of what is there; nothing
+of a path that leads nowhere, which changes nothing. -/
+def needPath (M : Model U) (v : U) : List U → (U → Prop) → Prop
+  | [], c => c v
+  | k :: p, c => M.In k (M.DOMAIN v) → needPath M (M.fapply v k) p c
+
+/-- What the updates of `v` need, each of what those before it left. -/
+def needUpdates (M : Model U) (m : Moment U) : U → List (List (Exp U) × (U → Exp U) × (U → Cond U)) → Prop
+  | _, [] => True
+  | v, (p, e, c) :: us => needPath M v (p.map (· m)) (c · m) ∧
+      needUpdates M m (M.update v (p.map (· m)) (e · m)) us
+
 mutual
 /-- Where `e`'s value is in its type, `ρ` its scope and `σ` what the names
 a `LET` defines need. `False` of a form no rule types. -/
@@ -207,15 +229,14 @@ noncomputable def Need (M : Model U) (ρ : Scope U) (σ : List (_root_.String ×
     | .filter | .select => Need M ρ σ s m
     | .map | .fcn => Need M ρ σ s m ∧ ∀ u, M.In u S → B u
     | .recfcn => False
-  | .except f [([k], e)] => fun m => Need M ρ σ f m ∧ (M.In (M.den ρ k m) (M.DOMAIN (M.den ρ f m)) →
-      Need M (("@", .exp fun _ => M.fapply (M.den ρ f m) (M.den ρ k m)) :: ρ) (("@", fun _ => True) :: σ) e m)
+  | .except f us => fun m => Need M ρ σ f m ∧ M.needUpdates m (M.den ρ f m) (NeedUpdates M ρ σ us)
   | .letIn x [] d body => Need M ((x, .exp (M.den ρ d)) :: ρ) ((x, Need M ρ σ d) :: σ) body
   | .record fs | .recordSet fs => fun m => ∀ c ∈ NeedFields M ρ σ fs, c m
   | .case arms none => fun m => (∃ a ∈ NeedArms M ρ σ arms, M.holds (a.1 m)) ∧
       ∀ a ∈ NeedArms M ρ σ arms, M.holds (a.1 m) → a.2 m
   | .case arms (some o) => fun m => (∀ a ∈ NeedArms M ρ σ arms, M.holds (a.1 m) → a.2 m) ∧
       ((∀ a ∈ NeedArms M ρ σ arms, ¬ M.holds (a.1 m)) → Need M ρ σ o m)
-  | .except .. | .letIn .. | .lambda .. => fun _ => False
+  | .letIn .. | .lambda .. => fun _ => False
   termination_by structural e => e
 
 /-- Each expression's meaning and what it needs. -/
@@ -238,6 +259,14 @@ noncomputable def NeedArms (M : Model U) (ρ : Scope U) (σ : List (_root_.Strin
   | [] => []
   | (p, e) :: as => (M.den ρ p, Need M ρ σ e) :: NeedArms M ρ σ as
   termination_by structural as => as
+
+/-- Each update's path, and its value of `@` and what that needs. -/
+noncomputable def NeedUpdates (M : Model U) (ρ : Scope U) (σ : List (_root_.String × Cond U)) :
+    List (List Expr × Expr) → List (List (Exp U) × (U → Exp U) × (U → Cond U))
+  | [] => []
+  | (p, e) :: us => (M.denList ρ p, (fun old => M.den (("@", .exp fun _ => old) :: ρ) e),
+      fun old => Need M (("@", .exp fun _ => old) :: ρ) (("@", fun _ => True) :: σ) e) :: NeedUpdates M ρ σ us
+  termination_by structural us => us
 end
 
 theorem Needs_eq (M : Model U) (ρ : Scope U) (σ) : ∀ es, Needs M ρ σ es = es.map fun e => (M.den ρ e, Need M ρ σ e)
@@ -577,6 +606,39 @@ theorem withRow_ascii {ν : Assign U} (hν : ν.Ok) {fs : List (_root_.String ×
   | none => exact hs
   | some r => exact fun f hf => (List.mem_append.1 hf).elim (hs f) fun hf => (hν r).2 f (List.mem_filter.1 hf).1
 
+/-- An update at a typed path: of its type where the new value is of the
+path's. -/
+theorem hasPath_sound {K} {ν : Assign U} (hν : ν.Ok) {Γ : Tys} {T S : Ty} : ∀ {p : List Expr}, HasPath K Γ T p S →
+    ∀ {ρ : Scope U} {m : Moment U} {v : U} {e : U → U} {c : U → Prop}, M.In v (T.den M ν) →
+    M.needPath v ((M.denList ρ p).map (· m)) c → (∀ w, M.In w (S.den M ν) → c w → M.In (e w) (S.den M ν)) →
+    M.In (M.update v ((M.denList ρ p).map (· m)) e) (T.den M ν)
+  | _, .nil, _, _, _, _, _, hv, n, he => he _ hv n
+  | _, .fcn _ t, _, _, _, _, _, hv, n, he =>
+    ty_except h hv fun hk => hasPath_sound hν t (ty_fapply h hv hk) (n hk) he
+  | _, .seq _ t, _, _, _, _, _, hv, n, he =>
+    ty_except_seq h hv fun hk => hasPath_sound hν t (ty_seq_fapply h hv hk) (n hk) he
+  | _, .tuple (Ts := Ts) (i := i) hi t, ρ, m, v, _, _, hv, n, he => by
+    replace hv : M.In v (M.Product (M.tuple (Ty.dens M ν _))) := hv
+    rw [Ty.dens_eq] at hv
+    have hk : M.In (M.ofInt (i + 1)) (M.DOMAIN v) := by
+      rw [((holds_mem_Product h).1 hv).2.1]; exact (holds_mem_seqDom h).2 ⟨i, by simpa using hi, rfl⟩
+    have hp := ty_proj h hv (i := i) (by simpa using hi)
+    simp only [List.getElem_map] at hp
+    have hu := hasPath_sound hν t hp (n hk) he
+    show M.In _ (M.Product (M.tuple (Ty.dens M ν _)))
+    rw [Ty.dens_eq]
+    refine ty_except_tuple h hv (by simpa using hi) ?_
+    simp only [List.getElem_map]; exact hu
+  | _, .record (fs := fs) (w := w) (k := k) (A := A) hd hk t, ρ, m, v, _, _, hv, n, he => by
+    replace hv : M.In v (M.recs (withRow ν (Ty.denFields M ν fs) w)) := hv
+    have hm : (k, A.den M ν) ∈ withRow ν (Ty.denFields M ν fs) w :=
+      mem_withRow (by rw [Ty.denFields_eq]; exact List.mem_map.2 ⟨_, hk, rfl⟩)
+    have hkd : M.In (M.str k) (M.DOMAIN v) := by
+      rw [((holds_mem_EnumFuncSet h (by simp)).1 hv).2.1]
+      exact (holds_mem_enum h).2 (List.mem_map.2 ⟨_, hm, rfl⟩)
+    exact ty_except_rec h hv (withRow_nodup hν (by rw [Ty.denFields_eq, List.map_map]; exact hd) w) hm
+      (hasPath_sound hν t (ty_get h hm hv) (n hkd) he)
+
 set_option maxHeartbeats 1000000 in
 mutual
 /-- **Soundness.** `e : T`, its names' values in their types: where `Need`
@@ -700,35 +762,7 @@ theorem hasTy_sound {K : _root_.String → _root_.String → Prop} {ν : Assign 
     simp only [den, l]
     rw [hFs (M.den ρ _) (fun m u => M.den ((_, .exp fun _ => u) :: ρ) _ m) m]
     exact ty_selectOf h _ (hasTy_sound hν hK t s f n)
-  | exceptFcn tf tk te =>
-    have hf := hasTy_sound hν hK tf s f n.1
-    exact ty_except h hf fun hk => hasTy_sound hν hK te (std_cons (by decide) s)
-      (inTys_bind (ty_fapply h hf hk) f) (n.2 hk)
-  | exceptSeq tf tk te =>
-    have hf := hasTy_sound hν hK tf s f n.1
-    exact ty_except_seq h hf fun hk => hasTy_sound hν hK te (std_cons (by decide) s)
-      (inTys_bind (ty_seq_fapply h hf hk) f) (n.2 hk)
-  | @exceptTuple _ t e Ts i hi tf te =>
-    have hf : M.In _ (M.Product (M.tuple (Ty.dens M ν _))) := hasTy_sound hν hK tf s f n.1
-    rw [Ty.dens_eq] at hf
-    have hk : M.In (M.ofInt (i + 1)) (M.DOMAIN (M.den ρ t m)) := by
-      rw [((holds_mem_Product h).1 hf).2.1]; exact (holds_mem_seqDom h).2 ⟨i, by simpa using hi, rfl⟩
-    have hp := ty_proj h hf (i := i) (by simpa using hi)
-    simp only [List.getElem_map] at hp
-    have he := hasTy_sound hν hK te (std_cons (by decide) s) (inTys_bind hp f) (n.2 hk)
-    show M.In _ (M.Product (M.tuple (Ty.dens M ν _)))
-    rw [Ty.dens_eq]
-    refine ty_except_tuple h hf (by simpa using hi) ?_
-    simp only [List.getElem_map]; exact he
-  | @exceptRec _ r e fs w k T hd hk tf te =>
-    have hf : M.In _ (M.recs (withRow ν (Ty.denFields M ν fs) w)) := hasTy_sound hν hK tf s f n.1
-    have hm : (k, T.den M ν) ∈ withRow ν (Ty.denFields M ν fs) w :=
-      mem_withRow (by rw [Ty.denFields_eq]; exact List.mem_map.2 ⟨_, hk, rfl⟩)
-    have hkd : M.In (M.str k) (M.DOMAIN (M.den ρ r m)) := by
-      rw [((holds_mem_EnumFuncSet h (by simp)).1 hf).2.1]
-      exact (holds_mem_enum h).2 (List.mem_map.2 ⟨_, hm, rfl⟩)
-    exact ty_except_rec h hf (withRow_nodup hν (by rw [Ty.denFields_eq, List.map_map]; exact hd) w) hm
-      (hasTy_sound hν hK te (std_cons (by decide) s) (inTys_bind (ty_get h hm hf) f) (n.2 hkd))
+  | except tf tu => exact hasUpdates_sound hν hK tu s f (hasTy_sound hν hK tf s f n.1) n.2
   | domTuple t =>
     have n := Or.resolve_left (show _ ∨ _ from n) (by decide)
     have ht : M.In _ (M.Product (M.tuple (Ty.dens M ν _))) := hasTy_sound hν hK t s f (n _ (.head _))
@@ -847,6 +881,17 @@ theorem hasArms_sound {K : _root_.String → _root_.String → Prop} {ν : Assig
     have h0 := hasTy_sound hν hK t s f
     have hg := hasArms_sound hν hK ts s f
     exact fun a ha => (List.mem_cons.1 ha).elim (fun e => e ▸ h0) (hg a)
+
+theorem hasUpdates_sound {K : _root_.String → _root_.String → Prop} {ν : Assign U}
+    (hν : ν.Ok) (hK : ∀ s C, K s C → M.In (M.str s) (ν.ty C)) {Γ : Tys} {us : List (List Expr × Expr)} {T : Ty}
+    (t : HasUpdates K Γ T us) {ρ : Scope U} {σ} (s : M.Std ρ) {m : Moment U} (f : M.InTys ν Γ ρ σ m) {v : U}
+    (hv : M.In v (T.den M ν)) (n : M.needUpdates m v (M.NeedUpdates ρ σ us)) :
+    M.In ((M.denUpdates ρ us).foldl (fun v (p, e) => M.update v (p.map (· m)) (e · m)) v) (T.den M ν) := by
+  cases t with
+  | nil => exact hv
+  | cons tp te ts =>
+    exact hasUpdates_sound hν hK ts s f (hasPath_sound h hν tp hv n.1 fun w hw c =>
+      hasTy_sound hν hK te (std_cons (by decide) s) (inTys_bind hw f) c) n.2
 end
 
 end

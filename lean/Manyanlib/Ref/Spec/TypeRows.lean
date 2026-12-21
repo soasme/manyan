@@ -141,10 +141,10 @@ theorem rows_typed (K : String → String → Prop) : ∀ r ∈ rows, HasTy K r.
     | (refine .field (fs := [("f", a)]) (w := some "b") (.head _) ?_; arg; done)
     | (refine .domTuple (Ts := [a, b]) ?_; arg; done)
     | (refine .domRec (fs := []) (w := some "a") (by simp) ?_; arg; done)
-    | (refine .exceptFcn ?_ ?_ ?_ <;> arg; done)
-    | (refine .exceptSeq ?_ ?_ ?_ <;> arg; done)
-    | (refine .exceptTuple (Ts := [a, b]) (i := 1) (by decide) ?_ ?_ <;> arg; done)
-    | (refine .exceptRec (by decide) (.head _) ?_ ?_ <;> arg; done)
+    | exact .except (by arg) (.cons (.fcn (by arg) .nil) (by arg) .nil)
+    | exact .except (by arg) (.cons (.seq (by arg) .nil) (by arg) .nil)
+    | exact .except (by arg) (.cons (.tuple (Ts := [a, b]) (i := 1) (by decide) .nil) (by arg) .nil)
+    | exact .except (by arg) (.cons (.record (by decide) (.head _) .nil) (by arg) .nil)
     | exact .record (by decide) (.cons (by arg) (.cons (by arg) .nil))
     | exact .recordSet (Fs := [("f", a), ("g", b)]) (.cons (by arg) (.cons (by arg) .nil))
     | exact .case (.cons (by arg) (by arg) (.cons (by arg) (by arg) .nil))
@@ -161,5 +161,12 @@ theorem fcn2_typed {K Γ S T e x y c} {a b : Ty} (hx : x ∉ builtins) (hy : y �
   exact .fcn (by decide) (.times (Ts := [a, b]) (.cons hS (.cons hT .nil)))
     (.letIn hx (.proj (Ts := [a, b]) (i := 0) (by simp) (.name (by decide) rfl))
       (.letIn hy (.proj (Ts := [a, b]) (i := 1) (by simp) (.name (by decide) (by simp [List.lookup, hb]))) he))
+
+/-- `[f EXCEPT ![x].n = @ + 1, ![y] = r]`: a path, `@`, and a second update. -/
+example {K} : HasTy K [("f", .fcn a (.record [("n", .int)] none)), ("x", a), ("y", a), ("r", .record [("n", .int)] none)]
+    (.except (n1 "f") [([n1 "x", .str "n"], .op "+" [n1 "@", .int 1]), ([n1 "y"], n1 "r")])
+    (.fcn a (.record [("n", .int)] none)) :=
+  .except (by arg) (.cons (.fcn (by arg) (.record (by decide) (.head _) .nil)) (.op .add (.cons (by arg) (.cons .int .nil)))
+    (.cons (.fcn (by arg) .nil) (by arg) .nil))
 
 end Manyanlib.Ref.Spec
