@@ -430,6 +430,12 @@ extended (`NoExt`), and traces with a wrong initial state, step, loop or
 `-difftrace` state. `make mutants-sem` builds `manyan-sem` with a plausible bug
 in each of its parts and checks that some case catches each one.
 
+No test runs the definition the proofs are of (`Spec/Logic.lean`,
+`Spec/Den.lean`, `Spec/Instance.lean`, and `TSat` of `Temporal.lean`).
+`Spec/Laws.lean` proves of it 48 laws *Specifying Systems* states, and
+`make mutants-spec` plants a plausible bug in each of its parts and prints
+the theorems that no longer build: each bug must break one.
+
 `make test-sem` also runs `manyan-sem trace` on the 508 traces TLC prints in
 `tests/spec`: 469 are behaviors. The rest are `unknown` where TLC
 prints an `ALIAS` or `VIEW` in place of states or uses what `manyan-sem` does
