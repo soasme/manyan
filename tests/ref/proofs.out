@@ -419,8 +419,8 @@ invariant Inv proved as written
 invariant One proved as written
 deadlock proved as written
 SubstOpen
-invariant Inv proved
-deadlock proved
+invariant Inv proved as written
+deadlock proved as written
 InstEn
 invariant Inv proved as written
 property Done proved as written

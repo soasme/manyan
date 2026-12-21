@@ -1234,7 +1234,13 @@ What the proofs rest on but do not cover, each checked another way:
   as `NatOverride` written in `Nat`'s place: the module as written
   with the constant `Nat` of that value (`overConsts?`,
   `scopeOf_overConsts`, `Manyanlib/Ref/Spec/Override.lean`; `tests/ref/NatOver`).
-  An operator `F <- G` is not yet (`SubstOpen`, `Seq <- LimitedSeq`). `manyan-sem proof` runs it, with or without a trace, on
+  One where manyan-sem finds no value, `F <- G` of an operator or of a
+  definition of a state, is the operator constant `F` that means `G`'s
+  definition read in the module as written (`opSubsts?`, `scopeOf_ops`,
+  `written_ops_in`, `Manyanlib/Ref/Spec/OpSubst.lean`; `tests/ref/SubstOpen`),
+  where the module has no instances and neither `G` nor what it uses
+  mentions such a constant. An override of an operator of the language
+  with arguments, `Seq <- LimitedSeq`, is not yet. `manyan-sem proof` runs it, with or without a trace, on
   each assumption, invariant and next-state action and each expression
   of the model, and of each atom of a property and its
   fairness (`flatOk?_in`, with the values a quantifier binds above):
