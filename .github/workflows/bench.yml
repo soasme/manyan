@@ -17,29 +17,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          git fetch -q --depth 1 origin tag v0.32.3
-          git fetch -q --depth 1 origin release-0.33.0 && git worktree add ../new FETCH_HEAD
-          git worktree add ../old v0.32.3; git fetch -q --depth 1 origin walk-033 && git worktree add ../walk FETCH_HEAD
-          make -C ../old manyan && make -C ../new manyan && make -C ../walk manyan
-          nproc
+          git fetch -q --depth 1 origin tag v0.32.3; git worktree add ../old v0.32.3
+          git fetch -q --depth 1 origin 1428a39e67dfe71eb29b1c503b930d8bd6bb9b67 && git worktree add ../c1 FETCH_HEAD
+          git fetch -q --depth 1 origin a7e248967a7cbf06f4c830b241f9f2542eb5c353 && git worktree add ../new FETCH_HEAD
+          for d in old c1 new; do make -C ../$d manyan; done
           python3 - <<'PY'
-          import subprocess, sys, tempfile, time, pathlib, statistics
-          sys.path.insert(0, 'tests')
-          import spec_runner
-          E = {'0.32.3': '../old/manyan', '0.33.0': '../new/manyan', 'walk-033': '../walk/manyan'}
-          E = {k: str(pathlib.Path(v).resolve()) for k, v in E.items()}
-          print('| spec | workers | 0.32.3 best | 0.33.0 best | ratio of bests | medians | walk-033 bests | medians |\n|---|---|---|---|---|---|---|---|')
-          for m in sorted(pathlib.Path('bench').resolve().glob('*.tla')):
-              with tempfile.TemporaryDirectory() as d:
-                  d = pathlib.Path(d); spec_runner.stage(m, d)
-                  for w in '1', '4':
-                      t = {k: [] for k in E}
-                      for i in range(24):
-                          for k in (list(E) if i % 2 else list(E)[::-1]):
-                              s = time.perf_counter()
-                              r = subprocess.run([E[k], '-workers', w, '-config', m.stem + '.cfg', m.stem], cwd=d, stdout=subprocess.DEVNULL)
-                              t[k].append(time.perf_counter() - s)
-                              assert r.returncode == 0, (m, r.returncode)
-                      a, b, c = t.values()
-                      print(f'| {m.stem} | {w} | {min(a):.4f} | {min(b):.4f} | {min(b)/min(a)-1:+.1%} | {statistics.median(b)/statistics.median(a)-1:+.1%} | {min(c)/min(a)-1:+.1%} | {statistics.median(c)/statistics.median(a)-1:+.1%} |', flush=True)
+          import subprocess, time, pathlib, statistics
+          E = {k: str(pathlib.Path('../' + k + '/manyan').resolve()) for k in ('old', 'c1', 'new')}
+          for w in '1', '4':
+              t = {k: [] for k in E}
+              for i in range(200 if w == '4' else 40):
+                  for k in list(E)[i % 3:] + list(E)[:i % 3]:
+                      s = time.perf_counter()
+                      subprocess.run([E[k], '-workers', w, 'liveness'], cwd='bench', stdout=subprocess.DEVNULL, check=True)
+                      t[k].append(time.perf_counter() - s)
+              for k, v in t.items():
+                  v.sort()
+                  print('LV', w, k, 'mean %.4f' % statistics.mean(v), 'quantiles', *('%.4f' % v[int(q * (len(v) - 1))] for q in (0, .1, .25, .5, .75, .9)), flush=True)
           PY
