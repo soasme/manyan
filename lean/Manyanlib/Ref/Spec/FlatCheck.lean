@@ -1051,14 +1051,14 @@ def flatOk? (mods : List Module) (k : _root_.Nat) (m fm : Module) (D : List (_ro
   avoids? bad e
 
 /-- Where `flatOk?` holds, the meaning of `e` in `m` as written, with
-the bindings `P` above, is its meaning in the definitions `ref` flattens
-`m` to, in the order `D`, with `P` above. -/
-theorem flatOk?_in {mods : List Module} {k : _root_.Nat} {m fm : Module} {ι : _root_.String → U}
-    {Γ : List (_root_.String × Val)} {e : Expr} (hfl : flattenParts mods m [] (k + 1) = .ok fm)
-    {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D (Γ.map (·.1)) e = true)
-    (P : Scope U) :
-    M.den (P ++ ((M.defined mods (k + 1) m (M.constScope ι Γ ++ M.preludeScope)).map (·.2) ++ M.constScope ι Γ ++
-      M.preludeScope)) e = M.den (P ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) e := by
+the bindings `P` above and the constants `κ` (each of `Γ` a value, or any
+meaning in a module with no instances), is its meaning in the definitions
+`ref` flattens `m` to, in the order `D`, with `P` above. -/
+theorem flatOk?_at {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : Scope U} {Γ : List _root_.String}
+    (hκ : ValScope κ Γ ∨ m.instances = []) {e : Expr} (hfl : flattenParts mods m [] (k + 1) = .ok fm)
+    {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D Γ e = true) (P : Scope U) :
+    M.den (P ++ ((M.defined mods (k + 1) m (κ ++ M.preludeScope)).map (·.2) ++ κ ++
+      M.preludeScope)) e = M.den (P ++ M.scopeOf (κ ++ M.preludeScope) D) e := by
   simp only [flatOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
     decide_eq_false_iff_not, and_assoc] at h
   obtain ⟨hext, hse, hmc, ha, hu, hnw, hnd, hD1, hD2, hlw, hlf, hfw, he⟩ := h
@@ -1066,18 +1066,33 @@ theorem flatOk?_in {mods : List Module} {k : _root_.Nat} {m fm : Module} {ι : _
     have := hext x hx; simp only [hf] at this; exact plainL?_sound this
   have hu' : ∀ pre u post, units m = pre ++ u :: post → M.UnitOk mods k
       (fun z => (m.instances.flatMap (instSubsts mods k) ++ hidExt mods k m).contains z = true) m
-      (M.scopeOf (M.constScope ι Γ ++ M.preludeScope) (extFlat mods k m ++ pre.flatMap (unitDefs mods k m))) u :=
+      (M.scopeOf (κ ++ M.preludeScope) (extFlat mods k m ++ pre.flatMap (unitDefs mods k m))) u :=
     fun pre u post eu => by
-      refine unitOk?_sound (fun N i n' h => nestOk?_sound h) ?_ (unitsOk?_at hu pre u post eu)
-      refine List.Nodup.sublist ?_ hnw
-      rw [eu, List.flatMap_append, List.flatMap_cons, List.map_append, List.map_append, List.map_append]
-      exact List.Sublist.append_left (List.sublist_append_left _ _) _
-  have hag := flatten_agree (M := M) (κ := M.constScope ι Γ) _ hfl hpe hse hidExt_mem hmc
+      have hu1 := unitsOk?_at hu pre u post eu
+      rcases hκ with hκ | hi
+      · refine unitOk?_val (fun N i n' h => nestOk?_sound h) hκ ?_ hu1
+        refine List.Nodup.sublist ?_ hnw
+        rw [eu, List.flatMap_append, List.flatMap_cons, List.map_append, List.map_append, List.map_append]
+        exact List.Sublist.append_left (List.sublist_append_left _ _) _
+      · have hm : u ∈ units m := by rw [eu]; simp
+        rw [units_plain hi] at hm
+        obtain ⟨q, -, rfl⟩ := List.mem_map.1 hm
+        exact avoids?_sound hu1
+  have hag := flatten_agree (M := M) (κ := κ) _ hfl hpe hse hidExt_mem hmc
     (fun i hi => by simpa using ha i hi) hu' hnw D
     (fun q => ⟨fun h => hasDef?_sound (hD1 q h), fun h => hasDef?_sound (hD2 q h)⟩) hnd (laterUses?_sound hlw)
     (laterUses?_sound hlf)
   rw [M.defined_seq (unitsFlat_units hpe hu' (laterUses?_sound hlw) (unitsLater?_sound hfw)), List.append_assoc (List.map _ _)]
   exact den_agree e (Agree.append (fun y hy => hag y (avoids?_sound he y hy)) P)
+
+/-- `flatOk?_at` of the constants `Γ`, each its value. -/
+theorem flatOk?_in {mods : List Module} {k : _root_.Nat} {m fm : Module} {ι : _root_.String → U}
+    {Γ : List (_root_.String × Val)} {e : Expr} (hfl : flattenParts mods m [] (k + 1) = .ok fm)
+    {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D (Γ.map (·.1)) e = true)
+    (P : Scope U) :
+    M.den (P ++ ((M.defined mods (k + 1) m (M.constScope ι Γ ++ M.preludeScope)).map (·.2) ++ M.constScope ι Γ ++
+      M.preludeScope)) e = M.den (P ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) e :=
+  flatOk?_at (.inl constScope_val) hfl h P
 
 /-- Where `flatOk?` holds, the meaning of `e` in `m` as written, `modSem`'s,
 is its meaning in the definitions `ref` flattens `m` to, in the order `D`. -/

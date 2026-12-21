@@ -149,6 +149,13 @@ Unreleased:
   written (`hide_lookup`, `ext_lookupL`). 12 lines of tests/spec gain
   "as written" (Bitwise of the community modules, `modules/extends`,
   `recursive_local_hidden`); `tests/ref/ExtLocal` pins it.
+- manyan-sem proof: a configuration's `Op <- Test` where manyan-sem finds
+  no value for `Op` (it takes arguments, or `Test` is of a state) is proved
+  as written: `Op` an operator constant that means `Test`'s definition
+  read in the module as written (`opSubsts?`, `scopeOf_ops`). 21 lines of
+  tests/spec gain "as written" (`config/constants`, `substitute_java`,
+  `tlc/etest7`, five of ValidationTestSuite's `ConstantRank1`);
+  `tests/ref/SubstOpen` pins it.
 
 2026-12-21 0.32.3:
 
