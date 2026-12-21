@@ -22,14 +22,17 @@ jobs:
           git fetch -q --depth 1 origin a7e248967a7cbf06f4c830b241f9f2542eb5c353 && git worktree add ../new FETCH_HEAD
           for d in old c1 new; do make -C ../$d manyan; done
           python3 - <<'PY'
-          import subprocess, time, pathlib, statistics
+          import subprocess, sys, tempfile, time, pathlib, statistics
+          sys.path.insert(0, 'tests')
+          import spec_runner
+          d = pathlib.Path(tempfile.mkdtemp()); spec_runner.stage(pathlib.Path('bench/liveness.tla').resolve(), d)
           E = {k: str(pathlib.Path('../' + k + '/manyan').resolve()) for k in ('old', 'c1', 'new')}
           for w in '1', '4':
               t = {k: [] for k in E}
               for i in range(200 if w == '4' else 40):
                   for k in list(E)[i % 3:] + list(E)[:i % 3]:
                       s = time.perf_counter()
-                      subprocess.run([E[k], '-workers', w, 'liveness'], cwd='bench', stdout=subprocess.DEVNULL, check=True)
+                      subprocess.run([E[k], '-workers', w, '-config', 'liveness.cfg', 'liveness'], cwd=d, stdout=subprocess.DEVNULL, check=True)
                       t[k].append(time.perf_counter() - s)
               for k, v in t.items():
                   v.sort()
