@@ -39,6 +39,10 @@ structure Assign (U : Type _) where
   ty : String → U
   row : String → List (String × U)
 
+/-- A row's fields, or tags, are identifiers, each once. -/
+def Assign.Ok {U : Type _} (ν : Assign U) : Prop :=
+  ∀ r, ((ν.row r).map (·.1)).Nodup ∧ ∀ f ∈ ν.row r, ∀ c ∈ f.1.toList, c.toNat < 256
+
 /-- The fields written `fs`, then the row's that are not one of them. -/
 def withRow {U : Type _} (ν : Assign U) (fs : List (String × U)) : Option String → List (String × U)
   | none => fs
@@ -372,6 +376,156 @@ theorem ty_record {ks Ss : List U} {e : U → U} (hl : ks.length = Ss.length)
   rw [holds_mem_EnumFuncSet h hl]
   refine ⟨h.fcnIsAFcn _ _, DOMAIN_Fcn h _ _, fun i h1 h2 => ?_⟩
   rw [Fcn_apply h ((holds_mem_enum h).2 (List.getElem_mem h1))]; exact he i h1 h2
+
+/-- `CASE`, of a true arm: the arms that may be taken of the type. -/
+theorem ty_Case {ps es : List U} {T : U} (hl : ps.length = es.length) (ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i])
+    (he : ∀ i (hi : i < ps.length), M.holds ps[i] → M.In (es[i]'(hl ▸ hi)) T) : M.In (M.Case (M.tuple ps) (M.tuple es)) T := by
+  obtain ⟨j, hj, hp, e⟩ := Case_arm h hl ht
+  rw [e]; exact he j hj hp
+
+/-- `CASE ... OTHER`. -/
+theorem ty_CaseOther {ps es : List U} {T o : U} (hl : ps.length = es.length)
+    (he : ∀ i (hi : i < ps.length), M.holds ps[i] → M.In (es[i]'(hl ▸ hi)) T)
+    (ho : (∀ i (hi : i < ps.length), ¬ M.holds ps[i]) → M.In o T) :
+    M.In (M.CaseOther (M.tuple ps) (M.tuple es) o) T := by
+  by_cases ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i]
+  · obtain ⟨j, hj, hp, e⟩ := CaseOther_arm h hl (o := o) ht
+    rw [e]; exact he j hj hp
+  · have hn : ∀ i (hi : i < ps.length), ¬ M.holds ps[i] := fun i hi hp => ht ⟨i, hi, hp⟩
+    rw [CaseOther_none h hl hn]; exact ho hn
+
+/-- `[h1 |-> e1, ...]`, no field twice, as TLAPS has it. -/
+theorem ty_recordOf {ks : List _root_.String} {es Ss : List U} (hd : ks.Nodup) (h1 : ks.length = es.length)
+    (h2 : ks.length = Ss.length) (he : ∀ i (h1 : i < es.length) (h2 : i < Ss.length), M.In es[i] Ss[i]) :
+    M.In (M.Fcn (M.enum (ks.map M.str)) fun y => M.Case (M.tuple ((ks.map M.str).map (M.eq y))) (M.tuple es))
+      (M.EnumFuncSet (M.tuple (ks.map M.str)) (M.tuple Ss)) := by
+  refine ty_record h (by simpa using h2) fun i hi hS => ?_
+  simp only [List.length_map] at hi
+  refine ty_Case h (by simpa using h1) ⟨i, by simpa using hi, by simp [holds_eq]⟩ fun j hj hp => ?_
+  simp only [List.length_map] at hj
+  simp only [List.getElem_map, holds_eq] at hp
+  have : i = j := (List.getElem_inj hd).1 (str_inj h hp)
+  subst this; exact he i (by omega) hS
+
+/-- `[h1 : S1, ...]`, of subsets of the fields' types. -/
+theorem ty_EnumFuncSet {ks As Ss : List U} (h1 : ks.length = As.length) (h2 : ks.length = Ss.length)
+    (he : ∀ i (h1 : i < As.length) (h2 : i < Ss.length), M.In As[i] (M.SUBSET Ss[i])) :
+    M.In (M.EnumFuncSet (M.tuple ks) (M.tuple As)) (M.SUBSET (M.EnumFuncSet (M.tuple ks) (M.tuple Ss))) :=
+  (in_set h).2 fun r hr => by
+    obtain ⟨a, b, c⟩ := (holds_mem_EnumFuncSet h h1).1 hr
+    exact (holds_mem_EnumFuncSet h h2).2 ⟨a, b, fun i hk hS =>
+      (in_set h).1 (he i (by omega) hS) _ (c i hk (by omega))⟩
+
+/-- `[f EXCEPT ![k] = e]`, `f` a function on `D` of values in `T` by key. -/
+theorem except_app {f k e x : U} (hx : M.In x (M.DOMAIN f)) :
+    (x = k → M.fapply (M.except f k e) x = e) ∧ (x ≠ k → M.fapply (M.except f k e) x = M.fapply f x) := by
+  unfold except
+  rw [Fcn_apply h hx]
+  exact ⟨fun e' => cond_pos (holds_eq.2 e') _ _, fun e' => cond_neg (fun h => e' (holds_eq.1 h)) _ _⟩
+
+theorem DOMAIN_except (f k e : U) : M.DOMAIN (M.except f k e) = M.DOMAIN f := DOMAIN_Fcn h _ _
+
+/-- `[s EXCEPT ![i] = e]` of a sequence. -/
+theorem ty_except_seq {s k e S : U} (hs : M.In s (M.Seq S)) (he : M.In k (M.DOMAIN s) → M.In e S) :
+    M.In (M.except s k e) (M.Seq S) := by
+  obtain ⟨n, hf⟩ := (holds_mem_Seq h).1 hs
+  obtain ⟨-, h2, h3⟩ := (holds_mem_FuncSet h).1 hf
+  refine (holds_mem_Seq h).2 ⟨n, (holds_mem_FuncSet h).2 ⟨h.fcnIsAFcn _ _, by rw [DOMAIN_except h, h2], fun x hx => ?_⟩⟩
+  have hd : M.In x (M.DOMAIN s) := h2 ▸ hx
+  by_cases e' : x = k
+  · rw [(except_app h hd).1 e']; exact he (e' ▸ hd)
+  · rw [(except_app h hd).2 e']; exact h3 x hx
+
+/-- `[t EXCEPT ![i] = e]` of a tuple, `i` a numeral of `1..n`. -/
+theorem ty_except_tuple {t e : U} {Ss : List U} (ht : M.In t (M.Product (M.tuple Ss))) {i : _root_.Nat} (hi : i < Ss.length)
+    (he : M.In e Ss[i]) : M.In (M.except t (M.ofInt (i + 1)) e) (M.Product (M.tuple Ss)) := by
+  obtain ⟨-, h2, h3⟩ := (holds_mem_Product h).1 ht
+  refine (holds_mem_Product h).2 ⟨h.fcnIsAFcn _ _, by rw [DOMAIN_except h, h2], fun j hj => ?_⟩
+  have hd : M.In (M.ofInt (j + 1)) (M.DOMAIN t) := by rw [h2]; exact (holds_mem_seqDom h).2 ⟨j, hj, rfl⟩
+  by_cases e' : j = i
+  · subst e'; rw [(except_app h hd).1 rfl]; exact he
+  · rw [(except_app h hd).2 fun e => e' (by have := ofInt_inj h e; omega)]; exact h3 j hj
+
+/-- `[r EXCEPT !.k = e]` of a record, no field twice. -/
+theorem ty_except_rec {r e : U} {fs : List (_root_.String × U)} (hr : M.In r (M.recs fs)) (hd : (fs.map (·.1)).Nodup)
+    {k : _root_.String} {S : U} (hk : (k, S) ∈ fs) (he : M.In e S) : M.In (M.except r (M.str k) e) (M.recs fs) := by
+  obtain ⟨-, h2, h3⟩ := (holds_mem_EnumFuncSet h (by simp)).1 hr
+  refine (holds_mem_EnumFuncSet h (by simp)).2 ⟨h.fcnIsAFcn _ _, by rw [DOMAIN_except h, h2], fun j h1 h4 => ?_⟩
+  obtain ⟨i, hi, e1⟩ := List.mem_iff_getElem.1 hk
+  have hj : j < fs.length := by simpa using h1
+  have hx : M.In ((fs.map fun f => M.str f.1)[j]) (M.DOMAIN r) := by
+    rw [h2]; exact (holds_mem_enum h).2 (List.getElem_mem h1)
+  by_cases e' : j = i
+  · subst e'
+    rw [(except_app h hx).1 (by simp [e1])]; simpa [e1, In] using he
+  · rw [(except_app h hx).2 fun e => e' ?_]
+    · exact h3 j h1 h4
+    · have := str_inj h (by simpa [e1] using e : M.str fs[j].1 = M.str k)
+      exact (List.getElem_inj (h₀ := by simpa using hj) (h₁ := by simpa using hi) hd).1 (by simp [e1, this])
+
+/-! ## The standard modules' -/
+
+/-- `SubSeq(s, m, n)`: empty, or of indices of `s`. -/
+theorem ty_subseq {s S a b : U} (hs : M.In s (M.Seq S)) (ha : M.In a M.Int) (hb : M.In b M.Int)
+    (hin : M.holds (M.leq a b) → M.holds (M.leq (M.ofInt 1) a) ∧ M.holds (M.leq b (M.Len s))) :
+    M.In (M.subseq s a b) (M.Seq S) := by
+  obtain ⟨l, rfl, hl⟩ := (in_seq h).1 hs
+  obtain ⟨m, rfl⟩ := Int_ofInt h ha; obtain ⟨n, rfl⟩ := Int_ofInt h hb
+  rw [Len_seqOf h, holds_leq_ofInt h, holds_leq_ofInt h, holds_leq_ofInt h] at hin
+  let l' := (List.range (1 + n - m).toNat).map fun (i : _root_.Nat) => M.fapply (M.seqOf l) (M.ofInt (i + m))
+  rw [subseq_seqOf h (l := l') (by simp [l']) fun i hi => by simp [l']]
+  refine (in_seq h).2 ⟨l', rfl, fun x hx => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx
+  have hi := List.mem_range.1 hi
+  have := hin (by omega)
+  have hj : (i + m - 1).toNat < l.length := by omega
+  have := seqOf_apply h hj
+  rw [show (((i + m - 1).toNat : _root_.Int) + 1) = i + m by omega] at this
+  rw [this]; exact hl _ (List.getElem_mem hj)
+
+omit h in
+theorem exists_nodup (l : List U) : ∃ xs : List U, xs.Nodup ∧ ∀ x, x ∈ xs ↔ x ∈ l := by
+  classical
+  induction l with
+  | nil => exact ⟨[], .nil, fun _ => Iff.rfl⟩
+  | cons a l ih =>
+    obtain ⟨xs, nd, hm⟩ := ih
+    by_cases ha : a ∈ xs
+    · exact ⟨xs, nd, fun x => by rw [hm, List.mem_cons]; exact ⟨.inr, fun h => h.elim (fun e => e ▸ (hm a).1 ha) id⟩⟩
+    · exact ⟨a :: xs, List.nodup_cons.2 ⟨ha, nd⟩, fun x => by rw [List.mem_cons, List.mem_cons, hm]⟩
+
+/-- `Cardinality(S)`, of a finite `S`. -/
+theorem ty_card {S : U} (fin : M.holds (M.isFiniteOf S)) : M.In (M.cardOf S) M.Int := by
+  obtain ⟨sq, hsq, hall⟩ := holds_bEx.1 fin
+  obtain ⟨l, rfl, hl⟩ := (in_seq h).1 hsq
+  obtain ⟨xs, nd, hm⟩ := exists_nodup l
+  have : S = M.enum xs := ext h fun x => by
+    rw [holds_mem_enum h, hm]
+    refine ⟨fun hx => ?_, hl x⟩
+    obtain ⟨k, hk, e⟩ := holds_bEx.1 (holds_bAll.1 hall x hx)
+    rw [Len_seqOf h, show M.ofInt 1 = M.one from (one_eq h).symm] at hk
+    obtain ⟨i, hi, rfl⟩ := (holds_mem_seqDom h).1 hk
+    rw [seqOf_apply h hi] at e
+    exact holds_eq.1 e ▸ List.getElem_mem hi
+  rw [this, card_enum h nd]; exact ty_ofInt h _
+
+/-- `a ^ b`, where it is an integer that TLA⁺ gives. -/
+theorem ty_pow {a b : U} (ha : M.In a M.Int) (hb : M.In b M.Int)
+    (ok : M.holds (M.less (M.ofInt 0) b) ∨ (b = M.ofInt 0 ∧ a ≠ M.ofInt 0) ∨ a = M.ofInt 1 ∨ a = M.ofInt (-1)) :
+    M.In (M.powOf a b) M.Int := by
+  obtain ⟨x, rfl⟩ := Int_ofInt h ha; obtain ⟨y, rfl⟩ := Int_ofInt h hb
+  have ok : (0 < y ∨ (y = 0 ∧ x ≠ 0)) ∨ (y < 0 ∧ (x = 1 ∨ x = -1)) := by
+    rcases ok with hp | ⟨e, hx⟩ | e | e
+    · have hp := holds_conj.1 hp
+      have h1 := (holds_leq_ofInt h).1 hp.1
+      have h2 : (0 : _root_.Int) ≠ y := fun e => holds_not.1 hp.2 (holds_eq.2 (by rw [e]))
+      omega
+    · have := ofInt_inj h e; have : x ≠ 0 := fun e => hx (by rw [e]); omega
+    · have := ofInt_inj h e; omega
+    · have := ofInt_inj h e; omega
+  rcases ok with ok | ⟨hy, hx⟩
+  · rw [powOf_ofInt h ok]; exact ty_ofInt h _
+  · rw [powOf_ofInt_neg h hy hx]; exact ty_ofInt h _
 
 end
 

@@ -124,33 +124,6 @@ theorem rep_subset (h : M.Axioms) {ι : _root_.String → U} {vs : List Val} {A 
     obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hz
     simpa [p] using (List.mem_filter.1 hv).2
 
-/-- A `CASE` with a true arm is the value of one. -/
-theorem Case_arm (h : M.Axioms) {ps es : List U} (hl : ps.length = es.length)
-    (ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i]) :
-    ∃ j, ∃ hj : j < ps.length, M.holds ps[j] ∧ M.Case (M.tuple ps) (M.tuple es) = es[j]'(hl ▸ hj) := by
-  obtain ⟨i, hi, hp⟩ := ht
-  have := M.chooseI (fun x => M.mem x (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
-    fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))) es[i]
-    ((holds_mem_caseArms h hl).2 ⟨i, hi, hp, rfl⟩)
-  obtain ⟨j, hj, hq, e⟩ := (holds_mem_caseArms h hl).1 this
-  exact ⟨j, hj, hq, by unfold Case; exact e⟩
-
-/-- A `CASE ... OTHER` with a true arm is the value of one. -/
-theorem CaseOther_arm (h : M.Axioms) {ps es : List U} (hl : ps.length = es.length) {o : U}
-    (ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i]) :
-    ∃ j, ∃ hj : j < ps.length, M.holds ps[j] ∧ M.CaseOther (M.tuple ps) (M.tuple es) o = es[j]'(hl ▸ hj) := by
-  obtain ⟨i, hi, hp⟩ := ht
-  have hc : ¬ M.holds (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) :=
-    fun hc => (holds_none_tuple h).1 hc i hi hp
-  have := M.chooseI (fun x => M.mem x (M.union (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
-    fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))
-    (M.CaseArm (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) o))) es[i]
-    ((holds_mem_union h).2 (.inl ((holds_mem_caseArms h hl).2 ⟨i, hi, hp, rfl⟩)))
-  rcases (holds_mem_union h).1 this with hx | hx
-  · obtain ⟨j, hj, hq, e⟩ := (holds_mem_caseArms h hl).1 hx
-    exact ⟨j, hj, hq, by unfold CaseOther; exact e⟩
-  · rw [CaseArm, cond_neg hc] at hx; exact absurd hx (not_mem_empty h _)
-
 /-- A name ref finds no definition of is no operator's. -/
 theorem EnvRep.not_op {ι : _root_.String → U} {Δ : Env} {w : World} (hw : w.defs = Δ) {n N O R}
     {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N O R ρ ρ') {o : _root_.String}
