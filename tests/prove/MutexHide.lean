@@ -152,9 +152,12 @@ def mods : List Module := [
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true)] }]
 
+/-- The constants, of the module and those it extends. -/
+def cnames : List _root_.String := ["N"]
+
 /-- The constants, each `c`'s value of it. -/
 noncomputable def κ {U : Type} (c : _root_.String → U) : Scope U :=
-  m.consts.map fun y => (y, .exp fun _ => c y)
+  cnames.map fun y => (y, .exp fun _ => c y)
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Exp U :=
@@ -373,7 +376,7 @@ theorem lookup_Safety {U : Type} (M : Model U) (c : _root_.String → U) :
 /-- A name neither the module defines, nor a constant, nor the prelude:
 a variable, or an operator TLAPS has. -/
 theorem S_none {U : Type} (M : Model U) (c : _root_.String → U) (x : _root_.String)
-    (h : (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
+    (h : (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   scope_none h
 
 /-- `e` holds of every two states. -/
@@ -395,11 +398,28 @@ theorem inv1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v p : Expr}
   intro b h0 hb k
   have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
     fun e hv s t => by rw [← sem_eq]; exact hv s t
-  have hs : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains o = false := by
+  have hs : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
     decide +kernel
   rw [sem_eq] at h0 hb ⊢
   exact inv_rule_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
     (hv _ h1) (hv _ h2) (hv _ h3) b h0 hb k
+
+/-- Refinement: `Init /\\ [][N]_v => AInit /\\ [][AN]_w` of an
+invariant `Inv` under which `[N]_v`'s steps are `[AN]_w`'s. -/
+theorem refine {U : Type} (M : Model U) (c : _root_.String → U) {i n v ai an w : Expr} (Inv : Expr)
+    (hI : stateOkR? D.reverse Inv = true) (h1 : Valid M c (.op "=>" [i, ai])) (h2 : Valid M c (.op "=>" [i, Inv]))
+    (h3 : Valid M c (.op "=>" [.op "/\\" [Inv, .op "[A]_" [n, v]], .op "'" [Inv]]))
+    (h4 : Valid M c (.op "=>" [.op "/\\" [Inv, .op "[A]_" [n, v]], .op "[A]_" [an, w]])) :
+    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op "[A]_" [n, v]) (stepAt b k))) →
+      M.holds (sem M c ai (stepAt b 0)) ∧ ∀ k, M.holds (sem M c (.op "[A]_" [an, w]) (stepAt b k)) := by
+  intro b h0 hb
+  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
+    fun e hv s t => by rw [← sem_eq]; exact hv s t
+  have hs : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
+    decide +kernel
+  simp only [sem_eq] at h0 hb ⊢
+  exact refine_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
+    (hv _ h1) (hv _ h2) (hv _ h3) (hv _ h4) b h0 hb
 
 /-- WF1: `Init /\\ [][N]_v /\\ WF_v(A) => (P ~> Q)` of its three
 premises, `P` and `Q` state predicates. -/
@@ -415,7 +435,7 @@ theorem wf1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v a p q : Ex
   have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
     fun e hv s t => by rw [← sem_eq]; exact hv s t
   have hs : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"],
-      (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains o = false := by
+      (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
     decide +kernel
   rw [sem_eq] at hb hwf hk ⊢
   rw [sem_eq] at hwf
@@ -574,7 +594,7 @@ theorem Safety_holds {U : Type} (M : Model U) (c : _root_.String → U)
 `specSys` where the constants have `Γ`'s values and the model `md` has
 `Init` as an atom of the first state and `[Next]_vars` as an action of each step. -/
 theorem Safety_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
-    (Γ : List (_root_.String × Val)) (hΓ : Γ.map (·.1) = m.consts) (hA : Assumed M (cOf M ι Γ)) (md : Manyanlib.Ref.Model)
+    (Γ : List (_root_.String × Val)) (hΓ : Γ.map (·.1) = cnames) (hA : Assumed M (cOf M ι Γ)) (md : Manyanlib.Ref.Model)
     (hi : Ltl.atom ((.name "Init" : Expr), ([] : Env)) true ∈ md.init)
     (hb : ((.op "[A]_" [.name "Next", .name "vars"] : Expr), ([] : Env)) ∈ md.box) :
     ∀ b, (specSys M ι Γ D md).Behaves b →

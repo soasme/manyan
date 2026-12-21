@@ -296,5 +296,6 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.record_apply Spec.Model.record_eq_iff Spec.Model.record_eq_false Spec.Model.record_ne_length
 #assert_axioms Spec.Model.holds_mem_recordSet Spec.Model.den_record Spec.Model.den_recordSet
 #assert_axioms Spec.Model.wf1_rule Spec.Model.wf1_den
+#assert_axioms Spec.Model.refine_rule Spec.Model.refine_den
 
 end Manyanlib.Ref

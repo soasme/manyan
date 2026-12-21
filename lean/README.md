@@ -1200,6 +1200,14 @@ the cited steps that are its three premises. `tla` proves an
 `ENABLED <<A>>_v` step by the state `A`'s equations `x' = e` give
 (`tla_witness`). `Grant` is proved so; `GrantUnfair`, `Release` the fair
 action, leaves `<1>3` and the `QED` open (TLC finds `Live` violated).
+A refinement `Spec => ASpec`, `Spec` being `Init /\ [][N]_v` and `ASpec`
+`AInit /\ [][AN]_w` (the abstract specification written in definitions of
+the concrete variables), is proved by `refine_rule` of the cited
+`Init => AInit`, `Init => Inv`, `Inv /\ [N]_v => Inv'` and
+`Inv /\ [N]_v => [AN]_w`: `MutexLock` refines a lock so, and
+`MutexLockBad` leaves the step simulation open (TLC finds `LSpec`
+violated). The constants and assumptions of a module are those of the
+modules it extends too.
 Not yet: operator constants (refused), modules with `INSTANCE`, `SF1`,
 leads-to by more than one WF1 step, fairness under `\A`, and liveness
 of `specSys` (its theorems are of sequences of states, stated directly).

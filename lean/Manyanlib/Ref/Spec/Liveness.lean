@@ -88,4 +88,46 @@ theorem wf1_den {ρ : Scope U} {P Q N A v : Expr}
   · exact holds_imp.1 (h2 s t) (holds_conj.2 ⟨hp, ha⟩)
   · exact holds_imp.1 (h3 s t) hp
 
+/-! ## Refinement, its safety part
+
+Of an invariant `Inv` of `Init /\ [][N]_v` under which each step of
+`[N]_v` is one of `[AN]_w`, and `Init => AInit`: each behavior of
+`Init /\ [][N]_v` is one of `AInit /\ [][AN]_w`. -/
+
+/-- **Refinement.** -/
+theorem refine_rule {Init N v Inv AInit AN w : Exp U} (hI : StatePred Inv)
+    (h1 : ∀ s t, M.holds (Init { cur := s, nxt := t }) → M.holds (AInit { cur := s, nxt := t }))
+    (h2 : ∀ s t, M.holds (Init { cur := s, nxt := t }) → M.holds (Inv { cur := s, nxt := t }))
+    (h3 : ∀ s t, M.holds (Inv { cur := s, nxt := t }) → M.holds (M.prim "[A]_" [N, v] { cur := s, nxt := t }) →
+      M.holds (M.prim "'" [Inv] { cur := s, nxt := t }))
+    (h4 : ∀ s t, M.holds (Inv { cur := s, nxt := t }) → M.holds (M.prim "[A]_" [N, v] { cur := s, nxt := t }) →
+      M.holds (M.prim "[A]_" [AN, w] { cur := s, nxt := t }))
+    (b : _root_.Nat → _root_.String → U) (hb0 : M.holds (Init (stepAt b 0)))
+    (hb : ∀ i, M.holds (M.prim "[A]_" [N, v] (stepAt b i))) :
+    M.holds (AInit (stepAt b 0)) ∧ ∀ k, M.holds (M.prim "[A]_" [AN, w] (stepAt b k)) :=
+  ⟨h1 _ _ hb0, fun k => h4 _ _ (inv_rule hI h2 h3 (fun _ _ h => h) b hb0 hb k) (hb k)⟩
+
+/-- Refinement of expressions, read in a scope `ρ` that gives none of the
+operators it uses another meaning. -/
+theorem refine_den {ρ : Scope U} {Init N v Inv AInit AN w : Expr}
+    (hρ : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], ρ.lookup o = none) (hI : StatePred (M.den ρ Inv))
+    (h1 : ∀ s t, M.holds (M.den ρ (.op "=>" [Init, AInit]) { cur := s, nxt := t }))
+    (h2 : ∀ s t, M.holds (M.den ρ (.op "=>" [Init, Inv]) { cur := s, nxt := t }))
+    (h3 : ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [Inv, .op "[A]_" [N, v]], .op "'" [Inv]]) { cur := s, nxt := t }))
+    (h4 : ∀ s t, M.holds (M.den ρ (.op "=>" [.op "/\\" [Inv, .op "[A]_" [N, v]], .op "[A]_" [AN, w]])
+      { cur := s, nxt := t }))
+    (b : _root_.Nat → _root_.String → U) (hb0 : M.holds (M.den ρ Init (stepAt b 0)))
+    (hb : ∀ i, M.holds (M.den ρ (.op "[A]_" [N, v]) (stepAt b i))) :
+    M.holds (M.den ρ AInit (stepAt b 0)) ∧ ∀ k, M.holds (M.den ρ (.op "[A]_" [AN, w]) (stepAt b k)) := by
+  have l1 : ∀ o, ρ.lookup o = none → ∀ a, M.den ρ (.op o [a]) = M.prim o [M.den ρ a] :=
+    fun o ho a => by funext m; rw [den, ho]; rfl
+  have l2 : ∀ o, ρ.lookup o = none → ∀ a b, M.den ρ (.op o [a, b]) = M.prim o [M.den ρ a, M.den ρ b] :=
+    fun o ho a b => by funext m; rw [den, ho]; rfl
+  have n : ∀ o, o ∈ ["=>", "/\\", "'", "[A]_"] → ρ.lookup o = none := hρ
+  simp only [l1 _ (n "'" (by decide)), l2 _ (n "=>" (by decide)), l2 _ (n "/\\" (by decide)),
+    l2 _ (n "[A]_" (by decide))] at h1 h2 h3 h4 hb ⊢
+  exact refine_rule hI (fun s t h => holds_imp.1 (h1 s t) h) (fun s t h => holds_imp.1 (h2 s t) h)
+    (fun s t hi hn => holds_imp.1 (h3 s t) (holds_conj.2 ⟨hi, hn⟩))
+    (fun s t hi hn => holds_imp.1 (h4 s t) (holds_conj.2 ⟨hi, hn⟩)) b hb0 hb
+
 end Manyanlib.Ref.Spec.Model
