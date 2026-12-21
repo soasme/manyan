@@ -44,6 +44,7 @@ import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
 import Manyanlib.Ref.Spec.TypeRows
+import Manyanlib.Ref.Spec.Laws
 
 /-!
 # What is proved, and on what
@@ -270,5 +271,18 @@ namespace Manyanlib.Ref
 -- every model, wherever `Need` holds (`Manyanlib/Ref/Spec/TypeSound.lean`); the rows of the type standard the
 -- rules cover (`Manyanlib/Ref/Spec/TypeRows.lean`).
 #assert_axioms Spec.Model.hasTy_sound Spec.Model.std_prelude Spec.rows_typed Spec.fcn2_typed
+
+-- What Specifying Systems says of the operators, true of the definition (`Manyanlib/Ref/Spec/Laws.lean`).
+#assert_axioms Spec.Model.law_choose Spec.Model.law_choose_ext Spec.Model.law_choose_none Spec.Model.law_if
+#assert_axioms Spec.Model.law_set_ext Spec.Model.law_subseteq Spec.Model.law_subset Spec.Model.law_supseteq
+#assert_axioms Spec.Model.law_supset Spec.Model.law_union Spec.Model.law_inter Spec.Model.law_diff
+#assert_axioms Spec.Model.law_enum Spec.Model.law_SUBSET Spec.Model.law_UNION Spec.Model.law_app
+#assert_axioms Spec.Model.law_domain Spec.Model.law_fcn_ext Spec.Model.law_funcs Spec.Model.law_except_domain
+#assert_axioms Spec.Model.law_except_at Spec.Model.law_except_other Spec.Model.law_except_path
+#assert_axioms Spec.Model.law_extend Spec.Model.law_tuple Spec.Model.law_divmod Spec.Model.law_prime
+#assert_axioms Spec.Model.law_prime_twice Spec.Model.law_prime_op Spec.Model.law_unchanged Spec.Model.law_box
+#assert_axioms Spec.Model.law_angle Spec.Model.law_box_angle Spec.Model.law_enabled Spec.Model.law_step_enabled
+#assert_axioms Spec.Model.law_let_op Spec.Model.law_inst_op Spec.Model.law_inst_subst law_always law_eventually
+#assert_axioms law_always_now law_always_always law_leadsto law_leadsto_refl law_wf law_sf law_sf_wf
 
 end Manyanlib.Ref
