@@ -29,7 +29,7 @@ extern char **environ;
 #define open(path, flags, mode) _open(path, (flags) | _O_BINARY, mode)
 #define O_DSYNC 0
 #define O_SYNC 0
-static FILE *fopen_posix(const char *path, const char *mode) {   /* "" names no file, as on POSIX */
+static FILE *fopen_posix(const char *path, const char *mode) { /* "" names no file, as on POSIX */
     if (!*path) return errno = ENOENT, NULL;
     return fopen(path, mode);
 }
@@ -39,8 +39,12 @@ static FILE *fopen_posix(const char *path, const char *mode) {   /* "" names no 
    splits by, as Java matches them: characters, escapes, `.` and
    `[...]`, each perhaps followed by *, + or ?, after ^ and before $. A
    pattern with groups, alternatives or counts fails. */
-typedef struct { const char *re; } regex_t;
-typedef struct { ptrdiff_t rm_so, rm_eo; } regmatch_t;
+typedef struct {
+    const char *re;
+} regex_t;
+typedef struct {
+    ptrdiff_t rm_so, rm_eo;
+} regmatch_t;
 #define REG_EXTENDED 1
 #define REG_NOTBOL 1
 
@@ -83,7 +87,8 @@ static const char *match_at(const char *re, const char *s, const char *bol) {
     if (*re == '^') return s == bol ? match_at(re + 1, s, bol) : NULL;
     if (*re == '$') return *s ? NULL : s;
     const char *end = atom_end(re), *t = s;
-    if (!*end || !strchr("*+?", *end)) return *s && atom_matches(re, end, *s) ? match_at(end, s + 1, bol) : NULL;
+    if (!*end || !strchr("*+?", *end))
+        return *s && atom_matches(re, end, *s) ? match_at(end, s + 1, bol) : NULL;
     while (*t && (*end != '?' || t == s) && atom_matches(re, end, *t)) t++;
     for (;; t--) {
         const char *m = t > s || *end != '+' ? match_at(end + 1, t, bol) : NULL;
@@ -107,33 +112,44 @@ static void regfree(regex_t *r) { (void)r; }
 #define J_S "tlc2.value.impl.StringValue"
 #define J_I "tlc2.value.impl.IntValue"
 #define J_OP "tlc2.value.impl.OpValue"
-#define J_EVAL "tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context," \
-               "tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel"
+#define J_EVAL                                                                                     \
+    "tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,"                   \
+    "tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel"
 
 static ManyanValue *str(const char *s) { return manyan_string(s, strlen(s)); }
 
 static void *xmalloc(size_t n) {
     void *p = malloc(n ? n : 1);
-    if (!p) { fputs("manyan: out of memory\n", stderr); exit(MANYAN_ERROR); }
+    if (!p) {
+        fputs("manyan: out of memory\n", stderr);
+        exit(MANYAN_ERROR);
+    }
     return p;
 }
 
 static void *xrealloc(void *p, size_t n) {
     p = realloc(p, n ? n : 1);
-    if (!p) { fputs("manyan: out of memory\n", stderr); exit(MANYAN_ERROR); }
+    if (!p) {
+        fputs("manyan: out of memory\n", stderr);
+        exit(MANYAN_ERROR);
+    }
     return p;
 }
 
 static void *xcalloc(size_t n, size_t size) {
     void *p = calloc(n ? n : 1, size);
-    if (!p) { fputs("manyan: out of memory\n", stderr); exit(MANYAN_ERROR); }
+    if (!p) {
+        fputs("manyan: out of memory\n", stderr);
+        exit(MANYAN_ERROR);
+    }
     return p;
 }
 
 /* A function whose keys are strings, as <<>> is: a record. */
 static int is_record(ManyanValue *v) {
     if (manyan_kind(v) != MANYAN_FUNCTION && manyan_kind(v) != MANYAN_TUPLE) return 0;
-    for (size_t i = 0; i < manyan_size(v); i++) if (manyan_kind(manyan_key(v, i)) != MANYAN_STRING) return 0;
+    for (size_t i = 0; i < manyan_size(v); i++)
+        if (manyan_kind(manyan_key(v, i)) != MANYAN_STRING) return 0;
     return 1;
 }
 
@@ -143,7 +159,9 @@ static ManyanValue *to_tuple(ManyanValue *v) {
     if (manyan_kind(v) != MANYAN_FUNCTION) return NULL;
     size_t n = manyan_size(v);
     for (size_t i = 0; i < n; i++)
-        if (manyan_kind(manyan_key(v, i)) != MANYAN_INT || manyan_int_value(manyan_key(v, i)) != (int64_t)i + 1) return NULL;
+        if (manyan_kind(manyan_key(v, i)) != MANYAN_INT ||
+            manyan_int_value(manyan_key(v, i)) != (int64_t)i + 1)
+            return NULL;
     ManyanValue **elems = xcalloc(n + 1, sizeof *elems);
     for (size_t i = 0; i < n; i++) elems[i] = manyan_value(v, i);
     ManyanValue *t = manyan_tuple(n, elems);
@@ -152,7 +170,10 @@ static ManyanValue *to_tuple(ManyanValue *v) {
 }
 
 /* A growing array of values. */
-typedef struct { ManyanValue **v; size_t n, cap; } Values;
+typedef struct {
+    ManyanValue **v;
+    size_t n, cap;
+} Values;
 
 static void add(Values *l, ManyanValue *v) {
     if (l->n == l->cap) {
@@ -163,7 +184,9 @@ static void add(Values *l, ManyanValue *v) {
 }
 
 /* The path a value names, or NULL for one not a string. */
-static const char *path_of(ManyanValue *v) { return manyan_kind(v) == MANYAN_STRING ? manyan_string_value(v, NULL) : NULL; }
+static const char *path_of(ManyanValue *v) {
+    return manyan_kind(v) == MANYAN_STRING ? manyan_string_value(v, NULL) : NULL;
+}
 
 /* ---------------------------------------------------------------- IOUtils */
 
@@ -188,20 +211,26 @@ static ManyanValue *atoi_(ManyanCall *call, ManyanValue **a) {
         char *end;
         errno = 0;
         long long i = *d >= '0' && *d <= '9' ? strtoll(t, &end, 10) : 0;
-        if (*d >= '0' && *d <= '9' && !*end && !errno && i >= INT32_MIN && i <= INT32_MAX) return manyan_int(i);
+        if (*d >= '0' && *d <= '9' && !*end && !errno && i >= INT32_MIN && i <= INT32_MAX)
+            return manyan_int(i);
     }
-    manyan_fail(call, "The argument of atoi should be a string, but instead it is:\n%s", manyan_print(a[0]));
+    manyan_fail(call, "The argument of atoi should be a string, but instead it is:\n%s",
+                manyan_print(a[0]));
 }
 
 /* The command's words, each a string, as IOExec takes them. */
 static char **command_words(ManyanCall *call, ManyanValue *v, const char *op) {
-    if (manyan_kind(v) != MANYAN_TUPLE) manyan_fail(call, "The argument of %s should be a sequence, but instead it is:\n%s", op, manyan_print(v));
+    if (manyan_kind(v) != MANYAN_TUPLE)
+        manyan_fail(call, "The argument of %s should be a sequence, but instead it is:\n%s", op,
+                    manyan_print(v));
     if (manyan_size(v) == 0) manyan_throw(call, "Index 0 out of bounds for length 0");
     for (size_t i = 0; i < manyan_size(v); i++)
         if (manyan_kind(manyan_value(v, i)) != MANYAN_STRING)
-            manyan_fail(call, "The argument of IOExec should be a sequence, but instead it is:\n%s", manyan_print(manyan_value(v, i)));
+            manyan_fail(call, "The argument of IOExec should be a sequence, but instead it is:\n%s",
+                        manyan_print(manyan_value(v, i)));
     char **argv = xcalloc(manyan_size(v) + 1, sizeof(char *));
-    for (size_t i = 0; i < manyan_size(v); i++) argv[i] = (char *)manyan_string_value(manyan_value(v, i), NULL);
+    for (size_t i = 0; i < manyan_size(v); i++)
+        argv[i] = (char *)manyan_string_value(manyan_value(v, i), NULL);
     return argv;
 }
 
@@ -218,7 +247,8 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     manyan_io(call, NULL);
     int out[2], err[2];
     fflush(stdout);
-    if (pipe(out) || pipe(err)) manyan_fail(call, "Cannot run program \"%s\": %s", argv[0], strerror(errno));
+    if (pipe(out) || pipe(err))
+        manyan_fail(call, "Cannot run program \"%s\": %s", argv[0], strerror(errno));
     pid_t pid = fork();
     if (pid < 0) {   /* as WebAssembly's always does */
         int e = errno;
@@ -231,7 +261,9 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
         close(out[0]), close(err[0]);
         for (size_t i = 0; env && i < manyan_size(env); i++) {
             ManyanValue *v = manyan_value(env, i);
-            setenv(manyan_string_value(manyan_key(env, i), NULL), manyan_kind(v) == MANYAN_STRING ? manyan_string_value(v, NULL) : manyan_print(v), 1);
+            setenv(manyan_string_value(manyan_key(env, i), NULL),
+                   manyan_kind(v) == MANYAN_STRING ? manyan_string_value(v, NULL) : manyan_print(v),
+                   1);
         }
         execvp(argv[0], argv);
         _exit(127);
@@ -247,7 +279,10 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
             if (fds[i].fd < 0 || !fds[i].revents) continue;
             char chunk[4096];
             ssize_t n = read(fds[i].fd, chunk, sizeof chunk);
-            if (n <= 0) { close(fds[i].fd), fds[i].fd = -1, open--; continue; }
+            if (n <= 0) {
+                close(fds[i].fd), fds[i].fd = -1, open--;
+                continue;
+            }
             text[i] = xrealloc(text[i], len[i] + (size_t)n + 1);
             memcpy(text[i] + len[i], chunk, (size_t)n);
             text[i][len[i] += (size_t)n] = 0;
@@ -256,7 +291,7 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     int status = 0;
     waitpid(pid, &status, 0);
     ManyanValue *r = exec_record(WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status),
-                              text[0] ? text[0] : "", len[0], text[1] ? text[1] : "");
+                                 text[0] ? text[0] : "", len[0], text[1] ? text[1] : "");
     free(text[0]), free(text[1]);
     return r;
 }
@@ -265,9 +300,11 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
 static HANDLE temp_file(void) {
     char dir[MAX_PATH], path[MAX_PATH];
     SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
-    if (!GetTempPathA(sizeof dir, dir) || !GetTempFileNameA(dir, "mny", 0, path)) return INVALID_HANDLE_VALUE;
-    return CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &sa,
-                       CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (!GetTempPathA(sizeof dir, dir) || !GetTempFileNameA(dir, "mny", 0, path))
+        return INVALID_HANDLE_VALUE;
+    return CreateFileA(path, GENERIC_READ | GENERIC_WRITE,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &sa, CREATE_ALWAYS,
+                       FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
 }
 
 /* What was written to the file h, which is closed. */
@@ -279,7 +316,7 @@ static char *written(HANDLE h, size_t *n) {
     SetFilePointer(h, 0, NULL, FILE_BEGIN);
     ReadFile(h, s, (DWORD)size.QuadPart, &got, NULL);
     CloseHandle(h);
-    s[*n = got] = 0;
+    s[ *n = got] = 0;
     return s;
 }
 
@@ -295,7 +332,8 @@ static char *command_line(char **argv) {
         for (const char *p = *a;; p++) {
             size_t slashes = 0;
             while (*p == '\\') slashes++, p++;
-            if (*p == '"' || (!*p && quoted)) slashes = 2 * slashes + (*p == '"');   /* each doubled before a quote */
+            if (*p == '"' || (!*p && quoted))
+                slashes = 2 * slashes + (*p == '"'); /* each doubled before a quote */
             memset(t, '\\', slashes), t += slashes;
             if (!*p) break;
             *t++ = *p;
@@ -311,27 +349,36 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
     manyan_io(call, NULL);
     fflush(stdout);
     SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
-    STARTUPINFOA si = {.cb = sizeof si, .dwFlags = STARTF_USESTDHANDLES, .hStdOutput = temp_file(), .hStdError = temp_file(),
-                       .hStdInput = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL)};
+    STARTUPINFOA si = {.cb = sizeof si,
+                       .dwFlags = STARTF_USESTDHANDLES,
+                       .hStdOutput = temp_file(),
+                       .hStdError = temp_file(),
+                       .hStdInput =
+                           CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                                       OPEN_EXISTING, 0, NULL)};
     size_t nenv = env ? manyan_size(env) : 0;
     char **was = xcalloc(nenv + 1, sizeof *was);
-    for (size_t i = 0; i < nenv; i++) {   /* set while it starts, as it inherits them */
+    for (size_t i = 0; i < nenv; i++) { /* set while it starts, as it inherits them */
         const char *name = manyan_string_value(manyan_key(env, i), NULL);
         ManyanValue *v = manyan_value(env, i);
         DWORD n = GetEnvironmentVariableA(name, NULL, 0);
         if (n) GetEnvironmentVariableA(name, was[i] = xmalloc(n), n);
-        SetEnvironmentVariableA(name, manyan_kind(v) == MANYAN_STRING ? manyan_string_value(v, NULL) : manyan_print(v));
+        SetEnvironmentVariableA(name, manyan_kind(v) == MANYAN_STRING ? manyan_string_value(v, NULL)
+                                                                      : manyan_print(v));
     }
     char *line = command_line(argv);
     PROCESS_INFORMATION pi;
-    DWORD code = 127;   /* as a POSIX shell's for a program not found */
-    if (si.hStdOutput != INVALID_HANDLE_VALUE && si.hStdError != INVALID_HANDLE_VALUE && si.hStdInput != INVALID_HANDLE_VALUE &&
+    DWORD code = 127; /* as a POSIX shell's for a program not found */
+    if (si.hStdOutput != INVALID_HANDLE_VALUE && si.hStdError != INVALID_HANDLE_VALUE &&
+        si.hStdInput != INVALID_HANDLE_VALUE &&
         CreateProcessA(NULL, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
         WaitForSingleObject(pi.hProcess, INFINITE);
         GetExitCodeProcess(pi.hProcess, &code);
         CloseHandle(pi.hProcess), CloseHandle(pi.hThread);
     }
-    for (size_t i = 0; i < nenv; i++) SetEnvironmentVariableA(manyan_string_value(manyan_key(env, i), NULL), was[i]), free(was[i]);
+    for (size_t i = 0; i < nenv; i++)
+        SetEnvironmentVariableA(manyan_string_value(manyan_key(env, i), NULL), was[i]),
+            free(was[i]);
     free(was), free(line), free(argv);
     CloseHandle(si.hStdInput);
     size_t nout = 0, nerr = 0;
@@ -343,10 +390,14 @@ static ManyanValue *run_process(ManyanCall *call, char **argv, ManyanValue *env)
 }
 #endif
 
-static ManyanValue *io_exec(ManyanCall *call, ManyanValue **a) { return run_process(call, command_words(call, a[0], "IOExec"), NULL); }
+static ManyanValue *io_exec(ManyanCall *call, ManyanValue **a) {
+    return run_process(call, command_words(call, a[0], "IOExec"), NULL);
+}
 
 static ManyanValue *io_env_exec(ManyanCall *call, ManyanValue **a) {
-    if (!is_record(a[0])) manyan_fail(call, "The argument of IOEnvExec should be a record, but instead it is:\n%s", manyan_print(a[0]));
+    if (!is_record(a[0]))
+        manyan_fail(call, "The argument of IOEnvExec should be a record, but instead it is:\n%s",
+                    manyan_print(a[0]));
     return run_process(call, command_words(call, a[1], "IOEnvExec"), a[0]);
 }
 
@@ -356,20 +407,35 @@ static ManyanValue *io_env_exec(ManyanCall *call, ManyanValue **a) {
 static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
     (void)a;
     ManyanValue *opts = manyan_arg(call, 2), *format = manyan_field(opts, "format");
-    if (!format || manyan_kind(format) != MANYAN_STRING || strcmp(manyan_string_value(format, NULL), "TXT")) return NULL;
+    if (!format || manyan_kind(format) != MANYAN_STRING ||
+        strcmp(manyan_string_value(format, NULL), "TXT"))
+        return NULL;
     ManyanValue *payload = manyan_arg(call, 0), *file = manyan_arg(call, 1);
     manyan_io(call, path_of(file));
-    ManyanValue *options = manyan_field(opts, "openOptions"), *charset = manyan_field(opts, "charset");
-    int ok = manyan_kind(payload) == MANYAN_STRING && manyan_kind(file) == MANYAN_STRING && options && manyan_kind(options) == MANYAN_TUPLE
-          && charset && manyan_kind(charset) == MANYAN_STRING;
+    ManyanValue *options = manyan_field(opts, "openOptions"),
+                *charset = manyan_field(opts, "charset");
+    int ok = manyan_kind(payload) == MANYAN_STRING && manyan_kind(file) == MANYAN_STRING &&
+             options && manyan_kind(options) == MANYAN_TUPLE && charset &&
+             manyan_kind(charset) == MANYAN_STRING;
     int flags = ok && manyan_size(options) ? 0 : O_WRONLY | O_CREAT | O_TRUNC;
-    static const struct { const char *name; int flags; } open_options[] = {
-        {"READ", 0}, {"WRITE", O_WRONLY}, {"APPEND", O_WRONLY | O_APPEND}, {"TRUNCATE_EXISTING", O_TRUNC},
-        {"CREATE", O_CREAT}, {"CREATE_NEW", O_CREAT | O_EXCL}, {"DSYNC", O_DSYNC}, {"SYNC", O_SYNC}, {NULL, 0}};
+    static const struct {
+        const char *name;
+        int flags;
+    } open_options[] = {{"READ", 0},
+                        {"WRITE", O_WRONLY},
+                        {"APPEND", O_WRONLY | O_APPEND},
+                        {"TRUNCATE_EXISTING", O_TRUNC},
+                        {"CREATE", O_CREAT},
+                        {"CREATE_NEW", O_CREAT | O_EXCL},
+                        {"DSYNC", O_DSYNC},
+                        {"SYNC", O_SYNC},
+                        {NULL, 0}};
     for (size_t i = 0; ok && i < manyan_size(options); i++) {
         ManyanValue *o = manyan_value(options, i);
         int k = 0;
-        while (open_options[k].name && (manyan_kind(o) != MANYAN_STRING || strcmp(open_options[k].name, manyan_string_value(o, NULL)))) k++;
+        while (open_options[k].name && (manyan_kind(o) != MANYAN_STRING ||
+                                        strcmp(open_options[k].name, manyan_string_value(o, NULL))))
+            k++;
         ok = open_options[k].name != NULL;
         flags |= ok ? open_options[k].flags : 0;
     }
@@ -381,7 +447,8 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
     if (fd >= 0) close(fd);
     if (written) return exec_record(0, "Finish writing to the file with success!", 40, "");
     char message[4096];
-    snprintf(message, sizeof message, "Serialize error writing to the file: %s: %s", path, strerror(err));
+    snprintf(message, sizeof message, "Serialize error writing to the file: %s: %s", path,
+             strerror(err));
     return exec_record(1, "", 0, message);
 }
 
@@ -390,7 +457,9 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
 /* A finite set's elements in order. */
 static ManyanValue *set_to_seq(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = manyan_elements(a[0]);
-    if (!s) manyan_fail(call, "Attempted to enumerate a set that is not enumerable:\n%s", manyan_print(a[0]));
+    if (!s)
+        manyan_fail(call, "Attempted to enumerate a set that is not enumerable:\n%s",
+                    manyan_print(a[0]));
     Values l = {0};
     for (size_t i = 0; i < manyan_size(s); i++) add(&l, manyan_element(s, i));
     ManyanValue *t = manyan_tuple(l.n, l.v);
@@ -403,7 +472,9 @@ static ManyanValue *set_to_seq(ManyanCall *call, ManyanValue **a) {
 static ManyanValue *fold_function(ManyanCall *call, ManyanValue **a) {
     ManyanKind k = manyan_kind(a[2]);
     if (k != MANYAN_TUPLE && k != MANYAN_FUNCTION)
-        manyan_fail(call, "The third argument of FoldFunction should be a function, but instead it is:\n%s", manyan_print(a[2]));
+        manyan_fail(
+            call, "The third argument of FoldFunction should be a function, but instead it is:\n%s",
+            manyan_print(a[2]));
     ManyanValue *acc = a[1];
     for (size_t i = 0; i < manyan_size(a[2]); i++) {
         ManyanValue *args[2] = {manyan_value(a[2], i), acc};
@@ -418,27 +489,39 @@ static ManyanValue *apply_at(ManyanCall *call, ManyanValue *f, ManyanValue *x) {
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
         ManyanValue *key = manyan_key(f, mid);
-        int c = manyan_kind(key) == manyan_kind(x) ? manyan_compare(key, x) : (int)manyan_kind(key) - (int)manyan_kind(x);
+        int c = manyan_kind(key) == manyan_kind(x) ? manyan_compare(key, x)
+                                                   : (int)manyan_kind(key) - (int)manyan_kind(x);
         if (!c) return manyan_value(f, mid);
         if (c < 0) lo = mid + 1;
         else hi = mid;
     }
     if (!strcmp(manyan_class(f), "TupleValue")) {
-        if (manyan_kind(x) != MANYAN_INT) manyan_throw(call, "Attempted to access tuple at a non integral index: %s", manyan_print(x));
-        manyan_throw(call, "Attempted to access index %lld of tuple\n%s\nwhich is out of bounds.", (long long)manyan_int_value(x),
-                     manyan_print(f));
+        if (manyan_kind(x) != MANYAN_INT)
+            manyan_throw(call, "Attempted to access tuple at a non integral index: %s",
+                         manyan_print(x));
+        manyan_throw(call, "Attempted to access index %lld of tuple\n%s\nwhich is out of bounds.",
+                     (long long)manyan_int_value(x), manyan_print(f));
     }
-    manyan_throw(call, "Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.",
-                manyan_print(f), manyan_print(x));
+    manyan_throw(call,
+                 "Attempted to apply function:\n%s\nto argument %s, which is not in the domain of "
+                 "the function.",
+                 manyan_print(f), manyan_print(x));
 }
 
 /* FoldFunctionOnSet(op, base, f, S): FoldFunction's on the keys in S. */
 static ManyanValue *fold_function_on_set(ManyanCall *call, ManyanValue **a) {
     ManyanKind k = manyan_kind(a[2]);
     if (k != MANYAN_TUPLE && k != MANYAN_FUNCTION)
-        manyan_fail(call, "The third argument of FoldFunctionOnSet should be a function, but instead it is:\n%s", manyan_print(a[2]));
+        manyan_fail(
+            call,
+            "The third argument of FoldFunctionOnSet should be a function, but instead it is:\n%s",
+            manyan_print(a[2]));
     ManyanValue *keys = manyan_elements(a[3]), *acc = a[1];
-    if (!keys) manyan_fail(call, "The fourth argument of FoldFunctionOnSet should be a set, but instead it is:\n%s", manyan_print(a[3]));
+    if (!keys)
+        manyan_fail(
+            call,
+            "The fourth argument of FoldFunctionOnSet should be a set, but instead it is:\n%s",
+            manyan_print(a[3]));
     for (size_t i = 0; i < manyan_size(keys); i++) {
         ManyanValue *args[2] = {apply_at(call, a[2], manyan_element(keys, i)), acc};
         acc = manyan_apply(call, a[0], 2, args);
@@ -450,14 +533,18 @@ static ManyanValue *fold_function_on_set(ManyanCall *call, ManyanValue **a) {
    forms: the index of the first (last) element of s, from..to, Test
    holds for, or 0; with TLC's errors, whose words differ from one to
    another. */
-static ManyanValue *select_in(ManyanCall *call, ManyanValue **a, const char *op, int sub, int last) {
+static ManyanValue *select_in(ManyanCall *call, ManyanValue **a, const char *op, int sub,
+                              int last) {
     ManyanValue *s = to_tuple(a[0]), *test = a[sub ? 3 : 1];
-    if (!s) manyan_fail(call, "The first argument of %s should be a sequence, but instead it is:\n%s", op, manyan_print(a[0]));
+    if (!s)
+        manyan_fail(call, "The first argument of %s should be a sequence, but instead it is:\n%s",
+                    op, manyan_print(a[0]));
     int64_t n = (int64_t)manyan_size(s), from = 1, to = n;
     for (int i = 1; sub && i <= 2; i++) {
         const char *pos = i == 1 ? "second" : "third";
         if (manyan_kind(a[i]) != MANYAN_INT)
-            manyan_fail(call, "The %s argument of %s should be a natural, but instead it is:\n%s", pos, op, manyan_print(a[i]));
+            manyan_fail(call, "The %s argument of %s should be a natural, but instead it is:\n%s",
+                        pos, op, manyan_print(a[i]));
     }
     if (sub) {
         from = manyan_int_value(a[1]), to = manyan_int_value(a[2]);
@@ -465,35 +552,50 @@ static ManyanValue *select_in(ManyanCall *call, ManyanValue **a, const char *op,
         for (int i = 1; i <= 2; i++) {
             int64_t k = i == 1 ? from : to;
             if (k < 1 || k > n)
-                manyan_fail(call, "The %s argument of %s must be in the domain of its first argument:\n%s\n, but instead it is\n%s",
-                            i == 1 ? "second" : "third", op, manyan_print(a[0]), manyan_print(a[i]));
+                manyan_fail(call,
+                            "The %s argument of %s must be in the domain of its first "
+                            "argument:\n%s\n, but instead it is\n%s",
+                            i == 1 ? "second" : "third", op, manyan_print(a[0]),
+                            manyan_print(a[i]));
         }
     }
     for (int64_t k = last ? to : from; last ? k >= from : k <= to; k += last ? -1 : 1) {
         ManyanValue *x = manyan_value(s, (size_t)(k - 1)), *r = manyan_apply(call, test, 1, &x);
         if (manyan_kind(r) != MANYAN_BOOL)
-            manyan_fail(call, "The %s argument of %s should be a boolean-valued %s, but instead it is:\n%s",
-                        sub ? "fourth" : "third", op, last ? "function" : "operator", manyan_print(test));
+            manyan_fail(
+                call, "The %s argument of %s should be a boolean-valued %s, but instead it is:\n%s",
+                sub ? "fourth" : "third", op, last ? "function" : "operator", manyan_print(test));
         if (manyan_is_true(r)) return manyan_int(k);
     }
     return manyan_int(0);
 }
-static ManyanValue *select_in_seq(ManyanCall *call, ManyanValue **a) { return select_in(call, a, "SelectInSeq", 0, 0); }
-static ManyanValue *select_in_sub_seq(ManyanCall *call, ManyanValue **a) { return select_in(call, a, "SelectInSubSeq", 1, 0); }
-static ManyanValue *select_last_in_seq(ManyanCall *call, ManyanValue **a) { return select_in(call, a, "SelectLastInSeq", 0, 1); }
-static ManyanValue *select_last_in_sub_seq(ManyanCall *call, ManyanValue **a) { return select_in(call, a, "SelectLastInSubSeq", 1, 1); }
+static ManyanValue *select_in_seq(ManyanCall *call, ManyanValue **a) {
+    return select_in(call, a, "SelectInSeq", 0, 0);
+}
+static ManyanValue *select_in_sub_seq(ManyanCall *call, ManyanValue **a) {
+    return select_in(call, a, "SelectInSubSeq", 1, 0);
+}
+static ManyanValue *select_last_in_seq(ManyanCall *call, ManyanValue **a) {
+    return select_in(call, a, "SelectLastInSeq", 0, 1);
+}
+static ManyanValue *select_last_in_sub_seq(ManyanCall *call, ManyanValue **a) {
+    return select_in(call, a, "SelectLastInSubSeq", 1, 1);
+}
 
 /* BagsExt's FoldBag(op, base, B): op(acc, e) for each copy of each
    element e of B, in TLC's order, from base. */
 static ManyanValue *fold_bag(ManyanCall *call, ManyanValue **a) {
     ManyanKind k = manyan_kind(a[2]);
     if (k != MANYAN_TUPLE && k != MANYAN_FUNCTION)
-        manyan_fail(call, "The third argument of FoldBag should be a bag, but instead it is:\n%s", manyan_print(a[2]));
+        manyan_fail(call, "The third argument of FoldBag should be a bag, but instead it is:\n%s",
+                    manyan_print(a[2]));
     ManyanValue *acc = a[1];
     for (size_t i = 0; i < manyan_size(a[2]); i++) {
         ManyanValue *e = manyan_key(a[2], i), *c = manyan_value(a[2], i);
         if (manyan_kind(c) != MANYAN_INT || manyan_int_value(c) <= 0)
-            manyan_fail(call, "Applying FoldBag to the following value,\nwhich is not an element of Nat:\n%s (in: %s:>%s)",
+            manyan_fail(call,
+                        "Applying FoldBag to the following value,\nwhich is not an element of "
+                        "Nat:\n%s (in: %s:>%s)",
                         manyan_print(c), manyan_print(e), manyan_print(c));
         for (int64_t j = 0; j < manyan_int_value(c); j++) {
             ManyanValue *args[2] = {acc, e};
@@ -511,7 +613,11 @@ static ManyanValue *is_prefix(ManyanCall *call, ManyanValue **a) {
         return manyan_bool(m <= n && !memcmp(s, t, m));
     }
     ManyanValue *s = to_tuple(a[0]), *t = to_tuple(a[1]);
-    if (!s || !t) manyan_throw(call, "Cannot invoke \"tlc2.value.impl.TupleValue.size()\" because \"<local%d>\" is null", !s ? 2 : 3);
+    if (!s || !t)
+        manyan_throw(
+            call,
+            "Cannot invoke \"tlc2.value.impl.TupleValue.size()\" because \"<local%d>\" is null",
+            !s ? 2 : 3);
     if (manyan_size(s) > manyan_size(t)) return manyan_bool(0);
     for (size_t i = 0; i < manyan_size(s); i++) {
         if (!manyan_equal(manyan_value(s, i), manyan_value(t, i))) return manyan_bool(0);
@@ -523,14 +629,20 @@ static ManyanValue *is_prefix(ManyanCall *call, ManyanValue **a) {
 static ManyanValue *seq_arg(ManyanCall *call, ManyanValue *s, const char *pos, const char *op) {
     ManyanValue *t = to_tuple(s);
     if (t) return t;
-    if (pos) manyan_fail(call, "The %s argument of %s should be a sequence, but instead it is:\n%s", pos, op, manyan_print(s));
-    manyan_fail(call, "The argument of %s should be a sequence, but instead it is:\n%s", op, manyan_print(s));
+    if (pos)
+        manyan_fail(call, "The %s argument of %s should be a sequence, but instead it is:\n%s", pos,
+                    op, manyan_print(s));
+    manyan_fail(call, "The argument of %s should be a sequence, but instead it is:\n%s", op,
+                manyan_print(s));
 }
 
 /* SetToSeqs(S): each ordering of S's elements. */
 static ManyanValue *set_to_seqs(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = manyan_elements(a[0]);
-    if (!s) manyan_fail(call, "Applying SetToSeqs to the following value,\nwhich is not a finite set:\n%s", manyan_print(a[0]));
+    if (!s)
+        manyan_fail(call,
+                    "Applying SetToSeqs to the following value,\nwhich is not a finite set:\n%s",
+                    manyan_print(a[0]));
     size_t n = manyan_size(s);
     size_t *at = manyan_alloc(sizeof *at * (n + 1));
     ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1));
@@ -555,7 +667,8 @@ static ManyanValue *set_to_seqs(ManyanCall *call, ManyanValue **a) {
 /* Contains(s, e): e is an element of s, by TLC's equals. */
 static ManyanValue *contains(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = seq_arg(call, a[0], NULL, "Contains");
-    for (size_t i = 0; i < manyan_size(s); i++) if (manyan_equal(manyan_value(s, i), a[1])) return manyan_bool(1);
+    for (size_t i = 0; i < manyan_size(s); i++)
+        if (manyan_equal(manyan_value(s, i), a[1])) return manyan_bool(1);
     return manyan_bool(0);
 }
 
@@ -564,7 +677,10 @@ static ManyanValue *contains(ManyanCall *call, ManyanValue **a) {
 static ManyanValue *longest_common_prefix(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = manyan_elements(a[0]);
     if (!s || !manyan_size(s))
-        manyan_fail(call, "The argument of LongestCommonPrefix should be a non-empty set, but instead it is:\n%s", manyan_print(a[0]));
+        manyan_fail(
+            call,
+            "The argument of LongestCommonPrefix should be a non-empty set, but instead it is:\n%s",
+            manyan_print(a[0]));
     ManyanValue *p = manyan_element(s, 0);
     int strings = manyan_kind(p) == MANYAN_STRING;
     const char *ps = NULL, *os = NULL;
@@ -572,7 +688,10 @@ static ManyanValue *longest_common_prefix(ManyanCall *call, ManyanValue **a) {
     for (size_t i = 0; i < manyan_size(s); i++) {
         ManyanValue *o = manyan_element(s, i);
         if (strings ? manyan_kind(o) != MANYAN_STRING : !(o = to_tuple(o)))
-            manyan_fail(call, "The argument of LongestCommonPrefix should be a sequence, but instead it is:\n%s", manyan_print(a[0]));
+            manyan_fail(
+                call,
+                "The argument of LongestCommonPrefix should be a sequence, but instead it is:\n%s",
+                manyan_print(a[0]));
         if (strings) os = manyan_string_value(o, &len);
         else len = manyan_size(o);
         if (!i) {
@@ -580,7 +699,8 @@ static ManyanValue *longest_common_prefix(ManyanCall *call, ManyanValue **a) {
             continue;
         }
         for (size_t k = 0; k < upper; k++)
-            if (k >= len || (strings ? ps[k] != os[k] : !manyan_equal(manyan_value(p, k), manyan_value(o, k)))) {
+            if (k >= len || (strings ? ps[k] != os[k]
+                                     : !manyan_equal(manyan_value(p, k), manyan_value(o, k)))) {
                 upper = k;
                 if (!upper) i = manyan_size(s);   /* nothing in common: TLC looks no further */
             }
@@ -594,8 +714,10 @@ static ManyanValue *longest_common_prefix(ManyanCall *call, ManyanValue **a) {
 /* FoldLeft(op, base, s) and FoldLeftDomain: op(acc, x) for each element x
    of s, or its index, from the first; FoldRight(op, s, base) and
    FoldRightDomain: op(x, acc), from the last. */
-static ManyanValue *fold_seq(ManyanCall *call, ManyanValue **a, int right, int domain, const char *op) {
-    ManyanValue *s = seq_arg(call, a[right ? 1 : 2], right ? "second" : "third", op), *acc = a[right ? 2 : 1];
+static ManyanValue *fold_seq(ManyanCall *call, ManyanValue **a, int right, int domain,
+                             const char *op) {
+    ManyanValue *s = seq_arg(call, a[right ? 1 : 2], right ? "second" : "third", op),
+                *acc = a[right ? 2 : 1];
     size_t n = manyan_size(s);
     for (size_t i = 0; i < n; i++) {
         size_t k = right ? n - 1 - i : i;
@@ -605,10 +727,18 @@ static ManyanValue *fold_seq(ManyanCall *call, ManyanValue **a, int right, int d
     }
     return acc;
 }
-static ManyanValue *fold_left(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 0, 0, "FoldLeft"); }
-static ManyanValue *fold_right(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 1, 0, "FoldRight"); }
-static ManyanValue *fold_left_domain(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 0, 1, "FoldLeftDomain"); }
-static ManyanValue *fold_right_domain(ManyanCall *call, ManyanValue **a) { return fold_seq(call, a, 1, 1, "FoldRightDomain"); }
+static ManyanValue *fold_left(ManyanCall *call, ManyanValue **a) {
+    return fold_seq(call, a, 0, 0, "FoldLeft");
+}
+static ManyanValue *fold_right(ManyanCall *call, ManyanValue **a) {
+    return fold_seq(call, a, 1, 0, "FoldRight");
+}
+static ManyanValue *fold_left_domain(ManyanCall *call, ManyanValue **a) {
+    return fold_seq(call, a, 0, 1, "FoldLeftDomain");
+}
+static ManyanValue *fold_right_domain(ManyanCall *call, ManyanValue **a) {
+    return fold_seq(call, a, 1, 1, "FoldRightDomain");
+}
 
 /* ReplaceFirstSubSeq(r, s, t) and ReplaceAllSubSeqs of strings: t with
    its first s, or each from the left, replaced by r, as Java's
@@ -617,9 +747,11 @@ static ManyanValue *fold_right_domain(ManyanCall *call, ManyanValue **a) { retur
 static ManyanValue *replace_sub_seq(ManyanCall *call, int all) {
     ManyanValue *v[3];
     for (int i = 0; i < 3; i++) v[i] = manyan_arg(call, i);
-    for (int i = 0; i < 3; i++) if (manyan_kind(v[i]) != MANYAN_STRING) return NULL;
+    for (int i = 0; i < 3; i++)
+        if (manyan_kind(v[i]) != MANYAN_STRING) return NULL;
     size_t nr, ns, nt, i = 0;
-    const char *r = manyan_string_value(v[0], &nr), *s = manyan_string_value(v[1], &ns), *t = manyan_string_value(v[2], &nt);
+    const char *r = manyan_string_value(v[0], &nr), *s = manyan_string_value(v[1], &ns),
+               *t = manyan_string_value(v[2], &nt);
     char *out = manyan_alloc(nr * (nt + 1) + nt + 1), *o = out;
     if (!ns) memcpy(o, r, nr), o += nr;
     while (i < nt)
@@ -633,8 +765,14 @@ static ManyanValue *replace_sub_seq(ManyanCall *call, int all) {
     memcpy(o, t + i, nt - i), o += nt - i;
     return manyan_string(out, (size_t)(o - out));
 }
-static ManyanValue *replace_first_sub_seq(ManyanCall *call, ManyanValue **a) { (void)a; return replace_sub_seq(call, 0); }
-static ManyanValue *replace_all_sub_seqs(ManyanCall *call, ManyanValue **a) { (void)a; return replace_sub_seq(call, 1); }
+static ManyanValue *replace_first_sub_seq(ManyanCall *call, ManyanValue **a) {
+    (void)a;
+    return replace_sub_seq(call, 0);
+}
+static ManyanValue *replace_all_sub_seqs(ManyanCall *call, ManyanValue **a) {
+    (void)a;
+    return replace_sub_seq(call, 1);
+}
 
 /* RemoveFirst(s, e) and RemoveFirstMatch(s, Test): s without its first
    element equal to e, or that Test holds for. */
@@ -648,23 +786,29 @@ static ManyanValue *remove_first(ManyanCall *call, ManyanValue **a, int match) {
         ManyanValue *x = manyan_value(s, i), *b;
         if (!found && match) {
             if (manyan_kind(b = manyan_apply(call, a[1], 1, &x)) != MANYAN_BOOL)
-                manyan_fail(call, "The second argument of %s should be a boolean-valued function, but instead it is:\n%s", op,
-                            manyan_print(a[1]));
+                manyan_fail(call,
+                            "The second argument of %s should be a boolean-valued function, but "
+                            "instead it is:\n%s",
+                            op, manyan_print(a[1]));
             if ((found = manyan_is_true(b))) continue;
-        } else if (!found && (found = manyan_equal(x, a[1])))
-            continue;
+        } else if (!found && (found = manyan_equal(x, a[1]))) continue;
         elems[k++] = x;
     }
     return manyan_tuple(k, elems);
 }
-static ManyanValue *remove_first_elem(ManyanCall *call, ManyanValue **a) { return remove_first(call, a, 0); }
-static ManyanValue *remove_first_match(ManyanCall *call, ManyanValue **a) { return remove_first(call, a, 1); }
+static ManyanValue *remove_first_elem(ManyanCall *call, ManyanValue **a) {
+    return remove_first(call, a, 0);
+}
+static ManyanValue *remove_first_match(ManyanCall *call, ManyanValue **a) {
+    return remove_first(call, a, 1);
+}
 
 /* Suffixes(s), <<>> among them. */
 static ManyanValue *suffixes(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = seq_arg(call, a[0], NULL, "Suffixes");
     size_t n = manyan_size(s);
-    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1)), **out = manyan_alloc(sizeof *out * (n + 1));
+    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1)),
+                **out = manyan_alloc(sizeof *out * (n + 1));
     for (size_t i = 0; i < n; i++) elems[i] = manyan_value(s, i);
     for (size_t i = 0; i <= n; i++) out[i] = manyan_tuple(n - i, elems + i);
     return manyan_set(n + 1, out);
@@ -675,10 +819,12 @@ static ManyanValue *all_sub_seqs(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = seq_arg(call, a[0], NULL, "AllSubSeqs");
     size_t n = manyan_size(s);
     if (n > 30) manyan_throw(call, "Java heap space");   /* TLC's array of 2^n */
-    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1)), **out = manyan_alloc(sizeof *out << n);
+    ManyanValue **elems = manyan_alloc(sizeof *elems * (n + 1)),
+                **out = manyan_alloc(sizeof *out << n);
     for (size_t i = 0; i < (size_t)1 << n; i++) {
         size_t k = 0;
-        for (size_t j = 0; j < n; j++) if (i >> j & 1) elems[k++] = manyan_value(s, j);
+        for (size_t j = 0; j < n; j++)
+            if (i >> j & 1) elems[k++] = manyan_value(s, j);
         out[i] = manyan_tuple(k, elems);
     }
     return manyan_set((size_t)1 << n, out);
@@ -689,7 +835,9 @@ static ManyanValue *all_sub_seqs(ManyanCall *call, ManyanValue **a) {
 /* FoldSet(op, base, S): op(x, acc) for each element x of S in TLC's order, from base. */
 static ManyanValue *fold_set(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = manyan_elements(a[2]), *acc = a[1];
-    if (!s) manyan_fail(call, "Attempted to enumerate a set that is not enumerable:\n%s", manyan_print(a[2]));
+    if (!s)
+        manyan_fail(call, "Attempted to enumerate a set that is not enumerable:\n%s",
+                    manyan_print(a[2]));
     for (size_t i = 0; i < manyan_size(s); i++) {
         ManyanValue *args[2] = {manyan_element(s, i), acc};
         acc = manyan_apply(call, a[0], 2, args);
@@ -700,12 +848,16 @@ static ManyanValue *fold_set(ManyanCall *call, ManyanValue **a) {
 /* Quantify(S, P): how many elements of S P holds for. */
 static ManyanValue *quantify(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = manyan_elements(a[0]);
-    if (!s) manyan_fail(call, "The first argument of Quantify should be a set, but instead it is:\n%s", manyan_print(a[0]));
+    if (!s)
+        manyan_fail(call, "The first argument of Quantify should be a set, but instead it is:\n%s",
+                    manyan_print(a[0]));
     int64_t n = 0;
     for (size_t i = 0; i < manyan_size(s); i++) {
         ManyanValue *x = manyan_element(s, i), *b = manyan_apply(call, a[1], 1, &x);
         if (manyan_kind(b) != MANYAN_BOOL)
-            manyan_fail(call, "The second argument of Quantify should be a boolean-valued operator, but instead it is:\n%s",
+            manyan_fail(call,
+                        "The second argument of Quantify should be a boolean-valued operator, but "
+                        "instead it is:\n%s",
                         manyan_print(a[1]));
         n += manyan_is_true(b);
     }
@@ -714,19 +866,26 @@ static ManyanValue *quantify(ManyanCall *call, ManyanValue **a) {
 
 /* ---------------------------------------------------------------- Functions */
 
-static int is_function(ManyanValue *f) { return manyan_kind(f) == MANYAN_TUPLE || manyan_kind(f) == MANYAN_FUNCTION; }
+static int is_function(ManyanValue *f) {
+    return manyan_kind(f) == MANYAN_TUPLE || manyan_kind(f) == MANYAN_FUNCTION;
+}
 
 /* IsInjective(f): no two of its values equal. */
 static ManyanValue *is_injective(ManyanCall *call, ManyanValue **a) {
     if (!is_function(a[0]))
-        manyan_fail(call, "The argument of IsInjective should be a function, but instead it is:\n%s", manyan_print(a[0]));
+        manyan_fail(call,
+                    "The argument of IsInjective should be a function, but instead it is:\n%s",
+                    manyan_print(a[0]));
     for (size_t i = 0; i < manyan_size(a[0]); i++)
         for (size_t j = i + 1; j < manyan_size(a[0]); j++)
             if (manyan_equal(manyan_value(a[0], i), manyan_value(a[0], j))) return manyan_bool(0);
     return manyan_bool(1);
 }
 
-typedef struct { ManyanValue *value; size_t key; } Entry;
+typedef struct {
+    ManyanValue *value;
+    size_t key;
+} Entry;
 
 static int by_value(const void *x, const void *y) {   /* stable, as Java's sort of objects */
     const Entry *e = x, *f = y;
@@ -738,14 +897,18 @@ static int by_value(const void *x, const void *y) {   /* stable, as Java's sort 
 static ManyanValue *anti_function(ManyanCall *call, ManyanValue **a) {
     ManyanValue *f = a[0];
     if (!is_function(f))
-        manyan_fail(call, "The argument of AntiFunction should be a functions, but instead it is:\n%s", manyan_print(f));
+        manyan_fail(call,
+                    "The argument of AntiFunction should be a functions, but instead it is:\n%s",
+                    manyan_print(f));
     size_t n = manyan_size(f), m = 0;
     Entry *e = manyan_alloc(sizeof *e * (n + 1));
-    ManyanValue **keys = manyan_alloc(sizeof *keys * (n + 1)), **vals = manyan_alloc(sizeof *vals * (n + 1));
+    ManyanValue **keys = manyan_alloc(sizeof *keys * (n + 1)),
+                **vals = manyan_alloc(sizeof *vals * (n + 1));
     for (size_t i = 0; i < n; i++) e[i] = (Entry){manyan_value(f, i), i};
     qsort(e, n, sizeof *e, by_value);
     for (size_t i = 0; i < n; i++)
-        if (!m || !manyan_equal(e[i].value, keys[m - 1])) keys[m] = e[i].value, vals[m++] = manyan_key(f, e[i].key);
+        if (!m || !manyan_equal(e[i].value, keys[m - 1]))
+            keys[m] = e[i].value, vals[m++] = manyan_key(f, e[i].key);
     return manyan_function(m, keys, vals);
 }
 
@@ -755,8 +918,10 @@ static ManyanValue *anti_function(ManyanCall *call, ManyanValue **a) {
 static ManyanValue *choose(ManyanCall *call, ManyanValue **a) {
     for (int i = 0; i < 2; i++)
         if (manyan_kind(a[i]) != MANYAN_INT || manyan_int_value(a[i]) < 0)
-            manyan_fail(call, "The %s argument of choose should be a natural number, but instead it is:\n%s", i ? "second" : "first",
-                        manyan_print(a[i]));
+            manyan_fail(
+                call,
+                "The %s argument of choose should be a natural number, but instead it is:\n%s",
+                i ? "second" : "first", manyan_print(a[i]));
     int64_t n = manyan_int_value(a[0]), k = manyan_int_value(a[1]), r = 1;
     if (k > n) return manyan_int(0);
     for (int64_t i = 0; i < (k < n - k ? k : n - k); i++)   /* C(n, i + 1), at most the last */
@@ -771,10 +936,22 @@ static ManyanValue *choose(ManyanCall *call, ManyanValue **a) {
    bits up to x's highest; shiftR(n, pos) shifting zeros in. */
 static uint32_t bits(ManyanValue *v) { return (uint32_t)manyan_int_value(v); }
 static ManyanValue *int32(uint32_t x) { return manyan_int((int32_t)x); }
-static ManyanValue *bit_and(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) & bits(a[1])); }
-static ManyanValue *bit_or(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) | bits(a[1])); }
-static ManyanValue *bit_xor(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) ^ bits(a[1])); }
-static ManyanValue *shift_r(ManyanCall *call, ManyanValue **a) { (void)call; return int32(bits(a[0]) >> (bits(a[1]) & 31)); }
+static ManyanValue *bit_and(ManyanCall *call, ManyanValue **a) {
+    (void)call;
+    return int32(bits(a[0]) & bits(a[1]));
+}
+static ManyanValue *bit_or(ManyanCall *call, ManyanValue **a) {
+    (void)call;
+    return int32(bits(a[0]) | bits(a[1]));
+}
+static ManyanValue *bit_xor(ManyanCall *call, ManyanValue **a) {
+    (void)call;
+    return int32(bits(a[0]) ^ bits(a[1]));
+}
+static ManyanValue *shift_r(ManyanCall *call, ManyanValue **a) {
+    (void)call;
+    return int32(bits(a[0]) >> (bits(a[1]) & 31));
+}
 static ManyanValue *bit_not(ManyanCall *call, ManyanValue **a) {
     (void)call;
     uint32_t x = bits(a[0]), width = 0;
@@ -785,7 +962,10 @@ static ManyanValue *bit_not(ManyanCall *call, ManyanValue **a) {
 /* ---------------------------------------------------------------- SVG */
 
 /* An element [name, attrs, children, innerText] as its markup. */
-typedef struct { char *s; size_t n; } Text;
+typedef struct {
+    char *s;
+    size_t n;
+} Text;
 
 static void put(Text *t, const char *s, size_t n) {
     t->s = xrealloc(t->s, t->n + n + 1);
@@ -798,25 +978,31 @@ static void svg_markup(ManyanCall *call, Text *t, ManyanValue *elem, int depth) 
     if (depth > 1000) manyan_fail(call, "SVG nesting too deep.");
     ManyanValue *name = manyan_field(elem, "name"), *attrs = manyan_field(elem, "attrs");
     ManyanValue *children = manyan_field(elem, "children"), *text = manyan_field(elem, "innerText");
-    if (!name || manyan_kind(name) != MANYAN_STRING || !attrs || !children || !text || manyan_kind(text) != MANYAN_STRING
-        || (manyan_kind(attrs) != MANYAN_FUNCTION && manyan_kind(attrs) != MANYAN_TUPLE)
-        || (manyan_kind(children) != MANYAN_FUNCTION && manyan_kind(children) != MANYAN_TUPLE))
-        manyan_fail(call, "An SVG element must be a record of name, attrs, children and innerText:\n%s", manyan_print(elem));
+    if (!name || manyan_kind(name) != MANYAN_STRING || !attrs || !children || !text ||
+        manyan_kind(text) != MANYAN_STRING ||
+        (manyan_kind(attrs) != MANYAN_FUNCTION && manyan_kind(attrs) != MANYAN_TUPLE) ||
+        (manyan_kind(children) != MANYAN_FUNCTION && manyan_kind(children) != MANYAN_TUPLE))
+        manyan_fail(call,
+                    "An SVG element must be a record of name, attrs, children and innerText:\n%s",
+                    manyan_print(elem));
     puts_(t, "<"), puts_(t, manyan_string_value(name, NULL));
     for (size_t i = 0; manyan_kind(attrs) == MANYAN_FUNCTION && i < manyan_size(attrs); i++) {
         ManyanValue *k = manyan_key(attrs, i), *v = manyan_value(attrs, i);
-        if (manyan_kind(k) != MANYAN_STRING || manyan_kind(v) != MANYAN_STRING) manyan_fail(call, "An SVG attribute must be a string:\n%s", manyan_print(attrs));
+        if (manyan_kind(k) != MANYAN_STRING || manyan_kind(v) != MANYAN_STRING)
+            manyan_fail(call, "An SVG attribute must be a string:\n%s", manyan_print(attrs));
         puts_(t, " ");
         for (const char *c = manyan_string_value(k, NULL); *c; c++) put(t, *c == '_' ? "-" : c, 1);
         puts_(t, "='"), puts_(t, manyan_string_value(v, NULL)), puts_(t, "'");
     }
     puts_(t, ">");
-    for (const char *c = manyan_string_value(text, NULL); *c; c++) {   /* a tuple <<1, 2>> in the text */
+    for (const char *c = manyan_string_value(text, NULL); *c;
+         c++) {   /* a tuple <<1, 2>> in the text */
         if (!strncmp(c, "<<", 2)) puts_(t, "&lt;&lt;"), c++;
         else if (!strncmp(c, ">>", 2)) puts_(t, "&gt;&gt;"), c++;
         else put(t, c, 1);
     }
-    for (size_t i = 0; i < manyan_size(children); i++) svg_markup(call, t, manyan_value(children, i), depth + 1);
+    for (size_t i = 0; i < manyan_size(children); i++)
+        svg_markup(call, t, manyan_value(children, i), depth + 1);
     puts_(t, "</"), puts_(t, manyan_string_value(name, NULL)), puts_(t, ">");
 }
 
@@ -829,15 +1015,19 @@ static ManyanValue *svg_elem_to_string(ManyanCall *call, ManyanValue **a) {
 }
 
 /* Java's double to int: NaN 0, out of range the nearest int. */
-static int64_t java_d2i(double d) { return d != d ? 0 : d >= 2147483647.0 ? INT32_MAX : d <= -2147483648.0 ? INT32_MIN : (int64_t)d; }
+static int64_t java_d2i(double d) {
+    return d != d ? 0 : d >= 2147483647.0 ? INT32_MAX : d <= -2147483648.0 ? INT32_MIN : (int64_t)d;
+}
 
 /* NodeOfRingNetwork(cx, cy, r, n, m): node n's place on a ring of m about (cx, cy). */
 static ManyanValue *ring_network(ManyanCall *call, ManyanValue **a) {
     (void)call;
-    double angle = 6.283185307179586 / (double)manyan_int_value(a[4]) * (double)manyan_int_value(a[3]), r = (double)manyan_int_value(a[2]);
+    double angle =
+               6.283185307179586 / (double)manyan_int_value(a[4]) * (double)manyan_int_value(a[3]),
+           r = (double)manyan_int_value(a[2]);
     ManyanValue *names[] = {str("x"), str("y")};
     ManyanValue *at[] = {manyan_int(java_d2i((double)manyan_int_value(a[0]) + r * cos(angle))),
-                      manyan_int(java_d2i((double)manyan_int_value(a[1]) + r * sin(angle)))};
+                         manyan_int(java_d2i((double)manyan_int_value(a[1]) + r * sin(angle)))};
     return manyan_record(2, names, at);
 }
 
@@ -846,14 +1036,20 @@ static ManyanValue *ring_network(ManyanCall *call, ManyanValue **a) {
 /* JSON text as Json's getValue makes it a value: an array a tuple, an
    object a record, a number Gson's getAsInt, true, false and strings
    themselves; null is no value. */
-typedef struct { ManyanCall *call; const char *p, *end; int depth; } Json;
+typedef struct {
+    ManyanCall *call;
+    const char *p, *end;
+    int depth;
+} Json;
 
 static void json_space(Json *j) {
-    while (j->p < j->end && (*j->p == ' ' || *j->p == '\t' || *j->p == '\r' || *j->p == '\n')) j->p++;
+    while (j->p < j->end && (*j->p == ' ' || *j->p == '\t' || *j->p == '\r' || *j->p == '\n'))
+        j->p++;
 }
 
 static _Noreturn void json_bad(Json *j) {
-    manyan_throw(j->call, "com.google.gson.JsonSyntaxException: malformed JSON at %.20s", j->p < j->end ? j->p : "end of input");
+    manyan_throw(j->call, "com.google.gson.JsonSyntaxException: malformed JSON at %.20s",
+                 j->p < j->end ? j->p : "end of input");
 }
 
 static void json_expect(Json *j, char c) {
@@ -878,7 +1074,10 @@ static unsigned json_hex4(Json *j) {
     unsigned u = 0;
     for (int i = 0; i < 4; i++, j->p++) {
         char c = j->p < j->end ? *j->p : 0;
-        int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        int d = c >= '0' && c <= '9'   ? c - '0'
+                : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                       : -1;
         if (d < 0) json_bad(j);
         u = u * 16 + (unsigned)d;
     }
@@ -890,11 +1089,16 @@ static ManyanValue *json_string(Json *j) {
     Text t = {0};
     put(&t, "", 0);
     while (j->p < j->end && *j->p != '"') {
-        if (*j->p != '\\') { put(&t, j->p++, 1); continue; }
+        if (*j->p != '\\') {
+            put(&t, j->p++, 1);
+            continue;
+        }
         if (++j->p == j->end) json_bad(j);
         char c = *j->p++;
         switch (c) {
-        case '"': case '\\': case '/': put(&t, &c, 1); break;
+        case '"':
+        case '\\':
+        case '/': put(&t, &c, 1); break;
         case 'b': put(&t, "\b", 1); break;
         case 'f': put(&t, "\f", 1); break;
         case 'n': put(&t, "\n", 1); break;
@@ -902,7 +1106,8 @@ static ManyanValue *json_string(Json *j) {
         case 't': put(&t, "\t", 1); break;
         case 'u': {
             unsigned u = json_hex4(j);
-            if (u >= 0xd800 && u < 0xdc00 && j->end - j->p >= 6 && j->p[0] == '\\' && j->p[1] == 'u') {   /* a surrogate pair */
+            if (u >= 0xd800 && u < 0xdc00 && j->end - j->p >= 6 && j->p[0] == '\\' &&
+                j->p[1] == 'u') {   /* a surrogate pair */
                 const char *save = j->p;
                 j->p += 2;
                 unsigned lo = json_hex4(j);
@@ -932,24 +1137,29 @@ static ManyanValue *json_value(Json *j) {
         Values keys = {0}, values = {0};
         json_space(j);
         if (j->p < j->end && *j->p == (object ? '}' : ']')) j->p++;
-        else for (;;) {
-            if (object) {   /* Gson keeps a key's last value */
-                ManyanValue *k = json_string(j);
-                json_expect(j, ':');
-                size_t i = 0;
-                while (i < keys.n && manyan_compare(keys.v[i], k)) i++;
-                if (i == keys.n) add(&keys, k), add(&values, NULL);
-                values.v[i] = json_value(j);
-            } else {
-                add(&values, json_value(j));
+        else
+            for (;;) {
+                if (object) {   /* Gson keeps a key's last value */
+                    ManyanValue *k = json_string(j);
+                    json_expect(j, ':');
+                    size_t i = 0;
+                    while (i < keys.n && manyan_compare(keys.v[i], k)) i++;
+                    if (i == keys.n) add(&keys, k), add(&values, NULL);
+                    values.v[i] = json_value(j);
+                } else {
+                    add(&values, json_value(j));
+                }
+                json_space(j);
+                if (j->p < j->end && *j->p == ',') {
+                    j->p++;
+                    continue;
+                }
+                json_expect(j, object ? '}' : ']');
+                break;
             }
-            json_space(j);
-            if (j->p < j->end && *j->p == ',') { j->p++; continue; }
-            json_expect(j, object ? '}' : ']');
-            break;
-        }
         j->depth--;
-        ManyanValue *v = object ? manyan_record(keys.n, keys.v, values.v) : manyan_tuple(values.n, values.v);
+        ManyanValue *v =
+            object ? manyan_record(keys.n, keys.v, values.v) : manyan_tuple(values.n, values.v);
         free(keys.v), free(values.v);
         return v;
     }
@@ -959,15 +1169,20 @@ static ManyanValue *json_value(Json *j) {
     if (n == 4 && !strncmp(word, "true", 4)) return manyan_bool(1);
     if (n == 5 && !strncmp(word, "false", 5)) return manyan_bool(0);
     if (n == 4 && !strncmp(word, "null", 4))
-        manyan_throw(j->call, "java.io.IOException: Cannot convert value: unsupported JSON value null");
+        manyan_throw(j->call,
+                     "java.io.IOException: Cannot convert value: unsupported JSON value null");
     char number[64], *end;
     if (n == 0 || n >= sizeof number) json_bad(j);
     memcpy(number, word, n), number[n] = 0;
     errno = 0;
-    long long i = strtoll(number, &end, 10);   /* getAsInt: an int's low bits, or a decimal's truncated */
+    long long i =
+        strtoll(number, &end, 10);   /* getAsInt: an int's low bits, or a decimal's truncated */
     if (*end || errno) {
         double d = strtod(number, &end);
-        if (*end) { j->p = word; json_bad(j); }
+        if (*end) {
+            j->p = word;
+            json_bad(j);
+        }
         i = d >= 9.2e18 || d <= -9.2e18 ? 0 : (long long)d;
     }
     return manyan_int((int32_t)(uint32_t)(unsigned long long)i);
@@ -1028,19 +1243,28 @@ static ManyanValue *nd_json_deserialize(ManyanCall *call, ManyanValue **a) {
 static void json_node(ManyanCall *call, Text *t, ManyanValue *v);
 
 static _Noreturn void json_unsupported(ManyanCall *call, ManyanValue *v) {
-    manyan_throw(call, "Cannot convert value: unsupported value type tlc2.value.impl.%s", manyan_class(v));
+    manyan_throw(call, "Cannot convert value: unsupported value type tlc2.value.impl.%s",
+                 manyan_class(v));
 }
 
 static void json_quote(Text *t, const char *s, size_t n) {
     put(t, "\"", 1);
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)s[i];
-        const char *e = c == '"' ? "\\\"" : c == '\\' ? "\\\\" : c == '\t' ? "\\t" : c == '\b' ? "\\b"
-                      : c == '\n' ? "\\n" : c == '\r' ? "\\r" : c == '\f' ? "\\f" : NULL;
+        const char *e = c == '"'    ? "\\\""
+                        : c == '\\' ? "\\\\"
+                        : c == '\t' ? "\\t"
+                        : c == '\b' ? "\\b"
+                        : c == '\n' ? "\\n"
+                        : c == '\r' ? "\\r"
+                        : c == '\f' ? "\\f"
+                                    : NULL;
         char u[8];
         if (!e && c < 0x20) snprintf(u, sizeof u, "\\u%04x", c), e = u;
-        if (!e && c == 0xe2 && i + 2 < n && (unsigned char)s[i + 1] == 0x80 && ((unsigned char)s[i + 2] | 1) == 0xa9)   /* U+2028, U+2029 */
-            snprintf(u, sizeof u, "\\u%04x", 0x2000 + ((unsigned char)s[i + 2] & 0x3f)), e = u, i += 2;
+        if (!e && c == 0xe2 && i + 2 < n && (unsigned char)s[i + 1] == 0x80 &&
+            ((unsigned char)s[i + 2] | 1) == 0xa9)   /* U+2028, U+2029 */
+            snprintf(u, sizeof u, "\\u%04x", 0x2000 + ((unsigned char)s[i + 2] & 0x3f)), e = u,
+                                                                                         i += 2;
         if (e) puts_(t, e);
         else put(t, (const char *)&c, 1);
     }
@@ -1049,12 +1273,16 @@ static void json_quote(Text *t, const char *s, size_t n) {
 
 static int json_sequence(ManyanValue *f) {   /* isValidSequence: its domain 1..n */
     for (size_t i = 0; i < manyan_size(f); i++)
-        if (manyan_kind(manyan_key(f, i)) != MANYAN_INT || manyan_int_value(manyan_key(f, i)) != (int64_t)i + 1) return 0;
+        if (manyan_kind(manyan_key(f, i)) != MANYAN_INT ||
+            manyan_int_value(manyan_key(f, i)) != (int64_t)i + 1)
+            return 0;
     return 1;
 }
 
 static int is_class(ManyanValue *v, const char *c) { return !strcmp(manyan_class(v), c); }
-static int is_fcn(ManyanValue *v) { return is_class(v, "FcnRcdValue") || is_class(v, "FcnLambdaValue"); }
+static int is_fcn(ManyanValue *v) {
+    return is_class(v, "FcnRcdValue") || is_class(v, "FcnLambdaValue");
+}
 
 static void json_values(ManyanCall *call, Text *t, ManyanValue *v, int set) {
     ManyanValue *elems = set ? manyan_elements(v) : v;
@@ -1079,7 +1307,9 @@ static void json_fields(ManyanCall *call, Text *t, ManyanValue *v) {
         size_t len;
         char index[24];
         snprintf(index, sizeof index, "%zu", i);
-        const char *name = !k ? index : manyan_kind(k) == MANYAN_STRING ? manyan_string_value(k, &len) : manyan_to_string(k);
+        const char *name = !k                                ? index
+                           : manyan_kind(k) == MANYAN_STRING ? manyan_string_value(k, &len)
+                                                             : manyan_to_string(k);
         json_quote(&key, name, k && manyan_kind(k) == MANYAN_STRING ? len : strlen(name));
         json_node(call, &value, manyan_value(v, at));
         size_t j = 0;
@@ -1097,7 +1327,7 @@ static void json_fields(ManyanCall *call, Text *t, ManyanValue *v) {
     free(keys), free(values);
 }
 
-static void json_fcn(ManyanCall *call, Text *t, ManyanValue *v) {   /* getObjectNode(FcnRcdValue) */
+static void json_fcn(ManyanCall *call, Text *t, ManyanValue *v) { /* getObjectNode(FcnRcdValue) */
     if (json_sequence(v)) json_values(call, t, v, 0);
     else json_fields(call, t, v);
 }
@@ -1108,9 +1338,12 @@ static void json_node(ManyanCall *call, Text *t, ManyanValue *v) {
     char number[24];
     if (is_class(v, "RecordValue")) json_fields(call, t, v);
     else if (is_class(v, "TupleValue")) json_values(call, t, v, 0);
-    else if (manyan_kind(v) == MANYAN_STRING) s = manyan_string_value(v, &len), json_quote(t, s, len);
-    else if (manyan_kind(v) == MANYAN_MODEL) json_quote(t, manyan_print(v), strlen(manyan_print(v)));
-    else if (manyan_kind(v) == MANYAN_INT) snprintf(number, sizeof number, "%lld", (long long)manyan_int_value(v)), puts_(t, number);
+    else if (manyan_kind(v) == MANYAN_STRING)
+        s = manyan_string_value(v, &len), json_quote(t, s, len);
+    else if (manyan_kind(v) == MANYAN_MODEL)
+        json_quote(t, manyan_print(v), strlen(manyan_print(v)));
+    else if (manyan_kind(v) == MANYAN_INT)
+        snprintf(number, sizeof number, "%lld", (long long)manyan_int_value(v)), puts_(t, number);
     else if (manyan_kind(v) == MANYAN_BOOL) puts_(t, manyan_is_true(v) ? "true" : "false");
     else if (is_fcn(v)) json_fcn(call, t, v);
     else if (manyan_elements(v)) json_values(call, t, v, 1);
@@ -1129,7 +1362,7 @@ static ManyanValue *to_json(ManyanCall *call, ManyanValue **a) {
     return json_result(&t);
 }
 
-static ManyanValue *to_json_array(ManyanCall *call, ManyanValue **a) {   /* getArrayNode */
+static ManyanValue *to_json_array(ManyanCall *call, ManyanValue **a) { /* getArrayNode */
     Text t = {0};
     ManyanValue *v = a[0];
     if (is_class(v, "TupleValue")) json_values(call, &t, v, 0);
@@ -1139,7 +1372,7 @@ static ManyanValue *to_json_array(ManyanCall *call, ManyanValue **a) {   /* getA
     return json_result(&t);
 }
 
-static ManyanValue *to_json_object(ManyanCall *call, ManyanValue **a) {   /* getObjectNode */
+static ManyanValue *to_json_object(ManyanCall *call, ManyanValue **a) { /* getObjectNode */
     Text t = {0};
     ManyanValue *v = a[0];
     if (is_class(v, "RecordValue") || is_class(v, "TupleValue")) json_fields(call, &t, v);
@@ -1153,7 +1386,8 @@ static void json_write(ManyanCall *call, ManyanValue *path, Text *t) {
     const char *name = manyan_string_value(path, NULL);
     char *dir = strdup(name);
     if (*dir)
-        for (char *p = strchr(dir + 1, '/'), *last = strrchr(dir, '/'); p && p <= last; p = strchr(p + 1, '/')) {
+        for (char *p = strchr(dir + 1, '/'), *last = strrchr(dir, '/'); p && p <= last;
+             p = strchr(p + 1, '/')) {
             *p = 0;
             mkdir(dir, 0777);
             *p = '/';
@@ -1173,7 +1407,10 @@ static void json_write(ManyanCall *call, ManyanValue *path, Text *t) {
 static ManyanValue *json_serialize(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path_of(a[0]));
     if (!to_tuple(a[1]) && !is_record(a[1]))
-        manyan_fail(call, "The second argument of JsonSerialize should be a sequence or record, but instead it is:\n%s", manyan_print(a[1]));
+        manyan_fail(call,
+                    "The second argument of JsonSerialize should be a sequence or record, but "
+                    "instead it is:\n%s",
+                    manyan_print(a[1]));
     Text t = {0};
     json_node(call, &t, a[1]);
     json_write(call, a[0], &t);
@@ -1183,9 +1420,14 @@ static ManyanValue *json_serialize(ManyanCall *call, ManyanValue **a) {
 static ManyanValue *nd_json_serialize(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path_of(a[0]));
     ManyanValue *v = to_tuple(a[1]);
-    if (!v) manyan_fail(call, "The second argument of ndJsonSerialize should be a sequence, but instead it is:\n%s", manyan_print(a[1]));
+    if (!v)
+        manyan_fail(
+            call,
+            "The second argument of ndJsonSerialize should be a sequence, but instead it is:\n%s",
+            manyan_print(a[1]));
     Text t = {0};
-    for (size_t i = 0; i < manyan_size(v); i++) json_node(call, &t, manyan_value(v, i)), put(&t, "\n", 1);
+    for (size_t i = 0; i < manyan_size(v); i++)
+        json_node(call, &t, manyan_value(v, i)), put(&t, "\n", 1);
     json_write(call, a[0], &t);
     return manyan_bool(1);
 }
@@ -1199,12 +1441,15 @@ static ManyanValue *graph_set(ManyanValue *g, const char *field) {
 
 /* G's nodes and edges, enumerated, if G is a graph record; else the error
    TLC gives for argument POS of OP, a KIND. */
-static void to_graph(ManyanCall *call, const char *op, const char *pos, const char *kind, ManyanValue *g,
-                     ManyanValue **nodes, ManyanValue **edges) {
-    const char *bad = !is_record(g) ? "record with a node and an edge field"
-                    : !(*nodes = graph_set(g, "node")) ? "record whose node field is a set"
-                    : !(*edges = graph_set(g, "edge")) ? "record whose edge field is a set" : NULL;
-    if (bad) manyan_fail(call, "The %s argument of %s should be a %s %s, but instead it is:\n%s", pos, op, kind, bad, manyan_print(g));
+static void to_graph(ManyanCall *call, const char *op, const char *pos, const char *kind,
+                     ManyanValue *g, ManyanValue **nodes, ManyanValue **edges) {
+    const char *bad = !is_record(g)                      ? "record with a node and an edge field"
+                      : !(*nodes = graph_set(g, "node")) ? "record whose node field is a set"
+                      : !(*edges = graph_set(g, "edge")) ? "record whose edge field is a set"
+                                                         : NULL;
+    if (bad)
+        manyan_fail(call, "The %s argument of %s should be a %s %s, but instead it is:\n%s", pos,
+                    op, kind, bad, manyan_print(g));
 }
 
 static long position(ManyanValue *set, ManyanValue *v) {
@@ -1212,7 +1457,8 @@ static long position(ManyanValue *set, ManyanValue *v) {
         long m = (lo + hi) / 2;
         int c = manyan_compare(manyan_element(set, (size_t)m), v);
         if (!c) return m;
-        if (c < 0) lo = m + 1; else hi = m - 1;
+        if (c < 0) lo = m + 1;
+        else hi = m - 1;
     }
     return -1;
 }
@@ -1232,7 +1478,8 @@ static ManyanValue *connected_components(ManyanCall *call, ManyanValue **a) {
     for (size_t k = 0; k < manyan_size(edges); k++) {
         ManyanValue *e = manyan_elements(manyan_element(edges, k));
         if (!e || manyan_size(e) == 0 || manyan_size(e) > 2) continue;
-        long i = position(nodes, manyan_element(e, 0)), j = position(nodes, manyan_element(e, manyan_size(e) - 1));
+        long i = position(nodes, manyan_element(e, 0)),
+             j = position(nodes, manyan_element(e, manyan_size(e) - 1));
         if (i >= 0 && j >= 0) parent[root(parent, (size_t)j)] = root(parent, (size_t)i);
     }
     Values *members = xcalloc(n + 1, sizeof(Values)), out = {0};
@@ -1247,7 +1494,9 @@ static ManyanValue *connected_components(ManyanCall *call, ManyanValue **a) {
 /* A directed graph's arcs, by the positions of its nodes: those of node i
    go to to[start[i]] .. to[start[i + 1] - 1]. An edge is a pair of nodes;
    another, or one leaving the nodes, is none, as in Graphs' definitions. */
-typedef struct { size_t n, *start, *to; } Arcs;
+typedef struct {
+    size_t n, *start, *to;
+} Arcs;
 
 static Arcs arcs_of(ManyanValue *nodes, ManyanValue *edges, int transpose) {
     size_t n = manyan_size(nodes), m = manyan_size(edges), k = 0;
@@ -1256,11 +1505,13 @@ static Arcs arcs_of(ManyanValue *nodes, ManyanValue *edges, int transpose) {
     for (size_t i = 0; i < m; i++) {
         ManyanValue *e = manyan_element(edges, i);
         if (manyan_kind(e) != MANYAN_TUPLE || manyan_size(e) != 2) continue;
-        from[k] = position(nodes, manyan_value(e, transpose)), to[k] = position(nodes, manyan_value(e, !transpose));
+        from[k] = position(nodes, manyan_value(e, transpose)),
+        to[k] = position(nodes, manyan_value(e, !transpose));
         if (from[k] >= 0 && to[k] >= 0) a.start[from[k] + 2]++, k++;
     }
     for (size_t i = 2; i <= n + 1; i++) a.start[i] += a.start[i - 1];
-    for (size_t i = 0; i < k; i++) a.to[a.start[from[i] + 1]++] = (size_t)to[i];   /* start[f + 1]: f's next arc */
+    for (size_t i = 0; i < k; i++)
+        a.to[a.start[from[i] + 1]++] = (size_t)to[i]; /* start[f + 1]: f's next arc */
     free(from), free(to);
     return a;
 }
@@ -1307,7 +1558,8 @@ static ManyanValue *is_strongly_connected(ManyanCall *call, ManyanValue **a) {
 }
 
 /* Each simple path that path, of n nodes, starts. */
-static void simple_paths(Arcs a, size_t *path, size_t n, char *on, ManyanValue *nodes, Values *out) {
+static void simple_paths(Arcs a, size_t *path, size_t n, char *on, ManyanValue *nodes,
+                         Values *out) {
     ManyanValue **elems = xmalloc(sizeof(ManyanValue *) * n);
     for (size_t i = 0; i < n; i++) elems[i] = manyan_element(nodes, path[i]);
     add(out, manyan_tuple(n, elems));
@@ -1327,7 +1579,8 @@ static ManyanValue *simple_path(ManyanCall *call, ManyanValue **a) {
     size_t *path = xmalloc(sizeof(size_t) * (arcs.n + 1));
     char *on = xcalloc(arcs.n + 1, 1);
     Values out = {0};
-    for (size_t s = 0; s < arcs.n; s++) on[path[0] = s] = 1, simple_paths(arcs, path, 1, on, nodes, &out), on[s] = 0;
+    for (size_t s = 0; s < arcs.n; s++)
+        on[path[0] = s] = 1, simple_paths(arcs, path, 1, on, nodes, &out), on[s] = 0;
     ManyanValue *r = manyan_set(out.n, out.v);
     free(out.v), free(on), free(path), arcs_free(arcs);
     return r;
@@ -1348,7 +1601,9 @@ static void append_line(ManyanCall *call, ManyanValue *file, const char *text) {
 static ManyanValue *csv_write(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path_of(a[2]));
     ManyanValue *vals = to_tuple(a[1]);
-    if (!vals) manyan_fail(call, "The argument of CSVWrite should be a sequence, but instead it is:\n%s", manyan_print(a[1]));
+    if (!vals)
+        manyan_fail(call, "The argument of CSVWrite should be a sequence, but instead it is:\n%s",
+                    manyan_print(a[1]));
     size_t n = manyan_size(vals);
     const char **args = manyan_alloc(sizeof *args * (n + 1));
     for (size_t i = 0; i < n; i++) args[i] = manyan_to_string(manyan_value(vals, i));
@@ -1358,12 +1613,14 @@ static ManyanValue *csv_write(ManyanCall *call, ManyanValue **a) {
 }
 
 /* A line of the record's names, or of its values as TLC writes them, between delimiters. */
-static void write_fields(ManyanCall *call, ManyanValue *file, ManyanValue *r, int names, const char *delim) {
+static void write_fields(ManyanCall *call, ManyanValue *file, ManyanValue *r, int names,
+                         const char *delim) {
     Text t = {0};
     put(&t, "", 0);
     for (size_t i = 0; i < manyan_size(r); i++) {
         if (i) puts_(&t, delim);
-        puts_(&t, names ? manyan_string_value(manyan_key(r, i), NULL) : manyan_to_string(manyan_value(r, i)));
+        puts_(&t, names ? manyan_string_value(manyan_key(r, i), NULL)
+                        : manyan_to_string(manyan_value(r, i)));
     }
     append_line(call, file, t.s);
     free(t.s);
@@ -1373,7 +1630,10 @@ static void write_fields(ManyanCall *call, ManyanValue *file, ManyanValue *r, in
    after a line of their names if headers. */
 static ManyanValue *csv_write_record(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path_of(a[3]));
-    if (!is_record(a[0])) manyan_fail(call, "The argument of CSVWriteRecord should be a record, but instead it is:\n%s", manyan_print(a[0]));
+    if (!is_record(a[0]))
+        manyan_fail(call,
+                    "The argument of CSVWriteRecord should be a record, but instead it is:\n%s",
+                    manyan_print(a[0]));
     if (manyan_is_true(a[2])) write_fields(call, a[3], a[0], 1, manyan_string_value(a[1], NULL));
     write_fields(call, a[3], a[0], 0, manyan_string_value(a[1], NULL));
     return manyan_bool(1);
@@ -1400,7 +1660,7 @@ static char **lines_of(ManyanCall *call, ManyanValue *file, size_t *n) {
         p = eol + (eol < end && *eol == '\r' && eol[1] == '\n') + 1;
         *eol = 0;
     }
-    lines[*n] = t.s;   /* the text, to free */
+    lines[*n] = t.s; /* the text, to free */
     return lines;
 }
 
@@ -1429,7 +1689,9 @@ static void split(ManyanCall *call, const char *line, const char *delimiter, Val
     while (!regexec(&re, p, 1, &m, p > line ? REG_NOTBOL : 0)) {
         const char *start = p + m.rm_so, *end = p + m.rm_eo;
         matched = 1;
-        if (end > line) add(fields, manyan_string(from, (size_t)(start - from))), from = end;   /* none before an empty match at 0 */
+        if (end > line)
+            add(fields, manyan_string(from, (size_t)(start - from))),
+                from = end; /* none before an empty match at 0 */
         if (end > start) p = end;
         else if (*end) p = end + 1;
         else break;
@@ -1444,7 +1706,9 @@ static void split(ManyanCall *call, const char *line, const char *delimiter, Val
 static ManyanValue *csv_read(ManyanCall *call, ManyanValue **a) {
     manyan_io(call, path_of(a[2]));
     ManyanValue *columns = to_tuple(a[0]);
-    if (!columns) manyan_fail(call, "The argument of CSVRead should be a sequence, but instead it is:\n%s", manyan_print(a[0]));
+    if (!columns)
+        manyan_fail(call, "The argument of CSVRead should be a sequence, but instead it is:\n%s",
+                    manyan_print(a[0]));
     size_t n = 0, ncols = manyan_size(columns);
     char **lines = lines_of(call, a[2], &n);
     if (!lines) return manyan_tuple(0, NULL);
@@ -1452,14 +1716,18 @@ static ManyanValue *csv_read(ManyanCall *call, ManyanValue **a) {
     for (size_t i = 0; i < ncols; i++) {
         names[i] = manyan_value(columns, i);
         if (manyan_kind(names[i]) != MANYAN_STRING)
-            manyan_throw(call, "class tlc2.value.impl.%s cannot be cast to class tlc2.value.impl.StringValue (tlc2.value.impl.%s and "
-                            "tlc2.value.impl.StringValue are in unnamed module of loader 'app')", manyan_class(names[i]), manyan_class(names[i]));
+            manyan_throw(call,
+                         "class tlc2.value.impl.%s cannot be cast to class "
+                         "tlc2.value.impl.StringValue (tlc2.value.impl.%s and "
+                         "tlc2.value.impl.StringValue are in unnamed module of loader 'app')",
+                         manyan_class(names[i]), manyan_class(names[i]));
     }
     Values records = {0};
     for (size_t i = 0; i < n; i++) {
         Values fields = {0};
         split(call, lines[i], manyan_string_value(a[1], NULL), &fields);
-        if (fields.n < ncols) manyan_throw(call, "Index %zu out of bounds for length %zu", fields.n, fields.n);
+        if (fields.n < ncols)
+            manyan_throw(call, "Index %zu out of bounds for length %zu", fields.n, fields.n);
         add(&records, manyan_record(ncols, names, fields.v));
         free(fields.v);
     }
@@ -1511,7 +1779,7 @@ static double gamma_p(double a, double x) {
     return exp(-x + a * log(x) - lgamma(a)) * sum;
 }
 
-static double gamma_q(double a, double x) {   /* x >= a + 1: its continued fraction, by Lentz */
+static double gamma_q(double a, double x) { /* x >= a + 1: its continued fraction, by Lentz */
     if (x < a + 1) return 1 - gamma_p(a, x);
     double h = 1 - a + x, small = 1e-50, d = 0, c;
     if (fabs(h) <= small) h = small;
@@ -1536,8 +1804,11 @@ static double *counts(ManyanCall *call, ManyanValue *f) {
     for (size_t i = 0; i < manyan_size(f); i++) {
         ManyanValue *x = manyan_value(f, i);
         if (manyan_kind(x) != MANYAN_INT)
-            manyan_throw(call, "class tlc2.value.impl.%s cannot be cast to class tlc2.value.impl.IntValue (tlc2.value.impl.%s and "
-                            "tlc2.value.impl.IntValue are in unnamed module of loader 'app')", manyan_class(x), manyan_class(x));
+            manyan_throw(call,
+                         "class tlc2.value.impl.%s cannot be cast to class "
+                         "tlc2.value.impl.IntValue (tlc2.value.impl.%s and "
+                         "tlc2.value.impl.IntValue are in unnamed module of loader 'app')",
+                         manyan_class(x), manyan_class(x));
         v[i] = (double)manyan_int_value(x);
     }
     return v;
@@ -1547,15 +1818,20 @@ static double *counts(ManyanCall *call, ManyanValue *f) {
    test keeps that actual is distributed as expected, at the significance
    level alpha, a string. */
 static ManyanValue *chi_square(ManyanCall *call, ManyanValue **a) {
-    for (int i = 0; i < 2; i++)   /* TLC's error that it is not a function fails itself */
+    for (int i = 0; i < 2; i++) /* TLC's error that it is not a function fails itself */
         if (manyan_kind(a[i]) != MANYAN_FUNCTION && manyan_kind(a[i]) != MANYAN_TUPLE)
-            manyan_throw(call, "Cannot invoke \"tlc2.value.impl.Value.toString()\" because \"<local%d>\" is null", i);
+            manyan_throw(
+                call,
+                "Cannot invoke \"tlc2.value.impl.Value.toString()\" because \"<local%d>\" is null",
+                i);
     if (manyan_kind(a[2]) != MANYAN_STRING)
-        manyan_fail(call, "The third argument of ChiSquare should be a StringValue representing a double in (0, .5], but instead it is:\n%s",
-                 manyan_print(a[2]));
+        manyan_fail(call,
+                    "The third argument of ChiSquare should be a StringValue representing a double "
+                    "in (0, .5], but instead it is:\n%s",
+                    manyan_print(a[2]));
     double *e = counts(call, a[0]), *o = counts(call, a[1]);
     size_t n = manyan_size(a[0]), m = manyan_size(a[1]);
-    const char *s = manyan_string_value(a[2], NULL);   /* Double.valueOf */
+    const char *s = manyan_string_value(a[2], NULL); /* Double.valueOf */
     while (*s && (unsigned char)*s <= ' ') s++;
     size_t len = strlen(s);
     while (len && (unsigned char)s[len - 1] <= ' ') len--;
@@ -1563,20 +1839,27 @@ static ManyanValue *chi_square(ManyanCall *call, ManyanValue **a) {
     memcpy(text, s, len);
     double alpha = strtod(text, &end);
     if (end > text && strchr("fFdD", *end) && *end) end++;
-    int number = end > text && !*end && (isdigit((unsigned char)*text) || strchr("+-.", *text) || !strncmp(text, "NaN", 3) || !strncmp(text, "Infinity", 8));
+    int number = end > text && !*end &&
+                 (isdigit((unsigned char)*text) || strchr("+-.", *text) ||
+                  !strncmp(text, "NaN", 3) || !strncmp(text, "Infinity", 8));
     if (!number) manyan_throw(call, len ? "For input string: \"%s\"" : "empty String", text);
-    if (alpha <= 0 || alpha > 0.5) manyan_throw(call, "out of bounds significance level %s, must be between 0 and 0.5", java_number(alpha));
+    if (alpha <= 0 || alpha > 0.5)
+        manyan_throw(call, "out of bounds significance level %s, must be between 0 and 0.5",
+                     java_number(alpha));
     double shape = ((double)n - 1) / 2;
     if (shape <= 0) manyan_throw(call, "shape (%s)", java_number(shape));
     if (n != m) manyan_throw(call, "%zu != %zu", n, m);
     for (size_t i = 0; i < n; i++)
-        if (e[i] <= 0) manyan_throw(call, "%s is smaller than, or equal to, the minimum (0)", java_number(e[i]));
+        if (e[i] <= 0)
+            manyan_throw(call, "%s is smaller than, or equal to, the minimum (0)",
+                         java_number(e[i]));
     for (size_t i = 0; i < n; i++)
         if (o[i] < 0) manyan_throw(call, "%s is smaller than the minimum (0)", java_number(o[i]));
     double sum_e = 0, sum_o = 0, ratio = 1, chi = 0;
     for (size_t i = 0; i < n; i++) sum_e += e[i], sum_o += o[i];
     if (fabs(sum_e - sum_o) > 1e-5) ratio = sum_o / sum_e;
-    for (size_t i = 0; i < n; i++) chi += (o[i] - ratio * e[i]) * (o[i] - ratio * e[i]) / (ratio * e[i]);
+    for (size_t i = 0; i < n; i++)
+        chi += (o[i] - ratio * e[i]) * (o[i] - ratio * e[i]) / (ratio * e[i]);
     double p = 1 - (chi <= 0 ? 0 : gamma_p(shape, chi / 2));
     return manyan_bool(!(p < alpha));
 }
@@ -1651,89 +1934,149 @@ static const char apalache_internal[] =
 int manyan_std_init(void) {
     static int done;
     if (done) return 0;
-    static const struct { const char *module, *name; int arity; ManyanNative fn; const char *java; } natives[] = {
+    static const struct {
+        const char *module, *name;
+        int arity;
+        ManyanNative fn;
+        const char *java;
+    } natives[] = {
         {"IOUtils", "IOEnv", 0, io_env, OVERRIDE("IOUtils", "ioEnv()")},
         {"IOUtils", "atoi", 1, atoi_, OVERRIDE("IOUtils", "atoi(" J_V ")")},
-        {"IOUtils", "IOExec", 1, io_exec, OVERRIDE("IOUtils", "ioExec(" J_V ") throws java.io.IOException,java.lang.InterruptedException")},
-        {"IOUtils", "IOEnvExec", 2, io_env_exec, OVERRIDE("IOUtils", "ioEnvExec(" J_V "," J_V ") throws java.io.IOException,java.lang.InterruptedException")},
+        {"IOUtils", "IOExec", 1, io_exec,
+         OVERRIDE("IOUtils",
+                  "ioExec(" J_V ") throws java.io.IOException,java.lang.InterruptedException")},
+        {"IOUtils", "IOEnvExec", 2, io_env_exec,
+         OVERRIDE("IOUtils", "ioEnvExec(" J_V "," J_V
+                             ") throws java.io.IOException,java.lang.InterruptedException")},
         {"IOUtils", "Serialize", MANYAN_LAZY, serialize,
          "public static synchronized " J_V " tlc2.overrides.IOUtils.textSerialize(" J_EVAL ")"},
-        {"_TLAPlusCounterExample", "Serialize", MANYAN_LAZY, serialize,   /* -dumpTrace tla's, IOUtils' */
+        {"_TLAPlusCounterExample", "Serialize", MANYAN_LAZY,
+         serialize, /* -dumpTrace tla's, IOUtils' */
          "public static synchronized " J_V " tlc2.overrides.IOUtils.textSerialize(" J_EVAL ")"},
         {"SequencesExt", "SetToSeq", 1, set_to_seq, OVERRIDE("SequencesExt", "SetToSeq(" J_V ")")},
-        {"SequencesExt", "FoldSeq", 3, fold_function, OVERRIDE("SequencesExt", "foldSeq(" J_OP "," J_V "," J_V ")")},
-        {"SequencesExt", "SelectInSeq", 2, select_in_seq, OVERRIDE("SequencesExt", "selectInSeq(" J_V "," J_OP ")")},
+        {"SequencesExt", "FoldSeq", 3, fold_function,
+         OVERRIDE("SequencesExt", "foldSeq(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "SelectInSeq", 2, select_in_seq,
+         OVERRIDE("SequencesExt", "selectInSeq(" J_V "," J_OP ")")},
         {"SequencesExt", "SelectInSubSeq", 4, select_in_sub_seq,
          OVERRIDE("SequencesExt", "SelectInSubSeq(" J_V "," J_V "," J_V "," J_OP ")")},
-        {"SequencesExt", "SelectLastInSeq", 2, select_last_in_seq, OVERRIDE("SequencesExt", "selectLastInSeq(" J_V "," J_OP ")")},
+        {"SequencesExt", "SelectLastInSeq", 2, select_last_in_seq,
+         OVERRIDE("SequencesExt", "selectLastInSeq(" J_V "," J_OP ")")},
         {"SequencesExt", "SelectLastInSubSeq", 4, select_last_in_sub_seq,
          OVERRIDE("SequencesExt", "SelectLastInSubSeq(" J_V "," J_V "," J_V "," J_OP ")")},
-        {"SequencesExt", "IsPrefix", 2, is_prefix, OVERRIDE("SequencesExt", "isPrefix(" J_V "," J_V ")")},
-        {"SequencesExt", "SetToSeqs", 1, set_to_seqs, OVERRIDE("SequencesExt", "SetToSeqs(" J_V ")")},
-        {"SequencesExt", "Contains", 2, contains, OVERRIDE("SequencesExt", "Contains(" J_V "," J_V ")")},
-        {"SequencesExt", "LongestCommonPrefix", 1, longest_common_prefix, OVERRIDE("SequencesExt", "longestCommonPrefix(" J_V ")")},
-        {"SequencesExt", "FoldLeft", 3, fold_left, OVERRIDE("SequencesExt", "foldLeft(" J_OP "," J_V "," J_V ")")},
-        {"SequencesExt", "FoldRight", 3, fold_right, OVERRIDE("SequencesExt", "foldRight(" J_OP "," J_V "," J_V ")")},
-        {"SequencesExt", "FoldLeftDomain", 3, fold_left_domain, OVERRIDE("SequencesExt", "foldLeftDomain(" J_OP "," J_V "," J_V ")")},
-        {"SequencesExt", "FoldRightDomain", 3, fold_right_domain, OVERRIDE("SequencesExt", "foldRightDomain(" J_OP "," J_V "," J_V ")")},
-        {"SequencesExt", "ReplaceFirstSubSeq", MANYAN_LAZY, replace_first_sub_seq, OVERRIDE("SequencesExt", "replaceFirstSubSeq(" J_EVAL ")")},
-        {"SequencesExt", "ReplaceAllSubSeqs", MANYAN_LAZY, replace_all_sub_seqs, OVERRIDE("SequencesExt", "replaceAllSubSeq(" J_EVAL ")")},
-        {"SequencesExt", "RemoveFirst", 2, remove_first_elem, OVERRIDE("SequencesExt", "removeFirst(" J_V "," J_V ")")},
-        {"SequencesExt", "RemoveFirstMatch", 2, remove_first_match, OVERRIDE("SequencesExt", "removeFirstMatch(" J_V "," J_OP ")")},
+        {"SequencesExt", "IsPrefix", 2, is_prefix,
+         OVERRIDE("SequencesExt", "isPrefix(" J_V "," J_V ")")},
+        {"SequencesExt", "SetToSeqs", 1, set_to_seqs,
+         OVERRIDE("SequencesExt", "SetToSeqs(" J_V ")")},
+        {"SequencesExt", "Contains", 2, contains,
+         OVERRIDE("SequencesExt", "Contains(" J_V "," J_V ")")},
+        {"SequencesExt", "LongestCommonPrefix", 1, longest_common_prefix,
+         OVERRIDE("SequencesExt", "longestCommonPrefix(" J_V ")")},
+        {"SequencesExt", "FoldLeft", 3, fold_left,
+         OVERRIDE("SequencesExt", "foldLeft(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "FoldRight", 3, fold_right,
+         OVERRIDE("SequencesExt", "foldRight(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "FoldLeftDomain", 3, fold_left_domain,
+         OVERRIDE("SequencesExt", "foldLeftDomain(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "FoldRightDomain", 3, fold_right_domain,
+         OVERRIDE("SequencesExt", "foldRightDomain(" J_OP "," J_V "," J_V ")")},
+        {"SequencesExt", "ReplaceFirstSubSeq", MANYAN_LAZY, replace_first_sub_seq,
+         OVERRIDE("SequencesExt", "replaceFirstSubSeq(" J_EVAL ")")},
+        {"SequencesExt", "ReplaceAllSubSeqs", MANYAN_LAZY, replace_all_sub_seqs,
+         OVERRIDE("SequencesExt", "replaceAllSubSeq(" J_EVAL ")")},
+        {"SequencesExt", "RemoveFirst", 2, remove_first_elem,
+         OVERRIDE("SequencesExt", "removeFirst(" J_V "," J_V ")")},
+        {"SequencesExt", "RemoveFirstMatch", 2, remove_first_match,
+         OVERRIDE("SequencesExt", "removeFirstMatch(" J_V "," J_OP ")")},
         {"SequencesExt", "Suffixes", 1, suffixes, OVERRIDE("SequencesExt", "Suffixes(" J_V ")")},
-        {"SequencesExt", "AllSubSeqs", 1, all_sub_seqs, OVERRIDE("SequencesExt", "AllSubSeqs(" J_V ")")},
-        {"FiniteSetsExt", "FoldSet", 3, fold_set, OVERRIDE("FiniteSetsExt", "foldSet(" J_OP "," J_V ",tlc2.value.impl.Enumerable)")},
-        {"FiniteSetsExt", "Quantify", 2, quantify, OVERRIDE("FiniteSetsExt", "quantify(" J_V "," J_OP ")")},
+        {"SequencesExt", "AllSubSeqs", 1, all_sub_seqs,
+         OVERRIDE("SequencesExt", "AllSubSeqs(" J_V ")")},
+        {"FiniteSetsExt", "FoldSet", 3, fold_set,
+         OVERRIDE("FiniteSetsExt", "foldSet(" J_OP "," J_V ",tlc2.value.impl.Enumerable)")},
+        {"FiniteSetsExt", "Quantify", 2, quantify,
+         OVERRIDE("FiniteSetsExt", "quantify(" J_V "," J_OP ")")},
         {"Functions", "IsInjective", 1, is_injective,
          "public static tlc2.value.impl.BoolValue tlc2.overrides.Functions.IsInjective(" J_V ")"},
-        {"Functions", "AntiFunction", 1, anti_function, OVERRIDE("Functions", "antiFunction(" J_V ")")},
+        {"Functions", "AntiFunction", 1, anti_function,
+         OVERRIDE("Functions", "antiFunction(" J_V ")")},
         {"Combinatorics", "choose", 2, choose, OVERRIDE("Combinatorics", "chse(" J_V "," J_V ")")},
         {"Bitwise", "And", 4, bit_and, BITWISE("And(" J_I "," J_I "," J_I "," J_I ")")},
         {"Bitwise", "Or", 4, bit_or, BITWISE("Or(" J_I "," J_I "," J_I "," J_I ")")},
         {"Bitwise", "Xor", 4, bit_xor, BITWISE("Xor(" J_I "," J_I "," J_I "," J_I ")")},
         {"Bitwise", "Not", 1, bit_not, BITWISE("NotR(" J_I ")")},
         {"Bitwise", "shiftR", 2, shift_r, BITWISE("shiftR(" J_I "," J_I ")")},
-        {"BagsExt", "FoldBag", 3, fold_bag, OVERRIDE("BagsExt", "foldBag(" J_OP "," J_V "," J_V ")")},
-        {"Functions", "FoldFunction", 3, fold_function, OVERRIDE("Functions", "foldFunction(" J_OP "," J_V "," J_V ")")},
+        {"BagsExt", "FoldBag", 3, fold_bag,
+         OVERRIDE("BagsExt", "foldBag(" J_OP "," J_V "," J_V ")")},
+        {"Functions", "FoldFunction", 3, fold_function,
+         OVERRIDE("Functions", "foldFunction(" J_OP "," J_V "," J_V ")")},
         {"Functions", "FoldFunctionOnSet", 4, fold_function_on_set,
          OVERRIDE("Functions", "foldFunctionOnSet(" J_OP "," J_V "," J_V "," J_V ")")},
-        {"SVG", "SVGElemToString", 1, svg_elem_to_string, OVERRIDE("SVG", "SVGElemToString(" J_V ")")},
-        {"SVG", "NodeOfRingNetwork", 5, ring_network, OVERRIDE("SVG", "ringNetwork(" J_I "," J_I "," J_I "," J_I "," J_I ")")},
+        {"SVG", "SVGElemToString", 1, svg_elem_to_string,
+         OVERRIDE("SVG", "SVGElemToString(" J_V ")")},
+        {"SVG", "NodeOfRingNetwork", 5, ring_network,
+         OVERRIDE("SVG", "ringNetwork(" J_I "," J_I "," J_I "," J_I "," J_I ")")},
         {"Json", "JsonDeserialize", 1, json_deserialize,
-         "public static tlc2.value.IValue tlc2.overrides.Json.deserialize(tlc2.value.impl.StringValue) throws java.io.IOException"},
+         "public static tlc2.value.IValue "
+         "tlc2.overrides.Json.deserialize(tlc2.value.impl.StringValue) throws java.io.IOException"},
         {"Json", "ndJsonDeserialize", 1, nd_json_deserialize,
-         "public static tlc2.value.IValue tlc2.overrides.Json.ndDeserialize(tlc2.value.impl.StringValue) throws java.io.IOException"},
-        {"Json", "ToJson", 1, to_json, "public static " J_S " tlc2.overrides.Json.toJson(tlc2.value.IValue) throws java.io.IOException"},
-        {"Json", "ToJsonArray", 1, to_json_array, "public static " J_S " tlc2.overrides.Json.toJsonArray(tlc2.value.IValue) throws java.io.IOException"},
-        {"Json", "ToJsonObject", 1, to_json_object, "public static " J_S " tlc2.overrides.Json.toJsonObject(tlc2.value.IValue) throws java.io.IOException"},
+         "public static tlc2.value.IValue "
+         "tlc2.overrides.Json.ndDeserialize(tlc2.value.impl.StringValue) throws "
+         "java.io.IOException"},
+        {"Json", "ToJson", 1, to_json,
+         "public static " J_S
+         " tlc2.overrides.Json.toJson(tlc2.value.IValue) throws java.io.IOException"},
+        {"Json", "ToJsonArray", 1, to_json_array,
+         "public static " J_S
+         " tlc2.overrides.Json.toJsonArray(tlc2.value.IValue) throws java.io.IOException"},
+        {"Json", "ToJsonObject", 1, to_json_object,
+         "public static " J_S
+         " tlc2.overrides.Json.toJsonObject(tlc2.value.IValue) throws java.io.IOException"},
         {"Json", "JsonSerialize", 2, json_serialize,
-         "public static synchronized tlc2.value.impl.BoolValue tlc2.overrides.Json.serialize(tlc2.value.impl.StringValue," J_V ") throws java.io.IOException"},
+         "public static synchronized tlc2.value.impl.BoolValue "
+         "tlc2.overrides.Json.serialize(tlc2.value.impl.StringValue," J_V
+         ") throws java.io.IOException"},
         {"Json", "ndJsonSerialize", 2, nd_json_serialize,
-         "public static synchronized tlc2.value.impl.BoolValue tlc2.overrides.Json.ndSerialize(tlc2.value.impl.StringValue," J_V ") throws java.io.IOException"},
+         "public static synchronized tlc2.value.impl.BoolValue "
+         "tlc2.overrides.Json.ndSerialize(tlc2.value.impl.StringValue," J_V
+         ") throws java.io.IOException"},
         {"Graphs", "SimplePath", 1, simple_path, OVERRIDE("Graphs", "simplePath(" J_V ")")},
-        {"Graphs", "AreConnectedIn", 3, are_connected_in, OVERRIDE("Graphs", "areConnectedIn(" J_V "," J_V "," J_V ")")},
-        {"Graphs", "IsStronglyConnected", 1, is_strongly_connected, OVERRIDE("Graphs", "isStronglyConnected(" J_V ")")},
+        {"Graphs", "AreConnectedIn", 3, are_connected_in,
+         OVERRIDE("Graphs", "areConnectedIn(" J_V "," J_V "," J_V ")")},
+        {"Graphs", "IsStronglyConnected", 1, is_strongly_connected,
+         OVERRIDE("Graphs", "isStronglyConnected(" J_V ")")},
         {"CSV", "CSVWrite", 3, csv_write,
-         "public static " J_V " tlc2.overrides.CSV.write(" J_S "," J_V "," J_S ") throws java.io.IOException"},
+         "public static " J_V " tlc2.overrides.CSV.write(" J_S "," J_V "," J_S
+         ") throws java.io.IOException"},
         {"CSV", "CSVWriteRecord", 4, csv_write_record,
-         "public static " J_V " tlc2.overrides.CSV.writeRecord(" J_V "," J_S ",tlc2.value.impl.BoolValue," J_S ") throws java.io.IOException"},
+         "public static " J_V " tlc2.overrides.CSV.writeRecord(" J_V "," J_S
+         ",tlc2.value.impl.BoolValue," J_S ") throws java.io.IOException"},
         {"CSV", "CSVRead", 3, csv_read,
-         "public static " J_V " tlc2.overrides.CSV.read(" J_V "," J_S "," J_S ") throws java.io.IOException"},
-        {"CSV", "CSVRecords", 1, csv_records, "public static " J_V " tlc2.overrides.CSV.records(" J_S ") throws java.io.IOException"},
-        {"Statistics", "ChiSquare", 3, chi_square, OVERRIDE("Statistics", "chiSquare(" J_V "," J_V "," J_V ")")},
+         "public static " J_V " tlc2.overrides.CSV.read(" J_V "," J_S "," J_S
+         ") throws java.io.IOException"},
+        {"CSV", "CSVRecords", 1, csv_records,
+         "public static " J_V " tlc2.overrides.CSV.records(" J_S ") throws java.io.IOException"},
+        {"Statistics", "ChiSquare", 3, chi_square,
+         OVERRIDE("Statistics", "chiSquare(" J_V "," J_V "," J_V ")")},
         {"UndirectedGraphs", "ConnectedComponents", 1, connected_components,
          OVERRIDE("UndirectedGraphs", "connectedComponents(" J_V ")")},
     };
     /* Those that read or write the environment or a file (manyan_io); the others are pure. */
-    static const ManyanNative io[] = {io_env, io_exec, io_env_exec, json_deserialize, nd_json_deserialize, json_serialize,
-                                      nd_json_serialize, csv_write, csv_write_record, csv_read, csv_records};
+    static const ManyanNative io[] = {
+        io_env,         io_exec,           io_env_exec, json_deserialize, nd_json_deserialize,
+        json_serialize, nd_json_serialize, csv_write,   csv_write_record, csv_read,
+        csv_records};
     for (size_t i = 0; i < sizeof natives / sizeof *natives; i++) {
         int pure = natives[i].arity != MANYAN_LAZY;
         for (size_t k = 0; k < sizeof io / sizeof *io; k++) pure &= natives[i].fn != io[k];
-        if (manyan_define(natives[i].module, natives[i].name, natives[i].arity | (pure ? MANYAN_PURE : 0), natives[i].fn, natives[i].java)) return -1;
+        if (manyan_define(natives[i].module, natives[i].name,
+                          natives[i].arity | (pure ? MANYAN_PURE : 0), natives[i].fn,
+                          natives[i].java))
+            return -1;
     }
-    if (manyan_module("__apalache_folds", apalache_folds) || manyan_module("__apalache_internal", apalache_internal) ||
-        manyan_module("Apalache", apalache)) return -1;
+    if (manyan_module("__apalache_folds", apalache_folds) ||
+        manyan_module("__apalache_internal", apalache_internal) ||
+        manyan_module("Apalache", apalache))
+        return -1;
     done = 1;
     return 0;
 }

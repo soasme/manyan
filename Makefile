@@ -81,6 +81,11 @@ endif
 SRC = manyan.c manyan-std.c
 HDR = manyan.h manyan-std.h
 
+.PHONY: format
+
+format:
+	clang-format -i $(SRC) $(HDR) $(wildcard tests/*.c)
+
 manyan: $(SRC) $(HDR)
 ifeq ($(PGO_TOOLS),)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
