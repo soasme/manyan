@@ -187,6 +187,31 @@ Everything else is proved against it. `lean/Manyanlib/Ref/Audit.lean`
 fails the build if a headline theorem rests on an axiom beyond Lean's
 three (`propext`, `Classical.choice`, `Quot.sound`).
 
+### Types
+
+`Manyanlib.Types` says what a type annotation means and proves it of the
+rules that give types: `x : T` is `x \in T`.
+
+- `Ty`: the types of the Manyan Type Annotation Standard
+  but `Real` and operator types. `Ty.den M ν T` is the set `T` is in the
+  model `M`, where `ν` gives each type variable and uninterpreted type a
+  set, and each row its fields.
+- `HasTy K Γ e T`: the rules by which `e` has the type `T`, its names of
+  the types in `Γ`. `K s C` holds where the string `s` is of the
+  uninterpreted type `C`.
+- `hasTy_sound`: if `HasTy K Γ e T`, `e`'s names have values in their
+  types, and `M.Need` holds of `e`, then `e`'s value is in `T`, in every
+  model of TLAPS's axioms. `M.Need` says each partial operator whose value
+  matters is applied where it is defined: `x \in DOMAIN f` for `f[x]`,
+  `s # <<>>` for `Head(s)`. It is `False` of a form no rule types.
+- `typedRows`: the rows of the standard's §6 the rules cover, by number,
+  and `typedRows_typed`, that each has its type.
+
+Not covered: operators with parameters, recursive functions,
+`SelectSeq`, variants' and options' operators, `EXCEPT` of a path or of
+more than one key, `Real`, and temporal operators. Nothing is claimed of
+an expression that uses them.
+
 ## Modules
 
 `import Manyanlib` imports all of these. `Manyanlib.Eval` alone builds
@@ -200,6 +225,7 @@ no proofs.
 | `Manyanlib.Check` | `check`, `Result`, `Verdict`; `proofReport` |
 | `Manyanlib.Semantics` | the trusted specification: `Model`, `Moment`, `consistent` |
 | `Manyanlib.Theorems` | `eval_sound`, `equal_sound`, `inFragment`; the `written_*` theorems |
+| `Manyanlib.Types` | `Ty`, `Assign`, `HasTy`, `hasTy_sound`; `typedRows`, `typedRows_typed` |
 
 ## Stability
 

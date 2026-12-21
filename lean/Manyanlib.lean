@@ -4,6 +4,7 @@ import Manyanlib.Load
 import Manyanlib.Check
 import Manyanlib.Semantics
 import Manyanlib.Theorems
+import Manyanlib.Types
 
 /-!
 # Manyanlib
@@ -19,6 +20,8 @@ TLA⁺'s semantics in Lean, and `manyan-sem`'s answers proved against it.
 * `Manyanlib.Semantics`: the trusted specification, TLAPS's object logic.
 * `Manyanlib.Theorems`: `eval_sound`, `equal_sound`, and the theorems of
   a module's verdicts.
+* `Manyanlib.Types`: the set each type is, and `hasTy_sound`: a
+  well-typed expression's value is in its type.
 
 The names in `Manyanlib` are the library's API, kept stable across
 releases; `Manyanlib.Ref.*` is the implementation behind them.

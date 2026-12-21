@@ -334,6 +334,9 @@ theorem inTys_bind {M : Model U} {ν : Assign U} {Γ : Tys} {ρ : Scope U} {σ} 
     M.InTys ν ((x, T) :: Γ) ((x, .exp fun _ => u) :: ρ) ((x, fun _ => True) :: σ) m :=
   ⟨inTys_cons_at (fun _ => hu) f.1, fun hp => inTys_cons_at (fun _ => hu) (f.2 hp)⟩
 
+theorem inTys_nil {M : Model U} {ν : Assign U} {ρ : Scope U} {σ} {m : Moment U} : M.InTys ν [] ρ σ m :=
+  ⟨fun _ _ h => (by cases h), fun _ _ _ h => (by cases h)⟩
+
 theorem lookup_std {M : Model U} {ρ : Scope U} (s : M.Std ρ) {o : _root_.String} (ho : o ∈ builtins)
     (hp : o ∉ prelude.map (·.1)) : ρ.lookup o = none := by rw [s.1 o ho, preludeScope_none hp]
 

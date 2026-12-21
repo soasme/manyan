@@ -57,6 +57,7 @@ example {e : Expr} {v : Val} (hc : inFragment e = true) (h : eval e = .value v) 
 | `Manyanlib.Check` | `check`: a model's verdict as TLC's (`Result`, `Verdict`); `proofReport`: which verdicts are theorems |
 | `Manyanlib.Semantics` | the trusted specification: `Model`, its `Axioms`, `den`, `sem`, `modSem`; `consistent` |
 | `Manyanlib.Theorems` | `eval_sound`, `equal_sound`, `inFragment`; `written_*`, of a module's verdicts as written |
+| `Manyanlib.Types` | `Ty`, the set each type is; `hasTy_sound`: a well-typed expression's value is in its type; `typedRows`, the standard's rows proved |
 
 `import Manyanlib` takes all of them; `Manyanlib.Eval` alone builds no
 proofs. The names in `Manyanlib` are the API, kept from release to
