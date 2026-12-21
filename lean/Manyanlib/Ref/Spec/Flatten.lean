@@ -644,15 +644,14 @@ theorem unitsFlat_plain {mods : List Module} : ∀ {n : _root_.Nat} {m : Module}
       cases hN
 
 /-- Of a module that, with each it extends, has no instances, no `LOCAL`
-definitions and no `$capture`, its flattening naming each definition once
-and none mentioning a name of a module it does not extend: what `ref`
-reads of it (`flattenParts`, then `sem`) is what it means as written
-(`modSem`), of every expression. -/
-theorem flatten_extends {mods : List Module} {n : _root_.Nat} {m fm : Module} (hp : Plain mods n m)
-    (hfl : flattenParts mods m [] n = .ok fm) (hnd : (fm.defs.map (·.1)).Nodup)
-    (hs : Scoped mods (fm.defs.map (·.1)) n m) (hl : Later fm.defs) (κ : Scope U) (e : Expr) :
-    M.modSem mods n m κ e = M.sem κ fm.defs e := by
-  rw [(flatten_plain hp hfl).1] at hnd hs hl ⊢
+definitions and no `$capture`, its definitions and those of the modules
+it extends (`flatPlain`) naming each once and none mentioning a name of
+a module it does not extend: what it means as written (`modSem`) is what
+it means in those definitions, of every expression. -/
+theorem modSem_flat {mods : List Module} {n : _root_.Nat} {m : Module} (hp : Plain mods n m)
+    (hnd : ((flatPlain mods n m).map (·.1)).Nodup) (hs : Scoped mods ((flatPlain mods n m).map (·.1)) n m)
+    (hl : Later (flatPlain mods n m)) (κ : Scope U) (e : Expr) :
+    M.modSem mods n m κ e = M.sem κ (flatPlain mods n m) e := by
   unfold modSem sem
   rw [M.defined_seq (unitsFlat_plain hp hl), scopeRec_flat hl, List.append_assoc]
   refine den_agree e fun x _ => ?_
@@ -663,5 +662,14 @@ theorem flatten_extends {mods : List Module} {n : _root_.Nat} {m fm : Module} (h
   · have hA : x ∉ ((M.definedSeq mods n m (κ ++ M.preludeScope)).map (·.2)).map (·.1) := by
       rw [List.map_map]; exact fun h => hx (((defined_plain hp).2 x).1 h)
     rw [lookup_app_not hA, scopeOf_lookup hx]
+
+/-- `modSem_flat` of what `ref` flattens `m` to (`flattenParts`, then
+`sem`). -/
+theorem flatten_extends {mods : List Module} {n : _root_.Nat} {m fm : Module} (hp : Plain mods n m)
+    (hfl : flattenParts mods m [] n = .ok fm) (hnd : (fm.defs.map (·.1)).Nodup)
+    (hs : Scoped mods (fm.defs.map (·.1)) n m) (hl : Later fm.defs) (κ : Scope U) (e : Expr) :
+    M.modSem mods n m κ e = M.sem κ fm.defs e := by
+  rw [(flatten_plain hp hfl).1] at hnd hs hl ⊢
+  exact modSem_flat hp hnd hs hl κ e
 
 end Manyanlib.Ref.Spec.Model

@@ -445,8 +445,8 @@ def prove (args : List String) : IO UInt32 := do
   let [mPath] := args | throw (IO.userError "usage: manyan-sem prove M.tla")
   let text ← IO.FS.readFile mPath
   let (m, mods) ← Manyanlib.load mPath (← library.get)
-  match theoremsOf text with
-  | .ok ts => IO.print (goalsLean mods m ts)
+  match theoremsOf text >>= goalsLean mods m with
+  | .ok out => IO.print out
   | .error why => IO.println s!"error: {why}"
   pure 0
 

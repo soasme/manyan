@@ -287,6 +287,7 @@ namespace Manyanlib.Ref
 #assert_axioms law_always_now law_always_always law_leadsto law_leadsto_refl law_wf law_sf law_sf_wf
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
-#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den
+#assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
+#assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
 
 end Manyanlib.Ref

@@ -289,17 +289,15 @@ end
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
-def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : String := Id.run do
+def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
+  if !m.arities.isEmpty then throw "operator constants: not yet"
   let ns := leanName m.name
-  let consts := m.consts.map fun c => match m.arities.lookup c with
-    | some _ => s!"({c.quote}, .op (o {c.quote}))"
-    | none => s!"({c.quote}, .exp fun _ => c {c.quote})"
-  let mut out := s!"import Manyanlib.Ref.Spec.Instance
+  let mut out := s!"import Manyanlib.Ref.Spec.FlatCheck
 import Manyanlib.Ref.Spec.Induction
 
 /-! Goals of the theorems of module {m.name}, one for each step of their
-proofs: of every model of TLAPS's axioms, each constant of any meaning
-(`c`, `o`) the assumptions hold of. Written by `manyan-sem prove`. -/
+proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
+the assumptions hold of. Written by `manyan-sem prove`. -/
 
 set_option linter.unusedVariables false
 
@@ -312,39 +310,51 @@ def m : Module :=
 def mods : List Module := [
   {",\n  ".intercalate (mods.map moduleLit)}]
 
-/-- The constants: `c` gives each its value, `o` each operator constant its meaning. -/
-noncomputable def κ \{U : Type} (c : _root_.String → U) (o : _root_.String → List (Arg U) → Exp U) : Scope U := [{", ".intercalate consts}]
+/-- The constants, each `c`'s value of it. -/
+noncomputable def κ \{U : Type} (c : _root_.String → U) : Scope U :=
+  m.consts.map fun y => (y, .exp fun _ => c y)
 
 /-- What `e` means in the module as written. -/
-noncomputable def sem \{U : Type} (M : Model U) (c : _root_.String → U) (o : _root_.String → List (Arg U) → Exp U)
-    (e : Expr) : Exp U := M.modSem mods (mods.length + 1) m (κ c o) e
+noncomputable def sem \{U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Exp U :=
+  M.modSem mods (mods.length + 1) m (κ c) e
+
+/-- The definitions of the module and of those it extends, in order. -/
+def D : List (_root_.String × List _root_.String × Expr) := flatPlain mods (mods.length + 1) m
+
+/-- The scope they make. -/
+noncomputable def S \{U : Type} (M : Model U) (c : _root_.String → U) : Scope U :=
+  M.scopeOf (κ c ++ M.preludeScope) D
+
+/-- The module as written means what its definitions do. -/
+theorem sem_eq \{U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : sem M c e = M.den (S M c) e := by
+  rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) (by decide +kernel) (scoped?_sound (by decide +kernel))
+    (laterUses?_sound (by decide +kernel)), Model.sem, scopeRec_flat (laterUses?_sound (by decide +kernel))]
+  rfl
 
 /-- `e` holds of every two states. -/
-def Valid \{U : Type} (M : Model U) (c : _root_.String → U) (o : _root_.String → List (Arg U) → Exp U)
-    (e : Expr) : Prop := ∀ s t, M.holds (sem M c o e \{ cur := s, nxt := t })
+def Valid \{U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Prop :=
+  ∀ s t, M.holds (sem M c e \{ cur := s, nxt := t })
 
 /-- The assumptions hold. -/
-def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) (o : _root_.String → List (Arg U) → Exp U) : Prop := {if m.assumes.isEmpty then "True" else " ∧ ".intercalate (m.assumes.map fun a => s!"Valid M c o ({exprLit a})")}
+def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
+  {if m.assumes.isEmpty then "True" else " ∧ ".intercalate (m.assumes.map fun a => s!"Valid M c ({exprLit a})")}
 "
   let mut k := 0
   for t in ts do
     k := k + 1
     let base := t.name.getD s!"thm{k}"
-    let gs := proofGoals base [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf
-    let names := ts.filterMap (·.name)
-    for g in gs do
-      let hyps := g.facts.map fun f => s!"\n    (h_{f} : Valid M c o claim_{f})"
+    for g in proofGoals base [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
+      let hyps := g.facts.map fun f => s!"\n    (h_{f} : Valid M c claim_{f})"
       let stmt := match invShape m g.claim with
-        | some (i, n, v, p) => some s!"∀ b, M.holds (sem M c o ({exprLit i}) (stepAt b 0)) →
-      (∀ k, M.holds (sem M c o (.op \"[A]_\" [{exprLit n}, {exprLit v}]) (stepAt b k))) →
-      ∀ k, M.holds (sem M c o ({exprLit p}) (stepAt b k))"
-        | none => if hasTemporal g.claim then none else some s!"Valid M c o claim_{g.name}"
+        | some (i, n, v, p) => some s!"∀ b, M.holds (sem M c ({exprLit i}) (stepAt b 0)) →
+      (∀ k, M.holds (sem M c (.op \"[A]_\" [{exprLit n}, {exprLit v}]) (stepAt b k))) →
+      ∀ k, M.holds (sem M c ({exprLit p}) (stepAt b k))"
+        | none => if hasTemporal g.claim then none else some s!"Valid M c claim_{g.name}"
       out := out ++ s!"\n/-- {g.text} -/\ndef claim_{g.name} : Expr :=\n  {exprLit g.claim}\n"
       match stmt with
       | some st => out := out ++
-          s!"\ntheorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U) (o : _root_.String → List (Arg U) → Exp U)\n    (h : M.Axioms) (hA : Assumed M c o){String.join hyps} :\n    {st} := by\n  sorry\n"
+          s!"\ntheorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st} := by\n  sorry\n"
       | none => out := out ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
-    let _ := names
-  out ++ s!"\nend {ns}\n"
+  return out ++ s!"\nend {ns}\n"
 
 end Manyanlib.Ref
