@@ -1,3 +1,48 @@
+Unreleased:
+
+- manyan-sem: with a constraint, a property that is a conjunction or a
+  state predicate could be said to hold though a part of it is violated.
+  Each conjunct that is a state predicate, `[]P` or `[][A]_v` is now
+  checked on each initial state, state or step found, as TLC checks it;
+  only a property that was one `[]P` or `[][A]_v` was
+  (`tests/ref/ConstrainedParts`).
+- Manyanlib.Types: what a type annotation means, `x : T` as `x \in T`, and
+  the theorem that a well-typed expression has its value in its type in
+  every model of TLAPS's axioms, where its partial operators are applied
+  within their domains (`hasTy_sound`). 80 rows of the type annotation
+  standard are stated and typed in Lean (`typedRows`).
+- manyan-sem: `(-1)^(2^70)`, `1^(2^70)` and `0^(2^70)` are 1, 1 and 0,
+  where it crashed (Lean's runtime refuses so large an exponent).
+- manyan-sem proof: each line that says "proved" is built from the theorem
+  that proves it, so one no theorem backs does not compile. Two said
+  "proved" without one, and now say "not proved": deadlock, of a
+  specification with no next-state action, and the loop of a trace whose
+  loop index is past its end.
+- manyan-sem: a parse error names the token as written (`unexpected \X`,
+  not `unexpected Manyanlib.Ref.Tok.sym "\\X"`), and a file or module it
+  cannot find or read is an `error:` line, not an uncaught exception.
+- manyan-sem proof: each `not proved` of deadlock or a property says why.
+- manyan-sem proof: a model that extends a module with `LOCAL`
+  definitions is proved as written: flattening renames them apart
+  (`N$x`), and each other name means what it does in the module as
+  written (`hide_lookup`, `ext_lookupL`). 12 lines of tests/spec gain
+  "as written" (Bitwise of the community modules, `modules/extends`,
+  `recursive_local_hidden`); `tests/ref/ExtLocal` pins it.
+- manyan-sem proof: a configuration's `Op <- Test` where manyan-sem finds
+  no value for `Op` (it takes arguments, or `Test` is of a state) is proved
+  as written: `Op` an operator constant that means `Test`'s definition
+  read in the module as written (`opSubsts?`, `scopeOf_ops`). 21 lines of
+  tests/spec gain "as written" (`config/constants`, `substitute_java`,
+  `tlc/etest7`, five of ValidationTestSuite's `ConstantRank1`);
+  `tests/ref/SubstOpen` pins it.
+- manyan-sem proof: an expression that names what flattening defines of an
+  instance's substitution, `Q!$c` of `Q == INSTANCE N WITH c <- e`, is
+  proved as written, read with `LET Q!$c == e` around it: a refinement
+  property `Refines == Q!Spec`, and a specification or invariant of an
+  instance's (`wrapLets`, `den_lets`). `tests/ref/RefineMap` pins it.
+- lean/: 48 laws of *Specifying Systems* (chapters 8, 14, 16 and 17) proved
+  of the definition the proofs rest on (`Manyanlib/Ref/Spec/Laws.lean`).
+
 2026-12-22 0.33.0:
 
 - Wrong verdicts, fixed; each came without a warning, in the default mode
@@ -159,48 +204,6 @@
   - Under `SYMMETRY` or a `VIEW`, a temporal property's counterexample may
     name an action that did not take the step it prints; its states and
     the verdict are right.
-- Manyanlib.Types: what a type annotation means, `x : T` as `x \in T`, and
-  the theorem that a well-typed expression has its value in its type in
-  every model of TLAPS's axioms, where its partial operators are applied
-  within their domains (`hasTy_sound`). 80 rows of the type annotation
-  standard are stated and typed in Lean (`typedRows`).
-- manyan-sem: `(-1)^(2^70)`, `1^(2^70)` and `0^(2^70)` are 1, 1 and 0,
-  where it crashed (Lean's runtime refuses so large an exponent).
-- manyan-sem proof: each line that says "proved" is built from the theorem
-  that proves it, so one no theorem backs does not compile. Two said
-  "proved" without one, and now say "not proved": deadlock, of a
-  specification with no next-state action, and the loop of a trace whose
-  loop index is past its end.
-- manyan-sem: a parse error names the token as written (`unexpected \X`,
-  not `unexpected Manyanlib.Ref.Tok.sym "\\X"`), and a file or module it
-  cannot find or read is an `error:` line, not an uncaught exception.
-- manyan-sem proof: each `not proved` of deadlock or a property says why.
-- manyan-sem proof: a model that extends a module with `LOCAL`
-  definitions is proved as written: flattening renames them apart
-  (`N$x`), and each other name means what it does in the module as
-  written (`hide_lookup`, `ext_lookupL`). 12 lines of tests/spec gain
-  "as written" (Bitwise of the community modules, `modules/extends`,
-  `recursive_local_hidden`); `tests/ref/ExtLocal` pins it.
-- manyan-sem proof: a configuration's `Op <- Test` where manyan-sem finds
-  no value for `Op` (it takes arguments, or `Test` is of a state) is proved
-  as written: `Op` an operator constant that means `Test`'s definition
-  read in the module as written (`opSubsts?`, `scopeOf_ops`). 21 lines of
-  tests/spec gain "as written" (`config/constants`, `substitute_java`,
-  `tlc/etest7`, five of ValidationTestSuite's `ConstantRank1`);
-  `tests/ref/SubstOpen` pins it.
-- manyan-sem proof: an expression that names what flattening defines of an
-  instance's substitution, `Q!$c` of `Q == INSTANCE N WITH c <- e`, is
-  proved as written, read with `LET Q!$c == e` around it: a refinement
-  property `Refines == Q!Spec`, and a specification or invariant of an
-  instance's (`wrapLets`, `den_lets`). `tests/ref/RefineMap` pins it.
-- lean/: 48 laws of *Specifying Systems* (chapters 8, 14, 16 and 17) proved
-  of the definition the proofs rest on (`Manyanlib/Ref/Spec/Laws.lean`).
-- manyan-sem: with a constraint, a property that is a conjunction or a
-  state predicate could be said to hold though a part of it is violated.
-  Each conjunct that is a state predicate, `[]P` or `[][A]_v` is now
-  checked on each initial state, state or step found, as TLC checks it;
-  only a property that was one `[]P` or `[][A]_v` was
-  (`tests/ref/ConstrainedParts`).
 
 2026-12-21 0.32.3:
 
