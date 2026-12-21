@@ -1,6 +1,7 @@
 import Manyanlib.Ref.Spec.FlatCheck
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
+import Manyanlib.Ref.Spec.Liveness
 
 /-! Goals of the theorems of module MutexWrong, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
@@ -406,6 +407,27 @@ theorem inv1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v p : Expr}
   exact inv_rule_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
     (hv _ h1) (hv _ h2) (hv _ h3) b h0 hb k
 
+/-- WF1: `Init /\\ [][N]_v /\\ WF_v(A) => (P ~> Q)` of its three
+premises, `P` and `Q` state predicates. -/
+theorem wf1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]]))
+    (h2 : Valid M c (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]]))
+    (h3 : Valid M c (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]])) :
+    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op "[A]_" [n, v]) (stepAt b k))) →
+      M.WF (sem M c a) (sem M c v) b →
+      ∀ k, M.holds (sem M c p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c q (stepAt b j)) := by
+  intro b h0 hb hwf k hk
+  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
+    fun e hv s t => by rw [← sem_eq]; exact hv s t
+  have hs : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"],
+      (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains o = false := by
+    decide +kernel
+  rw [sem_eq] at hb hwf hk ⊢
+  rw [sem_eq] at hwf
+  exact wf1_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hP)
+    (by unfold S κ; exact statePred_of_check hQ) (hv _ h1) (hv _ h2) (hv _ h3) b hb hwf k hk
+
 theorem const_N {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "N" = some (.exp fun _ => c "N") :=
   scope_const (by decide +kernel) (by decide +kernel)
@@ -515,7 +537,7 @@ def claim_Safety_qed : Expr :=
 syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Safety_11, claim_Safety_12, claim_Safety_13, claim_Safety_qed, const_N, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, none_15, none_16, none_17, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Safety_11, claim_Safety_12, claim_Safety_13, claim_Safety_qed, const_N, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, none_15, none_16, none_17, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/

@@ -250,6 +250,39 @@ def invShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) : O
     | _, _ => none
   | _ => none
 
+/-- The conjuncts of a temporal `e`, its names unfolded where they must
+be; one not temporal as it is written. -/
+partial def conjuncts (m : Module) (ok : String → Bool) (e : Expr) : List Expr :=
+  match unfoldTop m ok e with
+  | e'@(.op "/\\" [a, b]) => if hasTemporal e' then conjuncts m ok a ++ conjuncts m ok b else [e]
+  | e' => if hasTemporal e' then [e'] else [e]
+
+/-- `Init /\ [][N]_v /\ WF_v(A) => (P ~> Q)` of the claim, its names
+unfolded where they must be: `(Init, N, v, A, P, Q)`. -/
+def wfShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) :
+    Option (Expr × Expr × Expr × Expr × Expr × Expr) :=
+  match unfoldTop m ok e with
+  | .op "=>" [s, g] => match unfoldTop m ok g with
+    | .op "~>" [p, q] => do
+      let cs := conjuncts m ok s
+      let (n, v) ← cs.findSome? fun | .op "[]" [.op "[A]_" [n, v]] => some (n, v) | _ => none
+      let a ← cs.findSome? fun
+        | .op "WF_" [v', a] => if print v' == print v then some a else none
+        | _ => none
+      let i ← match cs.filter (!hasTemporal ·) with | [i] => some i | _ => none
+      if cs.length != 3 || hasTemporal n || hasTemporal v || hasTemporal a || hasTemporal p || hasTemporal q then none
+      else some (i, n, v, a, p, q)
+    | _ => none
+  | _ => none
+
+/-- Of the cited steps, the three WF1 needs for `[][n]_v /\ WF_v(a) => (p ~> q)`. -/
+def wf1Of (facts : List (String × Expr)) (n v a p q : Expr) : Option (String × String × String) := do
+  let find (c : Expr) := (facts.find? fun (_, c') => print c' == print c).map (·.1)
+  let f1 ← find (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]])
+  let f2 ← find (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]])
+  let f3 ← find (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]])
+  pure (f1, f2, f3)
+
 /-- Of the cited steps `(name, claim)`, the three INV1 needs for
 `i /\\ [][n]_v => []p`: `i => I`, `I /\\ [n]_v => I'`, `I => p`. -/
 def inv1Of (facts : List (String × Expr)) (i n v p : Expr) : Option (Expr × String × String × String) :=
@@ -319,6 +352,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let mut out := s!"import Manyanlib.Ref.Spec.FlatCheck
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
+import Manyanlib.Ref.Spec.Liveness
 
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
@@ -396,6 +430,27 @@ theorem inv1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v p : Exp
   rw [sem_eq] at h0 hb ⊢
   exact inv_rule_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
     (hv _ h1) (hv _ h2) (hv _ h3) b h0 hb k
+
+/-- WF1: `Init /\\\\ [][N]_v /\\\\ WF_v(A) => (P ~> Q)` of its three
+premises, `P` and `Q` state predicates. -/
+theorem wf1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"[A]_\" [n, v]], .op \"\\\\/\" [.op \"'\" [p], .op \"'\" [q]]]))
+    (h2 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"<<A>>_\" [.op \"/\\\\\" [n, a], v]], .op \"'\" [q]]))
+    (h3 : Valid M c (.op \"=>\" [p, .op \"ENABLED\" [.op \"<<A>>_\" [a, v]]])) :
+    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op \"[A]_\" [n, v]) (stepAt b k))) →
+      M.WF (sem M c a) (sem M c v) b →
+      ∀ k, M.holds (sem M c p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c q (stepAt b j)) := by
+  intro b h0 hb hwf k hk
+  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e \{ cur := s, nxt := t }) :=
+    fun e hv s t => by rw [← sem_eq]; exact hv s t
+  have hs : ∀ o ∈ [\"=>\", \"/\\\\\", \"\\\\/\", \"'\", \"[A]_\", \"<<A>>_\", \"ENABLED\"],
+      (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains o = false := by
+    decide +kernel
+  rw [sem_eq] at hb hwf hk ⊢
+  rw [sem_eq] at hwf
+  exact wf1_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hP)
+    (by unfold S κ; exact statePred_of_check hQ) (hv _ h1) (hv _ h2) (hv _ h3) b hb hwf k hk
 "
   let D := flatPlain mods (mods.length + 1) m
   let mut claims := ""
@@ -415,7 +470,12 @@ theorem inv1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v p : Exp
         | some (i, n, v, p) => some s!"∀ b, M.holds (sem M c ({exprLit i}) (stepAt b 0)) →
       (∀ k, M.holds (sem M c (.op \"[A]_\" [{exprLit n}, {exprLit v}]) (stepAt b k))) →
       ∀ k, M.holds (sem M c ({exprLit p}) (stepAt b k))"
-        | none => if hasTemporal g.claim then none else some s!"Valid M c claim_{g.name}"
+        | none => match wfShape m g.claim with
+          | some (i, n, v, a, p, q) => some s!"∀ b, M.holds (sem M c ({exprLit i}) (stepAt b 0)) →
+      (∀ k, M.holds (sem M c (.op \"[A]_\" [{exprLit n}, {exprLit v}]) (stepAt b k))) →
+      M.WF (sem M c ({exprLit a})) (sem M c ({exprLit v})) b →
+      ∀ k, M.holds (sem M c ({exprLit p}) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c ({exprLit q}) (stepAt b j))"
+          | none => if hasTemporal g.claim then none else some s!"Valid M c claim_{g.name}"
       claims := claims ++ s!"\n/-- {g.text} -/\ndef claim_{g.name} : Expr :=\n  {exprLit g.claim}\n"
       claimNames := claimNames ++ [s!"claim_{g.name}"]
       claimOf := claimOf ++ [(g.name, g.claim)]
@@ -425,7 +485,11 @@ theorem inv1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v p : Exp
         | some (i, n, v, p) => match inv1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
           | some (inv, f1, f2, f3) => s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) h_{f1} h_{f2} h_{f3}\n"
           | none => " := by\n  sorry\n"
-        | none => s!" := by\n  first | tla [{lookups}] | sorry\n"
+        | none => match wfShape m g.claim (g.defs.contains ·) with
+          | some (_, n, v, a, p, q) => match wf1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) n v a p q with
+            | some (f1, f2, f3) => s!" :=\n  wf1 M c (by decide +kernel) (by decide +kernel) h_{f1} h_{f2} h_{f3}\n"
+            | none => " := by\n  sorry\n"
+          | none => s!" := by\n  first | tla [{lookups}] | sorry\n"
       match stmt with
       | some st =>
         thms := thms ++
@@ -481,7 +545,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     (S M c).lookup {x.quote} = none := S_none M c _ (by decide +kernel)\n"
   out := out ++ claims
   let lemmas := ["↓ Model.den_record", "↓ Model.den_recordSet", "Valid", "sem_eq", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
-    "String.reduceBEq", "ite_true", "ite_false", "prim_other", "actOps", "free_var", "prim_prime", "prim_unchanged", "prim_box", "prime_step",
+    "String.reduceBEq", "ite_true", "ite_false", "prim_other", "actOps", "free_var", "prim_prime", "prim_unchanged", "prim_box", "prim_angle", "prim_enabled", "prime_step",
     "Model.bindParams", "List.zip", "List.zipWith_cons_cons", "List.zipWith_nil_left", "List.zipWith_nil_right",
     "List.length_cons", "List.length_nil", "List.replicate_zero", "List.cons_append", "List.nil_append", "List.append_nil",
     "List.map_cons", "List.map_nil", "Nat.reduceAdd", "Nat.reduceSub", "Model.Arg.toExp",

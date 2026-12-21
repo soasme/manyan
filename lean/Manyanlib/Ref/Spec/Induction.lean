@@ -496,6 +496,10 @@ theorem free_var {x : _root_.String} (hx : x ∉ ["Nat", "Int", "BOOLEAN", "STRI
 theorem prim_prime (a : Exp U) : M.prim "'" [a] = M.prime a := rfl
 theorem prim_unchanged (a : Exp U) : M.prim "UNCHANGED" [a] = fun m => M.eq (M.prime a m) (a m) := rfl
 theorem prim_box (a v : Exp U) : M.prim "[A]_" [a, v] = fun m => M.disj (a m) (M.eq (M.prime v m) (v m)) := rfl
+theorem prim_angle (a v : Exp U) : M.prim "<<A>>_" [a, v] = fun m => M.conj (a m) (M.not (M.eq (M.prime v m) (v m))) :=
+  rfl
+theorem prim_enabled (a : Exp U) :
+    M.prim "ENABLED" [a] = fun m => M.ofProp (∃ t, M.holds (a { cur := m.cur, nxt := t })) := rfl
 
 /-- `e'` at a step from `s` to `t`: `e` at `t`. -/
 theorem prime_step (e : Exp U) (s t : _root_.String → U) :

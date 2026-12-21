@@ -1,3 +1,4 @@
+import Lean
 import Manyanlib.Ref.Spec.Laws
 import Manyanlib.Ref.Spec.Arith
 import Manyanlib.Ref.Spec.Lazy
@@ -192,6 +193,12 @@ theorem holds_mem_recordSet (h : M.Axioms) {r : U} {fs : List (_root_.String × 
     simp only [List.getElem_map] at this; exact this
   · simpa using a _ (List.getElem_mem (by simpa using h1))
 
+theorem holds_ofProp' {P : Prop} : M.holds (M.ofProp P) ↔ P := by
+  unfold ofProp
+  by_cases hP : P
+  · simp only [hP, ↓reduceIte, iff_true]; rfl
+  · simp only [hP, ↓reduceIte, iff_false]; exact not_holds_false
+
 /-- `S \subseteq T`. -/
 theorem holds_subset {S T : U} :
     M.holds (M.subset S T) ↔ ∀ x, M.holds (M.mem x S) → M.holds (M.mem x T) := law_subseteq
@@ -200,6 +207,45 @@ theorem isAFcn_update (h : M.Axioms) (f k : U) (p : List U) (e : U → U) :
     M.holds (M.isAFcn (M.update f (k :: p) e)) := h.fcnIsAFcn _ _
 
 end Manyanlib.Ref.Spec.Model
+
+open Lean Meta Elab Tactic in
+/-- `tla_witness`: of a goal `∃ t : String → U, G t`, `G` an action's
+next state (`ENABLED`), `t` the state its equations `t "x" = e` give:
+`fun y => if y = "x" then e else ...`. -/
+elab "tla_witness" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt ← whnfR (← instantiateMVars (← g.getType))
+  unless tgt.isAppOfArity ``Exists 2 do throwError "tla_witness: not ∃"
+  let ty := tgt.getArg! 0
+  let p := tgt.getArg! 1
+  let eqs ← withLocalDeclD `t ty fun t => do
+    let body ← instantiateMVars (← whnfR (mkApp p t))
+    let mut out : Array (String × Expr) := #[]
+    let mut todo : List Expr := [body]
+    -- the subterms, those under binders left out
+    while !todo.isEmpty do
+      let e := todo.head!
+      todo := todo.tail!
+      if e.isAppOfArity ``Eq 3 then
+        for (l, r) in [(e.getArg! 1, e.getArg! 2), (e.getArg! 2, e.getArg! 1)] do
+          if l.isApp && l.appFn! == t then
+            if let .lit (.strVal x) := l.appArg! then
+              if !r.containsFVar t.fvarId! && !r.hasLooseBVars && !out.any (·.1 == x) then
+                out := out.push (x, r)
+      match e with
+      | .app f a => todo := f :: a :: todo
+      | .mdata _ b => todo := b :: todo
+      | _ => pure ()
+    pure out
+  if eqs.isEmpty then throwError "tla_witness: no equation of the next state"
+  let w ← withLocalDeclD `y (mkConst ``String) fun y => do
+    let mut v := eqs[0]!.2
+    for (x, e) in eqs.reverse do
+      v ← mkAppM ``ite #[← mkEq y (mkStrLit x), e, v]
+    mkLambdaFVars #[y] v
+  let ws ← Term.exprToSyntax w
+  evalTactic (← `(tactic| refine ⟨$ws, ?_⟩))
+  evalTactic (← `(tactic| simp only [String.reduceEq, ite_true, ite_false]))
 
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
@@ -210,6 +256,7 @@ syntax "tla_close " term : tactic
 macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
     simp (config := { failIfUnchanged := false }) only [holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_not, Model.notin,
+      holds_ofProp',
       holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
       List.not_mem_nil, or_false, List.cons.injEq, and_true, holds_subset, holds_mem_recordSet $h,
@@ -220,6 +267,7 @@ macro_rules
       List.forall_mem_cons, List.forall_mem_nil, forall_const, ite_true, ite_false] at *
     intros
     try and_intros
+    all_goals try tla_witness
     all_goals grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,

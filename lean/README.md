@@ -1192,7 +1192,17 @@ checks that each module there is proved as its `\* open:` line says:
 it, for any number of processes; `MutexWrong`, a false step, and
 `MutexType`, a `Next` that breaks `TypeOK`, each with that step open;
 `MutexHide`, the steps a hidden or missing `DEF` leaves open.
-Not yet: operator constants (refused), modules with `INSTANCE`.
+A leads-to theorem `Spec => (P ~> Q)`, `Spec` being
+`Init /\ [][N]_v /\ WF_v(A)`, is stated of the behaviors of `[N]_v`'s
+steps where `WF_v(A)` holds (§8.4's `[]<>~ENABLED <<A>>_v \/
+[]<><<A>>_v`), and proved by WF1 (`Spec/Liveness.lean`, `wf1_rule`) of
+the cited steps that are its three premises. `tla` proves an
+`ENABLED <<A>>_v` step by the state `A`'s equations `x' = e` give
+(`tla_witness`). `Grant` is proved so; `GrantUnfair`, `Release` the fair
+action, leaves `<1>3` and the `QED` open (TLC finds `Live` violated).
+Not yet: operator constants (refused), modules with `INSTANCE`, `SF1`,
+leads-to by more than one WF1 step, fairness under `\A`, and liveness
+of `specSys` (its theorems are of sequences of states, stated directly).
 
 ## Checked, not proved
 
