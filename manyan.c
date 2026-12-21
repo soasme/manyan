@@ -12423,10 +12423,11 @@ static Env *mk_arg(Def *d, Expr *e, Ctx c, Env *next) {
    with the values it read there; or, with a lazy value made for it, whose
    body reads what it reads later, the states are those it was made in. */
 #define MADE_IN USHRT_MAX
+#define MADE_OUTER (USHRT_MAX - 1)   /* made in the outer state, with no next: state holds it, as a value's read from it */
 static int holds(Env *b) {
     if (!b->v || !b->stateful) return !!b->v;
     if (b->stateful == MADE_IN) return made_in_these(b->made_in);
-    if (shifted >= b->stateful) return 0;
+    if (shifted >= (b->stateful == MADE_OUTER ? 1 : b->stateful) || (b->stateful == MADE_OUTER && next_state)) return 0;
     return !b->state || (cur_state && !memcmp(b->state, cur_state, sizeof(Value *) * (size_t)nvars));
 }
 
@@ -12437,7 +12438,7 @@ static int holds(Env *b) {
 static Value *force(Env *b) {
     if (b->v && !b->stateful) return b->v;
     if (holds(b)) {
-        if (b->stateful == MADE_IN) lazies_made++;   /* read as what it was made of */
+        if (b->stateful >= MADE_OUTER) lazies_made++;   /* read as what it was made of */
         else if (b->stateful) state_reads++;
         return b->v;
     }
@@ -12448,12 +12449,15 @@ static Value *force(Env *b) {
     if (b->perm == (arena == &perm_arena)) {
         held_by(b);
         if (lazies != lazies_made) {
-            if (!b->perm) b->v = v, b->stateful = MADE_IN, b->made_in = states_now();   /* a permanent one outlives the states' values */
+            if (b->perm) ;   /* it outlives the states' values */
+            else if (cur_state && !next_state && !shifted && !simulating)
+                b->v = v, b->stateful = MADE_OUTER, b->state = gen_init && gen_target ? snapshot(cur_state) : NULL;
+            else b->v = v, b->stateful = MADE_IN, b->made_in = states_now();
         } else if (reads == state_reads) { b->v = v; b->stateful = 0; }
         else if (moving == moving_reads && !shifted && cur_state) {   /* no state, as stateless_value: nothing to keep it for */
             b->v = v;
             b->stateful = 1;
-            b->state = b->perm || gen_init ? memcpy(NEWN(Value *, nvars), cur_state, sizeof(Value *) * (size_t)nvars) : NULL;
+            b->state = b->perm || (gen_init && gen_target) ? snapshot(cur_state) : NULL;
         }
     }
     arena = saved;
