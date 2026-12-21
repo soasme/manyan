@@ -192,7 +192,7 @@ three (`propext`, `Classical.choice`, `Quot.sound`).
 `Manyanlib.Types` says what a type annotation means and proves it of the
 rules that give types: `x : T` is `x \in T`.
 
-- `Ty`: the types of the Manyan Type Annotation Standard
+- `Ty`: the types of the [Type Annotation Standard](standards/types.md)
   but `Real` and operator types. `Ty.den M ν T` is the set `T` is in the
   model `M`, where `ν` gives each type variable and uninterpreted type a
   set, and each row its fields.
