@@ -1183,12 +1183,15 @@ turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 4000000
 heartbeats. A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
-rests on `sorryAx`. A step's `DEF` and `HIDE` are not read: every
-definition is unfolded. `tests/prove/check.sh` (in `make test-sem`)
+rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
+its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
+the others are opaque, and INV1's `QED` needs `DEF` of the names its
+claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
 `Mutex` and `TwoPhase` (two-phase commit, its messages records), all of
 it, for any number of processes; `MutexWrong`, a false step, and
-`MutexType`, a `Next` that breaks `TypeOK`, each with that step open.
+`MutexType`, a `Next` that breaks `TypeOK`, each with that step open;
+`MutexHide`, the steps a hidden or missing `DEF` leaves open.
 Not yet: operator constants (refused), modules with `INSTANCE`.
 
 ## Checked, not proved

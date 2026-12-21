@@ -498,31 +498,37 @@ def claim_Safety_qed : Expr :=
   "=>"
   [.name "Spec", .op "[]" [.name "Mutex"]]
 
-/-- Unfolds the module's definitions, its claims, and TLAPS's operators. -/
-macro "unfold_defs" loc:(Lean.Parser.Tactic.location)? : tactic =>
-  `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Safety_11, claim_Safety_12, claim_Safety_13, claim_Safety_qed, lookup_PTL, lookup_SMT, lookup_Zenon, lookup_Procs, lookup_vars, lookup_Init, lookup_Enter, lookup_Exit, lookup_Next, lookup_Spec, lookup_Mutex, lookup_TypeOK, lookup_Inv, lookup_Safety, const_N, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, none_15, none_16, none_17, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl] $[$loc]?)
+/-- Unfolds the claims, TLAPS's operators, and the definitions whose
+`lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
+syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
+macro_rules
+  | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Safety_11, claim_Safety_12, claim_Safety_13, claim_Safety_qed, const_N, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, none_15, none_16, none_17, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
+/-- A step's goal, and the steps it cites, unfolded (of the definitions
+given) and closed by `grind`. -/
+syntax "tla" " [" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 set_option hygiene false in
-/-- A step's goal, and the steps it cites, unfolded and closed by `grind`. -/
-macro "tla" : tactic => `(tactic| (unfold_defs at *; tla_close h))
+macro_rules
+  | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
 set_option maxHeartbeats 4000000 in
 theorem Safety_11 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
     Valid M c claim_Safety_11 := by
-  first | tla | sorry
+  first | tla [lookup_Init, lookup_Inv, lookup_TypeOK, lookup_Procs] | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Safety_12 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
     Valid M c claim_Safety_12 := by
-  first | tla | sorry
+  first | tla [lookup_Inv, lookup_TypeOK, lookup_Next, lookup_Enter, lookup_Exit, lookup_vars, lookup_Procs] | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Safety_13 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
     Valid M c claim_Safety_13 := by
-  first | tla | sorry
+  first | tla [lookup_Inv, lookup_Mutex] | sorry
 
 theorem Safety_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)

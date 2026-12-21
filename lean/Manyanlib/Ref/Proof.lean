@@ -47,7 +47,7 @@ inductive ProofStep where
   | claim (label : String) (e : Expr) (pf : Proof)
   | qed (label : String) (pf : Proof)
   | use (label : String) (facts : List Fact) (defs : List String)
-  | hide (label : String)
+  | hide (label : String) (facts : List Fact) (defs : List String)
   /-- A step of a kind not read: its keyword. -/
   | other (label : String) (kind : String)
   deriving Repr, Inhabited
@@ -162,8 +162,7 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
     | .id "USE" => let _ ← next; out := out ++ [.use label (← factsP) (← defsP)]
     | .id "HIDE" =>
       let _ ← next
-      let _ ← factsP; let _ ← defsP
-      out := out ++ [.hide label]
+      out := out ++ [.hide label (← factsP) (← defsP)]
     | .id w =>
       if ["SUFFICES", "ASSUME", "CASE", "PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then
         let _ ← next
@@ -233,18 +232,18 @@ partial def hasTemporal : Expr → Bool
 
 /-- `e` with the name of a definition of no parameters at its top
 replaced by its body, again until it is not one. -/
-partial def unfoldTop (m : Module) : Expr → Expr
+partial def unfoldTop (m : Module) (ok : String → Bool := fun _ => true) : Expr → Expr
   | .name x => match m.defs.find? (·.1 == x) with
-    | some (_, [], d) => unfoldTop m d
+    | some (_, [], d) => if ok x then unfoldTop m ok d else .name x
     | _ => .name x
   | e => e
 
 /-- `Init /\ [][Next]_v => []P` of the claim, its names unfolded where
 they must be: `(Init, Next, v, P)`. -/
-def invShape (m : Module) (e : Expr) : Option (Expr × Expr × Expr × Expr) :=
-  match unfoldTop m e with
-  | .op "=>" [a, g] => match unfoldTop m a, unfoldTop m g with
-    | .op "/\\" [i, b], .op "[]" [p] => match unfoldTop m b with
+def invShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) : Option (Expr × Expr × Expr × Expr) :=
+  match unfoldTop m ok e with
+  | .op "=>" [a, g] => match unfoldTop m ok a, unfoldTop m ok g with
+    | .op "/\\" [i, b], .op "[]" [p] => match unfoldTop m ok b with
       | .op "[]" [.op "[A]_" [n, v]] =>
         if hasTemporal i || hasTemporal n || hasTemporal v || hasTemporal p then none else some (i, n, v, p)
       | _ => none
@@ -263,29 +262,38 @@ def inv1Of (facts : List (String × Expr)) (i n v p : Expr) : Option (Expr × St
     | _ => none
 
 /-- A goal: its Lean name, the TLA⁺ step, the facts it may use (the Lean
-names of the goals they are), and its claim. -/
+names of the goals they are), the definitions it may unfold, and its
+claim. -/
 structure Goal where
   name : String
   text : String
   facts : List String
+  defs : List String
   claim : Expr
 
 def leanName (label : String) : String :=
   String.ofList (label.toList.filter fun c => c.isAlphanum)
 
+/-- The Lean names of the goals of the facts `fs`. -/
+def factNames (known : List (String × String)) (fs : List Fact) : List String :=
+  fs.filterMap fun
+    | .step l => known.lookup l
+    | .name x => known.lookup x
+
 mutual
 /-- The goals of a proof of `claim`, its Lean name `base`, the facts known
-being `known` (a label or name, and its goal's Lean name). -/
-partial def proofGoals (base : String) (known : List (String × String)) (claim : Expr) (text : String) :
-    Proof → List Goal
-  | .steps ss => stepsGoals base known claim text ss
-  | .by_ fs _ => [{ name := base, text, claim, facts := fs.filterMap fun
-      | .step l => known.lookup l
-      | .name x => known.lookup x }]
-  | _ => [{ name := base, text, claim, facts := [] }]
+being `known` (a label or name, and its goal's Lean name), and `USE`d
+being the facts `uf` and the definitions `ud`. -/
+partial def proofGoals (base : String) (known : List (String × String)) (uf ud : List String) (claim : Expr)
+    (text : String) : Proof → List Goal
+  | .steps ss => stepsGoals base known uf ud claim text ss
+  | .by_ fs ds =>
+    let facts := (uf ++ factNames known fs).eraseDups
+    [{ name := base, text, claim, facts, defs := (ud ++ ds).eraseDups }]
+  | _ => [{ name := base, text, claim, facts := uf, defs := ud }]
 
-partial def stepsGoals (base : String) (known : List (String × String)) (claim : Expr) (text : String) :
-    List ProofStep → List Goal
+partial def stepsGoals (base : String) (known : List (String × String)) (uf ud : List String) (claim : Expr)
+    (text : String) : List ProofStep → List Goal
   | [] => []
   | .claim l e pf :: ss =>
     let n := s!"{base}_{leanName l}"
@@ -293,14 +301,14 @@ partial def stepsGoals (base : String) (known : List (String × String)) (claim 
     let proved := match pf with
       | .steps _ => s!"{n}_qed"
       | _ => n
-    proofGoals n known e s!"{l}. {(print e).getD "?"}" pf ++ stepsGoals base ((l, proved) :: known) claim text ss
-  | .qed l pf :: _ => proofGoals s!"{base}_qed" known claim s!"{l} QED of {text}" pf
-  | .use _ fs _ :: ss =>
-    let used := fs.filterMap fun
-      | .step l => known.lookup l
-      | .name x => known.lookup x
-    (stepsGoals base known claim text ss).map fun g => { g with facts := (g.facts ++ used).eraseDups }
-  | _ :: ss => stepsGoals base known claim text ss
+    proofGoals n known uf ud e s!"{l}. {(print e).getD "?"}" pf ++
+      stepsGoals base ((l, proved) :: known) uf ud claim text ss
+  | .qed l pf :: _ => proofGoals s!"{base}_qed" known uf ud claim s!"{l} QED of {text}" pf
+  | .use _ fs ds :: ss => stepsGoals base known (uf ++ factNames known fs) (ud ++ ds) claim text ss
+  | .hide _ fs ds :: ss =>
+    let hid := factNames known fs
+    stepsGoals base known (uf.filter (!hid.contains ·)) (ud.filter (!ds.contains ·)) claim text ss
+  | _ :: ss => stepsGoals base known uf ud claim text ss
 end
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
@@ -400,7 +408,7 @@ theorem inv1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v p : Exp
     let base := t.name.getD s!"thm{k}"
     let mut stmts : List (String × String × List String) := []
     let mut claimOf : List (String × Expr) := []
-    for g in proofGoals base [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
+    for g in proofGoals base [] [] [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       reads := reads ++ g.claim.uses
       let hyps := g.facts.map fun f => s!"\n    (h_{f} : Valid M c claim_{f})"
       let stmt := match invShape m g.claim with
@@ -412,15 +420,16 @@ theorem inv1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v p : Exp
       claimNames := claimNames ++ [s!"claim_{g.name}"]
       claimOf := claimOf ++ [(g.name, g.claim)]
       -- INV1, of the cited steps that are its three premises; else `tla`
-      let body := match invShape m g.claim with
+      let lookups := ", ".intercalate (g.defs.filter (fun x => D.any (·.1 == x)) |>.map (s!"lookup_{leanName ·}"))
+      let body := match invShape m g.claim (g.defs.contains ·) with
         | some (i, n, v, p) => match inv1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
           | some (inv, f1, f2, f3) => s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) h_{f1} h_{f2} h_{f3}\n"
           | none => " := by\n  sorry\n"
-        | none => " := by\n  first | tla | sorry\n"
+        | none => s!" := by\n  first | tla [{lookups}] | sorry\n"
       match stmt with
       | some st =>
         thms := thms ++
-          s!"\n{if body.endsWith "tla | sorry\n" then "set_option maxHeartbeats 4000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
+          s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 4000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
         stmts := stmts ++ [(g.name, st, g.facts)]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
@@ -477,17 +486,23 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     "List.length_cons", "List.length_nil", "List.replicate_zero", "List.cons_append", "List.nil_append", "List.append_nil",
     "List.map_cons", "List.map_nil", "Nat.reduceAdd", "Nat.reduceSub", "Model.Arg.toExp",
     "Model.denUpdates", "List.foldl_cons", "List.foldl_nil"] ++ claimNames ++
-    (D.map fun q => s!"lookup_{leanName q.1}") ++ (consts.map (s!"const_{leanName ·}")) ++
+    (consts.map (s!"const_{leanName ·}")) ++
     ((List.range j).map (s!"none_{· + 1}")) ++
     ["tla_enum", "tla_tuple", "tla_product", "tla_if", "tla_not", "tla_conj", "tla_disj", "tla_imp", "tla_iff", "tla_eq", "tla_neq", "tla_mem", "tla_notin", "tla_subseteq", "tla_subset", "tla_supseteq", "tla_supset", "tla_cup", "tla_cap", "tla_setminus", "tla_SUBSET", "tla_UNION", "tla_DOMAIN", "tla_app", "tla_funcSet", "tla_oneArg", "tla_extend", "tla_Seq", "tla_Len", "tla_add", "tla_sub", "tla_mul", "tla_div", "tla_mod", "tla_neg", "tla_le", "tla_ge", "tla_lt", "tla_gt", "tla_intvl"]
   out := out ++ s!"
-/-- Unfolds the module's definitions, its claims, and TLAPS's operators. -/
-macro \"unfold_defs\" loc:(Lean.Parser.Tactic.location)? : tactic =>
-  `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}] $[$loc]?)
+/-- Unfolds the claims, TLAPS's operators, and the definitions whose
+`lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
+syntax \"unfold_defs\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" (Lean.Parser.Tactic.location)? : tactic
+macro_rules
+  | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
+    `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}, $ls,*] $[$loc]?)
 
+/-- A step's goal, and the steps it cites, unfolded (of the definitions
+given) and closed by `grind`. -/
+syntax \"tla\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" : tactic
 set_option hygiene false in
-/-- A step's goal, and the steps it cites, unfolded and closed by `grind`. -/
-macro \"tla\" : tactic => `(tactic| (unfold_defs at *; tla_close h))
+macro_rules
+  | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 " ++ thms
   return out ++ s!"\nend {ns}\n"
 

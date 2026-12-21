@@ -14,10 +14,11 @@ Mutex == \A p, q \in Procs : pc[p] = "cs" /\ pc[q] = "cs" => p = q
 TypeOK == pc \in [Procs -> {"idle", "cs"}] /\ owner \in Procs \cup {0}
 Inv == TypeOK /\ \A p \in Procs : pc[p] = "cs" <=> owner = p
 THEOREM Safety == Spec => []Mutex
+<1> USE DEF Procs
 <1>1. Init => Inv
-  BY DEF Init, Inv, TypeOK, Procs
+  BY DEF Init, Inv, TypeOK
 <1>2. Inv /\ [Next]_vars => Inv'
-  BY DEF Inv, TypeOK, Next, Enter, Exit, vars, Procs
+  BY DEF Inv, TypeOK, Next, Enter, Exit, vars
 <1>3. Inv => Mutex
   BY DEF Inv, Mutex
 <1> QED
