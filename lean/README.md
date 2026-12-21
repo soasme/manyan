@@ -30,7 +30,7 @@ names in `lean-toolchain`:
 [[require]]
 name = "manyanlib"
 git = "https://github.com/soasme/manyan"
-rev = "v0.32.3"
+rev = "v0.33.0"
 ```
 
 Each release carries Manyanlib's build for Linux x86-64 and macOS arm64
@@ -127,7 +127,8 @@ property holds. A property is decided as a formula of linear-time
 temporal logic over the state graph: its negation's tableau and the
 graph have a product with a fair cycle, or not. An action as a property,
 which TLC refuses, holds of a behavior whose first step it holds of, as
-in TLA⁺ (a first step may stutter). With `TRACE`, a
+in TLA⁺ (a first step may stutter). It has no `-timeout` or `-memory`, as
+Manyan has: a run is bounded from outside. With `TRACE`, a
 behavior Manyan prints, it also says whether that is a behavior of the
 specification that shows the error. Modules beside `M.tla` that it
 extends or instantiates are read too, and then, as TLC finds

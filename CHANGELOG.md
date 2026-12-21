@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-22 0.33.0:
 
 - Wrong verdicts, fixed; each came without a warning, in the default mode
   too. A specification that binds a name in a `LET` or a parameter is
