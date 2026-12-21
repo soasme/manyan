@@ -15,6 +15,10 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a conjunction's parts not checked", 'Manyanlib/Ref/Check.lean',
+     '| .and f g => f.boxes ++ g.boxes', '| .and _ _ => []'),
+    ("an initial predicate checked at each state", 'Manyanlib/Ref/Check.lean',
+     '| (p, ρ, .init), (none, t, 1) |', '| (p, ρ, .init), (_, t, _) |'),
     ("SF read as WF", 'Manyanlib/Ref/Check.lean',
      '| .op "SF_" [v, a] => pure (or (eventually (always (leaf',
      '| .op "SF_" [v, a] => pure (or (always (eventually (leaf'),
@@ -182,10 +186,10 @@ MUTANTS = [
     ("SortSeq: ties not allowed", 'Manyanlib/Ref/Parse.lean',
      '.op "\\\\/" [ord (at_ "$i") (at_ "$j"), .op "=" [at_ "$i", at_ "$j"]]', 'ord (at_ "$i") (at_ "$j")'),
     ("outside: []P read as P true", 'Manyanlib/Ref/Check.lean',
-     '  | some (p, ρ, false) => found.anyM fun (_, t, _) => do pure !(← holds c t none ρ p)',
-     '  | some (p, ρ, false) => found.anyM fun (_, t, _) => holds c t none ρ p'),
+     '| (p, ρ, .init), (none, t, 1) | (p, ρ, .state), (_, t, _) => do pure !(← holds c t none ρ p)',
+     '| (p, ρ, .init), (none, t, 1) | (p, ρ, .state), (_, t, _) => holds c t none ρ p'),
     ("outside: [][A]_v never violated", 'Manyanlib/Ref/Check.lean',
-     '      | (some s, t, _) => do pure !(← holds c s (some t) ρ a)', '      | (some s, t, _) => pure false'),
+     '  | (a, ρ, .step), (some s, t, _) => do pure !(← holds c s (some t) ρ a)', '  | (a, ρ, .step), (some s, t, _) => pure false'),
     ("the states in the constraints not checked against []P", 'Manyanlib/Ref/Check.lean',
      'then [] else insideOf levels', 'then [] else []'),
     ("ENABLED FALSE where the action leaves a variable open", 'Manyanlib/Ref/Check.lean',
