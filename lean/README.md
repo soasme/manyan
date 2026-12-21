@@ -206,12 +206,13 @@ the specification's constants, not the instance's; `manyan-sem` substitutes
 them. `CONSTRAINT` is TLC's, not TLA⁺'s:
 a state outside it is checked against the invariants, the step to it
 against the action properties, and it is not explored. Where there are
-constraints, a property's `[]P` and `[][A]_v` are checked, as TLC checks
-them, on each state and step found, in them or not: a behavior of the
-constrained graph need not be fair (`ConstrainedFair`). A gap: only of a
-property that is one of the two; in a conjunction, `[]P /\ []Q`, or as a
-state predicate, it is checked of the graph's fair behaviors, and may be
-said to hold where TLC and `manyan -strict` find it violated.
+constraints, each conjunct of a property that is a state predicate, `[]P`
+or `[][A]_v` is checked, as TLC checks it, on each initial state, state or
+step found, in them or not: a behavior of the constrained graph need not
+be fair (`ConstrainedFair`, `ConstrainedParts`). Any other property,
+`<>P`, `~<>P` or a `[](F /\ G)` where `F` is itself a `[]P`, is checked
+of the graph's fair behaviors alone, as TLC checks it, and holds where
+there are none.
 
 With no universe the levels may never end. `manyan-sem model` then searches 16
 levels, then 256, 4096 and 65536, until the search ends or its levels
@@ -1339,6 +1340,10 @@ What the proofs rest on but do not cover, each checked another way:
   so is `\E x \in {1, 2} : IF x = 1 THEN TRUE ELSE 1 \div 0`. Where the
   operands leave it open, as `TRUE /\ 42` or `<<>>[1] \in {1}`, it is a
   Boolean TLA⁺ leaves open, undefined.
+- No answer in any useful time: a `LET` is evaluated again at each use, so
+  32 nested ones, each using the last twice, take 2^32 evaluations
+  (`tests/spec/liveness/counterexample_nested_let`, which `make test-sem`
+  gives up on after 20 seconds).
 - `unknown`: TLA⁺ says what the value is, but the reference cannot
   compute it. That covers a quantifier over `Nat`, or `CHOOSE` among
   several values, whose value only the choice function knows, and a set

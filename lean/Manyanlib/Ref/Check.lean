@@ -2016,13 +2016,20 @@ def graph (levels : List (List (Visit State (List State)))) : Graph :=
   let id (s : State) := ids.getD (stateKey s) 0
   { states := vs.map (·.1), init := (levels.headD []).map (id ·.1), succ := vs.map (·.2.1.map id) }
 
-/-- `P` of a property `[]P`, `P` a state predicate or `[A]_v`, and
-whether it is an action. -/
-def boxOf (c : Ctx) (e : Expr) : M (Option (Expr × Env × Bool)) := do
-  match ← toLtl c [] true e with
-  | .always (.atom (p@(.op "[A]_" _), ρ) true) => pure (some (p, ρ, true))
-  | .always (.atom (p, ρ) true) => pure (some (p, ρ, false))
-  | _ => pure none
+/-- Where TLC checks a part of a property as it finds states: at an
+initial state, at each state, or on each step. -/
+inductive Place | init | state | step
+
+/-- The parts of a property, the conjuncts of its formula, that TLC checks
+as it finds states: a state predicate (FALSE, one of none), `[]P` and
+`[][A]_v`. -/
+def Ltl.boxes : Formula → List (Expr × Env × Place)
+  | .and f g => f.boxes ++ g.boxes
+  | .always (.atom (p@(.op "[A]_" _), ρ) true) => [(p, ρ, .step)]
+  | .always (.atom (p, ρ) true) => [(p, ρ, .state)]
+  | .atom (p, ρ) true => [(p, ρ, .init)]
+  | .ff | .always .ff => [(.bool false, [], .init)]
+  | _ => []
 
 /-- Whether a behavior Manyan prints is one of the specification's: its
 first state initial, each step allowed (`accepts`, which `Manyanlib/Ref/Behavior.lean`
@@ -2114,8 +2121,8 @@ def leastBad (outside : List (Option State × State × Nat)) (found : Option Nat
 def insideOf (levels : List (List (Visit State (List State)))) : List (Option State × State × Nat) :=
   levels.zipIdx.flatMap fun (l, d) => l.flatMap fun (s, ins, _) => (none, s, d + 1) :: ins.map (some s, ·, d + 2)
 
-/-- The states and steps on which TLC checks a property's `[]P` and
-`[][A]_v` as it finds them: those outside the constraints, which are no
+/-- The states and steps on which TLC checks a property's parts
+(`Ltl.boxes`) as it finds them: those outside the constraints, which are no
 behavior's, and, where there are constraints, those in them, which need
 not be a fair behavior's. -/
 def Model.found (md : Model) (levels : List (List (Visit State (List State)))) (initOutside : List State) :
@@ -2123,15 +2130,16 @@ def Model.found (md : Model) (levels : List (List (Visit State (List State)))) (
   outsideOf levels initOutside ++
     if md.constraints.isEmpty && md.actionConstraints.isEmpty then [] else insideOf levels
 
-/-- Whether a state of `found` violates the property `e`'s `[]P`, or a
-step of it its `[][A]_v`. -/
+/-- Whether a part of a property is false at one of `found`: at an initial
+state, of depth 1, at a state, or on a step. -/
+def boxFalse (c : Ctx) : Expr × Env × Place → Option State × State × Nat → M Bool
+  | (p, ρ, .init), (none, t, 1) | (p, ρ, .state), (_, t, _) => do pure !(← holds c t none ρ p)
+  | (a, ρ, .step), (some s, t, _) => do pure !(← holds c s (some t) ρ a)
+  | _, _ => pure false
+
+/-- Whether a state or step of `found` violates a part of the property `e`. -/
 def boxViolates (c : Ctx) (found : List (Option State × State × Nat)) (e : Expr) : M Bool := do
-  match ← boxOf c e with
-  | some (p, ρ, false) => found.anyM fun (_, t, _) => do pure !(← holds c t none ρ p)
-  | some (a, ρ, true) => found.anyM fun
-      | (some s, t, _) => do pure !(← holds c s (some t) ρ a)
-      | (none, _, _) => pure false
-  | none => pure false
+  (← toLtl c [] true e).boxes.anyM fun b => found.anyM (boxFalse c b)
 
 /-- The errors TLC reports as it finds states, of the levels: each
 invariant violated, with the least depth of a state that violates it,
