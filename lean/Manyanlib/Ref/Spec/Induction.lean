@@ -353,6 +353,154 @@ theorem stateOkR?_sound {ρ : Scope U} (hρ : AllState ρ) :
     · simp only [List.lookup, show (y == x) = false from beq_false_of_ne hyx]
       exact stateOkR?_sound hρ R e hR y hy
 
+theorem lookup_ne_none {β} : ∀ {l : List (_root_.String × β)} {z : _root_.String}, z ∈ l.map (·.1) → l.lookup z ≠ none
+  | (k, v) :: l, z, h => by
+    unfold List.lookup
+    split
+    · nofun
+    · rename_i hk
+      rcases List.mem_cons.1 h with e | h
+      · subst e; simp at hk
+      · exact lookup_ne_none h
+
+/-- A definition, in definitions none of which uses one after it and
+which applies itself only as a parameter: what its name means. -/
+theorem lookup_flat {ρ : Scope U} {D : List (_root_.String × List _root_.String × Expr)} {x : _root_.String}
+    {ps : List _root_.String} {d : Expr} (hl : Later D) (hnd : (D.map (·.1)).Nodup) (hq : (x, ps, d) ∈ D)
+    (hx : (!mentions? x d || ps.contains x) = true) :
+    (M.scopeOf ρ D).lookup x = some (if ps.isEmpty then .exp (M.den (M.scopeOf ρ D) d)
+      else .op fun as => M.den (M.bindParams ps as ++ M.scopeOf ρ D) d) := by
+  obtain ⟨A, post, rfl⟩ := List.mem_iff_append.1 hq
+  have hy : x ∉ post.map (·.1) := by
+    rw [List.map_append, List.map_cons] at hnd
+    exact (List.nodup_cons.1 (List.nodup_append.1 hnd).2.1).1
+  have hL := hl A (x, ps, d) post rfl
+  have hself : ¬ Mentions x d ∨ x ∈ ps := by
+    simp only [Bool.or_eq_true, Bool.not_eq_true', List.contains_iff_mem] at hx
+    exact hx.imp (fun h hm => by rw [mentions?_complete hm] at h; cases h) id
+  -- the scope before it and the whole agree on each name `d` reads but itself and its parameters
+  have ag : ∀ z, Mentions z d → z ∉ ps → (M.scopeOf ρ A).lookup z = (M.scopeOf ρ (A ++ (x, ps, d) :: post)).lookup z :=
+    fun z hz hzp => by
+      have hz1 : z ∉ post.map (·.1) := fun h => hL.1 z h ⟨hz, hzp⟩
+      have hz2 : z ≠ x := fun e => by subst e; exact hself.elim (· hz) hzp
+      rw [scopeOf_append, scopeOf_cons, scopeOf_lookup hz1]
+      simp only [List.lookup, beq_false_of_ne hz2]
+  have e : (M.scopeOf ρ (A ++ (x, ps, d) :: post)).lookup x = some (M.meaningOf (M.scopeOf ρ A) x ps d) := by
+    rw [scopeOf_append, scopeOf_cons, scopeOf_lookup hy]; simp [List.lookup]
+  rw [e, meaningOf, Option.some.injEq]
+  cases ps with
+  | nil =>
+    simp only [List.isEmpty_nil, ite_true, Meaning.exp.injEq]
+    exact den_agree d fun z hz => ag z hz (by simp)
+  | cons p ps =>
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, Meaning.op.injEq]
+    rw [opOf_plain hself]
+    funext as
+    refine den_agree d fun z hz => ?_
+    rw [List.lookup_append, List.lookup_append]
+    by_cases hzp : z ∈ p :: ps
+    · cases hb : (M.bindParams (p :: ps) as).lookup z with
+      | none => exact absurd hb (lookup_ne_none (by rw [bindParams_keys]; exact hzp))
+      | some v => rfl
+    · rw [ag z hz hzp]
+
+
+/-- A name neither the definitions `D`, nor the constants, nor the prelude
+define means nothing in their scope: a variable, or an operator of TLAPS. -/
+theorem scope_none {xs : List _root_.String} {c : _root_.String → U} {D : List (_root_.String × List _root_.String × Expr)}
+    {x : _root_.String} (h : (D.map (·.1) ++ xs ++ prelude.map (·.1)).contains x = false) :
+    (M.scopeOf ((xs.map fun y => (y, Meaning.exp fun _ => c y)) ++ M.preludeScope) D).lookup x = none := by
+  simp only [List.contains_append, Bool.or_eq_false_iff] at h
+  have nm : ∀ {l : List _root_.String}, l.contains x = false → x ∉ l := fun h hm => by
+    rw [List.contains_iff_mem.2 hm] at h; cases h
+  obtain ⟨⟨hD, hx⟩, hP⟩ := And.intro (And.intro (nm h.1.1) (nm h.1.2)) (nm h.2)
+  rw [scopeOf_lookup hD, List.lookup_append, preludeScope_none hP]
+  cases hl : (xs.map fun y => (y, Meaning.exp fun _ => c y)).lookup x with
+  | none => rfl
+  | some v =>
+    obtain ⟨y, hy, e⟩ := List.mem_map.1 (lookup_mem hl)
+    cases e; exact absurd hy hx
+
+/-- A constant means its value. -/
+theorem scope_const {xs : List _root_.String} {c : _root_.String → U} {D : List (_root_.String × List _root_.String × Expr)}
+    {x : _root_.String} (hd : (D.map (·.1)).contains x = false) (hx : xs.contains x = true) :
+    (M.scopeOf ((xs.map fun y => (y, Meaning.exp fun _ => c y)) ++ M.preludeScope) D).lookup x =
+      some (.exp fun _ => c x) := by
+  have hD : x ∉ D.map (·.1) := fun hm => by rw [List.contains_iff_mem.2 hm] at hd; cases hd
+  rw [scopeOf_lookup hD, List.lookup_append]
+  have : ∀ l : List _root_.String, x ∈ l → (l.map fun y => (y, Meaning.exp fun _ => c y)).lookup x =
+      some (.exp fun _ => c x) := by
+    intro l hl
+    induction l with
+    | nil => cases hl
+    | cons y l ih =>
+      simp only [List.map_cons, List.lookup]
+      by_cases e : x = y
+      · subst e; simp
+      · simp only [beq_false_of_ne e]; exact ih ((List.mem_cons.1 hl).resolve_left e)
+  rw [this xs (List.contains_iff_mem.1 hx)]; rfl
+
+/-- An operator of TLAPS's other than of actions, of its arguments' values. -/
+theorem prim_other {o : _root_.String} (ho : o ∉ actOps) (es : List (Exp U)) :
+    M.prim o es = fun m => M.op o (es.map (· m)) := by
+  funext m; unfold prim; split <;> first | rfl | simp [actOps] at ho
+
+/-- The operators TLAPS has, each of its arguments' values (`Model.op`). -/
+theorem tla_enum (l : List U) : M.op "{}" l = M.enum l := rfl
+theorem tla_tuple (l : List U) : M.op "<<>>" l = M.tuple l := rfl
+theorem tla_product (l : List U) : M.op "\\X" l = M.Product (M.tuple l) := rfl
+theorem tla_if (p a b : U) : M.op "IF" [p, a, b] = M.cond p a b := rfl
+theorem tla_not (a : U) : M.op "~" [a] = M.not a := rfl
+theorem tla_conj (a b : U) : M.op "/\\" [a, b] = M.conj a b := rfl
+theorem tla_disj (a b : U) : M.op "\\/" [a, b] = M.disj a b := rfl
+theorem tla_imp (a b : U) : M.op "=>" [a, b] = M.imp a b := rfl
+theorem tla_iff (a b : U) : M.op "<=>" [a, b] = M.iff a b := rfl
+theorem tla_eq (a b : U) : M.op "=" [a, b] = M.eq a b := rfl
+theorem tla_neq (a b : U) : M.op "#" [a, b] = M.not (M.eq a b) := rfl
+theorem tla_mem (a b : U) : M.op "\\in" [a, b] = M.mem a b := rfl
+theorem tla_notin (a b : U) : M.op "\\notin" [a, b] = M.notin a b := rfl
+theorem tla_subseteq (a b : U) : M.op "\\subseteq" [a, b] = M.subset a b := rfl
+theorem tla_subset (a b : U) : M.op "\\subset" [a, b] = M.conj (M.subset a b) (M.not (M.eq a b)) := rfl
+theorem tla_supseteq (a b : U) : M.op "\\supseteq" [a, b] = M.subset b a := rfl
+theorem tla_supset (a b : U) : M.op "\\supset" [a, b] = M.conj (M.subset b a) (M.not (M.eq b a)) := rfl
+theorem tla_cup (a b : U) : M.op "\\cup" [a, b] = M.union a b := rfl
+theorem tla_cap (a b : U) : M.op "\\cap" [a, b] = M.inter a b := rfl
+theorem tla_setminus (a b : U) : M.op "\\" [a, b] = M.setminus a b := rfl
+theorem tla_SUBSET (a : U) : M.op "SUBSET" [a] = M.SUBSET a := rfl
+theorem tla_UNION (a : U) : M.op "UNION" [a] = M.UNION a := rfl
+theorem tla_DOMAIN (f : U) : M.op "DOMAIN" [f] = M.DOMAIN f := rfl
+theorem tla_app (f a : U) : M.op "app" [f, a] = M.fapply f a := rfl
+theorem tla_funcSet (a b : U) : M.op "->" [a, b] = M.FuncSet a b := rfl
+theorem tla_oneArg (a b : U) : M.op ":>" [a, b] = M.oneArg a b := rfl
+theorem tla_extend (f g : U) : M.op "@@" [f, g] = M.extend f g := rfl
+theorem tla_Seq (a : U) : M.op "Seq" [a] = M.Seq a := rfl
+theorem tla_Len (s : U) : M.op "Len" [s] = M.Len s := rfl
+theorem tla_add (a b : U) : M.op "+" [a, b] = M.addint a b := rfl
+theorem tla_sub (a b : U) : M.op "-" [a, b] = M.subint a b := rfl
+theorem tla_mul (a b : U) : M.op "*" [a, b] = M.multint a b := rfl
+theorem tla_div (a b : U) : M.op "\\div" [a, b] = M.div a b := rfl
+theorem tla_mod (a b : U) : M.op "%" [a, b] = M.mod a b := rfl
+theorem tla_neg (a : U) : M.op "-." [a] = M.uminus a := rfl
+theorem tla_le (a b : U) : M.op "<=" [a, b] = M.leq a b := rfl
+theorem tla_ge (a b : U) : M.op ">=" [a, b] = M.leq b a := rfl
+theorem tla_lt (a b : U) : M.op "<" [a, b] = M.less a b := rfl
+theorem tla_gt (a b : U) : M.op ">" [a, b] = M.less b a := rfl
+theorem tla_intvl (a b : U) : M.op ".." [a, b] = M.intvl a b := rfl
+
+/-- A variable means its value in the current state. -/
+theorem free_var {x : _root_.String} (hx : x ∉ ["Nat", "Int", "BOOLEAN", "STRING"]) (m : Moment U) :
+    M.free x m = m.cur x := by
+  unfold free; split <;> first | rfl | simp at hx
+
+/-- The operators of actions, as `prim` reads them. -/
+theorem prim_prime (a : Exp U) : M.prim "'" [a] = M.prime a := rfl
+theorem prim_unchanged (a : Exp U) : M.prim "UNCHANGED" [a] = fun m => M.eq (M.prime a m) (a m) := rfl
+theorem prim_box (a v : Exp U) : M.prim "[A]_" [a, v] = fun m => M.disj (a m) (M.eq (M.prime v m) (v m)) := rfl
+
+/-- `e'` at a step from `s` to `t`: `e` at `t`. -/
+theorem prime_step (e : Exp U) (s t : _root_.String → U) :
+    M.prime e { cur := s, nxt := t } = e { cur := t, nxt := t, primed := true } := rfl
+
 /-- **INV1.** Where `Init => Inv`, `Inv /\ [Next]_v => Inv'` and
 `Inv => Safe` hold of every two states, `Safe` holds at every step of
 every behavior of `Init /\ [][Next]_v`. -/

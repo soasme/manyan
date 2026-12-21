@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Check
 import Manyanlib.Ref.Print
+import Manyanlib.Ref.Spec.Flatten
 
 /-!
 # Theorems and their proofs, as goals for Lean
@@ -277,7 +278,11 @@ partial def stepsGoals (base : String) (known : List (String × String)) (claim 
   | [] => []
   | .claim l e pf :: ss =>
     let n := s!"{base}_{leanName l}"
-    proofGoals n known e s!"{l}. {(print e).getD "?"}" pf ++ stepsGoals base ((l, n) :: known) claim text ss
+    -- a step with steps of its own is proved by their QED
+    let proved := match pf with
+      | .steps _ => s!"{n}_qed"
+      | _ => n
+    proofGoals n known e s!"{l}. {(print e).getD "?"}" pf ++ stepsGoals base ((l, proved) :: known) claim text ss
   | .qed l pf :: _ => proofGoals s!"{base}_qed" known claim s!"{l} QED of {text}" pf
   | .use _ fs _ :: ss =>
     let used := fs.filterMap fun
@@ -294,6 +299,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let ns := leanName m.name
   let mut out := s!"import Manyanlib.Ref.Spec.FlatCheck
 import Manyanlib.Ref.Spec.Induction
+import Manyanlib.Ref.Spec.Laws
 
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
@@ -331,6 +337,22 @@ theorem sem_eq \{U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : 
     (laterUses?_sound (by decide +kernel)), Model.sem, scopeRec_flat (laterUses?_sound (by decide +kernel))]
   rfl
 
+{"".intercalate ((flatPlain mods (mods.length + 1) m).map fun (x, ps, d) =>
+  let mean := if ps.isEmpty then s!".exp (M.den (S M c) ({exprLit d}))"
+    else s!".op fun as => M.den (M.bindParams {strsLit ps} as ++ S M c) ({exprLit d})"
+  s!"/-- {x}{if ps.isEmpty then "" else "(" ++ ", ".intercalate ps ++ ")"} == {(print d).getD "?"} -/
+theorem lookup_{leanName x} \{U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup {x.quote} = some ({mean}) :=
+  lookup_flat (D := D) (ps := {strsLit ps}) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+")}
+/-- A name neither the module defines, nor a constant, nor the prelude:
+a variable, or an operator TLAPS has. -/
+theorem S_none \{U : Type} (M : Model U) (c : _root_.String → U) (x : _root_.String)
+    (h : (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
+  scope_none h
+
 /-- `e` holds of every two states. -/
 def Valid \{U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Prop :=
   ∀ s t, M.holds (sem M c e \{ cur := s, nxt := t })
@@ -339,22 +361,70 @@ def Valid \{U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Prop 
 def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
   {if m.assumes.isEmpty then "True" else " ∧ ".intercalate (m.assumes.map fun a => s!"Valid M c ({exprLit a})")}
 "
+  let D := flatPlain mods (mods.length + 1) m
+  let mut claims := ""
+  let mut thms := ""
+  let mut claimNames : List String := []
+  let mut reads : List String := D.flatMap fun (_, ps, d) => d.uses.filter (!ps.contains ·)
   let mut k := 0
   for t in ts do
     k := k + 1
     let base := t.name.getD s!"thm{k}"
+    let mut stmts : List (String × String × List String) := []
     for g in proofGoals base [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
+      reads := reads ++ g.claim.uses
       let hyps := g.facts.map fun f => s!"\n    (h_{f} : Valid M c claim_{f})"
       let stmt := match invShape m g.claim with
         | some (i, n, v, p) => some s!"∀ b, M.holds (sem M c ({exprLit i}) (stepAt b 0)) →
       (∀ k, M.holds (sem M c (.op \"[A]_\" [{exprLit n}, {exprLit v}]) (stepAt b k))) →
       ∀ k, M.holds (sem M c ({exprLit p}) (stepAt b k))"
         | none => if hasTemporal g.claim then none else some s!"Valid M c claim_{g.name}"
-      out := out ++ s!"\n/-- {g.text} -/\ndef claim_{g.name} : Expr :=\n  {exprLit g.claim}\n"
+      claims := claims ++ s!"\n/-- {g.text} -/\ndef claim_{g.name} : Expr :=\n  {exprLit g.claim}\n"
+      claimNames := claimNames ++ [s!"claim_{g.name}"]
       match stmt with
-      | some st => out := out ++
+      | some st =>
+        thms := thms ++
           s!"\ntheorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st} := by\n  sorry\n"
-      | none => out := out ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
+        stmts := stmts ++ [(g.name, st, g.facts)]
+      | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
+    -- the theorem, of its steps: the last goal is what it claims
+    if let some (top, st, _) := stmts.getLast? then
+      let rec term (fuel : Nat) (n : String) : Option String := match fuel with
+        | 0 => none
+        | fuel + 1 => do
+          let (_, _, fs) ← stmts.find? (·.1 == n)
+          let args ← fs.mapM (term fuel)
+          pure s!"({n} M c h hA{String.join (args.map (" " ++ ·))})"
+      if let some pf := term (stmts.length + 1) top then
+        thms := thms ++ s!"\n/-- {base}, of its steps. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {st} :=\n  {pf}\n"
+  -- what the definitions and claims read that is not defined: a constant, else a variable or an operator of TLAPS
+  let defined := D.map (·.1) ++ Spec.prelude.map (·.1)
+  let free := (reads.filter (!defined.contains ·)).eraseDups
+  let consts := free.filter m.consts.contains
+  let others := free.filter (!m.consts.contains ·)
+  for x in consts do
+    out := out ++ s!"\ntheorem const_{leanName x} \{U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup {x.quote} = some (.exp fun _ => c {x.quote}) :=
+  scope_const (by decide +kernel) (by decide +kernel)\n"
+  let mut j := 0
+  for x in others do
+    j := j + 1
+    out := out ++ s!"\n/-- {x} -/\ntheorem none_{j} \{U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup {x.quote} = none := S_none M c _ (by decide +kernel)\n"
+  out := out ++ claims
+  let lemmas := ["Valid", "sem_eq", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
+    "String.reduceBEq", "ite_true", "ite_false", "prim_other", "actOps", "free_var", "prim_prime", "prim_unchanged", "prim_box", "prime_step",
+    "Model.bindParams", "List.zip", "List.zipWith_cons_cons", "List.zipWith_nil_left", "List.zipWith_nil_right",
+    "List.length_cons", "List.length_nil", "List.replicate_zero", "List.cons_append", "List.nil_append", "List.append_nil",
+    "List.map_cons", "List.map_nil", "Nat.reduceAdd", "Nat.reduceSub", "Model.Arg.toExp",
+    "Model.denUpdates", "List.foldl_cons", "List.foldl_nil"] ++ claimNames ++
+    (D.map fun q => s!"lookup_{leanName q.1}") ++ (consts.map (s!"const_{leanName ·}")) ++
+    ((List.range j).map (s!"none_{· + 1}")) ++
+    ["tla_enum", "tla_tuple", "tla_product", "tla_if", "tla_not", "tla_conj", "tla_disj", "tla_imp", "tla_iff", "tla_eq", "tla_neq", "tla_mem", "tla_notin", "tla_subseteq", "tla_subset", "tla_supseteq", "tla_supset", "tla_cup", "tla_cap", "tla_setminus", "tla_SUBSET", "tla_UNION", "tla_DOMAIN", "tla_app", "tla_funcSet", "tla_oneArg", "tla_extend", "tla_Seq", "tla_Len", "tla_add", "tla_sub", "tla_mul", "tla_div", "tla_mod", "tla_neg", "tla_le", "tla_ge", "tla_lt", "tla_gt", "tla_intvl"]
+  out := out ++ s!"
+/-- Unfolds in the goal the module's definitions, its claims, and TLAPS's operators. -/
+macro \"unfold_defs\" : tactic => `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}])
+" ++ thms
   return out ++ s!"\nend {ns}\n"
 
 end Manyanlib.Ref

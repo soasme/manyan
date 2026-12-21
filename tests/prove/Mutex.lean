@@ -1,0 +1,598 @@
+import Manyanlib.Ref.Spec.FlatCheck
+import Manyanlib.Ref.Spec.Induction
+import Manyanlib.Ref.Spec.Laws
+
+/-! Goals of the theorems of module Mutex, one for each step of their
+proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
+the assumptions hold of. Written by `manyan-sem prove`; the proofs by hand. -/
+
+set_option linter.unusedVariables false
+
+namespace Mutex
+open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+
+def m : Module :=
+  { name := "Mutex", extends_ := ["Naturals", "TLAPS"], consts := ["N"], vars := ["pc", "owner"],
+    arities := [], locals := [], declAt := [("N", 0), ("pc", 0), ("owner", 0)],
+    instances := [],
+    assumes := [],
+    defs := [
+      ("Procs", [], .op ".." [.int 1, .name "N"]),
+      ("vars", [], .op "<<>>" [.name "pc", .name "owner"]),
+      ("Init", [], .op
+  "/\\"
+  [.op
+     "="
+     [.name "pc",
+      .bind
+        (.fcn)
+        "p"
+        (.name "Procs")
+        (.str "idle")],
+   .op "=" [.name "owner", .int 0]]),
+      ("Enter", ["p"], .op
+  "/\\"
+  [.op
+     "/\\"
+     [.op
+        "/\\"
+        [.op
+           "="
+           [.op "app" [.name "pc", .name "p"],
+            .str "idle"],
+         .op "=" [.name "owner", .int 0]],
+      .op
+        "="
+        [.op "'" [.name "owner"], .name "p"]],
+   .op
+     "="
+     [.op "'" [.name "pc"],
+      .except
+        (.name "pc")
+        [([.name "p"], .str "cs")]]]),
+      ("Exit", ["p"], .op
+  "/\\"
+  [.op
+     "/\\"
+     [.op
+        "="
+        [.op "app" [.name "pc", .name "p"],
+         .str "cs"],
+      .op
+        "="
+        [.op "'" [.name "owner"], .int 0]],
+   .op
+     "="
+     [.op "'" [.name "pc"],
+      .except
+        (.name "pc")
+        [([.name "p"], .str "idle")]]]),
+      ("Next", [], .bind
+  (.ex)
+  "p"
+  (.name "Procs")
+  (.op
+    "\\/"
+    [.op "Enter" [.name "p"],
+     .op "Exit" [.name "p"]])),
+      ("Spec", [], .op
+  "/\\"
+  [.name "Init",
+   .op
+     "[]"
+     [.op
+        "[A]_"
+        [.name "Next", .name "vars"]]]),
+      ("Mutex", [], .bind
+  (.all)
+  "p"
+  (.name "Procs")
+  (.bind
+    (.all)
+    "q"
+    (.name "Procs")
+    (.op
+      "=>"
+      [.op
+         "/\\"
+         [.op
+            "="
+            [.op
+               "app"
+               [.name "pc", .name "p"],
+             .str "cs"],
+          .op
+            "="
+            [.op
+               "app"
+               [.name "pc", .name "q"],
+             .str "cs"]],
+       .op "=" [.name "p", .name "q"]]))),
+      ("TypeOK", [], .op
+  "/\\"
+  [.op
+     "\\in"
+     [.name "pc",
+      .op
+        "->"
+        [.name "Procs",
+         .op "{}" [.str "idle", .str "cs"]]],
+   .op
+     "\\in"
+     [.name "owner",
+      .op
+        "\\cup"
+        [.name "Procs", .op "{}" [.int 0]]]]),
+      ("Inv", [], .op
+  "/\\"
+  [.name "TypeOK",
+   .bind
+     (.all)
+     "p"
+     (.name "Procs")
+     (.op
+       "<=>"
+       [.op
+          "="
+          [.op "app" [.name "pc", .name "p"],
+           .str "cs"],
+        .op "=" [.name "owner", .name "p"]])]),
+      ("Safety", [], .op
+  "=>"
+  [.name "Spec", .op "[]" [.name "Mutex"]])] }
+
+def mods : List Module := [
+  { name := "TLAPS", extends_ := [], consts := [], vars := [],
+    arities := [], locals := [], declAt := [],
+    instances := [],
+    assumes := [],
+    defs := [
+      ("PTL", [], .bool true),
+      ("SMT", [], .bool true),
+      ("Zenon", [], .bool true)] }]
+
+/-- The constants, each `c`'s value of it. -/
+noncomputable def κ {U : Type} (c : _root_.String → U) : Scope U :=
+  m.consts.map fun y => (y, .exp fun _ => c y)
+
+/-- What `e` means in the module as written. -/
+noncomputable def sem {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Exp U :=
+  M.modSem mods (mods.length + 1) m (κ c) e
+
+/-- The definitions of the module and of those it extends, in order. -/
+def D : List (_root_.String × List _root_.String × Expr) := flatPlain mods (mods.length + 1) m
+
+/-- The scope they make. -/
+noncomputable def S {U : Type} (M : Model U) (c : _root_.String → U) : Scope U :=
+  M.scopeOf (κ c ++ M.preludeScope) D
+
+/-- The module as written means what its definitions do. -/
+theorem sem_eq {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : sem M c e = M.den (S M c) e := by
+  rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) (by decide +kernel) (scoped?_sound (by decide +kernel))
+    (laterUses?_sound (by decide +kernel)), Model.sem, scopeRec_flat (laterUses?_sound (by decide +kernel))]
+  rfl
+
+/-- PTL == TRUE -/
+theorem lookup_PTL {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "PTL" = some (.exp (M.den (S M c) (.bool true))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- SMT == TRUE -/
+theorem lookup_SMT {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "SMT" = some (.exp (M.den (S M c) (.bool true))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Zenon == TRUE -/
+theorem lookup_Zenon {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Zenon" = some (.exp (M.den (S M c) (.bool true))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Procs == 1 .. N -/
+theorem lookup_Procs {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Procs" = some (.exp (M.den (S M c) (.op ".." [.int 1, .name "N"]))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- vars == <<pc, owner>> -/
+theorem lookup_vars {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op "<<>>" [.name "pc", .name "owner"]))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Init == pc = [p \in Procs |-> "idle"] /\ owner = 0 -/
+theorem lookup_Init {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
+  "/\\"
+  [.op
+     "="
+     [.name "pc",
+      .bind
+        (.fcn)
+        "p"
+        (.name "Procs")
+        (.str "idle")],
+   .op "=" [.name "owner", .int 0]]))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Enter(p) == pc[p] = "idle" /\ owner = 0 /\ owner' = p /\ pc' = [pc EXCEPT ![p] = "cs"] -/
+theorem lookup_Enter {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Enter" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op
+  "/\\"
+  [.op
+     "/\\"
+     [.op
+        "/\\"
+        [.op
+           "="
+           [.op "app" [.name "pc", .name "p"],
+            .str "idle"],
+         .op "=" [.name "owner", .int 0]],
+      .op
+        "="
+        [.op "'" [.name "owner"], .name "p"]],
+   .op
+     "="
+     [.op "'" [.name "pc"],
+      .except
+        (.name "pc")
+        [([.name "p"], .str "cs")]]])) :=
+  lookup_flat (D := D) (ps := ["p"]) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Exit(p) == pc[p] = "cs" /\ owner' = 0 /\ pc' = [pc EXCEPT ![p] = "idle"] -/
+theorem lookup_Exit {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Exit" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op
+  "/\\"
+  [.op
+     "/\\"
+     [.op
+        "="
+        [.op "app" [.name "pc", .name "p"],
+         .str "cs"],
+      .op
+        "="
+        [.op "'" [.name "owner"], .int 0]],
+   .op
+     "="
+     [.op "'" [.name "pc"],
+      .except
+        (.name "pc")
+        [([.name "p"], .str "idle")]]])) :=
+  lookup_flat (D := D) (ps := ["p"]) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Next == \E p \in Procs : Enter(p) \/ Exit(p) -/
+theorem lookup_Next {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
+  (.ex)
+  "p"
+  (.name "Procs")
+  (.op
+    "\\/"
+    [.op "Enter" [.name "p"],
+     .op "Exit" [.name "p"]])))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Spec == Init /\ [] [Next]_vars -/
+theorem lookup_Spec {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
+  "/\\"
+  [.name "Init",
+   .op
+     "[]"
+     [.op
+        "[A]_"
+        [.name "Next", .name "vars"]]]))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Mutex == \A p \in Procs : \A q \in Procs : pc[p] = "cs" /\ pc[q] = "cs" => p = q -/
+theorem lookup_Mutex {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Mutex" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "p"
+  (.name "Procs")
+  (.bind
+    (.all)
+    "q"
+    (.name "Procs")
+    (.op
+      "=>"
+      [.op
+         "/\\"
+         [.op
+            "="
+            [.op
+               "app"
+               [.name "pc", .name "p"],
+             .str "cs"],
+          .op
+            "="
+            [.op
+               "app"
+               [.name "pc", .name "q"],
+             .str "cs"]],
+       .op "=" [.name "p", .name "q"]]))))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- TypeOK == pc \in [Procs -> {"idle", "cs"}] /\ owner \in Procs \cup {0} -/
+theorem lookup_TypeOK {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
+  "/\\"
+  [.op
+     "\\in"
+     [.name "pc",
+      .op
+        "->"
+        [.name "Procs",
+         .op "{}" [.str "idle", .str "cs"]]],
+   .op
+     "\\in"
+     [.name "owner",
+      .op
+        "\\cup"
+        [.name "Procs", .op "{}" [.int 0]]]]))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Inv == TypeOK /\ \A p \in Procs : pc[p] = "cs" <=> owner = p -/
+theorem lookup_Inv {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
+  "/\\"
+  [.name "TypeOK",
+   .bind
+     (.all)
+     "p"
+     (.name "Procs")
+     (.op
+       "<=>"
+       [.op
+          "="
+          [.op "app" [.name "pc", .name "p"],
+           .str "cs"],
+        .op "=" [.name "owner", .name "p"]])]))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Safety == Spec => [] Mutex -/
+theorem lookup_Safety {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op
+  "=>"
+  [.name "Spec", .op "[]" [.name "Mutex"]]))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+
+/-- A name neither the module defines, nor a constant, nor the prelude:
+a variable, or an operator TLAPS has. -/
+theorem S_none {U : Type} (M : Model U) (c : _root_.String → U) (x : _root_.String)
+    (h : (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
+  scope_none h
+
+/-- `e` holds of every two states. -/
+def Valid {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Prop :=
+  ∀ s t, M.holds (sem M c e { cur := s, nxt := t })
+
+/-- The assumptions hold. -/
+def Assumed {U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
+  True
+
+theorem const_N {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "N" = some (.exp fun _ => c "N") :=
+  scope_const (by decide +kernel) (by decide +kernel)
+
+/-- .. -/
+theorem none_1 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup ".." = none := S_none M c _ (by decide +kernel)
+
+/-- <<>> -/
+theorem none_2 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "<<>>" = none := S_none M c _ (by decide +kernel)
+
+/-- pc -/
+theorem none_3 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "pc" = none := S_none M c _ (by decide +kernel)
+
+/-- owner -/
+theorem none_4 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "owner" = none := S_none M c _ (by decide +kernel)
+
+/-- /\ -/
+theorem none_5 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "/\\" = none := S_none M c _ (by decide +kernel)
+
+/-- = -/
+theorem none_6 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "=" = none := S_none M c _ (by decide +kernel)
+
+/-- app -/
+theorem none_7 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "app" = none := S_none M c _ (by decide +kernel)
+
+/-- ' -/
+theorem none_8 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "'" = none := S_none M c _ (by decide +kernel)
+
+/-- \/ -/
+theorem none_9 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "\\/" = none := S_none M c _ (by decide +kernel)
+
+/-- [] -/
+theorem none_10 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "[]" = none := S_none M c _ (by decide +kernel)
+
+/-- [A]_ -/
+theorem none_11 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "[A]_" = none := S_none M c _ (by decide +kernel)
+
+/-- => -/
+theorem none_12 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "=>" = none := S_none M c _ (by decide +kernel)
+
+/-- \in -/
+theorem none_13 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "\\in" = none := S_none M c _ (by decide +kernel)
+
+/-- -> -/
+theorem none_14 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "->" = none := S_none M c _ (by decide +kernel)
+
+/-- {} -/
+theorem none_15 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "{}" = none := S_none M c _ (by decide +kernel)
+
+/-- \cup -/
+theorem none_16 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "\\cup" = none := S_none M c _ (by decide +kernel)
+
+/-- <=> -/
+theorem none_17 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "<=>" = none := S_none M c _ (by decide +kernel)
+
+/-- <1>1. Init => Inv -/
+def claim_Safety_11 : Expr :=
+  .op "=>" [.name "Init", .name "Inv"]
+
+/-- <1>2. Inv /\ [Next]_vars => Inv' -/
+def claim_Safety_12 : Expr :=
+  .op
+  "=>"
+  [.op
+     "/\\"
+     [.name "Inv",
+      .op
+        "[A]_"
+        [.name "Next", .name "vars"]],
+   .op "'" [.name "Inv"]]
+
+/-- <1>3. Inv => Mutex -/
+def claim_Safety_13 : Expr :=
+  .op "=>" [.name "Inv", .name "Mutex"]
+
+/-- <1> QED of THEOREM Spec => [] Mutex -/
+def claim_Safety_qed : Expr :=
+  .op
+  "=>"
+  [.name "Spec", .op "[]" [.name "Mutex"]]
+
+/-- Unfolds in the goal the module's definitions, its claims, and TLAPS's operators. -/
+macro "unfold_defs" : tactic => `(tactic| simp (config := { decide := true }) only [Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Safety_11, claim_Safety_12, claim_Safety_13, claim_Safety_qed, lookup_PTL, lookup_SMT, lookup_Zenon, lookup_Procs, lookup_vars, lookup_Init, lookup_Enter, lookup_Exit, lookup_Next, lookup_Spec, lookup_Mutex, lookup_TypeOK, lookup_Inv, lookup_Safety, const_N, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, none_15, none_16, none_17, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl])
+
+theorem Safety_11 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    Valid M c claim_Safety_11 := by
+  unfold_defs
+  simp only [holds_imp, holds_conj, holds_bAll, holds_iff, holds_eq]
+  intro s t ⟨hpc, hown⟩
+  refine ⟨⟨?_, ?_⟩, fun p hp => ⟨fun e => ?_, fun e => ?_⟩⟩
+  · rw [hpc]; exact Fcn_mem_FuncSet h fun _ _ => (holds_mem_enum h).2 (by simp)
+  · rw [hown]; exact (holds_mem_union h).2 (.inr ((holds_mem_enum h).2 (by simp)))
+  · rw [hpc, Fcn_apply h hp] at e; exact absurd (str_inj h e) (by decide)
+  · rw [hown] at e; subst e
+    unfold intvl at hp
+    rw [holds_mem_subsetOf h, holds_conj, holds_leq_ofInt h] at hp
+    exact absurd hp.2.1 (by decide)
+
+theorem Safety_12 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    Valid M c claim_Safety_12 := by
+  unfold_defs
+  simp only [holds_imp, holds_conj, holds_bAll, holds_bEx, holds_iff, holds_eq, holds_disj]
+  intro s t ⟨⟨⟨hpcT, hownT⟩, hinv⟩, hstep⟩
+  -- the processes are 1..N, and 0 is none of them
+  have pos : ∀ x, M.holds (M.mem x (M.intvl (M.ofInt 1) (c "N"))) → x ≠ M.ofInt 0 := fun x hx e => by
+    subst e; unfold intvl at hx
+    rw [holds_mem_subsetOf h, holds_conj, holds_leq_ofInt h] at hx
+    exact absurd hx.2.1 (by decide)
+  have cs_idle : M.str "idle" ≠ M.str "cs" := fun e => absurd (str_inj h e) (by decide)
+  obtain ⟨hfn, hdom, hval⟩ := (holds_mem_FuncSet h).1 hpcT
+  -- `[pc EXCEPT ![p] = v]` is of type when `v` is a state
+  have upd : ∀ p v, M.holds (M.mem p (M.intvl (M.ofInt 1) (c "N"))) →
+      M.holds (M.mem v (M.enum [M.str "idle", M.str "cs"])) →
+      M.holds (M.mem (M.update (s "pc") [p] fun _ => v)
+        (M.FuncSet (M.intvl (M.ofInt 1) (c "N")) (M.enum [M.str "idle", M.str "cs"]))) := fun p v hp hv => by
+    refine (holds_mem_FuncSet h).2 ⟨h.fcnIsAFcn _ _, by rw [law_except_domain h, hdom], fun x hx => ?_⟩
+    by_cases e : x = p
+    · subst e; rw [law_except_at h (by rw [hdom]; exact hx)]; exact hv
+    · rw [law_except_other h (by rw [hdom]; exact hx) e]; exact hval x hx
+  have in_procs : ∀ p, M.holds (M.mem p (M.intvl (M.ofInt 1) (c "N"))) →
+      M.holds (M.mem p (M.union (M.intvl (M.ofInt 1) (c "N")) (M.enum [M.ofInt 0]))) :=
+    fun p hp => (holds_mem_union h).2 (.inl hp)
+  rcases hstep with ⟨p, hp, ⟨⟨⟨_, hown0⟩, htown⟩, htpc⟩ | ⟨⟨hcs, htown⟩, htpc⟩⟩ | hstut
+  · -- Enter(p)
+    rw [htpc, htown]
+    refine ⟨⟨upd p _ hp ((holds_mem_enum h).2 (by simp)), in_procs p hp⟩, fun x hx => ?_⟩
+    by_cases e : x = p
+    · subst e; rw [law_except_at h (by rw [hdom]; exact hx)]; simp
+    · rw [law_except_other h (by rw [hdom]; exact hx) e]
+      refine ⟨fun hc => ?_, fun e' => absurd e'.symm e⟩
+      exact absurd (((hinv x hx).1 hc).symm.trans hown0) (pos x hx)
+  · -- Exit(p)
+    rw [htpc, htown]
+    refine ⟨⟨upd p _ hp ((holds_mem_enum h).2 (by simp)), (holds_mem_union h).2 (.inr ((holds_mem_enum h).2 (by simp)))⟩,
+      fun x hx => ?_⟩
+    have hop := (hinv p hp).1 hcs
+    by_cases e : x = p
+    · subst e; rw [law_except_at h (by rw [hdom]; exact hx)]
+      exact ⟨fun e' => absurd e' cs_idle, fun e' => absurd e'.symm (pos x hx)⟩
+    · rw [law_except_other h (by rw [hdom]; exact hx) e]
+      exact ⟨fun hc => absurd (((hinv x hx).1 hc).symm.trans hop) e, fun e' => absurd e'.symm (pos x hx)⟩
+  · -- a stuttering step
+    have := tuple_inj h hstut
+    simp only [List.cons.injEq, and_true] at this
+    rw [this.1, this.2]
+    exact ⟨⟨hpcT, hownT⟩, hinv⟩
+
+theorem Safety_13 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    Valid M c claim_Safety_13 := by
+  unfold_defs
+  simp only [holds_imp, holds_conj, holds_bAll, holds_iff, holds_eq]
+  intro s t ⟨_, hinv⟩ p hp q hq ⟨hpc, hqc⟩
+  rw [← (hinv p hp).1 hpc, ← (hinv q hq).1 hqc]
+
+theorem Safety_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Safety_11 : Valid M c claim_Safety_11)
+    (h_Safety_12 : Valid M c claim_Safety_12)
+    (h_Safety_13 : Valid M c claim_Safety_13) :
+    ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
+      (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
+      ∀ k, M.holds (sem M c (.name "Mutex") (stepAt b k)) := by
+  intro b h0 hb k
+  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
+    fun e hv s t => by rw [← sem_eq]; exact hv s t
+  have hD : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], o ∉ D.map (·.1) := by decide +kernel
+  have hP : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], o ∉ prelude.map (·.1) := by decide +kernel
+  have hK : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], o ∉ m.consts := by decide +kernel
+  have hρ : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (S M c).lookup o = none := fun o ho => by
+    rw [S, scopeOf_lookup (hD o ho), List.lookup_append, preludeScope_none (hP o ho)]
+    cases hl : (κ c).lookup o with
+    | none => rfl
+    | some v =>
+      obtain ⟨y, hy, e⟩ := List.mem_map.1 (lookup_mem hl)
+      cases e; exact absurd hy (hK _ ho)
+  have hI : StatePred (M.den (S M c) (.name "Inv")) := by
+    refine den_state _ ?_
+    have := stateOkR?_sound (M := M) (AllState.append (consts_state m.consts c) (preludeScope_state (M := M))) D.reverse
+      (.name "Inv") (by decide +kernel)
+    rwa [List.reverse_reverse] at this
+  rw [sem_eq] at h0 hb ⊢
+  exact inv_rule_den (Inv := .name "Inv") hρ hI (hv _ h_Safety_11) (hv _ h_Safety_12) (hv _ h_Safety_13) b h0 hb k
+
+/-- Safety, of its steps. -/
+theorem Safety_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
+      (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
+      ∀ k, M.holds (sem M c (.name "Mutex") (stepAt b k)) :=
+  (Safety_qed M c h hA (Safety_11 M c h hA) (Safety_12 M c h hA) (Safety_13 M c h hA))
+
+
+end Mutex
