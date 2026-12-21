@@ -728,7 +728,7 @@ omit M in
 def instSubsts (mods : List Module) (k : _root_.Nat) (i : Instance) : List _root_.String :=
   match mods.find? (·.name == i.module) with
   | none => []
-  | some N => match flattenParts mods N [] k with
+  | some N => match flattenParts mods N [] k false with
     | .ok fN => instNames mods k i N (hideLocals fN)
     | .error _ => []
 
@@ -822,7 +822,7 @@ def unitOk? (mods : List Module) (k : _root_.Nat) (nest : Module → Bool) (bad 
   | .inl q => avoids? bad q.2.2
   | .inr i => match mods.find? (·.name == i.module) with
     | none => true
-    | some N => match flattenParts mods N [] k with
+    | some N => match flattenParts mods N [] k false with
       | .ok fN => (instOk? mods k (nest N) i N (hideLocals fN) D Γ || instOkP? mods k (nest N) i N (hideLocals fN) D Γ) && (instNames mods k i N (hideLocals fN)).all bad.contains &&
           ((declared mods k N).all fun c => avoids? bad (instEs i c)) &&
           dropOk? D (earlier m i) (instanceDefs i (hideLocals fN)) [] (instanceDefs i (hideLocals fN))
@@ -841,7 +841,7 @@ theorem unitOk?_val {mods : List Module} {k : _root_.Nat} {bad : List _root_.Str
     | none => exact .inl hf
     | some N =>
       simp only [hf] at h
-      cases hfN : flattenParts mods N [] k with
+      cases hfN : flattenParts mods N [] k false with
       | error _ => simp only [hfN] at h; cases h
       | ok fN =>
         simp only [hfN, Bool.and_eq_true, List.all_eq_true] at h
@@ -943,7 +943,7 @@ constants, each declared without arguments, whatever their values; it
 has nothing `LOCAL`, and its flattening defines each name it exports. -/
 def nestOk? (mods : List Module) : _root_.Nat → Module → Bool
   | 0, _ => false
-  | k + 1, N => match flattenParts mods N [] (k + 1) with
+  | k + 1, N => match flattenParts mods N [] (k + 1) false with
     | .error _ => false
     | .ok fN =>
       let bad := N.instances.flatMap (instSubsts mods k) ++ hidExt mods k N
@@ -1055,7 +1055,7 @@ the bindings `P` above and the constants `κ` (each of `Γ` a value, or any
 meaning in a module with no instances), is its meaning in the definitions
 `ref` flattens `m` to, in the order `D`, with `P` above. -/
 theorem flatOk?_at {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : Scope U} {Γ : List _root_.String}
-    (hκ : ValScope κ Γ ∨ m.instances = []) {e : Expr} (hfl : flattenParts mods m [] (k + 1) = .ok fm)
+    {chk : Bool} (hκ : ValScope κ Γ ∨ m.instances = []) {e : Expr} (hfl : flattenParts mods m [] (k + 1) chk = .ok fm)
     {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D Γ e = true) (P : Scope U) :
     M.den (P ++ ((M.defined mods (k + 1) m (κ ++ M.preludeScope)).map (·.2) ++ κ ++
       M.preludeScope)) e = M.den (P ++ M.scopeOf (κ ++ M.preludeScope) D) e := by
@@ -1078,7 +1078,7 @@ theorem flatOk?_at {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : S
         rw [units_plain hi] at hm
         obtain ⟨q, -, rfl⟩ := List.mem_map.1 hm
         exact avoids?_sound hu1
-  have hag := flatten_agree (M := M) (κ := κ) _ hfl hpe hse hidExt_mem hmc
+  have hag := flatten_agree (M := M) (κ := κ) _ (flattenParts_unchecked' hfl) hpe hse hidExt_mem hmc
     (fun i hi => by simpa using ha i hi) hu' hnw D
     (fun q => ⟨fun h => hasDef?_sound (hD1 q h), fun h => hasDef?_sound (hD2 q h)⟩) hnd (laterUses?_sound hlw)
     (laterUses?_sound hlf)
@@ -1087,7 +1087,7 @@ theorem flatOk?_at {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : S
 
 /-- `flatOk?_at` of the constants `Γ`, each its value. -/
 theorem flatOk?_in {mods : List Module} {k : _root_.Nat} {m fm : Module} {ι : _root_.String → U}
-    {Γ : List (_root_.String × Val)} {e : Expr} (hfl : flattenParts mods m [] (k + 1) = .ok fm)
+    {Γ : List (_root_.String × Val)} {e : Expr} {chk : Bool} (hfl : flattenParts mods m [] (k + 1) chk = .ok fm)
     {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D (Γ.map (·.1)) e = true)
     (P : Scope U) :
     M.den (P ++ ((M.defined mods (k + 1) m (M.constScope ι Γ ++ M.preludeScope)).map (·.2) ++ M.constScope ι Γ ++
@@ -1097,7 +1097,7 @@ theorem flatOk?_in {mods : List Module} {k : _root_.Nat} {m fm : Module} {ι : _
 /-- Where `flatOk?` holds, the meaning of `e` in `m` as written, `modSem`'s,
 is its meaning in the definitions `ref` flattens `m` to, in the order `D`. -/
 theorem flatOk?_sound {mods : List Module} {k : _root_.Nat} {m fm : Module} {ι : _root_.String → U}
-    {Γ : List (_root_.String × Val)} {e : Expr} (hfl : flattenParts mods m [] (k + 1) = .ok fm)
+    {Γ : List (_root_.String × Val)} {e : Expr} {chk : Bool} (hfl : flattenParts mods m [] (k + 1) chk = .ok fm)
     {D : List (_root_.String × List _root_.String × Expr)} (h : flatOk? mods k m fm D (Γ.map (·.1)) e = true) :
     M.modSem mods (k + 1) m (M.constScope ι Γ) e = M.sem (M.constScope ι Γ) D e := by
   have hlf : Later D := by

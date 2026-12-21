@@ -206,6 +206,50 @@ theorem holds_subset {S T : U} :
 theorem isAFcn_update (h : M.Axioms) (f k : U) (p : List U) (e : U → U) :
     M.holds (M.isAFcn (M.update f (k :: p) e)) := h.fcnIsAFcn _ _
 
+/-! ### `= TRUE`, `= FALSE` of a Boolean -/
+
+theorem not_eq_TRUE {A : U} : M.not A = M.TRUE ↔ ¬ M.holds A := holds_not
+theorem conj_eq_TRUE {A B : U} : M.conj A B = M.TRUE ↔ M.holds A ∧ M.holds B := holds_conj
+theorem disj_eq_TRUE {A B : U} : M.disj A B = M.TRUE ↔ M.holds A ∨ M.holds B := holds_disj
+theorem imp_eq_TRUE {A B : U} : M.imp A B = M.TRUE ↔ (M.holds A → M.holds B) := holds_imp
+theorem eq_eq_TRUE {a b : U} : M.eq a b = M.TRUE ↔ a = b := holds_eq
+
+/-- A value the connectives give is `FALSE` where it does not hold. -/
+private theorem cond_eq_FALSE {A x y : U} (hx : x = M.TRUE ∨ x = M.FALSE) (hy : y = M.TRUE ∨ y = M.FALSE) :
+    M.cond A x y = M.FALSE ↔ ¬ M.holds (M.cond A x y) := by
+  have hb : ∀ z : U, (z = M.TRUE ∨ z = M.FALSE) → (z = M.FALSE ↔ ¬ M.holds z) := fun z hz => by
+    rcases hz with rfl | rfl
+    · exact ⟨fun e => absurd e true_ne_false, fun n => absurd rfl n⟩
+    · exact ⟨fun _ => not_holds_false, fun _ => rfl⟩
+  by_cases hA : M.holds A
+  · rw [cond_pos hA]; exact hb x hx
+  · rw [cond_neg hA]; exact hb y hy
+
+theorem not_eq_FALSE {A : U} : M.not A = M.FALSE ↔ M.holds A := by
+  rw [show M.not A = M.cond A M.FALSE M.TRUE from rfl, cond_eq_FALSE (.inr rfl) (.inl rfl),
+    show M.cond A M.FALSE M.TRUE = M.not A from rfl, holds_not, Classical.not_not]
+
+theorem conj_eq_FALSE {A B : U} : M.conj A B = M.FALSE ↔ ¬ (M.holds A ∧ M.holds B) := by
+  rw [← holds_conj]; unfold conj
+  by_cases hB : M.holds B
+  · exact cond_eq_FALSE (.inl (cond_pos hB _ _)) (.inr rfl)
+  · exact cond_eq_FALSE (.inr (cond_neg hB _ _)) (.inr rfl)
+
+theorem disj_eq_FALSE {A B : U} : M.disj A B = M.FALSE ↔ ¬ (M.holds A ∨ M.holds B) := by
+  rw [← holds_disj]; unfold disj
+  by_cases hB : M.holds B
+  · exact cond_eq_FALSE (.inl rfl) (.inl (cond_pos hB _ _))
+  · exact cond_eq_FALSE (.inl rfl) (.inr (cond_neg hB _ _))
+
+theorem imp_eq_FALSE {A B : U} : M.imp A B = M.FALSE ↔ ¬ (M.holds A → M.holds B) := by
+  rw [← holds_imp]; unfold imp
+  by_cases hB : M.holds B
+  · exact cond_eq_FALSE (.inl (cond_pos hB _ _)) (.inl rfl)
+  · exact cond_eq_FALSE (.inr (cond_neg hB _ _)) (.inl rfl)
+
+theorem eq_eq_FALSE {a b : U} : M.eq a b = M.FALSE ↔ a ≠ b :=
+  ⟨fun e h => by subst h; exact true_ne_false ((M.refl a).symm.trans e), eq_false⟩
+
 end Manyanlib.Ref.Spec.Model
 
 open Lean Meta Elab Tactic in
@@ -255,7 +299,8 @@ sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic
 macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
-    simp (config := { failIfUnchanged := false }) only [holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_not, Model.notin,
+    simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
+    disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_not, Model.notin,
       holds_ofProp',
       holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,

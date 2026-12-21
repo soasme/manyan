@@ -11,6 +11,82 @@ the module does as written (`Manyanlib/Ref/Spec/Instance.lean`).
 
 namespace Manyanlib.Ref
 
+/-! ## Without the static checks
+
+The static checks of `flattenParts` reject a module and change no
+definition: where it flattens a module, it flattens it so without them
+(`flattenParts_unchecked`). The theorems below are of the flattening
+without them, which the kernel can compute. -/
+
+/-- `y` succeeds as `x` does, where `x` does. -/
+def OkLe {ε α : Type} (x y : Except ε α) : Prop := ∀ a, x = .ok a → y = .ok a
+
+theorem okLe_refl {ε α : Type} (x : Except ε α) : OkLe x x := fun _ h => h
+
+theorem okLe_bind {ε α β : Type} {x y : Except ε α} {f g : α → Except ε β} (hx : OkLe x y)
+    (hf : ∀ a, OkLe (f a) (g a)) : OkLe (x >>= f) (y >>= g) := fun b h => by
+  cases hxa : x with
+  | error e => rw [hxa] at h; cases h
+  | ok a =>
+    rw [hxa] at h
+    rw [hx a hxa]
+    exact hf a b h
+
+/-- A check before: what it does not reject. -/
+theorem okLe_bind_l {ε β : Type} {c : Except ε Unit} {f : Unit → Except ε β} {y : Except ε β}
+    (h : OkLe (f ()) y) : OkLe (c >>= f) y := fun b hb => by
+  cases hc : c with
+  | error e => rw [hc] at hb; cases hb
+  | ok u => rw [hc] at hb; exact h b hb
+
+theorem okLe_forIn {ε σ γ : Type} {xs : List γ} {b1 b2 : γ → σ → Except ε (ForInStep σ)}
+    (h : ∀ x s, OkLe (b1 x s) (b2 x s)) : ∀ s, OkLe (forIn xs s b1) (forIn xs s b2) := by
+  induction xs with
+  | nil => intro s; exact okLe_refl _
+  | cons x xs ih =>
+    intro s
+    simp only [List.forIn_cons]
+    refine okLe_bind (h x s) fun r => ?_
+    cases r with
+    | done s' => exact okLe_refl _
+    | yield s' => exact ih s'
+
+theorem okLe_mapM {ε α β : Type} {xs : List α} {f g : α → Except ε β}
+    (h : ∀ x, OkLe (f x) (g x)) : OkLe (xs.mapM f) (xs.mapM g) := by
+  induction xs with
+  | nil => exact okLe_refl _
+  | cons x xs ih =>
+    simp only [List.mapM_cons]
+    exact okLe_bind (h x) fun a => okLe_bind ih fun _ => okLe_refl _
+
+theorem okLe_unchecked (mods : List Module) (over : List (String × String)) :
+    ∀ fuel (m : Module), OkLe (flattenParts mods m over fuel true) (flattenParts mods m over fuel false)
+  | 0, m => okLe_refl _
+  | fuel + 1, m => by
+    have ih := okLe_unchecked mods over fuel
+    unfold flattenParts
+    simp only [↓reduceIte, Bool.false_eq_true]
+    refine okLe_bind_l (okLe_bind_l (okLe_bind_l ?_))
+    repeat (first
+      | exact ih _
+      | exact okLe_refl _
+      | (apply okLe_bind; rotate_left; intro)
+      | (apply okLe_forIn; intro; intro)
+      | (apply okLe_mapM; intro)
+      | split)
+
+/-- Where `flattenParts` flattens a module, it does so without its static checks. -/
+theorem flattenParts_unchecked {mods : List Module} {m fm : Module} {over : List (String × String)} {n : Nat}
+    (h : flattenParts mods m over n = .ok fm) : flattenParts mods m over n false = .ok fm :=
+  okLe_unchecked mods over n m fm h
+
+/-- `flattenParts_unchecked`, of either. -/
+theorem flattenParts_unchecked' {mods : List Module} {m fm : Module} {over : List (String × String)} {n : Nat}
+    {chk : Bool} (h : flattenParts mods m over n chk = .ok fm) : flattenParts mods m over n false = .ok fm := by
+  cases chk
+  · exact h
+  · exact flattenParts_unchecked h
+
 theorem flatMap_range_getElem? {α} : ∀ (xs : List α), (List.range xs.length).flatMap (fun j => xs[j]?.toList) = xs
   | [] => rfl
   | x :: xs => by
@@ -204,15 +280,12 @@ theorem hideLocals_plain {n : Module} (h : n.locals = []) : (hideLocals n).defs 
   simp only [id, Prod.mk.injEq, true_and]
   exact Expr.rename_self _ e ps fun x _ _ => by simp
 
-theorem flatten_plain {mods : List Module} : ∀ {n m fm}, Plain mods n m → flattenParts mods m [] n = .ok fm →
+theorem flatten_plain {mods : List Module} : ∀ {n m fm}, Plain mods n m → flattenParts mods m [] n false = .ok fm →
     fm.defs = flatPlain mods n m ∧ fm.locals = []
   | 0, _, _, h, _ => h.elim
   | n + 1, m, fm, ⟨hi, hl, hc, he⟩, h => by
     unfold flattenParts at h
-    simp only [List.forIn_nil, pure, Except.pure] at h
-    obtain ⟨_, -, h⟩ := ok_bind h
-    obtain ⟨_, -, h⟩ := ok_bind h
-    obtain ⟨_, -, h⟩ := ok_bind h
+    simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
     obtain ⟨_, -, h⟩ := ok_bind h
     obtain ⟨out, hf, h⟩ := ok_bind h
     obtain ⟨out', ho, h⟩ := ok_bind h
@@ -665,11 +738,11 @@ theorem modSem_flat {mods : List Module} {n : _root_.Nat} {m : Module} (hp : Pla
 
 /-- `modSem_flat` of what `ref` flattens `m` to (`flattenParts`, then
 `sem`). -/
-theorem flatten_extends {mods : List Module} {n : _root_.Nat} {m fm : Module} (hp : Plain mods n m)
-    (hfl : flattenParts mods m [] n = .ok fm) (hnd : (fm.defs.map (·.1)).Nodup)
+theorem flatten_extends {mods : List Module} {n : _root_.Nat} {m fm : Module} {chk : Bool} (hp : Plain mods n m)
+    (hfl : flattenParts mods m [] n chk = .ok fm) (hnd : (fm.defs.map (·.1)).Nodup)
     (hs : Scoped mods (fm.defs.map (·.1)) n m) (hl : Later fm.defs) (κ : Scope U) (e : Expr) :
     M.modSem mods n m κ e = M.sem κ fm.defs e := by
-  rw [(flatten_plain hp hfl).1] at hnd hs hl ⊢
+  rw [(flatten_plain hp (flattenParts_unchecked' hfl)).1] at hnd hs hl ⊢
   exact modSem_flat hp hnd hs hl κ e
 
 end Manyanlib.Ref.Spec.Model

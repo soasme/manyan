@@ -112,15 +112,12 @@ theorem forIn_decl {α ε : Type} {xs : List α} {body : α → Module → Excep
 
 /-- A module, flattened: the constants and variables it declares, and
 those the modules it extends do. -/
-theorem flatten_decl {mods : List Module} : ∀ {n N fN}, flattenParts mods N [] n = .ok fN →
+theorem flatten_decl {mods : List Module} : ∀ {n N fN}, flattenParts mods N [] n false = .ok fN →
     ∀ c, c ∈ declared mods n N ↔ c ∈ fN.vars ++ fN.consts
   | 0, _, _, h, _ => by cases h
   | n + 1, N, fN, h, c => by
     unfold flattenParts at h
-    simp only [List.forIn_nil, pure, Except.pure] at h
-    obtain ⟨_, -, h⟩ := ok_bind h
-    obtain ⟨_, -, h⟩ := ok_bind h
-    obtain ⟨_, -, h⟩ := ok_bind h
+    simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
     obtain ⟨_, -, h⟩ := ok_bind h
     obtain ⟨out, hf, h⟩ := ok_bind h
     obtain ⟨out', ho, h⟩ := ok_bind h
@@ -186,7 +183,7 @@ theorem flatten_decl {mods : List Module} : ∀ {n N fN}, flattenParts mods N []
 /-- A plain module is as an instance's proof takes it (`FlatAt`). -/
 theorem FlatAt.ofPlain {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module}
     (hN : Plain mods n N) (hs : Scoped mods ((flatPlain mods n N).map (·.1)) n N)
-    (hfN : flattenParts mods N [] n = .ok fN) (hnd : ((hideLocals fN).defs.map (·.1)).Nodup)
+    (hfN : flattenParts mods N [] n false = .ok fN) (hnd : ((hideLocals fN).defs.map (·.1)).Nodup)
     (hl : Later (hideLocals fN).defs) : M.FlatAt mods n i N (hideLocals fN) [] := by
   obtain ⟨hd, hloc⟩ := flatten_plain hN hfN
   have hdefs : (hideLocals fN).defs = flatPlain mods n N := by rw [(hideLocals_plain hloc).1, hd]
@@ -216,7 +213,7 @@ theorem FlatAt.hidden_nil {mods : List Module} {n : _root_.Nat} {i : Instance} {
 
 /-- Instance `i` of `N` is as its proof takes it, `n'` `N` flattened. -/
 def FlatOf (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : Module) : Prop :=
-  ∀ fN, flattenParts mods N [] n = .ok fN → n' = hideLocals fN → M.FlatAt mods n i N n' (hiddenOf mods n N n')
+  ∀ fN, flattenParts mods N [] n false = .ok fN → n' = hideLocals fN → M.FlatAt mods n i N n' (hiddenOf mods n N n')
 
 theorem FlatOf.plain {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module}
     (hN : Plain mods n N) (hs : Scoped mods ((flatPlain mods n N).map (·.1)) n N)
@@ -269,7 +266,7 @@ structure InstOk (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : Mo
     ∀ z, Mentions z q.2.2 → instR i n' z = none → ∀ y, instR i n' y ≠ some z
 
 theorem InstOk.base {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module} {ρ : Scope U}
-    (hfN : flattenParts mods N [] n = .ok fN) (h : M.InstOk mods n i N (hideLocals fN) ρ) (y : _root_.String)
+    (hfN : flattenParts mods N [] n false = .ok fN) (h : M.InstOk mods n i N (hideLocals fN) ρ) (y : _root_.String)
     (hy' : y ∉ instNames mods n i N (hideLocals fN)) :
     (M.instEntries mods n i N ρ ++ ρ).lookup y = (M.scopeOf ρ (instanceDefs i (hideLocals fN))).lookup y := by
   have hy : y ∉ substNames i (hideLocals fN) := fun h => hy' (List.mem_append_left _ h)
@@ -343,7 +340,7 @@ theorem InstOk.base {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN :
 /-- What an instance `InstOk` takes adds is named as its flattening's
 definitions are. -/
 theorem instEntries_names {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module} {ρ D : Scope U}
-    (hfN : flattenParts mods N [] n = .ok fN) (h : M.InstOk mods n i N (hideLocals fN) ρ) :
+    (hfN : flattenParts mods N [] n false = .ok fN) (h : M.InstOk mods n i N (hideLocals fN) ρ) :
     ∀ p ∈ M.instEntries mods n i N D, p.1 ∈ (instanceDefs i (hideLocals fN)).map (·.1) := by
   intro p hp
   obtain ⟨x, hx', -, e⟩ := instEntries_names_at (h.flat fN hfN rfl) p hp
@@ -397,7 +394,7 @@ theorem instKept_named {i : Instance} (h : (instPre i).isEmpty = false) (c : _ro
   simp [instKept, h]
 
 theorem InstOkP.base {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module} {ρ : Scope U}
-    (hfN : flattenParts mods N [] n = .ok fN) (h : M.InstOkP mods n i N (hideLocals fN) ρ) (y : _root_.String)
+    (hfN : flattenParts mods N [] n false = .ok fN) (h : M.InstOkP mods n i N (hideLocals fN) ρ) (y : _root_.String)
     (hy' : y ∉ instNames mods n i N (hideLocals fN)) :
     (M.instEntries mods n i N ρ ++ ρ).lookup y = (M.scopeOf ρ (instanceDefs i (hideLocals fN))).lookup y := by
   have hy : y ∉ substNames i (hideLocals fN) := fun h => hy' (List.mem_append_left _ h)
@@ -450,7 +447,7 @@ theorem InstOkP.base {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN 
 /-- What an instance `InstOkP` takes adds is named as its flattening's
 definitions are. -/
 theorem InstOkP.names {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module} {ρ D : Scope U}
-    (hfN : flattenParts mods N [] n = .ok fN) (h : M.InstOkP mods n i N (hideLocals fN) ρ) :
+    (hfN : flattenParts mods N [] n false = .ok fN) (h : M.InstOkP mods n i N (hideLocals fN) ρ) :
     ∀ p ∈ M.instEntries mods n i N D, p.1 ∈ (instanceDefs i (hideLocals fN)).map (·.1) := by
   intro p hp
   obtain ⟨x, hx', -, e⟩ := instEntries_names_at (h.flat fN hfN rfl) p hp
@@ -478,7 +475,7 @@ theorem instEntries_agree_any {mods : List Module} {n : _root_.Nat} {i : Instanc
 
 /-- An instance `InstOk` or `InstOkP` takes: what both give. -/
 theorem instOk_or {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module} {ρ : Scope U}
-    (hfN : flattenParts mods N [] n = .ok fN)
+    (hfN : flattenParts mods N [] n false = .ok fN)
     (h : M.InstOk mods n i N (hideLocals fN) ρ ∨ M.InstOkP mods n i N (hideLocals fN) ρ) :
     UnitsFlat mods n N ∧
     (∀ D : Scope U, ∀ p ∈ M.instEntries mods n i N D, p.1 ∈ (instanceDefs i (hideLocals fN)).map (·.1)) ∧
@@ -495,7 +492,7 @@ omit M in
 def instDefsOf (mods : List Module) (k : _root_.Nat) (i : Instance) : List (_root_.String × List _root_.String × Expr) :=
   match mods.find? (·.name == i.module) with
   | none => []
-  | some N => match flattenParts mods N [] k with
+  | some N => match flattenParts mods N [] k false with
     | .ok fN => instanceDefs i (hideLocals fN)
     | .error _ => []
 
@@ -562,7 +559,7 @@ def UnitOk (mods : List Module) (n : _root_.Nat) (bad : _root_.String → Prop) 
     (_root_.String × List _root_.String × Expr) ⊕ Instance → Prop
   | .inl q => ∀ z, Mentions z q.2.2 → ¬ bad z
   | .inr i => mods.find? (·.name == i.module) = none ∨
-      ∃ N fN, mods.find? (·.name == i.module) = some N ∧ flattenParts mods N [] n = .ok fN ∧
+      ∃ N fN, mods.find? (·.name == i.module) = some N ∧ flattenParts mods N [] n false = .ok fN ∧
         (M.InstOk mods n i N (hideLocals fN) ρ ∨ M.InstOkP mods n i N (hideLocals fN) ρ) ∧
         (∀ z ∈ instNames mods n i N (hideLocals fN), bad z) ∧
         (∀ c ∈ declared mods n N, ∀ z, Mentions z (instEs i c) → ¬ bad z) ∧
@@ -743,15 +740,12 @@ omit M in
 what it extends, its instances' definitions, then its own. -/
 theorem flatten_parts {mods : List Module} {k : _root_.Nat} {m fm : Module}
     (hp : ∀ x ∈ m.extends_, ∀ e, mods.find? (·.name == x) = some e → PlainL mods k e)
-    (hc : ∀ q ∈ m.defs, "$capture" ∉ q.2.2.uses) (h : flattenParts mods m [] (k + 1) = .ok fm) :
+    (hc : ∀ q ∈ m.defs, "$capture" ∉ q.2.2.uses) (h : flattenParts mods m [] (k + 1) false = .ok fm) :
     fm.defs = extFlat mods k m ++ interleave (m.instances.map fun i =>
       (if (mods.find? (·.name == i.module)).isSome then min i.after m.defs.length else 0,
         (instDefsOf mods k i).filter (!((m.defs.take i.after).map (·.1)).contains ·.1))) m.defs := by
   unfold flattenParts at h
-  simp only [List.forIn_nil, pure, Except.pure] at h
-  obtain ⟨_, -, h⟩ := ok_bind h
-  obtain ⟨_, -, h⟩ := ok_bind h
-  obtain ⟨_, -, h⟩ := ok_bind h
+  simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
   obtain ⟨_, -, h⟩ := ok_bind h
   obtain ⟨s0, hs0, h⟩ := ok_bind h
   have he := forIn_defs' (D := extPart mods k m) (fun x hx s r hr => by
@@ -881,7 +875,7 @@ gives each name but those `bad` holds of (the names the flattening gives
 the substitutions) the meaning the definitions `ref` flattens it to give
 it, in any order `D` that defines each name before it is used. -/
 theorem flatten_agree {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : Scope U}
-    (bad : _root_.String → Prop) (hfl : flattenParts mods m [] (k + 1) = .ok fm)
+    (bad : _root_.String → Prop) (hfl : flattenParts mods m [] (k + 1) false = .ok fm)
     (hpe : ∀ x ∈ m.extends_, ∀ e, mods.find? (·.name == x) = some e → PlainL mods k e)
     (hse : partsOk? mods k m = true) (hbad : ∀ y ∈ (extFlat mods k m).map (·.1), y ∉ extVis mods k m → bad y)
     (hmc : ∀ q ∈ m.defs, "$capture" ∉ q.2.2.uses) (ha : ∀ i ∈ m.instances, i.after ≤ m.defs.length)
@@ -953,8 +947,8 @@ takes it (`UnitOk`): its meaning, `modSem`'s, is `sem`'s of the
 definitions `ref` flattens it to, in any order `D` that defines each
 name before it is used. `bad` holds of the names the flattening gives
 the substitutions, which nothing else mentions. -/
-theorem flatten_instances {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : Scope U}
-    (bad : _root_.String → Prop) (hfl : flattenParts mods m [] (k + 1) = .ok fm)
+theorem flatten_instances {mods : List Module} {k : _root_.Nat} {m fm : Module} {κ : Scope U} {chk : Bool}
+    (bad : _root_.String → Prop) (hfl : flattenParts mods m [] (k + 1) chk = .ok fm)
     (hpe : ∀ x ∈ m.extends_, ∀ e, mods.find? (·.name == x) = some e → PlainL mods k e)
     (hse : partsOk? mods k m = true) (hbad : ∀ y ∈ (extFlat mods k m).map (·.1), y ∉ extVis mods k m → bad y)
     (hmc : ∀ q ∈ m.defs, "$capture" ∉ q.2.2.uses) (ha : ∀ i ∈ m.instances, i.after ≤ m.defs.length)
@@ -969,6 +963,6 @@ theorem flatten_instances {mods : List Module} {k : _root_.Nat} {m fm : Module} 
     M.modSem mods (k + 1) m κ e = M.sem κ D e := by
   unfold modSem sem
   rw [M.defined_seq (unitsFlat_units hpe hu hlw hfw), scopeRec_flat hlf, List.append_assoc]
-  exact den_agree e fun y hy => flatten_agree bad hfl hpe hse hbad hmc ha hu hnw D hD hnd hlw hlf y (he y hy)
+  exact den_agree e fun y hy => flatten_agree bad (flattenParts_unchecked' hfl) hpe hse hbad hmc ha hu hnw D hD hnd hlw hlf y (he y hy)
 
 end Manyanlib.Ref.Spec.Model

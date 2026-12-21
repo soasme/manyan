@@ -1,4 +1,4 @@
-import Manyanlib.Ref.Spec.FlatCheck
+import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -103,42 +103,46 @@ noncomputable def sem {U : Type} (M : Model U) (c : _root_.String → U) (e : Ex
 /-- The definitions of the module and of those it extends, in order. -/
 def D : List (_root_.String × List _root_.String × Expr) := flatPlain mods (mods.length + 1) m
 
+/-- Each expression: a plain module means each as its definitions do. -/
+def ok (e : Expr) : Bool := true
+
 /-- The scope they make. -/
 noncomputable def S {U : Type} (M : Model U) (c : _root_.String → U) : Scope U :=
   M.scopeOf (κ c ++ M.preludeScope) D
 
 /-- The module as written means what its definitions do. -/
-theorem sem_eq {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : sem M c e = M.den (S M c) e := by
+theorem sem_eq {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) (he : ok e = true) :
+    sem M c e = M.den (S M c) e := by
   rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) (by decide +kernel) (scoped?_sound (by decide +kernel))
     (laterUses?_sound (by decide +kernel)), Model.sem, scopeRec_flat (laterUses?_sound (by decide +kernel))]
   rfl
 
 /-- PTL == TRUE -/
-theorem lookup_PTL {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_PTL» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "PTL" = some (.exp (M.den (S M c) (.bool true))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
 /-- SMT == TRUE -/
-theorem lookup_SMT {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_SMT» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "SMT" = some (.exp (M.den (S M c) (.bool true))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
 /-- Zenon == TRUE -/
-theorem lookup_Zenon {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Zenon» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Zenon" = some (.exp (M.den (S M c) (.bool true))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
 /-- vars == <<pc, req>> -/
-theorem lookup_vars {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_vars» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op "<<>>" [.name "pc", .name "req"]))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
 /-- Init == pc = "idle" /\ req = FALSE -/
-theorem lookup_Init {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Init» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
   "/\\"
   [.op "=" [.name "pc", .str "idle"],
@@ -147,7 +151,7 @@ theorem lookup_Init {U : Type} (M : Model U) (c : _root_.String → U) :
     (by decide +kernel)
 
 /-- Request == pc = "idle" /\ pc' = "waiting" /\ req' = TRUE -/
-theorem lookup_Request {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Request» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Request" = some (.exp (M.den (S M c) (.op
   "/\\"
   [.op
@@ -164,7 +168,7 @@ theorem lookup_Request {U : Type} (M : Model U) (c : _root_.String → U) :
     (by decide +kernel)
 
 /-- Grant == pc = "waiting" /\ pc' = "cs" /\ req' = req -/
-theorem lookup_Grant {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Grant» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Grant" = some (.exp (M.den (S M c) (.op
   "/\\"
   [.op
@@ -180,7 +184,7 @@ theorem lookup_Grant {U : Type} (M : Model U) (c : _root_.String → U) :
     (by decide +kernel)
 
 /-- Release == pc = "cs" /\ pc' = "idle" /\ req' = FALSE -/
-theorem lookup_Release {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Release» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Release" = some (.exp (M.den (S M c) (.op
   "/\\"
   [.op
@@ -196,7 +200,7 @@ theorem lookup_Release {U : Type} (M : Model U) (c : _root_.String → U) :
     (by decide +kernel)
 
 /-- Next == Request \/ Grant \/ Release -/
-theorem lookup_Next {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Next» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
   "\\/"
   [.op "\\/" [.name "Request", .name "Grant"],
@@ -205,7 +209,7 @@ theorem lookup_Next {U : Type} (M : Model U) (c : _root_.String → U) :
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars /\ WF_vars(Grant) -/
-theorem lookup_Spec {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Spec» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
   "/\\"
   [.op
@@ -221,19 +225,19 @@ theorem lookup_Spec {U : Type} (M : Model U) (c : _root_.String → U) :
     (by decide +kernel)
 
 /-- Waiting == pc = "waiting" -/
-theorem lookup_Waiting {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Waiting» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Waiting" = some (.exp (M.den (S M c) (.op "=" [.name "pc", .str "waiting"]))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
 /-- InCS == pc = "cs" -/
-theorem lookup_InCS {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_InCS» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "InCS" = some (.exp (M.den (S M c) (.op "=" [.name "pc", .str "cs"]))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
 /-- Live == Spec => Waiting ~> InCS -/
-theorem lookup_Live {U : Type} (M : Model U) (c : _root_.String → U) :
+theorem «lookup_Live» {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "Live" = some (.exp (M.den (S M c) (.op
   "=>"
   [.name "Spec",
@@ -248,9 +252,9 @@ theorem S_none {U : Type} (M : Model U) (c : _root_.String → U) (x : _root_.St
     (h : (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   scope_none h
 
-/-- `e` holds of every two states. -/
+/-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Prop :=
-  ∀ s t, M.holds (sem M c e { cur := s, nxt := t })
+  ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })
 
 /-- The assumptions hold. -/
 def Assumed {U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
@@ -262,14 +266,13 @@ theorem inv1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v p : Expr}
     (hI : stateOkR? D.reverse Inv = true) (h1 : Valid M c (.op "=>" [i, Inv]))
     (h2 : Valid M c (.op "=>" [.op "/\\" [Inv, .op "[A]_" [n, v]], .op "'" [Inv]]))
     (h3 : Valid M c (.op "=>" [Inv, p])) :
-    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op "[A]_" [n, v]) (stepAt b k))) →
-      ∀ k, M.holds (sem M c p (stepAt b k)) := by
+    ∀ b, M.holds (M.den (S M c) i (stepAt b 0)) → (∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k))) →
+      ∀ k, M.holds (M.den (S M c) p (stepAt b k)) := by
   intro b h0 hb k
   have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
-    fun e hv s t => by rw [← sem_eq]; exact hv s t
+    fun e hv => hv
   have hs : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
     decide +kernel
-  rw [sem_eq] at h0 hb ⊢
   exact inv_rule_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
     (hv _ h1) (hv _ h2) (hv _ h3) b h0 hb k
 
@@ -279,14 +282,13 @@ theorem refine {U : Type} (M : Model U) (c : _root_.String → U) {i n v ai an w
     (hI : stateOkR? D.reverse Inv = true) (h1 : Valid M c (.op "=>" [i, ai])) (h2 : Valid M c (.op "=>" [i, Inv]))
     (h3 : Valid M c (.op "=>" [.op "/\\" [Inv, .op "[A]_" [n, v]], .op "'" [Inv]]))
     (h4 : Valid M c (.op "=>" [.op "/\\" [Inv, .op "[A]_" [n, v]], .op "[A]_" [an, w]])) :
-    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op "[A]_" [n, v]) (stepAt b k))) →
-      M.holds (sem M c ai (stepAt b 0)) ∧ ∀ k, M.holds (sem M c (.op "[A]_" [an, w]) (stepAt b k)) := by
+    ∀ b, M.holds (M.den (S M c) i (stepAt b 0)) → (∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k))) →
+      M.holds (M.den (S M c) ai (stepAt b 0)) ∧ ∀ k, M.holds (M.den (S M c) (.op "[A]_" [an, w]) (stepAt b k)) := by
   intro b h0 hb
   have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
-    fun e hv s t => by rw [← sem_eq]; exact hv s t
+    fun e hv => hv
   have hs : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
     decide +kernel
-  simp only [sem_eq] at h0 hb ⊢
   exact refine_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
     (hv _ h1) (hv _ h2) (hv _ h3) (hv _ h4) b h0 hb
 
@@ -297,17 +299,15 @@ theorem wf1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v a p q : Ex
     (h1 : Valid M c (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]]))
     (h2 : Valid M c (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]]))
     (h3 : Valid M c (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]])) :
-    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op "[A]_" [n, v]) (stepAt b k))) →
-      M.WF (sem M c a) (sem M c v) b →
-      ∀ k, M.holds (sem M c p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c q (stepAt b j)) := by
+    ∀ b, M.holds (M.den (S M c) i (stepAt b 0)) → (∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k))) →
+      M.WF (M.den (S M c) a) (M.den (S M c) v) b →
+      ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) := by
   intro b h0 hb hwf k hk
   have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
-    fun e hv s t => by rw [← sem_eq]; exact hv s t
+    fun e hv => hv
   have hs : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"],
       (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
     decide +kernel
-  rw [sem_eq] at hb hwf hk ⊢
-  rw [sem_eq] at hwf
   exact wf1_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hP)
     (by unfold S κ; exact statePred_of_check hQ) (hv _ h1) (hv _ h2) (hv _ h3) b hb hwf k hk
 
@@ -420,7 +420,7 @@ def claim_Live_qed : Expr :=
 syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Live_11, claim_Live_12, claim_Live_13, claim_Live_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Live_11, claim_Live_12, claim_Live_13, claim_Live_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
@@ -432,39 +432,49 @@ macro_rules
 set_option maxHeartbeats 4000000 in
 theorem Live_11 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
-    Valid M c claim_Live_11 := by
-  first | tla [lookup_Waiting, lookup_InCS, lookup_Next, lookup_Request, lookup_Grant, lookup_Release, lookup_vars] | sorry
+    ∀ s t, M.holds (M.den (S M c) claim_Live_11 { cur := s, nxt := t }) := by
+  first | tla [«lookup_vars», «lookup_Request», «lookup_Grant», «lookup_Release», «lookup_Next», «lookup_Waiting», «lookup_InCS»] | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Live_12 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
-    Valid M c claim_Live_12 := by
-  first | tla [lookup_Waiting, lookup_InCS, lookup_Grant, lookup_vars] | sorry
+    ∀ s t, M.holds (M.den (S M c) claim_Live_12 { cur := s, nxt := t }) := by
+  first | tla [«lookup_vars», «lookup_Grant», «lookup_Waiting», «lookup_InCS»] | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Live_13 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
-    Valid M c claim_Live_13 := by
-  first | tla [lookup_Waiting, lookup_Grant, lookup_vars] | sorry
+    ∀ s t, M.holds (M.den (S M c) claim_Live_13 { cur := s, nxt := t }) := by
+  first | tla [«lookup_vars», «lookup_Grant», «lookup_Waiting»] | sorry
 
 theorem Live_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Live_11 : Valid M c claim_Live_11)
     (h_Live_12 : Valid M c claim_Live_12)
     (h_Live_13 : Valid M c claim_Live_13) :
-    ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      M.WF (sem M c (.name "Grant")) (sem M c (.name "vars")) b →
-      ∀ k, M.holds (sem M c (.name "Waiting") (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c (.name "InCS") (stepAt b j)) :=
+    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
+      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
+      M.WF (M.den (S M c) (.name "Grant")) (M.den (S M c) (.name "vars")) b →
+      ∀ k, M.holds (M.den (S M c) (.name "Waiting") (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.name "InCS") (stepAt b j)) :=
   wf1 M c (by decide +kernel) (by decide +kernel) h_Live_11 h_Live_12 h_Live_13
 
-/-- Live, of its steps. -/
+/-- Live, of its steps, in the module's definitions. -/
+theorem Live_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
+      (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
+      M.WF (M.den (S M c) (.name "Grant")) (M.den (S M c) (.name "vars")) b →
+      ∀ k, M.holds (M.den (S M c) (.name "Waiting") (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.name "InCS") (stepAt b j)) :=
+  (Live_qed M c h hA (Live_11 M c h hA) (Live_12 M c h hA) (Live_13 M c h hA))
+
+/-- Live, in the module as written. -/
 theorem Live_holds {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (sem M c (.name "Grant")) (sem M c (.name "vars")) b →
-      ∀ k, M.holds (sem M c (.name "Waiting") (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c (.name "InCS") (stepAt b j)) :=
-  (Live_qed M c h hA (Live_11 M c h hA) (Live_12 M c h hA) (Live_13 M c h hA))
+      ∀ k, M.holds (sem M c (.name "Waiting") (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c (.name "InCS") (stepAt b j)) := by
+  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "Grant") (by decide +kernel), sem_eq M c (.name "vars") (by decide +kernel), sem_eq M c (.name "Waiting") (by decide +kernel), sem_eq M c (.name "InCS") (by decide +kernel)]
+  exact Live_steps M c h hA
 
 end Grant

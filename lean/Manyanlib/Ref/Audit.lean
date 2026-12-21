@@ -4,6 +4,7 @@ import Manyanlib.Ref.Check
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
+import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Sound
 import Manyanlib.Ref.Choice
 import Manyanlib.Ref.Canon
@@ -297,5 +298,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.holds_mem_recordSet Spec.Model.den_record Spec.Model.den_recordSet
 #assert_axioms Spec.Model.wf1_rule Spec.Model.wf1_den
 #assert_axioms Spec.Model.refine_rule Spec.Model.refine_den
+#assert_axioms flattenParts_unchecked flattenParts_unchecked' Spec.Model.modSem_flatOk Spec.Model.valScope_consts
+#assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
+#assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
+#assert_axioms Spec.Model.eq_eq_FALSE
 
 end Manyanlib.Ref

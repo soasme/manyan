@@ -1166,12 +1166,15 @@ way).
 `manyan-sem prove M.tla` reads `M`'s `THEOREM`s and their proofs
 (`<n>x.` steps, `BY`, `DEF`, `OBVIOUS`, `OMITTED`, `USE`, `HIDE`, `QED`;
 `SUFFICES`, `ASSUME`/`PROVE`, `CASE` and `PICK` are read and left open)
-and writes a Lean file with one goal for each step, of `modSem`, the
-module as written, in every model of TLAPS's axioms and for any values
-of the constants its `ASSUME`s hold of. A temporal claim is stated only
-as `Init /\ [][Next]_v => []P`, by INV1 (`Spec/Induction.lean`,
-`inv_rule`); other temporal steps are left open, said so in a comment.
-The file also proves the theorem from its steps (`<Thm>_holds`) and, for
+and writes a Lean file with one goal for each step, in every model of
+TLAPS's axioms and for any values of the constants its `ASSUME`s hold
+of. A step's goal is of the module's definitions in order (`Valid`, of
+`S`); the theorem is then proved of `modSem`, the module as written
+(`<Thm>_holds`, by `sem_eq`). A temporal claim is stated only in the
+forms below (INV1, WF1, refinement); other temporal steps are left open,
+said so in a comment.
+The file also proves the theorem from its steps (`<Thm>_steps`, then
+`<Thm>_holds`) and, for
 an INV1 theorem, of the specification's behaviors (`<Thm>_spec`): `P`
 holds at each state of each behavior of `specSys`, the system the
 checker's verdicts are proved of, where the model has `Init` as an atom
@@ -1208,7 +1211,19 @@ the concrete variables), is proved by `refine_rule` of the cited
 `MutexLockBad` leaves the step simulation open (TLC finds `LSpec`
 violated). The constants and assumptions of a module are those of the
 modules it extends too.
-Not yet: operator constants (refused), modules with `INSTANCE`, `SF1`,
+
+A module with instances is read as `ref` flattens it, without the static
+checks, which reject a module and change no definition
+(`flattenParts_unchecked`), so that the kernel computes it; `sem_eq`
+gives the module as written that meaning by `flatOk?` (`modSem_flatOk`),
+of each expression that names none of the names the flattening makes.
+`DEF I!D` unfolds an instance's definition, as in TLAPS, and what it
+substitutes for a constant or variable is always unfolded: it is no
+definition. `MutexLockI` refines `Lock` through
+`L == INSTANCE Lock WITH locked <- (owner # 0)`, `Spec => L!Spec`, and
+`MutexLockIBad` (`locked <- (owner = 0)`) leaves `Init => L!Init` open
+(TLC: `Init` violated).
+Not yet: operator constants (refused), `SF1`,
 leads-to by more than one WF1 step, fairness under `\A`, and liveness
 of `specSys` (its theorems are of sequences of states, stated directly).
 

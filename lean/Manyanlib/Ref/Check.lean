@@ -687,15 +687,17 @@ constants `I!v(p)` the expressions substituted for them (by default, the
 names themselves). A module not in `mods` is a standard one. A definition
 `D` of a module `N` with `(N, D)` in `over` is what the configuration gives it,
 under a name no module can write, `$cfg!N!D`. `fuel` bounds how deep
-modules nest: past it, a module extends or instantiates itself. -/
+modules nest: past it, a module extends or instantiates itself. Without
+`check`, it skips the static checks, which reject a module and change no
+definition (`flattenParts_unchecked`): what the kernel can compute. -/
 def flattenParts (mods : List Module) (m : Module) (over : List (String × String) := [])
-    (fuel := mods.length + 1) : M Module :=
+    (fuel := mods.length + 1) (check := true) : M Module :=
   match fuel with
   | 0 => undef s!"{m.name}, a module that extends or instantiates itself"
   | fuel + 1 => do
-  checkScope mods m
-  checkInstances mods m
-  checkLevels mods m
+  if check then checkScope mods m
+  if check then checkInstances mods m
+  if check then checkLevels mods m
   for (n, x) in over do
     let ns := (m :: mods).filter (·.name == n)
     if !ns.any (·.defs.any (·.1 == x)) then
@@ -706,7 +708,7 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
   let mut out : Module := { m with extends_ := [], instances := [], defs := [] }
   for x in m.extends_ do
     if let some e := find x then
-      let e := hideLocals (← flattenParts mods e over fuel)
+      let e := hideLocals (← flattenParts mods e over fuel check)
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   let ext := out.defs
@@ -716,7 +718,7 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
     let some n := find i.module |
       if libraryModules.contains i.module then unknown s!"INSTANCE {i.module}, a library module the reference does not have"
       else undef s!"INSTANCE {i.module}, a module not found"
-    let n := hideLocals (← flattenParts mods n over fuel)
+    let n := hideLocals (← flattenParts mods n over fuel check)
     -- a definition the module has before the instance it keeps, as SANY does
     let earlier := (m.defs.take i.after).map (·.1)
     let added := (instanceDefs i n).filter (!earlier.contains ·.1)
@@ -748,7 +750,7 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
   let own := (out.defs ++ mine).map (·.1) ++ out.consts ++ out.vars
   for i in m.instances do
     let some n := find i.module | continue
-    let n := hideLocals (← flattenParts mods n over fuel)
+    let n := hideLocals (← flattenParts mods n over fuel check)
     let its := n.defs.map (·.1) ++ n.consts ++ n.vars
     for (_, ps, e) in n.defs do
       for x in e.uses do
@@ -773,7 +775,7 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
   -- defined before what uses it
   let adds ← m.instances.mapM fun i => do
     let some n := find i.module | pure (0, [])
-    let n := hideLocals (← flattenParts mods n over fuel)
+    let n := hideLocals (← flattenParts mods n over fuel check)
     pure (min i.after m.defs.length, (instanceDefs i n).filter (!((m.defs.take i.after).map (·.1)).contains ·.1))
   pure { out with defs := ext ++ interleave adds mine, arities := given ++ out.arities }
 

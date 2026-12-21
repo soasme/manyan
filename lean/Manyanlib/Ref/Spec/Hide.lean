@@ -267,15 +267,12 @@ theorem forIn_defsN {ε} {xs : List _root_.String} {body : _root_.String → Mod
       exact ⟨rfl, rfl, rfl⟩
 
 omit M in
-theorem flatten_plainL {mods : List Module} : ∀ {n m fm}, PlainL mods n m → flattenParts mods m [] n = .ok fm →
+theorem flatten_plainL {mods : List Module} : ∀ {n m fm}, PlainL mods n m → flattenParts mods m [] n false = .ok fm →
     fm.defs = flatL mods n m ∧ fm.locals = m.locals ∧ fm.name = m.name
   | 0, _, _, h, _ => h.elim
   | n + 1, m, fm, ⟨hi, hc, _, _, _, _, _, _, he⟩, h => by
     unfold flattenParts at h
-    simp only [List.forIn_nil, pure, Except.pure] at h
-    obtain ⟨_, -, h⟩ := ok_bind h
-    obtain ⟨_, -, h⟩ := ok_bind h
-    obtain ⟨_, -, h⟩ := ok_bind h
+    simp only [List.forIn_nil, pure, Except.pure, ↓reduceIte, Bool.false_eq_true] at h
     obtain ⟨_, -, h⟩ := ok_bind h
     obtain ⟨out, hf, h⟩ := ok_bind h
     obtain ⟨out', ho, h⟩ := ok_bind h
