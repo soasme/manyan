@@ -852,7 +852,7 @@ abbrev Formula := Ltl (Expr × Env)
 
 /-- Whether an expression is temporal, its definitions expanded: each of
 the world's once, as one found not temporal stays so. -/
-partial def temporal (c : Ctx) (ρ : Env) (depth : Nat) (e : Expr) : Bool :=
+def temporal (c : Ctx) (ρ : Env) (depth : Nat) (e : Expr) : Bool :=
   (go ρ depth e).run' [] |>.run
 where
   -- `x`'s body `b`, in `ρ'`, unless `x`, a definition of the world, was expanded before
@@ -861,27 +861,38 @@ where
       if (← get).contains x then return false
       modify (x :: ·)
     go ρ' depth b
-  go (ρ : Env) (depth : Nat) : Expr → StateM (List String) Bool
+  termination_by (depth, sizeOf b + 1)
+  go (ρ : Env) (depth : Nat) (e : Expr) : StateM (List String) Bool := match e with
     | .op o args => do
       if ["[]", "<>", "~>", "WF_", "SF_"].contains o then return true
-      if ← args.anyM (go ρ depth) then return true
-      if depth == 0 then return false
-      match c.lookup ρ o with
-      | some (.op _ body ρ') => expand ρ o ρ' (depth - 1) body
-      | _ => return false
+      if ← args.attach.anyM (fun ⟨a, _⟩ => go ρ depth a) then return true
+      match depth with
+      | 0 => return false
+      | k + 1 =>
+        match c.lookup ρ o with
+        | some (.op _ body ρ') => expand ρ o ρ' k body
+        | _ => return false
     | .name x => do
-      if depth == 0 then return false
-      match c.lookup ρ x with
-      | some (.expr e ρ') | some (.op [] e ρ') => expand ρ x ρ' (depth - 1) e
-      | _ => return false
+      match depth with
+      | 0 => return false
+      | k + 1 =>
+        match c.lookup ρ x with
+        | some (.expr e ρ') | some (.op [] e ρ') => expand ρ x ρ' k e
+        | _ => return false
     | .letIn _ _ d b => do pure ((← go ρ depth d) || (← go ρ depth b))
     | .bind _ _ S b => do pure ((← go ρ depth S) || (← go ρ depth b))
     | .case arms o => do
-      if ← arms.anyM (fun (p, e) => do pure ((← go ρ depth p) || (← go ρ depth e))) then return true
+      if ← arms.attach.anyM (fun ⟨(p, e), _⟩ => do pure ((← go ρ depth p) || (← go ρ depth e))) then return true
       match o with
       | some e => go ρ depth e
       | none => return false
     | _ => return false
+  termination_by (depth, sizeOf e)
+  decreasing_by
+    all_goals first
+      | (apply Prod.Lex.left; omega)
+      | (apply Prod.Lex.right; simp; omega)
+      | (apply Prod.Lex.right; have := List.sizeOf_lt_of_mem ‹_ ∈ _›; simp at this ⊢; omega)
 
 /-- `f /\ g`, a constant side deciding it or dropped. -/
 def Ltl.conj : Ltl α → Ltl α → Ltl α
