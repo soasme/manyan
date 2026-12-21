@@ -19,16 +19,16 @@ jobs:
       - run: |
           git fetch -q --depth 1 origin tag v0.32.3
           git fetch -q --depth 1 origin release-0.33.0 && git worktree add ../new FETCH_HEAD
-          git worktree add ../old v0.32.3
-          make -C ../old manyan && make -C ../new manyan
+          git worktree add ../old v0.32.3; git fetch -q --depth 1 origin walk-033 && git worktree add ../walk FETCH_HEAD
+          make -C ../old manyan && make -C ../new manyan && make -C ../walk manyan
           nproc
           python3 - <<'PY'
           import subprocess, sys, tempfile, time, pathlib, statistics
           sys.path.insert(0, 'tests')
           import spec_runner
-          E = {'0.32.3': '../old/manyan', '0.33.0': '../new/manyan'}
+          E = {'0.32.3': '../old/manyan', '0.33.0': '../new/manyan', 'walk-033': '../walk/manyan'}
           E = {k: str(pathlib.Path(v).resolve()) for k, v in E.items()}
-          print('| spec | workers | 0.32.3 best | 0.33.0 best | ratio of bests | ratio of medians |\n|---|---|---|---|---|---|')
+          print('| spec | workers | 0.32.3 best | 0.33.0 best | ratio of bests | medians | walk-033 bests | medians |\n|---|---|---|---|---|---|---|---|')
           for m in sorted(pathlib.Path('bench').resolve().glob('*.tla')):
               with tempfile.TemporaryDirectory() as d:
                   d = pathlib.Path(d); spec_runner.stage(m, d)
@@ -40,6 +40,6 @@ jobs:
                               r = subprocess.run([E[k], '-workers', w, '-config', m.stem + '.cfg', m.stem], cwd=d, stdout=subprocess.DEVNULL)
                               t[k].append(time.perf_counter() - s)
                               assert r.returncode == 0, (m, r.returncode)
-                      a, b = t.values()
-                      print(f'| {m.stem} | {w} | {min(a):.4f} | {min(b):.4f} | {min(b)/min(a)-1:+.1%} | {statistics.median(b)/statistics.median(a)-1:+.1%} |', flush=True)
+                      a, b, c = t.values()
+                      print(f'| {m.stem} | {w} | {min(a):.4f} | {min(b):.4f} | {min(b)/min(a)-1:+.1%} | {statistics.median(b)/statistics.median(a)-1:+.1%} | {min(c)/min(a)-1:+.1%} | {statistics.median(c)/statistics.median(a)-1:+.1%} |', flush=True)
           PY
