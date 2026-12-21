@@ -168,6 +168,12 @@ Unreleased:
   instance's (`wrapLets`, `den_lets`). `tests/ref/RefineMap` pins it.
 - lean/: 48 laws of *Specifying Systems* (chapters 8, 14, 16 and 17) proved
   of the definition the proofs rest on (`Manyanlib/Ref/Spec/Laws.lean`).
+- manyan-sem: with a constraint, a property that is a conjunction or a
+  state predicate could be said to hold though a part of it is violated.
+  Each conjunct that is a state predicate, `[]P` or `[][A]_v` is now
+  checked on each initial state, state or step found, as TLC checks it;
+  only a property that was one `[]P` or `[][A]_v` was
+  (`tests/ref/ConstrainedParts`).
 
 2026-12-21 0.32.3:
 

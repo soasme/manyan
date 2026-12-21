@@ -132,6 +132,21 @@ property NotOne proved as written where it holds
 property Not5 proved as written where it holds
 property Never9 proved as written where it holds
 property Ends proved as written where it holds
+ConstrainedParts
+property States proved as written where it holds
+property Steps proved as written where it holds
+property Kept proved as written where it holds
+property Zero proved as written where it holds
+property NotZero proved as written where it holds
+property NotSeven proved as written where it holds
+property NotOneNow proved as written where it holds
+property Mixed proved as written where it holds
+property Each proved as written where it holds
+property EachNow proved as written where it holds
+property AllStay proved as written where it holds
+property Never proved as written where it holds
+property Nested proved as written where it holds
+property Avoided proved as written where it holds
 OpenEnabled
 invariant Inv proved as written
 deadlock proved as written

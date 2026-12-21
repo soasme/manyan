@@ -3218,9 +3218,8 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
       · have := ((hout t).1 ht).2; rw [hin] at this; cases this
       · obtain ⟨_, _, _, _, _, hiff⟩ := hvis k v hv
         have := ((hiff t).1 ht).2.2; rw [hin] at this; cases this
-    rcases boxViolates_true hbox with ⟨-, -, -, q, t, d, hm, -⟩ | ⟨-, -, -, s, t, d, hm, -⟩
-    · exact none _ hm
-    · exact none _ hm
+    obtain ⟨-, -, -, -, q, hm, -⟩ := boxViolates_true hbox
+    exact none q hm
   obtain ⟨hj, f, hf, h0, hsteps, -, hsat⟩ := Model.validate_sound hv
   refine ⟨e, f, hxe, hf, trace, j, hj, fun hfc V M hM ι hι hΓw => ?_⟩
   have ok : ∀ i, StateOk M ι vars (lasso trace j hj i) := by

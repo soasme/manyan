@@ -51,6 +51,7 @@ InstanceParams
 InstanceDeclared
 ConstrainedProps
 ConstrainedFair
+ConstrainedParts
 OpenEnabled
 UnboundKept
 AssumeNamedFalse
