@@ -2,6 +2,7 @@ import Lean.Elab.Command
 import Lean.Util.CollectAxioms
 import Manyanlib.Ref.Check
 import Manyanlib.Ref.Spec.Induction
+import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Sound
 import Manyanlib.Ref.Choice
 import Manyanlib.Ref.Canon
@@ -290,5 +291,6 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound
 #assert_axioms Spec.Model.preludeScope_state Spec.Model.modSem_flat
 #assert_axioms Spec.Model.spec_of_steps Spec.Model.constScope_eq Spec.Model.statePred_of_check
+#assert_axioms Spec.Model.update_apply Spec.Model.update_mem_FuncSet Spec.Model.holds_mem_intvl'
 
 end Manyanlib.Ref

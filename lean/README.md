@@ -1176,9 +1176,18 @@ an INV1 theorem, of the specification's behaviors (`<Thm>_spec`): `P`
 holds at each state of each behavior of `specSys`, the system the
 checker's verdicts are proved of, where the model has `Init` as an atom
 of the first state and `[Next]_v` as an action of each step.
-`tests/prove/Mutex.lean` is such a file, its goals proved by hand.
-Not yet: operator constants (refused), modules with `INSTANCE`, and
-proving the steps without a hand proof.
+Each step is tried at once. A step whose `BY` cites the three premises
+of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`) is proved by
+`inv1`; any other is tried with `tla`, which unfolds the definitions,
+turns the model's sets and functions into Lean's propositions
+(`Spec/Tla.lean`) and calls `grind`. A step it cannot prove is left
+`sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
+rests on `sorryAx`. A step's `DEF` and `HIDE` are not read: every
+definition is unfolded. `tests/prove/check.sh` (in `make test-sem`)
+checks that each module there is proved as its `\* open:` line says:
+`Mutex`, all of it; `MutexWrong`, a false step, and `MutexType`, a `Next`
+that breaks `TypeOK`, each with that step open.
+Not yet: operator constants (refused), modules with `INSTANCE`.
 
 ## Checked, not proved
 

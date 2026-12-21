@@ -1,4 +1,5 @@
 ---- MODULE Mutex ----
+\* open:
 EXTENDS Naturals, TLAPS
 CONSTANT N
 VARIABLES pc, owner

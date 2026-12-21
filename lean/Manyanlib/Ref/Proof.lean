@@ -251,6 +251,17 @@ def invShape (m : Module) (e : Expr) : Option (Expr × Expr × Expr × Expr) :=
     | _, _ => none
   | _ => none
 
+/-- Of the cited steps `(name, claim)`, the three INV1 needs for
+`i /\\ [][n]_v => []p`: `i => I`, `I /\\ [n]_v => I'`, `I => p`. -/
+def inv1Of (facts : List (String × Expr)) (i n v p : Expr) : Option (Expr × String × String × String) :=
+  let same (a b : Expr) := print a == print b
+  facts.findSome? fun (f1, c1) => match c1 with
+    | .op "=>" [i', I] => if !same i' i then none else do
+      let (f2, _) ← facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "'" [I]])
+      let (f3, _) ← facts.find? fun (_, c) => same c (.op "=>" [I, p])
+      pure (I, f1, f2, f3)
+    | _ => none
+
 /-- A goal: its Lean name, the TLA⁺ step, the facts it may use (the Lean
 names of the goals they are), and its claim. -/
 structure Goal where
@@ -299,7 +310,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let ns := leanName m.name
   let mut out := s!"import Manyanlib.Ref.Spec.FlatCheck
 import Manyanlib.Ref.Spec.Induction
-import Manyanlib.Ref.Spec.Laws
+import Manyanlib.Ref.Spec.Tla
 
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
@@ -360,6 +371,23 @@ def Valid \{U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Prop 
 /-- The assumptions hold. -/
 def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
   {if m.assumes.isEmpty then "True" else " ∧ ".intercalate (m.assumes.map fun a => s!"Valid M c ({exprLit a})")}
+
+/-- INV1: `Init /\\ [][Next]_v => []P` of an invariant `Inv` of `Init`
+and of `[Next]_v` that gives `P`, `Inv` a state predicate. -/
+theorem inv1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v p : Expr} (Inv : Expr)
+    (hI : stateOkR? D.reverse Inv = true) (h1 : Valid M c (.op \"=>\" [i, Inv]))
+    (h2 : Valid M c (.op \"=>\" [.op \"/\\\\\" [Inv, .op \"[A]_\" [n, v]], .op \"'\" [Inv]]))
+    (h3 : Valid M c (.op \"=>\" [Inv, p])) :
+    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op \"[A]_\" [n, v]) (stepAt b k))) →
+      ∀ k, M.holds (sem M c p (stepAt b k)) := by
+  intro b h0 hb k
+  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e \{ cur := s, nxt := t }) :=
+    fun e hv s t => by rw [← sem_eq]; exact hv s t
+  have hs : ∀ o ∈ [\"=>\", \"/\\\\\", \"'\", \"[A]_\"], (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains o = false := by
+    decide +kernel
+  rw [sem_eq] at h0 hb ⊢
+  exact inv_rule_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
+    (hv _ h1) (hv _ h2) (hv _ h3) b h0 hb k
 "
   let D := flatPlain mods (mods.length + 1) m
   let mut claims := ""
@@ -371,6 +399,7 @@ def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
     k := k + 1
     let base := t.name.getD s!"thm{k}"
     let mut stmts : List (String × String × List String) := []
+    let mut claimOf : List (String × Expr) := []
     for g in proofGoals base [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       reads := reads ++ g.claim.uses
       let hyps := g.facts.map fun f => s!"\n    (h_{f} : Valid M c claim_{f})"
@@ -381,10 +410,17 @@ def Assumed \{U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
         | none => if hasTemporal g.claim then none else some s!"Valid M c claim_{g.name}"
       claims := claims ++ s!"\n/-- {g.text} -/\ndef claim_{g.name} : Expr :=\n  {exprLit g.claim}\n"
       claimNames := claimNames ++ [s!"claim_{g.name}"]
+      claimOf := claimOf ++ [(g.name, g.claim)]
+      -- INV1, of the cited steps that are its three premises; else `tla`
+      let body := match invShape m g.claim with
+        | some (i, n, v, p) => match inv1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
+          | some (inv, f1, f2, f3) => s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) h_{f1} h_{f2} h_{f3}\n"
+          | none => " := by\n  sorry\n"
+        | none => " := by\n  first | tla | sorry\n"
       match stmt with
       | some st =>
         thms := thms ++
-          s!"\ntheorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st} := by\n  sorry\n"
+          s!"\ntheorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
         stmts := stmts ++ [(g.name, st, g.facts)]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
@@ -445,8 +481,13 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     ((List.range j).map (s!"none_{· + 1}")) ++
     ["tla_enum", "tla_tuple", "tla_product", "tla_if", "tla_not", "tla_conj", "tla_disj", "tla_imp", "tla_iff", "tla_eq", "tla_neq", "tla_mem", "tla_notin", "tla_subseteq", "tla_subset", "tla_supseteq", "tla_supset", "tla_cup", "tla_cap", "tla_setminus", "tla_SUBSET", "tla_UNION", "tla_DOMAIN", "tla_app", "tla_funcSet", "tla_oneArg", "tla_extend", "tla_Seq", "tla_Len", "tla_add", "tla_sub", "tla_mul", "tla_div", "tla_mod", "tla_neg", "tla_le", "tla_ge", "tla_lt", "tla_gt", "tla_intvl"]
   out := out ++ s!"
-/-- Unfolds in the goal the module's definitions, its claims, and TLAPS's operators. -/
-macro \"unfold_defs\" : tactic => `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}])
+/-- Unfolds the module's definitions, its claims, and TLAPS's operators. -/
+macro \"unfold_defs\" loc:(Lean.Parser.Tactic.location)? : tactic =>
+  `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}] $[$loc]?)
+
+set_option hygiene false in
+/-- A step's goal, and the steps it cites, unfolded and closed by `grind`. -/
+macro \"tla\" : tactic => `(tactic| (unfold_defs at *; tla_close h))
 " ++ thms
   return out ++ s!"\nend {ns}\n"
 

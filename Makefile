@@ -347,6 +347,7 @@ test-sem: $(SEM) proofs-sem
 	python3 tests/ref_spec.py $(SEM)
 	python3 tests/ref_model_spec.py $(SEM)
 	python3 tests/ref_values_spec.py $(SEM)
+	tests/prove/check.sh $(SEM)
 
 # manyan-sem with a plausible bug in each mutant: tests/ref must catch each.
 mutants-sem: $(SEM)

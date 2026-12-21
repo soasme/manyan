@@ -1,10 +1,10 @@
 import Manyanlib.Ref.Spec.FlatCheck
 import Manyanlib.Ref.Spec.Induction
-import Manyanlib.Ref.Spec.Laws
+import Manyanlib.Ref.Spec.Tla
 
 /-! Goals of the theorems of module Mutex, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
-the assumptions hold of. Written by `manyan-sem prove`; the proofs by hand. -/
+the assumptions hold of. Written by `manyan-sem prove`. -/
 
 set_option linter.unusedVariables false
 
@@ -383,6 +383,23 @@ def Valid {U : Type} (M : Model U) (c : _root_.String → U) (e : Expr) : Prop :
 def Assumed {U : Type} (M : Model U) (c : _root_.String → U) : Prop :=
   True
 
+/-- INV1: `Init /\ [][Next]_v => []P` of an invariant `Inv` of `Init`
+and of `[Next]_v` that gives `P`, `Inv` a state predicate. -/
+theorem inv1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v p : Expr} (Inv : Expr)
+    (hI : stateOkR? D.reverse Inv = true) (h1 : Valid M c (.op "=>" [i, Inv]))
+    (h2 : Valid M c (.op "=>" [.op "/\\" [Inv, .op "[A]_" [n, v]], .op "'" [Inv]]))
+    (h3 : Valid M c (.op "=>" [Inv, p])) :
+    ∀ b, M.holds (sem M c i (stepAt b 0)) → (∀ k, M.holds (sem M c (.op "[A]_" [n, v]) (stepAt b k))) →
+      ∀ k, M.holds (sem M c p (stepAt b k)) := by
+  intro b h0 hb k
+  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
+    fun e hv s t => by rw [← sem_eq]; exact hv s t
+  have hs : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (D.map (·.1) ++ m.consts ++ prelude.map (·.1)).contains o = false := by
+    decide +kernel
+  rw [sem_eq] at h0 hb ⊢
+  exact inv_rule_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
+    (hv _ h1) (hv _ h2) (hv _ h3) b h0 hb k
+
 theorem const_N {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "N" = some (.exp fun _ => c "N") :=
   scope_const (by decide +kernel) (by decide +kernel)
@@ -481,81 +498,28 @@ def claim_Safety_qed : Expr :=
   "=>"
   [.name "Spec", .op "[]" [.name "Mutex"]]
 
-/-- Unfolds in the goal the module's definitions, its claims, and TLAPS's operators. -/
-macro "unfold_defs" : tactic => `(tactic| simp (config := { decide := true }) only [Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Safety_11, claim_Safety_12, claim_Safety_13, claim_Safety_qed, lookup_PTL, lookup_SMT, lookup_Zenon, lookup_Procs, lookup_vars, lookup_Init, lookup_Enter, lookup_Exit, lookup_Next, lookup_Spec, lookup_Mutex, lookup_TypeOK, lookup_Inv, lookup_Safety, const_N, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, none_15, none_16, none_17, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl])
+/-- Unfolds the module's definitions, its claims, and TLAPS's operators. -/
+macro "unfold_defs" loc:(Lean.Parser.Tactic.location)? : tactic =>
+  `(tactic| simp (config := { decide := true }) only [Valid, sem_eq, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Safety_11, claim_Safety_12, claim_Safety_13, claim_Safety_qed, lookup_PTL, lookup_SMT, lookup_Zenon, lookup_Procs, lookup_vars, lookup_Init, lookup_Enter, lookup_Exit, lookup_Next, lookup_Spec, lookup_Mutex, lookup_TypeOK, lookup_Inv, lookup_Safety, const_N, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, none_10, none_11, none_12, none_13, none_14, none_15, none_16, none_17, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl] $[$loc]?)
+
+set_option hygiene false in
+/-- A step's goal, and the steps it cites, unfolded and closed by `grind`. -/
+macro "tla" : tactic => `(tactic| (unfold_defs at *; tla_close h))
 
 theorem Safety_11 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
     Valid M c claim_Safety_11 := by
-  unfold_defs
-  simp only [holds_imp, holds_conj, holds_bAll, holds_iff, holds_eq]
-  intro s t ⟨hpc, hown⟩
-  refine ⟨⟨?_, ?_⟩, fun p hp => ⟨fun e => ?_, fun e => ?_⟩⟩
-  · rw [hpc]; exact Fcn_mem_FuncSet h fun _ _ => (holds_mem_enum h).2 (by simp)
-  · rw [hown]; exact (holds_mem_union h).2 (.inr ((holds_mem_enum h).2 (by simp)))
-  · rw [hpc, Fcn_apply h hp] at e; exact absurd (str_inj h e) (by decide)
-  · rw [hown] at e; subst e
-    unfold intvl at hp
-    rw [holds_mem_subsetOf h, holds_conj, holds_leq_ofInt h] at hp
-    exact absurd hp.2.1 (by decide)
+  first | tla | sorry
 
 theorem Safety_12 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
     Valid M c claim_Safety_12 := by
-  unfold_defs
-  simp only [holds_imp, holds_conj, holds_bAll, holds_bEx, holds_iff, holds_eq, holds_disj]
-  intro s t ⟨⟨⟨hpcT, hownT⟩, hinv⟩, hstep⟩
-  -- the processes are 1..N, and 0 is none of them
-  have pos : ∀ x, M.holds (M.mem x (M.intvl (M.ofInt 1) (c "N"))) → x ≠ M.ofInt 0 := fun x hx e => by
-    subst e; unfold intvl at hx
-    rw [holds_mem_subsetOf h, holds_conj, holds_leq_ofInt h] at hx
-    exact absurd hx.2.1 (by decide)
-  have cs_idle : M.str "idle" ≠ M.str "cs" := fun e => absurd (str_inj h e) (by decide)
-  obtain ⟨hfn, hdom, hval⟩ := (holds_mem_FuncSet h).1 hpcT
-  -- `[pc EXCEPT ![p] = v]` is of type when `v` is a state
-  have upd : ∀ p v, M.holds (M.mem p (M.intvl (M.ofInt 1) (c "N"))) →
-      M.holds (M.mem v (M.enum [M.str "idle", M.str "cs"])) →
-      M.holds (M.mem (M.update (s "pc") [p] fun _ => v)
-        (M.FuncSet (M.intvl (M.ofInt 1) (c "N")) (M.enum [M.str "idle", M.str "cs"]))) := fun p v hp hv => by
-    refine (holds_mem_FuncSet h).2 ⟨h.fcnIsAFcn _ _, by rw [law_except_domain h, hdom], fun x hx => ?_⟩
-    by_cases e : x = p
-    · subst e; rw [law_except_at h (by rw [hdom]; exact hx)]; exact hv
-    · rw [law_except_other h (by rw [hdom]; exact hx) e]; exact hval x hx
-  have in_procs : ∀ p, M.holds (M.mem p (M.intvl (M.ofInt 1) (c "N"))) →
-      M.holds (M.mem p (M.union (M.intvl (M.ofInt 1) (c "N")) (M.enum [M.ofInt 0]))) :=
-    fun p hp => (holds_mem_union h).2 (.inl hp)
-  rcases hstep with ⟨p, hp, ⟨⟨⟨_, hown0⟩, htown⟩, htpc⟩ | ⟨⟨hcs, htown⟩, htpc⟩⟩ | hstut
-  · -- Enter(p)
-    rw [htpc, htown]
-    refine ⟨⟨upd p _ hp ((holds_mem_enum h).2 (by simp)), in_procs p hp⟩, fun x hx => ?_⟩
-    by_cases e : x = p
-    · subst e; rw [law_except_at h (by rw [hdom]; exact hx)]; simp
-    · rw [law_except_other h (by rw [hdom]; exact hx) e]
-      refine ⟨fun hc => ?_, fun e' => absurd e'.symm e⟩
-      exact absurd (((hinv x hx).1 hc).symm.trans hown0) (pos x hx)
-  · -- Exit(p)
-    rw [htpc, htown]
-    refine ⟨⟨upd p _ hp ((holds_mem_enum h).2 (by simp)), (holds_mem_union h).2 (.inr ((holds_mem_enum h).2 (by simp)))⟩,
-      fun x hx => ?_⟩
-    have hop := (hinv p hp).1 hcs
-    by_cases e : x = p
-    · subst e; rw [law_except_at h (by rw [hdom]; exact hx)]
-      exact ⟨fun e' => absurd e' cs_idle, fun e' => absurd e'.symm (pos x hx)⟩
-    · rw [law_except_other h (by rw [hdom]; exact hx) e]
-      exact ⟨fun hc => absurd (((hinv x hx).1 hc).symm.trans hop) e, fun e' => absurd e'.symm (pos x hx)⟩
-  · -- a stuttering step
-    have := tuple_inj h hstut
-    simp only [List.cons.injEq, and_true] at this
-    rw [this.1, this.2]
-    exact ⟨⟨hpcT, hownT⟩, hinv⟩
+  first | tla | sorry
 
 theorem Safety_13 {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
     Valid M c claim_Safety_13 := by
-  unfold_defs
-  simp only [holds_imp, holds_conj, holds_bAll, holds_iff, holds_eq]
-  intro s t ⟨_, hinv⟩ p hp q hq ⟨hpc, hqc⟩
-  rw [← (hinv p hp).1 hpc, ← (hinv q hq).1 hqc]
+  first | tla | sorry
 
 theorem Safety_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -564,27 +528,8 @@ theorem Safety_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h_Safety_13 : Valid M c claim_Safety_13) :
     ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      ∀ k, M.holds (sem M c (.name "Mutex") (stepAt b k)) := by
-  intro b h0 hb k
-  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
-    fun e hv s t => by rw [← sem_eq]; exact hv s t
-  have hD : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], o ∉ D.map (·.1) := by decide +kernel
-  have hP : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], o ∉ prelude.map (·.1) := by decide +kernel
-  have hK : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], o ∉ m.consts := by decide +kernel
-  have hρ : ∀ o ∈ ["=>", "/\\", "'", "[A]_"], (S M c).lookup o = none := fun o ho => by
-    rw [S, scopeOf_lookup (hD o ho), List.lookup_append, preludeScope_none (hP o ho)]
-    cases hl : (κ c).lookup o with
-    | none => rfl
-    | some v =>
-      obtain ⟨y, hy, e⟩ := List.mem_map.1 (lookup_mem hl)
-      cases e; exact absurd hy (hK _ ho)
-  have hI : StatePred (M.den (S M c) (.name "Inv")) := by
-    refine den_state _ ?_
-    have := stateOkR?_sound (M := M) (AllState.append (consts_state m.consts c) (preludeScope_state (M := M))) D.reverse
-      (.name "Inv") (by decide +kernel)
-    rwa [List.reverse_reverse] at this
-  rw [sem_eq] at h0 hb ⊢
-  exact inv_rule_den (Inv := .name "Inv") hρ hI (hv _ h_Safety_11) (hv _ h_Safety_12) (hv _ h_Safety_13) b h0 hb k
+      ∀ k, M.holds (sem M c (.name "Mutex") (stepAt b k)) :=
+  inv1 M c (.name "Inv") (by decide +kernel) h_Safety_11 h_Safety_12 h_Safety_13
 
 /-- Safety, of its steps. -/
 theorem Safety_holds {U : Type} (M : Model U) (c : _root_.String → U)
@@ -610,6 +555,5 @@ theorem Safety_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String 
     (by unfold S κ; exact statePred_of_check (by decide +kernel))
     (by unfold S κ; exact statePred_of_check (by decide +kernel))
     (fun b => by simpa only [sem_eq] using Safety_holds M (cOf M ι Γ) h hA b) hi hb
-
 
 end Mutex
