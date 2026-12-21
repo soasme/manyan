@@ -1248,10 +1248,16 @@ What the proofs rest on but do not cover, each checked another way:
   of the model, and of each atom of a property and its
   fairness (`flatOk?_in`, with the values a quantifier binds above):
   where it holds, the line says `proved as written`, and its theorem
-  is of the module as written (`written_invariant_holds`,
+  is of the module as written (`writtenSem`; `written_invariant_holds`,
   `written_property_holds_model` and the others of
   `Manyanlib/Ref/Spec/Written.lean`); elsewhere its theorems are of the
-  flattened module. An instance with parameters, `I(p) == INSTANCE N`,
+  flattened module. An expression that names the definition flattening
+  makes of an instance's substitution, `I!$v` (as `Q!Spec` of `Q ==
+  INSTANCE N WITH v <- e` unfolds to), is read with `LET I!$v == e`
+  around it, `e` the substitution's expression (`substLets`, `wrapLets`,
+  `den_lets`; `tests/ref/RefineMap`), where `e` names no other such
+  definition and the values a quantifier binds above bind none of what
+  `e` mentions (`writtenAtomOk?`). An instance with parameters, `I(p) == INSTANCE N`,
   is proved as `N`'s definitions with `p` bound first: `ref` defines
   `I!D(#I0, .., q)`, each name of `N` applied to `#I0, ..` first
   (`curryRen`, `den_curry`, `Manyanlib/Ref/Spec/Curry.lean`), and `I!D(a, b)`

@@ -139,6 +139,83 @@ theorem scopeOf_ops (Ns : List _root_.String) (F : Scope U) :
         · simp only [List.lookup, beq_false_of_ne hqx]; exact h2
         · rw [hf, scopeOf_cons] at h3; exact h3
 
+/-- The definitions `fm`, `m`'s flattening, makes of its instances'
+substitutions, `I!$v == e`, where `e` mentions none of them: each name
+and expression. -/
+def substLets (mods : List Module) (m fm : Module) : List (_root_.String × Expr) :=
+  let bad := m.instances.flatMap (instSubsts mods mods.length)
+  fm.defs.filterMap fun q =>
+    if bad.contains q.1 && q.2.1.isEmpty && bad.all (fun z => !mentions? z q.2.2) then some (q.1, q.2.2) else none
+
+/-- `e` with each of `B` it mentions defined around it: `LET y == b IN e`. -/
+def wrapLets (B : List (_root_.String × Expr)) (e : Expr) : Expr :=
+  (B.filter fun p => mentions? p.1 e).foldr (fun p acc => .letIn p.1 [] p.2 acc) e
+
+/-- Whether `B`'s names are apart, none of `avoid`, and none of its
+expressions mentions one. -/
+def letsOk? (avoid : List _root_.String) (B : List (_root_.String × Expr)) : Bool :=
+  decide (B.map (·.1)).Nodup && B.all (fun p => !avoid.contains p.1) && B.all fun p => B.all fun q => !mentions? q.1 p.2
+
+omit M in
+/-- What `e` mentions, but the names of the `LET`s around it, those mention. -/
+theorem mentions_lets {z : _root_.String} {e : Expr} (hz : Mentions z e) :
+    ∀ B : List (_root_.String × Expr), z ∉ B.map (·.1) → Mentions z (B.foldr (fun p acc => .letIn p.1 [] p.2 acc) e)
+  | [], _ => hz
+  | p :: B, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    exact .letBody h.1 (mentions_lets hz B h.2)
+
+theorem scopeOf_lookup_def {ρ : Scope U} {A post : List (_root_.String × List _root_.String × Expr)} {y : _root_.String}
+    {b : Expr} (hy : y ∉ post.map (·.1)) :
+    (M.scopeOf ρ (A ++ (y, [], b) :: post)).lookup y = some (.exp (M.den (M.scopeOf ρ A) b)) := by
+  rw [scopeOf_append, scopeOf_cons, scopeOf_lookup hy]
+  simp [List.lookup, meaningOf]
+
+/-- Definitions `LET y == b IN` around `e`, each `y == b` one of `D`'s,
+mean nothing new in `D`: where none of the `b` mentions a `y`, and the
+bindings `P` above bind no `y` nor what a `b` mentions. -/
+theorem den_lets {ρ : Scope U} {D : List (_root_.String × List _root_.String × Expr)} (hl : Later D)
+    (hnd : (D.map (·.1)).Nodup) (e : Expr) :
+    ∀ (B : List (_root_.String × Expr)) (P : Scope U), (∀ p ∈ B, (p.1, [], p.2) ∈ D) → (B.map (·.1)).Nodup →
+      (∀ p ∈ B, ∀ q ∈ B, ¬ Mentions q.1 p.2) →
+      (∀ p ∈ B, p.1 ∉ P.map (·.1) ∧ ∀ z, Mentions z p.2 → z ∉ P.map (·.1)) →
+      M.den (P ++ M.scopeOf ρ D) (B.foldr (fun p acc => .letIn p.1 [] p.2 acc) e) = M.den (P ++ M.scopeOf ρ D) e
+  | [], _, _, _, _, _ => rfl
+  | (y, b) :: B, P, hD, hBn, hm, hP => by
+    simp only [List.foldr_cons]
+    rw [den_letIn_nil]
+    have hyB : y ∉ B.map (·.1) := (List.nodup_cons.1 hBn).1
+    rw [show (y, Meaning.exp (M.den (P ++ M.scopeOf ρ D) b)) :: (P ++ M.scopeOf ρ D) =
+      ((y, Meaning.exp (M.den (P ++ M.scopeOf ρ D) b)) :: P) ++ M.scopeOf ρ D from rfl]
+    rw [den_lets hl hnd e B _ (fun p hp => hD p (.tail _ hp)) (List.nodup_cons.1 hBn).2
+      (fun p hp q hq => hm p (.tail _ hp) q (.tail _ hq)) (fun p hp => ?_)]
+    · refine den_agree e fun z hz => ?_
+      simp only [List.cons_append, List.lookup]
+      by_cases hzy : z = y
+      · subst hzy
+        simp only [beq_self_eq_true]
+        obtain ⟨A, post, hAD⟩ := List.append_of_mem (hD (z, b) (.head _))
+        obtain ⟨-, hpost, -⟩ := names_split hAD hnd
+        obtain ⟨hl1, hl2⟩ := hl A (z, [], b) post hAD
+        rw [List.lookup_append, lookup_of_not_mem (hP (z, b) (.head _)).1, Option.none_or, hAD,
+          scopeOf_lookup_def hpost]
+        refine congrArg (some ∘ Meaning.exp) (den_agree b fun w hw => ?_)
+        have hwP := (hP (z, b) (.head _)).2 w hw
+        have hwz : w ≠ z := fun e => hl2 rfl (e ▸ hw)
+        have hwpost : w ∉ post.map (·.1) := fun h' => hl1 w h' ⟨hw, by simp⟩
+        rw [List.lookup_append, lookup_of_not_mem hwP, Option.none_or, scopeOf_append, scopeOf_cons,
+          scopeOf_lookup hwpost]
+        simp only [List.lookup, beq_false_of_ne hwz]
+      · simp only [beq_false_of_ne hzy]
+    · have hpy : p.1 ≠ y := fun e => hyB (e ▸ List.mem_map_of_mem hp)
+      refine ⟨fun h' => ?_, fun z hz h' => ?_⟩
+      · simp only [List.map_cons, List.mem_cons] at h'
+        exact h'.elim hpy (hP p (.tail _ hp)).1
+      · simp only [List.map_cons, List.mem_cons] at h'
+        rcases h' with rfl | h'
+        · exact hm p (.tail _ hp) (z, b) (.head _) hz
+        · exact (hP p (.tail _ hp)).2 z hz h'
+
 /-- `written_in` with the substitutions `writtenConsts?` leaves as
 definitions bound as operator constants (`opSubsts?`): where `writtenOk?`
 holds of `e` and of each of their definitions, `e` means in `m` as
@@ -153,9 +230,11 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D''))
     (hi : ops = [] ∨ m.instances = [])
     (hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true)
-    {e : Expr} (h : writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O e = true) (P : Scope U) :
+    (hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true)
+    {e : Expr} (h : writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O (wrapLets (substLets mods m fm) e) = true)
+    (P : Scope U) (hP : ∀ p ∈ substLets mods m fm, p.1 ∉ P.map (·.1) ∧ ∀ z, Mentions z p.2 → z ∉ P.map (·.1)) :
     M.den (P ++ ((M.defined mods (mods.length + 1) m (M.writtenScope ι (Γ ++ vs) mods m ops ++ M.preludeScope)).map (·.2) ++
-      M.writtenScope ι (Γ ++ vs) mods m ops ++ M.preludeScope)) e =
+      M.writtenScope ι (Γ ++ vs) mods m ops ++ M.preludeScope)) (wrapLets (substLets mods m fm) e) =
       M.den (P ++ M.scopeOf (M.constScope ι Γ ++ M.preludeScope) D) e := by
   have hs := scopeOf_writtenConsts hval hcs
   unfold opSubsts? at hops
@@ -194,9 +273,39 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     have hκ : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1)) ((Γ ++ vs).map (·.1)) ∨
         m.instances = [] := hi.imp (fun h0 => by
           rw [h0]; simp only [writtenScope, opScope, List.map_nil, List.append_nil]; exact constScope_val) id
-    rw [flatOk?_at hκ hfl hfo P, ← scopeOf_unapart hap]
+    rw [flatOk?_at hκ hfl hfo P]
+    -- the `LET`s of the instances' substitutions mean nothing new in ref's definitions
+    have hfo' := hfo
+    simp only [flatOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hfo'
+    obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hndu⟩, -⟩, hfmD⟩, -⟩, hlu⟩, -⟩ := hfo'.1
+    simp only [letsOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hlb
+    obtain ⟨⟨hlb1, hlbO⟩, hlb2⟩ := hlb
+    -- what `e` mentions is overridden by none of `O`: a `LET`'s name by `letsOk?`, else by `writtenOk?`
+    have hav : ∀ z, Mentions z e → z ∉ O.map (·.1) := fun z hz hO => by
+      by_cases hzB : z ∈ ((substLets mods m fm).filter fun p => mentions? p.1 e).map (·.1)
+      · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hzB
+        have := hlbO p (List.mem_filter.1 hp).1
+        rw [List.contains_iff_mem.2 hO] at this; cases this
+      · exact avoids?_sound hav z (by unfold wrapLets; exact mentions_lets hz _ hzB) (by simpa using hO)
+    unfold wrapLets
+    rw [den_lets (laterUses?_sound hlu) hndu e _ P
+      (fun p hp => by
+        obtain ⟨q, hq, hqe⟩ := List.mem_filterMap.1 (List.mem_filter.1 hp).1
+        split at hqe
+        · next hc =>
+          simp only [Option.some.injEq] at hqe
+          subst hqe
+          simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
+          have : q = (q.1, [], q.2.2) := by rw [← hc.1.2]
+          rw [← this]; exact hasDef?_sound (hfmD q hq)
+        · cases hqe)
+      (List.Nodup.sublist (List.filter_sublist.map _) hlb1)
+      (fun p hp q hq hm => by
+        have := hlb2 p (List.mem_filter.1 hp).1 q (List.mem_filter.1 hq).1
+        rw [mentions?_complete hm] at this; cases this)
+      (fun p hp => hP p (List.mem_filter.1 hp).1), ← scopeOf_unapart hap]
     refine den_agree e (Agree.append (fun z hz => ?_) P)
-    rw [hs z fun h' => avoids?_sound hav z hz (by simpa using h')]
+    rw [hs z (hav z hz)]
     refine (scopeOf_ops (substNamesOf S D') (M.scopeOf (M.constScope ι (Γ ++ vs) ++ M.preludeScope)
       (D'.filter fun q => !(substNamesOf S D').contains q.1)) D'
       (fun y hy => hbase y (hy.elim id fun h' h'' => h' (hNs y h'')))
