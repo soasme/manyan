@@ -465,6 +465,12 @@ theorem ty_except_rec {r e : U} {fs : List (_root_.String × U)} (hr : M.In r (M
 
 /-! ## The standard modules' -/
 
+/-- `SelectSeq(s, Test)`: elements of `s`. -/
+theorem ty_selectOf {s S : U} (T : U → U) (hs : M.In s (M.Seq S)) : M.In (M.selectOf s T) (M.Seq S) := by
+  obtain ⟨l, rfl, hl⟩ := (in_seq h).1 hs
+  rw [selectOf_seq h (Len_seqOf h l) (fun _ hi => seqOf_apply h hi) T]
+  exact (in_seq h).2 ⟨_, rfl, fun x hx => hl x (List.mem_filter.1 hx).1⟩
+
 /-- `SubSeq(s, m, n)`: empty, or of indices of `s`. -/
 theorem ty_subseq {s S a b : U} (hs : M.In s (M.Seq S)) (ha : M.In a M.Int) (hb : M.In b M.Int)
     (hin : M.holds (M.leq a b) → M.holds (M.leq (M.ofInt 1) a) ∧ M.holds (M.leq b (M.Len s))) :

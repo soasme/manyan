@@ -122,6 +122,8 @@ inductive HasTy (K : String → String → Prop) : Tys → Expr → Ty → Prop
       HasTy K Γ (.bind .map x s body) (.set R)
   | fcn {Γ x s T R body} : x ∉ builtins → HasTy K Γ s (.set T) → HasTy K ((x, T) :: Γ) body R →
       HasTy K Γ (.bind .fcn x s body) (.fcn T R)
+  | select {Γ x s T body} : x ∉ builtins → HasTy K Γ s (.seq T) → HasTy K ((x, T) :: Γ) body .bool →
+      HasTy K Γ (.bind .select x s body) (.seq T)
   | exceptFcn {Γ f k e T R} : HasTy K Γ f (.fcn T R) → HasTy K Γ k T → HasTy K (("@", R) :: Γ) e R →
       HasTy K Γ (.except f [([k], e)]) (.fcn T R)
   | exceptSeq {Γ s i e T} : HasTy K Γ s (.seq T) → HasTy K Γ i .int → HasTy K (("@", T) :: Γ) e T →
@@ -202,9 +204,9 @@ noncomputable def Need (M : Model U) (ρ : Scope U) (σ : List (_root_.String ×
     match b with
     | .all | .ex => True
     | .choose => Need M ρ σ s m ∧ M.holds (M.bEx S fun u => M.den ((x, .exp fun _ => u) :: ρ) body m)
-    | .filter => Need M ρ σ s m
+    | .filter | .select => Need M ρ σ s m
     | .map | .fcn => Need M ρ σ s m ∧ ∀ u, M.In u S → B u
-    | .recfcn | .select => False
+    | .recfcn => False
   | .except f [([k], e)] => fun m => Need M ρ σ f m ∧ (M.In (M.den ρ k m) (M.DOMAIN (M.den ρ f m)) →
       Need M (("@", .exp fun _ => M.fapply (M.den ρ f m) (M.den ρ k m)) :: ρ) (("@", fun _ => True) :: σ) e m)
   | .letIn x [] d body => Need M ((x, .exp (M.den ρ d)) :: ρ) ((x, Need M ρ σ d) :: σ) body
@@ -692,6 +694,12 @@ theorem hasTy_sound {K : _root_.String → _root_.String → Prop} {ν : Assign 
     have hs := hasTy_sound hν hK t s f n.1
     exact ty_Fcn h hs fun u hu => hasTy_sound hν hK tb (std_cons hx s)
       (inTys_bind ((in_set h).1 hs u hu) f) (n.2 u hu)
+  | select hx t tb =>
+    obtain ⟨F, hF, hFs⟩ := preludeScope_select (M := M)
+    have l : ρ.lookup "SelectSeq" = some (.op F) := (s.1 _ (by decide)).trans hF
+    simp only [den, l]
+    rw [hFs (M.den ρ _) (fun m u => M.den ((_, .exp fun _ => u) :: ρ) _ m) m]
+    exact ty_selectOf h _ (hasTy_sound hν hK t s f n)
   | exceptFcn tf tk te =>
     have hf := hasTy_sound hν hK tf s f n.1
     exact ty_except h hf fun hk => hasTy_sound hν hK te (std_cons (by decide) s)

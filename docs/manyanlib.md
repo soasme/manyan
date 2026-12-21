@@ -208,8 +208,8 @@ rules that give types: `x : T` is `x \in T`.
   and `typedRows_typed`, that each has its type.
 
 Not covered: operators with parameters, recursive functions,
-`SelectSeq`, variants' and options' operators, `EXCEPT` of a path or of
-more than one key, `Real`, and temporal operators. Nothing is claimed of
+variants' and options' operators, `EXCEPT` of a path or of more than one
+key, `Real`, and temporal operators. Nothing is claimed of
 an expression that uses them.
 
 ## Modules
