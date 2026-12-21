@@ -313,7 +313,7 @@ macro_rules
     intros
     try and_intros
     all_goals try tla_witness
-    all_goals grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+    all_goals grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h]))

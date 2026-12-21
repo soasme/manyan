@@ -1171,7 +1171,7 @@ TLAPS's axioms and for any values of the constants its `ASSUME`s hold
 of. A step's goal is of the module's definitions in order (`Valid`, of
 `S`); the theorem is then proved of `modSem`, the module as written
 (`<Thm>_holds`, by `sem_eq`). A temporal claim is stated only in the
-forms below (INV1, WF1, refinement); other temporal steps are left open,
+forms below (INV1, leads-to, refinement); other temporal steps are left open,
 said so in a comment.
 The file also proves the theorem from its steps (`<Thm>_steps`, then
 `<Thm>_holds`) and, for
@@ -1203,6 +1203,21 @@ the cited steps that are its three premises. `tla` proves an
 `ENABLED <<A>>_v` step by the state `A`'s equations `x' = e` give
 (`tla_witness`). `Grant` is proved so; `GrantUnfair`, `Release` the fair
 action, leaves `<1>3` and the `QED` open (TLC finds `Live` violated).
+A liveness claim is `S => (P ~> Q)`, `S` an `Init` or none, `[][N]_v` and
+any `WF_v(A)` and `SF_v(A)` (`SF` as §8.4 has it: `[]<>ENABLED <<A>>_v`
+gives `[]<><<A>>_v`). Its step is proved of the cited ones by:
+- implication, of `P => Q`;
+- WF1 of a weakly fair `A`, or SF1 of a strongly fair one
+  (`progress_rule`); SF1's third premise is `P => ENABLED <<A>>_v` or
+  `S => (P ~> ENABLED <<A>>_v)` (`fair_sf`);
+- transitivity, of `S => (P ~> R)` and `S => (R ~> Q)`;
+- disjunction, of `S => (P1 ~> Q)` and `S => (P2 ~> Q)` for
+  `P1 \/ P2`.
+
+Chained leads-to steps must have the same `S`. `Chain` (a cycle, `A0`
+weakly and `A1` strongly fair) uses each rule. `ChainWeak`, with no
+fairness on `A1`, leaves only the SF1 step open (TLC finds the property
+violated).
 A refinement `Spec => ASpec`, `Spec` being `Init /\ [][N]_v` and `ASpec`
 `AInit /\ [][AN]_w` (the abstract specification written in definitions of
 the concrete variables), is proved by `refine_rule` of the cited
@@ -1223,8 +1238,9 @@ definition. `MutexLockI` refines `Lock` through
 `L == INSTANCE Lock WITH locked <- (owner # 0)`, `Spec => L!Spec`, and
 `MutexLockIBad` (`locked <- (owner = 0)`) leaves `Init => L!Init` open
 (TLC: `Init` violated).
-Not yet: operator constants (refused), `SF1`,
-leads-to by more than one WF1 step, fairness under `\A`, and liveness
+Not yet: operator constants (refused), SF1's premise as
+`[]P /\ [][N]_v => <>ENABLED <<A>>_v`, leads-to under different `S`,
+fairness under `\A`, and liveness
 of `specSys` (its theorems are of sequences of states, stated directly).
 
 ## Checked, not proved

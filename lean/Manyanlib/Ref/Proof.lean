@@ -271,23 +271,94 @@ partial def conjuncts (m : Module) (ok : String → Bool) (e : Expr) : List Expr
   | e'@(.op "/\\" [a, b]) => if hasTemporal e' then conjuncts m ok a ++ conjuncts m ok b else [e]
   | e' => if hasTemporal e' then [e'] else [e]
 
-/-- `Init /\ [][N]_v /\ WF_v(A) => (P ~> Q)` of the claim, its names
-unfolded where they must be: `(Init, N, v, A, P, Q)`. -/
-def wfShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) :
-    Option (Expr × Expr × Expr × Expr × Expr × Expr) :=
+/-- A liveness claim `S => (P ~> Q)`, `S` an `Init` (or none), `[][N]_v`
+and fairness conditions (each strong or weak, its `v` and `A`), its names
+unfolded where they must be. -/
+structure Live where
+  init : Option Expr
+  n : Expr
+  v : Expr
+  fair : List (Bool × Expr × Expr)
+  p : Expr
+  q : Expr
+
+/-- The `S => (P ~> Q)` of the claim, if it is one. -/
+def liveShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) : Option Live :=
   match unfoldTop m ok e with
   | .op "=>" [s, g] => match unfoldTop m ok g with
     | .op "~>" [p, q] => do
       let cs := conjuncts m ok s
-      let (n, v) ← cs.findSome? fun | .op "[]" [.op "[A]_" [n, v]] => some (n, v) | _ => none
-      let a ← cs.findSome? fun
-        | .op "WF_" [v', a] => if print v' == print v then some a else none
+      let box (c : Expr) := match c with | .op "[]" [.op "[A]_" [n, v]] => some (n, v) | _ => none
+      let (n, v) ← match cs.filterMap box with | [b] => some b | _ => none
+      let fair ← (cs.filter fun c => hasTemporal c && (box c).isNone).mapM fun
+        | .op "WF_" [v, a] => some (false, v, a)
+        | .op "SF_" [v, a] => some (true, v, a)
         | _ => none
-      let i ← match cs.filter (!hasTemporal ·) with | [i] => some i | _ => none
-      if cs.length != 3 || hasTemporal n || hasTemporal v || hasTemporal a || hasTemporal p || hasTemporal q then none
-      else some (i, n, v, a, p, q)
+      let init ← match cs.filter (!hasTemporal ·) with | [] => some none | [i] => some (some i) | _ => none
+      if ([n, v, p, q] ++ fair.flatMap (fun (_, v, a) => [v, a])).any hasTemporal then none
+      else some { init, n, v, fair, p, q }
     | _ => none
   | _ => none
+
+/-- What a liveness claim assumes of `b`, `SEM` each expression's meaning,
+and the names its proof gives them. -/
+def Live.hyps (l : Live) : List (String × String) :=
+  (l.init.map fun i => (s!"M.holds (SEM({exprLit i}) (stepAt b 0))", "H0")).toList ++
+  [(s!"(∀ k, M.holds (SEM(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}]) (stepAt b k)))", "Hb")] ++
+  l.fair.zipIdx.map fun ((st, v, a), k) =>
+    (s!"M.{if st then "SF" else "WF"} (SEM({exprLit a})) (SEM({exprLit v})) b", s!"F{k}")
+
+/-- Its statement, `SEM` each expression's meaning. -/
+def Live.stmt (l : Live) : String :=
+  s!"∀ b, {String.join (l.hyps.map (·.1 ++ " →\n      "))}∀ k, M.holds (SEM({exprLit l.p}) (stepAt b k)) → " ++
+  s!"∃ j, k ≤ j ∧ M.holds (SEM({exprLit l.q}) (stepAt b j))"
+
+/-- The expressions its statement reads. -/
+def Live.exprs (l : Live) : List String :=
+  (l.init.map fun i => s!"({exprLit i})").toList ++ [s!"(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}])"] ++
+  l.fair.flatMap (fun (_, v, a) => [s!"({exprLit a})", s!"({exprLit v})"]) ++ [s!"({exprLit l.p})", s!"({exprLit l.q})"]
+
+/-- What it assumes, as written: two claims of the same are chained. -/
+def Live.key (l : Live) : String :=
+  String.join (l.hyps.map (·.1))
+
+/-- The proof of a liveness step from the cited steps: implication, WF1,
+SF1, transitivity or disjunction; else none. -/
+def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String × Live)) : Option String := do
+  let same (a b : Expr) := print a == print b
+  let find (c : Expr) := (facts.find? fun (_, c') => same c' c).map (·.1)
+  let hs := " ".intercalate (l.hyps.map (·.2))
+  let intro := s!"intro b {hs} k hk\n  "
+  let mine := lives.filter fun (_, l') => l'.key == l.key
+  let lt (p q : Expr) := (mine.find? fun (_, l') => same l'.p p && same l'.q q).map (·.1)
+  -- P => Q
+  if let some f := find (.op "=>" [l.p, l.q]) then
+    return s!"{intro}exact imp_lt M c h_{f} b k hk"
+  -- WF1 or SF1, of a fairness condition on `<<A>>_v`
+  let progress := l.fair.zipIdx.findSome? fun ((st, v', a), k) => if !same v' l.v then none else do
+    let f1 ← find (.op "=>" [.op "/\\" [l.p, .op "[A]_" [l.n, l.v]], .op "\\/" [.op "'" [l.p], .op "'" [l.q]]])
+    let f2 ← find (.op "=>" [.op "/\\" [l.p, .op "<<A>>_" [.op "/\\" [l.n, a], l.v]], .op "'" [l.q]])
+    let en := Expr.op "ENABLED" [.op "<<A>>_" [a, l.v]]
+    let pre := s!"{intro}exact {if st then "sf1" else "wf1"} M c (by decide +kernel) (by decide +kernel) h_{f1} h_{f2}"
+    match find (.op "=>" [l.p, en]) with
+    | some f3 => some s!"{pre} h_{f3} b Hb F{k} k hk"
+    | none => if !st then none else do
+      let f3 ← lt l.p en
+      some s!"{intro}exact sf1lt M c (by decide +kernel) (by decide +kernel) h_{f1} h_{f2} b Hb F{k} (h_{f3} b {hs}) k hk"
+  if let some pf := progress then return pf
+  -- P ~> R, R ~> Q
+  let trans := mine.findSome? fun (f1, l1) => if !same l1.p l.p then none else
+    (lt l1.q l.q).map fun f2 => s!"{intro}obtain ⟨j, hj, hr⟩ := h_{f1} b {hs} k hk\n  " ++
+      s!"obtain ⟨j', hj', hq⟩ := h_{f2} b {hs} j hr\n  exact ⟨j', Nat.le_trans hj hj', hq⟩"
+  if let some pf := trans then return pf
+  -- P1 ~> Q, P2 ~> Q
+  let (p1, p2) ← match l.p with
+    | .op "\\/" [p1, p2] => some (p1, p2)
+    | _ => none
+  let f1 ← lt p1 l.q
+  let f2 ← lt p2 l.q
+  return s!"{intro}rcases or_lt M c (by decide +kernel) b k hk with hk | hk\n  " ++
+    s!"· exact h_{f1} b {hs} k hk\n  · exact h_{f2} b {hs} k hk"
 
 /-- `Init /\ [][N]_v => AInit /\ [][AN]_w` of the claim (`Init /\ [][N]_v`
 of more conjuncts, its fairness, too), its names unfolded where they must
@@ -318,14 +389,6 @@ def refOf (facts : List (String × Expr)) (i n v ai an w : Expr) : Option (Expr 
       let f4 ← find (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "[A]_" [an, w]])
       pure (I, f1, f2, f3, f4)
     | _ => none
-
-/-- Of the cited steps, the three WF1 needs for `[][n]_v /\ WF_v(a) => (p ~> q)`. -/
-def wf1Of (facts : List (String × Expr)) (n v a p q : Expr) : Option (String × String × String) := do
-  let find (c : Expr) := (facts.find? fun (_, c') => print c' == print c).map (·.1)
-  let f1 ← find (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]])
-  let f2 ← find (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]])
-  let f3 ← find (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]])
-  pure (f1, f2, f3)
 
 /-- Of the cited steps `(name, claim)`, the three INV1 needs for
 `i /\\ [][n]_v => []p`: `i => I`, `I /\\ [n]_v => I'`, `I => p`. -/
@@ -535,24 +598,83 @@ theorem refine \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v ai an
   exact refine_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
     (hv _ h1) (hv _ h2) (hv _ h3) (hv _ h4) b h0 hb
 
-/-- WF1: `Init /\\\\ [][N]_v /\\\\ WF_v(A) => (P ~> Q)` of its three
-premises, `P` and `Q` state predicates. -/
-theorem wf1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v a p q : Expr}
+/-- The progress rule of `<<A>>_v` taken where `P` holds from some state on,
+`P` and `Q` state predicates. -/
+theorem progress \{U : Type} (M : Model U) (c : _root_.String → U) \{n v a p q : Expr}
     (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
     (h1 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"[A]_\" [n, v]], .op \"\\\\/\" [.op \"'\" [p], .op \"'\" [q]]]))
     (h2 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"<<A>>_\" [.op \"/\\\\\" [n, a], v]], .op \"'\" [q]]))
-    (h3 : Valid M c (.op \"=>\" [p, .op \"ENABLED\" [.op \"<<A>>_\" [a, v]]])) :
-    ∀ b, M.holds (M.den (S M c) i (stepAt b 0)) → (∀ k, M.holds (M.den (S M c) (.op \"[A]_\" [n, v]) (stepAt b k))) →
-      M.WF (M.den (S M c) a) (M.den (S M c) v) b →
-      ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) := by
-  intro b h0 hb hwf k hk
-  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e \{ cur := s, nxt := t }) :=
-    fun e hv => hv
-  have hs : ∀ o ∈ [\"=>\", \"/\\\\\", \"\\\\/\", \"'\", \"[A]_\", \"<<A>>_\", \"ENABLED\"],
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op \"[A]_\" [n, v]) (stepAt b k)))
+    (hfair : ∀ i, (∀ j, i ≤ j → M.holds (M.den (S M c) p (stepAt b j))) →
+      ∃ j, i ≤ j ∧ M.holds (M.prim \"<<A>>_\" [M.den (S M c) a, M.den (S M c) v] (stepAt b j))) :
+    M.LeadsTo (M.den (S M c) p) (M.den (S M c) q) b := by
+  have hs : ∀ o ∈ [\"=>\", \"/\\\\\", \"\\\\/\", \"'\", \"[A]_\", \"<<A>>_\"],
       (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
     decide +kernel
-  exact wf1_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hP)
-    (by unfold S κ; exact statePred_of_check hQ) (hv _ h1) (hv _ h2) (hv _ h3) b hb hwf k hk
+  exact progress_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hP)
+    (by unfold S κ; exact statePred_of_check hQ) h1 h2 b hb hfair
+
+/-- `ENABLED <<A>>_v` of the module's definitions: the prelude's. -/
+theorem den_enabled \{U : Type} (M : Model U) (c : _root_.String → U) (a v : Expr) :
+    M.den (S M c) (.op \"ENABLED\" [.op \"<<A>>_\" [a, v]]) =
+      M.prim \"ENABLED\" [M.prim \"<<A>>_\" [M.den (S M c) a, M.den (S M c) v]] := by
+  rw [den_prim1 (S_none M c _ (by decide +kernel)), den_prim2 (S_none M c _ (by decide +kernel))]
+
+/-- WF1: `[][N]_v /\\\\ WF_v(A) => (P ~> Q)` of its three premises. -/
+theorem wf1 \{U : Type} (M : Model U) (c : _root_.String → U) \{n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"[A]_\" [n, v]], .op \"\\\\/\" [.op \"'\" [p], .op \"'\" [q]]]))
+    (h2 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"<<A>>_\" [.op \"/\\\\\" [n, a], v]], .op \"'\" [q]]))
+    (h3 : Valid M c (.op \"=>\" [p, .op \"ENABLED\" [.op \"<<A>>_\" [a, v]]]))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op \"[A]_\" [n, v]) (stepAt b k)))
+    (hwf : M.WF (M.den (S M c) a) (M.den (S M c) v) b) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  progress M c hP hQ h1 h2 b hb (fair_wf (fun s t hp => by
+    rw [← den_enabled]
+    have h3 := h3 s t
+    rw [den_prim2 (S_none M c \"=>\" (by decide +kernel))] at h3
+    exact holds_imp.1 h3 hp) hwf)
+
+/-- SF1, of `P => ENABLED <<A>>_v`. -/
+theorem sf1 \{U : Type} (M : Model U) (c : _root_.String → U) \{n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"[A]_\" [n, v]], .op \"\\\\/\" [.op \"'\" [p], .op \"'\" [q]]]))
+    (h2 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"<<A>>_\" [.op \"/\\\\\" [n, a], v]], .op \"'\" [q]]))
+    (h3 : Valid M c (.op \"=>\" [p, .op \"ENABLED\" [.op \"<<A>>_\" [a, v]]]))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op \"[A]_\" [n, v]) (stepAt b k)))
+    (hsf : M.SF (M.den (S M c) a) (M.den (S M c) v) b) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  wf1 M c hP hQ h1 h2 h3 b hb (sf_wf hsf)
+
+/-- SF1: `[][N]_v /\\\\ SF_v(A) => (P ~> Q)`, its third premise
+`P ~> ENABLED <<A>>_v`. -/
+theorem sf1lt \{U : Type} (M : Model U) (c : _root_.String → U) \{n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"[A]_\" [n, v]], .op \"\\\\/\" [.op \"'\" [p], .op \"'\" [q]]]))
+    (h2 : Valid M c (.op \"=>\" [.op \"/\\\\\" [p, .op \"<<A>>_\" [.op \"/\\\\\" [n, a], v]], .op \"'\" [q]]))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op \"[A]_\" [n, v]) (stepAt b k)))
+    (hsf : M.SF (M.den (S M c) a) (M.den (S M c) v) b)
+    (h3 : ∀ k, M.holds (M.den (S M c) p (stepAt b k)) →
+      ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op \"ENABLED\" [.op \"<<A>>_\" [a, v]]) (stepAt b j))) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  progress M c hP hQ h1 h2 b hb (fair_sf (by rw [← den_enabled]; exact h3) hsf)
+
+/-- `P => Q` gives `P ~> Q`. -/
+theorem imp_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
+    (h : Valid M c (.op \"=>\" [p, q])) (b : _root_.Nat → _root_.String → U) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  fun k hk => ⟨k, Nat.le_refl _, by
+    have h := h (b k) (b (k + 1))
+    rw [den_prim2 (S_none M c \"=>\" (by decide +kernel))] at h
+    exact holds_imp.1 h hk⟩
+
+/-- `P \\\\/ Q` of the module's definitions: the prelude's. -/
+theorem or_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
+    (hs : (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains \"\\\\/\" = false) (b : _root_.Nat → _root_.String → U) (k : _root_.Nat)
+    (h : M.holds (M.den (S M c) (.op \"\\\\/\" [p, q]) (stepAt b k))) :
+    M.holds (M.den (S M c) p (stepAt b k)) ∨ M.holds (M.den (S M c) q (stepAt b k)) := by
+  rw [den_prim2 (S_none M c _ hs)] at h
+  exact holds_disj.1 h
 "
   -- names unfold to their definitions in the modules extended too
   let fm := { m with defs := D }
@@ -568,19 +690,18 @@ theorem wf1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v a p q : 
     let mut claimOf : List (String × Expr) := []
     for g in proofGoals base [] [] [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       reads := reads ++ g.claim.uses
-      let hyps := g.facts.map fun f => s!"\n    (h_{f} : Valid M c claim_{f})"
+      -- a cited step: of its statement, a temporal one's too
+      let hyps := g.facts.map fun f => match stmts.find? (·.1 == f) with
+        | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
+        | none => s!"\n    (h_{f} : Valid M c claim_{f})"
       -- the goal, `SEM` each expression's meaning; and the expressions
       let box (n v : Expr) := s!"(.op \"[A]_\" [{exprLit n}, {exprLit v}])"
       let shape : Option (String × List String) := match invShape fm g.claim with
         | some (i, n, v, p) => some (s!"∀ b, M.holds (SEM({exprLit i}) (stepAt b 0)) →
       (∀ k, M.holds (SEM{box n v} (stepAt b k))) →
       ∀ k, M.holds (SEM({exprLit p}) (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit p})"])
-        | none => match wfShape fm g.claim with
-          | some (i, n, v, a, p, q) => some (s!"∀ b, M.holds (SEM({exprLit i}) (stepAt b 0)) →
-      (∀ k, M.holds (SEM{box n v} (stepAt b k))) →
-      M.WF (SEM({exprLit a})) (SEM({exprLit v})) b →
-      ∀ k, M.holds (SEM({exprLit p}) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (SEM({exprLit q}) (stepAt b j))",
-            [s!"({exprLit i})", box n v, s!"({exprLit a})", s!"({exprLit v})", s!"({exprLit p})", s!"({exprLit q})"])
+        | none => match liveShape fm g.claim with
+          | some l => some (l.stmt, l.exprs)
           | none => match refShape fm g.claim with
             | some (i, n, v, ai, an, w) => some (s!"∀ b, M.holds (SEM({exprLit i}) (stepAt b 0)) →
       (∀ k, M.holds (SEM{box n v} (stepAt b k))) →
@@ -598,9 +719,12 @@ theorem wf1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v a p q : 
         | some (i, n, v, p) => match inv1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
           | some (inv, f1, f2, f3) => s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) h_{f1} h_{f2} h_{f3}\n"
           | none => " := by\n  sorry\n"
-        | none => match wfShape fm g.claim (unfolds g) with
-          | some (_, n, v, a, p, q) => match wf1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) n v a p q with
-            | some (f1, f2, f3) => s!" :=\n  wf1 M c (by decide +kernel) (by decide +kernel) h_{f1} h_{f2} h_{f3}\n"
+        | none => match (liveShape fm g.claim (unfolds g)).bind fun _ => liveShape fm g.claim with
+          | some l =>
+            let facts := g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)
+            let lives := facts.filterMap fun (f, c) => (liveShape fm c).map ((f, ·) : Live → String × Live)
+            match liveProof l facts lives with
+            | some pf => s!" := by\n  {pf}\n"
             | none => " := by\n  sorry\n"
           | none => match refShape fm g.claim (unfolds g) with
             | some (i, n, v, ai, an, w) => match refOf (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v ai an w with
@@ -613,7 +737,7 @@ theorem wf1 \{U : Type} (M : Model U) (c : _root_.String → U) \{i n v a p q : 
         thms := thms ++
           s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 4000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
         stmts := stmts ++ [(g.name, st, g.facts, shape.getD ("", []))]
-      | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim not of the form Init /\\ [][Next]_v => []P, left open\n"
+      | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim of none of the forms read, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
     let top := match t.pf with
       | .steps _ => s!"{base}_qed"

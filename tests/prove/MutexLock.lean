@@ -495,24 +495,83 @@ theorem refine {U : Type} (M : Model U) (c : _root_.String → U) {i n v ai an w
   exact refine_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hI)
     (hv _ h1) (hv _ h2) (hv _ h3) (hv _ h4) b h0 hb
 
-/-- WF1: `Init /\\ [][N]_v /\\ WF_v(A) => (P ~> Q)` of its three
-premises, `P` and `Q` state predicates. -/
-theorem wf1 {U : Type} (M : Model U) (c : _root_.String → U) {i n v a p q : Expr}
+/-- The progress rule of `<<A>>_v` taken where `P` holds from some state on,
+`P` and `Q` state predicates. -/
+theorem progress {U : Type} (M : Model U) (c : _root_.String → U) {n v a p q : Expr}
     (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
     (h1 : Valid M c (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]]))
     (h2 : Valid M c (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]]))
-    (h3 : Valid M c (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]])) :
-    ∀ b, M.holds (M.den (S M c) i (stepAt b 0)) → (∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k))) →
-      M.WF (M.den (S M c) a) (M.den (S M c) v) b →
-      ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) := by
-  intro b h0 hb hwf k hk
-  have hv : ∀ e, Valid M c e → ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t }) :=
-    fun e hv => hv
-  have hs : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"],
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k)))
+    (hfair : ∀ i, (∀ j, i ≤ j → M.holds (M.den (S M c) p (stepAt b j))) →
+      ∃ j, i ≤ j ∧ M.holds (M.prim "<<A>>_" [M.den (S M c) a, M.den (S M c) v] (stepAt b j))) :
+    M.LeadsTo (M.den (S M c) p) (M.den (S M c) q) b := by
+  have hs : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_"],
       (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
     decide +kernel
-  exact wf1_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hP)
-    (by unfold S κ; exact statePred_of_check hQ) (hv _ h1) (hv _ h2) (hv _ h3) b hb hwf k hk
+  exact progress_den (fun o ho => S_none M c o (hs o ho)) (by unfold S κ; exact statePred_of_check hP)
+    (by unfold S κ; exact statePred_of_check hQ) h1 h2 b hb hfair
+
+/-- `ENABLED <<A>>_v` of the module's definitions: the prelude's. -/
+theorem den_enabled {U : Type} (M : Model U) (c : _root_.String → U) (a v : Expr) :
+    M.den (S M c) (.op "ENABLED" [.op "<<A>>_" [a, v]]) =
+      M.prim "ENABLED" [M.prim "<<A>>_" [M.den (S M c) a, M.den (S M c) v]] := by
+  rw [den_prim1 (S_none M c _ (by decide +kernel)), den_prim2 (S_none M c _ (by decide +kernel))]
+
+/-- WF1: `[][N]_v /\\ WF_v(A) => (P ~> Q)` of its three premises. -/
+theorem wf1 {U : Type} (M : Model U) (c : _root_.String → U) {n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]]))
+    (h2 : Valid M c (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]]))
+    (h3 : Valid M c (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]]))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k)))
+    (hwf : M.WF (M.den (S M c) a) (M.den (S M c) v) b) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  progress M c hP hQ h1 h2 b hb (fair_wf (fun s t hp => by
+    rw [← den_enabled]
+    have h3 := h3 s t
+    rw [den_prim2 (S_none M c "=>" (by decide +kernel))] at h3
+    exact holds_imp.1 h3 hp) hwf)
+
+/-- SF1, of `P => ENABLED <<A>>_v`. -/
+theorem sf1 {U : Type} (M : Model U) (c : _root_.String → U) {n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]]))
+    (h2 : Valid M c (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]]))
+    (h3 : Valid M c (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]]))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k)))
+    (hsf : M.SF (M.den (S M c) a) (M.den (S M c) v) b) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  wf1 M c hP hQ h1 h2 h3 b hb (sf_wf hsf)
+
+/-- SF1: `[][N]_v /\\ SF_v(A) => (P ~> Q)`, its third premise
+`P ~> ENABLED <<A>>_v`. -/
+theorem sf1lt {U : Type} (M : Model U) (c : _root_.String → U) {n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (h1 : Valid M c (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]]))
+    (h2 : Valid M c (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]]))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k)))
+    (hsf : M.SF (M.den (S M c) a) (M.den (S M c) v) b)
+    (h3 : ∀ k, M.holds (M.den (S M c) p (stepAt b k)) →
+      ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "ENABLED" [.op "<<A>>_" [a, v]]) (stepAt b j))) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  progress M c hP hQ h1 h2 b hb (fair_sf (by rw [← den_enabled]; exact h3) hsf)
+
+/-- `P => Q` gives `P ~> Q`. -/
+theorem imp_lt {U : Type} (M : Model U) (c : _root_.String → U) {p q : Expr}
+    (h : Valid M c (.op "=>" [p, q])) (b : _root_.Nat → _root_.String → U) :
+    ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
+  fun k hk => ⟨k, Nat.le_refl _, by
+    have h := h (b k) (b (k + 1))
+    rw [den_prim2 (S_none M c "=>" (by decide +kernel))] at h
+    exact holds_imp.1 h hk⟩
+
+/-- `P \\/ Q` of the module's definitions: the prelude's. -/
+theorem or_lt {U : Type} (M : Model U) (c : _root_.String → U) {p q : Expr}
+    (hs : (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains "\\/" = false) (b : _root_.Nat → _root_.String → U) (k : _root_.Nat)
+    (h : M.holds (M.den (S M c) (.op "\\/" [p, q]) (stepAt b k))) :
+    M.holds (M.den (S M c) p (stepAt b k)) ∨ M.holds (M.den (S M c) q (stepAt b k)) := by
+  rw [den_prim2 (S_none M c _ hs)] at h
+  exact holds_disj.1 h
 
 theorem const_N {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "N" = some (.exp fun _ => c "N") :=
@@ -670,10 +729,10 @@ theorem Refines_14 {U : Type} (M : Model U) (c : _root_.String → U)
 
 theorem Refines_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
-    (h_Refines_11 : Valid M c claim_Refines_11)
-    (h_Refines_12 : Valid M c claim_Refines_12)
-    (h_Refines_13 : Valid M c claim_Refines_13)
-    (h_Refines_14 : Valid M c claim_Refines_14) :
+    (h_Refines_11 : ∀ s t, M.holds (M.den (S M c) claim_Refines_11 { cur := s, nxt := t }))
+    (h_Refines_12 : ∀ s t, M.holds (M.den (S M c) claim_Refines_12 { cur := s, nxt := t }))
+    (h_Refines_13 : ∀ s t, M.holds (M.den (S M c) claim_Refines_13 { cur := s, nxt := t }))
+    (h_Refines_14 : ∀ s t, M.holds (M.den (S M c) claim_Refines_14 { cur := s, nxt := t })) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.holds (M.den (S M c) (.name "LInit") (stepAt b 0)) ∧
