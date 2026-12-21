@@ -286,6 +286,33 @@ theorem CaseOther_eq {ps es : List U} (hl : ps.length = es.length) {o u : U}
       rw [CaseArm, cond_neg hc] at hy; exact not_mem_empty h _ hy
     exact absurd hx (key _)
 
+/-- A `CASE` with a true arm is the value of one. -/
+theorem Case_arm {ps es : List U} (hl : ps.length = es.length)
+    (ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i]) :
+    ∃ j, ∃ hj : j < ps.length, M.holds ps[j] ∧ M.Case (M.tuple ps) (M.tuple es) = es[j]'(hl ▸ hj) := by
+  obtain ⟨i, hi, hp⟩ := ht
+  have := M.chooseI (fun x => M.mem x (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
+    fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))) es[i]
+    ((holds_mem_caseArms h hl).2 ⟨i, hi, hp, rfl⟩)
+  obtain ⟨j, hj, hq, e⟩ := (holds_mem_caseArms h hl).1 this
+  exact ⟨j, hj, hq, by unfold Case; exact e⟩
+
+/-- A `CASE ... OTHER` with a true arm is the value of one. -/
+theorem CaseOther_arm {ps es : List U} (hl : ps.length = es.length) {o : U}
+    (ht : ∃ i, ∃ hi : i < ps.length, M.holds ps[i]) :
+    ∃ j, ∃ hj : j < ps.length, M.holds ps[j] ∧ M.CaseOther (M.tuple ps) (M.tuple es) o = es[j]'(hl ▸ hj) := by
+  obtain ⟨i, hi, hp⟩ := ht
+  have hc : ¬ M.holds (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) :=
+    fun hc => (holds_none_tuple h).1 hc i hi hp
+  have := M.chooseI (fun x => M.mem x (M.union (M.UNION (M.setOfAll (M.DOMAIN (M.tuple ps))
+    fun i => M.CaseArm (M.fapply (M.tuple ps) i) (M.fapply (M.tuple es) i)))
+    (M.CaseArm (M.bAll (M.DOMAIN (M.tuple ps)) fun i => M.not (M.fapply (M.tuple ps) i)) o))) es[i]
+    ((holds_mem_union h).2 (.inl ((holds_mem_caseArms h hl).2 ⟨i, hi, hp, rfl⟩)))
+  rcases (holds_mem_union h).1 this with hx | hx
+  · obtain ⟨j, hj, hq, e⟩ := (holds_mem_caseArms h hl).1 hx
+    exact ⟨j, hj, hq, by unfold CaseOther; exact e⟩
+  · rw [CaseArm, cond_neg hc] at hx; exact absurd hx (not_mem_empty h _)
+
 /-- `Tail(s)` of a sequence of `x :: l`: the sequence of `l`. -/
 theorem tail_seqOf {A x : U} {l : List U} (hA : M.Len A = M.ofInt (x :: l).length)
     (fA : ∀ i (hi : i < (x :: l).length), M.fapply A (M.ofInt (i + 1)) = (x :: l)[i]) : M.tail A = M.seqOf l := by
