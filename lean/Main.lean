@@ -4,6 +4,7 @@ import Manyanlib.Ref.Print
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Check
 import Manyanlib.Load
+import Manyanlib.Ref.Proof
 
 /-!
 `manyan-sem` reads lines from its input and writes one line for each.
@@ -438,6 +439,17 @@ def validateTrace (args : List String) : IO UInt32 :=
     let k ← md.followed trace
     pure s!"states {trace.length}\n{if k == trace.length then "behavior" else s!"not a behavior {k + 1}"}"
 
+/-- `manyan-sem prove M.tla`: a Lean file of the goals of the module's
+theorems, one for each step of their proofs (`goalsLean`). -/
+def prove (args : List String) : IO UInt32 := do
+  let [mPath] := args | throw (IO.userError "usage: manyan-sem prove M.tla")
+  let text ← IO.FS.readFile mPath
+  let (m, mods) ← Manyanlib.load mPath (← library.get)
+  match theoremsOf text with
+  | .ok ts => IO.print (goalsLean mods m ts)
+  | .error why => IO.println s!"error: {why}"
+  pure 0
+
 /-- `manyan-sem next`: the states that follow a trace one step further, in ITF. -/
 def nextStates (args : List String) : IO UInt32 :=
   onTrace "next" args fun md trace => do
@@ -452,6 +464,7 @@ def main (args : List String) : IO UInt32 := do
     match args.filter (!·.startsWith opt) with
     | "model" :: rest => model rest
     | "proof" :: rest => proof rest
+    | "prove" :: rest => prove rest
     | "trace" :: rest => checkTrace rest
     | "validate" :: rest => validateTrace rest
     | "next" :: rest => nextStates rest
