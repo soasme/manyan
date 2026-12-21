@@ -337,10 +337,7 @@ def proof (args : List String) : IO UInt32 := do
       | .undefined why => s!"undefined: {why}"
       | .unknown why => s!"unknown: {why}"
     | some t => answer do
-    -- the modules as written, each §17.3 name `D!p` defined as the part it selects
-    let (m₀, mods₀) := match withParts (m :: mods) with
-      | m' :: mods' => (m', mods')
-      | [] => (m, mods)
+    let (m₀, mods₀) := Manyanlib.Ref.asWritten mods m cfg
     let cfg₀ := cfg
     let (m, cfg) ← Manyanlib.checked mods m cfg
     -- the overrides `checked` wrote in place, `Nat <- NatOverride`

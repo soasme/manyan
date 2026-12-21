@@ -1,5 +1,9 @@
 Unreleased:
 
+- manyan-sem proof: a definition the configuration replaces, `D <- E` or
+  `D = e`, is proved as written: the module without it, `D` a constant
+  (`asWritten`). 13 lines of tests/spec gain "as written"
+  (`checking/invariant_leaves`, `config/definition_value`, `tlc/test23`).
 - manyan-sem: with a constraint, a property that is a conjunction or a
   state predicate could be said to hold though a part of it is violated.
   Each conjunct that is a state predicate, `[]P` or `[][A]_v` is now

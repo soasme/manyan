@@ -618,6 +618,21 @@ def withParts (mods : List Module) : List Module :=
              instances := m.instances.map fun i => { i with after := shift i.after },
              declAt := m.declAt.map fun (x, k) => (x, shift k) }
 
+/-- `m` without its definitions of the names `xs`. -/
+def Module.dropDefs (m : Module) (xs : List String) : Module :=
+  let keep (q : String × List String × Expr) := !xs.contains q.1
+  let shift (k : Nat) := ((m.defs.take k).filter keep).length
+  { m with defs := m.defs.filter keep, instances := m.instances.map fun i => { i with after := shift i.after },
+           declAt := m.declAt.map fun (x, k) => (x, shift k) }
+
+/-- The modules as written, the first `m`: each §17.3 name `D!p` defined
+as the part it selects, and without the definitions of `m` that `cfg`
+replaces, `D <- E` or `D = e`, which are its constants. -/
+def asWritten (mods : List Module) (m : Module) (cfg : Config) : Module × List Module :=
+  match withParts (m :: mods) with
+  | m' :: mods' => (m'.dropDefs (cfg.substs.map (·.1) ++ cfg.consts.map (·.1)), mods')
+  | [] => (m, mods)
+
 /-- `body` under `LET q == p IN` for each pair, the first innermost: it
 sees `q` bound as a parameter `q` would be. -/
 def letsOf (qps : List (String × String)) (body : Expr) : Expr :=

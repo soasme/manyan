@@ -166,3 +166,5 @@ OpBare
 NoNext
 ExtLocal
 RefineMap
+DefReplaced
+DefValueInst

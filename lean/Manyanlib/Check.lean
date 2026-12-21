@@ -56,10 +56,7 @@ model of TLAPS's axioms, and of the module as written or only as `ref`
 flattens it: a line for each, as `manyan-sem proof` prints. -/
 def proofReport (mods : List Module) (m : Module) (cfg : Config) : Outcome (List String) :=
   .ofM do
-    -- the modules as written, each §17.3 name `D!p` defined as the part it selects
-    let (m₀, mods₀) := match withParts (m :: mods) with
-      | m' :: mods' => (m', mods')
-      | [] => (m, mods)
+    let (m₀, mods₀) := asWritten mods m cfg
     let cfg₀ := cfg
     let (m, cfg) ← checked mods m cfg
     -- the overrides `checked` wrote in place, `Nat <- NatOverride`

@@ -581,3 +581,9 @@ invariant Inv proved as written
 deadlock proved as written
 RefineMap
 property Refines proved as written
+DefReplaced
+invariant Inv proved as written
+deadlock proved as written
+DefValueInst
+invariant Inv proved as written
+deadlock proved as written

@@ -15,6 +15,11 @@ T = str(root / 'tests' / 'ref')
 R = str(root / '.lake' / 'build' / 'bin' / 'manyan-sem')
 
 MUTANTS = [
+    ("a definition the configuration replaces kept in the module as written", 'Manyanlib/Ref/Check.lean',
+     '{ m with defs := m.defs.filter keep, instances', '{ m with defs := m.defs, instances'),
+    ("an instance after a dropped definition not moved up", 'Manyanlib/Ref/Check.lean',
+     'instances := m.instances.map fun i => { i with after := shift i.after },\n           declAt := m.declAt.map fun (x, k) => (x, shift k) }\n\n/-- The modules as written',
+     'instances := m.instances,\n           declAt := m.declAt.map fun (x, k) => (x, shift k) }\n\n/-- The modules as written'),
     ("a conjunction's parts not checked", 'Manyanlib/Ref/Check.lean',
      '| .and f g => f.boxes ++ g.boxes', '| .and _ _ => []'),
     ("an initial predicate checked at each state", 'Manyanlib/Ref/Check.lean',
