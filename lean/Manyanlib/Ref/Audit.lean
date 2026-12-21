@@ -282,7 +282,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.law_extend Spec.Model.law_tuple Spec.Model.law_divmod Spec.Model.law_prime
 #assert_axioms Spec.Model.law_prime_twice Spec.Model.law_prime_op Spec.Model.law_unchanged Spec.Model.law_box
 #assert_axioms Spec.Model.law_angle Spec.Model.law_box_angle Spec.Model.law_enabled Spec.Model.law_step_enabled
-#assert_axioms Spec.Model.law_let_op Spec.Model.law_inst_op Spec.Model.law_inst_subst law_always law_eventually
+#assert_axioms Spec.Model.law_let_op Spec.Model.law_permutations Spec.Model.law_inst_op Spec.Model.law_inst_subst law_always law_eventually
 #assert_axioms law_always_now law_always_always law_leadsto law_leadsto_refl law_wf law_sf law_sf_wf
 
 end Manyanlib.Ref

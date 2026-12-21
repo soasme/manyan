@@ -228,6 +228,16 @@ theorem law_let_op {ρ : Scope U} {F x : _root_.String} {d e : Expr} (hl : ∀ p
   simp only [ha]
   rfl
 
+/-- `Permutations(S)`, of TLC (§14.4): the functions from `S` onto `S`. -/
+theorem law_permutations : ∃ F, M.preludeScope.lookup "Permutations" = some (.op F) ∧
+    ∀ (S : Exp U) (m : Moment U) (f : U), M.holds (M.mem f (F [.exp S] m)) ↔
+      M.holds (M.mem f (M.op "->" [S m, S m])) ∧
+      ∀ w, M.holds (M.mem w (S m)) → ∃ v, M.holds (M.mem v (S m)) ∧ M.fapply f v = w := by
+  refine ⟨_, by simp only [preludeScope, scopeOf, prelude, List.foldl, List.lookup]; rfl, fun S m f => ?_⟩
+  refine (holds_mem_subsetOf h).trans (and_congr Iff.rfl (holds_bAll.trans ?_))
+  exact forall_congr' fun w => imp_congr_right fun _ =>
+    holds_bEx.trans (exists_congr fun v => and_congr_right fun _ => holds_eq)
+
 /-! ## Instances (§17.8) -/
 
 omit h in
