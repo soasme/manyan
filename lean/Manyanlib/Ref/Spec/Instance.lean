@@ -12,10 +12,13 @@ variable `c` of `N` means what `e` means here (by default, what `c`
 does), `p` what `I` is given, and the prelude's operators theirs.
 Substitution is of meanings, not of text, so the primes and `ENABLED`
 inside `D` read `e` at the moment they make: `(I!A)'` and `ENABLED I!A`
-are as Specifying Systems §17.8 has them. But an `ENABLED A` inside `D`
-is not: it means `ENABLED I!A` here, where §17.8's `I!(ENABLED A)` first
-renames `N`'s primed variables in `A` apart (the book's `ENABLED (x' = 0
-/\ y' = 1)` with `x <- z, y <- z` is `TRUE`, `FALSE` here). A `LOCAL` definition or instance is not exported. A module not in
+are as Specifying Systems §17.8 has them. An `ENABLED A` written in `N`
+is read as §17.8 has `I!(ENABLED A)`: `N`'s definitions `A` uses written
+out, each primed variable of `N` in it first renamed apart (`twinOf`:
+`x'` is `x^j'`, a name of the next state alone, which `ENABLED` binds as
+the book's `$x`). So the book's `ENABLED (x' = 0 /\ y' = 1)` with `x <- z,
+y <- z` is `TRUE`; and `C == B(A)`, `B(d) == ENABLED d`, is `I!C`, not
+`I!B(I!A)`. A `LOCAL` definition or instance is not exported. A module not in
 `mods` is a standard one, whose operators are the prelude's.
 -/
 
@@ -35,6 +38,65 @@ def declared (mods : List Module) : _root_.Nat → Module → List _root_.String
   | n + 1, m => m.extends_.flatMap (fun x => match mods.find? (·.name == x) with
       | some e => declared mods n e
       | none => []) ++ m.consts ++ m.vars
+
+/-- The variables module `m` declares, and those the modules it extends do. -/
+def declaredVars (mods : List Module) : _root_.Nat → Module → List _root_.String
+  | 0, _ => []
+  | n + 1, m => m.extends_.flatMap (fun x => match mods.find? (·.name == x) with
+      | some e => declaredVars mods n e
+      | none => []) ++ m.vars
+
+/-- `e` with each `ENABLED A`, innermost first, as Specifying Systems
+§17.8 instantiates it: in `A` each definition of `defs` written out
+(`Expr.expand`; a recursive one, which cannot be, as it is), then each
+variable of `xs` a prime reaches renamed `x^j` (`Expr.primedTo`), `j` new
+for each `ENABLED`. -/
+def twinAt (xs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) :
+    _root_.Nat → Expr → StateM _root_.Nat Expr
+  | 0, e => pure e
+  | n + 1, .op "ENABLED" [a] => do
+    let recs := defs.filterMap fun (x, _, _) => if (reaching defs fun _ e => e.uses.contains x).contains x then some x else none
+    let a ← a.expand defs (fun x _ => !recs.contains x) (fun _ _ _ => true) (defs.length + 2)
+    let a ← twinAt xs defs n a
+    let j ← modifyGet fun k => (k, k + 1)
+    pure (.op "ENABLED" [a.primedTo xs (toString j) false 10000])
+  | n + 1, e => e.mapKids (twinAt xs defs n)
+
+/-- Module `N` as an instance reads it, `xs` its variables: in each
+definition, the calls of those that reach an `ENABLED` written out (not a
+recursive one), then its `ENABLED`s as `twinAt` has them; `N` itself
+where none reaches one (`twinOf_none`). -/
+def twinOf (xs : List _root_.String) (N : Module) : Module :=
+  let en := reaching N.defs fun _ e => !e.enabledActs.isEmpty
+  let recs := N.defs.filterMap fun (x, _, _) =>
+    if (reaching N.defs fun _ e => e.uses.contains x).contains x then some x else none
+  if en.isEmpty then N else
+  { N with defs := N.defs.map fun (x, ps, d) => (x, ps, (do
+      let d ← d.expand N.defs (fun y _ => en.contains y && !recs.contains y) (fun _ _ _ => false) (N.defs.length + 2)
+      twinAt xs N.defs 10000 d).run' 0) }
+
+omit M in
+theorem reaching_none {defs : List (_root_.String × List _root_.String × Expr)} {pick : List _root_.String → Expr → Bool}
+    (h : ∀ q ∈ defs, pick q.2.1 q.2.2 = false) : reaching defs pick = [] := by
+  unfold reaching
+  generalize List.range (defs.length + 1) = l
+  induction l with
+  | nil => rfl
+  | cons _ l ih =>
+    rw [List.foldl_cons]
+    have : (defs.filterMap fun (d, ps, e) => if pick ps e || e.uses.any ([] : List _root_.String).contains then some d else none) = [] := by
+      rw [List.filterMap_eq_nil_iff]
+      intro q hq
+      simp [h q hq]
+    rw [this]; exact ih
+
+omit M in
+/-- A module none of whose definitions has an `ENABLED` is read as it is. -/
+theorem twinOf_none {xs : List _root_.String} {N : Module} (h : ∀ q ∈ N.defs, q.2.2.enabledActs = []) :
+    twinOf xs N = N := by
+  unfold twinOf
+  rw [reaching_none (fun q hq => by simp [h q hq])]
+  rfl
 
 /-- What a name, or an operator argument, means where `ρ` is in scope. -/
 noncomputable def argMeaning (ρ : Scope U) (e : Expr) : Meaning U :=
@@ -117,6 +179,7 @@ noncomputable def defined (mods : List Module) : _root_.Nat → Module → Scope
           | some N =>
             let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
               (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
+            let N := twinOf (declaredVars mods n N) N
             let pre := if i.name.isEmpty then "" else i.name ++ "!"
             let names := (((defined mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
             (names.reverse.filter fun x => !seen.contains (pre ++ x)).map (fun x => (!i.isLocal, pre ++ x, M.withParams i.params ρ fun ρ' =>
