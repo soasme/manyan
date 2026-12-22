@@ -14,6 +14,11 @@ for t in tests/prove/*.tla; do
   echo "$out" | grep -q 'error' && { echo "$m: $out" | grep -A5 error; fail=1; }
   open=$(echo "$out" | sed -n 's/^<stdin>:\([0-9]*\):.*declaration uses .sorry.*/\1/p' |
     while read -r n; do sed -n "${n}p" "$l" | awk '{print $2}'; done | tr '\n' ' ' | sed 's/ $//')
+  # each theorem read (a claim of its own or of its steps) is assembled: of its steps, and as written
+  for b in $(sed -n 's/^def claim_\([A-Za-z0-9]*\).*/\1/p' "$l" | sort -u); do
+    grep -q "^theorem ${b}_steps " "$l" && grep -q "^theorem ${b}_holds " "$l" ||
+      { echo "$m: $b has no ${b}_steps or ${b}_holds"; fail=1; }
+  done
   want=$(sed -n 's/^\\\* open: *//p' "$t")
   [ "$open" = "$want" ] || { echo "$m: open '$open', expected '$want'"; fail=1; }
   closed=$(echo "$out" | grep -c "_spec' depends on axioms: \[propext, Classical.choice, Quot.sound\]")
