@@ -797,4 +797,82 @@ theorem nowMentions_namesIn {z : _root_.String} {e : Expr} (h : NowMentions z e)
   | lamParam hp => rw [namesIn]; exact List.mem_append_left _ hp
   | lamBody _ ih => rw [namesIn]; exact List.mem_append_right _ ih
 
+/-- Each meaning of `ρ` is the same of moments alike but for `X`. -/
+def AllResp (X : _root_.String → Prop) (ρ : Scope U) : Prop := ∀ x v, ρ.lookup x = some v → RespMeaning X v
+
+theorem AllResp.append {X : _root_.String → Prop} {A B : Scope U} (hA : AllResp X A) (hB : AllResp X B) :
+    AllResp X (A ++ B) := fun x v hv => by
+  rw [List.lookup_append] at hv
+  cases hl : A.lookup x with
+  | some w => rw [hl] at hv; cases hv; exact hA x _ hl
+  | none => rw [hl] at hv; exact hB x v (by simpa using hv)
+
+theorem AllResp.cons {X : _root_.String → Prop} {ρ : Scope U} {y : _root_.String} {v : Meaning U}
+    (hv : RespMeaning X v) (h : AllResp X ρ) : AllResp X ((y, v) :: ρ) :=
+  AllResp.append (A := [(y, v)]) (fun x w hw => by
+    simp only [List.lookup] at hw; split at hw <;> first | (cases hw; exact hv) | cases hw) h
+
+theorem lookup_cons_prime {ρ : Scope U} {y : _root_.String} {v : Meaning U} (hy : y ≠ "'")
+    (h : ρ.lookup "'" = none) : ((y, v) :: ρ).lookup "'" = none := by
+  simp only [List.lookup, show ("'" == y) = false by simp [Ne.symm hy], h]
+
+/-- Where no name of `e` is `'` or of `X`, `e` is framed in a scope whose
+meanings are. -/
+theorem frameIn_of {X : _root_.String → Prop} {ρ : Scope U} {e : Expr} (hρ : AllResp X ρ)
+    (h' : ρ.lookup "'" = none) (hn : ∀ z ∈ namesIn e, z ≠ "'" ∧ ¬ X z) : FrameIn X ρ e :=
+  ⟨h', fun hp => (hn _ (nowMentions_namesIn hp)).1 rfl,
+    fun x hx => ⟨fun _ => (hn x (nowMentions_namesIn hx)).2, fun v hv => hρ x v hv⟩⟩
+
+/-- A definition of the scope reads no `'` nor a name of `X`, and has no
+parameter `'`. -/
+def defFrame? (isX : _root_.String → Bool) (q : _root_.String × List _root_.String × Expr) : Bool :=
+  q.1 != "'" && !q.2.1.contains "'" && (namesIn q.2.2).all fun z => z != "'" && !isX z
+
+/-- Definitions made in sequence over a framed scope, each `defFrame?`,
+leave it framed. -/
+theorem foldDefs_frame {isX : _root_.String → Bool} :
+    ∀ (l : List (_root_.String × List _root_.String × Expr)) (ρ : Scope U),
+      l.all (defFrame? isX) = true → AllResp (fun z => isX z = true) ρ → ρ.lookup "'" = none →
+      AllResp (fun z => isX z = true) (l.foldl (fun ρ (x, ps, d) =>
+        (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ) ∧
+      (l.foldl (fun ρ (x, ps, d) =>
+        (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ).lookup "'" = none
+  | [], _, _, hρ, h' => ⟨hρ, h'⟩
+  | (x, ps, d) :: l, ρ, hl, hρ, h' => by
+    rw [List.all_cons, Bool.and_eq_true] at hl
+    obtain ⟨hq, hl⟩ := hl
+    simp only [defFrame?, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true', List.all_eq_true] at hq
+    obtain ⟨⟨hx, hps⟩, hd⟩ := hq
+    have hn : ∀ z ∈ namesIn d, z ≠ "'" ∧ ¬ isX z = true := fun z hz => by
+      have := hd z hz
+      exact ⟨this.1, by simp [this.2]⟩
+    have hps' : "'" ∉ ps := fun hp => by simp_all
+    refine foldDefs_frame l _ hl (AllResp.cons ?_ hρ) (lookup_cons_prime hx h')
+    split
+    · exact den_frame d (frameIn_of hρ h' hn)
+    · exact fun as ha => den_frame d (frameIn_of (AllResp.append (bindParams_frame ha) hρ)
+        (by rw [List.lookup_append, bindParams_prime hps']; exact h') hn)
+
+/-- The names the twin of an `ENABLED` renames to, `x^j`, and only
+operators of one character besides: a `^` and at least two characters. -/
+def marked? (z : _root_.String) : Bool := z.toList.contains '^' && 2 ≤ z.length
+
+theorem marked?_rename {x j : _root_.String} (hj : j ≠ "") : marked? (x ++ "^" ++ j) = true := by
+  have hl : 0 < j.length := by
+    rcases Nat.eq_zero_or_pos j.length with h | h
+    · exact absurd (String.length_eq_zero_iff.1 h) hj
+    · exact h
+  unfold marked?
+  rw [Bool.and_eq_true, List.contains_iff_mem, decide_eq_true_eq]
+  constructor
+  · simp [String.toList_append]
+  · have : "^".length = 1 := by decide
+    simp [String.length_append]; omega
+
+/-- The prelude's operators are the same of moments alike but for the
+marked names. -/
+theorem preludeScope_frame :
+    AllResp (fun z => marked? z = true) M.preludeScope ∧ M.preludeScope.lookup "'" = none :=
+  foldDefs_frame prelude [] (by decide +kernel) (fun _ _ h => by cases h) rfl
+
 end Manyanlib.Ref.Spec.Model
