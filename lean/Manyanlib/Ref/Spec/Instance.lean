@@ -61,7 +61,7 @@ def twinAt (xs : List _root_.String) (defs : List (_root_.String × List _root_.
     let a ← a.expand defs (fun x _ => !recs.contains x) (fun _ _ _ => true) (defs.length + 2)
     let a ← twinAt xs defs n a
     let j ← modifyGet fun k => (k, k + 1)
-    pure (.op "ENABLED" [(a.primesOut 10000).primedTo xs (toString j) false 10000])
+    pure (.op "ENABLED" [a.primesOut.primedTo xs (toString j) false])
   | n + 1, e => e.mapKids (twinAt xs defs n)
 
 /-- Module `N` as an instance reads it, `xs` its variables: in each
