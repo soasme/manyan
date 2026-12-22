@@ -385,6 +385,17 @@ where
       else (body.apart t 10000).substAll [(x, if ps.isEmpty then d else .lambda ps d)] t
     | e => Id.run (e.mapKids (m := Id) (pure <| unlet letWant t n ·))
 
+/-- `UNCHANGED v`, `[A]_v` and `<<A>>_v` as the primes they are
+(`v' = v`), so that `Expr.primedTo` renames `v'` and not the `v` of the
+current state. -/
+def Expr.primesOut : Nat → Expr → Expr
+  | 0, e => e
+  | n + 1, .op "UNCHANGED" [a] => let a := a.primesOut n; .op "=" [.op "'" [a], a]
+  | n + 1, .op "[A]_" [a, v] => let v := v.primesOut n; .op "\\/" [a.primesOut n, .op "=" [.op "'" [v], v]]
+  | n + 1, .op "<<A>>_" [a, v] =>
+    let v := v.primesOut n; .op "/\\" [a.primesOut n, .op "~" [.op "=" [.op "'" [v], v]]]
+  | n + 1, e => Id.run (e.mapKids (m := Id) (pure <| Expr.primesOut n ·))
+
 /-- In the twin `e` of an `ENABLED`, each variable of `xs` where a prime
 reaches it, as `UNCHANGED` and `[A]_v`'s `v` do, written `x^j`. -/
 def Expr.primedTo (xs : List String) (j : String) : Bool → Nat → Expr → Expr
@@ -418,7 +429,7 @@ def Expr.markAt (xs : List String) (defs : List (String × List String × Expr))
       let j ← modifyGet fun k => (k, k + 1)
       let j := toString j
       let tup := tup.map (·.primedTo xs j false n) ++ xs.map fun x => .op "<<>>" [.name (x ++ "^" ++ j), .name x]
-      pure (.op "$in" [a, .op "<<>>" tup, t.primedTo xs j false n])
+      pure (.op "$in" [a, .op "<<>>" tup, (t.primesOut n).primedTo xs j false n])
     match e with
     | .op "ENABLED" [a] => do pure (.op "ENABLED" [← mark a])
     | .op "WF_" [v, a] | .op "SF_" [v, a] => do
