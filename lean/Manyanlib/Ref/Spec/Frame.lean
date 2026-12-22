@@ -613,4 +613,157 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
+/-- The operators `primesOut` writes. -/
+def outOps : List _root_.String := ["=", "\\/", "/\\", "~"]
+
+theorem nowMentions_prime_arg {z : _root_.String} {a : Expr} (h : NowMentions z (.op "'" [a])) : False := by
+  cases h with
+  | op hq => exact hq rfl
+  | arg _ _ hp => exact hp ⟨rfl, rfl⟩
+
+/-- `primesOut` reads now what `e` does, and the operators it writes. -/
+theorem nowMentions_primesOut {z : _root_.String} :
+    ∀ e : Expr, NowMentions z e.primesOut → NowMentions z e ∨ z ∈ outOps
+  | .op o args, h => by
+    have keep : ∀ a ∈ args, ¬ (o = "'" ∧ args.length = 1) → NowMentions z a → NowMentions z (.op o args) :=
+      fun a ha hp hz => .arg ha hz hp
+    by_cases hu : ∃ a, args = [a] ∧ o = "UNCHANGED"
+    · obtain ⟨a, rfl, rfl⟩ := hu
+      rw [Expr.primesOut] at h
+      cases h with
+      | op _ => exact .inr (by simp [outOps])
+      | arg ha hz _ =>
+        simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+        rcases ha with rfl | rfl
+        · exact (nowMentions_prime_arg hz).elim
+        · exact (nowMentions_primesOut a hz).imp (keep a (.head _) (fun hq => absurd hq.1 (by decide))) id
+    by_cases hb : ∃ a v, args = [a, v] ∧ o = "[A]_"
+    · obtain ⟨a, v, rfl, rfl⟩ := hb
+      rw [Expr.primesOut] at h
+      cases h with
+      | op _ => exact .inr (by simp [outOps])
+      | arg ha hz _ =>
+        simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+        rcases ha with rfl | rfl
+        · exact (nowMentions_primesOut a hz).imp (keep a (.head _) (fun hq => absurd hq.1 (by decide))) id
+        · cases hz with
+          | op _ => exact .inr (by simp [outOps])
+          | arg ha hz _ =>
+            simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+            rcases ha with rfl | rfl
+            · exact (nowMentions_prime_arg hz).elim
+            · exact (nowMentions_primesOut v hz).imp (keep v (.tail _ (.head _)) (fun hq => absurd hq.1 (by decide))) id
+    by_cases hg : ∃ a v, args = [a, v] ∧ o = "<<A>>_"
+    · obtain ⟨a, v, rfl, rfl⟩ := hg
+      rw [Expr.primesOut] at h
+      cases h with
+      | op _ => exact .inr (by simp [outOps])
+      | arg ha hz _ =>
+        simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+        rcases ha with rfl | rfl
+        · exact (nowMentions_primesOut a hz).imp (keep a (.head _) (fun hq => absurd hq.1 (by decide))) id
+        · cases hz with
+          | op _ => exact .inr (by simp [outOps])
+          | arg ha hz _ =>
+            simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+            rcases ha with rfl
+            cases hz with
+            | op _ => exact .inr (by simp [outOps])
+            | arg ha hz _ =>
+              simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+              rcases ha with rfl | rfl
+              · exact (nowMentions_prime_arg hz).elim
+              · exact (nowMentions_primesOut v hz).imp (keep v (.tail _ (.head _)) (fun hq => absurd hq.1 (by decide))) id
+    have e : (Expr.op o args).primesOut = .op o (args.map Expr.primesOut) := by
+      rw [Expr.primesOut.eq_def]
+      split <;> simp_all [List.map_attach_eq_pmap]
+    rw [e] at h
+    cases h with
+    | op hq => exact .inl (.op hq)
+    | arg ha hz hp =>
+      obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha
+      have := List.sizeOf_lt_of_mem ha'
+      exact (nowMentions_primesOut a hz).imp (keep a ha' (by simpa using hp)) id
+  | .bind b y s body, h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | bindName e => exact .inl (.bindName e)
+    | bindSet hz => exact (nowMentions_primesOut s hz).imp .bindSet id
+    | bindBody hne hz => exact (nowMentions_primesOut body hz).imp (.bindBody hne) id
+    | select e => exact .inl (.select e)
+  | .lambda ps body, h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | lamParam hp => exact .inl (.lamParam hp)
+    | lamBody hz => exact (nowMentions_primesOut body hz).imp .lamBody id
+  | .record fs, h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | field hf hz =>
+      obtain ⟨⟨fe, hfe⟩, _, rfl⟩ := List.mem_map.1 hf
+      exact (nowMentions_primesOut fe.2 hz).imp (.field hfe) id
+  | .recordSet fs, h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | fieldSet hf hz =>
+      obtain ⟨⟨fe, hfe⟩, _, rfl⟩ := List.mem_map.1 hf
+      exact (nowMentions_primesOut fe.2 hz).imp (.fieldSet hfe) id
+  | .except f us, h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | exceptFcn hz => exact (nowMentions_primesOut f hz).imp .exceptFcn id
+    | exceptKey hq hk hz =>
+      obtain ⟨⟨q, hq'⟩, _, rfl⟩ := List.mem_map.1 hq
+      obtain ⟨⟨k, hk'⟩, _, rfl⟩ := List.mem_map.1 hk
+      exact (nowMentions_primesOut k hz).imp (.exceptKey hq' hk') id
+    | exceptVal hq hz =>
+      obtain ⟨⟨q, hq'⟩, _, rfl⟩ := List.mem_map.1 hq
+      exact (nowMentions_primesOut q.2 hz).imp (.exceptVal hq') id
+  | .letIn y ps d body, h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | letName e => exact .inl (.letName e)
+    | param hp => exact .inl (.param hp)
+    | letDef hz => exact (nowMentions_primesOut d hz).imp .letDef id
+    | letBody hne hz => exact (nowMentions_primesOut body hz).imp (.letBody hne) id
+  | .case arms none, h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | guard ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact (nowMentions_primesOut a.1 hz).imp (.guard ha') id
+    | arm ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact (nowMentions_primesOut a.2 hz).imp (.arm ha') id
+  | .case arms (some o), h => by
+    rw [Expr.primesOut] at h
+    cases h with
+    | guard ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact (nowMentions_primesOut a.1 hz).imp (.guard ha') id
+    | arm ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact (nowMentions_primesOut a.2 hz).imp (.arm ha') id
+    | other hz => exact (nowMentions_primesOut o hz).imp .other id
+  | .name _, h | .bool _, h | .int _, h | .str _, h => by unfold Expr.primesOut at h; exact .inl h
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (simp; omega)
+    | (subst_vars; simp; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›; cases q;
+       simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
+
+/-- What an `ENABLED A`'s twin reads now: what `A` does, and the
+operators `primesOut` writes; never a renamed `x^j` that `A` does not. -/
+theorem twin_reads {xs : List _root_.String} {j z : _root_.String} (A : Expr)
+    (h : NowMentions z (A.primesOut.primedTo xs j false)) : NowMentions z A ∨ z ∈ outOps :=
+  nowMentions_primesOut A (nowMentions_primedTo _ (primesOut_sugar A) h)
+
 end Manyanlib.Ref.Spec.Model
