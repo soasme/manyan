@@ -1219,10 +1219,13 @@ gives `[]<><<A>>_v`). Its step is proved of the cited ones by:
 - disjunction, of `S => (P1 ~> Q)` and `S => (P2 ~> Q)` for
   `P1 \/ P2`.
 
-Chained leads-to steps must have the same `S`. `Chain` (a cycle, `A0`
-weakly and `A1` strongly fair) uses each rule. `ChainWeak`, with no
-fairness on `A1`, leaves only the SF1 step open (TLC finds the property
-violated).
+A cited leads-to step may assume less than the goal: each of its
+`Init`, `[][N]_v` and fairness conditions one of the goal's. `Chain` (a
+cycle, `A0` weakly and `A1` strongly fair) uses each rule. `ChainWeak`,
+with no fairness on `A1`, leaves only the SF1 step open (TLC finds the
+property violated). `ChainSplit` proves its steps under the fairness each
+uses; `ChainSplitBad`, whose `Spec` has none on `A1`, cannot cite the
+steps that assume it (TLC: violated).
 A refinement `Spec => ASpec`, `Spec` being `Init /\ [][N]_v` and `ASpec`
 `AInit /\ [][AN]_w` (the abstract specification written in definitions of
 the concrete variables), is proved by `refine_rule` of the cited
@@ -1244,9 +1247,9 @@ definition. `MutexLockI` refines `Lock` through
 `MutexLockIBad` (`locked <- (owner = 0)`) leaves `Init => L!Init` open
 (TLC: `Init` violated).
 Not yet: operator constants (refused), SF1's premise as
-`[]P /\ [][N]_v => <>ENABLED <<A>>_v`, leads-to under different `S`,
-fairness under `\A`, and liveness
-of `specSys` (its theorems are of sequences of states, stated directly).
+`[]P /\ [][N]_v => <>ENABLED <<A>>_v`, fairness under `\A`, and a proof
+that `toLtl` writes the formulas `ltlLeadsTo`, `ltlWF` and `ltlSF` are
+(each copied from it: its atoms are `leaf`s, read by `atomIn`).
 
 ## Checked, not proved
 

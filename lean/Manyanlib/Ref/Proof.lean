@@ -326,18 +326,20 @@ def Live.exprs (l : Live) : List String :=
   (l.init.map fun i => s!"({exprLit i})").toList ++ [s!"(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}])"] ++
   l.fair.flatMap (fun (_, v, a) => [s!"({exprLit a})", s!"({exprLit v})"]) ++ [s!"({exprLit l.p})", s!"({exprLit l.q})"]
 
-/-- What it assumes, as written: two claims of the same are chained. -/
-def Live.key (l : Live) : String :=
-  String.join (l.hyps.map (·.1))
-
 /-- The proof of a liveness step from the cited steps: implication, WF1,
-SF1, transitivity or disjunction; else none. -/
+SF1, transitivity or disjunction; else none. A cited leads-to step may
+assume less than the goal does: an `Init` or fairness fewer. -/
 def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String × Live)) : Option String := do
   let same (a b : Expr) := print a == print b
   let find (c : Expr) := (facts.find? fun (_, c') => same c' c).map (·.1)
   let hs := " ".intercalate (l.hyps.map (·.2))
   let intro := s!"intro b {hs} k hk\n  "
-  let mine := lives.filter fun (_, l') => l'.key == l.key
+  -- a cited `S' => (P ~> Q)`, each of whose assumptions the goal has: it, applied to them
+  let args (l' : Live) : Option String :=
+    if !same l'.n l.n || !same l'.v l.v then none else
+    let pick (h : String × String) : Option String := (l.hyps.find? fun (u : String × String) => u.1 == h.1).map Prod.snd
+    (l'.hyps.mapM pick).map (" ".intercalate ·)
+  let mine : List (String × Live) := lives.filterMap fun (f, l') => (args l').map fun a => (s!"{f} b {a}", l')
   let lt (p q : Expr) := (mine.find? fun (_, l') => same l'.p p && same l'.q q).map (·.1)
   -- P => Q
   if let some f := find (.op "=>" [l.p, l.q]) then
@@ -352,12 +354,12 @@ def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String �
     | some f3 => some s!"{pre} h_{f3} b Hb F{k} k hk"
     | none => if !st then none else do
       let f3 ← lt l.p en
-      some s!"{intro}exact sf1lt M c (by decide +kernel) (by decide +kernel) h_{f1} h_{f2} b Hb F{k} (h_{f3} b {hs}) k hk"
+      some s!"{intro}exact sf1lt M c (by decide +kernel) (by decide +kernel) h_{f1} h_{f2} b Hb F{k} (h_{f3}) k hk"
   if let some pf := progress then return pf
   -- P ~> R, R ~> Q
   let trans := mine.findSome? fun (f1, l1) => if !same l1.p l.p then none else
-    (lt l1.q l.q).map fun f2 => s!"{intro}obtain ⟨j, hj, hr⟩ := h_{f1} b {hs} k hk\n  " ++
-      s!"obtain ⟨j', hj', hq⟩ := h_{f2} b {hs} j hr\n  exact ⟨j', Nat.le_trans hj hj', hq⟩"
+    (lt l1.q l.q).map fun f2 => s!"{intro}obtain ⟨j, hj, hr⟩ := h_{f1} k hk\n  " ++
+      s!"obtain ⟨j', hj', hq⟩ := h_{f2} j hr\n  exact ⟨j', Nat.le_trans hj hj', hq⟩"
   if let some pf := trans then return pf
   -- P1 ~> Q, P2 ~> Q
   let (p1, p2) ← match l.p with
@@ -366,7 +368,7 @@ def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String �
   let f1 ← lt p1 l.q
   let f2 ← lt p2 l.q
   return s!"{intro}rcases or_lt M c (by decide +kernel) b k hk with hk | hk\n  " ++
-    s!"· exact h_{f1} b {hs} k hk\n  · exact h_{f2} b {hs} k hk"
+    s!"· exact h_{f1} k hk\n  · exact h_{f2} k hk"
 
 /-- `Init /\ [][N]_v => AInit /\ [][AN]_w` of the claim (`Init /\ [][N]_v`
 of more conjuncts, its fairness, too), its names unfolded where they must
