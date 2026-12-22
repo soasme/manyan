@@ -490,7 +490,7 @@ theorem Nested_11_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Nested_11_21 : ∀ s t, M.holds (M.den (S M c) claim_Nested_11_21 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_11_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla [] | (intro s t; have := h_Nested_11_21 s t; tla []) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Nested_12 {U : Type} (M : Model U) (c : _root_.String → U)
@@ -503,7 +503,7 @@ theorem Nested_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Nested_12 : ∀ s t, M.holds (M.den (S M c) claim_Nested_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Nested_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla [] | (intro s t; have := h_Nested_12 s t; tla []) | sorry
 
 /-- Nested, of its steps, in the module's definitions. -/
 theorem Nested_steps {U : Type} (M : Model U) (c : _root_.String → U)
@@ -536,7 +536,7 @@ theorem Steps_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h_Steps_11 : ∀ s t, M.holds (M.den (S M c) claim_Steps_11 { cur := s, nxt := t }))
     (h_Steps_12 : ∀ s t, M.holds (M.den (S M c) claim_Steps_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Steps_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla [] | (intro s t; have := h_Steps_11 s t; have := h_Steps_12 s t; tla []) | sorry
 
 /-- Steps, of its steps, in the module's definitions. -/
 theorem Steps_steps {U : Type} (M : Model U) (c : _root_.String → U)

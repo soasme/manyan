@@ -884,7 +884,12 @@ theorem or_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
               | _, some (hs, a) => s!" :=\n  self_imp M c {hyps hs} ({exprLit a}) (by decide +kernel)\n"
               | some (f1, f2, hs, a, g'), none =>
                 s!" :=\n  mp M c {hyps hs} ({exprLit a}) ({exprLit g'}) (by decide +kernel) h_{f1} h_{f2}\n"
-              | none, none => s!" := by\n  first | tla [{lookups}] | sorry\n"
+              | none, none =>
+                -- else of the facts at the goal's two states, for `grind` instantiates no `∀ s t`
+                let inst := String.join (g.facts.filter (claimOf.lookup · |>.any (!hasTemporal ·)) |>.map fun f =>
+                  s!"have := h_{f} s t; ")
+                let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
+                s!" := by\n  first | tla [{lookups}]{again} | sorry\n"
       match stmt with
       | some st =>
         thms := thms ++

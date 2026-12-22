@@ -837,7 +837,7 @@ theorem Plain_11_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Plain_12 : ∀ s t, M.holds (M.den (S M c) claim_Plain_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Plain_11_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla [] | (intro s t; have := h_Plain_12 s t; tla []) | sorry
 
 theorem Plain_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1030,7 +1030,7 @@ theorem Cases_11_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h_Cases_12 : ∀ s t, M.holds (M.den (S M c) claim_Cases_12 { cur := s, nxt := t }))
     (h_Cases_13 : ∀ s t, M.holds (M.den (S M c) claim_Cases_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases_11_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla [] | (intro s t; have := h_Cases_12 s t; have := h_Cases_13 s t; tla []) | sorry
 
 theorem Cases_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1108,7 +1108,7 @@ theorem Cases2_11_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h_Cases2_12 : ∀ s t, M.holds (M.den (S M c) claim_Cases2_12 { cur := s, nxt := t }))
     (h_Cases2_13 : ∀ s t, M.holds (M.den (S M c) claim_Cases2_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases2_11_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla [] | (intro s t; have := h_Cases2_12 s t; have := h_Cases2_13 s t; tla []) | sorry
 
 theorem Cases2_qed {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c)

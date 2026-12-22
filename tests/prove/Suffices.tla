@@ -1,5 +1,5 @@
 ---- MODULE Suffices ----
-\* open: Bad_11 Cases2_13 Cases2_11_qed
+\* open: Bad_11 Cases2_13
 \* SUFFICES e: the step claims e => the goal, the steps after it and their
 \* QED prove e, of the context of SUFFICES ASSUME, and the goal follows.
 \* Bad's e does not give its goal (p = 3). CASE p proves the goal, p
