@@ -884,4 +884,23 @@ theorem constScope_frame {X : _root_.String → Prop} {ι : _root_.String → U}
     obtain ⟨hA, h'⟩ := constScope_frame Γ fun q hq => h q (.tail _ hq)
     exact ⟨AllResp.cons (respE_const _) hA, lookup_cons_prime (h p (.head _)) h'⟩
 
+/-- Definitions none of which applies itself are framed in sequence, as
+`foldDefs_frame` has them: `scopeOf` writes each out by `opOf_plain`. -/
+theorem scopeOf_frame {isX : _root_.String → Bool} :
+    ∀ (l : List (_root_.String × List _root_.String × Expr)) (ρ : Scope U),
+      l.all (defFrame? isX) = true → (∀ q ∈ l, ¬ Mentions q.1 q.2.2 ∨ q.1 ∈ q.2.1) →
+      AllResp (fun z => isX z = true) ρ → ρ.lookup "'" = none →
+      AllResp (fun z => isX z = true) (M.scopeOf ρ l) ∧ (M.scopeOf ρ l).lookup "'" = none := by
+  intro l ρ hl hr
+  suffices M.scopeOf ρ l = l.foldl (fun ρ (x, ps, d) =>
+      (x, if ps.isEmpty then .exp (M.den ρ d) else .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ) ρ by
+    rw [this]; exact foldDefs_frame l ρ hl
+  clear hl
+  induction l generalizing ρ with
+  | nil => rfl
+  | cons q l ih =>
+    obtain ⟨x, ps, d⟩ := q
+    rw [scopeOf_cons, List.foldl_cons, ← ih _ fun q hq => hr q (.tail _ hq)]
+    simp only [meaningOf, M.opOf_plain (hr _ (.head _))]
+
 end Manyanlib.Ref.Spec.Model
