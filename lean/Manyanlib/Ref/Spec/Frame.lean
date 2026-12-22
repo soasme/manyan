@@ -1,0 +1,342 @@
+import Manyanlib.Ref.Spec.Induction
+
+/-!
+# What a prime hides
+
+`e'` reads the next state alone: `den` of an expression that reads the
+names `X` only under a prime is the same of two moments whose current
+states differ only at `X` (`den_frame`). Specifying Systems §17.8's twin
+of an instance's `ENABLED A` reads its fresh `x^j` only so
+(`Expr.primesOut`), so ref may give them any current value
+(`enabledAt`'s marks).
+-/
+
+namespace Manyanlib.Ref.Spec.Model
+
+variable {U : Type _} {M : Model U}
+
+/-- Two moments alike but for the current values of `X`. -/
+def Same (X : _root_.String → Prop) (m m' : Moment U) : Prop :=
+  m.nxt = m'.nxt ∧ m.primed = m'.primed ∧ ∀ y, ¬ X y → m.cur y = m'.cur y
+
+/-- `e` is the same of moments alike but for `X`. -/
+def RespE (X : _root_.String → Prop) (e : Exp U) : Prop :=
+  ∀ m m' : Moment U, Same X m m' → e m = e m'
+
+def RespArg (X : _root_.String → Prop) : Arg U → Prop
+  | .exp e => RespE X e
+  | .op f => ∀ es, (∀ e ∈ es, RespE X e) → RespE X (f es)
+
+def RespMeaning (X : _root_.String → Prop) : Meaning U → Prop
+  | .exp e => RespE X e
+  | .op f => ∀ as, (∀ a ∈ as, RespArg X a) → RespE X (f as)
+
+/-- Where `e` reads `x` now: as `Mentions`, but not in the argument of a
+prime, nor `'` itself; a `LET`'s name is one. -/
+inductive NowMentions (x : _root_.String) : Expr → Prop
+  | name : NowMentions x (.name x)
+  | op {args : List Expr} : x ≠ "'" → NowMentions x (.op x args)
+  | arg {o : _root_.String} {args : List Expr} {a : Expr} : a ∈ args → NowMentions x a →
+      ¬ (o = "'" ∧ args.length = 1) → NowMentions x (.op o args)
+  | bindName {b y s body} : x = y → NowMentions x (.bind b y s body)
+  | bindSet {b y s body} : NowMentions x s → NowMentions x (.bind b y s body)
+  | bindBody {b y s body} : x ≠ y → NowMentions x body → NowMentions x (.bind b y s body)
+  | select {y s body} : x = "SelectSeq" → NowMentions x (.bind .select y s body)
+  | letName {y ps d body} : x = y → NowMentions x (.letIn y ps d body)
+  | param {y ps d body} : x ∈ ps → NowMentions x (.letIn y ps d body)
+  | letDef {y ps d body} : NowMentions x d → NowMentions x (.letIn y ps d body)
+  | letBody {y ps d body} : x ≠ y → NowMentions x body → NowMentions x (.letIn y ps d body)
+  | field {fs : List (_root_.String × Expr)} {fe} : fe ∈ fs → NowMentions x fe.2 → NowMentions x (.record fs)
+  | fieldSet {fs : List (_root_.String × Expr)} {fe} : fe ∈ fs → NowMentions x fe.2 → NowMentions x (.recordSet fs)
+  | exceptFcn {f us} : NowMentions x f → NowMentions x (.except f us)
+  | exceptKey {f} {us : List (List Expr × Expr)} {q k} : q ∈ us → k ∈ q.1 → NowMentions x k →
+      NowMentions x (.except f us)
+  | exceptVal {f} {us : List (List Expr × Expr)} {q} : q ∈ us → NowMentions x q.2 → NowMentions x (.except f us)
+  | guard {arms : List (Expr × Expr)} {other a} : a ∈ arms → NowMentions x a.1 → NowMentions x (.case arms other)
+  | arm {arms : List (Expr × Expr)} {other a} : a ∈ arms → NowMentions x a.2 → NowMentions x (.case arms other)
+  | other {arms o} : NowMentions x o → NowMentions x (.case arms (some o))
+  | lamParam {ps e} : x ∈ ps → NowMentions x (.lambda ps e)
+  | lamBody {ps e} : NowMentions x e → NowMentions x (.lambda ps e)
+
+/-- `ρ` leaves `'` its meaning and `e` binds no `'`; each name `e` reads
+now means in `ρ` what `RespMeaning` says, and one `ρ` does not bind is
+not of `X`. -/
+def FrameIn (X : _root_.String → Prop) (ρ : Scope U) (e : Expr) : Prop :=
+  ρ.lookup "'" = none ∧ ¬ NowMentions "'" e ∧
+    ∀ x, NowMentions x e → (ρ.lookup x = none → ¬ X x) ∧ ∀ v, ρ.lookup x = some v → RespMeaning X v
+
+theorem respE_const {X : _root_.String → Prop} (u : U) : RespE X fun (_ : Moment U) => u := fun _ _ _ => rfl
+
+theorem FrameIn.append {X : _root_.String → Prop} {L ρ : Scope U} {e d : Expr}
+    (hL : ∀ x v, L.lookup x = some v → RespMeaning X v) (hL' : L.lookup "'" = none)
+    (h : FrameIn X ρ e) (hm : ∀ x, NowMentions x d → L.lookup x = none → NowMentions x e) : FrameIn X (L ++ ρ) d := by
+  refine ⟨by rw [List.lookup_append, hL']; exact h.1, fun hp => h.2.1 (hm _ hp hL'), fun x hx => ?_⟩
+  rw [List.lookup_append]
+  cases hl : L.lookup x with
+  | some v => exact ⟨by simp, fun w hw => by simp at hw; subst hw; exact hL x v hl⟩
+  | none => simpa using h.2.2 x (hm x hx hl)
+
+theorem FrameIn.cons {X : _root_.String → Prop} {ρ : Scope U} {e d : Expr} {y : _root_.String} {v : Meaning U}
+    (hv : RespMeaning X v) (hy : y ≠ "'") (h : FrameIn X ρ e) (hm : ∀ x, NowMentions x d → x ≠ y → NowMentions x e) :
+    FrameIn X ((y, v) :: ρ) d :=
+  FrameIn.append (L := [(y, v)]) (fun x w hw => by
+      simp only [List.lookup] at hw; split at hw <;> first | (cases hw; exact hv) | cases hw)
+    (by simp only [List.lookup, show ("'" == y) = false by simp [Ne.symm hy]]) h fun x hx hl => hm x hx fun e => by subst e; simp [List.lookup] at hl
+
+theorem respArg_toExp {X : _root_.String → Prop} {a : Arg U} (h : RespArg X a) : RespE X (Arg.toExp M a) := by
+  cases a with
+  | exp e => exact h
+  | op f => exact respE_const _
+
+theorem bindParams_frame {X : _root_.String → Prop} {ps : List _root_.String} {as : List (Arg U)}
+    (ha : ∀ a ∈ as, RespArg X a) : ∀ x v, (M.bindParams ps as).lookup x = some v → RespMeaning X v := fun x v hv => by
+  have hm := List.of_mem_zip (lookup_mem hv)
+  obtain ⟨a, ha', e⟩ := List.mem_map.1 hm.2
+  have hsa : RespArg X a := by
+    rcases List.mem_append.1 ha' with ha' | ha'
+    · exact ha a ha'
+    · rw [List.eq_of_mem_replicate ha']; exact respE_const _
+  subst e
+  cases a with
+  | exp e => exact hsa
+  | op f =>
+    intro bs hb
+    refine hsa _ fun e he => ?_
+    obtain ⟨b, hb', rfl⟩ := List.mem_map.1 he
+    exact respArg_toExp (hb b hb')
+
+theorem bindParams_prime {ps : List _root_.String} {as : List (Arg U)} (h : "'" ∉ ps) :
+    (M.bindParams ps as).lookup "'" = none := by
+  cases hl : (M.bindParams ps as).lookup "'" with
+  | none => rfl
+  | some v => exact absurd (List.of_mem_zip (lookup_mem hl)).1 h
+
+/-- A prime is the same of moments alike but for current values. -/
+theorem prime_frame {X : _root_.String → Prop} (a : Exp U) : RespE X (M.prime a) := fun m m' ⟨hn, hp, _⟩ => by
+  unfold prime
+  rw [hp]
+  split
+  · rfl
+  · congr 1
+    cases m; cases m'; simp only at hn hp ⊢; rw [hn]
+
+theorem prim_frame {X : _root_.String → Prop} {o : _root_.String} {es : List (Exp U)} (he : ∀ e ∈ es, RespE X e) :
+    RespE X (M.prim o es) := fun m m' hs => by
+  have hmap : es.map (· m) = es.map (· m') := List.map_congr_left fun e h => he e h m m' hs
+  unfold prim
+  split
+  · exact prime_frame _ m m' hs
+  · rename_i a; simp only
+    rw [prime_frame a m m' hs, he a (.head _) m m' hs]
+  · rename_i a v; simp only
+    rw [prime_frame v m m' hs, he a (.head _) m m' hs, he v (.tail _ (.head _)) m m' hs]
+  · rename_i a v; simp only
+    rw [prime_frame v m m' hs, he a (.head _) m m' hs, he v (.tail _ (.head _)) m m' hs]
+  · rename_i a; simp only
+    obtain ⟨_, _, hc⟩ := hs
+    congr 1
+    refine propext (exists_congr fun t => ?_)
+    rw [he a (.head _) { cur := m.cur, nxt := t } { cur := m'.cur, nxt := t } ⟨rfl, rfl, hc⟩]
+  · simp only; rw [hmap]
+
+theorem denArgs_frame {X : _root_.String → Prop} {ρ : Scope U} : ∀ {args : List Expr}, (∀ a ∈ args, RespE X (M.den ρ a)) →
+    (∀ g, .name g ∈ args → ∀ f, ρ.lookup g = some (.op f) → RespMeaning X (.op f)) →
+    (∀ ps b, .lambda ps b ∈ args → ∀ es : List (Exp U), (∀ e ∈ es, RespE X e) →
+      RespE X (M.den (M.bindParams ps (es.map .exp) ++ ρ) b)) →
+    ∀ a ∈ M.denArgs ρ args, RespArg X a
+  | [], _, _, _ => by rw [denArgs]; nofun
+  | a :: args, hd, hl, hb => by
+    have ih := denArgs_frame (args := args) (fun b hb => hd b (.tail _ hb))
+      (fun g hg => hl g (.tail _ hg)) (fun ps b hm => hb ps b (.tail _ hm))
+    intro x hx
+    cases a with
+    | lambda ps b =>
+      simp only [denArgs, List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact hb ps b (.head _)
+      · exact ih x hx
+    | name g =>
+      cases hg : ρ.lookup g with
+      | some v => cases v with
+        | op f =>
+          simp only [denArgs, hg, List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · exact fun es he => hl g (.head _) f hg _ fun a ha => by
+              obtain ⟨e, he', rfl⟩ := List.mem_map.1 ha; exact he e he'
+          · exact ih x hx
+        | exp _ =>
+          simp only [denArgs, hg, List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · exact hd _ (.head _)
+          · exact ih x hx
+      | none =>
+        simp only [denArgs, hg, List.mem_cons] at hx
+        rcases hx with rfl | hx
+        · exact hd _ (.head _)
+        · exact ih x hx
+    | _ =>
+      simp only [denArgs, List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact hd _ (.head _)
+      · exact ih x hx
+
+theorem FrameIn.sub {X : _root_.String → Prop} {ρ : Scope U} {e d : Expr} (h : FrameIn X ρ e)
+    (hm : ∀ x, NowMentions x d → NowMentions x e) : FrameIn X ρ d :=
+  ⟨h.1, fun hp => h.2.1 (hm _ hp), fun x hx => h.2.2 x (hm x hx)⟩
+
+theorem FrameIn.ne {X : _root_.String → Prop} {ρ : Scope U} {e : Expr} {x : _root_.String} (h : FrameIn X ρ e)
+    (hx : NowMentions x e) : x ≠ "'" := fun hq => h.2.1 (hq ▸ hx)
+
+/-- An expression that reads `X` only under a prime, in a scope whose
+meanings it reads are the same of moments alike but for `X`, is. -/
+theorem den_frame {X : _root_.String → Prop} : ∀ (e : Expr) {ρ : Scope U}, FrameIn X ρ e → RespE X (M.den ρ e)
+  | .bool _, _, _ | .int _, _, _ | .str _, _, _ => fun _ _ _ => rfl
+  | .lambda .., _, _ => by rw [den]; exact respE_const _
+  | .name x, ρ, h => by
+    rw [den]
+    cases hl : ρ.lookup x with
+    | none =>
+      have hX := (h.2.2 x .name).1 hl
+      exact fun m m' hc => by
+        show M.free x m = M.free x m'; unfold free; split <;> first | rfl | exact hc.2.2 x hX
+    | some v => cases v with
+      | exp e => exact (h.2.2 x .name).2 _ hl
+      | op f => exact respE_const _
+  | .op o args, ρ, h => by
+    rw [den]
+    cases hl : ρ.lookup o with
+    | none =>
+      rw [denList_eq]
+      by_cases hp : o = "'" ∧ args.length = 1
+      · obtain ⟨rfl, hlen⟩ := hp
+        obtain ⟨a, rfl⟩ : ∃ a, args = [a] := List.length_eq_one_iff.1 hlen
+        show RespE X (M.prim "'" [M.den ρ a])
+        unfold prim; exact prime_frame _
+      · exact prim_frame fun e he => by
+          obtain ⟨a, ha, rfl⟩ := List.mem_map.1 he
+          have := List.sizeOf_lt_of_mem ha
+          exact den_frame a (h.sub fun x hx => .arg ha hx hp)
+    | some v =>
+      have ho : o ≠ "'" := fun e => by subst e; rw [h.1] at hl; cases hl
+      have hp : ¬ (o = "'" ∧ args.length = 1) := fun hp => ho hp.1
+      have hd : ∀ e ∈ args, RespE X (M.den ρ e) := fun e he =>
+        have := List.sizeOf_lt_of_mem he
+        den_frame e (h.sub fun x hx => .arg he hx hp)
+      cases v with
+      | exp e =>
+        simp only
+        split
+        · exact (h.2.2 o (.op ho)).2 _ hl
+        · exact respE_const _
+      | op f =>
+        refine ((h.2.2 o (.op ho)).2 _ hl) _ (denArgs_frame hd
+          (fun g hg f hf => (h.2.2 g (.arg hg .name hp)).2 _ hf) fun ps b hm es he => ?_)
+        have : sizeOf b < sizeOf (Expr.lambda ps b) := by simp; omega
+        have := List.sizeOf_lt_of_mem hm
+        exact den_frame b (FrameIn.append (bindParams_frame fun a ha => by
+            obtain ⟨e, he', rfl⟩ := List.mem_map.1 ha; exact he e he')
+          (bindParams_prime fun hq => h.2.1 (.arg hm (.lamParam hq) hp)) h
+          fun x hx _ => .arg hm (.lamBody hx) hp)
+  | .bind b y s body, ρ, h => by
+    have hy : y ≠ "'" := h.ne (.bindName rfl)
+    have hS := den_frame s (h.sub fun x hx => .bindSet hx)
+    have hB : ∀ u, RespE X (M.den ((y, .exp fun _ => u) :: ρ) body) := fun u =>
+      den_frame body (FrameIn.cons (respE_const u) hy h fun x hx hne => .bindBody hne hx)
+    have hR : ∀ F u, RespE X (M.den ((y, .exp fun _ => u) :: ("$self", .exp fun _ => F) :: ρ) body) := fun F u =>
+      den_frame body (FrameIn.append (L := [(y, .exp fun _ => u), ("$self", .exp fun _ => F)])
+        (fun x v hv => by
+          simp only [List.lookup] at hv
+          split at hv
+          · cases hv; exact respE_const u
+          · split at hv
+            · cases hv; exact respE_const F
+            · cases hv)
+        (by simp only [List.lookup, show ("'" == y) = false by simp [Ne.symm hy],
+              show ("'" == "$self") = false by decide])
+        h fun x hx hl => .bindBody (fun e => by subst e; simp [List.lookup] at hl) hx)
+    intro m m' hc
+    cases b
+    case select =>
+      rw [den]
+      cases hl : ρ.lookup "SelectSeq" with
+      | some v => cases v with
+        | op f =>
+          simp only
+          refine ((h.2.2 _ (.select rfl)).2 _ hl) _ (fun a ha => ?_) m m' hc
+          simp only [List.mem_cons, List.mem_nil_iff, or_false] at ha
+          rcases ha with rfl | rfl
+          · exact hS
+          · intro es he n n' hn
+            have e1 : (es.headD fun _ => M.default) n = (es.headD fun _ => M.default) n' := by
+              cases es with
+              | nil => rfl
+              | cons e _ => exact he e (.head _) n n' hn
+            simp only
+            rw [e1]; exact hB _ n n' hn
+        | exp _ => rfl
+      | none => rfl
+    all_goals
+      by_cases hs : s = .name "$any"
+      · subst hs
+        rw [den]
+        simp only [hS m m' hc, fun u => hB u m m' hc, fun F u => hR F u m m' hc]
+      · rw [den] <;> first | exact hs | simp only [hS m m' hc, fun u => hB u m m' hc, fun F u => hR F u m m' hc]
+  | .record fs, ρ, h => fun m m' hc => by
+    have hF : fs.map (fun fe => M.den ρ fe.2 m) = fs.map (fun fe => M.den ρ fe.2 m') :=
+      List.map_congr_left fun (fe : _root_.String × Expr) hfe =>
+        have : sizeOf fe.2 < sizeOf fe := by cases fe; simp; omega
+        have := List.sizeOf_lt_of_mem hfe
+        den_frame fe.2 (h.sub fun x hx => .field hfe hx) m m' hc
+    rw [den]; simp only [denFields_eq, List.map_map, Function.comp_def, hF]
+  | .recordSet fs, ρ, h => fun m m' hc => by
+    have hF : fs.map (fun fe => M.den ρ fe.2 m) = fs.map (fun fe => M.den ρ fe.2 m') :=
+      List.map_congr_left fun (fe : _root_.String × Expr) hfe =>
+        have : sizeOf fe.2 < sizeOf fe := by cases fe; simp; omega
+        have := List.sizeOf_lt_of_mem hfe
+        den_frame fe.2 (h.sub fun x hx => .fieldSet hfe hx) m m' hc
+    rw [den]; simp only [denFields_eq, List.map_map, Function.comp_def, hF]
+  | .except f us, ρ, h => fun m m' hc => by
+    have hf := den_frame f (h.sub fun x hx => .exceptFcn hx) m m' hc
+    have hu : ∀ q ∈ us, (q.1.map fun k => M.den ρ k m) = (q.1.map fun k => M.den ρ k m') ∧
+        ∀ old, M.den (("@", .exp fun _ => old) :: ρ) q.2 m = M.den (("@", .exp fun _ => old) :: ρ) q.2 m' :=
+      fun q hq =>
+        have h1 : sizeOf q.1 < sizeOf q := by cases q; simp; omega
+        have h2 : sizeOf q.2 < sizeOf q := by cases q; simp; omega
+        have h3 := List.sizeOf_lt_of_mem hq
+        ⟨List.map_congr_left fun k hk =>
+          have h4 := List.sizeOf_lt_of_mem hk
+          den_frame k (h.sub fun x hx => .exceptKey hq hk hx) m m' hc,
+         fun old => den_frame q.2 (FrameIn.cons (v := .exp fun _ => old) (respE_const old) (by decide) h
+           fun x hx _ => .exceptVal hq hx) m m' hc⟩
+    rw [den]
+    simp only [denUpdates_eq, List.foldl_map, List.map_map, Function.comp_def, hf]
+    refine foldl_congr_mem _ _ fun q hq v => ?_
+    simp only [(hu q hq).1, (hu q hq).2]
+  | .letIn y ps d body, ρ, h => by
+    have hy : y ≠ "'" := h.ne (.letName rfl)
+    rw [den]
+    split
+    · exact den_frame body (FrameIn.cons (den_frame d (h.sub fun x hx => .letDef hx)) hy h
+        fun x hx hne => .letBody hne hx)
+    · refine den_frame body (FrameIn.cons (fun as ha => ?_) hy h fun x hx hne => .letBody hne hx)
+      exact den_frame d (FrameIn.append (bindParams_frame ha)
+        (bindParams_prime fun hq => h.2.1 (.param hq)) h fun x hx _ => .letDef hx)
+  | .case arms other, ρ, h => fun m m' hc => by
+    have hA : ∀ a ∈ arms, M.den ρ a.1 m = M.den ρ a.1 m' ∧ M.den ρ a.2 m = M.den ρ a.2 m' := fun a ha =>
+      have h1 : sizeOf a.1 < sizeOf a := by cases a; simp; omega
+      have h2 : sizeOf a.2 < sizeOf a := by cases a; simp; omega
+      have := List.sizeOf_lt_of_mem ha
+      ⟨den_frame a.1 (h.sub fun x hx => .guard ha hx) m m' hc, den_frame a.2 (h.sub fun x hx => .arm ha hx) m m' hc⟩
+    have e1 : arms.map (fun a => M.den ρ a.1 m) = arms.map (fun a => M.den ρ a.1 m') :=
+      List.map_congr_left fun a ha => (hA a ha).1
+    have e2 : arms.map (fun a => M.den ρ a.2 m) = arms.map (fun a => M.den ρ a.2 m') :=
+      List.map_congr_left fun a ha => (hA a ha).2
+    cases other with
+    | none => rw [den]; simp only [denArms_eq, List.map_map, Function.comp_def, e1, e2]
+    | some o =>
+      have := den_frame o (h.sub fun x hx => .other hx) m m' hc
+      rw [den]; simp only [denArms_eq, List.map_map, Function.comp_def, e1, e2, this]
+termination_by e => sizeOf e
+decreasing_by all_goals first | (simp_wf; omega) | (decreasing_tactic <;> omega)
+
+end Manyanlib.Ref.Spec.Model
