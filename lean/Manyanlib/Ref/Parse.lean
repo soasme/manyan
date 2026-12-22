@@ -1213,8 +1213,8 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         let (f, ps, d) ← definition
         m := m.define f ps d
     m := (← get).liftedDefs.foldl (fun m (x, ps, e) => m.define x ps e)
-      { m with instances := m.instances ++ (← get).lifted.toList.map ({ · with after := m.defs.length }),
-               recursive := m.recursive ++ (← get).liftedRecs.toList }
+      { m with instances := m.instances ++ (← get).lifted.toList.map ({ · with after := m.defs.length }) }
+    m := { m with recursive := m.recursive ++ (← get).liftedRecs.toList }
     modify fun s => { s with lifted := #[], liftedDefs := #[], liftedRecs := #[] }
   -- as SANY: each definition, assumption and substitution uses only what is
   -- defined before it, or what RECURSIVE declares (each name lifted from a LET,
