@@ -339,4 +339,88 @@ theorem den_frame {X : _root_.String → Prop} : ∀ (e : Expr) {ρ : Scope U}, 
 termination_by e => sizeOf e
 decreasing_by all_goals first | (simp_wf; omega) | (decreasing_tactic <;> omega)
 
+theorem mapM_id_map {α β} (f : α → β) : ∀ l : List α, l.mapM (m := Id) (fun a => pure (f a)) = l.map f
+  | [] => rfl
+  | a :: l => by rw [List.mapM_cons, mapM_id_map f l]; rfl
+
+theorem mapM_id {α β} (f : α → Id β) : ∀ l : List α, List.mapM f l = l.map f
+  | [] => rfl
+  | a :: l => by rw [List.mapM_cons, mapM_id f l]; rfl
+
+theorem optionMapM_id {α β} (f : α → Id β) : ∀ o : Option α, Option.mapM f o = o.map f
+  | none => rfl
+  | some _ => rfl
+
+/-- `mapKids` keeps each constructor, operator and name: what it reads
+now is what its kids do. -/
+theorem nowMentions_mapKids {z : _root_.String} {g : Expr → Expr}
+    (hg : ∀ a, NowMentions z (g a) → NowMentions z a) :
+    ∀ e, NowMentions z (Id.run (e.mapKids (m := Id) (pure <| g ·))) → NowMentions z e
+  | .op o args, h => by
+    simp only [Expr.mapKids, mapM_id_map, Id.run, Functor.map] at h
+    cases h with
+    | op hq => exact .op hq
+    | arg ha hz hp =>
+      obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha
+      exact .arg ha' (hg a hz) (by simpa using hp)
+  | .bind b y s body, h => by
+    simp only [Expr.mapKids, Id.run, bind, pure] at h
+    cases h with
+    | bindName e => exact .bindName e
+    | bindSet hz => exact .bindSet (hg s hz)
+    | bindBody hne hz => exact .bindBody hne (hg body hz)
+    | select e => exact .select e
+  | .lambda ps body, h => by
+    simp only [Expr.mapKids, Id.run, Functor.map] at h
+    cases h with
+    | lamParam hp => exact .lamParam hp
+    | lamBody hz => exact .lamBody (hg body hz)
+  | .record fs, h => by
+    simp only [Expr.mapKids, Id.run, Functor.map, bind, pure] at h
+    simp only [mapM_id, optionMapM_id] at h
+    cases h with
+    | field hf hz =>
+      obtain ⟨fe, hfe, rfl⟩ := List.mem_map.1 hf
+      exact .field hfe (hg _ hz)
+  | .recordSet fs, h => by
+    simp only [Expr.mapKids, Id.run, Functor.map, bind, pure] at h
+    simp only [mapM_id, optionMapM_id] at h
+    cases h with
+    | fieldSet hf hz =>
+      obtain ⟨fe, hfe, rfl⟩ := List.mem_map.1 hf
+      exact .fieldSet hfe (hg _ hz)
+  | .except f us, h => by
+    simp only [Expr.mapKids, Id.run, bind, pure] at h
+    simp only [mapM_id, optionMapM_id] at h
+    · cases h with
+      | exceptFcn hz => exact .exceptFcn (hg f hz)
+      | exceptKey hq hk hz =>
+        obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hq
+        obtain ⟨k, hk', rfl⟩ := List.mem_map.1 hk
+        exact .exceptKey hq' hk' (hg k hz)
+      | exceptVal hq hz =>
+        obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hq
+        exact .exceptVal hq' (hg _ hz)
+  | .letIn y ps d body, h => by
+    simp only [Expr.mapKids, Id.run, bind, pure] at h
+    cases h with
+    | letName e => exact .letName e
+    | param hp => exact .param hp
+    | letDef hz => exact .letDef (hg d hz)
+    | letBody hne hz => exact .letBody hne (hg body hz)
+  | .case arms other, h => by
+    simp only [Expr.mapKids, Id.run, bind, pure] at h
+    simp only [mapM_id, optionMapM_id] at h
+    cases other with
+    | none =>
+      cases h with
+      | guard ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .guard ha' (hg _ hz)
+      | arm ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .arm ha' (hg _ hz)
+    | some o =>
+      cases h with
+      | guard ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .guard ha' (hg _ hz)
+      | arm ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .arm ha' (hg _ hz)
+      | other hz => exact .other (hg o hz)
+  | .name _, h | .bool _, h | .int _, h | .str _, h => by simpa [Expr.mapKids] using h
+
 end Manyanlib.Ref.Spec.Model
