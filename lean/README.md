@@ -1165,8 +1165,8 @@ way).
 
 `manyan-sem prove M.tla` reads `M`'s `THEOREM`s and their proofs
 (`<n>x.` steps, `BY`, `DEF`, `OBVIOUS`, `OMITTED`, `USE`, `HIDE`, `QED`;
-`ASSUME`/`PROVE`, `SUFFICES`, `CASE`, `PICK`; `HAVE`, `TAKE`, `WITNESS` and `DEFINE`
-are read and left open, as is a step that does not parse)
+`ASSUME`/`PROVE`, `SUFFICES`, `CASE`, `PICK`, `DEFINE`; `HAVE`, `TAKE` and
+`WITNESS` are read and left open, as is a step that does not parse)
 and writes a Lean file with one goal for each step, in every model of
 TLAPS's axioms and for any values of the constants its `ASSUME`s hold
 of. A step's goal is of the module's definitions in order (`Valid`, of
@@ -1255,7 +1255,8 @@ are of that context, as are those after a `SUFFICES ASSUME ... PROVE e`
 QED prove `e`, and `G` is of the two by modus ponens. `CASE p` claims the
 goal, `p` assumed. `PICK x \in S : p` claims `\E x \in S : p`, the
 steps after it of such an `x`; the goal, which does not mention `x`, is
-of the two (`closeE_pick`). A step that cites `e => claim` and `e` of one context
+of the two (`closeE_pick`). A step's definition (`DEFINE x(ps) == d`, or
+without `DEFINE`) is written out in the steps after it. A step that cites `e => claim` and `e` of one context
 is proved by `mp` (`closeE_mp`), `e => e` by `self_imp`
 (`closeE_imp_self`): `Suffices`. One with a `NEW` of another kind is not
 read (a step left open, a theorem skipped).

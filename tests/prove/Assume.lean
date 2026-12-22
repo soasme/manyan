@@ -30,7 +30,27 @@ def m : Module :=
   (.all)
   "p"
   (.op "{}" [.int 1])
-  (.op "=" [.name "p", .int 1]))] }
+  (.op "=" [.name "p", .int 1])),
+      ("Define", [], .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "\\in"
+    [.name "p",
+     .op
+       "{}"
+       [.int 1, .int 2, .int 3]])),
+      ("DefineBad", [], .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "\\in"
+    [.name "p",
+     .op
+       "{}"
+       [.int 1, .int 2, .int 3]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -108,6 +128,36 @@ theorem «lookup_Unparsed» {U : Type} (M : Model U) (c : _root_.String → U) :
   "p"
   (.op "{}" [.int 1])
   (.op "=" [.name "p", .int 1])))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Define == \A p \in {1, 2} : p \in {1, 2, 3} -/
+theorem «lookup_Define» {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Define" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "\\in"
+    [.name "p",
+     .op
+       "{}"
+       [.int 1, .int 2, .int 3]])))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- DefineBad == \A p \in {1, 2} : p \in {1, 2, 3} -/
+theorem «lookup_DefineBad» {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "DefineBad" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "\\in"
+    [.name "p",
+     .op
+       "{}"
+       [.int 1, .int 2, .int 3]])))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
@@ -274,17 +324,17 @@ theorem none_3 {U : Type} (M : Model U) (c : _root_.String → U) :
 theorem none_4 {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "=" = none := S_none M c _ (by decide +kernel)
 
-/-- $any -/
+/-- \in -/
 theorem none_5 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "\\in" = none := S_none M c _ (by decide +kernel)
+
+/-- $any -/
+theorem none_6 {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "$any" = none := S_none M c _ (by decide +kernel)
 
 /-- \subseteq -/
-theorem none_6 {U : Type} (M : Model U) (c : _root_.String → U) :
-    (S M c).lookup "\\subseteq" = none := S_none M c _ (by decide +kernel)
-
-/-- \in -/
 theorem none_7 {U : Type} (M : Model U) (c : _root_.String → U) :
-    (S M c).lookup "\\in" = none := S_none M c _ (by decide +kernel)
+    (S M c).lookup "\\subseteq" = none := S_none M c _ (by decide +kernel)
 
 /-- \cup -/
 theorem none_8 {U : Type} (M : Model U) (c : _root_.String → U) :
@@ -459,12 +509,67 @@ def claim_Unparsed_qed : Expr :=
   (.op "{}" [.int 1])
   (.op "=" [.name "p", .int 1])
 
+/-- <1>1. \A p \in {1, 2} : p \in {1, 2} => p \in {1, 2, 3} -/
+def claim_Define_11 : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op
+       "\\in"
+       [.name "p",
+        .op "{}" [.int 1, .int 2]],
+     .op
+       "\\in"
+       [.name "p",
+        .op
+          "{}"
+          [.int 1, .int 2, .int 3]]])
+
+/-- <1> QED of THEOREM \A p \in {1, 2} : p \in {1, 2, 3} -/
+def claim_Define_qed : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "\\in"
+    [.name "p",
+     .op
+       "{}"
+       [.int 1, .int 2, .int 3]])
+
+/-- <1>1. \A p \in {1, 2} : p \in {1} -/
+def claim_DefineBad_11 : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "\\in"
+    [.name "p", .op "{}" [.int 1]])
+
+/-- <1> QED of THEOREM \A p \in {1, 2} : p \in {1, 2, 3} -/
+def claim_DefineBad_qed : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "\\in"
+    [.name "p",
+     .op
+       "{}"
+       [.int 1, .int 2, .int 3]])
+
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Sub, claim_Wrong, claim_Nested_11_21, claim_Nested_11_qed, claim_Nested_12, claim_Nested_qed, claim_Steps_11, claim_Steps_12, claim_Steps_qed, claim_Unparsed_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Sub, claim_Wrong, claim_Nested_11_21, claim_Nested_11_qed, claim_Nested_12, claim_Nested_qed, claim_Steps_11, claim_Steps_12, claim_Steps_qed, claim_Unparsed_qed, claim_Define_11, claim_Define_qed, claim_DefineBad_11, claim_DefineBad_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
@@ -601,5 +706,57 @@ theorem Unparsed_holds {U : Type} (M : Model U) (c : _root_.String → U)
     ∀ s t, M.holds (sem M c claim_Unparsed_qed { cur := s, nxt := t }) := by
   rw [sem_eq M c claim_Unparsed_qed (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Unparsed_steps M c h hA
+
+set_option maxHeartbeats 4000000 in
+theorem Define_11 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Define_11 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem Define_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Define_11 : ∀ s t, M.holds (M.den (S M c) claim_Define_11 { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_Define_qed { cur := s, nxt := t }) := by
+  first | tla [] | (intro s t; have := h_Define_11 s t; tla []) | sorry
+
+/-- Define, of its steps, in the module's definitions. -/
+theorem Define_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Define_qed { cur := s, nxt := t }) :=
+  (Define_qed M c h hA (Define_11 M c h hA))
+
+/-- Define, in the module as written. -/
+theorem Define_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_Define_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_Define_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Define_steps M c h hA
+
+set_option maxHeartbeats 4000000 in
+theorem DefineBad_11 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_DefineBad_11 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem DefineBad_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_DefineBad_11 : ∀ s t, M.holds (M.den (S M c) claim_DefineBad_11 { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_DefineBad_qed { cur := s, nxt := t }) := by
+  first | tla [] | (intro s t; have := h_DefineBad_11 s t; tla []) | sorry
+
+/-- DefineBad, of its steps, in the module's definitions. -/
+theorem DefineBad_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_DefineBad_qed { cur := s, nxt := t }) :=
+  (DefineBad_qed M c h hA (DefineBad_11 M c h hA))
+
+/-- DefineBad, in the module as written. -/
+theorem DefineBad_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_DefineBad_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_DefineBad_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using DefineBad_steps M c h hA
 
 end Assume

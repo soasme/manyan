@@ -56,6 +56,8 @@ inductive ProofStep where
   | suffices (label : String) (hs : List Hyp) (e : Expr) (pf : Proof)
   /-- `PICK x \in s : p`: the steps after it of such an `x`. -/
   | pick (label x : String) (s p : Expr) (pf : Proof)
+  /-- `DEFINE x(ps) == d`: written out in the steps after it. -/
+  | define (label x : String) (ps : List String) (d : Expr)
   /-- `CASE p`: the goal, `p` assumed. -/
   | case_ (label : String) (p : Expr) (pf : Proof)
   /-- A step of a kind not read: its keyword. -/
@@ -73,6 +75,33 @@ structure Theorem where
 
 /-- What a theorem claims. -/
 def Theorem.stmt (t : Theorem) : Expr := closeE t.hyps t.goal
+
+def Hyp.mapE (f : Expr → Expr) : Hyp → Hyp
+  | .new x s => .new x (f s)
+  | .fact e => .fact (f e)
+
+mutual
+/-- `pf`, `f` of each expression it has. -/
+partial def Proof.mapE (f : Expr → Expr) : Proof → Proof
+  | .steps ss => .steps (ss.map (·.mapE f))
+  | pf => pf
+
+partial def ProofStep.mapE (f : Expr → Expr) : ProofStep → ProofStep
+  | .claim l e pf => .claim l (f e) (pf.mapE f)
+  | .qed l pf => .qed l (pf.mapE f)
+  | .assume l hs g pf => .assume l (hs.map (·.mapE f)) (f g) (pf.mapE f)
+  | .suffices l hs e pf => .suffices l (hs.map (·.mapE f)) (f e) (pf.mapE f)
+  | .case_ l p pf => .case_ l (f p) (pf.mapE f)
+  | .pick l x s p pf => .pick l x (f s) (f p) (pf.mapE f)
+  | st => st
+end
+
+/-- `e` with `x`, defined `x(ps) == d`, written as its definition. -/
+def Expr.unfoldDef (e : Expr) (x : String) (ps : List String) (d : Expr) : Expr :=
+  e.rename fun y => if y != x then none else some fun
+    | none => if ps.isEmpty then d else .name x
+    | some as => if as.length != ps.length then .op x as else
+      d.rename fun z => ((ps.zip as).lookup z).map fun a => fun _ => a
 
 /-- The tokens with each step label `<n>`, `<n>x`, `<n>x.` made one name. -/
 def stepTokens (ts : Array Token) : Array Token := Id.run do
@@ -154,6 +183,22 @@ def defsP : P (List String) := do
     pure out
   else pure []
 
+/-- A definition `x == d` or `x(p1, ..., pn) == d` of a step. -/
+partial def defP : P (String × List String × Expr) := do
+  let x ← ident
+  let mut ps := []
+  if ← isSym "(" then
+    let _ ← next
+    repeat
+      ps := ps ++ [← ident]
+      if !(← isSym ",") then break
+      let _ ← next
+    if !(← isSym ")") then throw "a definition"
+    let _ ← next
+  if !(← isSym "==") then throw "a definition"
+  let _ ← next
+  pure (x, ps, lower (← expr))
+
 /-- `ASSUME h1, ..., hn PROVE g` after its `ASSUME`: what it assumes, and
 `g`. `NEW x \in S`, `NEW x` and `NEW CONSTANT x` are `\A x`. None of a
 `NEW` of another kind (`VARIABLE`, `ACTION`, an operator). -/
@@ -209,6 +254,8 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
   let mut out := []
   -- after a `SUFFICES` not read, the steps of the level are of a context not known: open
   let mut lost := false
+  -- the definitions of the steps so far, written out in the steps after them
+  let mut σ : Expr → Expr := id
   repeat
     let t ← peek
     if stepLevel t != some k then break
@@ -216,7 +263,10 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
     let qed := (← peek) == .id "QED"
     -- a step that does not parse (a positional name, a form not read): skipped, open
     match ← try some <$> stepP label k lost catch _ => pure none with
-    | some (st, l) => out := out ++ [st]; lost := l
+    | some (.define _ x ps d, l) =>
+      let f := σ
+      σ := fun e => f (e.unfoldDef x ps d); lost := l
+    | some (st, l) => out := out ++ [st.mapE σ]; lost := l
     | none =>
       repeat
         let u ← peek
@@ -258,6 +308,7 @@ partial def stepP (label : String) (k : Nat) (lost : Bool) : P (ProofStep × Boo
     let p := lower (← expr)
     let pf ← proofP k
     pure (if lost then .other label "CASE" else .case_ label p pf, lost)
+  | .id "DEFINE" => let _ ← next; let (x, ps, d) ← defP; pure (.define label x ps d, lost)
   | .id "PICK" =>
     let _ ← next
     let x ← ident
@@ -268,8 +319,11 @@ partial def stepP (label : String) (k : Nat) (lost : Bool) : P (ProofStep × Boo
     let pf ← proofP k
     pure (if lost then .other label "PICK" else .pick label x s p pf, lost)
   | .id w =>
-    if ["HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then throw w
-    else pure (← claimP label lost k, lost)
+    if ["HAVE", "TAKE", "WITNESS"].contains w then throw w
+    -- `x == d`, a definition without `DEFINE`
+    else match ← try some <$> defP catch _ => pure none with
+      | some (x, ps, d) => pure (.define label x ps d, lost)
+      | none => pure (← claimP label lost k, lost)
   | _ => pure (← claimP label lost k, lost)
 
 /-- A step `label. e` of level `k` and its proof; open if `lost`. -/
@@ -592,7 +646,7 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
     | .hide _ fs ds =>
       let hid := factNames known fs
       stepsGoals base qed known (uf.filter (!hid.contains ·)) (ud.filter (!ds.contains ·)) hs claim text ss
-    | .other .. => stepsGoals base qed known uf ud hs claim text ss
+    | .other .. | .define .. => stepsGoals base qed known uf ud hs claim text ss
 end
 
 /-- `c = closeE hs g`, `c1 = closeE hs (\E x \in s : p)` and
