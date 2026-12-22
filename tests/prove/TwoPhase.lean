@@ -1328,11 +1328,11 @@ theorem Safety_steps {U : Type} (M : Model U) (c : _root_.String → U)
 /-- Safety, in the module as written. -/
 theorem Safety_holds {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
-    ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      ∀ k, M.holds (sem M c (.name "Consistent") (stepAt b k)) := by
+    ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
+      (ltlBox (sem M c (.op "[A]_" [.name "Next", .name "vars"]))).Sat (stepI M) b →
+      (ltlBox (sem M c (.name "Consistent"))).Sat (stepI M) b := by
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "Consistent") (by decide +kernel)]
-  exact Safety_steps M c h hA
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Safety_steps M c h hA
 
 /-- Safety: `Consistent` holds at each state of each behavior of
 `specSys` where the constants have `Γ`'s values and the model `md` has

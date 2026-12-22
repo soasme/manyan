@@ -1174,7 +1174,12 @@ of. A step's goal is of the module's definitions in order (`Valid`, of
 forms below (INV1, leads-to, refinement); other temporal steps are left open,
 said so in a comment.
 The file also proves the theorem from its steps (`<Thm>_steps`, then
-`<Thm>_holds`) and, for
+`<Thm>_holds`). A temporal `<Thm>_holds` is of `Ltl.Sat`, as the checker's
+verdicts in a model read a temporal formula (`property_holds_model`):
+the formula is as `toLtl` writes it (`ltlBox`, `ltlLeadsTo`, `ltlWF`,
+`ltlSF`), each atom what `modSem` gives its expression of the step
+(`stepI`). The prover's own `WF`, `SF` and `LeadsTo` are those formulas
+(`wf_sat`, `sf_sat`, `leadsTo_sat`). And, for
 an INV1 theorem, of the specification's behaviors (`<Thm>_spec`): `P`
 holds at each state of each behavior of `specSys`, the system the
 checker's verdicts are proved of, where the model has `Init` as an atom

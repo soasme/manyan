@@ -529,11 +529,11 @@ theorem Live_steps {U : Type} (M : Model U) (c : _root_.String → U)
 /-- Live, in the module as written. -/
 theorem Live_holds {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
-    ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      M.WF (sem M c (.name "Release")) (sem M c (.name "vars")) b →
-      ∀ k, M.holds (sem M c (.name "Waiting") (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (sem M c (.name "InCS") (stepAt b j)) := by
+    ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
+      (ltlBox (sem M c (.op "[A]_" [.name "Next", .name "vars"]))).Sat (stepI M) b →
+      (ltlWF M (sem M c (.name "Release")) (sem M c (.name "vars"))).Sat (stepI M) b →
+      (ltlLeadsTo (sem M c (.name "Waiting")) (sem M c (.name "InCS"))).Sat (stepI M) b := by
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "Release") (by decide +kernel), sem_eq M c (.name "vars") (by decide +kernel), sem_eq M c (.name "Waiting") (by decide +kernel), sem_eq M c (.name "InCS") (by decide +kernel)]
-  exact Live_steps M c h hA
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Live_steps M c h hA
 
 end GrantUnfair

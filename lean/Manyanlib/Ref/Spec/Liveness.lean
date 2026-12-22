@@ -128,6 +128,101 @@ theorem wf1_den {ρ : Scope U} {P Q N A v : Expr}
   · exact holds_imp.1 (h2 s t) (holds_conj.2 ⟨hp, ha⟩)
   · exact holds_imp.1 (h3 s t) hp
 
+/-! ## As the checker reads a temporal formula
+
+The checker's verdicts of temporal properties in a model
+(`property_holds_model`) are of `Ltl.Sat`, its atoms read so: an
+expression true (`pos`) or false of the step from `s` to `t`. `toLtl`
+writes `[]P` as `[]P`, `P ~> Q` as `[](~P \/ <>Q)`, `WF_v(A)` as
+`[]<>(~ENABLED <<A>>_v \/ <<A>>_v)` and `SF_v(A)` as
+`<>[]~ENABLED <<A>>_v \/ []<><<A>>_v`. The prover's `WF`, `SF` and
+`LeadsTo` are those formulas (`wf_sat`, `sf_sat`, `leadsTo_sat`). -/
+
+/-- An atom: what an expression means of a step, as `property_holds_model` reads one. -/
+def stepI (M : Model U) (e : Exp U) (s t : _root_.String → U) (pos : Bool) : Prop :=
+  M.holds (e ⟨s, t, false⟩) ↔ pos = true
+
+/-- `[]P`, as `toLtl` writes it. -/
+def ltlBox (P : Exp U) : Ltl (Exp U) := .always (.atom P true)
+
+/-- `P ~> Q`, as `toLtl` writes it. -/
+def ltlLeadsTo (P Q : Exp U) : Ltl (Exp U) := .always (.or (.atom P false) (.eventually (.atom Q true)))
+
+/-- `WF_v(A)`, as `toLtl` writes it. -/
+noncomputable def ltlWF (M : Model U) (A v : Exp U) : Ltl (Exp U) :=
+  .always (.eventually (.or (.atom (M.prim "ENABLED" [M.prim "<<A>>_" [A, v]]) false) (.atom (M.prim "<<A>>_" [A, v]) true)))
+
+/-- `SF_v(A)`, as `toLtl` writes it. -/
+noncomputable def ltlSF (M : Model U) (A v : Exp U) : Ltl (Exp U) :=
+  .or (.eventually (.always (.atom (M.prim "ENABLED" [M.prim "<<A>>_" [A, v]]) false)))
+    (.always (.eventually (.atom (M.prim "<<A>>_" [A, v]) true)))
+
+theorem and_sat {f g : Ltl (Exp U)} {b : _root_.Nat → _root_.String → U} :
+    (Ltl.and f g).Sat (stepI M) b ↔ f.Sat (stepI M) b ∧ g.Sat (stepI M) b := Iff.rfl
+
+theorem atom_sat {P : Exp U} {b : _root_.Nat → _root_.String → U} :
+    (Ltl.atom P true).Sat (stepI M) b ↔ M.holds (P (stepAt b 0)) := by
+  simp [Ltl.Sat, stepI, stepAt]
+
+theorem box_sat {P : Exp U} {b : _root_.Nat → _root_.String → U} :
+    (ltlBox P).Sat (stepI M) b ↔ ∀ k, M.holds (P (stepAt b k)) := by
+  simp [ltlBox, Ltl.Sat, stepI, stepAt]
+
+theorem leadsTo_sat {P Q : Exp U} {b : _root_.Nat → _root_.String → U} :
+    (ltlLeadsTo P Q).Sat (stepI M) b ↔ ∀ k, M.holds (P (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (Q (stepAt b j)) := by
+  simp only [ltlLeadsTo, Ltl.Sat, stepI, Nat.add_zero, Bool.false_eq_true, iff_false, iff_true]
+  refine forall_congr' fun k => ⟨fun h hp => ?_, fun h => ?_⟩
+  · rcases h with h | ⟨j, hj⟩
+    · exact absurd hp h
+    · exact ⟨k + j, Nat.le_add_right _ _, by simpa [stepAt, Nat.add_assoc] using hj⟩
+  · by_cases hp : M.holds (P (stepAt b k))
+    · obtain ⟨j, hj, hq⟩ := h hp
+      refine .inr ⟨j - k, ?_⟩
+      have e1 : k + (j - k) = j := Nat.add_sub_cancel' hj
+      have e2 : k + (j - k + 1) = j + 1 := by omega
+      simpa [stepAt, e1, e2] using hq
+    · exact .inl (by simpa [stepAt] using hp)
+
+theorem wf_sat {A v : Exp U} {b : _root_.Nat → _root_.String → U} :
+    (ltlWF M A v).Sat (stepI M) b ↔ M.WF A v b := by
+  simp only [ltlWF, Ltl.Sat, stepI, Bool.false_eq_true, iff_false, iff_true, WF]
+  have e : ∀ i j, (⟨b (i + (j + 0)), b (i + (j + 1)), false⟩ : Moment U) = stepAt b (i + j) := fun i j => by
+    simp [stepAt, Nat.add_assoc]
+  simp only [e]
+  constructor
+  · rintro h ⟨i, hi⟩ k
+    obtain ⟨j, hj | hj⟩ := h (max i k)
+    · exact absurd (hi _ (Nat.le_trans (Nat.le_max_left _ _) (Nat.le_add_right _ _))) hj
+    · exact ⟨max i k + j, Nat.le_trans (Nat.le_max_right _ _) (Nat.le_add_right _ _), hj⟩
+  · intro h i
+    refine Classical.byContradiction fun hn => ?_
+    have hall : ∀ j, ¬ ((¬ M.holds (M.prim "ENABLED" [M.prim "<<A>>_" [A, v]] (stepAt b (i + j)))) ∨
+        M.holds (M.prim "<<A>>_" [A, v] (stepAt b (i + j)))) := fun j hj => hn ⟨j, hj⟩
+    obtain ⟨j, hj, ha⟩ := h ⟨i, fun j hj => Classical.byContradiction fun he => by
+      have := hall (j - i); rw [Nat.add_sub_cancel' hj] at this; exact this (.inl he)⟩ i
+    have := hall (j - i); rw [Nat.add_sub_cancel' hj] at this; exact this (.inr ha)
+
+theorem sf_sat {A v : Exp U} {b : _root_.Nat → _root_.String → U} :
+    (ltlSF M A v).Sat (stepI M) b ↔ M.SF A v b := by
+  simp only [ltlSF, Ltl.Sat, stepI, Bool.false_eq_true, iff_false, iff_true, SF]
+  have e : ∀ i j, (⟨b (i + (j + 0)), b (i + (j + 1)), false⟩ : Moment U) = stepAt b (i + j) := fun i j => by
+    simp [stepAt, Nat.add_assoc]
+  simp only [e]
+  constructor
+  · rintro (⟨i, hi⟩ | h) hE k
+    · obtain ⟨j, hj, he⟩ := hE i
+      exact absurd he (by have := hi (j - i); rwa [Nat.add_sub_cancel' hj] at this)
+    · obtain ⟨j, hj⟩ := h k
+      exact ⟨k + j, Nat.le_add_right _ _, hj⟩
+  · intro h
+    by_cases hE : ∀ i, ∃ j, i ≤ j ∧ M.holds (M.prim "ENABLED" [M.prim "<<A>>_" [A, v]] (stepAt b j))
+    · refine .inr fun i => ?_
+      obtain ⟨j, hj, ha⟩ := h hE i
+      exact ⟨j - i, by rwa [Nat.add_sub_cancel' hj]⟩
+    · refine .inl ?_
+      obtain ⟨i, hi⟩ := Classical.not_forall.1 hE
+      exact ⟨i, fun j he => hi ⟨i + j, Nat.le_add_right _ _, he⟩⟩
+
 /-- An operator of one argument no definition in `ρ` names: the prelude's. -/
 theorem den_prim1 {ρ : Scope U} {o : _root_.String} (ho : ρ.lookup o = none) (a : Expr) :
     M.den ρ (.op o [a]) = M.prim o [M.den ρ a] := by

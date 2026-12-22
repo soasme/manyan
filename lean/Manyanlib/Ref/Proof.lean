@@ -313,6 +313,14 @@ def Live.stmt (l : Live) : String :=
   s!"∀ b, {String.join (l.hyps.map (·.1 ++ " →\n      "))}∀ k, M.holds (SEM({exprLit l.p}) (stepAt b k)) → " ++
   s!"∃ j, k ≤ j ∧ M.holds (SEM({exprLit l.q}) (stepAt b j))"
 
+/-- Its statement, of `Ltl.Sat` as the checker reads a temporal formula. -/
+def Live.satStmt (l : Live) : String :=
+  let sat (f : String) := s!"({f}).Sat (stepI M) b"
+  let hs := (l.init.map fun i => sat s!"Ltl.atom (SEM({exprLit i})) true").toList ++
+    [sat s!"ltlBox (SEM(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}]))"] ++
+    l.fair.map fun (st, v, a) => sat s!"{if st then "ltlSF" else "ltlWF"} M (SEM({exprLit a})) (SEM({exprLit v}))"
+  s!"∀ b, {String.join (hs.map (· ++ " →\n      "))}{sat s!"ltlLeadsTo (SEM({exprLit l.p})) (SEM({exprLit l.q}))"}"
+
 /-- The expressions its statement reads. -/
 def Live.exprs (l : Live) : List String :=
   (l.init.map fun i => s!"({exprLit i})").toList ++ [s!"(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}])"] ++
@@ -696,19 +704,27 @@ theorem or_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
         | none => s!"\n    (h_{f} : Valid M c claim_{f})"
       -- the goal, `SEM` each expression's meaning; and the expressions
       let box (n v : Expr) := s!"(.op \"[A]_\" [{exprLit n}, {exprLit v}])"
-      let shape : Option (String × List String) := match invShape fm g.claim with
+      -- and the theorem's statement, of `Ltl.Sat` as the checker reads a temporal formula
+      let sat (f : String) := s!"({f}).Sat (stepI M) b"
+      let atom (e : String) := sat s!"Ltl.atom (SEM{e}) true"
+      let bx (e : String) := sat s!"ltlBox (SEM{e})"
+      let shape : Option (String × List String × String) := match invShape fm g.claim with
         | some (i, n, v, p) => some (s!"∀ b, M.holds (SEM({exprLit i}) (stepAt b 0)) →
       (∀ k, M.holds (SEM{box n v} (stepAt b k))) →
-      ∀ k, M.holds (SEM({exprLit p}) (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit p})"])
+      ∀ k, M.holds (SEM({exprLit p}) (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit p})"],
+          s!"∀ b, {atom s!"({exprLit i})"} →\n      {bx (box n v)} →\n      {bx s!"({exprLit p})"}")
         | none => match liveShape fm g.claim with
-          | some l => some (l.stmt, l.exprs)
+          | some l => some (l.stmt, l.exprs, l.satStmt)
           | none => match refShape fm g.claim with
             | some (i, n, v, ai, an, w) => some (s!"∀ b, M.holds (SEM({exprLit i}) (stepAt b 0)) →
       (∀ k, M.holds (SEM{box n v} (stepAt b k))) →
       M.holds (SEM({exprLit ai}) (stepAt b 0)) ∧
-        ∀ k, M.holds (SEM{box an w} (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit ai})", box an w])
+        ∀ k, M.holds (SEM{box an w} (stepAt b k))", [s!"({exprLit i})", box n v, s!"({exprLit ai})", box an w],
+              s!"∀ b, {atom s!"({exprLit i})"} →\n      {bx (box n v)} →\n      " ++
+                sat s!"Ltl.and (.atom (SEM({exprLit ai})) true) (ltlBox (SEM{box an w}))")
             | none => if hasTemporal g.claim then none else
-              some (s!"∀ s t, M.holds (SEMclaim_{g.name} \{ cur := s, nxt := t })", [s!"claim_{g.name}"])
+              let st := s!"∀ s t, M.holds (SEMclaim_{g.name} \{ cur := s, nxt := t })"
+              some (st, [s!"claim_{g.name}"], st)
       let stmt := shape.map fun (st, _) => st.replace "SEM" "M.den (S M c) "
       claims := claims ++ s!"\n/-- {g.text} -/\ndef claim_{g.name} : Expr :=\n  {exprLit g.claim}\n"
       claimNames := claimNames ++ [s!"claim_{g.name}"]
@@ -736,7 +752,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
       | some st =>
         thms := thms ++
           s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 4000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
-        stmts := stmts ++ [(g.name, st, g.facts, shape.getD ("", []))]
+        stmts := stmts ++ [(g.name, st, g.facts, (shape.map fun (_, es, h) => (h, es)).getD ("", []))]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim of none of the forms read, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
     let top := match t.pf with
@@ -752,7 +768,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
       if let some pf := term (stmts.length + 1) top then
         let rws := ", ".intercalate (es.eraseDups.map (s!"sem_eq M c {·} (by decide +kernel)"))
         thms := thms ++ s!"\n/-- {base}, of its steps, in the module's definitions. -/\ntheorem {base}_steps \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {st} :=\n  {pf}\n"
-        thms := thms ++ s!"\n/-- {base}, in the module as written. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {tmpl.replace "SEM" "sem M c "} := by\n  rw [{rws}]\n  exact {base}_steps M c h hA\n"
+        thms := thms ++ s!"\n/-- {base}, in the module as written. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : _root_.String → U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {tmpl.replace "SEM" "sem M c "} := by\n  rw [{rws}]\n  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using {base}_steps M c h hA\n"
         -- and of the specification's behaviors, as `specSys` has them
         if let some (i, n, v, p) := invShape fm t.stmt then
           thms := thms ++ s!"

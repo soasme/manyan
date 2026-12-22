@@ -926,11 +926,10 @@ theorem Refines_steps {U : Type} (M : Model U) (c : _root_.String → U)
 /-- Refines, in the module as written. -/
 theorem Refines_holds {U : Type} (M : Model U) (c : _root_.String → U)
     (h : M.Axioms) (hA : Assumed M c) :
-    ∀ b, M.holds (sem M c (.name "Init") (stepAt b 0)) →
-      (∀ k, M.holds (sem M c (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
-      M.holds (sem M c (.name "L!Init") (stepAt b 0)) ∧
-        ∀ k, M.holds (sem M c (.op "[A]_" [.name "L!Next", .op "=" [.name "owner", .int 0]]) (stepAt b k)) := by
+    ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
+      (ltlBox (sem M c (.op "[A]_" [.name "Next", .name "vars"]))).Sat (stepI M) b →
+      (Ltl.and (.atom (sem M c (.name "L!Init")) true) (ltlBox (sem M c (.op "[A]_" [.name "L!Next", .op "=" [.name "owner", .int 0]])))).Sat (stepI M) b := by
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "L!Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "L!Next", .op "=" [.name "owner", .int 0]]) (by decide +kernel)]
-  exact Refines_steps M c h hA
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Refines_steps M c h hA
 
 end MutexLockIBad
