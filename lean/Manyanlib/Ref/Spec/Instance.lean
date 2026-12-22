@@ -46,11 +46,25 @@ def declaredVars (mods : List Module) : _root_.Nat → Module → List _root_.St
       | some e => declaredVars mods n e
       | none => []) ++ m.vars
 
+omit M in
+/-- `UNCHANGED v`, `[A]_v` and `<<A>>_v` as the primes they are
+(`v' = v`), so that `Expr.primedTo` renames `v'` and not the `v` of the
+current state. -/
+def primesOut : _root_.Nat → Expr → Expr
+  | 0, e => e
+  | n + 1, .op "UNCHANGED" [a] => let a := primesOut n a; .op "=" [.op "'" [a], a]
+  | n + 1, .op "[A]_" [a, v] => let v := primesOut n v; .op "\\/" [primesOut n a, .op "=" [.op "'" [v], v]]
+  | n + 1, .op "<<A>>_" [a, v] =>
+    let v := primesOut n v; .op "/\\" [primesOut n a, .op "~" [.op "=" [.op "'" [v], v]]]
+  | n + 1, e => Id.run (e.mapKids (m := Id) (pure <| primesOut n ·))
+
+omit M in
 /-- `e` with each `ENABLED A`, innermost first, as Specifying Systems
 §17.8 instantiates it: in `A` each definition of `defs` written out
-(`Expr.expand`; a recursive one, which cannot be, as it is), then each
-variable of `xs` a prime reaches renamed `x^j` (`Expr.primedTo`), `j` new
-for each `ENABLED`. -/
+(`Expr.expand`; a recursive one, which cannot be, as it is), `UNCHANGED`
+and subscripts as the primes they are (`primesOut`), then each variable
+of `xs` under a prime renamed `x^j` (`Expr.primedTo`), `j` new for each
+`ENABLED`. -/
 def twinAt (xs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr)) :
     _root_.Nat → Expr → StateM _root_.Nat Expr
   | 0, e => pure e
@@ -59,7 +73,7 @@ def twinAt (xs : List _root_.String) (defs : List (_root_.String × List _root_.
     let a ← a.expand defs (fun x _ => !recs.contains x) (fun _ _ _ => true) (defs.length + 2)
     let a ← twinAt xs defs n a
     let j ← modifyGet fun k => (k, k + 1)
-    pure (.op "ENABLED" [a.primedTo xs (toString j) false 10000])
+    pure (.op "ENABLED" [(primesOut 10000 a).primedTo xs (toString j) false 10000])
   | n + 1, e => e.mapKids (twinAt xs defs n)
 
 /-- Module `N` as an instance reads it, `xs` its variables: in each
