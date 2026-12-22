@@ -78,7 +78,31 @@ def m : Module :=
   (.op
     "\\/"
     [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]]))] }
+     .op "=" [.name "p", .int 3]])),
+      ("Pick", [], .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])),
+      ("PickBad", [], .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -222,6 +246,40 @@ theorem «lookup_Cases2» {U : Type} (M : Model U) (c : _root_.String → U) :
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
+/-- Pick == \A S : (\E y \in S : y = 3) => 3 \in S -/
+theorem «lookup_Pick» {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Pick" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- PickBad == \A S : (\E y \in S : y = 3) => 3 \in S -/
+theorem «lookup_PickBad» {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "PickBad" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
 
 /-- A name neither the module defines, nor a constant, nor the prelude:
 a variable, or an operator TLAPS has. -/
@@ -335,6 +393,15 @@ theorem self_imp {U : Type} (M : Model U) (c : _root_.String → U) (hs : List H
     (hx : (hs.all fun | .new x _ => x != "=>" | .fact _ => true) = true) : Valid M c (closeE hs (.op "=>" [a, a])) :=
   fun _ _ => closeE_imp_self (S_none M c "=>" (by decide +kernel)) (fun x s hm => by
     have := List.all_eq_true.1 hx _ hm; simpa using this) _
+
+/-- `PICK x \in s : p`, of a context `hs`. -/
+theorem pick {U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (x : _root_.String) (s p g : Expr)
+    (hx : (hs.all fun | .new x _ => x != "=>" | .fact _ => true) = true) (hxx : (x != "=>") = true)
+    (hg : (allNames g).contains x = false)
+    (h1 : Valid M c (closeE hs (.bind .ex x s p))) (h2 : Valid M c (closeE hs (.bind .all x s (.op "=>" [p, g])))) :
+    Valid M c (closeE hs g) :=
+  fun s' t => closeE_pick (S_none M c "=>" (by decide +kernel)) (fun x s hm => by
+    have := List.all_eq_true.1 hx _ hm; simpa using this) (by simpa using hxx) (by simpa using hg) _ (h1 s' t) (h2 s' t)
 
 /-- Modus ponens, of a context `hs`. -/
 theorem mp {U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (a g : Expr)
@@ -788,12 +855,236 @@ def claim_Cases2_qed : Expr :=
     [.op "=" [.name "p", .int 1],
      .op "=" [.name "p", .int 3]])
 
+/-- <1>1. SUFFICES 3 \in S -/
+def claim_Pick_11 : Expr :=
+  .op
+  "=>"
+  [.bind
+     (.all)
+     "S"
+     (.name "$any")
+     (.op
+       "=>"
+       [.bind
+          (.ex)
+          "y"
+          (.name "S")
+          (.op "=" [.name "y", .int 3]),
+        .op "\\in" [.int 3, .name "S"]]),
+   .bind
+     (.all)
+     "S"
+     (.name "$any")
+     (.op
+       "=>"
+       [.bind
+          (.ex)
+          "y"
+          (.name "S")
+          (.op "=" [.name "y", .int 3]),
+        .op "\\in" [.int 3, .name "S"]])]
+
+/-- <1>2. PICK y -/
+def claim_Pick_12 : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3])])
+
+/-- <1>3. y \in S -/
+def claim_Pick_13 : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .bind
+       (.all)
+       "y"
+       (.name "S")
+       (.op
+         "=>"
+         [.op "=" [.name "y", .int 3],
+          .op
+            "\\in"
+            [.name "y", .name "S"]])])
+
+/-- <1> QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
+def claim_Pick_12_qed : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .bind
+       (.all)
+       "y"
+       (.name "S")
+       (.op
+         "=>"
+         [.op "=" [.name "y", .int 3],
+          .op "\\in" [.int 3, .name "S"]])])
+
+/-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
+def claim_Pick_11_qed : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])
+
+/-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
+def claim_Pick_qed : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])
+
+/-- <1>1. SUFFICES 3 \in S -/
+def claim_PickBad_11 : Expr :=
+  .op
+  "=>"
+  [.bind
+     (.all)
+     "S"
+     (.name "$any")
+     (.op
+       "=>"
+       [.bind
+          (.ex)
+          "y"
+          (.name "S")
+          (.op "=" [.name "y", .int 3]),
+        .op "\\in" [.int 3, .name "S"]]),
+   .bind
+     (.all)
+     "S"
+     (.name "$any")
+     (.op
+       "=>"
+       [.bind
+          (.ex)
+          "y"
+          (.name "S")
+          (.op "=" [.name "y", .int 3]),
+        .op "\\in" [.int 3, .name "S"]])]
+
+/-- <1>2. PICK y -/
+def claim_PickBad_12 : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 4])])
+
+/-- <1> QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
+def claim_PickBad_12_qed : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .bind
+       (.all)
+       "y"
+       (.name "S")
+       (.op
+         "=>"
+         [.op "=" [.name "y", .int 4],
+          .op "\\in" [.int 3, .name "S"]])])
+
+/-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
+def claim_PickBad_11_qed : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])
+
+/-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
+def claim_PickBad_qed : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])
+
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Plain_11, claim_Plain_12, claim_Plain_11_qed, claim_Plain_qed, claim_Two_11, claim_Two_11_qed, claim_Two_qed, claim_Bad_11, claim_Bad_11_qed, claim_Bad_qed, claim_Cases_11, claim_Cases_12, claim_Cases_13, claim_Cases_11_qed, claim_Cases_qed, claim_Cases2_11, claim_Cases2_12, claim_Cases2_13, claim_Cases2_11_qed, claim_Cases2_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Plain_11, claim_Plain_12, claim_Plain_11_qed, claim_Plain_qed, claim_Two_11, claim_Two_11_qed, claim_Two_qed, claim_Bad_11, claim_Bad_11_qed, claim_Bad_qed, claim_Cases_11, claim_Cases_12, claim_Cases_13, claim_Cases_11_qed, claim_Cases_qed, claim_Cases2_11, claim_Cases2_12, claim_Cases2_13, claim_Cases2_11_qed, claim_Cases2_qed, claim_Pick_11, claim_Pick_12, claim_Pick_13, claim_Pick_12_qed, claim_Pick_11_qed, claim_Pick_qed, claim_PickBad_11, claim_PickBad_12, claim_PickBad_12_qed, claim_PickBad_11_qed, claim_PickBad_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
@@ -1147,5 +1438,181 @@ theorem Cases2_holds {U : Type} (M : Model U) (c : _root_.String → U)
     ∀ s t, M.holds (sem M c claim_Cases2_qed { cur := s, nxt := t }) := by
   rw [sem_eq M c claim_Cases2_qed (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Cases2_steps M c h hA
+
+theorem Pick_11 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Pick_11 { cur := s, nxt := t }) :=
+  self_imp M c [] (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel)
+
+theorem Pick_12 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Pick_12 { cur := s, nxt := t }) :=
+  self_imp M c [Hyp.new "S" (.name "$any")] (.bind
+  (.ex)
+  "y"
+  (.name "S")
+  (.op "=" [.name "y", .int 3])) (by decide +kernel)
+
+set_option maxHeartbeats 4000000 in
+theorem Pick_13 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Pick_13 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem Pick_12_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Pick_13 : ∀ s t, M.holds (M.den (S M c) claim_Pick_13 { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_Pick_12_qed { cur := s, nxt := t }) := by
+  first | tla [] | (intro s t; have := h_Pick_13 s t; tla []) | sorry
+
+theorem Pick_11_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Pick_12 : ∀ s t, M.holds (M.den (S M c) claim_Pick_12 { cur := s, nxt := t }))
+    (h_Pick_12_qed : ∀ s t, M.holds (M.den (S M c) claim_Pick_12_qed { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_Pick_11_qed { cur := s, nxt := t }) :=
+  pick M c [Hyp.new "S" (.name "$any"),
+ Hyp.fact
+   (.bind
+     (.ex)
+     "y"
+     (.name "S")
+     (.op "=" [.name "y", .int 3]))] "y" (.name "S") (.op "=" [.name "y", .int 3]) (.op "\\in" [.int 3, .name "S"]) (by decide +kernel) (by decide +kernel) (by decide +kernel) h_Pick_12 h_Pick_12_qed
+
+theorem Pick_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Pick_11 : ∀ s t, M.holds (M.den (S M c) claim_Pick_11 { cur := s, nxt := t }))
+    (h_Pick_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Pick_11_qed { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_Pick_qed { cur := s, nxt := t }) :=
+  mp M c [] (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])) (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel) h_Pick_11 h_Pick_11_qed
+
+/-- Pick, of its steps, in the module's definitions. -/
+theorem Pick_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Pick_qed { cur := s, nxt := t }) :=
+  (Pick_qed M c h hA (Pick_11 M c h hA) (Pick_11_qed M c h hA (Pick_12 M c h hA) (Pick_12_qed M c h hA (Pick_13 M c h hA))))
+
+/-- Pick, in the module as written. -/
+theorem Pick_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_Pick_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_Pick_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Pick_steps M c h hA
+
+theorem PickBad_11 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_PickBad_11 { cur := s, nxt := t }) :=
+  self_imp M c [] (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel)
+
+set_option maxHeartbeats 4000000 in
+theorem PickBad_12 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_PickBad_12 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem PickBad_12_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_PickBad_12_qed { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+theorem PickBad_11_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_PickBad_12 : ∀ s t, M.holds (M.den (S M c) claim_PickBad_12 { cur := s, nxt := t }))
+    (h_PickBad_12_qed : ∀ s t, M.holds (M.den (S M c) claim_PickBad_12_qed { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_PickBad_11_qed { cur := s, nxt := t }) :=
+  pick M c [Hyp.new "S" (.name "$any"),
+ Hyp.fact
+   (.bind
+     (.ex)
+     "y"
+     (.name "S")
+     (.op "=" [.name "y", .int 3]))] "y" (.name "S") (.op "=" [.name "y", .int 4]) (.op "\\in" [.int 3, .name "S"]) (by decide +kernel) (by decide +kernel) (by decide +kernel) h_PickBad_12 h_PickBad_12_qed
+
+theorem PickBad_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_PickBad_11 : ∀ s t, M.holds (M.den (S M c) claim_PickBad_11 { cur := s, nxt := t }))
+    (h_PickBad_11_qed : ∀ s t, M.holds (M.den (S M c) claim_PickBad_11_qed { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_PickBad_qed { cur := s, nxt := t }) :=
+  mp M c [] (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])) (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.op
+    "=>"
+    [.bind
+       (.ex)
+       "y"
+       (.name "S")
+       (.op "=" [.name "y", .int 3]),
+     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel) h_PickBad_11 h_PickBad_11_qed
+
+/-- PickBad, of its steps, in the module's definitions. -/
+theorem PickBad_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_PickBad_qed { cur := s, nxt := t }) :=
+  (PickBad_qed M c h hA (PickBad_11 M c h hA) (PickBad_11_qed M c h hA (PickBad_12 M c h hA) (PickBad_12_qed M c h hA)))
+
+/-- PickBad, in the module as written. -/
+theorem PickBad_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_PickBad_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_PickBad_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using PickBad_steps M c h hA
 
 end Suffices

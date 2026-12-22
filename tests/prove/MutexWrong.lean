@@ -496,6 +496,15 @@ theorem self_imp {U : Type} (M : Model U) (c : _root_.String → U) (hs : List H
   fun _ _ => closeE_imp_self (S_none M c "=>" (by decide +kernel)) (fun x s hm => by
     have := List.all_eq_true.1 hx _ hm; simpa using this) _
 
+/-- `PICK x \in s : p`, of a context `hs`. -/
+theorem pick {U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (x : _root_.String) (s p g : Expr)
+    (hx : (hs.all fun | .new x _ => x != "=>" | .fact _ => true) = true) (hxx : (x != "=>") = true)
+    (hg : (allNames g).contains x = false)
+    (h1 : Valid M c (closeE hs (.bind .ex x s p))) (h2 : Valid M c (closeE hs (.bind .all x s (.op "=>" [p, g])))) :
+    Valid M c (closeE hs g) :=
+  fun s' t => closeE_pick (S_none M c "=>" (by decide +kernel)) (fun x s hm => by
+    have := List.all_eq_true.1 hx _ hm; simpa using this) (by simpa using hxx) (by simpa using hg) _ (h1 s' t) (h2 s' t)
+
 /-- Modus ponens, of a context `hs`. -/
 theorem mp {U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (a g : Expr)
     (hx : (hs.all fun | .new x _ => x != "=>" | .fact _ => true) = true)
