@@ -102,7 +102,37 @@ def m : Module :=
        "y"
        (.name "S")
        (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]]))] }
+     .op "\\in" [.int 3, .name "S"]])),
+      ("Take", [], .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.bind
+    (.all)
+    "x"
+    (.name "S")
+    (.op
+      "\\in"
+      [.name "x",
+       .op
+         "\\cup"
+         [.name "S", .op "{}" [.int 1]]]))),
+      ("Have", [], .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "=" [.name "p", .int 2]])),
+      ("HaveBad", [], .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "=" [.name "p", .int 2]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -277,6 +307,51 @@ theorem «lookup_PickBad» {U : Type} (M : Model U) (c : _root_.String → U) :
        (.name "S")
        (.op "=" [.name "y", .int 3]),
      .op "\\in" [.int 3, .name "S"]])))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Take == \A S : \A x \in S : x \in S \cup {1} -/
+theorem «lookup_Take» {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Take" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.bind
+    (.all)
+    "x"
+    (.name "S")
+    (.op
+      "\\in"
+      [.name "x",
+       .op
+         "\\cup"
+         [.name "S", .op "{}" [.int 1]]]))))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- Have == \A p \in {1, 2} : p # 1 => p = 2 -/
+theorem «lookup_Have» {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "Have" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "=" [.name "p", .int 2]])))) :=
+  lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
+    (by decide +kernel)
+
+/-- HaveBad == \A p \in {1, 2} : p # 1 => p = 2 -/
+theorem «lookup_HaveBad» {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "HaveBad" = some (.exp (M.den (S M c) (.bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "=" [.name "p", .int 2]])))) :=
   lookup_flat (D := D) (ps := []) (laterUses?_sound (by decide +kernel)) (by decide +kernel) (hasDef?_sound (by decide +kernel))
     (by decide +kernel)
 
@@ -458,6 +533,10 @@ theorem none_7 {U : Type} (M : Model U) (c : _root_.String → U) :
 /-- \/ -/
 theorem none_8 {U : Type} (M : Model U) (c : _root_.String → U) :
     (S M c).lookup "\\/" = none := S_none M c _ (by decide +kernel)
+
+/-- \cup -/
+theorem none_9 {U : Type} (M : Model U) (c : _root_.String → U) :
+    (S M c).lookup "\\cup" = none := S_none M c _ (by decide +kernel)
 
 /-- <1>1. SUFFICES x \in T -/
 def claim_Plain_11 : Expr :=
@@ -1079,12 +1158,85 @@ def claim_PickBad_qed : Expr :=
        (.op "=" [.name "y", .int 3]),
      .op "\\in" [.int 3, .name "S"]])
 
+/-- <1>3. x \in S -/
+def claim_Take_13 : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.bind
+    (.all)
+    "x"
+    (.name "S")
+    (.op "\\in" [.name "x", .name "S"]))
+
+/-- <1> QED of THEOREM \A S : \A x \in S : x \in S \cup {1} -/
+def claim_Take_qed : Expr :=
+  .bind
+  (.all)
+  "S"
+  (.name "$any")
+  (.bind
+    (.all)
+    "x"
+    (.name "S")
+    (.op
+      "\\in"
+      [.name "x",
+       .op
+         "\\cup"
+         [.name "S", .op "{}" [.int 1]]]))
+
+/-- <1>2. HAVE p # 1 -/
+def claim_Have_12 : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "#" [.name "p", .int 1]])
+
+/-- <1> QED of THEOREM \A p \in {1, 2} : p # 1 => p = 2 -/
+def claim_Have_qed : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "=" [.name "p", .int 2]])
+
+/-- <1>2. HAVE p = 1 -/
+def claim_HaveBad_12 : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "=" [.name "p", .int 1]])
+
+/-- <1> QED of THEOREM \A p \in {1, 2} : p # 1 => p = 2 -/
+def claim_HaveBad_qed : Expr :=
+  .bind
+  (.all)
+  "p"
+  (.op "{}" [.int 1, .int 2])
+  (.op
+    "=>"
+    [.op "#" [.name "p", .int 1],
+     .op "=" [.name "p", .int 2]])
+
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Plain_11, claim_Plain_12, claim_Plain_11_qed, claim_Plain_qed, claim_Two_11, claim_Two_11_qed, claim_Two_qed, claim_Bad_11, claim_Bad_11_qed, claim_Bad_qed, claim_Cases_11, claim_Cases_12, claim_Cases_13, claim_Cases_11_qed, claim_Cases_qed, claim_Cases2_11, claim_Cases2_12, claim_Cases2_13, claim_Cases2_11_qed, claim_Cases2_qed, claim_Pick_11, claim_Pick_12, claim_Pick_13, claim_Pick_12_qed, claim_Pick_11_qed, claim_Pick_qed, claim_PickBad_11, claim_PickBad_12, claim_PickBad_12_qed, claim_PickBad_11_qed, claim_PickBad_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Plain_11, claim_Plain_12, claim_Plain_11_qed, claim_Plain_qed, claim_Two_11, claim_Two_11_qed, claim_Two_qed, claim_Bad_11, claim_Bad_11_qed, claim_Bad_qed, claim_Cases_11, claim_Cases_12, claim_Cases_13, claim_Cases_11_qed, claim_Cases_qed, claim_Cases2_11, claim_Cases2_12, claim_Cases2_13, claim_Cases2_11_qed, claim_Cases2_qed, claim_Pick_11, claim_Pick_12, claim_Pick_13, claim_Pick_12_qed, claim_Pick_11_qed, claim_Pick_qed, claim_PickBad_11, claim_PickBad_12, claim_PickBad_12_qed, claim_PickBad_11_qed, claim_PickBad_qed, claim_Take_13, claim_Take_qed, claim_Have_12, claim_Have_qed, claim_HaveBad_12, claim_HaveBad_qed, none_1, none_2, none_3, none_4, none_5, none_6, none_7, none_8, none_9, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
@@ -1614,5 +1766,81 @@ theorem PickBad_holds {U : Type} (M : Model U) (c : _root_.String → U)
     ∀ s t, M.holds (sem M c claim_PickBad_qed { cur := s, nxt := t }) := by
   rw [sem_eq M c claim_PickBad_qed (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using PickBad_steps M c h hA
+
+set_option maxHeartbeats 4000000 in
+theorem Take_13 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Take_13 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem Take_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Take_13 : ∀ s t, M.holds (M.den (S M c) claim_Take_13 { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_Take_qed { cur := s, nxt := t }) := by
+  first | tla [] | (intro s t; have := h_Take_13 s t; tla []) | sorry
+
+/-- Take, of its steps, in the module's definitions. -/
+theorem Take_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Take_qed { cur := s, nxt := t }) :=
+  (Take_qed M c h hA (Take_13 M c h hA))
+
+/-- Take, in the module as written. -/
+theorem Take_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_Take_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_Take_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Take_steps M c h hA
+
+theorem Have_12 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Have_12 { cur := s, nxt := t }) :=
+  self_imp M c [Hyp.new "p" (.op "{}" [.int 1, .int 2])] (.op "#" [.name "p", .int 1]) (by decide +kernel)
+
+set_option maxHeartbeats 4000000 in
+theorem Have_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Have_12 : ∀ s t, M.holds (M.den (S M c) claim_Have_12 { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_Have_qed { cur := s, nxt := t }) := by
+  first | tla [] | (intro s t; have := h_Have_12 s t; tla []) | sorry
+
+/-- Have, of its steps, in the module's definitions. -/
+theorem Have_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Have_qed { cur := s, nxt := t }) :=
+  (Have_qed M c h hA (Have_12 M c h hA))
+
+/-- Have, in the module as written. -/
+theorem Have_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_Have_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_Have_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Have_steps M c h hA
+
+set_option maxHeartbeats 4000000 in
+theorem HaveBad_12 {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_HaveBad_12 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem HaveBad_qed {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_HaveBad_qed { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+/-- HaveBad, of its steps, in the module's definitions. -/
+theorem HaveBad_steps {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_HaveBad_qed { cur := s, nxt := t }) :=
+  (HaveBad_qed M c h hA)
+
+/-- HaveBad, in the module as written. -/
+theorem HaveBad_holds {U : Type} (M : Model U) (c : _root_.String → U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_HaveBad_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_HaveBad_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using HaveBad_steps M c h hA
 
 end Suffices

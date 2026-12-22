@@ -56,6 +56,10 @@ inductive ProofStep where
   | suffices (label : String) (hs : List Hyp) (e : Expr) (pf : Proof)
   /-- `PICK x \in s : p`: the steps after it of such an `x`. -/
   | pick (label x : String) (s p : Expr) (pf : Proof)
+  /-- `TAKE x1 \in s1, ...`, of a goal `\A x1 \in s1 : ...`. -/
+  | take (label : String) (xs : List (String × Expr))
+  /-- `HAVE e`, of a goal `e' => g`: `e` of `e'`. -/
+  | have_ (label : String) (e : Expr) (pf : Proof)
   /-- `DEFINE x(ps) == d`: written out in the steps after it. -/
   | define (label x : String) (ps : List String) (d : Expr)
   /-- `CASE p`: the goal, `p` assumed. -/
@@ -93,6 +97,8 @@ partial def ProofStep.mapE (f : Expr → Expr) : ProofStep → ProofStep
   | .suffices l hs e pf => .suffices l (hs.map (·.mapE f)) (f e) (pf.mapE f)
   | .case_ l p pf => .case_ l (f p) (pf.mapE f)
   | .pick l x s p pf => .pick l x (f s) (f p) (pf.mapE f)
+  | .take l xs => .take l (xs.map fun (x, s) => (x, f s))
+  | .have_ l e pf => .have_ l (f e) (pf.mapE f)
   | st => st
 end
 
@@ -308,6 +314,26 @@ partial def stepP (label : String) (k : Nat) (lost : Bool) : P (ProofStep × Boo
     let p := lower (← expr)
     let pf ← proofP k
     pure (if lost then .other label "CASE" else .case_ label p pf, lost)
+  | .id "TAKE" =>
+    let _ ← next
+    -- `x, y \in S, z \in T`, or `x, y` of no set
+    let mut xs := []
+    let mut names := []
+    repeat
+      names := names ++ [← ident]
+      if ← isSym "\\in" then
+        let _ ← next
+        let set := lower (← expr)
+        xs := xs ++ names.map (·, set); names := []
+      if !(← isSym ",") then break
+      let _ ← next
+    xs := xs ++ names.map (·, Expr.name "$any")
+    pure (if lost then .other label "TAKE" else .take label xs, lost)
+  | .id "HAVE" =>
+    let _ ← next
+    let e := lower (← expr)
+    let pf ← proofP k
+    pure (if lost then .other label "HAVE" else .have_ label e pf, lost)
   | .id "DEFINE" => let _ ← next; let (x, ps, d) ← defP; pure (.define label x ps d, lost)
   | .id "PICK" =>
     let _ ← next
@@ -319,7 +345,7 @@ partial def stepP (label : String) (k : Nat) (lost : Bool) : P (ProofStep × Boo
     let pf ← proofP k
     pure (if lost then .other label "PICK" else .pick label x s p pf, lost)
   | .id w =>
-    if ["HAVE", "TAKE", "WITNESS"].contains w then throw w
+    if w == "WITNESS" then throw w
     -- `x == d`, a definition without `DEFINE`
     else match ← try some <$> defP catch _ => pure none with
       | some (x, ps, d) => pure (.define label x ps d, lost)
@@ -646,6 +672,22 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
     | .hide _ fs ds =>
       let hid := factNames known fs
       stepsGoals base qed known (uf.filter (!hid.contains ·)) (ud.filter (!ds.contains ·)) hs claim text ss
+    -- `TAKE x \in s` of `\A x \in s : g`: the steps after it of such an `x`, their goal `g`
+    | .take _ xs =>
+      let rec peel : List (String × Expr) → Expr → Option Expr
+        | [], g => some g
+        | (x, s) :: xs, .bind .all y s' g => if x == y && sameE s s' then peel xs g else none
+        | _, _ => none
+      match peel xs claim with
+      | some g => stepsGoals base qed known uf ud (hs ++ xs.map fun (x, s) => .new x s) g text ss
+      | none => stepsGoals base qed known uf ud hs claim text ss
+    -- `HAVE e` of `e' => g`: `e` of `e'`, the steps after it of `e'`, their goal `g`
+    | .have_ l e pf => match claim with
+      | .op "=>" [e', g] =>
+        let n := s!"{base}_{leanName l}"
+        proofGoals n known uf ud (hs ++ [.fact e']) e s!"{l}. HAVE {(print e).getD "?"}" pf ++
+          stepsGoals base qed ((l, provedBy n pf) :: known) uf ud (hs ++ [.fact e']) g text ss
+      | _ => stepsGoals base qed known uf ud hs claim text ss
     | .other .. | .define .. => stepsGoals base qed known uf ud hs claim text ss
 end
 
