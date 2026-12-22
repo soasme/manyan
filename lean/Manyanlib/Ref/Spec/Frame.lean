@@ -464,4 +464,153 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
     | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
 
+theorem sugar_op {o : _root_.String} {args : List Expr} (h : SugarNow (.op o args)) :
+    (o = "UNCHANGED" ∧ args.length = 1) ∨ (o = "[A]_" ∧ args.length = 2) ∨ (o = "<<A>>_" ∧ args.length = 2) ∨
+    ∃ a ∈ args, SugarNow a ∧ ¬ (o = "'" ∧ args.length = 1) := by
+  cases h with
+  | unchanged => exact .inl ⟨rfl, rfl⟩
+  | box => exact .inr (.inl ⟨rfl, rfl⟩)
+  | angle => exact .inr (.inr (.inl ⟨rfl, rfl⟩))
+  | arg ha hz hp => exact .inr (.inr (.inr ⟨_, ha, hz, hp⟩))
+
+/-- An operator `primesOut` writes, of arguments none of which is sugar,
+is none. -/
+theorem sugar_write {o : _root_.String} {args : List Expr} (ho : o ≠ "UNCHANGED" ∧ o ≠ "[A]_" ∧ o ≠ "<<A>>_")
+    (h : ∀ a ∈ args, ¬ SugarNow a) : ¬ SugarNow (.op o args) := fun hs => by
+  rcases sugar_op hs with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨a, ha, hz, _⟩
+  · exact ho.1 rfl
+  · exact ho.2.1 rfl
+  · exact ho.2.2 rfl
+  · exact h a ha hz
+
+theorem not_sugar_prime {a : Expr} : ¬ SugarNow (.op "'" [a]) := fun hs => by
+  rcases sugar_op hs with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨_, _, _, hp⟩
+  · exact absurd h (by decide)
+  · exact absurd h (by decide)
+  · exact absurd h (by decide)
+  · exact hp ⟨rfl, rfl⟩
+
+/-- `primesOut` leaves no `UNCHANGED v`, `[A]_v` or `<<A>>_v` out of a prime. -/
+theorem primesOut_sugar : ∀ e : Expr, ¬ SugarNow e.primesOut
+  | .op o args => by
+    by_cases hu : ∃ a, args = [a] ∧ o = "UNCHANGED"
+    · obtain ⟨a, rfl, rfl⟩ := hu
+      rw [Expr.primesOut]
+      refine sugar_write (by decide) fun x hx => ?_
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+      rcases hx with rfl | rfl
+      · exact not_sugar_prime
+      · exact primesOut_sugar a
+    by_cases hb : ∃ a v, args = [a, v] ∧ o = "[A]_"
+    · obtain ⟨a, v, rfl, rfl⟩ := hb
+      rw [Expr.primesOut]
+      refine sugar_write (by decide) fun x hx => ?_
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+      rcases hx with rfl | rfl
+      · exact primesOut_sugar a
+      · refine sugar_write (by decide) fun y hy => ?_
+        simp only [List.mem_cons, List.mem_nil_iff, or_false] at hy
+        rcases hy with rfl | rfl
+        · exact not_sugar_prime
+        · exact primesOut_sugar v
+    by_cases hg : ∃ a v, args = [a, v] ∧ o = "<<A>>_"
+    · obtain ⟨a, v, rfl, rfl⟩ := hg
+      rw [Expr.primesOut]
+      refine sugar_write (by decide) fun x hx => ?_
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+      rcases hx with rfl | rfl
+      · exact primesOut_sugar a
+      · refine sugar_write (by decide) fun y hy => ?_
+        simp only [List.mem_cons, List.mem_nil_iff, or_false] at hy
+        rcases hy with rfl
+        refine sugar_write (by decide) fun w hw => ?_
+        simp only [List.mem_cons, List.mem_nil_iff, or_false] at hw
+        rcases hw with rfl | rfl
+        · exact not_sugar_prime
+        · exact primesOut_sugar v
+    have e : (Expr.op o args).primesOut = .op o (args.map Expr.primesOut) := by
+      rw [Expr.primesOut.eq_def]
+      split <;> simp_all [List.map_attach_eq_pmap]
+    rw [e]; intro h
+    rcases sugar_op h with ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨x, hx, hz, _⟩
+    · obtain ⟨a, ha⟩ := List.length_eq_one_iff.1 (by simpa using hl)
+      exact hu ⟨a, ha, rfl⟩
+    · rcases args with _ | ⟨a, _ | ⟨v, _ | _⟩⟩ <;> simp at hl
+      exact hb ⟨a, v, rfl, rfl⟩
+    · rcases args with _ | ⟨a, _ | ⟨v, _ | _⟩⟩ <;> simp at hl
+      exact hg ⟨a, v, rfl, rfl⟩
+    · obtain ⟨a, ha', rfl⟩ := List.mem_map.1 hx
+      have := List.sizeOf_lt_of_mem ha'
+      exact primesOut_sugar a hz
+  | .bind b y s body => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | bindSet hz => exact primesOut_sugar s hz
+    | bindBody hz => exact primesOut_sugar body hz
+  | .lambda ps body => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | lamBody hz => exact primesOut_sugar body hz
+  | .record fs => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | field hf hz =>
+      obtain ⟨⟨fe, hfe⟩, _, rfl⟩ := List.mem_map.1 hf
+      exact primesOut_sugar fe.2 hz
+  | .recordSet fs => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | fieldSet hf hz =>
+      obtain ⟨⟨fe, hfe⟩, _, rfl⟩ := List.mem_map.1 hf
+      exact primesOut_sugar fe.2 hz
+  | .except f us => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | exceptFcn hz => exact primesOut_sugar f hz
+    | exceptKey hq hk hz =>
+      obtain ⟨⟨q, hq'⟩, _, rfl⟩ := List.mem_map.1 hq
+      obtain ⟨⟨k, hk'⟩, _, rfl⟩ := List.mem_map.1 hk
+      exact primesOut_sugar k hz
+    | exceptVal hq hz =>
+      obtain ⟨⟨q, hq'⟩, _, rfl⟩ := List.mem_map.1 hq
+      exact primesOut_sugar q.2 hz
+  | .letIn y ps d body => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | letDef hz => exact primesOut_sugar d hz
+    | letBody hz => exact primesOut_sugar body hz
+  | .case arms none => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | guard ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact primesOut_sugar a.1 hz
+    | arm ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact primesOut_sugar a.2 hz
+  | .case arms (some o) => by
+    rw [Expr.primesOut]; intro h
+    cases h with
+    | guard ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact primesOut_sugar a.1 hz
+    | arm ha hz =>
+      obtain ⟨⟨a, ha'⟩, _, rfl⟩ := List.mem_map.1 ha
+      exact primesOut_sugar a.2 hz
+    | other hz => exact primesOut_sugar o hz
+  | .name _ | .bool _ | .int _ | .str _ => by unfold Expr.primesOut; intro h; cases h
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (simp; omega)
+    | (subst_vars; simp; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›; cases q;
+       simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
+
 end Manyanlib.Ref.Spec.Model
