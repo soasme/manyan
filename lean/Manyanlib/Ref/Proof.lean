@@ -141,9 +141,10 @@ def defsP : P (List String) := do
 
 /-- `ASSUME h1, ..., hn PROVE g` after its `ASSUME`, as the claim it makes:
 `NEW x \in S` is `\A x \in S :`, `NEW x` and `NEW CONSTANT x` are `\A x :`,
-each other assumption an implication. None of a `NEW` of another kind
-(`VARIABLE`, `ACTION`, an operator). -/
-partial def assumeP : P (Option Expr) := do
+each other assumption an implication: the claim, and what makes a claim
+of its context so. None of a `NEW` of another kind (`VARIABLE`,
+`ACTION`, an operator). -/
+partial def assumeP : P (Option (Expr × (Expr → Expr))) := do
   let mut hs : List (Option (Sum (String × Expr) Expr)) := []
   repeat
     if ← isId "NEW" then
@@ -159,9 +160,19 @@ partial def assumeP : P (Option Expr) := do
   if !(← isId "PROVE") then throw "PROVE"
   let _ ← next
   let g := lower (← expr)
-  pure (hs.foldrM (init := g) fun h g => h.map fun
-    | .inl (x, s) => .bind .all x s g
-    | .inr a => .op "=>" [a, g])
+  let some hs' := hs.mapM id | return none
+  let close (e : Expr) := hs'.foldr (init := e) fun
+    | .inl (x, s), e => .bind .all x s e
+    | .inr a, e => .op "=>" [a, e]
+  pure (some (close g, close))
+
+/-- A proof in the context of an `ASSUME`: each claim of it made so by `close`. -/
+partial def Proof.close (close : Expr → Expr) : Proof → Proof
+  | .steps ss => .steps (ss.map fun
+    | .claim l e pf => .claim l (close e) (pf.close close)
+    | .qed l pf => .qed l (pf.close close)
+    | st => st)
+  | pf => pf
 
 mutual
 /-- A proof of a step of level `n`, or of a theorem (`n = 0`). -/
@@ -196,12 +207,9 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
       out := out ++ [.hide label (← factsP) (← defsP)]
     | .id "ASSUME" =>
       let _ ← next
-      let e ← assumeP
-      -- its own steps would name what it binds free: open
-      match e, ← proofP k with
-      | some e, pf@(.by_ ..) | some e, pf@.obvious | some e, pf@.omitted | some e, pf@.none =>
-        out := out ++ [.claim label e pf]
-      | _, _ => out := out ++ [.other label "ASSUME"]
+      match ← assumeP with
+      | some (e, close) => out := out ++ [.claim label e ((← proofP k).close close)]
+      | none => let _ ← proofP k; out := out ++ [.other label "ASSUME"]
     | .id w =>
       if ["SUFFICES", "CASE", "PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then
         let _ ← next
@@ -233,11 +241,10 @@ partial def theoremsP : P (List Theorem) := do
         else pure none
       if ← isId "ASSUME" then
         let _ ← next
-        -- one of a `NEW` not read, or of steps that would name what it binds free: skipped
-        let e ← assumeP
-        match e, ← proofP 0 with
-        | some _, .steps _ | none, _ => pure ()
-        | some stmt, pf => out := out ++ [({ name, stmt, pf } : Theorem)]
+        -- one of a `NEW` not read: skipped
+        match ← assumeP with
+        | some (stmt, close) => out := out ++ [({ name, stmt, pf := (← proofP 0).close close } : Theorem)]
+        | none => let _ ← proofP 0
       else
       let stmt := lower (← expr)
       out := out ++ [{ name, stmt, pf := ← proofP 0 }]

@@ -2,8 +2,8 @@
 \* open: Wrong
 \* ASSUME ... PROVE, read as the claim it makes: NEW x \in S as
 \* \A x \in S, NEW x as \A x, each other assumption an implication.
-\* Wrong is false (S = {0}); a step whose proof has steps is left open,
-\* and a theorem whose proof has steps is not read.
+\* Wrong is false (S = {0}). The steps of an ASSUME's proof are of its
+\* context: each claim made so, as `\A x \in S : h => claim`.
 EXTENDS Naturals, TLAPS
 THEOREM Sub == ASSUME NEW S, NEW T, S \subseteq T, NEW x \in S PROVE x \in T
   OBVIOUS
@@ -19,9 +19,11 @@ THEOREM Nested == \A p \in {1, 2} : p # 1 => p = 2
   OBVIOUS
 <1> QED
   BY <1>2
-THEOREM Skipped == ASSUME NEW S, NEW x \in S PROVE x \in S
-<1>1. x \in S
+THEOREM Steps == ASSUME NEW S, NEW T, S \subseteq T, NEW x \in S PROVE x \in T \cup S
+<1>1. x \in T
+  OBVIOUS
+<1>2. ASSUME NEW y \in T PROVE y \in T \cup S
   OBVIOUS
 <1> QED
-  BY <1>1
+  BY <1>1, <1>2
 ====

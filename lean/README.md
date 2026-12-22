@@ -1248,9 +1248,9 @@ definition. `MutexLockI` refines `Lock` through
 (TLC: `Init` violated).
 `ASSUME h1, ..., hn PROVE g` is the claim it makes: `NEW x \in S` is
 `\A x \in S :`, `NEW x` (or `NEW CONSTANT x`) `\A x :`, each other
-assumption an implication (`Assume`). One proved by steps is not yet
-read, a step left open and a theorem skipped: its steps name what it
-binds free; so is one with a `NEW` of another kind.
+assumption an implication (`Assume`). The steps of its proof are of
+its context, each claim made so: `\A x \in S : h => claim`. One with a
+`NEW` of another kind is not read (a step left open, a theorem skipped).
 Not yet: operator constants (refused), SF1's premise as
 `[]P /\ [][N]_v => <>ENABLED <<A>>_v`, fairness under `\A`, and a proof
 that `toLtl` writes the formulas `ltlLeadsTo`, `ltlWF` and `ltlSF` are
