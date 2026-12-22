@@ -160,11 +160,25 @@ partial def assumeP : P (Option (List Hyp × Expr)) := do
   repeat
     if ← isId "NEW" then
       let _ ← next
-      if ← isId "CONSTANT" then let _ ← next
-      hs := hs ++ [match lower (← expr) with
-        | .op "\\in" [.name x, s] => some (.new x s)
-        | .name x => some (.new x (.name "$any"))
-        | _ => none]
+      -- `NEW CONSTANT x`; of another kind, or an operator `NEW F(_)`, not read
+      let kind ← match ← peek with
+        | .id k => if ["CONSTANT", "VARIABLE", "STATE", "ACTION", "TEMPORAL"].contains k then
+            do let _ ← next; pure k else pure "CONSTANT"
+        | _ => pure "CONSTANT"
+      let x ← ident
+      if ← isSym "(" then
+        let mut depth := 0
+        repeat
+          let t ← next
+          if t == .sym "(" then depth := depth + 1
+          if t == .sym ")" then depth := depth - 1
+          if depth == 0 || t == .sym "end" then break
+        hs := hs ++ [none]
+      else if ← isSym "\\in" then
+        let _ ← next
+        let set := lower (← expr)
+        hs := hs ++ [if kind == "CONSTANT" then some (.new x set) else none]
+      else hs := hs ++ [if kind == "CONSTANT" then some (.new x (.name "$any")) else none]
     else hs := hs ++ [some (.fact (lower (← expr)))]
     if !(← isSym ",") then break
     let _ ← next
@@ -197,48 +211,55 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
     let t ← peek
     if stepLevel t != some k then break
     let .id label ← next | throw "a step"
-    match ← peek with
-    | .id "QED" =>
-      let _ ← next
-      let pf ← proofP k
-      out := out ++ [.qed label (if lost then .none else pf)]
-      break
-    | .id "USE" => let _ ← next; out := out ++ [.use label (← factsP) (← defsP)]
-    | .id "HIDE" =>
-      let _ ← next
-      out := out ++ [.hide label (← factsP) (← defsP)]
-    | .id "ASSUME" =>
-      let _ ← next
-      let a ← assumeP
-      let pf ← proofP k
-      out := out ++ [match a, lost with
-        | some (hs, g), false => .assume label hs g pf
-        | _, _ => .other label "ASSUME"]
-    | .id "SUFFICES" =>
-      let _ ← next
-      let a ← if ← isId "ASSUME" then do let _ ← next; assumeP
-        else pure (some ([], lower (← expr)))
-      let pf ← proofP k
-      match a, lost with
-      | some (hs, e), false => out := out ++ [.suffices label hs e pf]
-      | _, _ => out := out ++ [.other label "SUFFICES"]; lost := true
-    | .id "CASE" =>
-      let _ ← next
-      let p := lower (← expr)
-      let pf ← proofP k
-      out := out ++ [if lost then .other label "CASE" else .case_ label p pf]
-    | .id w =>
-      if ["PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then
-        let _ ← next
-        -- skipped up to the next step of this level or less
-        repeat
-          let u ← peek
-          if u == .sym "end" || u == .sym "====" || (stepLevel u).any (· ≤ k) then break
-          skip
-        out := out ++ [.other label w]
-      else out := out ++ [← claimP label lost k]
-    | _ => out := out ++ [← claimP label lost k]
+    let qed := (← peek) == .id "QED"
+    -- a step that does not parse (a positional name, a form not read): skipped, open
+    match ← try some <$> stepP label k lost catch _ => pure none with
+    | some (st, l) => out := out ++ [st]; lost := l
+    | none =>
+      repeat
+        let u ← peek
+        if u == .sym "end" || u == .sym "====" || (stepLevel u).any (· ≤ k) then break
+        skip
+      out := out ++ [if qed then .qed label .none else .other label "unread"]
+    if qed then break
   pure out
+
+/-- A step of level `k` after its label, and whether the steps after it are
+of a context not known. -/
+partial def stepP (label : String) (k : Nat) (lost : Bool) : P (ProofStep × Bool) := do
+  match ← peek with
+  | .id "QED" =>
+    let _ ← next
+    let pf ← proofP k
+    pure (.qed label (if lost then .none else pf), lost)
+  | .id "USE" => let _ ← next; pure (.use label (← factsP) (← defsP), lost)
+  | .id "HIDE" =>
+    let _ ← next
+    pure (.hide label (← factsP) (← defsP), lost)
+  | .id "ASSUME" =>
+    let _ ← next
+    let a ← assumeP
+    let pf ← proofP k
+    pure (match a, lost with
+      | some (hs, g), false => .assume label hs g pf
+      | _, _ => .other label "ASSUME", lost)
+  | .id "SUFFICES" =>
+    let _ ← next
+    let a ← if ← isId "ASSUME" then do let _ ← next; assumeP
+      else pure (some ([], lower (← expr)))
+    let pf ← proofP k
+    pure (match a, lost with
+      | some (hs, e), false => (.suffices label hs e pf, false)
+      | _, _ => (.other label "SUFFICES", true))
+  | .id "CASE" =>
+    let _ ← next
+    let p := lower (← expr)
+    let pf ← proofP k
+    pure (if lost then .other label "CASE" else .case_ label p pf, lost)
+  | .id w =>
+    if ["PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then throw w
+    else pure (← claimP label lost k, lost)
+  | _ => pure (← claimP label lost k, lost)
 
 /-- A step `label. e` of level `k` and its proof; open if `lost`. -/
 partial def claimP (label : String) (lost : Bool) (k : Nat) : P ProofStep := do
@@ -258,15 +279,21 @@ partial def theoremsP : P (List Theorem) := do
       let name ← if (← peek 1) == .sym "==" then do
           let x ← ident; let _ ← next; pure (some x)
         else pure none
-      if ← isId "ASSUME" then
-        let _ ← next
-        -- one of a `NEW` not read: skipped
-        match ← assumeP with
-        | some (hyps, goal) => out := out ++ [({ name, hyps, goal, pf := ← proofP 0 } : Theorem)]
-        | none => let _ ← proofP 0
-      else
-      let goal := lower (← expr)
-      out := out ++ [{ name, goal, pf := ← proofP 0 }]
+      -- one that does not parse, or of a `NEW` not read: skipped
+      let t ← try some <$> (do
+          if ← isId "ASSUME" then
+            let _ ← next
+            match ← assumeP with
+            | some (hyps, goal) => pure (some ({ name, hyps, goal, pf := ← proofP 0 } : Theorem))
+            | none => let _ ← proofP 0; pure none
+          else
+            let goal := lower (← expr)
+            pure (some { name, goal, pf := ← proofP 0 }))
+        catch _ => pure none
+      match t with
+      | some (some t) => out := out ++ [t]
+      | some none => pure ()
+      | none => skip
     | _ => skip
   pure out
 
