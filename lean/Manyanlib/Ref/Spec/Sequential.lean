@@ -30,6 +30,7 @@ noncomputable def definedSeq (mods : List Module) : _root_.Nat → Module → Sc
         | some N =>
           let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
             (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
+          let N := twinOf (declaredVars mods n N) N
           let pre := if i.name.isEmpty then "" else i.name ++ "!"
           let names := (((definedSeq mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
           let seen := out.map (·.2.1) ++ ext.map (·.1)
@@ -51,6 +52,7 @@ def namesSeq (mods : List Module) : _root_.Nat → Module → List (Bool × _roo
       | .inr i => match mods.find? (·.name == i.module) with
         | none => out
         | some N =>
+          let N := twinOf (declaredVars mods n N) N
           let pre := if i.name.isEmpty then "" else i.name ++ "!"
           let names := (((namesSeq mods n N).filter (·.1)).map (·.2)).eraseDups
           let seen := out.map (·.2) ++ ext
@@ -96,7 +98,7 @@ theorem namesSeq_eq {mods : List Module} : ∀ (n : _root_.Nat) (m : Module) (σ
         | some N =>
           dsimp only
           have hseen : a.map (·.2.1) = b.map (·.2) := by rw [← r, List.map_map]; rfl
-          rw [List.map_append, r, List.map_map, ih N, hseen]
+          rw [List.map_append, r, List.map_map, ih, hseen]
           congr 1
     · simp only [List.map_map]; rfl
 
@@ -130,7 +132,8 @@ def UnitsFlat (mods : List Module) : _root_.Nat → Module → Prop
     (∀ pre u post, units m = pre ++ u :: post → ∀ y ∈ post.flatMap unitNames, ¬ unitMentions mods n y u) ∧
     (∀ q, .inl q ∈ units m → q.2.1 = [] → ¬ Mentions q.1 q.2.2) ∧
     (∀ x ∈ m.extends_, ∀ e, mods.find? (·.name == x) = some e → UnitsFlat mods n e) ∧
-    (∀ i, .inr i ∈ units m → ∀ N, mods.find? (·.name == i.module) = some N → UnitsFlat mods n N)
+    (∀ i, .inr i ∈ units m → ∀ N, mods.find? (·.name == i.module) = some N →
+      UnitsFlat mods n (twinOf (declaredVars mods n N) N))
 
 /-- Units none of which mentions a definition after it run one by one. -/
 theorem runFold_seq {τ : Type v} {d : τ → List _root_.String} {m : _root_.String → τ → Prop}

@@ -98,6 +98,15 @@ theorem twinOf_none {xs : List _root_.String} {N : Module} (h : ∀ q ∈ N.defs
   rw [reaching_none (fun q hq => by simp [h q hq])]
   rfl
 
+omit M in
+/-- `twinOf` changes no more than the definitions' bodies. -/
+theorem twinOf_fields (xs : List _root_.String) (N : Module) :
+    (twinOf xs N).name = N.name ∧ (twinOf xs N).extends_ = N.extends_ ∧ (twinOf xs N).consts = N.consts ∧
+    (twinOf xs N).vars = N.vars ∧ (twinOf xs N).arities = N.arities ∧ (twinOf xs N).instances = N.instances ∧
+    (twinOf xs N).locals = N.locals ∧ (twinOf xs N).defs.map (·.1) = N.defs.map (·.1) ∧
+    (twinOf xs N).defs.map (·.2.1) = N.defs.map (·.2.1) ∧ (twinOf xs N).defs.length = N.defs.length := by
+  dsimp only [twinOf]; split <;> simp [Function.comp_def]
+
 /-- What a name, or an operator argument, means where `ρ` is in scope. -/
 noncomputable def argMeaning (ρ : Scope U) (e : Expr) : Meaning U :=
   match M.denArgs ρ [e] with
