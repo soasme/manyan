@@ -766,4 +766,35 @@ theorem twin_reads {xs : List _root_.String} {j z : _root_.String} (A : Expr)
     (h : NowMentions z (A.primesOut.primedTo xs j false)) : NowMentions z A ∨ z ∈ outOps :=
   nowMentions_primesOut A (nowMentions_primedTo _ (primesOut_sugar A) h)
 
+/-- A name `e` reads now is among its names, bound or not. -/
+theorem nowMentions_namesIn {z : _root_.String} {e : Expr} (h : NowMentions z e) : z ∈ namesIn e := by
+  induction h with
+  | name => rw [namesIn]; simp
+  | op _ => rw [namesIn]; simp
+  | @arg o args a ha _ _ ih =>
+    rw [namesIn]; exact List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨⟨a, ha⟩, List.mem_attach _ _, ih⟩)
+  | bindName e => rw [namesIn]; simp [e]
+  | bindSet _ ih => rw [namesIn]; simp [ih]
+  | bindBody _ _ ih => rw [namesIn]; simp [ih]
+  | select e => rw [namesIn]; simp [e]
+  | letName e => rw [namesIn]; simp [e]
+  | param hp => rw [namesIn]; simp [hp]
+  | letDef _ ih => rw [namesIn]; simp [ih]
+  | letBody _ _ ih => rw [namesIn]; simp [ih]
+  | @field fs fe hf _ ih => rw [namesIn]; exact List.mem_flatMap.2 ⟨⟨fe, hf⟩, List.mem_attach _ _, ih⟩
+  | @fieldSet fs fe hf _ ih => rw [namesIn]; exact List.mem_flatMap.2 ⟨⟨fe, hf⟩, List.mem_attach _ _, ih⟩
+  | exceptFcn _ ih => rw [namesIn]; exact List.mem_append_left _ ih
+  | @exceptKey f us q k hq hk _ ih =>
+    rw [namesIn]; refine List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨q, hq⟩, List.mem_attach _ _, ?_⟩)
+    exact List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨k, hk⟩, List.mem_attach _ _, ih⟩)
+  | @exceptVal f us q hq _ ih =>
+    rw [namesIn]; exact List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨q, hq⟩, List.mem_attach _ _, List.mem_append_right _ ih⟩)
+  | @guard arms other a ha _ ih =>
+    cases other <;> (rw [namesIn]; exact List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨a, ha⟩, List.mem_attach _ _, List.mem_append_left _ ih⟩))
+  | @arm arms other a ha _ ih =>
+    cases other <;> (rw [namesIn]; exact List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨a, ha⟩, List.mem_attach _ _, List.mem_append_right _ ih⟩))
+  | other _ ih => rw [namesIn]; exact List.mem_append_right _ ih
+  | lamParam hp => rw [namesIn]; exact List.mem_append_left _ hp
+  | lamBody _ ih => rw [namesIn]; exact List.mem_append_right _ ih
+
 end Manyanlib.Ref.Spec.Model
