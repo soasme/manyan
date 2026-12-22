@@ -351,76 +351,131 @@ theorem optionMapM_id {α β} (f : α → Id β) : ∀ o : Option α, Option.map
   | none => rfl
   | some _ => rfl
 
+/-- `UNCHANGED v`, `[A]_v` or `<<A>>_v` outside a prime, whatever the
+names bound around it: what `Expr.primedTo` primes of its own. -/
+inductive SugarNow : Expr → Prop
+  | unchanged {a} : SugarNow (.op "UNCHANGED" [a])
+  | box {a v} : SugarNow (.op "[A]_" [a, v])
+  | angle {a v} : SugarNow (.op "<<A>>_" [a, v])
+  | arg {o : _root_.String} {args : List Expr} {a : Expr} : a ∈ args → SugarNow a →
+      ¬ (o = "'" ∧ args.length = 1) → SugarNow (.op o args)
+  | bindSet {b y s body} : SugarNow s → SugarNow (.bind b y s body)
+  | bindBody {b y s body} : SugarNow body → SugarNow (.bind b y s body)
+  | lamBody {ps e} : SugarNow e → SugarNow (.lambda ps e)
+  | letDef {y ps d body} : SugarNow d → SugarNow (.letIn y ps d body)
+  | letBody {y ps d body} : SugarNow body → SugarNow (.letIn y ps d body)
+  | field {fs : List (_root_.String × Expr)} {fe} : fe ∈ fs → SugarNow fe.2 → SugarNow (.record fs)
+  | fieldSet {fs : List (_root_.String × Expr)} {fe} : fe ∈ fs → SugarNow fe.2 → SugarNow (.recordSet fs)
+  | exceptFcn {f us} : SugarNow f → SugarNow (.except f us)
+  | exceptKey {f} {us : List (List Expr × Expr)} {q k} : q ∈ us → k ∈ q.1 → SugarNow k → SugarNow (.except f us)
+  | exceptVal {f} {us : List (List Expr × Expr)} {q} : q ∈ us → SugarNow q.2 → SugarNow (.except f us)
+  | guard {arms : List (Expr × Expr)} {other a} : a ∈ arms → SugarNow a.1 → SugarNow (.case arms other)
+  | arm {arms : List (Expr × Expr)} {other a} : a ∈ arms → SugarNow a.2 → SugarNow (.case arms other)
+  | other {arms o} : SugarNow o → SugarNow (.case arms (some o))
+
 /-- `mapKids` keeps each constructor, operator and name: what it reads
 now is what its kids do. -/
 theorem nowMentions_mapKids {z : _root_.String} {g : Expr → Expr}
-    (hg : ∀ a, NowMentions z (g a) → NowMentions z a) :
-    ∀ e, NowMentions z (Id.run (e.mapKids (m := Id) (pure <| g ·))) → NowMentions z e
-  | .op o args, h => by
+    (hg : ∀ a, ¬ SugarNow a → NowMentions z (g a) → NowMentions z a) :
+    ∀ e, ¬ SugarNow e → NowMentions z (Id.run (e.mapKids (m := Id) (pure <| g ·))) → NowMentions z e
+  | .op o args, hs, h => by
     simp only [Expr.mapKids, mapM_id_map, Id.run, Functor.map] at h
     cases h with
     | op hq => exact .op hq
     | arg ha hz hp =>
       obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha
-      exact .arg ha' (hg a hz) (by simpa using hp)
-  | .bind b y s body, h => by
+      exact .arg ha' (hg a (fun k => hs (.arg ha' k (by simpa using hp))) hz) (by simpa using hp)
+  | .bind b y s body, hs, h => by
     simp only [Expr.mapKids, Id.run, bind, pure] at h
     cases h with
     | bindName e => exact .bindName e
-    | bindSet hz => exact .bindSet (hg s hz)
-    | bindBody hne hz => exact .bindBody hne (hg body hz)
+    | bindSet hz => exact .bindSet (hg s (fun k => hs (.bindSet k)) hz)
+    | bindBody hne hz => exact .bindBody hne (hg body (fun k => hs (.bindBody k)) hz)
     | select e => exact .select e
-  | .lambda ps body, h => by
+  | .lambda ps body, hs, h => by
     simp only [Expr.mapKids, Id.run, Functor.map] at h
     cases h with
     | lamParam hp => exact .lamParam hp
-    | lamBody hz => exact .lamBody (hg body hz)
-  | .record fs, h => by
+    | lamBody hz => exact .lamBody (hg body (fun k => hs (.lamBody k)) hz)
+  | .record fs, hs, h => by
     simp only [Expr.mapKids, Id.run, Functor.map, bind, pure] at h
     simp only [mapM_id, optionMapM_id] at h
     cases h with
     | field hf hz =>
       obtain ⟨fe, hfe, rfl⟩ := List.mem_map.1 hf
-      exact .field hfe (hg _ hz)
-  | .recordSet fs, h => by
+      exact .field hfe (hg _ (fun k => hs (.field hfe k)) hz)
+  | .recordSet fs, hs, h => by
     simp only [Expr.mapKids, Id.run, Functor.map, bind, pure] at h
     simp only [mapM_id, optionMapM_id] at h
     cases h with
     | fieldSet hf hz =>
       obtain ⟨fe, hfe, rfl⟩ := List.mem_map.1 hf
-      exact .fieldSet hfe (hg _ hz)
-  | .except f us, h => by
+      exact .fieldSet hfe (hg _ (fun k => hs (.fieldSet hfe k)) hz)
+  | .except f us, hs, h => by
     simp only [Expr.mapKids, Id.run, bind, pure] at h
     simp only [mapM_id, optionMapM_id] at h
     · cases h with
-      | exceptFcn hz => exact .exceptFcn (hg f hz)
+      | exceptFcn hz => exact .exceptFcn (hg f (fun k => hs (.exceptFcn k)) hz)
       | exceptKey hq hk hz =>
         obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hq
         obtain ⟨k, hk', rfl⟩ := List.mem_map.1 hk
-        exact .exceptKey hq' hk' (hg k hz)
+        exact .exceptKey hq' hk' (hg k (fun k' => hs (.exceptKey hq' hk' k')) hz)
       | exceptVal hq hz =>
         obtain ⟨q, hq', rfl⟩ := List.mem_map.1 hq
-        exact .exceptVal hq' (hg _ hz)
-  | .letIn y ps d body, h => by
+        exact .exceptVal hq' (hg _ (fun k => hs (.exceptVal hq' k)) hz)
+  | .letIn y ps d body, hs, h => by
     simp only [Expr.mapKids, Id.run, bind, pure] at h
     cases h with
     | letName e => exact .letName e
     | param hp => exact .param hp
-    | letDef hz => exact .letDef (hg d hz)
-    | letBody hne hz => exact .letBody hne (hg body hz)
-  | .case arms other, h => by
+    | letDef hz => exact .letDef (hg d (fun k => hs (.letDef k)) hz)
+    | letBody hne hz => exact .letBody hne (hg body (fun k => hs (.letBody k)) hz)
+  | .case arms other, hs, h => by
     simp only [Expr.mapKids, Id.run, bind, pure] at h
     simp only [mapM_id, optionMapM_id] at h
     cases other with
     | none =>
       cases h with
-      | guard ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .guard ha' (hg _ hz)
-      | arm ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .arm ha' (hg _ hz)
+      | guard ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .guard ha' (hg _ (fun k => hs (.guard ha' k)) hz)
+      | arm ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .arm ha' (hg _ (fun k => hs (.arm ha' k)) hz)
     | some o =>
       cases h with
-      | guard ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .guard ha' (hg _ hz)
-      | arm ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .arm ha' (hg _ hz)
-      | other hz => exact .other (hg o hz)
-  | .name _, h | .bool _, h | .int _, h | .str _, h => by simpa [Expr.mapKids] using h
+      | guard ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .guard ha' (hg _ (fun k => hs (.guard ha' k)) hz)
+      | arm ha hz => obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha; exact .arm ha' (hg _ (fun k => hs (.arm ha' k)) hz)
+      | other hz => exact .other (hg o (fun k => hs (.other k)) hz)
+  | .name _, _, h | .bool _, _, h | .int _, _, h | .str _, _, h => by simpa [Expr.mapKids] using h
+
+/-- `primedTo`, out of primes, renames nothing a sugar-free expression
+reads now: what it reads now, the expression does. -/
+theorem nowMentions_primedTo {xs : List _root_.String} {j z : _root_.String} :
+    ∀ (n : _root_.Nat) (e : Expr), ¬ SugarNow e → NowMentions z (e.primedTo xs j false n) → NowMentions z e
+  | 0, e, _, h => by rwa [Expr.primedTo] at h
+  | n + 1, .name x, _, h => by simpa [Expr.primedTo] using h
+  | n + 1, .op o args, hs, h => by
+    unfold Expr.primedTo at h
+    split at h
+    · rename_i hn; cases hn
+    · rename_i a hn; cases hn
+      cases h with
+      | op hq => exact absurd rfl hq
+      | arg _ _ hp => exact absurd ⟨rfl, rfl⟩ hp
+    · rename_i a hn; cases hn; exact absurd .unchanged hs
+    · rename_i a v hn; cases hn; exact absurd .box hs
+    · rename_i a v hn; cases hn; exact absurd .angle hs
+    · rename_i o' args' _ _ _ _ hn
+      cases hn
+      simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
+      cases h with
+      | op hq => exact .op hq
+      | arg ha hz hp =>
+        obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ha
+        have hp' : ¬ (o = "'" ∧ args.length = 1) := by simpa using hp
+        exact .arg ha' (nowMentions_primedTo n a (fun k => hs (.arg ha' k hp')) hz) hp'
+    · rename_i hn; exact (hn o args rfl).elim
+  | n + 1, .bind .., hs, h | n + 1, .lambda .., hs, h | n + 1, .record _, hs, h
+  | n + 1, .recordSet _, hs, h | n + 1, .except .., hs, h | n + 1, .letIn .., hs, h
+  | n + 1, .case .., hs, h | n + 1, .bool _, hs, h | n + 1, .int _, hs, h | n + 1, .str _, hs, h => by
+    unfold Expr.primedTo at h
+    exact nowMentions_mapKids (fun a ha hz => nowMentions_primedTo n a ha hz) _ hs h
 
 end Manyanlib.Ref.Spec.Model
