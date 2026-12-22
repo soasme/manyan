@@ -458,32 +458,73 @@ partial def conjuncts (m : Module) (ok : String → Bool) (e : Expr) : List Expr
   | e'@(.op "/\\" [a, b]) => if hasTemporal e' then conjuncts m ok a ++ conjuncts m ok b else [e]
   | e' => if hasTemporal e' then [e'] else [e]
 
+/-- A fairness condition: strong or weak, `v`, `A`, and the `x \in s` it
+is of each of, if any. -/
+structure Fair where
+  strong : Bool
+  v : Expr
+  a : Expr
+  bound : Option (String × Expr)
+
 /-- A liveness claim `S => (P ~> Q)`, `S` an `Init` (or none), `[][N]_v`
-and fairness conditions (each strong or weak, its `v` and `A`), its names
-unfolded where they must be. -/
+and fairness conditions, its names unfolded where they must be. -/
 structure Live where
   init : Option Expr
   n : Expr
   v : Expr
-  fair : List (Bool × Expr × Expr)
+  fair : List Fair
   p : Expr
   q : Expr
+  /-- The `x \in s` the claim is of each of, if any: `\A x \in s : P ~> Q`. -/
+  bound : Option (String × Expr)
+
+/-- The scope of `x`'s value `u`. -/
+def boundScope (x : String) : String := s!"(({x.quote}, .exp fun _ => u) :: S M c)"
+
+/-- `u` is in `s`, `SEM` each expression's meaning. -/
+def memText (s : Expr) : String := s!"(∀ m, M.holds (M.mem u (SEM({exprLit s}) m)))"
+
+/-- The meaning of `e`, of the bound `x`'s value `u` if any. -/
+def semOf (b : Option (String × Expr)) (e : Expr) : String :=
+  match b with
+  | some (x, _) => s!"M.den {boundScope x} ({exprLit e})"
+  | none => s!"SEM({exprLit e})"
+
+/-- `t` in parentheses, if of a bound `x`: a hypothesis. -/
+def paren (b : Option (String × Expr)) (t : String) : String := if b.isSome then s!"({t})" else t
+
+/-- `∀ u, u \in s → ` of the bound `x \in s`, if any. -/
+def forallText (b : Option (String × Expr)) : String :=
+  match b with
+  | some (_, s) => s!"∀ u, {memText s} → "
+  | none => ""
 
 /-- The `S => (P ~> Q)` of the claim, if it is one. -/
 def liveShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) : Option Live :=
+  -- `\A x \in s : (S => g)`, of a context, is `S => \A x \in s : g`
+  let e := match unfoldTop m ok e with
+    | .bind .all x s (.op "=>" [sp, g]) => if Spec.Model.allNames sp |>.contains x then e else .op "=>" [sp, .bind .all x s g]
+    | e => e
   match unfoldTop m ok e with
-  | .op "=>" [s, g] => match unfoldTop m ok g with
+  | .op "=>" [s, g] =>
+    let (bound, g) := match unfoldTop m ok g with
+      | .bind .all x s g => (some (x, s), g)
+      | g => (none, g)
+    match unfoldTop m ok g with
     | .op "~>" [p, q] => do
       let cs := conjuncts m ok s
       let box (c : Expr) := match c with | .op "[]" [.op "[A]_" [n, v]] => some (n, v) | _ => none
       let (n, v) ← match cs.filterMap box with | [b] => some b | _ => none
       let fair ← (cs.filter fun c => hasTemporal c && (box c).isNone).mapM fun
-        | .op "WF_" [v, a] => some (false, v, a)
-        | .op "SF_" [v, a] => some (true, v, a)
+        | .op "WF_" [v, a] => some ⟨false, v, a, none⟩
+        | .op "SF_" [v, a] => some ⟨true, v, a, none⟩
+        | .bind .all x s (.op "WF_" [v, a]) => some ⟨false, v, a, some (x, s)⟩
+        | .bind .all x s (.op "SF_" [v, a]) => some ⟨true, v, a, some (x, s)⟩
         | _ => none
       let init ← match cs.filter (!hasTemporal ·) with | [] => some none | [i] => some (some i) | _ => none
-      if ([n, v, p, q] ++ fair.flatMap (fun (_, v, a) => [v, a])).any hasTemporal then none
-      else some { init, n, v, fair, p, q }
+      let sets := (bound :: fair.map (·.bound)).filterMap (·.map (·.2))
+      if ([n, v, p, q] ++ sets ++ fair.flatMap (fun f => [f.v, f.a])).any hasTemporal then none
+      else some { init, n, v, fair, p, q, bound }
     | _ => none
   | _ => none
 
@@ -492,26 +533,32 @@ and the names its proof gives them. -/
 def Live.hyps (l : Live) : List (String × String) :=
   (l.init.map fun i => (s!"M.holds (SEM({exprLit i}) (stepAt b 0))", "H0")).toList ++
   [(s!"(∀ k, M.holds (SEM(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}]) (stepAt b k)))", "Hb")] ++
-  l.fair.zipIdx.map fun ((st, v, a), k) =>
-    (s!"M.{if st then "SF" else "WF"} (SEM({exprLit a})) (SEM({exprLit v})) b", s!"F{k}")
+  l.fair.zipIdx.map fun (f, k) =>
+    (paren f.bound s!"{forallText f.bound}M.{if f.strong then "SF" else "WF"} ({semOf f.bound f.a}) ({semOf f.bound f.v}) b", s!"F{k}")
 
 /-- Its statement, `SEM` each expression's meaning. -/
 def Live.stmt (l : Live) : String :=
-  s!"∀ b, {String.join (l.hyps.map (·.1 ++ " →\n      "))}∀ k, M.holds (SEM({exprLit l.p}) (stepAt b k)) → " ++
-  s!"∃ j, k ≤ j ∧ M.holds (SEM({exprLit l.q}) (stepAt b j))"
+  s!"∀ b, {String.join (l.hyps.map (·.1 ++ " →\n      "))}{forallText l.bound}∀ k, M.holds ({semOf l.bound l.p} (stepAt b k)) → " ++
+  s!"∃ j, k ≤ j ∧ M.holds ({semOf l.bound l.q} (stepAt b j))"
 
 /-- Its statement, of `Ltl.Sat` as the checker reads a temporal formula. -/
 def Live.satStmt (l : Live) : String :=
   let sat (f : String) := s!"({f}).Sat (stepI M) b"
   let hs := (l.init.map fun i => sat s!"Ltl.atom (SEM({exprLit i})) true").toList ++
     [sat s!"ltlBox (SEM(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}]))"] ++
-    l.fair.map fun (st, v, a) => sat s!"{if st then "ltlSF" else "ltlWF"} M (SEM({exprLit a})) (SEM({exprLit v}))"
-  s!"∀ b, {String.join (hs.map (· ++ " →\n      "))}{sat s!"ltlLeadsTo (SEM({exprLit l.p})) (SEM({exprLit l.q}))"}"
+    l.fair.map fun f => paren f.bound (forallText f.bound ++
+      sat s!"{if f.strong then "ltlSF" else "ltlWF"} M ({semOf f.bound f.a}) ({semOf f.bound f.v})")
+  s!"∀ b, {String.join (hs.map (· ++ " →\n      "))}{forallText l.bound}{sat s!"ltlLeadsTo ({semOf l.bound l.p}) ({semOf l.bound l.q})"}"
 
 /-- The expressions its statement reads. -/
 def Live.exprs (l : Live) : List String :=
   (l.init.map fun i => s!"({exprLit i})").toList ++ [s!"(.op \"[A]_\" [{exprLit l.n}, {exprLit l.v}])"] ++
-  l.fair.flatMap (fun (_, v, a) => [s!"({exprLit a})", s!"({exprLit v})"]) ++ [s!"({exprLit l.p})", s!"({exprLit l.q})"]
+  l.fair.flatMap (fun f => match f.bound with
+    | some (_, s) => [s!"({exprLit s})"]
+    | none => [s!"({exprLit f.a})", s!"({exprLit f.v})"]) ++
+  match l.bound with
+  | some (_, s) => [s!"({exprLit s})"]
+  | none => [s!"({exprLit l.p})", s!"({exprLit l.q})"]
 
 /-- The proof of a liveness step from the cited steps: implication, WF1,
 SF1, transitivity or disjunction; else none. A cited leads-to step may
@@ -520,19 +567,36 @@ def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String �
   let same := sameE
   let find (c : Expr) := (facts.find? fun (_, c') => same c' c).map (·.1)
   let hs := " ".intercalate (l.hyps.map (·.2))
-  let intro := s!"intro b {hs} k hk\n  "
+  let uhu := if l.bound.isSome then "u hu " else ""
+  let intro := s!"intro b {hs} {uhu}k hk\n  "
+  let sameB (a b : Option (String × Expr)) := match a, b with
+    | none, none => true
+    | some (x, s), some (y, t) => x == y && same s t
+    | _, _ => false
   -- a cited `S' => (P ~> Q)`, each of whose assumptions the goal has: it, applied to them
   let args (l' : Live) : Option String :=
-    if !same l'.n l.n || !same l'.v l.v then none else
+    if !same l'.n l.n || !same l'.v l.v || !sameB l'.bound l.bound then none else
     let pick (h : String × String) : Option String := (l.hyps.find? fun (u : String × String) => u.1 == h.1).map Prod.snd
     (l'.hyps.mapM pick).map (" ".intercalate ·)
-  let mine : List (String × Live) := lives.filterMap fun (f, l') => (args l').map fun a => (s!"{f} b {a}", l')
+  let mine : List (String × Live) := lives.filterMap fun (f, l') => (args l').map fun a => (s!"{f} b {a} {uhu}", l')
   let lt (p q : Expr) := (mine.find? fun (_, l') => same l'.p p && same l'.q q).map (·.1)
+  -- of each `x \in s`: WF1 or SF1 of a fairness condition of each, premises of each
+  if let some (x, s) := l.bound then
+    let all (e : Expr) := find (.bind .all x s e)
+    let progress := l.fair.zipIdx.findSome? fun (f, k) => if !same f.v l.v || !sameB f.bound l.bound then none else do
+      let f1 ← all (.op "=>" [.op "/\\" [l.p, .op "[A]_" [l.n, l.v]], .op "\\/" [.op "'" [l.p], .op "'" [l.q]]])
+      let f2 ← all (.op "=>" [.op "/\\" [l.p, .op "<<A>>_" [.op "/\\" [l.n, f.a], l.v]], .op "'" [l.q]])
+      let f3 ← all (.op "=>" [l.p, .op "ENABLED" [.op "<<A>>_" [f.a, l.v]]])
+      some (s!"intro b {hs}\n  exact {if f.strong then "sf1a" else "wf1a"} M c (by decide +kernel) (by decide +kernel) " ++
+        s!"(by decide +kernel) (by decide +kernel) h_{f1} h_{f2} h_{f3} b Hb F{k}")
+    if let some pf := progress then return pf
   -- P => Q
-  if let some f := find (.op "=>" [l.p, l.q]) then
+  if let some f := (if l.bound.isSome then none else find (.op "=>" [l.p, l.q])) then
     return s!"{intro}exact imp_lt M c h_{f} b k hk"
   -- WF1 or SF1, of a fairness condition on `<<A>>_v`
-  let progress := l.fair.zipIdx.findSome? fun ((st, v', a), k) => if !same v' l.v then none else do
+  let progress := l.fair.zipIdx.findSome? fun (f, k) =>
+    let (st, v', a) := (f.strong, f.v, f.a)
+    if !same v' l.v || f.bound.isSome || l.bound.isSome then none else do
     let f1 ← find (.op "=>" [.op "/\\" [l.p, .op "[A]_" [l.n, l.v]], .op "\\/" [.op "'" [l.p], .op "'" [l.q]]])
     let f2 ← find (.op "=>" [.op "/\\" [l.p, .op "<<A>>_" [.op "/\\" [l.n, a], l.v]], .op "'" [l.q]])
     let en := Expr.op "ENABLED" [.op "<<A>>_" [a, l.v]]
@@ -549,6 +613,7 @@ def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String �
       s!"obtain ⟨j', hj', hq⟩ := h_{f2} j hr\n  exact ⟨j', Nat.le_trans hj hj', hq⟩"
   if let some pf := trans then return pf
   -- P1 ~> Q, P2 ~> Q
+  if l.bound.isSome then none
   let (p1, p2) ← match l.p with
     | .op "\\/" [p1, p2] => some (p1, p2)
     | _ => none
@@ -936,6 +1001,41 @@ theorem sf1lt \{U : Type} (M : Model U) (c : _root_.String → U) \{n v a p q : 
       ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op \"ENABLED\" [.op \"<<A>>_\" [a, v]]) (stepAt b j))) :
     ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
   progress M c hP hQ h1 h2 b hb (fair_sf (by rw [← den_enabled]; exact h3) hsf)
+
+/-- WF1 of each `x \\in s`: its premises of each, and a fairness condition of each. -/
+theorem wf1a \{U : Type} (M : Model U) (c : _root_.String → U) \{x : _root_.String} \{s n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (hx : x ∉ [\"=>\", \"/\\\\\", \"\\\\/\", \"'\", \"[A]_\", \"<<A>>_\", \"ENABLED\"])
+    (hNv : x ∉ allNames (.op \"[A]_\" [n, v]))
+    (h1 : Valid M c (.bind .all x s (.op \"=>\" [.op \"/\\\\\" [p, .op \"[A]_\" [n, v]], .op \"\\\\/\" [.op \"'\" [p], .op \"'\" [q]]])))
+    (h2 : Valid M c (.bind .all x s (.op \"=>\" [.op \"/\\\\\" [p, .op \"<<A>>_\" [.op \"/\\\\\" [n, a], v]], .op \"'\" [q]])))
+    (h3 : Valid M c (.bind .all x s (.op \"=>\" [p, .op \"ENABLED\" [.op \"<<A>>_\" [a, v]]])))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op \"[A]_\" [n, v]) (stepAt b k)))
+    (hwf : ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.WF (M.den ((x, .exp fun _ => u) :: S M c) a) (M.den ((x, .exp fun _ => u) :: S M c) v) b) :
+    ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.LeadsTo (M.den ((x, .exp fun _ => u) :: S M c) p) (M.den ((x, .exp fun _ => u) :: S M c) q) b := by
+  have hs : ∀ o ∈ [\"=>\", \"/\\\\\", \"\\\\/\", \"'\", \"[A]_\", \"<<A>>_\", \"ENABLED\"],
+      (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
+    decide +kernel
+  exact wf1_all (fun o ho => S_none M c o (hs o ho)) hx
+    (fun u => by unfold S κ; exact statePred_cons_of_check hP x u)
+    (fun u => by unfold S κ; exact statePred_cons_of_check hQ x u) hNv h1 h2 h3 b hb hwf
+
+/-- SF1 of each `x \\in s`. -/
+theorem sf1a \{U : Type} (M : Model U) (c : _root_.String → U) \{x : _root_.String} \{s n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (hx : x ∉ [\"=>\", \"/\\\\\", \"\\\\/\", \"'\", \"[A]_\", \"<<A>>_\", \"ENABLED\"])
+    (hNv : x ∉ allNames (.op \"[A]_\" [n, v]))
+    (h1 : Valid M c (.bind .all x s (.op \"=>\" [.op \"/\\\\\" [p, .op \"[A]_\" [n, v]], .op \"\\\\/\" [.op \"'\" [p], .op \"'\" [q]]])))
+    (h2 : Valid M c (.bind .all x s (.op \"=>\" [.op \"/\\\\\" [p, .op \"<<A>>_\" [.op \"/\\\\\" [n, a], v]], .op \"'\" [q]])))
+    (h3 : Valid M c (.bind .all x s (.op \"=>\" [p, .op \"ENABLED\" [.op \"<<A>>_\" [a, v]]])))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op \"[A]_\" [n, v]) (stepAt b k)))
+    (hsf : ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.SF (M.den ((x, .exp fun _ => u) :: S M c) a) (M.den ((x, .exp fun _ => u) :: S M c) v) b) :
+    ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.LeadsTo (M.den ((x, .exp fun _ => u) :: S M c) p) (M.den ((x, .exp fun _ => u) :: S M c) q) b :=
+  wf1a M c hP hQ hx hNv h1 h2 h3 b hb fun u hu => sf_wf (hsf u hu)
 
 /-- `a => a`, of a context `hs`. -/
 theorem self_imp \{U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (a : Expr)

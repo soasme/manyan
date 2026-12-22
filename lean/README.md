@@ -1227,6 +1227,15 @@ with no fairness on `A1`, leaves only the SF1 step open (TLC finds the
 property violated). `ChainSplit` proves its steps under the fairness each
 uses; `ChainSplitBad`, whose `Spec` has none on `A1`, cannot cite the
 steps that assume it (TLC: violated).
+A claim `S => \A x \in s : P ~> Q` (or `S => (P ~> Q)` under
+`ASSUME NEW x \in s`), and a fairness condition `\A x \in s : WF_v(A)`
+or `SF_v(A)`, are stated of each value `u` in `s`: `P`, `Q`, `A` and `v`
+read with `x` bound to `u` before the module's definitions (`S M c`), as
+`toLtl` reads them for each element of `s`. Such a step is proved by WF1
+or SF1 of a fairness condition of the same `x \in s`, its premises steps
+`ASSUME NEW x \in s PROVE ...` (`wf1_all`, `sf1_all`), or by
+transitivity of such steps. `FairAll` is proved so; `FairAllBad`, its
+fairness of a `Noop`, leaves its `QED` open (TLC finds it violated).
 A refinement `Spec => ASpec`, `Spec` being `Init /\ [][N]_v` and `ASpec`
 `AInit /\ [][AN]_w` (the abstract specification written in definitions of
 the concrete variables), is proved by `refine_rule` of the cited
@@ -1263,7 +1272,8 @@ is proved by `mp` (`closeE_mp`), `e => e` by `self_imp`
 (`closeE_imp_self`): `Suffices`. One with a `NEW` of another kind is not
 read (a step left open, a theorem skipped).
 Not yet: operator constants (refused), SF1's premise as
-`[]P /\ [][N]_v => <>ENABLED <<A>>_v`, fairness under `\A`, and a proof
+`[]P /\ [][N]_v => <>ENABLED <<A>>_v`, the fairness of one element
+(WF1 of `A(t)` by `\A x \in s : WF_v(A(x))`), and a proof
 that `toLtl` writes the formulas `ltlLeadsTo`, `ltlWF` and `ltlSF` are
 (each copied from it: its atoms are `leaf`s, read by `atomIn`).
 

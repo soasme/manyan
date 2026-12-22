@@ -120,4 +120,113 @@ theorem closeE_pick {hs : List Hyp} {ρ : Scope U} {x : _root_.String} {s p g : 
       rw [holds_den_all] at h1 h2 ⊢
       exact fun u hu => ih (cons_none _ hρ (hx y t (.head _))) hx1 (h1 u hu) (h2 u hu)
 
+/-! ## Of each `x \in s` -/
+
+/-- Binding a name `e` does not mention changes nothing. -/
+theorem den_cons_fresh {ρ : Scope U} {y : _root_.String} {w : Meaning U} {e : Expr} (hy : y ∉ allNames e) :
+    M.den ((y, w) :: ρ) e = M.den ρ e :=
+  den_agree e fun z hz => by
+    have hzy : z ≠ y := fun h => hy (h ▸ mentions_allNames hz)
+    show List.lookup z ((y, w) :: ρ) = List.lookup z ρ
+    rw [List.lookup, beq_false_of_ne hzy]
+
+/-- A state predicate of the definitions is one with a constant bound before them. -/
+theorem statePred_cons_of_check {xs : List _root_.String} {c : _root_.String → U}
+    {D : List (_root_.String × List _root_.String × Expr)} {e : Expr} (h : stateOkR? D.reverse e = true)
+    (y : _root_.String) (u : U) :
+    StatePred (M.den ((y, .exp fun _ => u) ::
+      M.scopeOf ((xs.map fun z => (z, Meaning.exp fun _ => c z)) ++ M.preludeScope) D) e) := by
+  have := stateOkR?_sound (M := M) (AllState.append (consts_state xs c) (preludeScope_state (M := M))) D.reverse e h
+  rw [List.reverse_reverse] at this
+  exact den_state e (StateIn.append (L := [(y, .exp fun _ => u)]) (fun x v hv => by
+    simp only [List.lookup] at hv; split at hv <;> cases hv; exact statePred_const u) this (fun _ hx _ => hx))
+
+theorem lookup_cons_none {ρ : Scope U} {y o : _root_.String} {w : Meaning U} (h : ρ.lookup o = none) (hy : o ≠ y) :
+    (((y, w) :: ρ) : Scope U).lookup o = none := by
+  simp only [List.lookup, beq_false_of_ne hy, h]
+
+/-- The progress rule of each `x \in s`: its premises of each give `P ~> Q` of each. -/
+theorem progress_all {ρ : Scope U} {x : _root_.String} {s P Q N A v : Expr}
+    (hρ : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_"], ρ.lookup o = none)
+    (hx : x ∉ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_"])
+    (hP : ∀ u, StatePred (M.den ((x, .exp fun _ => u) :: ρ) P))
+    (hQ : ∀ u, StatePred (M.den ((x, .exp fun _ => u) :: ρ) Q))
+    (hNv : x ∉ allNames (.op "[A]_" [N, v]))
+    (h1 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [.op "/\\" [P, .op "[A]_" [N, v]],
+      .op "\\/" [.op "'" [P], .op "'" [Q]]])) { cur := s', nxt := t }))
+    (h2 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [.op "/\\" [P, .op "<<A>>_" [.op "/\\" [N, A], v]],
+      .op "'" [Q]])) { cur := s', nxt := t }))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ i, M.holds (M.den ρ (.op "[A]_" [N, v]) (stepAt b i)))
+    (hfair : ∀ u, (∀ m, M.holds (M.mem u (M.den ρ s m))) → ∀ i,
+      (∀ j, i ≤ j → M.holds (M.den ((x, .exp fun _ => u) :: ρ) P (stepAt b j))) →
+      ∃ j, i ≤ j ∧ M.holds (M.prim "<<A>>_" [M.den ((x, .exp fun _ => u) :: ρ) A,
+        M.den ((x, .exp fun _ => u) :: ρ) v] (stepAt b j))) :
+    ∀ u, (∀ m, M.holds (M.mem u (M.den ρ s m))) →
+      M.LeadsTo (M.den ((x, .exp fun _ => u) :: ρ) P) (M.den ((x, .exp fun _ => u) :: ρ) Q) b := by
+  intro u hu
+  exact progress_den (fun o ho => lookup_cons_none (hρ o ho) fun e => hx (by rw [← e]; exact ho)) (hP u) (hQ u)
+    (fun s' t => holds_den_all.1 (h1 s' t) u fun _ => hu _)
+    (fun s' t => holds_den_all.1 (h2 s' t) u fun _ => hu _) b
+    (fun i => by rw [den_cons_fresh hNv]; exact hb i) (hfair u hu)
+
+/-- `P => ENABLED <<A>>_v` of each `x \in s`, at a step of `P`. -/
+theorem enabled_all {ρ : Scope U} {x : _root_.String} {s P A v : Expr}
+    (hρ : ∀ o ∈ ["=>", "<<A>>_", "ENABLED"], ρ.lookup o = none) (hx : x ∉ ["=>", "<<A>>_", "ENABLED"])
+    (h3 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [P, .op "ENABLED" [.op "<<A>>_" [A, v]]]))
+      { cur := s', nxt := t }))
+    (u : U) (hu : ∀ m, M.holds (M.mem u (M.den ρ s m))) (s' t : _root_.String → U)
+    (hp : M.holds (M.den ((x, .exp fun _ => u) :: ρ) P { cur := s', nxt := t })) :
+    M.holds (M.prim "ENABLED" [M.prim "<<A>>_" [M.den ((x, .exp fun _ => u) :: ρ) A,
+      M.den ((x, .exp fun _ => u) :: ρ) v]] { cur := s', nxt := t }) := by
+  have l : ∀ o ∈ ["=>", "<<A>>_", "ENABLED"], (((x, Meaning.exp fun _ => u) :: ρ) : Scope U).lookup o = none :=
+    fun o ho => lookup_cons_none (hρ o ho) fun e => hx (by rw [← e]; exact ho)
+  have h := holds_den_all.1 (h3 s' t) u fun _ => hu _
+  rw [den_prim2 (l "=>" (by simp)), den_prim1 (l "ENABLED" (by simp)), den_prim2 (l "<<A>>_" (by simp))] at h
+  exact holds_imp.1 h hp
+
+/-- **WF1 of each `x \in s`.** -/
+theorem wf1_all {ρ : Scope U} {x : _root_.String} {s P Q N A v : Expr}
+    (hρ : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"], ρ.lookup o = none)
+    (hx : x ∉ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"])
+    (hP : ∀ u, StatePred (M.den ((x, .exp fun _ => u) :: ρ) P))
+    (hQ : ∀ u, StatePred (M.den ((x, .exp fun _ => u) :: ρ) Q))
+    (hNv : x ∉ allNames (.op "[A]_" [N, v]))
+    (h1 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [.op "/\\" [P, .op "[A]_" [N, v]],
+      .op "\\/" [.op "'" [P], .op "'" [Q]]])) { cur := s', nxt := t }))
+    (h2 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [.op "/\\" [P, .op "<<A>>_" [.op "/\\" [N, A], v]],
+      .op "'" [Q]])) { cur := s', nxt := t }))
+    (h3 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [P, .op "ENABLED" [.op "<<A>>_" [A, v]]]))
+      { cur := s', nxt := t }))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ i, M.holds (M.den ρ (.op "[A]_" [N, v]) (stepAt b i)))
+    (hwf : ∀ u, (∀ m, M.holds (M.mem u (M.den ρ s m))) →
+      M.WF (M.den ((x, .exp fun _ => u) :: ρ) A) (M.den ((x, .exp fun _ => u) :: ρ) v) b) :
+    ∀ u, (∀ m, M.holds (M.mem u (M.den ρ s m))) →
+      M.LeadsTo (M.den ((x, .exp fun _ => u) :: ρ) P) (M.den ((x, .exp fun _ => u) :: ρ) Q) b := by
+  have s6 : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_"],
+      o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"] := by decide
+  have s3 : ∀ o ∈ ["=>", "<<A>>_", "ENABLED"], o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"] := by
+    decide
+  exact progress_all (fun o ho => hρ o (s6 o ho)) (fun h => hx (s6 x h)) hP hQ hNv h1 h2 b hb
+    fun u hu => fair_wf (enabled_all (fun o ho => hρ o (s3 o ho)) (fun h => hx (s3 x h)) h3 u hu) (hwf u hu)
+
+/-- **SF1 of each `x \in s`**, of `P => ENABLED <<A>>_v`. -/
+theorem sf1_all {ρ : Scope U} {x : _root_.String} {s P Q N A v : Expr}
+    (hρ : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"], ρ.lookup o = none)
+    (hx : x ∉ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"])
+    (hP : ∀ u, StatePred (M.den ((x, .exp fun _ => u) :: ρ) P))
+    (hQ : ∀ u, StatePred (M.den ((x, .exp fun _ => u) :: ρ) Q))
+    (hNv : x ∉ allNames (.op "[A]_" [N, v]))
+    (h1 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [.op "/\\" [P, .op "[A]_" [N, v]],
+      .op "\\/" [.op "'" [P], .op "'" [Q]]])) { cur := s', nxt := t }))
+    (h2 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [.op "/\\" [P, .op "<<A>>_" [.op "/\\" [N, A], v]],
+      .op "'" [Q]])) { cur := s', nxt := t }))
+    (h3 : ∀ s' t, M.holds (M.den ρ (.bind .all x s (.op "=>" [P, .op "ENABLED" [.op "<<A>>_" [A, v]]]))
+      { cur := s', nxt := t }))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ i, M.holds (M.den ρ (.op "[A]_" [N, v]) (stepAt b i)))
+    (hsf : ∀ u, (∀ m, M.holds (M.mem u (M.den ρ s m))) →
+      M.SF (M.den ((x, .exp fun _ => u) :: ρ) A) (M.den ((x, .exp fun _ => u) :: ρ) v) b) :
+    ∀ u, (∀ m, M.holds (M.mem u (M.den ρ s m))) →
+      M.LeadsTo (M.den ((x, .exp fun _ => u) :: ρ) P) (M.den ((x, .exp fun _ => u) :: ρ) Q) b :=
+  wf1_all hρ hx hP hQ hNv h1 h2 h3 b hb fun u hu => sf_wf (hsf u hu)
+
 end Manyanlib.Ref.Spec.Model
