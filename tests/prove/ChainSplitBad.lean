@@ -355,6 +355,13 @@ theorem sf1lt {U : Type} (M : Model U) (c : _root_.String → U) {n v a p q : Ex
     ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
   progress M c hP hQ h1 h2 b hb (fair_sf (by rw [← den_enabled]; exact h3) hsf)
 
+/-- Modus ponens. -/
+theorem mp {U : Type} (M : Model U) (c : _root_.String → U) {e g : Expr}
+    (h1 : Valid M c (.op "=>" [e, g])) (h2 : Valid M c e) : Valid M c g := fun s t => by
+  have h := h1 s t
+  rw [den_prim2 (S_none M c "=>" (by decide +kernel))] at h
+  exact holds_imp.1 h (h2 s t)
+
 /-- `P => Q` gives `P ~> Q`. -/
 theorem imp_lt {U : Type} (M : Model U) (c : _root_.String → U) {p q : Expr}
     (h : Valid M c (.op "=>" [p, q])) (b : _root_.Nat → _root_.String → U) :

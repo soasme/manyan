@@ -1165,7 +1165,7 @@ way).
 
 `manyan-sem prove M.tla` reads `M`'s `THEOREM`s and their proofs
 (`<n>x.` steps, `BY`, `DEF`, `OBVIOUS`, `OMITTED`, `USE`, `HIDE`, `QED`;
-`SUFFICES`, `CASE` and `PICK` are read and left open)
+`ASSUME`/`PROVE`, `SUFFICES`; `CASE` and `PICK` are read and left open)
 and writes a Lean file with one goal for each step, in every model of
 TLAPS's axioms and for any values of the constants its `ASSUME`s hold
 of. A step's goal is of the module's definitions in order (`Valid`, of
@@ -1251,6 +1251,10 @@ definition. `MutexLockI` refines `Lock` through
 assumption an implication (`Assume`). The steps of its proof are of
 its context, each claim made so: `\A x \in S : h => claim`. One with a
 `NEW` of another kind is not read (a step left open, a theorem skipped).
+`SUFFICES e` (or `SUFFICES ASSUME ... PROVE g`, its `e` as above) claims
+`e => G` of the goal `G`; the steps after it, of its context, and their
+QED prove `e`, and `G` is proved of the two by modus ponens (`mp`, as is
+any step that cites `e => claim` and `e`): `Suffices`.
 Not yet: operator constants (refused), SF1's premise as
 `[]P /\ [][N]_v => <>ENABLED <<A>>_v`, fairness under `\A`, and a proof
 that `toLtl` writes the formulas `ltlLeadsTo`, `ltlWF` and `ltlSF` are
