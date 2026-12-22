@@ -9,8 +9,8 @@ THEOREM One == \A n \in Nat : \E m \in Nat : m = n
   OBVIOUS
 <1> QED
   OBVIOUS
-THEOREM Two == \A S : 1 \in S => \E x \in S, y \in {x} : y \in S
-<1>1. SUFFICES ASSUME NEW S, 1 \in S PROVE \E x \in S, y \in {x} : y \in S
+THEOREM Two == \A S : 1 \in S => \E x \in S, y \in S : x \in S /\ y \in S
+<1>1. SUFFICES ASSUME NEW S, 1 \in S PROVE \E x \in S, y \in S : x \in S /\ y \in S
   OBVIOUS
 <1>2. WITNESS 1 \in S, 1
   OBVIOUS
