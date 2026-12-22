@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Induction
+import Manyanlib.Ref.Context
 
 /-! # Liveness: WF1
 
@@ -295,5 +296,62 @@ theorem refine_den {ρ : Scope U} {Init N v Inv AInit AN w : Expr}
   exact refine_rule hI (fun s t h => holds_imp.1 (h1 s t) h) (fun s t h => holds_imp.1 (h2 s t) h)
     (fun s t hi hn => holds_imp.1 (h3 s t) (holds_conj.2 ⟨hi, hn⟩))
     (fun s t hi hn => holds_imp.1 (h4 s t) (holds_conj.2 ⟨hi, hn⟩)) b hb0 hb
+
+/-- `\A x \in s : b` (`\A x : b`, `s` being `$any`). -/
+theorem holds_den_all {ρ : Scope U} {x : _root_.String} {s b : Expr} {m : Moment U} :
+    M.holds (M.den ρ (.bind .all x s b) m) ↔
+      ∀ u, (s ≠ .name "$any" → M.holds (M.mem u (M.den ρ s m))) →
+        M.holds (M.den ((x, .exp fun _ => u) :: ρ) b m) := by
+  by_cases hs : s = .name "$any"
+  · subst hs; conv => lhs; unfold den
+    simp only [↓reduceIte, holds_All]
+    exact ⟨fun h u _ => h u, fun h u => h u fun h => absurd rfl h⟩
+  · have e : (match s with | .name "$any" => true | _ => false) = false := by split <;> simp_all
+    conv => lhs; unfold den
+    simp only [e, Bool.false_eq_true, ↓reduceIte, holds_bAll]
+    exact ⟨fun h u hu => h u (hu hs), fun h u hu => h u fun _ => hu⟩
+
+/-- Modus ponens of a context: what it assumes, `A => G` and `A` give `G`. -/
+theorem closeE_mp {hs : List Hyp} {ρ : Scope U} {A G : Expr} (hρ : ρ.lookup "=>" = none)
+    (hx : ∀ x s, Hyp.new x s ∈ hs → x ≠ "=>") (m : Moment U)
+    (h1 : M.holds (M.den ρ (closeE hs (.op "=>" [A, G])) m))
+    (h2 : M.holds (M.den ρ (closeE hs A) m)) : M.holds (M.den ρ (closeE hs G) m) := by
+  induction hs generalizing ρ with
+  | nil =>
+    simp only [closeE] at h1 h2 ⊢
+    rw [den_prim2 hρ] at h1; exact holds_imp.1 h1 h2
+  | cons h hs ih =>
+    have hx1 : ∀ x s, Hyp.new x s ∈ hs → x ≠ "=>" := fun x s hm => hx x s (.tail _ hm)
+    cases h with
+    | fact a =>
+      simp only [closeE] at h1 h2 ⊢
+      rw [den_prim2 hρ] at h1 h2 ⊢
+      exact holds_imp.2 fun ha => ih hρ hx1 (holds_imp.1 h1 ha) (holds_imp.1 h2 ha)
+    | new x s =>
+      simp only [closeE] at h1 h2 ⊢
+      have hx' : x ≠ "=>" := hx x s (.head _)
+      have hρ' : ∀ u : Exp U, (((x, Meaning.exp u) :: ρ) : Scope U).lookup "=>" = none := fun u => by
+        have : (("=>" : _root_.String) == x) = false := by simpa using Ne.symm hx'
+        simp only [List.lookup, this, hρ]
+      rw [holds_den_all] at h1 h2 ⊢
+      exact fun u hu => ih (hρ' _) hx1 (h1 u hu) (h2 u hu)
+
+/-- `a => a`, of a context. -/
+theorem closeE_imp_self {hs : List Hyp} {ρ : Scope U} {a : Expr} (hρ : ρ.lookup "=>" = none)
+    (hx : ∀ x s, Hyp.new x s ∈ hs → x ≠ "=>") (m : Moment U) :
+    M.holds (M.den ρ (closeE hs (.op "=>" [a, a])) m) := by
+  induction hs generalizing ρ with
+  | nil => simp only [closeE]; rw [den_prim2 hρ]; exact holds_imp.2 id
+  | cons h hs ih =>
+    have hx1 : ∀ x s, Hyp.new x s ∈ hs → x ≠ "=>" := fun x s hm => hx x s (.tail _ hm)
+    cases h with
+    | fact b => simp only [closeE]; rw [den_prim2 hρ]; exact holds_imp.2 fun _ => ih hρ hx1
+    | new x s =>
+      simp only [closeE]
+      have hx' : x ≠ "=>" := hx x s (.head _)
+      have hρ' : ∀ u : Exp U, (((x, Meaning.exp u) :: ρ) : Scope U).lookup "=>" = none := fun u => by
+        have : (("=>" : _root_.String) == x) = false := by simpa using Ne.symm hx'
+        simp only [List.lookup, this, hρ]
+      exact holds_den_all.2 fun u _ => ih (hρ' _) hx1
 
 end Manyanlib.Ref.Spec.Model

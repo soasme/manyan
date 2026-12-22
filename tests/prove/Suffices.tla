@@ -1,8 +1,9 @@
 ---- MODULE Suffices ----
-\* open: Bad_11
+\* open: Bad_11 Cases2_13 Cases2_11_qed
 \* SUFFICES e: the step claims e => the goal, the steps after it and their
 \* QED prove e, of the context of SUFFICES ASSUME, and the goal follows.
-\* Bad's e does not give its goal (p = 3).
+\* Bad's e does not give its goal (p = 3). CASE p proves the goal, p
+\* assumed: Cases2's case p = 2 is false.
 EXTENDS Naturals, TLAPS
 THEOREM Plain == \A S, T : S \subseteq T => \A x \in S : x \in T
 <1>1. SUFFICES ASSUME NEW S, NEW T, S \subseteq T, NEW x \in S PROVE x \in T
@@ -21,4 +22,22 @@ THEOREM Bad == \A p \in {1, 2, 3} : p # 1 => p = 2
   OBVIOUS
 <1> QED
   OBVIOUS
+THEOREM Cases == \A p \in {1, 2, 3} : p # 2 => p = 1 \/ p = 3
+<1>1. SUFFICES ASSUME NEW p \in {1, 2, 3}, p # 2 PROVE p = 1 \/ p = 3
+  OBVIOUS
+<1>2. CASE p = 1
+  OBVIOUS
+<1>3. CASE p = 3
+  OBVIOUS
+<1> QED
+  BY <1>2, <1>3
+THEOREM Cases2 == \A p \in {1, 2, 3} : p = 1 \/ p = 3
+<1>1. SUFFICES ASSUME NEW p \in {1, 2, 3} PROVE p = 1 \/ p = 3
+  OBVIOUS
+<1>2. CASE p = 1
+  OBVIOUS
+<1>3. CASE p = 2
+  OBVIOUS
+<1> QED
+  BY <1>2, <1>3
 ====

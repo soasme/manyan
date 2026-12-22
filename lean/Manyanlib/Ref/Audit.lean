@@ -300,6 +300,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.sf_wf Spec.Model.progress_rule Spec.Model.fair_wf Spec.Model.fair_sf
 #assert_axioms Spec.Model.progress_den Spec.Model.den_prim1 Spec.Model.den_prim2
 #assert_axioms Spec.Model.wf_sat Spec.Model.sf_sat Spec.Model.leadsTo_sat Spec.Model.box_sat Spec.Model.atom_sat
+#assert_axioms Spec.Model.holds_den_all Spec.Model.closeE_mp Spec.Model.closeE_imp_self
 #assert_axioms Spec.Model.refine_rule Spec.Model.refine_den
 #assert_axioms flattenParts_unchecked flattenParts_unchecked' Spec.Model.modSem_flatOk Spec.Model.valScope_consts
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk

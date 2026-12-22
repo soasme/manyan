@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Check
+import Manyanlib.Ref.Context
 import Manyanlib.Ref.Print
 import Manyanlib.Ref.Spec.FlatCheck
 
@@ -48,18 +49,28 @@ inductive ProofStep where
   | qed (label : String) (pf : Proof)
   | use (label : String) (facts : List Fact) (defs : List String)
   | hide (label : String) (facts : List Fact) (defs : List String)
-  /-- `SUFFICES e`: what the steps after it prove, in place of the goal. -/
-  | suffices (label : String) (e : Expr) (pf : Proof)
+  /-- `ASSUME hs PROVE g`. -/
+  | assume (label : String) (hs : List Hyp) (g : Expr) (pf : Proof)
+  /-- `SUFFICES ASSUME hs PROVE e` (`SUFFICES e`, `hs` none): what the steps
+  after it prove, of its context, in place of the goal. -/
+  | suffices (label : String) (hs : List Hyp) (e : Expr) (pf : Proof)
+  /-- `CASE p`: the goal, `p` assumed. -/
+  | case_ (label : String) (p : Expr) (pf : Proof)
   /-- A step of a kind not read: its keyword. -/
   | other (label : String) (kind : String)
   deriving Repr, Inhabited
 end
 
+/-- A theorem: `ASSUME hyps PROVE goal`, or `goal` (`hyps` none). -/
 structure Theorem where
   name : Option String
-  stmt : Expr
+  hyps : List Hyp := []
+  goal : Expr
   pf : Proof
   deriving Repr, Inhabited
+
+/-- What a theorem claims. -/
+def Theorem.stmt (t : Theorem) : Expr := closeE t.hyps t.goal
 
 /-- The tokens with each step label `<n>`, `<n>x`, `<n>x.` made one name. -/
 def stepTokens (ts : Array Token) : Array Token := Id.run do
@@ -141,41 +152,26 @@ def defsP : P (List String) := do
     pure out
   else pure []
 
-/-- `ASSUME h1, ..., hn PROVE g` after its `ASSUME`, as the claim it makes:
-`NEW x \in S` is `\A x \in S :`, `NEW x` and `NEW CONSTANT x` are `\A x :`,
-each other assumption an implication: the claim, and what makes a claim
-of its context so. None of a `NEW` of another kind (`VARIABLE`,
-`ACTION`, an operator). -/
-partial def assumeP : P (Option (Expr × (Expr → Expr))) := do
-  let mut hs : List (Option (Sum (String × Expr) Expr)) := []
+/-- `ASSUME h1, ..., hn PROVE g` after its `ASSUME`: what it assumes, and
+`g`. `NEW x \in S`, `NEW x` and `NEW CONSTANT x` are `\A x`. None of a
+`NEW` of another kind (`VARIABLE`, `ACTION`, an operator). -/
+partial def assumeP : P (Option (List Hyp × Expr)) := do
+  let mut hs : List (Option Hyp) := []
   repeat
     if ← isId "NEW" then
       let _ ← next
       if ← isId "CONSTANT" then let _ ← next
       hs := hs ++ [match lower (← expr) with
-        | .op "\\in" [.name x, s] => some (.inl (x, s))
-        | .name x => some (.inl (x, .name "$any"))
+        | .op "\\in" [.name x, s] => some (.new x s)
+        | .name x => some (.new x (.name "$any"))
         | _ => none]
-    else hs := hs ++ [some (.inr (lower (← expr)))]
+    else hs := hs ++ [some (.fact (lower (← expr)))]
     if !(← isSym ",") then break
     let _ ← next
   if !(← isId "PROVE") then throw "PROVE"
   let _ ← next
   let g := lower (← expr)
-  let some hs' := hs.mapM id | return none
-  let close (e : Expr) := hs'.foldr (init := e) fun
-    | .inl (x, s), e => .bind .all x s e
-    | .inr a, e => .op "=>" [a, e]
-  pure (some (close g, close))
-
-/-- A proof in the context of an `ASSUME`: each claim of it made so by `close`. -/
-partial def Proof.close (close : Expr → Expr) : Proof → Proof
-  | .steps ss => .steps (ss.map fun
-    | .claim l e pf => .claim l (close e) (pf.close close)
-    | .qed l pf => .qed l (pf.close close)
-    | .suffices l e pf => .suffices l (close e) (pf.close close)
-    | st => st)
-  | pf => pf
+  pure ((hs.mapM id).map (·, g))
 
 mutual
 /-- A proof of a step of level `n`, or of a theorem (`n = 0`). -/
@@ -195,8 +191,8 @@ partial def proofP (n : Nat) : P Proof := do
 /-- The steps of level `k`, up to their `QED`. -/
 partial def stepsP (k : Nat) : P (List ProofStep) := do
   let mut out := []
-  -- the context of the `SUFFICES ASSUME`s read: the steps after one are of it
-  let mut close : Option (Expr → Expr) := some id
+  -- after a `SUFFICES` not read, the steps of the level are of a context not known: open
+  let mut lost := false
   repeat
     let t ← peek
     if stepLevel t != some k then break
@@ -205,7 +201,7 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
     | .id "QED" =>
       let _ ← next
       let pf ← proofP k
-      out := out ++ [.qed label (match close with | some c => pf.close c | none => .none)]
+      out := out ++ [.qed label (if lost then .none else pf)]
       break
     | .id "USE" => let _ ← next; out := out ++ [.use label (← factsP) (← defsP)]
     | .id "HIDE" =>
@@ -213,24 +209,26 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
       out := out ++ [.hide label (← factsP) (← defsP)]
     | .id "ASSUME" =>
       let _ ← next
-      match ← assumeP, close with
-      | some (e, c), some cl => out := out ++ [.claim label (cl e) (((← proofP k).close c).close cl)]
-      | _, _ => let _ ← proofP k; out := out ++ [.other label "ASSUME"]
+      let a ← assumeP
+      let pf ← proofP k
+      out := out ++ [match a, lost with
+        | some (hs, g), false => .assume label hs g pf
+        | _, _ => .other label "ASSUME"]
     | .id "SUFFICES" =>
       let _ ← next
-      let e ← if ← isId "ASSUME" then do let _ ← next; assumeP
-        else pure (some (lower (← expr), id))
+      let a ← if ← isId "ASSUME" then do let _ ← next; assumeP
+        else pure (some ([], lower (← expr)))
       let pf ← proofP k
-      match e, close with
-      | some (e, c), some cl =>
-        out := out ++ [.suffices label (cl e) (pf.close cl)]
-        close := some (cl ∘ c)
-      | _, _ =>
-        -- of a `NEW` not read: it and the steps after it open
-        out := out ++ [.other label "SUFFICES"]
-        close := none
+      match a, lost with
+      | some (hs, e), false => out := out ++ [.suffices label hs e pf]
+      | _, _ => out := out ++ [.other label "SUFFICES"]; lost := true
+    | .id "CASE" =>
+      let _ ← next
+      let p := lower (← expr)
+      let pf ← proofP k
+      out := out ++ [if lost then .other label "CASE" else .case_ label p pf]
     | .id w =>
-      if ["CASE", "PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then
+      if ["PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then
         let _ ← next
         -- skipped up to the next step of this level or less
         repeat
@@ -238,17 +236,15 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
           if u == .sym "end" || u == .sym "====" || (stepLevel u).any (· ≤ k) then break
           skip
         out := out ++ [.other label w]
-      else out := out ++ [← claimP label close k]
-    | _ => out := out ++ [← claimP label close k]
+      else out := out ++ [← claimP label lost k]
+    | _ => out := out ++ [← claimP label lost k]
   pure out
 
-/-- A step `label. e` of level `k` and its proof, made of the context `close`. -/
-partial def claimP (label : String) (close : Option (Expr → Expr)) (k : Nat) : P ProofStep := do
+/-- A step `label. e` of level `k` and its proof; open if `lost`. -/
+partial def claimP (label : String) (lost : Bool) (k : Nat) : P ProofStep := do
   let e := lower (← expr)
   let pf ← proofP k
-  pure (match close with
-    | some c => .claim label (c e) (pf.close c)
-    | none => .other label "SUFFICES")
+  pure (if lost then .other label "SUFFICES" else .claim label e pf)
 end
 
 /-- The `THEOREM`s of the tokens of a file, in order. -/
@@ -266,11 +262,11 @@ partial def theoremsP : P (List Theorem) := do
         let _ ← next
         -- one of a `NEW` not read: skipped
         match ← assumeP with
-        | some (stmt, close) => out := out ++ [({ name, stmt, pf := (← proofP 0).close close } : Theorem)]
+        | some (hyps, goal) => out := out ++ [({ name, hyps, goal, pf := ← proofP 0 } : Theorem)]
         | none => let _ ← proofP 0
       else
-      let stmt := lower (← expr)
-      out := out ++ [{ name, stmt, pf := ← proofP 0 }]
+      let goal := lower (← expr)
+      out := out ++ [{ name, goal, pf := ← proofP 0 }]
     | _ => skip
   pure out
 
@@ -509,43 +505,72 @@ partial def provedBy (n : String) : Proof → String
   | _ => n
 
 mutual
-/-- The goals of a proof of `claim`, its Lean name `base`, the facts known
-being `known` (a label or name, and its goal's Lean name), and `USE`d
-being the facts `uf` and the definitions `ud`. -/
-partial def proofGoals (base : String) (known : List (String × String)) (uf ud : List String) (claim : Expr)
-    (text : String) : Proof → List Goal
-  | .steps ss => stepsGoals base s!"{base}_qed" known uf ud claim text ss
+/-- The goals of a proof of `claim` of the context `hs` (`closeE`), its
+Lean name `base`, the facts known being `known` (a label or name, and its
+goal's Lean name), and `USE`d being the facts `uf` and the definitions
+`ud`. -/
+partial def proofGoals (base : String) (known : List (String × String)) (uf ud : List String)
+    (hs : List Hyp) (claim : Expr) (text : String) : Proof → List Goal
+  | .steps ss => stepsGoals base s!"{base}_qed" known uf ud hs claim text ss
   | .by_ fs ds =>
     let facts := (uf ++ factNames known fs).eraseDups
-    [{ name := base, text, claim, facts, defs := (ud ++ ds).eraseDups }]
-  | _ => [{ name := base, text, claim, facts := uf, defs := ud }]
+    [{ name := base, text, claim := closeE hs claim, facts, defs := (ud ++ ds).eraseDups }]
+  | _ => [{ name := base, text, claim := closeE hs claim, facts := uf, defs := ud }]
 
-/-- The goals of the steps `ss` of a proof of `claim`, the goal of their QED named `qed`. -/
-partial def stepsGoals (base qed : String) (known : List (String × String)) (uf ud : List String) (claim : Expr)
-    (text : String) : List ProofStep → List Goal
+/-- The goals of the steps `ss` of a proof of `claim` of the context `hs`,
+the goal of their QED named `qed`. -/
+partial def stepsGoals (base qed : String) (known : List (String × String)) (uf ud : List String)
+    (hs : List Hyp) (claim : Expr) (text : String) : List ProofStep → List Goal
   | [] => []
-  | .claim l e pf :: ss =>
-    let n := s!"{base}_{leanName l}"
-    proofGoals n known uf ud e s!"{l}. {(print e).getD "?"}" pf ++
-      stepsGoals base qed ((l, provedBy n pf) :: known) uf ud claim text ss
-  -- `SUFFICES e`: `e => claim`, and the steps after it of `e`; `claim` of the two
-  | .suffices l e pf :: ss =>
-    let n := s!"{base}_{leanName l}"
-    let sq := s!"{base}_{leanName l}_qed"
-    let rest := stepsGoals base sq ((l, provedBy n pf) :: known) uf ud e text ss
-    proofGoals n known uf ud (.op "=>" [e, claim]) s!"{l}. SUFFICES {(print e).getD "?"}" pf ++ rest ++
-      match ss.findSome? fun | .qed _ pf => some pf | _ => none with
-      | some qpf =>
-        let facts := (uf ++ [provedBy n pf, provedBy sq qpf]).eraseDups
-        [{ name := qed, text := "QED of " ++ text, claim := claim, defs := ud, facts := facts }]
-      | none => []
-  | .qed l pf :: _ => proofGoals qed known uf ud claim s!"{l} QED of {text}" pf
-  | .use _ fs ds :: ss => stepsGoals base qed known (uf ++ factNames known fs) (ud ++ ds) claim text ss
-  | .hide _ fs ds :: ss =>
-    let hid := factNames known fs
-    stepsGoals base qed known (uf.filter (!hid.contains ·)) (ud.filter (!ds.contains ·)) claim text ss
-  | _ :: ss => stepsGoals base qed known uf ud claim text ss
+  | st :: ss =>
+    let goals (l : String) (hs' : List Hyp) (e : Expr) (t : String) (pf : Proof) :=
+      let n := s!"{base}_{leanName l}"
+      proofGoals n known uf ud hs' e s!"{l}. {t}" pf ++
+        stepsGoals base qed ((l, provedBy n pf) :: known) uf ud hs claim text ss
+    match st with
+    | .claim l e pf => goals l hs e ((print e).getD "?") pf
+    | .assume l hs' g pf => goals l (hs ++ hs') g s!"ASSUME ... PROVE {(print g).getD "?"}" pf
+    | .case_ l p pf => goals l (hs ++ [.fact p]) claim s!"CASE {(print p).getD "?"}" pf
+    -- `SUFFICES ASSUME hs' PROVE e`: `(hs' => e) => claim`, the steps after
+    -- it of `e` of `hs'`; `claim` of the two
+    | .suffices l hs' e pf =>
+      let n := s!"{base}_{leanName l}"
+      let sq := s!"{n}_qed"
+      let rest := stepsGoals base sq ((l, provedBy n pf) :: known) uf ud (hs ++ hs') e text ss
+      proofGoals n known uf ud hs (.op "=>" [closeE hs' e, claim]) s!"{l}. SUFFICES {(print e).getD "?"}" pf ++
+        rest ++ match ss.findSome? fun | .qed _ pf => some pf | _ => none with
+        | some qpf =>
+          let facts := (uf ++ [provedBy n pf, provedBy sq qpf]).eraseDups
+          [{ name := qed, text := "QED of " ++ text, claim := closeE hs claim, defs := ud, facts := facts }]
+        | none => []
+    | .qed l pf => proofGoals qed known uf ud hs claim s!"{l} QED of {text}" pf
+    | .use _ fs ds => stepsGoals base qed known (uf ++ factNames known fs) (ud ++ ds) hs claim text ss
+    | .hide _ fs ds =>
+      let hid := factNames known fs
+      stepsGoals base qed known (uf.filter (!hid.contains ·)) (ud.filter (!ds.contains ·)) hs claim text ss
+    | .other .. => stepsGoals base qed known uf ud hs claim text ss
 end
+
+/-- `c = closeE hs (a => a)`: `(hs, a)`. -/
+partial def selfOf (c : Expr) : Option (List Hyp × Expr) :=
+  let same (a b : Expr) := print a == print b
+  match c with
+  | .op "=>" [a, b] => if same a b then some ([], a) else (selfOf b).map fun (hs, a') => (.fact a :: hs, a')
+  | .bind .all x s b => (selfOf b).map fun (hs, a) => (.new x s :: hs, a)
+  | _ => none
+
+/-- `c = closeE hs g`, `c1 = closeE hs (a => g)` and `c2 = closeE hs a`:
+`(hs, a, g)`, for modus ponens of a context. -/
+partial def mpOf (c c1 c2 : Expr) : Option (List Hyp × Expr × Expr) :=
+  let same (a b : Expr) := print a == print b
+  if same c1 (.op "=>" [c2, c]) then some ([], c2, c) else
+  match c, c1, c2 with
+  | .op "=>" [h, c], .op "=>" [h1, c1], .op "=>" [h2, c2] =>
+    if same h h1 && same h h2 then (mpOf c c1 c2).map fun (hs, a, g) => (.fact h :: hs, a, g) else none
+  | .bind .all x s c, .bind .all x1 s1 c1, .bind .all x2 s2 c2 =>
+    if x == x1 && x == x2 && same s s1 && same s s2 then
+      (mpOf c c1 c2).map fun (hs, a, g) => (.new x s :: hs, a, g) else none
+  | _, _, _ => none
 
 /-- The name of the lemma that unfolds `x`. -/
 def lookupName (x : String) : String := s!"«lookup_{x}»"
@@ -755,12 +780,18 @@ theorem sf1lt \{U : Type} (M : Model U) (c : _root_.String → U) \{n v a p q : 
     ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
   progress M c hP hQ h1 h2 b hb (fair_sf (by rw [← den_enabled]; exact h3) hsf)
 
-/-- Modus ponens. -/
-theorem mp \{U : Type} (M : Model U) (c : _root_.String → U) \{e g : Expr}
-    (h1 : Valid M c (.op \"=>\" [e, g])) (h2 : Valid M c e) : Valid M c g := fun s t => by
-  have h := h1 s t
-  rw [den_prim2 (S_none M c \"=>\" (by decide +kernel))] at h
-  exact holds_imp.1 h (h2 s t)
+/-- `a => a`, of a context `hs`. -/
+theorem self_imp \{U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (a : Expr)
+    (hx : (hs.all fun | .new x _ => x != \"=>\" | .fact _ => true) = true) : Valid M c (closeE hs (.op \"=>\" [a, a])) :=
+  fun _ _ => closeE_imp_self (S_none M c \"=>\" (by decide +kernel)) (fun x s hm => by
+    have := List.all_eq_true.1 hx _ hm; simpa using this) _
+
+/-- Modus ponens, of a context `hs`. -/
+theorem mp \{U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (a g : Expr)
+    (hx : (hs.all fun | .new x _ => x != \"=>\" | .fact _ => true) = true)
+    (h1 : Valid M c (closeE hs (.op \"=>\" [a, g]))) (h2 : Valid M c (closeE hs a)) : Valid M c (closeE hs g) :=
+  fun s t => closeE_mp (S_none M c \"=>\" (by decide +kernel)) (fun x s hm => by
+    have := List.all_eq_true.1 hx _ hm; simpa using this) _ (h1 s t) (h2 s t)
 
 /-- `P => Q` gives `P ~> Q`. -/
 theorem imp_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
@@ -791,7 +822,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
     let base := t.name.getD s!"thm{k}"
     let mut stmts : List (String × String × List String × String × List String) := []
     let mut claimOf : List (String × Expr) := []
-    for g in proofGoals base [] [] [] t.stmt s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
+    for g in proofGoals base [] [] [] t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       reads := reads ++ g.claim.uses
       -- a cited step: of its statement, a temporal one's too
       let hyps := g.facts.map fun f => match stmts.find? (·.1 == f) with
@@ -845,14 +876,15 @@ theorem or_lt \{U : Type} (M : Model U) (c : _root_.String → U) \{p q : Expr}
             | none =>
               -- modus ponens, of cited `e => claim` and `e`; else `tla`
               let facts : List (String × Expr) := g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)
-              let same (a b : Expr) := print a == print b
-              let mp : Option (String × String) := facts.findSome? fun (f1 : String × Expr) => match f1.2 with
-                | Expr.op "=>" [e, g'] => if !same g' g.claim || hasTemporal f1.2 then none else
-                  (facts.find? fun (p : String × Expr) => same p.2 e).map fun (p : String × Expr) => (f1.1, p.1)
-                | _ => none
-              match mp with
-              | some (f1, f2) => s!" :=\n  mp M c h_{f1} h_{f2}\n"
-              | none => s!" := by\n  first | tla [{lookups}] | sorry\n"
+              let mp : Option (String × String × List Hyp × Expr × Expr) :=
+                if hasTemporal g.claim then none else facts.findSome? fun (f1 : String × Expr) =>
+                  facts.findSome? fun (f2 : String × Expr) => (mpOf g.claim f1.2 f2.2).map fun r => (f1.1, f2.1, r)
+              let hyps (hs : List Hyp) := reprStr hs |>.replace "Manyanlib.Ref.Hyp." "Hyp." |>.replace "Manyanlib.Ref.Expr." "." |>.replace "Manyanlib.Ref.Binder." "."
+              match mp, selfOf g.claim with
+              | _, some (hs, a) => s!" :=\n  self_imp M c {hyps hs} ({exprLit a}) (by decide +kernel)\n"
+              | some (f1, f2, hs, a, g'), none =>
+                s!" :=\n  mp M c {hyps hs} ({exprLit a}) ({exprLit g'}) (by decide +kernel) h_{f1} h_{f2}\n"
+              | none, none => s!" := by\n  first | tla [{lookups}] | sorry\n"
       match stmt with
       | some st =>
         thms := thms ++
