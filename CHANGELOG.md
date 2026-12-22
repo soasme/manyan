@@ -8,6 +8,11 @@ Unreleased:
   none of whose steps is left open is proved of the module as written; a
   temporal one, of the formula the checker's verdicts read. What it reads
   and writes may change in any release (`lean/README.md`).
+- manyan-sem prove: a generated file refuses a name it does not define
+  (`autoImplicit false`); Lean would take an undefined name as one more
+  hypothesis, and so assume what it should prove. No file this release
+  writes did; `tests/prove/check.sh` fails where a theorem's claim has
+  no `_steps` or `_holds`.
 - manyan-sem: a module that extends a file named as a standard module,
   as SANY's VoteProof does, was refused with "undefined"; its operators
   are now in scope (`tests/ref/localstd`).
