@@ -178,3 +178,6 @@ ExtLocal
 RefineMap
 DefReplaced
 DefValueInst
+ClashSame
+ClashDiffer
+ClashDecl

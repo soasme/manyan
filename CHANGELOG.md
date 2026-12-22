@@ -1,3 +1,12 @@
+Unreleased:
+
+- manyan-sem: where two modules a module extends define one name
+  differently (SANY only warns, each keeping its own), ref took both and
+  could say an invariant holds that TLC and Manyan find violated. It now
+  answers unknown; definitions alike pass. A definition that another
+  extended module has as a CONSTANT or VARIABLE, which SANY rejects, is
+  undefined (`tests/ref/Clash*`).
+
 2026-12-23 0.34.0:
 
 - manyan-sem prove (experimental): `manyan-sem prove M.tla` writes a Lean

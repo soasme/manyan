@@ -73,7 +73,8 @@ theorem okLe_unchecked (mods : List Module) (over : List (String × String)) :
       | (apply okLe_bind; rotate_left; intro)
       | (apply okLe_forIn; intro; intro)
       | (apply okLe_mapM; intro)
-      | split)
+      | split
+      | apply okLe_bind_l) -- `checkClashes`, which the unchecked side has not
 
 /-- Where `flattenParts` flattens a module, it does so without its static checks. -/
 theorem flattenParts_unchecked {mods : List Module} {m fm : Module} {over : List (String × String)} {n : Nat}

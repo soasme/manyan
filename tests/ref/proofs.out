@@ -607,3 +607,9 @@ deadlock proved as written
 DefValueInst
 invariant Inv proved as written
 deadlock proved as written
+ClashSame
+deadlock proved
+ClashDiffer
+unknown: R, which modules ClashDiffer extends define differently
+ClashDecl
+undefined: R, which ClashDecl has as a definition and as a constant or variable

@@ -696,6 +696,19 @@ def instanceDefs (i : Instance) (n : Module) : List (String × List String × Ex
 def interleave {α} (adds : List (Nat × List α)) (xs : List α) : List α :=
   (List.range (xs.length + 1)).flatMap fun j => (adds.filter (·.1 == j)).flatMap (·.2) ++ xs[j]?.toList
 
+/-- What `name` has from two modules it extends, `a` those before `b`.
+SANY rejects a definition of one that is a constant or variable of the
+other. Of two definitions written differently it only warns, each module
+keeping its own, which flattening cannot: `unknown`. -/
+def checkClashes (name : String) (a b : Module) : M Unit := do
+  let decls (k : Module) := k.consts ++ k.vars
+  let both := fun (k k' : Module) => (k.defs.map (·.1)).find? (decls k').contains
+  if let some x := (both a b).orElse fun _ => both b a then
+    undef s!"{x}, which {name} has as a definition and as a constant or variable"
+  for (d, ps, e) in b.defs do
+    if let some (_, ps', e') := a.defs.find? (·.1 == d) then
+      if !(ps == ps' && e.same e') then unknown s!"{d}, which modules {name} extends define differently"
+
 /-- A module without instances, `mods` the modules it may use: those it
 extends declare its names; an instance `I(p) == INSTANCE N WITH v <- e`
 defines `I!D(p, q)` for each definition `D(q)` of `N`, its variables and
@@ -725,6 +738,7 @@ def flattenParts (mods : List Module) (m : Module) (over : List (String × Strin
   for x in m.extends_ do
     if let some e := find x then
       let e := hideLocals (← flattenParts mods e over fuel check)
+      if check then checkClashes m.name out e
       out := { out with consts := e.consts ++ out.consts, vars := e.vars ++ out.vars, arities := e.arities ++ out.arities,
                         defs := out.defs ++ e.defs, assumes := e.assumes ++ out.assumes }
   let ext := out.defs

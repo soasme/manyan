@@ -1,0 +1,3 @@
+---- MODULE ClashDeclared ----
+CONSTANT R
+====
