@@ -99,6 +99,10 @@ theorem twinOf_none {xs : List _root_.String} {N : Module} (h : ∀ q ∈ N.defs
   rfl
 
 omit M in
+/-- Module `N` as an instance of it reads it. -/
+abbrev twinMod (mods : List Module) (n : _root_.Nat) (N : Module) : Module := twinOf (declaredVars mods n N) N
+
+omit M in
 /-- `twinOf` changes no more than the definitions' bodies. -/
 theorem twinOf_fields (xs : List _root_.String) (N : Module) :
     (twinOf xs N).name = N.name ∧ (twinOf xs N).extends_ = N.extends_ ∧ (twinOf xs N).consts = N.consts ∧
@@ -188,7 +192,7 @@ noncomputable def defined (mods : List Module) : _root_.Nat → Module → Scope
           | some N =>
             let σN (ρ : Scope U) : Scope U := (declared mods n N).map (fun c =>
               (c, M.substMeaning (declaredArity mods n N c) ρ ((i.substs.lookup c).getD (.name c)))) ++ M.preludeScope
-            let N := twinOf (declaredVars mods n N) N
+            let N := twinMod mods n N
             let pre := if i.name.isEmpty then "" else i.name ++ "!"
             let names := (((defined mods n N (σN [])).filter (·.1)).map (·.2.1)).eraseDups
             (names.reverse.filter fun x => !seen.contains (pre ++ x)).map (fun x => (!i.isLocal, pre ++ x, M.withParams i.params ρ fun ρ' =>
