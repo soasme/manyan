@@ -573,7 +573,8 @@ def checkScope (mods : List Module) (m : Module) : M Unit := do
         undef s!"{x}, which {d} binds where {m.name} has it already"
     k := k + 1
   let some scope := stdScope mods m | pure ()
-  let own := m.consts ++ m.vars ++ m.defs.map (·.1)
+  -- its own, or of a module it extends or instantiates (a file of a standard module's name)
+  let own := m.consts ++ m.vars ++ m.defs.map (·.1) ++ top ++ (m.instances.flatMap inst).map (·.1)
   for (ps, e) in m.defs.map (·.2) ++ m.assumes.map ([], ·) do
     for o in e.uses do
       if let some x := builtinModule o then

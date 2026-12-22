@@ -30,6 +30,7 @@ Forms
 scope/Trailing
 scope/Inside
 scope/Deep
+localstd/LocalStd
 Assign
 Bag
 BagScope
