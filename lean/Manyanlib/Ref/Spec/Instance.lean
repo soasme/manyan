@@ -103,6 +103,16 @@ omit M in
 abbrev twinMod (mods : List Module) (n : _root_.Nat) (N : Module) : Module := twinOf (declaredVars mods n N) N
 
 omit M in
+/-- Whether no definition of `N` has an `ENABLED`: then an instance reads
+`N` as it is (`noEnabled?_twin`). -/
+def noEnabled? (N : Module) : Bool := N.defs.all fun q => q.2.2.enabledActs.isEmpty
+
+omit M in
+theorem noEnabled?_twin {mods : List Module} {n : _root_.Nat} {N : Module} (h : noEnabled? N = true) :
+    twinMod mods n N = N :=
+  twinOf_none fun q hq => by simpa using List.all_eq_true.1 h q hq
+
+omit M in
 /-- `twinOf` changes no more than the definitions' bodies. -/
 theorem twinOf_fields (xs : List _root_.String) (N : Module) :
     (twinOf xs N).name = N.name ∧ (twinOf xs N).extends_ = N.extends_ ∧ (twinOf xs N).consts = N.consts ∧
