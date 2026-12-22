@@ -903,4 +903,24 @@ theorem scopeOf_frame {isX : _root_.String → Bool} :
     rw [scopeOf_cons, List.foldl_cons, ← ih _ fun q hq => hr q (.tail _ hq)]
     simp only [meaningOf, M.opOf_plain (hr _ (.head _))]
 
+/-- Where an instance marks `ENABLED A` and its scope and twin `t` are
+framed, `atomIn` is `ENABLED t` of the moment itself: the current values
+it gives the marked names `x^j` are read by nothing. -/
+theorem atomIn_marked {ι : _root_.String → U} {κ : Scope U}
+    {defs : List (_root_.String × List _root_.String × Expr)} {ρ : Env} {y t : Expr}
+    {xs : List (_root_.String × _root_.String)} (hm : enabledMarks y = some (xs, t))
+    (hxs : ∀ p ∈ xs, marked? p.1 = true)
+    (hF : FrameIn (fun z => marked? z = true)
+      (M.constScope ι (vals ρ) ++ M.scopeRec (κ ++ M.preludeScope) defs) t) (m : Moment U) :
+    atomIn M ι κ defs ρ (.op "ENABLED" [y]) m =
+      M.ofProp (∃ n, M.holds (semIn M ι κ defs ρ t { cur := m.cur, nxt := n })) := by
+  unfold atomIn
+  simp only [hm]
+  refine congrArg M.ofProp (propext (exists_congr fun n => iff_of_eq (congrArg M.holds
+    (den_frame t hF _ _ ⟨rfl, rfl, fun z hz => ?_⟩))))
+  show (match xs.lookup z with | some w => _ | none => m.cur z) = m.cur z
+  cases h : xs.lookup z with
+  | none => rfl
+  | some w => exact absurd (hxs _ (mem_of_lookup h)) hz
+
 end Manyanlib.Ref.Spec.Model
