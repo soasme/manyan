@@ -309,6 +309,9 @@ def theoremsOf (s : String) : Except String (List Theorem) := do
 def exprLit (e : Expr) : String :=
   (((repr e).pretty 100).replace "Manyanlib.Ref.Expr." ".").replace "Manyanlib.Ref.Binder." "."
 
+/-- `a` and `b` are the same expression (`print` gives none of some). -/
+def sameE (a b : Expr) : Bool := reprStr a == reprStr b
+
 def strsLit (xs : List String) : String := toString (xs.map String.quote)
 
 /-- `m` as a Lean term. -/
@@ -423,7 +426,7 @@ def Live.exprs (l : Live) : List String :=
 SF1, transitivity or disjunction; else none. A cited leads-to step may
 assume less than the goal does: an `Init` or fairness fewer. -/
 def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String × Live)) : Option String := do
-  let same (a b : Expr) := print a == print b
+  let same := sameE
   let find (c : Expr) := (facts.find? fun (_, c') => same c' c).map (·.1)
   let hs := " ".intercalate (l.hyps.map (·.2))
   let intro := s!"intro b {hs} k hk\n  "
@@ -484,7 +487,7 @@ def refShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) :
 /-- Of the cited steps, the four refinement needs: `i => ai`, `i => I`,
 `I /\ [n]_v => I'`, `I /\ [n]_v => [an]_w`. -/
 def refOf (facts : List (String × Expr)) (i n v ai an w : Expr) : Option (Expr × String × String × String × String) := do
-  let find (c : Expr) := (facts.find? fun (_, c') => print c' == print c).map (·.1)
+  let find (c : Expr) := (facts.find? fun (_, c') => sameE c' c).map (·.1)
   let f1 ← find (.op "=>" [i, ai])
   facts.findSome? fun (f2, c2) => match c2 with
     | .op "=>" [i', I] => if print i' != print i then none else do
@@ -496,7 +499,7 @@ def refOf (facts : List (String × Expr)) (i n v ai an w : Expr) : Option (Expr 
 /-- Of the cited steps `(name, claim)`, the three INV1 needs for
 `i /\\ [][n]_v => []p`: `i => I`, `I /\\ [n]_v => I'`, `I => p`. -/
 def inv1Of (facts : List (String × Expr)) (i n v p : Expr) : Option (Expr × String × String × String) :=
-  let same (a b : Expr) := print a == print b
+  let same := sameE
   facts.findSome? fun (f1, c1) => match c1 with
     | .op "=>" [i', I] => if !same i' i then none else do
       let (f2, _) ← facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "'" [I]])
@@ -580,7 +583,7 @@ end
 
 /-- `c = closeE hs (a => a)`: `(hs, a)`. -/
 partial def selfOf (c : Expr) : Option (List Hyp × Expr) :=
-  let same (a b : Expr) := print a == print b
+  let same := sameE
   match c with
   | .op "=>" [a, b] => if same a b then some ([], a) else (selfOf b).map fun (hs, a') => (.fact a :: hs, a')
   | .bind .all x s b => (selfOf b).map fun (hs, a) => (.new x s :: hs, a)
@@ -589,7 +592,7 @@ partial def selfOf (c : Expr) : Option (List Hyp × Expr) :=
 /-- `c = closeE hs g`, `c1 = closeE hs (a => g)` and `c2 = closeE hs a`:
 `(hs, a, g)`, for modus ponens of a context. -/
 partial def mpOf (c c1 c2 : Expr) : Option (List Hyp × Expr × Expr) :=
-  let same (a b : Expr) := print a == print b
+  let same := sameE
   if same c1 (.op "=>" [c2, c]) then some ([], c2, c) else
   match c, c1, c2 with
   | .op "=>" [h, c], .op "=>" [h1, c1], .op "=>" [h2, c2] =>

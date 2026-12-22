@@ -3,7 +3,9 @@
 \* ASSUME ... PROVE, read as the claim it makes: NEW x \in S as
 \* \A x \in S, NEW x as \A x, each other assumption an implication.
 \* Wrong is false (S = {0}). The steps of an ASSUME's proof are of its
-\* context: each claim made so, as `\A x \in S : h => claim`.
+\* context: each claim made so, as `\A x \in S : h => claim`. OpNew (a
+\* NEW operator) is not read; Unparsed's step that does not parse is left
+\* open, its QED proved without it.
 EXTENDS Naturals, TLAPS
 THEOREM Sub == ASSUME NEW S, NEW T, S \subseteq T, NEW x \in S PROVE x \in T
   OBVIOUS
@@ -26,4 +28,11 @@ THEOREM Steps == ASSUME NEW S, NEW T, S \subseteq T, NEW x \in S PROVE x \in T \
   OBVIOUS
 <1> QED
   BY <1>1, <1>2
+THEOREM OpNew == ASSUME NEW F(_), NEW x PROVE F(x) = F(x)
+  OBVIOUS
+THEOREM Unparsed == \A p \in {1} : p = 1
+<1>1. (1, 2)
+  OBVIOUS
+<1> QED
+  BY <1>1
 ====
