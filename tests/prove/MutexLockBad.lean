@@ -544,6 +544,41 @@ theorem sf1lt {U : Type} (M : Model U) (c : _root_.String → U) {n v a p q : Ex
     ∀ k, M.holds (M.den (S M c) p (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) q (stepAt b j)) :=
   progress M c hP hQ h1 h2 b hb (fair_sf (by rw [← den_enabled]; exact h3) hsf)
 
+/-- WF1 of each `x \in s`: its premises of each, and a fairness condition of each. -/
+theorem wf1a {U : Type} (M : Model U) (c : _root_.String → U) {x : _root_.String} {s n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (hx : x ∉ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"])
+    (hNv : x ∉ allNames (.op "[A]_" [n, v]))
+    (h1 : Valid M c (.bind .all x s (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]])))
+    (h2 : Valid M c (.bind .all x s (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]])))
+    (h3 : Valid M c (.bind .all x s (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]])))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k)))
+    (hwf : ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.WF (M.den ((x, .exp fun _ => u) :: S M c) a) (M.den ((x, .exp fun _ => u) :: S M c) v) b) :
+    ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.LeadsTo (M.den ((x, .exp fun _ => u) :: S M c) p) (M.den ((x, .exp fun _ => u) :: S M c) q) b := by
+  have hs : ∀ o ∈ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"],
+      (D.map (·.1) ++ cnames ++ prelude.map (·.1)).contains o = false := by
+    decide +kernel
+  exact wf1_all (fun o ho => S_none M c o (hs o ho)) hx
+    (fun u => by unfold S κ; exact statePred_cons_of_check hP x u)
+    (fun u => by unfold S κ; exact statePred_cons_of_check hQ x u) hNv h1 h2 h3 b hb hwf
+
+/-- SF1 of each `x \in s`. -/
+theorem sf1a {U : Type} (M : Model U) (c : _root_.String → U) {x : _root_.String} {s n v a p q : Expr}
+    (hP : stateOkR? D.reverse p = true) (hQ : stateOkR? D.reverse q = true)
+    (hx : x ∉ ["=>", "/\\", "\\/", "'", "[A]_", "<<A>>_", "ENABLED"])
+    (hNv : x ∉ allNames (.op "[A]_" [n, v]))
+    (h1 : Valid M c (.bind .all x s (.op "=>" [.op "/\\" [p, .op "[A]_" [n, v]], .op "\\/" [.op "'" [p], .op "'" [q]]])))
+    (h2 : Valid M c (.bind .all x s (.op "=>" [.op "/\\" [p, .op "<<A>>_" [.op "/\\" [n, a], v]], .op "'" [q]])))
+    (h3 : Valid M c (.bind .all x s (.op "=>" [p, .op "ENABLED" [.op "<<A>>_" [a, v]]])))
+    (b : _root_.Nat → _root_.String → U) (hb : ∀ k, M.holds (M.den (S M c) (.op "[A]_" [n, v]) (stepAt b k)))
+    (hsf : ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.SF (M.den ((x, .exp fun _ => u) :: S M c) a) (M.den ((x, .exp fun _ => u) :: S M c) v) b) :
+    ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) s m))) →
+      M.LeadsTo (M.den ((x, .exp fun _ => u) :: S M c) p) (M.den ((x, .exp fun _ => u) :: S M c) q) b :=
+  wf1a M c hP hQ hx hNv h1 h2 h3 b hb fun u hu => sf_wf (hsf u hu)
+
 /-- `a => a`, of a context `hs`. -/
 theorem self_imp {U : Type} (M : Model U) (c : _root_.String → U) (hs : List Hyp) (a : Expr)
     (hx : (hs.all fun | .new x _ => x != "=>" | .fact _ => true) = true) : Valid M c (closeE hs (.op "=>" [a, a])) :=
