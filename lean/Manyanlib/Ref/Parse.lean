@@ -214,6 +214,8 @@ structure Parser where
   /-- The definitions `LET RECURSIVE` declares, lifted to the module as the
   instances are, each passed the names bound around it first. -/
   liftedDefs : Array (String × List String × Expr) := #[]
+  /-- Each of those, and how many names it is passed before its parameters. -/
+  liftedRecs : Array (String × Nat) := #[]
   lets : Nat := 0
   /-- The module being read. -/
   module : String := ""
@@ -773,7 +775,8 @@ partial def primary : P Expr := do
           -- not those RECURSIVE declares here: each is the lifted one
           let caps := ((values ++ (← get).scope).filter fun z => !ps.contains z && !recs.contains z).eraseDups
           lifts := lifts.push (x, y, caps)
-          modify fun s => { s with liftedDefs := s.liftedDefs.push (y, caps ++ ps, d), lets := s.lets + 1 }
+          modify fun s => { s with liftedDefs := s.liftedDefs.push (y, caps ++ ps, d),
+                                   liftedRecs := s.liftedRecs.push (y, caps.length), lets := s.lets + 1 }
         else defs := defs.push (x, ps, d)
         values := x :: values
     expect "IN"
@@ -1068,6 +1071,9 @@ structure Module where
   declAt : List (String × Nat) := []
   /-- Its definitions as read (`lower`), whose parts `D!p` names (`select`). -/
   surface : List (String × List String × Expr) := []
+  /-- The operators `RECURSIVE` declares, a `LET`'s too, each with how many
+  names it is passed before its parameters. -/
+  recursive : List (String × Nat) := []
 
 /-- `m` with the definition `x(ps) == e`, `e` as read. -/
 def Module.define (m : Module) (x : String) (ps : List String) (e : Expr) : Module :=
@@ -1207,8 +1213,9 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
         let (f, ps, d) ← definition
         m := m.define f ps d
     m := (← get).liftedDefs.foldl (fun m (x, ps, e) => m.define x ps e)
-      { m with instances := m.instances ++ (← get).lifted.toList.map ({ · with after := m.defs.length }) }
-    modify fun s => { s with lifted := #[], liftedDefs := #[] }
+      { m with instances := m.instances ++ (← get).lifted.toList.map ({ · with after := m.defs.length }),
+               recursive := m.recursive ++ (← get).liftedRecs.toList }
+    modify fun s => { s with lifted := #[], liftedDefs := #[], liftedRecs := #[] }
   -- as SANY: each definition, assumption and substitution uses only what is
   -- defined before it, or what RECURSIVE declares (each name lifted from a LET,
   -- with a `$`, is defined after the definition it is in, and is its own)
@@ -1225,7 +1232,7 @@ partial def moduleP (scope : List (String × String) := []) (path := "") : P (Mo
     if let some u := us.find? fun u => ((defined u).getD 0) > k then
       throw s!"{u} used before it is defined"
   let seen (i : Instance) := { i with module := (scope.lookup i.module).getD i.module }
-  pure ({ m with instances := m.instances.map seen }, inner)
+  pure ({ m with instances := m.instances.map seen, recursive := recursive.map (·, 0) ++ m.recursive }, inner)
 
 /-- The modules of a file: the first, those inside it, and those after
 it, the text between them not read. -/

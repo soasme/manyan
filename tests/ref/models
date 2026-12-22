@@ -31,6 +31,15 @@ scope/Trailing
 scope/Inside
 scope/Deep
 localstd/LocalStd
+recprimed/RecFrame
+recprimed/RecCall
+recprimed/RecLetCall
+recprimed/RecLetRec
+recprimed/RecMutual
+recprimed/RecFair
+recprimed/RecInst
+recprimed/RecActionArg
+recprimed/RecCaptured
 Assign
 Bag
 BagScope

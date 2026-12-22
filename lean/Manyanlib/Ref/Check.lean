@@ -798,12 +798,50 @@ def Module.paramsApart (m : Module) : Module :=
       (x, ps.map new, e.rename fun y => if clash.contains y then
         some fun | none => .name (new y) | some as => .op (new y) as else none) }
 
+/-- Whether the parameter `p` is primed in `e`, as SANY has it: in `e'`
+or `UNCHANGED e`, as a subscript (`[A]_v`, `<<A>>_v`, `WF_v`, `SF_v`),
+or in an argument for a parameter primed in the definition applied, a
+`LET`'s too (`seen` those being read). -/
+partial def primedIn (defs : List (String × List String × Expr)) (seen : List String) (p : String) (e : Expr) : Bool :=
+  go defs [] e
+where
+  /-- Whether `a` mentions `p`, itself or by a `LET` name of no parameters. -/
+  has (lets : List (String × Expr)) (a : Expr) : Bool :=
+    a.uses.any fun y => y == p || (lets.lookup y).any (has (lets.filter (·.1 != y)))
+  go (defs : List (String × List String × Expr)) (lets : List (String × Expr)) : Expr → Bool
+    | .op "'" [a] | .op "UNCHANGED" [a] => has lets a
+    | .op "[A]_" [a, v] | .op "<<A>>_" [a, v] | .op "WF_" [v, a] | .op "SF_" [v, a] => has lets v || go defs lets a
+    | .op f args => args.any (go defs lets) || match defs.find? (·.1 == f) with
+      | some (_, ps, d) => !seen.contains f && (ps.zip args).any fun (q, a) => has lets a && primedIn defs (f :: seen) q d
+      | none => false
+    | .letIn x ps d b => go defs lets d ||
+      if ps.isEmpty then go defs ((x, d) :: lets) b else go ((x, ps, d) :: defs) lets b
+    | e => ((e.mapKids (m := StateM (List Expr)) fun k => do modify (k :: ·); pure k).run []).2.any (go defs lets)
+
+/-- No parameter of a recursive operator primed, as SANY checks: its
+level checking assumes none is ("Argument 1 of recursive operator R is
+primed"). The operators are those `m` and the modules it extends declare
+`RECURSIVE` (`recs`), `fm` the module flattened. -/
+def checkRecursive (fm : Module) (recs : List (String × Nat)) : M Unit := do
+  for (x, k) in recs do
+    let some (_, ps, d) := fm.defs.find? (·.1 == x) | continue
+    for (p, i) in (ps.drop k).zipIdx do
+      if primedIn fm.defs [x] p d then
+        undef s!"argument {i + 1} of the recursive operator {(x.splitOn "$").head!} is primed, which SANY rejects"
+
 /-- `flattenParts` of the modules with the parts of definitions they
-name (`withParts`), parameters named apart (`paramsApart`). -/
-def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) : M Module :=
-  Module.paramsApart <$> match withParts (m :: mods) with
-  | m :: mods => flattenParts mods m over
-  | [] => flattenParts mods m over
+name (`withParts`), parameters named apart (`paramsApart`); no
+parameter of a recursive operator primed (`checkRecursive`). -/
+def flatten (mods : List Module) (m : Module) (over : List (String × String) := []) : M Module := do
+  let fm ← match withParts (m :: mods) with
+    | m :: mods => flattenParts mods m over
+    | [] => flattenParts mods m over
+  -- the modules `m` extends, whose definitions keep their names
+  let rec ext (fuel : Nat) (k : Module) : List Module := match fuel with
+    | 0 => []
+    | fuel + 1 => k :: k.extends_.flatMap fun x => ((mods.find? (·.name == x)).map (ext fuel)).getD []
+  checkRecursive fm ((ext (mods.length + 1) m).flatMap (·.recursive))
+  pure fm.paramsApart
 
 /-- The names of `e` that nothing in `defs` defines, as the model values
 they are in a trace; in a configuration, where `defs` is empty, every

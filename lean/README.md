@@ -179,6 +179,12 @@ body's level with each parameter its argument's, so `LET F(A, B) == A /\
 []B IN F(x = 1, x' = y + 1)` is refused, which SANY misses (`SsLetBox`);
 and `<>(1 * x' = 2)` is, which TLC checks, as its `Naturals` writes `*`
 with a body that uses neither operand.
+No parameter of an operator `RECURSIVE` declares is primed, as SANY
+checks (its level checking assumes none is): in `a'` or `UNCHANGED a`,
+as a subscript, or passed to an operator, a `LET`'s or an instance's,
+that primes it (`recprimed/`). A name a `LET RECURSIVE` operator
+captures is not its parameter (`RecCaptured`). The operators an
+instantiated module declares are not checked.
 
 `I!D` is `D` with the
 substitutions of `I == INSTANCE N WITH v <- e`, and `I(p)!D` those of
