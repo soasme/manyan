@@ -875,4 +875,13 @@ theorem preludeScope_frame :
     AllResp (fun z => marked? z = true) M.preludeScope ∧ M.preludeScope.lookup "'" = none :=
   foldDefs_frame prelude [] (by decide +kernel) (fun _ _ h => by cases h) rfl
 
+/-- Constants' values are framed: each is the same of every moment. -/
+theorem constScope_frame {X : _root_.String → Prop} {ι : _root_.String → U} :
+    ∀ (Γ : List (_root_.String × Val)), (∀ p ∈ Γ, p.1 ≠ "'") →
+      AllResp X (M.constScope ι Γ) ∧ (M.constScope ι Γ).lookup "'" = none
+  | [], _ => ⟨fun _ _ h => (by cases h), rfl⟩
+  | p :: Γ, h => by
+    obtain ⟨hA, h'⟩ := constScope_frame Γ fun q hq => h q (.tail _ hq)
+    exact ⟨AllResp.cons (respE_const _) hA, lookup_cons_prime (h p (.head _)) h'⟩
+
 end Manyanlib.Ref.Spec.Model
