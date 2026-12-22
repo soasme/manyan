@@ -1165,7 +1165,7 @@ way).
 
 `manyan-sem prove M.tla` reads `M`'s `THEOREM`s and their proofs
 (`<n>x.` steps, `BY`, `DEF`, `OBVIOUS`, `OMITTED`, `USE`, `HIDE`, `QED`;
-`SUFFICES`, `ASSUME`/`PROVE`, `CASE` and `PICK` are read and left open)
+`SUFFICES`, `CASE` and `PICK` are read and left open)
 and writes a Lean file with one goal for each step, in every model of
 TLAPS's axioms and for any values of the constants its `ASSUME`s hold
 of. A step's goal is of the module's definitions in order (`Valid`, of
@@ -1246,6 +1246,11 @@ definition. `MutexLockI` refines `Lock` through
 `L == INSTANCE Lock WITH locked <- (owner # 0)`, `Spec => L!Spec`, and
 `MutexLockIBad` (`locked <- (owner = 0)`) leaves `Init => L!Init` open
 (TLC: `Init` violated).
+`ASSUME h1, ..., hn PROVE g` is the claim it makes: `NEW x \in S` is
+`\A x \in S :`, `NEW x` (or `NEW CONSTANT x`) `\A x :`, each other
+assumption an implication (`Assume`). One proved by steps is not yet
+read, a step left open and a theorem skipped: its steps name what it
+binds free; so is one with a `NEW` of another kind.
 Not yet: operator constants (refused), SF1's premise as
 `[]P /\ [][N]_v => <>ENABLED <<A>>_v`, fairness under `\A`, and a proof
 that `toLtl` writes the formulas `ltlLeadsTo`, `ltlWF` and `ltlSF` are

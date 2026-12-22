@@ -139,6 +139,30 @@ def defsP : P (List String) := do
     pure out
   else pure []
 
+/-- `ASSUME h1, ..., hn PROVE g` after its `ASSUME`, as the claim it makes:
+`NEW x \in S` is `\A x \in S :`, `NEW x` and `NEW CONSTANT x` are `\A x :`,
+each other assumption an implication. None of a `NEW` of another kind
+(`VARIABLE`, `ACTION`, an operator). -/
+partial def assumeP : P (Option Expr) := do
+  let mut hs : List (Option (Sum (String × Expr) Expr)) := []
+  repeat
+    if ← isId "NEW" then
+      let _ ← next
+      if ← isId "CONSTANT" then let _ ← next
+      hs := hs ++ [match lower (← expr) with
+        | .op "\\in" [.name x, s] => some (.inl (x, s))
+        | .name x => some (.inl (x, .name "$any"))
+        | _ => none]
+    else hs := hs ++ [some (.inr (lower (← expr)))]
+    if !(← isSym ",") then break
+    let _ ← next
+  if !(← isId "PROVE") then throw "PROVE"
+  let _ ← next
+  let g := lower (← expr)
+  pure (hs.foldrM (init := g) fun h g => h.map fun
+    | .inl (x, s) => .bind .all x s g
+    | .inr a => .op "=>" [a, g])
+
 mutual
 /-- A proof of a step of level `n`, or of a theorem (`n = 0`). -/
 partial def proofP (n : Nat) : P Proof := do
@@ -170,8 +194,16 @@ partial def stepsP (k : Nat) : P (List ProofStep) := do
     | .id "HIDE" =>
       let _ ← next
       out := out ++ [.hide label (← factsP) (← defsP)]
+    | .id "ASSUME" =>
+      let _ ← next
+      let e ← assumeP
+      -- its own steps would name what it binds free: open
+      match e, ← proofP k with
+      | some e, pf@(.by_ ..) | some e, pf@.obvious | some e, pf@.omitted | some e, pf@.none =>
+        out := out ++ [.claim label e pf]
+      | _, _ => out := out ++ [.other label "ASSUME"]
     | .id w =>
-      if ["SUFFICES", "ASSUME", "CASE", "PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then
+      if ["SUFFICES", "CASE", "PICK", "HAVE", "TAKE", "WITNESS", "DEFINE"].contains w then
         let _ ← next
         -- skipped up to the next step of this level or less
         repeat
@@ -199,6 +231,14 @@ partial def theoremsP : P (List Theorem) := do
       let name ← if (← peek 1) == .sym "==" then do
           let x ← ident; let _ ← next; pure (some x)
         else pure none
+      if ← isId "ASSUME" then
+        let _ ← next
+        -- one of a `NEW` not read, or of steps that would name what it binds free: skipped
+        let e ← assumeP
+        match e, ← proofP 0 with
+        | some _, .steps _ | none, _ => pure ()
+        | some stmt, pf => out := out ++ [({ name, stmt, pf } : Theorem)]
+      else
       let stmt := lower (← expr)
       out := out ++ [{ name, stmt, pf := ← proofP 0 }]
     | _ => skip
