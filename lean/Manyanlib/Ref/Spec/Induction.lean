@@ -320,11 +320,11 @@ theorem consts_state (xs : List _root_.String) (c : _root_.String → U) :
   cases e; exact statePred_const _
 
 /-- Whether `e`, in the scope the definitions `R` make (the last first),
-mentions no operator of actions, nor a definition with parameters, nor
-one whose body `stateOkR?` does not hold of. -/
+mentions no operator of actions, nor a definition whose body `stateOkR?`
+does not hold of, nor one that applies itself. -/
 def stateOkR? : List (_root_.String × List _root_.String × Expr) → Expr → Bool
   | [], e => actOps.all fun a => !mentions? a e
-  | (x, ps, d) :: R, e => (!mentions? x e || ps.isEmpty && stateOkR? R d) && stateOkR? R e
+  | (x, ps, d) :: R, e => (!mentions? x e || (ps.isEmpty || !mentions? x d || ps.contains x) && stateOkR? R d) && stateOkR? R e
 
 theorem scopeOf_concat {ρ : Scope U} {A : List (_root_.String × List _root_.String × Expr)} {x : _root_.String}
     {ps : List _root_.String} {d : Expr} : M.scopeOf ρ (A ++ [(x, ps, d)]) =
@@ -344,12 +344,19 @@ theorem stateOkR?_sound {ρ : Scope U} (hρ : AllState ρ) :
     intro y hy
     by_cases hyx : y = x
     · subst hyx
-      rcases hx with hx | ⟨hps, hd⟩
+      rcases hx with hx | ⟨hs, hd⟩
       · rw [mentions?_complete hy] at hx; cases hx
       · refine ⟨fun _ => by simp [List.lookup], fun v hv => ?_⟩
-        simp only [List.lookup, beq_self_eq_true, hps, ite_true, Option.some.injEq] at hv
+        simp only [List.lookup, beq_self_eq_true, ite_true, Option.some.injEq] at hv
         subst hv
-        exact den_state d (stateOkR?_sound hρ R d hd)
+        split
+        · exact den_state d (stateOkR?_sound hρ R d hd)
+        · rename_i hps
+          have hself : ¬ Mentions y d ∨ y ∈ ps := by
+            simp only [hps, Bool.false_eq_true, false_or, List.contains_iff_mem] at hs
+            exact hs.imp (fun h hm => by rw [mentions?_complete hm] at h; cases h) id
+          rw [opOf_plain hself]
+          exact fun as ha => den_state d (StateIn.append (bindParams_state ha) (stateOkR?_sound hρ R d hd) fun _ hx _ => hx)
     · simp only [List.lookup, show (y == x) = false from beq_false_of_ne hyx]
       exact stateOkR?_sound hρ R e hR y hy
 
