@@ -35395,6 +35395,8 @@ static int setup_model(void) {
         }
         if (next) next_expr = next;
     }
+    if (pass == 6 && view_expr && !literal_def(view_expr) && constant_value(view_expr))   /* after the action constraints, as TLC */
+        config_error("The view function %s cannot be a constant.", S(view_expr->def->name));
     if (pass == 1 && symbolic_mode) sym_overrides();
     if (pass == 1) {
         int n;
@@ -35501,7 +35503,6 @@ static int setup_model(void) {
             if (config_check(e, "action constraint")) add_check(&action_constraints, &naction_constraints, e->def, e, root_ctx, e->def->name);
         } else if (strcmp(k, "VIEW") == 0) {
             view_expr = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "view function", 'r');
-            if (!literal_def(view_expr) && constant_value(view_expr)) config_error("The view function %s cannot be a constant.", S(it->name));
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
             /* As TLC: an undefined name is reported, any other error as no set of functions. */

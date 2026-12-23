@@ -20,6 +20,9 @@ Unreleased:
 - A temporal violation TLC reports after a successor that leaves a variable
   out, the finite counterexample its temporal checks stop at once the state
   is added, was missing (#215).
+- A constant VIEW was refused before the properties, constraints and action
+  constraints, where TLC refuses it after them: a trivially false property
+  or a FALSE constraint is TLC's error (#204).
 
 2026-12-23 0.35.0:
 
