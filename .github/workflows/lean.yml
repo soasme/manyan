@@ -60,3 +60,7 @@ jobs:
           mkdir /tmp/cm && curl -fsSL -o /tmp/cm/m.jar https://github.com/tlaplus/CommunityModules/releases/download/202612160103/CommunityModules-deps.jar && (cd /tmp/cm && unzip -q m.jar '*.tla')
           .ci/tb.sh /tmp/tb/source /tmp/tlapm/library:/tmp/cm | tee summary.txt
           cat summary.txt >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tbout
+          path: /tmp/tbout/*.log

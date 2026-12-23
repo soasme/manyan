@@ -10,5 +10,6 @@ for m in $(cat .ci/modules); do
     timeout 3000 lake env lean $OUT/$n.lean > $OUT/$n.log 2>&1; rc=$?
     e=$(grep -c ': error' $OUT/$n.log); o=$(grep -c 'declaration uses .sorry.' $OUT/$n.log)
     echo "$n generated rc=$rc errors=$e sorries=$o secs=$(( $(date +%s) - s ))"
+    grep ': error' $OUT/$n.log | sed 's/^[^ ]*lean:[0-9]*:[0-9]*: //' | cut -c1-160 | sort | uniq -c | sort -rn | head -8 | sed 's/^/    /' 
   else echo "$n NOT generated: $(head -c 200 $OUT/$n.gen)"; fi
 done
