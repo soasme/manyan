@@ -514,11 +514,11 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Odds {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Odds { cur := s, nxt := t }) := by
-  first | tla [«lookup_Even»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Even»]) | sorry
 
 /-- Odds, of its steps, in the module's definitions. -/
 theorem Odds_steps {U : Type} (M : Model U) (c : Consts U)
@@ -533,11 +533,11 @@ theorem Odds_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Odds (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Odds_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Least {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Least { cur := s, nxt := t }) := by
-  first | tla [«lookup_Min»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Min»]) | sorry
 
 /-- Least, of its steps, in the module's definitions. -/
 theorem Least_steps {U : Type} (M : Model U) (c : Consts U)
@@ -552,11 +552,11 @@ theorem Least_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Least (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Least_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Halves {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Halves { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 /-- Halves, of its steps, in the module's definitions. -/
 theorem Halves_steps {U : Type} (M : Model U) (c : Consts U)
@@ -571,11 +571,11 @@ theorem Halves_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Halves (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Halves_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Truncates {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Truncates { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 /-- Truncates, of its steps, in the module's definitions. -/
 theorem Truncates_steps {U : Type} (M : Model U) (c : Consts U)

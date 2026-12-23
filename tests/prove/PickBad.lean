@@ -527,17 +527,17 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Each_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Each_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Each_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Each_11_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 theorem Each_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -593,19 +593,19 @@ theorem Both_12 {U : Type} (M : Model U) (c : Consts U)
     (.op "{}" [.int 2])
     (.op "<" [.name "x", .name "y"]))) (by decide +kernel)
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Both_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Both_12 : ∀ s t, M.holds (M.den (S M c) claim_Both_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_13 { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Both_12 s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Both_12 s t; tla_bounded 4000000 (tla [])) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Both_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Both_13 : ∀ s t, M.holds (M.den (S M c) claim_Both_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_12_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Both_13 s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Both_13 s t; tla_bounded 4000000 (tla [])) | sorry
 
 theorem Both_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

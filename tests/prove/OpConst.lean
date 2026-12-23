@@ -502,18 +502,18 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Closed_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Closed_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_FS»] | (intro s t; have := hA s t; tla [«lookup_FS»]) | sorry
+  first | tla_bounded 4000000 (tla [«lookup_FS»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_FS»])) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Closed_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Closed_11 : ∀ s t, M.holds (M.den (S M c) claim_Closed_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Closed_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Closed_11 s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Closed_11 s t; tla_bounded 4000000 (tla [])) | sorry
 
 /-- Closed, of its steps, in the module's definitions. -/
 theorem Closed_steps {U : Type} (M : Model U) (c : Consts U)
@@ -528,17 +528,17 @@ theorem Closed_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Closed_qed (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Closed_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Init»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Init»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Next», «lookup_FS»] | (intro s t; have := hA s t; tla [«lookup_Next», «lookup_FS»]) | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_FS»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_Next», «lookup_FS»])) | sorry
 
 theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
@@ -572,11 +572,11 @@ theorem Safety_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "x"]) (by decide +kernel), sem_eq M c (.op "\\in" [.name "x", .name "S"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Safety_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Wrong {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wrong { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 /-- Wrong, of its steps, in the module's definitions. -/
 theorem Wrong_steps {U : Type} (M : Model U) (c : Consts U)

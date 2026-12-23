@@ -1290,7 +1290,7 @@ of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`; the third not
 needed where `P` is `I`) is proved by `inv1`; any other is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 4000000
-heartbeats. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
+heartbeats; a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
 `Append` and `\o` give (`Spec/TlaSeq.lean`; `tests/prove/SeqFacts`). Where `grind` fails,
 integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 `*`, `\div` and `%` (by a literal divisor), the orders and `IF`, and

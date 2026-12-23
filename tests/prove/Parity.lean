@@ -673,11 +673,11 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Double {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Double { cur := s, nxt := t }) := by
-  first | tla [«lookup_Even»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Even»]) | sorry
 
 /-- Double, of its steps, in the module's definitions. -/
 theorem Double_steps {U : Type} (M : Model U) (c : Consts U)
@@ -692,11 +692,11 @@ theorem Double_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Double (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Double_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Either {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Either { cur := s, nxt := t }) := by
-  first | tla [«lookup_Even», «lookup_Odd»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Even», «lookup_Odd»]) | sorry
 
 /-- Either, of its steps, in the module's definitions. -/
 theorem Either_steps {U : Type} (M : Model U) (c : Consts U)
@@ -711,11 +711,11 @@ theorem Either_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Either (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Either_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Least {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Least { cur := s, nxt := t }) := by
-  first | tla [«lookup_Min»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Min»]) | sorry
 
 /-- Least, of its steps, in the module's definitions. -/
 theorem Least_steps {U : Type} (M : Model U) (c : Consts U)
@@ -730,11 +730,11 @@ theorem Least_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Least (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Least_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Floor {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Floor { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 /-- Floor, of its steps, in the module's definitions. -/
 theorem Floor_steps {U : Type} (M : Model U) (c : Consts U)
@@ -749,11 +749,11 @@ theorem Floor_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Floor (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Floor_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Below {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Below { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 /-- Below, of its steps, in the module's definitions. -/
 theorem Below_steps {U : Type} (M : Model U) (c : Consts U)
