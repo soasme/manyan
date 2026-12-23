@@ -25,6 +25,12 @@ def config_set(text, table, key, value):
     return text
 
 
+def seeds(corpus):
+    """The [seeds] table of a corpus's configuration, without its comments."""
+    table = re.search(r"(?ms)^\[seeds\]\n(.*?)^\[", (corpus / "config.toml").read_text()).group(1)
+    return ", ".join(line for line in table.splitlines() if line and not line.startswith("#"))
+
+
 def campaign(a):
     fz, corpus = a.fuzztla, a.corpus.resolve()
     how, temporal = a.how.split("-")[0], a.how.endswith("-temporal")
@@ -50,11 +56,9 @@ def campaign(a):
         ["-memory", "2G", "-workers", "1", "-deadlock", "-config", "{config}", "{module}"]))
     text = config_set(text, "workflow.tlc", "max_heap_mb", "1024")
     databases = [str(fz.resolve() / "signatures" / n) for n in ("all-defects.toml", "manyan-defects.toml")]
-    if how == "mt":
-        databases += [str(fz.resolve() / "signatures/metamorphic-defects.toml")]
     text = config_set(text, "workflow.inputs", "known_defects", json.dumps(databases))
     path.write_text(text)
-    print("seeds:", re.search(r"(?ms)^\[seeds\]\n(.*?)\n\n", text).group(1), flush=True)
+    print("seeds:", seeds(corpus), flush=True)
     run = subprocess.Popen([fz / "bin/fuzztla", "run", "--corpus", corpus, "--max-cpus=%d" % cpus],
                            start_new_session=True)
     try:
@@ -78,7 +82,7 @@ def prune(a):
     for f in a.corpus.glob("[0-9]*/*"):
         if f not in keep:
             f.unlink()
-    subprocess.run(["rm", "-rf", a.corpus / "tools", a.corpus / ".work"], check=True)
+    subprocess.run(["rm", "-rf", a.corpus / "tools"], check=True)
 
 
 class Checkers:
@@ -341,8 +345,7 @@ def find(a):
         print("%d reproduce, %d ways" % (sum(map(bool, differ)), len(groups)))
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             findings = pool.map(lambda g: (g[0], signed(checkers, g[1], g[2], a.seconds)), chosen)
-            seeds = re.search(r"(?ms)^\[seeds\]\n(.*?)\n\n", (corpus / "config.toml").read_text()).group(1)
-            report["findings"] = [{**f, "entry": entry[:8], "campaign": a.name, "seeds": seeds}
+            report["findings"] = [{**f, "entry": entry[:8], "campaign": a.name, "seeds": seeds(corpus)}
                                   for entry, f in findings if f]
     a.out.write_text(json.dumps(report, indent=1))
     for f in report["findings"]:
@@ -363,7 +366,8 @@ def title(finding):
 
 
 def body(finding, versions, run):
-    cut = lambda out: "\n".join(out.strip().splitlines()[:60])
+    noise = re.compile(r"TLC2 Version|Warning: Please run|\(Use the -nowarning|Running |Parsing file|Semantic processing|Linting of")
+    cut = lambda out: "\n".join([l for l in out.strip().splitlines() if not noise.match(l)][:60])
     return """Manyan and TLC disagree on this module. FuzzTLA generated it and `tests/fuzztla.py` minimised it.
 
 ```tla
@@ -391,7 +395,7 @@ Manyan (`manyan -memory 2G -workers 1 -deadlock -config M.cfg M.tla`) exits %d:
 - Run: %s
 """ % (finding["module"].strip(), finding["cfg"].strip(), finding["exits"][0], cut(finding["tlc_output"]),
         finding["exits"][1], cut(finding["manyan_output"]), versions, finding["campaign"], finding["entry"],
-        finding["seeds"].replace("\n", ", "), run)
+        finding["seeds"], run)
 
 
 def known_modules(fz, repo):
