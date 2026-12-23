@@ -1,4 +1,4 @@
----- MODULE InvParam ----
+---- MODULE InvOp ----
 \* open:
 \* An invariant that reads a state through an operator with a parameter:
 \* `Small(x)`, as Paxos's `Inv` reads `VotedFor(a, b, v)`.

@@ -4,18 +4,18 @@ import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
 import Manyanlib.Ref.Spec.ToLtl
 
-/-! Goals of the theorems of module InvParam, one for each step of their
+/-! Goals of the theorems of module InvOp, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
 
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
-namespace InvParam
+namespace InvOp
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 
 def m : Module :=
-  { name := "InvParam", extends_ := ["Naturals", "TLAPS"], consts := [], vars := ["x"],
+  { name := "InvOp", extends_ := ["Naturals", "TLAPS"], consts := [], vars := ["x"],
     arities := [], locals := [], declAt := [("x", 0)],
     instances := [],
     assumes := [],
@@ -547,4 +547,4 @@ theorem Stays_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
     (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
     (Stays_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
 
-end InvParam
+end InvOp
