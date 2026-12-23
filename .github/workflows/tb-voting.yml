@@ -6,7 +6,7 @@ name: tb-voting
 on:
   push:
     branches: [tb-paxos]
-    paths: [".github/workflows/tb-voting.yml"]
+    paths: [".github/workflows/tb-voting.yml", ".github/tb-probe.py"]
   workflow_dispatch:
 
 permissions:
