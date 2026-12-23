@@ -57,5 +57,6 @@ jobs:
       - run: |
           git clone -q --depth 1 https://github.com/specular-org/TLAPS-Bench /tmp/tb
           git clone -q --depth 1 https://github.com/tlaplus/tlapm /tmp/tlapm
-          .ci/tb.sh /tmp/tb/source /tmp/tlapm/library | tee summary.txt
+          mkdir /tmp/cm && curl -fsSL -o /tmp/cm/m.jar https://github.com/tlaplus/CommunityModules/releases/download/202612160103/CommunityModules-deps.jar && (cd /tmp/cm && unzip -q m.jar '*.tla')
+          .ci/tb.sh /tmp/tb/source /tmp/tlapm/library:/tmp/cm | tee summary.txt
           cat summary.txt >> $GITHUB_STEP_SUMMARY
