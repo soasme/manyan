@@ -1,31 +1,7 @@
 Finished computing initial states: 1 distinct state generated.
-Error: TLC threw an unexpected exception.
-This was probably caused by an error in the spec or model.
-See the User Output or TLC Console for clues to what happened.
-The exception was a java.lang.RuntimeException
-: Attempted to check equality of integer 1 with non-integer:
-"a"
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
-/\ x = 0
-/\ y = 0
-
-State 2: <Step line 11, col 9 to line 11, col 41 of module pairs_40>
-/\ x = 1
-/\ y = 0
-
-Error: The error occurred when TLC was evaluating the nested
-expressions at the following positions:
-0. Line 17, column 8 to line 17, column 183 in pairs_40
-1. Line 17, column 18 to line 17, column 183 in pairs_40
-2. Line 17, column 19 to line 17, column 177 in pairs_40
-3. Line 17, column 38 to line 17, column 173 in pairs_40
-4. Line 17, column 54 to line 17, column 165 in pairs_40
-5. Line 17, column 112 to line 17, column 165 in pairs_40
-6. Line 17, column 115 to line 17, column 163 in pairs_40
-7. Line 17, column 129 to line 17, column 152 in pairs_40
-8. Line 17, column 132 to line 17, column 138 in pairs_40
-
+Error: Evaluating postcondition Post at line 19, col 9 to line 19, col 117 of module pairs_40 failed.
+Attempted to compute cardinality of the value
+1
 2 states generated, 1 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 1.
-exit 75
+exit 10

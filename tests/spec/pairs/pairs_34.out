@@ -1,5 +1,26 @@
-Error: Evaluating assumption line 21, col 8 to line 21, col 147 of module pairs_34 failed.
-Attempted to select nonexistent field "b" from the record
-[a |-> 1]
-line 21, col 59 to line 21, col 69 of module pairs_34
-exit 10
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 18, column 12 to line 18, column 112 in pairs_34
+1. Line 18, column 21 to line 18, column 112 in pairs_34
+2. Line 18, column 22 to line 18, column 103 in pairs_34
+3. Line 18, column 46 to line 18, column 94 in pairs_34
+4. Line 18, column 47 to line 18, column 88 in pairs_34
+5. Line 10, column 13 to line 10, column 50 in pairs_34
+6. Line 10, column 16 to line 10, column 21 in pairs_34
+7. Line 10, column 16 to line 10, column 16 in pairs_34
+8. Line 18, column 54 to line 18, column 86 in pairs_34
+9. Line 18, column 68 to line 18, column 75 in pairs_34
+
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = s1
+
+3 states generated, 2 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

@@ -1,3 +1,4 @@
-Error: Evaluating assumption line 18, col 8 to line 18, col 91 of module pairs_38 failed.
-Overflow when computing 2147483647+1
-exit 10
+Error: Property line 16, col 30 to line 16, col 34 of module pairs_38 is violated by the initial state:
+/\ x = 0
+/\ y = 0
+exit 13

@@ -15,32 +15,34 @@ python3 tests/pairs/pairs.py run --tlc "java -cp tla2tools.jar tlc2.TLC" --shard
 python3 tests/pairs/pairs.py report shard-*.json --out coverage.json --docs docs/pairs.md
 ```
 
-The table below is from the first run (commit c5e190e16, next-0.36 at
-9d0b3348b). That run counted as covered some features an error had kept TLC from
-reaching, and its failing pairs include differences since traced to the runner.
+The table below is from commit 3bffbf56d (CI run 51369757045). The nine specs
+whose failures that run did not match to an issue were rerun after a fix to the
+runner, and their rows replaced. Every failing pair comes from a filed issue,
+listed in [known.toml](../tests/pairs/known.toml). `manyan-sem` gave a verdict
+to compare on 79 of the specs, and 67 had a behavior to validate.
 
 <!-- table -->
 
 | groups | legal pairs | covered | failing |
 |---|---:|---:|---:|
-| config x config | 106 | 106 | 20 |
-| config x engine | 128 | 126 | 45 |
-| config x errors | 224 | 224 | 27 |
-| config x language | 399 | 399 | 0 |
-| config x place | 192 | 192 | 9 |
-| config x properties | 256 | 240 | 12 |
-| engine x errors | 112 | 91 | 29 |
-| engine x language | 200 | 198 | 0 |
-| engine x place | 96 | 94 | 25 |
-| engine x properties | 128 | 120 | 10 |
-| errors x language | 350 | 332 | 0 |
-| errors x place | 168 | 154 | 22 |
-| errors x properties | 224 | 210 | 10 |
-| language x language | 136 | 134 | 0 |
-| language x place | 300 | 298 | 0 |
-| language x properties | 400 | 374 | 0 |
-| place x properties | 189 | 175 | 5 |
-| properties x properties | 28 | 26 | 1 |
-| all | 3636 | 3493 | 215 |
+| config x config | 106 | 106 | 3 |
+| config x engine | 128 | 126 | 20 |
+| config x errors | 224 | 224 | 1 |
+| config x language | 415 | 414 | 1 |
+| config x place | 224 | 211 | 1 |
+| config x properties | 256 | 255 | 0 |
+| engine x errors | 112 | 86 | 20 |
+| engine x language | 208 | 207 | 4 |
+| engine x place | 112 | 109 | 32 |
+| engine x properties | 128 | 126 | 0 |
+| errors x language | 364 | 353 | 2 |
+| errors x place | 196 | 181 | 19 |
+| errors x properties | 224 | 217 | 0 |
+| language x language | 153 | 153 | 0 |
+| language x place | 364 | 361 | 2 |
+| language x properties | 416 | 411 | 0 |
+| place x properties | 215 | 189 | 0 |
+| properties x properties | 28 | 28 | 0 |
+| all | 3873 | 3757 | 105 |
 
-1186 specs. Triples of errors, properties and configuration: 6707 of 7984 covered.
+1202 specs. Triples of errors, properties and configuration: 6300 of 7984 covered.

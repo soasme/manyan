@@ -1,38 +1,7 @@
-Finished computing initial states: 1 distinct state generated.
-Error: TLC threw an unexpected exception.
-This was probably caused by an error in the spec or model.
-See the User Output or TLC Console for clues to what happened.
-The exception was a java.lang.RuntimeException
-: Attempted to select nonexistent field "b" from the record
-[a |-> 1]
-line 10, col 97 to line 10, col 107 of module pairs_11
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
-/\ x = 0
-/\ y = 0
-
-State 2: <Step line 10, col 9 to line 10, col 171 of module pairs_11>
-/\ x = 1
-/\ y = 0
-
-Error: The error occurred when TLC was evaluating the nested
-expressions at the following positions:
-0. Line 13, column 42 to line 13, column 53 in pairs_11
-1. Line 13, column 42 to line 13, column 45 in pairs_11
-2. Line 10, column 9 to line 10, column 171 in pairs_11
-3. Line 10, column 9 to line 10, column 157 in pairs_11
-4. Line 10, column 9 to line 10, column 143 in pairs_11
-5. Line 10, column 9 to line 10, column 13 in pairs_11
-6. Line 7, column 11 to line 7, column 26 in pairs_11
-7. Line 7, column 11 to line 7, column 17 in pairs_11
-8. Line 4, column 10 to line 4, column 16 in Helper
-9. Line 10, column 18 to line 10, column 143 in pairs_11
-10. Line 10, column 19 to line 10, column 137 in pairs_11
-11. Line 10, column 38 to line 10, column 133 in pairs_11
-12. Line 10, column 53 to line 10, column 126 in pairs_11
-13. Line 10, column 83 to line 10, column 118 in pairs_11
-14. Line 10, column 97 to line 10, column 107 in pairs_11
-
-2 states generated, 2 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 2.
-exit 255
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Model checking completed. No error has been found.
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0

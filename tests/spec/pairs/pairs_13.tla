@@ -1,30 +1,34 @@
-\* error=head_of_empty, expr=sequence_operators, carrier=set_map, place=init, property=always_eventually, fairness=weak, view=on, symmetry=on, constraint=on, replacement=scoped_constant, instance=unnamed, alias=on, postcondition=on
+\* error=missing_field, expr=strings, carrier=fold, place=invariant, property=action_violated, fairness=strong, view=on, symmetry=on, constraint=on, action_constraint=cuts, replacement=constant, instance=extends, alias=on, postcondition=on
 ---- MODULE pairs_13 ----
-EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
+EXTENDS Integers, Sequences, FiniteSets, TLC, Bags, FiniteSetsExt, Helper
 CONSTANT S
 VARIABLES x, y, z
-INSTANCE Helper
+B == INSTANCE Helper
 LimR == 1
-Bad(n) == n < 2 \/ n = 2
+Bad(n) == B!Ok(n) \/ n \in {2, 3}
 vars == <<x, y, z>>
-Init == x = 0 /\ y = (CHOOSE a2 \in {Head(Tail(<<0>> \o Append(<<>>, (IF 1 = 1 THEN Head(SubSeq(<<0>>, 2, 1)) ELSE 1 % 2)))) : a3 \in {0}} : TRUE) /\ z \in S
+Init == x = 0 /\ y = 0 /\ z \in S
 Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
 Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
 Next == Step \/ Reset
-Spec == Init /\ [][Next]_vars /\ WF_vars(Step /\ TRUE)
+Spec == Init /\ [][Next]_vars /\ SF_vars(Step /\ TRUE)
 Sym == Permutations(S)
-Prop == []<>(x >= 0 /\ TRUE)
+Val == (FoldSet(LAMBDA p1, p2 : (IF "a" \o "b" = "ab" /\ Len("ab") = 2 THEN (IF x = 1 THEN [a |-> x].b ELSE x % 2) ELSE 0) + p2, 0, {x})) = x % 2
+Prop == [][x' > x /\ TRUE]_vars
 View == <<x % 2, y>>
 Con == x <= 2 /\ TRUE
+ACon == x' # 2 /\ TRUE
 Alias == [x |-> x, y |-> y]
 Post == TLCGet("stats").distinct > 0 /\ TRUE
 ====
 SPECIFICATION Spec
 CONSTANT S = {s1, s2}
 SYMMETRY Sym
-CONSTANT Lim <- [Helper] LimR
+CONSTANT Lim <- LimR
+INVARIANT Val
 PROPERTY Prop
 VIEW View
 CONSTRAINT Con
+ACTION_CONSTRAINT ACon
 ALIAS Alias
 POSTCONDITION Post

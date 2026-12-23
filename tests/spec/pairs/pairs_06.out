@@ -1,20 +1,30 @@
-Error: Attempted to compute the value of an expression of form
-CHOOSE x \in S: P, but no element of S satisfied P.
-line 11, col 68 to line 11, col 96 of module pairs_06
-Error: The error occurred when TLC was evaluating the nested
-expressions at the following positions:
-0. Line 11, column 9 to line 11, column 203 in pairs_06
-1. Line 11, column 9 to line 11, column 192 in pairs_06
-2. Line 11, column 9 to line 11, column 13 in pairs_06
-3. Line 11, column 18 to line 11, column 192 in pairs_06
-4. Line 11, column 23 to line 11, column 191 in pairs_06
-5. Line 11, column 23 to line 11, column 188 in pairs_06
-6. Line 11, column 25 to line 11, column 183 in pairs_06
-7. Line 11, column 28 to line 11, column 114 in pairs_06
-8. Line 11, column 53 to line 11, column 114 in pairs_06
-9. Line 11, column 54 to line 11, column 107 in pairs_06
-10. Line 11, column 68 to line 11, column 96 in pairs_06
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Temporal property Prop was violated.
 
-0 states generated, 0 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 0.
-exit 75
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = s1
+
+State 2: <Step line 13, col 9 to line 13, col 59 of module pairs_06>
+/\ x = 1
+/\ y = 0
+/\ z = s2
+
+State 3: <Step line 13, col 9 to line 13, col 59 of module pairs_06>
+/\ x = 2
+/\ y = 1
+/\ z = s1
+
+State 4: Stuttering
+Error: Evaluating postcondition Post at line 22, col 9 to line 22, col 308 of module pairs_06 failed.
+Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 22, col 135 to line 22, col 163 of module pairs_06
+5 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 13

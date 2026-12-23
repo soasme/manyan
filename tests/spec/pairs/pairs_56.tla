@@ -1,29 +1,28 @@
-\* error=divide_by_zero, expr=case, carrier=operator_argument, place=property, property=leadsto_holds, view=on, symmetry=on, replacement=scoped_constant, instance=extends, alias=on, postcondition=on
+\* error=failing_argument, expr=bags, carrier=record, place=invariant, property=always_eventually, fairness=strong, view=on, symmetry=on, action_constraint=cuts, replacement=constant, instance=unnamed
 ---- MODULE pairs_56 ----
-EXTENDS Integers, Sequences, FiniteSets, TLC, Bags, Helper
+EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
 CONSTANT S
 VARIABLES x, y, z
-B == INSTANCE Helper
+INSTANCE Helper
 LimR == 1
-Bad(n) == B!Ok(n) \/ n = 2
-Pass(a) == a + 0
+Bad(n) == n < 2 \/ n \in {2, 3}
 vars == <<x, y, z>>
 Init == x = 0 /\ y = 0 /\ z \in S
 Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
 Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
 Next == Step \/ Reset
-Spec == Init /\ [][Next]_vars
+Spec == Init /\ [][Next]_vars /\ SF_vars(Step /\ TRUE)
 Sym == Permutations(S)
-Prop == (x = 1) ~> (x >= 0 /\ (Pass(CASE (IF x = 1 THEN x \div 0 ELSE x % 2) = 0 -> 0 [] (IF x = 1 THEN x \div 0 ELSE x % 2) = 1 -> 1)) >= 0)
+Val == ([f |-> (LET v == (IF x = 1 THEN Len([e3 \in {0} |-> <<e3>>][x]) ELSE x % 2) IN CopiesIn(v, SetToBag({v})) * v)].f) = x % 2
+Prop == []<>(x >= 0 /\ TRUE)
 View == <<x % 2, y>>
-Alias == [x |-> x, y |-> y]
-Post == TLCGet("stats").distinct > 0 /\ TRUE
+ACon == x' # 2 /\ TRUE
 ====
 SPECIFICATION Spec
 CONSTANT S = {s1, s2}
 SYMMETRY Sym
-CONSTANT Lim <- [Helper] LimR
+CONSTANT Lim <- LimR
+INVARIANT Val
 PROPERTY Prop
 VIEW View
-ALIAS Alias
-POSTCONDITION Post
+ACTION_CONSTRAINT ACon

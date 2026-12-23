@@ -1,17 +1,17 @@
-Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
-(Use the -nowarning option to disable this warning.)
-Finished computing initial states: 2 states generated, with 1 of them distinct.
+Finished computing initial states: 1 distinct state generated.
 Error: Evaluating invariant Val failed.
-Overflow when computing 2147483647+1
+Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 17, col 42 to line 17, col 70 of module pairs_15
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
 /\ x = 0
 /\ y = 0
 
-State 2: <Step line 14, col 9 to line 14, col 59 of module pairs_15>
+State 2: <Step line 12, col 9 to line 12, col 41 of module pairs_15>
 /\ x = 1
 /\ y = 0
 
-3 states generated, 2 distinct states found, 0 states left on queue.
+2 states generated, 2 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
 exit 76

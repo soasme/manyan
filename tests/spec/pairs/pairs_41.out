@@ -1,20 +1,4 @@
-Finished computing initial states: 1 distinct state generated.
-Error: Evaluating invariant Val failed.
-Attempted to apply the operator overridden by the Java method
-public static tlc2.value.impl.Value tlc2.overrides.FiniteSetsExt.foldSet(tlc2.value.impl.OpValue,tlc2.value.impl.Value,tlc2.value.impl.Enumerable),
-but it produced the following error:
-Attempted to compute the value of an expression of form
-CHOOSE x \in S: P, but no element of S satisfied P.
-line 14, col 92 to line 14, col 120 of module pairs_41
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
+Error: Property line 16, col 148 to line 16, col 152 of module pairs_41 is violated by the initial state:
 /\ x = 0
 /\ y = 0
-
-State 2: <Step line 10, col 9 to line 10, col 41 of module pairs_41>
-/\ x = 1
-/\ y = 0
-
-2 states generated, 2 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 2.
-exit 76
+exit 13

@@ -1,5 +1,5 @@
-Finished computing initial states: 1 distinct state generated.
-Model checking completed. No error has been found.
-2 states generated, 1 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 1.
-exit 0
+Error: Property line 19, col 30 to line 19, col 34 of module pairs_43 is violated by the initial state:
+/\ x = 0
+/\ y = 0
+/\ z = s1
+exit 13

@@ -1,21 +1,12 @@
-Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
-(Use the -nowarning option to disable this warning.)
-Error: The first argument of Assert evaluated to FALSE; the second argument was:
-"boom"
-Error: The error occurred when TLC was evaluating the nested
-expressions at the following positions:
-0. Line 11, column 9 to line 11, column 172 in pairs_37
-1. Line 11, column 9 to line 11, column 161 in pairs_37
-2. Line 11, column 9 to line 11, column 13 in pairs_37
-3. Line 11, column 18 to line 11, column 161 in pairs_37
-4. Line 11, column 23 to line 11, column 160 in pairs_37
-5. Line 11, column 23 to line 11, column 158 in pairs_37
-6. Line 11, column 31 to line 11, column 156 in pairs_37
-7. Line 11, column 89 to line 11, column 156 in pairs_37
-8. Line 11, column 92 to line 11, column 154 in pairs_37
-9. Line 11, column 106 to line 11, column 143 in pairs_37
-10. Line 11, column 109 to line 11, column 129 in pairs_37
-
-0 states generated, 0 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 0.
-exit 75
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Evaluating postcondition Post at line 22, col 9 to line 22, col 165 of module pairs_37 failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.FiniteSetsExt.foldSet(tlc2.value.impl.OpValue,tlc2.value.impl.Value,tlc2.value.impl.Enumerable),
+but it produced the following error:
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLCGetSet.TLCGetEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel),
+but it produced the following error:
+TLCGet(99) was undefined.
+5 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 10

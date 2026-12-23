@@ -1,34 +1,31 @@
-\* error=assert_false, expr=recursive_operator, carrier=tuple, place=property, property=invariant_violated, fairness=weak, symmetry=on, constraint=on, action_constraint=cuts, replacement=calls_original, instance=substitution, alias=on, postcondition=on
+\* error=assert_false, expr=function_except, carrier=set_map, place=invariant, property=refinement_violated, fairness=weak, view=on, action_constraint=on, replacement=calls_original, instance=substitution, alias=on, postcondition=on
 ---- MODULE pairs_14 ----
 EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
-CONSTANT S
-VARIABLES x, y, z
+VARIABLES x, y
 B == INSTANCE HelperS WITH h <- x
 Lim == B!Lim
 Ok(n) == B!Ok(n)
 LimR == 1
-Bad(n) == B!Ok(n) \/ n = 2
-RECURSIVE Depth(_)
-Depth(n) == IF n <= 0 THEN 0 ELSE 1 + Depth(n - 1)
-vars == <<x, y, z>>
-Init == x = 0 /\ y = 0 /\ z \in S
-Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
-Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
+Bad(n) == B!Ok(n) \/ n \in {2, 3}
+R == INSTANCE Abs WITH a <- x
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
+Reset == ~Ok(x) /\ x' = 0 /\ y' = y
 Next == Step \/ Reset
 Spec == Init /\ [][Next]_vars /\ WF_vars(Step /\ TRUE)
-Sym == Permutations(S)
-Inv == x < 1 /\ (<<Depth((IF x = 1 THEN IF Assert(x = 0, "boom") THEN 0 ELSE 1 ELSE x % 2)), 0>>[1]) >= 0
-Con == x <= 2 /\ TRUE
-ACon == x' # 2 /\ TRUE
+Val == (CHOOSE a2 \in {[[k \in 0..1 |-> k] EXCEPT ![0] = (IF x = 1 THEN IF Assert(x = 0, "boom") THEN 0 ELSE 1 ELSE x % 2), ![1] = @ + 1][0] : a3 \in {0}} : TRUE) = x % 2
+Prop == R!BadSpec
+View == <<x % 2, y>>
+ACon == x' <= 2 /\ TRUE
 Alias == [x |-> x, y |-> y]
 Post == TLCGet("stats").distinct > 0 /\ TRUE
 ====
 SPECIFICATION Spec
-CONSTANT S = {s1, s2}
-SYMMETRY Sym
 CONSTANT Ok <- Bad
-INVARIANT Inv
-CONSTRAINT Con
+INVARIANT Val
+PROPERTY Prop
+VIEW View
 ACTION_CONSTRAINT ACon
 ALIAS Alias
 POSTCONDITION Post

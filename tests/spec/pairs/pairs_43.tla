@@ -1,26 +1,28 @@
-\* error=tlcget_unset, expr=sequence_operators, carrier=set_map, place=view, property=action_holds, fairness=strong, view=on, constraint=cuts, action_constraint=cuts, replacement=scoped_constant, instance=substitution
+\* error=head_of_empty, expr=sequence_operators, carrier=set_map, place=invariant, property=false_conjunct, fairness=weak, symmetry=on, constraint=cuts, replacement=scoped_calls_original, instance=named
 ---- MODULE pairs_43 ----
 EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
-VARIABLES x, y
-B == INSTANCE HelperS WITH h <- x
+CONSTANT S
+VARIABLES x, y, z
+B == INSTANCE Helper
 Lim == B!Lim
 Ok(n) == B!Ok(n)
 LimR == 1
-Bad(n) == B!Ok(n) \/ n = 2
-vars == <<x, y>>
-Init == x = 0 /\ y = 0
-Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
-Reset == ~Ok(x) /\ x' = 0 /\ y' = y
+Bad(n) == B!Ok(n) \/ n \in {2, 3}
+vars == <<x, y, z>>
+Init == x = 0 /\ y = 0 /\ z \in S
+Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
+Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
 Next == Step \/ Reset
-Spec == Init /\ [][Next]_vars /\ SF_vars(Step /\ TRUE)
-Prop == [][x' # x /\ TRUE]_vars
-View == <<x % 2, y, (CHOOSE a2 \in {Head(Tail(<<0>> \o Append(<<>>, (IF x = 1 THEN TLCGet(x + 98) ELSE x % 2)))) : a3 \in {0}} : TRUE)>>
+Spec == Init /\ [][Next]_vars /\ WF_vars(Step /\ TRUE)
+Sym == Permutations(S)
+Val == (CHOOSE a2 \in {Head(Tail(<<0>> \o Append(<<>>, (IF x = 1 THEN Head(SubSeq(<<0>>, 2, x)) ELSE x % 2)))) : a3 \in {0}} : TRUE) = x % 2
+Prop == [](x < 7 /\ TRUE) /\ x = 7
 Con == x <= 0 /\ TRUE
-ACon == x' # 2 /\ TRUE
 ====
 SPECIFICATION Spec
-CONSTANT Lim <- [HelperS] LimR
+CONSTANT S = {s1, s2}
+SYMMETRY Sym
+CONSTANT Ok <- [Helper] Bad
+INVARIANT Val
 PROPERTY Prop
-VIEW View
 CONSTRAINT Con
-ACTION_CONSTRAINT ACon

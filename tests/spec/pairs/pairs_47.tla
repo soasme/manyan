@@ -1,20 +1,27 @@
-\* error=missing_field, expr=tlc_functions, carrier=fold, place=constraint, property=deadlock, fairness=strong, constraint=on, replacement=scoped_calls_original, instance=unnamed, alias=on
+\* error=divide_by_zero, expr=tlcget, carrier=operator_argument, place=guard, property=deadlock, fairness=strong, symmetry=on, constraint=on, action_constraint=on, replacement=scoped_constant, instance=unnamed, alias=on
 ---- MODULE pairs_47 ----
-EXTENDS Integers, Sequences, FiniteSets, TLC, Bags, FiniteSetsExt
-VARIABLES x, y
+EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
+CONSTANT S
+VARIABLES x, y, z
 INSTANCE Helper
 LimR == 1
-Bad(n) == n < 2 \/ n = 2
-vars == <<x, y>>
-Init == x = 0 /\ y = 0
-Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
-Reset == ~Ok(x) /\ x' = 0 /\ y' = y
+Bad(n) == n < 2 \/ n \in {2, 3}
+Pass(a) == a + 0
+vars == <<x, y, z>>
+Init == x = 0 /\ y = 0 /\ z \in S
+Step == Ok(x) /\ (Pass(IF TLCGet("level") >= 0 THEN (IF x = 1 THEN x \div 0 ELSE x % 2) ELSE 0)) = x % 2 /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
+Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
 Next == Step
 Spec == Init /\ [][Next]_vars /\ SF_vars(Step /\ TRUE)
-Con == x <= 2 /\ (FoldSet(LAMBDA p1, p2 : ((0 :> 0 @@ 1 :> 1)[(IF x = 1 THEN [a |-> x].b ELSE x % 2)]) + p2, 0, {x})) >= 0
+Sym == Permutations(S)
+Con == x <= 2 /\ TRUE
+ACon == x' <= 2 /\ TRUE
 Alias == [x |-> x, y |-> y]
 ====
 SPECIFICATION Spec
-CONSTANT Ok <- [Helper] Bad
+CONSTANT S = {s1, s2}
+SYMMETRY Sym
+CONSTANT Lim <- [Helper] LimR
 CONSTRAINT Con
+ACTION_CONSTRAINT ACon
 ALIAS Alias

@@ -1,7 +1,16 @@
 Finished computing initial states: 1 distinct state generated.
-Error: Evaluating postcondition Post at line 23, col 9 to line 23, col 102 of module pairs_23 failed.
+Error: Evaluating invariant Val failed.
 Attempted to evaluate a CASE with no conditions true.
-line 23, col 68 to line 23, col 82 of module pairs_23
-2 states generated, 1 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 1.
-exit 10
+line 15, col 64 to line 15, col 78 of module pairs_23
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 11, col 9 to line 11, col 41 of module pairs_23>
+/\ x = 1
+/\ y = 0
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 76

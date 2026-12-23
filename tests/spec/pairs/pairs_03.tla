@@ -1,34 +1,29 @@
-\* error=failing_argument, expr=case, carrier=tuple, place=invariant, property=always_eventually, fairness=strong, symmetry=on, constraint=on, action_constraint=cuts, replacement=scoped_constant, instance=substitution, alias=on, postcondition=on
+\* error=incomparable, expr=let, carrier=function, place=constraint, property=refinement_holds, fairness=weak, view=on, constraint=on, action_constraint=on, replacement=scoped_constant, instance=named, alias=on
 ---- MODULE pairs_03 ----
 EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
-CONSTANT S
-VARIABLES x, y, z
-B == INSTANCE HelperS WITH h <- x
+VARIABLES x, y
+B == INSTANCE Helper
 Lim == B!Lim
 Ok(n) == B!Ok(n)
 LimR == 1
-Bad(n) == B!Ok(n) \/ n = 2
-vars == <<x, y, z>>
-Init == x = 0 /\ y = 0 /\ z \in S
-Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
-Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
+Bad(n) == B!Ok(n) \/ n \in {2, 3}
+R == INSTANCE Abs WITH a <- x
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
+Reset == ~Ok(x) /\ x' = 0 /\ y' = y
 Next == Step \/ Reset
-Spec == Init /\ [][Next]_vars /\ SF_vars(Step /\ TRUE)
-Sym == Permutations(S)
-Val == (<<CASE (IF x = 1 THEN Len([e3 \in {0} |-> <<e3>>][x]) ELSE x % 2) = 0 -> 0 [] (IF x = 1 THEN Len([e3 \in {0} |-> <<e3>>][x]) ELSE x % 2) = 1 -> 1, 0>>[1]) >= 0
-Prop == []<>(x >= 0 /\ TRUE)
-Con == x <= 2 /\ TRUE
-ACon == x' # 2 /\ TRUE
+Spec == Init /\ [][Next]_vars /\ WF_vars(Step /\ TRUE)
+Prop == R!ASpec
+View == <<x % 2, y>>
+Con == x <= 2 /\ ([a1 \in {0, 1} |-> IF a1 = 0 THEN LET v == (IF x = 1 THEN IF x = "a" THEN 0 ELSE 1 ELSE x % 2) w == v IN w ELSE 0][0]) = x % 2
+ACon == x' <= 2 /\ TRUE
 Alias == [x |-> x, y |-> y]
-Post == TLCGet("stats").distinct > 0 /\ TRUE
 ====
 SPECIFICATION Spec
-CONSTANT S = {s1, s2}
-SYMMETRY Sym
-CONSTANT Lim <- [HelperS] LimR
-INVARIANT Val
+CONSTANT Lim <- [Helper] LimR
 PROPERTY Prop
+VIEW View
 CONSTRAINT Con
 ACTION_CONSTRAINT ACon
 ALIAS Alias
-POSTCONDITION Post

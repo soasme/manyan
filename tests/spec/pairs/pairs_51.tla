@@ -1,28 +1,30 @@
-\* error=no_witness, expr=bags, carrier=set_map, place=constraint, property=action_violated, view=on, symmetry=on, constraint=on, replacement=calls_original, instance=unnamed, postcondition=on
+\* expr=choose, carrier=operator_argument, place=assume, property=eventually, fairness=weak, view=on, constraint=on, action_constraint=on, replacement=scoped_constant, instance=named, alias=on
 ---- MODULE pairs_51 ----
 EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
-CONSTANT S
-VARIABLES x, y, z
-INSTANCE Helper
+VARIABLES x, y
+B == INSTANCE Helper
+Lim == B!Lim
+Ok(n) == B!Ok(n)
 LimR == 1
-Bad(n) == n < 2 \/ n = 2
-vars == <<x, y, z>>
-Init == x = 0 /\ y = 0 /\ z \in S
-Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
-Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
+Bad(n) == B!Ok(n) \/ n \in {2, 3}
+Pass(a) == a + 0
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
+Reset == ~Ok(x) /\ x' = 0 /\ y' = y
 Next == Step \/ Reset
-Spec == Init /\ [][Next]_vars
-Sym == Permutations(S)
-Prop == [][x' > x /\ TRUE]_vars
+Spec == Init /\ [][Next]_vars /\ WF_vars(Step /\ TRUE)
+Prop == <>(x = 1 /\ TRUE)
 View == <<x % 2, y>>
-Con == x <= 2 /\ (CHOOSE a2 \in {(LET v == (IF x = 1 THEN CHOOSE e1 \in {0, 1} : e1 > x ELSE x % 2) IN CopiesIn(v, SetToBag({v})) * v) : a3 \in {0}} : TRUE) >= 0
-Post == TLCGet("stats").distinct > 0 /\ TRUE
+Con == x <= 2 /\ TRUE
+ACon == x' <= 2 /\ TRUE
+Alias == [x |-> x, y |-> y]
+ASSUME (Pass(CHOOSE k \in {0, 1} : k = (1 % 2))) = 1 % 2
 ====
 SPECIFICATION Spec
-CONSTANT S = {s1, s2}
-SYMMETRY Sym
-CONSTANT Ok <- Bad
+CONSTANT Lim <- [Helper] LimR
 PROPERTY Prop
 VIEW View
 CONSTRAINT Con
-POSTCONDITION Post
+ACTION_CONSTRAINT ACon
+ALIAS Alias

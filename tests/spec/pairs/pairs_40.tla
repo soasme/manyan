@@ -1,10 +1,11 @@
-\* error=incomparable, expr=recursive_function, carrier=function, place=constraint, property=refinement_holds, view=on, constraint=on, replacement=scoped_constant, instance=extends
+\* error=wrong_type, expr=tlc_functions, carrier=operator_argument, place=postcondition, property=refinement_violated, constraint=cuts, action_constraint=on, replacement=scoped_constant, instance=unnamed, postcondition=on
 ---- MODULE pairs_40 ----
-EXTENDS Integers, Sequences, FiniteSets, TLC, Bags, Helper
+EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
 VARIABLES x, y
-B == INSTANCE Helper
+INSTANCE Helper
 LimR == 1
-Bad(n) == B!Ok(n) \/ n = 2
+Bad(n) == n < 2 \/ n \in {2, 3}
+Pass(a) == a + 0
 R == INSTANCE Abs WITH a <- x
 vars == <<x, y>>
 Init == x = 0 /\ y = 0
@@ -12,12 +13,14 @@ Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
 Reset == ~Ok(x) /\ x' = 0 /\ y' = y
 Next == Step \/ Reset
 Spec == Init /\ [][Next]_vars
-Prop == R!ASpec
-View == <<x % 2, y>>
-Con == x <= 2 /\ ([a1 \in {0, 1} |-> IF a1 = 0 THEN (LET f[r \in 0..1] == IF r = 0 THEN 0 ELSE f[r - 1] + 1 IN f[(IF x = 1 THEN IF x = "a" THEN 0 ELSE 1 ELSE x % 2)]) ELSE 0][0]) >= 0
+Prop == R!BadSpec
+Con == x <= 0 /\ TRUE
+ACon == x' <= 2 /\ TRUE
+Post == TLCGet("stats").distinct > 0 /\ (Pass((0 :> 0 @@ 1 :> 1)[(IF 1 = 1 THEN Cardinality(1) ELSE 1 % 2)])) = 1 % 2
 ====
 SPECIFICATION Spec
 CONSTANT Lim <- [Helper] LimR
 PROPERTY Prop
-VIEW View
 CONSTRAINT Con
+ACTION_CONSTRAINT ACon
+POSTCONDITION Post

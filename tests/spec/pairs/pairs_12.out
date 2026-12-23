@@ -1,15 +1,8 @@
-Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
-(Use the -nowarning option to disable this warning.)
-Finished computing initial states: 2 states generated, with 1 of them distinct.
-Error: Temporal property Prop was violated.
-
-Error: The following behavior constitutes a counter-example:
-
-State 1: <Initial predicate>
+Error: Property line 16, col 30 to line 16, col 34 of module pairs_12 is violated by the initial state:
 /\ x = 0
 /\ y = 0
 
-State 2: Stuttering
-3 states generated, 1 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 1.
+Error: Evaluating postcondition Post at line 21, col 9 to line 21, col 127 of module pairs_12 failed.
+Attempted to compute cardinality of the value
+1
 exit 13

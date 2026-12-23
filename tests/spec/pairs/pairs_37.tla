@@ -1,29 +1,31 @@
-\* error=assert_false, expr=recursive_function, carrier=record, place=init, property=leadsto_holds, fairness=weak, symmetry=on, action_constraint=on, replacement=calls_original, alias=on, postcondition=on
+\* error=tlcget_unset, expr=set_operators, carrier=fold, place=postcondition, property=refinement_holds, view=on, symmetry=on, action_constraint=on, replacement=constant, instance=substitution, postcondition=on
 ---- MODULE pairs_37 ----
-EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
+EXTENDS Integers, Sequences, FiniteSets, TLC, Bags, FiniteSetsExt
 CONSTANT S
 VARIABLES x, y, z
-Lim == 2
-Ok(n) == n < Lim
+B == INSTANCE HelperS WITH h <- x
+Lim == B!Lim
+Ok(n) == B!Ok(n)
 LimR == 1
-Bad(n) == n < 2 \/ n = 2
+Bad(n) == B!Ok(n) \/ n \in {2, 3}
+R == INSTANCE Abs WITH a <- x
 vars == <<x, y, z>>
-Init == x = 0 /\ y = ([f |-> (LET f[r \in 0..1] == IF r = 0 THEN 0 ELSE f[r - 1] + 1 IN f[(IF 1 = 1 THEN IF Assert(1 = 0, "boom") THEN 0 ELSE 1 ELSE 1 % 2)])].f) /\ z \in S
+Init == x = 0 /\ y = 0 /\ z \in S
 Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
 Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
 Next == Step \/ Reset
-Spec == Init /\ [][Next]_vars /\ WF_vars(Step /\ TRUE)
+Spec == Init /\ [][Next]_vars
 Sym == Permutations(S)
-Prop == (x = 1) ~> (x >= 0 /\ TRUE)
+Prop == R!ASpec
+View == <<x % 2, y>>
 ACon == x' <= 2 /\ TRUE
-Alias == [x |-> x, y |-> y]
-Post == TLCGet("stats").distinct > 0 /\ TRUE
+Post == TLCGet("stats").distinct > 0 /\ (FoldSet(LAMBDA p1, p2 : (Cardinality(({(IF 1 = 1 THEN TLCGet(1 + 98) ELSE 1 % 2)} \union {0}) \ {0})) + p2, 0, {1})) = 1 % 2
 ====
 SPECIFICATION Spec
 CONSTANT S = {s1, s2}
 SYMMETRY Sym
-CONSTANT Ok <- Bad
+CONSTANT Lim <- LimR
 PROPERTY Prop
+VIEW View
 ACTION_CONSTRAINT ACon
-ALIAS Alias
 POSTCONDITION Post

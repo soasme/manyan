@@ -1,6 +1,5 @@
-Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
-(Use the -nowarning option to disable this warning.)
-Error: Evaluating assumption line 23, col 8 to line 23, col 160 of module pairs_04 failed.
-The first argument of Assert evaluated to FALSE; the second argument was:
-"boom"
-exit 10
+Error: Property line 17, col 30 to line 17, col 34 of module pairs_04 is violated by the initial state:
+/\ x = 0
+/\ y = 0
+/\ z = s1
+exit 13

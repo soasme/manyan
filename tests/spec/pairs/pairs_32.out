@@ -1,20 +1,5 @@
-Error: Attempted to check equality of integer 1 with non-integer:
-"a"
-Error: The error occurred when TLC was evaluating the nested
-expressions at the following positions:
-0. Line 13, column 9 to line 13, column 117 in pairs_32
-1. Line 13, column 9 to line 13, column 106 in pairs_32
-2. Line 13, column 9 to line 13, column 13 in pairs_32
-3. Line 13, column 18 to line 13, column 106 in pairs_32
-4. Line 13, column 23 to line 13, column 105 in pairs_32
-5. Line 11, column 12 to line 11, column 16 in pairs_32
-6. Line 11, column 12 to line 11, column 12 in pairs_32
-7. Line 13, column 28 to line 13, column 104 in pairs_32
-8. Line 13, column 50 to line 13, column 104 in pairs_32
-9. Line 13, column 55 to line 13, column 103 in pairs_32
-10. Line 13, column 69 to line 13, column 92 in pairs_32
-11. Line 13, column 72 to line 13, column 78 in pairs_32
-
-0 states generated, 0 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 0.
-exit 75
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Model checking completed. No error has been found.
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 0

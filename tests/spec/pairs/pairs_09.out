@@ -1,5 +1,39 @@
-Error: Evaluating assumption line 21, col 8 to line 21, col 84 of module pairs_09 failed.
-Attempted to access index 2 of tuple
-<<0>>
-which is out of bounds.
-exit 10
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 308 of module pairs_09>
+/\ x = 1
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 16, column 42 to line 16, column 178 in pairs_09
+1. Line 16, column 42 to line 16, column 45 in pairs_09
+2. Line 13, column 9 to line 13, column 308 in pairs_09
+3. Line 13, column 9 to line 13, column 290 in pairs_09
+4. Line 13, column 9 to line 13, column 157 in pairs_09
+5. Line 13, column 9 to line 13, column 27 in pairs_09
+6. Line 13, column 9 to line 13, column 13 in pairs_09
+7. Line 8, column 10 to line 8, column 16 in pairs_09
+8. Line 6, column 1 to line 6, column 33 in pairs_09
+9. Line 5, column 10 to line 5, column 26 in HelperS
+10. Line 5, column 10 to line 5, column 16 in HelperS
+11. Line 5, column 21 to line 5, column 26 in HelperS
+12. Line 13, column 18 to line 13, column 27 in pairs_09
+13. Line 13, column 32 to line 13, column 157 in pairs_09
+14. Line 13, column 38 to line 13, column 156 in pairs_09
+15. Line 13, column 57 to line 13, column 152 in pairs_09
+16. Line 13, column 72 to line 13, column 145 in pairs_09
+17. Line 13, column 108 to line 13, column 144 in pairs_09
+18. Line 13, column 110 to line 13, column 142 in pairs_09
+19. Line 13, column 124 to line 13, column 131 in pairs_09
+
+3 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

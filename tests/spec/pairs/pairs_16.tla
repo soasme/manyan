@@ -1,31 +1,30 @@
-\* error=not_enumerable, expr=set_operators, carrier=set_map, place=init, property=leadsto_violated, fairness=strong, view=on, symmetry=on, constraint=cuts, action_constraint=on, replacement=constant, postcondition=on
+\* error=assert_false, expr=tlc_functions, carrier=compared_function, place=alias, property=invariant_violated, fairness=strong, view=on, constraint=cuts, action_constraint=cuts, replacement=constant, instance=substitution, alias=on, postcondition=on
 ---- MODULE pairs_16 ----
 EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
-CONSTANT S
-VARIABLES x, y, z
-Lim == 2
-Ok(n) == n < Lim
+VARIABLES x, y
+B == INSTANCE HelperS WITH h <- x
+Lim == B!Lim
+Ok(n) == B!Ok(n)
 LimR == 1
-Bad(n) == n < 2 \/ n = 2
-vars == <<x, y, z>>
-Init == x = 0 /\ y = (CHOOSE a2 \in {Cardinality(({(IF 1 = 1 THEN IF \A e2 \in Nat : e2 >= 1 THEN 0 ELSE 1 ELSE 1 % 2)} \union {0}) \ {0}) : a3 \in {0}} : TRUE) /\ z \in S
-Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
-Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
+Bad(n) == B!Ok(n) \/ n \in {2, 3}
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
+Reset == ~Ok(x) /\ x' = 0 /\ y' = y
 Next == Step \/ Reset
 Spec == Init /\ [][Next]_vars /\ SF_vars(Step /\ TRUE)
-Sym == Permutations(S)
-Prop == (x = 0 /\ TRUE) ~> (x = 7)
+Inv == x < 1 /\ TRUE
 View == <<x % 2, y>>
 Con == x <= 0 /\ TRUE
-ACon == x' <= 2 /\ TRUE
+ACon == x' # 2 /\ TRUE
+Alias == [x |-> x, y |-> y, v |-> ((LET S == {{[c1 \in {0} |-> (0 :> 0 @@ 1 :> 1)[(IF x = 1 THEN IF Assert(x = 0, "boom") THEN 0 ELSE 1 ELSE x % 2)]]}} IN IF S = S THEN <<x % 2>> ELSE <<0>>)[1])]
 Post == TLCGet("stats").distinct > 0 /\ TRUE
 ====
 SPECIFICATION Spec
-CONSTANT S = {s1, s2}
-SYMMETRY Sym
 CONSTANT Lim <- LimR
-PROPERTY Prop
+INVARIANT Inv
 VIEW View
 CONSTRAINT Con
 ACTION_CONSTRAINT ACon
+ALIAS Alias
 POSTCONDITION Post

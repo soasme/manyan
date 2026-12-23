@@ -1,5 +1,41 @@
-Error: Evaluating assumption line 18, col 8 to line 18, col 256 of module pairs_21 failed.
-Attempted to compute the value of an expression of form
-CHOOSE x \in S: P, but no element of S satisfied P.
-line 18, col 61 to line 18, col 89 of module pairs_21
-exit 10
+Finished computing initial states: 1 distinct state generated.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 15, column 42 to line 15, column 307 in pairs_21
+1. Line 15, column 42 to line 15, column 45 in pairs_21
+2. Line 12, column 9 to line 12, column 41 in pairs_21
+3. Line 12, column 9 to line 12, column 27 in pairs_21
+4. Line 12, column 9 to line 12, column 13 in pairs_21
+5. Line 7, column 10 to line 7, column 16 in pairs_21
+6. Line 4, column 10 to line 4, column 16 in Helper
+7. Line 12, column 18 to line 12, column 27 in pairs_21
+8. Line 12, column 32 to line 12, column 41 in pairs_21
+9. Line 15, column 50 to line 15, column 307 in pairs_21
+10. Line 15, column 51 to line 15, column 298 in pairs_21
+11. Line 15, column 54 to line 15, column 181 in pairs_21
+12. Line 15, column 73 to line 15, column 181 in pairs_21
+13. Line 15, column 79 to line 15, column 180 in pairs_21
+14. Line 15, column 137 to line 15, column 180 in pairs_21
+15. Line 15, column 140 to line 15, column 178 in pairs_21
+16. Line 15, column 154 to line 15, column 167 in pairs_21
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLCGetSet.TLCGetEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel),
+but it produced the following error:
+TLCGet(99) was undefined.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 12, col 9 to line 12, col 41 of module pairs_21>
+/\ x = 1
+/\ y = 0
+
+3 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

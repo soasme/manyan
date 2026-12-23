@@ -319,9 +319,10 @@ class Checker:
             command += options
             oracle = self.oracle(directory, options)
             want = signature(oracle)
-            # TLC's simulator crashing, as after a violation: nothing to compare.
+            # TLC's simulator crashing, as on the VIEW or a trace it prints
+            # after a violation: nothing to compare.
             if want["exit"] == "killed" or "NullPointerException" in oracle or \
-                    re.search(r"^Error: (Invariant|Deadlock|Temporal)(.*\n)+Error: TLC threw an unexpected", oracle, re.M):
+                    want["exit"] == "255" and re.search(r"^Error: (Invariant|Deadlock|Temporal|Action property)", oracle, re.M):
                 return False
         elif mode == "sem":
             return self.judge(directory, tlc)
@@ -435,12 +436,14 @@ def matches(bug, spec, mode, detail):
             and all(spec[f] in (v if isinstance(v, list) else [v]) for f, v in bug["when"].items()))
 
 
-def shrink(checker, spec, mode):
-    """spec with each feature it fails without left out."""
+def shrink(checker, spec, mode, detail):
+    """spec with each feature left out that it fails alike without."""
+    alike = lambda d: d and (d["differs"], d["tlc"].get("exit"), d["manyan"].get("exit")) == \
+        (detail["differs"], detail["tlc"].get("exit"), detail["manyan"].get("exit"))
     while True:
         for factor, _ in active(spec):
             fewer = complete({f: v for f, v in active(spec) if f != factor})
-            if fewer and fewer != spec and checker.check(fewer, [mode])[1][mode]:
+            if fewer and fewer != spec and alike(checker.check(fewer, [mode])[1][mode]):
                 spec = fewer
                 break
         else:
@@ -484,7 +487,7 @@ def run(args):
             elif not any(m == mode and set(f) <= set(active(spec)) and d["differs"] == detail["differs"] for m, f, d in new):
                 todo.append(mode)
         while todo:
-            small = shrink(checker, spec, todo[0])
+            small = shrink(checker, spec, todo[0], found[todo[0]])
             again = checker.check(small, todo)[1]
             again[todo[0]] = again[todo[0]] or found[todo[0]]
             for mode in [m for m in todo if again[m]]:

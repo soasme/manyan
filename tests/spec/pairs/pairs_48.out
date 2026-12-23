@@ -1,3 +1,18 @@
-Error: Evaluating assumption line 19, col 8 to line 19, col 122 of module pairs_48 failed.
-Attempted to apply Head to the empty sequence.
-exit 10
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Action property Prop is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 59 of module pairs_48>
+/\ x = 1
+/\ y = 0
+
+State 3: <Reset line 14, col 10 to line 14, col 50 of module pairs_48>
+/\ x = 0
+/\ y = 0
+
+4 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13

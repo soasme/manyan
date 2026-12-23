@@ -1,28 +1,28 @@
-\* error=no_witness, expr=tlcset, carrier=instance_operator, place=guard, property=leadsto_violated, fairness=strong, symmetry=on, constraint=on, replacement=constant, instance=named, postcondition=on
+\* error=no_witness, expr=record_except, carrier=set_map, place=postcondition, property=invariant_holds, view=on, constraint=on, action_constraint=cuts, replacement=scoped_calls_original, instance=unnamed, alias=on, postcondition=on
 ---- MODULE pairs_49 ----
 EXTENDS Integers, Sequences, FiniteSets, TLC, Bags
-CONSTANT S
-VARIABLES x, y, z
-B == INSTANCE Helper
-Lim == B!Lim
-Ok(n) == B!Ok(n)
+VARIABLES x, y
+INSTANCE Helper
 LimR == 1
-Bad(n) == B!Ok(n) \/ n = 2
-vars == <<x, y, z>>
-Init == x = 0 /\ y = 0 /\ z \in S
-Step == Ok(x) /\ (B!Id(IF TLCSet(1, (IF x = 1 THEN CHOOSE e1 \in {0, 1} : e1 > x ELSE x % 2)) THEN TLCGet(1) ELSE 0)) >= 0 /\ x' = x + 1 /\ y' = x % 2 /\ z' \in S \ {z}
-Reset == ~Ok(x) /\ x' = 0 /\ y' = y /\ UNCHANGED z
+Bad(n) == n < 2 \/ n \in {2, 3}
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Step == Ok(x) /\ x' = x + 1 /\ y' = x % 2
+Reset == ~Ok(x) /\ x' = 0 /\ y' = y
 Next == Step \/ Reset
-Spec == Init /\ [][Next]_vars /\ SF_vars(Step /\ TRUE)
-Sym == Permutations(S)
-Prop == (x = 0 /\ TRUE) ~> (x = 7)
+Spec == Init /\ [][Next]_vars
+Inv == x >= 0 /\ TRUE
+View == <<x % 2, y>>
 Con == x <= 2 /\ TRUE
-Post == TLCGet("stats").distinct > 0 /\ TRUE
+ACon == x' # 2 /\ TRUE
+Alias == [x |-> x, y |-> y]
+Post == TLCGet("stats").distinct > 0 /\ (CHOOSE a2 \in {[[a |-> 0, b |-> 1] EXCEPT !.a = (IF 1 = 1 THEN CHOOSE e1 \in {0, 1} : e1 > 1 ELSE 1 % 2) + @].a : a3 \in {0}} : TRUE) = 1 % 2
 ====
 SPECIFICATION Spec
-CONSTANT S = {s1, s2}
-SYMMETRY Sym
-CONSTANT Lim <- LimR
-PROPERTY Prop
+CONSTANT Ok <- [Helper] Bad
+INVARIANT Inv
+VIEW View
 CONSTRAINT Con
+ACTION_CONSTRAINT ACon
+ALIAS Alias
 POSTCONDITION Post

@@ -1,6 +1,11 @@
 Finished computing initial states: 1 distinct state generated.
-Error: Evaluating postcondition Post at line 20, col 9 to line 20, col 139 of module pairs_10 failed.
-Overflow when computing 2147483647+1
-4 states generated, 3 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 3.
+Error: Evaluating postcondition Post at line 22, col 9 to line 22, col 189 of module pairs_10 failed.
+TLC encountered the non-enumerable quantifier bound
+Nat
+line 22, col 114 to line 22, col 116 of module pairs_10
+The set Nat contains infinitely many elements. As a result, TLC cannot evaluate expressions that
+universally (\A) or existentially (\E) quantify over Nat, because this would require checking an
+infinite number of cases. Note that TLC handles set membership like T \subseteq Nat for any finite set T.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
 exit 10

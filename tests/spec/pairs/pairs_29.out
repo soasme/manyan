@@ -1,23 +1,35 @@
-Error: In applying the function
-(0 :> <<0>>),
-the first argument is:
-1
-which is not in its domain.
+Finished computing initial states: 1 distinct state generated.
+Error: Overflow when computing 2147483647+1
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
 
-Error: The error occurred when TLC was evaluating the nested
-expressions at the following positions:
-0. Line 12, column 9 to line 12, column 134 in pairs_29
-1. Line 12, column 9 to line 12, column 123 in pairs_29
-2. Line 12, column 9 to line 12, column 13 in pairs_29
-3. Line 12, column 18 to line 12, column 123 in pairs_29
-4. Line 12, column 23 to line 12, column 122 in pairs_29
-5. Line 6, column 1 to line 6, column 33 in pairs_29
-6. Line 6, column 10 to line 6, column 10 in HelperS
-7. Line 12, column 28 to line 12, column 121 in pairs_29
-8. Line 12, column 58 to line 12, column 113 in pairs_29
-9. Line 12, column 72 to line 12, column 102 in pairs_29
-10. Line 12, column 76 to line 12, column 101 in pairs_29
+State 2: <Step line 12, col 9 to line 12, col 249 of module pairs_29>
+/\ x = 1
+/\ y = 0
 
-0 states generated, 0 distinct states found, 0 states left on queue.
-The depth of the complete state graph search is 0.
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 12, column 9 to line 12, column 249 in pairs_29
+1. Line 12, column 9 to line 12, column 235 in pairs_29
+2. Line 12, column 9 to line 12, column 221 in pairs_29
+3. Line 12, column 9 to line 12, column 13 in pairs_29
+4. Line 8, column 11 to line 8, column 31 in pairs_29
+5. Line 8, column 11 to line 8, column 15 in pairs_29
+6. Line 12, column 18 to line 12, column 221 in pairs_29
+7. Line 12, column 19 to line 12, column 212 in pairs_29
+8. Line 12, column 20 to line 12, column 208 in pairs_29
+9. Line 12, column 175 to line 12, column 208 in pairs_29
+10. Line 12, column 178 to line 12, column 182 in pairs_29
+11. Line 12, column 47 to line 12, column 167 in pairs_29
+12. Line 12, column 52 to line 12, column 102 in pairs_29
+13. Line 12, column 53 to line 12, column 97 in pairs_29
+14. Line 12, column 67 to line 12, column 86 in pairs_29
+
+Reason:
+Overflow when computing 2147483647+1
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
 exit 75
