@@ -621,7 +621,7 @@ def smaller(files, options):
                 yield {**files, "M.tla": text[:outer] + literal + text[end:]}, options
 
 
-def minimise(referees, files, options, pair, sig, budget=300):
+def minimise(referees, files, options, pair, sig, budget=150):
     """The smallest model found, by cutting, that pair still disagrees on in the same way."""
     tried = 0
     progress = True
