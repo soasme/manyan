@@ -138,6 +138,14 @@ def compare(base, head):
     for title, xs in (("Gained", gained), ("Lost", lost)):
         if xs:
             print(f"<details><summary>{title} ({len(xs)})</summary>\n\n" + "\n".join(f"- {x}" for x in xs) + "\n\n</details>\n")
+    bm = {r["name"]: r for r in json.load(open(base))["modules"]}
+    rows = ["| module | MB base | MB head | s base | s head |", "|---|--:|--:|--:|--:|"]
+    for r in json.load(open(head))["modules"]:
+        o = bm.get(r["name"], {})
+        # every module that compiled, so Paxos/Voting's peak is always there; others only when 20% apart
+        if "compile_mb" in r and (r["name"].startswith("Paxos/Voting") or abs(r["compile_mb"] - o.get("compile_mb", 0)) > 0.2 * max(o.get("compile_mb", 0), 500)):
+            rows.append(f"| {r['name']} | {o.get('compile_mb', '')} | {r['compile_mb']} | {o.get('compile_s', '')} | {r['compile_s']} |")
+    print("Compile peak memory and time (Paxos/Voting always; others when memory moved by over 20%):\n\n" + "\n".join(rows) + "\n")
     return 1 if lost else 0
 
 
