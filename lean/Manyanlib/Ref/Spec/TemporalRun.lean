@@ -1460,18 +1460,58 @@ kinds the checker finds of them, where `worldOk?` holds. -/
 theorem tscopeOf_wscope {θ : Kinds} {Γ : List (_root_.String × Val)} {vars S Rs : List _root_.String}
     (mo : ModOk θ Γ defs vars S Rs) (hwo : worldOk? θ.recs defs = true) :
     WScope M ρ0 defs (fun y => (worldKinds θ.recs defs).1.contains y)
-      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) (M.tscopeOf ρ0 defs) := by
+      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) (M.tscopeOf ρ0 defs) ∧
+    ∀ y, (worldKinds θ.recs defs).1.contains y = true → tflag (M.tscopeOf ρ0 defs) y = true := by
   have hr : runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs =
       runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs :=
     runsBy_congr _ fun u hu y hy =>
       ⟨fun h => h.1, fun h => ⟨h, fun hp => mo.hpa u hu y hp (by simpa using hy)⟩⟩
-  refine (tbuilt_wscope M ρ0 mo.hn hwo (tscopeOf_built M ρ0 defs fun g hg hc q hq => ?_) [] (by simp)).2.2
-  rw [hr] at hg
-  obtain ⟨q', hq', y, hy, hu⟩ := hc
-  have := mo.hm g hg ⟨q', hq', y, by simpa using hy, hu.1⟩ q hq
-  exact ⟨this.1, this.2.1⟩
+  have hP : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs,
+      (∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q) → ∀ q ∈ g, q.2.1 ≠ [] ∧ θ.recs q.1 = true := by
+    intro g hg hc q hq
+    rw [hr] at hg
+    obtain ⟨q', hq', y, hy, hu⟩ := hc
+    have := mo.hm g hg ⟨q', hq', y, by simpa using hy, hu.1⟩ q hq
+    exact ⟨this.1, this.2.1⟩
+  obtain ⟨h1, -, hW⟩ := tbuilt_wscope M ρ0 mo.hn hwo (tscopeOf_built M ρ0 defs hP) [] (by simp)
+  exact ⟨hW, fun y hy => (h1 y (by simpa [worldKinds] using hy)).2⟩
 
 end WorldScope
+
+section Tsem
+variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
+  {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+  {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+  {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+  {n : _root_.Nat}
+
+/-- Whether the bridge covers a module's formula `e`, read as `toLtl`
+reads it of `pos`: the kinds of the definitions, and the formula. -/
+def tsemOk? (c : Ctx) (θ : Kinds) (O Rs : List _root_.String) (defs : List (_root_.String × List _root_.String × Expr))
+    (pos : Bool) (e : Expr) : Bool :=
+  worldOk? θ.recs defs && bridgeOk? c θ O Rs (fun y => (worldKinds θ.recs defs).1.contains y)
+    (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) [] pos e
+
+include hM hι mo hw hwd hwv in
+/-- The formula `toLtl` writes of a module's formula `e` (of `~e`, if not
+`pos`), its atoms read as `atomIn` reads them, holds of a behavior just
+where `tsem` says `e` holds (does not), where `tsemOk?` covers it.
+
+Where `tsemOk?` does not, the bridge says nothing; it does not cover
+`CASE`, `LET` or the quantifiers in a temporal formula, a formula
+`toLtl` nests deeper than 1000, one `temporal` cannot read in its fuel
+(64), a temporal operator of `RECURSIVE` with parameters, or an
+operator's argument that is temporal, an operator, or a value that
+changes from moment to moment. -/
+theorem toLtl_tsem {pos : Bool} {e : Expr} {f : Formula} (h : toLtl (tie Oracle.exec w n) [] pos e = .ok f)
+    (hb : tsemOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs defs pos e = true) (b : Behavior U) :
+    f.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔ (M.tsem (M.constScope ι Γ) defs e b ↔ pos = true) := by
+  simp only [tsemOk?, Bool.and_eq_true] at hb
+  obtain ⟨hW, hT⟩ := tscopeOf_wscope M (M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs) mo hb.1
+  have := toLtl_tden hM hι mo hw hwd hwv [] pos e 0 h hb.2 (by simp [valsOk?]) hW (fun y hy _ _ => hT y hy) b
+  simpa [envScope, vals, Model.constScope, Model.tsem] using this
+
+end Tsem
 
 
 
