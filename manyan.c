@@ -17963,14 +17963,18 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         if (!e->fcn) {
             Arena *saved = arena;
             arena = &perm_arena;
-            e->fcn = synth(K_NOT, e, 1, synth(K_UNCHANGED, e, 1, e->args[1], NULL), NULL);
+            e->fcn = synth(K_NOT, e->args[1], 1, synth(K_UNCHANGED, e->args[1], 1, e->args[1], NULL), NULL);   /* at v, as TLC */
             arena = saved;
         }
         return gen(e->args[0], c, mk_cont(e->fcn, c, k));
     case K_NOT:
         /* The step of <<A>>_v changes v. */
         if (e->args[0]->kind != K_UNCHANGED) break;
-        return unchanged_now(e->args[0]->args[0], c, NULL) ? 0 : gen_cont(k);
+        int saved = unchanged_enabled, now;
+        unchanged_enabled |= gen_emit == enabled_emit && !strict;   /* as TLC, an A that leaves a variable of v unprimed fails */
+        now = unchanged_now(e->args[0]->args[0], c, NULL);
+        unchanged_enabled = saved;
+        return now ? 0 : gen_cont(k);
     default:
         break;
     }

@@ -23,6 +23,9 @@ Unreleased:
 - A constant VIEW was refused before the properties, constraints and action
   constraints, where TLC refuses it after them: a trivially false property
   or a FALSE constraint is TLC's error (#204).
+- WF_v(A) or SF_v(A) where A leaves a variable of v without a next value
+  failed as an undefined identifier, where TLC gives its own error, at v
+  (#205).
 
 2026-12-23 0.35.0:
 
