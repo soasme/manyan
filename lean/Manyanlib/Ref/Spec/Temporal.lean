@@ -89,7 +89,8 @@ def bindTemporal : List _root_.String → List (Option (TProp U)) → TScope U
 
 /-- The temporal operators and the propositional ones, of their
 arguments `args` and those arguments' meanings: `WF` and `SF` read theirs
-by `den`, as `IF` its condition. -/
+by `den`, as `IF` its condition; an instance's mark on the action
+(`markEnabled`) is for `ENABLED` alone. -/
 def tprim (ρ : Scope U) : _root_.String → List Expr → List (TProp U) → TProp U
   | "~", _, [a] => fun b => ¬ a b
   | "/\\", _, [a, g] => fun b => a b ∧ g b
@@ -103,10 +104,10 @@ def tprim (ρ : Scope U) : _root_.String → List Expr → List (TProp U) → TP
   | "~>", _, [a, g] => fun b => ∀ i, a (fun k => b (i + k)) → ¬ ∀ j, ¬ g fun k => b (i + (j + k))
   -- `WF_v(A) == []([]ENABLED <<A>>_v => <><<A>>_v)`
   | "WF_", [v, a], _ => fun b => ∀ i, (∀ j, M.atom ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (i + (j + k))) →
-      ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a, v]) fun k => b (i + (j + k))
+      ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (i + (j + k))
   -- `SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v`
   | "SF_", [v, a], _ => fun b => (∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (i + (j + k))) →
-      ∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a, v]) fun k => b (i + (j + k))
+      ∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a.unmark, v]) fun k => b (i + (j + k))
   | "IF", [p, _, _], [_, a, g] => fun b => (M.atom ρ p b → a b) ∧ (¬ M.atom ρ p b → g b)
   | _, _, _ => fun _ => False
 
