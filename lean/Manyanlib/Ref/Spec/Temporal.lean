@@ -11,7 +11,8 @@ says of the behavior's first step. This file, with `Den.lean` and
 `Logic.lean`, is what a reader trusts of a property.
 
 Names are read as `den` reads them: a definition's meaning is made once,
-in the scope of those before it, so no expansion has fuel or a depth. A
+in the scope of those before it, so no expansion has fuel or a depth;
+definitions that apply each other, what their finite expansions fix. A
 temporal scope gives each name that means a temporal formula what it means
 of a behavior, of its arguments; a name bound to no temporal formula is
 `none` there, and `den` reads it.
@@ -237,11 +238,57 @@ noncomputable def tdenOther (ρ : Scope U) (τ : TScope U) : Option Expr → Beh
 
 end
 
-/-- The temporal scope of definitions `x(ps) == d`, each read in the scope
-of those before it (so a `RECURSIVE` one's use of itself is read by
-`den`), their other names in `ρ`, the module's scope. -/
+/-- Entries for the names `ks`, each with whether it is temporal of
+itself, its meaning read off `H` by position, from `i`. -/
+def treadOff (H : _root_.Nat × List (Arg U) × List (TArg U) × Behavior U → Prop) :
+    _root_.Nat → List (_root_.String × Bool) → TScope U
+  | _, [] => []
+  | i, (x, k) :: ks => (x, some (k, fun as ts b => H (i, as, ts, b))) :: treadOff H (i + 1) ks
+
+/-- Of definitions that may apply each other, `mean τr` their entries
+where `τr` gives theirs: which are temporal of themselves. The least
+answer `mean` gives back: from none, each pass adds those the last makes
+temporal, so as many passes as definitions find it. -/
+def tkinds (mean : TScope U → TScope U) : List (_root_.String × Bool) :=
+  let pass (ks : List (_root_.String × Bool)) := (mean (treadOff (fun _ => False) 0 ks)).map fun (x, t) =>
+    (x, match t with
+      | some (true, _) => true
+      | _ => false)
+  (List.range ((mean []).length + 1)).foldl (fun ks _ => pass ks) ((mean []).map fun (x, _) => (x, false))
+
+/-- What `mean` gives the `a.1`th definition, its names read off `H`, of
+the arguments `a.2`. -/
+def tknotBody (mean : TScope U → TScope U) (H : _root_.Nat × List (Arg U) × List (TArg U) × Behavior U → Prop)
+    (a : _root_.Nat × List (Arg U) × List (TArg U) × Behavior U) : Prop :=
+  match (mean (treadOff H 0 (tkinds mean)))[a.1]? with
+  | some (_, some (_, t)) => t a.2.1 a.2.2.1 a.2.2.2
+  | _ => False
+
+/-- Definitions that may apply each other, as `RECURSIVE` lets them, `mean
+τr` their entries where `τr` gives theirs: true where expanding them a
+finite number of times makes them so (`fixedAt`), as `knot` gives
+values, else false. (`knot` takes a function the definitions give back
+where there is one; each such has what expansions fix, where they fix
+something, so a property takes that alone.) -/
+noncomputable def tknot (mean : TScope U → TScope U) : TScope U :=
+  let T (G : _root_.Nat × List (Arg U) × List (TArg U) × Behavior U → ULift.{u} Prop) a : ULift.{u} Prop :=
+    ⟨tknotBody mean (fun a => (G a).down) a⟩
+  treadOff (fun a => ∃ n v, fixedAt T n a = some v ∧ v.down) 0 (tkinds mean)
+
+/-- The entries of a run `g` of definitions above `τ`, `τr` the run's own,
+each definition read in the scope of those before it. -/
+noncomputable def trunMean (ρ : Scope U) (τ : TScope U) (g : List (_root_.String × List _root_.String × Expr))
+    (τr : TScope U) : TScope U :=
+  g.foldl (fun acc (x, ps, d) => (x, M.entry ρ (τr ++ acc ++ τ) ps d fun ρ τ => M.tden ρ τ d) :: acc) []
+
+/-- The temporal scope of definitions `x(ps) == d`, run by run as
+`scopeRec` makes theirs (`runsBy`), each in the scope of those before it;
+a run whose definitions apply each other by `tknot`. Their other names
+are in `ρ`, the module's scope. -/
 noncomputable def tscopeOf (ρ : Scope U) (defs : List (_root_.String × List _root_.String × Expr)) : TScope U :=
-  defs.foldl (fun τ (x, ps, d) => (x, M.entry ρ τ ps d fun ρ τ => M.tden ρ τ d) :: τ) []
+  (runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs).foldl (fun τ g =>
+    @ite _ (∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q) (Classical.propDecidable _)
+      (tknot (M.trunMean ρ τ g)) (M.trunMean ρ τ g []) ++ τ) []
 
 /-- What the temporal formula `e` means of `b` in a module whose
 definitions are `defs`, its constants' values `κ`, as `sem` reads it. -/
