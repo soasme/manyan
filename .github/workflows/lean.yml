@@ -1,15 +1,18 @@
 # The reference semantics in lean/, the Lake package Manyanlib: each change
 # builds it and its proofs as Lean's action does, runs
 # manyan-sem trace on tests/ref and on the traces TLC prints in tests/spec, and
-# keeps the manyan-sem binary for Linux and macOS as an artifact.
+# keeps the manyan-sem binary for Linux and macOS as an artifact. On Linux,
+# where a change reaches what manyan-sem answers (lean/ but the prover and the
+# proofs: Ref/Proof.lean, Ref/Spec/, tests/prove), it also runs make fuzz-sem
+# and make fuzz-model.
 name: lean
 
 on:
   push:
     branches: [main]
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
   pull_request:
-    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", ".github/workflows/lean.yml"]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
   workflow_dispatch:
 
 jobs:
@@ -20,12 +23,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       # Lean's own action: the toolchain, lake build, lake test, and whether
       # Reservoir can list the package.
       - uses: leanprover/lean-action@v1
         with:
           check-reservoir-eligibility: true
       - run: make test-sem
+      - name: Does the change reach what manyan-sem answers?
+        id: answers
+        if: runner.os == 'Linux'
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- lean lakefile.toml lean-toolchain lake-manifest.json tests/fuzz.py .github/workflows/lean.yml \
+            | grep -v -e '^lean/Manyanlib/Ref/Proof\.lean$' -e '^lean/Manyanlib/Ref/Spec/' -e '\.md$' \
+            | grep -q . && echo run=true >> "$GITHUB_OUTPUT" || echo run=false >> "$GITHUB_OUTPUT"
+      - if: steps.answers.outputs.run == 'true'
+        run: make manyan PGO_TOOLS= && make fuzz-sem && make fuzz-model
       - uses: actions/upload-artifact@v4
         with:
           name: manyan-sem-${{ matrix.os }}
