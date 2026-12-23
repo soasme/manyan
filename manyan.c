@@ -20739,7 +20739,7 @@ static int check_possibles(void) {
    after an error; the model checker as an unexpected exception, but
    ignores it after an error, or with -continue reports it and returns -1. */
 static int post_given;   /* checking a postcondition the command line gives */
-static Value **post_initial;   /* simulating, the initial state that violated a check */
+static Value **post_initial;   /* the initial state that violated a check, as TLC reports a postcondition it fails to resolve */
 
 static void te_json(void);
 
@@ -20752,14 +20752,12 @@ static int check_posts(int after_error) {
         else if (posts[i].module) buf_printf(&why, "Could not find operator: %s in module: %s", S(posts[i].name), S(posts[i].module));
         else d[i] = late_def(posts[i].name, "post condition", &why);
         if (d[i]) continue;
-        if (simulating && post_initial) initial_error(post_initial, exception_line(why.s)), sim_reporting = 0;
+        if (post_initial) initial_error(post_initial, exception_line(why.s)), sim_reporting = 0;
         else if (simulating) message(own_code(why.s), M_ERROR, "%s\n", why.s), sim_reporting = 0;   /* thrown out of TLC's simulator */
-        else if (!after_error || keep_going) {
-            print_exception("java.lang.RuntimeException", ": ", exception_line(why.s));
-        }
+        else if (after_error != 1 || keep_going) print_exception("java.lang.RuntimeException", ": ", exception_line(why.s));
         xfree(why.s);
         post_trace.n = 0;
-        return simulating ? MANYAN_ERROR_CONFIG : !after_error ? MANYAN_ERROR : keep_going && !simulating ? -1 : 0;
+        return simulating || post_initial ? MANYAN_ERROR_CONFIG : !after_error ? MANYAN_ERROR : after_error == 2 ? MANYAN_ERROR_SYSTEM : keep_going ? -1 : 0;
     }
     EvalState saved = eval_save();
     ErrorState error = error_save();
@@ -27476,14 +27474,23 @@ static void dump_close(void) {
    properties that are state predicates. Returns the exit status of a
    violation, which it reports, or 0. */
 
+/* The check an initial state violated last, as TLC reports it, again
+   after failing to resolve a postcondition. */
+static struct { int code, name; } initial_bad;
+static void report_initial(Value **st) {
+    begin_message(initial_bad.code, M_ERROR);
+    printf("%s %s is violated by the initial state:\n", initial_bad.code == 2107 ? "Invariant" : "Property", S(initial_bad.name));
+    if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
+    end_message(initial_bad.code);
+}
+
 static int check_initial(Value **st) {
     /* Going on, TLC reports each invariant the initial state violates (of a
        successor, only the first) */
     for (int from = 0, bad; from < ninvariants && (bad = check_list(invariants + from, ninvariants - from, st)) >= 0; from = bad + 1) {
         bad += from;
-        begin_message(2107, M_ERROR), printf("Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
-        if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
-        end_message(2107);
+        initial_bad.code = 2107, initial_bad.name = invariants[bad].name;
+        report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;   /* TLC's simulator stops */
         if (!keep_going || simulating) post_behavior(&st, (int[]){-1}, 1, 0, 0, 0);   /* going on, TLC's CounterExample is empty */
@@ -27491,9 +27498,8 @@ static int check_initial(Value **st) {
     }
     int bad = check_list(implied_inits, nimplied_inits, st);
     if (bad >= 0) {
-        begin_message(2108, M_ERROR), printf("Property %s is violated by the initial state:\n", S(implied_inits[bad].name)), found_violated(implied_inits[bad].name);
-        if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
-        end_message(2108);
+        initial_bad.code = 2108, initial_bad.name = implied_inits[bad].name;
+        report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;
         post_behavior(&st, (int[]){-1}, 1, 0, 0, 0);
@@ -31656,9 +31662,13 @@ static int search(void) {
         print_counts(nstates);
         return live_init_failed;
     }
-    if (violation) {
-        if (dfid_max < 0) check_posts(1);
-        return violation;
+    if (violation) {   /* TLC reports a postcondition it fails to resolve with the initial state, then the violation again */
+        if (dfid_max >= 0) return violation;
+        post_initial = !keep_going && post_trace.n ? post_trace.st[0] : NULL;
+        int failed = check_posts(1);
+        if (post_initial && failed) report_initial(post_initial), print_counts(nstates);
+        post_initial = NULL;
+        return failed ? failed : violation;
     }
     if (recover_from) ;
     else if (dfid_max >= 0)
@@ -31716,7 +31726,8 @@ static int search(void) {
         int violated = live_violated();
         if (violated == MANYAN_VIOLATION_SAFETY) return cut_reported(violated);
         if (violated) {
-            check_posts(1);
+            int post = check_posts(2);
+            if (post > 0) return post;   /* thrown out of TLC's liveness checker */
             print_counts(exit_requested ? nstates - expanded : 0);
             return violated;
         }
@@ -48871,7 +48882,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(scan_acts); Z(scan_stack); Z(capscan_stack); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
     Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
