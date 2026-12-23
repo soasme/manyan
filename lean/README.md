@@ -1439,7 +1439,7 @@ twice (`PaxosCommit_proof`); one where the duplicates come of an unnamed
 `SumSequence`, `OpenAddressing_proof`, `Quicksort`,
 `SchedulingAllocator_proof`, `bcastByz`, `BlockingQueueFair_proofs`); and an
 instance of a module with `ENABLED` whose variables it substitutes
-(`EWD998_proof`, `BlockingQueueFair`). Their files do not build (`D_nodup` or
+(`EWD998_proof`, `BlockingQueueFair`); nor `etcd_raft`. Their files do not build (`D_nodup` or
 `flat_ok` is false).
 
 A `<Thm>_spec` over a constant set assumes (`h_v_s`) that ref gives it back
