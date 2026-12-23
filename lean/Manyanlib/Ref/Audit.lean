@@ -249,7 +249,8 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.toLtl_tden Spec.Model.tscopeOf_wscope Spec.Model.toLtl_tsem
 #assert_axioms Spec.Model.model_property_holds_tsem Spec.Model.model_property_violated_tsem
 -- Of a SPECIFICATION tsemOk? covers too, the fairness read as tsem reads the specification.
-#assert_axioms Spec.Model.model_property_holds_spec
+#assert_axioms Spec.Model.model_property_holds_spec Spec.Model.property_violated_model_init
+#assert_axioms Spec.Model.model_property_violated_spec
 -- An assumption `ref model` finds TRUE or FALSE, of such a configuration, is so in every
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds

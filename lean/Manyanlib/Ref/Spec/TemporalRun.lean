@@ -1840,6 +1840,35 @@ end Tsem
 
 /-! ## What `ref model` reports, over `tsem` -/
 
+/-- A formula holds where each of its conjuncts does. -/
+theorem sat_of_conjuncts {σ} {I : Expr × Env → σ → σ → Bool → Prop} {b : _root_.Nat → σ} :
+    ∀ (f : Formula), (∀ g ∈ f.conjuncts, g.Sat I b) → f.Sat I b
+  | .and f g, h => ⟨sat_of_conjuncts f fun x hx => h x (by simp [Ltl.conjuncts, hx]),
+      sat_of_conjuncts g fun x hx => h x (by simp [Ltl.conjuncts, hx])⟩
+  | .tt, _ => trivial
+  | .atom .., h | .ff, h | .or .., h | .always _, h | .eventually _, h => h _ (by simp [Ltl.conjuncts])
+
+/-- Of a `SPECIFICATION`, the model's initial atoms, actions and fairness
+are the conjuncts of the formula `toLtl` writes of it. -/
+theorem mkModel_spec {m cfg univ md s} (h : mkModel m cfg univ = .ok md) (hs : cfg.spec = some s) :
+    ∃ F, toLtl md.c [] true (.name s) = .ok F ∧ md.init = F.conjuncts.filterMap Ltl.initPart ∧
+      md.box = F.conjuncts.filterMap Ltl.boxPart ∧
+      md.fairness = F.conjuncts.filter fun p => (Ltl.initPart p).isNone && (Ltl.boxPart p).isNone := by
+  unfold mkModel at h
+  simp only [bind, Except.bind, hs, pure, Except.pure] at h
+  repeat (split at h <;> try contradiction)
+  all_goals (try revert h; split <;> intro h <;> try contradiction)
+  all_goals
+    cases h
+    exact ⟨_, ‹toLtl _ _ _ _ _ = _›, rfl, rfl, rfl⟩
+
+/-- The model's initial atoms and actions have no `ENABLED` at their top,
+so an atom of a formula reads them as the model's states do. -/
+def initPlain? (md : Ref.Model) : Bool :=
+  md.init.all (fun f => match f with
+    | .atom (e, _) _ => enabledFree e
+    | _ => true) && md.box.all fun a => enabledFree a.1
+
 /-- Where `ref model` reports a property holds, of such a configuration,
 and the checkers find the module, what `ref model` checks of it and the
 atoms of the formula it searched for of `PropAtom`, and `tsemOk?` covers
@@ -1948,6 +1977,99 @@ theorem model_property_violated_tsem {θ : Kinds} {m : Module} {cfg : Config} (h
   have := (toLtl_tsem hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv hf hb _).1 hsat.1
   simp only [Bool.false_eq_true, iff_false] at this
   exact this ht
+
+/-- `model_property_violated_tsem` of a `SPECIFICATION` `tsemOk?` covers
+too, its initial atoms and actions not `ENABLED` at their top
+(`initPlain?`): the lasso draws a behavior of the specification as
+`tsem` reads it, of which the property, as `tsem` reads it, does not
+hold. -/
+theorem model_property_violated_spec {θ : Kinds} {m : Module} {cfg : Config} (h3 : cfg.rows = [])
+    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
+    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
+    {order S Rs : List _root_.String}
+    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
+      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
+    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
+    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
+    {r} (h : md.check = .ok r) {x} (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hx : (x, .ok false) ∈ r.properties) {s : _root_.String} (hs : cfg.spec = some s) :
+    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+      ((md.fairness.foldl .and f).All (fun a => valsOk? Rs a.2 = true ∧
+          propAtomOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs m.vars
+            (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) a.2 a.1 = true) →
+      tsemOk? md.c θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) false e = true →
+      tsemOk? md.c θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) true (.name s) = true → initPlain? md = true →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
+      modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) ∧
+      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) ∧
+      M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) (.name s) b ∧
+      ¬ M.tsem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e b) := by
+  obtain ⟨w', n, hc, hv, -, hwd⟩ := model_world h3 hsub hw hmd hord
+  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
+  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
+  obtain ⟨-, hi, hb, -, -⟩ := specOk?_sound hspec
+  obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model_init (modOk?_sound hok) hc hwd hv hcon hacon
+    hst hen hd''.symm hv''.symm hi hb h hx
+  obtain ⟨F, hF, hinit, hbox, hfair⟩ := mkModel_spec hmd hs
+  refine ⟨e, f, hxe, hf, trace, j, hj, fun ha he hS hpl V M hM ι hι => ?_⟩
+  obtain ⟨h0, h0', hsteps, hsat⟩ := hn (ha.imp fun _ ⟨h1, h2⟩ =>
+    ⟨valsOk?_sound h1, valsOk?_apart h1, propAtomOk?_sound h2⟩) V M hM ι hι ((modOk?_sound hok).wf hM hι)
+  rw [foldl_and_sat] at hsat
+  rw [hc] at hf he hF hS
+  have bridge := fun {pos e f} (h : toLtl (tie Oracle.exec w' n) [] pos e = .ok f) hb b =>
+    toLtl_tsem (pos := pos) (e := e) hM hι (modOk?_sound hok) ((modOk?_sound hok).wf hM hι) hwd hv h hb b
+  simp only [initPlain?, Bool.and_eq_true, List.all_eq_true] at hpl
+  -- an atom of the initial predicate or an action reads as `sem` does
+  have plain : ∀ {e' : Expr}, enabledFree e' = true → ∀ μ,
+      atomIn M ι (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) [] e' μ = M.sem (M.constScope ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length)) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) e' μ := fun h' μ => by
+    rw [atomIn_of_none fun y hy => by subst hy; simp [enabledFree] at h', semIn_nil]
+  have hprop := (bridge hf he _).1 hsat.1
+  simp only [Bool.false_eq_true, iff_false] at hprop
+  refine ⟨h0, hsteps, ((bridge hF hS _).1 (sat_of_conjuncts F fun g hg => ?_)).mpr rfl, hprop⟩
+  cases hip : Ltl.initPart g with
+  | some a =>
+    have hm : a ∈ md.init := by rw [hinit]; exact List.mem_filterMap.2 ⟨g, hg, hip⟩
+    obtain ⟨e', pos, rfl, -⟩ := hi a hm
+    have hpe := hpl.1 _ hm
+    simp only at hpe
+    have h1 := h0' e' pos hm
+    rw [← plain hpe] at h1
+    cases g with
+    | atom a' p' =>
+      simp only [Ltl.initPart, Option.some.injEq] at hip
+      cases hip
+      exact h1
+    | ff =>
+      simp only [Ltl.initPart, Option.some.injEq, Ltl.atom.injEq, Prod.mk.injEq] at hip
+      obtain ⟨⟨rfl, -⟩, rfl⟩ := hip
+      have := h1.2 rfl
+      rw [plain hpe] at this
+      simp [Model.sem, Model.den] at this
+      exact absurd this M.falseE
+    | _ => simp [Ltl.initPart] at hip
+  | none =>
+    cases hbp : Ltl.boxPart g with
+    | some a =>
+      have hm : a ∈ md.box := by rw [hbox]; exact List.mem_filterMap.2 ⟨g, hg, hbp⟩
+      obtain ⟨ha2, -⟩ := hb a hm
+      obtain ⟨e', ρ'⟩ := a
+      simp only at ha2; subst ha2
+      cases g with
+      | always g' =>
+        cases g' with
+        | atom a' p' =>
+          cases p' <;> simp only [Ltl.boxPart, Option.some.injEq, reduceCtorEq] at hbp
+          subst hbp
+          intro i
+          have := (hsteps i).2.1 e' hm
+          rw [← plain (hpl.2 _ hm)] at this
+          simpa [Ltl.Sat, AtomSat] using this
+        | _ => simp [Ltl.boxPart] at hbp
+      | _ => simp [Ltl.boxPart] at hbp
+    | none =>
+      exact hsat.2 g (by rw [hfair]; exact List.mem_filter.2 ⟨hg, by simp [hip, hbp]⟩)
 
 end Model
 
