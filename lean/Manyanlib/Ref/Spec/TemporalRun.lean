@@ -289,6 +289,17 @@ theorem tdenArgs_eq {ρ : Scope U} {τ : TScope U} :
   | [], k => by unfold tdenArgs; rfl
   | e :: es, k => by unfold tdenArgs; rw [tdenArgs_eq es]; rfl
 
+theorem tdenArms_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
+    ∀ (l : List (Expr × Expr)) (k : List (Prop × Prop) → Prop), M.tdenArms ρ τ l b k ↔
+      k (l.map fun q => (M.atom ρ q.1 b, M.tden ρ τ q.2 b))
+  | [], k => by unfold tdenArms; rfl
+  | (p, e) :: as, k => by unfold tdenArms; rw [tdenArms_eq b as]; rfl
+
+theorem tdenOther_eq {ρ : Scope U} {τ : TScope U} (b : Behavior U) :
+    ∀ (o : Option Expr) (k : Option Prop → Prop), M.tdenOther ρ τ o b k ↔ k (o.map fun e => M.tden ρ τ e b)
+  | none, k => by unfold tdenOther; rfl
+  | some e, k => by unfold tdenOther; rfl
+
 /-- A connective, temporal: what `tprim` says of its arguments' meanings. -/
 theorem tden_prim {ρ : Scope U} {τ : TScope U} {o : _root_.String} {args : List Expr}
     (ht : tem τ (.op o args) = true) (hl : τ.lookup o = none) (b : Behavior U) :
@@ -356,6 +367,11 @@ def foldOk? (ρ : Env) (a : Expr) : Def → Bool
     | _ => false
   | _ => false
 
+/-- A quantifier's bound that is a set, not `$any`. -/
+def bounded : Expr → Bool
+  | .name "$any" => false
+  | _ => true
+
 /-- An argument `toLtl` folds: not an operator. -/
 def argOk? (ρ : Env) : Expr → Bool
   | .lambda .. => false
@@ -367,8 +383,9 @@ it: each part `toLtl` makes an atom or a constant quiet (`quiet?`) and of
 the fragment where it is a constant; each it reads as temporal temporal
 whatever the scope (`temW?`), its names of `T`; each name it expands a
 definition of the module, of `T`, its arguments values ref has whole,
-the same at every moment. Not covered, for now: `CASE`, `LET` and the
-quantifiers. -/
+the same at every moment; a `CASE` whose guards are constants, a `LET` of
+a constant without parameters, and `\A`, `\E` over a set ref has whole,
+the same at every moment, each bound value of the fragment. -/
 def bridgeOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
   if !temporal c ρ 64 e then quiet? Mb e && leafOk? c θ O Rs ρ e else
   if _h : depth > 1000 then false else
@@ -391,6 +408,20 @@ def bridgeOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Boo
   | .op "IF" [p, a, b] => leafOk? c θ O Rs ρ p && match constBool c ρ p with
     | some g => bridgeOk? ρ pos (if g then a else b) depth
     | none => bridgeOk? ρ pos a depth && bridgeOk? ρ pos b depth
+  | .case arms other => arms.all (fun q => leafOk? c θ O Rs ρ q.1) && match h : caseArm c ρ arms other with
+    | some a => have := caseArm_lt h; bridgeOk? ρ pos a depth
+    | none => false
+  | .letIn x ps d body => ps.isEmpty && quiet? Mb d && match foldDef c (.expr d ρ) with
+    | .val v => foldOk? c θ O Rs ρ d (.val v) && valsOk? Rs [(x, .val v)] && bridgeOk? ((x, .val v) :: ρ) pos body depth
+    | _ => false
+  | .bind .all x s body => bounded s && match c.ev .empty ρ s with
+    | .ok (.set vs) => foldOk? c θ O Rs ρ s (.val (.set vs)) &&
+        vs.all fun v => valsOk? Rs [(x, .val v)] && bridgeOk? ((x, .val v) :: ρ) pos body depth
+    | _ => false
+  | .bind .ex x s body => bounded s && match c.ev .empty ρ s with
+    | .ok (.set vs) => foldOk? c θ O Rs ρ s (.val (.set vs)) &&
+        vs.all fun v => valsOk? Rs [(x, .val v)] && bridgeOk? ((x, .val v) :: ρ) pos body depth
+    | _ => false
   | .name x => T x && (ρ.lookup x).isNone && match c.lookup ρ x with
     | some (.expr d []) => bridgeOk? [] pos d (depth + 1)
     | _ => false
@@ -402,7 +433,7 @@ def bridgeOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Boo
     | _ => false
   | _ => false
 termination_by (1001 - depth, sizeOf e)
-decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
 
 end
 
@@ -475,6 +506,164 @@ theorem envScope_tflag {U : Type u} {τ : TScope U} {y : _root_.String} :
     · rw [envScope, List.map_cons, List.cons_append, tflag_cons_ne e] at h
       simp only [List.lookup, beq_false_of_ne e]
       exact envScope_tflag h
+
+/-! ## `CASE` and the quantifiers, as `toLtl` reads them -/
+
+/-- Of guards and arms: the one guard that holds, and its arm. -/
+def caseOne : List (Prop × Prop) → Prop
+  | [] => False
+  | (g, a) :: gs => (g ∧ (∀ p ∈ gs, ¬ p.1) ∧ a) ∨ (¬ g ∧ caseOne gs)
+
+theorem caseOne_iff : ∀ gs : List (Prop × Prop), caseOne gs ↔
+    ∃ i : Fin gs.length, gs[i].1 ∧ (∀ j : Fin gs.length, j ≠ i → ¬ gs[j].1) ∧ gs[i].2
+  | [] => ⟨fun h => h.elim, fun ⟨i, _⟩ => i.elim0⟩
+  | (g, a) :: gs => by
+    rw [caseOne, caseOne_iff gs]
+    constructor
+    · rintro (⟨hg, hn, ha⟩ | ⟨hg, i, hi, hj, ha⟩)
+      · refine ⟨⟨0, by simp⟩, hg, fun ⟨j, hjl⟩ hj0 hjg => ?_, ha⟩
+        cases j with
+        | zero => exact hj0 rfl
+        | succ k => exact hn _ (List.getElem_mem (by simpa using hjl)) (by simpa using hjg)
+      · refine ⟨⟨i.1 + 1, by simp⟩, by simpa using hi, fun ⟨j, hjl⟩ hji hjg => ?_, by simpa using ha⟩
+        cases j with
+        | zero => exact hg (by simpa using hjg)
+        | succ k =>
+          exact hj ⟨k, by simpa using hjl⟩ (fun e => hji (by rw [Fin.ext_iff] at e ⊢; simp at e ⊢; omega))
+            (by simpa using hjg)
+    · rintro ⟨⟨i, hil⟩, hi, hj, ha⟩
+      cases i with
+      | zero =>
+        refine .inl ⟨by simpa using hi, fun p hp hp1 => ?_, by simpa using ha⟩
+        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
+        exact hj ⟨k + 1, by simp; omega⟩ (by simp [Fin.ext_iff]) (by simpa using hp1)
+      | succ k =>
+        refine .inr ⟨fun hg => hj ⟨0, by simp⟩ (by simp [Fin.ext_iff]) (by simpa using hg),
+          ⟨k, by simpa using hil⟩, by simpa using hi, fun j hjk hjg => ?_, by simpa using ha⟩
+        exact hj ⟨j.1 + 1, by simp⟩ (by simp only [ne_eq, Fin.ext_iff]; intro e; exact hjk (Fin.ext (by simpa using e)))
+          (by simpa using hjg)
+
+theorem caseSat_iff (gs : List (Prop × Prop)) (o : Option Prop) :
+    Model.caseSat gs o ↔ caseOne gs ∨ ((∀ g ∈ gs, ¬ g.1) ∧ ∃ p, o = some p ∧ p) := by
+  rw [Model.caseSat, caseOne_iff]
+
+/-- Guards decided by `gb`: where one holds, its arm; where none, no arm. -/
+theorem caseOne_pick {α} {G A : α → Prop} {gb : α → Bool} : ∀ {l : List α}, (∀ q ∈ l, G q ↔ gb q = true) →
+    (∀ {x}, l.filter gb = [x] → (caseOne (l.map fun q => (G q, A q)) ↔ A x) ∧
+      ¬ ∀ g ∈ l.map (fun q => (G q, A q)), ¬ g.1) ∧
+    (l.filter gb = [] → ¬ caseOne (l.map fun q => (G q, A q)) ∧ ∀ g ∈ l.map (fun q => (G q, A q)), ¬ g.1)
+  | [], _ => ⟨fun h => by simp at h, fun _ => ⟨fun h => h, by simp⟩⟩
+  | q :: l, hG => by
+    have ih := caseOne_pick (G := G) (A := A) (gb := gb) (l := l) fun q' h => hG q' (.tail _ h)
+    have hq := hG q (.head _)
+    rw [List.map_cons]
+    generalize l.map (fun q => (G q, A q)) = L at ih
+    cases hgq : gb q
+    · have nG : ¬ G q := by rw [hq, hgq]; simp
+      have e1 : caseOne ((G q, A q) :: L) ↔ caseOne L := by
+        simp only [caseOne]; exact ⟨fun h => h.elim (fun h => absurd h.1 nG) (·.2), fun h => .inr ⟨nG, h⟩⟩
+      have e2 : (∀ g ∈ (G q, A q) :: L, ¬ g.1) ↔ ∀ g ∈ L, ¬ g.1 :=
+        ⟨fun h g hg => h g (.tail _ hg), fun h g hg => by
+          rcases List.mem_cons.1 hg with rfl | hg
+          · exact nG
+          · exact h g hg⟩
+      rw [List.filter_cons_of_neg (by simp [hgq]), e1, e2]; exact ih
+    · have yG : G q := by rw [hq, hgq]
+      rw [List.filter_cons_of_pos hgq]
+      refine ⟨fun hx => ?_, fun h0 => by simp at h0⟩
+      simp only [List.cons.injEq] at hx
+      obtain ⟨rfl, hl⟩ := hx
+      obtain ⟨k1, k2⟩ := ih.2 hl
+      refine ⟨?_, fun h => h _ (.head _) yG⟩
+      simp only [caseOne]
+      exact ⟨fun h => h.elim (·.2.2) fun h => absurd yG h.1, fun h => .inl ⟨yG, k2, h⟩⟩
+
+theorem caseArm_guards {c : Ctx} {ρ : Env} {arms : List (Expr × Expr)} {other : Option Expr} {a : Expr}
+    (h : caseArm c ρ arms other = some a) : ∀ q ∈ arms, (constBool c ρ q.1).isSome := by
+  unfold caseArm at h
+  dsimp only at h
+  split at h
+  · simp at h
+  · next hn =>
+    intro q hq
+    simp only [List.any_eq_true, List.mem_map, not_exists, not_and] at hn
+    cases e : constBool c ρ q.1
+    · exact (hn _ ⟨q, hq, rfl⟩ (by simp [e])).elim
+    · rfl
+
+theorem caseArm_mem {c : Ctx} {ρ : Env} {arms : List (Expr × Expr)} {other : Option Expr} {a : Expr}
+    (h : caseArm c ρ arms other = some a) : (∃ q ∈ arms, q.2 = a) ∨ other = some a := by
+  unfold caseArm at h
+  dsimp only at h
+  split at h
+  · simp at h
+  · split at h
+    · next p _ heq =>
+      cases h
+      have hm := (List.mem_filter.1 (heq ▸ List.mem_singleton_self _)).1
+      obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
+      exact .inl ⟨q, hq, (Prod.ext_iff.1 e).2⟩
+    · cases h; exact .inr rfl
+    · simp at h
+
+/-- The arm `caseArm` takes is what `CASE` means, its guards decided as
+`constBool` decides them. -/
+theorem caseArm_sat {c : Ctx} {ρ : Env} {arms : List (Expr × Expr)} {other : Option Expr} {a : Expr}
+    (h : caseArm c ρ arms other = some a) {G A : Expr → Prop}
+    (hG : ∀ q ∈ arms, G q.1 ↔ constBool c ρ q.1 = some true) :
+    Model.caseSat (arms.map fun q => (G q.1, A q.2)) (other.map A) ↔ A a := by
+  have key := caseOne_pick (G := fun q : Expr × Expr => G q.1) (A := fun q => A q.2)
+    (gb := fun q => constBool c ρ q.1 == some true) (l := arms) fun q hq => by rw [hG q hq]; simp
+  have hf : (arms.map fun (p, a) => (constBool c ρ p, a)).filter (·.1 == some true) =
+      (arms.filter fun q => constBool c ρ q.1 == some true).map fun (p, a) => (constBool c ρ p, a) := by
+    rw [List.filter_map]; rfl
+  rw [caseSat_iff]
+  unfold caseArm at h
+  dsimp only at h
+  split at h
+  · simp at h
+  · split at h
+    · next p a' heq =>
+      cases h
+      rw [hf] at heq
+      cases hfl : arms.filter fun q => constBool c ρ q.1 == some true with
+      | nil => rw [hfl] at heq; cases heq
+      | cons q t =>
+        rw [hfl, List.map_cons, List.cons.injEq] at heq
+        obtain ⟨hq, ht⟩ := heq
+        rw [List.map_eq_nil_iff] at ht; subst ht
+        obtain ⟨k1, k2⟩ := key.1 hfl
+        have : q.2 = a := by rw [Prod.ext_iff] at hq; exact hq.2
+        rw [k1, this]; exact ⟨fun h' => h'.elim id fun h'' => absurd h''.1 k2, .inl⟩
+    · next o heq =>
+      cases h
+      rw [hf, List.map_eq_nil_iff] at heq
+      obtain ⟨k1, k2⟩ := key.2 heq
+      refine ⟨fun h' => ?_, fun h' => .inr ⟨k2, _, rfl, h'⟩⟩
+      rcases h' with h' | ⟨-, p, hp, hpp⟩
+      · exact absurd h' k1
+      · simp only [Option.map_some, Option.some.injEq] at hp; rw [hp]; exact hpp
+    · simp at h
+
+/-- A `Pairs` relation holds of what it holds of, within the list. -/
+theorem pairs_mono {β γ : Type} {R R' : β → γ → Prop} : ∀ {l : List β} {r : List γ}, Pairs R l r →
+    (∀ x ∈ l, ∀ y, R x y → R' x y) → Pairs R' l r
+  | _, _, .nil, _ => .nil
+  | _, _, .cons hxy hp, h => .cons (h _ (.head _) _ hxy) (pairs_mono hp fun x hx => h x (.tail _ hx))
+
+theorem pairs_foldl_conj {β α : Type} {σ : Type _} {I : α → σ → σ → Bool → Prop} {b : _root_.Nat → σ}
+    {A : β → Prop} : ∀ {l : List β} {r : List (Ltl α)}, Pairs (fun x f => f.Sat I b ↔ A x) l r →
+    ∀ acc : Ltl α, (r.foldl Ltl.conj acc).Sat I b ↔ acc.Sat I b ∧ ∀ x ∈ l, A x
+  | _, _, .nil, acc => by simp
+  | _, _, .cons hxy hp, acc => by
+    rw [List.foldl_cons, pairs_foldl_conj hp, Ltl.conj_sat, hxy]; simp [and_assoc]
+
+theorem pairs_foldl_disj {β α : Type} {σ : Type _} {I : α → σ → σ → Bool → Prop} {b : _root_.Nat → σ}
+    {A : β → Prop} : ∀ {l : List β} {r : List (Ltl α)}, Pairs (fun x f => f.Sat I b ↔ A x) l r →
+    ∀ acc : Ltl α, (r.foldl Ltl.disj acc).Sat I b ↔ acc.Sat I b ∨ ∃ x ∈ l, A x
+  | _, _, .nil, acc => by simp
+  | _, _, .cons hxy hp, acc => by
+    rw [List.foldl_cons, pairs_foldl_disj hp, Ltl.disj_sat, hxy]; simp [or_assoc]
 
 section Bridge
 variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
@@ -572,10 +761,25 @@ theorem arg_fold {c : Ctx} {ρ : Env} {a : Expr} {v : Val} (h : foldDef c (c.arg
     · simp only [hl, Bool.false_eq_true, ↓reduceIte] at h; cases h
   · cases h
 
+/-- What `foldDef` makes of a definition without parameters. -/
+theorem foldDef_expr {c : Ctx} {ρ : Env} {d : Expr} {v : Val} (h : foldDef c (.expr d ρ) = .val v) :
+    c.ev .empty ρ d = .ok v := by
+  simp only [foldDef] at h
+  by_cases hl : c.constLevel 100 ρ d = true
+  · simp only [hl, ↓reduceIte] at h
+    cases hv : c.ev .empty ρ d with
+    | ok v' => rw [hv] at h; cases h; rfl
+    | error => rw [hv] at h; cases h
+  · simp only [hl, Bool.false_eq_true, ↓reduceIte] at h; cases h
+
+theorem valsOk?_cons {R : List _root_.String} {p : _root_.String × Def} {ρ : Env} :
+    valsOk? R (p :: ρ) = (valsOk? R [p] && valsOk? R ρ) := by
+  simp [valsOk?]
+
 include hM hι mo hw hwd hwv in
 /-- An argument `toLtl` folds to a value means that value at every moment. -/
 theorem fold_den {ρ : Env} {a : Expr} {v : Val} (hρ : valsOk? Rs ρ = true)
-    (hd : foldDef (tie Oracle.exec w n) ((tie Oracle.exec w n).arg ρ a) = .val v)
+    (hev : (tie Oracle.exec w n).ev .empty ρ a = .ok v)
     (hf : foldOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ a (.val v) = true) :
     M.den (M.constScope ι (vals ρ) ++ ρ0) a = fun _ => M.ofVal ι v := by
   have hin : ValsIn M ι Rs ρ := ⟨valsOk?_sound hρ, ValsOk.wf hM hι (valsOk?_sound hρ) (valsOk?_apart hρ)⟩
@@ -590,7 +794,7 @@ theorem fold_den {ρ : Env} {a : Expr} {v : Val} (hρ : valsOk? Rs ρ = true)
         fragment_rep_in hM hι mo hw hwd hwv (by
           unfold St.empty StRep
           exact ⟨fun h => absurd h (by simp), fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩)
-          hin (core?_sound hc) (arg_fold hd)
+          hin (core?_sound hc) hev
       funext m
       have r1 : Rep M ι v' (M.den (M.constScope ι (vals ρ) ++ ρ0) a m) :=
         fragment_rep_in hM hι mo hw hwd hwv (σ := .mk [] none true) (by
@@ -720,7 +924,7 @@ theorem args_den {ρ : Env} (hρ : valsOk? Rs ρ = true) {ps : List _root_.Strin
       rw [List.map_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hf
       obtain ⟨v, hv⟩ : ∃ v, (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) a = .val v := by
         revert hf; cases (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) a <;> simp [foldOk?]
-      have hden := fold_den hM hι mo hw hwd hwv hρ hv (hv ▸ hf.1)
+      have hden := fold_den hM hι mo hw hwd hwv hρ (arg_fold hv) (hv ▸ hf.1)
       rw [List.map_cons, List.map_cons, List.map_cons, List.zip_cons_cons, List.zip_cons_cons, hv, vals,
         ih (by simpa using hl) hf.2, hden]
       rfl
@@ -961,14 +1165,126 @@ theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : 
         by_cases hq : M.atom (M.constScope ι (vals ρ) ++ ρ0) p b <;> simp [hq]
       · simp only [↓reduceIte, Bool.not_true, Ltl.conj_sat, Ltl.disj_sat, iA, iG, iP]
         by_cases hq : M.atom (M.constScope ι (vals ρ) ++ ρ0) p b <;> simp [hq]
-  · -- CASE: not covered
-    simp at hb
-  · -- LET: not covered
-    simp at hb
-  · -- \A: not covered
-    simp at hb
-  · -- \E: not covered
-    simp at hb
+  · -- CASE, its guards constants
+    next arms other =>
+    simp only [Bool.and_eq_true, List.all_eq_true] at hb
+    obtain ⟨hg, hb⟩ := hb
+    split at h
+    · next a ha =>
+      split at hb
+      · next a' ha' =>
+        obtain rfl : a' = a := Option.some.inj (ha'.symm.trans ha)
+        have hG : ∀ q ∈ arms, M.atom (M.constScope ι (vals ρ) ++ ρ0) q.1 b ↔
+            constBool (tie Oracle.exec w n) ρ q.1 = some true := fun q hq => by
+          obtain ⟨g, hgq⟩ := Option.isSome_iff_exists.1 (caseArm_guards ha q hq)
+          have hl := hg q hq
+          unfold leafOk? at hl; rw [hgq] at hl; simp only [Bool.and_eq_true] at hl
+          rw [const_atom hM hι mo hw hwd hwv hρ hl.1 hl.2 hgq, hgq]; simp
+        rw [Model.tden]
+        simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        have hc := caseArm_sat ha (G := fun p => M.atom (M.constScope ι (vals ρ) ++ ρ0) p b)
+          (A := fun e => M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e b) hG
+        rw [tdenArms_eq, tdenOther_eq, hc]
+        have := caseArm_lt ha
+        refine toLtl_tden ρ pos a' depth h hb hρ hk (fun y hy hl hm => hT y hy hl ?_) b
+        rcases caseArm_mem ha with ⟨q, hq, rfl⟩ | rfl
+        · exact .arm hq hm
+        · exact .other hm
+      · simp at hb
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+  · -- LET of a constant
+    next x ps d body =>
+    simp only [Bool.and_eq_true] at hb
+    obtain ⟨⟨hps, hq⟩, hb⟩ := hb
+    cases ps with
+    | cons => simp at hps
+    | nil =>
+    split at hb
+    · next v hv =>
+      simp only [Bool.and_eq_true] at hb
+      obtain ⟨⟨hf, hvx⟩, hb⟩ := hb
+      simp only [List.isEmpty_nil, ↓reduceIte, hv] at h
+      have hden := fold_den hM hι mo hw hwd hwv hρ (foldDef_expr hv) hf
+      have hq' : tem (envScope ρ τw) d = false := quiet_sound hMb hq
+      rw [Model.tden]
+      simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil, Model.entry, hq', hden]
+      exact toLtl_tden ((x, .val v) :: ρ) pos body depth h hb (by rw [valsOk?_cons, hvx, hρ]; rfl) hk
+        (fun y hy hl hm => by
+          have hne : y ≠ x := by rintro rfl; simp [List.lookup] at hl
+          have hl' : ρ.lookup y = none := by simpa [List.lookup, beq_false_of_ne hne] using hl
+          exact hT y hy hl' (.letBody hne hm)) b
+    · simp at hb
+  · -- \A over a set
+    next x s body =>
+    simp only [Bool.and_eq_true] at hb
+    obtain ⟨hany, hb⟩ := hb
+    obtain ⟨V, hV, h⟩ := bind_ok h
+    obtain ⟨vs, hvs, h⟩ := bind_ok h
+    obtain ⟨parts, hparts, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    obtain rfl : V = .set vs := by
+      cases V <;> simp_all [asSet, unknown, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+    rw [hV] at hb
+    simp only [Bool.and_eq_true, List.all_eq_true] at hb
+    obtain ⟨hf, hall⟩ := hb
+    have hden := fold_den hM hι mo hw hwd hwv hρ hV hf
+    have hp : Pairs (fun v (g : Formula) => g.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+        (M.tden ((x, .exp fun _ => M.ofVal ι v) :: (M.constScope ι (vals ρ) ++ ρ0)) ((x, none) :: envScope ρ τw)
+          body b ↔ pos = true)) vs parts :=
+      pairs_mono (pairs_of_mapM (fun _ _ h => h) hparts) fun v hv g hg => by
+        have hbv := hall v hv
+        exact toLtl_tden ((x, .val v) :: ρ) pos body depth hg hbv.2 (by rw [valsOk?_cons, hbv.1, hρ]; rfl) hk
+          (fun y hy hl hm => by
+            have hne : y ≠ x := by rintro rfl; simp [List.lookup] at hl
+            have hl' : ρ.lookup y = none := by simpa [List.lookup, beq_false_of_ne hne] using hl
+            exact hT y hy hl' (.bindBody hne hm)) b
+    have hs : s ≠ .name "$any" := by rintro rfl; simp [bounded] at hany
+    rw [Model.tden]
+    simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Model.inBound, hs, false_or, hden, ofVal_set,
+      holds_mem_enum hM, List.mem_map]
+    cases pos
+    · simp only [show (true == false) = false from rfl, Bool.false_eq_true, ↓reduceIte]
+      rw [pairs_foldl_disj hp]
+      simp [Ltl.Sat]
+    · simp only [show (true == true) = true from rfl, ↓reduceIte]
+      rw [pairs_foldl_conj hp]
+      simp [Ltl.Sat]
+  · -- \E over a set
+    next x s body =>
+    simp only [Bool.and_eq_true] at hb
+    obtain ⟨hany, hb⟩ := hb
+    obtain ⟨V, hV, h⟩ := bind_ok h
+    obtain ⟨vs, hvs, h⟩ := bind_ok h
+    obtain ⟨parts, hparts, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    obtain rfl : V = .set vs := by
+      cases V <;> simp_all [asSet, unknown, throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
+    rw [hV] at hb
+    simp only [Bool.and_eq_true, List.all_eq_true] at hb
+    obtain ⟨hf, hall⟩ := hb
+    have hden := fold_den hM hι mo hw hwd hwv hρ hV hf
+    have hp : Pairs (fun v (g : Formula) => g.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+        (M.tden ((x, .exp fun _ => M.ofVal ι v) :: (M.constScope ι (vals ρ) ++ ρ0)) ((x, none) :: envScope ρ τw)
+          body b ↔ pos = true)) vs parts :=
+      pairs_mono (pairs_of_mapM (fun _ _ h => h) hparts) fun v hv g hg => by
+        have hbv := hall v hv
+        exact toLtl_tden ((x, .val v) :: ρ) pos body depth hg hbv.2 (by rw [valsOk?_cons, hbv.1, hρ]; rfl) hk
+          (fun y hy hl hm => by
+            have hne : y ≠ x := by rintro rfl; simp [List.lookup] at hl
+            have hl' : ρ.lookup y = none := by simpa [List.lookup, beq_false_of_ne hne] using hl
+            exact hT y hy hl' (.bindBody hne hm)) b
+    have hs : s ≠ .name "$any" := by rintro rfl; simp [bounded] at hany
+    rw [Model.tden]
+    simp only [htem, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Model.inBound, hs, false_or, hden, ofVal_set,
+      holds_mem_enum hM, List.mem_map]
+    cases pos
+    · simp only [show (false == false) = true from rfl, ↓reduceIte]
+      rw [pairs_foldl_conj hp]
+      simp [Ltl.Sat]
+    · simp only [show (false == true) = false from rfl, Bool.false_eq_true, ↓reduceIte]
+      rw [pairs_foldl_disj hp]
+      simp [Ltl.Sat]
+      exact ⟨fun ⟨v, hv, h⟩ => ⟨_, ⟨v, hv, rfl⟩, h⟩, fun ⟨_, ⟨v, hv, rfl⟩, h⟩ => ⟨v, hv, h⟩⟩
   · -- a definition's name
     next x =>
     simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hb
@@ -1502,12 +1818,14 @@ include hM hι mo hw hwd hwv in
 `pos`), its atoms read as `atomIn` reads them, holds of a behavior just
 where `tsem` says `e` holds (does not), where `tsemOk?` covers it.
 
-Where `tsemOk?` does not, the bridge says nothing; it does not cover
-`CASE`, `LET` or the quantifiers in a temporal formula, a formula
-`toLtl` nests deeper than 1000, one `temporal` cannot read in its fuel
-(64), a temporal operator of `RECURSIVE` with parameters, or an
-operator's argument that is temporal, an operator, or a value that
-changes from moment to moment. -/
+Where `tsemOk?` does not, the bridge says nothing; it does not cover,
+in a temporal formula, a `CASE` whose guards are not constants, a `LET`
+with parameters or of a value that changes from moment to moment, a
+quantifier over a set ref does not have whole and the same at every
+moment, a formula `toLtl` nests deeper than 1000, one `temporal` cannot
+read in its fuel (64), a temporal operator of `RECURSIVE` with
+parameters, or an operator's argument that is temporal, an operator, or
+a value that changes from moment to moment. -/
 theorem toLtl_tsem {pos : Bool} {e : Expr} {f : Formula} (h : toLtl (tie Oracle.exec w n) [] pos e = .ok f)
     (hb : tsemOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs defs pos e = true) (b : Behavior U) :
     f.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔ (M.tsem (M.constScope ι Γ) defs e b ↔ pos = true) := by
