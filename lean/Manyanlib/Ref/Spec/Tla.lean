@@ -431,6 +431,17 @@ elab "tla_frame" : tactic => do
     throwError "tla_frame: a branch of the step changes a variable of the goal"
   replaceMainGoal []
 
+open Lean Meta Elab Tactic TlaFrame in
+/-- `tla_branches`: of a goal about the next state, one goal for each branch of the
+step (`frameSplit`); it fails where the step has one branch. -/
+elab "tla_branches" : tactic => do
+  let g ← getMainGoal
+  let ts := frameFns (← instantiateMVars (← g.getType))
+  if ts.isEmpty then throwError "tla_branches: the goal mentions no state variable"
+  let leaves ← frameSplit ts g
+  if leaves.length < 2 then throwError "tla_branches: the step has one branch"
+  replaceMainGoal leaves
+
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
@@ -459,7 +470,10 @@ macro_rules
       | tla_arith $h))
 
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
-sets and functions as Lean's, closed by `grind` with the facts above. -/
+sets and functions as Lean's, closed by `grind` with the facts above. A goal
+`tla_frame` does not close goes to `grind` within 3.2M heartbeats, else to one
+`grind` for each branch of the step within 0.7M: together less than the 4M of
+the declaration, whose heartbeats a stage that ran out still counts. -/
 syntax "tla_close " term : tactic
 macro_rules
   | `(tactic| tla_close $h) => `(tactic| (
@@ -481,6 +495,7 @@ macro_rules
     all_goals try tla_witness
     all_goals first
       | tla_frame
-      | tla_finish $h))
+      | tla_bounded 3200000 (tla_finish $h)
+      | tla_bounded 700000 (tla_branches; all_goals tla_finish $h)))
 
 end Manyanlib.Ref.Spec

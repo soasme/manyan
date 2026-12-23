@@ -61,4 +61,13 @@ example (hP : ∀ v, P v) (_h : (P (s "x") ∧ Q (s "y")) ∧ (t "x" = s "y" ∨
   fail_if_success tla_frame
   exact hP _
 
+/-- `tla_branches`: a goal for each branch of the step. -/
+example (hs : P (s "x") ∧ P (s "y")) (h : t "x" = s "x" ∨ t "x" = s "y") : P (t "x") := by
+  tla_branches
+  all_goals simp_all
+
+example (hs : P (s "x")) (h : t "x" = s "x") : P (t "x") := by
+  fail_if_success tla_branches
+  simp_all
+
 end Frame
