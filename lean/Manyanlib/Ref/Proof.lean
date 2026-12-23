@@ -1782,14 +1782,18 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut claimNames : List String := []
   let mut reads : List String := D.flatMap fun (_, ps, d) => d.uses.filter (!ps.contains ·)
   let mut k := 0
+  let mut stmts : List (String × String × List String × String × List String) := []
+  let mut claimOf : List (String × Expr) := []
+  -- each theorem assembled of its steps, by its name, a fact of those after
+  -- it, and the goal that proves it
+  let mut earlier : List (String × String) := []
   for t in ts do
     k := k + 1
     let base := t.name.getD s!"thm{k}"
-    let mut stmts : List (String × String × List String × String × List String) := []
-    let mut claimOf : List (String × Expr) := []
     -- an assumption `ASSUME A == e` is a fact by its name
     let named := assumes.filterMap fun | Expr.name x => some (x, x) | _ => none
-    for g in proofGoals base named (factNames named t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
+    let known := named ++ earlier
+    for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       reads := reads ++ g.claim.uses
       -- a cited step: of its statement, a temporal one's too
       -- the steps cited; an assumption is of `hA`, no hypothesis of its own
@@ -1905,10 +1909,12 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let rec term (fuel : Nat) (n : String) : Option String := match fuel with
         | 0 => none
         | fuel + 1 => do
+          if let some (b, _) := earlier.find? (·.2 == n) then return s!"({b}_steps M c h hA)"
           let (_, _, fs, _) ← stmts.find? (·.1 == n)
           let args ← fs.mapM (term fuel)
           pure s!"({n} M c h hA{String.join (args.map (" " ++ ·))})"
       if let some pf := term (stmts.length + 1) top then
+        if let some x := t.name then earlier := earlier ++ [(x, top)]
         let rws := ", ".intercalate (es.eraseDups.map (s!"sem_eq M c {·} (by decide +kernel)"))
         thms := thms ++ s!"\n/-- {base}, of its steps, in the module's definitions. -/\ntheorem {base}_steps \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {st} :=\n  {pf}\n"
         thms := thms ++ s!"\n/-- {base}, in the module as written. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {tmpl.replace "SEM" "sem M c "} := by\n  rw [{rws}]\n  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat{if (evShape fm t.stmt).isSome then ", ev_sat" else ""}] using {base}_steps M c h hA\n"

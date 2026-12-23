@@ -1,0 +1,13 @@
+---- MODULE Cites ----
+\* open:
+\* A `BY` of an earlier theorem of the module by its name cites it.
+EXTENDS Naturals, TLAPS
+
+Half(n) == n \div 2
+
+LEMMA Halved == ASSUME NEW n \in Nat PROVE Half(n + n) = n
+  BY DEF Half
+
+THEOREM Two == ASSUME NEW m \in Nat PROVE Half(m + m) = m
+  BY Halved
+====
