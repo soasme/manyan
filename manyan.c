@@ -9802,7 +9802,7 @@ static Def *operator_def(Expr *at, int op, Scope *sc) {
     return w;
 }
 
-static int expr_level(Expr *e);
+static int expr_level(Expr *e), level_bound(Expr *e);
 static int def_level(Def *d);
 /* Whether the configuration's replacement of the definition instance call e
    names replaces it: D <- [M] E does; D <- E only where D is a name of the
@@ -12206,7 +12206,7 @@ static int def_level(Def *d) {
     int l = 0;
     if (d->kind == D_VAR || (every_argument && (d->native == n_tlcget || d->native == n_counterexample)))
         l = 1;   /* the minLevel of TLCGet and CounterExample */
-    else if (d->kind == D_OP || d->kind == D_FCN) {
+    else if ((d->kind == D_OP || d->kind == D_FCN) && !(every_argument && d->native)) {   /* TLC's Java override has no body */
         if (d->body) l = expr_level(d->body);
         for (int i = 0; i < d->nb; i++) if (d->bounds[i].set) { int b = expr_level(d->bounds[i].set); if (b > l) l = b; }
     } else if (d->kind == D_INST) {
@@ -20353,7 +20353,7 @@ static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
     if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
-    else if (d->cache || d->value) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));
+    else if (d->value || (d->cache && !level_bound(d->body))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
     else if (d->nparams) buf_printf(why, "TLC requires %s not to take any argument, but one was given: %s", role, S(name));
     else return d;
     return NULL;

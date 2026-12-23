@@ -4,6 +4,12 @@ Unreleased:
   arguments) went unreported after a violation by an initial state, which
   TLC reports with the state, then the violation again (exit 151), and
   after a temporal violation, where TLC throws it (exit 1) (#203).
+- A constant definition that calls a CommunityModules operator TLC computes
+  in Java (FoldSet) was no constant where the operator's TLA⁺ body binds a
+  variable's name: a FALSE CONSTRAINT passed, and a TRUE INVARIANT went
+  unwarned. A POSTCONDITION Manyan computed once but TLC does not (Max,
+  Range, binding such a name) was refused as a constant, where TLC checks it
+  (#211).
 
 2026-12-23 0.35.0:
 
