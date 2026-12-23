@@ -254,6 +254,15 @@ def Expr.unmark : Expr → Expr
   | .op "$in" (a :: _) => a
   | e => e
 
+/-- Where an instance marks `ENABLED A` (`markEnabled`), the variables it
+takes as its own, each with the name whose value it has in the current
+state, and what it reads: `$in(A, <<<<x^, x>>, ...>>, T)`, or
+`<<$in(A, ..., T)>>_e` of `WF_e(A)` and `SF_e(A)`, reads `T`. -/
+def enabledMarks : Expr → Option (List (String × String) × Expr)
+  | .op "$in" [_, .op "<<>>" xs, t] | .op "<<A>>_" [.op "$in" [_, .op "<<>>" xs, t], _] =>
+    some (xs.filterMap (fun | .op "<<>>" [.name x, .name y] => some (x, y) | _ => none), t)
+  | _ => none
+
 /-! ### An instance's `ENABLED`
 
 *Specifying Systems* (§17.5.3, §17.5.5, §17.8) defines `I!D` from `D`

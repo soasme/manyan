@@ -1,5 +1,4 @@
 import Manyanlib.Ref.Spec.Den
-import Manyanlib.Ref.Check
 
 /-!
 # What a temporal formula means
