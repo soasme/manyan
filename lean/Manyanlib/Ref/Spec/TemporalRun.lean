@@ -1062,5 +1062,418 @@ decreasing_by
 
 end Bridge
 
+/-! ## The temporal scope of a module's definitions -/
+
+section World
+variable {U : Type u} (M : Model U) (ρ0 : Scope U)
+
+/-- A temporal scope `tscopeOf` makes of the definitions `pre`, run by
+run: a definition of a run that applies none of the run's its entry in
+the scope of those before it; a run that may apply itself, of `P` all,
+any entries of its names. -/
+inductive TBuilt (P : _root_.String × List _root_.String × Expr → Prop) :
+    List (_root_.String × List _root_.String × Expr) → TScope U → Prop
+  | nil : TBuilt P [] []
+  | flat {pre τ} (q : _root_.String × List _root_.String × Expr) : TBuilt P pre τ →
+      TBuilt P (pre ++ [q]) ((q.1, M.entry ρ0 τ q.2.1 q.2.2 fun ρ τ => M.tden ρ τ q.2.2) :: τ)
+  | knot {pre τ} (g : List (_root_.String × List _root_.String × Expr)) (blk : TScope U) : TBuilt P pre τ →
+      (∀ q ∈ g, P q) → blk.map (·.1) = (g.map (·.1)).reverse → TBuilt P (pre ++ g) (blk ++ τ)
+
+theorem trunMean_names (τ τr : TScope U) (g : List (_root_.String × List _root_.String × Expr)) :
+    (M.trunMean ρ0 τ g τr).map (·.1) = (g.map (·.1)).reverse := by
+  suffices h : ∀ acc : TScope U, (g.foldl (fun acc (q : _root_.String × List _root_.String × Expr) =>
+      (q.1, M.entry ρ0 (τr ++ acc ++ τ) q.2.1 q.2.2 fun ρ τ => M.tden ρ τ q.2.2) :: acc) acc).map (·.1) =
+      (g.map (·.1)).reverse ++ acc.map (·.1) by unfold trunMean; simpa using h []
+  induction g with
+  | nil => intro acc; rfl
+  | cons q g ih => intro acc; rw [List.foldl_cons, ih]; simp
+
+omit M ρ0 in
+theorem treadOff_names (H : _root_.Nat × List (Arg U) × List (TArg U) × Behavior U → Prop) :
+    ∀ (i : _root_.Nat) (ks : List (_root_.String × Bool)), (Model.treadOff H i ks).map (·.1) = ks.map (·.1)
+  | _, [] => rfl
+  | i, (x, k) :: ks => by rw [Model.treadOff, List.map_cons, treadOff_names H (i + 1) ks]; rfl
+
+omit M ρ0 in
+theorem tkinds_names (mean : TScope U → TScope U) (hm : ∀ τr, (mean τr).map (·.1) = (mean []).map (·.1)) :
+    (Model.tkinds mean).map (·.1) = (mean []).map (·.1) := by
+  unfold Model.tkinds
+  generalize List.range ((mean []).length + 1) = l
+  suffices ∀ ks : List (_root_.String × Bool), ks.map (·.1) = (mean []).map (·.1) →
+      (l.foldl (fun ks _ => (mean (Model.treadOff (fun _ => False) 0 ks)).map fun (x, t) =>
+        (x, match t with
+          | some (true, _) => true
+          | _ => false)) ks).map (·.1) = (mean []).map (·.1) from this _ (by simp)
+  induction l with
+  | nil => intro ks h; exact h
+  | cons _ l ih => intro ks _; rw [List.foldl_cons]; exact ih _ (by rw [List.map_map, ← hm _]; rfl)
+
+/-- The entries of a run that applies none of its own definitions: each
+in the scope of those before it. -/
+theorem tbuilt_flat {P} {τ : TScope U} :
+    ∀ (g : List (_root_.String × List _root_.String × Expr)) (pre : List (_root_.String × List _root_.String × Expr))
+      (acc : TScope U), TBuilt M ρ0 P pre (acc ++ τ) →
+      TBuilt M ρ0 P (pre ++ g) (g.foldl (fun acc (q : _root_.String × List _root_.String × Expr) =>
+        (q.1, M.entry ρ0 ([] ++ acc ++ τ) q.2.1 q.2.2 fun ρ τ => M.tden ρ τ q.2.2) :: acc) acc ++ τ)
+  | [], pre, acc, h => by simpa using h
+  | q :: g, pre, acc, h => by
+    rw [List.foldl_cons, show pre ++ q :: g = (pre ++ [q]) ++ g by simp]
+    exact tbuilt_flat g _ _ (.flat q h)
+
+/-- `tscopeOf` makes a `TBuilt` scope, its runs that may apply
+themselves of `P`. -/
+theorem tscopeOf_built {P} (defs : List (_root_.String × List _root_.String × Expr))
+    (hP : ∀ g ∈ runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs,
+      (∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q) → ∀ q ∈ g, P q) :
+    TBuilt M ρ0 P defs (M.tscopeOf ρ0 defs) := by
+  unfold tscopeOf
+  conv => lhs; rw [← runsBy_flatten (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs]
+  generalize runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs = rs at hP
+  suffices ∀ (rs : List (List (_root_.String × List _root_.String × Expr))) pre τ, TBuilt M ρ0 P pre τ →
+      (∀ g ∈ rs, (∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q) → ∀ q ∈ g, P q) →
+      TBuilt M ρ0 P (pre ++ rs.flatten) (rs.foldl (fun τ g =>
+        @ite _ (∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q) (Classical.propDecidable _)
+          (tknot (M.trunMean ρ0 τ g)) (M.trunMean ρ0 τ g []) ++ τ) τ) from this rs [] [] .nil hP
+  intro rs
+  induction rs with
+  | nil => intro pre τ h _; simpa using h
+  | cons g rs ih =>
+    intro pre τ h hP
+    rw [List.foldl_cons, List.flatten_cons, ← List.append_assoc]
+    refine ih _ _ ?_ fun g' hg' => hP g' (.tail _ hg')
+    by_cases hc : ∃ q ∈ g, ∃ y ∈ g.map (·.1), Uses y q
+    · rw [ite_pos hc]
+      refine .knot g _ h (hP g (.head _) hc) ?_
+      unfold tknot
+      rw [treadOff_names, tkinds_names _ fun τr => by rw [trunMean_names, trunMean_names], trunMean_names]
+    · rw [ite_neg hc]
+      exact tbuilt_flat M ρ0 g pre [] (by simpa using h)
+
+theorem tbuilt_names {P} {pre} {τ : TScope U} (h : TBuilt M ρ0 P pre τ) : τ.map (·.1) = (pre.map (·.1)).reverse := by
+  induction h with
+  | nil => rfl
+  | flat q _ ih => simp [ih]
+  | knot g blk _ _ hb ih => simp [hb, ih]
+
+end World
+
+/-! ## What the checker finds of the module's definitions -/
+
+section WorldCheck
+variable (P : _root_.String → Bool)
+
+/-- Of a definition, in the order of the module's, `st` those before it
+found temporal and those found quiet: it too, if `temW?` or `quiet?`
+finds it so; an operator of `P` (one that may apply itself) neither. -/
+def worldStep (D : List _root_.String) (st : List _root_.String × List _root_.String)
+    (q : _root_.String × List _root_.String × Expr) : List _root_.String × List _root_.String :=
+  if !q.2.1.isEmpty && P q.1 then st else
+  (if temW? (fun y => st.1.contains y && !q.2.1.contains y) q.2.2 then q.1 :: st.1 else st.1,
+   if quiet? (fun y => D.contains y && !st.2.contains y) q.2.2 then q.1 :: st.2 else st.2)
+
+/-- The definitions found temporal, and those found quiet. -/
+def worldKinds (defs : List (_root_.String × List _root_.String × Expr)) : List _root_.String × List _root_.String :=
+  defs.foldl (worldStep P (defs.map (·.1))) ([], [])
+
+/-- Each definition found temporal uses only those of `Ts` before it. -/
+def orderOk? (Ts : List _root_.String) : List _root_.String → List (_root_.String × List _root_.String × Expr) → Bool
+  | _, [] => true
+  | seen, (y, ps, d) :: rest =>
+    (!Ts.contains y || Ts.all fun z => !mentions? z d || ps.contains z || seen.contains z) && orderOk? Ts (y :: seen) rest
+
+/-- Whether the checker's kinds of the module's definitions are what
+`tscopeOf` gives them: no definition is a connective, and each found
+temporal uses only those found temporal before it. -/
+def worldOk? (defs : List (_root_.String × List _root_.String × Expr)) : Bool :=
+  connectives.all (fun o => !(defs.map (·.1)).contains o) && orderOk? (worldKinds P defs).1 [] defs
+
+theorem worldStep_sub {D st q} : (∀ z ∈ (worldStep P D st q).1, z = q.1 ∨ z ∈ st.1) ∧
+    ∀ z ∈ (worldStep P D st q).2, z = q.1 ∨ z ∈ st.2 := by
+  unfold worldStep
+  split
+  · exact ⟨fun z h => .inr h, fun z h => .inr h⟩
+  · constructor <;> intro z h <;> (dsimp only at h; split at h <;> simp_all)
+
+theorem worldKinds_keep {D} {y : _root_.String} : ∀ (l : List (_root_.String × List _root_.String × Expr)) st,
+    y ∉ l.map (·.1) → (y ∈ (l.foldl (worldStep P D) st).1 ↔ y ∈ st.1) ∧ (y ∈ (l.foldl (worldStep P D) st).2 ↔ y ∈ st.2)
+  | [], _, _ => ⟨Iff.rfl, Iff.rfl⟩
+  | q :: l, st, hy => by
+    rw [List.foldl_cons]
+    have hq : y ≠ q.1 := fun e => hy (e ▸ .head _)
+    obtain ⟨h1, h2⟩ := worldKinds_keep l (worldStep P D st q) fun h => hy (.tail _ h)
+    rw [h1, h2]
+    obtain ⟨s1, s2⟩ := worldStep_sub P (D := D) (st := st) (q := q)
+    refine ⟨⟨fun h => (s1 y h).resolve_left hq, fun h => ?_⟩, ⟨fun h => (s2 y h).resolve_left hq, fun h => ?_⟩⟩ <;>
+      (unfold worldStep; split; · exact h
+       dsimp only; split <;> simp [h])
+
+theorem orderOk?_at {Ts : List _root_.String} : ∀ {seen : List _root_.String} {l1 l2 : List (_root_.String × List _root_.String × Expr)}
+    {q : _root_.String × List _root_.String × Expr}, orderOk? Ts seen (l1 ++ q :: l2) = true → q.1 ∈ Ts →
+      ∀ z ∈ Ts, Mentions z q.2.2 → z ∈ q.2.1 ∨ z ∈ seen ∨ z ∈ l1.map (·.1)
+  | seen, [], l2, (y, ps, d), h, hq, z, hz, hm => by
+    simp only [List.nil_append, orderOk?, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+      List.all_eq_true] at h
+    rcases h.1 with h1 | h1
+    · simp_all
+    · rcases h1 z hz with (h2 | h2) | h2
+      · rw [Model.mentions?_complete hm] at h2; cases h2
+      · simp_all
+      · simp_all
+  | seen, p :: l1, l2, q, h, hq, z, hz, hm => by
+    rw [List.cons_append, orderOk?] at h
+    simp only [Bool.and_eq_true] at h
+    rcases orderOk?_at h.2 hq z hz hm with h1 | h1 | h1
+    · exact .inl h1
+    · rcases List.mem_cons.1 h1 with rfl | h1
+      · exact .inr (.inr (.head _))
+      · exact .inr (.inl h1)
+    · exact .inr (.inr (.tail _ h1))
+
+theorem worldStep_skip {D} : ∀ (g : List (_root_.String × List _root_.String × Expr)) st,
+    (∀ q ∈ g, q.2.1 ≠ [] ∧ P q.1 = true) → g.foldl (worldStep P D) st = st
+  | [], _, _ => rfl
+  | q :: g, st, h => by
+    rw [List.foldl_cons]
+    have hq : (!q.2.1.isEmpty && P q.1) = true := by
+      obtain ⟨h1, h2⟩ := h q (.head _); simp [h2, h1]
+    rw [show worldStep P D st q = st by simp only [worldStep, hq, ↓reduceIte]]
+    exact worldStep_skip g st fun q' h' => h q' (.tail _ h')
+
+/-- The kinds the checker finds of a name of the definitions before `rest`
+are those it found when it had read them. -/
+theorem worldKinds_pre {defs pre rest : List (_root_.String × List _root_.String × Expr)} (e : pre ++ rest = defs)
+    {z : _root_.String} (hz : z ∉ rest.map (·.1)) :
+    (z ∈ (worldKinds P defs).1 ↔ z ∈ (pre.foldl (worldStep P (defs.map (·.1))) ([], [])).1) ∧
+    (z ∈ (worldKinds P defs).2 ↔ z ∈ (pre.foldl (worldStep P (defs.map (·.1))) ([], [])).2) := by
+  subst e; unfold worldKinds; rw [List.foldl_append]; exact worldKinds_keep P rest _ hz
+
+end WorldCheck
+
+theorem lookup_none_of {α} {l : List (_root_.String × α)} {y : _root_.String} (h : y ∉ l.map (·.1)) : l.lookup y = none := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    have : y ≠ p.1 := fun e => h (e ▸ .head _)
+    simp only [List.lookup, beq_false_of_ne this]
+    exact ih fun h' => h (.tail _ h')
+
+theorem tflag_append {U : Type u} {l τ : TScope U} {y : _root_.String} (h : y ∉ l.map (·.1)) :
+    tflag (l ++ τ) y = tflag τ y := by
+  unfold tflag; rw [lookup_append_none (lookup_none_of h)]
+
+/-- An entry's flag: whether its body is temporal, its parameters given
+no temporal formula. -/
+theorem entry_flag {U : Type u} (M : Model U) {ρ : Scope U} {τ τ' : TScope U} {x : _root_.String}
+    {ps : List _root_.String} {d : Expr} {r : Scope U → TScope U → TProp U} :
+    tflag ((x, M.entry ρ τ ps d r) :: τ') x = tem (ps.map ((·, none)) ++ τ) d := by
+  cases ps with
+  | nil => simp only [tflag, List.lookup, beq_self_eq_true, Model.entry, List.map_nil, List.nil_append]; split <;> simp_all
+  | cons p ps => simp only [tflag, List.lookup, beq_self_eq_true, Model.entry]; split <;> simp_all
+
+theorem mem_name_nodup {α β} {l : List (α × β)} [DecidableEq α] (hn : (l.map (·.1)).Nodup) {p q : α × β}
+    (hp : p ∈ l) (hq : q ∈ l) (h : p.1 = q.1) : p = q := by
+  induction l with
+  | nil => cases hp
+  | cons r l ih =>
+    rw [List.map_cons, List.nodup_cons] at hn
+    rcases List.mem_cons.1 hp with e1 | hp' <;> rcases List.mem_cons.1 hq with e2 | hq'
+    · rw [e1, e2]
+    · subst e1; exact absurd (by rw [h]; exact List.mem_map.2 ⟨q, hq', rfl⟩) hn.1
+    · subst e2; exact absurd (by rw [← h]; exact List.mem_map.2 ⟨p, hp', rfl⟩) hn.1
+    · exact ih hn.2 hp' hq'
+
+section WorldScope
+variable {U : Type u} (M : Model U) (ρ0 : Scope U) {P : _root_.String → Bool}
+  {defs : List (_root_.String × List _root_.String × Expr)}
+
+include M ρ0 in
+/-- What the checker finds of the definitions before `rest`, and the scope
+`tscopeOf` makes of them: a `WScope` of the kinds it finds. -/
+theorem tbuilt_wscope (hn : (defs.map (·.1)).Nodup) (hwo : worldOk? P defs = true) {pre : List (_root_.String × List _root_.String × Expr)}
+    {τ : TScope U} (h : TBuilt M ρ0 (fun q => q.2.1 ≠ [] ∧ P q.1 = true) pre τ) :
+    ∀ rest, pre ++ rest = defs →
+    (∀ z ∈ (pre.foldl (worldStep P (defs.map (·.1))) ([], [])).1, z ∈ pre.map (·.1) ∧ tflag τ z = true) ∧
+    (∀ z ∈ (pre.foldl (worldStep P (defs.map (·.1))) ([], [])).2, z ∈ pre.map (·.1)) ∧
+    WScope M ρ0 defs (fun y => (worldKinds P defs).1.contains y)
+      (fun y => (defs.map (·.1)).contains y && !(worldKinds P defs).2.contains y) τ := by
+  have hcn : ∀ o ∈ connectives, o ∉ defs.map (·.1) := fun o ho => by
+    unfold worldOk? at hwo; simp only [Bool.and_eq_true, List.all_eq_true] at hwo
+    simpa using hwo.1 o ho
+  have hord := by unfold worldOk? at hwo; simp only [Bool.and_eq_true] at hwo; exact hwo.2
+  induction h with
+  | nil =>
+    intro rest _
+    refine ⟨fun z h => by simp at h, fun z h => by simp at h, .mk (fun _ => []) ?_ ?_ ?_ ?_ ?_⟩ <;> simp [tflag]
+  | @flat pre τ q hpre ih =>
+    intro rest e
+    obtain ⟨h1, h2, hW⟩ := ih (q :: rest) (by rw [← e]; simp)
+    have hW0 := hW
+    obtain ⟨sc, hq, hc, he, hm, hs⟩ := hW
+    have hnd : (pre.map (·.1) ++ q.1 :: rest.map (·.1)).Nodup := by rw [← e] at hn; simpa using hn
+    have hqpre : q.1 ∉ pre.map (·.1) := fun h => (List.nodup_append.1 hnd).2.2 _ h _ (.head _) rfl
+    have hqrest : q.1 ∉ rest.map (·.1) := ((List.nodup_append.1 hnd).2.1 |> List.nodup_cons.1).1
+    have hpr : ∀ z ∈ pre.map (·.1), z ∉ rest.map (·.1) := fun z hz hr =>
+      (List.nodup_append.1 hnd).2.2 _ hz _ (.tail _ hr) rfl
+    have hqd : q ∈ defs := by rw [← e]; simp
+    generalize hst : pre.foldl (worldStep P (defs.map (·.1))) ([], []) = st at h1 h2
+    have hst' : (pre ++ [q]).foldl (worldStep P (defs.map (·.1))) ([], []) = worldStep P (defs.map (·.1)) st q := by
+      rw [List.foldl_append, hst]; rfl
+    have hfin : ∀ z, z ∉ rest.map (·.1) →
+        (z ∈ (worldKinds P defs).1 ↔ z ∈ (worldStep P (defs.map (·.1)) st q).1) ∧
+        (z ∈ (worldKinds P defs).2 ↔ z ∈ (worldStep P (defs.map (·.1)) st q).2) := by
+      intro z hz; unfold worldKinds
+      rw [show defs.foldl (worldStep P (defs.map (·.1))) ([], []) =
+          rest.foldl (worldStep P (defs.map (·.1))) ((pre ++ [q]).foldl (worldStep P (defs.map (·.1))) ([], [])) by
+        rw [← List.foldl_append]; congr 1; rw [← e], hst']
+      exact worldKinds_keep P rest _ hz
+    have hτn := tbuilt_names M ρ0 hpre
+    -- what the step finds of `q`
+    have htq : q.1 ∈ (worldStep P (defs.map (·.1)) st q).1 → tem (q.2.1.map ((·, none)) ++ τ) q.2.2 = true := by
+      intro hq1
+      unfold worldStep at hq1
+      split at hq1
+      · exact absurd (h1 q.1 hq1).1 hqpre
+      · dsimp only at hq1
+        split at hq1
+        · next hw =>
+          refine temW_sound (fun y hy hm' => ?_) hw
+          simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_iff_mem] at hy
+          rw [tflag_params (by simpa using hy.2)]; exact (h1 y hy.1).2
+        · exact absurd (h1 q.1 hq1).1 hqpre
+    have hqq : q.1 ∈ (worldStep P (defs.map (·.1)) st q).2 → tem (q.2.1.map ((·, none)) ++ τ) q.2.2 = false := by
+      intro hq1
+      unfold worldStep at hq1
+      split at hq1
+      · exact absurd (h2 q.1 hq1) hqpre
+      · dsimp only at hq1
+        split at hq1
+        · next hw =>
+          refine quiet_sound (fun y hy => ?_) hw
+          have hy' := tflag_params_none hy
+          have hyp : y ∈ pre.map (·.1) := by
+            have : (τ.lookup y).isSome := by unfold tflag at hy'; split at hy' <;> simp_all
+            obtain ⟨_, hl⟩ := Option.isSome_iff_exists.1 this
+            have : y ∈ τ.map (·.1) := List.mem_map.2 ⟨(y, _), mem_of_lookup hl, rfl⟩
+            rw [hτn] at this; simpa using this
+          have := hq y hy'
+          simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_iff_mem] at this ⊢
+          refine ⟨this.1, ?_⟩
+          have hk := (hfin y (hpr y hyp)).2
+          have hkeep := (worldKinds_keep P (D := defs.map (·.1)) (y := y) [q] st (by
+            simp only [List.map_cons, List.map_nil, List.mem_singleton]; intro h; exact hqpre (by rw [← h]; exact hyp))).2
+          rw [List.foldl_cons, List.foldl_nil] at hkeep
+          simpa [← hkeep, ← hk] using this.2
+        · exact absurd (h2 q.1 hq1) hqpre
+    have hpk : ∀ y ∈ pre.map (·.1), (y ∈ (worldKinds P defs).1 ↔ y ∈ st.1) ∧ (y ∈ (worldKinds P defs).2 ↔ y ∈ st.2) :=
+      fun y hy => by
+        rw [← hst]
+        refine worldKinds_pre P (pre := pre) (rest := q :: rest) (by rw [← e]; simp) ?_
+        simp only [List.map_cons, List.mem_cons, not_or]
+        exact ⟨fun h => hqpre (by rw [← h]; exact hy), hpr y hy⟩
+    refine ⟨fun z hz => ?_, fun z hz => ?_, .mk (fun x => if x = q.1 then τ else sc x) ?_ ?_ ?_ ?_ ?_⟩
+    · rw [hst'] at hz
+      rcases (worldStep_sub P).1 z hz with rfl | hz'
+      · exact ⟨by simp, by rw [entry_flag M]; exact htq hz⟩
+      · obtain ⟨hz1, hz2⟩ := h1 z hz'
+        have hne : z ≠ q.1 := fun e => hqpre (e ▸ hz1)
+        exact ⟨by simp [hz1], by rw [tflag_cons_ne hne]; exact hz2⟩
+    · rw [hst'] at hz
+      rcases (worldStep_sub P).2 z hz with rfl | hz'
+      · simp
+      · simp [h2 z hz']
+    · intro y hy
+      by_cases hyq : y = q.1
+      · subst hyq
+        rw [entry_flag M] at hy
+        simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_iff_mem]
+        refine ⟨List.mem_map.2 ⟨q, hqd, rfl⟩, ?_⟩
+        cases hk : decide (q.1 ∈ (worldKinds P defs).2)
+        · simpa using hk
+        · have := hqq ((hfin q.1 hqrest).2.1 (by simpa using hk)); rw [this] at hy; cases hy
+      · rw [tflag_cons_ne hyq] at hy; exact hq y hy
+    · intro o ho
+      have hne : o ≠ q.1 := by rintro rfl; exact hcn _ ho (List.mem_map.2 ⟨q, hqd, rfl⟩)
+      simp only [List.lookup, beq_false_of_ne hne]; exact hc o ho
+    · intro x ps d hx hT hf
+      by_cases hxq : x = q.1
+      · obtain rfl : (x, ps, d) = q := mem_name_nodup hn hx hqd hxq
+        simp only [List.lookup, beq_self_eq_true, ↓reduceIte]
+      · rw [tflag_cons_ne hxq] at hf
+        simp only [List.lookup, beq_false_of_ne hxq, hxq, ↓reduceIte]
+        exact he x ps d hx hT hf
+    · intro x ps d hx hT hf y hy hyp hm'
+      by_cases hxq : x = q.1
+      · simp only [hxq, ↓reduceIte]
+        obtain rfl : (x, ps, d) = q := mem_name_nodup hn hx hqd hxq
+        have hord' : orderOk? (worldKinds P defs).1 [] (pre ++ (x, ps, d) :: rest) = true := by
+          rw [show pre ++ (x, ps, d) :: rest = defs by rw [← e]; simp]; exact hord
+        rcases orderOk?_at hord' (by simpa using hT) y (by simpa using hy) hm' with h | h | h
+        · exact absurd h hyp
+        · cases h
+        · exact (h1 y ((hpk y h).1.1 (by simpa using hy))).2
+      · simp only [hxq, ↓reduceIte]
+        rw [tflag_cons_ne hxq] at hf
+        exact hm x ps d hx hT hf y hy hyp hm'
+    · intro x ps d hx hT hf
+      by_cases hxq : x = q.1
+      · simp only [hxq, ↓reduceIte]; exact hW0
+      · simp only [hxq, ↓reduceIte]; rw [tflag_cons_ne hxq] at hf; exact hs x ps d hx hT hf
+  | @knot pre τ g blk hpre hg hb ih =>
+    intro rest e
+    obtain ⟨h1, h2, hW⟩ := ih (g ++ rest) (by rw [← e]; simp)
+    obtain ⟨sc, hq, hc, he, hm, hs⟩ := hW
+    have hnd : (pre.map (·.1) ++ g.map (·.1) ++ rest.map (·.1)).Nodup := by rw [← e] at hn; simpa using hn
+    have hgr : ∀ y ∈ g.map (·.1), y ∉ rest.map (·.1) := fun y hy hr =>
+      (List.nodup_append.1 hnd).2.2 y (List.mem_append_right _ hy) y hr rfl
+    have hpg : ∀ y ∈ g.map (·.1), y ∉ pre.map (·.1) := fun y hy hr =>
+      (List.nodup_append.1 (List.nodup_append.1 hnd).1).2.2 y hr y hy rfl
+    have hblk : ∀ y, y ∈ blk.map (·.1) ↔ y ∈ g.map (·.1) := by intro y; rw [hb]; simp
+    have hskip : (pre ++ g).foldl (worldStep P (defs.map (·.1))) ([], []) =
+        pre.foldl (worldStep P (defs.map (·.1))) ([], []) := by
+      rw [List.foldl_append]; exact worldStep_skip P g _ hg
+    have hgk : ∀ y ∈ g.map (·.1), y ∉ (worldKinds P defs).1 ∧ y ∉ (worldKinds P defs).2 := by
+      intro y hy
+      have hk := worldKinds_pre P (defs := defs) (pre := pre ++ g) (rest := rest) e (hgr y hy)
+      rw [hskip] at hk
+      exact ⟨fun h => hpg y hy (h1 y (hk.1.1 h)).1, fun h => hpg y hy (h2 y (hk.2.1 h))⟩
+    have hTb : ∀ x, (worldKinds P defs).1.contains x = true → x ∉ blk.map (·.1) := fun x hx hb' =>
+      (hgk x ((hblk x).1 hb')).1 (by simpa using hx)
+    have hdefs : ∀ y ∈ g.map (·.1), y ∈ defs.map (·.1) := fun y hy => by rw [← e]; simp [hy]
+    refine ⟨fun z hz => ?_, fun z hz => ?_, .mk sc (fun y hy => ?_) (fun o ho => ?_) (fun x ps d hx hT hf => ?_)
+      (fun x ps d hx hT hf => hm x ps d hx hT (by rwa [tflag_append (hTb x hT)] at hf))
+      (fun x ps d hx hT hf => hs x ps d hx hT (by rwa [tflag_append (hTb x hT)] at hf))⟩
+    · rw [hskip] at hz
+      obtain ⟨hz1, hz2⟩ := h1 z hz
+      refine ⟨by simp [hz1], ?_⟩
+      rw [tflag_append fun h => hpg z ((hblk z).1 h) hz1]; exact hz2
+    · rw [hskip] at hz; simp [h2 z hz]
+    · by_cases hyb : y ∈ blk.map (·.1)
+      · have hyg := (hblk y).1 hyb
+        simp [hdefs y hyg, (hgk y hyg).2]
+      · rw [tflag_append hyb] at hy; exact hq y hy
+    · rw [lookup_append_none (lookup_none_of fun h => hcn o ho (hdefs o ((hblk o).1 h)))]; exact hc o ho
+    · rw [tflag_append (hTb x hT)] at hf
+      rw [lookup_append_none (lookup_none_of (hTb x hT))]; exact he x ps d hx hT hf
+
+/-- The temporal scope of a module's definitions is a `WScope` of the
+kinds the checker finds of them, where `worldOk?` holds. -/
+theorem tscopeOf_wscope {θ : Kinds} {Γ : List (_root_.String × Val)} {vars S Rs : List _root_.String}
+    (mo : ModOk θ Γ defs vars S Rs) (hwo : worldOk? θ.recs defs = true) :
+    WScope M ρ0 defs (fun y => (worldKinds θ.recs defs).1.contains y)
+      (fun y => (defs.map (·.1)).contains y && !(worldKinds θ.recs defs).2.contains y) (M.tscopeOf ρ0 defs) := by
+  have hr : runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) Uses defs =
+      runsBy (fun q : _root_.String × List _root_.String × Expr => [q.1]) (fun y q => Mentions y q.2.2) defs :=
+    runsBy_congr _ fun u hu y hy =>
+      ⟨fun h => h.1, fun h => ⟨h, fun hp => mo.hpa u hu y hp (by simpa using hy)⟩⟩
+  refine (tbuilt_wscope M ρ0 mo.hn hwo (tscopeOf_built M ρ0 defs fun g hg hc q hq => ?_) [] (by simp)).2.2
+  rw [hr] at hg
+  obtain ⟨q', hq', y, hy, hu⟩ := hc
+  have := mo.hm g hg ⟨q', hq', y, by simpa using hy, hu.1⟩ q hq
+  exact ⟨this.1, this.2.1⟩
+
+end WorldScope
+
+
+
 end Model
 end Manyanlib.Ref.Spec
