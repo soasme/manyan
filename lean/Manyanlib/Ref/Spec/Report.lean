@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Spec.Written
 import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.OpenRun
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -13,7 +14,10 @@ property's line ends "(tsem)" where `tsemOk?` covers it too, and the
 theorems of `Manyanlib/Ref/Spec/TemporalRun.lean` say it of `tsem`: of
 the fairness, and, where `tsemOk?` covers the specification too, of the
 specification as `tsem` reads it (`model_property_holds_spec`,
-`model_property_violated_spec`).
+`model_property_violated_spec`). A property `F -+-> G`, which the tableau
+cannot say, is proved where `whileOk?` covers it, as `While.check`
+answers it: of `Spec.Model.WhilePlus`, `F` and `G` read as `tsem` reads
+them (`model_whilePlus_holds`, `model_whilePlus_violated`).
 -/
 
 namespace Manyanlib.Ref.Spec.Model
@@ -223,7 +227,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
         else if a.2.isEmpty then s!"deadlock not proved: {shortly (coreWhy θ defs O' Rs a.1)} is not of the fragment"
         else "deadlock not proved: the next-state action is evaluated with bindings"] else []) ++
     md.properties.attach.map fun ⟨(x, e), hxe⟩ =>
-      match hf : toLtl md.c [] false e with
+      let old := match hf : toLtl md.c [] false e with
       | .ok f =>
         match hfa : (md.fairness.foldl .and f).atoms.find?
             (fun a => !(valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1)) with
@@ -293,6 +297,24 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
           if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
           else "a value it is evaluated with is not of the fragment"
       | .error (.undef why) | .error (.undefBool why) | .error (.unknown why) => s!"property {x} not proved: {why}"
+      -- `F -+-> G`, as `While.check` answers it (`While.verdict`), where `whileOk?` covers it
+      match While.arrow md.c 100 [] e with
+      | some ([], f, g) =>
+        if hwk : whileOk? md.c θ O' Rs defs f g then
+          match hck : While.check md [] f g with
+          | .ok .holds =>
+            claim (fun r h => model_whilePlus_holds.{0} h3 hsub hw hmd hord hok hspec (r := r) h hck hwk)
+              s!"property {x} proved (tsem)"
+          | .ok (.violated ..) =>
+            if hfa : (md.fairness.foldl Ltl.and Ltl.tt).atoms.all
+                (fun a => valsOk? Rs a.2 && propAtomOk? θ O' Rs m.vars defs a.2 a.1) then
+              claim ((model_whilePlus_violated.{0} h3 hsub hw hmd hord hok hspec hck hwk).imp fun _ hn =>
+                hn (Ltl.All_of_atoms fun a ha => by simpa using List.all_eq_true.1 hfa a ha))
+                s!"property {x} proved (tsem)"
+            else old
+          | .error _ => old
+        else old
+      | _ => old
 
 /-- Of each line `ref trace` prints of `trace` (with no universe),
 whether a theorem says it is right in every model of TLAPS's axioms:

@@ -51,6 +51,7 @@ import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
 import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
@@ -122,6 +123,11 @@ namespace Manyanlib.Ref
 -- `F -+-> G` of safety forms: where `While.check` says holds, it holds of every run, as `WhilePlus`
 -- (`Manyanlib/Ref/Open.lean`) defines it; where violated, a fair run does not satisfy it.
 #assert_axioms While.check_sound While.not_whilePlus
+-- The same of a model's behaviors, `F` and `G` read as `tsem` reads them (`Spec.Model.WhilePlus`), where
+-- `whileOk?` covers them (`Manyanlib/Ref/Spec/OpenRun.lean`).
+#assert_axioms While.whileBy_of_closed While.not_whileBy While.parts_toLtl Spec.Model.parts_tsem
+#assert_axioms Spec.Model.whilePlus_holds_model Spec.Model.whilePlus_violated_model
+#assert_axioms Spec.Model.model_whilePlus_holds Spec.Model.model_whilePlus_violated
 -- A run of the system the search explores is a path of the graph of its levels (`Manyanlib/Ref/Graph.lean`).
 #assert_axioms graph_path Model.violatedIn_false
 -- The states `ref model` counts are the reachable states, each once.
