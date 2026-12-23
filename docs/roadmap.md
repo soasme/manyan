@@ -67,8 +67,8 @@ is settled against TLA⁺'s semantics, and one that stays is written down.
 5. **Semantics without joints.** The defects FuzzTLA found most recently sit
    where two features meet: an error in `Next` with a fairness condition as
    the property ([hardening #673](https://github.com/tlaplus/model-checker-hardening/issues/673)), a `VIEW` under liveness ([#167](https://github.com/soasme/manyan/issues/167)), a
-   configuration replacement `D <- E` together with `INSTANCE`, a regression
-   since 0.33.0 fixed in `4add3d56b`, and the other findings of
+   configuration replacement `D <- E` together with `INSTANCE`
+   ([#224](https://github.com/soasme/manyan/issues/224)), and the other findings of
    [hardening #673](https://github.com/tlaplus/model-checker-hardening/issues/673) to [hardening #677](https://github.com/tlaplus/model-checker-hardening/issues/677). Manyan's tests mostly cover one feature each, so
    they pass while a pair fails. The goal has four parts:
    1. **Combinatorial specs.** A spec for every pair of features across the
