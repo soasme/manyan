@@ -970,6 +970,8 @@ The warnings change no exit status.
 
 ## TLA⁺ or TLC: -strict
 
+[docs/strict.md](strict.md) explains `-strict`, with a table and examples.
+
 Manyan answers as TLC does. Where TLC's answer is not what TLA⁺ defines,
 `-strict` gives TLA⁺'s instead, as `manyan-sem` (`lean/`) decides it:
 
