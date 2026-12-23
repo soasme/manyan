@@ -1258,7 +1258,7 @@ partial def specProof (γ : Ctx) (T : List String) (closed : String) (l : Live) 
     -- an atom of the goal as written, read as `_steps` has it
     let read (a : Expr) := if sameE a (inl a) then r else
       s!"(reads_of_atom (nf _ _ (by {closed})) ((hr _ (fun _ h => by simp at h)).trans " ++
-        s!"(by simp only [Model.den, Model.denList, Model.denArgs, List.isEmpty_cons, Bool.false_eq_true, ite_false, {substs}])))"
+        s!"(by unfold_defs [{substs}])))"
     -- a refinement's `AInit`
     let atom (g : Expr) : Option (String × (String → String)) := do
       let (ai, _, _) ← ref
@@ -1957,7 +1957,9 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         let live := if !bridged || bounds.any (fun (_, s) => !sets.any (sameE s <| setExpr ·)) then none else shaped.bind fun l =>
           specProof γ T closed { l with keys := inPlace } s!"{base}_steps M c h hA"
             (if inv.isNone && (liveShape fm t.stmt).isNone then ref else none) (inlineSubsts fm)
-            (", ".intercalate ((D.map (·.1)).filter (·.contains '$') |>.map lookupName)) 64 t.stmt
+            -- the substitutions, and the definitions they name
+            (", ".intercalate ((D.map (·.1)).filter (fun x => x.contains '$' ||
+              D.any fun (y, _, d) => y.contains '$' && mentions? x d) |>.map lookupName)) 64 t.stmt
         -- INV1 has a `<Thm>_spec` of `specSys` too
         let named := if inv.isSome then s!"{base}_toLtl" else s!"{base}_spec"
         if let some (w, pf) := live then
