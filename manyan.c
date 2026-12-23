@@ -17446,7 +17446,18 @@ static int unchanged_now(Expr *e, Ctx c, Inst *pc) {
     return veq(now, then);
 }
 
+static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc);
+/* UNCHANGED e, its frame kept as TLC keeps it, through the rest of the action. */
 static int gen_unchanged(Expr *e, Ctx c, Cont *k, Inst *pc) {
+    if (tracking != 1) return unchanged_in(e, c, k, pc);
+    int n = nframes;
+    frames_push(e);
+    int found = unchanged_in(e, c, k, pc);
+    nframes = n;
+    return found;
+}
+
+static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
     if (!pc) pc = c.inst;
     if (e->kind == X_TUPLE) {
         for (int i = e->n - 1; i >= 1; i--) {

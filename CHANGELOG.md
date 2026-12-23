@@ -33,6 +33,8 @@ Unreleased:
 - An error a standard module's operator raised in a set filter's predicate,
   as TLC tests membership in the set, was reported as itself, where TLC
   cannot decide if the element is in the set (#220).
+- After an UNCHANGED conjunct, the nested expressions of a later error left
+  out UNCHANGED's argument and its tuple's elements, which TLC lists (#218).
 
 2026-12-23 0.35.0:
 
