@@ -23,6 +23,12 @@ jobs:
           build-args: manyan-sem
           test: false
           lint: false
+      - name: tests/prove/InvParam
+        run: |
+          mkdir -p out
+          .lake/build/bin/manyan-sem prove tests/prove/InvParam.tla > out/InvParam.lean
+          eval "$(lake env printenv | sed -n 's/^LEAN_PATH=\(.*\)/export LEAN_PATH="\1"/p')"
+          { cat out/InvParam.lean; grep -oE '^theorem [A-Za-z0-9_]*_(spec|toLtl)' out/InvParam.lean | sed 's/^theorem /#print axioms InvParam./'; } | lean --stdin 2>&1 | tee out/InvParam.out | grep -E "error|axioms" | cut -c1-200
       - name: TLAPS-Bench
         run: |
           git clone -q https://github.com/specular-org/TLAPS-Bench.git ../tb
