@@ -9,10 +9,10 @@ what it finds is carried to the behaviors of the specification in every
 model of TLAPS's axioms, `F` and `G` read by `tden` (`Spec.Model.WhilePlus`,
 `Open.lean`).
 
-The proofs of `OpenCheck.lean` hold of any reading of the atoms that
-agrees with ref's at the images of ref's states (`Reads`): first they are
-made again of such a reading (`whileBy_of_closed`, `not_whileBy`), then
-`tden` of `F` and `G` is shown such a reading (`parts_tsem`).
+What it checks shows `F -+-> G` of any reading of the atoms that agrees
+with ref's at the images of ref's states (`Reads`; `whileBy_of_closed`,
+`not_whileBy`), and `tden` of `F` and `G` is such a reading
+(`parts_tsem`).
 -/
 namespace Manyanlib.Ref.While
 universe u
@@ -63,8 +63,8 @@ theorem saysBy_stutter (hF : Reads c I P img (F.1 ++ F.2)) {σ : Nat → State} 
     · simp only [Nat.min_eq_right (show n ≤ i by omega), Nat.min_eq_right (show n ≤ i + 1 by omega)]
       exact hF.on_ a (List.mem_append_right _ ha) _ _ (hP _) (hP _) (h3 a ha)
 
-/-- `not_whilePlus`, of any reading of the atoms: a prefix on which `F`
-stays and after which `G` fails refutes `F -+-> G`. -/
+/-- A prefix on which `F` stays and after which `G` fails refutes
+`F -+-> G`, however the behavior goes on. -/
 theorem not_whileBy (hF : Reads c I P img (F.1 ++ F.2)) (hG : Reads c I P img (G.1 ++ G.2))
     (hQ : ∀ s, P s → Q (img s)) {σ : Nat → State} (hP : ∀ i, P (σ i)) {k : Nat}
     (hFk : match k with
@@ -91,8 +91,8 @@ theorem not_whileBy (hF : Reads c I P img (F.1 ++ F.2)) (hG : Reads c I P img (G
     rw [heq i (by omega), heq (i + 1) (by omega)] at this
     exact hG.off_ a (List.mem_append_right _ ha) _ _ (hP _) (hP _) e this
 
-/-- `whilePlus_of_closed`, of any reading of the atoms: a set of states
-closed under `F`'s steps shows `F -+-> G` of each run of `next`. -/
+/-- A set of states closed under `F`'s steps shows `F -+-> G` of each run
+of `next`. -/
 theorem whileBy_of_closed {init : List State} {next : State → List State} {R : State → Prop}
     (hc : Closed c F G init next R) (hF : Reads c I P img (F.1 ++ F.2)) (hG : Reads c I P img (G.1 ++ G.2))
     (hQ : ∀ s, P s → Q (img s)) {r : Nat → State} (hP : ∀ k, P (r k)) (h0 : r 0 ∈ init)
@@ -369,7 +369,7 @@ theorem whilePlus_holds_model {Γ : List (_root_.String × Val)}
   rw [hc] at hf hg htf htg aF aG
   rw [hbr, whilePlus_iff (fun b => parts_tsem hM hι mo hΓw hwd hwv hf (fun a ha => (aF a ha).2.2) htf b)
     (fun b => parts_tsem hM hι mo hΓw hwd hwv hg (fun a ha => (aG a ha).2.2) htg b)]
-  exact whileBy_of_closed (holdsCert_closed hR).1
+  exact whileBy_of_closed (holdsCert_closed hR)
     (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aF a ha).1, (aF a ha).2.1⟩)
     (reads_model hM hι mo hΓw hwd hwv hc fun a ha => ⟨(aG a ha).1, (aG a ha).2.1⟩)
     (fun s hs => stateOf_ofState hs) (fun k => (hrun k).1) h0 fun k => nextOf_step (hs k)

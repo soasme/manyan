@@ -1,7 +1,7 @@
 """Each mutant is manyan-sem's trusted definition with a plausible bug.
 
 What an expression, a module and a temporal formula mean (Spec/Logic.lean,
-Den.lean, Instance.lean, Spec/Temporal.lean, and TSat of Temporal.lean) is what a reader
+Den.lean, Instance.lean, and Spec/Temporal.lean) is what a reader
 trusts: no test of manyan-sem runs it, only theorems speak of it. For each
 mutant this prints the theorems that no longer build. One in Laws.lean
 says what TLA+ says; another may break for how its proof is written, so
@@ -14,7 +14,7 @@ import pathlib, re, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 L = root / 'lean' / 'Manyanlib' / 'Ref'
 
-LOGIC, DEN, INST, TEMP, TDEN = 'Spec/Logic.lean', 'Spec/Den.lean', 'Spec/Instance.lean', 'Temporal.lean', 'Spec/Temporal.lean'
+LOGIC, DEN, INST, TDEN = 'Spec/Logic.lean', 'Spec/Den.lean', 'Spec/Instance.lean', 'Spec/Temporal.lean'
 MUTANTS = [
     # connectives and binders
     ("=> FALSE where its left side is", LOGIC, '(M.cond B M.TRUE M.FALSE) M.TRUE', '(M.cond B M.TRUE M.FALSE) M.FALSE'),
@@ -107,17 +107,6 @@ MUTANTS = [
     ("an instance after the definition below it", INST, '(m.instances.filter (·.after == k)).map .inr ++ (m.defs[k]?.map .inl).toList', '(m.defs[k]?.map .inl).toList ++ (m.instances.filter (·.after == k)).map .inr'),
     ("an operator constant given every argument", INST, '| .op f => .op fun as => f (M.fitArgs k as)', '| .op f => .op f'),
     # temporal formulas
-    ("[] of the first step", TEMP, '| .op "[]" [a] => ∀ i, TSat c ρ a depth fun k => b (i + k)', '| .op "[]" [a] => TSat c ρ a depth fun k => b (0 + k)'),
-    ("<> read as []", TEMP, '| .op "<>" [a] => ¬ ∀ i, ¬ TSat c ρ a depth fun k => b (i + k)', '| .op "<>" [a] => ∀ i, TSat c ρ a depth fun k => b (i + k)'),
-    ("~> strictly later", TEMP, '¬ ∀ j, ¬ TSat c ρ g depth fun k => b (i + (j + k))', '¬ ∀ j, ¬ TSat c ρ g depth fun k => b (i + (j + 1 + k))'),
-    ("~> of the first step", TEMP, '| .op "~>" [a, g] => ∀ i, TSat c ρ a depth (fun k => b (i + k)) →', '| .op "~>" [a, g] => ∀ i, i = 0 → TSat c ρ a depth (fun k => b (i + k)) →'),
-    ("SF defined as WF", TEMP, '(∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "ENABLED"', '(¬ ∀ i, ¬ ∀ j, Atom c ρ (.op "ENABLED"'),
-    ("WF defined as SF", TEMP, '| .op "WF_" [v, a] => ∀ i, (∀ j, Atom c ρ (.op "ENABLED"', '| .op "WF_" [v, a] => ∀ i, (∀ j, ¬ ∀ l, l ≥ j → ¬ Atom c ρ (.op "ENABLED"'),
-    ("WF of ENABLED A, not ENABLED <<A>>_v", TEMP, '(∀ j, Atom c ρ (.op "ENABLED" [.op "<<A>>_" [a, v]])', '(∀ j, Atom c ρ (.op "ENABLED" [a])'),
-    ("SF of A, not <<A>>_v", TEMP, '      ∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "<<A>>_" [a.unmark, v])', '      ∀ i, ¬ ∀ j, ¬ Atom c ρ a.unmark'),
-    ("a temporal \\E of every value", TEMP, '= .ok vs → ∃ v ∈ vs, TSat', '= .ok vs → ∀ v ∈ vs, TSat'),
-    ("an atom of the second step", TEMP, 'atomOf c (e, ρ) (b 0) (b 1) = .ok true', 'atomOf c (e, ρ) (b 1) (b 2) = .ok true'),
-    # temporal formulas, as tden reads them
     ("tden: [] of the first step", TDEN, '| "[]", _, [a] => fun b => ∀ i, a fun k => b (i + k)', '| "[]", _, [a] => fun b => a fun k => b (0 + k)'),
     ("tden: <> read as []", TDEN, '| "<>", _, [a] => fun b => ¬ ∀ i, ¬ a fun k => b (i + k)', '| "<>", _, [a] => fun b => ∀ i, a fun k => b (i + k)'),
     ("tden: ~> strictly later", TDEN, '¬ ∀ j, ¬ g fun k => b (i + (j + k))', '¬ ∀ j, ¬ g fun k => b (i + (j + 1 + k))'),

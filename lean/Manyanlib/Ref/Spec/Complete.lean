@@ -2944,40 +2944,6 @@ theorem constraints_den {Γ : List (_root_.String × Val)} {defs : List (_root_.
       (fun _ h => by cases h; exact ht) (hak e he) hf).1 hh) Bool.false_ne_true⟩
 
 universe u in
-/-- Where `ref model` reports a property holds, of a module and
-specification of the fragment, its constraints too: each behavior of the
-specification in a model is a run of ref's search, of ref's values, of
-which the property holds as *Specifying Systems* defines its temporal
-operators (`TSat`) where the fairness holds of it. -/
-theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
-    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
-    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
-    (hk : ∀ e ∈ md.constraints, InvE θ (opsOf defs S) Rs defs e) (hak : ∀ e ∈ md.actionConstraints, InvE θ (opsOf defs S) Rs defs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
-    {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
-    ∃ e, (x, e) ∈ md.properties ∧
-      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
-      (∀ q ∈ Γ, M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
-      (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
-      ∃ run : _root_.Nat → State, (∀ k, StateOk M ι vars (run k) ∧
-          b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
-        ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
-  obtain ⟨levels, outside, e, hex, -, -⟩ := Model.check_property h hx
-  obtain ⟨init, hin, hall⟩ := Model.explore_reachable hex
-  obtain ⟨e, init', outside', -, hxe, hin', -, hts⟩ := Model.check_holds_tsat hc h hx
-  rw [hin] at hin'
-  cases hin'
-  refine ⟨e, hxe, fun V M hM ι hι hΓw b hb0 hbs => ?_⟩
-  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hd₀ hv₀ hk hak hM hι hΓw
-  obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hi hb hin
-    (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hkM hakM hb0 hbs
-  exact ⟨run, hok, hts run h0 hs⟩
-
-universe u in
 /-- Where `ref model` checks deadlock and reports none, of a module and
 specification of the fragment, its constraints too, the next-state
 action allows a step from each state of each behavior of the
@@ -3111,7 +3077,7 @@ universe u in
 /-- Where `ref model` reports a property holds, of a module and
 specification of the fragment, its constraints too, and no universe, and
 the formula `f` it searched for, the fairness and the property's
-negation as `toLtl` writes them (`toLtl_sat`), has atoms of `PropAtom`:
+negation as `toLtl` writes them, has atoms of `PropAtom`:
 no behavior of the specification in every model satisfies `f`, its atoms meaning what `atomIn` has them
 mean in the model. -/
 theorem property_holds_model {Γ : List (_root_.String × Val)}

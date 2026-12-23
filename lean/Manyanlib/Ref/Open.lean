@@ -1,46 +1,19 @@
-import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Temporal
 
 /-!
 # `-+->` and `\EE`, as *Specifying Systems* defines them
 
-Trusted: these definitions say what the two operators mean, as the user
-approved them; a change to one needs a new approval. `TSat` does not read
-the operators: `While.check` (`OpenCheck.lean`) decides `-+->`, and
-`\EE` is not decided yet.
+Trusted: these definitions say what the two operators mean of a model's
+behaviors, their formulas read by `tden`, as the user approved them; a
+change to one needs a new approval. `tden` does not read the operators:
+`While.check` (`OpenCheck.lean`) decides `-+->` (`Spec/OpenRun.lean`),
+and `\EE` is not decided yet.
 
-Both quantify over behaviors, which here are sequences of `Behaving`
-states: each variable given, in order, each value as ref writes it (in
-canonical form). `State` also holds lists that are no state of TLA⁺,
-which must not be witnesses.
-
-`TSat` calls a part that has no value not true, so both say something
-only of formulas whose atoms have values, as `toLtl_sat` does (`Valued`).
+Both quantify over behaviors: each a state at each moment, of the
+variables `vars`, every other name `default` (`StateOf`), as a
+specification's are (`modelInit`).
 -/
 namespace Manyanlib.Ref
-
-/-- A state of the variables `vars`. -/
-def State.Of (vars : List String) (s : State) : Prop :=
-  s.map (·.1) = vars ∧ s.canonical = true ∧ s.apart = true
-
-/-!
-## `F -+-> G`
-
-§16.2.4: "we define a formula H to be true for a finite prefix ρ of a
-behavior σ iff H is true for some (infinite) behavior that extends ρ. (In
-particular, H is true of the empty prefix iff H satisfies some behavior.)
-Then F -+-> G is defined to be true for a behavior σ iff (i) F => G is
-true for σ and (ii) for every finite prefix ρ of σ, if F is true for ρ
-then G is true for the prefix of σ that is one state longer than ρ."
--/
-
-/-- `H` is true of the first `n` states of `σ`: the book's `PrefixSat(n, H)`. -/
-def PrefixSat (c : Ctx) (ρ : Env) (H : Expr) (depth n : Nat) (σ : Nat → State) : Prop :=
-  ∃ τ : Nat → State, (∀ k, State.Of c.w.vars (τ k)) ∧ (∀ i < n, τ i = σ i) ∧ TSat c ρ H depth τ
-
-/-- `σ |= F -+-> G`. -/
-def WhilePlus (c : Ctx) (ρ : Env) (F G : Expr) (depth : Nat) (σ : Nat → State) : Prop :=
-  (TSat c ρ F depth σ → TSat c ρ G depth σ) ∧ ∀ n, PrefixSat c ρ F depth n σ → PrefixSat c ρ G depth (n + 1) σ
 
 /-!
 ## `\EE h : F`
@@ -71,27 +44,23 @@ def Stretches {S : Type _} (σ τ : Nat → S) : Prop :=
 /-- `♮σ = ♮ρ`: both are one behavior with stuttering steps added. -/
 def StutterEq {S : Type _} (σ ρ : Nat → S) : Prop := ∃ τ, Stretches σ τ ∧ Stretches ρ τ
 
-/-- `σ |= \EE h : F`, `σ` a behavior of the variables of `w`, which `h` is
-none of; `F` is read with `h` a variable too. -/
-def Hidden (O : Oracle) (w : World) (n : Nat) (ρ : Env) (h : String) (F : Expr) (depth : Nat)
-    (σ : Nat → State) : Prop :=
-  ∃ (r : Nat → State) (v : Nat → Val), StutterEq σ r ∧
-    (∀ k, State.Of (w.vars ++ [h]) (r k ++ [(h, v k)])) ∧
-    TSat (tie O { w with vars := w.vars ++ [h] } n) ρ F depth fun k => r k ++ [(h, v k)]
-
-/-!
-## The same, of a model's behaviors
-
-What the two operators mean of a behavior of a model, its formulas read
-by `tden`. A behavior's states give each name but the variables `vars`
-`default`, as a specification's do (`modelInit`).
--/
 namespace Spec.Model
 universe u
 variable {U : Type u} (M : Model U)
 
 /-- A state of the variables `vars`. -/
 def StateOf (vars : List _root_.String) (s : _root_.String → U) : Prop := ∀ x ∉ vars, s x = M.default
+
+/-!
+## `F -+-> G`
+
+§16.2.4: "we define a formula H to be true for a finite prefix ρ of a
+behavior σ iff H is true for some (infinite) behavior that extends ρ. (In
+particular, H is true of the empty prefix iff H satisfies some behavior.)
+Then F -+-> G is defined to be true for a behavior σ iff (i) F => G is
+true for σ and (ii) for every finite prefix ρ of σ, if F is true for ρ
+then G is true for the prefix of σ that is one state longer than ρ."
+-/
 
 /-- `H` is true of the first `n` states of `σ`. -/
 def PrefixSat (vars : List _root_.String) (ρ : Scope U) (τs : TScope U) (H : Expr) (n : _root_.Nat) (σ : Behavior U) : Prop :=
