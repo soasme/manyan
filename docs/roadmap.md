@@ -301,6 +301,10 @@ strategies. A model check covers one finite configuration; a proof covers
 every one: any number of processes, any quorums, logs and counters over
 `Nat`.
 
+[lean/COVERAGE.md](../lean/COVERAGE.md) tracks how far `manyan-sem` is from
+a trusted oracle: which answers are proved, what is missing, and the
+issue for each gap.
+
 `manyanlib` aims to provide a machine-checked mathematical foundation for
 TLA⁺, from set theory to temporal logic and executable model checking.
 Its goal is to become the best TLA⁺ library in Lean, held

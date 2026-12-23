@@ -1449,6 +1449,9 @@ each user of the theorem checks it.
 
 ## Checked, not proved
 
+[COVERAGE.md](COVERAGE.md) lists, for each kind of answer, whether a
+theorem covers it, and the open issue for each gap.
+
 What the proofs rest on but do not cover, each checked another way:
 
 - The parser (`Manyanlib/Ref/Parse.lean`) is `partial`: each expression it reads
