@@ -20133,6 +20133,7 @@ static int replay_emit(void) {
         replay_queued += inside;
     }
     if (replay_checks && complete) {
+        check_list(constraints, nconstraints, gen_target);   /* first, as Init's: an error there is the error, with its call stack */
         /* TLC fingerprints the state in Init's frame: an error a value's
            evaluation raises there is the error, with its call stack */
         EvalState es = eval_save();
@@ -31521,7 +31522,9 @@ static int search(void) {
                 }
             }
             else replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
-            if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
+            if (outside && !over && !nfp && bad < 0 && nfrozen <= 0)   /* failing again outside its evaluator, TLC has no stack */
+                message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
+            else if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
             print_counts(outside || checking(action_constraints, naction_constraints) ? nstates - expanded : 0);   /* a state constraint's, TLC's queue is empty */
             return error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }

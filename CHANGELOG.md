@@ -15,6 +15,8 @@ Unreleased:
   where TLC reports it plainly (#212).
 - After an error in an ACTION_CONSTRAINT the closing statistics said 0
   states left on queue, where TLC counts its queue (#214).
+- An error in a CONSTRAINT on an initial state, or in the VIEW of a
+  successor, left out the nested expressions TLC prints after it (#213).
 
 2026-12-23 0.35.0:
 
