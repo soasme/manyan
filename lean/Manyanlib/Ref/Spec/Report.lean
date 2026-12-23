@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Written
+import Manyanlib.Ref.Spec.TemporalRun
 
 /-!
 # What `manyan-sem proof` prints, each line by its theorem
@@ -7,7 +8,9 @@ Each line that says a verdict of `ref model` is proved is made by
 `claim` of the theorem that proves it, applied to the premises the
 report has checked: a line no theorem backs does not compile. A line
 says "as written" where the premises of the theorem of
-`Manyanlib/Ref/Spec/Written.lean` hold too, of the module as written.
+`Manyanlib/Ref/Spec/Written.lean` hold too, of the module as written. A
+property's line ends "(tsem)" where `tsemOk?` covers it too, and the
+theorems of `Manyanlib/Ref/Spec/TemporalRun.lean` say it of `tsem`.
 -/
 
 namespace Manyanlib.Ref.Spec.Model
@@ -100,22 +103,24 @@ theorem all_flatMap {α} {g : α → List Expr} {p : Expr → Bool} {l : List α
 /-- Of a property `x`, what a theorem says of the formula of each
 expression of `x`, said of `e`'s, `f`: where `x` is of `e` alone. -/
 theorem pick_holds {ε : Type} {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)}
-    {g : Expr → Except ε Formula} {A C : Formula → Prop}
-    (h : ∃ e' f', (x, e') ∈ props ∧ g e' = .ok f' ∧ (A f' → C f'))
-    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : g e = .ok f) (ha : A f) : C f := by
+    {g : Expr → Except ε Formula} {A : Formula → Prop} {C : Expr → Formula → Prop}
+    (h : ∃ e' f', (x, e') ∈ props ∧ g e' = .ok f' ∧ (A f' → C e' f'))
+    (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : g e = .ok f) (ha : A f) : C e f := by
   obtain ⟨e', f', he', hf', k⟩ := h
-  rw [hu e' he', hf] at hf'; cases hf'; exact k ha
+  obtain rfl := hu e' he'
+  rw [hf] at hf'; cases hf'; exact k ha
 
 /-- `pick_holds` of a theorem that gives a lasso too. -/
 theorem pick_violated {ε : Type} {x : _root_.String} {e : Expr} {f : Formula} {props : List (_root_.String × Expr)}
     {g : Expr → Except ε Formula} {A : Formula → Prop}
-    {C : Formula → (trace : List State) → (j : _root_.Nat) → j < trace.length → Prop}
+    {C : Expr → Formula → (trace : List State) → (j : _root_.Nat) → j < trace.length → Prop}
     (h : ∃ e' f', (x, e') ∈ props ∧ g e' = .ok f' ∧
-      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), (A f' → C f' trace j hj))
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), (A f' → C e' f' trace j hj))
     (hu : ∀ e', (x, e') ∈ props → e' = e) (hf : g e = .ok f) (ha : A f) :
-    ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C f trace j hj := by
+    ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C e f trace j hj := by
   obtain ⟨e', f', he', hf', trace, j, hj, k⟩ := h
-  rw [hu e' he', hf] at hf'; cases hf'; exact ⟨trace, j, hj, k ha⟩
+  obtain rfl := hu e' he'
+  rw [hf] at hf'; cases hf'; exact ⟨trace, j, hj, k ha⟩
 
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
 right of it, TRUE or FALSE (`model_assume_holds`, as written
@@ -239,7 +244,7 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
             fun r h hx => pick_holds (written_property_holds_model.{0} (θ := θ) (vs := W.vs) (D' := W.D') W.hfl h3 hsub
               hw hmd hord W.hcs W.hops W.hio W.hob W.hlb hok hspec (r := r) (x := x) h hx
               (by exact all_right (Bool.and_eq_true _ _ ▸ hwr).1)) hu hf (by exact haW W hwr)
-          if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+          let out := if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
             let line := claim (P := _ ∧ _) ⟨holds, fun r h hx => pick_violated (model_property_violated_model.{0}
               (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
               (r := r) (x := x) h hx) hu hf ha⟩ s!"property {x} proved"
@@ -258,6 +263,16 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               | some W => if hwr : aok W = true then claim (wholds W hwr) s!"{line} as written" else line
               | none => line
             s!"{line} where it holds"
+          -- of the property's meaning, where `tsemOk?` covers it
+          if ht : tsemOk? md.c θ O' Rs defs false e then
+            let tholds := fun r h hx => pick_holds
+              (model_property_holds_tsem.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha ht
+            if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+              claim (P := _ ∧ _) ⟨tholds, fun r h hx => (pick_violated (model_property_violated_tsem.{0}
+                (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
+                (r := r) (x := x) h hx) hu hf ha)⟩ s!"{out} (tsem)"
+            else claim tholds s!"{out} (tsem)"
+          else out
         | some (e, ρ) => s!"property {x} not proved: " ++
           if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
           else "a value it is evaluated with is not of the fragment"

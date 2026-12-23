@@ -50,6 +50,7 @@ import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
+import Manyanlib.Ref.Spec.TemporalRun
 import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
@@ -243,6 +244,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.nextOk?_sound Spec.Model.model_deadlock_reached Spec.Model.model_deadlock_free
 #assert_axioms Spec.Model.model_property_holds Spec.Model.model_property_holds_model
 #assert_axioms Spec.Model.model_property_violated_model
+-- The same of a property, as `tsem` (`Manyanlib/Ref/Spec/Temporal.lean`) reads it, where `tsemOk?` covers it: the
+-- formula `toLtl` writes holds where `tsem` says (`Manyanlib/Ref/Spec/TemporalRun.lean`).
+#assert_axioms Spec.Model.toLtl_tden Spec.Model.tscopeOf_wscope Spec.Model.toLtl_tsem
+#assert_axioms Spec.Model.model_property_holds_tsem Spec.Model.model_property_violated_tsem
 -- An assumption `ref model` finds TRUE or FALSE, of such a configuration, is so in every
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
