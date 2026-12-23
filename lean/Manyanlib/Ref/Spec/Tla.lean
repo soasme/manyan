@@ -34,6 +34,10 @@ theorem update_apply (h : M.Axioms) {f k x : U} {e : U → U} (hx : M.holds (M.m
   · next e' => subst e'; exact law_except_at h hx
   · next ne => exact law_except_other h hx ne
 
+/-- `![k][q]...` is `![k] = [@ EXCEPT ![q]...]`, which `update_apply` reads. -/
+theorem update_path (f k q : U) (p : List U) (e : U → U) :
+    M.update f (k :: q :: p) e = M.update f [k] fun old => M.update old (q :: p) e := rfl
+
 theorem DOMAIN_update (h : M.Axioms) (f k : U) (p : List U) (e : U → U) :
     M.DOMAIN (M.update f (k :: p) e) = M.DOMAIN f := law_except_domain h f k p e
 
@@ -376,7 +380,7 @@ macro_rules
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
     disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin,
       holds_ofProp',
-      holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, isAFcn_update $h, DOMAIN_update $h,
+      holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, update_path, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
       List.not_mem_nil, or_false, List.cons.injEq, and_true, holds_subset, holds_mem_recordSet $h,
       isAFcn_record $h, DOMAIN_record $h, record_apply $h, record_eq_iff $h, record_eq_false $h, record_eq_false' $h,
