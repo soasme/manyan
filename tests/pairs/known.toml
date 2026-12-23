@@ -29,6 +29,6 @@ exit = ["255", "75"]
 
 [[bug]]   # an invariant failing outside CONSTRAINT: TLC's replay cannot fingerprint the value, exit 75
 issue = 227
-when = { error = "head_of_empty", carrier = "compared_function", place = "invariant", constraint = "cuts" }
+when = { error = ["head_of_empty", "overflow"], carrier = "compared_function", place = ["invariant", "enabled"], constraint = "cuts" }
 differs = ["exit"]
 exit = ["75", "255"]
