@@ -2,7 +2,8 @@
 # features together, errors in them, checked by Manyan, manyan-sem and TLC.
 # Every 6 hours, by hand, and by a push to a fuzz/ branch. The disagreements,
 # each as made and as minimised, and the grammar the models cover are
-# artifacts; the run fails on any disagreement.
+# artifacts; the run fails on a disagreement tests/joints_known.txt does not
+# name, or one whose issue there is closed.
 name: joints
 
 on:
