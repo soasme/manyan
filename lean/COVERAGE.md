@@ -114,6 +114,11 @@ then nanoda.
 | `undefined` is not a theorem | #187 |
 | The front end is not proved: the parser, finding module files, reading configurations and traces, printing values | #188 |
 
+The parser follows SANY, not tlapm, where the two differ. TLAPS-Bench has
+four modules that tlapm reads and SANY rejects: `ccfraft.tla` (`SUBSET(Servers) \ {{}}`)
+and `AllocatorImplementation.tla` (`holding[c] \cup UNION A(c) \cup …`), each
+loaded twice. `manyan-sem` refuses them as SANY does, and that is by choice.
+
 ## Limits on scale
 
 Measured on racknerd, a 3 GB Linux host, at the gated commit 22d4952a:
