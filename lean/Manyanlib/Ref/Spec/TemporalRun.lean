@@ -1,0 +1,1066 @@
+import Manyanlib.Ref.Spec.Decide
+import Manyanlib.Ref.Spec.Temporal
+
+/-!
+# What ref finds of a temporal formula, as `tden` means it
+
+`toLtl` writes a temporal formula in negation normal form, its parts that
+are not temporal atoms. Where the checker `bridgeOk?` finds the formula
+of the shape this file covers, the formula `toLtl` writes holds of a
+behavior of a model, its atoms read as `atomIn` reads them, just where
+`tden` says the formula does (`toLtl_tden`).
+
+`tem` decides which parts `tden` reads as atoms, by the temporal scope;
+`temW?` and `quiet?` are what ref can see of it: a part `temW?` finds
+temporal is (`temW_sound`), and one `quiet?` finds quiet is not
+(`quiet_sound`).
+-/
+namespace Manyanlib.Ref.Spec
+open Manyanlib.Ref
+open Model (Mentions)
+universe u
+
+/-- `x` names a temporal formula in `τ`, as `tem` reads a name. -/
+def tflag {U : Type u} (τ : TScope U) (x : _root_.String) : Bool :=
+  match τ.lookup x with
+  | some (some (true, _)) => true
+  | _ => false
+
+theorem tflag_cons_ne {U : Type u} {τ : TScope U} {x y : _root_.String} {t : Option (TEntry U)} (h : y ≠ x) :
+    tflag ((x, t) :: τ) y = tflag τ y := by
+  simp [tflag, List.lookup, beq_false_of_ne h]
+
+theorem tflag_none {U : Type u} {τ : TScope U} {x y : _root_.String} (h : tflag ((x, none) :: τ) y = true) :
+    tflag τ y = true := by
+  by_cases e : y = x
+  · subst e; simp [tflag, List.lookup] at h
+  · rwa [tflag_cons_ne e] at h
+
+theorem tflag_params {U : Type u} {τ : TScope U} {y : _root_.String} :
+    ∀ {ps : List _root_.String}, y ∉ ps → tflag (ps.map ((·, (none : Option (TEntry U)))) ++ τ) y = tflag τ y
+  | [], _ => rfl
+  | p :: ps, h => by
+    simp only [List.mem_cons, not_or] at h
+    rw [List.map_cons, List.cons_append, tflag_cons_ne h.1, tflag_params h.2]
+
+theorem tflag_params_none {U : Type u} {τ : TScope U} {y : _root_.String} :
+    ∀ {ps : List _root_.String}, tflag (ps.map ((·, (none : Option (TEntry U)))) ++ τ) y = true → tflag τ y = true
+  | [], h => h
+  | _ :: _, h => tflag_params_none (tflag_none h)
+
+/-! ## What ref sees of `tem` -/
+
+mutual
+/-- `e` is temporal whatever the scope, where each name `T` gives that `e`
+mentions is temporal there. -/
+def temW? (T : _root_.String → Bool) : Expr → Bool
+  | .name x => T x
+  | .op o args => temporalOps.contains o || T o || temWList T args
+  | .bind _ x s body => temW? T s || temW? (fun y => y != x && T y) body
+  | .letIn x ps d body => temW? (fun y => !ps.contains y && T y) d || temW? (fun y => y != x && T y) body
+  | .lambda ps body => temW? (fun y => !ps.contains y && T y) body
+  | .case arms o => temWArms T arms || (match o with
+    | some e => temW? T e
+    | none => false)
+  | _ => false
+  termination_by structural e => e
+
+def temWList (T : _root_.String → Bool) : List Expr → Bool
+  | [] => false
+  | e :: es => temW? T e || temWList T es
+  termination_by structural l => l
+
+def temWArms (T : _root_.String → Bool) : List (Expr × Expr) → Bool
+  | [] => false
+  | (p, e) :: as => temW? T p || temW? T e || temWArms T as
+  termination_by structural l => l
+end
+
+mutual
+/-- `e` applies no temporal operator and names none of `Mb`, those names
+that may be temporal. -/
+def quiet? (Mb : _root_.String → Bool) : Expr → Bool
+  | .name x => !Mb x
+  | .op o args => !temporalOps.contains o && !Mb o && quietList Mb args
+  | .bind _ _ s body => quiet? Mb s && quiet? Mb body
+  | .letIn _ _ d body => quiet? Mb d && quiet? Mb body
+  | .lambda _ body => quiet? Mb body
+  | .case arms o => quietArms Mb arms && (match o with
+    | some e => quiet? Mb e
+    | none => true)
+  | _ => true
+  termination_by structural e => e
+
+def quietList (Mb : _root_.String → Bool) : List Expr → Bool
+  | [] => true
+  | e :: es => quiet? Mb e && quietList Mb es
+  termination_by structural l => l
+
+def quietArms (Mb : _root_.String → Bool) : List (Expr × Expr) → Bool
+  | [] => true
+  | (p, e) :: as => quiet? Mb p && quiet? Mb e && quietArms Mb as
+  termination_by structural l => l
+end
+
+mutual
+theorem temW_sound {U : Type u} {T : _root_.String → Bool} : ∀ {τ : TScope U} {e : Expr},
+    (∀ y, T y = true → Mentions y e → tflag τ y = true) → temW? T e = true → tem τ e = true
+  | τ, .name x, hT, h => by
+    rw [temW?] at h; have := hT x h .name; unfold tflag at this; unfold tem; split <;> simp_all
+  | τ, .op o args, hT, h => by
+    rw [temW?] at h; unfold tem
+    simp only [Bool.or_eq_true] at h ⊢
+    rcases h with (h | h) | h
+    · exact .inl (.inl h)
+    · have := hT o h .op; unfold tflag at this; refine .inl (.inr ?_); split <;> simp_all
+    · exact .inr (temWList_sound (fun y hy a ha hm => hT y hy (.arg ha hm)) h)
+  | τ, .bind _ x s body, hT, h => by
+    rw [temW?] at h; unfold tem
+    simp only [Bool.or_eq_true] at h ⊢
+    rcases h with h | h
+    · exact .inl (temW_sound (fun y hy hm => hT y hy (.bindSet hm)) h)
+    · refine .inr (temW_sound (fun y hy hm => ?_) h)
+      simp only [Bool.and_eq_true, bne_iff_ne] at hy
+      rw [tflag_cons_ne hy.1]; exact hT y hy.2 (.bindBody hy.1 hm)
+  | τ, .letIn x ps d body, hT, h => by
+    rw [temW?] at h; unfold tem
+    simp only [Bool.or_eq_true] at h ⊢
+    rcases h with h | h
+    · refine .inl (temW_sound (fun y hy hm => ?_) h)
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hy
+      rw [tflag_params (by simpa using hy.1)]; exact hT y hy.2 (.letDef hm)
+    · refine .inr (temW_sound (fun y hy hm => ?_) h)
+      simp only [Bool.and_eq_true, bne_iff_ne] at hy
+      rw [tflag_cons_ne hy.1]; exact hT y hy.2 (.letBody hy.1 hm)
+  | τ, .lambda ps body, hT, h => by
+    rw [temW?] at h; unfold tem
+    refine temW_sound (fun y hy hm => ?_) h
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hy
+    rw [tflag_params (by simpa using hy.1)]; exact hT y hy.2 (.lamBody hm)
+  | τ, .case arms none, hT, h => by
+    simp only [temW?, Bool.or_false] at h; simp only [tem, Bool.or_false]
+    exact temWArms_sound (fun y hy a ha hm => hT y hy (by
+      rcases hm with hm | hm
+      · exact .guard ha hm
+      · exact .arm ha hm)) h
+  | τ, .case arms (some e), hT, h => by
+    simp only [temW?, Bool.or_eq_true] at h; simp only [tem, Bool.or_eq_true]
+    rcases h with h | h
+    · exact .inl (temWArms_sound (fun y hy a ha hm => hT y hy (by
+        rcases hm with hm | hm
+        · exact .guard ha hm
+        · exact .arm ha hm)) h)
+    · exact .inr (temW_sound (fun y hy hm => hT y hy (.other hm)) h)
+  | _, .bool _, _, h | _, .int _, _, h | _, .str _, _, h | _, .record _, _, h | _, .recordSet _, _, h
+  | _, .except _ _, _, h => by simp [temW?] at h
+  termination_by structural _ e => e
+
+theorem temWList_sound {U : Type u} {T : _root_.String → Bool} : ∀ {τ : TScope U} {l : List Expr},
+    (∀ y, T y = true → ∀ a ∈ l, Mentions y a → tflag τ y = true) → temWList T l = true → temList τ l = true
+  | _, [], _, h => by rw [temWList] at h; cases h
+  | τ, e :: es, hT, h => by
+    rw [temWList] at h; unfold temList
+    simp only [Bool.or_eq_true] at h ⊢
+    rcases h with h | h
+    · exact .inl (temW_sound (fun y hy hm => hT y hy e (.head _) hm) h)
+    · exact .inr (temWList_sound (fun y hy a ha hm => hT y hy a (.tail _ ha) hm) h)
+  termination_by structural _ l => l
+
+theorem temWArms_sound {U : Type u} {T : _root_.String → Bool} : ∀ {τ : TScope U} {l : List (Expr × Expr)},
+    (∀ y, T y = true → ∀ a ∈ l, Mentions y a.1 ∨ Mentions y a.2 → tflag τ y = true) → temWArms T l = true →
+      temArms τ l = true
+  | _, [], _, h => by rw [temWArms] at h; cases h
+  | τ, (p, e) :: as, hT, h => by
+    rw [temWArms] at h; unfold temArms
+    simp only [Bool.or_eq_true] at h ⊢
+    rcases h with (h | h) | h
+    · exact .inl (.inl (temW_sound (fun y hy hm => hT y hy _ (.head _) (.inl hm)) h))
+    · exact .inl (.inr (temW_sound (fun y hy hm => hT y hy _ (.head _) (.inr hm)) h))
+    · exact .inr (temWArms_sound (fun y hy a ha hm => hT y hy a (.tail _ ha) hm) h)
+  termination_by structural _ l => l
+end
+
+mutual
+theorem quiet_sound {U : Type u} {Mb : _root_.String → Bool} : ∀ {τ : TScope U} {e : Expr},
+    (∀ y, tflag τ y = true → Mb y = true) → quiet? Mb e = true → tem τ e = false
+  | τ, .name x, hM, h => by
+    rw [quiet?] at h; unfold tem
+    have : tflag τ x = false := by
+      cases e : tflag τ x
+      · rfl
+      · simp [hM x e] at h
+    unfold tflag at this; split <;> simp_all
+  | τ, .op o args, hM, h => by
+    rw [quiet?] at h; unfold tem
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+    have : tflag τ o = false := by
+      cases e : tflag τ o
+      · rfl
+      · simp [hM o e] at h
+    unfold tflag at this
+    rw [h.1.1, quietList_sound hM h.2]
+    split <;> simp_all
+  | τ, .bind _ x s body, hM, h => by
+    rw [quiet?] at h; unfold tem
+    simp only [Bool.and_eq_true] at h
+    rw [quiet_sound hM h.1, quiet_sound (fun y hy => hM y (tflag_none hy)) h.2]; rfl
+  | τ, .letIn x ps d body, hM, h => by
+    rw [quiet?] at h; unfold tem
+    simp only [Bool.and_eq_true] at h
+    rw [quiet_sound (fun y hy => hM y (tflag_params_none hy)) h.1,
+      quiet_sound (fun y hy => hM y (tflag_none hy)) h.2]; rfl
+  | τ, .lambda ps body, hM, h => by
+    rw [quiet?] at h; unfold tem
+    exact quiet_sound (fun y hy => hM y (tflag_params_none hy)) h
+  | τ, .case arms none, hM, h => by
+    simp only [quiet?, Bool.and_true] at h; simp only [tem, Bool.or_false]
+    exact quietArms_sound hM h
+  | τ, .case arms (some e), hM, h => by
+    simp only [quiet?, Bool.and_eq_true] at h; simp only [tem]
+    rw [quietArms_sound hM h.1, quiet_sound hM h.2]; rfl
+  | _, .bool _, _, _ | _, .int _, _, _ | _, .str _, _, _ | _, .record _, _, _ | _, .recordSet _, _, _
+  | _, .except _ _, _, _ => by simp [tem]
+  termination_by structural _ e => e
+
+theorem quietList_sound {U : Type u} {Mb : _root_.String → Bool} : ∀ {τ : TScope U} {l : List Expr},
+    (∀ y, tflag τ y = true → Mb y = true) → quietList Mb l = true → temList τ l = false
+  | _, [], _, _ => by unfold temList; rfl
+  | τ, e :: es, hM, h => by
+    rw [quietList] at h; unfold temList
+    simp only [Bool.and_eq_true] at h
+    rw [quiet_sound hM h.1, quietList_sound hM h.2]; rfl
+  termination_by structural _ l => l
+
+theorem quietArms_sound {U : Type u} {Mb : _root_.String → Bool} : ∀ {τ : TScope U} {l : List (Expr × Expr)},
+    (∀ y, tflag τ y = true → Mb y = true) → quietArms Mb l = true → temArms τ l = false
+  | _, [], _, _ => by unfold temArms; rfl
+  | τ, (p, e) :: as, hM, h => by
+    rw [quietArms] at h; unfold temArms
+    simp only [Bool.and_eq_true] at h
+    rw [quiet_sound hM h.1.1, quiet_sound hM h.1.2, quietArms_sound hM h.2]; rfl
+  termination_by structural _ l => l
+end
+
+namespace Model
+
+section
+variable {U : Type u} (M : Model U)
+
+/-! ## `tden` of a part that is not temporal, and of a list -/
+
+/-- A part `tem` finds not temporal is its atom. -/
+theorem tden_quiet {ρ : Scope U} {τ : TScope U} {e : Expr} (h : tem τ e = false) (b : Behavior U) :
+    M.tden ρ τ e b ↔ M.atom ρ e b := by
+  cases e with
+  | name x =>
+    unfold tem at h; unfold tden
+    split
+    · next t ht => rw [ht] at h; cases h
+    · rfl
+  | op o args => unfold tden; rw [h]; rfl
+  | bind k x s body =>
+    cases k <;> (unfold tden; rw [h]; rfl)
+  | letIn x ps d body => unfold tden; rw [h]; rfl
+  | case arms o => unfold tden; rw [h]; rfl
+  | _ => unfold tden; rw [h]; rfl
+
+/-- An atom other than `ENABLED` of an action an instance marks is what
+`den` says of the first step. -/
+theorem atom_plain {ρ : Scope U} {e : Expr} (h : ∀ y, e = .op "ENABLED" [y] → enabledMarks y = none)
+    (b : Behavior U) : M.atom ρ e b ↔ M.holds (M.den ρ e ⟨b 0, b 1, false⟩) := by
+  unfold atom
+  split
+  · next y => rw [h y rfl]
+  · rfl
+
+theorem tdenList_eq {ρ : Scope U} {τ : TScope U} :
+    ∀ (l : List Expr) (k : List (TProp U) → Prop), M.tdenList ρ τ l k ↔ k (l.map (M.tden ρ τ))
+  | [], k => by unfold tdenList; rfl
+  | e :: es, k => by unfold tdenList; rw [tdenList_eq es]; rfl
+
+theorem tdenArgs_eq {ρ : Scope U} {τ : TScope U} :
+    ∀ (l : List Expr) (k : List (TArg U) → Prop), M.tdenArgs ρ τ l k ↔
+      k (l.map fun e => M.targ ρ τ e (M.tden ρ τ e) (fun ρ τ => M.tdenLam ρ τ e))
+  | [], k => by unfold tdenArgs; rfl
+  | e :: es, k => by unfold tdenArgs; rw [tdenArgs_eq es]; rfl
+
+/-- A connective, temporal: what `tprim` says of its arguments' meanings. -/
+theorem tden_prim {ρ : Scope U} {τ : TScope U} {o : _root_.String} {args : List Expr}
+    (ht : tem τ (.op o args) = true) (hl : τ.lookup o = none) (b : Behavior U) :
+    M.tden ρ τ (.op o args) b ↔ M.tprim ρ o args (args.map (M.tden ρ τ)) b := by
+  rw [tden]; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hl]
+  exact M.tdenList_eq args _
+
+/-- An operator of the scope, the formula temporal: its entry's meaning,
+of the arguments. -/
+theorem tden_entry {ρ : Scope U} {τ : TScope U} {o : _root_.String} {args : List Expr} {k : Bool} {t : TFn U}
+    (ht : tem τ (.op o args) = true) (hl : τ.lookup o = some (some (k, t))) (b : Behavior U) :
+    M.tden ρ τ (.op o args) b ↔
+      t (M.denArgs ρ args) (args.map fun e => M.targ ρ τ e (M.tden ρ τ e) (fun ρ τ => M.tdenLam ρ τ e)) b := by
+  rw [tden]; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hl]
+  exact M.tdenArgs_eq args _
+
+/-- An operator's entry, applied: its body, read where the arguments put it. -/
+theorem entry_apply {ρ : Scope U} {τ : TScope U} {ps : List _root_.String} {d : Expr} (hps : ps ≠ [])
+    (as : List (Arg U)) (ts : List (TArg U)) (b : Behavior U) :
+    ∃ k t, M.entry ρ τ ps d (fun ρ τ => M.tden ρ τ d) = some (k, t) ∧
+      (t as ts b ↔ M.tden (M.bindParams ps as ++ ρ) (bindTemporal ps ts ++ τ) d b) := by
+  cases ps with
+  | nil => exact absurd rfl hps
+  | cons p ps =>
+    refine ⟨_, _, rfl, ?_⟩
+    dsimp only
+    cases ht : tem (bindTemporal (p :: ps) ts ++ τ) d
+    · simp only [Bool.false_eq_true, ↓reduceIte]; exact (M.tden_quiet ht b).symm
+    · simp only [↓reduceIte]
+
+end
+
+/-! ## The checker -/
+
+section
+variable (c : Ctx) (θ : Kinds) (O Rs : List _root_.String) (T Mb : _root_.String → Bool)
+
+/-- `ENABLED` of an action an instance marks names its twin's variables'
+values in the module's scope: none of them bound in `ρ`. -/
+def marksOk? (ρ : Env) : Expr → Bool
+  | .op "ENABLED" [y] => match enabledMarks y with
+    | some (xs, _) => xs.all fun p => (ρ.lookup p.2).isNone
+    | none => true
+  | _ => true
+
+/-- No `ENABLED` at the top. -/
+def enabledFree : Expr → Bool
+  | .op "ENABLED" _ => false
+  | _ => true
+
+/-- A part not temporal is of the fragment where `toLtl` folds it to a
+constant, else an atom. -/
+def leafOk? (ρ : Env) (e : Expr) : Bool :=
+  match constBool c ρ e with
+  | some _ => core? θ O Rs e && enabledFree e
+  | none => marksOk? ρ e
+
+/-- `v`, ref's value of `a` with `ρ`, is the value of `a` where the state
+is primed too: so of every moment. -/
+def foldOk? (ρ : Env) (a : Expr) : Def → Bool
+  | .val v => core? θ O Rs a && match c.ev (.mk [] none true) ρ a with
+    | .ok v' => match c.eq v v' with
+      | .ok true => true
+      | _ => false
+    | _ => false
+  | _ => false
+
+/-- An argument `toLtl` folds: not an operator. -/
+def argOk? (ρ : Env) : Expr → Bool
+  | .lambda .. => false
+  | .name g => (ρ.lookup g).isSome
+  | _ => true
+
+/-- Whether `bridgeOk?` covers `e` (`~e`, if not `pos`), as `toLtl` writes
+it: each part `toLtl` makes an atom or a constant quiet (`quiet?`) and of
+the fragment where it is a constant; each it reads as temporal temporal
+whatever the scope (`temW?`), its names of `T`; each name it expands a
+definition of the module, of `T`, its arguments values ref has whole,
+the same at every moment. Not covered, for now: `CASE`, `LET` and the
+quantifiers. -/
+def bridgeOk? (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat := 0) : Bool :=
+  if !temporal c ρ 64 e then quiet? Mb e && leafOk? c θ O Rs ρ e else
+  if _h : depth > 1000 then false else
+  temW? (fun y => T y && (ρ.lookup y).isNone) e && (match e with
+    | .op o _ => (ρ.lookup o).isNone
+    | _ => true) && match e with
+  | .op "~" [a] => bridgeOk? ρ (!pos) a depth
+  | .op "/\\" [a, b] => bridgeOk? ρ pos a depth && bridgeOk? ρ pos b depth
+  | .op "\\/" [a, b] => bridgeOk? ρ pos a depth && bridgeOk? ρ pos b depth
+  | .op "=>" [a, b] => bridgeOk? ρ (!pos) a depth && bridgeOk? ρ pos b depth
+  | .op "<=>" [a, b] => bridgeOk? ρ (!pos) a depth && bridgeOk? ρ pos b depth &&
+      bridgeOk? ρ (!pos) b depth && bridgeOk? ρ pos a depth
+  | .op "[]" [a] => bridgeOk? ρ pos a depth
+  | .op "<>" [a] => bridgeOk? ρ pos a depth
+  | .op "~>" [a, b] => bridgeOk? ρ (!pos) a depth && bridgeOk? ρ pos b depth
+  | .op "WF_" [v, a] => leafOk? c θ O Rs ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) &&
+      leafOk? c θ O Rs ρ (.op "<<A>>_" [a.unmark, v])
+  | .op "SF_" [v, a] => leafOk? c θ O Rs ρ (.op "ENABLED" [.op "<<A>>_" [a, v]]) &&
+      leafOk? c θ O Rs ρ (.op "<<A>>_" [a.unmark, v])
+  | .op "IF" [p, a, b] => leafOk? c θ O Rs ρ p && match constBool c ρ p with
+    | some g => bridgeOk? ρ pos (if g then a else b) depth
+    | none => bridgeOk? ρ pos a depth && bridgeOk? ρ pos b depth
+  | .name x => T x && (ρ.lookup x).isNone && match c.lookup ρ x with
+    | some (.expr d []) => bridgeOk? [] pos d (depth + 1)
+    | _ => false
+  | .op f args => T f && match c.lookup ρ f with
+    | some (.op ps body []) =>
+      let ds := args.map (foldDef c ∘ c.arg ρ)
+      args.all (argOk? ρ) && quietList Mb args && (args.zip ds).all (fun (a, d) => foldOk? c θ O Rs ρ a d) &&
+        ps.length == args.length && valsOk? Rs (ps.zip ds) && bridgeOk? (ps.zip ds) pos body (depth + 1)
+    | _ => false
+  | _ => false
+termination_by (1001 - depth, sizeOf e)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; split <;> simp <;> omega) | (apply Prod.Lex.right; simp; omega)
+
+end
+
+/-! ## Leaves -/
+
+theorem lookup_append_none {α} {l r : List (_root_.String × α)} {y : _root_.String} (h : l.lookup y = none) :
+    (l ++ r).lookup y = r.lookup y := by
+  induction l with
+  | nil => rfl
+  | cons p l ih =>
+    obtain ⟨k, v⟩ := p
+    by_cases e : y = k
+    · subst e; simp [List.lookup] at h
+    · simp only [List.lookup, beq_false_of_ne e] at h
+      simp only [List.cons_append, List.lookup, beq_false_of_ne e]; exact ih h
+
+theorem constScope_none {U : Type u} {M : Model U} {ι : _root_.String → U} {y : _root_.String} :
+    ∀ {ρ : Env}, ρ.lookup y = none → (M.constScope ι (vals ρ)).lookup y = none
+  | [], _ => rfl
+  | (k, d) :: ρ, h => by
+    have hk : y ≠ k := fun e => by subst e; simp [List.lookup] at h
+    simp only [List.lookup, beq_false_of_ne hk] at h
+    cases d <;> simp only [vals, constScope, List.map_cons, List.lookup, beq_false_of_ne hk] <;>
+      exact constScope_none h
+
+/-- An atom `(e, ρ)` is `pos` of the step from `s` to `t` in a model: as
+`atomIn` reads it. -/
+abbrev AtomSat {U : Type u} (M : Model U) (ι : _root_.String → U) (κ : Scope U)
+    (defs : List (_root_.String × List _root_.String × Expr)) (a : Expr × Env) (s t : _root_.String → U) (pos : Bool) :
+    Prop :=
+  M.holds (atomIn M ι κ defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true
+
+/-- The connectives `toLtl` reads, which no definition may be. -/
+def connectives : List _root_.String := ["~", "/\\", "\\/", "=>", "<=>", "[]", "<>", "~>", "WF_", "SF_", "IF"]
+
+/-- A temporal scope of the module's definitions `defs` above `ρ0`: each
+name it gives a temporal formula is of `Mb`, no connective is in it, and
+each definition of `T` it gives a temporal formula has its entry, made in
+a scope of the same kind where each name of `T` that the definition uses
+is temporal. -/
+inductive WScope {U : Type u} (M : Model U) (ρ0 : Scope U) (defs : List (_root_.String × List _root_.String × Expr))
+    (T Mb : _root_.String → Bool) : TScope U → Prop
+  | mk {τ : TScope U} (sc : _root_.String → TScope U) : (∀ y, tflag τ y = true → Mb y = true) →
+      (∀ o ∈ connectives, τ.lookup o = none) →
+      (∀ x ps d, (x, ps, d) ∈ defs → T x = true → tflag τ x = true →
+        τ.lookup x = some (M.entry ρ0 (sc x) ps d fun ρ τ => M.tden ρ τ d)) →
+      (∀ x ps d, (x, ps, d) ∈ defs → T x = true → tflag τ x = true →
+        ∀ y, T y = true → y ∉ ps → Mentions y d → tflag (sc x) y = true) →
+      (∀ x ps d, (x, ps, d) ∈ defs → T x = true → tflag τ x = true → WScope M ρ0 defs T Mb (sc x)) →
+      WScope M ρ0 defs T Mb τ
+
+/-- The temporal scope of `ρ`'s names, each bound to a value, above `τ`. -/
+def envScope {U : Type u} (ρ : Env) (τ : TScope U) : TScope U := ρ.map (fun p => (p.1, none)) ++ τ
+
+theorem envScope_lookup {U : Type u} {τ : TScope U} {y : _root_.String} :
+    ∀ {ρ : Env}, ρ.lookup y = none → (envScope ρ τ).lookup y = τ.lookup y
+  | [], _ => rfl
+  | (k, d) :: ρ, h => by
+    have hk : y ≠ k := fun e => by subst e; simp [List.lookup] at h
+    simp only [List.lookup, beq_false_of_ne hk] at h
+    simp only [envScope, List.map_cons, List.cons_append, List.lookup, beq_false_of_ne hk]
+    exact envScope_lookup h
+
+theorem envScope_tflag {U : Type u} {τ : TScope U} {y : _root_.String} :
+    ∀ {ρ : Env}, tflag (envScope ρ τ) y = true → ρ.lookup y = none ∧ tflag τ y = true
+  | [], h => ⟨rfl, h⟩
+  | (k, d) :: ρ, h => by
+    by_cases e : y = k
+    · subst e; simp [envScope, tflag] at h
+    · rw [envScope, List.map_cons, List.cons_append, tflag_cons_ne e] at h
+      simp only [List.lookup, beq_false_of_ne e]
+      exact envScope_tflag h
+
+section Bridge
+variable {U : Type u} {M : Model U} (hM : M.Axioms) {ι : _root_.String → U} (hι : M.Fresh ι)
+  {θ : Kinds} {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+  {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) (hw : ∀ p ∈ Γ, M.Wf ι p.2)
+  {w : World} (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x) (hwv : w.vars = vars)
+  {n : _root_.Nat}
+
+local notation "ρ0" => M.scopeRec (M.constScope ι Γ ++ M.preludeScope) defs
+/-- An atom of `toLtl`'s is the atom `tden` reads, in the scope of its
+values. -/
+theorem atom_atomIn {ρ : Env} {e : Expr} (hm : marksOk? ρ e = true) (b : Behavior U) :
+    M.atom (M.constScope ι (vals ρ) ++ ρ0) e b ↔
+      M.holds (atomIn M ι (M.constScope ι Γ) defs ρ e ⟨b 0, b 1, false⟩) := by
+  rcases Classical.em (∃ y, e = .op "ENABLED" [y]) with ⟨y, rfl⟩ | hne
+  · simp only [Model.atom, atomIn, marksOk?] at hm ⊢
+    cases hmk : enabledMarks y with
+    | none => rfl
+    | some p =>
+      obtain ⟨xs, t⟩ := p
+      simp only [hmk, List.all_eq_true, Option.isNone_iff_eq_none] at hm ⊢
+      rw [holds_ofProp]
+      refine exists_congr fun nx => Iff.of_eq (congrArg M.holds (congrArg (M.den _ t) ?_))
+      congr 1
+      funext x
+      cases hz : xs.lookup x with
+      | none => rfl
+      | some z =>
+        have hzρ : ρ.lookup z = none := hm (x, z) (mem_of_lookup hz)
+        show M.den _ (.name z) _ = M.den ([] ++ _) (.name z) _
+        refine congrFun (den_agree _ fun y hy => ?_) _
+        cases hy
+        exact lookup_append_none (constScope_none hzρ)
+  · rw [atom_plain M (fun y h => absurd ⟨y, h⟩ hne), atomIn_of_none (fun y h => absurd ⟨y, h⟩ hne)]; rfl
+
+include hM hι mo hw hwd hwv in
+/-- A part `toLtl` folds to a constant is that constant. -/
+theorem const_atom {ρ : Env} {e : Expr} {g : Bool} (hρ : valsOk? Rs ρ = true)
+    (hc : core? θ (opsOf defs S) Rs e = true) (hen : enabledFree e = true)
+    (hg : constBool (tie Oracle.exec w n) ρ e = some g) (b : Behavior U) :
+    M.atom (M.constScope ι (vals ρ) ++ ρ0) e b ↔ g = true := by
+  have hne : ∀ y, e = .op "ENABLED" [y] → enabledMarks y = none := fun y h => by
+    subst h; simp [enabledFree] at hen
+  rw [atom_plain M hne]
+  unfold constBool at hg
+  split at hg
+  · have ev : ((tie Oracle.exec w n).ev .empty ρ e >>= asBool) = .ok g := by
+      revert hg
+      cases (tie Oracle.exec w n).ev .empty ρ e >>= asBool <;> simp [Except.toOption]
+    have hs : StRep M ι .empty ⟨b 0, b 1, false⟩ := by
+      unfold St.empty StRep
+      exact ⟨fun h => absurd h (by simp), fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩
+    exact fragment_holds_in hM hι mo hw hwd hwv hs
+      ⟨valsOk?_sound hρ, ValsOk.wf hM hι (valsOk?_sound hρ) (valsOk?_apart hρ)⟩ (core?_sound hc) ev
+  · cases hg
+
+include hM hι mo hw hwd hwv in
+/-- A part not temporal, as `toLtl` writes it, holds where its atom does. -/
+theorem leaf_tden {ρ : Env} {pos : Bool} {e : Expr} (hρ : valsOk? Rs ρ = true)
+    (hl : leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ e = true) (b : Behavior U) :
+    (leaf (tie Oracle.exec w n) ρ pos e).Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+      (M.atom (M.constScope ι (vals ρ) ++ ρ0) e b ↔ pos = true) := by
+  unfold leaf; unfold leafOk? at hl
+  cases hg : constBool (tie Oracle.exec w n) ρ e with
+  | some g =>
+    rw [hg] at hl; simp only [Bool.and_eq_true] at hl
+    rw [const_atom hM hι mo hw hwd hwv hρ hl.1 hl.2 hg]
+    cases g <;> cases pos <;> simp [Ltl.Sat]
+  | none =>
+    rw [hg] at hl
+    simp only [Ltl.Sat, AtomSat]
+    rw [atom_atomIn hl]
+
+/-- An argument is an operator or the expression itself. -/
+theorem arg_cases (c : Ctx) (ρ : Env) (a : Expr) :
+    c.arg ρ a = .expr a ρ ∨ ∃ ps e ρ', c.arg ρ a = .op ps e ρ' := by
+  unfold Ctx.arg
+  split
+  · exact .inr ⟨_, _, _, rfl⟩
+  · split
+    · exact .inr ⟨_, _, _, rfl⟩
+    · exact .inl rfl
+  · exact .inl rfl
+
+/-- What `foldDef` makes of an argument's value is its value, evaluated with no state. -/
+theorem arg_fold {c : Ctx} {ρ : Env} {a : Expr} {v : Val} (h : foldDef c (c.arg ρ a) = .val v) :
+    c.ev .empty ρ a = .ok v := by
+  rcases arg_cases c ρ a with e | ⟨ps, d, ρ', e⟩ <;> rw [e] at h
+  · simp only [foldDef] at h
+    by_cases hl : c.constLevel 100 ρ a = true
+    · simp only [hl, ↓reduceIte] at h
+      cases hv : c.ev .empty ρ a with
+      | ok v' => rw [hv] at h; cases h; rfl
+      | error => rw [hv] at h; cases h
+    · simp only [hl, Bool.false_eq_true, ↓reduceIte] at h; cases h
+  · cases h
+
+include hM hι mo hw hwd hwv in
+/-- An argument `toLtl` folds to a value means that value at every moment. -/
+theorem fold_den {ρ : Env} {a : Expr} {v : Val} (hρ : valsOk? Rs ρ = true)
+    (hd : foldDef (tie Oracle.exec w n) ((tie Oracle.exec w n).arg ρ a) = .val v)
+    (hf : foldOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ a (.val v) = true) :
+    M.den (M.constScope ι (vals ρ) ++ ρ0) a = fun _ => M.ofVal ι v := by
+  have hin : ValsIn M ι Rs ρ := ⟨valsOk?_sound hρ, ValsOk.wf hM hι (valsOk?_sound hρ) (valsOk?_apart hρ)⟩
+  unfold foldOk? at hf
+  simp only [Bool.and_eq_true] at hf
+  obtain ⟨hc, hf⟩ := hf
+  split at hf
+  · next v' ev' =>
+    split at hf
+    · next heq =>
+      have r0 : Rep M ι v (M.den (M.constScope ι (vals ρ) ++ ρ0) a ⟨fun _ => M.default, fun _ => M.default, false⟩) :=
+        fragment_rep_in hM hι mo hw hwd hwv (by
+          unfold St.empty StRep
+          exact ⟨fun h => absurd h (by simp), fun _ _ h => (by simp at h), fun _ _ h => (by cases h)⟩)
+          hin (core?_sound hc) (arg_fold hd)
+      funext m
+      have r1 : Rep M ι v' (M.den (M.constScope ι (vals ρ) ++ ρ0) a m) :=
+        fragment_rep_in hM hι mo hw hwd hwv (σ := .mk [] none true) (by
+          unfold StRep
+          exact ⟨fun _ => rfl, fun _ _ h => (by simp at h), fun h => (by cases h)⟩)
+          hin (core?_sound hc) ev'
+      rw [r1.2.2]
+      exact ((eq_sound hM hι w n r0.1 r1.1 r0.2.1 r1.2.1 heq).1 rfl).symm
+    · cases hf
+  · cases hf
+
+/-- The world's lookup of a name with no parameters: its definition's. -/
+theorem world_expr {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {x : _root_.String} {d : Expr} {ρ' : Env} (h : (constEnv Γ ++ defsEnv defs).lookup x = some (.expr d ρ')) :
+    (x, [], d) ∈ defs := by
+  have hm := mem_of_lookup h
+  rcases List.mem_append.1 hm with hm | hm
+  · obtain ⟨p, _, hp⟩ := List.mem_map.1 hm; cases hp
+  · obtain ⟨⟨x', ps, e⟩, hq, hp⟩ := List.mem_map.1 hm
+    cases ps with
+    | nil => simp only [List.isEmpty_nil, ↓reduceIte, Prod.mk.injEq, Def.expr.injEq] at hp
+             obtain ⟨rfl, rfl, -⟩ := hp; exact hq
+    | cons => simp at hp
+
+/-- The world's lookup of an operator: its definition's. -/
+theorem world_op {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
+    {x : _root_.String} {ps : List _root_.String} {d : Expr} {ρ' : Env}
+    (h : (constEnv Γ ++ defsEnv defs).lookup x = some (.op ps d ρ')) : (x, ps, d) ∈ defs ∧ ps ≠ [] := by
+  have hm := mem_of_lookup h
+  rcases List.mem_append.1 hm with hm | hm
+  · obtain ⟨p, _, hp⟩ := List.mem_map.1 hm; cases hp
+  · obtain ⟨⟨x', ps', e⟩, hq, hp⟩ := List.mem_map.1 hm
+    cases ps' with
+    | nil => simp at hp
+    | cons p ps' =>
+      simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq, Def.op.injEq] at hp
+      obtain ⟨rfl, rfl, rfl, -⟩ := hp; exact ⟨hq, List.cons_ne_nil _ _⟩
+
+theorem vals_lookup {r : Scope U} {g : _root_.String} :
+    ∀ {ρ : Env} {d : Def}, valsOk? Rs ρ = true → ρ.lookup g = some d →
+      ∃ f, (M.constScope ι (vals ρ) ++ r).lookup g = some (.exp f)
+  | [], _, _, h => by cases h
+  | (k, d') :: ρ, d, hρ, h => by
+    unfold valsOk? at hρ
+    rw [List.all_cons, Bool.and_eq_true] at hρ
+    by_cases e : g = k
+    · subst e
+      cases d' with
+      | val v => exact ⟨fun _ => M.ofVal ι v, by simp [vals, constScope]⟩
+      | _ => simp at hρ
+    · simp only [List.lookup, beq_false_of_ne e] at h
+      have ih := vals_lookup (r := r) (ρ := ρ) hρ.2 h
+      cases d' <;> simpa [vals, constScope, List.lookup, beq_false_of_ne e] using ih
+
+omit M in
+theorem targ_none {M : Model U} {ρd : Scope U} {τ : TScope U} {a : Expr} {te : TProp U}
+    {tb : Scope U → TScope U → TProp U} (hq : tem τ a = false) (hl : ∀ ps body, a ≠ .lambda ps body)
+    (hn : ∀ g, a = .name g → ∃ f, ρd.lookup g = some (.exp f)) : M.targ ρd τ a te tb = none := by
+  unfold Model.targ
+  cases a with
+  | lambda ps body => exact absurd rfl (hl ps body)
+  | name g =>
+    obtain ⟨f, hf⟩ := hn g rfl
+    simp only [hf, hq]; rfl
+  | _ => simp only [hq]; rfl
+
+omit M in
+theorem bindTemporal_none :
+    ∀ (ps : List _root_.String) (ts : List (TArg U)), ps.length = ts.length → (∀ t ∈ ts, t = none) →
+      bindTemporal ps ts = ps.map ((·, none))
+  | [], _, _, _ => rfl
+  | _ :: _, [], h, _ => by cases h
+  | p :: ps, t :: ts, h, ht => by
+    rw [Model.bindTemporal, ht t (.head _), bindTemporal_none ps ts (by simpa using h) fun t' h' => ht t' (.tail _ h')]
+    rfl
+
+theorem zip_none {α β} {ps : List _root_.String} {ds : List α} (h : ps.length = ds.length) :
+    (ps.zip ds).map (fun p => (p.1, (none : Option β))) = ps.map ((·, none)) := by
+  induction ps generalizing ds with
+  | nil => rfl
+  | cons p ps ih => cases ds with
+    | nil => cases h
+    | cons d ds => simp only [List.zip_cons_cons, List.map_cons, ih (by simpa using h)]
+
+theorem denArgs_exps {ρ : Env} (hρ : valsOk? Rs ρ = true) :
+    ∀ {args : List Expr}, args.all (argOk? ρ) = true →
+      M.denArgs (M.constScope ι (vals ρ) ++ ρ0) args = args.map fun a => .exp (M.den (M.constScope ι (vals ρ) ++ ρ0) a)
+  | [], _ => rfl
+  | a :: args, ha => by
+    rw [List.all_cons, Bool.and_eq_true] at ha
+    rw [List.map_cons, ← denArgs_exps hρ ha.2]
+    cases a with
+    | lambda => simp [argOk?] at ha
+    | name g =>
+      simp only [argOk?, Option.isSome_iff_exists] at ha
+      obtain ⟨d, hd⟩ := ha.1
+      obtain ⟨f, hf⟩ := vals_lookup (M := M) (ι := ι) (r := ρ0) hρ hd
+      rw [Model.denArgs]; simp only [hf]
+    | _ => rfl
+
+omit M in
+theorem bindParams_exps {M : Model U} : ∀ (ps : List _root_.String) (es : List (Exp U)), ps.length = es.length →
+    M.bindParams ps (es.map .exp) = ps.zip (es.map .exp)
+  | ps, es, h => by
+    unfold Model.bindParams
+    rw [List.length_map, h, Nat.sub_self, List.replicate_zero, List.append_nil, List.map_map]
+    rfl
+
+include hM hι mo hw hwd hwv in
+/-- Arguments `toLtl` folds to values are bound to them. -/
+theorem args_den {ρ : Env} (hρ : valsOk? Rs ρ = true) {ps : List _root_.String} {args : List Expr}
+    (hl : ps.length = args.length) (ha : args.all (argOk? ρ) = true)
+    (hf : (args.zip (args.map (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ))).all
+      (fun (a, d) => foldOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ a d) = true) :
+    M.bindParams ps (M.denArgs (M.constScope ι (vals ρ) ++ ρ0) args) =
+      M.constScope ι (vals (ps.zip (args.map (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ)))) := by
+  rw [denArgs_exps hρ ha, show ∀ l : List Expr, l.map (fun a => Arg.exp (M.den (M.constScope ι (vals ρ) ++ ρ0) a)) =
+    (l.map (M.den (M.constScope ι (vals ρ) ++ ρ0))).map .exp from fun l => by rw [List.map_map]; rfl,
+    bindParams_exps _ _ (by simpa using hl)]
+  clear ha
+  induction ps generalizing args with
+  | nil => rfl
+  | cons p ps ih =>
+    cases args with
+    | nil => cases hl
+    | cons a args =>
+      rw [List.map_cons, List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hf
+      obtain ⟨v, hv⟩ : ∃ v, (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) a = .val v := by
+        revert hf; cases (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ) a <;> simp [foldOk?]
+      have hden := fold_den hM hι mo hw hwd hwv hρ hv (hv ▸ hf.1)
+      rw [List.map_cons, List.map_cons, List.map_cons, List.zip_cons_cons, List.zip_cons_cons, hv, vals,
+        ih (by simpa using hl) hf.2, hden]
+      rfl
+
+theorem quietList_mem {Mb : _root_.String → Bool} : ∀ {l : List Expr}, quietList Mb l = true → ∀ a ∈ l, quiet? Mb a = true
+  | [], _, _, h => by cases h
+  | e :: es, h, a, ha => by
+    rw [quietList, Bool.and_eq_true] at h
+    rcases List.mem_cons.1 ha with rfl | ha
+    · exact h.1
+    · exact quietList_mem h.2 a ha
+
+theorem zip_lookup_none {α} {y : _root_.String} : ∀ {ps : List _root_.String} {ds : List α}, ps.length = ds.length →
+    (ps.zip ds).lookup y = none → y ∉ ps
+  | [], _, _, _ => List.not_mem_nil
+  | _ :: _, [], h, _ => by cases h
+  | p :: ps, d :: ds, hl, h => by
+    by_cases e : y = p
+    · subst e; simp at h
+    · simp only [List.zip_cons_cons, List.lookup, beq_false_of_ne e] at h
+      simp only [List.mem_cons, e, false_or]
+      exact zip_lookup_none (by simpa using hl) h
+
+include hM hι mo hw hwd hwv in
+/-- The formula `toLtl` writes of `e` (of `~e`, if not `pos`), its atoms
+read in the model as `atomIn` reads them, holds of a behavior just where
+`tden` says `e` holds (does not), where `bridgeOk?` covers it: `ρ`'s
+values bound, in a temporal scope of the module's definitions. -/
+theorem toLtl_tden {T Mb : _root_.String → Bool} (ρ : Env) (pos : Bool) (e : Expr) (depth : _root_.Nat)
+    {f : Formula} {τw : TScope U}
+    (h : toLtl (tie Oracle.exec w n) ρ pos e depth = .ok f)
+    (hb : bridgeOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs T Mb ρ pos e depth = true)
+    (hρ : valsOk? Rs ρ = true) (hk : WScope M ρ0 defs T Mb τw)
+    (hT : ∀ y, T y = true → ρ.lookup y = none → Mentions y e → tflag τw y = true) (b : Behavior U) :
+    f.Sat (AtomSat M ι (M.constScope ι Γ) defs) b ↔
+      (M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e b ↔ pos = true) := by
+  have hMb : ∀ y, tflag (envScope ρ τw) y = true → Mb y = true := fun y hy => by
+    obtain ⟨_, hMb, -⟩ := hk; exact hMb y (envScope_tflag hy).2
+  unfold toLtl at h
+  unfold bridgeOk? at hb
+  cases ht : temporal (tie Oracle.exec w n) ρ 64 e
+  · simp only [ht, Bool.not_false, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Bool.and_eq_true] at h hb
+    subst h
+    rw [tden_quiet M (quiet_sound hMb hb.1)]
+    exact leaf_tden hM hι mo hw hwd hwv hρ hb.2 b
+  simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h hb
+  by_cases hd : depth > 1000
+  · simp [hd] at hb
+  simp only [hd, dite_false, Bool.and_eq_true] at h hb
+  obtain ⟨⟨hW, hop⟩, hb⟩ := hb
+  have htem : tem (envScope ρ τw) e = true := temW_sound (fun y hy hm => by
+      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hy
+      rw [tflag, envScope_lookup hy.2]; exact hT y hy.1 hy.2 hm) hW
+  -- a connective is no name of the scope
+  have hcon : ∀ o args, e = .op o args → o ∈ connectives → (envScope ρ τw).lookup o = none := by
+    rintro o args rfl ho
+    simp only [Option.isNone_iff_eq_none] at hop
+    rw [envScope_lookup hop]; obtain ⟨_, -, hc, -⟩ := hk; exact hc o ho
+  have sub : ∀ {o args a}, e = .op o args → a ∈ args →
+      ∀ y, T y = true → ρ.lookup y = none → Mentions y a → tflag τw y = true :=
+    fun he ha y hy hl hm => hT y hy hl (he ▸ .arg ha hm)
+  split at h
+  · -- ~a
+    next a =>
+    rw [toLtl_tden ρ (!pos) a depth h hb hρ hk (sub rfl (.head _)),
+      tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    cases pos <;> simp [Model.tprim]
+  · -- a /\ g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := toLtl_tden ρ pos a depth hF hb.1 hρ hk (sub rfl (.head _)) b
+    have iG := toLtl_tden ρ pos g depth hG hb.2 hρ hk (sub rfl (.tail _ (.head _))) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.disj_sat, iF, iG]
+      by_cases hA : M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) a b <;> simp [hA]
+    · simp only [↓reduceIte, Ltl.conj_sat, iF, iG]; simp
+  · -- a \/ g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := toLtl_tden ρ pos a depth hF hb.1 hρ hk (sub rfl (.head _)) b
+    have iG := toLtl_tden ρ pos g depth hG hb.2 hρ hk (sub rfl (.tail _ (.head _))) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.conj_sat, iF, iG]; simp
+    · simp only [↓reduceIte, Ltl.disj_sat, iF, iG]; simp
+  · -- a => g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := toLtl_tden ρ (!pos) a depth hF hb.1 hρ hk (sub rfl (.head _)) b
+    have iG := toLtl_tden ρ pos g depth hG hb.2 hρ hk (sub rfl (.tail _ (.head _))) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.conj_sat, iF, iG]; simp
+    · simp only [↓reduceIte, Ltl.disj_sat, iF, iG]
+      by_cases hA : M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) a b <;> simp [hA]
+  · -- a <=> g
+    next a g =>
+    obtain ⟨F1, hF1, h⟩ := bind_ok h
+    obtain ⟨G1, hG1, h⟩ := bind_ok h
+    obtain ⟨F2, hF2, h⟩ := bind_ok h
+    obtain ⟨G2, hG2, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have i1 := toLtl_tden ρ (!pos) a depth hF1 hb.1.1.1 hρ hk (sub rfl (.head _)) b
+    have i2 := toLtl_tden ρ pos g depth hG1 hb.1.1.2 hρ hk (sub rfl (.tail _ (.head _))) b
+    have i3 := toLtl_tden ρ (!pos) g depth hF2 hb.1.2 hρ hk (sub rfl (.tail _ (.head _))) b
+    have i4 := toLtl_tden ρ pos a depth hG2 hb.2 hρ hk (sub rfl (.head _)) b
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.conj_sat, Ltl.disj_sat, i1, i2, i3, i4]
+      by_cases hA : M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) a b <;>
+        by_cases hB : M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) g b <;> simp [hA, hB]
+    · simp only [↓reduceIte, Ltl.conj_sat, Ltl.disj_sat, i1, i2, i3, i4]
+      by_cases hA : M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) a b <;>
+        by_cases hB : M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) g b <;> simp [hA, hB]
+  · -- []a
+    next a =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    have i := fun j => toLtl_tden ρ pos a depth hF hb hρ hk (sub rfl (.head _)) (fun k => b (j + k))
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.Sat, i]; simp
+    · simp only [↓reduceIte, Ltl.Sat, i]; simp
+  · -- <>a
+    next a =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    have i := fun j => toLtl_tden ρ pos a depth hF hb hρ hk (sub rfl (.head _)) (fun k => b (j + k))
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Ltl.Sat, i]; simp
+    · simp only [↓reduceIte, Ltl.Sat, i]; simp
+  · -- a ~> g
+    next a g =>
+    obtain ⟨F, hF, h⟩ := bind_ok h
+    obtain ⟨G, hG, h⟩ := bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have iF := fun j => toLtl_tden ρ (!pos) a depth hF hb.1 hρ hk (sub rfl (.head _)) (fun k => b (j + k))
+    have iG := fun j l => toLtl_tden ρ pos g depth hG hb.2 hρ hk (sub rfl (.tail _ (.head _)))
+      (fun k => b (j + (l + k)))
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.Sat, Ltl.conj_sat, iF, iG]; simp
+    · simp only [↓reduceIte, Bool.not_true, Ltl.Sat, Ltl.disj_sat, iF, iG]
+      simp [Classical.or_iff_not_imp_left]
+  · -- WF_v(a)
+    next v a =>
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have ix : ∀ (X : Expr) p {i j}, leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ X = true →
+        ((leaf (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
+          (M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔ p = true)) :=
+      fun X p i j hx => leaf_tden hM hι mo hw hwd hwv hρ hx _
+    have wf := wf_logic (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
+      (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
+    have ha : ∀ X {i j}, M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔
+        M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + j + k)) := by
+      intro X i j; simp only [Nat.add_assoc]
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.Sat, Ltl.conj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      rw [← wf]; simp
+    · simp only [↓reduceIte, Bool.not_true, Ltl.Sat, Ltl.disj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      rw [← wf]; simp
+  · -- SF_v(a)
+    next v a =>
+    simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+    try simp only [Bool.and_eq_true] at hb
+    have ix : ∀ (X : Expr) p {i j}, leafOk? (tie Oracle.exec w n) θ (opsOf defs S) Rs ρ X = true →
+        ((leaf (tie Oracle.exec w n) ρ p X).Sat (AtomSat M ι (M.constScope ι Γ) defs) (fun k => b (i + (j + k))) ↔
+          (M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔ p = true)) :=
+      fun X p i j hx => leaf_tden hM hι mo hw hwd hwv hρ hx _
+    have sf := sf_logic (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "ENABLED" [.op "<<A>>_" [a, v]]) fun k => b (m + k))
+      (fun m => M.atom (M.constScope ι (vals ρ) ++ ρ0) (.op "<<A>>_" [a.unmark, v]) fun k => b (m + k))
+    have ha : ∀ X {i j}, M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + (j + k))) ↔
+        M.atom (M.constScope ι (vals ρ) ++ ρ0) X (fun k => b (i + j + k)) := by
+      intro X i j; simp only [Nat.add_assoc]
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim]
+    cases pos
+    · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.Sat, Ltl.conj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      simp only [iff_false]; rw [← sf]; simp only [not_or, Classical.not_forall, not_exists, Classical.not_not]
+      simp
+    · simp only [↓reduceIte, Bool.not_true, Ltl.Sat, Ltl.disj_sat, ix _ _ hb.1, ix _ _ hb.2]
+      simp only [ha]
+      rw [← sf]; simp
+  · -- IF p THEN a ELSE g
+    next p a g =>
+    try simp only [Bool.and_eq_true] at hb
+    obtain ⟨hp, hb⟩ := hb
+    rw [tden_prim M htem (hcon _ _ rfl (by simp [connectives]))]
+    simp only [Model.tprim, List.map_cons, List.map_nil]
+    split at h
+    · next q hq =>
+      rw [hq] at hb
+      have hpa : ∀ b, M.atom (M.constScope ι (vals ρ) ++ ρ0) p b ↔ q = true := by
+        unfold leafOk? at hp; rw [hq] at hp; simp only [Bool.and_eq_true] at hp
+        exact const_atom hM hι mo hw hwd hwv hρ hp.1 hp.2 hq
+      rw [toLtl_tden ρ pos _ depth h hb hρ hk (by
+        cases q
+        · exact sub rfl (.tail _ (.tail _ (.head _)))
+        · exact sub rfl (.tail _ (.head _))) b]
+      cases q <;> simp [hpa]
+    · next hq =>
+      rw [hq] at hb
+      simp only [Bool.and_eq_true] at hb
+      obtain ⟨A, hA, h⟩ := bind_ok h
+      obtain ⟨G, hG, h⟩ := bind_ok h
+      simp only [pure, Except.pure, Except.ok.injEq] at h; subst h
+      have iA := toLtl_tden ρ pos a depth hA hb.1 hρ hk (sub rfl (.tail _ (.head _))) b
+      have iG := toLtl_tden ρ pos g depth hG hb.2 hρ hk (sub rfl (.tail _ (.tail _ (.head _)))) b
+      have iP := fun p' => leaf_tden hM hι mo hw hwd hwv (pos := p') hρ hp b
+      cases pos
+      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Ltl.conj_sat, Ltl.disj_sat, iA, iG, iP]
+        by_cases hq : M.atom (M.constScope ι (vals ρ) ++ ρ0) p b <;> simp [hq]
+      · simp only [↓reduceIte, Bool.not_true, Ltl.conj_sat, Ltl.disj_sat, iA, iG, iP]
+        by_cases hq : M.atom (M.constScope ι (vals ρ) ++ ρ0) p b <;> simp [hq]
+  · -- CASE: not covered
+    simp at hb
+  · -- LET: not covered
+    simp at hb
+  · -- \A: not covered
+    simp at hb
+  · -- \E: not covered
+    simp at hb
+  · -- a definition's name
+    next x =>
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hb
+    obtain ⟨⟨hTx, hx⟩, hb⟩ := hb
+    split at h
+    · next d ρ' hl =>
+      rw [hl] at hb
+      cases ρ' with
+      | cons => simp at hb
+      | nil =>
+        simp only at hb
+        have hm : (x, [], d) ∈ defs := by
+          simp only [Ctx.lookup, hx, tie_w] at hl; rw [hwd] at hl; exact world_expr hl
+        obtain ⟨sc, -, -, hent, hmen, hsc⟩ := hk
+        have hfl : tflag τw x = true := hT x hTx hx .name
+        have he := hent x [] d hm hTx hfl
+        have ht' : tem (sc x) d = true := by
+          unfold tflag at hfl; rw [he] at hfl; revert hfl; simp only [Model.entry]; split <;> simp_all
+        have hn : M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) (.name x) b ↔ M.tden ρ0 (sc x) d b := by
+          rw [Model.tden, envScope_lookup hx, he]; simp only [Model.entry, ht', ↓reduceIte]
+        rw [hn]
+        exact toLtl_tden [] pos d (depth + 1) h hb rfl (hsc x [] d hm hTx hfl)
+          (fun y hy _ hm' => hmen x [] d hm hTx hfl y hy (by simp) hm') b
+    · next d ρ' hl => rw [hl] at hb; simp at hb
+    · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+  · -- an operator's definition applied
+    next o args h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
+    split at hb
+    all_goals try (exfalso; first
+      | (obtain ⟨rfl, rfl⟩ := Expr.op.inj ‹Expr.op o args = Expr.op _ _›
+         first
+         | exact h1 _ rfl rfl
+         | exact h2 _ _ rfl rfl
+         | exact h3 _ _ rfl rfl
+         | exact h4 _ _ rfl rfl
+         | exact h5 _ _ rfl rfl
+         | exact h6 _ rfl rfl
+         | exact h7 _ rfl rfl
+         | exact h8 _ _ rfl rfl
+         | exact h9 _ _ rfl rfl
+         | exact h10 _ _ rfl rfl
+         | exact h11 _ _ _ rfl rfl)
+      | exact Expr.noConfusion ‹Expr.op o args = _›)
+    · next f' args' _ _ _ _ _ _ _ _ _ _ _ heq =>
+      obtain ⟨rfl, rfl⟩ := Expr.op.inj heq
+      simp only [Bool.and_eq_true] at hb
+      obtain ⟨hTf, hb⟩ := hb
+      simp only [Option.isNone_iff_eq_none] at hop
+      split at h
+      · next ps body ρ' hl =>
+        rw [hl] at hb
+        cases ρ' with
+        | cons => simp at hb
+        | nil =>
+          simp only [Bool.and_eq_true, beq_iff_eq] at hb
+          obtain ⟨⟨⟨⟨⟨ha, hq⟩, hf⟩, hlen⟩, hv⟩, hb⟩ := hb
+          split at h
+          · next hne => simp [hlen] at hne
+          rw [List.append_nil] at h
+          obtain ⟨hm, hps⟩ : (o, ps, body) ∈ defs ∧ ps ≠ [] := by
+            simp only [Ctx.lookup, hop, tie_w] at hl; rw [hwd] at hl; exact world_op hl
+          obtain ⟨sc, -, -, hent, hmen, hsc⟩ := hk
+          have hfl : tflag τw o = true := hT o hTf hop .op
+          have he := hent o ps body hm hTf hfl
+          let ts := args.map fun e => M.targ (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e
+            (M.tden (M.constScope ι (vals ρ) ++ ρ0) (envScope ρ τw) e) (fun ρ τ => M.tdenLam ρ τ e)
+          obtain ⟨k, t, het, hta⟩ := M.entry_apply (ρ := ρ0) (τ := sc o) (d := body) hps
+            (M.denArgs (M.constScope ι (vals ρ) ++ ρ0) args) ts b
+          have hlk : (envScope ρ τw).lookup o = some (some (k, t)) := by rw [envScope_lookup hop, he, het]
+          have hts : bindTemporal ps ts = ps.map ((·, none)) := by
+            refine bindTemporal_none ps ts (by simp [ts, hlen]) fun t ht => ?_
+            obtain ⟨a, ha', rfl⟩ := List.mem_map.1 ht
+            have hoka := List.all_eq_true.1 ha a ha'
+            refine targ_none (quiet_sound hMb (quietList_mem hq a ha')) (fun ps body e => by
+              subst e; simp [argOk?] at hoka) (fun g e => ?_)
+            subst e
+            simp only [argOk?, Option.isSome_iff_exists] at hoka
+            obtain ⟨d, hd⟩ := hoka
+            exact vals_lookup (M := M) (ι := ι) (r := ρ0) hρ hd
+          rw [tden_entry M htem hlk b, hta, args_den hM hι mo hw hwd hwv hρ hlen ha hf, hts]
+          have hen : envScope (ps.zip (args.map (foldDef (tie Oracle.exec w n) ∘ (tie Oracle.exec w n).arg ρ)))
+              (sc o) = ps.map ((·, none)) ++ sc o := by
+            unfold envScope; rw [zip_none (by simp [hlen])]
+          rw [← hen]
+          exact toLtl_tden _ pos body (depth + 1) h hb hv (hsc o ps body hm hTf hfl)
+            (fun y hy hl' hm' => hmen o ps body hm hTf hfl y hy (zip_lookup_none (by simp [hlen]) hl') hm') b
+      · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+    · simp at hb
+  · simp [unknown, throw, throwThe, MonadExceptOf.throw] at h
+termination_by (1001 - depth, sizeOf e)
+decreasing_by
+  all_goals first
+    | (apply Prod.Lex.left; omega)
+    | (subst_vars; first | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; split <;> simp <;> omega) |
+        (apply Prod.Lex.right; simp; omega))
+
+end Bridge
+
+end Model
+end Manyanlib.Ref.Spec
