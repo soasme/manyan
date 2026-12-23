@@ -10,7 +10,10 @@ report has checked: a line no theorem backs does not compile. A line
 says "as written" where the premises of the theorem of
 `Manyanlib/Ref/Spec/Written.lean` hold too, of the module as written. A
 property's line ends "(tsem)" where `tsemOk?` covers it too, and the
-theorems of `Manyanlib/Ref/Spec/TemporalRun.lean` say it of `tsem`.
+theorems of `Manyanlib/Ref/Spec/TemporalRun.lean` say it of `tsem`: of
+the fairness, and, where `tsemOk?` covers the specification too, of the
+specification as `tsem` reads it (`model_property_holds_spec`,
+`model_property_violated_spec`).
 -/
 
 namespace Manyanlib.Ref.Spec.Model
@@ -263,15 +266,28 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
               | some W => if hwr : aok W = true then claim (wholds W hwr) s!"{line} as written" else line
               | none => line
             s!"{line} where it holds"
-          -- of the property's meaning, where `tsemOk?` covers it
+          -- of the property's meaning, where `tsemOk?` covers it; and of the
+          -- specification's, where it covers that too
           if ht : tsemOk? md.c θ O' Rs defs false e then
             let tholds := fun r h hx => pick_holds
               (model_property_holds_tsem.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha ht
-            if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+            let line := if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
               claim (P := _ ∧ _) ⟨tholds, fun r h hx => (pick_violated (model_property_violated_tsem.{0}
                 (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
                 (r := r) (x := x) h hx) hu hf ha)⟩ s!"{out} (tsem)"
             else claim tholds s!"{out} (tsem)"
+            match hs : cfg.spec with
+            | some sp =>
+              if hS : tsemOk? md.c θ O' Rs defs true (.name sp) then
+                let sholds := fun r h hx => pick_holds (model_property_holds_spec.{0} h3 hsub hw hmd hord hok hspec
+                  (r := r) (x := x) h hx hs) hu hf ha ht hS
+                if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
+                  claim (P := _ ∧ _) ⟨sholds, fun r h hx => pick_violated (model_property_violated_spec.{0}
+                    (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok
+                    hspec (r := r) (x := x) h hx hs) hu hf ha⟩ line
+                else claim sholds line
+              else line
+            | none => line
           else out
         | some (e, ρ) => s!"property {x} not proved: " ++
           if valsOk? Rs ρ then s!"{shortly (atomWhy θ defs O' Rs e)} is not of the fragment"
