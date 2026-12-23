@@ -1,0 +1,36 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 12, col 9 to line 12, col 155 of module pairs_30>
+/\ x = 1
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 15, column 42 to line 15, column 53 in pairs_30
+1. Line 15, column 42 to line 15, column 45 in pairs_30
+2. Line 12, column 9 to line 12, column 155 in pairs_30
+3. Line 12, column 9 to line 12, column 141 in pairs_30
+4. Line 12, column 9 to line 12, column 127 in pairs_30
+5. Line 12, column 9 to line 12, column 13 in pairs_30
+6. Line 7, column 10 to line 7, column 16 in pairs_30
+7. Line 5, column 1 to line 5, column 33 in pairs_30
+8. Line 5, column 10 to line 5, column 26 in HelperS
+9. Line 5, column 10 to line 5, column 16 in HelperS
+10. Line 5, column 21 to line 5, column 26 in HelperS
+11. Line 12, column 18 to line 12, column 127 in pairs_30
+12. Line 12, column 19 to line 12, column 121 in pairs_30
+13. Line 5, column 1 to line 5, column 33 in pairs_30
+14. Line 6, column 10 to line 6, column 10 in HelperS
+15. Line 12, column 24 to line 12, column 120 in pairs_30
+16. Line 12, column 29 to line 12, column 67 in pairs_30
+17. Line 12, column 30 to line 12, column 62 in pairs_30
+18. Line 12, column 44 to line 12, column 51 in pairs_30
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

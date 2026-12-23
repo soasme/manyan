@@ -1,0 +1,7 @@
+Error: Evaluating assumption line 19, col 8 to line 19, col 145 of module pairs_22 failed.
+In applying the function
+(0 :> <<0>>),
+the first argument is:
+1
+which is not in its domain.
+exit 10

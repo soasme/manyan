@@ -127,6 +127,14 @@ def active(spec):
     return [(f, spec[f]) for f in FACTORS if spec[f] != DEFAULT[f]]
 
 
+def uncommented(module):
+    """module without its comments, a fifth of its lines, which tests/spec keeps copies of."""
+    while module != (module := re.sub(r"\(\*(?:(?!\(\*|\*\)).)*\*\)", "", module, flags=re.S)):
+        pass
+    module = re.sub(r"\\\*.*", "", module)
+    return "".join(line.rstrip() + "\n" for line in module.splitlines() if line.strip())
+
+
 def render(spec, name="P"):
     """spec's modules: {file name: text}, its configuration after module name."""
     value = lambda f: MODEL[f][spec[f]]
@@ -221,7 +229,7 @@ def render(spec, name="P"):
     if folds:   # CommunityModules', which TLC has on its class path and Manyan does not
         community = max(ROOT.glob(".obj/CommunityModules-*"))
         for other in ("FiniteSetsExt", "Folds", "Functions"):
-            files[f"{other}.tla"] = (community / f"{other}.tla").read_text()
+            files[f"{other}.tla"] = uncommented((community / f"{other}.tla").read_text())
     return files
 
 
@@ -536,32 +544,41 @@ def report(args):
 
 
 def tests(args):
-    """Adds to tests/spec/pairs the passing specs that add the most pairs."""
-    result = [r for f in [args.file] for r in json.loads(Path(f).read_text())["rows"]]
-    passing = {r["number"]: r for r in result if not r["failed"] and r["how"] in ("verdict", "error")}
-    left = {p for r in passing.values() for p in itertools.combinations(key(map(tuple, r["reached"])), 2)}
-    chosen = []
-    while left and len(chosen) < args.count:
-        best = max(passing.values(), key=lambda r: len(left.intersection(
-            itertools.combinations(key(map(tuple, r["reached"])), 2))))
-        chosen.append(best)
-        left -= set(itertools.combinations(key(map(tuple, best["reached"])), 2))
+    """Adds to tests/spec/pairs the specs that add the most pairs, of those
+    whose whole output, not only what run compares, is TLC's."""
+    rows = json.loads(Path(args.file).read_text())["rows"]
+    pairs = lambda r: set(itertools.combinations(key(map(tuple, r["reached"])), 2))
+    passing = [r for r in rows if not r["failed"] and r["how"] in ("verdict", "error")]
+    left = set().union(*map(pairs, passing))
     target = spec_runner.SPEC / "pairs"
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir()
-    for n, row in enumerate(chosen):
-        name = f"pairs_{n:02}"
+    chosen, differ = 0, []
+    while left and chosen < args.count:
+        row = max(passing, key=lambda r: len(left & pairs(r)))
+        passing.remove(row)
+        name = f"pairs_{chosen:02}"
         files = render(row["spec"], name)
         head = "\\* " + ", ".join(f"{f}={v}" for f, v in active(row["spec"])) + "\n"
-        (target / f"{name}.tla").write_text(head + files.pop(f"{name}.tla"))
+        path = target / f"{name}.tla"
+        path.write_text(head + files.pop(path.name))
+        others = target / f"{name}.files"
         if files:
-            (target / f"{name}.files").mkdir()
+            others.mkdir()
             for other, text in files.items():
-                (target / f"{name}.files" / other).write_text(text)
-    for path in sorted(target.glob("*.tla")):
+                (others / other).write_text(text)
         out = spec_runner.run(spec_runner.oracle_command(args.tlc), path, 2000)
-        path.with_suffix(".out").write_text(out)
-    print(f"{len(chosen)} tests in {target.relative_to(ROOT)}; {len(left)} pairs of passing specs not in one")
+        if spec_runner.run([str(Path(args.manyan).resolve())], path, 1000) == out:
+            path.with_suffix(".out").write_text(out)
+            left -= pairs(row)
+            chosen += 1
+        else:
+            differ.append(dict(active(row["spec"])))
+            path.unlink()
+            shutil.rmtree(others, ignore_errors=True)
+    for spec in differ:
+        print("output differs:", spec)
+    print(f"{chosen} tests in {target.relative_to(ROOT)}, {len(differ)} left out as Manyan's output differs")
     return 0
 
 
@@ -596,6 +613,7 @@ def main():
     t = sub.add_parser("tests")
     t.add_argument("--tlc", required=True)
     t.add_argument("file")
+    t.add_argument("--manyan", default=str(ROOT / "manyan"))
     t.add_argument("--count", type=int, default=60)
     args = parser.parse_args()
     return {"gen": gen, "run": run, "report": report, "tests": tests}[args.command](args)

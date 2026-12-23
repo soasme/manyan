@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 21, col 8 to line 21, col 102 of module pairs_02 failed.
+Attempted to evaluate a CASE with no conditions true.
+line 21, col 62 to line 21, col 76 of module pairs_02
+exit 10

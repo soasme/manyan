@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 19, col 8 to line 19, col 127 of module pairs_28 failed.
+Attempted to check equality of integer 1 with non-integer:
+"a"
+exit 10

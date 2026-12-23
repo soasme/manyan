@@ -1,0 +1,35 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 18, col 59 to line 18, col 87 of module pairs_51
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = s1
+
+State 2: <Step line 11, col 9 to line 11, col 59 of module pairs_51>
+/\ x = 1
+/\ y = 0
+/\ z = s2
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 18, column 8 to line 18, column 161 in pairs_51
+1. Line 18, column 18 to line 18, column 161 in pairs_51
+2. Line 18, column 19 to line 18, column 155 in pairs_51
+3. Line 18, column 33 to line 18, column 148 in pairs_51
+4. Line 18, column 35 to line 18, column 133 in pairs_51
+5. Line 18, column 104 to line 18, column 133 in pairs_51
+6. Line 18, column 104 to line 18, column 129 in pairs_51
+7. Line 18, column 113 to line 18, column 113 in pairs_51
+8. Line 18, column 45 to line 18, column 98 in pairs_51
+9. Line 18, column 59 to line 18, column 87 in pairs_51
+
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

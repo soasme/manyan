@@ -1,0 +1,21 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Error: Attempted to apply Head to the empty sequence.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 10, column 9 to line 10, column 157 in pairs_13
+1. Line 10, column 9 to line 10, column 146 in pairs_13
+2. Line 10, column 9 to line 10, column 13 in pairs_13
+3. Line 10, column 18 to line 10, column 146 in pairs_13
+4. Line 10, column 23 to line 10, column 145 in pairs_13
+5. Line 10, column 37 to line 10, column 138 in pairs_13
+6. Line 10, column 38 to line 10, column 124 in pairs_13
+7. Line 10, column 43 to line 10, column 123 in pairs_13
+8. Line 10, column 48 to line 10, column 122 in pairs_13
+9. Line 10, column 57 to line 10, column 122 in pairs_13
+10. Line 10, column 71 to line 10, column 120 in pairs_13
+11. Line 10, column 85 to line 10, column 109 in pairs_13
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75

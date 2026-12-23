@@ -1,0 +1,33 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to evaluate a CASE with no conditions true.
+line 14, col 75 to line 14, col 89 of module pairs_17
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 10, col 9 to line 10, col 41 of module pairs_17>
+/\ x = 1
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 14, column 8 to line 14, column 216 in pairs_17
+1. Line 14, column 18 to line 14, column 216 in pairs_17
+2. Line 14, column 19 to line 14, column 210 in pairs_17
+3. Line 14, column 22 to line 14, column 121 in pairs_17
+4. Line 14, column 41 to line 14, column 121 in pairs_17
+5. Line 14, column 46 to line 14, column 121 in pairs_17
+6. Line 14, column 58 to line 14, column 120 in pairs_17
+7. Line 14, column 59 to line 14, column 113 in pairs_17
+8. Line 14, column 59 to line 14, column 102 in pairs_17
+9. Line 14, column 61 to line 14, column 100 in pairs_17
+10. Line 14, column 75 to line 14, column 89 in pairs_17
+
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

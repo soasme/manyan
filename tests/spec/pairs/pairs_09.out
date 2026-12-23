@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 21, col 8 to line 21, col 84 of module pairs_09 failed.
+Attempted to access index 2 of tuple
+<<0>>
+which is out of bounds.
+exit 10

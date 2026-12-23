@@ -1,0 +1,36 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to select nonexistent field "b" from the record
+[a |-> 1]
+line 22, col 77 to line 22, col 87 of module pairs_18
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 15, col 9 to line 15, col 59 of module pairs_18>
+/\ x = 1
+/\ y = 0
+
+State 3: <Reset line 16, col 10 to line 16, col 50 of module pairs_18>
+/\ x = 0
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 22, column 9 to line 22, column 108 in pairs_18
+1. Line 22, column 19 to line 22, column 108 in pairs_18
+2. Line 22, column 20 to line 22, column 102 in pairs_18
+3. Line 11, column 12 to line 11, column 16 in pairs_18
+4. Line 11, column 12 to line 11, column 12 in pairs_18
+5. Line 22, column 25 to line 22, column 101 in pairs_18
+6. Line 22, column 61 to line 22, column 100 in pairs_18
+7. Line 22, column 63 to line 22, column 98 in pairs_18
+8. Line 22, column 77 to line 22, column 87 in pairs_18
+
+4 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 75

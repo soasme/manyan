@@ -1,0 +1,43 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 13, col 52 to line 13, col 80 of module pairs_49
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = s1
+
+State 2: <Step line 13, col 9 to line 13, col 168 of module pairs_49>
+/\ x = 1
+/\ y = 0
+/\ z = s2
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 16, column 42 to line 16, column 53 in pairs_49
+1. Line 16, column 42 to line 16, column 45 in pairs_49
+2. Line 13, column 9 to line 13, column 168 in pairs_49
+3. Line 13, column 9 to line 13, column 150 in pairs_49
+4. Line 13, column 9 to line 13, column 136 in pairs_49
+5. Line 13, column 9 to line 13, column 122 in pairs_49
+6. Line 13, column 9 to line 13, column 13 in pairs_49
+7. Line 8, column 10 to line 8, column 16 in pairs_49
+8. Line 4, column 10 to line 4, column 16 in Helper
+9. Line 13, column 18 to line 13, column 122 in pairs_49
+10. Line 13, column 19 to line 13, column 116 in pairs_49
+11. Line 5, column 10 to line 5, column 10 in Helper
+12. Line 13, column 24 to line 13, column 115 in pairs_49
+13. Line 13, column 27 to line 13, column 93 in pairs_49
+14. Line 13, column 38 to line 13, column 91 in pairs_49
+15. Line 13, column 52 to line 13, column 80 in pairs_49
+
+3 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

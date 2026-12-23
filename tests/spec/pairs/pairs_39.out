@@ -1,0 +1,39 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 16, column 42 to line 16, column 246 in pairs_39
+1. Line 16, column 42 to line 16, column 45 in pairs_39
+2. Line 13, column 9 to line 13, column 59 in pairs_39
+3. Line 13, column 9 to line 13, column 41 in pairs_39
+4. Line 13, column 9 to line 13, column 27 in pairs_39
+5. Line 13, column 9 to line 13, column 13 in pairs_39
+6. Line 8, column 10 to line 8, column 16 in pairs_39
+7. Line 4, column 10 to line 4, column 16 in Helper
+8. Line 13, column 18 to line 13, column 27 in pairs_39
+9. Line 13, column 32 to line 13, column 41 in pairs_39
+10. Line 13, column 46 to line 13, column 59 in pairs_39
+11. Line 16, column 50 to line 16, column 246 in pairs_39
+12. Line 16, column 51 to line 16, column 240 in pairs_39
+13. Line 16, column 54 to line 16, column 152 in pairs_39
+14. Line 16, column 73 to line 16, column 152 in pairs_39
+15. Line 16, column 78 to line 16, column 152 in pairs_39
+16. Line 16, column 78 to line 16, column 150 in pairs_39
+17. Line 16, column 111 to line 16, column 149 in pairs_39
+18. Line 16, column 112 to line 16, column 144 in pairs_39
+19. Line 16, column 126 to line 16, column 133 in pairs_39
+
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 59 of module pairs_39>
+/\ x = 1
+/\ y = 0
+
+4 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 3.
+exit 255

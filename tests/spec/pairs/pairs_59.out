@@ -1,0 +1,11 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Evaluating postcondition Post at line 19, col 9 to line 19, col 329 of module pairs_59 failed.
+In applying the function
+(0 :> <<0>>),
+the first argument is:
+1
+which is not in its domain.
+
+6 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 10

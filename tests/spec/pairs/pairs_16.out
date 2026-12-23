@@ -1,0 +1,27 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Error: TLC encountered the non-enumerable quantifier bound
+Nat
+line 11, col 80 to line 11, col 82 of module pairs_16
+The set Nat contains infinitely many elements. As a result, TLC cannot evaluate expressions that
+universally (\A) or existentially (\E) quantify over Nat, because this would require checking an
+infinite number of cases. Note that TLC handles set membership like T \subseteq Nat for any finite set T.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 11, column 9 to line 11, column 171 in pairs_16
+1. Line 11, column 9 to line 11, column 160 in pairs_16
+2. Line 11, column 9 to line 11, column 13 in pairs_16
+3. Line 11, column 18 to line 11, column 160 in pairs_16
+4. Line 11, column 23 to line 11, column 159 in pairs_16
+5. Line 11, column 37 to line 11, column 152 in pairs_16
+6. Line 11, column 38 to line 11, column 138 in pairs_16
+7. Line 11, column 50 to line 11, column 137 in pairs_16
+8. Line 11, column 51 to line 11, column 130 in pairs_16
+9. Line 11, column 51 to line 11, column 119 in pairs_16
+10. Line 11, column 53 to line 11, column 117 in pairs_16
+11. Line 11, column 67 to line 11, column 106 in pairs_16
+12. Line 11, column 70 to line 11, column 92 in pairs_16
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75

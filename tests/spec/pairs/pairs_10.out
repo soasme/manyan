@@ -1,0 +1,6 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating postcondition Post at line 20, col 9 to line 20, col 139 of module pairs_10 failed.
+Overflow when computing 2147483647+1
+4 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 10

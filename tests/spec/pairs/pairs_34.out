@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 21, col 8 to line 21, col 147 of module pairs_34 failed.
+Attempted to select nonexistent field "b" from the record
+[a |-> 1]
+line 21, col 59 to line 21, col 69 of module pairs_34
+exit 10

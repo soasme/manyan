@@ -1,0 +1,9 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Error: Evaluating assumption line 23, col 8 to line 23, col 133 of module pairs_53 failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.FiniteSetsExt.foldSet(tlc2.value.impl.OpValue,tlc2.value.impl.Value,tlc2.value.impl.Enumerable),
+but it produced the following error:
+A non-boolean expression (an integer) was used as the condition of an IF.
+line 23, col 63 to line 23, col 80 of module pairs_53
+exit 10

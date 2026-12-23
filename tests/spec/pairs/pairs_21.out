@@ -1,0 +1,5 @@
+Error: Evaluating assumption line 18, col 8 to line 18, col 256 of module pairs_21 failed.
+Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 18, col 61 to line 18, col 89 of module pairs_21
+exit 10

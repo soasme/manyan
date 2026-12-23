@@ -1,0 +1,38 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 16, column 42 to line 16, column 138 in pairs_35
+1. Line 16, column 42 to line 16, column 45 in pairs_35
+2. Line 13, column 9 to line 13, column 41 in pairs_35
+3. Line 13, column 9 to line 13, column 27 in pairs_35
+4. Line 13, column 9 to line 13, column 13 in pairs_35
+5. Line 9, column 11 to line 9, column 26 in pairs_35
+6. Line 9, column 11 to line 9, column 17 in pairs_35
+7. Line 4, column 10 to line 4, column 16 in Helper
+8. Line 13, column 18 to line 13, column 27 in pairs_35
+9. Line 13, column 32 to line 13, column 41 in pairs_35
+10. Line 16, column 50 to line 16, column 138 in pairs_35
+11. Line 16, column 51 to line 16, column 132 in pairs_35
+12. Line 10, column 12 to line 10, column 16 in pairs_35
+13. Line 10, column 12 to line 10, column 12 in pairs_35
+14. Line 16, column 56 to line 16, column 131 in pairs_35
+15. Line 16, column 61 to line 16, column 130 in pairs_35
+16. Line 16, column 66 to line 16, column 129 in pairs_35
+17. Line 16, column 75 to line 16, column 129 in pairs_35
+18. Line 16, column 89 to line 16, column 127 in pairs_35
+19. Line 16, column 103 to line 16, column 116 in pairs_35
+
+Error: Attempted to compute cardinality of the value
+1
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 41 of module pairs_35>
+/\ x = 1
+/\ y = 0
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 3.
+exit 255
