@@ -58,9 +58,12 @@ jobs:
           git clone -q --depth 1 https://github.com/specular-org/TLAPS-Bench /tmp/tb
           git clone -q --depth 1 https://github.com/tlaplus/tlapm /tmp/tlapm
           mkdir /tmp/cm && curl -fsSL -o /tmp/cm/m.jar https://github.com/tlaplus/CommunityModules/releases/download/202612160103/CommunityModules-deps.jar && (cd /tmp/cm && unzip -q m.jar '*.tla')
+          mkdir -p /tmp/tbout && for t in SpliceInline SpliceInlineBad; do .lake/build/bin/manyan-sem prove tests/prove/$t.tla > /tmp/tbout/$t.lean; lake env lean /tmp/tbout/$t.lean 2>&1 | grep -E 'error|sorry' | head -5 | sed "s/^/$t: /" | tee -a summary.txt; done
           .ci/tb.sh /tmp/tb/source /tmp/tlapm/library:/tmp/cm | tee summary.txt
           cat summary.txt >> $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
           name: tbout
-          path: /tmp/tbout/*.log
+          path: |
+            /tmp/tbout/*.log
+            /tmp/tbout/Splice*.lean
