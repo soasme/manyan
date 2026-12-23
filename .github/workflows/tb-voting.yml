@@ -30,7 +30,7 @@ jobs:
       - name: TLAPS library
         run: |
           mkdir -p ../tlapm && curl -fsSL https://github.com/tlaplus/tlapm/releases/download/1.6.0-pre/tlapm-1.6.0-pre-x86_64-linux-gnu.tar.gz | tar xz -C ../tlapm
-          mkdir -p ../lib && cp "$(find ../tlapm -name TLAPS.tla | head -1)" ../lib/
+          mkdir -p ../lib && cp "$(dirname "$(find ../tlapm -name TLAPS.tla | head -1)")"/*.tla ../lib/
       - name: generate
         run: |
           mkdir -p out
