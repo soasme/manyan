@@ -1,7 +1,7 @@
 """Each mutant is manyan-sem's trusted definition with a plausible bug.
 
 What an expression, a module and a temporal formula mean (Spec/Logic.lean,
-Den.lean, Instance.lean, and TSat of Temporal.lean) is what a reader
+Den.lean, Instance.lean, Spec/Temporal.lean, and TSat of Temporal.lean) is what a reader
 trusts: no test of manyan-sem runs it, only theorems speak of it. For each
 mutant this prints the theorems that no longer build. One in Laws.lean
 says what TLA+ says; another may break for how its proof is written, so
@@ -14,7 +14,7 @@ import pathlib, re, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 L = root / 'lean' / 'Manyanlib' / 'Ref'
 
-LOGIC, DEN, INST, TEMP = 'Spec/Logic.lean', 'Spec/Den.lean', 'Spec/Instance.lean', 'Temporal.lean'
+LOGIC, DEN, INST, TEMP, TDEN = 'Spec/Logic.lean', 'Spec/Den.lean', 'Spec/Instance.lean', 'Temporal.lean', 'Spec/Temporal.lean'
 MUTANTS = [
     # connectives and binders
     ("=> FALSE where its left side is", LOGIC, '(M.cond B M.TRUE M.FALSE) M.TRUE', '(M.cond B M.TRUE M.FALSE) M.FALSE'),
@@ -117,6 +117,17 @@ MUTANTS = [
     ("SF of A, not <<A>>_v", TEMP, '      ∀ i, ¬ ∀ j, ¬ Atom c ρ (.op "<<A>>_" [a.unmark, v])', '      ∀ i, ¬ ∀ j, ¬ Atom c ρ a.unmark'),
     ("a temporal \\E of every value", TEMP, '= .ok vs → ∃ v ∈ vs, TSat', '= .ok vs → ∀ v ∈ vs, TSat'),
     ("an atom of the second step", TEMP, 'atomOf c (e, ρ) (b 0) (b 1) = .ok true', 'atomOf c (e, ρ) (b 1) (b 2) = .ok true'),
+    # temporal formulas, as tden reads them
+    ("tden: [] of the first step", TDEN, '| "[]", _, [a] => fun b => ∀ i, a fun k => b (i + k)', '| "[]", _, [a] => fun b => a fun k => b (0 + k)'),
+    ("tden: <> read as []", TDEN, '| "<>", _, [a] => fun b => ¬ ∀ i, ¬ a fun k => b (i + k)', '| "<>", _, [a] => fun b => ∀ i, a fun k => b (i + k)'),
+    ("tden: ~> strictly later", TDEN, '¬ ∀ j, ¬ g fun k => b (i + (j + k))', '¬ ∀ j, ¬ g fun k => b (i + (j + 1 + k))'),
+    ("tden: ~> of the first step", TDEN, '| "~>", _, [a, g] => fun b => ∀ i, a (fun k => b (i + k)) →', '| "~>", _, [a, g] => fun b => ∀ i, i = 0 → a (fun k => b (i + k)) →'),
+    ("tden: SF defined as WF", TDEN, 'fun b => (∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "ENABLED"', 'fun b => (¬ ∀ i, ¬ ∀ j, M.atom ρ (.op "ENABLED"'),
+    ("tden: WF defined as SF", TDEN, '| "WF_", [v, a], _ => fun b => ∀ i, (∀ j, M.atom ρ (.op "ENABLED"', '| "WF_", [v, a], _ => fun b => ∀ i, (∀ j, ¬ ∀ l, l ≥ j → ¬ M.atom ρ (.op "ENABLED"'),
+    ("tden: WF of ENABLED A, not ENABLED <<A>>_v", TDEN, '(∀ j, M.atom ρ (.op "ENABLED" [.op "<<A>>_" [a, v]])', '(∀ j, M.atom ρ (.op "ENABLED" [a])'),
+    ("tden: SF of A, not <<A>>_v", TDEN, '      ∀ i, ¬ ∀ j, ¬ M.atom ρ (.op "<<A>>_" [a.unmark, v])', '      ∀ i, ¬ ∀ j, ¬ M.atom ρ a.unmark'),
+    ("tden: a temporal \\E of every value", TDEN, '∃ u, M.inBound ρ s u b ∧', '∀ u, M.inBound ρ s u b →'),
+    ("tden: an atom of the second step", TDEN, '  | _ => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)', '  | _ => M.holds (M.den ρ e ⟨b 1, b 2, false⟩)'),
 ]
 
 DECL = re.compile(r'^(?:@\[.*?\] *)?(?:private |protected |noncomputable |local )*(theorem|def|structure|inductive|instance|example|abbrev|#\w+)\s*(\S*)')
