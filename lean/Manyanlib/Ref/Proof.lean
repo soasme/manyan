@@ -1385,9 +1385,15 @@ theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
 def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
+  let (m0, mods0) := (m, mods)
+  -- a module with instances that is extended first is written in the place of
+  -- its `EXTENDS` (`modSem_splice`): flattening takes only plain ones there
+  let spliced :=
+    (m.extends_.head?.bind fun x => mods.find? (·.name == x)).any (!·.instances.isEmpty) &&
+    Spec.Model.splices? mods (mods.length - 1) m
+  let m := if spliced then Spec.Model.splice mods m else m
   -- a module with instances that lists a definition twice: what it and each it
   -- instantiates extend is written in place of their `EXTENDS` (`modSem_inline`)
-  let (m0, mods0) := (m, mods)
   let twice := !Spec.Model.plain? mods (mods.length + 1) m &&
     (match flattenParts mods m [] (mods.length + 1) with
       | .ok fm => (fm.defs.map (·.1)).eraseDups.length != fm.defs.length
@@ -1396,14 +1402,12 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let (m, mods) := if twice then
       (Spec.Model.inline mods mods.length m, mods.map (Spec.Model.inline mods mods.length))
     else (m, mods)
-  -- a module with instances that is extended first is written in the place of
-  -- its `EXTENDS` (`modSem_splice`): flattening takes only plain ones there
-  let spliced := !twice &&
-    (m.extends_.head?.bind fun x => mods.find? (·.name == x)).any (!·.instances.isEmpty) &&
-    Spec.Model.splices? mods (mods.length - 1) m
-  let m := if spliced then Spec.Model.splice mods m else m
-  -- how `sem_eq` gets from the module as written to the one flattened
-  let rewritten := if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
+  -- `m` as the file names the modules before the last step, and how `sem_eq` gets
+  -- from the module as written to the one flattened
+  let m1 := if spliced then "(Spec.Model.splice mods0 m0)" else "m0"
+  let rewritten := if twice && spliced then
+      "show mods.length + 1 = mods0.length - 1 + 2 from rfl, M.modSem_splice spliced,\n    show mods0.length - 1 + 2 = mods.length + 1 from rfl, M.modSem_inline inlined, mods_eq, m_eq"
+    else if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
   -- as written: a module written in another's place leaves its assumptions
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
@@ -1459,12 +1463,12 @@ def m0 : Module :=
 def mods0 : List Module := [
   {",\n  ".intercalate (mods0.map moduleLit)}]
 
-theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
+theorem m_eq : Spec.Model.inline mods0 mods0.length {m1} = m := by rfl
 
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
 
-theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
-" else ""}{if spliced then s!"
+theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) {m1} = true := by decide +kernel
+{if spliced then "\ntheorem spliced : Spec.Model.splices? mods0 (mods0.length - 1) m0 = true := by decide +kernel\n" else ""}" else ""}{if spliced && !twice then s!"
 /-- The module as written: `m` is it with the module it extends first written
 in its place, as flattening takes no module with instances extended. -/
 def m0 : Module :=
