@@ -219,13 +219,18 @@ partial def factsP : P (List Fact) := do
     let _ ← next
   pure out
 
-/-- `DEF` names. -/
+/-- `DEF` names, an operator's its symbol: `**`. -/
 def defsP : P (List String) := do
   if (← isId "DEF") || (← isId "DEFS") then
     let _ ← next
     let mut out := []
     repeat
-      out := out ++ [← qualP (← ident)]
+      let x ← match ← peek with
+        | .sym o => do
+          if (infixes.lookup o).isNone && !postfixes.contains o then throw "DEF of no operator"
+          let _ ← next; pure o
+        | _ => qualP (← ident)
+      out := out ++ [x]
       positionP
       if !(← isSym ",") then break
       let _ ← next
