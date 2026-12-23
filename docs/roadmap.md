@@ -500,8 +500,8 @@ bundler is for the JavaScript ecosystem.
   - how a bundle links to its lock, so it can be rebuilt, and how the lock's
     hashes and the bundle's agree.
 - A bundle that TLC and Apalache can read too would pass specs between
-  checkers, as the arena and tlaplus-mc-standalone do today by copying
-  directories. It goes into the standard, with `tlasm.json` and
+  checkers, such as the arena and tlaplus-mc-standalone, which run one spec
+  on several checkers. It goes into the standard, with `tlasm.json` and
   `tlasm.lock`, so it is not Manyan's alone.
 
 Done when a bundle made on one machine checks on another with no network
