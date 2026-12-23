@@ -1,0 +1,23 @@
+Finished computing initial states: 8 distinct states generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to compute the value of an expression of
+form CHOOSE x \in S: P, but S was not enumerable.
+line 8, col 21 to line 8, col 44 of module action_constraint_error_queue
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 2
+
+State 2: <Next line 7, col 9 to line 7, col 18 of module action_constraint_error_queue>
+x = 3
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 6 to line 8, column 54 in action_constraint_error_queue
+1. Line 8, column 21 to line 8, column 44 in action_constraint_error_queue
+
+10 states generated, 8 distinct states found, 6 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

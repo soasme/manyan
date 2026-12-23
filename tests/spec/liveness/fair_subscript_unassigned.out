@@ -1,0 +1,18 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Next line 8, col 9 to line 8, col 19 of module fair_subscript_unassigned>
+/\ x = 1
+/\ y = 0
+
+State 3: <Next line 8, col 9 to line 8, col 19 of module fair_subscript_unassigned>
+/\ x = 2
+/\ y = 0
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 11

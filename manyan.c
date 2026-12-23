@@ -888,6 +888,7 @@ static int stackless;         /* TLC's error call stack is empty: 1, or 2 for it
    TLC wraps any error inside one, but an EvalException, in a preamble. */
 static const char *java_frames[64];
 static int java_fp[64];   /* the depth of the fingerprint trace each was entered at */
+static char java_applying[64];   /* each is applying an operator of TLA+'s */
 static int java_depth;
 /* TLC has read Integers, a module of the spec, for the trace spec it
    writes, for -dumpTrace's modules or as it reports a behavior: it then
@@ -964,14 +965,16 @@ static void error_reset(void) {
 
 static int silent_errors;      /* inside try_realize: error messages are discarded */
 
+static int fp_stack;   /* the fingerprint trace's depth for the nested expressions where a Java method's error cut it, else 0 */
 static _Noreturn void raise_error(void) {
     if (tracking == 1 && nfrozen < 0 && !silent_errors && nframes > frame_floor) {
-        int nfp = fp_depth < 64 ? fp_depth : 64;
+        int d = fp_stack ? fp_stack : fp_depth, nfp = d < 64 ? d : 64;
         frozen = xmalloc(sizeof(Expr *) * (size_t)(nframes + nfp + 1));
         if (nframes) memcpy(frozen, frames, sizeof(Expr *) * (size_t)nframes);
         nfrozen = nframes;
         for (int i = 0; i < nfp; i++) if (fp_frames[i] >= nframes) frozen[nfrozen++] = fp_trace[i];
     }
+    fp_stack = 0;
     if (!handler) {
         fputs(error_message.s ? error_message.s : "error", stdout);
         stop(MANYAN_ERROR);
@@ -1012,7 +1015,10 @@ static _Noreturn void vfail(Expr *e, int module, int status, const char *fmt, va
     buf_puts(&error_message, text.s);
     xfree(text.s);
     if (wrapped) e = NULL, module = 2;
-    if (wrapped && fp_depth > java_fp[outer]) fp_depth = java_fp[outer];   /* as TLC's MethodValue, an EvalException: what failed inside it is no fingerprint's */
+    if (wrapped && fp_depth > java_fp[outer]) {   /* as TLC's MethodValue, an EvalException: what failed inside it is no fingerprint's */
+        for (int j = outer; j < java_depth && j < 64; j++) if (java_applying[j]) fp_stack = fp_depth;   /* but what an operator it applied made is in its stack */
+        fp_depth = java_fp[outer];
+    }
     xfree(small);
     java_depth = 0;   /* errors are caught outside every standard operator */
     error_expr = e;
@@ -2684,10 +2690,12 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
         r = each_subset(base, filter_one, &f);
         fp_leave(in->u.l.expr);
     } else if (in->kind == V_LAZY && in->lazy == L_FCNSET && !in->u.l.set) {
-        fp_enter(in->u.l.expr);
-        Value *dom = fcnset_domain(in);
-        r = each_function(dom->u.set.elems, dom->n, in->u.l.b, in->u.l.a->kind == V_INTERVAL, filter_one, &f);
-        fp_leave(in->u.l.expr);
+        if (!tlc_empty(in)) {   /* [Nat -> {}] has no element to filter, as enumerate_lazy */
+            fp_enter(in->u.l.expr);
+            Value *dom = fcnset_domain(in);
+            r = each_function(dom->u.set.elems, dom->n, in->u.l.b, in->u.l.a->kind == V_INTERVAL, filter_one, &f);
+            fp_leave(in->u.l.expr);
+        }
     } else if (in->kind == V_LAZY && (in->lazy == L_RCDSET || in->lazy == L_TIMES) && !(elements_slot(in) && *elements_slot(in))) {
         fp_enter(in->u.l.expr);   /* TLC tests the elements of its enumeration, outside it */
         int64_t total;
@@ -9802,7 +9810,7 @@ static Def *operator_def(Expr *at, int op, Scope *sc) {
     return w;
 }
 
-static int expr_level(Expr *e);
+static int expr_level(Expr *e), level_bound(Expr *e);
 static int def_level(Def *d);
 /* Whether the configuration's replacement of the definition instance call e
    names replaces it: D <- [M] E does; D <- E only where D is a name of the
@@ -12206,7 +12214,7 @@ static int def_level(Def *d) {
     int l = 0;
     if (d->kind == D_VAR || (every_argument && (d->native == n_tlcget || d->native == n_counterexample)))
         l = 1;   /* the minLevel of TLCGet and CounterExample */
-    else if (d->kind == D_OP || d->kind == D_FCN) {
+    else if ((d->kind == D_OP || d->kind == D_FCN) && !(every_argument && d->native)) {   /* TLC's Java override has no body */
         if (d->body) l = expr_level(d->body);
         for (int i = 0; i < d->nb; i++) if (d->bounds[i].set) { int b = expr_level(d->bounds[i].set); if (b > l) l = b; }
     } else if (d->kind == D_INST) {
@@ -13376,6 +13384,7 @@ static int map_fn(Ctx c, void *data) {
 /* Whether v satisfies the predicate of a lazy filter, testing membership
    in it (member) or enumerating it. */
 static Value *filter_fast(Value *s, Value *v);
+static Value *member_holds(Value *s, Value *v, Ctx c);
 static Value *filter_member_test(Value *s, Value *v, int member) {
     Value *fast = filter_fast(s, v);
     if (fast) return fast;
@@ -13398,7 +13407,7 @@ static Value *filter_member_test(Value *s, Value *v, int member) {
     MadeIn *made = made_elsewhere(s);
     if (made) cur_state = made->cur, next_state = made->next, cur_level = made->level, shifted++;
     Region *r = region_open();
-    Value *holds = eval(e->args[0], c);
+    Value *holds = member ? member_holds(s, v, c) : eval(e->args[0], c);
     if (holds->kind != V_BOOL && reducible(s->u.l.a))   /* a filter TLC computes at once */
         fail_at(e->args[0], "Attempted to evaluate an expression of form {x \\in S : P(x)} when P was %s.", kind_string(holds));
     if (holds->kind != V_BOOL)   /* one TLC keeps as written */
@@ -14953,7 +14962,7 @@ static Value *call_def(Def *d, Expr **args, int n, Ctx c, Expr *call) {
 static Value *api_call(Def *d, Expr *call, Value **args, Ctx c);
 
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c) {
-    if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth;
+    if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth, java_applying[java_depth] = 0;
     java_depth++;
     Value *v = d->api ? api_call(d, call, args, c) : d->native(call, args, c);
     java_depth--;
@@ -15192,7 +15201,11 @@ Value *manyan_apply(ManyanCall *call, Value *op, size_t n, Value *const *args) {
     if (op->kind != V_OPER) return op;   /* as TLC, a value applied is the value */
     Value **a = NEWN(Value *, n + 1);
     memcpy(a, args, sizeof(Value *) * n);
-    return apply_oper(op, a, (int)n, call->call);
+    int i = java_depth - 1, was = i >= 0 && i < 64 ? java_applying[i] : 0;
+    if (i >= 0 && i < 64) java_applying[i] = 1;
+    Value *v = apply_oper(op, a, (int)n, call->call);
+    if (i >= 0 && i < 64) java_applying[i] = (char)was;
+    return v;
 }
 
 void manyan_fail(ManyanCall *call, const char *fmt, ...) {
@@ -17013,6 +17026,26 @@ static void eval_restore(EvalState s) {
     cov_at = s.cov_at;
 }
 
+/* The predicate of filter s for v, as TLC's SetPredValue.member, which
+   cannot decide where the predicate raises an EvalException. */
+static Value *member_holds(Value *s, Value *v, Ctx c) {
+    Expr *p = s->u.l.expr->args[0];
+    sigjmp_buf *outer = handler, here;
+    int depth = java_depth, frames = nframes;   /* what the error raised here reads: the rest, the outer handler restores */
+    handler = &here;
+    if (sigsetjmp(here, 0)) {
+        handler = outer, java_depth = depth, nframes = frames;
+        if (!eval_exception() || silent_errors) raise_error();
+        Value *in = try_normalize(s->u.l.a);
+        Buf at = {0};
+        loc_text(&at, p);
+        fail("Cannot decide if element:\n%s\n is element of:\n%s\nand satisfies the predicate %s", pretty(v), pretty(in ? in : s->u.l.a), at.s);
+    }
+    Value *holds = eval(p, c);
+    handler = outer;
+    return holds;
+}
+
 /* x's value, or NULL where it fails, its error forgotten. */
 static Value *try_eval(Expr *x, Ctx c) {
     EvalState es = eval_save();
@@ -17400,9 +17433,10 @@ static int collect_fn(Ctx c, void *data) {
    assigned: in ENABLED, a variable of an instance by name, as TLC does. */
 static int unchanged_now(Expr *e, Ctx c, Inst *pc) {
     if (!pc) pc = c.inst;
-    if (e->kind == X_TUPLE) {
-        for (int i = 0; i < e->n; i++) if (!unchanged_now(e->args[i], c, pc)) return 0;
-        return 1;
+    if (e->kind == X_TUPLE) {   /* as TLC, which makes the tuple's value: each element's, unless -strict */
+        int same = 1;
+        for (int i = 0; i < e->n && (same || !strict); i++) same &= unchanged_now(e->args[i], c, pc);
+        return same;
     }
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native) {
         if (e->def->local == 2) {
@@ -17425,7 +17459,18 @@ static int unchanged_now(Expr *e, Ctx c, Inst *pc) {
     return veq(now, then);
 }
 
+static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc);
+/* UNCHANGED e, its frame kept as TLC keeps it, through the rest of the action. */
 static int gen_unchanged(Expr *e, Ctx c, Cont *k, Inst *pc) {
+    if (tracking != 1) return unchanged_in(e, c, k, pc);
+    int n = nframes;
+    frames_push(e);
+    int found = unchanged_in(e, c, k, pc);
+    nframes = n;
+    return found;
+}
+
+static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
     if (!pc) pc = c.inst;
     if (e->kind == X_TUPLE) {
         for (int i = e->n - 1; i >= 1; i--) {
@@ -17963,14 +18008,18 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         if (!e->fcn) {
             Arena *saved = arena;
             arena = &perm_arena;
-            e->fcn = synth(K_NOT, e, 1, synth(K_UNCHANGED, e, 1, e->args[1], NULL), NULL);
+            e->fcn = synth(K_NOT, e->args[1], 1, synth(K_UNCHANGED, e->args[1], 1, e->args[1], NULL), NULL);   /* at v, as TLC */
             arena = saved;
         }
         return gen(e->args[0], c, mk_cont(e->fcn, c, k));
     case K_NOT:
         /* The step of <<A>>_v changes v. */
         if (e->args[0]->kind != K_UNCHANGED) break;
-        return unchanged_now(e->args[0]->args[0], c, NULL) ? 0 : gen_cont(k);
+        int saved = unchanged_enabled, now;
+        unchanged_enabled |= gen_emit == enabled_emit && !strict;   /* as TLC, an A that leaves a variable of v unprimed fails */
+        now = unchanged_now(e->args[0]->args[0], c, NULL);
+        unchanged_enabled = saved;
+        return now ? 0 : gen_cont(k);
     default:
         break;
     }
@@ -20022,10 +20071,12 @@ static int fprint_shown(FILE *f, Value **st) {
     return 1;
 }
 
-/* With -view, a reported state as its view's value: returns whether it
-   printed it. */
+static int alias_name;   /* the ALIAS, 0 if none */
+
+/* With -view, a reported state as its view's value, but for an ALIAS, which
+   TLC prints instead: returns whether it printed it. */
 static int print_shown(Value **st) {
-    if (!view_trace || !view_expr) return 0;
+    if (!view_trace || !view_expr || alias_name) return 0;
     if (fprint_shown(stdout, st)) puts("");
     return 1;
 }
@@ -20133,6 +20184,7 @@ static int replay_emit(void) {
         replay_queued += inside;
     }
     if (replay_checks && complete) {
+        check_list(constraints, nconstraints, gen_target);   /* first, as Init's: an error there is the error, with its call stack */
         /* TLC fingerprints the state in Init's frame: an error a value's
            evaluation raises there is the error, with its call stack */
         EvalState es = eval_save();
@@ -20353,13 +20405,12 @@ static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
     if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
-    else if (d->cache || d->value) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));
+    else if (d->value || (d->cache && !level_bound(d->body))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
     else if (d->nparams) buf_printf(why, "TLC requires %s not to take any argument, but one was given: %s", role, S(name));
     else return d;
     return NULL;
 }
 
-static int alias_name;   /* the ALIAS, 0 if none */
 static Expr *unfold(Expr *e);
 
 /* The expression e's value is of, through definitions, LETs and instances
@@ -20525,7 +20576,7 @@ static void print_numbered(int number, int action, Value **st, Value **prev, Val
     numbered_text.n = 0;
     if (numbered_text.s) numbered_text.s[0] = 0;
     /* With -difftrace TLC prints a state after another as what changed, not as the view. */
-    int diff = diff_trace && prev && !alias_name, shown = view_trace && view_expr && !diff;
+    int diff = diff_trace && prev && !alias_name, shown = view_trace && view_expr && !alias_name && !diff;
     if (!diff && !shown) trace_state_text(&numbered_text, st, next, number, diff_trace && prev);
     begin_message(2217, M_STATE);
     printf("%d: ", number);
@@ -20739,7 +20790,7 @@ static int check_possibles(void) {
    after an error; the model checker as an unexpected exception, but
    ignores it after an error, or with -continue reports it and returns -1. */
 static int post_given;   /* checking a postcondition the command line gives */
-static Value **post_initial;   /* simulating, the initial state that violated a check */
+static Value **post_initial;   /* the initial state that violated a check, as TLC reports a postcondition it fails to resolve */
 
 static void te_json(void);
 
@@ -20752,14 +20803,12 @@ static int check_posts(int after_error) {
         else if (posts[i].module) buf_printf(&why, "Could not find operator: %s in module: %s", S(posts[i].name), S(posts[i].module));
         else d[i] = late_def(posts[i].name, "post condition", &why);
         if (d[i]) continue;
-        if (simulating && post_initial) initial_error(post_initial, exception_line(why.s)), sim_reporting = 0;
+        if (post_initial) initial_error(post_initial, exception_line(why.s)), sim_reporting = 0;
         else if (simulating) message(own_code(why.s), M_ERROR, "%s\n", why.s), sim_reporting = 0;   /* thrown out of TLC's simulator */
-        else if (!after_error || keep_going) {
-            print_exception("java.lang.RuntimeException", ": ", exception_line(why.s));
-        }
+        else if (after_error != 1 || keep_going) print_exception("java.lang.RuntimeException", ": ", exception_line(why.s));
         xfree(why.s);
         post_trace.n = 0;
-        return simulating ? MANYAN_ERROR_CONFIG : !after_error ? MANYAN_ERROR : keep_going && !simulating ? -1 : 0;
+        return simulating || post_initial ? MANYAN_ERROR_CONFIG : !after_error ? MANYAN_ERROR : after_error == 2 ? MANYAN_ERROR_SYSTEM : keep_going ? -1 : 0;
     }
     EvalState saved = eval_save();
     ErrorState error = error_save();
@@ -27476,14 +27525,23 @@ static void dump_close(void) {
    properties that are state predicates. Returns the exit status of a
    violation, which it reports, or 0. */
 
+/* The check an initial state violated last, as TLC reports it, again
+   after failing to resolve a postcondition. */
+static struct { int code, name; } initial_bad;
+static void report_initial(Value **st) {
+    begin_message(initial_bad.code, M_ERROR);
+    printf("%s %s is violated by the initial state:\n", initial_bad.code == 2107 ? "Invariant" : "Property", S(initial_bad.name));
+    if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
+    end_message(initial_bad.code);
+}
+
 static int check_initial(Value **st) {
     /* Going on, TLC reports each invariant the initial state violates (of a
        successor, only the first) */
     for (int from = 0, bad; from < ninvariants && (bad = check_list(invariants + from, ninvariants - from, st)) >= 0; from = bad + 1) {
         bad += from;
-        begin_message(2107, M_ERROR), printf("Invariant %s is violated by the initial state:\n", S(invariants[bad].name)), found_violated(invariants[bad].name);
-        if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
-        end_message(2107);
+        initial_bad.code = 2107, initial_bad.name = invariants[bad].name;
+        report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;   /* TLC's simulator stops */
         if (!keep_going || simulating) post_behavior(&st, (int[]){-1}, 1, 0, 0, 0);   /* going on, TLC's CounterExample is empty */
@@ -27491,9 +27549,8 @@ static int check_initial(Value **st) {
     }
     int bad = check_list(implied_inits, nimplied_inits, st);
     if (bad >= 0) {
-        begin_message(2108, M_ERROR), printf("Property %s is violated by the initial state:\n", S(implied_inits[bad].name)), found_violated(implied_inits[bad].name);
-        if (!print_shown(st)) print_trace_state(st, st, 1), printf("\n");   /* no blank line after a view */
-        end_message(2108);
+        initial_bad.code = 2108, initial_bad.name = implied_inits[bad].name;
+        report_initial(st), found_violated(initial_bad.name);
         found_behavior(&st, (int[]){-1}, 1, 0, 0);
         sim_stopped = simulating;
         post_behavior(&st, (int[]){-1}, 1, 0, 0, 0);
@@ -27841,6 +27898,8 @@ static int check_step(Value **st) {
     return bad;
 }
 
+static void note_expanded(int idx);
+static int live_cut_in(int n);
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -27861,6 +27920,9 @@ static int next_emit(void) {
             print_unspecified(succ);
             print_trace(expanding, succ, cur_action);
         }
+        /* As after an error of a step, TLC adds the state to its temporal
+           checks, which may stop at a finite counterexample there: printed. */
+        else if (ntemporal_props) note_expanded(expanding), live_cut_in(expanding + 1);
         violation = MANYAN_FAILURE_EVAL;
         violation_fresh = 0;
         return 1;
@@ -28642,10 +28704,37 @@ static Value *post_state(Value ***st, int n, int i, int aliased) {
     return r;
 }
 
-/* v copied into the current arena, or v itself where it cannot be copied. */
+/* v with each filter in it as its elements, as TLC holds a state's values:
+   v itself if it has none, or one fails to enumerate. */
+static Value *settled(Value *v) {
+    if (v->kind == V_LAZY && v->lazy == L_FILTER) {
+        Value *s = try_normalize(v);
+        return s ? settled(s) : v;
+    }
+    if (v->kind != V_SET && !is_fcn(v)) return v;
+    Value **xs = v->kind == V_SET ? v->u.set.elems : v->u.fcn.vals, *c = NULL;
+    for (int i = 0; i < v->n; i++) {
+        Value *y = settled(xs[i]);
+        if (y == xs[i]) continue;
+        if (!c) {
+            c = alloc_raw(sizeof(Value));
+            *c = *v;
+            Value **ys = alloc_raw(sizeof(Value *) * (size_t)v->n);
+            memcpy(ys, xs, sizeof(Value *) * (size_t)v->n);
+            if (v->kind == V_SET) c->u.set.elems = ys; else c->u.fcn.vals = ys;
+        }
+        (v->kind == V_SET ? c->u.set.elems : c->u.fcn.vals)[i] = y;
+    }
+    return c ? c : v;
+}
+
+/* v copied into the current arena, or v itself where it cannot be copied:
+   a filter in it as its elements (a result's state outlives the filter's
+   arena). */
 static Value *kept_for_good(Value *v) {
     long budget = LONG_MAX;
-    Value *c = copy_value(v, &budget);
+    Value *c = copy_value(v, &budget), *s;
+    if (!c && (s = settled(v)) != v) budget = LONG_MAX, c = copy_value(s, &budget);
     return c ? c : v;
 }
 
@@ -31479,7 +31568,8 @@ static int search(void) {
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
+                if (error_module == 1 && !outside) print_error();   /* a standard module's EvalException, plainly */
+                else print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside) print_trace(expanding, NULL, 0);
                 else print_trace(expanding, error_state, cur_action);
             }
@@ -31514,8 +31604,10 @@ static int search(void) {
                 }
             }
             else replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
-            if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
-            print_counts(outside ? nstates - expanded : 0);
+            if (outside && !over && !nfp && bad < 0 && nfrozen <= 0)   /* failing again outside its evaluator, TLC has no stack */
+                message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
+            else if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
+            print_counts(outside || checking(action_constraints, naction_constraints) ? nstates - expanded : 0);   /* a state constraint's, TLC's queue is empty */
             return error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
         if (checking(action_props, naction_props)) {
@@ -31656,9 +31748,13 @@ static int search(void) {
         print_counts(nstates);
         return live_init_failed;
     }
-    if (violation) {
-        if (dfid_max < 0) check_posts(1);
-        return violation;
+    if (violation) {   /* TLC reports a postcondition it fails to resolve with the initial state, then the violation again */
+        if (dfid_max >= 0) return violation;
+        post_initial = !keep_going && post_trace.n ? post_trace.st[0] : NULL;
+        int failed = check_posts(1);
+        if (post_initial && failed) report_initial(post_initial), print_counts(nstates);
+        post_initial = NULL;
+        return failed ? failed : violation;
     }
     if (recover_from) ;
     else if (dfid_max >= 0)
@@ -31716,7 +31812,8 @@ static int search(void) {
         int violated = live_violated();
         if (violated == MANYAN_VIOLATION_SAFETY) return cut_reported(violated);
         if (violated) {
-            check_posts(1);
+            int post = check_posts(2);
+            if (post > 0) return post;   /* thrown out of TLC's liveness checker */
             print_counts(exit_requested ? nstates - expanded : 0);
             return violated;
         }
@@ -34795,7 +34892,9 @@ static Value *def_value(Def *d, Ctx c) {
         raise_error();
     }
     arena = &made;
+    deeper();   /* constants that call each other, as D <- [M] E where E calls M!D */
     Value *v = def_body(d, c);
+    eval_depth--;
     materialize(v);
     arena = &perm_arena;
     long budget = (long)(arena_bytes(&made) / sizeof(Value));
@@ -35375,6 +35474,8 @@ static int setup_model(void) {
         }
         if (next) next_expr = next;
     }
+    if (pass == 6 && view_expr && !literal_def(view_expr) && constant_value(view_expr))   /* after the action constraints, as TLC */
+        config_error("The view function %s cannot be a constant.", S(view_expr->def->name));
     if (pass == 1 && symbolic_mode) sym_overrides();
     if (pass == 1) {
         int n;
@@ -35481,7 +35582,6 @@ static int setup_model(void) {
             if (config_check(e, "action constraint")) add_check(&action_constraints, &naction_constraints, e->def, e, root_ctx, e->def->name);
         } else if (strcmp(k, "VIEW") == 0) {
             view_expr = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "view function", 'r');
-            if (!literal_def(view_expr) && constant_value(view_expr)) config_error("The view function %s cannot be a constant.", S(it->name));
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
             /* As TLC: an undefined name is reported, any other error as no set of functions. */
@@ -35883,6 +35983,18 @@ static void tf_constants(Expr *e, Ctx c) {
     if (!level_in(e, c) && !level_in_bound(e, c) && eval(e, c)->kind != V_BOOL) not_boolean_formula(e);
 }
 
+/* Whether e is \A or \E over a set with no elements, as TLC, which
+   expands a bounded quantifier in a temporal formula into its cases: TRUE
+   or FALSE, whatever its body's level. */
+static int over_empty(Expr *e, Ctx c) {
+    if (e->kind != X_EXISTS && e->kind != X_FORALL) return 0;
+    for (int i = 0; i < e->nb; i++) {
+        Value *v = e->bounds[i].set ? stateless_value(e->bounds[i].set, c) : NULL;
+        if (v && v->kind == V_SET && !v->n) return 1;
+    }
+    return 0;
+}
+
 static TF *to_tf(Expr *e, Ctx c, int neg) {
     if (e->kind == X_LET) return to_tf(e->args[0], temporal_let(e, c), neg);
     /* -+->, which TLC cannot handle: as the property or a Boolean part of it,
@@ -35906,7 +36018,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
             if (v->kind != V_BOOL) not_boolean_formula(e);
             return tf_new((v->u.i != 0) != neg ? TF_TRUE : TF_FALSE, NULL, NULL);
         }
-        if (e->kind != X_IF) return tf_atom(e, c, neg);
+        if (e->kind != X_IF && !over_empty(e, c)) return tf_atom(e, c, neg);
     }
     switch (e->kind) {
     case K_CALL: {
@@ -48860,7 +48972,7 @@ static void reset_check(void) {
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
@@ -48871,7 +48983,7 @@ static void reset_check(void) {
     Z(level_walks); Z(param_probe); Z(scan_acts); Z(scan_stack); Z(capscan_stack); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(as_errors); Z(suppressed);
-    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given);
+    Z(keep_going); Z(inst_consts); Z(ninst_consts); Z(te_started); Z(run_begun); Z(now_buf); Z(tool_at_buf); Z(te_spec); Z(te_write); Z(te_dir); Z(te_name); Z(te_json_path); Z(te); Z(te_constants); Z(cfg_raw); Z(sim_stopped); Z(json_traced); Z(validating); Z(first_trace); Z(warned); Z(warnings_seen); Z(nwarnings_seen); Z(fixed_making); Z(witnesses); Z(built); Z(post_given); Z(initial_bad);
     Z(nwitnesses); Z(gen_values); Z(ngen_values); Z(gen_step); Z(apalache_name); Z(folds_name); Z(gen_name);
     Z(eval_tracking); Z(effects); Z(format_msg); Z(user_file); Z(reprinting); Z(expansion_printed); Z(w_printed); Z(settling);
     Z(starting); Z(registers); Z(nregisters); Z(as_worker); Z(undos); Z(nundos); Z(level_counts); Z(progress_ms); Z(progress_generated); Z(progress_expanded); Z(progress_distinct); Z(progress_noted); Z(given_back); Z(tallies_at); Z(checking_posts); Z(sim_traces); Z(sim_seed); Z(sim_aril); Z(sim_reporting); Z(props); Z(nprops);
