@@ -378,11 +378,17 @@ theorem stepTo_ok {md s t} (h : stepTo md s t = .ok true) :
     have h' := Except.ok.inj h
     exact ⟨⟨r.1, r.2, rfl, (has_mem h').1⟩, (has_mem h').2⟩
 
-theorem holdsCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.vars ≠ []) {ρ f g F G}
-    (hf : parts md.c ρ f 0 = some F) (hg : parts md.c ρ g 0 = some G) {init R}
-    (h : holdsCert md F G init R = .ok true) {σ : Nat → State} (h0 : σ 0 ∈ init)
-    (hn : ∀ k, (searched md.successors init).step (σ k) (σ (k + 1))) : WhilePlus md.c ρ f g 0 σ := by
-  have hw : md.c.w = w := by rw [hc]; cases d <;> rfl
+/-- The successors ref finds of `s`; none, where it finds no answer. -/
+def nextOf (md : Model) (s : State) : List State := match md.successors s with | .ok r => r.1 | .error _ => []
+
+theorem nextOf_step {md : Model} {init s t} (h : (searched md.successors init).step s t) : t ∈ nextOf md s := by
+  obtain ⟨ts, x, e, ht⟩ := h; simp only [nextOf, e]; exact ht
+
+/-- What `holdsCert` checks: `R` is closed (`Closed`), of states of the
+variables. -/
+theorem holdsCert_closed {md : Model} {F G init R} (h : holdsCert md F G init R = .ok true) :
+    Closed md.c F G init (nextOf md) (· ∈ R) ∧ (∀ s ∈ init, State.Of md.c.w.vars s) ∧
+      ∀ s ∈ R, ∀ t ∈ nextOf md s, State.Of md.c.w.vars t := by
   unfold holdsCert at h
   dsimp only at h
   split at h
@@ -405,36 +411,45 @@ theorem holdsCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.v
       have := List.all_eq_true.1 this t ht
       simp only [Bool.and_eq_true, Bool.or_eq_true] at this
       refine ⟨this.1.1.1, fun hF => this.1.2.resolve_left (by simp [hF]), fun hl => this.2.resolve_left (by simp [hl])⟩
-  let next : State → List State := fun s => match md.successors s with | .ok r => r.1 | .error _ => []
-  have hnext : ∀ s t, (searched md.successors init).step s t → t ∈ next s := by
-    rintro s t ⟨ts, x, e, ht⟩; simp only [next, e]; exact ht
-  have ofNext : ∀ s ∈ R, ∀ t ∈ next s, sound md.c.w.vars t = true ∧
+  have ofNext : ∀ s ∈ R, ∀ t ∈ nextOf md s, sound md.c.w.vars t = true ∧
       ((F.2.all fun a => !off md.c a s t) = true → has md.c.w.vars R t = true) ∧
       ((F.2.all fun a => !(at_ md.c a s == some false)) = true →
         (G.2.all fun a => on md.c a s t && on md.c a t t) = true) := by
     intro s hs t ht
     obtain ⟨ts, x, e, h⟩ := each s hs
-    simp only [next, e] at ht; exact h t ht
-  have hcl : Closed md.c F G init next (· ∈ R) := by
-    refine ⟨fun s hs => ?_, fun s hs hF => ?_, fun s hs t ht hF => ?_, fun s hs hl t ht a ha => ?_⟩
-    · exact ⟨(hi s hs).1.1.1.2, (hi s hs).1.1.2⟩
-    · rcases (hi s hs).2 with ⟨a, ha, h⟩ | h
-      · exact absurd h (hF a ha)
-      · exact (has_mem h).1
-    · exact (has_mem ((ofNext s hs t ht).2.1 (List.all_eq_true.2 fun a ha => by simp [hF a ha]))).1
-    · have := (ofNext s hs t ht).2.2 (List.all_eq_true.2 fun a ha => by simp [hl a ha])
-      simpa using List.all_eq_true.1 this a ha
-  rw [hc] at hf hg hcl ⊢
-  refine whilePlus_of_closed F G hv hf hg hcl (fun s hs => ?_) (fun s hs t ht => ?_) h0 fun k => hnext _ _ (hn k)
-  · exact hw ▸ sound_of (hi s hs).1.1.1.1
-  · exact hw ▸ sound_of (ofNext s hs t ht).1
+    simp only [nextOf, e] at ht; exact h t ht
+  refine ⟨⟨fun s hs => ?_, fun s hs hF => ?_, fun s hs t ht hF => ?_, fun s hs hl t ht a ha => ?_⟩,
+    fun s hs => sound_of (hi s hs).1.1.1.1, fun s hs t ht => sound_of (ofNext s hs t ht).1⟩
+  · exact ⟨(hi s hs).1.1.1.2, (hi s hs).1.1.2⟩
+  · rcases (hi s hs).2 with ⟨a, ha, h⟩ | h
+    · exact absurd h (hF a ha)
+    · exact (has_mem h).1
+  · exact (has_mem ((ofNext s hs t ht).2.1 (List.all_eq_true.2 fun a ha => by simp [hF a ha]))).1
+  · have := (ofNext s hs t ht).2.2 (List.all_eq_true.2 fun a ha => by simp [hl a ha])
+    simpa using List.all_eq_true.1 this a ha
 
-theorem lassoCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.vars ≠ []) {ρ f g F G}
-    (hf : parts md.c ρ f 0 = some F) (hg : parts md.c ρ g 0 = some G) {init trace j k s}
-    (h : lassoCert md F G init trace j k s = .ok true) :
-    ∃ σ : Nat → State, σ 0 ∈ init ∧ (∀ i, (searched md.successors init).step (σ i) (σ (i + 1))) ∧
-      (md.fairness.foldl Ltl.and Ltl.tt).Sat (evalAtoms md.atom) σ ∧ ¬ WhilePlus md.c ρ f g 0 σ := by
+theorem holdsCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.vars ≠ []) {ρ f g F G}
+    (hf : parts md.c ρ f 0 = some F) (hg : parts md.c ρ g 0 = some G) {init R}
+    (h : holdsCert md F G init R = .ok true) {σ : Nat → State} (h0 : σ 0 ∈ init)
+    (hn : ∀ k, (searched md.successors init).step (σ k) (σ (k + 1))) : WhilePlus md.c ρ f g 0 σ := by
   have hw : md.c.w = w := by rw [hc]; cases d <;> rfl
+  obtain ⟨hcl, hinit, hstates⟩ := holdsCert_closed h
+  rw [hc] at hf hg hcl ⊢
+  exact whilePlus_of_closed F G hv hf hg hcl (fun s hs => hw ▸ hinit s hs) (fun s hs t ht => hw ▸ hstates s hs t ht)
+    h0 fun k => nextOf_step (hn k)
+
+/-- What `lassoCert` checks: the lasso is a fair run of the
+specification, of states of the variables, on whose first states `F`
+stays and after which `G` fails. -/
+theorem lassoCert_parts {md : Model} {F G init trace j k s}
+    (h : lassoCert md F G init trace j k s = .ok true) :
+    ∃ hj : j < trace.length, lasso trace j hj 0 ∈ init ∧
+      (∀ i, (searched md.successors init).step (lasso trace j hj i) (lasso trace j hj (i + 1))) ∧
+      (∀ i, sound md.c.w.vars (lasso trace j hj i) = true) ∧
+      (md.fairness.foldl Ltl.and Ltl.tt).Sat (evalAtoms md.atom) (lasso trace j hj) ∧
+      Fails md.c G (lasso trace j hj) k ∧ match k with
+      | 0 => ∃ s, sound md.c.w.vars s = true ∧ Stays md.c F (fun _ => s) 1
+      | n + 1 => Stays md.c F (lasso trace j hj) (n + 1) := by
   unfold lassoCert at h
   split at h
   case isFalse => cases h
@@ -449,23 +464,39 @@ theorem lassoCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.v
     Bool.and_eq_true] at h
   obtain ⟨h0, hsteps, hat⟩ := lasso_steps hj hacc hlast
   have h0' : has md.c.w.vars init (lasso trace j hj 0) = true := Except.ok.inj h0
-  have states : ∀ i, State.Of w.vars (lasso trace j hj i) := by
-    intro i
-    cases i with
-    | zero => exact hw ▸ (has_mem h0').2
-    | succ i => exact hw ▸ (stepTo_ok (hsteps i)).2
-  refine ⟨lasso trace j hj, (has_mem h0').1, fun i => (stepTo_ok (hsteps i)).1, ?_, ?_⟩
+  have hsound : ∀ {t} {l : List State}, has md.c.w.vars l t = true → sound md.c.w.vars t = true := fun h => by
+    simp only [has, Bool.and_eq_true] at h; exact h.1
+  refine ⟨hj, (has_mem h0').1, fun i => (stepTo_ok (hsteps i)).1, fun i => ?_, ?_, fails_of h.1, ?_⟩
+  · cases i with
+    | zero => exact hsound h0'
+    | succ i =>
+      have := hsteps i; unfold stepTo at this
+      cases hs : md.successors (lasso trace j hj i) with
+      | error e => rw [hs] at this; cases this
+      | ok r => rw [hs] at this; exact hsound (Except.ok.inj this)
   · have := (holdsOnLasso_iff hj _ (by omega) hfair).2 rfl
     simpa only [Nat.zero_add] using this
-  have hG := fails_of h.1
-  rw [hc] at hf hg hG ⊢
-  refine not_whilePlus F G hv hf hg states (k := k) ?_ hG
-  have h2 := h.2
+  · have h2 := h.2
+    cases k with
+    | zero =>
+      simp only [Bool.and_eq_true] at h2
+      exact ⟨s, h2.1, stays_of h2.2⟩
+    | succ n => exact stays_of h2
+
+theorem lassoCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.vars ≠ []) {ρ f g F G}
+    (hf : parts md.c ρ f 0 = some F) (hg : parts md.c ρ g 0 = some G) {init trace j k s}
+    (h : lassoCert md F G init trace j k s = .ok true) :
+    ∃ σ : Nat → State, σ 0 ∈ init ∧ (∀ i, (searched md.successors init).step (σ i) (σ (i + 1))) ∧
+      (md.fairness.foldl Ltl.and Ltl.tt).Sat (evalAtoms md.atom) σ ∧ ¬ WhilePlus md.c ρ f g 0 σ := by
+  have hw : md.c.w = w := by rw [hc]; cases d <;> rfl
+  obtain ⟨hj, h0, hsteps, hsound, hfair, hG, hF⟩ := lassoCert_parts h
+  rw [hw] at hsound hF
+  refine ⟨lasso trace j hj, h0, hsteps, hfair, ?_⟩
+  rw [hc] at hf hg hG hF ⊢
+  refine not_whilePlus F G hv hf hg (fun i => sound_of (hsound i)) (k := k) ?_ hG
   cases k with
-  | zero =>
-    simp only [Bool.and_eq_true] at h2
-    exact ⟨s, hw ▸ sound_of h2.1, stays_of (hc ▸ h2.2)⟩
-  | succ n => exact stays_of (hc ▸ h2)
+  | zero => obtain ⟨s, hs, h⟩ := hF; exact ⟨s, sound_of hs, h⟩
+  | succ n => exact hF
 
 /-! The search. -/
 
@@ -572,6 +603,35 @@ theorem certified_sound {md F G init l r} (h : certified md F G init l = .ok r) 
     · exact ih h
     · cases h; exact ⟨trace, j, k, w, rfl, hb⟩
 
+/-- What `check` checked: `F` and `G` read by `parts`, of a model with
+variables and no constraints, and the certificate of its answer. -/
+theorem check_cert {md : Model} {ρ f g r} (h : check md ρ f g = .ok r) :
+    md.c.w.vars ≠ [] ∧ md.constraints = [] ∧ md.actionConstraints = [] ∧
+    ∃ F G init outside, parts md.c ρ f 0 = some F ∧ parts md.c ρ g 0 = some G ∧
+      md.initial = .ok (init, outside) ∧ match r with
+      | .holds => ∃ R, holdsCert md F G init R = .ok true
+      | .violated trace j k => ∃ s, lassoCert md F G init trace j k s = .ok true := by
+  unfold check at h
+  split at h; · cases h
+  next hv =>
+  split at h; · cases h
+  next hk =>
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.isEmpty_iff] at hk
+  split at h
+  case h_2 => cases h
+  next F G hf hg =>
+  obtain ⟨⟨init, outside⟩, hi, h⟩ := bind_ok h
+  obtain ⟨found, _, h⟩ := bind_ok h
+  obtain ⟨b, hb, h⟩ := bind_ok h
+  refine ⟨fun e => hv (by rw [e]; rfl), hk.1, hk.2, F, G, init, outside, hf, hg, hi, ?_⟩
+  cases b
+  · simp only [Bool.false_eq_true, ite_false] at h
+    obtain ⟨l, _, h⟩ := bind_ok h
+    obtain ⟨trace, j, k, s, rfl, hs⟩ := certified_sound h
+    exact ⟨s, hs⟩
+  · cases h
+    exact ⟨_, hb⟩
+
 /-- Where `check` says `F -+-> G` holds, it holds of every run of the
 specification, as `WhilePlus` defines it; where it says violated, a fair
 run does not satisfy it. -/
@@ -584,25 +644,12 @@ theorem check_sound {md : Model} {w d} (hc : md.c = tie .exec w d) {ρ f g r}
         (∀ k, (searched md.successors init).step (σ k) (σ (k + 1))) ∧
         (md.fairness.foldl Ltl.and Ltl.tt).Sat (evalAtoms md.atom) σ ∧ ¬ WhilePlus md.c ρ f g 0 σ := by
   have hw : md.c.w = w := by rw [hc]; cases d <;> rfl
-  unfold check at h
-  split at h; · cases h
-  next hv =>
-  have hv : w.vars ≠ [] := fun e => hv (by rw [hw, e]; rfl)
-  split at h; · cases h
-  split at h
-  case h_2 => cases h
-  next F G hf hg =>
-  obtain ⟨⟨init, outside⟩, hi, h⟩ := bind_ok h
-  obtain ⟨found, _, h⟩ := bind_ok h
-  obtain ⟨b, hb, h⟩ := bind_ok h
+  obtain ⟨hv, -, -, F, G, init, outside, hf, hg, hi, hr⟩ := check_cert h
+  have hv : w.vars ≠ [] := hw ▸ hv
   refine ⟨init, outside, hi, ?_⟩
-  cases b
-  · simp only [Bool.false_eq_true, ite_false] at h
-    obtain ⟨l, _, h⟩ := bind_ok h
-    obtain ⟨trace, j, k, s, rfl, hs⟩ := certified_sound h
-    exact lassoCert_sound hc hv hf hg hs
-  · cases h
-    exact fun σ h0 hn => holdsCert_sound hc hv hf hg hb h0 hn
+  cases r with
+  | holds => obtain ⟨R, hb⟩ := hr; exact fun σ h0 hn => holdsCert_sound hc hv hf hg hb h0 hn
+  | violated trace j k => obtain ⟨s, hs⟩ := hr; exact lassoCert_sound hc hv hf hg hs
 
 /-! ## In a verdict -/
 
