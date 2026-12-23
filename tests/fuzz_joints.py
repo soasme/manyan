@@ -503,6 +503,8 @@ class Referees:
                 theirs = tlc()
                 if ours is None or theirs is None:
                     left.append("engine/tlc: a run killed")
+                elif '"tlc2.TLCGlobals.simulator" is null' in theirs[2]:   # docs/manual.md, "TLA⁺ or TLC"
+                    left.append("engine/tlc: TLC crashes on TLCSet in a property")
                 elif fuzz.differs(ours[2], theirs[2]):
                     found.append(("engine/tlc", signature(ours[2], theirs[2]), first_difference(ours[2], theirs[2])))
             if not {"engine/sem", "tlc/sem"} & set(pairs):
