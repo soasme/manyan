@@ -8,7 +8,12 @@ import Manyanlib.Ref.Spec.Temporal
 are not temporal atoms. Where the checker `bridgeOk?` finds the formula
 of the shape this file covers, the formula `toLtl` writes holds of a
 behavior of a model, its atoms read as `atomIn` reads them, just where
-`tden` says the formula does (`toLtl_tden`).
+`tden` says the formula does (`toLtl_tden`). `worldOk?` finds the kinds of
+a module's definitions; where it holds, `tscopeOf` gives them those
+(`tscopeOf_wscope`), so the formula of a module's formula holds where
+`tsem` says (`toLtl_tsem`, of `tsemOk?`), and what `ref model` reports of
+a property is so of `tsem` (`model_property_holds_tsem`,
+`model_property_violated_tsem`).
 
 `tem` decides which parts `tden` reads as atoms, by the temporal scope;
 `temW?` and `quiet?` are what ref can see of it: a part `temW?` finds
@@ -414,14 +419,14 @@ theorem lookup_append_none {α} {l r : List (_root_.String × α)} {y : _root_.S
     · simp only [List.lookup, beq_false_of_ne e] at h
       simp only [List.cons_append, List.lookup, beq_false_of_ne e]; exact ih h
 
-theorem constScope_none {U : Type u} {M : Model U} {ι : _root_.String → U} {y : _root_.String} :
+theorem constScope_vals_none {U : Type u} {M : Model U} {ι : _root_.String → U} {y : _root_.String} :
     ∀ {ρ : Env}, ρ.lookup y = none → (M.constScope ι (vals ρ)).lookup y = none
   | [], _ => rfl
   | (k, d) :: ρ, h => by
     have hk : y ≠ k := fun e => by subst e; simp [List.lookup] at h
     simp only [List.lookup, beq_false_of_ne hk] at h
     cases d <;> simp only [vals, constScope, List.map_cons, List.lookup, beq_false_of_ne hk] <;>
-      exact constScope_none h
+      exact constScope_vals_none h
 
 /-- An atom `(e, ρ)` is `pos` of the step from `s` to `t` in a model: as
 `atomIn` reads it. -/
@@ -502,7 +507,7 @@ theorem atom_atomIn {ρ : Env} {e : Expr} (hm : marksOk? ρ e = true) (b : Behav
         show M.den _ (.name z) _ = M.den ([] ++ _) (.name z) _
         refine congrFun (den_agree _ fun y hy => ?_) _
         cases hy
-        exact lookup_append_none (constScope_none hzρ)
+        exact lookup_append_none (constScope_vals_none hzρ)
   · rw [atom_plain M (fun y h => absurd ⟨y, h⟩ hne), atomIn_of_none (fun y h => absurd ⟨y, h⟩ hne)]; rfl
 
 include hM hι mo hw hwd hwv in
