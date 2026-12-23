@@ -1,0 +1,29 @@
+# etcd/raft's own trace spec on the trace it ships (make etcd-example), at the
+# commit the Makefile pins: it must pass. A push or pull request that touches
+# the engine checks the first 2000 events, 30 seconds; each week, and by hand,
+# the whole log, 4888 events, about 9 minutes.
+name: traces
+
+on:
+  push:
+    branches: [main]
+    paths: [manyan.c, Makefile, .github/workflows/traces.yml]
+  pull_request:
+    paths: [manyan.c, Makefile, .github/workflows/traces.yml]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  etcd-raft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: make etcd-example MAX_TRACE=2000
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: make etcd-example
