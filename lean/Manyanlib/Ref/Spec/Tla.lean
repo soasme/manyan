@@ -356,8 +356,107 @@ elab "tla_diag " h:term : tactic => withMainContext do
         let (_, g) ← (← g.assert `diag (← inferType fact) fact).intro1P
         pure [g]
 
+namespace TlaFrame
+open Lean Meta Elab Tactic
+
+/-- `e` is `t "x"`, a state variable. -/
+def frameVar (e : Expr) : Bool := e.isApp && e.appFn!.isFVar && e.appArg!.isStringLit
+
+/-- The state functions `t` of `t "x"` in `e`. -/
+def frameFns (e : Expr) : Array FVarId := Id.run do
+  let mut ts : Array FVarId := #[]
+  let mut todo := [e]
+  while !todo.isEmpty do
+    let e := todo.head!
+    todo := todo.tail!
+    if frameVar e && !ts.contains e.appFn!.fvarId! then ts := ts.push e.appFn!.fvarId!
+    match e with
+    | .app f a => todo := f :: a :: todo
+    | .lam _ t b _ | .forallE _ t b _ => todo := t :: b :: todo
+    | .mdata _ b => todo := b :: todo
+    | _ => pure ()
+  return ts
+
+/-- The branches of a step: cases of each `∧`, `∨` and `∃` hypothesis that mentions one of `ts`. -/
+partial def frameSplit (ts : Array FVarId) (g : MVarId) : MetaM (List MVarId) := g.withContext do
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do
+      let ty ← instantiateMVars d.type
+      if (ty.isAppOfArity ``And 2 || ty.isAppOfArity ``Or 2 || ty.isAppOfArity ``Exists 2) &&
+          ty.hasAnyFVar (ts.contains ·) then
+        return (← (← g.cases d.fvarId).toList.mapM fun c => frameSplit ts c.mvarId).flatten
+  return [g]
+
+/-- A proof of `T` from `p : ty`, or from a conjunct of it. -/
+partial def frameFind (T p ty : Expr) : MetaM (Option Expr) := do
+  if ← withReducible <| isDefEq ty T then return some p
+  if ty.isAppOfArity ``And 2 then
+    let (a, b) := (ty.appFn!.appArg!, ty.appArg!)
+    if let some r ← frameFind T (mkApp3 (mkConst ``And.left) a b p) a then return some r
+    frameFind T (mkApp3 (mkConst ``And.right) a b p) b
+  else return none
+
+/-- One branch: `t "x"` rewritten to `s "x"` by each hypothesis `t "x" = s "x"`; whether a
+hypothesis says the result, which closes it. -/
+def frameLeaf (ts : Array FVarId) (g : MVarId) : MetaM Bool := g.withContext do
+  let mut g := g
+  for d in ← getLCtx do
+    if let some (_, l, r) := d.type.eq? then
+      if frameVar l && frameVar r && ts.contains l.appFn!.fvarId! && !ts.contains r.appFn!.fvarId! then
+        if let some w ← observing? (g.rewrite (← g.getType) d.toExpr) then
+          g ← g.replaceTargetEq w.eNew w.eqProof
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do
+      if let some pf ← frameFind (← g.getType) d.toExpr (← instantiateMVars d.type) then
+        g.assign pf
+        return true
+  return false
+
+end TlaFrame
+
+open Lean Meta Elab Tactic TlaFrame in
+/-- `tla_frame`: of a goal about the next state `t`, the hypotheses split into
+the branches of the step (`frameSplit`), and in each, the goal's `t "x"` rewritten
+to `s "x"` by the hypotheses `t "x" = s "x"` (`UNCHANGED`); the goal is then a
+conjunct of a hypothesis, the invariant before the step. It fails, leaving the
+goal as it was, where a branch changes a variable of the goal. The idea is Veil's
+`veil_frame` (Apache-2.0, verse-lab/veil, `Backend/Tactic/Frame.lean`): an
+unchanged variable keeps its invariant, with no solver. -/
+elab "tla_frame" : tactic => do
+  let g ← getMainGoal
+  let ts := frameFns (← instantiateMVars (← g.getType))
+  if ts.isEmpty then throwError "tla_frame: the goal mentions no state variable"
+  let leaves ← frameSplit ts g
+  unless ← leaves.allM fun l => frameLeaf ts l do
+    throwError "tla_frame: a branch of the step changes a variable of the goal"
+  replaceMainGoal []
+
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
+
+/-- The goals of `tla_close` that frame does not close: `grind` with the facts above, else
+with the diagonal sets of the context, else the integers. -/
+syntax "tla_finish " term : tactic
+macro_rules
+  | `(tactic| tla_finish $h) => `(tactic| (
+    first
+      | grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+      holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
+      record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
+      isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h,
+      holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
+      empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
+      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h]
+      | (tla_diag $h
+         simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
+         grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+         holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
+         record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
+         isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h,
+         holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
+      empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
+      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
+      | tla_arith $h))
 
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
@@ -381,22 +480,7 @@ macro_rules
     try and_intros
     all_goals try tla_witness
     all_goals first
-      | grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
-      holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
-      record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
-      isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h,
-      holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
-      empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
-      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h]
-      | (tla_diag $h
-         simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
-         grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
-         holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
-         record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
-         isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h,
-         holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
-      empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
-      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
-      | tla_arith $h))
+      | tla_frame
+      | tla_finish $h))
 
 end Manyanlib.Ref.Spec
