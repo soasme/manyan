@@ -1299,7 +1299,9 @@ closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). A step 
 rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
 its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
 the others are opaque, and INV1's `QED` needs `DEF` of the names its
-claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
+claim unfolds (`Spec`). An opaque constant-level definition with no
+parameters is still one value, before a step and after it
+(`tests/prove/Opaque`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
 `Mutex` and `TwoPhase` (two-phase commit, its messages records), all of
 it, for any number of processes; `MutexWrong`, a false step, and

@@ -1159,23 +1159,51 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
+/-- InfAll, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_InfAll» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.name "Nat") ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_InfAll» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "InfAll" = some (.exp fun _ => «value_InfAll» M c) := by
+  first
+    | (rw [«lookup_InfAll»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
+/-- CatAll, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_CatAll» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.op
+  "\\cup"
+  [.name "Nat", .op "{}" [.int 0]]) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_CatAll» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "CatAll" = some (.exp fun _ => «value_CatAll» M c) := by
+  first
+    | (rw [«lookup_CatAll»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
 set_option maxHeartbeats 4000000 in
 theorem Inf_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Inf_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_InfNext»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish», «lookup_InfNext»] | (sorry_free «constant_InfAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «lookup_InfNext», «constant_InfAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Inf_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Inf_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_InfAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_InfAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Inf_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Inf_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_InfAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_InfAll»])) | sorry
 
 theorem Inf_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1276,19 +1304,19 @@ set_option maxHeartbeats 4000000 in
 theorem Cat_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cat_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_CatNext»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish», «lookup_CatNext»] | (sorry_free «constant_CatAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «lookup_CatNext», «constant_CatAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Cat_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cat_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_CatAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_CatAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Cat_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cat_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_CatAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_CatAll»])) | sorry
 
 theorem Cat_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

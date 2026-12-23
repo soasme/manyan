@@ -359,6 +359,16 @@ elab "tla_diag " h:term : tactic => withMainContext do
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
+open Lean Elab Tactic in
+/-- `sorry_free c`: fails where `c`'s proof fell back to `sorry`. -/
+elab "sorry_free " c:ident : tactic => do
+  if (← collectAxioms (← realizeGlobalConstNoOverload c)).contains ``sorryAx then
+    throwError "{c} rests on sorry"
+
+/-- A definition that reads no moment means one value. -/
+theorem Meaning.exp_const {U : Type _} {e : Exp U} (h : ∀ m m', e m = e m') (m : Moment U) :
+    some (Meaning.exp e) = some (.exp fun _ => e m) := congrArg (some ∘ Meaning.exp) (funext fun m' => h m' m)
+
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic

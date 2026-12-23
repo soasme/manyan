@@ -407,11 +407,24 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
+/-- Two, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_Two» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.int 2) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_Two» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "Two" = some (.exp fun _ => «value_Two» M c) := by
+  first
+    | (rw [«lookup_Two»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
 set_option maxHeartbeats 4000000 in
 theorem Sides {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sides { cur := s, nxt := t }) := by
-  first | tla [«lookup_Low», «lookup_High»] | sorry
+  first | tla [«lookup_Low», «lookup_High»] | (sorry_free «constant_Two»; tla_bounded 400000 (first | tla [«lookup_Low», «lookup_High», «constant_Two»])) | sorry
 
 /-- Sides, of its steps, in the module's definitions. -/
 theorem Sides_steps {U : Type} (M : Model U) (c : Consts U)

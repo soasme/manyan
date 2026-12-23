@@ -1401,23 +1401,98 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
+/-- CupAll, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_CupAll» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.op
+  "\\cup"
+  [.name "Procs", .op "{}" [.int 0]]) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_CupAll» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "CupAll" = some (.exp fun _ => «value_CupAll» M c) := by
+  first
+    | (rw [«lookup_CupAll»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
+/-- CrossAll, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_CrossAll» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.op "\\X" [.name "Procs", .name "Procs"]) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_CrossAll» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "CrossAll" = some (.exp fun _ => «value_CrossAll» M c) := by
+  first
+    | (rw [«lookup_CrossAll»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
+/-- SubAll, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_SubAll» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.op "SUBSET" [.name "Procs"]) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_SubAll» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "SubAll" = some (.exp fun _ => «value_SubAll» M c) := by
+  first
+    | (rw [«lookup_SubAll»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
+/-- FiltAll, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_FiltAll» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.bind
+  (.filter)
+  "q"
+  (.name "Procs")
+  (.op "#" [.name "q", .int 0])) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_FiltAll» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "FiltAll" = some (.exp fun _ => «value_FiltAll» M c) := by
+  first
+    | (rw [«lookup_FiltAll»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
+/-- MapAll, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_MapAll» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.bind
+  (.map)
+  "q"
+  (.name "Procs")
+  (.op "<<>>" [.name "q"])) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_MapAll» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "MapAll" = some (.exp fun _ => «value_MapAll» M c) := by
+  first
+    | (rw [«lookup_MapAll»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
 set_option maxHeartbeats 4000000 in
 theorem Cup_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cup_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_CupNext»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish», «lookup_CupNext»] | (sorry_free «constant_CupAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «lookup_CupNext», «constant_CupAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Cup_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cup_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_CupAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_CupAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Cup_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cup_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_CupAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_CupAll»])) | sorry
 
 theorem Cup_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1573,19 +1648,19 @@ set_option maxHeartbeats 4000000 in
 theorem Cross_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_CrossNext»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish», «lookup_CrossNext»] | (sorry_free «constant_CrossAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «lookup_CrossNext», «constant_CrossAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Cross_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_CrossAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_CrossAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Cross_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cross_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_CrossAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_CrossAll»])) | sorry
 
 theorem Cross_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1712,19 +1787,19 @@ set_option maxHeartbeats 4000000 in
 theorem Sub_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sub_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_SubNext»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish», «lookup_SubNext»] | (sorry_free «constant_SubAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «lookup_SubNext», «constant_SubAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Sub_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sub_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_SubAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_SubAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Sub_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sub_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_SubAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_SubAll»])) | sorry
 
 theorem Sub_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1851,19 +1926,19 @@ set_option maxHeartbeats 4000000 in
 theorem Filt_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Filt_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_FiltNext»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish», «lookup_FiltNext»] | (sorry_free «constant_FiltAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «lookup_FiltNext», «constant_FiltAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Filt_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Filt_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_FiltAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_FiltAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Filt_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Filt_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_FiltAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_FiltAll»])) | sorry
 
 theorem Filt_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1990,19 +2065,19 @@ set_option maxHeartbeats 4000000 in
 theorem Map_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Map_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish», «lookup_MapNext»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish», «lookup_MapNext»] | (sorry_free «constant_MapAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «lookup_MapNext», «constant_MapAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Map_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Map_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_MapAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_MapAll»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Map_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Map_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Finish»] | sorry
+  first | tla [«lookup_vars», «lookup_Finish»] | (sorry_free «constant_MapAll»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Finish», «constant_MapAll»])) | sorry
 
 theorem Map_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

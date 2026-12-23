@@ -1124,6 +1124,24 @@ partial def mpOf (c c1 c2 : Expr) : Option (List Hyp × Expr × Expr) :=
       (mpOf c c1 c2).map fun (hs, a, g) => (.new x s :: hs, a, g) else none
   | _, _, _ => none
 
+/-- The names of `D` of constant level: each uses no variable, no operator of
+actions, and only definitions of constant level. It stands in for the
+evaluator's `constLevel` and is not trusted: each name's lemma is checked.
+`uses`, here and in `reached`, is each name of `D` with the names its body uses,
+read once: walking the bodies for every goal is slow on a long module. -/
+def constDefs (vars : List String) (uses : List (String × List String)) : Std.HashSet String :=
+  let state := Std.HashSet.ofList (vars ++ Spec.Model.actOps)
+  let defined := Std.HashSet.ofList (uses.map (·.1))
+  uses.foldl (fun K (x, ys) =>
+    if ys.any (fun y => state.contains y || (defined.contains y && !K.contains y)) then K else K.insert x) {}
+
+/-- The names of `D` that `es` use, going on into the definitions `into` holds
+of. -/
+def reached (uses : List (String × List String)) (into : String → Bool) (es : List String) : List String :=
+  (uses.foldr (fun (x, ys) (names, seen) =>
+    if seen.contains x then (x :: names, if into x then seen.insertMany ys else seen) else (names, seen))
+    ([], Std.HashSet.ofList es)).1
+
 /-- The name of the lemma that unfolds `x`. -/
 def lookupName (x : String) : String := s!"«lookup_{x}»"
 
@@ -1775,6 +1793,10 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut world := false
   let mut claims := ""
   let mut thms := ""
+  let bodyUses := D.map fun (x, _, d) => (x, d.uses)
+  let constLevel := constDefs vars bodyUses
+  -- the constants a step's `tla` leaves opaque, which get a lemma each
+  let mut unnamed : List String := []
   let mut claimNames : List String := []
   let mut reads : List String := D.flatMap fun (_, ps, d) => d.uses.filter (!ps.contains ·)
   let mut k := 0
@@ -1822,6 +1844,9 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       claimNames := claimNames ++ [s!"claim_{g.name}"]
       claimOf := claimOf ++ [(g.name, g.claim)]
       -- INV1, of the cited steps that are its three premises; else `tla`
+      -- and the constants no `DEF` names: each one value, the same at both states
+      let consts := (reached bodyUses (unfolds g) ((g.claim :: g.facts.filterMap (claimOf.lookup ·)).flatMap (·.uses))).filter fun x =>
+        !unfolds g x && constLevel.contains x && D.any fun q => q.1 == x && q.2.1.isEmpty
       let lookups := ", ".intercalate ((D.map (·.1)).filter (unfolds g) |>.map lookupName)
       let body := match invShape fm g.claim (unfolds g) with
         | some (i, n, v, p) => match inv1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
@@ -1887,8 +1912,16 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
                   s!"have := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; ")
                 let lookups := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++
                   cited.filterMap fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none)
-                let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
-                s!" := by\n  first | tla [{lookups}]{again} | sorry\n"
+                let tries (ls : String) :=
+                  s!"tla [{ls}]" ++ if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{ls}])"
+                -- then with the constants, if each one's lemma is proved: last, so a
+                -- step proved without them stays so, and within a tenth of its budget
+                let known := if consts.isEmpty then "" else
+                  let both := ", ".intercalate
+                    ((if lookups.isEmpty then [] else [lookups]) ++ consts.map (s!"«constant_{·}»"))
+                  s!"({String.join (consts.map (s!"sorry_free «constant_{·}»; "))}tla_bounded 400000 (first | {tries both})) | "
+                s!" := by\n  first | {tries lookups} | {known}sorry\n"
+      if body.endsWith "| sorry\n" then unnamed := (unnamed ++ consts).eraseDups
       match stmt with
       | some st =>
         thms := thms ++
@@ -2148,7 +2181,22 @@ syntax \"tla\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" : tactic
 set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
-" ++ thms
+" ++ "".intercalate ((D.filter (unnamed.contains ·.1)).map fun (x, _, d) =>
+    let deps := ", ".intercalate ((reached bodyUses (fun _ => true) d.uses).map lookupName)
+    s!"
+/-- {x}, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_{x}» \{U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) ({exprLit d}) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_{x}» \{U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup {x.quote} = some (.exp fun _ => «value_{x}» M c) := by
+  first
+    | (rw [{lookupName x}]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs [{deps}]
+       done)
+    | sorry
+") ++ thms
   if world then
     out := out.replace "import Manyanlib.Ref.Spec.Liveness\n"
       "import Manyanlib.Ref.Spec.Liveness\nimport Manyanlib.Ref.Spec.ToLtl\n"

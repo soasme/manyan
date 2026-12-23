@@ -974,23 +974,36 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
+/-- Procs, of constant level: one value, opaque where no `DEF` names it. -/
+noncomputable def «value_Procs» {U : Type} (M : Model U) (c : Consts U) : U :=
+  M.den (S M c) (.op "{}" [.name "t", .name "u"]) ⟨fun _ => M.default, fun _ => M.default, false⟩
+
+theorem «constant_Procs» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "Procs" = some (.exp fun _ => «value_Procs» M c) := by
+  first
+    | (rw [«lookup_Procs»]
+       refine Spec.Meaning.exp_const (fun m m' => ?_) _
+       unfold_defs []
+       done)
+    | sorry
+
 set_option maxHeartbeats 4000000 in
 theorem One_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla [] | (sorry_free «constant_Procs»; tla_bounded 400000 (first | tla [«constant_Procs»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem One_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla [«lookup_vars», «lookup_Step»] | (sorry_free «constant_Procs»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Step», «constant_Procs»])) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem One_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla [«lookup_vars», «lookup_Step»] | (sorry_free «constant_Procs»; tla_bounded 400000 (first | tla [«lookup_vars», «lookup_Step», «constant_Procs»])) | sorry
 
 theorem One_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
