@@ -8,7 +8,13 @@ name: release
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    branches: ["next-*", "release-*"]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
