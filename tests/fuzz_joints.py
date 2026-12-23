@@ -505,6 +505,8 @@ class Referees:
                     left.append("engine/tlc: a run killed")
                 elif '"tlc2.TLCGlobals.simulator" is null' in theirs[2]:   # docs/manual.md, "TLA⁺ or TLC"
                     left.append("engine/tlc: TLC crashes on TLCSet in a property")
+                elif other_counterexample(files["M.cfg"], ours[2], theirs[2]):
+                    left.append("engine/tlc: another counterexample under SYMMETRY")
                 elif fuzz.differs(ours[2], theirs[2]):
                     found.append(("engine/tlc", signature(ours[2], theirs[2]), first_difference(ours[2], theirs[2])))
             if not {"engine/sem", "tlc/sem"} & set(pairs):
@@ -563,6 +565,20 @@ def first_difference(ours, theirs):
     return f"line {i + 1}\n  engine: {at(a)}\n  TLC:    {at(b)}"
 
 
+def unprinted(out):
+    """out without the lines PrintT and Print write, each a value of its own."""
+    return [l for l in out.splitlines() if l and not re.match(r'-?\d+(  |$)|<<|\{|\[|TRUE$|FALSE$|"', l)]
+
+
+def other_counterexample(cfg, ours, theirs):
+    """Under SYMMETRY, two behaviors that violate a temporal property, alike in all but the
+    values of their states: each is a counterexample."""
+    states = lambda out: [l for l in out.splitlines() if not l.startswith("/\\ ")]
+    theirs = fuzz.back_into(theirs)
+    return (bool(re.search(r"^SYMMETRY\b", cfg, re.M)) and "Temporal propert" in ours and ours != theirs
+            and states(ours) == states(theirs))
+
+
 def side(out):
     """One referee's part of a signature: its errors and exit status."""
     errors = re.findall(r"^Error: (?!The behavior|The following)(.*)$", out, re.M)
@@ -572,9 +588,11 @@ def side(out):
 
 def signature(ours, theirs):
     """What differs: each side's errors and exit status, else the first line that does."""
+    if unprinted(ours) == unprinted(fuzz.back_into(theirs)):
+        return "printed lines only | the rest is the same"
     a, b = side(ours), side(fuzz.back_into(theirs))
     if a == b:
-        x, y = ours.splitlines(), fuzz.back_into(theirs).splitlines()
+        x, y = ([l for l in o.splitlines() if l] for o in (ours, fuzz.back_into(theirs)))
         a, b = next(((shape(p), shape(q)) for p, q in zip(x, y) if p != q), (a, b))
     return f"{a} | {b}"
 
@@ -655,6 +673,19 @@ def check_jar(tlc):
     print(f"TLC {revision.group(1)}", flush=True)
 
 
+def read_known(path):
+    """The known disagreements: (issue, pair, pattern) for each line `ISSUE PAIR PATTERN`."""
+    lines = [l.split(None, 2) for l in path.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    return [(int(issue), pair, re.compile(pattern)) for issue, pair, pattern in lines]
+
+
+def known_issue(known, closed, pair, options, sig, why):
+    """The open issue that names this disagreement, or None where it is new: of no line of the
+    file, or of one whose issue is closed, which is a regression."""
+    text = "\n".join([" ".join(options), sig, why])
+    return next((issue for issue, p, pattern in known if p == pair and issue not in closed and pattern.search(text)), None)
+
+
 def write(directory, files, options):
     directory.mkdir(parents=True, exist_ok=True)
     for f, text in files.items():
@@ -674,6 +705,8 @@ def main():
     parser.add_argument("--only", type=int)
     parser.add_argument("--memory", type=int, default=fuzz.MEMORY, help="MB for each run")
     parser.add_argument("--keep", type=Path)
+    parser.add_argument("--known", type=Path, default=Path(__file__).with_name("joints_known.txt"))
+    parser.add_argument("--closed", default="", help="numbers of closed issues: their entries no longer excuse")
     parser.add_argument("--write", type=Path)
     args = parser.parse_args()
     indices = [args.only] if args.only is not None else range(args.runs)
@@ -692,17 +725,23 @@ def main():
         files, options = model(args.seed, i)
         return i, files, options, referees.compare(files, options)
 
+    known = read_known(args.known)
+    closed = {int(n) for n in re.findall(r"\d+", args.closed)}
     counts, skipped, first, failed = collections.Counter(), collections.Counter(), {}, 0
+    seen, new = collections.Counter(), 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         # Every model first, each disagreement kept as it is found; then one of each kind is minimised.
         for i, files, options, (found, left) in pool.map(one, indices):
             skipped.update(left)
             failed += bool(found)
+            issues = [known_issue(known, closed, pair, options, sig, why) for pair, sig, why in found]
+            new += None in issues   # models with a disagreement that no open issue names
+            seen.update(set(issues) - {None})
             if args.keep and STRICT in left:
                 write(args.keep / f"{args.seed}-{i}-strict", files, options)   # for review, not a failure
-            for pair, sig, why in found:
+            for (pair, sig, why), issue in zip(found, issues):
                 counts[pair] += 1
-                if (pair, sig) in first:
+                if issue or (pair, sig) in first:
                     continue
                 kept = args.keep and args.keep / f"{args.seed}-{i}-{pair.replace('/', '-')}"
                 first[pair, sig] = i, files, options, why, kept
@@ -725,7 +764,8 @@ def main():
     print(f"{total - failed}/{total} random models have one answer from every referee, {failed} another; "
           f"{len(first)} kinds of disagreement, {', '.join(f'{p} {counts[p]}' for p in ['engine/tlc', 'engine/sem', 'tlc/sem'])}; "
           f"left out {', '.join(f'{v} {k}' for k, v in sorted(skipped.items())) or 'none'}")
-    return 1 if failed else 0
+    print(f"known: {', '.join(f'#{n} {seen[n]}' for n in sorted(seen)) or 'none'}; {new} models new")
+    return 1 if new else 0
 
 
 if __name__ == "__main__":

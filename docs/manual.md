@@ -918,6 +918,9 @@ ways: Manyan's output against TLC's, and each one's verdict against
 while the disagreement holds. CI runs it every 6 hours
 (`.github/workflows/joints.yml`); `tests/fuzz_coverage.py` counts what
 of the grammar its models write.
+`tests/joints_known.txt` names the disagreements an open issue already
+covers: the run prints their counts and fails only on another, or on one
+whose issue is closed. A fix takes its lines out in the same pull request.
 
 All of them take `RUNS=` (1000) and `SEED=` (1); a run with a seed is
 repeatable. A case any of them finds becomes a test in `tests/spec`.

@@ -25,6 +25,8 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions: { contents: read, issues: read }
+    outputs: { closed: "${{ steps.closed.outputs.closed }}" }
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +41,12 @@ jobs:
           mkdir -p referees/community
           cp manyan .lake/build/bin/manyan-sem .obj/tla/tla2tools.jar .obj/CommunityModules-*/modules.jar referees
           unzip -q -j referees/modules.jar '*.tla' -d referees/community
+      # A closed issue's lines in tests/joints_known.txt no longer excuse a disagreement.
+      - id: closed
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh issue list --repo "$GITHUB_REPOSITORY" --state closed --limit 1000 --json number \
+            --jq '"closed=" + ([.[].number] | join(" "))' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with: { name: referees, path: referees }
 
@@ -65,7 +73,8 @@ jobs:
           mkdir findings
           status=0
           python3 tests/fuzz_joints.py referees/manyan --sem referees/manyan-sem --tlc "$tlc" --library referees/community \
-            --runs $RUNS --seed $seed --jobs 4 --keep findings | tee findings/seed-$seed.log || status=$?
+            --runs $RUNS --seed $seed --jobs 4 --keep findings \
+            --closed "${{ needs.build.outputs.closed }}" | tee findings/seed-$seed.log || status=$?
           python3 tests/fuzz_joints.py referees/manyan --runs $RUNS --seed $seed --write models
           python3 tests/fuzz_coverage.py --tlc "$tlc" --jobs 4 models > findings/coverage-$seed.txt
           exit $status
@@ -85,8 +94,10 @@ jobs:
           cd all
           {
             grep -h 'random models' */seed-*.log || true
+            echo 'Known, by open issue, in each shard:'
+            grep -h '^known:' */seed-*.log || true
             echo '```'
-            # One line for each way of disagreeing, with a model that shows it.
+            # One line for each new way of disagreeing, with a model that shows it.
             for s in */*/signature; do [ -f "$s" ] && printf '%s\t%s\n' "$(cat "$s")" "${s%/signature}"; done |
               sort -t$'\t' -k1,2 -u
             sed -n '/^models/,/^pairs/p;/accepted by SANY/,/^pairs/p' */coverage-*.txt | head -12
