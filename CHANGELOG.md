@@ -30,6 +30,9 @@ Unreleased:
   (#205).
 - With -view, a VIEW and an ALIAS, a trace printed each state as the view,
   where TLC prints the alias (#217).
+- An error a standard module's operator raised in a set filter's predicate,
+  as TLC tests membership in the set, was reported as itself, where TLC
+  cannot decide if the element is in the set (#220).
 
 2026-12-23 0.35.0:
 

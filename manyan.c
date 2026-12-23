@@ -13376,6 +13376,7 @@ static int map_fn(Ctx c, void *data) {
 /* Whether v satisfies the predicate of a lazy filter, testing membership
    in it (member) or enumerating it. */
 static Value *filter_fast(Value *s, Value *v);
+static Value *member_holds(Value *s, Value *v, Ctx c);
 static Value *filter_member_test(Value *s, Value *v, int member) {
     Value *fast = filter_fast(s, v);
     if (fast) return fast;
@@ -13398,7 +13399,7 @@ static Value *filter_member_test(Value *s, Value *v, int member) {
     MadeIn *made = made_elsewhere(s);
     if (made) cur_state = made->cur, next_state = made->next, cur_level = made->level, shifted++;
     Region *r = region_open();
-    Value *holds = eval(e->args[0], c);
+    Value *holds = member ? member_holds(s, v, c) : eval(e->args[0], c);
     if (holds->kind != V_BOOL && reducible(s->u.l.a))   /* a filter TLC computes at once */
         fail_at(e->args[0], "Attempted to evaluate an expression of form {x \\in S : P(x)} when P was %s.", kind_string(holds));
     if (holds->kind != V_BOOL)   /* one TLC keeps as written */
@@ -17011,6 +17012,26 @@ static void eval_restore(EvalState s) {
     java_depth = s.java_depth; eval_depth = s.eval_depth; keep_lazy = s.keep_lazy; fp_depth = s.fp_depth;
     nregions = s.nregions; nframes = s.nframes; silent_errors = s.silent_errors; reprinting = s.reprinting; unchanged_enabled = s.unchanged_enabled;
     cov_at = s.cov_at;
+}
+
+/* The predicate of filter s for v, as TLC's SetPredValue.member, which
+   cannot decide where the predicate raises an EvalException. */
+static Value *member_holds(Value *s, Value *v, Ctx c) {
+    Expr *p = s->u.l.expr->args[0];
+    sigjmp_buf *outer = handler, here;
+    int depth = java_depth, frames = nframes;   /* what the error raised here reads: the rest, the outer handler restores */
+    handler = &here;
+    if (sigsetjmp(here, 0)) {
+        handler = outer, java_depth = depth, nframes = frames;
+        if (!eval_exception() || silent_errors) raise_error();
+        Value *in = try_normalize(s->u.l.a);
+        Buf at = {0};
+        loc_text(&at, p);
+        fail("Cannot decide if element:\n%s\n is element of:\n%s\nand satisfies the predicate %s", pretty(v), pretty(in ? in : s->u.l.a), at.s);
+    }
+    Value *holds = eval(p, c);
+    handler = outer;
+    return holds;
 }
 
 /* x's value, or NULL where it fails, its error forgotten. */
