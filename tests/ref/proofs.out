@@ -12,7 +12,7 @@ deadlock proved as written
 property P proved as written (tsem)
 FairEach
 deadlock proved as written
-property Each proved as written
+property Each proved as written (tsem)
 property Both proved as written (tsem)
 RecSubset
 invariant Bound proved as written
@@ -161,9 +161,9 @@ property NotZero proved as written where it holds (tsem)
 property NotSeven proved as written where it holds (tsem)
 property NotOneNow proved as written where it holds (tsem)
 property Mixed proved as written where it holds (tsem)
-property Each proved as written where it holds
+property Each proved as written where it holds (tsem)
 property EachNow proved as written where it holds (tsem)
-property AllStay proved as written where it holds
+property AllStay proved as written where it holds (tsem)
 property Never proved as written where it holds (tsem)
 property Nested proved as written where it holds (tsem)
 property Avoided proved as written where it holds (tsem)
@@ -279,10 +279,10 @@ Library
 unknown: INSTANCE Randomization, a library module the reference does not have
 CaseProp
 deadlock proved as written
-property Prop proved as written
+property Prop proved as written (tsem)
 property Two not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
 property None not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
-property Oth proved as written
+property Oth proved as written (tsem)
 InstEnabled
 invariant E not proved: I!E is not of the fragment
 invariant EU not proved: I!EU is not of the fragment
@@ -359,10 +359,10 @@ deadlock proved as written
 property Step proved as written (tsem)
 property Again proved as written (tsem)
 LiveArg
-property Live proved as written
+property Live proved as written (tsem)
 property Live1 proved as written (tsem)
-property Live2 proved as written
-property Live3 proved as written
+property Live2 proved as written (tsem)
+property Live3 proved as written (tsem)
 Override
 invariant TypeOK proved
 invariant InSeq proved
