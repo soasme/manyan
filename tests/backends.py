@@ -1,0 +1,352 @@
+"""The checker manager, manyan -backend and -backend-* (docs/backends.md), on a
+fake index of fake checkers reached by file://: each fake writes the arguments
+it got to FAKE_LOG and exits with FAKE_STATUS.
+
+usage: backends.py MANYAN [--net]
+
+With --net, also the real release of soasme/tlaplus-mc-standalone: tlc-rs
+checked on a good and a bad spec. The one test that needs the network, so not
+part of `make test`.
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import platform
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "AMD64": "x86_64"}[platform.machine()]
+FAKE = """#!/bin/sh
+printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
+[ -n "$FAKE_OUT" ] && echo "$FAKE_OUT"
+exit ${FAKE_STATUS:-0}
+"""
+RUNS = {"tlc": ["-metadir", "{tmp}", "-config", "{config}", "{module}"],
+        "tlc-rs": ["-config", "{config}", "{module}"],
+        "apalache": ["check", "--config={config}", "--length=10", "{module}"],
+        "dive": ["check", "{module}", "--config", "{config}"]}
+
+
+def check(cond, what):
+    if not cond:
+        sys.exit(f"backends.py: FAILED: {what}")
+
+
+def archive(base, name, version, evil=False):
+    """name's fake as a .tar.gz at base, and its index entry."""
+    path = base / f"{name}-{version}-{TARGET}.tar.gz"
+    with tarfile.open(path, "w:gz") as t:
+        def add(member, data, mode=0o644):
+            info = tarfile.TarInfo(member)
+            info.size, info.mode = len(data), mode
+            t.addfile(info, io.BytesIO(data))
+        add(f"{name}/bin/{name}", FAKE.encode(), 0o755)
+        add(f"{name}/checker.json", json.dumps({"checker": name, "version": version, "run": RUNS.get(name, ["{module}"])}).encode())
+        if evil:
+            add(f"{name}/../escape", b"x")
+    return {"checker": name, "version": version, "target": TARGET, "url": f"file://{path}",
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+class Manyan:
+    def __init__(self, manyan, base):
+        self.manyan, self.base = manyan, base
+        self.home, self.log = base / "home", base / "fake.log"
+        self.env = dict(os.environ, MANYAN_HOME=str(self.home), TMPDIR=str(base), FAKE_LOG=str(self.log),
+                        MANYAN_BACKENDS_INDEX=f"file://{base}/index.json", MANYAN_BACKENDS_RELEASES=f"file://{base}/releases")
+        self.env.pop("FAKE_STATUS", None)
+
+    def index(self, *entries, release="20261223", path="index.json"):
+        (self.base / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.base / path).write_text(json.dumps({"release": release, "artifacts": list(entries)}))
+
+    def run(self, *args, status=0, says=(), cwd=None, **env):
+        self.log.unlink(missing_ok=True)
+        p = subprocess.run([self.manyan, *args], cwd=cwd or self.base, env={**self.env, **env}, capture_output=True, text=True, timeout=120)
+        out = p.stdout + p.stderr
+        check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
+        for s in says:
+            check(s in out, f"{args}: no {s!r} in:\n{out}")
+        return out
+
+    def argv(self):
+        """What the fake got, its path first."""
+        lines = self.log.read_text().split("\n")[:-1]
+        return lines[0], lines[1:]
+
+    def ran(self, *args, **kw):
+        """args run the fake once: its arguments, with the scratch directory as TMP."""
+        self.run(*args, **kw)
+        path, got = self.argv()
+        return path, [a if not a.startswith(str(self.base)) else "TMP" for a in got]
+
+    def leftovers(self):
+        return sorted(p.name for p in self.home.rglob(".tmp-*")) + sorted(p.name for p in self.base.glob(".tmp-*"))
+
+
+def standard(m):
+    """An index of fake checkers."""
+    m.index(archive(m.base, "tlc", "1.0.0"), archive(m.base, "tlc", "2.0.0"), archive(m.base, "tlc-rs", "0.4.0"),
+            archive(m.base, "apalache", "0.1.0"), archive(m.base, "dive", "0.2.1"))
+
+
+def install(m):
+    standard(m)
+    out = m.run("-backend-list", "-all")
+    check(out.splitlines()[0] == "tlc 1.0.0" and "apalache 0.1.0" in out, out)
+    check(m.run("-backend-list") == "", "nothing is installed yet")
+    m.run("-backend-install", "tlc@1.0.0", says=["installing tlc 1.0.0"])
+    marker = json.loads((m.home / f"backends/tlc/1.0.0-{TARGET}/installed.json").read_text())
+    check(marker["release"] == "20261223" and marker["version"] == "1.0.0" and len(marker["sha256"]) == 64, marker)
+    check("installing" not in m.run("-backend-install", "tlc@1.0.0"), "installed twice")
+    check(m.run("-backend-list") == f"tlc 1.0.0 {TARGET} release 20261223\n", "-backend-list")
+    check("tlc 1.0.0 (installed)" in m.run("-backend-list", "-all"), "-backend-list -all")
+    m.run("-backend-install", "nope", status=255, says=["no nope"])
+    m.run("-backend-install", "tlc@9", status=255, says=["no tlc 9"])
+    m.run("-backend-install", "../x", status=255, says=["usage"])
+    # an unknown version is not installed, and says what is
+    m.run("-backend", "tlc@3.0.0", "Spec", status=255, says=["tlc@1.0.0", "tlc@2.0.0"])
+    check(m.leftovers() == [], m.leftovers())
+
+
+def tlc_family(m):
+    standard(m)
+    m.run("-backend-install", "tlc@1.0.0"), m.run("-backend-install", "tlc-rs")
+    spec = m.base / "Spec.tla"
+    spec.write_text("")
+    # TLC's flags go through, with TLC's scratch directory unless the user gives one
+    path, got = m.ran("-backend", "tlc@1.0.0", "-workers", "2", "-config", "S.cfg", "-deadlock", "Spec")
+    check(path.endswith(f"backends/tlc/1.0.0-{TARGET}/tlc/bin/tlc"), path)
+    check(got == ["-workers", "2", "-config", "S.cfg", "-deadlock", "-metadir", "TMP", "Spec"], got)
+    check(m.ran("-backend", "tlc", "-metadir", "m", "-noTE", "Spec")[1] == ["-metadir", "m", "-noGenerateSpecTE", "Spec"], "-metadir, -noTE")
+    check(m.ran("-backend", "tlc-rs", "Spec")[1] == ["-metadir", "TMP", "Spec"], "tlc-rs's states go to the scratch directory too")
+    m.run("-backend", "tlc", "-Dk=v", "Spec", status=255, says=["JAVA_TOOL_OPTIONS"])
+    # a Manyan flag no other checker has is refused, and nothing runs
+    check(m.ran("-backend", "tlc", "-workers", "2", "--", "-foo", "bar", "Spec")[1] == ["-workers", "2", "-foo", "bar", "-metadir", "TMP", "Spec"], "--")
+    for flag in ["-jit", "-symbolic", "-strict", "-timeout"]:
+        m.run("-backend", "tlc", flag, "Spec", status=255, says=[f"{flag} is Manyan's own"])
+        check(not m.log.exists(), f"{flag} ran the checker")
+    m.run("-backend", "tlc", "-workers", status=255, says=["no module"])
+    # the one of the latest release, of those installed
+    m.index(archive(m.base, "tlc", "2.0.0"), release="20261223.1")
+    m.run("-backend-install", "tlc@2.0.0")
+    check("/2.0.0-" in m.ran("-backend", "tlc", "Spec")[0], "the newest installed")
+    # TLC's statuses are Manyan's; the others are not, and never 0
+    for given, want in [(0, 0), (11, 11), (12, 12), (13, 13), (75, 75), (150, 150), (151, 151), (255, 255), (4, 255), (3, 255), (2, 255), (124, 255)]:
+        out = m.run("-backend", "tlc-rs", "Spec", status=want, FAKE_STATUS=str(given))
+        check(given == want or f"exited {given}" in out, out)
+
+
+def apalache(m):
+    standard(m)
+    m.run("-backend-install", "apalache")
+    (m.base / "Spec.cfg").write_text("")
+    spec = m.ran("-backend", "apalache", "-length", "5", "-deadlock", "-inv", "Inv", "-symbolic", "Spec")
+    check(spec[1] == ["check", "--length=5", "--no-deadlock", "--inv=Inv", "--config=Spec.cfg", "Spec.tla"], spec[1])
+    check(m.ran("-backend", "apalache", "-config", "Other.cfg", "Spec.tla")[1] == ["check", "--config=Other.cfg", "Spec.tla"], "-config")
+    (m.base / "Spec.cfg").unlink()
+    check(m.ran("-backend", "apalache", "-max-error", "2", "-cinit", "CI", "-run-dir", "d", "Spec")[1]
+          == ["check", "--max-error=2", "--cinit=CI", "--run-dir=d", "Spec.tla"], "no config, no flag")
+    check(m.ran("-backend", "apalache", "-length", "5", "--", "--smt-solver=cvc5", "Spec")[1] == ["check", "--length=5", "--smt-solver=cvc5", "Spec.tla"], "--")
+    for flag in [["-workers", "2"], ["-simulate"], ["-metadir", "m"]]:
+        m.run("-backend", "apalache", *flag, "Spec", status=255, says=[f"no counterpart of {flag[0]}"])
+        check(not m.log.exists(), f"{flag} ran the checker")
+    m.run("-backend", "apalache", "-length", "Spec", status=255, says=["takes an argument"])
+    m.run("-backend", "apalache", "-inv", "x > 1", "Spec", status=255, says=["operator names"])
+    check(m.ran("-backend", "apalache", "-inv", "A,B_1", "Spec")[1][1] == "--inv=A,B_1", "-inv with names")
+    # Apalache's 12 is a deadlock, or another violation, as its outcome line says
+    m.run("-backend", "apalache", "Spec", status=11, FAKE_STATUS="12", FAKE_OUT="The outcome is: Deadlock\nEXITCODE: ERROR (12)")
+    m.run("-backend", "apalache", "Spec", status=12, FAKE_STATUS="12", FAKE_OUT="The outcome is: Error\nEXITCODE: ERROR (12)")
+    out = m.run("-backend", "apalache", "Spec", status=0, FAKE_OUT="no deadlock here")
+    check("no deadlock here" in out, "the checker's output goes on")
+
+
+def unmapped(m):
+    """A checker with no table runs with its checker.json's arguments, and -config."""
+    standard(m)
+    m.run("-backend-install", "dive")
+    (m.base / "Spec.cfg").write_text("")
+    check(m.ran("-backend", "dive", "Spec")[1] == ["check", "Spec", "--config", "Spec.cfg"], "dive with the module's cfg")
+    check(m.ran("-backend", "dive", "-config", "A.cfg", "Spec")[1] == ["check", "Spec", "--config", "A.cfg"], "dive with -config")
+    (m.base / "Spec.cfg").unlink()
+    check(m.ran("-backend", "dive", "Spec")[1] == ["check", "Spec"], "dive with no cfg")
+    check(m.ran("-backend", "dive", "--", "-x", "Spec")[1] == ["check", "-x", "Spec"], "dive with --")
+    m.run("-backend", "dive", "-workers", "2", "Spec", status=255, says=["no counterpart of -workers"])
+
+
+def refused_downloads(m):
+    good = archive(m.base, "tlc", "1.0.0")
+    bad = dict(good, sha256="0" * 64, version="6.6.6")
+    bad["url"] = good["url"]
+    (m.base / "evil").mkdir()
+    evil = archive(m.base / "evil", "evil", "1.0.0", evil=True)
+    m.index(bad, evil, dict(good, version="7.7.7", url="https://example.invalid/x.tar.gz"))
+    m.run("-backend-install", "tlc@6.6.6", status=255, says=["not the index's"])
+    m.run("-backend-install", "evil", status=255, says=["outside of evil/"])
+    check(not (m.base / "escape").exists() and not (m.base / "evil/escape").exists(), "the archive unpacked outside")
+    m.run("-backend-install", "tlc@7.7.7", status=255, says=["cannot download"])
+    m.index(good, dict(good, version="../x"))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
+    m.index(dict(good, sha256="abc"))
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
+    check(not (m.home / "backends/tlc").exists() and m.leftovers() == [], f"left behind: {list(m.home.rglob('*'))}")
+    # a directory with no installed.json is no install, as one a crash leaves
+    half = m.home / f"backends/tlc/5.0.0-{TARGET}/tlc/bin"
+    half.mkdir(parents=True)
+    (half / "tlc").write_text(FAKE)
+    (half / "tlc").chmod(0o755)
+    m.run("-backend", "tlc@5.0.0", "Spec", status=255)
+    check(not m.log.exists(), "ran an install with no marker")
+    # an https index may not name a file:// archive, and a bad index is no index
+    m.index(good)
+    m.run("-backend-install", "tlc", MANYAN_BACKENDS_INDEX="https://example.invalid/index.json", status=255, says=["cannot download"])
+    (m.base / "index.json").write_text("[]")
+    m.run("-backend-install", "tlc", status=255, says=["not a release index"])
+
+
+def offline_and_remove(m):
+    m.index(archive(m.base, "tlc", "1.0.0"))
+    m.run("-backend-install", "tlc@1.0.0")
+    m.index(archive(m.base, "tlc", "2.0.0"), release="20261224")
+    m.run("-backend-install", "tlc@2.0.0")
+    # what is installed runs with no index
+    check("/2.0.0-" in m.ran("-backend", "tlc", "Spec", MANYAN_BACKENDS_INDEX=f"file://{m.base}/none.json")[0], "offline")
+    m.run("-backend-remove", "tlc@2.0.0")
+    check("/1.0.0-" in m.ran("-backend", "tlc", "Spec")[0], "-backend-remove tlc@2.0.0")
+    m.run("-backend-remove", "tlc@2.0.0", status=255, says=["not installed"])
+    m.run("-backend-remove", "tlc")
+    check(m.run("-backend-list") == "", "-backend-remove tlc")
+
+
+def pin(m):
+    m.index(archive(m.base, "tlc", "1.0.0"), archive(m.base, "tlc", "2.0.0"))
+    proj = m.base / "proj"
+    (proj / "spec").mkdir(parents=True)
+    (proj / "spec/Spec.tla").write_text("")
+    m.run("-backend-install", "tlc@2.0.0")
+    # no tlasm.json: -backend-pin makes one, as -add does
+    m.run("-backend-pin", "tlc@1.0.0", cwd=proj, says=["tlc 1.0.0"])
+    manifest = json.loads((proj / "tlasm.json").read_text())
+    sha1 = installed_sha(m, "tlc", "1.0.0")
+    check(manifest == {"tlasm": 1, "backends": {"tlc": {"version": "1.0.0", "release": "20261223", "sha256": {TARGET: sha1}}}}, manifest)
+    # the pin wins over the newest installed, for a spec anywhere under the project
+    check("/1.0.0-" in m.ran("-backend", "tlc", "spec/Spec", cwd=proj)[0], "the pin, from the project's root")
+    check("/1.0.0-" in m.ran("-backend", "tlc", "proj/spec/Spec")[0], "the pin, from outside it")
+    check("/2.0.0-" in m.ran("-backend", "tlc@2.0.0", "spec/Spec", cwd=proj)[0], "@VERSION over the pin")
+    # other fields stay, and other clients' commands keep the key
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "name": "p", "backends": {"tlc": "1.0.0", "other": "9"}}))
+    m.run("-backend-pin", "tlc@2.0.0", cwd=proj)
+    pinned = {"tlc": {"version": "2.0.0", "release": "20261223", "sha256": {TARGET: installed_sha(m, "tlc", "2.0.0")}}, "other": "9"}
+    check(json.loads((proj / "tlasm.json").read_text()) == {"tlasm": 1, "name": "p", "backends": pinned}, "pin edits")
+    git = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@x")
+    repo = m.base / "util"
+    repo.mkdir()
+    (repo / "Util.tla").write_text("---- MODULE Util ----\n====\n")
+    for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "c"], ["tag", "v1.0.0"]):
+        subprocess.run(["git", *args], cwd=repo, env=git, check=True, capture_output=True)
+    m.run("-add", f"file://{repo}", cwd=proj, says=["util"])
+    check(json.loads((proj / "tlasm.json").read_text())["backends"] == pinned, "-add dropped backends")
+    m.run("-backend-pin", "nope", cwd=proj, status=255, says=["no nope"])
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": []}))
+    m.run("-backend", "tlc", "spec/Spec", cwd=proj, status=255, says=['"backends" is not an object'])
+
+
+def installed_sha(m, name, version):
+    return json.loads((m.home / f"backends/{name}/{version}-{TARGET}/installed.json").read_text())["sha256"]
+
+
+def pin_hash(m):
+    """A pin holds the archive's hash: an index that changes it is refused."""
+    m.index(archive(m.base, "tlc", "1.0.0"))
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    m.run("-backend-pin", "tlc", cwd=proj)
+    sha = installed_sha(m, "tlc", "1.0.0")
+    pin = json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
+    check(pin["sha256"] == {TARGET: sha}, pin)
+    # the same version, rebuilt: another hash in the index
+    other = {**archive(m.base, "tlc", "1.0.0"), "sha256": "1" * 64}
+    m.index(other)
+    m.index(other, path="releases/20261223/index.json")
+    m.run("-backend", "tlc", "Spec", cwd=proj, says=["running tlc 1.0.0"])   # installed, as pinned
+    m.run("-backend-remove", "tlc")
+    m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not the pin's", "nothing installed"])
+    check(not m.log.exists() and not (m.home / "backends/tlc").exists(), "installed past the pin")
+    # an install of another hash than the pin's is not run
+    m.index(archive(m.base, "tlc", "1.0.0"))
+    m.index(archive(m.base, "tlc", "1.0.0"), path="releases/20261223/index.json")
+    m.run("-backend-install", "tlc")
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {**pin, "sha256": {TARGET: "2" * 64}}}}))
+    m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not the pin's"])
+    check(not m.log.exists(), "ran an install that is not the pin's")
+    # a pin made on another system has no hash for this one: only that one is unchecked
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {**pin, "sha256": {"other-os": "3" * 64}}}}))
+    m.run("-backend", "tlc", "Spec", cwd=proj)
+    m.run("-backend-pin", "tlc", cwd=proj)
+    check(json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]["sha256"] == {"other-os": "3" * 64, TARGET: installed_sha(m, "tlc", "1.0.0")}, "other systems' hashes kept")
+
+
+def old_release(m):
+    """A pin names the release that has its version, which the latest no longer does."""
+    m.index(archive(m.base, "tlc", "1.0.0"))
+    m.index(archive(m.base, "tlc", "0.9.0"), release="20261201", path="releases/20261201/index.json")
+    proj = m.base / "proj"
+    proj.mkdir()
+    (proj / "Spec.tla").write_text("")
+    pin = {"tlc": {"version": "0.9.0", "release": "20261201"}}
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": pin}))
+    out = m.run("-backend", "tlc", "Spec", cwd=proj, says=["installing tlc 0.9.0", "running tlc 0.9.0"])
+    check(json.loads((m.home / f"backends/tlc/0.9.0-{TARGET}/installed.json").read_text())["release"] == "20261201", "installed from the old release")
+    check("/0.9.0-" in m.ran("-backend", "tlc", "Spec", cwd=proj)[0] and "installing" not in out.split("running")[1], "installed once")
+    # a bare version is looked for in the latest release only; and the release is the pin's version's
+    m.run("-backend-remove", "tlc")
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": "0.9.0"}}))
+    m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["no tlc 0.9.0", "tlc@1.0.0"])
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": pin}))
+    m.run("-backend", "tlc@1.0.0", "Spec", cwd=proj, says=["running tlc 1.0.0"])
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "0.9.0", "release": "../x"}}}))
+    m.run("-backend-remove", "tlc")
+    m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not a release"])
+
+
+def net(manyan, base):
+    """The real release: tlc-rs, 2.6 MB, on a good and a bad spec."""
+    base.mkdir()
+    (base / "Ok.tla").write_text("---- MODULE Ok ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == x < 3\n====\n")
+    (base / "Ok.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+    (base / "Bad.tla").write_text((base / "Ok.tla").read_text().replace("Ok", "Bad").replace("x < 3", "x < 2"))
+    (base / "Bad.cfg").write_text((base / "Ok.cfg").read_text())
+    env = {k: v for k, v in os.environ.items() if k != "MANYAN_BACKENDS_INDEX"}
+    env["MANYAN_HOME"] = str(base / "home")
+    for spec, want in [("Ok", 0), ("Bad", 12)]:
+        p = subprocess.run([manyan, "-backend", "tlc-rs", spec], cwd=base, env=env, capture_output=True, text=True, timeout=600)
+        check(p.returncode == want, f"tlc-rs {spec}: exit {p.returncode}, not {want}:\n{p.stdout}{p.stderr}")
+    check((base / "home/backends/tlc-rs").is_dir(), "tlc-rs was not installed")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("manyan")
+    ap.add_argument("--net", action="store_true")
+    args = ap.parse_args()
+    manyan = str(Path(args.manyan).resolve())
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp).resolve()
+        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release]:
+            (tmp / test.__name__).mkdir()
+            m = Manyan(manyan, tmp / test.__name__)
+            test(m)
+        if args.net:
+            net(manyan, tmp / "net")
+    print("backends.py: passed")
+
+
+if __name__ == "__main__":
+    main()
