@@ -59,8 +59,6 @@ ANY = [
     "(LET {v} == {{[w{v} \\in {{1}} |-> {T}]}} IN IF {v} = {v} THEN {T} ELSE {T})",
     "(LET {v} == <<[w{v} \\in {{1}} |-> {T}], 1>> IN IF {v} = {v} THEN {T} ELSE {T})",
     "(LET {v}[w{v} \\in {{1}}] == {T} IN {v}[1])",
-    "(IF PrintT({i}) THEN {T} ELSE {T})",
-    "Print({i}, {T})",
 ]
 TEMPLATES = {
     "i": [
@@ -119,6 +117,9 @@ ERRORS = [
     "(IF Cardinality(Nat) = 0 THEN {T} ELSE {T})", "Tail(<<>>)", "(IF {{1}} \\subseteq 1 THEN {T} ELSE {T})",
     "(IF \\E {v} \\in Nat : FALSE THEN {T} ELSE {T})", "(CHOOSE {v} \\in Nat : FALSE)",
 ]
+# What prints: in one model of ten, as the printed lines differ wherever the
+# order or the number of evaluations does, which would hide every other difference.
+PRINTS = ["(IF PrintT({i}) THEN {T} ELSE {T})", "Print({i}, {T})"]
 # Where an error stands: {e} the error, {T} a sound expression.
 AROUND = ["{e}", "{e}", "(IF {b} THEN {e} ELSE {T})", "(IF {b} THEN {T} ELSE {e})", "(LET u{v} == {e} IN {T})",
           "Fst({T}, {e})", "(CASE {b} -> {T} [] OTHER -> {e})", "Ap(LAMBDA z{v} : {T}, {e})"]
@@ -176,6 +177,7 @@ class Model:
         self.primed = []       # names that may be read primed
         self.pending = False   # the slot being made is still to fail
         self.features = set()
+        self.prints = False
 
     def fresh(self):
         self.names += 1
@@ -195,7 +197,8 @@ class Model:
         # A pending error keeps the expression growing until it lands.
         if d >= 3 or (not self.pending and r.random() < 0.2 + 0.15 * d):
             return self.leaf(t)
-        return self.fill(r.choice(ANY) if r.random() < 0.3 else r.choice(TEMPLATES[t]), t, d)
+        anything = ANY + PRINTS if self.prints else ANY
+        return self.fill(r.choice(anything) if r.random() < 0.3 else r.choice(TEMPLATES[t]), t, d)
 
     def fill(self, template, t, d, error=None):
         name = self.fresh()
@@ -299,6 +302,7 @@ class Model:
         """The module, the configuration, N.tla where it is instantiated, and the options."""
         r = self.rng
         self.failing = r.choice(SLOTS) if r.random() < 0.6 else None
+        self.prints = r.random() < 0.1
         others = r.sample(["i", "s", "q", "f", "r"], r.choice([0, 1, 1, 2]))
         self.vars = {"x": "i", **{f"y{i}": t for i, t in enumerate(others)}}
         variables = dict(self.vars)
