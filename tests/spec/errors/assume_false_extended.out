@@ -1,0 +1,2 @@
+Error: Assumption line 4, col 20 to line 4, col 27 of module QuorumSize is false.
+exit 10

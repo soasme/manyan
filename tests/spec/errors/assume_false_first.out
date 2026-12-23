@@ -1,0 +1,2 @@
+Error: Assumption line 6, col 8 to line 6, col 12 of module assume_false_first is false.
+exit 10
