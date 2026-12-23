@@ -521,7 +521,9 @@ class Referees:
             strict_d, strict = run("strict", self.engine + ["-strict"])
 
             def judged(result, d):
-                if result is None:
+                # A configuration refused (151), as a constant FALSE constraint, comes before the
+                # assumptions: no verdict of the model.
+                if result is None or result[1] == 151:
                     return None
                 raw = fuzz.back_into(result[0])
                 return fuzz.judge(raw, result[1], verdict, self.sem, d, "M", cfg,
