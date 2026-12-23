@@ -129,8 +129,9 @@ do not do yet is in [docs/apalache-gaps.md](docs/apalache-gaps.md).
 even where TLC departs from TLA⁺. With `-strict` it answers as TLA⁺ and
 *Specifying Systems* define, as `manyan-sem` does: integers past
 2^63 - 1, fairness that leaves no behavior, errors a later conjunct
-decides, and every other case the
-[manual](docs/manual.md#tla-or-tlc--strict) lists, each tested both ways.
+decides, and every other case
+[docs/strict.md](docs/strict.md) lists, each tested both ways, with how it
+works and examples.
 
 **Fast startup and checking.** A small native executable avoids Java startup
 overhead. Benchmarks on the included models show substantial speedups over
