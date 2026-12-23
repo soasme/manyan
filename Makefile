@@ -70,7 +70,7 @@ all: manyan
 PGO = $(abspath $(OBJDIR))/pgo
 PYTHON = $(shell command -v python3)
 ifneq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
-PROFDATA ?= $(shell xcrun -f llvm-profdata 2>/dev/null || command -v llvm-profdata)
+PROFDATA ?= $(shell command -v "$$($(CC) -print-prog-name=llvm-profdata)" 2>/dev/null)
 PGO_TOOLS = $(and $(PYTHON),$(PROFDATA))
 PGO_GEN = -fprofile-instr-generate
 PGO_USE = -fprofile-instr-use=$(PGO)/manyan.profdata
