@@ -979,10 +979,13 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
     let nameOf (l : String) :=
       let k := known.countP (·.1 == l)
       s!"{base}_{leanName l}" ++ if k == 0 then "" else s!"_u{k + 1}"
+    -- the fact of a step of no label of its own, `<1>`, which no `BY` can
+    -- name, the steps after it use
     let goals (l : String) (hs' : List Hyp) (e : Expr) (t : String) (pf : Proof) :=
       let n := nameOf l
+      let uf' := if l.endsWith ">" then uf ++ [provedBy n pf] else uf
       proofGoals n known uf ud hs' e s!"{l}. {t}" pf ++
-        stepsGoals base qed ((l, provedBy n pf) :: known) uf ud hs claim text ss
+        stepsGoals base qed ((l, provedBy n pf) :: known) uf' ud hs claim text ss
     let after (l : String) (c : Expr) (t : String) (pf : Proof) (hs' : List Hyp) (e : Expr) :=
       let n := nameOf l
       let sq := s!"{n}_qed"
