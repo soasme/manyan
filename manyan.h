@@ -100,7 +100,6 @@ typedef struct {
     int tool;             /* each message framed with its code and class, as TLC prints for its Toolbox (-tool) */
     int integers;         /* the bits of an integer: 32, or 0 for 32, as TLC's, or 64; past them is TLC's overflow error (-integers) */
     const char *validate_trace;  /* a trace, ndJSON or ITF (.itf.json), each state a record of variables, some or all: check that the spec has a behavior with those states, or NULL (-validateTrace) */
-    const char *validate_report;  /* where validate_trace's report is written, as JSON, or NULL (-validateReport) */
     int strict;           /* where TLC's answer is not TLA+'s, TLA+'s, as manyan-sem decides it; else TLC's (-strict) */
     int minimize;         /* a shortest liveness counterexample, its fairness explained; else TLC's (-minimize) */
     double timeout;       /* seconds the check may take, then it ends with MANYAN_TIMEOUT; 0 for no end (-timeout) */

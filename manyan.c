@@ -50841,7 +50841,7 @@ static void reset_check(void) {
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
     Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
-    Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss); Z(validate_report);
+    Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code); Z(miss);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
     Z(error_state); Z(edge_pool); Z(edge_pool_used); Z(edge_pool_size); Z(dump_file); Z(dump_actions); Z(dump_text); Z(dump_written); Z(dump_labeling); Z(dump_nredo); Z(dump_unclosed); Z(made_states); Z(nmade); Z(dumped_after); Z(dumped_from); Z(dump_from); Z(ranked_after);
@@ -51189,7 +51189,6 @@ static int check_model(const ManyanOptions *o) {
     integers_read = te_write || first_trace;
     json_traced |= o->load_trace != NULL;
     validating = o->validate_trace != NULL;
-    validate_report = o->validate_report;
     if (validating) root->extends[root->nextends++] = intern("_TraceValidation");
     read_in_sany_order(root, te_spec && !o->lint, o->load_trace != NULL);   /* SANY alone reads no trace module */
     if (npc_warnings) printf("Warnings (%d) during syntax parsing of %.*s:\n\n\n%s%s", npc_warnings,
@@ -52234,7 +52233,7 @@ static int mcp_serve(const char *self) {
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
 static int command_options(int argc, char **argv, ManyanOptions *o) {
-    vacuity = 0;
+    vacuity = 0, validate_report = NULL;
     *o = (ManyanOptions){.result = &main_result};
     o->check_deadlock = 1;
     const char **properties = xcalloc((size_t)argc, sizeof(char *));
@@ -52403,7 +52402,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             o->load_trace = argv[i += 2];
         }
         else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o->validate_trace = argv[++i];
-        else if (!strcmp(argv[i], "-validateReport") && i + 1 < argc) o->validate_report = argv[++i];
+        else if (!strcmp(argv[i], "-validateReport") && i + 1 < argc) validate_report = argv[++i];
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o->checkpoint = strtod(n, &end);
