@@ -44,6 +44,11 @@ Unreleased:
 - A filter of `[D -> {}]` over an infinite `D` (`{f \in [Nat -> {}] : P}`)
   failed to enumerate `D`, where TLC gives `{}`: the filter now asks, as
   enumerating the set does, whether it is empty first (#254).
+- In a temporal formula, `\E` or `\A` over a set with no elements whose
+  body reads the state was kept as a state predicate, so
+  `(\E q \in {} : P) ~> Q` evaluated `Q` and stopped on its error; as TLC,
+  which expands the quantifier into its cases, it is now `FALSE` or `TRUE`
+  (#255).
 
 2026-12-23 0.35.0:
 
