@@ -327,30 +327,54 @@ def disagreeing(corpus):
             yield path
 
 
+def keep(out, checkers, corpus, entries, printed, known):
+    """Write each disagreeing entry to out: its records, and where FuzzTLA can
+    print it, its module, configurations and what both checkers say to each.
+    Return (entry, module, cfg, difference) of those the triager leaves."""
+    def one(entry):
+        here = out / entry
+        here.mkdir(parents=True)
+        for record in corpus.glob("0[234]*/%s.*" % entry):
+            (here / (record.parent.name + record.suffix)).write_bytes(record.read_bytes())
+        found = []
+        for cfg in sorted((printed / entry).glob("*.cfg")):
+            module = (cfg.parent / "FuzzInput.tla").read_text()
+            (here / "FuzzInput.tla").write_text(module)
+            (here / cfg.name).write_text(cfg.read_text())
+            ran = checkers.run(module, cfg.read_text())
+            for checker, (code, output) in zip(("tlc", "manyan"), ran):
+                (here / ("%s.%s.txt" % (cfg.stem, checker))).write_text("exit %d\n%s" % (code, output))
+            if entry not in known:
+                found.append((entry, module, cfg.read_text(), difference(*ran)))
+        return found
+
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "seeds.txt").write_text(seeds(corpus) + "\n")
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        return [run for found in pool.map(one, entries) for run in found]
+
+
 def find(a):
     fz, corpus = a.fuzztla.resolve(), a.corpus.resolve()
     checkers = Checkers(fz, a.manyan, a.tlc)
     known = attributed(fz, corpus)
     entries = {p.stem: p for p in disagreeing(corpus)}
     print("%d entries disagree, %d of them attributed by the triager" % (len(entries), len(known & entries.keys())))
-    paths = [p for stem, p in entries.items() if stem not in known][:a.entries]
     report = {"findings": [], "disagreeing": len(entries)}
-    if paths:
-        with tempfile.TemporaryDirectory() as out:
-            subprocess.run([fz / "bin/fuzztla", "print", "--corpus", corpus, "--output-dir", out, *paths])
-            inputs = [(f.parent.name, f.read_text(), c.read_text())
-                      for f in Path(out).glob("*/FuzzInput.tla") for c in sorted(f.parent.glob("*.cfg"))]
-        with ThreadPoolExecutor(os.cpu_count()) as pool:
-            differ = list(pool.map(lambda i: difference(*checkers.run(*i[1:])), inputs))
+    if entries:
+        with tempfile.TemporaryDirectory() as printed:
+            subprocess.run([fz / "bin/fuzztla", "print", "--corpus", corpus, "--output-dir", printed,
+                            *entries.values()])
+            runs = keep(a.entries_out.resolve(), checkers, corpus, entries, Path(printed), known)
         # The smallest module of each way to differ.
         groups = {}
-        for (entry, module, cfg), found in zip(inputs, differ):
+        for entry, module, cfg, found in runs:
             if found:
                 key = json.dumps(found)
                 if key not in groups or len(module) < len(groups[key][1]):
                     groups[key] = (entry, module, cfg)
         chosen = list(groups.values())[:a.groups]
-        print("%d reproduce, %d ways" % (sum(map(bool, differ)), len(groups)))
+        print("%d reproduce, %d ways" % (sum(bool(r[3]) for r in runs), len(groups)))
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             findings = pool.map(lambda g: (g[0], signed(checkers, g[1], g[2], a.seconds)), chosen)
             report["findings"] = [{**f, "entry": entry[:8], "campaign": a.name, "seeds": seeds(corpus)}
@@ -512,7 +536,7 @@ def main():
             p.add_argument("corpus", type=Path)
             p.add_argument("--out", type=Path, required=True)
             p.add_argument("--name", default="pbt", help="the campaign, for the issue")
-            p.add_argument("--entries", type=int, default=2000, help="disagreeing entries to rerun")
+            p.add_argument("--entries-out", type=Path, required=True, help="where each disagreeing entry goes")
             p.add_argument("--groups", type=int, default=16, help="ways to differ to minimise")
         if function in (find, file):
             p.add_argument("--seconds", type=int, default=600, help="to minimise one module")
