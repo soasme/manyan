@@ -473,6 +473,41 @@ manager).
 - Dependencies come through git, from git URLs (`git@` and `https`) and
   release tags.
 
+A spec that EXTENDS or INSTANCEs tlasm packages cannot be sent as a `.tla`
+file and a `.cfg` file alone. Whoever receives it, whether a model checker,
+a CI job or a person, must first resolve the dependencies, and may resolve
+different versions than the sender did. `tlasm.lock` pins them, but it is
+a recipe: using it takes the network, a client and the git hosts being up.
+A bundle is the finished thing, as the output of `npm pack` or a JavaScript
+bundler is for the JavaScript ecosystem.
+
+- One file holds the root module, its configuration, and every module it
+  needs, each dependency's at the exact version `tlasm.lock` pins, with the
+  hash of each file. Checking a bundle needs no network and no tlasm.
+- `manyan -bundle` makes one from a project, and a check takes a bundle
+  where it takes a module today. A bundle made from a lock that is out of
+  date is refused, as `-sync -locked` does.
+- To decide in the work:
+  - the format: an archive of the files as they are, or one flattened
+    `.tla` with the modules renamed. Renaming changes what a spec says, and
+    one archive keeps each file's own hash. A flat file is the one a checker
+    that knows nothing of bundles could read;
+  - whether standard modules go in the bundle or are named in it. Bundled
+    modules make a check independent of the checker's own; named ones keep a
+    bundle small and let TLC's, Apalache's and Manyan's differ as they do;
+  - how a bundle names its root module and its configuration, and which
+    configuration when a package lists several `models`;
+  - how a bundle links to its lock, so it can be rebuilt, and how the lock's
+    hashes and the bundle's agree.
+- A bundle that TLC and Apalache can read too would pass specs between
+  checkers, as the arena and tlaplus-mc-standalone do today by copying
+  directories. It goes into the standard, with `tlasm.json` and
+  `tlasm.lock`, so it is not Manyan's alone.
+
+Done when a bundle made on one machine checks on another with no network
+and no tlasm, with the same state counts, and a change to any dependency's
+file changes the bundle's hash.
+
 A model-checker manager installs and manages versions of TLA⁺ model
 checkers, much as rustup does for Rust. Today a user installs each checker,
 TLC, Apalache and the rest, by hand. With the manager, a project integrates
