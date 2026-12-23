@@ -286,7 +286,7 @@ class Checker:
             want = signature(tlc)
             found = {}
             for mode in modes:
-                found[mode] = self.mode(mode, directory, spec, tlc, want)
+                found[mode] = False if want["exit"] == "killed" else self.mode(mode, directory, spec, tlc, want)
             return tlc, found
 
     def mode(self, mode, directory, spec, tlc, want):
@@ -305,6 +305,8 @@ class Checker:
             options = ["-simulate", "num=4", "-depth", "8", "-seed", "1"]
             command += options
             want = signature(self.oracle(directory, options))
+            if want["exit"] == "killed":
+                return False
         elif mode == "sem":
             return self.judge(directory, tlc)
         output = self.run(directory, command, env)[0]
