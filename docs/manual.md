@@ -814,6 +814,7 @@ make fuzz-prove        # random expressions: TLAPS proves Manyan's value, or pro
 make fuzz-sem          # random expressions, Manyan's value against lean/'s semantics of TLA⁺ (needs Lean 4)
 make fuzz-grid         # each standard operator on each kind of value, by Manyan, TLC, and with -strict by lean/
 make fuzz-model        # random models, Manyan's verdict, counts and traces against lean/'s
+make fuzz-joints       # features forced together, errors in them: Manyan, lean/ and TLC (downloads it)
 make fuzz-model-simulate  # the same with -simulate: each error found is one, by a behavior of the spec
 make fuzz-model-symbolic  # the same, typed for Apalache, with -symbolic and a random -length
 make bench             # times Manyan against TLC; writes docs/benchmark.md
@@ -910,8 +911,15 @@ must be found, by a shortest behavior. A model `-symbolic` takes over
 error `-simulate` reports is one: a behavior of the specification at
 least as long as the shortest that shows it. `--keep DIR` keeps each
 failing model.
+`make fuzz-joints` puts features of the language together in one model,
+most with an expression that fails somewhere in it, and checks it three
+ways: Manyan's output against TLC's, and each one's verdict against
+`lean/`'s. It prints one model of each kind of disagreement, cut down
+while the disagreement holds. CI runs it every 6 hours
+(`.github/workflows/joints.yml`); `tests/fuzz_coverage.py` counts what
+of the grammar its models write.
 
-All ten take `RUNS=` (1000) and `SEED=` (1); a run with a seed is
+All of them take `RUNS=` (1000) and `SEED=` (1); a run with a seed is
 repeatable. A case any of them finds becomes a test in `tests/spec`.
 A test where TLC's verdict is wrong has a line `\* semantics: WHY`; its
 expected output is Manyan's, and the oracle does not run it.

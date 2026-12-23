@@ -56,6 +56,8 @@ ANY = [
     "<<{T}, {i}>>[1]",
     "[[a |-> {T}] EXCEPT !.a = @].a",
     "(CHOOSE {v} \\in {{{T}}} : TRUE)",
+    "(LET {v} == {{[w{v} \\in {{1}} |-> {T}]}} IN IF {v} = {v} THEN {T} ELSE {T})",
+    "(LET {v} == <<[w{v} \\in {{1}} |-> {T}], 1>> IN IF {v} = {v} THEN {T} ELSE {T})",
     "(LET {v}[w{v} \\in {{1}}] == {T} IN {v}[1])",
     "(IF PrintT({i}) THEN {T} ELSE {T})",
     "Print({i}, {T})",
@@ -130,6 +132,14 @@ Sum(S) == IF S = {} THEN 0 ELSE LET e == CHOOSE e \\in S : \\A f \\in S : e <= f
 RECURSIVE Rec(_)
 Rec(n) == IF n <= 0 THEN 0 ELSE Rec(n - 1)
 a !! b == a + 2 * b
+Never == 1 < 0
+Always == 0 < 1
+"""
+EXTENDED = """---- MODULE B ----
+EXTENDS Integers
+Old == 1
+Reads == Old
+====
 """
 INSTANCED = """---- MODULE N ----
 EXTENDS Integers
@@ -278,7 +288,8 @@ class Model:
             f = lambda: self.temporal(d + 1)
             forms += 2 * [
                 lambda: f"({f()} /\\ {f()})", lambda: f"({f()} \\/ {f()})", lambda: f"({f()} => {f()})", lambda: f"(~{f()})",
-                lambda: f"(FALSE /\\ {f()})", lambda: f"(TRUE => {f()})", lambda: f"(LET P{d} == {f()} IN P{d})",
+                lambda: f"(FALSE /\\ {f()})", lambda: f"(TRUE => {f()})",
+                lambda: f"({r.choice(['Never', 'Always', 'Lim = 1', 'Lim = 0', 'I!D = 1'])} /\\ {f()})", lambda: f"(LET P{d} == {f()} IN P{d})",
                 lambda: f"Id({f()})", lambda: f"(IF Lim = 0 THEN {f()} ELSE {f()})",
                 lambda: f"({p()} /\\ {f()})", lambda: f"({f()} <=> {f()})",
             ]
@@ -296,7 +307,7 @@ class Model:
         lim = str(r.randint(0, 1))
         replaced = self.chance(0.2, "replaced")
         if replaced:
-            form = r.choice(["definition", "operator", "constant", "instance", "bracket", "scoped"])
+            form = r.choice(["definition", "operator", "constant", "instance", "bracket", "scoped", "extended"])
             self.features.add(f"replacement {form}")
         symmetry = self.chance(0.12, "symmetry")
         if symmetry:
@@ -311,6 +322,8 @@ class Model:
         rep = ""
         if replaced:
             body = self.slot("replaced", "i", constant=True)
+            if r.random() < 0.5:
+                body = f"(({body} + I!{r.choice(['D', 'Uses'])}) % 3)"
             if form == "definition":
                 rep, line = f"Old == 0\nNew == {body}\nUse == Old\n", "CONSTANT Old <- New"
             elif form == "operator":
@@ -323,6 +336,9 @@ class Model:
                 rep, line = f"D == 0\nNew == {body}\nUse == D + I!Uses\n", "CONSTANT D <- New"
             elif form == "bracket":
                 rep, line = f"E == {body}\nUse == I!Uses\n", "CONSTANT D <- [N] E"
+            elif form == "extended":
+                # The replaced definition is one the module extends and instantiates too.
+                rep, line = f"J == INSTANCE B\nNew == (({body}) + J!Old) % 3\nUse == Old + J!Reads\n", "CONSTANT Old <- New"
             else:
                 rep, line = f"New == {body}\nUse == I!D + I!Uses\n", "CONSTANT D <- [N] New"
             cfg.append(line)
@@ -427,10 +443,11 @@ class Model:
                 f"\nStep(k) == IF k = 0 THEN A0 ELSE A{len(actions) - 1}\nU == [{universe}]\n" + "\n".join(defs) + "\n")
         extends = ["Integers", "Sequences", "FiniteSets", "TLC", "Bags"]
         extends += [m for m, ops in COMMUNITY.items() if re.search(rf"\b({'|'.join(ops)})\(", body)]
+        extends += ["B"] if "INSTANCE B" in body else []
         module = (f"---- MODULE M ----\nEXTENDS {', '.join(extends)}\nCONSTANTS {', '.join(constants)}\n"
                   f"VARIABLES {names}\n{body}{assume}====\n")
         options = [o for o in ["-continue", "-deadlock", "-difftrace", "-nowarning", "-view"] if r.random() < 0.06]
-        return {"M.tla": module, "N.tla": INSTANCED, "M.cfg": "\n".join(cfg) + "\n"}, options
+        return {"M.tla": module, "N.tla": INSTANCED, "B.tla": EXTENDED, "M.cfg": "\n".join(cfg) + "\n"}, options
 
 
 def model(seed, i):
