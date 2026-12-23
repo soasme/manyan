@@ -16,7 +16,9 @@ Unreleased:
 - After an error in an ACTION_CONSTRAINT the closing statistics said 0
   states left on queue, where TLC counts its queue (#214).
 - An error in a CONSTRAINT on an initial state, or in the VIEW of a
-  successor, left out the nested expressions TLC prints after it (#213).
+  successor, left out the nested expressions TLC prints after it (#213);
+  with -continue Manyan went on to check the properties, where TLC stops
+  (#219).
 - A temporal violation TLC reports after a successor that leaves a variable
   out, the finite counterexample its temporal checks stop at once the state
   is added, was missing (#215).

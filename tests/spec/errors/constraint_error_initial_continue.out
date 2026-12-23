@@ -1,0 +1,13 @@
+Error: Attempted to check equality of integer 0 with non-integer:
+"a"
+While working on the initial state:
+x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 9, column 9 to line 9, column 20 in constraint_error_initial_continue
+1. Line 7, column 6 to line 7, column 12 in constraint_error_initial_continue
+
+1 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
