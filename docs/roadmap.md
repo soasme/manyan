@@ -472,6 +472,8 @@ manager).
   package manager needs.
 - Dependencies come through git, from git URLs (`git@` and `https`) and
   release tags.
+- Workspaces, as in npm and Cargo: several packages in one repository share one
+  lock and depend on each other by path ([#251](https://github.com/soasme/manyan/issues/251)).
 
 A spec that EXTENDS or INSTANCEs tlasm packages cannot be sent as a `.tla`
 file and a `.cfg` file alone. Whoever receives it, whether a model checker,
