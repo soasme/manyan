@@ -1,0 +1,94 @@
+# The model fuzzer with three referees (tests/fuzz_joints.py): models that put
+# features together, errors in them, checked by Manyan, manyan-sem and TLC.
+# Every 6 hours, by hand, and by a push to a fuzz/ branch. The disagreements,
+# each as made and as minimised, and the grammar the models cover are
+# artifacts; the run fails on any disagreement.
+name: joints
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      runs: { description: "models per shard", default: "1000" }
+      seed: { description: "the first shard's seed", default: "" }
+  push:
+    branches: ["fuzz/**"]
+
+permissions:
+  contents: read
+
+env:
+  RUNS: ${{ inputs.runs || '1000' }}
+  SEED: ${{ inputs.seed }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: manyan-sem
+          test: false
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - run: make manyan tla-tools
+      - run: |
+          mkdir -p referees/community
+          cp manyan .lake/build/bin/manyan-sem .obj/tla/tla2tools.jar .obj/CommunityModules-*/modules.jar referees
+          unzip -q -j referees/modules.jar '*.tla' -d referees/community
+      - uses: actions/upload-artifact@v4
+        with: { name: referees, path: referees }
+
+  fuzz:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/download-artifact@v4
+        with: { name: referees, path: referees }
+      - run: |
+          chmod +x referees/manyan referees/manyan-sem
+          # A scheduled run takes new seeds: ten for each run of this workflow.
+          seed=$(( ${SEED:-$((GITHUB_RUN_NUMBER * 10))} + ${{ matrix.shard }} ))
+          tlc="java -Xmx1g -XX:+UseParallelGC -XX:ParallelGCThreads=2 -XX:TieredStopAtLevel=1 -cp $PWD/referees/tla2tools.jar:$PWD/referees/modules.jar tlc2.TLC"
+          mkdir findings
+          status=0
+          python3 tests/fuzz_joints.py referees/manyan --sem referees/manyan-sem --tlc "$tlc" --library referees/community \
+            --runs $RUNS --seed $seed --jobs 4 --keep findings | tee findings/seed-$seed.log || status=$?
+          python3 tests/fuzz_joints.py referees/manyan --runs $RUNS --seed $seed --write models
+          python3 tests/fuzz_coverage.py --tlc "$tlc" --jobs 4 models > findings/coverage-$seed.txt
+          exit $status
+        shell: bash -eo pipefail {0}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "joints-${{ matrix.shard }}", path: findings }
+
+  summary:
+    needs: fuzz
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "joints-*", path: all }
+      - run: |
+          cd all
+          {
+            grep -h 'random models' */seed-*.log || true
+            echo '```'
+            # One line for each way of disagreeing, with a model that shows it.
+            for s in */*/signature; do [ -f "$s" ] && printf '%s\t%s\n' "$(cat "$s")" "${s%/signature}"; done |
+              sort -t$'\t' -k1,2 -u
+            sed -n '/^models/,/^pairs/p;/accepted by SANY/,/^pairs/p' */coverage-*.txt | head -12
+            echo '```'
+          } | tee "$GITHUB_STEP_SUMMARY"
+        shell: bash -eo pipefail {0}
