@@ -41,6 +41,9 @@ Unreleased:
 - Constant definitions that call each other, as `D <- [N] E` where `E`
   calls `I!D`, overflowed Manyan's own stack (a crash, exit 139) where TLC
   reports its StackOverflowError (since 0.31.0 at least).
+- A filter of `[D -> {}]` over an infinite `D` (`{f \in [Nat -> {}] : P}`)
+  failed to enumerate `D`, where TLC gives `{}`: the filter now asks, as
+  enumerating the set does, whether it is empty first (#254).
 
 2026-12-23 0.35.0:
 
