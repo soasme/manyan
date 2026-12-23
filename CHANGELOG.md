@@ -26,6 +26,8 @@ Unreleased:
 - WF_v(A) or SF_v(A) where A leaves a variable of v without a next value
   failed as an undefined identifier, where TLC gives its own error, at v
   (#205).
+- With -view, a VIEW and an ALIAS, a trace printed each state as the view,
+  where TLC prints the alias (#217).
 
 2026-12-23 0.35.0:
 

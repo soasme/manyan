@@ -20026,10 +20026,12 @@ static int fprint_shown(FILE *f, Value **st) {
     return 1;
 }
 
-/* With -view, a reported state as its view's value: returns whether it
-   printed it. */
+static int alias_name;   /* the ALIAS, 0 if none */
+
+/* With -view, a reported state as its view's value, but for an ALIAS, which
+   TLC prints instead: returns whether it printed it. */
 static int print_shown(Value **st) {
-    if (!view_trace || !view_expr) return 0;
+    if (!view_trace || !view_expr || alias_name) return 0;
     if (fprint_shown(stdout, st)) puts("");
     return 1;
 }
@@ -20364,7 +20366,6 @@ static Def *late_def(int name, const char *role, Buf *why) {
     return NULL;
 }
 
-static int alias_name;   /* the ALIAS, 0 if none */
 static Expr *unfold(Expr *e);
 
 /* The expression e's value is of, through definitions, LETs and instances
@@ -20530,7 +20531,7 @@ static void print_numbered(int number, int action, Value **st, Value **prev, Val
     numbered_text.n = 0;
     if (numbered_text.s) numbered_text.s[0] = 0;
     /* With -difftrace TLC prints a state after another as what changed, not as the view. */
-    int diff = diff_trace && prev && !alias_name, shown = view_trace && view_expr && !diff;
+    int diff = diff_trace && prev && !alias_name, shown = view_trace && view_expr && !alias_name && !diff;
     if (!diff && !shown) trace_state_text(&numbered_text, st, next, number, diff_trace && prev);
     begin_message(2217, M_STATE);
     printf("%d: ", number);
