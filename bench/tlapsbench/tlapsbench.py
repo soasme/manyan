@@ -61,19 +61,20 @@ def module(rel, corpus, lib, tmp):
     if code != 0:
         return row | {"compile": "no-file", "reason": f"prove exit {code}: " + read(gen)[:300]}
     text = read(gen)
+    ns = re.search(r"^namespace (\S+)", text, re.M)  # the file's names are in it
     names = re.findall(r"^theorem (\S+)_holds\b", text, re.M)
     with open(gen, "a") as f:
-        f.writelines(f"#print axioms {n}_holds\n" for n in names)
+        f.writelines(f"#print axioms {ns.group(1) + '.' if ns else ''}{n}_holds\n" for n in names)
     code, row["compile_s"], row["compile_mb"] = sh(["lean", "-M", str(COMPILE_MB), gen], COMPILE_CAP, os.path.join(tmp, "compile"))
     log = read(os.path.join(tmp, "compile"))
-    axioms = dict(re.findall(r"'(\S+)_holds' depends on axioms: \[(.*)\]", log))
+    axioms = dict(re.findall(r"'(?:\S+\.)?(\S+)_holds' depends on axioms: \[(.*)\]", log))
     row["proved"] = sorted(n for n, a in axioms.items() if "sorryAx" not in a)
     row["theorem_names"] = names
     row["open_steps"] = log.count("declaration uses 'sorry'") + log.count("declaration uses `sorry`")
     row["errors"] = len(re.findall(r"^\S+:\d+:\d+: error", log, re.M))
     if code == "timeout":
         row["compile"] = "timeout"
-    elif "out of memory" in log.lower() or "memory" in log.lower() and code != 0 and not row["errors"]:
+    elif "out of memory" in log.lower():
         row["compile"] = "oom"
     else:
         row["compile"] = "ok" if row["errors"] == 0 else "errors"
