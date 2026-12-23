@@ -36600,9 +36600,26 @@ static Successors *real_succ;   /* each state's, for the atoms set up */
 static int nreal_succ;
 static List real_found;
 
+/* Whether the model leaves out the step to gen_target. One whose constraint
+   fails to evaluate is kept: the search failed on it, as liveness is
+   checked up to the error. */
+static int left_out(void) {
+    EvalState es = eval_save();
+    Check *check = error_check;
+    Value **st = error_state;
+    volatile int out = 0;
+    sigjmp_buf here;
+    handler = &here;
+    silent_errors = 1;
+    if (!sigsetjmp(here, 0)) out = check_list(constraints, nconstraints, gen_target) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, gen_target) >= 0;
+    eval_restore(es);
+    error_check = check, error_state = st;   /* the search's error's, which its trace ends in */
+    return out;
+}
+
 static int real_emit(void) {
     for (int i = 0; i < nvars; i++) if (!gen_target[i]) return 0;
-    if (check_list(constraints, nconstraints, gen_target) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, gen_target) >= 0) return 0;   /* the model leaves it out */
+    if (left_out()) return 0;
     list_add(&real_found, (Value *)memcpy(NEWN(Value *, nvars), gen_target, sizeof(Value *) * (size_t)nvars));
     return 0;
 }
