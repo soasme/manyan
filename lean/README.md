@@ -1299,7 +1299,8 @@ integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
 rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
-its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
+its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since
+(an operator by its symbol, `DEF **`; `tests/prove/OpSym`);
 the others are opaque, and INV1's `QED` needs `DEF` of the names its
 claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
