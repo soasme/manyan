@@ -1457,8 +1457,10 @@ A module whose first `EXTENDS` has instances (`X_proof` over `X`) is read
 with `X` written in its place (`splice`, `Spec/Splice.lean`; `modSem_splice`,
 where `splices?` holds: what `X` extends and instantiates is plain, neither
 module has anything `LOCAL`, `X`'s instances are named, and `X` mentions no
-name the module's other `EXTENDS` export; `tests/prove/Splice`). Not yet: an
-`X` with instances that is extended after another module.
+name the module's other `EXTENDS` export; `tests/prove/Splice`). When the
+spliced module then reaches a plain module twice, `inline` is applied to it
+as well (`tests/prove/SpliceInline`). Not yet: an `X` with instances that is
+extended after another module.
 
 Not yet, so of TLAPS-Bench's twelve modules that would list a definition twice
 only `Consensus/Voting` is read whole: one where `X` also lists a definition
