@@ -38,10 +38,11 @@ jobs:
           /usr/bin/time -v "$GITHUB_WORKSPACE/.lake/build/bin/manyan-sem" -DTLA-Library="$GITHUB_WORKSPACE/../lib" prove Voting.tla > "$GITHUB_WORKSPACE/out/Voting.lean" 2> "$GITHUB_WORKSPACE/out/gen.time" || true
           grep -E "Elapsed|Maximum resident" "$GITHUB_WORKSPACE/out/gen.time"
           wc -c "$GITHUB_WORKSPACE/out/Voting.lean"
-      - name: compile, no cap, profiled
+      - name: compile, no cap, probed
         run: |
           eval "$(lake env printenv | sed -n 's/^LEAN_PATH=\(.*\)/export LEAN_PATH="\1"/p')"
-          /usr/bin/time -v timeout 5400 lean -M 14000 -Dprofiler=true -Dprofiler.threshold=2000 out/Voting.lean > out/nocap.log 2> out/nocap.time || true
+          python3 .github/tb-probe.py out/Voting.lean out/VotingP.lean
+          /usr/bin/time -v timeout 5400 lean -M 14000 out/VotingP.lean > out/nocap.log 2> out/nocap.time || true
           grep -E "Elapsed|Maximum resident|Exit" out/nocap.time
           grep -c error out/nocap.log || true
       - name: compile, -M 2500
@@ -52,7 +53,7 @@ jobs:
           grep -c "excessive memory" out/cap.log || true
       - if: always()
         run: |
-          { echo '```'; grep -hE "Elapsed|Maximum resident" out/*.time; echo '```'; head -c 6000 out/nocap.log; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; grep -hE "Elapsed|Maximum resident" out/*.time; echo '```'; grep -E 'error|PROBE' out/nocap.log | tail -n 40 | cut -c1-200; } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
