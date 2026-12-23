@@ -32206,6 +32206,164 @@ static int trace_named(void) {
     return 1;
 }
 
+/* -validateTrace's report of where the trace stops: the trace's next
+   state, an event, against the successors of the states its first states
+   matched (the initial states where none did). By field of the event,
+   whether some successor has it; by action, its successors and the
+   closest of them, the one differing in the fewest fields. */
+static struct { Value *event; int *var, *held, nsucc, repeats, *succs, *misses; Value ***closest; } miss;
+static const char *validate_report;   /* -validateReport: where the report is written, as JSON */
+static void value_json(Buf *b, Value *v);
+
+/* The field of event that names variable k, -1 if none. */
+static int event_field(Value *event, int k) {
+    for (int i = 0; i < event->n; i++)
+        if (event->u.fcn.keys[i]->kind == V_STR && !strcmp(S(event->u.fcn.keys[i]->u.i), S(vars[k]->name))) return i;
+    return -1;
+}
+
+/* What the event has for field i, read as state st has its variable. */
+static Value *miss_wanted(int i, Value **st) { return trace_read(miss.event->u.fcn.vals[i], st[miss.var[i]]); }
+
+static int miss_emit(void) {
+    Value **st = memcpy(alloc_raw(sizeof(Value *) * (size_t)nvars), succ, sizeof(Value *) * (size_t)nvars);
+    int a = gen_init ? nactions : cur_action, misses = 0;
+    for (int i = 0; i < miss.event->n; i++) {
+        int ok = miss.var[i] < 0 || (st[miss.var[i]] && veq(miss_wanted(i, st), st[miss.var[i]]));
+        miss.held[i] |= ok, misses += !ok;
+    }
+    miss.nsucc++, miss.succs[a]++;
+    if (!miss.closest[a] || misses < miss.misses[a]) miss.closest[a] = st, miss.misses[a] = misses;
+    return 0;
+}
+
+/* Fills miss from the successors of the states lo to hi - 1, or of the initial states if lo is -1. */
+static void miss_collect(Value *event, int lo, int hi) {
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    Arena *saved_arena = arena;
+    Value **saved = cur_state;
+    arena = &perm_arena;
+    miss.event = event;
+    miss.var = NEWN(int, event->n + 1), miss.held = NEWN(int, event->n + 1);
+    miss.succs = NEWN(int, nactions + 1), miss.misses = NEWN(int, nactions + 1), miss.closest = NEWN(Value **, nactions + 1);
+    for (int i = 0; i < event->n; i++) {
+        const char *name = event->u.fcn.keys[i]->kind == V_STR ? S(event->u.fcn.keys[i]->u.i) : "";
+        int k = 0;
+        while (k < nvars && strcmp(S(vars[k]->name), name)) k++;
+        miss.var[i] = k < nvars ? k : -1;
+    }
+    sigjmp_buf here;
+    handler = &here;
+    if (!sigsetjmp(here, 0)) {
+        gen_emit = miss_emit;
+        if (lo < 0) {
+            memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+            cur_state = gen_target = succ, next_state = NULL, gen_init = 1;
+            gen(init_expr, root_ctx, NULL);
+            gen_init = 0;
+        }
+        for (int s = lo; s >= 0 && s < hi; s++) {
+            Value **from = decode_state(s);
+            cur_state = from;
+            miss.repeats |= n_tracematch(NULL, &event, (Ctx){0}) == TRUEV;
+            for (int a = 0; a < nactions; a++) {
+                cur_state = from, cur_action = a;
+                memset(succ, 0, sizeof(Value *) * (size_t)nvars);
+                next_state = gen_target = succ;
+                gen(actions[a].e, actions[a].c, NULL);
+            }
+        }
+    }
+    handler = NULL, gen_init = 0;
+    cur_state = saved, next_state = NULL, arena = saved_arena;
+    eval_restore(es);
+    error_restore(&er);
+}
+
+static const char *action_name(int action) { return action < 0 ? "Initial predicate" : S(actions[action].name); }
+
+/* The variables of the state a step reached that its event does not name: what the spec chose. */
+static void chosen_text(Buf *b, Value *event, Value **st) {
+    const char *sep = "";
+    for (int k = 0; k < nvars; k++)
+        if (event_field(event, k) < 0) buf_printf(b, "%s%s = %s", sep, S(vars[k]->name), pretty(st[k])), sep = ", ";
+}
+
+/* The report after the behavior: the steps matched and what the spec chose in each, the trace's next state, and its successors. */
+static void miss_text(Value *trace, int *path, int n, int level) {
+    Buf b = {0};
+    value_json(&b, miss.event);
+    printf("The trace's state %d is %s.\n", level + 1, b.s);
+    for (int i = 0; i < n; i++) {
+        b.n = 0, b.s[0] = 0;
+        chosen_text(&b, trace->u.fcn.vals[i], decode_state(path[i]));
+        printf("%s  %d %s%s%s\n", i ? "" : "Steps matched, and what the spec chose:\n", i + 1, action_name(state_action(path[i])), *b.s ? ": " : "", b.s);
+    }
+    xfree(b.s);
+    if (!miss.nsucc) printf(level ? "No matched state has a successor.\n" : "The specification has no initial state.\n");
+    for (int a = 0; a <= nactions; a++) {
+        if (!miss.succs[a]) continue;
+        printf("%s, %d %s%s, the closest differing in", action_name(a == nactions ? -1 : a), miss.succs[a], a == nactions ? "initial state" : "successor", miss.succs[a] == 1 ? "" : "s");
+        const char *sep = " ";
+        for (int i = 0; i < miss.event->n; i++)
+            if (miss.var[i] >= 0 && !veq(miss_wanted(i, miss.closest[a]), miss.closest[a][miss.var[i]]))
+                printf("%s%s: the spec has %s, the trace %s", sep, S(vars[miss.var[i]]->name), pretty(miss.closest[a][miss.var[i]]), pretty(miss_wanted(i, miss.closest[a]))), sep = "; ";
+        printf("\n");
+    }
+    const char *sep = "No successor has the trace's ";
+    for (int i = 0; i < miss.event->n; i++)
+        if (miss.var[i] >= 0 && !miss.held[i] && miss.nsucc) printf("%s%s", sep, S(vars[miss.var[i]]->name)), sep = ", ";
+    if (*sep == ',') printf(".\n");
+    else if (miss.nsucc) printf("Some successor has each variable as the trace does, but none has all.\n");
+    if (miss.repeats)
+        printf("Hint: the trace repeats state %d, and no action of Next leaves it unchanged. A trace's steps are Next's: add a stuttering action to Next, or leave the repeated state out of the trace.\n", level);
+}
+
+/* The same report as JSON, in the file -validateReport names. */
+static void miss_json(Value *trace, int *path, int n, int level, int valid) {
+    Buf b = {0};
+    buf_printf(&b, "{\"valid\":%s,\"trace_states\":%d,\"matched_states\":%d,\"steps\":[", valid ? "true" : "false", trace->n, level);
+    for (int i = 0; i < n; i++) {
+        Value **st = decode_state(path[i]);
+        buf_printf(&b, "%s{\"state\":%d,\"action\":", i ? "," : "", i + 1);
+        value_json(&b, mk_str(intern(action_name(state_action(path[i])))));
+        buf_puts(&b, ",\"chosen\":{");
+        const char *sep = "";
+        for (int k = 0; k < nvars; k++)
+            if (event_field(trace->u.fcn.vals[i], k) < 0) buf_puts(&b, sep), value_json(&b, mk_str(vars[k]->name)), buf_puts(&b, ":"), value_json(&b, st[k]), sep = ",";
+        buf_puts(&b, "}}");
+    }
+    buf_puts(&b, "]");
+    if (!valid) {
+        buf_printf(&b, ",\"stopped_at\":%d,\"event\":", level + 1);
+        value_json(&b, miss.event);
+        buf_printf(&b, ",\"successors\":%d,\"repeats_state\":%s,\"no_successor_has\":[", miss.nsucc, miss.repeats ? "true" : "false");
+        const char *sep = "";
+        for (int i = 0; i < miss.event->n; i++)
+            if (miss.var[i] >= 0 && !miss.held[i] && miss.nsucc) buf_puts(&b, sep), value_json(&b, mk_str(vars[miss.var[i]]->name)), sep = ",";
+        buf_puts(&b, "],\"actions\":[");
+        sep = "";
+        for (int a = 0; a <= nactions; a++) {
+            if (!miss.succs[a]) continue;
+            buf_printf(&b, "%s{\"action\":", sep), value_json(&b, mk_str(intern(action_name(a == nactions ? -1 : a)))), buf_printf(&b, ",\"successors\":%d,\"differs\":[", miss.succs[a]);
+            const char *dsep = "";
+            for (int i = 0; i < miss.event->n; i++) {
+                int k = miss.var[i];
+                if (k < 0 || veq(miss_wanted(i, miss.closest[a]), miss.closest[a][k])) continue;
+                buf_printf(&b, "%s{\"variable\":", dsep), value_json(&b, mk_str(vars[k]->name)), buf_puts(&b, ",\"spec\":"), value_json(&b, miss.closest[a][k]);
+                buf_puts(&b, ",\"trace\":"), value_json(&b, miss_wanted(i, miss.closest[a])), buf_puts(&b, "}"), dsep = ",";
+            }
+            buf_puts(&b, "]}"), sep = ",";
+        }
+        buf_puts(&b, "]");
+    }
+    buf_puts(&b, "}\n");
+    FILE *f = fopen(validate_report, "w");
+    if (!f || fputs(b.s, f) == EOF || fclose(f)) fprintf(stderr, "manyan: cannot write %s\n", validate_report);
+    xfree(b.s);
+}
+
 /* -validateTrace's verdict, as the search ends: the deepest level with a
    state its line of the trace matches is the trace's prefix the spec
    explains. Returns the exit status, 0 if it explains the whole trace. */
@@ -32221,17 +32379,25 @@ static int trace_verdict(void) {
     }
     cur_state = saved;
     level++;   /* the level of the state found */
-    if (found >= 0 && level == trace->n) {
-        printf("The trace's %d states are a behavior of the specification.\n", trace->n);
-        return MANYAN_OK;
+    int valid = found >= 0 && level == trace->n, n = 0, *path = NULL;
+    if (found >= 0) {
+        for (int s = found; s >= 0; s = states[s].parent) n++;
+        path = NEWN(int, n);
+        for (int s = found, k = n; s >= 0; s = states[s].parent) path[--k] = s;
     }
-    if (found < 0) {
-        printf("Error: No initial state of the specification is the trace's first state.\n");
-        return MANYAN_VIOLATION_SAFETY;
+    if (valid) printf("The trace's %d states are a behavior of the specification.\n", trace->n);
+    else if (found < 0) printf("Error: No initial state of the specification is the trace's first state.\n");
+    else {
+        printf("Error: No behavior of the specification has the trace's first %d states.\n", level + 1);
+        print_trace(found, NULL, 0);
     }
-    printf("Error: No behavior of the specification has the trace's first %d states.\n", level + 1);
-    print_trace(found, NULL, 0);
-    return MANYAN_VIOLATION_SAFETY;
+    if (!valid && trace->n) {
+        int lo = found < 0 ? -1 : level_at[level - 1], hi = found < 0 ? 0 : level < nlevels ? level_at[level] : nstates;
+        miss_collect(trace->u.fcn.vals[found < 0 ? 0 : level], lo, hi);   /* the event after the last matched */
+        miss_text(trace, path, n, found < 0 ? 0 : level);
+    }
+    if (validate_report && (valid || trace->n)) miss_json(trace, path, n, found < 0 ? 0 : level, valid);
+    return valid ? MANYAN_OK : MANYAN_VIOLATION_SAFETY;
 }
 
 /* Breadth-first search (§10.4). Returns the exit status. */
@@ -52236,6 +52402,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             o->load_trace = argv[i += 2];
         }
         else if (!strcmp(argv[i], "-validateTrace") && i + 1 < argc) o->validate_trace = argv[++i];
+        else if (!strcmp(argv[i], "-validateReport") && i + 1 < argc) validate_report = argv[++i];
         else if (!strcmp(argv[i], "-checkpoint") && i + 1 < argc) {
             char *end, *n = argv[++i];
             o->checkpoint = strtod(n, &end);

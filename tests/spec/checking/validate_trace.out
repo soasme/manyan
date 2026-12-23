@@ -4,3 +4,5 @@ Model checking completed. No error has been found.
 8 states generated, 6 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 5.
 exit 0
+--- report.json
+{"valid":true,"trace_states":5,"matched_states":5,"steps":[{"state":1,"action":"Initial predicate","chosen":{"got":{"#set":[]}}},{"state":2,"action":"Send","chosen":{"q":[1],"got":{"#set":[]}}},{"state":3,"action":"Send","chosen":{"q":[1,2],"sent":2,"got":{"#set":[]}}},{"state":4,"action":"Recv","chosen":{"sent":2}},{"state":5,"action":"Recv","chosen":{"sent":2}}]}

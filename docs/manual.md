@@ -122,6 +122,7 @@ those given, read and written in memory).
 | `-noGenerateSpecTEBin`, `-noTEBin` | write the trace spec without its behavior's JSON |
 | `-loadTrace json FILE` | check only the behavior FILE holds, as `-dumpTrace json` or the trace spec writes it, as TLC's: the states found must be its states, level by level, through `_JsonTrace`'s constraint, and its view, unless the configuration has a `VIEW`; a lasso's last state is told apart from the one it returns to by that view, so the property it violates is violated again |
 | `-validateTrace FILE` | check that the spec has a behavior whose states are the trace's in FILE, ndJSON or ITF, each naming some variables ([trace validation](#trace-validation)) |
+| `-validateReport FILE` | with `-validateTrace`, write its report to FILE as JSON ([trace validation](#trace-validation)) |
 | `-mcp` | serve the Model Context Protocol over standard input and output, alone on the command line ([MCP](#mcp)) |
 | `-maxSetSize N` | fail to build a set of more than N elements (10^6), as TLC: `Attempted to construct a set with too many elements (>N).`, where TLC builds the set, enumerating it; a set it only counts or tests, as an interval or `SUBSET S` compared, is not bounded. Rebuilding a trace, an action with more than N successors from one of its states fails as TLC's does, `Too many possible next states for the last state in the trace.` |
 | `-coverage N` | print TLC's coverage statistics every N minutes, the first 3 seconds in, and as the check ends (with `-tool` each line a message): each variable's distinct values, as TLC's HyperLogLog estimates them; for `Init` and each action the states generated and found; and for them, the invariants, the constraints and the implied properties, how often each operator application in them was evaluated, a definition's body under each call, indented as TLC nests them. The counts are TLC's, but for the second count of a line within (`N:M`), what TLC's values cost as it enumerates them: Manyan's are a function's constructor, a set written out and `[S -> T]` enumerated, and where TLC has other costs it prints the lines below that Manyan leaves folded. At an error the counts are those up to it: TLC's also count its search for the behavior's steps. With workers, each counts what it evaluates and Manyan sums the counts as each level ends, so they are the same for every N, but for one worker with `SYMMETRY`, `VIEW` or `-continue`; simulating, the variables are not counted, as TLC; the symbolic checker has none |
@@ -357,6 +358,32 @@ keeps. A trace of events, not states, maps each event to the variables
 it shows; a mapping beyond that, as an event naming an action, is
 written in TLA⁺ as TLC's trace validation does, with `Json`'s
 `ndJsonDeserialize`.
+
+When no behavior matches, the report follows the behavior it prints, the
+one that has the most states of the trace. It gives the trace's next
+state, each step matched with its action and the variables the trace did
+not name, which the spec chose, and what the spec could do at the step
+that failed: for each action, its successors from the states that matched
+and the variables where the closest differs from the trace, and the
+variables of the trace's state that no successor has. It adds a hint where the
+trace repeats a state that `Next` does not leave unchanged. These lines
+are Manyan's: TLC has no `-validateTrace`.
+
+```
+The trace's state 3 is {"got":[2]}.
+Steps matched, and what the spec chose:
+  1 Initial predicate: got = {}
+  2 Send: q = <<1>>, got = {}
+Send, 1 successor, the closest differing in got: the spec has {}, the trace {2}
+Recv, 1 successor, the closest differing in got: the spec has {1}, the trace {2}
+No successor has the trace's got.
+```
+
+`-validateReport FILE` writes the same report as JSON, for a passing trace
+too: `valid`, `steps` (each its `action` and the `chosen` variables), and
+when invalid `stopped_at` (the trace's state that no step reaches),
+`event`, `no_successor_has`, and `actions`, each with its `successors` and
+where the closest `differs`. Values are written as ITF writes them.
 
 ## Model-based testing
 
