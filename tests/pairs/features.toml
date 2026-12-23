@@ -126,7 +126,8 @@ off = {}
 constant = { cfg = 'Lim <- LimR' }
 calls_original = { cfg = 'Ok <- Bad' }
 scoped_constant = { cfg = 'Lim <- [{helper}] LimR', needs = { instance = ["extends", "named", "unnamed", "substitution"] } }
-scoped_calls_original = { cfg = 'Ok <- [{helper}] Bad', needs = { instance = ["extends", "named", "unnamed", "substitution"] } }
+scoped_calls_original = { cfg = 'Ok <- [{helper}] Bad', needs = { instance = ["unnamed"] } }
+recursing_original = { cfg = 'Ok <- [{helper}] Bad', needs = { instance = ["extends", "named", "substitution"] }, excluded = "TLC recurses until its stack overflows, so the run reaches nothing else" }
 
 [instance]
 none = {}

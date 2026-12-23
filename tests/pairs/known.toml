@@ -17,7 +17,7 @@ differs = ["error"]
 
 [[bug]]   # a runaway recursion: exit 75, not TLC's 255
 issue = 226
-when = { replacement = "scoped_calls_original", instance = ["extends", "named", "substitution"] }
+when = { replacement = "recursing_original" }
 differs = ["exit", "error"]
 exit = ["255", "75"]
 
