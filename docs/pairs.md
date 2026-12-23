@@ -15,8 +15,9 @@ python3 tests/pairs/pairs.py run --tlc "java -cp tla2tools.jar tlc2.TLC" --shard
 python3 tests/pairs/pairs.py report shard-*.json --out coverage.json --docs docs/pairs.md
 ```
 
-The table below is from the run of commit c5e190e16 (next-0.36 at 9d0b3348b). A
-failing pair is one a filed failure needs.
+The table below is from the first run (commit c5e190e16, next-0.36 at
+9d0b3348b). That run counted as covered some features an error had kept TLC from
+reaching, and its failing pairs include differences since traced to the runner.
 
 <!-- table -->
 

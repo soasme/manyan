@@ -58,6 +58,7 @@ quantifier = { code = 'IF \E a4 \in {0, 1} : a4 = {l} THEN {l} ELSE 0' }
 operator_argument = { code = 'Pass({l})', defs = 'Pass(a) == a + 0' }
 record = { code = '[f |-> {l}].f' }
 tuple = { code = '<<{l}, 0>>[1]' }
+compared_function = { code = '(LET S == {{[c1 \in {0} |-> {l}]}} IN IF S = S THEN <<{i} % 2>> ELSE <<0>>)[1]' }
 instance_operator = { code = 'B!Id({l})', needs = { instance = ["extends", "named", "substitution"] } }
 
 [place]                       # group "place": where the specification evaluates it
@@ -68,6 +69,8 @@ invariant = {}
 property = { needs = { property = ["invariant_holds", "invariant_violated", "action_holds", "action_violated", "always_eventually", "never", "leadsto_holds", "leadsto_violated", "eventually", "stabilizes", "false_conjunct"] } }
 fairness = { needs = { fairness = ["weak", "strong"] } }
 enabled = {}
+next_and_property = { needs = { property = ["action_holds", "action_violated", "always_eventually", "never", "leadsto_holds", "leadsto_violated", "eventually", "stabilizes"] } }
+next_and_fairness = { needs = { fairness = ["weak", "strong"] } }
 constraint = { needs = { constraint = ["on", "cuts"] } }
 action_constraint = { needs = { action_constraint = ["on", "cuts"] } }
 view = { needs = { view = ["on"] } }
@@ -92,6 +95,7 @@ refinement_holds = { property = 'R!ASpec', defs = 'R == INSTANCE Abs WITH a <- x
 refinement_violated = { property = 'R!BadSpec', defs = 'R == INSTANCE Abs WITH a <- x' }
 false_conjunct = { property = '[](x < 7 /\ {q}) /\ x = 7' }
 literal_false = { property = '[](x < 7) /\ FALSE', excluded = "TLC refuses it as trivially false before it explores" }
+constant_false = { property = 'Never /\ [](x < 7)', defs = 'Never == 1 < 1', excluded = "TLC refuses it as trivially false before it explores" }
 plus_arrow = { property = '[](x < 7) -+-> [](x >= 0)', excluded = "TLC cannot handle -+->" }
 
 [fairness]                    # group "properties"

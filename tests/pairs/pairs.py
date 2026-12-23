@@ -152,7 +152,8 @@ def render(spec, name="P"):
         return f"{expr(i)} = {i} % 2"
 
     def q(at, i="x"):
-        return right(i) if place == at else "TRUE"
+        return right(i) if place in (at, "next_and_" + at) else "TRUE"
+    in_next = place == "next" or place.startswith("next_and_")
 
     on = lambda f: spec[f] != DEFAULT[f]
     symmetry = on("symmetry")
@@ -177,7 +178,7 @@ def render(spec, name="P"):
         lines += value(factor).get("defs", "").splitlines()
     init = ["x = 0", f"y = {expr('1') if place == 'init' else 0}"] + [right("1")] * (place == "init") + ["z \\in S"] * symmetry
     step = ["Ok(x)"] + [right()] * (place == "guard") + ["x' = x + 1",
-            f"y' = {expr('x') if place == 'next' else 'x % 2'}"] + [right()] * (place == "next") + ["z' \\in S \\ {z}"] * symmetry
+            f"y' = {expr('x') if in_next else 'x % 2'}"] + [right()] * in_next + ["z' \\in S \\ {z}"] * symmetry
     reset = ["~Ok(x)", "x' = 0", "y' = y"] + ["UNCHANGED z"] * symmetry
     lines.append("vars == <<x, y" + (", z" if symmetry else "") + ">>")
     lines.append("Init == " + " /\\ ".join(init))
