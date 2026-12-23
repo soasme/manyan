@@ -4,11 +4,6 @@
 # any other. Remove an entry when its issue is fixed: the report says which
 # fail no longer.
 
-[[bug]]   # a cfg replacement ignored for an unnamed INSTANCE's definition
-issue = 224
-when = { replacement = "calls_original", instance = "unnamed" }
-differs = ["exit", "error", "distinct"]
-
 [[bug]]   # a failing Assert exits 255, not 14, outside Next
 issue = 225
 when = { error = "assert_false", place = ["invariant", "enabled", "property", "next_and_property", "constraint", "action_constraint", "view"] }
