@@ -4,6 +4,9 @@
 name: tb-recdepth
 
 on:
+  push:
+    branches: [tb-paxos]
+    paths: [".github/workflows/tb-recdepth.yml"]
   workflow_dispatch:
 
 permissions:
