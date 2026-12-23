@@ -292,7 +292,7 @@ class Checker:
     def mode(self, mode, directory, spec, tlc, want):
         if mode == "validate":
             return self.validate(directory, spec)
-        command, env = [self.manyan], ()
+        command, env, oracle = [self.manyan], (), tlc
         if mode == "workers":
             command = [self.parallel, "-workers", "4"]
         elif mode == "jit":
@@ -304,8 +304,11 @@ class Checker:
         elif mode == "simulate":
             options = ["-simulate", "num=4", "-depth", "8", "-seed", "1"]
             command += options
-            want = signature(self.oracle(directory, options))
-            if want["exit"] == "killed":
+            oracle = self.oracle(directory, options)
+            want = signature(oracle)
+            # TLC's simulator crashing, as after a violation: nothing to compare.
+            if want["exit"] == "killed" or "NullPointerException" in oracle or \
+                    re.search(r"^Error: (Invariant|Deadlock|Temporal)(.*\n)+Error: TLC threw an unexpected", oracle, re.M):
                 return False
         elif mode == "sem":
             return self.judge(directory, tlc)
@@ -325,7 +328,7 @@ class Checker:
         if not differs:
             return None
         return {"differs": differs, "tlc": {k: want[k] for k in differs}, "manyan": {k: got[k] for k in differs},
-                "output": output[-3000:], "oracle": tlc[-3000:]}
+                "output": output[-3000:], "oracle": oracle[-3000:]}
 
     def validate(self, directory, spec):
         """-validateTrace on a behavior TLC prints, which it must take, and on the
@@ -336,7 +339,9 @@ class Checker:
             other = Path(tmp)
             shutil.copytree(directory, other, dirs_exist_ok=True)
             module, cfg = (other / "P.tla").read_text().split("\n====\n")
-            cfg = [l for l in cfg.splitlines() if not l.startswith(("INVARIANT", "PROPERTY", "ALIAS", "POSTCONDITION"))]
+            # CONSTRAINT goes too: TLC's behavior may end in a state outside it.
+            left = ("INVARIANT", "PROPERTY", "ALIAS", "POSTCONDITION", "CONSTRAINT")
+            cfg = [l for l in cfg.splitlines() if not l.startswith(left)]
             (other / "P.tla").write_text(module + "\nTraced == x < 1\n====\n")
             (other / "P.cfg").write_text("\n".join(cfg + ["INVARIANT Traced"]) + "\n")
             command = self.tlc + ["-workers", "1", "-dumpTrace", "json", "trace.json"]
@@ -377,6 +382,8 @@ def classify(spec, tlc):
     """Which features of spec TLC's run reached: all, but those it did not."""
     errors = [l for l in tlc.splitlines() if l.startswith("Error: ") and not VERDICT.match(l)]
     exit_ = signature(tlc)["exit"]
+    if "The spec is trivially false" in tlc:   # TLC's answer to this property
+        return [("property", spec["property"])], "verdict"
     if exit_ in ("150", "151", "killed") or "cannot handle the temporal formula" in tlc:
         return [], "rejected"
     if errors and spec["error"] == "none":

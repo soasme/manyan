@@ -1,0 +1,20 @@
+# Failures already filed. pairs.py counts a failing spec that has `when`'s
+# values, in one of `modes` (all where left out), under `issue`, and fails on
+# any other. Remove an entry when its issue is fixed: the report says which
+# fail no longer.
+
+[[bug]]   # a cfg replacement ignored for an unnamed INSTANCE's definition
+issue = 224
+when = { replacement = "calls_original", instance = "unnamed" }
+
+[[bug]]   # a failing Assert exits 255, not 14, outside Next
+issue = 225
+when = { error = "assert_false", place = ["invariant", "enabled", "property", "constraint", "action_constraint", "view"] }
+
+[[bug]]   # an error in CONSTRAINT, ACTION_CONSTRAINT or VIEW wrapped as unexpected
+issue = 212
+when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero"], place = ["constraint", "action_constraint", "view"] }
+
+[[bug]]   # a runaway recursion: exit 75, not TLC's 255
+issue = 226
+when = { replacement = "scoped_calls_original", instance = ["extends", "named", "substitution"] }

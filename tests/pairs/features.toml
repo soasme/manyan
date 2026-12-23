@@ -19,15 +19,15 @@ no_case_arm = { code = 'CASE {i} = 0 -> 0' }
 divide_by_zero = { code = '{i} \div 0' }
 incomparable = { code = 'IF {i} = "a" THEN 0 ELSE 1' }
 not_boolean = { code = 'IF {i} THEN 0 ELSE 1' }
-no_witness = { code = 'CHOOSE j \in {0, 1} : j > {i}' }
+no_witness = { code = 'CHOOSE e1 \in {0, 1} : e1 > {i}' }
 head_of_empty = { code = 'Head(SubSeq(<<0>>, 2, {i}))' }
 missing_field = { code = '[a |-> {i}].b' }
 assert_false = { code = 'IF Assert({i} = 0, "boom") THEN 0 ELSE 1' }
-not_enumerable = { code = 'IF \A j \in Nat : j >= {i} THEN 0 ELSE 1' }
+not_enumerable = { code = 'IF \A e2 \in Nat : e2 >= {i} THEN 0 ELSE 1' }
 overflow = { code = '(2147483646 + {i}) + {i}' }
 tlcget_unset = { code = 'TLCGet({i} + 98)' }
 wrong_type = { code = 'Cardinality({i})' }
-failing_argument = { code = 'Len([j \in {0} |-> <<j>>][{i}])' }
+failing_argument = { code = 'Len([e3 \in {0} |-> <<e3>>][{i}])' }
 
 [expr]                        # group "language": the expression itself
 plain = { code = '{h}' }
@@ -35,7 +35,7 @@ case = { code = 'CASE {h} = 0 -> 0 [] {h} = 1 -> 1' }
 choose = { code = 'CHOOSE k \in {0, 1} : k = {h}' }
 let = { code = 'LET v == {h} w == v IN w' }
 recursive_operator = { code = 'Depth({h})', defs = "RECURSIVE Depth(_)\nDepth(n) == IF n <= 0 THEN 0 ELSE 1 + Depth(n - 1)" }
-recursive_function = { code = '(LET f[n \in 0..1] == IF n = 0 THEN 0 ELSE f[n - 1] + 1 IN f[{h}])' }
+recursive_function = { code = '(LET f[r \in 0..1] == IF r = 0 THEN 0 ELSE f[r - 1] + 1 IN f[{h}])' }
 function_except = { code = '[[k \in 0..1 |-> k] EXCEPT ![0] = {h}, ![1] = @ + 1][0]' }
 record_except = { code = '[[a |-> 0, b |-> 1] EXCEPT !.a = {h} + @].a' }
 fold = { code = 'FoldSet(LAMBDA e, acc : e + acc, 0, {{h}})' }
@@ -51,10 +51,10 @@ subset_quantifier = { code = 'IF \E s \in SUBSET {0, 1} : {h} \in s THEN {h} ELS
 
 [carrier]                     # group "language": what the expression is inside
 direct = { code = '{l}' }
-function = { code = '[j \in {0, 1} |-> IF j = 0 THEN {l} ELSE 0][0]' }
-fold = { code = 'FoldSet(LAMBDA m, n : ({l}) + n, 0, {{i}})' }
-set_map = { code = 'CHOOSE m \in {{l} : n \in {0}} : TRUE' }
-quantifier = { code = 'IF \E m \in {0, 1} : m = {l} THEN {l} ELSE 0' }
+function = { code = '[a1 \in {0, 1} |-> IF a1 = 0 THEN {l} ELSE 0][0]' }
+fold = { code = 'FoldSet(LAMBDA p1, p2 : ({l}) + p2, 0, {{i}})' }
+set_map = { code = 'CHOOSE a2 \in {{l} : a3 \in {0}} : TRUE' }
+quantifier = { code = 'IF \E a4 \in {0, 1} : a4 = {l} THEN {l} ELSE 0' }
 operator_argument = { code = 'Pass({l})', defs = 'Pass(a) == a + 0' }
 record = { code = '[f |-> {l}].f' }
 tuple = { code = '<<{l}, 0>>[1]' }
