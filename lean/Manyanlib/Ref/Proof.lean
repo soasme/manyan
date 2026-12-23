@@ -1953,10 +1953,14 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         let elems (x : String) : String := match range x with
           | some (a, b) => s!"((List.range ({num b} - {num a} + 1).toNat).map fun (i : _root_.Nat) => Val.int ({num a} + i))"
           | none => s!"vs_{leanName x}"
+        -- the names an instance substitutes (`I!$c`), and the definitions they read
+        let subs := D.filter (·.1.contains '$')
+        let substNames := (subs.map (·.1) ++ subs.flatMap fun (_, _, d) => Spec.Model.allNames d |>.filter fun y =>
+          !y.contains '$' && D.any (·.1 == y)).eraseDups
         let live := if !bridged || bounds.any (fun (_, s) => !sets.any (sameE s <| setExpr ·)) then none else shaped.bind fun l =>
           specProof γ T closed { l with keys := inPlace } s!"{base}_steps M c h hA"
             (if inv.isNone && (liveShape fm t.stmt).isNone then ref else none) (inlineSubsts fm)
-            (", ".intercalate ((D.map (·.1)).filter (·.contains '$') |>.map lookupName)) 64 t.stmt
+            (", ".intercalate (substNames.map lookupName)) 64 t.stmt
         -- INV1 has a `<Thm>_spec` of `specSys` too
         let named := if inv.isSome then s!"{base}_toLtl" else s!"{base}_spec"
         if let some (w, pf) := live then
