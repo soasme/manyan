@@ -31522,7 +31522,7 @@ static int search(void) {
             }
             else replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
             if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
-            print_counts(outside ? nstates - expanded : 0);
+            print_counts(outside || checking(action_constraints, naction_constraints) ? nstates - expanded : 0);   /* a state constraint's, TLC's queue is empty */
             return error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
         if (checking(action_props, naction_props)) {

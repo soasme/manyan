@@ -13,6 +13,8 @@ Unreleased:
 - An error a standard module's operator raises in an ACTION_CONSTRAINT
   (`\div` or `%` by 0, `Head(<<>>)`) was wrapped as an unexpected exception,
   where TLC reports it plainly (#212).
+- After an error in an ACTION_CONSTRAINT the closing statistics said 0
+  states left on queue, where TLC counts its queue (#214).
 
 2026-12-23 0.35.0:
 
