@@ -956,6 +956,12 @@ partial def provedBy (n : String) : Proof → String
     | none => s!"{n}_qed"
   | _ => n
 
+/-- The name of the goal of the QED of the steps after step `n`, of the proof
+`pf`: that of `n`'s own steps is `n_qed` already. -/
+def restQed (n : String) : Proof → String
+  | .steps _ => s!"{n}_rest"
+  | _ => s!"{n}_qed"
+
 mutual
 /-- The goals of a proof of `claim` of the context `hs` (`closeE`), its
 Lean name `base`, the facts known being `known` (a label or name, and its
@@ -985,7 +991,7 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
         stepsGoals base qed ((l, provedBy n pf) :: known) uf ud hs claim text ss
     let after (l : String) (c : Expr) (t : String) (pf : Proof) (hs' : List Hyp) (e : Expr) :=
       let n := nameOf l
-      let sq := s!"{n}_qed"
+      let sq := restQed n pf
       let rest := stepsGoals base sq ((l, provedBy n pf) :: known) uf ud (hs ++ hs') e text ss
       proofGoals n known uf ud hs c s!"{l}. {t}" pf ++
         rest ++ match ss.findSome? fun | .qed _ pf => some pf | _ => none with
@@ -1039,7 +1045,7 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
         | none => stepsGoals base qed known uf ud hs claim text ss
         | some d =>
           let n := nameOf l
-          let sq := s!"{n}_qed"
+          let sq := restQed n pf
           let member := Expr.op "\\in" [d, s]
           let hs' := [Hyp.new x (.op "{}" [d])]
           let known := if any then known else (l, provedBy n pf) :: known
