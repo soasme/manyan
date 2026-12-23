@@ -292,7 +292,7 @@ def enhance_body(body_html: str, rel_root: str) -> tuple[str, list[tuple[str, st
             return m.group(0)
         hid = id_m.group(1)
         label_m = re.search(r'data-toc-label="([^"]+)"', attrs)
-        label = label_m.group(1) if label_m else re.sub(r"<[^>]+>", "", inner).replace("#", "").strip()
+        label = label_m.group(1) if label_m else html.unescape(re.sub(r"<[^>]+>", "", inner)).replace("#", "").strip()
         toc.append((tag, hid, label))
         if 'class="anchor"' in inner:
             return m.group(0)
