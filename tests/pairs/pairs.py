@@ -147,8 +147,12 @@ def render(spec, name="P"):
         inner = value("expr")["code"].replace("{h}", hole)
         return "(" + value("carrier")["code"].replace("{l}", inner).replace("{i}", i) + ")"
 
+    def right(i="x"):
+        """That the expression is what every fragment of it is: i % 2."""
+        return f"{expr(i)} = {i} % 2"
+
     def q(at, i="x"):
-        return f"{expr(i)} >= 0" if place == at else "TRUE"
+        return right(i) if place == at else "TRUE"
 
     on = lambda f: spec[f] != DEFAULT[f]
     symmetry = on("symmetry")
@@ -168,12 +172,12 @@ def render(spec, name="P"):
         lines += ["Lim == 2", "Ok(n) == n < Lim"]
     if instance in ("named", "substitution"):
         lines += ["Lim == B!Lim", "Ok(n) == B!Ok(n)"]
-    lines += ["LimR == 1", f"Bad(n) == {'B!Ok(n)' if named else 'n < 2'} \\/ n = 2"]
+    lines += ["LimR == 1", f"Bad(n) == {'B!Ok(n)' if named else 'n < 2'} \\/ n \\in {{2, 3}}"]
     for factor in ("expr", "carrier", "property"):
         lines += value(factor).get("defs", "").splitlines()
-    init = ["x = 0", f"y = {expr('1') if place == 'init' else 0}"] + ["z \\in S"] * symmetry
-    step = ["Ok(x)"] + [f"{expr('x')} >= 0"] * (place == "guard") + ["x' = x + 1",
-            f"y' = {expr('x') if place == 'next' else 'x % 2'}"] + ["z' \\in S \\ {z}"] * symmetry
+    init = ["x = 0", f"y = {expr('1') if place == 'init' else 0}"] + [right("1")] * (place == "init") + ["z \\in S"] * symmetry
+    step = ["Ok(x)"] + [right()] * (place == "guard") + ["x' = x + 1",
+            f"y' = {expr('x') if place == 'next' else 'x % 2'}"] + [right()] * (place == "next") + ["z' \\in S \\ {z}"] * symmetry
     reset = ["~Ok(x)", "x' = 0", "y' = y"] + ["UNCHANGED z"] * symmetry
     lines.append("vars == <<x, y" + (", z" if symmetry else "") + ">>")
     lines.append("Init == " + " /\\ ".join(init))
@@ -192,14 +196,14 @@ def render(spec, name="P"):
         lines.append("Inv == " + prop["invariant"].replace("{q}", q("property")))
         invariants.append("Inv")
     if place in ("invariant", "enabled"):
-        lines.append("Val == " + (f"{expr('x')} >= 0" if place == "invariant" else f"ENABLED (x' = {expr('x')})"))
+        lines.append("Val == " + (right() if place == "invariant" else f"ENABLED (x' = {expr('x')} /\\ x' = x % 2)"))
         invariants.append("Val")
     cfg += [f"INVARIANT {i}" for i in invariants]
     if "property" in prop:
         lines.append("Prop == " + prop["property"].replace("{q}", q("property")))
         cfg.append("PROPERTY Prop")
     if on("view"):
-        lines.append("View == <<x % 2, y" + (f", {expr('x')}" if place == "view" else "") + ">>")
+        lines.append("View == <<x % 2, y" + (f", IF {right()} THEN 0 ELSE x" if place == "view" else "") + ">>")
         cfg.append("VIEW View")
     for factor, name_, section in (("constraint", "Con", "CONSTRAINT"), ("action_constraint", "ACon", "ACTION_CONSTRAINT")):
         if on(factor):
@@ -397,13 +401,23 @@ def classify(spec, tlc):
     if errors and spec["error"] == "none":
         return [], "unintended"
     reached = dict(active(spec))
+    lost = []
     if not errors:
-        reached.pop("error", None)
-        unevaluated = spec["place"] == "alias" and "State 1:" not in tlc or spec["place"] == "postcondition" and exit_ != "0"
-        if unevaluated:
-            for factor in ("place", "expr", "carrier"):
-                reached.pop(factor, None)
-    return list(reached.items()), "error" if errors else "verdict"
+        lost.append("error")
+        if exit_ != "0":   # the run stopped: no postcondition
+            lost.append("postcondition")
+            if spec["place"] == "postcondition":
+                lost += ["place", "expr", "carrier"]
+        if spec["place"] == "alias" and "State 1:" not in tlc:
+            lost += ["place", "expr", "carrier"]
+    elif spec["place"] in ("init", "assume"):   # before any state is explored
+        lost = [f for f in reached if f not in ("error", "place", "expr", "carrier")
+                and not (f == "instance" and spec["carrier"] == "instance_operator")]
+    elif spec["place"] != "postcondition":
+        lost.append("postcondition")
+    if "State 1:" not in tlc:   # an alias prints in a behavior
+        lost.append("alias")
+    return [(f, v) for f, v in reached.items() if f not in lost], "error" if errors else "verdict"
 
 
 def known():
@@ -411,9 +425,13 @@ def known():
     return tomllib.loads(path.read_text()).get("bug", []) if path.exists() else []
 
 
-def matches(bug, spec, mode):
-    return mode in bug.get("modes", MODES + ["sem"]) and all(
-        spec[f] in (v if isinstance(v, list) else [v]) for f, v in bug["when"].items())
+def matches(bug, spec, mode, detail):
+    """Whether a failure is the one bug names: its features, what differs, and
+    where bug says, TLC's and Manyan's exit statuses."""
+    if "exit" in bug and [detail[side].get("exit") for side in ("tlc", "manyan")] != bug["exit"]:
+        return False
+    return (mode in bug.get("modes", MODES + ["sem"]) and set(detail["differs"]) <= set(bug["differs"])
+            and all(spec[f] in (v if isinstance(v, list) else [v]) for f, v in bug["when"].items()))
 
 
 def shrink(checker, spec, mode):
@@ -458,9 +476,10 @@ def run(args):
     for spec, found in failures:
         todo = []
         for mode, detail in found.items():
-            bug = next((b for b in bugs if matches(b, spec, mode)), None)
+            bug = next((b for b in bugs if matches(b, spec, mode, detail)), None)
             if bug:
-                minimal.append({"issue": bug["issue"], "mode": mode, "features": list(bug["when"].items()), "spec": spec})
+                features = [(f, spec[f]) for f in bug["when"]]
+                minimal.append({"issue": bug["issue"], "mode": mode, "features": features, "spec": spec, **detail})
             elif not any(m == mode and set(f) <= set(active(spec)) and d["differs"] == detail["differs"] for m, f, d in new):
                 todo.append(mode)
         while todo:
@@ -498,7 +517,7 @@ def coverage(shards):
     failing = set()
     for failure in failures:
         needs = [tuple(i) for i in failure["features"]]
-        needs = [i for i in needs if isinstance(i[1], str)] + [("mode", failure["mode"])] * (failure["mode"] != "plain")
+        needs += [("mode", failure["mode"])] * (failure["mode"] != "plain")
         failing.update(p for p in legal if set(needs) <= set(p) or set(p) <= set(needs))
     groups = lambda p: tuple(sorted({"mode": "engine"}.get(f, GROUP.get(f)) for f, _ in p))
     table = {}

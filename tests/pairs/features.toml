@@ -90,7 +90,8 @@ eventually = { property = '<>(x = 1 /\ {q})' }
 stabilizes = { property = '<>[](x = 0 /\ {q})' }
 refinement_holds = { property = 'R!ASpec', defs = 'R == INSTANCE Abs WITH a <- x' }
 refinement_violated = { property = 'R!BadSpec', defs = 'R == INSTANCE Abs WITH a <- x' }
-false_conjunct = { property = '[](x < 7 /\ {q}) /\ FALSE' }
+false_conjunct = { property = '[](x < 7 /\ {q}) /\ x = 7' }
+literal_false = { property = '[](x < 7) /\ FALSE', excluded = "TLC refuses it as trivially false before it explores" }
 plus_arrow = { property = '[](x < 7) -+-> [](x >= 0)', excluded = "TLC cannot handle -+->" }
 
 [fairness]                    # group "properties"
