@@ -50257,7 +50257,8 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
     o->invariants = invariants;
     o->postconditions = postconditions;
     const char *usage = "usage: manyan [-config FILE] [-deadlock] [-workers N|auto] [-dump dot FILE] SPEC\n"
-                        "       manyan -add URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen]\n";
+                        "       manyan -add URL[@TAG] | -remove NAME | -lock [-locked] | -sync [-locked | -frozen]\n"
+                        "       manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install | -backend-remove | -backend-pin NAME[@VERSION]\n";
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-config") == 0 && i + 1 < argc) o->config = argv[++i];
         else if (strcmp(argv[i], "-deadlock") == 0) o->check_deadlock = 0;
@@ -51192,6 +51193,493 @@ static int tlasm_command(int argc, char **argv) {
 #endif
 }
 
+/* ---------------------------------------------------------------- backends */
+/* manyan -backend NAME[@VERSION] ... runs another model checker from
+   soasme/tlaplus-mc-standalone (docs/backends.md); -backend-list,
+   -backend-install, -backend-remove and -backend-pin manage the ones kept in
+   the user's data directory. A download is kept only after its SHA-256 matched
+   the index's, and an install is a directory renamed into place whole: one
+   without its installed.json is never run. */
+
+#if FORKS
+#define BK_RELEASES "https://github.com/soasme/tlaplus-mc-standalone/releases/download"
+#define BK_INDEX "https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json"
+
+/* A checker of the index (where: its URL) or an installed one (its directory). */
+typedef struct { char *name, *version, *release, *sha, *where; } BkChecker;
+typedef struct { BkChecker *v; int n; char *release; int local; } BkList;
+
+static void bk_die(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    fputs("manyan: ", stderr);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+    exit(MANYAN_ERROR);
+}
+
+static const char *bk_target(void) {
+#if defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+    return "macos-arm64";
+#elif defined(__APPLE__) && defined(__x86_64__)
+    return "macos-x86_64";
+#elif defined(__linux__) && defined(__aarch64__)
+    return "linux-arm64";
+#elif defined(__linux__) && defined(__x86_64__)
+    return "linux-x86_64";
+#else
+    bk_die("there are no prebuilt checkers for this system");
+    return NULL;
+#endif
+}
+
+/* Whether s is safe as a path component: a checker's name or a version. */
+static int bk_word(const char *s) {
+    if (!*s || *s == '.' || *s == '-') return 0;
+    for (; *s; s++) if (!isalnum((unsigned char)*s) && !strchr("._+-", *s)) return 0;
+    return 1;
+}
+
+/* $MANYAN_HOME/backends, else under the user's data directory. */
+static const char *bk_dir(void) {
+    static char *dir;
+    if (dir) return dir;
+    const char *home = getenv("MANYAN_HOME"), *xdg = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
+    if (home && *home) dir = tl_cat("%s/backends", home);
+    else if (xdg && *xdg) dir = tl_cat("%s/manyan/backends", xdg);
+    else if (h && *h) dir = tl_cat(
+#ifdef __APPLE__
+        "%s/Library/Application Support/manyan/backends",
+#else
+        "%s/.local/share/manyan/backends",
+#endif
+        h);
+    else bk_die("set MANYAN_HOME: there is no home directory");
+    return dir;
+}
+
+/* argv run, its standard output dropped and its errors shown; its status. */
+static int bk_call(char **argv) {
+    Buf out = {0};
+    return run_program(argv, &out, -1);
+}
+
+static void bk_rm(const char *path) { bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}); }
+
+static void bk_mkdirs(const char *path) {
+    char *p = xstrdup(path);
+    for (char *s = p + 1; *s; s++)
+        if (*s == '/') *s = 0, mkdir(p, 0777), *s = '/';
+    if (mkdir(p, 0777) && errno != EEXIST) bk_die("cannot make %s", path);
+}
+
+static char *bk_made[4];
+static int bk_nmade;
+static void bk_sweep(void) { for (int i = 0; i < bk_nmade; i++) bk_rm(bk_made[i]); }
+
+/* A new directory in where, removed as this process exits. */
+static char *bk_scratch(const char *where) {
+    if (!bk_nmade) atexit(bk_sweep);
+    if (bk_nmade == 4) bk_die("too many scratch directories");
+    char *d = tl_cat("%s/.tmp-XXXXXX", where);
+    if (!mkdtemp(d)) bk_die("cannot make a directory in %s", where);
+    return bk_made[bk_nmade++] = d;
+}
+
+static char *bk_tmp(void) {
+    const char *t = getenv("TMPDIR");
+    return bk_scratch(t && *t ? t : "/tmp");
+}
+
+/* url's content in file. Only https; file:// too where the index came from one. */
+static void bk_fetch(const char *url, const char *file, int local) {
+    if (strncmp(url, "https://", 8) && !(local && !strncmp(url, "file://", 7))) bk_die("%s is not an https:// URL", url);
+    if (bk_call((char *[]){"curl", "-fsSL", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, (char *)url, NULL}))
+        bk_die("cannot download %s", url);
+}
+
+/* SHA-256 of the file. */
+static void bk_sha_file(const char *path, char hex[65]) {
+    int fd = open(path, O_RDONLY);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st)) bk_die("cannot read %s", path);
+    void *data = st.st_size ? mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0) : (void *)"";
+    if (data == MAP_FAILED) bk_die("cannot read %s", path);
+    tl_sha256(data, (size_t)st.st_size, hex);
+    if (st.st_size) munmap(data, (size_t)st.st_size);
+    close(fd);
+}
+
+/* The index of the target's checkers: the latest release's, or release's, which
+   a pin names for a version later releases no longer have. */
+static BkList bk_index(const char *release) {
+    const char *url = getenv("MANYAN_BACKENDS_INDEX"), *releases = getenv("MANYAN_BACKENDS_RELEASES");
+    if (!url || !*url) url = BK_INDEX;
+    if (release) url = tl_cat("%s/%s/index.json", releases && *releases ? releases : BK_RELEASES, release);
+    char *file = tl_cat("%s/index.json", bk_tmp());
+    BkList l = {0};
+    l.local = !strncmp(url, "file://", 7);
+    bk_fetch(url, file, l.local);
+    const char *p = read_file(file);
+    Json *j = p ? json_parse(&p, 0) : NULL, *a = json_get(j, "artifacts");
+    if (!j || !a || a->kind != 'a' || !json_str(j, "release")) bk_die("%s is not a release index", url);
+    l.release = xstrdup(json_str(j, "release"));
+    for (int i = 0; i < a->n; i++) {
+        Json *e = a->v[i];
+        const char *c = json_str(e, "checker"), *v = json_str(e, "version"), *t = json_str(e, "target"), *u = json_str(e, "url"), *s = json_str(e, "sha256");
+        if (!c || !v || !t || !u || !s) bk_die("%s has an entry with no checker, version, target, url or sha256", url);
+        if (strcmp(t, bk_target())) continue;
+        if (!bk_word(c) || !bk_word(v) || strlen(s) != 64 || strspn(s, "0123456789abcdef") != 64) bk_die("%s has a bad entry for %s", url, c);
+        l.v = xrealloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
+        l.v[l.n++] = (BkChecker){xstrdup(c), xstrdup(v), l.release, xstrdup(s), xstrdup(u)};
+    }
+    return l;
+}
+
+static BkChecker *bk_find(BkList *l, const char *name, const char *version) {
+    for (int i = 0; i < l->n; i++) if (!strcmp(l->v[i].name, name) && (!version || !strcmp(l->v[i].version, version))) return &l->v[i];
+    return NULL;
+}
+
+static char *bk_where(const char *name, const char *version) { return tl_cat("%s/%s/%s-%s", bk_dir(), name, version, bk_target()); }
+
+/* The installed checkers, the one released last first; name, if given, only. */
+static BkList bk_installed(const char *name) {
+    BkList l = {0};
+    DIR *top = opendir(bk_dir());
+    char target[64];
+    snprintf(target, sizeof target, "-%s", bk_target());
+    for (struct dirent *t; top && (t = readdir(top));) {
+        if (t->d_name[0] == '.' || (name && strcmp(name, t->d_name))) continue;
+        DIR *d = opendir(tl_cat("%s/%s", bk_dir(), t->d_name));
+        for (struct dirent *e; d && (e = readdir(d));) {
+            size_t n = strlen(e->d_name), m = strlen(target);
+            if (n <= m || strcmp(e->d_name + n - m, target)) continue;
+            char *dir = tl_cat("%s/%s/%s", bk_dir(), t->d_name, e->d_name), *text = read_file(tl_cat("%s/installed.json", dir));
+            const char *p = text;
+            Json *j = text ? json_parse(&p, 0) : NULL;
+            if (!j || !json_str(j, "checker") || !json_str(j, "version") || !json_str(j, "release") || !json_str(j, "sha256") || strcmp(json_str(j, "checker"), t->d_name)) continue;
+            l.v = xrealloc(l.v, sizeof *l.v * (size_t)(l.n + 1));
+            l.v[l.n++] = (BkChecker){xstrdup(json_str(j, "checker")), xstrdup(json_str(j, "version")), xstrdup(json_str(j, "release")), xstrdup(json_str(j, "sha256")), dir};
+        }
+        if (d) closedir(d);
+    }
+    if (top) closedir(top);
+    for (int i = 1; i < l.n; i++)   /* by release, newest first */
+        for (int k = i; k > 0; k--) {
+            long long a[3], b[3];
+            tl_version(l.v[k - 1].release, a), tl_version(l.v[k].release, b);
+            if (tl_compare(a, b) >= 0) break;
+            BkChecker x = l.v[k];
+            l.v[k] = l.v[k - 1], l.v[k - 1] = x;
+        }
+    return l;
+}
+
+/* Whether the archive's entries are all inside its one directory, name/. */
+static void bk_check_entries(const char *archive, const char *name) {
+    Buf b = {0};
+    if (run_program((char *[]){"tar", "-tzf", (char *)archive, NULL}, &b, -1)) bk_die("cannot read the archive of %s", name);
+    buf_add(&b, "", 1);
+    size_t len = strlen(name);
+    for (char *line = b.s, *next; *line; line = next) {
+        next = line + strcspn(line, "\n");
+        if (*next) *next++ = 0;
+        int ok = !strncmp(line, name, len) && (!line[len] || line[len] == '/');
+        for (char *c = line; ok && *c; c = strchr(c, '/') ? strchr(c, '/') + 1 : c + strlen(c)) ok = strncmp(c, "../", 3) && strcmp(c, "..");
+        if (!ok) bk_die("the archive of %s has %s outside of %s/; nothing installed", name, line, name);
+    }
+}
+
+/* The installed copy of c, if there is one. */
+static BkChecker *bk_have(BkChecker *c) {
+    BkList have = bk_installed(c->name);
+    for (int i = 0; i < have.n; i++) if (!strcmp(have.v[i].version, c->version) && !strcmp(have.v[i].sha, c->sha)) return &have.v[i];
+    return NULL;
+}
+
+/* c of the index, downloaded, checked and installed (or already there). */
+static BkChecker bk_install(BkList *index, BkChecker *c) {
+    char *where = bk_where(c->name, c->version);
+    if (bk_have(c)) return *bk_have(c);
+    fprintf(stderr, "manyan: installing %s %s for %s\n", c->name, c->version, bk_target());
+    bk_mkdirs(bk_dir());
+    char *tmp = bk_scratch(bk_dir()), *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
+    bk_fetch(c->where, archive, index->local);
+    bk_sha_file(archive, hex);
+    if (strcmp(hex, c->sha)) bk_die("%s has SHA-256 %s, not the index's %s; nothing installed", c->where, hex, c->sha);
+    bk_check_entries(archive, c->name);
+    char *x = tl_cat("%s/x", tmp);
+    bk_mkdirs(x);
+    if (bk_call((char *[]){"tar", "-xzf", archive, "-C", x, NULL})) bk_die("cannot unpack %s", archive);
+    char *exe = tl_cat("%s/%s/bin/%s", x, c->name, c->name);
+    if (access(exe, X_OK)) bk_die("the archive of %s has no bin/%s; nothing installed", c->name, c->name);
+    char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
+    tl_save(tl_cat("%s/installed.json", x), marker, strlen(marker));
+    bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
+    if (bk_have(c)) return *bk_have(c);   /* an install of the same made meanwhile */
+    bk_rm(where);
+    if (rename(x, where)) bk_die("cannot move the install to %s", where);
+    return (BkChecker){c->name, c->version, index->release, c->sha, where};
+}
+
+/* The version the project pins for name, and the release that has it, if it
+   names one, and its archive's SHA-256 for this system, or NULL: "backends" of the tlasm.json at or above dir (none if dir
+   is NULL) maps a checker to a version, or to {"version": V, "release": R, "sha256": {TARGET: HASH}}. */
+static const char *bk_pin(const char *dir, const char *name, const char **release, const char **sha) {
+    char *root = dir ? tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? read_file(path) : NULL;
+    if (!text) return NULL;
+    Json *m = tl_parse(text, path), *b = json_get(m, "backends"), *p = b && b->kind == 'o' ? json_get(b, name) : NULL;
+    if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
+    if (p && p->kind == 's') return p->s;
+    if (p && p->kind == 'o') {
+        *release = json_str(p, "release");
+        Json *h = json_get(p, "sha256");
+        *sha = h && h->kind == 'o' ? json_str(h, bk_target()) : NULL;
+        return json_str(p, "version");
+    }
+    if (p) tl_die("%s: backends.%s is neither a version nor an object", path, name);
+    return NULL;
+}
+
+/* The checker NAME[@VERSION] names: the version given, else the project's pin,
+   else the newest installed, else the index's; installed first if need be. */
+static BkChecker bk_resolve(const char *dir, const char *name, const char *version) {
+    const char *release = NULL, *sha = NULL, *pinned = bk_pin(dir, name, &release, &sha);
+    if (!version) version = pinned;
+    if (!pinned || !version || strcmp(pinned, version)) release = sha = NULL;   /* the pin's release and hash are of its version */
+    if (release && !bk_word(release)) bk_die("not a release: %s", release);
+    BkList have = bk_installed(name);
+    for (int i = 0; i < have.n; i++) if (!version || !strcmp(have.v[i].version, version)) {
+        if (sha && strcmp(have.v[i].sha, sha)) bk_die("%s %s is installed with SHA-256 %s, not the pin's %s; run -backend-remove %s@%s", name, version, have.v[i].sha, sha, name, version);
+        return have.v[i];
+    }
+    BkList index = bk_index(release);
+    BkChecker *c = bk_find(&index, name, version);
+    if (!c) {
+        Buf has = {0};
+        for (int i = 0; i < index.n; i++) buf_printf(&has, " %s@%s", index.v[i].name, index.v[i].version);
+        bk_die("no %s%s%s for %s in release %s; it has:%s", name, version ? " " : "", version ? version : "", bk_target(), index.release, has.s ? has.s : "");
+    }
+    if (sha && strcmp(c->sha, sha)) bk_die("%s %s has SHA-256 %s in release %s, not the pin's %s; nothing installed", name, version, c->sha, index.release, sha);
+    return bk_install(&index, c);
+}
+
+/* Manyan's own: no other checker has them. */
+static const char *const bk_own[] = {"-coordinator", "-join", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
+    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", NULL};
+
+/* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
+   passes nothing, as -symbolic, which Apalache always is. */
+static const struct { const char *flag; int arity; const char *to; } bk_apalache[] = {
+    {"-config", 1, "--config=%s"}, {"-deadlock", 0, "--no-deadlock"}, {"-length", 1, "--length=%s"}, {"-inv", 1, "--inv=%s"},
+    {"-cinit", 1, "--cinit=%s"}, {"-max-error", 1, "--max-error=%s"}, {"-run-dir", 1, "--run-dir=%s"}, {"-symbolic", 0, ""}};
+
+typedef struct { char **v; int n; } BkArgs;
+static void bk_push(BkArgs *a, const char *s) {
+    a->v = xrealloc(a->v, sizeof *a->v * (size_t)(a->n + 2));
+    a->v[a->n++] = xstrdup(s), a->v[a->n] = NULL;
+}
+
+/* The checker's arguments for Manyan's: what -config, -workers and the like
+   mean to it, and what follows a -- as written. A flag it has no counterpart for ends the run here, exit 255.
+   family: 1 takes TLC's command line, 2 is Apalache's, 0 has only what its
+   checker.json says, and -config. The last argument is the module. */
+static BkArgs bk_translate(const char *name, int family, Json *run, int argc, char **argv, const char *tmp, int *scan) {
+    BkArgs a = {0};
+    const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
+    if (!spec || *spec == '-') bk_die("%s: no module to check", name);
+    for (int i = 0; run && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) bk_push(&a, run->v[i]->s);
+    int prefix = a.n;
+    for (int i = 0; i < argc - 1; i++) {
+        const char *f = argv[i];
+        if (!strcmp(f, "--")) {   /* the rest is the checker's, as written */
+            while (++i < argc - 1) bk_push(&a, argv[i]);
+            break;
+        }
+        if (family == 1) {
+            for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
+            if (f[1] == 'D') bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
+            if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = argv[i + 1];
+            bk_push(&a, !strcmp(f, "-noTE") ? "-noGenerateSpecTE" : !strcmp(f, "-noTEBin") ? "-noGenerateSpecTEBin" : f);
+            continue;
+        }
+        int k = 0, arity = 1;
+        if (family == 2) {
+            while (k < 8 && strcmp(bk_apalache[k].flag, f)) k++;
+            if (k < 8) arity = bk_apalache[k].arity;
+        } else k = strcmp(f, "-config") ? 8 : 0;
+        if (k == 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
+        if (i + arity > argc - 2) bk_die("%s takes an argument", f);
+        if (!strcmp(f, "-inv") && family == 2 && strspn(argv[i + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,") != strlen(argv[i + 1]))
+            bk_die("%s: Apalache's --inv takes operator names, as Inv or InvA,InvB, not %s; nothing was run", name, argv[i + 1]);
+        if (!strcmp(f, "-config")) config = argv[i + 1];
+        else if (family == 2 && *bk_apalache[k].to) bk_push(&a, arity ? tl_cat(bk_apalache[k].to, argv[i + 1]) : bk_apalache[k].to);
+        i += arity;
+    }
+    char *cfg = NULL;
+    if (!config && family != 1) {   /* as Manyan's, the module's .cfg */
+        size_t n = strlen(spec);
+        cfg = tl_cat("%.*s.cfg", (int)(n > 4 && !strcmp(spec + n - 4, ".tla") ? n - 4 : n), spec);
+        if (!access(cfg, R_OK)) config = cfg;
+    }
+    if (family == 2) {
+        size_t n = strlen(spec);
+        if (config) bk_push(&a, tl_cat("--config=%s", config));
+        bk_push(&a, n > 4 && !strcmp(spec + n - 4, ".tla") ? spec : tl_cat("%s.tla", spec));
+        *scan = 1;
+    } else if (family == 1) {
+        if (!metadir) bk_push(&a, "-metadir"), bk_push(&a, tmp);   /* or the states are kept in ./states */
+        bk_push(&a, spec);
+    } else {   /* checker.json's arguments, the config's left out where there is none */
+        for (int i = prefix; run && i < run->n; i++) {
+            const char *s = run->v[i]->kind == 's' ? run->v[i]->s : "";
+            if (strstr(s, "{config}") && !config) {
+                if (!strcmp(s, "{config}") && a.n > prefix) a.v[--a.n] = NULL;   /* its flag */
+                continue;
+            }
+            char *t = xstrdup(s);
+            const char *rep[3][2] = {{"{config}", config}, {"{module}", spec}, {"{tmp}", tmp}};
+            for (int r = 0; r < 3; r++) {
+                char *at = strstr(t, rep[r][0]);
+                if (at) *at = 0, t = tl_cat("%s%s%s", t, rep[r][1], at + strlen(rep[r][0]));
+            }
+            bk_push(&a, t);
+        }
+    }
+    return a;
+}
+
+/* The status Manyan reports for the checker's: those it has, and as TLC's
+   where the checker is TLC's; any other is 255. */
+static int bk_status(const char *name, int family, int status, int deadlock) {
+    static const int known[] = {0, 1, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 255};
+    if (family == 2 && status == 12 && deadlock) return MANYAN_VIOLATION_DEADLOCK;
+    for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (known[i] == status) return status;
+    fprintf(stderr, "manyan: %s exited %d, which has no Manyan status; reporting %d\n", name, status, MANYAN_ERROR);
+    return MANYAN_ERROR;
+}
+
+/* argv run, its output going on as it comes; with scan, its last lines are
+   kept for the caller, in tail. The exit status, 255 for a signal. */
+static int bk_exec(char **argv, int scan, char tail[8192]) {
+    int fd[2] = {-1, -1};
+    if (scan && pipe(fd)) bk_die("cannot make a pipe");
+    fflush(NULL);
+    pid_t pid = fork();
+    if (!pid) {
+        signal(SIGINT, SIG_DFL);
+        if (scan) dup2(fd[1], 1), close(fd[0]), close(fd[1]);
+        execv(argv[0], argv);
+        fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
+        _exit(MANYAN_ERROR);
+    }
+    signal(SIGINT, SIG_IGN);   /* the checker is interrupted; this goes on to clean up */
+    size_t n = 0;
+    if (scan) {
+        close(fd[1]);
+        char chunk[4096];
+        for (ssize_t got; (got = read(fd[0], chunk, sizeof chunk)) > 0;) {
+            fwrite(chunk, 1, (size_t)got, stdout), fflush(stdout);
+            if (n + (size_t)got > 8191) {
+                size_t drop = n + (size_t)got - 8191;
+                memmove(tail, tail + drop, n - drop), n -= drop;
+            }
+            memcpy(tail + n, chunk, (size_t)got), n += (size_t)got;
+        }
+        close(fd[0]);
+        tail[n] = 0;
+    }
+    int status = 0;
+    if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
+}
+
+/* manyan -backend NAME[@VERSION] ARGS: ARGS as Manyan's, the checker run. */
+static int bk_run(int argc, char **argv) {
+    if (argc < 4) bk_die("usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC");
+    char *name = xstrdup(argv[2]), *version = strchr(name, '@');
+    if (version) *version++ = 0;
+    if (!bk_word(name) || (version && !bk_word(version))) bk_die("not a checker NAME[@VERSION]: %s", argv[2]);
+    char *spec = argv[argc - 1], *slash = strrchr(spec, '/'), *dir = slash ? xstrndup(spec, (size_t)(slash - spec) + 1) : xstrdup("");
+    BkChecker c = bk_resolve(dir, name, version);
+    char *json = tl_cat("%s/%s/checker.json", c.where, name), *text = read_file(json);
+    const char *p = text;
+    Json *meta = text ? json_parse(&p, 0) : NULL, *run = json_get(meta, "run");
+    int family = !strcmp(name, "tlc") || !strcmp(name, "tlc-rs") || !strcmp(name, "bbcvc-tla-rs") ? 1 : !strcmp(name, "apalache") ? 2 : 0;
+    char *tmp = bk_tmp();
+    int scan = 0;
+    BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
+    char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
+    char *args[a.n + 2];
+    args[0] = exe;
+    for (int i = 0; i < a.n; i++) args[i + 1] = a.v[i];
+    args[a.n + 1] = NULL;
+    fprintf(stderr, "manyan: running %s %s\n", name, c.version);
+    char tail[8192] = "";
+    int status = bk_exec(args, scan, tail);
+    return bk_status(name, family, status, scan && strstr(tail, "The outcome is: Deadlock"));
+}
+
+/* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
+static void bk_pin_write(const char *name, const char *version) {
+    char *root = tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = read_file(path);
+    BkChecker c = bk_resolve(NULL, name, version);
+    Json *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = json_get(m, "backends");
+    if (!b) b = tl_json('o'), tl_set(m, "backends", b);
+    if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
+    Json *old = json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
+    Json *oh = old && old->kind == 'o' && json_str(old, "version") && !strcmp(json_str(old, "version"), c.version) ? json_get(old, "sha256") : NULL;
+    for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
+    tl_set(h, bk_target(), tl_string(c.sha));
+    tl_set(p, "version", tl_string(c.version)), tl_set(p, "release", tl_string(c.release)), tl_set(p, "sha256", h);
+    tl_set(b, name, p);
+    tl_save_json(path, m);
+    printf("%s: %s %s\n", path, name, c.version);
+}
+
+static int bk_command(int argc, char **argv) {
+    const char *verb = argv[1] + strlen("-backend");
+    if (!*verb) return bk_run(argc, argv);
+    char *name = argc > 2 ? xstrdup(argv[2]) : NULL, *version = name ? strchr(name, '@') : NULL;
+    if (version) *version++ = 0;
+    if (!strcmp(verb, "-list") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "-all")))) {
+        BkList l = argc == 3 ? bk_index(NULL) : bk_installed(NULL);
+        for (int i = 0; i < l.n; i++) {
+            if (argc == 3) printf("%s %s%s\n", l.v[i].name, l.v[i].version, bk_installed(l.v[i].name).n ? " (installed)" : "");
+            else printf("%s %s %s release %s\n", l.v[i].name, l.v[i].version, bk_target(), l.v[i].release);
+        }
+        return 0;
+    }
+    if (argc == 3 && name && bk_word(name) && (!version || bk_word(version))) {
+        if (!strcmp(verb, "-install")) {
+            BkList index = bk_index(NULL);
+            BkChecker *c = bk_find(&index, name, version);
+            if (!c) bk_die("no %s%s%s for %s in release %s", name, version ? " " : "", version ? version : "", bk_target(), index.release);
+            BkChecker i = bk_install(&index, c);
+            printf("%s %s: %s\n", i.name, i.version, i.where);
+            return 0;
+        }
+        if (!strcmp(verb, "-remove")) {
+            char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
+            if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
+            bk_rm(where);
+            return 0;
+        }
+        if (!strcmp(verb, "-pin")) return bk_pin_write(name, version), 0;
+    }
+    fprintf(stderr, "usage: manyan -backend NAME[@VERSION] [OPTIONS] SPEC | -backend-list [-all] | -backend-install NAME[@VERSION] | -backend-remove NAME[@VERSION] | -backend-pin NAME[@VERSION]\n");
+    return MANYAN_ERROR;
+}
+#else
+static int bk_command(int argc, char **argv) {
+    (void)argc, (void)argv;
+    fprintf(stderr, "manyan: -backend needs a system with fork, which this build's has not\n");
+    return MANYAN_ERROR;
+}
+#endif
+
 int main(int argc, char **argv) {
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY), _setmode(_fileno(stderr), _O_BINARY);   /* lines end in \n, as elsewhere */
@@ -51199,6 +51687,7 @@ int main(int argc, char **argv) {
     if (manyan_std_init()) { fprintf(stderr, "manyan: out of memory\n"); return MANYAN_ERROR; }
     if (argc == 2 && !strcmp(argv[1], "-mcp")) return mcp_serve(argv[0]);
     if (argc >= 2 && !strcmp(argv[1], "-join")) return dist_join(argc, argv);
+    if (argc >= 2 && !strncmp(argv[1], "-backend", 8)) return bk_command(argc, argv);
     if (argc >= 2 && (!strcmp(argv[1], "-add") || !strcmp(argv[1], "-remove") || !strcmp(argv[1], "-lock") || !strcmp(argv[1], "-sync"))) return tlasm_command(argc, argv);
     ManyanOptions o;
     int status = command_options(argc, argv, &o);
