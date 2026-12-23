@@ -1,0 +1,34 @@
+# Failures already filed. pairs.py counts a failing spec under `issue` where
+# it has `when`'s values, in one of `modes` (all where left out), nothing but
+# `differs` differs, and, with `exit`, TLC and Manyan exit so. It fails on
+# any other. Remove an entry when its issue is fixed: the report says which
+# fail no longer.
+
+[[bug]]   # a failing Assert exits 255, not 14, outside Next
+issue = 225
+when = { error = "assert_false", place = ["invariant", "enabled", "property", "next_and_property", "fairness", "constraint", "action_constraint", "view"] }
+differs = ["exit", "error"]
+exit = ["14", "255"]
+
+[[bug]]   # an error in CONSTRAINT, ACTION_CONSTRAINT or VIEW wrapped as unexpected
+issue = 212
+when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero", "assert_false"], place = ["constraint", "action_constraint", "view"] }
+differs = ["error"]
+
+[[bug]]   # a runaway recursion: exit 75, not TLC's 255
+issue = 226
+when = { replacement = "recursing_original" }
+differs = ["exit", "error"]
+exit = ["255", "75"]
+
+[[bug]]   # a VIEW comparing a function that fails: exit 75 where TLC exits 255
+issue = 212
+when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero"], carrier = "compared_function", place = "view" }
+differs = ["error", "exit"]
+exit = ["255", "75"]
+
+[[bug]]   # an invariant failing outside CONSTRAINT: TLC's replay cannot fingerprint the value, exit 75
+issue = 227
+when = { error = ["head_of_empty", "overflow"], carrier = "compared_function", place = ["invariant", "enabled"], constraint = "cuts" }
+differs = ["exit"]
+exit = ["75", "255"]

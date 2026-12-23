@@ -1,0 +1,25 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 18, column 21 to line 18, column 246 in pairs_55
+1. Line 18, column 31 to line 18, column 246 in pairs_55
+2. Line 18, column 32 to line 18, column 237 in pairs_55
+3. Line 18, column 35 to line 18, column 141 in pairs_55
+4. Line 18, column 54 to line 18, column 141 in pairs_55
+5. Line 18, column 59 to line 18, column 141 in pairs_55
+6. Line 18, column 62 to line 18, column 119 in pairs_55
+7. Line 18, column 73 to line 18, column 117 in pairs_55
+8. Line 18, column 87 to line 18, column 106 in pairs_55
+
+Error: Overflow when computing 2147483647+1
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = s1
+
+3 states generated, 2 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

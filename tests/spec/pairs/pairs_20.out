@@ -1,0 +1,37 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 17, col 51 to line 17, col 79 of module pairs_20
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ z = s1
+
+State 2: <Step line 11, col 9 to line 11, col 59 of module pairs_20>
+/\ x = 1
+/\ y = 0
+/\ z = s2
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 17, column 8 to line 17, column 138 in pairs_20
+1. Line 17, column 18 to line 17, column 138 in pairs_20
+2. Line 17, column 19 to line 17, column 129 in pairs_20
+3. Line 17, column 19 to line 17, column 127 in pairs_20
+4. Line 17, column 27 to line 17, column 125 in pairs_20
+5. Line 17, column 96 to line 17, column 125 in pairs_20
+6. Line 17, column 96 to line 17, column 121 in pairs_20
+7. Line 17, column 105 to line 17, column 105 in pairs_20
+8. Line 17, column 37 to line 17, column 90 in pairs_20
+9. Line 17, column 51 to line 17, column 79 in pairs_20
+
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

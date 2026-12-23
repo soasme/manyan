@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 12, col 9 to line 12, col 41 of module pairs_52>
+/\ x = 1
+/\ y = 0
+
+State 3: <Step line 12, col 9 to line 12, col 41 of module pairs_52>
+/\ x = 2
+/\ y = 1
+
+Error: Evaluating postcondition Post at line 16, col 9 to line 16, col 143 of module pairs_52 failed.
+Attempted to select nonexistent field "b" from the record
+[a |-> 1]
+line 16, col 69 to line 16, col 79 of module pairs_52
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 11
