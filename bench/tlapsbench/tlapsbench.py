@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""TLAPS-Bench under `manyan-sem prove`, one JSON row per module.
+
+  tlapsbench.py run     --corpus DIR --lib D1:D2 --shard I --shards N --out DIR
+  tlapsbench.py merge   OUT.json OUT.md ROW.json...    (rows of every shard)
+  tlapsbench.py compare BASE.json HEAD.json            (exit 1 if a theorem is lost)
+
+A module is read (Static.lean: steps, unread steps), written as Lean
+(`manyan-sem prove`) and compiled; a theorem is proved whole when its
+`<Thm>_holds` rests on no `sorryAx`.  Run from the repository root with
+`lean` on PATH and LEAN_PATH naming the built Manyanlib.
+"""
+import json, os, re, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC_CAP, GEN_CAP, COMPILE_CAP = 120, 120, 1800
+STATIC_MB, COMPILE_MB = 2500, 12000
+COLS = ["kw", "theorems", "steps", "unread", "generated", "tla_calls", "bare_sorry", "comments"]
+
+
+def sh(cmd, cap, out):
+    """Run cmd to the file `out`: (exit code or 'timeout', seconds, peak MB)."""
+    t = time.time()
+    with open(out, "w") as f:
+        p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+        late = threading.Timer(cap, lambda: os.killpg(p.pid, 9))
+        late.start()
+        _, status, ru = os.wait4(p.pid, 0)
+        timed_out = not late.is_alive()
+        late.cancel()
+    code = "timeout" if timed_out else os.waitstatus_to_exitcode(status)
+    return code, round(time.time() - t, 1), round(ru.ru_maxrss / 1024)
+
+
+def read(path):
+    with open(path, errors="replace") as f:
+        return f.read()
+
+
+def module(rel, corpus, lib, tmp):
+    row = {"name": rel}
+    src = os.path.join(corpus, "source", rel)
+    # what the module has, read by lean's interpreter
+    lst = os.path.join(tmp, "one.list")
+    with open(lst, "w") as f:
+        f.write(src + "\n")
+    code, secs, _ = sh(["lean", "-M", str(STATIC_MB), "--run", os.path.join(HERE, "Static.lean"),
+                        lst, os.path.join(corpus, "source") + "/"] + lib.split(":"), STATIC_CAP, os.path.join(tmp, "static"))
+    tsv = [l.split("\t") for l in read(os.path.join(tmp, "static")).splitlines() if l.startswith(rel + "\t")]
+    if code != 0 or not tsv:
+        return row | {"static": "timeout" if code == "timeout" else "FAIL", "reason": f"static exit {code}"}
+    r = tsv[0]
+    row["static"] = r[1]
+    if r[1] != "OK":
+        return row | {"reason": r[3] if len(r) > 3 else ""}
+    row |= dict(zip(COLS, map(int, r[2:10])))
+    row["kinds"] = r[10] if len(r) > 10 else ""
+    # the Lean file of its goals
+    gen = os.path.join(tmp, "m.lean")
+    code, row["gen_s"], _ = sh([".lake/build/bin/manyan-sem", "-DTLA-Library=" + lib, "prove", src], GEN_CAP, gen)
+    if code != 0:
+        return row | {"compile": "no-file", "reason": f"prove exit {code}: " + read(gen)[:300]}
+    text = read(gen)
+    names = re.findall(r"^theorem (\S+)_holds\b", text, re.M)
+    with open(gen, "a") as f:
+        f.writelines(f"#print axioms {n}_holds\n" for n in names)
+    code, row["compile_s"], row["compile_mb"] = sh(["lean", "-M", str(COMPILE_MB), gen], COMPILE_CAP, os.path.join(tmp, "compile"))
+    log = read(os.path.join(tmp, "compile"))
+    axioms = dict(re.findall(r"'(\S+)_holds' depends on axioms: \[(.*)\]", log))
+    row["proved"] = sorted(n for n, a in axioms.items() if "sorryAx" not in a)
+    row["theorem_names"] = names
+    row["open_steps"] = log.count("declaration uses 'sorry'") + log.count("declaration uses `sorry`")
+    row["errors"] = len(re.findall(r"^\S+:\d+:\d+: error", log, re.M))
+    if code == "timeout":
+        row["compile"] = "timeout"
+    elif "out of memory" in log.lower() or "memory" in log.lower() and code != 0 and not row["errors"]:
+        row["compile"] = "oom"
+    else:
+        row["compile"] = "ok" if row["errors"] == 0 else "errors"
+    if row["compile"] != "ok":
+        row["reason"] = next((l for l in log.splitlines() if "error" in l), "exit %s" % code)[:300]
+    return row
+
+
+def run(a):
+    mods = [l.strip() for l in open(os.path.join(HERE, "modules.txt")) if l.strip()]
+    os.makedirs(a["out"], exist_ok=True)
+    rows = []
+    for i, rel in enumerate(mods):
+        if i % int(a["shards"]) != int(a["shard"]):
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            rows.append(module(rel, a["corpus"], a["lib"], tmp))
+        print(json.dumps(rows[-1])[:300], flush=True)
+        with open(os.path.join(a["out"], "shard-%s.json" % a["shard"]), "w") as f:
+            json.dump(rows, f)
+
+
+def totals(rows):
+    ok = [r for r in rows if r.get("static") == "OK"]
+    s = lambda k: sum(r.get(k, 0) for r in ok)
+    return {"modules": len(rows), "generated": len(ok), "theorems": s("theorems"), "steps": s("steps"),
+            "unread": s("unread"), "proved_whole": sum(len(r.get("proved", [])) for r in rows),
+            "open_steps": s("open_steps"), "compile_timeout": sum(r.get("compile") == "timeout" for r in rows),
+            "compile_oom": sum(r.get("compile") == "oom" for r in rows),
+            "compile_errors": sum(r.get("compile") == "errors" for r in rows),
+            "not_generated": len(rows) - len(ok)}
+
+
+def merge(out_json, out_md, files):
+    rows = sorted((r for f in files for r in json.load(open(f))), key=lambda r: r["name"])
+    t = totals(rows)
+    with open(out_json, "w") as f:
+        json.dump({"commit": os.environ.get("GITHUB_SHA", ""), "totals": t, "modules": rows}, f, indent=1)
+    md = ["## TLAPS-Bench: manyan-sem prove", "", " · ".join(f"**{k}** {v}" for k, v in t.items()), "",
+          "| module | static | thms | whole | steps | unread | open | compile | s | MB | reason |", "|---|---|--:|--:|--:|--:|--:|---|--:|--:|---|"]
+    for r in rows:
+        md.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+            r["name"], r.get("static"), r.get("theorems", ""), len(r.get("proved", [])) if "proved" in r else "",
+            r.get("steps", ""), r.get("unread", ""), r.get("open_steps", ""), r.get("compile", ""),
+            r.get("compile_s", ""), r.get("compile_mb", ""), (r.get("reason", "") or "").replace("|", "/").replace("\n", " ")[:120]))
+    open(out_md, "w").write("\n".join(md) + "\n")
+
+
+def proved(path):
+    d = json.load(open(path))
+    return d["totals"], {f"{r['name']}:{n}" for r in d["modules"] for n in r.get("proved", [])}
+
+
+def compare(base, head):
+    (bt, b), (ht, h) = proved(base), proved(head)
+    gained, lost = sorted(h - b), sorted(b - h)
+    print("## Against the base\n")
+    print("| | base | head |\n|---|--:|--:|")
+    for k in bt:
+        print(f"| {k} | {bt[k]} | {ht.get(k)} |")
+    print(f"\n**Gained {len(gained)}**, **lost {len(lost)}**\n")
+    for title, xs in (("Gained", gained), ("Lost", lost)):
+        if xs:
+            print(f"<details><summary>{title} ({len(xs)})</summary>\n\n" + "\n".join(f"- {x}" for x in xs) + "\n\n</details>\n")
+    return 1 if lost else 0
+
+
+if __name__ == "__main__":
+    c, args = sys.argv[1], sys.argv[2:]
+    if c == "run":
+        run({k[2:]: v for k, v in zip(args[::2], args[1::2])})
+    elif c == "merge":
+        merge(args[0], args[1], args[2:])
+    elif c == "compare":
+        sys.exit(compare(*args))
