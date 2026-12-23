@@ -107,3 +107,4 @@ reaches: workers, `-coordinator`/`-join`, `-metadir`, checkpoints,
   Stop at any bench issue (a regression against the last report, a wrong or
   failing program, an engine that cannot be measured) and report it instead
   of tagging.
+* Bump SCHEDULED_REF and FUZZTLA_REV in .github/workflows/fuzztla.yml.
