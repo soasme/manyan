@@ -51,7 +51,7 @@ a wrong reference passes wrong checkers.
   as `manyan-sem` with `-strict`; TLC's crashes are not copied. Such a
   case is two tests in `tests/spec`: `NAME.tla` with `\* options:
   -strict` and a `\* semantics: WHY` line, and its twin `NAME_tlc.tla`,
-  which must match TLC. List it in the manual's "TLA⁺ or TLC: -strict".
+  which must match TLC. Add its row, and its details, to the table in `docs/strict.md`.
 * A feature lands in both, or the gap is written down where readers will
   see it (`lean/README.md`).
 * `manyan-sem` answers `unknown` rather than guess. Its tests (`tests/ref`,
