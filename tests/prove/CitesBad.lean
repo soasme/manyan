@@ -298,6 +298,10 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "+" = none := S_none M c _ (by decide +kernel)
 
+/-- \in -/
+theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "\\in" = none := S_none M c _ (by decide +kernel)
+
 /-- THEOREM \A n \in Nat : Half(n + n) = n + 1 -/
 def claim_Halved : Expr :=
   .bind
@@ -324,12 +328,42 @@ def claim_Two : Expr :=
        [.op "+" [.name "m", .name "m"]],
      .op "+" [.name "m", .int 1]])
 
+/-- <1>. k + k \in Nat -/
+def claim_Sum_1 : Expr :=
+  .bind
+  (.all)
+  "k"
+  (.name "Nat")
+  (.op
+    "\\in"
+    [.op "+" [.name "k", .name "k"],
+     .name "Nat"])
+
+/-- <1> QED of THEOREM \A k \in Nat : Half(k + k + (k + k)) = k + k + 1 -/
+def claim_Sum_qed : Expr :=
+  .bind
+  (.all)
+  "k"
+  (.name "Nat")
+  (.op
+    "="
+    [.op
+       "Half"
+       [.op
+          "+"
+          [.op "+" [.name "k", .name "k"],
+           .op "+" [.name "k", .name "k"]]],
+     .op
+       "+"
+       [.op "+" [.name "k", .name "k"],
+        .int 1]])
+
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, free_Nat, free_Int, free_BOOLEAN, free_STRING, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Halved, claim_Two, none_1, none_2, none_3, none_4, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, free_Nat, free_Int, free_BOOLEAN, free_STRING, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Halved, claim_Two, claim_Sum_1, claim_Sum_qed, none_1, none_2, none_3, none_4, none_5, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
@@ -362,7 +396,7 @@ theorem Two {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Halved : ∀ s t, M.holds (M.den (S M c) claim_Halved { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Halved s t; tla []) | sorry
+  first | tla [] | (intro s t; have := h_Halved s t; tla [«lookup_Half»]) | sorry
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)
@@ -376,5 +410,32 @@ theorem Two_holds {U : Type} (M : Model U) (c : Consts U)
     ∀ s t, M.holds (sem M c claim_Two { cur := s, nxt := t }) := by
   rw [sem_eq M c claim_Two (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Two_steps M c h hA
+
+set_option maxHeartbeats 4000000 in
+theorem Sum_1 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Sum_1 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem Sum_qed {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_Sum_1 : ∀ s t, M.holds (M.den (S M c) claim_Sum_1 { cur := s, nxt := t }))
+    (h_Halved : ∀ s t, M.holds (M.den (S M c) claim_Halved { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_Sum_qed { cur := s, nxt := t }) := by
+  first | tla [] | (intro s t; have := h_Sum_1 s t; have := h_Halved s t; tla [«lookup_Half»]) | sorry
+
+/-- Sum, of its steps, in the module's definitions. -/
+theorem Sum_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Sum_qed { cur := s, nxt := t }) :=
+  (Sum_qed M c h hA (Sum_1 M c h hA) (Halved_steps M c h hA))
+
+/-- Sum, in the module as written. -/
+theorem Sum_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_Sum_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_Sum_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Sum_steps M c h hA
 
 end CitesBad

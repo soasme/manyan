@@ -10,4 +10,10 @@ LEMMA Halved == ASSUME NEW n \in Nat PROVE Half(n + n) = n + 1
 
 THEOREM Two == ASSUME NEW m \in Nat PROVE Half(m + m) = m + 1
   BY Halved
+\* A cited theorem's fact of `Half` applies to `k + k` with `Half` unfolded.
+THEOREM Sum == ASSUME NEW k \in Nat PROVE Half((k + k) + (k + k)) = k + k + 1
+<1> k + k \in Nat
+  OBVIOUS
+<1> QED
+  BY Halved
 ====

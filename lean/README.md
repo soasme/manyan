@@ -1238,7 +1238,8 @@ of. A `USE` or `HIDE` of the module's gives or takes back facts and
 definitions of the theorems after it. A `BY` fact of a positional name
 (`<1>1!2`, `A!:`) cites the whole step or name; one that is an expression
 is not cited. A `BY` or `USE` of an earlier theorem of the module by its
-name cites it, if that theorem is assembled of its steps. A step's goal is of the module's definitions in order (`Valid`, of
+name cites it, if that theorem is assembled of its steps; a step that
+needs its fact also unfolds what its proof unfolds. A step's goal is of the module's definitions in order (`Valid`, of
 `S`); the theorem is then proved of `modSem`, the module as written
 (`<Thm>_holds`, by `sem_eq`). A temporal claim is stated only in the
 forms below (INV1, leads-to, refinement); other temporal steps are left open,

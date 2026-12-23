@@ -1785,16 +1785,18 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut stmts : List (String × String × List String × String × List String) := []
   let mut claimOf : List (String × Expr) := []
   -- each theorem assembled of its steps, by its name, a fact of those after
-  -- it, and the goal that proves it
-  let mut earlier : List (String × String) := []
+  -- it; the goal that proves it; and the definitions its proof unfolds
+  let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
     let base := t.name.getD s!"thm{k}"
     -- an assumption `ASSUME A == e` is a fact by its name
     let named := assumes.filterMap fun | Expr.name x => some (x, x) | _ => none
-    let known := named ++ earlier
+    let known := named ++ earlier.map fun (x, top, _) => (x, top)
+    let mut unfolded : List String := []
     for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
       reads := reads ++ g.claim.uses
+      unfolded := unfolded ++ g.defs
       -- a cited step: of its statement, a temporal one's too
       -- the steps cited; an assumption is of `hA`, no hypothesis of its own
       let cites := g.facts.filter fun f => !named.any (·.1 == f)
@@ -1895,7 +1897,12 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
                   s!"have := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; ")
                 let lookups := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++
                   cited.filterMap fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none)
-                let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
+                -- a cited theorem's fact of an operator applies to an expression
+                -- only with the operator unfolded, as its proof had it
+                let theirs : List String := (D.map Prod.fst).filter fun x => !unfolds g x &&
+                  earlier.any fun (_, top, ds) => g.facts.contains top && ds.contains x
+                let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
+                let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{unfolding}])"
                 s!" := by\n  first | tla [{lookups}]{again} | sorry\n"
       match stmt with
       | some st =>
@@ -1909,12 +1916,12 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let rec term (fuel : Nat) (n : String) : Option String := match fuel with
         | 0 => none
         | fuel + 1 => do
-          if let some (b, _) := earlier.find? (·.2 == n) then return s!"({b}_steps M c h hA)"
+          if let some (b, _) := earlier.find? (·.2.1 == n) then return s!"({b}_steps M c h hA)"
           let (_, _, fs, _) ← stmts.find? (·.1 == n)
           let args ← fs.mapM (term fuel)
           pure s!"({n} M c h hA{String.join (args.map (" " ++ ·))})"
       if let some pf := term (stmts.length + 1) top then
-        if let some x := t.name then earlier := earlier ++ [(x, top)]
+        if let some x := t.name then earlier := earlier ++ [(x, top, unfolded)]
         let rws := ", ".intercalate (es.eraseDups.map (s!"sem_eq M c {·} (by decide +kernel)"))
         thms := thms ++ s!"\n/-- {base}, of its steps, in the module's definitions. -/\ntheorem {base}_steps \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {st} :=\n  {pf}\n"
         thms := thms ++ s!"\n/-- {base}, in the module as written. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {tmpl.replace "SEM" "sem M c "} := by\n  rw [{rws}]\n  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat{if (evShape fm t.stmt).isSome then ", ev_sat" else ""}] using {base}_steps M c h hA\n"
