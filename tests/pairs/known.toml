@@ -11,13 +11,13 @@ differs = ["exit", "error", "distinct"]
 
 [[bug]]   # a failing Assert exits 255, not 14, outside Next
 issue = 225
-when = { error = "assert_false", place = ["invariant", "enabled", "property", "constraint", "action_constraint", "view"] }
+when = { error = "assert_false", place = ["invariant", "enabled", "property", "next_and_property", "constraint", "action_constraint", "view"] }
 differs = ["exit", "error"]
 exit = ["14", "255"]
 
 [[bug]]   # an error in CONSTRAINT, ACTION_CONSTRAINT or VIEW wrapped as unexpected
 issue = 212
-when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero"], place = ["constraint", "action_constraint", "view"] }
+when = { error = ["wrong_type", "head_of_empty", "overflow", "divide_by_zero", "assert_false"], place = ["constraint", "action_constraint", "view"] }
 differs = ["error"]
 
 [[bug]]   # a runaway recursion: exit 75, not TLC's 255
