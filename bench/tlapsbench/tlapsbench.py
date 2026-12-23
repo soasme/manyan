@@ -61,6 +61,7 @@ def module(rel, corpus, lib, tmp):
     if code != 0:
         return row | {"compile": "no-file", "reason": f"prove exit {code}: " + read(gen)[:300]}
     text = read(gen)
+    row["lean_bytes"] = len(text.encode())
     ns = re.search(r"^namespace (\S+)", text, re.M)  # the file's names are in it
     names = re.findall(r"^theorem (\S+)_holds\b", text, re.M)
     with open(gen, "a") as f:
@@ -114,12 +115,12 @@ def merge(out_json, out_md, files):
     with open(out_json, "w") as f:
         json.dump({"commit": os.environ.get("GITHUB_SHA", ""), "totals": t, "modules": rows}, f, indent=1)
     md = ["## TLAPS-Bench: manyan-sem prove", "", " · ".join(f"**{k}** {v}" for k, v in t.items()), "",
-          "| module | static | thms | whole | steps | unread | open | compile | s | MB | reason |", "|---|---|--:|--:|--:|--:|--:|---|--:|--:|---|"]
+          "| module | static | thms | whole | steps | unread | open | compile | s | MB | file MB | reason |", "|---|---|--:|--:|--:|--:|--:|---|--:|--:|--:|---|"]
     for r in rows:
         md.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
             r["name"], r.get("static"), r.get("theorems", ""), len(r.get("proved", [])) if "proved" in r else "",
             r.get("steps", ""), r.get("unread", ""), r.get("open_steps", ""), r.get("compile", ""),
-            r.get("compile_s", ""), r.get("compile_mb", ""), (r.get("reason", "") or "").replace("|", "/").replace("\n", " ")[:120]))
+            r.get("compile_s", ""), r.get("compile_mb", ""), round(r["lean_bytes"] / 1e6, 1) if "lean_bytes" in r else "", (r.get("reason", "") or "").replace("|", "/").replace("\n", " ")[:120]))
     open(out_md, "w").write("\n".join(md) + "\n")
 
 
