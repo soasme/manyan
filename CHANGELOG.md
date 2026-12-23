@@ -35,6 +35,9 @@ Unreleased:
   cannot decide if the element is in the set (#220).
 - After an UNCHANGED conjunct, the nested expressions of a later error left
   out UNCHANGED's argument and its tuple's elements, which TLC lists (#218).
+- An error in the operator a Java method applies (FoldLeft, FoldSet,
+  FoldFunction's LAMBDA) left out of the nested expressions the values made
+  in it, which TLC lists (#221).
 
 2026-12-23 0.35.0:
 

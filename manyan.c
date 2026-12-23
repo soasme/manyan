@@ -888,6 +888,7 @@ static int stackless;         /* TLC's error call stack is empty: 1, or 2 for it
    TLC wraps any error inside one, but an EvalException, in a preamble. */
 static const char *java_frames[64];
 static int java_fp[64];   /* the depth of the fingerprint trace each was entered at */
+static char java_applying[64];   /* each is applying an operator of TLA+'s */
 static int java_depth;
 /* TLC has read Integers, a module of the spec, for the trace spec it
    writes, for -dumpTrace's modules or as it reports a behavior: it then
@@ -964,14 +965,16 @@ static void error_reset(void) {
 
 static int silent_errors;      /* inside try_realize: error messages are discarded */
 
+static int fp_stack;   /* the fingerprint trace's depth for the nested expressions where a Java method's error cut it, else 0 */
 static _Noreturn void raise_error(void) {
     if (tracking == 1 && nfrozen < 0 && !silent_errors && nframes > frame_floor) {
-        int nfp = fp_depth < 64 ? fp_depth : 64;
+        int d = fp_stack ? fp_stack : fp_depth, nfp = d < 64 ? d : 64;
         frozen = xmalloc(sizeof(Expr *) * (size_t)(nframes + nfp + 1));
         if (nframes) memcpy(frozen, frames, sizeof(Expr *) * (size_t)nframes);
         nfrozen = nframes;
         for (int i = 0; i < nfp; i++) if (fp_frames[i] >= nframes) frozen[nfrozen++] = fp_trace[i];
     }
+    fp_stack = 0;
     if (!handler) {
         fputs(error_message.s ? error_message.s : "error", stdout);
         stop(MANYAN_ERROR);
@@ -1012,7 +1015,10 @@ static _Noreturn void vfail(Expr *e, int module, int status, const char *fmt, va
     buf_puts(&error_message, text.s);
     xfree(text.s);
     if (wrapped) e = NULL, module = 2;
-    if (wrapped && fp_depth > java_fp[outer]) fp_depth = java_fp[outer];   /* as TLC's MethodValue, an EvalException: what failed inside it is no fingerprint's */
+    if (wrapped && fp_depth > java_fp[outer]) {   /* as TLC's MethodValue, an EvalException: what failed inside it is no fingerprint's */
+        for (int j = outer; j < java_depth && j < 64; j++) if (java_applying[j]) fp_stack = fp_depth;   /* but what an operator it applied made is in its stack */
+        fp_depth = java_fp[outer];
+    }
     xfree(small);
     java_depth = 0;   /* errors are caught outside every standard operator */
     error_expr = e;
@@ -14954,7 +14960,7 @@ static Value *call_def(Def *d, Expr **args, int n, Ctx c, Expr *call) {
 static Value *api_call(Def *d, Expr *call, Value **args, Ctx c);
 
 static Value *call_native(Def *d, Expr *call, Value **args, Ctx c) {
-    if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth;
+    if (java_depth < 64) java_frames[java_depth] = d->java, java_fp[java_depth] = fp_depth, java_applying[java_depth] = 0;
     java_depth++;
     Value *v = d->api ? api_call(d, call, args, c) : d->native(call, args, c);
     java_depth--;
@@ -15193,7 +15199,11 @@ Value *manyan_apply(ManyanCall *call, Value *op, size_t n, Value *const *args) {
     if (op->kind != V_OPER) return op;   /* as TLC, a value applied is the value */
     Value **a = NEWN(Value *, n + 1);
     memcpy(a, args, sizeof(Value *) * n);
-    return apply_oper(op, a, (int)n, call->call);
+    int i = java_depth - 1, was = i >= 0 && i < 64 ? java_applying[i] : 0;
+    if (i >= 0 && i < 64) java_applying[i] = 1;
+    Value *v = apply_oper(op, a, (int)n, call->call);
+    if (i >= 0 && i < 64) java_applying[i] = (char)was;
+    return v;
 }
 
 void manyan_fail(ManyanCall *call, const char *fmt, ...) {
@@ -48918,7 +48928,7 @@ static void reset_check(void) {
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_frames); Z(nframes); Z(tracking);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
