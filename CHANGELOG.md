@@ -1,3 +1,9 @@
+Unreleased:
+
+- A filter of `[D -> {}]` over an infinite `D` (`{f \in [Nat -> {}] : P}`)
+  failed to enumerate `D`, where TLC gives `{}`: the filter now asks, as
+  enumerating the set does, whether it is empty first (#254).
+
 2026-12-23 0.35.0:
 
 - With a Homebrew Clang, the profile-guided build took Apple's

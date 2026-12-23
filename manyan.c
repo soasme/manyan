@@ -2684,10 +2684,12 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
         r = each_subset(base, filter_one, &f);
         fp_leave(in->u.l.expr);
     } else if (in->kind == V_LAZY && in->lazy == L_FCNSET && !in->u.l.set) {
-        fp_enter(in->u.l.expr);
-        Value *dom = fcnset_domain(in);
-        r = each_function(dom->u.set.elems, dom->n, in->u.l.b, in->u.l.a->kind == V_INTERVAL, filter_one, &f);
-        fp_leave(in->u.l.expr);
+        if (!tlc_empty(in)) {   /* [Nat -> {}] has no element to filter, as enumerate_lazy */
+            fp_enter(in->u.l.expr);
+            Value *dom = fcnset_domain(in);
+            r = each_function(dom->u.set.elems, dom->n, in->u.l.b, in->u.l.a->kind == V_INTERVAL, filter_one, &f);
+            fp_leave(in->u.l.expr);
+        }
     } else if (in->kind == V_LAZY && (in->lazy == L_RCDSET || in->lazy == L_TIMES) && !(elements_slot(in) && *elements_slot(in))) {
         fp_enter(in->u.l.expr);   /* TLC tests the elements of its enumeration, outside it */
         int64_t total;
