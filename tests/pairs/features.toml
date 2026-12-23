@@ -1,0 +1,139 @@
+# The feature model of tests/pairs/pairs.py, which builds small specs that
+# combine these, and runs them under TLC and Manyan.
+#
+# A table is a factor: a spec takes one value of each. The first value is
+# the default, which leaves the feature out and is not counted in the pairs.
+# needs: the values another factor must have for this one to be legal.
+# excluded: why TLC cannot referee a value; it is checked alone, not combined.
+#
+# In a fragment, {i} is the integer the expression is evaluated at (the
+# state variable x, or 1 where there is no state), {h} the hole an
+# expression is built around, {l} the hole of a carrier, and {q} a
+# predicate that is TRUE but where the placement puts the expression.
+# The expression is 0 or 1; an error replaces it where {i} is 1.
+
+[error]                       # group "errors"
+none = {}
+domain = { code = '<<0>>[{i} + 1]' }
+no_case_arm = { code = 'CASE {i} = 0 -> 0' }
+divide_by_zero = { code = '{i} \div 0' }
+incomparable = { code = 'IF {i} = "a" THEN 0 ELSE 1' }
+not_boolean = { code = 'IF {i} THEN 0 ELSE 1' }
+no_witness = { code = 'CHOOSE j \in {0, 1} : j > {i}' }
+head_of_empty = { code = 'Head(SubSeq(<<0>>, 2, {i}))' }
+missing_field = { code = '[a |-> {i}].b' }
+assert_false = { code = 'IF Assert({i} = 0, "boom") THEN 0 ELSE 1' }
+not_enumerable = { code = 'IF \A j \in Nat : j >= {i} THEN 0 ELSE 1' }
+overflow = { code = '(2147483646 + {i}) + {i}' }
+tlcget_unset = { code = 'TLCGet({i} + 98)' }
+wrong_type = { code = 'Cardinality({i})' }
+failing_argument = { code = 'Len([j \in {0} |-> <<j>>][{i}])' }
+
+[expr]                        # group "language": the expression itself
+plain = { code = '{h}' }
+case = { code = 'CASE {h} = 0 -> 0 [] {h} = 1 -> 1' }
+choose = { code = 'CHOOSE k \in {0, 1} : k = {h}' }
+let = { code = 'LET v == {h} w == v IN w' }
+recursive_operator = { code = 'Depth({h})', defs = "RECURSIVE Depth(_)\nDepth(n) == IF n <= 0 THEN 0 ELSE 1 + Depth(n - 1)" }
+recursive_function = { code = '(LET f[n \in 0..1] == IF n = 0 THEN 0 ELSE f[n - 1] + 1 IN f[{h}])' }
+function_except = { code = '[[k \in 0..1 |-> k] EXCEPT ![0] = {h}, ![1] = @ + 1][0]' }
+record_except = { code = '[[a |-> 0, b |-> 1] EXCEPT !.a = {h} + @].a' }
+fold = { code = 'FoldSet(LAMBDA e, acc : e + acc, 0, {{h}})' }
+set_operators = { code = 'Cardinality(({{h}} \union {0}) \ {0})' }
+sequence_operators = { code = 'Head(Tail(<<0>> \o Append(<<>>, {h})))' }
+strings = { code = 'IF "a" \o "b" = "ab" /\ Len("ab") = 2 THEN {h} ELSE 0' }
+bags = { code = '(LET v == {h} IN CopiesIn(v, SetToBag({v})) * v)' }
+tlc_functions = { code = '(0 :> 0 @@ 1 :> 1)[{h}]' }
+tlcget = { code = 'IF TLCGet("level") >= 0 THEN {h} ELSE 0' }
+tlcset = { code = 'IF TLCSet(1, {h}) THEN TLCGet(1) ELSE 0' }
+lambda = { code = '(LET Apply(F(_), a) == F(a) IN Apply(LAMBDA k : k, {h}))' }
+subset_quantifier = { code = 'IF \E s \in SUBSET {0, 1} : {h} \in s THEN {h} ELSE 0' }
+
+[carrier]                     # group "language": what the expression is inside
+direct = { code = '{l}' }
+function = { code = '[j \in {0, 1} |-> IF j = 0 THEN {l} ELSE 0][0]' }
+fold = { code = 'FoldSet(LAMBDA m, n : ({l}) + n, 0, {{i}})' }
+set_map = { code = 'CHOOSE m \in {{l} : n \in {0}} : TRUE' }
+quantifier = { code = 'IF \E m \in {0, 1} : m = {l} THEN {l} ELSE 0' }
+operator_argument = { code = 'Pass({l})', defs = 'Pass(a) == a + 0' }
+record = { code = '[f |-> {l}].f' }
+tuple = { code = '<<{l}, 0>>[1]' }
+instance_operator = { code = 'B!Id({l})', needs = { instance = ["extends", "named", "substitution"] } }
+
+[place]                       # group "place": where the specification evaluates it
+next = {}
+init = {}
+guard = {}
+invariant = {}
+property = { needs = { property = ["invariant_holds", "invariant_violated", "action_holds", "action_violated", "always_eventually", "never", "leadsto_holds", "leadsto_violated", "eventually", "stabilizes", "false_conjunct"] } }
+fairness = { needs = { fairness = ["weak", "strong"] } }
+enabled = {}
+constraint = { needs = { constraint = ["on", "cuts"] } }
+action_constraint = { needs = { action_constraint = ["on", "cuts"] } }
+view = { needs = { view = ["on"] } }
+alias = { needs = { alias = ["on"] } }
+postcondition = { needs = { postcondition = ["on"] } }
+assume = {}
+
+[property]                    # group "properties"
+none = {}
+invariant_holds = { invariant = 'x >= 0 /\ {q}' }
+invariant_violated = { invariant = 'x < 1 /\ {q}' }
+deadlock = { next = 'Step' }
+action_holds = { property = '''[][x' # x /\ {q}]_vars''' }
+action_violated = { property = '''[][x' > x /\ {q}]_vars''' }
+always_eventually = { property = '[]<>(x >= 0 /\ {q})' }
+never = { property = '<>(x = 7 /\ {q})' }
+leadsto_holds = { property = '(x = 1) ~> (x >= 0 /\ {q})' }
+leadsto_violated = { property = '(x = 0 /\ {q}) ~> (x = 7)' }
+eventually = { property = '<>(x = 1 /\ {q})' }
+stabilizes = { property = '<>[](x = 0 /\ {q})' }
+refinement_holds = { property = 'R!ASpec', defs = 'R == INSTANCE Abs WITH a <- x' }
+refinement_violated = { property = 'R!BadSpec', defs = 'R == INSTANCE Abs WITH a <- x' }
+false_conjunct = { property = '[](x < 7 /\ {q}) /\ FALSE' }
+plus_arrow = { property = '[](x < 7) -+-> [](x >= 0)', excluded = "TLC cannot handle -+->" }
+
+[fairness]                    # group "properties"
+none = {}
+weak = { code = 'WF_vars(Step /\ {q})' }
+strong = { code = 'SF_vars(Step /\ {q})' }
+
+[view]                        # group "config"
+off = {}
+on = {}
+
+[symmetry]
+off = {}
+on = {}
+
+[constraint]
+off = {}
+on = { code = 'x <= 2' }
+cuts = { code = 'x <= 0' }
+
+[action_constraint]
+off = {}
+on = { code = '''x' <= 2''' }
+cuts = { code = '''x' # 2''' }
+
+[replacement]
+off = {}
+constant = { cfg = 'Lim <- LimR' }
+calls_original = { cfg = 'Ok <- Bad' }
+scoped_constant = { cfg = 'Lim <- [{helper}] LimR', needs = { instance = ["extends", "named", "unnamed", "substitution"] } }
+scoped_calls_original = { cfg = 'Ok <- [{helper}] Bad', needs = { instance = ["extends", "named", "unnamed", "substitution"] } }
+
+[instance]
+none = {}
+extends = {}                  # EXTENDS Helper, and B == INSTANCE Helper
+named = {}                    # B == INSTANCE Helper
+unnamed = {}                  # INSTANCE Helper
+substitution = {}             # B == INSTANCE HelperS WITH h <- x
+
+[alias]
+off = {}
+on = {}
+
+[postcondition]
+off = {}
+on = {}

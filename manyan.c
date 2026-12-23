@@ -29096,7 +29096,9 @@ static int expand_one(int idx) {
    expands a state that is not clean, or that is the first to reach a
    state whose invariants failed, itself, so it reports exactly what one
    process would. */
+#ifndef PARALLEL_LEVEL        /* tests/pairs sets 1, for tiny models */
 #define PARALLEL_LEVEL 256    /* smaller levels are expanded by the search alone */
+#endif
 #ifndef CLAIMS_LOG2
 #define CLAIMS_LOG2 27        /* the claim table's most entries, as a power of two */
 #endif

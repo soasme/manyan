@@ -151,6 +151,12 @@ test-again: $(OBJDIR)/manyan-again
 	python3 tests/lint_runner.py $(OBJDIR)/manyan-again --strict
 	python3 tests/fmt_runner.py $(OBJDIR)/manyan-again --strict
 
+# Every level expanded by the workers, however small: tests/pairs' engine of
+# -workers, whose models have a few states a level.
+$(OBJDIR)/manyan-parallel: $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -DPARALLEL_LEVEL=1 $(SRC) $(LDLIBS) -o $@
+
 # A claim table of 2^12 and results of 2^16 bytes, which levels outgrow:
 # each is expanded in parts that fit, by the workers, its states as one
 # process finds them.
