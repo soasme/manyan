@@ -53,6 +53,8 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
+      # The runners are shared with every pull request's CI.
+      max-parallel: 2
       matrix:
         include:
           - { name: pbt, how: pbt }
