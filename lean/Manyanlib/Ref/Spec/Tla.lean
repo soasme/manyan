@@ -397,6 +397,10 @@ macro_rules
          holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
-      | tla_arith $h))
+      | tla_arith $h
+      -- Last, as doing it for every goal costs `TwoPhase` a step: a conjunct for each
+      -- field of a record set's member, and again.
+      | (simp only [forall_eq_or_imp, forall_eq] at *
+         tla_close $h)))
 
 end Manyanlib.Ref.Spec
