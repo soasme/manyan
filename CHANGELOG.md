@@ -1,3 +1,11 @@
+Unreleased:
+
+- In a temporal formula, `\E` or `\A` over a set with no elements whose
+  body reads the state was kept as a state predicate, so
+  `(\E q \in {} : P) ~> Q` evaluated `Q` and stopped on its error; as TLC,
+  which expands the quantifier into its cases, it is now `FALSE` or `TRUE`
+  (#255).
+
 2026-12-23 0.35.0:
 
 - With a Homebrew Clang, the profile-guided build took Apple's

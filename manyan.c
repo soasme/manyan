@@ -35883,6 +35883,18 @@ static void tf_constants(Expr *e, Ctx c) {
     if (!level_in(e, c) && !level_in_bound(e, c) && eval(e, c)->kind != V_BOOL) not_boolean_formula(e);
 }
 
+/* Whether e is \A or \E over a set with no elements, as TLC, which
+   expands a bounded quantifier in a temporal formula into its cases: TRUE
+   or FALSE, whatever its body's level. */
+static int over_empty(Expr *e, Ctx c) {
+    if (e->kind != X_EXISTS && e->kind != X_FORALL) return 0;
+    for (int i = 0; i < e->nb; i++) {
+        Value *v = e->bounds[i].set ? stateless_value(e->bounds[i].set, c) : NULL;
+        if (v && v->kind == V_SET && !v->n) return 1;
+    }
+    return 0;
+}
+
 static TF *to_tf(Expr *e, Ctx c, int neg) {
     if (e->kind == X_LET) return to_tf(e->args[0], temporal_let(e, c), neg);
     /* -+->, which TLC cannot handle: as the property or a Boolean part of it,
@@ -35906,7 +35918,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
             if (v->kind != V_BOOL) not_boolean_formula(e);
             return tf_new((v->u.i != 0) != neg ? TF_TRUE : TF_FALSE, NULL, NULL);
         }
-        if (e->kind != X_IF) return tf_atom(e, c, neg);
+        if (e->kind != X_IF && !over_empty(e, c)) return tf_atom(e, c, neg);
     }
     switch (e->kind) {
     case K_CALL: {
