@@ -28,7 +28,13 @@ abbrev TProp (U : Type u) := Behavior U → Prop
 for those that are temporal, as `tden` does, a property of behaviors. -/
 abbrev TFn (U : Type u) := List (Arg U) → List (Option (TProp U)) → Behavior U → Prop
 
-abbrev TScope (U : Type u) := List (_root_.String × Option (TFn U))
+/-- A temporal scope's entry: whether the name is temporal of itself (its
+parameters, if any, given no temporal formula), and what it means. An
+operator with parameters always has one, as its arguments may make it
+temporal; a name without, only if it is temporal. -/
+abbrev TEntry (U : Type u) := Bool × TFn U
+
+abbrev TScope (U : Type u) := List (_root_.String × Option (TEntry U))
 
 /-- The operators that make a formula temporal. -/
 def temporalOps : List _root_.String := ["[]", "<>", "~>", "WF_", "SF_"]
@@ -38,10 +44,10 @@ mutual
 formula, or gives one as an argument. -/
 def tem {U : Type u} (τ : TScope U) : Expr → Bool
   | .name x => match τ.lookup x with
-    | some (some _) => true
+    | some (some (true, _)) => true
     | _ => false
   | .op o args => temporalOps.contains o || (match τ.lookup o with
-    | some (some _) => true
+    | some (some (true, _)) => true
     | _ => false) || temList τ args
   | .bind _ x s body => tem τ s || tem ((x, none) :: τ) body
   | .letIn x ps d body => tem (ps.map ((·, none)) ++ τ) d || tem ((x, none) :: τ) body
@@ -84,7 +90,7 @@ def caseSat (arms : List (Prop × Prop)) (other : Option Prop) : Prop :=
 none, or no argument, is not temporal. -/
 def bindTemporal : List _root_.String → List (Option (TProp U)) → TScope U
   | [], _ => []
-  | p :: ps, t :: ts => (p, t.map fun f _ _ => f) :: bindTemporal ps ts
+  | p :: ps, t :: ts => (p, t.map fun f => (true, fun _ _ => f)) :: bindTemporal ps ts
   | p :: ps, [] => (p, none) :: bindTemporal ps []
 
 /-- The temporal operators and the propositional ones, of their
@@ -117,10 +123,10 @@ read in `ρ` and, those that are temporal, in `τ`. -/
 noncomputable def tden (ρ : Scope U) (τ : TScope U) (e : Expr) (b : Behavior U) : Prop :=
   match e with
   | .name x => match τ.lookup x with
-    | some (some t) => t [] [] b
+    | some (some (true, t)) => t [] [] b
     | _ => M.atom ρ (.name x) b
   | .op o args => if !tem τ (.op o args) then M.atom ρ (.op o args) b else match τ.lookup o with
-    | some (some t) => tdenArgs ρ τ args fun ts => t (M.denArgs ρ args) ts b
+    | some (some (_, t)) => tdenArgs ρ τ args fun ts => t (M.denArgs ρ args) ts b
     | some none => False
     | none => tdenList ρ τ args fun ps => M.tprim ρ o args ps b
   | .bind .all x s body => if !tem τ (.bind .all x s body) then M.atom ρ (.bind .all x s body) b else
@@ -132,8 +138,10 @@ noncomputable def tden (ρ : Scope U) (τ : TScope U) (e : Expr) (b : Behavior U
   | .letIn x ps d body => if !tem τ (.letIn x ps d body) then M.atom ρ (.letIn x ps d body) b else
     let ρ' := if ps.isEmpty then (x, .exp (M.den ρ d)) :: ρ
       else (x, .op fun as => M.den (M.bindParams ps as ++ ρ) d) :: ρ
-    let t : Option (TFn U) := if tem (ps.map ((·, none)) ++ τ) d then
-      some fun as ts => tden (M.bindParams ps as ++ ρ) (bindTemporal ps ts ++ τ) d else none
+    let t : Option (TEntry U) := if ps.isEmpty then (if tem τ d then some (true, fun _ _ => tden ρ τ d) else none)
+      else some (tem (ps.map ((·, none)) ++ τ) d, fun as ts b =>
+        if tem (bindTemporal ps ts ++ τ) d then tden (M.bindParams ps as ++ ρ) (bindTemporal ps ts ++ τ) d b
+        else M.atom (M.bindParams ps as ++ ρ) d b)
     tden ρ' ((x, t) :: τ) body b
   | .case arms other => if !tem τ (.case arms other) then M.atom ρ (.case arms other) b else
     tdenArms ρ τ arms b fun gs => tdenOther ρ τ other b (caseSat gs)
@@ -173,8 +181,10 @@ of those before it (so a `RECURSIVE` one's use of itself is read by
 `den`), their other names in `ρ`, the module's scope. -/
 noncomputable def tscopeOf (ρ : Scope U) (defs : List (_root_.String × List _root_.String × Expr)) : TScope U :=
   defs.foldl (fun τ (x, ps, d) =>
-    (x, if tem (ps.map ((·, none)) ++ τ) d then
-      some fun as ts => M.tden (M.bindParams ps as ++ ρ) (bindTemporal ps ts ++ τ) d else none) :: τ) []
+    (x, if ps.isEmpty then (if tem τ d then some (true, fun _ _ => M.tden ρ τ d) else none)
+      else some (tem (ps.map ((·, none)) ++ τ) d, fun as ts b =>
+        if tem (bindTemporal ps ts ++ τ) d then M.tden (M.bindParams ps as ++ ρ) (bindTemporal ps ts ++ τ) d b
+        else M.atom (M.bindParams ps as ++ ρ) d b)) :: τ) []
 
 /-- What the temporal formula `e` means of `b` in a module whose
 definitions are `defs`, its constants' values `κ`, as `sem` reads it. -/
