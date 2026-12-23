@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Den
+import Manyanlib.Ref.Check
 
 /-!
 # What a temporal formula means
@@ -92,9 +93,21 @@ end
 namespace Model
 variable {U : Type u} (M : Model U)
 
-/-- `e` is true of `b`'s first step, as `den` reads it. -/
+/-- `e` is true of `b`'s first step, as `den` reads it; but `ENABLED A`
+where an instance marks `A` (`enabledMarks`, as `Expr.markAt` writes
+it), as Specifying Systems has `I!(ENABLED A)` (§17.8): `ENABLED` of `A`'s
+twin `t`, each variable `x` the instance takes as its own valued `z` in
+the current state, as `atomIn` reads it. -/
 def atom (ρ : Scope U) (e : Expr) (b : Behavior U) : Prop :=
-  M.holds (M.den ρ e ⟨b 0, b 1, false⟩)
+  match e with
+  | .op "ENABLED" [y] => match enabledMarks y with
+    | some (xs, t) => ∃ n, M.holds (M.den ρ t
+        { cur := fun x => match xs.lookup x with
+            | some z => M.den ρ (.name z) ⟨b 0, b 1, false⟩
+            | none => b 0 x,
+          nxt := n })
+    | none => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)
+  | _ => M.holds (M.den ρ e ⟨b 0, b 1, false⟩)
 
 /-- `u` is in the bound `s` of a quantifier, as `den` reads it at `b`'s
 first step: any value, where `s` is `$any` (an unbounded one). -/
@@ -127,7 +140,7 @@ def entry (ρ : Scope U) (τ : TScope U) : List _root_.String → Expr → (Scop
 
 /-- The temporal operators and the propositional ones, of their
 arguments `args` and those arguments' meanings: `WF` and `SF` read theirs
-by `den`, as `IF` its condition; an instance's mark on the action
+as atoms, as `IF` its condition; an instance's mark on the action
 (`markEnabled`) is for `ENABLED` alone. -/
 def tprim (ρ : Scope U) : _root_.String → List Expr → List (TProp U) → TProp U
   | "~", _, [a] => fun b => ¬ a b
