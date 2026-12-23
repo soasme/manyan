@@ -1,0 +1,27 @@
+# Disagreements of tests/fuzz_joints.py that an open issue of soasme/manyan names, one
+# line each: ISSUE PAIR PATTERN. PATTERN is searched in the model's options, the
+# signature and the first lines that differ. A disagreement on no line, or only on lines
+# of closed issues, fails the run. A fix takes its lines out in the same pull request.
+# Keep a pattern to what only that bug prints: a wide one hides the next bug.
+203 engine/tlc The post condition \S+ cannot be a constant
+204 engine/tlc The view function \S+ cannot be a constant
+205 engine/tlc does not specify the primed value of the variable
+214 engine/tlc N states left on queue\. \| N states generated, N distinct states found, N states left on queue
+219 engine/tlc (?s)^[^\n]*-continue.*Invariant FALSE is violated by the initial state
+220 engine/tlc Cannot decide if element
+222 engine/tlc must be of forms <>\[\]A or \[\]<>A
+233 engine/tlc printed lines only \| the rest is the same
+# A constant-level formula to TLC, not to Manyan.
+216 engine/tlc \| Warning: The invariant \S+ is a constant-level formula
+211 engine/tlc \| The constraint of \S+ is equal to FALSE exit 151
+212 engine/tlc EvalException: (The second argument of|Attempted to apply Head)[^\n]*\| (The second argument of|Attempted to apply Head)
+212 engine/tlc Attempted to evaluate a CASE with no conditions true\. exit 75 \| TLC threw an unexpected exception
+# Position lists TLC prints and Manyan leaves out in part, also #213, #218 and #221.
+223 engine/tlc \| N\. Line N, column N to line N, column N in M
+223 engine/tlc Attempted to access index N of tuple; TLC was unable to fingerprint
+213 engine/tlc \| Error: The error occurred when TLC was evaluating the nested
+# A temporal violation only TLC reports, after an error.
+215 engine/tlc (?m)^(?![^|\n]*Temporal propert)[^\n]*exit 75 \| [^\n]*Temporal propert[^\n]*exit 75$
+217 engine/tlc (?s)^[^\n]*-view.*\n/\\ Lim = N \| /\\ 
+# An error inside TLCEval, which TLC names by its Java method.
+234 engine/tlc (?s)tlc2\.module\.TLCEval\.tlcEval
