@@ -1,7 +1,8 @@
 # The gates that need a Linux host or hours: fuzz-model against manyan-sem,
-# the IR's builder under libFuzzer with ASan and UBSan, and the sanitized
-# build over the suites and mutated models. Run by hand, or by a push to a
-# gates/ branch; each job fails on any disagreement or sanitizer report.
+# the IR's builder under libFuzzer with ASan and UBSan, the sanitized build
+# over the suites and mutated models, and make test's suites. Run by hand, by
+# a push to a gates/ branch, or by a pull request to a next- branch (with 10
+# minutes of libFuzzer); each job fails on any disagreement or sanitizer report.
 name: gates
 
 on:
@@ -12,11 +13,17 @@ on:
       minutes: { description: "libFuzzer's time on fuzz_ir", default: "45" }
   push:
     branches: ["gates/**"]
+  pull_request:
+    branches: ["next-*"]
+
+concurrency:
+  group: gates-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 env:
   RUNS: ${{ inputs.runs || '1000' }}
   SEED: ${{ inputs.seed || '1' }}
-  MINUTES: ${{ inputs.minutes || '45' }}
+  MINUTES: ${{ inputs.minutes || (github.event_name == 'pull_request' && '10') || '45' }}
 
 jobs:
   fuzz-model:
@@ -44,6 +51,17 @@ jobs:
             timeout-*
             oom-*
             leak-*
+
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: make test test-jit fuzz-while RUNS=$RUNS SEED=$SEED
 
   sanitize:
     runs-on: ubuntu-latest
