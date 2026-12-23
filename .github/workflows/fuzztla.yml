@@ -1,9 +1,10 @@
 # FuzzTLA (tlaplus/model-checker-hardening) against next-0.36's tip, TLC the
-# oracle (tests/fuzztla.py). Every pull request reruns the fixed Manyan
+# oracle (tests/fuzztla.py). Every pull request reruns FuzzTLA's Manyan
 # findings. Every six hours, and by hand, campaigns run and each new
-# disagreement becomes an issue labelled fuzztla, at most 5 a run. A push to a
-# fuzztla/ branch runs that branch and only prints the issues. GitHub runs the
-# schedule from the default branch alone.
+# disagreement becomes an issue labelled fuzztla, at most 5 a run. Scheduled
+# runs open them only while the variable FUZZTLA_FILE is true, and otherwise
+# print them, as a push to a fuzztla/ branch does. GitHub runs the schedule
+# from the default branch alone.
 name: fuzztla
 
 on:
@@ -130,9 +131,14 @@ jobs:
       - name: Open issues for what is new
         env:
           GH_TOKEN: ${{ github.token }}
-          CREATE: ${{ (github.event_name == 'schedule' || inputs.create == true) && '--create' || '' }}
+          CREATE: ${{ ((github.event_name == 'schedule' && vars.FUZZTLA_FILE == 'true') || inputs.create == true) && '--create' || '' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           shopt -s nullglob
+          missing=0
+          for name in pbt pbt2 gbt mt mt-temporal; do
+            [ -f found/found-$name.json ] || { echo "::error::no report of $name"; missing=1; }
+          done
           python3 tests/fuzztla.py file found/found-*.json $CREATE --run "$RUN" --versions \
             "Manyan $(git rev-parse --short=12 HEAD), TLC 7c00e6c, FuzzTLA ${FUZZTLA_REV:0:12}"
+          exit $missing

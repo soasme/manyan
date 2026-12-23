@@ -4,7 +4,7 @@
   find CORPUS --out FILE     what differs, reproduced from the command line and minimised
   file FILE... [--create]    open an issue for each new one; without --create, only print them
   prune CORPUS               keep of a corpus what an mt campaign adopts
-  regress                    the fixed Manyan findings of FuzzTLA still agree with TLC
+  regress                    FuzzTLA's Manyan findings, but the known open, agree with TLC
 
 --fuzztla is FuzzTLA's checkout, built (make package) except for regress.
 .github/workflows/fuzztla.yml runs all of them."""
@@ -14,8 +14,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 LABEL = "fuzztla"
-# Tests of fixed FuzzTLA findings that Manyan still fails. Each needs an issue.
-STILL_OPEN = set()
+# Tests of FuzzTLA's Manyan findings that fail, each with its issue.
+# #171: TLC overflows Java's stack on the deep CHOOSE chain and exits 255.
+STILL_OPEN = {"manyan-035-" + v for v in ("repro", "v2", "v3", "v4", "v5", "v6", "v7")}
 
 
 def config_set(text, table, key, value):
@@ -37,6 +38,7 @@ def campaign(a):
     init = [fz / "bin/fuzztla", "init", "--how=" + how, "--corpus", corpus, "--generic", fz / "generic/manyan.toml",
             "--tool", "tla2tools=%s" % a.tlc.resolve()]
     if a.base and (a.base / "config.toml").is_file():
+        (a.base / ".work").mkdir(exist_ok=True)
         # The base carries the tools of its own run: give it today's.
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run([*init[:2], "--how=pbt", "--corpus", tmp + "/c", *init[5:]], check=True)
@@ -104,7 +106,8 @@ class Checkers:
     def execute(command, cwd):
         with tempfile.TemporaryFile() as out:
             try:
-                code = subprocess.run(command, cwd=cwd, stdout=out, stderr=out, timeout=60).returncode
+                env = {k: v for k, v in os.environ.items() if k != "GH_TOKEN"}
+                code = subprocess.run(command, cwd=cwd, env=env, stdout=out, stderr=out, timeout=60).returncode
             except subprocess.TimeoutExpired:
                 code = 124
             out.seek(0)
@@ -175,10 +178,13 @@ def message(output):
     return ""
 
 
-# What is TLC's to answer for, not Manyan's: its own crashes are not copied
-# (AGENTS.md), and a run that hit a limit says nothing.
-TLC_CRASHES = ("Java StackOverflowError", "java.lang.StackOverflowError", "java.lang.OutOfMemoryError", "java.lang.NullPointerException",
-               "java.lang.ClassCastException", "java.lang.AssertionError")
+# Documented differences, never filed. TLC's crashes are not copied (AGENTS.md;
+# the manual's Limitations), and a run that hit a limit says nothing. The
+# manual's other differences need SYMMETRY, VIEW or simulation, which FuzzTLA
+# does not generate.
+TLC_CRASHES = ("Java StackOverflowError", "java.lang.StackOverflowError", "java.lang.OutOfMemoryError",
+               "java.lang.NullPointerException", "java.lang.ClassCastException", "java.lang.AssertionError",
+               "Shouldn't call ")
 LIMITS = ("-memory gave it", "ran out of memory", "past its limits")
 
 
@@ -290,7 +296,8 @@ def signed(checkers, module, cfg, seconds):
 
 def attributed(fz, corpus):
     """Entries that FuzzTLA's triager lays on TLC, or on a documented difference or open finding."""
-    subprocess.run([sys.executable, fz / "script/triager.py", corpus], check=True)
+    # A failed triage attributes nothing; it prints why.
+    subprocess.run([sys.executable, fz / "script/triager.py", corpus])
     known = set()
     for report in corpus.glob("*-triage.csv"):
         for line in report.read_text().splitlines()[1:]:
@@ -304,18 +311,19 @@ def attributed(fz, corpus):
 
 
 def disagreeing(corpus):
-    """Entries whose two checkers did not report alike."""
+    """Entries whose two checkers did not report alike. Until the aggregator
+    takes an entry, each checker has its own copy, and it never takes one that
+    crashed a checker."""
     import cbor2
-    for path in sorted(corpus.glob("0*/*.cbor")):
-        if path.parent.name.startswith(("00", "01")):
-            continue
-        stages = cbor2.loads(path.read_bytes()).get("stages", {})
-        if not {"tlc", "generic"} <= stages.keys():
-            continue
+    stages, paths = {}, {}
+    for path in sorted(corpus.glob("0[234]*/*.cbor")):
+        stages.setdefault(path.stem, {}).update(cbor2.loads(path.read_bytes()).get("stages", {}))
+        paths[path.stem] = path
+    for entry, path in paths.items():
         t, m = ((s.get("verdict"), classed(s.get("code")), (s.get("metrics") or {}).get("distinctStates")
                  if (s.get("metrics") or {}).get("phase") == "complete" else None)
-                for s in (stages["tlc"], stages["generic"]))
-        if t != m or "crash" in str(t[0]):
+                for s in (stages[entry].get(checker, {}) for checker in ("tlc", "generic")))
+        if "crashed" in (t[0], m[0]) or t[0] and m[0] and t != m:
             yield path
 
 
@@ -368,7 +376,8 @@ def title(finding):
 def body(finding, versions, run):
     noise = re.compile(r"TLC2 Version|Warning: Please run|\(Use the -nowarning|Running |Parsing file|Semantic processing|Linting of")
     cut = lambda out: "\n".join([l for l in out.strip().splitlines() if not noise.match(l)][:60])
-    return """Manyan and TLC disagree on this module. FuzzTLA generated it and `tests/fuzztla.py` minimised it.
+    marker = "<!-- fuzztla %s -->\n" % json.dumps(finding["signature"]).replace(">", "\\u003e")
+    return marker + """Manyan and TLC disagree on this module. FuzzTLA generated it and `tests/fuzztla.py` minimised it.
 
 ```tla
 %s
@@ -398,21 +407,28 @@ Manyan (`manyan -memory 2G -workers 1 -deadlock -config M.cfg M.tla`) exits %d:
         finding["seeds"], run)
 
 
-def known_modules(fz, repo):
-    """(where, module, cfg) of the open issues, those closed as not planned, and FuzzTLA's open findings."""
-    for state in ("open", "closed"):
-        out = subprocess.run(["gh", "issue", "list", "-R", repo, "--state", state, "--limit", "1000",
-                              "--json", "number,body,stateReason"], check=True, capture_output=True, text=True).stdout
-        for issue in json.loads(out):
-            if (state == "open" or issue["stateReason"] == "NOT_PLANNED") and blocks(issue["body"]):
-                yield ("#%d" % issue["number"], *blocks(issue["body"]))
+def known_issues(repo):
+    """(where, signature or None, module and configuration or None) of the open
+    issues and those closed as not planned. Only issues with a label: setting
+    one takes write access, and what is here gets run."""
+    out = subprocess.run(["gh", "issue", "list", "-R", repo, "--state", "all", "--limit", "1000",
+                          "--json", "number,body,state,stateReason,labels"],
+                         check=True, capture_output=True, text=True).stdout
+    for issue in json.loads(out):
+        if issue["labels"] and (issue["state"] == "OPEN" or issue["stateReason"] == "NOT_PLANNED"):
+            marker = re.search(r"<!-- fuzztla (\{.*\}) -->", issue["body"])
+            yield "#%d" % issue["number"], marker and json.loads(marker.group(1)), blocks(issue["body"])
+
+
+def known_findings(fz):
+    """The same of FuzzTLA's open findings."""
     for test in sorted(fz.glob("regression-tests/manyan/*")):
         finding = fz / "findings/manyan" / (test.name.rsplit("-", 1)[0] + ".md")
         if finding.is_file() and "state: open" in finding.read_text():
             text = (test / "test.yaml").read_text()
             module = re.search(r"^module: (\S+)", text, re.M).group(1)
             config = re.search(r"^config: (\S+)", text, re.M).group(1)
-            yield test.name, (test / (module + ".tla")).read_text(), (test / config).read_text()
+            yield test.name, None, ((test / (module + ".tla")).read_text(), (test / config).read_text())
 
 
 def file(a):
@@ -423,9 +439,12 @@ def file(a):
     print("%d findings from %d campaigns" % (len(findings), len(a.reports)))
     if not findings:
         return
+    issues = [*known_issues(a.repo), *known_findings(fz)]
+    known = [(where, signature) for where, signature, _ in issues if signature]
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        known = [(where, f["signature"]) for where, f in pool.map(
-            lambda k: (k[0], signed(checkers, k[1], k[2], a.seconds)), list(known_modules(fz, a.repo))) if f]
+        run = pool.map(lambda k: (k[0], signed(checkers, *k[2], a.seconds)),
+                       [k for k in issues if not k[1] and k[2]])
+        known += [(where, f["signature"]) for where, f in run if f]
     print("known:", ", ".join(where for where, _ in known) or "none")
     created = 0
     for f in findings:
@@ -452,10 +471,8 @@ def regress(a):
     import regression
     checker = regression.all_checkers()["manyan"]
     checker = regression.replace(checker, executable=a.manyan.resolve(), version_file=None)
-    closed = lambda variant: variant.startswith("manyan-") and \
-        regression.finding_state(variant.rsplit("-", 1)[0]) == "closed"
-    tests = [t for t in regression.discover(["manyan-*"]) if any(map(closed, t.variants))]
-    assert tests, "no tests of fixed findings"
+    tests = regression.discover(["manyan-*"])
+    assert tests, "no tests of Manyan's findings"
 
     def passes(test):
         code = regression.run(checker, test, 120, 0)
@@ -471,7 +488,7 @@ def regress(a):
             print("%s: exit %d, TLC %d" % (test.name, code, reference))
         elif ok and test.name in STILL_OPEN:
             print("%s passes: take it out of STILL_OPEN" % test.name)
-    print("%d tests of fixed findings, %d fail, %d known to fail" % (len(tests), failed, len(STILL_OPEN)))
+    print("%d tests of Manyan's findings, %d fail, %d known to fail" % (len(tests), failed, len(STILL_OPEN)))
     sys.exit(bool(failed))
 
 
