@@ -1,5 +1,9 @@
 Unreleased:
 
+- `WF_<<x, y>>(A)`, `SF_<<x, y>>(A)` or `ENABLED <<A>>_<<x, y>>` where `A`
+  leaves `y'` unassigned passed or reported a violation; as TLC, which makes
+  the tuple `<<x, y>>'` whole, it is now an error at `y'`. With `-strict`
+  `y'` is free, as before (#253).
 - A POSTCONDITION TLC cannot resolve (not defined, constant, with
   arguments) went unreported after a violation by an initial state, which
   TLC reports with the state, then the violation again (exit 151), and

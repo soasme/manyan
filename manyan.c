@@ -17433,9 +17433,10 @@ static int collect_fn(Ctx c, void *data) {
    assigned: in ENABLED, a variable of an instance by name, as TLC does. */
 static int unchanged_now(Expr *e, Ctx c, Inst *pc) {
     if (!pc) pc = c.inst;
-    if (e->kind == X_TUPLE) {
-        for (int i = 0; i < e->n; i++) if (!unchanged_now(e->args[i], c, pc)) return 0;
-        return 1;
+    if (e->kind == X_TUPLE) {   /* as TLC, which makes the tuple's value: each element's, unless -strict */
+        int same = 1;
+        for (int i = 0; i < e->n && (same || !strict); i++) same &= unchanged_now(e->args[i], c, pc);
+        return same;
     }
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native) {
         if (e->def->local == 2) {

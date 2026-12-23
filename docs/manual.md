@@ -995,6 +995,10 @@ Manyan answers as TLC does. Where TLC's answer is not what TLA⁺ defines,
   `Try(A(_)) == ENABLED A(v)` and `F(y) == x' = 0 /\ y' = 1`, `I!Try(F)`
   is `ENABLED (x' = 0 /\ x' = 1)`, FALSE (TLC: TRUE), and the book's own
   `I!C`, `C == B(A)` with `B(d) == ENABLED d`, is TRUE (TLC: FALSE).
+- `ENABLED <<A>>_<<x, y>>` where `A` leaves `y'` unassigned, as a
+  fairness condition makes it: `y'` is free, so with `A` changing `x` the
+  step changes the subscript. TLC makes the tuple `<<x, y>>'` whole and
+  stops at `y'`'s error, and so does Manyan; with `-strict` it is enabled.
 - a typed model value: TLC types a model value named with a letter, `_`
   and more by its letter, `p_1` of type `p`, and stops at an error
   comparing it with a model value of another type or with a value that
