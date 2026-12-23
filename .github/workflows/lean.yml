@@ -45,3 +45,17 @@ jobs:
         with:
           name: manyan-sem-${{ matrix.os }}
           path: .lake/build/bin/manyan-sem
+
+  extends:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          test: false
+      - run: |
+          git clone -q --depth 1 https://github.com/specular-org/TLAPS-Bench /tmp/tb
+          git clone -q --depth 1 https://github.com/tlaplus/tlapm /tmp/tlapm
+          .ci/tb.sh /tmp/tb/source /tmp/tlapm/library | tee summary.txt
+          cat summary.txt >> $GITHUB_STEP_SUMMARY
