@@ -6,7 +6,7 @@ name: tb-voting
 on:
   push:
     branches: [tb-paxos]
-    paths: [".github/workflows/tb-voting.yml", ".github/tb-probe.py", "lean/**", "tests/prove/InvParam.tla"]
+    paths: [".github/workflows/tb-voting.yml", ".github/tb-probe.py", "lean/**", "tests/prove/InvParam.tla", "tests/prove/MutexLockHeld.tla"]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,11 @@ jobs:
           .lake/build/bin/manyan-sem prove tests/prove/InvParam.tla > out/InvParam.lean
           eval "$(lake env printenv | sed -n 's/^LEAN_PATH=\(.*\)/export LEAN_PATH="\1"/p')"
           { cat out/InvParam.lean; grep -oE '^theorem [A-Za-z0-9_]*_(spec|toLtl)' out/InvParam.lean | sed 's/^theorem /#print axioms InvParam./'; } | lean --stdin 2>&1 | tee out/InvParam.out | grep -E "error|axioms" | cut -c1-200
+      - name: tests/prove/MutexLockHeld
+        run: |
+          .lake/build/bin/manyan-sem prove tests/prove/MutexLockHeld.tla > out/MutexLockHeld.lean
+          eval "$(lake env printenv | sed -n 's/^LEAN_PATH=\(.*\)/export LEAN_PATH="\1"/p')"
+          { cat out/MutexLockHeld.lean; grep -oE '^theorem [A-Za-z0-9_]*_(spec|toLtl)' out/MutexLockHeld.lean | sed 's/^theorem /#print axioms MutexLockHeld./'; } | lean --stdin 2>&1 | tee out/MutexLockHeld.out | grep -E "error|axioms" | cut -c1-200
       - name: TLAPS-Bench
         run: |
           git clone -q https://github.com/specular-org/TLAPS-Bench.git ../tb
