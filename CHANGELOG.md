@@ -1,5 +1,10 @@
 2026-12-23 0.35.0:
 
+- A configuration's `D <- E` made `I!D` a call of `E` too, where only
+  `D <- [M] E` does in TLC: a replacement that calls the definition it
+  replaces through an instance (`LET B == INSTANCE M IN B!D`) recursed until
+  a StackOverflowError, as in tlaplus/Examples'
+  MCCheckpointCoordinationFailure (since 0.33.0).
 - The IR: `manyan.h`'s `manyan_ir_*` builds a model in memory, as the parser
   builds it from text, and checks it in process, for frontends such as a
   Quint translator (docs/frontend.md); Rust, Python and JavaScript have it too.

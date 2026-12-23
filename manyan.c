@@ -3526,6 +3526,7 @@ struct Def {
     int var_index;        /* D_VAR of the root: index in the state, or -1 */
     Value *value;         /* the configured value of a constant or definition */
     Def *replacement;     /* D_CONST or D_OP replaced by an operator of the configuration */
+    int replaced_in;      /* D <- [M] E's M: I!D is E too, as TLC; with D <- E, I!D is D */
     int bad_target;       /* the undefined name the configuration replaces it by */
     int level;            /* 0 constant, 1 state, 2 action, 3 temporal; -1 unknown */
     int level_busy;
@@ -9806,7 +9807,7 @@ static int def_level(Def *d);
 /* I!D where the configuration has D <- [M] E: a call of E, an operator of
    the root module, as ev_instcall evaluates it; else NULL. */
 static Expr *replaced_call(Expr *e) {
-    if (e->kind != K_INSTCALL || !e->def->replacement) return NULL;
+    if (e->kind != K_INSTCALL || !e->def->replacement || !e->def->replaced_in) return NULL;
     Expr *r = NEW(Expr);
     *r = *e;
     r->kind = K_CALL;
@@ -13783,7 +13784,7 @@ static Value *inst_const(Expr *e) {
 
 static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
     Def *d = e->def;
-    if (d->replacement) return call_def(d, e->args, e->n, c, e);   /* by the configuration, an operator of the root module */
+    if (d->replacement && d->replaced_in) return call_def(d, e->args, e->n, c, e);   /* by the configuration, an operator of the root module */
     if (ninst_consts && !e->n) {   /* as TLC computed it as it started */
         if (!e->value) e->value = inst_const(e);
         if (e->value != &computed_each_time) return e->value;
@@ -13797,7 +13798,7 @@ static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
         Value *v = call_native(d, e, NULL, c);
         if (v) return v;   /* NULL: as TLC's evaluation methods, it leaves this call to the definition */
     }
-    if (e->n == 0) { Ctx bare = {NULL, inst}; return call_def(d, NULL, 0, bare, e); }
+    if (e->n == 0) { Ctx bare = {NULL, inst}; return call_own(d, NULL, 0, bare, e); }
     /* The arguments are evaluated in the caller's context. */
     Value *few[4], **vals = e->n <= 4 ? few : NEWN(Value *, e->n);
     if (plain_args(d, e, c, vals)) return call_native(d, e, vals, ic);
@@ -35418,6 +35419,7 @@ static int setup_model(void) {
                     *r = (Def){.kind = D_OP, .name = t->def->name, .mod = root, .where = t->def->where, .level = -1, .body = config_sym_call(t, t->name, "name", 0)};
                     d->replacement = r;
                 } else d->replacement = t->def;
+                d->replaced_in = it->module;
             }
         } else if (strcmp(k, "INIT") == 0 || strcmp(k, "NEXT") == 0) {
             const char *what = k[0] == 'I' ? "initial predicate" : "next state action";
