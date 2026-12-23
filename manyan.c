@@ -3526,7 +3526,7 @@ struct Def {
     int var_index;        /* D_VAR of the root: index in the state, or -1 */
     Value *value;         /* the configured value of a constant or definition */
     Def *replacement;     /* D_CONST or D_OP replaced by an operator of the configuration */
-    int replaced_in;      /* D <- [M] E's M: I!D is E too, as TLC; with D <- E, I!D is D */
+    int replaced_in;      /* D <- [M] E's M: I!D is E too, as TLC; with D <- E, I!D is D but through unnamed INSTANCEs (replaces) */
     int bad_target;       /* the undefined name the configuration replaces it by */
     int level;            /* 0 constant, 1 state, 2 action, 3 temporal; -1 unknown */
     int level_busy;
@@ -9804,10 +9804,19 @@ static Def *operator_def(Expr *at, int op, Scope *sc) {
 
 static int expr_level(Expr *e);
 static int def_level(Def *d);
-/* I!D where the configuration has D <- [M] E: a call of E, an operator of
-   the root module, as ev_instcall evaluates it; else NULL. */
+/* Whether the configuration's replacement of the definition instance call e
+   names replaces it: D <- [M] E does; D <- E only where D is a name of the
+   root module, brought by unnamed INSTANCEs alone, not I!D. */
+static int replaces(Expr *e) {
+    if (!e->def->replacement) return 0;
+    for (int k = 0; !e->def->replaced_in && k < e->ndefs; k++) if (e->defs[k]->name) return 0;
+    return 1;
+}
+
+/* I!D where the configuration replaces D (replaces): a call of E, an
+   operator of the root module, as ev_instcall evaluates it; else NULL. */
 static Expr *replaced_call(Expr *e) {
-    if (e->kind != K_INSTCALL || !e->def->replacement || !e->def->replaced_in) return NULL;
+    if (e->kind != K_INSTCALL || !replaces(e)) return NULL;
     Expr *r = NEW(Expr);
     *r = *e;
     r->kind = K_CALL;
@@ -13784,7 +13793,7 @@ static Value *inst_const(Expr *e) {
 
 static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
     Def *d = e->def;
-    if (d->replacement && d->replaced_in) return call_def(d, e->args, e->n, c, e);   /* by the configuration, an operator of the root module */
+    if (replaces(e)) return call_def(d, e->args, e->n, c, e);   /* by the configuration, an operator of the root module */
     if (ninst_consts && !e->n) {   /* as TLC computed it as it started */
         if (!e->value) e->value = inst_const(e);
         if (e->value != &computed_each_time) return e->value;
