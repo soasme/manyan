@@ -564,7 +564,8 @@ def first_difference(ours, theirs):
 def side(out):
     """One referee's part of a signature: its errors and exit status."""
     errors = re.findall(r"^Error: (?!The behavior|The following)(.*)$", out, re.M)
-    return "; ".join(map(shape, errors[:2])) + " exit " + out.rsplit("exit ", 1)[-1].strip()
+    errors += re.findall(r"^: (.*)$", out, re.M)   # a Java exception's message
+    return "; ".join(map(shape, errors[:3])) + " exit " + out.rsplit("exit ", 1)[-1].strip()
 
 
 def signature(ours, theirs):
