@@ -1,0 +1,17 @@
+Error: Cannot decide if element:
+{}
+ is element of:
+{{}, {1}}
+and satisfies the predicate line 6, col 33 to line 6, col 42 of module filter_member_undecided
+While working on the initial state:
+x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 7, column 9 to line 7, column 13 in filter_member_undecided
+1. Line 6, column 6 to line 6, column 43 in filter_member_undecided
+2. Line 6, column 33 to line 6, column 42 in filter_member_undecided
+
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
