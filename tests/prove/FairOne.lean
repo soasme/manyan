@@ -979,23 +979,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem One_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem One_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem One_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_One_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 theorem One_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1032,29 +1032,29 @@ theorem One_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "Next", .name "vars"]) (by decide +kernel), sem_eq M c (.name "Procs") (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using One_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_10 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Procs»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Procs»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Step»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Step»]) | sorry
 
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1204,29 +1204,29 @@ theorem Two_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
         .op "Step" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .name "Procs") h_v_Procs (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_leadsTo (temporal_calm calm_world (by decide +kernel) 64) (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => leadsTo_sat.2 (Two_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_Procs _).1 (fun w hw => wf_sat.1 (F0 w hw)))))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_10 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Lit_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Lit_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
 
 theorem Lit_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1374,29 +1374,29 @@ theorem Lit_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
         .op "Set" [.name "p", .int 0]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op "{}" [.int 1, .int 2]) h_v_LitAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_leadsTo (temporal_calm calm_world (by decide +kernel) 64) (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => leadsTo_sat.2 (Lit_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_LitAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_10 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_10 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_11 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Str_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Str_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Set»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Set»]) | sorry
 
 theorem Str_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

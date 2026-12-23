@@ -675,23 +675,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_A0»]) | sorry
 
 theorem Live_14 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -704,23 +704,23 @@ theorem Live_14 {U : Type} (M : Model U) (c : Consts U)
   intro b Hb F0 k hk
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Live_11 h_Live_12 h_Live_13 b Hb F0 k hk
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_15 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_15 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_16 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_16 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_A0», «lookup_A1», «lookup_A2», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_17 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_17 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A1»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_A1»]) | sorry
 
 theorem Live_18 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

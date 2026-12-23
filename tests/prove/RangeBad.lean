@@ -431,11 +431,11 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Wraps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wraps { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK», «lookup_Nxt»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Nxt»]) | sorry
 
 /-- Wraps, of its steps, in the module's definitions. -/
 theorem Wraps_steps {U : Type} (M : Model U) (c : Consts U)
@@ -450,11 +450,11 @@ theorem Wraps_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Wraps (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Wraps_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Counts {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Counts { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 /-- Counts, of its steps, in the module's definitions. -/
 theorem Counts_steps {U : Type} (M : Model U) (c : Consts U)

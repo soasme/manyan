@@ -445,11 +445,11 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Moves {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Moves { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Moves, of its steps, in the module's definitions. -/
 theorem Moves_steps {U : Type} (M : Model U) (c : Consts U)

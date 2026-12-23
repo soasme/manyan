@@ -475,29 +475,29 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Init», «lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_TypeOK»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safe_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_**», «lookup_Next», «lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_**», «lookup_Next», «lookup_TypeOK»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safe_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_|», «lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_|», «lookup_TypeOK»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safe_14 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_14 { cur := s, nxt := t }) := by
-  first | tla [«lookup_\prec», «lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_\prec», «lookup_TypeOK»]) | sorry
 
 theorem Safe_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
