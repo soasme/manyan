@@ -352,7 +352,7 @@ theorem stateOkR?_sound {ρ : Scope U} (hρ : AllState ρ) :
         split
         · exact den_state d (stateOkR?_sound hρ R d hd)
         · rename_i hps
-          have hself : ¬ Mentions x d ∨ x ∈ ps := by
+          have hself : ¬ Mentions y d ∨ y ∈ ps := by
             simp only [hps, Bool.false_eq_true, false_or, List.contains_iff_mem] at hs
             exact hs.imp (fun h hm => by rw [mentions?_complete hm] at h; cases h) id
           rw [opOf_plain hself]
