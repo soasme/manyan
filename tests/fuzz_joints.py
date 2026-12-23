@@ -437,6 +437,9 @@ def model(seed, i):
     return Model(random.Random(f"{seed}-{i}")).make()
 
 
+STRICT = "tlc/sem: -strict's difference"
+
+
 class Referees:
     def __init__(self, engine, sem, tlc, library):
         self.sem, self.tlc = sem, tlc
@@ -453,8 +456,9 @@ class Referees:
         normal = spec_runner.normalize(raw, directory, nested=False) + f"exit {code}\n"
         return raw, code, normal
 
-    def compare(self, files, options, pairs=("engine/tlc", "engine/sem", "tlc/sem")):
-        """The disagreements among the pairs, as (pair, signature, why), and what was left out."""
+    def compare(self, files, options, pairs=("engine/tlc", "engine/sem", "tlc/sem"), want=None):
+        """The disagreements among the pairs, as (pair, signature, why), and what was left out. want: a
+        signature sought, so that TLC is not run where the engine already prints another."""
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp).resolve()
             found, left = [], []
@@ -472,7 +476,10 @@ class Referees:
             engine = lambda: run("engine", self.engine)[1]
             tlc = lambda: run("tlc", spec_runner.oracle_command(self.tlc))[1]
             if "engine/tlc" in pairs:
-                ours, theirs = engine(), tlc()
+                ours = engine()
+                if want and ours and " exit " in want and side(ours[2]) != want.split(" | ")[0]:
+                    return found, left
+                theirs = tlc()
                 if ours is None or theirs is None:
                     left.append("engine/tlc: a run killed")
                 elif fuzz.differs(ours[2], theirs[2]):
@@ -511,7 +518,7 @@ class Referees:
                 tlc_d, theirs = runs["tlc"]
                 why = judged(theirs, tlc_d)
                 if why and not why_strict and engine() and theirs and not fuzz.differs(engine()[2], theirs[2]):
-                    left.append("tlc/sem: -strict's difference")
+                    left.append(STRICT)
                 elif why:
                     found.append(("tlc/sem", shape(why), why))
             return found, left
@@ -531,12 +538,14 @@ def first_difference(ours, theirs):
     return f"line {i + 1}\n  engine: {at(a)}\n  TLC:    {at(b)}"
 
 
+def side(out):
+    """One referee's part of a signature: its errors and exit status."""
+    errors = re.findall(r"^Error: (?!The behavior|The following)(.*)$", out, re.M)
+    return "; ".join(map(shape, errors[:2])) + " exit " + out.rsplit("exit ", 1)[-1].strip()
+
+
 def signature(ours, theirs):
     """What differs: each side's errors and exit status, else the first line that does."""
-    def side(out):
-        errors = re.findall(r"^Error: (?!The behavior|The following)(.*)$", out, re.M)
-        return "; ".join(map(shape, errors[:2])) + " exit " + out.rsplit("exit ", 1)[-1].strip()
-
     a, b = side(ours), side(fuzz.back_into(theirs))
     if a == b:
         x, y = ours.splitlines(), fuzz.back_into(theirs).splitlines()
@@ -601,7 +610,7 @@ def minimise(referees, files, options, pair, sig, budget=300):
             if tried >= budget:
                 break
             tried += 1
-            found, _ = referees.compare(candidate, fewer, (pair,))
+            found, _ = referees.compare(candidate, fewer, (pair,), sig if pair == "engine/tlc" else None)
             if any(p == pair and s == sig for p, s, _ in found):
                 files, options, progress = candidate, fewer, True
                 break
@@ -657,30 +666,38 @@ def main():
         files, options = model(args.seed, i)
         return i, files, options, referees.compare(files, options)
 
-    counts, skipped, seen, failed = collections.Counter(), collections.Counter(), set(), 0
+    counts, skipped, first, failed = collections.Counter(), collections.Counter(), {}, 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        # Every model first, each disagreement kept as it is found; then one of each kind is minimised.
         for i, files, options, (found, left) in pool.map(one, indices):
             skipped.update(left)
-            if args.keep and "tlc/sem: -strict's difference" in left:
-                write(args.keep / f"{args.seed}-{i}-strict", files, options)   # for review, not a failure
             failed += bool(found)
+            if args.keep and STRICT in left:
+                write(args.keep / f"{args.seed}-{i}-strict", files, options)   # for review, not a failure
             for pair, sig, why in found:
                 counts[pair] += 1
-                if (pair, sig) in seen:
+                if (pair, sig) in first:
                     continue
-                seen.add((pair, sig))
-                small, fewer = minimise(referees, files, options, pair, sig)
-                print(f"FAIL {args.seed}-{i} {pair} {' '.join(options)}\n{why}\n--- minimised {' '.join(fewer)}\n"
-                      f"{small['M.tla']}{small['M.cfg']}", flush=True)
-                if args.keep:
-                    kept = args.keep / f"{args.seed}-{i}-{pair.replace('/', '-')}"
+                kept = args.keep and args.keep / f"{args.seed}-{i}-{pair.replace('/', '-')}"
+                first[pair, sig] = i, files, options, why, kept
+                print(f"FAIL {args.seed}-{i} {pair} {' '.join(options)}\n{why}", flush=True)
+                if kept:
                     write(kept / "original", files, options)
-                    write(kept / "minimised", small, fewer)
                     (kept / "signature").write_text(f"{pair}\t{sig}\n")
                     (kept / "why").write_text(why + "\n")
+
+        def reduce(found):
+            (pair, sig), (i, files, options, why, kept) = found
+            small, fewer = minimise(referees, files, options, pair, sig)
+            if kept:
+                write(kept / "minimised", small, fewer)
+            return f"--- {args.seed}-{i} {pair} minimised {' '.join(fewer)}\n{small['M.tla']}{small['M.cfg']}"
+
+        for text in pool.map(reduce, first.items()):
+            print(text, flush=True)
     total = len(indices)
     print(f"{total - failed}/{total} random models have one answer from every referee, {failed} another; "
-          f"disagreements {', '.join(f'{p} {counts[p]}' for p in ['engine/tlc', 'engine/sem', 'tlc/sem'])}; "
+          f"{len(first)} kinds of disagreement, {', '.join(f'{p} {counts[p]}' for p in ['engine/tlc', 'engine/sem', 'tlc/sem'])}; "
           f"left out {', '.join(f'{v} {k}' for k, v in sorted(skipped.items())) or 'none'}")
     return 1 if failed else 0
 
