@@ -27848,6 +27848,8 @@ static int check_step(Value **st) {
     return bad;
 }
 
+static void note_expanded(int idx);
+static int live_cut_in(int n);
 static int next_emit(void) {
     succ_count++;
     generated++;
@@ -27868,6 +27870,9 @@ static int next_emit(void) {
             print_unspecified(succ);
             print_trace(expanding, succ, cur_action);
         }
+        /* As after an error of a step, TLC adds the state to its temporal
+           checks, which may stop at a finite counterexample there: printed. */
+        else if (ntemporal_props) note_expanded(expanding), live_cut_in(expanding + 1);
         violation = MANYAN_FAILURE_EVAL;
         violation_fresh = 0;
         return 1;
