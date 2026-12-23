@@ -151,6 +151,9 @@ MD_PAGES = [
     ("benchmarks/apalache-gaps", "Apalache Gaps", "Benchmarks", "benchmarks",
      "What -symbolic does not yet do that Apalache 0.63.0 does, measured on Apalache's own tests.",
      "apalache-gaps.md", None),
+    ("users", "Who Uses Manyan", "Project", "get-started",
+     "Projects that run Manyan: Specular, tla-py and FuzzTLA, and how each uses it.",
+     "users.md", None),
     ("roadmap", "Roadmap", "Project", "get-started",
      "Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.",
      "roadmap.md", None),
@@ -551,6 +554,7 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         # =====================================================================
         # SECTION 5: PROJECT
         # =====================================================================
+        md["users"],
         md["roadmap"],
         md["changelog"],
         # =====================================================================
