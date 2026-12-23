@@ -38,6 +38,9 @@ Unreleased:
 - An error in the operator a Java method applies (FoldLeft, FoldSet,
   FoldFunction's LAMBDA) left out of the nested expressions the values made
   in it, which TLC lists (#221).
+- Constant definitions that call each other, as `D <- [N] E` where `E`
+  calls `I!D`, overflowed Manyan's own stack (a crash, exit 139) where TLC
+  reports its StackOverflowError (since 0.31.0 at least).
 
 2026-12-23 0.35.0:
 

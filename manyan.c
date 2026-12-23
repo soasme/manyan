@@ -34862,7 +34862,9 @@ static Value *def_value(Def *d, Ctx c) {
         raise_error();
     }
     arena = &made;
+    deeper();   /* constants that call each other, as D <- [M] E where E calls M!D */
     Value *v = def_body(d, c);
+    eval_depth--;
     materialize(v);
     arena = &perm_arena;
     long budget = (long)(arena_bytes(&made) / sizeof(Value));
