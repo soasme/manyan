@@ -31485,7 +31485,8 @@ static int search(void) {
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
+                if (error_module == 1 && !outside) print_error();   /* a standard module's EvalException, plainly */
+                else print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside) print_trace(expanding, NULL, 0);
                 else print_trace(expanding, error_state, cur_action);
             }

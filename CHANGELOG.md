@@ -10,6 +10,9 @@ Unreleased:
   unwarned. A POSTCONDITION Manyan computed once but TLC does not (Max,
   Range, binding such a name) was refused as a constant, where TLC checks it
   (#211).
+- An error a standard module's operator raises in an ACTION_CONSTRAINT
+  (`\div` or `%` by 0, `Head(<<>>)`) was wrapped as an unexpected exception,
+  where TLC reports it plainly (#212).
 
 2026-12-23 0.35.0:
 
