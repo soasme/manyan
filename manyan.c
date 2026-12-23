@@ -28704,10 +28704,37 @@ static Value *post_state(Value ***st, int n, int i, int aliased) {
     return r;
 }
 
-/* v copied into the current arena, or v itself where it cannot be copied. */
+/* v with each filter in it as its elements, as TLC holds a state's values:
+   v itself if it has none, or one fails to enumerate. */
+static Value *settled(Value *v) {
+    if (v->kind == V_LAZY && v->lazy == L_FILTER) {
+        Value *s = try_normalize(v);
+        return s ? settled(s) : v;
+    }
+    if (v->kind != V_SET && !is_fcn(v)) return v;
+    Value **xs = v->kind == V_SET ? v->u.set.elems : v->u.fcn.vals, *c = NULL;
+    for (int i = 0; i < v->n; i++) {
+        Value *y = settled(xs[i]);
+        if (y == xs[i]) continue;
+        if (!c) {
+            c = alloc_raw(sizeof(Value));
+            *c = *v;
+            Value **ys = alloc_raw(sizeof(Value *) * (size_t)v->n);
+            memcpy(ys, xs, sizeof(Value *) * (size_t)v->n);
+            if (v->kind == V_SET) c->u.set.elems = ys; else c->u.fcn.vals = ys;
+        }
+        (v->kind == V_SET ? c->u.set.elems : c->u.fcn.vals)[i] = y;
+    }
+    return c ? c : v;
+}
+
+/* v copied into the current arena, or v itself where it cannot be copied:
+   a filter in it as its elements (a result's state outlives the filter's
+   arena). */
 static Value *kept_for_good(Value *v) {
     long budget = LONG_MAX;
-    Value *c = copy_value(v, &budget);
+    Value *c = copy_value(v, &budget), *s;
+    if (!c && (s = settled(v)) != v) budget = LONG_MAX, c = copy_value(s, &budget);
     return c ? c : v;
 }
 

@@ -1,5 +1,9 @@
 Unreleased:
 
+- The API's result (`ManyanResult`, `-result`) held a garbled value for a
+  state variable that is a filter (`{f \in [1..2 -> {}] : P}`): the filter
+  could not be copied, and its arena was freed. It is now kept as its
+  elements, as TLC holds it.
 - `WF_<<x, y>>(A)`, `SF_<<x, y>>(A)` or `ENABLED <<A>>_<<x, y>>` where `A`
   leaves `y'` unassigned passed or reported a violation; as TLC, which makes
   the tuple `<<x, y>>'` whole, it is now an error at `y'`. With `-strict`
