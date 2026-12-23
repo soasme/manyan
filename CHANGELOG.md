@@ -1,3 +1,13 @@
+Unreleased:
+
+- `manyan -backend NAME[@VERSION] SPEC` runs another model checker (TLC,
+  Apalache, tlc-rs and others, built by soasme/tlaplus-mc-standalone) with
+  Manyan's options in its own spelling, and reports Manyan's exit status
+  (docs/backends.md). `-backend-list`, `-backend-install`, `-backend-remove`
+  and `-backend-pin` manage them. A download is kept only if its SHA-256
+  matches the release's index, and the pin's in `tlasm.json` where it has
+  one for this system (#172).
+
 2026-12-23 0.35.0:
 
 - With a Homebrew Clang, the profile-guided build took Apple's
