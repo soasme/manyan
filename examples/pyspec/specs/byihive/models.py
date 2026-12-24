@@ -23,3 +23,6 @@ model("VoucherTransfer", module="VoucherTransfer", specification="VTPSpec", inva
       constants={"V": {ModelValue("v1"), ModelValue("v2"), ModelValue("v3")},
                  "SH": {ModelValue("src1"), ModelValue("src2"), ModelValue("src3")},
                  "DH": {ModelValue("dst1"), ModelValue("dst2"), ModelValue("dst3")}})
+
+model("VoucherLifeCycle", module="VoucherLifeCycle", specification="VSpec", invariants=["VTypeOK", "VConsistent"],
+      check_deadlock=False, constants={"V": {ModelValue("v1"), ModelValue("v2"), ModelValue("v3")}})
