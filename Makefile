@@ -221,10 +221,13 @@ test-python: manyan $(LIB)
 # examples/pyspec, a front end in Python syntax: its tests on this library, then ty on its code.
 # pytest and ty come from uv, into a venv under $(OBJDIR).
 PYSPEC_VENV = $(OBJDIR)/pyspec-venv
+# Pinned, so that a new release of either cannot fail every gate.
+PYSPEC_TOOLS = pytest==9.2.0 ty==1.5.0
 PYSPEC_BIN ?= $(abspath manyan)
 PYSPEC_LIB ?= $(abspath $(LIB))
 test-pyspec: manyan $(LIB)
-	@test -x $(PYSPEC_VENV)/bin/ty || { uv venv -q $(PYSPEC_VENV) && uv pip install -q --python $(PYSPEC_VENV) pytest ty; }
+	@test -d $(PYSPEC_VENV) || uv venv -q $(PYSPEC_VENV)
+	@uv pip install -q --python $(PYSPEC_VENV) $(PYSPEC_TOOLS)
 	cd examples/pyspec && MANYAN_LIB=$(PYSPEC_LIB) MANYAN=$(PYSPEC_BIN) $(abspath $(PYSPEC_VENV))/bin/pytest -q -p no:cacheprovider
 	cd examples/pyspec && $(abspath $(PYSPEC_VENV))/bin/ty check --python $(abspath $(PYSPEC_VENV)) --extra-search-path ../../python
 
