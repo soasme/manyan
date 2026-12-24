@@ -17493,6 +17493,14 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
             return gen_unchanged(e->def->body, (Ctx){NULL, c.inst}, k, pc);
         }
     }
+    /* An instanced module's definition of one variable, itself or through
+       others: of what the instance substitutes for it. As TLC, one of a tuple
+       is not split, and its primed value is read. */
+    if (e->kind == K_INSTCALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !replaced_call(e)) {
+        Expr *x = e->def->body;
+        while (x && x->kind == K_CALL && x->n == 0 && x->def->kind == D_OP && !x->def->native && x->def->local != 2) x = x->def->body;
+        if (x && x->kind == K_DECL) return gen_unchanged(e->def->body, instance_ctx(e, c), k, NULL);
+    }
     if (e->kind == X_LET) return gen_unchanged(e->args[0], let_env(e, c), k, pc);
     if (e->kind == K_BOUND) {   /* a parameter: of its argument */
         Env *b = env_find(c.env, e->def);
