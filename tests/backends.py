@@ -255,6 +255,18 @@ def pin(m):
     m.run("-backend-pin", "nope", cwd=proj, status=255, says=["no nope"])
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": []}))
     m.run("-backend", "tlc", "spec/Spec", cwd=proj, status=255, says=['"backends" is not an object'])
+    # a manifest that cannot be read is an error, and stays as it was (#322)
+    if os.geteuid():
+        kept = json.dumps({"tlasm": 1, "name": "p", "dependencies": {"util": "1"}, "x-custom": 1})
+        (proj / "tlasm.json").write_text(kept)
+        (proj / "tlasm.json").chmod(0)
+        try:
+            m.run("-backend-pin", "tlc@1.0.0", cwd=proj, status=255, says=["tlasm.json: cannot read it"])
+            m.run("-backend", "tlc", "spec/Spec", cwd=proj, status=255, says=["tlasm.json: cannot read it"])
+            m.run("-remove", "util", cwd=proj, status=255, says=["tlasm.json: cannot read it"])
+        finally:
+            (proj / "tlasm.json").chmod(0o644)
+        check((proj / "tlasm.json").read_text() == kept, "an unreadable manifest was written over")
 
 
 def installed_sha(m, name, version):
