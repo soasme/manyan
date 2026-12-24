@@ -290,6 +290,25 @@ def sync(manyan, base):
     p.run("-sync", says=["+ lib v1.1.0"])
 
 
+def unreadable(manyan, base):
+    """A manifest or lock that cannot be read is not an absent one: nothing changes."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+    p.run("-sync")
+    before = p.files()
+    for name in ["tlasm.json", "tlasm.lock"]:
+        (p.dir / name).chmod(0)
+        if os.access(p.dir / name, os.R_OK):   # root reads it
+            (p.dir / name).chmod(0o644)
+            continue
+        for args in [("-sync",), ("-sync", "-locked"), ("-lock",), ("-add", lib.url), ("-remove", "lib")]:
+            p.run(*args, status=255, says=[f"{name}: cannot read it"])
+        (p.dir / name).chmod(0o644)
+        check(p.files() == before, f"an unreadable {name} changed the project")
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -405,7 +424,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, refused, standard_name]
+        tests = [packages, sync, unreadable, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:

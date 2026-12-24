@@ -50603,6 +50603,14 @@ static void tl_die(const char *fmt, ...) {
     exit(MANYAN_ERROR);
 }
 
+/* The text of the manifest or lock at path, or NULL if there is none: one
+   that cannot be read is an error, never taken for none. */
+static char *tl_read_manifest(const char *path) {
+    char *text = read_file(path);
+    if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
+    return text;
+}
+
 static char *tl_cat(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -51181,7 +51189,7 @@ static void tl_change(char sign, const TlPackage *p, TlPackages other) {
    makes tlasm_modules match it; and the manifest, if edited. */
 static void tl_sync(const char *root, Json *manifest, int edited, int install, int locked, int frozen) {
     char *lock_path = tl_cat("%stlasm.lock", root), *dir = tl_cat("%stlasm_modules", root);
-    char *text = read_file(lock_path);
+    char *text = tl_read_manifest(lock_path);
     Json *lock = text ? tl_parse(text, lock_path) : NULL;
     Json *deps = json_get(manifest, "dependencies");
     if (!deps) deps = tl_json('o');
@@ -51309,7 +51317,7 @@ static int tlasm_command(int argc, char **argv) {
     char *root = tlasm_root("");
     if (!root && !add) tl_die("no tlasm.json here or above");
     if (!root) root = "";
-    char *path = tl_cat("%stlasm.json", root), *text = read_file(path);
+    char *path = tl_cat("%stlasm.json", root), *text = tl_read_manifest(path);
     Json *manifest = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path);
     Json *deps = json_get(manifest, "dependencies");
     if (!deps) deps = tl_json('o'), tl_set(manifest, "dependencies", deps);
