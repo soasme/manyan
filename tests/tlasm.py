@@ -290,6 +290,18 @@ def sync(manyan, base):
     p.run("-sync", says=["+ lib v1.1.0"])
 
 
+def locked_tag(manyan, base):
+    """A tag that only grows a suffix is not the locked one."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0")
+    lib.commit({"Lib.tla": module("Lib", "One == 1")}, "v1.0.1")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "tag": "v1.0"}})
+    p.run("-sync")
+    p.manifest({"lib": {"git": lib.url, "tag": "v1.0.1"}})
+    p.fails("-sync", "-locked", says=["out of date with tlasm.json"])
+
+
 def unknown_fields(manyan, base):
     """A rewritten manifest keeps what it has no use for, as it was read."""
     base.mkdir()
@@ -418,7 +430,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unknown_fields, refused, standard_name]
+        tests = [packages, sync, locked_tag, unknown_fields, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
