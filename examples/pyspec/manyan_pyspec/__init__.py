@@ -794,20 +794,29 @@ class Translator:
 
     def quantifier(self, forall: bool, g: ast.GeneratorExp) -> int:
         """all(P for x in S if Q) is \\A x \\in S : Q => P, and any(...) is
-        \\E x \\in S : Q /\\ P. Each further `for` nests inside the last."""
+        \\E x \\in S : Q /\\ P. `for x in S for y in T` is one \\A x \\in S, y \\in T, which
+        TLC enumerates in another order than a quantifier in a quantifier; after an
+        `if`, or where T uses x, the further `for` nests inside."""
+        def uses(e: ast.expr, targets: list[ast.expr]) -> bool:
+            bound = {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+            return any(isinstance(n, ast.Name) and n.id in bound for n in ast.walk(e))
+
         def nest(generators: list[ast.comprehension]) -> int:
             if not generators:
                 return self.expr(g.elt)
-            first, *rest = generators
+            end = 1
+            while (end < len(generators) and not generators[end - 1].ifs
+                   and not uses(generators[end].iter, [x.target for x in generators[:end]])):
+                end += 1
             outer = len(self.local)
-            bounds = self.bound(first)
-            body = nest(rest)
-            for test in reversed(first.ifs):
+            bounds = [self.bound(x) for x in generators[:end]]
+            body = nest(generators[end:])
+            for test in reversed(generators[end - 1].ifs):
                 kind = self.ir.IMPLIES if forall else self.ir.AND
                 body = self.node(test, "op", kind, [self.expr(test), body])
             del self.local[outer:]
             kind = self.ir.FORALL if forall else self.ir.EXISTS
-            return self.node(g, "bind", kind, [bounds], body)
+            return self.node(g, "bind", kind, bounds, body)
 
         return nest(g.generators)
 
