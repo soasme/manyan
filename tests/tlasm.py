@@ -12,7 +12,9 @@ import hashlib
 import json
 import os
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -73,18 +75,22 @@ class Project:
     def manifest(self, deps):
         (self.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": deps}))
 
-    def run(self, *args, status=0, says=(), cwd=None):
-        p = subprocess.run([self.manyan, *args], cwd=cwd or self.dir, env=ENV, capture_output=True, text=True)
+    def run(self, *args, status=0, says=(), cwd=None, limit=None):
+        def cap():   # a file-size limit, whose write fails as a full disk's does
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+        p = subprocess.run([self.manyan, *args], cwd=cwd or self.dir, env=ENV, capture_output=True, text=True,
+                           preexec_fn=cap if limit else None)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
             check(s in out, f"{args}: no {s!r} in:\n{out}")
         return out
 
-    def fails(self, *args, says):
+    def fails(self, *args, says, limit=None):
         """args fail saying says, and change nothing."""
         before = self.files()
-        self.run(*args, status=255, says=says)
+        self.run(*args, status=255, says=says, limit=limit)
         check(self.files() == before, f"{args} failed but changed the project")
 
     def files(self):
