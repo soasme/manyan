@@ -30,11 +30,22 @@ endif
 PREFIX ?= /usr/local
 OBJDIR = .obj
 
-# TLA+ tools 1.8.0, the oracle, pinned by checksum: commit a121004b223a (its
-# manifest's X-Git-Revision), released 2026-12-24.
+# TLA+ tools 1.8.0, the oracle: commit a121004b223a (its manifest's
+# X-Git-Revision), released 2026-12-24. The v1.8.0 release's jar is rebuilt
+# in place at upstream commits, so tests/tla_jar.py assembles it from parts
+# at fixed URLs, each pinned by checksum: Central's snapshot of the commit
+# (TLC's classes; kept until 2027-03-24, 90 days from its timestamp) and the
+# libraries the release's jar bundles, from the commit's lib/.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
-TLA_URL = https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-TLA_SHA256 = 704bd66f31a55be2ae09fa9cda863360711b1bbbb8b24a843911d2e467205cd0
+TLA_REV = a121004b223af0c589db5ec0b128e7dc05811c10
+TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
+TLA_PARTS = \
+  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261224.193118-148.jar=4c4e5b129a8c7093b9ab4bc3c99197c2417645f1baafe7ace778b565d7a85652 \
+  $(TLA_LIB)/gson/gson-2.14.0.jar=2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f \
+  $(TLA_LIB)/javax.mail/mailapi-1.6.8.jar=7e48062979926440efc304514035bff83199d9fbb34470fbc6355f0827755914 \
+  $(TLA_LIB)/javax.mail/smtp-1.6.8.jar=a4279756e05745caf682e89079516056d2be4fd4199590a508e498a4e8da9379 \
+  $(TLA_LIB)/javax.mail/javax.activation_1.1.0.v201211130549.jar=89690179f5e4e8c0963efb1a18d43f852e5334bc0bb68337eea2e78d24aad360 \
+  $(TLA_LIB)/prettier4j-0.3.2.jar=c798de2c5c19cb03ceb27b264c6a7e74bbd94e243f9a08b0f05906980369882f
 # CommunityModules on TLC's class path, as tlaplus/Examples' CI puts it,
 # give the modules of its names, such as IOUtils, their Java operators.
 COMMUNITY_REV = 202612160103
@@ -329,8 +340,7 @@ test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
 tla-tools: $(TLA_JAR) $(COMMUNITY)
 $(TLA_JAR):
 	mkdir -p $(dir $@)
-	curl -fsSL -o $@.tmp $(TLA_URL)
-	echo "$(TLA_SHA256)  $@.tmp" | shasum -a 256 -c -
+	python3 tests/tla_jar.py $@.tmp $(TLA_PARTS)
 	mv $@.tmp $@
 
 $(OBJDIR)/manyan-sanitize: $(SRC) $(HDR)
