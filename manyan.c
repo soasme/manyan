@@ -40727,16 +40727,16 @@ static int tf_false(TF *t) {
     }
 }
 
-/* The tableau of ~e, or NULL if building it fails. */
-static TF *negation(Check *p) {
+/* The tableau of e, or of ~e if neg, or NULL if building it fails. */
+static TF *tableau(Expr *e, Ctx c, int neg) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
-    TF *volatile negated = NULL;
+    TF *volatile t = NULL;
     temporal_depth = 0;
-    if (!sigsetjmp(here, 0)) negated = to_tf(p->expr, p->ctx, 1);
+    if (!sigsetjmp(here, 0)) t = to_tf(e, c, neg);
     eval_restore(s);
-    return negated;
+    return t;
 }
 
 /* simulating: TLC finds no tautology then. */
@@ -40771,8 +40771,10 @@ static void refuse_general(void) {
 /* TLC's normal form of the fairness, each SF two disjuncts (a WF is one,
    []<>(~ENABLED <<A>>_v \/ <<A>>_v)), and the
    negated properties' disjunction: its size is a Java int. An error in
-   the fairness is left for the check. */
-static int dnf_too_large(TF **negated) {
+   the fairness is left for the check. The other conjuncts of the
+   specification, which TLC checks as it does a property, set wrong for a
+   form its tableau cannot take, never for one that is FALSE. */
+static int dnf_too_large(TF **negated, int *wrong, int *never) {
     double size = 0;
     for (int p = 0; p < ntemporal_props; p++) size += tf_dnf_size(negated[p]);
     EvalState s = eval_save();
@@ -40781,15 +40783,19 @@ static int dnf_too_large(TF **negated) {
     if (!sigsetjmp(here, 0)) collect_fairnesses();
     eval_restore(s);
     for (int i = 0; i < nfairs; i++) size *= 1 + fairs[i].strong;
+    for (int i = 0; i < nfair_rest; i++) {
+        TF *t = tableau(fair_rest[i], fair_rest_c[i], 0);
+        if (t) *wrong |= tf_wrong_form(t), *never |= tf_false(t);
+    }
     nfairs = nfair_rest = 0;
     return size > INT32_MAX;
 }
 
 static int check_temporal_forms(int simulating) {
-    int temporal = 0, unsatisfiable = 0;
+    int temporal = 0, unsatisfiable = 0, wrong = 0, never = 0;
     TF **negated = NEWN(TF *, ntemporal_props + 1);
     for (int p = 0; p < ntemporal_props; p++) {
-        negated[p] = negation(&temporal_props[p]);
+        negated[p] = tableau(temporal_props[p].expr, temporal_props[p].ctx, 1);
         if (!negated[p] && decide_property(p)) {   /* past TLC: its parts, as a CASE's arm, it can take */
             error_reset();
             tf_reset();
@@ -40804,8 +40810,12 @@ static int check_temporal_forms(int simulating) {
             return MANYAN_ERROR;
         }
     }
-    if (ntemporal_props && dnf_too_large(negated)) {
+    if (ntemporal_props && dnf_too_large(negated, &wrong, &never)) {
         message(2213, M_ERROR, "TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.\n");
+        return MANYAN_ERROR;
+    }
+    if (wrong && (!strict || nsymmetry || view_expr)) {
+        message(2214, M_ERROR, "Temporal formulas containing actions must be of forms <>[]A or []<>A.\n");
         return MANYAN_ERROR;
     }
     for (int p = 0; p < ntemporal_props; p++) {
@@ -40822,7 +40832,7 @@ static int check_temporal_forms(int simulating) {
         }
         if (level_in(temporal_props[p].expr, temporal_props[p].ctx) == 3) {   /* a predicate on the initial states is no tautology */
             temporal++;
-            unsatisfiable += tf_false(negated[p]);
+            unsatisfiable += never || tf_false(negated[p]);
         }
     }
     if (temporal && unsatisfiable == temporal && !simulating) {
