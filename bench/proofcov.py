@@ -148,7 +148,7 @@ def construct(e):
         return min(top, key=LOOSE.index)
     if not toks:
         return e
-    if toks[-1] == "]_" or "]_" in toks:
+    if "]_" in toks:
         return "[A]_v"
     if ">>_" in toks:
         return "<<A>>_v"
