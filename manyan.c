@@ -31615,7 +31615,7 @@ static int search(void) {
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
             else if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
             print_counts(outside || checking(action_constraints, naction_constraints) ? nstates - expanded : 0);   /* a state constraint's, TLC's queue is empty */
-            return check_failure_status(error_module == 1 && !nfp);
+            return nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
         }
         if (checking(action_props, naction_props)) {
             /* With -continue TLC reports the error again as an error of the
@@ -31638,7 +31638,7 @@ static int search(void) {
             replay_check(error_check, decode_state(expanding), error_state);
             print_unfingerprinted(fps, nfp);
             print_counts(nstates - expanded - violation_fresh);
-            return failed ? failed : check_failure_status(error_module == 1 && !nfp);
+            return failed ? failed : nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
         }
         if (checking_invariant()) {
             /* An invariant of a new state failed to evaluate: as TLC, an
