@@ -218,6 +218,10 @@ int main(void) {
     EXPECT(!manyan_ir_module(ir, "P") && manyan_ir_error(ir), "a module begun in a nested one");
     manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);
+    manyan_ir_module(ir, "A");
+    EXPECT(!manyan_ir_module(ir, "A") && manyan_ir_error(ir) && strstr(manyan_ir_error(ir), "A twice"), "a module name twice");
+    manyan_ir_free(ir);
+    ir = manyan_ir_new(MANYAN_IR_VERSION);
     ManyanNode p = manyan_ir_param(ir, "p", 0);
     EXPECT(!manyan_ir_op(ir, MANYAN_OP_NOT, 1, &p) && manyan_ir_error(ir), "a parameter taken for an expression");
     manyan_ir_free(ir);
