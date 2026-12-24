@@ -1,0 +1,17 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 9, column 13 to line 9, column 33 in assert_temporal
+
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"boom"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 7, col 9 to line 7, col 27 of module assert_temporal>
+x = 1
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 3.
+exit 14
