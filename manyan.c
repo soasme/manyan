@@ -32996,7 +32996,6 @@ ManyanNode manyan_ir_module(ManyanIR *ir, const char *name) {
     for (uint32_t i = 0; s && i < ir->nstmts; i++)
         if (ir->nodes[ir->stmts[i]].sort == IR_MODULE && !strcmp(ir->nodes[ir->stmts[i]].s, s)) ir_fail(ir, "manyan_ir_module: %s twice", s);
     ManyanNode h = s ? ir_push(ir, (IrNode){.sort = IR_MODULE, .s = s}) : 0;
-    if (!h) free(s);
     return h && ir_stmt(ir, h) ? ir->mod = h : 0;
 }
 
@@ -33009,7 +33008,7 @@ ManyanNode manyan_ir_nested(ManyanIR *ir, const char *name) {
     if (!ir->mod) return ir_fail(ir, "manyan_ir_nested: no module begun");
     char *s = ir_name(ir, name, "manyan_ir_nested");
     ManyanNode h = s ? ir_push(ir, (IrNode){.sort = IR_MODULE, .op = (int)ir->mod, .s = s, .used = 1}) : 0;
-    if (!h) { free(s); return 0; }
+    if (!h) return 0;
     return ir_module_add(ir, 0, (void *)(uintptr_t)h) ? ir->mod = h : 0;
 }
 
