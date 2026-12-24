@@ -31647,7 +31647,8 @@ static int search(void) {
                reports the error again as an error of the step, and, where
                the replay checks the successor again (one outside the
                model, never seen), all of it again. */
-            int failed = 0, again = 0;
+            int failed = 0, again = 0, rfp = 0;
+            Expr *rfps[64];
             for (int k = 0; k <= (again && keep_going); k++) {
                 begin_message(2111, M_ERROR);
                 eprintf("Evaluating invariant %s failed.\n", S(error_check->name));
@@ -31659,20 +31660,31 @@ static int search(void) {
                 replay_counting = 1;
                 replay_invariant = 0;
                 replay_dumped = 0;   /* the replay writes each step it finds */
+                fp_depth = 0;
                 again = replay_error(decode_state(expanding)) && !replay_violated;
                 replay_counting = 0;
+                rfp = fp_depth < 64 ? fp_depth : 64;   /* a value the replay could not fingerprint */
+                memcpy(rfps, fp_trace, sizeof(Expr *) * (size_t)rfp);
+                fp_depth = 0;
                 if (again && keep_going && !replay_invariant) print_next_failure(expanding, NULL, 0, failed = eval_failure_status()), again = 0;
             }
             /* the replay's stack; where the invariant failed again, on the
-               state outside the model, the invariant's alone */
-            if (again && error_check && error_state) nfrozen = -1, replay_check(error_check, NULL, error_state);
-            if (failed || again) print_evaluating();
+               state outside the model, the invariant's alone: its
+               positions, or what it could not fingerprint (exit 75) */
+            if (again && error_check && error_state) {
+                fp_depth = 0, nfrozen = -1;
+                replay_check(error_check, NULL, error_state);
+                if (rfp && fp_depth) rfp = fp_depth < 64 ? fp_depth : 64, memcpy(rfps, fp_trace, sizeof(Expr *) * (size_t)rfp);
+                fp_depth = 0;
+            }
+            if (again && rfp) print_unfingerprinted(rfps, rfp);
+            else if (failed || again) print_evaluating();
             /* As after an error of a step, TLC adds the state to its
                temporal checks, which may stop at a finite counterexample
                there: printed. */
             if (!keep_going && ntemporal_props && expanding >= 0) note_expanded(expanding), live_cut_in(expanding + 1);
             print_counts(nstates - expanded - violation_fresh);
-            if (again) return check_failure_status(error_module == 1);
+            if (again) return rfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
             return failed ? failed : keep_going ? MANYAN_ERROR : MANYAN_FAILURE_SAFETY_EVAL;
         }
         /* An error of a step: TLC's temporal checks stop at a finite

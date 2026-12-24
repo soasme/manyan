@@ -11,7 +11,9 @@ Unreleased:
   14; in a temporal property's tableau on an initial state it exited 14,
   where TLC exits 255 (#225).
   One TLC cannot fingerprint (in a function it computes to compare)
-  still exits 75, as TLC.
+  still exits 75, as TLC; so does an invariant TLC's replay cannot
+  fingerprint outside the `CONSTRAINT`, which exited 255, with the
+  invariant's fingerprint stack (#227).
 - An invariant failing to evaluate on a state outside the `CONSTRAINT`, or
   a step of it failing as TLC replays it, printed no nested positions,
   where TLC prints the invariant's, or the step's, as with `-continue` and,

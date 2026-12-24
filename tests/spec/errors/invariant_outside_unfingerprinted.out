@@ -1,0 +1,28 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating invariant Val failed.
+Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 41 of module invariant_outside_unfingerprinted>
+/\ x = 1
+/\ y = 0
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 17, column 8 to line 17, column 142 in invariant_outside_unfingerprinted
+1. Line 17, column 9 to line 17, column 133 in invariant_outside_unfingerprinted
+2. Line 17, column 10 to line 17, column 129 in invariant_outside_unfingerprinted
+3. Line 17, column 96 to line 17, column 129 in invariant_outside_unfingerprinted
+4. Line 17, column 99 to line 17, column 103 in invariant_outside_unfingerprinted
+5. Line 17, column 38 to line 17, column 87 in invariant_outside_unfingerprinted
+6. Line 17, column 52 to line 17, column 76 in invariant_outside_unfingerprinted
+
+Reason:
+Attempted to apply Head to the empty sequence.
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
