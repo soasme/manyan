@@ -74,7 +74,9 @@ APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
 all: manyan
 
-# ./manyan is profile-guided: the conformance suite is the training run.
+# ./manyan is profile-guided: the conformance suite is the training run,
+# its processes adding to one raw profile (%m) that the merge then removes:
+# one per process came to 800 MB a worktree.
 # Without python3 to run it (or, with clang, llvm-profdata to merge the
 # profile), ./manyan is a plain build.
 PGO = $(abspath $(OBJDIR))/pgo
@@ -84,7 +86,7 @@ PROFDATA ?= $(shell command -v "$$($(CC) -print-prog-name=llvm-profdata)" 2>/dev
 PGO_TOOLS = $(and $(PYTHON),$(PROFDATA))
 PGO_GEN = -fprofile-instr-generate
 PGO_USE = -fprofile-instr-use=$(PGO)/manyan.profdata
-PGO_MERGE = $(PROFDATA) merge -o $(PGO)/manyan.profdata $(PGO)/*.profraw
+PGO_MERGE = $(PROFDATA) merge -o $(PGO)/manyan.profdata $(PGO)/*.profraw && rm -f $(PGO)/*.profraw
 else
 PGO_TOOLS = $(PYTHON)
 PGO_GEN = -fprofile-generate=$(PGO)
@@ -101,7 +103,7 @@ ifeq ($(PGO_TOOLS),)
 else
 	rm -rf $(PGO) && mkdir -p $(PGO)
 	$(CC) $(CFLAGS) $(PGO_GEN) $(LDFLAGS) $(SRC) $(LDLIBS) -o $(PGO)/manyan
-	LLVM_PROFILE_FILE=$(PGO)/%p.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > /dev/null
+	LLVM_PROFILE_FILE=$(PGO)/%m.profraw $(PYTHON) tests/spec_runner.py $(PGO)/manyan > /dev/null
 	$(PGO_MERGE)
 	$(CC) $(CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
 endif
