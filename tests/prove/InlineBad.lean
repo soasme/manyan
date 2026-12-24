@@ -248,7 +248,7 @@ theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((ex
       I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames (extFlat mods mods.length m) (units m) = true := by
-  rw [show units m = (((units m).drop 0).take 8) ++ .inr I0 :: (((units m).drop 9)) from rfl]
+  rw [show units m = (((units m).drop 0).take 8) ++ .inr I0 :: (((units m).drop 9)) from by kernel_rfl]
   exact unitsOk?_split (by decide +kernel) I0_unit ((by decide +kernel))
 
 theorem flat_ok : flatOk? mods mods.length m fm D cnames (.name "TRUE") = true :=
