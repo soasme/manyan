@@ -650,6 +650,8 @@ class Translator:
 
         if [names(k) for k in key] != [names(t) for t in targets] or any(g.ifs for g in e.generators):
             raise self.error(e, "a function is {x: e for x in S}: the key is what is bound, and there is no `if`")
+        if e.value is None:  # Python 3.15's {**x for x in S}
+            raise self.error(e, "TLA+ does not unpack in a comprehension")
         outer = len(self.local)
         bounds = [self.bound(g) for g in e.generators]
         body = self.expr(e.value)

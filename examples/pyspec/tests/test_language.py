@@ -102,6 +102,13 @@ def test_columns_count_characters():
     assert raised.value.col == 17
 
 
+@pytest.mark.skipif(sys.version_info < (3, 15), reason="new syntax in Python 3.15")
+def test_a_comprehension_does_not_unpack():
+    with pytest.raises(SpecError, match="does not unpack") as raised:
+        build(SPEC + "def F(): return {**x for x in x}")
+    assert (raised.value.line, raised.value.col) == (8, 17)
+
+
 @pytest.mark.parametrize("name", ["Init", "Next"])
 def test_init_and_next_take_no_parameters(name):
     with pytest.raises(SpecError, match="no parameters") as raised:
