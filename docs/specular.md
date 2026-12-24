@@ -114,46 +114,46 @@ Scan 2 also found MC-1, MC-6, MC-7, MC-8, MC-11, MC-12 and MC-13; each repeats a
 
 ## Scan 3: 2026-12-24, next-0.36
 
-Found in the features added after 0.32.3. Each was reproduced again by hand on a build of main (0.35.1) or, for `-backend`, which is not on main, of next-0.36. Where TLC is the oracle (#337, #357, #358, #359), TLC was run on the same specs. A row's Release is "unreleased" once its fix is merged and "not fixed" before that.
+Found in the features added after 0.32.3. Each was reproduced again by hand on a build of main (0.35.1) or, for `-backend`, which is not on main, of next-0.36. Where TLC is the oracle (#337, #357, #358, #359), TLC was run on the same specs. A row's Release is "unreleased" once its fix is merged, "PR open" while the fix waits, and "not fixed" where nobody has started.
 
 | Id | Issue | What was wrong | Fix | Release | Spec |
 |---|---|---|---|---|---|
-| S3-MC-6 | #318 | `-backend-pin` fails for a version that has left the latest index. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-7 | #319 | `-backend-pin` mixes another system's older-release hash into a newer release's pin. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-8 | #320 | Two simultaneous installs of the same checker version can make one fail with exit 255. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-9 | #321 | A failed checker removal is reported as success and blocks all later installs. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-16 | #322 | `-backend-pin` on an unreadable manifest replaces it, losing dependencies and other fields. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-16 | #323 | A backend checker description with no usable `run` gives a false exit 0 and drops `-config`. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-17 | #324 | `-backend tlc -config MDP.cfg` is refused as a Java option. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-18 | #325 | `-backend-list -all` marks a version installed when only another version is. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-19 | #326 | `-backend tlc -- -metadir X` runs TLC with Manyan's scratch directory instead of `X`. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-20 | #327 | A checker killed by a signal gives exit 255 with no explanatory message. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-21 | #328 | Backend install fails when URLs contain brackets or braces, or a relative home contains a colon. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-2 | #336 | An unreadable manifest or lock is treated as absent, wiping dependencies with exit 0. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-11 | #337 | A temporal conjunct in the specification that TLC refuses passes with exit 0. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-13 | #338 | Declaring a module name twice in the C IR builder aborts the host process. | open | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-6 | #318 | `-backend-pin` fails for a version that has left the latest index. | PR #333 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-7 | #319 | `-backend-pin` mixes another system's older-release hash into a newer release's pin. | PR #334 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-8 | #320 | Two simultaneous installs of the same checker version can make one fail with exit 255. | PR #335 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-9 | #321 | A failed checker removal is reported as success and blocks all later installs. | PR #335 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-16 | #322 | `-backend-pin` on an unreadable manifest replaces it, losing dependencies and other fields. | PR #329 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-16 | #323 | A backend checker description with no usable `run` gives a false exit 0 and drops `-config`. | PR #330 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-17 | #324 | `-backend tlc -config MDP.cfg` is refused as a Java option. | PR #331 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-18 | #325 | `-backend-list -all` marks a version installed when only another version is. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-19 | #326 | `-backend tlc -- -metadir X` runs TLC with Manyan's scratch directory instead of `X`. | PR #332 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-20 | #327 | A checker killed by a signal gives exit 255 with no explanatory message. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-21 | #328 | Backend install fails when URLs contain brackets or braces, or a relative home contains a colon. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-2 | #336 | An unreadable manifest or lock is treated as absent, wiping dependencies with exit 0. | PR #362 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-11 | #337 | A temporal conjunct in the specification that TLC refuses passes with exit 0. | PR #370 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-13 | #338 | Declaring a module name twice in the C IR builder aborts the host process. | PR #365 | PR open | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-24 | #339 | A join worker overwrites and deletes any file path a coordinator names, even without `-allow-io`. | PR #361 | unreleased | `.specular/specs/features-0.35.0/` |
-| S3-MC-1 | #340 | A failed `-sync` write leaves some new module files beside the old lock. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-3 | #341 | `-remove` and `-sync` report success when a module file cannot be deleted. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-5 | #342 | The lock file differs when only the order of dependency keys changes. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-10 | #343 | Killing Manyan by SIGTERM or SIGINT leaves scratch directories behind. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-12 | #344 | The vacuity lint misses a dead action that uses `ENABLED` and flags parts only `ENABLED` reads. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-14 | #345 | The C IR check leaves the caller's result struct unwritten when it returns an error. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-15 | #346 | An IR builder with an unclosed nested module is accepted and later fails with a misleading error. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-4 | #347 | `-add` replaces a symlinked manifest with a regular file and widens its permissions. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-7 | #348 | Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | open | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-1 | #340 | A failed `-sync` write leaves some new module files beside the old lock. | PR #368 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-3 | #341 | `-remove` and `-sync` report success when a module file cannot be deleted. | PR #363 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-5 | #342 | The lock file differs when only the order of dependency keys changes. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-10 | #343 | Killing Manyan by SIGTERM or SIGINT leaves scratch directories behind. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-12 | #344 | The vacuity lint misses a dead action that uses `ENABLED` and flags parts only `ENABLED` reads. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-MC-14 | #345 | The C IR check leaves the caller's result struct unwritten when it returns an error. | PR #367 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-15 | #346 | An IR builder with an unclosed nested module is accepted and later fails with a misleading error. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-4 | #347 | `-add` replaces a symlinked manifest with a regular file and widens its permissions. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-7 | #348 | Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields. | PR #371 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-23 | #350 | `-workers 2` or `-workers 4` can be dozens of times slower on a narrow-then-wide state graph. | PR #364 | unreleased | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-25 | #351 | One flipped bit in a checkpoint file can crash `-recover` or silently change counts. | PR #366 | unreleased | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-33 | #352 | The vacuity lint gives no warning for a top-level implication property whose antecedent is false initially. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-34 | #353 | The vacuity lint misses a dead call of a parametrised action when other calls fire. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-35 | #354 | `-strict` refuses `\\AA` properties although the release notes say they are checked. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-36 | #355 | Under `-strict`, a violated `\\EE` property reached through an operator call is reported under the wrong name. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-39 | #356 | With VIEW and CONSTRAINT together, the printed liveness counterexample differs from TLC's. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-40 | #357 | A VIEW that fails on the initial state lists one more nested position than TLC. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-41 | #358 | A POSTCONDITION or ALIAS defined as a literal is refused or mis-printed, unlike TLC. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-42 | #359 | An unassigned primed variable in a fairness or `ENABLED` subscript gives a wrong nested-position list. | open | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-6 | #360 | A temporal property with `IF` or a state-dependent quantifier lists the wrong nested positions on an error. | open | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-25 | #351 | One flipped bit in a checkpoint file can crash `-recover` or silently change counts. | PR #366 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-33 | #352 | The vacuity lint gives no warning for a top-level implication property whose antecedent is false initially. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-34 | #353 | The vacuity lint misses a dead call of a parametrised action when other calls fire. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-35 | #354 | `-strict` refuses `\\AA` properties although the release notes say they are checked. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-36 | #355 | Under `-strict`, a violated `\\EE` property reached through an operator call is reported under the wrong name. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-39 | #356 | With VIEW and CONSTRAINT together, the printed liveness counterexample differs from TLC's. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-40 | #357 | A VIEW that fails on the initial state lists one more nested position than TLC. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-41 | #358 | A POSTCONDITION or ALIAS defined as a literal is refused or mis-printed, unlike TLC. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-42 | #359 | An unassigned primed variable in a fairness or `ENABLED` subscript gives a wrong nested-position list. | not started | not fixed | `.specular/specs/features-0.35.0/` |
+| S3-CR-6 | #360 | A temporal property with `IF` or a state-dependent quantifier lists the wrong nested positions on an error. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 
 ## Not reproduced, not a bug, or folded
 
