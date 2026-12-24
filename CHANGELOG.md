@@ -1,5 +1,7 @@
 Unreleased:
 
+- A definition of no parameters that sets a register with TLCSet ran once,
+  where TLC runs it at each use (#384).
 - An integer overflow, or what else a later disjunct does, was missed after
   `TRUE \/` in a definition of no parameters used in an action, where its
   variables stand only under an operator such as `*` (#395).
