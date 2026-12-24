@@ -75,7 +75,7 @@ def m0 : Module :=
   "=>"
   [.name "Init", .op "~" [.name "C!Zero"]])] }
 
-theorem m_eq : Spec.Model.splice mods m0 = m := by rfl
+theorem m_eq : Spec.Model.splice mods m0 = m := by kernel_rfl
 
 theorem spliced : Spec.Model.splices? mods (mods.length - 1) m0 = true := by decide +kernel
 
