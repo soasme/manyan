@@ -11,10 +11,11 @@ report has checked: a line no theorem backs does not compile. A line
 says "as written" where the premises of the theorem of
 `Manyanlib/Ref/Spec/Written.lean` hold too, of the module as written. A
 property's line ends "(tsem)" where `tsemOk?` covers it too, and the
-theorems of `Manyanlib/Ref/Spec/TemporalRun.lean` say it of `tsem`: of
-the fairness, and, where `tsemOk?` covers the specification too, of the
-specification as `tsem` reads it (`model_property_holds_spec`,
-`model_property_violated_spec`). A property `F -+-> G`, which the tableau
+theorems of `Manyanlib/Ref/Spec/TemporalRun.lean` say it of `tsem`, the
+fairness read as the model's formulas (`model_property_holds_tsem`,
+`model_property_violated_tsem`); "(tsem, spec)" where they say it of the
+specification as `tsem` reads it too (`model_property_holds_spec`, and
+`model_property_violated_spec` where `initPlain?` holds). A property `F -+-> G`, which the tableau
 cannot say, is proved where `whileOk?` covers it, as `While.check`
 answers it: of `Spec.Model.WhilePlus`, `F` and `G` read as `tsem` reads
 them (`model_whilePlus_holds`, `model_whilePlus_violated`).
@@ -128,6 +129,12 @@ theorem pick_violated {ε : Type} {x : _root_.String} {e : Expr} {f : Formula} {
   obtain ⟨e', f', he', hf', trace, j, hj, k⟩ := h
   obtain rfl := hu e' he'
   rw [hf] at hf'; cases hf'; exact ⟨trace, j, hj, k ha⟩
+
+/-- A lasso's claim, of a premise the report has checked. -/
+theorem lasso_of {T : Prop} {C : (trace : List State) → (j : _root_.Nat) → j < trace.length → Prop}
+    (h : ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), T → C trace j hj) (ht : T) :
+    ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length), C trace j hj :=
+  let ⟨trace, j, hj, k⟩ := h; ⟨trace, j, hj, k ht⟩
 
 /-- Of each assumption of `m`, whether a theorem says `ref model` is
 right of it, TRUE or FALSE (`model_assume_holds`, as written
@@ -276,9 +283,9 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
             let tholds := fun r h hx => pick_holds
               (model_property_holds_tsem.{0} h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx) hu hf ha ht
             let line := if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
-              claim (P := _ ∧ _) ⟨tholds, fun r h hx => (pick_violated (model_property_violated_tsem.{0}
+              claim (P := _ ∧ _) ⟨tholds, fun r h hx => lasso_of (pick_violated (model_property_violated_tsem.{0}
                 (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec
-                (r := r) (x := x) h hx) hu hf ha)⟩ s!"{out} (tsem)"
+                (r := r) (x := x) h hx) hu hf ha) ht⟩ s!"{out} (tsem)"
             else claim tholds s!"{out} (tsem)"
             match hs : cfg.spec with
             | some sp =>
@@ -286,10 +293,13 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
                 let sholds := fun r h hx => pick_holds (model_property_holds_spec.{0} h3 hsub hw hmd hord hok hspec
                   (r := r) (x := x) h hx hs) hu hf ha ht hS
                 if hc : md.constraints.isEmpty ∧ md.actionConstraints.isEmpty then
-                  claim (P := _ ∧ _) ⟨sholds, fun r h hx => pick_violated (model_property_violated_spec.{0}
-                    (hcon := List.isEmpty_iff.1 hc.1) (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok
-                    hspec (r := r) (x := x) h hx hs) hu hf ha⟩ line
-                else claim sholds line
+                  if hi : initPlain? md then
+                    claim (P := _ ∧ _) ⟨sholds, fun r h hx => lasso_of (lasso_of (lasso_of (pick_violated
+                      (model_property_violated_spec.{0} (hcon := List.isEmpty_iff.1 hc.1)
+                        (hacon := List.isEmpty_iff.1 hc.2) h3 hsub hw hmd hord hok hspec (r := r) (x := x) h hx hs)
+                      hu hf ha) ht) hS) hi⟩ s!"{out} (tsem, spec)"
+                  else line
+                else claim sholds s!"{out} (tsem, spec)"
               else line
             | none => line
           else out

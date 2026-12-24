@@ -340,8 +340,10 @@ TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
 of a specification is of its own conjuncts (`mkModel_fairness`), so of
 every behavior that satisfies the specification, so defined, where
 `tsemOk?` covers the specification too (`model_property_holds_spec`).
-And the counterexample is a behavior of the specification, so defined,
-that does not satisfy the property (`model_property_violated_spec`).
+And where the model's initial atoms and actions have no `ENABLED` at
+their top (`initPlain?`), the counterexample is a behavior of the
+specification, so defined, that does not satisfy the property
+(`model_property_violated_spec`).
 Where it finds a fair cycle, the tableau gives its counterexample as a
 lasso, and `manyan-sem model` reports the violation only if the lasso passes
 `Model.validate`, the check `manyan-sem trace` makes. A lasso that passes is a
@@ -1180,7 +1182,11 @@ checks first (`model_assume_holds`, `assumeReport`), for each invariant,
 for deadlock and for each property: `proved`, `not proved`, or `proved
 where it holds` (a property of a specification with constraints); `proved
 as written` is of the module as written, `modSem`'s (below), not only of
-its flattening. Each line that says `proved` is made by `claim` of its
+its flattening. A property's line ends `(tsem)` where the theorems say it
+of the property as `tden` reads it, the fairness as the model's formulas
+(`model_property_holds_tsem`, `_violated_tsem`), and `(tsem, spec)` where
+they say it of the specification as `tden` reads it too
+(`model_property_holds_spec`, `_violated_spec`). Each line that says `proved` is made by `claim` of its
 theorem, applied to the premises the report has checked
 (`Manyanlib/Ref/Spec/Report.lean`): a line no theorem backs does not
 compile. With
