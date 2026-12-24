@@ -35617,6 +35617,7 @@ static int setup_model(void) {
             if (config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
+            if (e->def->thm == 2 && e->def->body->kind == X_ASSUMEPROVE) theorem_error("property", it->name);   /* never evaluated: no expression (#452) */
             if (expr_level(e) == 1 && e->def->thm != 2) {   /* a theorem is checked as one */
                 Buf b = {0};
                 const char *p = S(it->name);
