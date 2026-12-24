@@ -34241,6 +34241,8 @@ static int level_bound(Expr *e) {
 }
 
 static Value *constant_value(Expr *e) {
+    if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)
+        return e->def->replacement->value;   /* D <- C, C a constant, whatever D's body */
     if (expr_level(e) || level_bound(e)) return NULL;
     EvalState es = eval_save();
     sigjmp_buf here;
