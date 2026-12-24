@@ -51742,7 +51742,7 @@ static int bk_run(int argc, char **argv) {
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
     char *root = tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = read_file(path);
-    BkChecker c = bk_resolve(NULL, name, version);
+    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version);   /* @VERSION, from the pin's release if it is the pin's (#318) */
     Json *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
