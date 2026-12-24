@@ -371,7 +371,12 @@ exist to recheck its proofs. To be trusted:
   and the checker's part is to check each component against its assumption.
   Not filed.
 
-Oracle: `tlapm`, on the proofs of tlaplus/Examples and TLAPS's library. A
+Oracle: `tlapm`, on the proofs of tlaplus/Examples and TLAPS's library,
+measured as TLAPS-Bench: the goal is that every module `manyan-sem prove`
+generates builds, each step it cannot prove left open
+([#269](https://github.com/soasme/manyan/issues/269)). The work is planned
+in the [0.36.0](https://github.com/soasme/manyan/milestone/2) and
+[0.37.0](https://github.com/soasme/manyan/milestone/4) milestones. A
 proof accepted here and rejected by `tlapm`, or the reverse, is settled
 against the logic, as a difference with TLC is. What a proof rests on is
 Lean's kernel, its three axioms and the trusted spec; nothing else.
@@ -562,7 +567,10 @@ simplifies model-checker onboarding for tools such as Specular.
    of `manyan-sem` (`manyan-sem model`, `manyan-sem trace`, `manyan-sem validate`, a value) proved
    TLA⁺'s meaning in every model of TLAPS's axioms, or saying it is not.
    What is left is listed in [lean/README.md](../lean/README.md)
-   ("Checked, not proved"). In order of risk to a verdict:
+   ("Checked, not proved"), each gap an issue in the
+   [0.36.0](https://github.com/soasme/manyan/milestone/2) and
+   [0.37.0](https://github.com/soasme/manyan/milestone/4) milestones.
+   In order of risk to a verdict:
    1. Flattening `EXTENDS`, `INSTANCE` and `LOCAL` proved, against
       `INSTANCE`'s meaning (Specifying Systems §17.8) added to the
       trusted spec, reviewed before it lands.
