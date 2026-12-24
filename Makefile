@@ -265,11 +265,12 @@ $(PYSPEC_EXAMPLES):
 
 # TLAPS's modules, which some originals extend for their proofs, each with its SHA-256.
 PYSPEC_TLAPM_REV = c8ddc44a80b621989f96a9ee2c371301c52b109f
-PYSPEC_LIBRARY = $(OBJDIR)/tlaps-library-$(PYSPEC_TLAPM_REV)-4
+PYSPEC_LIBRARY = $(OBJDIR)/tlaps-library-$(PYSPEC_TLAPM_REV)-5
 PYSPEC_PROOFS = TLAPS:9afe54984062748a0568966434cc0945d682f8cd89fdbc38f73b5579751b0c55 \
 	FiniteSetTheorems:484bf0f9ab6a69ef45f7282f7f92dcf1e6ae139e44117b0d5a4427635818e773 \
 	WellFoundedInduction:6f2f274c2e987d1edcf004d8e37b053f1f82b912e66d6a51bae0af8012ddcbec \
-	NaturalsInduction:08f52420cdaaf11292ed366782b5ce5b596bb7cbe789526a1cfd8806dbf98624
+	NaturalsInduction:08f52420cdaaf11292ed366782b5ce5b596bb7cbe789526a1cfd8806dbf98624 \
+	SequenceTheorems:1fdbed9077bba9db329e499535be29f8d2e6fba3a2b338e364c3b0ec56596bf9
 $(PYSPEC_LIBRARY):
 	rm -rf $@.tmp && mkdir -p $@.tmp
 	for m in $(PYSPEC_PROOFS); do f=$@.tmp/$${m%:*}.tla; \
