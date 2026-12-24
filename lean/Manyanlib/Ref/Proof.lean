@@ -1382,9 +1382,12 @@ theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by decide +kernel) units_ok D_nodup D_later_0 (by decide +kernel) (by decide +kernel)
 "
 
-/-- The first unit of `m` that `flatOk?` does not take, to name in the refusal. -/
+/-- The first module `m` extends, or unit of it, that `flatOk?` does not take,
+to name in the refusal. -/
 def notFlat (mods : List Module) (m : Module) (Γ : List String) : String := Id.run do
   let k := mods.length
+  if let some x := m.extends_.find? fun x => (mods.find? (·.name == x)).any (!Spec.Model.plainL? mods k ·) then
+    return s!": it extends {x}"
   let bad := m.instances.flatMap (Spec.Model.instSubsts mods k) ++ Spec.Model.hidExt mods k m
   let mut D := Spec.Model.extFlat mods k m
   for u in Spec.Model.units m do
@@ -1393,7 +1396,7 @@ def notFlat (mods : List Module) (m : Module) (Γ : List String) : String := Id.
         | .inl q => s!": {q.1} names what the flattening makes"
         | .inr i => s!": the instance of {i.module}"
     D := D ++ Spec.Model.unitDefs mods k m u
-  return ""
+  return if (D.map (·.1)).eraseDups.length != D.length then ": a name is defined twice" else ""
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
