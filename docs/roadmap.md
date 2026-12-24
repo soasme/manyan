@@ -561,6 +561,10 @@ manager).
 - Workspaces, as in npm and Cargo: several packages in one repository share one
   lock and depend on each other by path ([#251](https://github.com/soasme/manyan/issues/251)).
 
+In 0.37.0, tlasm's theme is what a TLA⁺ project needs from its manifest, as
+projects in other languages have it, workspaces among them
+([milestone](https://github.com/soasme/manyan/milestone/4)).
+
 A spec that EXTENDS or INSTANCEs tlasm packages cannot be sent as a `.tla`
 file and a `.cfg` file alone. Whoever receives it, whether a model checker,
 a CI job or a person, must first resolve the dependencies, and may resolve
