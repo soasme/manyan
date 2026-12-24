@@ -51366,6 +51366,7 @@ static Json *tl_new_dependency(const char *url, const char *tag, const char **na
 
 /* manyan -add URL[@TAG], -remove NAME, -lock [-locked] and -sync
    [-locked | -frozen], in the current directory's project. */
+
 static int tlasm_command(int argc, char **argv) {
 #if FORKS
     int add = !strcmp(argv[1], "-add"), removing = !strcmp(argv[1], "-remove"), sync = !strcmp(argv[1], "-sync");
@@ -51656,7 +51657,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
    names one, and its archive's SHA-256 for this system, or NULL: "backends" of the tlasm.json at or above dir (none if dir
    is NULL) maps a checker to a version, or to {"version": V, "release": R, "sha256": {TARGET: HASH}}. */
 static const char *bk_pin(const char *dir, const char *name, const char **release, const char **sha) {
-    char *root = dir ? tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? read_file(path) : NULL;
+    char *root = dir ? tlasm_root(dir) : NULL, *path = root ? tl_cat("%stlasm.json", root) : NULL, *text = path ? tl_read_manifest(path) : NULL;
     if (!text) return NULL;
     Json *m = tl_parse(text, path), *b = json_get(m, "backends"), *p = b && b->kind == 'o' ? json_get(b, name) : NULL;
     if (b && b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
@@ -51860,7 +51861,7 @@ static int bk_run(int argc, char **argv) {
 
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
-    char *root = tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = read_file(path);
+    char *root = tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = tl_read_manifest(path);
     BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version);   /* @VERSION, from the pin's release if it is the pin's (#318) */
     Json *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
