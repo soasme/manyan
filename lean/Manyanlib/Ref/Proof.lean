@@ -1378,7 +1378,7 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by decide +kernel)
   let close := String.ofList (List.replicate cuts.length ')')
   return out ++ s!"
 theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
-  rw [show units m = {shape}((units m).drop {start}){close} from rfl]
+  rw [show units m = {shape}((units m).drop {start}){close} from by kernel_rfl]
   exact {proof}(by decide +kernel){close}
 
 theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
