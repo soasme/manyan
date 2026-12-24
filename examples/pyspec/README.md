@@ -195,9 +195,7 @@ manyan-pyspec rejects these with the file, line and column:
 
 Where the IR falls short of what this front end needs, there is an issue:
 
-- Integers past 64 bits go through `numeral`, because `IR.int` cuts them to 0
-  ([#294](https://github.com/soasme/manyan/issues/294)). A constant below -2^63
-  cannot be given at all
+- A constant below -2^63 cannot be given at all
   ([#295](https://github.com/soasme/manyan/issues/295)), and one past 64 bits
   crashes without `-strict`
   ([#296](https://github.com/soasme/manyan/issues/296)).
@@ -225,7 +223,7 @@ make test-pyspec
 
 It runs the tests with pytest on this repository's own Python package and
 library, then `ty check`. Both come from `uv`. `make test-pyspec-ports` fetches
-tlaplus/Examples and checks every port; CI runs it on a push to `next-0.36`.
+tlaplus/Examples and checks every port; CI runs it on a push to `main`.
 
 Each demo spec has a twin in TLA+ text under [`tests/tla`](tests/tla), and
 [`tests/forms`](tests/forms) has specs that use every form above, each with a

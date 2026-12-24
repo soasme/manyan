@@ -469,7 +469,7 @@ class Translator:
             case ast.Constant(value=int(n)):
                 if n.bit_length() < 64:
                     return self.node(e, "int", n)
-                return self.node(e, "numeral", str(n))  # ir.int cuts past 64 bits
+                return self.node(e, "numeral", str(n))
             case ast.Constant(value=str(s)):
                 return self.node(e, "string", s)
             case ast.Name(id=x):
