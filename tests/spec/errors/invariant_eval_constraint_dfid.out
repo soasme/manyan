@@ -8,5 +8,10 @@ x = 0
 State 2:
 x = 1
 
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 14, column 8 to line 14, column 53 in invariant_eval_constraint_dfid
+1. Line 14, column 32 to line 14, column 53 in invariant_eval_constraint_dfid
+
 3 states generated, 1 distinct states found.
 exit 255

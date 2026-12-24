@@ -12,8 +12,9 @@ Unreleased:
   where TLC exits 255 (#225).
 - An invariant failing to evaluate on a state outside the `CONSTRAINT`, or
   a step of it failing as TLC replays it, printed no nested positions,
-  where TLC prints the invariant's, or the step's (#227). Six tests' expected
-  outputs, blessed without them, are TLC's now.
+  where TLC prints the invariant's, or the step's, as with `-continue` and,
+  outside the model, `-dfid` (#227). Eight tests' expected outputs, blessed
+  without them, are TLC's now.
 - The API's result (`ManyanResult`, `-result`) held a garbled value for a
   state variable that is a filter (`{f \in [1..2 -> {}] : P}`): the filter
   could not be copied, and its arena was freed. It is now kept as its

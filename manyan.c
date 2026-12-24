@@ -31262,11 +31262,14 @@ static int dfid_next(int s, int pos) {
     eval_restore(es);
     Check *c = error_check;
     int inv = checking_invariant(), prop = checking(action_props, naction_props);
+    Value **st = error_state;
     error_check = NULL, error_state = NULL;
     if (inv || prop) {
         if (dfid_err(inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, 1)) {
             printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
             dfid_trace(0, s, dfid_succ);
+            /* TLC replays the step to the state outside the model: the invariant's positions */
+            if (inv && dfid_outside && st) nfrozen = -1, replay_check(c, NULL, st), print_evaluating();
             /* TLC's replay of the step checks one outside the model again,
                never seen: with -continue its error, silent, is the run's status */
             if (inv && keep_going && dfid_outside) dfid_error = MANYAN_ERROR;
@@ -31662,8 +31665,8 @@ static int search(void) {
             }
             /* the replay's stack; where the invariant failed again, on the
                state outside the model, the invariant's alone */
-            if (again && !keep_going && error_check && error_state) nfrozen = -1, replay_check(error_check, NULL, error_state);
-            if (failed || (again && !keep_going)) print_evaluating();
+            if (again && error_check && error_state) nfrozen = -1, replay_check(error_check, NULL, error_state);
+            if (failed || again) print_evaluating();
             /* As after an error of a step, TLC adds the state to its
                temporal checks, which may stop at a finite counterexample
                there: printed. */
