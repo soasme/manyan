@@ -51603,6 +51603,10 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
     BkArgs a = {0};
     const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
     if (!spec || *spec == '-') bk_die("%s: no module to check", name);
+    int module = family, takes = family;   /* checker.json's run takes the module, and a config (#323) */
+    for (int i = 0; !family && run && i < run->n; i++)
+        if (run->v[i]->kind == 's') module |= !!strstr(run->v[i]->s, "{module}"), takes |= !!strstr(run->v[i]->s, "{config}");
+    if (!module) bk_die("%s: its checker.json has no \"run\" that takes {module}; nothing was run", name);
     for (int i = 0; run && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) bk_push(&a, run->v[i]->s);
     int prefix = a.n;
     for (int i = 0; i < argc - 1; i++) {
@@ -51626,7 +51630,7 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
         if (family == 2) {
             while (k < 8 && strcmp(bk_apalache[k].flag, f)) k++;
             if (k < 8) arity = bk_apalache[k].arity;
-        } else k = strcmp(f, "-config") ? 8 : 0;
+        } else k = strcmp(f, "-config") || !takes ? 8 : 0;
         if (k == 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
         if (i + arity > argc - 2) bk_die("%s takes an argument", f);
         if (!strcmp(f, "-inv") && family == 2 && strspn(argv[i + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,") != strlen(argv[i + 1]))
