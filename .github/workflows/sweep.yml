@@ -1,0 +1,30 @@
+# By hand: each tlaplus/Examples model (the Makefile's pin) under manyan at
+# NEW and at OLD, a few seconds each (tests/sweep.py): the models whose exit
+# or errors differ. Run it on a change to what Manyan accepts or refuses.
+name: sweep
+
+on:
+  workflow_dispatch:
+    inputs:
+      new: { description: "the ref to check", required: true }
+      old: { description: "the ref to compare it with", default: main }
+      seconds: { description: "each model's limit", default: "10" }
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          for side in new old; do
+            ref=${{ inputs.new }}; [ $side = old ] && ref=${{ inputs.old }}
+            git worktree add -q ../$side "origin/$ref" 2>/dev/null || git worktree add -q ../$side "$ref"
+            (cd ../$side && cc -O2 -w manyan.c manyan-std.c -lm -lpthread -o manyan)
+          done
+          make .obj/Examples-$(sed -n 's/^EXAMPLES_REV = //p' Makefile)
+      - run: python3 tests/sweep.py ../new/manyan ../old/manyan .obj/Examples-* --seconds ${{ inputs.seconds }} | tee sweep.txt
+      - if: always()
+        run: cat sweep.txt >> "$GITHUB_STEP_SUMMARY"
