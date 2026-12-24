@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from manyan_pyspec import SpecError, build, check
+from manyan_pyspec import SpecError, build, check, check_model
 
 SPEC = """\
 from Integers import *
@@ -128,6 +128,18 @@ def test_missing_next():
 def test_manyan_errors_point_at_the_source(body, status, line, col):
     run = check(SPEC.replace("unchanged(x)", body))
     assert (run.status, run.at and run.at[1:3]) == (status, (line, col)), run.output
+
+
+def test_a_constants_place_is_in_models_py(tmp_path):
+    (tmp_path / "m.py").write_text(SPEC + "N = Constant()\n")
+    listed = 'model("m", module="m", init="Init", next="Next", check_deadlock=False,\n      constants={"N": %s})\n'
+    (tmp_path / "models.py").write_text("\n" * 40 + listed % 'ModelValue("n")')  # past the spec's last line
+    assert check_model(tmp_path, "m").status == 0
+    (tmp_path / "models.py").write_text("\n" * 40 + listed % "x + 1")
+    with pytest.raises(SpecError, match="constant's value") as raised:
+        check_model(tmp_path, "m")
+    assert str(tmp_path / "models.py") in str(raised.value)
+    assert (raised.value.line, raised.value.col) == (42, 23)
 
 
 def test_command_line_prints_the_trace():
