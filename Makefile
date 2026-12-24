@@ -163,6 +163,8 @@ test-claims: $(OBJDIR)/manyan-claims
 	cd tests/claims && ../../$(OBJDIR)/manyan-claims -given-back -workers 4 Subsets.tla > /dev/null 2> given-back.out; \
 		status=$$?; out=$$(cat given-back.out); rm -f given-back.out; \
 		test $$status = 0 && test "$$out" = "given back 0" || { echo "test-claims: exit $$status, $$out"; exit 1; }
+	cd tests/claims && start=$$(date +%s) && ../../manyan -workers 2 Narrow.tla > /dev/null && test $$(( $$(date +%s) - start )) -lt 4 \
+		|| { echo "test-claims: Narrow took 4 s or more, or failed"; exit 1; }
 	@echo "claims                     ok"
 
 # manyan.c and manyan-std.c built to link at run time, as the Python

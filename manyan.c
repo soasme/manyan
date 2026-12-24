@@ -29910,15 +29910,19 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
    not what all the states found do. */
 static int expand_level(int lo, int hi) {
     double g = growth > 1 ? growth : 1;
-    int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : hi - lo;
-    if (part < 1) part = 1;   /* a state of more successors than claims: those that do not fit are given back */
+    int halved = 0;
     for (int at = lo; at < hi;) {
+        int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : hi - lo;
+        if ((part >>= halved) < 1) part = 1;   /* a state of more successors than claims: those that do not fit are given back */
         int end = hi - at > part ? at + part : hi;
         size_t want = (size_t)(4 * (end - at) * g), n = 4096;
         while (n < want && n < max_claims && n < 16 * (size_t)(hi - lo)) n *= 2;
+        int64_t before = generated;
         int status = run_level(at, end, BATCH, n, EXPAND);
         if (status || exit_requested) return status;
-        if (atomic_load(&control->starved) && part > BATCH * nworkers) part /= 2;
+        if (atomic_load(&control->starved) && part > BATCH * nworkers) halved++;
+        g = (double)(generated - before) / (end - at);   /* this level's successors, not the last level's */
+        if (g < 1) g = 1;
         at = end;
     }
     return 0;
