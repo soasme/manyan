@@ -32,7 +32,7 @@ def graph_of(dump: str) -> str:
 
 # A dump of a model gone wrong can have no end: no file grows past this.
 LARGEST = 1 << 29
-MEMORY = 1 << 31
+MEMORY = 1500 << 20
 
 
 def main(kind: str, first: str, second: str, graph: str) -> None:
