@@ -3738,7 +3738,7 @@ static void lex_space(Lexer *L, int prev_line) {
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f') { lex_advance(L, 1); continue; }
         if (c == '\\' && L->src[L->pos + 1] == '*') {
             int start = L->pos, line = L->line;
-            while (L->src[L->pos] && L->src[L->pos] != '\n') lex_advance(L, 1);
+            while (L->src[L->pos] && L->src[L->pos] != '\n' && L->src[L->pos] != '\r') lex_advance(L, 1);   /* as SANY, a CR ends it */
             if (fmt_mode)
                 PUSH(fmt_comments, nfmt_comments, ((FmtComment){start, L->pos, line, L->line, 0, prev_line && line == prev_line}));
             continue;
@@ -32613,7 +32613,7 @@ static void cfg_space(CfgLexer *L) {
     for (;;) {
         const char *s = L->s + L->pos;
         if (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') { L->line += *s == '\n'; L->pos++; continue; }
-        if (s[0] == '\\' && s[1] == '*') { while (L->s[L->pos] && L->s[L->pos] != '\n') L->pos++; continue; }
+        if (s[0] == '\\' && s[1] == '*') { while (L->s[L->pos] && L->s[L->pos] != '\n' && L->s[L->pos] != '\r') L->pos++; continue; }
         if (s[0] == '(' && s[1] == '*') {
             int depth = 0;
             do {
