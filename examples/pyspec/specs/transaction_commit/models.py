@@ -4,3 +4,6 @@ model("TCommit", module="TCommit", specification="TCSpec", invariants=["TCTypeOK
       constants={"RM": {ModelValue("r1"), ModelValue("r2"), ModelValue("r3")}}, check_deadlock=False)
 model("TwoPhase", module="TwoPhase", specification="TPSpec", invariants=["TPTypeOK"],
       constants={"RM": {ModelValue("r1"), ModelValue("r2"), ModelValue("r3")}})
+
+model("2PCwithBTM", module="2PCwithBTM", specification="Spec", invariants=["TypeOK", "Consistency"],
+      constants={"RM": {ModelValue("rm1"), ModelValue("rm2"), ModelValue("rm3")}, "RMMAYFAIL": True, "TMMAYFAIL": True})
