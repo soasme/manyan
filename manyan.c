@@ -50799,10 +50799,18 @@ static Json *tl_parse(const char *text, const char *what) {
     return j;
 }
 
-static void tl_save(const char *path, const char *text, size_t n) {
+/* Writes path.tmp, which a failure removes. */
+static int tl_stage(const char *path, const char *text, size_t n) {
     char *tmp = tl_cat("%s.tmp", path);
     FILE *f = fopen(tmp, "wb");
-    if (!f || fwrite(text, 1, n, f) != n || fclose(f) || rename(tmp, path)) tl_die("cannot write %s", path);
+    int ok = f && fwrite(text, 1, n, f) == n;
+    if (f && fclose(f)) ok = 0;
+    if (!ok) remove(tmp);
+    return ok;
+}
+
+static void tl_save(const char *path, const char *text, size_t n) {
+    if (!tl_stage(path, text, n) || rename(tl_cat("%s.tmp", path), path)) tl_die("cannot write %s", path);
 }
 
 static void tl_save_json(const char *path, Json *j) {
@@ -51149,9 +51157,12 @@ static int tl_installed(const char *dir, TlPackages ps) {
 }
 
 /* Makes dir's .tla files those of ps. A file the lock already pinned that
-   had other contents, or one of no package, is told. */
+   had other contents, or one of no package, is told. All the new files are
+   written before one replaces an old: a failed write changes none. */
 static void tl_install(const char *dir, TlPackages ps, TlPackages old, int current) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
+    char **staged = NULL;
+    int nstaged = 0;
     for (int i = 0; i < ps.n; i++)
         for (int k = 0; k < ps.v[i].nfiles; k++) {
             char *path = tl_cat("%s/%s", dir, tl_module_file(ps.v[i].files[k]));
@@ -51159,8 +51170,15 @@ static void tl_install(const char *dir, TlPackages ps, TlPackages old, int curre
             char *had = read_file(path);
             if (had && read_size == text->n && !memcmp(had, text->s, text->n)) continue;
             if (current && had) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
-            tl_save(path, text->s, text->n);
+            if (!tl_stage(path, text->s, text->n)) {
+                while (nstaged) remove(tl_cat("%s.tmp", staged[--nstaged]));
+                tl_die("cannot write %s", path);
+            }
+            staged = xrealloc(staged, sizeof *staged * (size_t)(nstaged + 1));
+            staged[nstaged++] = path;
         }
+    for (int i = 0; i < nstaged; i++)
+        if (rename(tl_cat("%s.tmp", staged[i]), staged[i])) tl_die("cannot write %s", staged[i]);
     DIR *d = opendir(dir);
     for (const char *file; (file = tl_next_module(d));) {
         if (tl_listed(ps, file)) continue;
