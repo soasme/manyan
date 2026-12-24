@@ -182,7 +182,7 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 
 After each scan, add its findings here in the same change that adds its models. A scan that ran gets one section, with a row for each bug and nothing else.
 
-1. Put the models in `.specular/specs/<name>-<version>/`, where `<name>` says what the scan looked at and `<version>` is the Manyan it ran on. Keep the hand-made `.tla` and `.cfg` files; leave out `MC_TTrace_*` files and the run's `output/`. Add a line to the Scans table.
+1. Put the models in `.specular/specs/<name>-<version>/`, where `<name>` says what the scan looked at and `<version>` is the Manyan it ran on. Keep the hand-made `.tla` and `.cfg` files; leave out `MC_TTrace_*` files and the run's `output/`. Specular writes into `.specular/specs/<project>/` by default, so after each scan move that folder to `.specular/specs/<name>-<version>/`; the next scan then cannot overwrite it. Add a line to the Scans table.
 2. Reproduce each finding yourself before it gets a row: with Manyan, and with TLC or manyan-sem where one is the oracle. File one issue for each real bug, with the smallest reproducer, in the milestone of the release that should carry the fix (`GIT.md`).
 3. Add one row per bug: the scan's own id with the scan's number in front (`S4-MC-3`), the issue as `#N`, what was wrong in one line, the fix as `PR #N` (or a commit hash, when there was no PR), the first release that has it or "unreleased", and the folder of the models.
 4. A finding that did not reproduce, is a choice, or repeats another row goes in the last section with the reason. Do not leave it out: the next scan should not find it again and spend an hour on it.
