@@ -2123,7 +2123,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   lookup_prelude_op (k := {((Spec.Model.preOps.lookup x).getD 0)}) (by decide) (by decide +kernel)
     (by simp [κ, Model.constsScope, cnames, onames, Function.comp_def])\n"
   out := out ++ claims
-  let lemmas := ["↓ Model.den_record", "↓ Model.den_recordSet", "Valid", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
+  let lemmas := ["Valid", "Model.den", "Model.denList", "Model.denArgs", "List.lookup", "List.map",
     "String.reduceBEq", "ite_true", "ite_false", "prim_other", "actOps", "free_var", "free_Nat", "free_Int", "free_BOOLEAN", "free_STRING", "prim_prime", "prim_unchanged", "prim_box", "prim_angle", "prim_enabled", "prime_step",
     "Model.bindParams", "List.zip", "List.zipWith_cons_cons", "List.zipWith_nil_left", "List.zipWith_nil_right",
     "List.length_cons", "List.length_nil", "List.replicate_zero", "List.cons_append", "List.nil_append", "List.append_nil",
@@ -2139,8 +2139,12 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax \"unfold_defs\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
-  | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}, $ls,*] $[$loc]?)
+  | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
+    -- the names as data: a quotation that lists them nests one level for each,
+    -- past `maxRecDepth` for a long proof's
+    let ds ← #[{", ".intercalate (lemmas.map ("`" ++ ·))}].mapM fun n =>
+      `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
+    `(tactic| simp (config := \{ decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
