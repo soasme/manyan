@@ -3,7 +3,8 @@ the same verdict, violated property, state counts, depth, trace, and state graph
 state and step, with its action, where there are at most GRAPHED states.
 
 tests/originals holds some originals, which `make test-pyspec` checks. PYSPEC_EXAMPLES, a
-checkout of tlaplus/Examples at REV, runs every port: `make test-pyspec-ports`."""
+checkout of tlaplus/Examples at REV, runs every port: `make test-pyspec-ports`. An original
+that EXTENDS a library module, such as TLAPS, finds it in a directory of PYSPEC_LIBRARY."""
 
 import ast
 import json
@@ -26,6 +27,7 @@ VENDORED = HERE / "originals"
 EXAMPLES = os.environ.get("PYSPEC_EXAMPLES")
 ORIGINALS = Path(EXAMPLES).resolve() / "specifications" if EXAMPLES else VENDORED
 GRAPHED = 100_000
+LIBRARIES = [Path(d).resolve() for d in os.environ.get("PYSPEC_LIBRARY", "").split(os.pathsep) if d]
 RECORDED = {"success": 0, "safety failure": 12, "liveness failure": 13}
 
 PORTS = {f"{file.parent.relative_to(SPECS)}/{name}": (file.parent.relative_to(SPECS), name, model)
@@ -44,6 +46,10 @@ def original(directory: Path, name: str, module: str, tmp: Path, edits=(), graph
     """Check the original: a copy, so that nothing is written beside it, with `edits` made."""
     copy = tmp / "original"
     shutil.copytree(ORIGINALS / directory, copy)
+    for library in LIBRARIES:
+        for extra in library.glob("*.tla"):
+            if not (copy / extra.name).exists():
+                shutil.copy(extra, copy)
     for file, old, new in edits:
         replace(copy / file, old, new)
     return found("original", copy / f"{module}.tla", str(copy / f"{name}.cfg"), graph)

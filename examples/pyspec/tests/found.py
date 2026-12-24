@@ -20,7 +20,9 @@ from manyan_pyspec.__main__ import show
 
 def graph_of(dump: str) -> str:
     """A dot dump with each node's id, a fingerprint that depends on the order strings were
-    seen in, written as its state."""
+    seen in, written as its state, and each state's variables in one order: which order TLC
+    prints them in depends on the names read before, as a proof module's."""
+    dump = re.sub(r'"/\\\\ (?:\\.|[^"\\])*"', lambda m: '"' + "\\n".join(sorted(m[0][1:-1].split("\\n"))) + '"', dump)
     node = re.compile(r'^(-?\d+) \[label=("(?:\\.|[^"\\])*")', re.M)
     states = {m[1]: m[2] for m in node.finditer(dump)}
     # a rank line lists a level's ids, in an order the steps already give

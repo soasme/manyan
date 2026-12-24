@@ -807,7 +807,7 @@ class Translator:
 
 
 STATEMENTS = {"INIT": "init", "NEXT": "next", "SPECIFICATION": "specification", "SYMMETRY": "symmetry",
-              "VIEW": "view"}
+              "VIEW": "view", "ALIAS": "alias"}
 LISTS = {"INVARIANT": "invariants", "PROPERTY": "properties", "CONSTRAINT": "constraints",
          "ACTION_CONSTRAINT": "action_constraints", "POSTCONDITION": "postconditions"}
 FIELDS = {"module", "constants", "replace", "check_deadlock", *STATEMENTS.values(), *LISTS.values()}

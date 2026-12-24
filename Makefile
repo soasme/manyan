@@ -234,8 +234,16 @@ $(PYSPEC_EXAMPLES):
 	git -C $@.tmp fetch -q --depth 1 https://github.com/tlaplus/Examples $(PYSPEC_EXAMPLES_REV)
 	git -C $@.tmp checkout -q FETCH_HEAD && mv $@.tmp $@
 
-test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES)
-	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
+# TLAPS's module, which some originals extend for their proofs.
+PYSPEC_TLAPM_REV = c8ddc44a80b621989f96a9ee2c371301c52b109f
+PYSPEC_LIBRARY = $(OBJDIR)/tlaps-library-$(PYSPEC_TLAPM_REV)
+$(PYSPEC_LIBRARY):
+	rm -rf $@.tmp && mkdir -p $@.tmp
+	curl -fsSL -o $@.tmp/TLAPS.tla https://raw.githubusercontent.com/tlaplus/tlapm/$(PYSPEC_TLAPM_REV)/library/TLAPS.tla
+	mv $@.tmp $@
+
+test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY)
+	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
 
 # The oracle must agree with every expected output, but where a test's
 # semantics line says it is wrong (docs/standards/output.md, 2).

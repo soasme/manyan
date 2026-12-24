@@ -180,7 +180,7 @@ model("MCInnerFIFO", module="MCInnerFIFO", specification="Spec", invariants=["Ty
 
 Its arguments are `module`, `init`, `next`, `specification`, `invariants`,
 `properties`, `constraints`, `action_constraints`, `postconditions`,
-`symmetry`, `view`, `check_deadlock`, `constants` and `replace`
+`symmetry`, `view`, `alias`, `check_deadlock`, `constants` and `replace`
 (`CONSTANT Jug <- MCJug`).
 
 ## What is not supported
