@@ -1,5 +1,7 @@
 Unreleased:
 
+- With C <- D, a D that draws at random or prints was computed once, where
+  TLC computes it at each use of C (#385).
 - The oracle is TLC a121004, the v1.8.0 jar rebuilt again on 2026-12-24
   (its checksum stopped matching, so every CI job that fetches it failed).
   `BagIn(e, B)` is `e \in DOMAIN B` whatever `B`'s counts, as `Bags`

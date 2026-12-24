@@ -13193,7 +13193,10 @@ static Value *decl_value(Def *d, Ctx c, Expr *where) {
         }
         return cur_state[d->var_index];
     }
-    if (d->replacement) return call_def(d->replacement, NULL, 0, (Ctx){NULL, NULL}, where);
+    if (d->replacement) {   /* one with an effect, as a draw, TLC computes at each use */
+        Def *r = d->replacement;
+        return r->effectful ? eval_body(r->body, (Ctx){NULL, NULL}) : call_def(r, NULL, 0, (Ctx){NULL, NULL}, where);
+    }
     if (!d->value && root_sym(d->name) && root_sym(d->name)->def != d)   /* a declaration after the first of its name */
         fail_runtime(where, MANYAN_ERROR_CONFIG, "In evaluation, the identifier %s is either undefined or not an operator.", S(d->name));
     if (!d->value) fail_at(where, "The constant parameter %s is not assigned a value by the configuration file.", S(d->name));
@@ -18292,6 +18295,7 @@ static int expr_scan(Expr *e) {
         f = e->def->kind == D_PARAM ? SCAN_PARAM : def_scan(e->def);
         break;
     case K_CALL: case X_OPREF: if (e->def) f = def_scan(e->def); break;
+    case K_DECL: if (e->def->replacement) f = def_scan(e->def); break;   /* C <- D: D's */
     case K_INSTCALL:
         f = def_scan(e->def);
         for (int i = 0; i < e->ndefs; i++)
