@@ -41,24 +41,24 @@ and `Ref/Temporal.lean`.
 | Invariant violated | proved | `model_invariant_violated`, `written_invariant_violated` (`Spec/Decide.lean`, `Spec/Written.lean`) | Modules outside the fragment (#184) |
 | Invariant holds | proved | `model_invariant_holds`, `written_invariant_holds`, `invariant_holds` (`Spec/Complete.lean`) | Modules outside the fragment (#184) |
 | Deadlock found or none | proved | `model_deadlock_reached`, `model_deadlock_free`, `written_deadlock_*` | Modules outside the fragment (#184) |
-| Assumption true or false | proved | `model_assume_holds`, `written_assume_holds` | Assumptions outside `Core` |
-| Value of an expression, `same` | proved | `model_value`, `model_same`, `sem_sound` (`Spec/Correct.lean`) | Expressions outside `Core` and `SetE` |
-| Trace is a behavior, first wrong state, invariant on a trace, lasso, fairness on a lasso | proved | `model_trace_behaves`, `model_trace_wrong`, `model_trace_invariant`, `model_trace_lasso`, `model_trace_sat` | Atoms outside `PropAtom`, and states whose function arguments are not apart |
+| Assumption true or false | proved | `model_assume_holds`, `written_assume_holds` | Assumptions outside `Core` (#184) |
+| Value of an expression, `same` | proved | `model_value`, `model_same`, `sem_sound` (`Spec/Correct.lean`) | Expressions outside `Core` and `SetE` (#184) |
+| Trace is a behavior, first wrong state, invariant on a trace, lasso, fairness on a lasso | proved | `model_trace_behaves`, `model_trace_wrong`, `model_trace_invariant`, `model_trace_lasso`, `model_trace_sat` | Atoms outside `PropAtom`, and states whose function arguments are not apart (#184) |
 | Trace validation (`manyan-sem validate`, `next`) | proved | `model_validate_follows`, `model_validate_none`, `model_next_follows`, `model_next_all` | Modules outside the fragment (#184) |
 | Liveness holds (`WF`, `SF`, `~>`, `[]<>`) | proved | `model_property_holds_model`, `written_property_holds_model`; `wf_sat`, `sf_sat`, `leadsTo_sat` | Atoms TLA⁺ leaves open; with a `CONSTRAINT`, only "proved where it holds" (#185) |
 | Liveness violated | partly proved | `model_property_violated_model` | A counterexample lasso through a state outside a `CONSTRAINT`; atoms TLA⁺ leaves open (#185) |
 | Action property `[][A]_v` | partly proved | Holds: as liveness. Violated: `model_property_violated_model` covers every property reported violated, a violation found at a single step too: its counterexample is a lasso of the specification that satisfies the fairness and the negated property in every model | As liveness violated: a `CONSTRAINT`, and atoms TLA⁺ leaves open (#185) |
 | Refinement (`Spec => I!Abs`) | partly proved | As liveness, with `den_lets` and `substLets` for `I!$v` (`tests/ref/RefineMap`) | `ENABLED` of an instance that substitutes a variable (#170); refinement mappings with auxiliary variables (#155) |
-| `F -+-> G` | partly proved | `While.check_sound`, `While.not_whilePlus` against `WhilePlus` (`Ref/Open.lean`) | `WhilePlus` reads atoms through `TSat`, not Den (#175); only conjunctions of state predicates, `[]P` and `[][A]_v` without a `CONSTRAINT`, other forms `unknown` (#152) |
-| `\EE` | refused | `Hidden` (`Ref/Open.lean`) is defined, but no command checks it | A decision procedure (#150, #154) |
+| `F -+-> G` | partly proved | `While.check_sound`, `While.not_whilePlus` against `WhilePlus` (`Ref/Open.lean`) | `WhilePlus` reads atoms through `TSat`, not Den (#175); only conjunctions of state predicates, `[]P` and `[][A]_v` without a `CONSTRAINT`, other forms `unknown` (#271) |
+| `\EE` | refused | `Hidden` (`Ref/Open.lean`) is defined, but no command checks it | A decision procedure (#150) |
 | `ENABLED` | partly proved | `enabled_iff`; `enabledAt_marked` for an instance's `ENABLED` | `ENABLED` over a universe and an instance's `ENABLED` in an invariant (#185); `Expr.instEnabled` is checked against the book's examples, not proved to be §17.8's expansion (#170) |
 | `INSTANCE` and `EXTENDS` as written | partly proved | `modSem_plain`, `flatten_extends`, `flatten_instances`, `instance_step_params`, `nestOk?_sound`, `modSem_once`, `modSem_inline`, `modSem_splice` | Diamond `EXTENDS`, duplicate names, operator constants (#176); an instance with parameters of a module that itself instantiates; an instance of a module with `LOCAL` definitions; a module that extends one with an instance of its own; `Seq <- LimitedSeq` (#184) |
-| `RECURSIVE` operators and functions | partly proved | `opOf_fixed`, `solution_fixed`, `staged_call`, `finSet_pinned`, `recfcn_rep`, `natRec_fix` | Where no finite expansion fixes the value (`tests/ref/RecursiveUnfixed`, #186); recursive functions that apply each other; mutual recursion as written through `EXTENDS` or `INSTANCE` |
+| `RECURSIVE` operators and functions | partly proved | `opOf_fixed`, `solution_fixed`, `staged_call`, `finSet_pinned`, `recfcn_rep`, `natRec_fix` | Where no finite expansion fixes the value (`tests/ref/RecursiveUnfixed`, #186); recursive functions that apply each other; mutual recursion as written through `EXTENDS` or `INSTANCE` (#272) |
 | `CHOOSE` | partly proved | `choose_eq`, `choose_twins`, `law_choose`, `law_choose_ext`, `law_choose_none` | `CHOOSE` among several values answers `unknown`; unbounded `CHOOSE` (#160) |
-| Standard modules | partly proved | `len_def`, `head_def`, `cardinality_def` and the rest of `Ref/Modules.lean` (against the modules' own definitions); `card_enum`, `peano`, `div_ofInt`, `tuple_eq` against Spec | TLC's and the community modules' operators (`RandomElement`, `ToString`) are outside the fragment; Reals (#159) |
+| Standard modules | partly proved | `len_def`, `head_def`, `cardinality_def` and the rest of `Ref/Modules.lean` (against the modules' own definitions); `card_enum`, `peano`, `div_ofInt`, `tuple_eq` against Spec | TLC's and the community modules' operators (`RandomElement`, `ToString`) are outside the fragment (#184); Reals (#159) |
 | `undefined` | computed only | none | No theorem says that two models give the expression different values (#187) |
 | `unknown` | computed only | none | No claim by design: it says only that `manyan-sem` did not decide |
-| State counts and depth | computed only | `Model.states_exact`, against `manyan-sem`'s own values | Two states distinct as values can be one state in every model (`x = ""` and `x = <<>>`) |
+| State counts and depth | computed only | `Model.states_exact`, against `manyan-sem`'s own values | Two states distinct as values can be one state in every model (`x = ""` and `x = <<>>`, #270) |
 
 Headline at 0.35.0, over the 21 rows: 8 proved, 9 partly proved, 3 computed
 only and 1 refused. The proved rows hold only for modules in the fragment.
@@ -101,8 +101,8 @@ then nanoda.
 |---|---|
 | `TSat` reads atoms through the evaluator, and has fuel 64 and a depth cut at 1000 | #175 |
 | `ENABLED` inside an `INSTANCE` does not follow *Specifying Systems* §17.8 | #170 |
-| Temporal logic beyond TLC, `\EE` among it | #150, #154 |
-| `-+->` of other forms, and with a `CONSTRAINT` | #152 |
+| Temporal logic beyond TLC, `\EE` among it | #150 |
+| `-+->` of other forms, and with a `CONSTRAINT` | #271 |
 | Reals and RealTime | #159 |
 | Unbounded `CHOOSE` and infinite quantification | #160 |
 | Only one kernel checks the proofs | #174 |
@@ -112,6 +112,8 @@ then nanoda.
 | Liveness counterexamples through a `CONSTRAINT`, atoms TLA⁺ leaves open, `ENABLED` over a universe, an instance's `ENABLED` in an invariant | #185 |
 | `RECURSIVE` where no finite expansion fixes the value | #186 |
 | `undefined` is not a theorem | #187 |
+| State counts and depth are not theorems | #270 |
+| `RECURSIVE` functions that apply each other, mutual recursion through `EXTENDS` or `INSTANCE` | #272 |
 | The front end is not proved: the parser, finding module files, reading configurations and traces, printing values | #188 |
 
 The parser follows SANY, not tlapm, where the two differ. TLAPS-Bench has
