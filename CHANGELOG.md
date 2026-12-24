@@ -1,5 +1,10 @@
 Unreleased:
 
+- The oracle is TLC 8650790, the v1.8.0 jar rebuilt on 2026-12-24
+  (tlaplus#1559): a temporal property's counterexample whose cycle comes
+  back into the state it starts in goes back to that state, as `-strict`
+  printed it, where it was printed stuttering there. `TLCGet("revision")`
+  is 8650790's.
 - The API's result (`ManyanResult`, `-result`) held a garbled value for a
   state variable that is a filter (`{f \in [1..2 -> {}] : P}`): the filter
   could not be copied, and its arena was freed. It is now kept as its

@@ -243,7 +243,6 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 7 | A user module named as a standard one | TLC's Java operators | as TLC | the module's own definitions | the module is what it says |
 | 8 | `[][Next]_v` with a variable missing from `v` † | warns, explores `Next` alone | as TLC | exit 151 | exploring `Next` alone can miss a violation |
 | 9 | A simulation's counterexample to a temporal property | the first states, stuttering at the end | as TLC | the lasso | a behavior with the cycle |
-| 10 | A cycle that returns to its first state | prints it stuttering there | as TLC | goes back to that state | stuttering there may break fairness |
 | 11 | Constant parts of a temporal formula | evaluates each, fails if one fails | as TLC | as `/\` and `IF` define them | `<>(FALSE /\ Head(<<>>) = 1)` is violated, not an error |
 | 12 | Actions in a temporal formula † | "must be of forms `<>[]A` or `[]<>A`" | as TLC | `<><<A>>_v` and `[][A]_v` anywhere | #151 |
 | 13 | `F -+-> G` † | cannot handle | as TLC | checked, `F` and `G` safety in canonical form | §10.7; #152 |
@@ -279,7 +278,8 @@ covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 [Machine closure](manual.md#machine-closure--strict--lint). The rule is that
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
-Row 39 came with 0.35.1.
+Row 39 came with 0.35.1. Row 10, a cycle back into its first state, went
+with TLC 8650790 (tlaplus#1559), which prints it as `-strict` did.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.
 
@@ -338,12 +338,6 @@ table's order. Where it says "Manyan" alone, it means the default.
   back to the cycle's position by the behavior's next step; it names the
   properties those states violate, or none ("Temporal properties were
   violated."). So does Manyan; with `-strict` it prints the lasso.
-- a temporal property's counterexample whose cycle comes back into the
-  state it starts in: TLC prints it stuttering there, a behavior fairness
-  may rule out, and so does Manyan; with `-strict` it goes back to that
-  state. Under `SYMMETRY` or a `VIEW` a step to a state with the same
-  fingerprint is printed so too, by the step the cycle takes: one that
-  meets the property's negation and, in the cycle, the fairness.
 - constant parts of a temporal formula: TLC evaluates each, under `/\`,
   `\/`, `~`, `=>`, `<=>` and an `IF` whose guard needs a state, as it
   builds its tableau, and fails if one does, as Manyan does: `<>(FALSE /\
