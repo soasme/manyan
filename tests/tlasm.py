@@ -327,6 +327,19 @@ def undeletable(manyan, base):
     modules.chmod(0o755)
 
 
+def full_disk(manyan, base):
+    """A write that fails part-way through a sync leaves no new module beside the old lock."""
+    base.mkdir()
+    pk = Repo(base, "pk")
+    pk.commit({"FA.tla": module("FA", "Val == 1"), "FB.tla": module("FB", "Val2 == 10")}, "v1.0.0")
+    pk.commit({"FA.tla": module("FA", "Val == 2"), "FB.tla": module("FB", "Val2 == 20") + "(* " + "x" * (3 << 20) + " *)\n"}, "v1.1.0")
+    p = Project(manyan, base, "p", {"pk": {"git": pk.url, "version": "1.0.0"}})
+    p.run("-sync")
+    p.manifest({"pk": {"git": pk.url, "version": "1.1.0"}})
+    p.fails("-sync", says=["cannot write tlasm_modules/FB.tla"], limit=1 << 20)
+    p.run("-sync", says=["pk v1.1.0"])
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -442,7 +455,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, full_disk, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
