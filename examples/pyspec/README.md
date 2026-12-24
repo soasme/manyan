@@ -1,8 +1,6 @@
 # manyan-pyspec
 
-**EXPERIMENTAL.** This is a demo. The language and the API can change or go away.
-
-This is the maintained copy of [soasme/manyan-pyspec](https://github.com/soasme/manyan-pyspec). It runs on this repository's own Python package and library.
+**EXPERIMENTAL.** This is a demo of how to use Manyan's Intermediate Representation (IR) feature.
 
 manyan-pyspec is a spec language that has Python's syntax and TLA+'s meaning.
 It parses a spec with Python's `ast` module, translates it to the IR of the
