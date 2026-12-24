@@ -949,6 +949,10 @@ static Expr *source(Expr *e) { return arena == &scratch_arena || arena == assume
 /* TLC's exit status for an error evaluating the spec. */
 static int eval_failure_status(void) { return error_status == MANYAN_VIOLATION_ASSERT ? MANYAN_VIOLATION_ASSERT : MANYAN_FAILURE_EVAL; }
 
+/* TLC's exit status for an error in a check, which it catches: a
+   failing Assert's, else its own exception's or an evaluation's. */
+static int check_failure_status(int java) { return error_status == MANYAN_VIOLATION_ASSERT ? MANYAN_VIOLATION_ASSERT : java ? MANYAN_ERROR : MANYAN_FAILURE_EVAL; }
+
 /* Whether the error is TLC's EvalException, not one of its own
    TLCRuntimeExceptions, which some of its callers catch. */
 static int eval_exception(void) { return error_status == MANYAN_VIOLATION_ASSERT || error_module == 1; }
@@ -31608,7 +31612,7 @@ static int search(void) {
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
             else if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
             print_counts(outside || checking(action_constraints, naction_constraints) ? nstates - expanded : 0);   /* a state constraint's, TLC's queue is empty */
-            return error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
+            return check_failure_status(error_module == 1 && !nfp);
         }
         if (checking(action_props, naction_props)) {
             /* With -continue TLC reports the error again as an error of the
@@ -31631,7 +31635,7 @@ static int search(void) {
             replay_check(error_check, decode_state(expanding), error_state);
             print_unfingerprinted(fps, nfp);
             print_counts(nstates - expanded - violation_fresh);
-            return failed ? failed : error_module == 1 && !nfp ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
+            return failed ? failed : check_failure_status(error_module == 1 && !nfp);
         }
         if (checking_invariant()) {
             /* An invariant of a new state failed to evaluate: as TLC, an
@@ -31656,13 +31660,16 @@ static int search(void) {
                 replay_counting = 0;
                 if (again && keep_going && !replay_invariant) print_next_failure(expanding, NULL, 0, failed = eval_failure_status()), again = 0;
             }
-            if (failed) print_evaluating();
+            /* the replay's stack; where the invariant failed again, on the
+               state outside the model, the invariant's alone */
+            if (again && !keep_going && error_check && error_state) nfrozen = -1, replay_check(error_check, NULL, error_state);
+            if (failed || (again && !keep_going)) print_evaluating();
             /* As after an error of a step, TLC adds the state to its
                temporal checks, which may stop at a finite counterexample
                there: printed. */
             if (!keep_going && ntemporal_props && expanding >= 0) note_expanded(expanding), live_cut_in(expanding + 1);
             print_counts(nstates - expanded - violation_fresh);
-            if (again) return error_module == 1 ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
+            if (again) return check_failure_status(error_module == 1);
             return failed ? failed : keep_going ? MANYAN_ERROR : MANYAN_FAILURE_SAFETY_EVAL;
         }
         /* An error of a step: TLC's temporal checks stop at a finite
@@ -38670,7 +38677,7 @@ static void live_init(Value **st) {
     sigjmp_buf here;
     handler = &here;
     if (sigsetjmp(here, 0)) {
-        live_init_failed = error_status;
+        live_init_failed = error_status == MANYAN_VIOLATION_ASSERT ? MANYAN_ERROR : error_status;   /* TLC's for a failing Assert there */
         eval_restore(saved);
         live_init_fp = fingerprint(st, 1);
         if (error_module != 1) print_initial_error(st);   /* as for Init: not for a standard module's operator */
@@ -38793,7 +38800,7 @@ static int live_report(int fp) {
     live_print(fp);
     print_counts_after(live_at);
     dump_again(live_at);
-    return MANYAN_ERROR;
+    return check_failure_status(1);
 }
 
 /* Whether TLC, which evaluates the temporal properties as it expands each
