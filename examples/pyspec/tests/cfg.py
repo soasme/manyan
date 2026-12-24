@@ -52,7 +52,19 @@ def stated_by_cfg(text: str) -> dict:
         else:
             assert section, t
             found[section] = t
+    # `r1 = r1` beside `Replicas = {r1}` only declares the model value r1
+    constants = found.get("constants", {})
+    elements = {v for values in map(nested, constants.values()) for v in values}
+    for name in [n for n, v in constants.items() if v == ("model", n) and v in elements]:
+        del constants[name]
     return found
+
+
+def nested(value) -> list:
+    """Every value inside a set value."""
+    if not isinstance(value, frozenset):
+        return []
+    return [v for element in value for v in (element, *nested(element))]
 
 
 def stated_by_model(model: dict[str, ast.expr]) -> dict:
