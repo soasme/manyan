@@ -2137,7 +2137,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   out := out ++ s!"
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
-syntax \"unfold_defs\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" (Lean.Parser.Tactic.location)? : tactic
+syntax (name := unfoldDefs) \"unfold_defs\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
@@ -2145,6 +2145,7 @@ macro_rules
     let ds ← #[{", ".intercalate (lemmas.map ("`" ++ ·))}].mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := \{ decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
+#require_macro unfoldDefs
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
