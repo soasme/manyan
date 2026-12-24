@@ -36008,7 +36008,13 @@ static TF *not_while(Expr *e, Ctx c) {
    temporal formula it cannot handle; the outermost call's. A RECURSIVE
    operator's goes on as it is. */
 static TF *to_tf_call(Expr *call, Def *d, Expr *body, Ctx at, int neg) {
-    if (d->recursive) return to_tf(body, at, neg);
+    if (d->recursive) {   /* a guard on the state never ends the expansion: TLC's Java stack overflows */
+        /* a low bound: the arguments' chain is forced inside the deepest level */
+        if (++eval_depth > 1000 || stack_low()) overflow(2);
+        TF *t = to_tf(body, at, neg);
+        eval_depth--;
+        return t;
+    }
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
