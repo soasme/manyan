@@ -30,6 +30,61 @@ TLC and Apalache are cross-checks and guides. Running them on the same
 specifications finds where Manyan, `manyan-sem` or they are wrong; a difference
 is settled against TLA⁺'s semantics, and one that stays is written down.
 
+## The next two releases
+
+**0.35.1** is cleanup after 0.35.0
+([milestone](https://github.com/soasme/manyan/milestone/1)):
+
+- Trace validation of etcd/raft's whole log, where time and memory still grow
+  faster than the trace ([#169](https://github.com/soasme/manyan/issues/169)), and `IOUtils`' `TXT` serialization ([#168](https://github.com/soasme/manyan/issues/168)).
+- `ENABLED` inside an `INSTANCE` as Specifying Systems §17.8 has it, in the
+  trusted specification and in the theorems that keep the meaning through
+  flattening ([#170](https://github.com/soasme/manyan/issues/170)).
+- An exit status of 75 where TLC gives 255 after a deep `CHOOSE` chain
+  (hardening `manyan-035`, [#171](https://github.com/soasme/manyan/issues/171)).
+- Proof steps whose `DEF` list names a user's operator symbol, which the
+  prover leaves unread ([#177](https://github.com/soasme/manyan/issues/177)).
+
+**0.36.0** has five parts, in this order
+([milestone](https://github.com/soasme/manyan/milestone/2)):
+
+1. **The model-checker manager.** Run another checker through a `-backend`
+   flag, with the checker's build from the releases of
+   [tlaplus-mc-standalone](https://github.com/soasme/tlaplus-mc-standalone)
+   ([#172](https://github.com/soasme/manyan/issues/172)). Goal 7 describes it.
+2. **Production traces.** Explain a failed trace ([#166](https://github.com/soasme/manyan/issues/166)), etcd/raft as an
+   example that runs in CI, and a how-to ([#173](https://github.com/soasme/manyan/issues/173)), with long traces
+   ([#169](https://github.com/soasme/manyan/issues/169)). Goal 6 describes it.
+3. **A smaller trusted base.** `TSat` over `Den` with no fuel, a change to
+   the trusted specification that is reviewed before it lands ([#175](https://github.com/soasme/manyan/issues/175)), then an
+   independent recheck of every proof, with lean4checker and then nanoda
+   ([#174](https://github.com/soasme/manyan/issues/174)). Goal 5 describes it.
+4. **TLAPS coverage in the prover.** Diamond `EXTENDS` and the duplicate
+   names that `INSTANCE` brings, operator constants ([#176](https://github.com/soasme/manyan/issues/176)), the proof steps
+   that are still unread, such as `BubbleSort`'s two and `PICK` of a tuple
+   ([#180](https://github.com/soasme/manyan/issues/180)), and the kernel memory of `Paxos/Voting`'s generated proof
+   ([#178](https://github.com/soasme/manyan/issues/178)).
+5. **Semantics without joints.** The defects FuzzTLA found most recently sit
+   where two features meet: an error in `Next` with a fairness condition as
+   the property ([hardening #673](https://github.com/tlaplus/model-checker-hardening/issues/673)), a `VIEW` under liveness ([#167](https://github.com/soasme/manyan/issues/167)), a
+   configuration replacement `D <- E` together with `INSTANCE`
+   ([#224](https://github.com/soasme/manyan/issues/224)), and the other findings of
+   [hardening #673](https://github.com/tlaplus/model-checker-hardening/issues/673) to [hardening #677](https://github.com/tlaplus/model-checker-hardening/issues/677). Manyan's tests mostly cover one feature each, so
+   they pass while a pair fails. The goal has four parts:
+   1. **Combinatorial specs.** A spec for every pair of features across the
+      groups (language, errors, properties, configuration, engine modes),
+      and for triples among the risky groups, refereed by TLC. The pair
+      coverage is published ([#197](https://github.com/soasme/manyan/issues/197)).
+   2. **The model fuzzer, grown to the full language.** Three referees, C
+      Manyan, `manyan-sem` and TLC, and automatic minimising of what they
+      disagree on ([#198](https://github.com/soasme/manyan/issues/198)).
+   3. **FuzzTLA in Manyan's CI.** A run every few hours, new findings filed
+      as issues with the label `fuzztla`, and every past finding rerun on
+      each pull request ([#196](https://github.com/soasme/manyan/issues/196)).
+   4. **Prove and measure.** Which kinds of answer moved from computed to
+      proved (`lean/COVERAGE.md`), and the pair coverage
+      number, in each release's notes ([#195](https://github.com/soasme/manyan/issues/195)).
+
 ## 1. Right, and known where it differs from TLC
 
 Every other goal relies on people trusting a result from Manyan as much as one
@@ -459,6 +514,32 @@ What is missing:
 - **A partly persisted write.** A log record that stands for a write that may
   have reached the disk in part, as a crash leaves it. etcd lists it as a
   known issue.
+
+### A shared trace standard
+
+The convention today is ndJSON events read through CommunityModules' `Json`
+module. It comes from the TLA⁺ trace validation work of Cirstea, Kuppe,
+Loillier and Merz, "Validating Traces of Distributed Programs Against TLA⁺
+Specifications" (SEFM 2024, [arXiv:2404.16075](https://arxiv.org/abs/2404.16075)),
+and etcd/raft uses it. Each project still picks its own field names and
+writes its own trace spec. The aim is a standard that other tools can adopt:
+Manyan is one client of it, not its owner, and it is to be offered to the
+TLA⁺ community, as the `tlasm` files are (goal 7).
+
+- **An ndJSON event schema.** A documented, versioned schema for trace
+  events. Every event has a node, a clock or a sequence number, an event
+  name, the variables it logs and which it leaves out. The schema says how
+  events from many nodes are merged and ordered, and how a project adds its
+  own fields. It stays compatible with the files etcd/raft writes, and CCF's
+  are checked before version 0.1 is final ([#181](https://github.com/soasme/manyan/issues/181)).
+- **An OpenTelemetry adapter.** Turn the spans or log records that a system
+  already emits through OpenTelemetry into schema events, so that
+  instrumented code gets trace validation without new logging ([#182](https://github.com/soasme/manyan/issues/182)).
+- **A TLA⁺ helper module.** A module that trace specs share: reading schema
+  traces, matching events to actions, partial states, and the common
+  `TraceView` and `TraceMatched` patterns, so that each project stops
+  rewriting them. It works under TLC as well as Manyan, and could later go
+  to CommunityModules ([#183](https://github.com/soasme/manyan/issues/183)).
 
 ## 7. Ecosystem
 
