@@ -1,3 +1,43 @@
+2026-12-25 0.35.2:
+
+- A `-join` worker wrote, and removed after the check, any file the
+  coordinator named, by a path outside its directory too, even without
+  `-allow-io`. A name that is a path is now refused; a coordinator only
+  ever sends a module's name (#339).
+- A `SPECIFICATION` conjunct other than fairness that TLC refuses (an
+  action not of the forms `<>[]A` or `[]<>A`) passed with exit 0; as
+  TLC, it is now that error (255), and a conjunct that is FALSE makes the
+  properties a tautology (77). With `-strict`, the first is checked, as
+  manyan-sem does (#337).
+- `-recover` read a checkpoint with a flipped bit as it was: a crash, or
+  other counts. A checkpoint now ends with sums of its bytes, which
+  `-recover` checks first: a damaged one is refused ("it is damaged",
+  255) (#351).
+- `-workers 2` or more could be dozens of times slower on a level of many
+  states after one of few states with many successors: each part of the
+  level cleared a claim table sized for the whole level. Each part is now
+  sized by the successors of the part before (#350).
+- tlasm took a `tlasm.json` or `tlasm.lock` it could not read (no
+  permission) for none, and `-sync` then removed every module and wrote an
+  empty manifest. It is now an error, and nothing changes (#336).
+- A module file `-remove` or `-sync` could not delete was reported as
+  removed, with exit 0; it is now an error naming it (#341). A `-sync`
+  whose write failed part-way left some new modules beside the old lock;
+  all new files are now written before any replaces an old (#340).
+- Rewriting `tlasm.json` garbled what tlasm does not read: a surrogate
+  pair (`\ud83d\ude00`) became two invalid characters, a string with
+  `\u0000` was cut there, and an integer past 2^53 lost its digits. They
+  are now kept (#348).
+- The C IR: a module named twice freed its name twice, aborting the host
+  (#338); a check the builder refused left `ManyanOptions.result`
+  unwritten, where it is now the result of no check (#345).
+- examples/pyspec, a frontend in Python syntax on the IR, with ports of
+  tlaplus/Examples' models, each checked against its original's state
+  graph (`make test-pyspec`) (#306).
+- Known issue, fixed in 0.36.0: `PROPERTY T`, where `T` is a theorem whose
+  statement is a constant `ASSUME ... PROVE`, crashes Manyan; TLC refuses
+  it as a theorem it cannot check (#452).
+
 2026-12-24 0.35.1:
 
 - The Python and JavaScript IR's `int` truncated an integer past 64 bits
