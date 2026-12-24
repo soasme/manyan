@@ -19,7 +19,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Lean's own action: the toolchain, lake build, lake test, and whether
       # Reservoir can list the package.
       - uses: leanprover/lean-action@v1
