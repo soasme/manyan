@@ -41,5 +41,9 @@ def OneAtATime():
     return Cardinality(busy_next) <= Cardinality(busy) + 1 and served_next <= served + 1
 
 
+def Shown():
+    return {"idle": Cardinality(Worker.difference(busy)), "served": served}
+
+
 def NotAll():
     return busy != Worker or served < 2

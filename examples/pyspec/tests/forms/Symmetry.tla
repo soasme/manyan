@@ -10,5 +10,6 @@ Alike == Permutations(Worker)
 Seen == <<busy, served % 3>>
 Few == served <= 5
 OneAtATime == Cardinality(busy') <= Cardinality(busy) + 1 /\ served' <= served + 1
+Shown == [idle |-> Cardinality(Worker \ busy), served |-> served]
 NotAll == busy # Worker \/ served < 2
 ====
