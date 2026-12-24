@@ -3019,6 +3019,11 @@ static int set_member(Value *v, Value *s) {
         }
         return v->u.i >= s->u.range.lo && v->u.i <= s->u.range.hi;
     case V_LAZY:
+        /* as TLC, a model value is no sequence, function or record */
+        if (v->kind == V_MODEL && (s->lazy == L_SEQ || s->lazy == L_FCNSET || s->lazy == L_RCDSET || s->lazy == L_TIMES)) {
+            if (mv_type(v)) typed_member(v, s);
+            return 0;
+        }
         switch (s->lazy) {
         case L_NAT: case L_INT: case L_STRING:
             if (mv_type(v)) typed_member(v, s);
