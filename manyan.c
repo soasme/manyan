@@ -3538,6 +3538,7 @@ struct Def {
     int var_index;        /* D_VAR of the root: index in the state, or -1 */
     Value *value;         /* the configured value of a constant or definition */
     Def *replacement;     /* D_CONST or D_OP replaced by an operator of the configuration */
+    Def *unset;           /* a definition the configuration gives a value (D = v), as its module has it */
     int replaced_in;      /* D <- [M] E's M: I!D is E too, as TLC; with D <- E, I!D is D but through unnamed INSTANCEs (replaces) */
     int bad_target;       /* the undefined name the configuration replaces it by */
     int level;            /* 0 constant, 1 state, 2 action, 3 temporal; -1 unknown */
@@ -13813,7 +13814,20 @@ static Value *inst_const(Expr *e) {
     return &computed_each_time;
 }
 
+/* As TLC, D = v, but not D = [M] v, leaves D as its module has it behind I!D,
+   for I a named instance: the call e of that, or e. */
+static Expr *as_written(Expr *e) {
+    if (!e->def->unset || e->n) return e;
+    int named = 0;
+    for (int i = 0; i < e->ndefs; i++) named |= e->defs[i]->name != 0;
+    if (!named) return e;
+    Expr *x = NEW(Expr);
+    *x = *e, x->def = e->def->unset, x->value = NULL;
+    return x;
+}
+
 static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
+    e = as_written(e);
     Def *d = e->def;
     if (replaces(e)) return call_def(d, e->args, e->n, c, e);   /* by the configuration, an operator of the root module */
     if (ninst_consts && !e->n) {   /* as TLC computed it as it started */
@@ -17954,6 +17968,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
     case K_INSTCALL: {
         Expr *own = replaced_call(e);
         if (own) return gen(own, (Ctx){c.env, NULL}, k);
+        e = as_written(e);
         if (e->def->kind != D_OP || e->def->native) break;
         /* As a definition of the module, one TLC computes as a constant. */
         int plain = e->n == 0;
@@ -35625,6 +35640,10 @@ static int setup_model(void) {
             }
             if (it->op == '=' && it->args) d->value = table_add(d, it);
             else if (it->op == '=') {
+                if (d->kind == D_OP && !d->native && !d->nparams && !d->unset && !it->module) {   /* [M]'s is for I!D too */
+                    d->unset = NEW(Def);
+                    *d->unset = *d;
+                }
                 d->value = it->value;
                 if (d->kind == D_OP && !d->native && !d->nparams && d->value->kind == V_BOOL) {   /* so an action or a formula is it, wherever it is taken apart */
                     Expr *b = NEW(Expr);
