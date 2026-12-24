@@ -1,0 +1,3 @@
+Error: Invariant Bad is violated by the initial state:
+lamp = "off"
+exit 12

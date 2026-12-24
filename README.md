@@ -75,7 +75,7 @@ evaluate or check TLA⁺, or prove things about what it means:
 [[require]]
 name = "manyanlib"
 git = "https://github.com/soasme/manyan"
-rev = "v0.35.0"
+rev = "v0.35.2"
 ```
 
 [docs/manyanlib.md](docs/manyanlib.md) is its guide: adding it to a
@@ -89,7 +89,7 @@ Try it out:
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.35.0
+manyan version 0.35.2
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:
@@ -132,6 +132,8 @@ even where TLC departs from TLA⁺. With `-strict` it answers as TLA⁺ and
 decides, and every other case
 [docs/strict.md](docs/strict.md) lists, each tested both ways, with how it
 works and examples.
+
+See [who uses Manyan](docs/users.md): Specular, tla-py and FuzzTLA.
 
 **Fast startup and checking.** A small native executable avoids Java startup
 overhead. Benchmarks on the included models show substantial speedups over

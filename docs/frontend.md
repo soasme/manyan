@@ -103,9 +103,9 @@ so each step maps back to its rule.
 [`examples/pyspec`](../examples/pyspec/README.md) is a larger one, and
 experimental: a spec language with Python's syntax and TLA⁺'s meaning. It
 reads a spec with Python's `ast`, builds the IR through the Python package,
-and prints the trace in the spec's own names and lines. Each of its examples
-has a twin in TLA⁺ text, and `make test-pyspec` checks that both give the same
-verdict, counts and trace.
+and prints the trace in the spec's own names and lines. It holds ports of
+[tlaplus/Examples](https://github.com/tlaplus/Examples) models, each checked
+against its TLA⁺ original: the same verdict, counts, trace and state graph.
 
 ## The builder
 

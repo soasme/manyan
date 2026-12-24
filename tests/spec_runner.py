@@ -344,10 +344,13 @@ def cross_check(reference, expected, path):
 
 def place(command, options):
     """command with options: TLC takes Java's -Dk=v before its class, and
-    with CommunityModules does what Manyan does with -allow-io."""
+    with CommunityModules does what Manyan does with -allow-io. Its
+    fingerprint polynomial and seed are fixed where the test gives none, as
+    they pick a liveness counterexample: else it differs from run to run."""
     if "tlc2.TLC" not in command:
         return command + options
     options = [o for o in options if o != "-allow-io"]
+    options += [o for k in ("-fp", "-seed") if k not in options for o in (k, "0")]
     at = command.index("tlc2.TLC")
     java = [o for o in options if o.startswith("-D")]
     return command[:at] + java + command[at:] + [o for o in options if o not in java]

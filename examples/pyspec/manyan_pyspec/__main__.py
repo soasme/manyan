@@ -56,9 +56,9 @@ def main() -> int:
         return 2
     path = sys.argv[1]
     try:
-        run = check(Path(path).read_text(encoding="utf-8"))
+        run = check(Path(path).read_text(encoding="utf-8"), Path(path))
     except SpecError as e:
-        print(f"{path}:{e}", file=sys.stderr)
+        print(e, file=sys.stderr)
         return 1
     except OSError as e:
         print(e, file=sys.stderr)

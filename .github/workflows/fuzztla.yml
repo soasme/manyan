@@ -1,6 +1,6 @@
 # FuzzTLA (tlaplus/model-checker-hardening) against next-0.36's tip, TLC the
-# oracle (tests/fuzztla.py). Every pull request reruns FuzzTLA's Manyan
-# findings. Every six hours, and by hand, campaigns run and each new
+# oracle (tests/fuzztla.py). Every pull request to a next- branch reruns
+# FuzzTLA's Manyan findings. Every six hours, and by hand, campaigns run and each new
 # disagreement becomes an issue labelled fuzztla and bug, in the next
 # release's milestone, at most 5 a run (tests/fuzztla_file.py). Scheduled
 # runs open them only while FUZZTLA_FILE below is true, and otherwise print
@@ -19,6 +19,7 @@ on:
   push:
     branches: ["fuzztla/**"]
   pull_request:
+    branches: ["next-*"]
 
 concurrency:
   group: fuzztla-${{ github.event.pull_request.number || github.ref }}
@@ -146,5 +147,5 @@ jobs:
             [ -f found/found-$name.json ] || { echo "::error::no report of $name"; missing=1; }
           done
           python3 tests/fuzztla.py file found/found-*.json $CREATE --run "$RUN" --versions \
-            "Manyan $(git rev-parse --short=12 HEAD), TLC 7c00e6c, FuzzTLA ${FUZZTLA_REV:0:12}"
+            "Manyan $(git rev-parse --short=12 HEAD), TLC 8650790, FuzzTLA ${FUZZTLA_REV:0:12}"
           exit $missing

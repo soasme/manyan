@@ -7,11 +7,87 @@ Unreleased:
   and `-backend-pin` manage them. A download is kept only if its SHA-256
   matches the release's index, and the pin's in `tlasm.json` where it has
   one for this system (#172).
+- The oracle is TLC a121004, the v1.8.0 jar rebuilt again on 2026-12-24
+  (its checksum stopped matching, so every CI job that fetches it failed).
+  `BagIn(e, B)` is `e \in DOMAIN B` whatever `B`'s counts, as `Bags`
+  defines it and TLC now computes it: `BagIn(2, 2 :> -1)` is `TRUE`, which
+  only `-strict` gave before. `BagIn` of a value no function is TLC's new
+  error, not its NullPointerException. `TLCGet("revision")` is a121004's.
+- The oracle's jar is assembled (tests/tla_jar.py) from parts at fixed
+  URLs, each pinned by checksum: Central's snapshot of a121004 and the
+  libraries its release bundles, from that commit's `lib/`. The release's
+  jar, rebuilt in place at each upstream commit, broke every CI job that
+  fetched it, three times on 2026-12-24.
+
+2026-12-25 0.35.2:
+
+- A `-join` worker wrote, and removed after the check, any file the
+  coordinator named, by a path outside its directory too, even without
+  `-allow-io`. A name that is a path is now refused; a coordinator only
+  ever sends a module's name (#339).
+- A `SPECIFICATION` conjunct other than fairness that TLC refuses (an
+  action not of the forms `<>[]A` or `[]<>A`) passed with exit 0; as
+  TLC, it is now that error (255), and a conjunct that is FALSE makes the
+  properties a tautology (77). With `-strict`, the first is checked, as
+  manyan-sem does (#337).
+- `-recover` read a checkpoint with a flipped bit as it was: a crash, or
+  other counts. A checkpoint now ends with sums of its bytes, which
+  `-recover` checks first: a damaged one is refused ("it is damaged",
+  255) (#351).
+- `-workers 2` or more could be dozens of times slower on a level of many
+  states after one of few states with many successors: each part of the
+  level cleared a claim table sized for the whole level. Each part is now
+  sized by the successors of the part before (#350).
+- tlasm took a `tlasm.json` or `tlasm.lock` it could not read (no
+  permission) for none, and `-sync` then removed every module and wrote an
+  empty manifest. It is now an error, and nothing changes (#336).
+- A module file `-remove` or `-sync` could not delete was reported as
+  removed, with exit 0; it is now an error naming it (#341). A `-sync`
+  whose write failed part-way left some new modules beside the old lock;
+  all new files are now written before any replaces an old (#340).
+- Rewriting `tlasm.json` garbled what tlasm does not read: a surrogate
+  pair (`\ud83d\ude00`) became two invalid characters, a string with
+  `\u0000` was cut there, and an integer past 2^53 lost its digits. They
+  are now kept (#348).
+- The C IR: a module named twice freed its name twice, aborting the host
+  (#338); a check the builder refused left `ManyanOptions.result`
+  unwritten, where it is now the result of no check (#345).
+- examples/pyspec, a frontend in Python syntax on the IR, with ports of
+  tlaplus/Examples' models, each checked against its original's state
+  graph (`make test-pyspec`) (#306).
+- Known issue, fixed in 0.36.0: `PROPERTY T`, where `T` is a theorem whose
+  statement is a constant `ASSUME ... PROVE`, crashes Manyan; TLC refuses
+  it as a theorem it cannot check (#452).
+
+2026-12-24 0.35.1:
+
+- The Python and JavaScript IR's `int` truncated an integer past 64 bits
+  (`ir.int(2**70)` was 0). Such an integer is now its numeral, of any
+  size: TLC's error by default, `-strict`'s integer (#294).
+- `-memory` was refused ("cannot be kept on this system") on Linux where
+  RssAnon reads 0 kB, as recent kernels' per-CPU counters can for a small
+  process on many cores. A zero is a reading; where RssAnon reads 0 the
+  memory is smaps_rollup's (Pss_Anon, else Anonymous), during the check
+  too, and only memory no source gives is refused (#292).
 - The oracle is TLC 8650790, the v1.8.0 jar rebuilt on 2026-12-24
   (tlaplus#1559): a temporal property's counterexample whose cycle comes
   back into the state it starts in goes back to that state, as `-strict`
   printed it, where it was printed stuttering there. `TLCGet("revision")`
   is 8650790's.
+- A failing `Assert` in an action property, an invariant on a state
+  outside the `CONSTRAINT`, a `CONSTRAINT`, an `ACTION_CONSTRAINT` or a
+  temporal property TLC evaluates on each state exited 255, where TLC exits
+  14; in a temporal property's tableau on an initial state it exited 14,
+  where TLC exits 255 (#225).
+  One TLC cannot fingerprint (in a function it computes to compare)
+  still exits 75, as TLC; so does an invariant TLC's replay cannot
+  fingerprint outside the `CONSTRAINT`, which exited 255, with the
+  invariant's fingerprint stack (#227).
+- An invariant failing to evaluate on a state outside the `CONSTRAINT`, or
+  a step of it failing as TLC replays it, printed no nested positions,
+  where TLC prints the invariant's, or the step's, as with `-continue` and,
+  outside the model, `-dfid` (#227). Eight tests' expected outputs, blessed
+  without them, are TLC's now.
 - The API's result (`ManyanResult`, `-result`) held a garbled value for a
   state variable that is a filter (`{f \in [1..2 -> {}] : P}`): the filter
   could not be copied, and its arena was freed. It is now kept as its
@@ -69,6 +145,8 @@ Unreleased:
   `(\E q \in {} : P) ~> Q` evaluated `Q` and stopped on its error; as TLC,
   which expands the quantifier into its cases, it is now `FALSE` or `TRUE`
   (#255).
+- `mutants-sem` was not rerun: `lean/` is unchanged since v0.35.0 but for
+  its version string, and v0.35.0 passed 141/141.
 
 2026-12-23 0.35.0:
 

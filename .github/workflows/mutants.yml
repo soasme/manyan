@@ -1,0 +1,28 @@
+# make mutants-sem, by hand: each mutant of lean/ (tests/ref_mutants.py) built
+# and run against tests/ref, in 4 shards. A release whose lean/ changed since
+# the last runs it on the release branch; the logs are kept as artifacts.
+name: mutants
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sem:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          test: false
+      - run: MUTANTS_SHARD=${{ matrix.shard }}/4 make mutants-sem 2>&1 | tee mutants.log; exit ${PIPESTATUS[0]}
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-${{ matrix.shard }}
+          path: mutants.log

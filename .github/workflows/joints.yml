@@ -1,6 +1,7 @@
 # The model fuzzer with three referees (tests/fuzz_joints.py): models that put
 # features together, errors in them, checked by Manyan, manyan-sem and TLC.
-# Every 6 hours, by hand, and by a push to a fuzz/ branch. The disagreements,
+# Every 6 hours, 3 after FuzzTLA's, by hand, and by a push to a fuzz/ branch;
+# GitHub runs the schedule from main alone, and a run from main checks next-0.36. The disagreements,
 # each as made and as minimised, and the grammar the models cover are
 # artifacts; the run fails on a disagreement tests/joints_known.txt does not
 # name, or one whose issue there is closed.
@@ -8,13 +9,18 @@ name: joints
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 3-23/6 * * *"   # 3 hours after each FuzzTLA run
   workflow_dispatch:
     inputs:
       runs: { description: "models per shard", default: "1000" }
       seed: { description: "the first shard's seed", default: "" }
   push:
     branches: ["fuzz/**"]
+
+# A late run waits for the last one; none is cancelled.
+concurrency:
+  group: joints-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -31,6 +37,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
       - uses: leanprover/lean-action@v1
         with:
           build-args: manyan-sem
@@ -62,6 +69,7 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: actions/download-artifact@v4
@@ -88,6 +96,7 @@ jobs:
     needs: fuzz
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: "joints-*", path: all }

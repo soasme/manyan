@@ -2,6 +2,7 @@
 # TLC, by Manyan in each of its modes, and by manyan-sem: weekly, on a change
 # to tests/pairs, or run by hand. The report job writes the pair coverage
 # (coverage.json) and fails on a failure tests/pairs/known.toml does not name.
+# GitHub runs the schedule from main alone; a run from main checks next-0.36.
 name: pairs
 
 on:
@@ -9,6 +10,7 @@ on:
     - cron: "17 3 * * 1"
   workflow_dispatch:
   pull_request:
+    branches: ["next-*"]
     paths: ["tests/pairs/**", ".github/workflows/pairs.yml"]
 
 concurrency:
@@ -24,6 +26,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
       - uses: leanprover/lean-action@v1
         with:
           build-args: manyan-sem
@@ -45,6 +48,7 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,8 +73,10 @@ jobs:
     needs: run
     if: always() && needs.run.result != 'skipped'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
       - uses: actions/download-artifact@v4
         with:
           pattern: pairs-shard-*
