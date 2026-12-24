@@ -4,9 +4,10 @@ it got to FAKE_LOG and exits with FAKE_STATUS.
 
 usage: backends.py MANYAN [--net]
 
-With --net, also the real release of soasme/tlaplus-mc-standalone: tlc-rs
-checked on a good and a bad spec. The one test that needs the network, so not
-part of `make test`.
+With --net, also the real release of soasme/tlaplus-mc-standalone: TLC,
+Apalache, tlc-rs and bbcvc-tla-rs, on a good, a bad and a deadlocking spec.
+It needs the network, so it is not part of `make test`; the gates
+workflow's backends job runs it.
 """
 import argparse
 import hashlib
@@ -29,7 +30,7 @@ exit ${FAKE_STATUS:-0}
 RUNS = {"tlc": ["-metadir", "{tmp}", "-config", "{config}", "{module}"],
         "tlc-rs": ["-config", "{config}", "{module}"],
         "apalache": ["check", "--config={config}", "--length=10", "{module}"],
-        "dive": ["check", "{module}", "--config", "{config}"]}
+        "dive": ["check", "{module}", "--config", "{config}"], "nocfg": ["check", "{module}"], "nomod": ["check"], "norun": None}
 
 
 def check(cond, what):
@@ -46,7 +47,8 @@ def archive(base, name, version, evil=False):
             info.size, info.mode = len(data), mode
             t.addfile(info, io.BytesIO(data))
         add(f"{name}/bin/{name}", FAKE.encode(), 0o755)
-        add(f"{name}/checker.json", json.dumps({"checker": name, "version": version, "run": RUNS.get(name, ["{module}"])}).encode())
+        run = RUNS.get(name, ["{module}"])
+        add(f"{name}/checker.json", json.dumps({"checker": name, "version": version, **({"run": run} if run else {})}).encode())
         if evil:
             add(f"{name}/../escape", b"x")
     return {"checker": name, "version": version, "target": TARGET, "url": f"file://{path}",
@@ -92,7 +94,8 @@ class Manyan:
 def standard(m):
     """An index of fake checkers."""
     m.index(archive(m.base, "tlc", "1.0.0"), archive(m.base, "tlc", "2.0.0"), archive(m.base, "tlc-rs", "0.4.0"),
-            archive(m.base, "apalache", "0.1.0"), archive(m.base, "dive", "0.2.1"))
+            archive(m.base, "apalache", "0.1.0"), archive(m.base, "dive", "0.2.1"), archive(m.base, "nocfg", "1.0.0"),
+            archive(m.base, "nomod", "1.0.0"), archive(m.base, "norun", "1.0.0"))
 
 
 def install(m):
@@ -126,8 +129,10 @@ def tlc_family(m):
     check(m.ran("-backend", "tlc", "-metadir", "m", "-noTE", "Spec")[1] == ["-metadir", "m", "-noGenerateSpecTE", "Spec"], "-metadir, -noTE")
     check(m.ran("-backend", "tlc-rs", "Spec")[1] == ["-metadir", "TMP", "Spec"], "tlc-rs's states go to the scratch directory too")
     m.run("-backend", "tlc", "-Dk=v", "Spec", status=255, says=["JAVA_TOOL_OPTIONS"])
+    check(m.ran("-backend", "tlc", "-config", "MDP.cfg", "Spec")[1] == ["-config", "MDP.cfg", "-metadir", "TMP", "Spec"], "a value that starts with D (#324)")
     # a Manyan flag no other checker has is refused, and nothing runs
     check(m.ran("-backend", "tlc", "-workers", "2", "--", "-foo", "bar", "Spec")[1] == ["-workers", "2", "-foo", "bar", "-metadir", "TMP", "Spec"], "--")
+    check(m.ran("-backend", "tlc", "--", "-metadir", "m", "Spec")[1] == ["-metadir", "m", "Spec"], "-metadir after -- (#326)")
     for flag in ["-jit", "-symbolic", "-strict", "-timeout"]:
         m.run("-backend", "tlc", flag, "Spec", status=255, says=[f"{flag} is Manyan's own"])
         check(not m.log.exists(), f"{flag} ran the checker")
@@ -177,6 +182,14 @@ def unmapped(m):
     check(m.ran("-backend", "dive", "Spec")[1] == ["check", "Spec"], "dive with no cfg")
     check(m.ran("-backend", "dive", "--", "-x", "Spec")[1] == ["check", "-x", "Spec"], "dive with --")
     m.run("-backend", "dive", "-workers", "2", "Spec", status=255, says=["no counterpart of -workers"])
+    # a run that does not take the module checks nothing, and a -config it has no place for is not dropped (#323)
+    for name in "nomod", "norun":
+        m.run("-backend-install", name)
+        m.run("-backend", name, "Spec", status=255, says=['no "run" that takes {module}; nothing was run'])
+        check(not m.log.exists(), f"{name} was run")
+    m.run("-backend-install", "nocfg")
+    check(m.ran("-backend", "nocfg", "Spec")[1] == ["check", "Spec"], "nocfg")
+    m.run("-backend", "nocfg", "-config", "A.cfg", "Spec", status=255, says=["nocfg has no counterpart of -config"])
 
 
 def refused_downloads(m):
@@ -252,6 +265,11 @@ def pin(m):
         subprocess.run(["git", *args], cwd=repo, env=git, check=True, capture_output=True)
     m.run("-add", f"file://{repo}", cwd=proj, says=["util"])
     check(json.loads((proj / "tlasm.json").read_text())["backends"] == pinned, "-add dropped backends")
+    # another system's hash is kept only for the same release's archive (#319)
+    other = {"tlc": {"version": "2.0.0", "release": "20261201", "sha256": {"other-os": "ab" * 32}}}
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": other}))
+    m.run("-backend-pin", "tlc@2.0.0", cwd=proj)
+    check(json.loads((proj / "tlasm.json").read_text())["backends"] == {"tlc": pinned["tlc"]}, "an older release's hash kept")
     m.run("-backend-pin", "nope", cwd=proj, status=255, says=["no nope"])
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": []}))
     m.run("-backend", "tlc", "spec/Spec", cwd=proj, status=255, says=['"backends" is not an object'])
@@ -323,24 +341,59 @@ def old_release(m):
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["no tlc 0.9.0", "tlc@1.0.0"])
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": pin}))
     m.run("-backend", "tlc@1.0.0", "Spec", cwd=proj, says=["running tlc 1.0.0"])
+    # pinning the pinned version again takes it from the pin's release, which has it (#318)
+    m.run("-backend-remove", "tlc")
+    m.run("-backend-pin", "tlc@0.9.0", cwd=proj, says=["tlc 0.9.0"])
+    check(json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]["release"] == "20261201", "re-pinned from the pin's release")
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "0.9.0", "release": "../x"}}}))
     m.run("-backend-remove", "tlc")
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not a release"])
 
 
 def net(manyan, base):
-    """The real release: tlc-rs, 2.6 MB, on a good and a bad spec."""
+    """The real release: TLC, Apalache, tlc-rs and bbcvc-tla-rs, each on a
+    good spec, a violated invariant and a deadlock, with the statuses
+    docs/backends.md gives (Apalache's deadlock is 11, as Manyan reads it)."""
     base.mkdir()
-    (base / "Ok.tla").write_text("---- MODULE Ok ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == x < 3\n====\n")
-    (base / "Ok.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
-    (base / "Bad.tla").write_text((base / "Ok.tla").read_text().replace("Ok", "Bad").replace("x < 3", "x < 2"))
-    (base / "Bad.cfg").write_text((base / "Ok.cfg").read_text())
+    spec = "---- MODULE %s ----\nEXTENDS Naturals\nVARIABLE\n  \\* @type: Int;\n  x\nInit == x = 0\nNext == %s\nInv == x < %d\n====\n"
+    for name, nxt, bound in ("Ok", "x' = (x + 1) % 3", 3), ("Bad", "x' = (x + 1) % 3", 2), ("Dead", "x < 1 /\\ x' = x + 1", 9):
+        (base / (name + ".tla")).write_text(spec % (name, nxt, bound))
+        (base / (name + ".cfg")).write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
     env = {k: v for k, v in os.environ.items() if k != "MANYAN_BACKENDS_INDEX"}
     env["MANYAN_HOME"] = str(base / "home")
-    for spec, want in [("Ok", 0), ("Bad", 12)]:
-        p = subprocess.run([manyan, "-backend", "tlc-rs", spec], cwd=base, env=env, capture_output=True, text=True, timeout=600)
-        check(p.returncode == want, f"tlc-rs {spec}: exit {p.returncode}, not {want}:\n{p.stdout}{p.stderr}")
-    check((base / "home/backends/tlc-rs").is_dir(), "tlc-rs was not installed")
+    for checker in ("tlc-rs", "tlc", "bbcvc-tla-rs", "apalache"):
+        for name, want in ("Ok", 0), ("Bad", 12), ("Dead", 11):
+            p = subprocess.run([manyan, "-backend", checker, name], cwd=base, env=env, capture_output=True, text=True,
+                               timeout=900)
+            check(p.returncode == want, f"{checker} {name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
+        check((base / "home/backends" / checker).is_dir(), f"{checker} was not installed")
+        print(f"{checker}: Ok 0, Bad 12, Dead 11", flush=True)
+
+
+def races_and_removal(m):
+    """Installs of one version at once all succeed (#320); a removal that fails says so (#321)."""
+    standard(m)
+    for _ in range(8):
+        ps = [subprocess.Popen([m.manyan, "-backend-install", "tlc@1.0.0"], env=m.env, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True) for _ in range(4)]
+        outs = [(p.communicate(timeout=120)[0], p.returncode) for p in ps]
+        check(all(s == 0 for _, s in outs), f"concurrent installs: {outs}")
+        m.run("-backend-remove", "tlc@1.0.0")
+    # a checker's read-only tree is removed; one that cannot be is an error, not a success
+    m.run("-backend-install", "tlc@1.0.0")
+    where = m.home / f"backends/tlc/1.0.0-{TARGET}"
+    (where / "tlc/bin").chmod(0o555)
+    m.run("-backend-remove", "tlc@1.0.0")
+    check(not where.exists(), "a read-only install was left")
+    if os.geteuid():
+        m.run("-backend-install", "tlc@1.0.0")
+        (m.home / "backends/tlc").chmod(0o555)
+        try:
+            m.run("-backend-remove", "tlc@1.0.0", status=255, says=["cannot remove"])
+        finally:
+            (m.home / "backends/tlc").chmod(0o755)
+        m.run("-backend-remove", "tlc@1.0.0")
+        m.run("-backend-install", "tlc@1.0.0")
 
 
 def main():
@@ -351,7 +404,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release]:
+        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release, races_and_removal]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

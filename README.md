@@ -203,6 +203,10 @@ one worker.
 - `-strict`: TLA⁺'s meaning where TLC's differs, as `manyan-sem` decides
   it, including integers past 64 bits (to 480 bits), and a property's
   safety parts checked under the specification's fairness.
+- Other checkers: `manyan -backend NAME[@VERSION] SPEC` runs TLC,
+  Apalache, tlc-rs or another checker on the same spec with Manyan's
+  options, installed, cached and pinned per project as rustup and uv do
+  (new in 0.36.0; [docs/backends.md](docs/backends.md)).
 - Formatting and linting: `-fmt` formats a TLA⁺ module in one canonical
   layout while preserving comments, proofs and meaning; `-lint` runs
   SANY's syntax, semantic, level and warning checks without a model.
@@ -285,6 +289,7 @@ crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs
 docs/standards/             the standards Manyan conforms to: the language, its output, type annotations
 docs/manual.md              how to use Manyan
+docs/backends.md            manyan -backend: other checkers, installed and pinned
 docs/manyanlib.md           Manyanlib, the Lean library: using it from a Lean project
 docs/reference.md           checking a model checker's output with manyan-sem
 docs/std.md                 the standard modules, and writing an operator in C
