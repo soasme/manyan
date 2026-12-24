@@ -32676,12 +32676,31 @@ static _Noreturn void cfg_string_error(CfgLexer *L, int n) {
     stop(MANYAN_ERROR_CONFIG);
 }
 
+/* What a configuration file's NUL bytes are read as, its text being a C
+   string. */
+#define CFG_NUL '\1'
+
+static char *read_config_file(const char *path) {
+    char *text = read_file(path);
+    if (text) for (size_t i = 0; i < read_size; i++) if (!text[i]) text[i] = CFG_NUL;
+    return text;
+}
+
 static int cfg_lex(CfgLexer *L) {
     cfg_space(L);
     const char *s = L->s + L->pos;
     if (!*s) return 0;
     L->tline = L->line;
     cfg_text = s;
+    if (*s == CFG_NUL) {   /* TLC's lexer takes none between two tokens */
+        const char *start = s;
+        while (start > L->s && start[-1] != '\n') start--;
+        int col = 0;
+        for (const char *p = start; p <= s; p++) col = *p == '\t' ? (col / 8 + 1) * 8 : col + 1;
+        message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column %d.  "
+                "Encountered: \"\" (0), after : \"\"\n", L->line, col);
+        stop(MANYAN_ERROR_CONFIG);
+    }
     if (id_char(*s)) {
         int n = 0, digits = 1;
         while (id_char(s[n])) digits &= isdigit((unsigned char)s[n++]) != 0;
@@ -32690,16 +32709,21 @@ static int cfg_lex(CfgLexer *L) {
         return 'a';
     }
     if (*s == '"') {
-        int n = 1;
+        int n = 1, escaped = 0;
         Buf b = {0};
         while (s[n] != '"') {
             if (!s[n] || s[n] == '\n' || s[n] == '\r') cfg_string_error(L, n);
             if (s[n] == '\\') {
                 if (!s[n + 1] || s[n + 1] == '\n' || s[n + 1] == '\r') cfg_string_error(L, n + 1);
+                escaped = 1;
                 n++;
             }
             buf_add(&b, s + n, 1);
             n++;
+        }
+        if (escaped) {
+            message(5007, M_ERROR, "TLC found an error in the configuration file:\nescape sequences are not supported in strings at line %d\n", L->line);
+            stop(MANYAN_ERROR_CONFIG);
         }
         L->pos += cfg_len = n + 1;
         cfg_str = intern_n(b.s ? b.s : "", (int)b.n);   /* as TLC, in the order it reads them, as model values */
@@ -49292,7 +49316,7 @@ static int check_model(const ManyanOptions *o) {
         strcpy(config_path, path);
         strcpy(config_path + strlen(config_path) - 4, ".cfg");
     }
-    config_text = (o->typecheck || o->lint || o->fmt || cur_ir) ? xstrdup("") : read_file(config_path);
+    config_text = (o->typecheck || o->lint || o->fmt || cur_ir) ? xstrdup("") : read_config_file(config_path);
     if (!config_text) config_error("Cannot open the configuration file %s.", config_path);
     if (config_text && strlen(config_path) >= 4 && !strcmp(config_path + strlen(config_path) - 4, ".tla"))
         config_text = config_section(config_text, config_path);
