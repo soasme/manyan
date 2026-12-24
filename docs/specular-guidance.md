@@ -84,6 +84,9 @@ Manyan (`specular run --guidance=docs/specular-guidance.md`), with
 
 ### Known Incidents and References
 
+- `docs/specular.md` lists every bug Specular has found, with its issue, fix and
+  release. Check it before confirming a scenario; a known bug keeps its row.
+
 - `tests/tla`: TLA+ models of the search (`BFS`, `Workers`, `InitSlices`,
   `Liveness`, `Tableau`), checked against the C code by `make test-tla`. They
   may have drifted from `manyan.c`. Reuse them, and say where the code differs.
@@ -168,6 +171,11 @@ For whoever runs it:
   ends (`git worktree remove`). Until then the classification phase's stop
   gate times out scanning for pid files and writes `BLOCKED.md` though its
   work is done.
+- Cap what a hunt prints. A hunt that runs with `-C` (continue after an
+  error) on a model whose invariant fails in most states writes every
+  violation, 55 KB each: the third scan's wrote two 6.7 GB logs in ten
+  minutes and filled the disk. Run such a hunt with a size limit, or drop
+  `-C`, and watch free space.
 - Start it with `setsid nohup`. A SIGTERM of unknown origin ended the first
   run at 04:37; `--run-id` resumed it, after killing a repro's leftover
   coordinator by hand. Before resuming, look for leftover `manyan`
