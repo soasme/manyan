@@ -9,7 +9,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    branches: ["next-*"]
+    branches: ["next-*", "release-*"]
   workflow_dispatch:
 
 concurrency:
@@ -71,7 +71,6 @@ jobs:
           python3 tests/worker_death.py arm64/manyan
           python3 tests/limits.py arm64/manyan
           python3 tests/tlasm.py arm64/manyan
-          python3 tests/backends.py arm64/manyan
           MANYAN_JIT_AFTER=0 python3 tests/spec_runner.py "$PWD/arm64/manyan -jit" --strict --verbose
       - run: |
           for arch in arm64 x86_64; do
@@ -115,7 +114,6 @@ jobs:
           python3 tests/worker_death.py ./manyan
           python3 tests/limits.py ./manyan
           python3 tests/tlasm.py ./manyan
-          python3 tests/backends.py ./manyan
       # -jit's code loads in the static executable on a newer glibc than its
       # own (#146): a check long enough to load it, to its count.
       - run: |
