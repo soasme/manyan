@@ -244,7 +244,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 8 | `[][Next]_v` with a variable missing from `v` † | warns, explores `Next` alone | as TLC | exit 151 | exploring `Next` alone can miss a violation |
 | 9 | A simulation's counterexample to a temporal property | the first states, stuttering at the end | as TLC | the lasso | a behavior with the cycle |
 | 11 | Constant parts of a temporal formula | evaluates each, fails if one fails | as TLC | as `/\` and `IF` define them | `<>(FALSE /\ Head(<<>>) = 1)` is violated, not an error |
-| 12 | Actions in a temporal formula † | "must be of forms `<>[]A` or `[]<>A`" | as TLC | `<><<A>>_v` and `[][A]_v` anywhere | #151 |
+| 12 | Actions in a temporal formula, or in a conjunct of the specification † | "must be of forms `<>[]A` or `[]<>A`" | as TLC | `<><<A>>_v` and `[][A]_v` anywhere | #151 |
 | 13 | `F -+-> G` † | cannot handle | as TLC | checked, `F` and `G` safety in canonical form | §10.7; #152 |
 | 14 | `CASE`, `RECURSIVE` and labels in a temporal formula | "cannot handle" | as TLC | decided where the guards are constants | tlaplus#1389; #131 |
 | 15 | `{y \in S /\ P}`, no colon | `{y \in (S /\ P)}` | as TLC | `{(y \in S) /\ P}` | TLA⁺'s precedence |

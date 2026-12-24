@@ -133,6 +133,9 @@ MD_PAGES = [
     ("reference/frontend", "Writing a Frontend for Manyan", "Reference", "reference",
      "Build a model in memory through manyan.h's IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.",
      "frontend.md", None),
+    ("reference/specular", "Specular Findings", "Reference", "reference",
+     "Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.",
+     "specular.md", None),
     ("reference/manyan-sem", "manyan-sem: Checking a Checker", "Reference", "reference",
      "manyan-sem, the reference semantics as a program, checks any model checker's counterexamples against TLA⁺.",
      "reference.md", None),
@@ -546,6 +549,7 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         md["reference/ee-design"],
         md["reference/frontend"],
         md["reference/manyan-sem"],
+        md["reference/specular"],
         # =====================================================================
         # SECTION 4: BENCHMARKS
         # =====================================================================

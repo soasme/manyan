@@ -928,6 +928,8 @@ repeatable. A case any of them finds becomes a test in `tests/spec`.
 A test where TLC's verdict is wrong has a line `\* semantics: WHY`; its
 expected output is Manyan's, and the oracle does not run it.
 
+Specular, an AI agent that models the code in TLA⁺, found more bugs than the suites above; [Specular findings](specular.md) lists each with its issue, fix and release.
+
 ## Hidden variables: \EE
 
 TLC cannot check a property `\EE h : F`, and neither does Manyan without

@@ -141,6 +141,7 @@ Numbers need `from Naturals import *` or `Integers`, and unary minus needs
 | `union(S)`, `subsets(S)`, `product(S, T)` | `UNION S`, `SUBSET S`, `S \X T` |
 | `{x for x in S if P}`, `{f(x) for x in S}` | `{x \in S : P}`, `{f(x) : x \in S}` |
 | `all(P for x in S if Q)`, `any(P for x in S if Q)` | `\A x \in S : Q => P`, `\E x \in S : Q /\ P` |
+| `any(P for x in S for y in T)`, `any(any(P for y in T) for x in S)` | `\E x \in S, y \in T : P`, `\E x \in S : \E y \in T : P`, which TLC enumerates in another order |
 | `for a, b in S` | `<<a, b>> \in S` |
 | `choose(x for x in S if P)`, `choose(lambda v: P)` | `CHOOSE x \in S : P`, `CHOOSE v : P` |
 | `{x: e for x in S}`, `{(x, y): e for x in S for y in T}` | `[x \in S \|-> e]`, `[x \in S, y \in T \|-> e]` |

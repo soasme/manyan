@@ -32678,12 +32678,31 @@ static _Noreturn void cfg_string_error(CfgLexer *L, int n) {
     stop(MANYAN_ERROR_CONFIG);
 }
 
+/* What a configuration file's NUL bytes are read as, its text being a C
+   string. */
+#define CFG_NUL '\1'
+
+static char *read_config_file(const char *path) {
+    char *text = read_file(path);
+    if (text) for (size_t i = 0; i < read_size; i++) if (!text[i]) text[i] = CFG_NUL;
+    return text;
+}
+
 static int cfg_lex(CfgLexer *L) {
     cfg_space(L);
     const char *s = L->s + L->pos;
     if (!*s) return 0;
     L->tline = L->line;
     cfg_text = s;
+    if (*s == CFG_NUL) {   /* TLC's lexer takes none between two tokens */
+        const char *start = s;
+        while (start > L->s && start[-1] != '\n') start--;
+        int col = 0;
+        for (const char *p = start; p <= s; p++) col = *p == '\t' ? (col / 8 + 1) * 8 : col + 1;
+        message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column %d.  "
+                "Encountered: \"\" (0), after : \"\"\n", L->line, col);
+        stop(MANYAN_ERROR_CONFIG);
+    }
     if (id_char(*s)) {
         int n = 0, digits = 1;
         while (id_char(s[n])) digits &= isdigit((unsigned char)s[n++]) != 0;
@@ -32692,16 +32711,21 @@ static int cfg_lex(CfgLexer *L) {
         return 'a';
     }
     if (*s == '"') {
-        int n = 1;
+        int n = 1, escaped = 0;
         Buf b = {0};
         while (s[n] != '"') {
             if (!s[n] || s[n] == '\n' || s[n] == '\r') cfg_string_error(L, n);
             if (s[n] == '\\') {
                 if (!s[n + 1] || s[n + 1] == '\n' || s[n + 1] == '\r') cfg_string_error(L, n + 1);
+                escaped = 1;
                 n++;
             }
             buf_add(&b, s + n, 1);
             n++;
+        }
+        if (escaped) {
+            message(5007, M_ERROR, "TLC found an error in the configuration file:\nescape sequences are not supported in strings at line %d\n", L->line);
+            stop(MANYAN_ERROR_CONFIG);
         }
         L->pos += cfg_len = n + 1;
         cfg_str = intern_n(b.s ? b.s : "", (int)b.n);   /* as TLC, in the order it reads them, as model values */
@@ -34133,14 +34157,15 @@ static Sym *root_sym(int name) { return module_lookup(root, name); }
 static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
     /* As TLC, a theorem's or an assumption's name is none, but a theorem's as a property or an invariant */
     int checkable = s && s->def->thm == 2 && (strcmp(what, "property") == 0 || strcmp(what, "invariant") == 0);
-    if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN) || (s->def->thm && !checkable))
+    int constant = s && s->def->kind == D_CONST && s->def->value && !s->def->nparams;   /* a declared one, checked as its value */
+    if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN && !constant) || (s->def->thm && !checkable))
         config_error("The %s %s specified in the configuration file\nis not defined in the specification.", what, S(name));
     if (s->def->nparams && args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
     if (s->def->nparams && args == 's') config_error("TLC requires %s not to take any argument.", S(name));
     if (s->def->nparams) return s->def->body;   /* its parameters undefined there */
     Def *d = s->def;
     Expr *e = NEW(Expr);
-    e->kind = K_CALL;
+    e->kind = constant ? K_DECL : K_CALL;
     e->made = 1;
     e->def = d;
     e->mod = d->mod;
@@ -34219,6 +34244,8 @@ static int level_bound(Expr *e) {
 }
 
 static Value *constant_value(Expr *e) {
+    if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)
+        return e->def->replacement->value;   /* D <- C, C a constant, whatever D's body */
     if (expr_level(e) || level_bound(e)) return NULL;
     EvalState es = eval_save();
     sigjmp_buf here;
@@ -34673,7 +34700,8 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         if (d->kind != D_OP || d->native || d->nparams != e->n || (e->n && (call || (d->recursive && !deciding)))) break;
         check_theorem(d, call, e->def->name, 0);
         eval_depth++;
-        property_parts(d->body, call, call_ctx(d, d->local == 2 ? c.env : NULL, c.inst, e->args, c), e->def->name, out, n);
+        /* inside an instance, d takes no argument, and the instance's are still to be read in c */
+        property_parts(d->body, call, call ? c : call_ctx(d, d->local == 2 ? c.env : NULL, c.inst, e->args, c), e->def->name, out, n);
         eval_depth--;
         return;
     }
@@ -35370,7 +35398,7 @@ static void warn_symmetry_sets(Expr *body, Value *g) {
    As TLC, a constant definition is evaluated as the configuration is read,
    unless it is a literal or fails: TRUE is dropped, another value is an
    error. */
-static int literal_def(Expr *e) { return e->def->body->kind == X_NUM || e->def->body->kind == X_STR; }
+static int literal_def(Expr *e) { return e->def->body && (e->def->body->kind == X_NUM || e->def->body->kind == X_STR); }
 
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
@@ -35571,6 +35599,11 @@ static int setup_model(void) {
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
+            if (it->op == '<' && !d->nparams) {   /* as TLC, C <- TRUE is C = TRUE */
+                const char *to = S(it->target);
+                Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
+                if (built) it->op = '=', it->value = built;
+            }
             if (it->op == '=' && it->args) d->value = table_add(d, it);
             else if (it->op == '=') {
                 d->value = it->value;
@@ -35619,6 +35652,7 @@ static int setup_model(void) {
             if (config_check(e, "invariant")) add_check(&invariants, &ninvariants, e->def, e, root_ctx, e->def->name);
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
+            if (e->def->thm == 2 && e->def->body->kind == X_ASSUMEPROVE) theorem_error("property", it->name);   /* never evaluated: no expression (#452) */
             if (expr_level(e) == 1 && e->def->thm != 2) {   /* a theorem is checked as one */
                 Buf b = {0};
                 const char *p = S(it->name);
@@ -36009,7 +36043,13 @@ static TF *not_while(Expr *e, Ctx c) {
    temporal formula it cannot handle; the outermost call's. A RECURSIVE
    operator's goes on as it is. */
 static TF *to_tf_call(Expr *call, Def *d, Expr *body, Ctx at, int neg) {
-    if (d->recursive) return to_tf(body, at, neg);
+    if (d->recursive) {   /* a guard on the state never ends the expansion: TLC's Java stack overflows */
+        /* a low bound: the arguments' chain is forced inside the deepest level */
+        if (++eval_depth > 1000 || stack_low()) overflow(2);
+        TF *t = to_tf(body, at, neg);
+        eval_depth--;
+        return t;
+    }
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
@@ -40729,16 +40769,16 @@ static int tf_false(TF *t) {
     }
 }
 
-/* The tableau of ~e, or NULL if building it fails. */
-static TF *negation(Check *p) {
+/* The tableau of e, or of ~e if neg, or NULL if building it fails. */
+static TF *tableau(Expr *e, Ctx c, int neg) {
     EvalState s = eval_save();
     sigjmp_buf here;
     handler = &here;
-    TF *volatile negated = NULL;
+    TF *volatile t = NULL;
     temporal_depth = 0;
-    if (!sigsetjmp(here, 0)) negated = to_tf(p->expr, p->ctx, 1);
+    if (!sigsetjmp(here, 0)) t = to_tf(e, c, neg);
     eval_restore(s);
-    return negated;
+    return t;
 }
 
 /* simulating: TLC finds no tautology then. */
@@ -40773,8 +40813,10 @@ static void refuse_general(void) {
 /* TLC's normal form of the fairness, each SF two disjuncts (a WF is one,
    []<>(~ENABLED <<A>>_v \/ <<A>>_v)), and the
    negated properties' disjunction: its size is a Java int. An error in
-   the fairness is left for the check. */
-static int dnf_too_large(TF **negated) {
+   the fairness is left for the check. The other conjuncts of the
+   specification, which TLC checks as it does a property, set wrong for a
+   form its tableau cannot take, never for one that is FALSE. */
+static int dnf_too_large(TF **negated, int *wrong, int *never) {
     double size = 0;
     for (int p = 0; p < ntemporal_props; p++) size += tf_dnf_size(negated[p]);
     EvalState s = eval_save();
@@ -40783,15 +40825,19 @@ static int dnf_too_large(TF **negated) {
     if (!sigsetjmp(here, 0)) collect_fairnesses();
     eval_restore(s);
     for (int i = 0; i < nfairs; i++) size *= 1 + fairs[i].strong;
+    for (int i = 0; i < nfair_rest; i++) {
+        TF *t = tableau(fair_rest[i], fair_rest_c[i], 0);
+        if (t) *wrong |= tf_wrong_form(t), *never |= tf_false(t);
+    }
     nfairs = nfair_rest = 0;
     return size > INT32_MAX;
 }
 
 static int check_temporal_forms(int simulating) {
-    int temporal = 0, unsatisfiable = 0;
+    int temporal = 0, unsatisfiable = 0, wrong = 0, never = 0;
     TF **negated = NEWN(TF *, ntemporal_props + 1);
     for (int p = 0; p < ntemporal_props; p++) {
-        negated[p] = negation(&temporal_props[p]);
+        negated[p] = tableau(temporal_props[p].expr, temporal_props[p].ctx, 1);
         if (!negated[p] && decide_property(p)) {   /* past TLC: its parts, as a CASE's arm, it can take */
             error_reset();
             tf_reset();
@@ -40806,8 +40852,12 @@ static int check_temporal_forms(int simulating) {
             return MANYAN_ERROR;
         }
     }
-    if (ntemporal_props && dnf_too_large(negated)) {
+    if (ntemporal_props && dnf_too_large(negated, &wrong, &never)) {
         message(2213, M_ERROR, "TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.\n");
+        return MANYAN_ERROR;
+    }
+    if (wrong && (!strict || nsymmetry || view_expr)) {
+        message(2214, M_ERROR, "Temporal formulas containing actions must be of forms <>[]A or []<>A.\n");
         return MANYAN_ERROR;
     }
     for (int p = 0; p < ntemporal_props; p++) {
@@ -40824,7 +40874,7 @@ static int check_temporal_forms(int simulating) {
         }
         if (level_in(temporal_props[p].expr, temporal_props[p].ctx) == 3) {   /* a predicate on the initial states is no tautology */
             temporal++;
-            unsatisfiable += tf_false(negated[p]);
+            unsatisfiable += never || tf_false(negated[p]);
         }
     }
     if (temporal && unsatisfiable == temporal && !simulating) {
@@ -47572,16 +47622,18 @@ static void itf_close(Buf *b, int count, int depth, char c) {
     buf_add(b, &c, 1);
 }
 
-static void itf_string(Buf *b, const char *s) {
+static void itf_string_n(Buf *b, const char *s, size_t n) {
     buf_puts(b, "\"");
-    for (; *s; s++) {
-        const char *esc = strchr("\b\t\n\f\r\"\\", *s);
+    for (const char *end = s + n; s < end; s++) {
+        const char *esc = *s ? strchr("\b\t\n\f\r\"\\", *s) : NULL;
         if (esc) buf_printf(b, "\\%c", "btnfr\"\\"[esc - "\b\t\n\f\r\"\\"]);
         else if ((unsigned char)*s < 0x20) buf_printf(b, "\\u%04x", (unsigned char)*s);
         else buf_add(b, s, 1);
     }
     buf_puts(b, "\"");
 }
+
+static void itf_string(Buf *b, const char *s) { itf_string_n(b, s, strlen(s)); }
 
 static void itf_key(Buf *b, int *count, int depth, const char *key) {
     itf_item(b, count, depth);
@@ -49274,7 +49326,7 @@ static int check_model(const ManyanOptions *o) {
         strcpy(config_path, path);
         strcpy(config_path + strlen(config_path) - 4, ".cfg");
     }
-    config_text = (o->typecheck || o->lint || o->fmt || cur_ir) ? xstrdup("") : read_file(config_path);
+    config_text = (o->typecheck || o->lint || o->fmt || cur_ir) ? xstrdup("") : read_config_file(config_path);
     if (!config_text) config_error("Cannot open the configuration file %s.", config_path);
     if (config_text && strlen(config_path) >= 4 && !strcmp(config_path + strlen(config_path) - 4, ".tla"))
         config_text = config_section(config_text, config_path);
@@ -50121,8 +50173,19 @@ static long long integer_arg(char **argv, int *i) {
    model loaded in the server's (manyan_explore). */
 
 /* JSON, as a request is read: null, true, false, a number, a string, an
-   array or an object, whose keys are its elements' names. */
+   array or an object, whose keys are its elements' names. A string has its
+   length in n, a number of more than 2^53 its digits in s. */
 typedef struct Json { char kind; double num; char *s; int n; struct Json **v; char **keys; } Json;   /* kind: 0 t f n s a o */
+
+/* The value of the 4 hex digits at s, or -1. */
+static int json_hex4(const char *s) {
+    int u = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!isxdigit((unsigned char)s[i])) return -1;
+        u = u * 16 + (isdigit((unsigned char)s[i]) ? s[i] - '0' : (s[i] | 32) - 'a' + 10);
+    }
+    return u;
+}
 
 static Json *json_parse(const char **p, int depth) {
     while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
@@ -50156,18 +50219,18 @@ static Json *json_parse(const char **p, int depth) {
             char e = **p;
             if (e == '\\') {
                 e = *++*p;
-                if (e == 'u') {   /* UTF-8 of a code point of the BMP */
-                    unsigned u = 0;
-                    for (int i = 0; i < 4; i++) {
-                        char h = *++*p;
-                        if (!isxdigit((unsigned char)h)) return NULL;
-                        u = u * 16 + (unsigned)(isdigit((unsigned char)h) ? h - '0' : (h | 32) - 'a' + 10);
-                    }
-                    char out[3];
-                    int n = u < 0x80 ? 1 : u < 0x800 ? 2 : 3;
+                if (e == 'u') {   /* UTF-8 of a code point, a pair of surrogates one */
+                    int u = json_hex4(*p + 1);
+                    if (u < 0) return NULL;
+                    *p += 4;
+                    int low = u >= 0xd800 && u < 0xdc00 && (*p)[1] == '\\' && (*p)[2] == 'u' ? json_hex4(*p + 3) : -1;
+                    if (low >= 0xdc00 && low < 0xe000) u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00), *p += 6;
+                    char out[4];
+                    int n = u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
                     if (n == 1) out[0] = (char)u;
                     else if (n == 2) out[0] = (char)(0xc0 | u >> 6), out[1] = (char)(0x80 | (u & 0x3f));
-                    else out[0] = (char)(0xe0 | u >> 12), out[1] = (char)(0x80 | (u >> 6 & 0x3f)), out[2] = (char)(0x80 | (u & 0x3f));
+                    else if (n == 3) out[0] = (char)(0xe0 | u >> 12), out[1] = (char)(0x80 | (u >> 6 & 0x3f)), out[2] = (char)(0x80 | (u & 0x3f));
+                    else out[0] = (char)(0xf0 | u >> 18), out[1] = (char)(0x80 | (u >> 12 & 0x3f)), out[2] = (char)(0x80 | (u >> 6 & 0x3f)), out[3] = (char)(0x80 | (u & 0x3f));
                     buf_add(&b, out, (size_t)n);
                     continue;
                 }
@@ -50177,7 +50240,7 @@ static Json *json_parse(const char **p, int depth) {
             buf_add(&b, &e, 1);
         }
         ++*p;
-        j->kind = 's', j->s = b.s;
+        j->kind = 's', j->s = b.s, j->n = (int)b.n;
         return j;
     }
     if (!strncmp(*p, "true", 4) || !strncmp(*p, "false", 5) || !strncmp(*p, "null", 4)) {
@@ -50189,6 +50252,8 @@ static Json *json_parse(const char **p, int depth) {
     j->num = strtod(*p, &end);
     if (end == *p) return NULL;
     j->kind = 'n';
+    size_t digits = strspn(*p + (c == '-'), "0123456789");
+    if (fabs(j->num) > 9007199254740992.0 && *p + (c == '-') + digits == end) j->s = xstrndup(*p, (size_t)(end - *p));
     *p = end;
     return j;
 }
@@ -50207,8 +50272,8 @@ static const char *json_str(Json *j, const char *key) {
 static void json_write(Buf *b, Json *j) {
     if (!j || !j->kind) { buf_puts(b, "null"); return; }
     if (j->kind == 't' || j->kind == 'f') { buf_puts(b, j->kind == 't' ? "true" : "false"); return; }
-    if (j->kind == 'n') { buf_printf(b, "%.17g", j->num); return; }
-    if (j->kind == 's') { itf_string(b, j->s); return; }
+    if (j->kind == 'n') { j->s ? buf_puts(b, j->s) : buf_printf(b, "%.17g", j->num); return; }
+    if (j->kind == 's') { itf_string_n(b, j->s, (size_t)j->n); return; }
     buf_puts(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         if (i) buf_puts(b, ",");
@@ -50805,7 +50870,7 @@ static Json *tl_json(char kind) {
 
 static Json *tl_string(const char *s) {
     Json *j = tl_json('s');
-    j->s = xstrdup(s);
+    j->s = xstrdup(s), j->n = (int)strlen(s);
     return j;
 }
 
@@ -50821,7 +50886,7 @@ static void tl_set(Json *j, const char *key, Json *v) {
 /* Whether a and b are the same JSON, in any order of keys. */
 static int tl_same(Json *a, Json *b) {
     if (!a || !b || a->kind != b->kind || a->n != b->n) return 0;
-    if (a->kind == 's') return !strcmp(a->s, b->s);
+    if (a->kind == 's') return !memcmp(a->s, b->s, (size_t)a->n);
     if (a->kind == 'n') return a->num == b->num;
     for (int i = 0; i < a->n; i++) if (!tl_same(a->v[i], a->kind == 'o' ? json_get(b, a->keys[i]) : b->v[i])) return 0;
     return 1;

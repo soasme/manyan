@@ -6,16 +6,9 @@ usage: sweep.py NEW OLD EXAMPLES [--seconds S] [--jobs J]
 A change to what Manyan accepts or refuses runs it (by hand, the sweep
 workflow): a model that one refuses and the other does not shows here.
 Exits 1 if one differs."""
-import argparse, os, re, resource, subprocess, sys, tempfile
+import argparse, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
-
-def limit():   # 3 GB, where the system takes the limit (Linux does, macOS not)
-    try:
-        resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
-    except (ValueError, OSError):
-        pass
 
 
 def start(engine, cfg, seconds):
@@ -23,7 +16,7 @@ def start(engine, cfg, seconds):
     with tempfile.TemporaryDirectory() as meta:
         try:
             p = subprocess.run([engine, "-metadir", meta, "-config", cfg.name, cfg.stem], cwd=cfg.parent, capture_output=True,
-                               text=True, errors="replace", timeout=seconds, preexec_fn=limit)
+                               text=True, errors="replace", timeout=seconds)
         except subprocess.TimeoutExpired:
             return "timeout"
     return f"exit {p.returncode} " + " | ".join(re.findall(r"^Error.*", p.stdout + p.stderr, re.M)[:2])
