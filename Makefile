@@ -30,11 +30,11 @@ endif
 PREFIX ?= /usr/local
 OBJDIR = .obj
 
-# TLA+ tools 1.8.0, the oracle, pinned by checksum: commit 865079098ff4 (its
+# TLA+ tools 1.8.0, the oracle, pinned by checksum: commit a121004b223a (its
 # manifest's X-Git-Revision), released 2026-12-24.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
 TLA_URL = https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-TLA_SHA256 = 146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89
+TLA_SHA256 = 704bd66f31a55be2ae09fa9cda863360711b1bbbb8b24a843911d2e467205cd0
 # CommunityModules on TLC's class path, as tlaplus/Examples' CI puts it,
 # give the modules of its names, such as IOUtils, their Java operators.
 COMMUNITY_REV = 202612160103
