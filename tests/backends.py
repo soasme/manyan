@@ -331,6 +331,32 @@ def net(manyan, base):
     check((base / "home/backends/tlc-rs").is_dir(), "tlc-rs was not installed")
 
 
+def races_and_removal(m):
+    """Installs of one version at once all succeed (#320); a removal that fails says so (#321)."""
+    standard(m)
+    for _ in range(8):
+        ps = [subprocess.Popen([m.manyan, "-backend-install", "tlc@1.0.0"], env=m.env, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True) for _ in range(4)]
+        outs = [(p.communicate(timeout=120)[0], p.returncode) for p in ps]
+        check(all(s == 0 for _, s in outs), f"concurrent installs: {outs}")
+        m.run("-backend-remove", "tlc@1.0.0")
+    # a checker's read-only tree is removed; one that cannot be is an error, not a success
+    m.run("-backend-install", "tlc@1.0.0")
+    where = m.home / f"backends/tlc/1.0.0-{TARGET}"
+    (where / "tlc/bin").chmod(0o555)
+    m.run("-backend-remove", "tlc@1.0.0")
+    check(not where.exists(), "a read-only install was left")
+    if os.geteuid():
+        m.run("-backend-install", "tlc@1.0.0")
+        (m.home / "backends/tlc").chmod(0o555)
+        try:
+            m.run("-backend-remove", "tlc@1.0.0", status=255, says=["cannot remove"])
+        finally:
+            (m.home / "backends/tlc").chmod(0o755)
+        m.run("-backend-remove", "tlc@1.0.0")
+        m.run("-backend-install", "tlc@1.0.0")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
@@ -339,7 +365,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release]:
+        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release, races_and_removal]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

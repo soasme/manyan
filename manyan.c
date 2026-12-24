@@ -51378,7 +51378,11 @@ static int bk_call(char **argv) {
     return run_program(argv, &out, -1);
 }
 
-static void bk_rm(const char *path) { bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}); }
+/* path's tree removed, made writable first (a checker's may not be): rm's status (#321). */
+static int bk_rm(const char *path) {
+    bk_call((char *[]){"chmod", "-R", "u+rwX", "--", (char *)path, NULL});
+    return bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}) || !access(path, F_OK);
+}
 
 static void bk_mkdirs(const char *path) {
     char *p = xstrdup(path);
@@ -51531,9 +51535,12 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
     tl_save(tl_cat("%s/installed.json", x), marker, strlen(marker));
     bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
-    if (bk_have(c)) return *bk_have(c);   /* an install of the same made meanwhile */
-    bk_rm(where);
-    if (rename(x, where)) bk_die("cannot move the install to %s", where);
+    for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
+        int e = errno;
+        if (bk_have(c)) return *bk_have(c);   /* an install of the same made meanwhile (#320) */
+        if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
+        if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
+    }
     return (BkChecker){c->name, c->version, index->release, c->sha, where};
 }
 
@@ -51777,7 +51784,7 @@ static int bk_command(int argc, char **argv) {
         if (!strcmp(verb, "-remove")) {
             char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
             if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
-            bk_rm(where);
+            if (bk_rm(where)) bk_die("cannot remove %s", where);
             return 0;
         }
         if (!strcmp(verb, "-pin")) return bk_pin_write(name, version), 0;
