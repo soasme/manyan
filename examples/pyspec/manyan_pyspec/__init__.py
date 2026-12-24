@@ -141,6 +141,8 @@ class Loader:
                         module.exports[alias.asname or alias.name] = Symbol("instance", other.name)
                 case ast.Assign(targets=[ast.Name(id=name)], value=value):
                     match value:
+                        case ast.Call(func=ast.Name(id="Constant"), keywords=[_]):
+                            module.exports[name] = Symbol("operator")
                         case ast.Call(func=ast.Name(id="Variable" | "Constant" as kind)):
                             module.exports[name] = Symbol(kind.lower())
                         case ast.Call(func=ast.Name(id="instance"), args=[ast.Constant(value=str(source))]):

@@ -152,7 +152,8 @@ def test_a_replacement_in_one_module(tmp_path):
 
 
 def test_a_constant_that_is_an_operator(tmp_path):
-    (tmp_path / "m.py").write_text(SPEC + "Op = Constant(arity=2)\ndef Plus(a, b):\n    return a + b\n"
+    (tmp_path / "lib.py").write_text("Op = Constant(arity=2)\n")
+    (tmp_path / "m.py").write_text(SPEC + "from lib import Op\ndef Plus(a, b):\n    return a + b\n"
                                    "def Inv():\n    return Op(x, 1) == 1\n")
     (tmp_path / "models.py").write_text('model("m", module="m", init="Init", next="Next", invariants=["Inv"],\n'
                                         '      check_deadlock=False, replace={"Op": "Plus"})\n')
