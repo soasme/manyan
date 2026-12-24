@@ -1382,6 +1382,19 @@ theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by decide +kernel) units_ok D_nodup D_later_0 (by decide +kernel) (by decide +kernel)
 "
 
+/-- The first unit of `m` that `flatOk?` does not take, to name in the refusal. -/
+def notFlat (mods : List Module) (m : Module) (Γ : List String) : String := Id.run do
+  let k := mods.length
+  let bad := m.instances.flatMap (Spec.Model.instSubsts mods k) ++ Spec.Model.hidExt mods k m
+  let mut D := Spec.Model.extFlat mods k m
+  for u in Spec.Model.units m do
+    unless Spec.Model.unitOk? mods k (Spec.Model.nestOk? mods k) bad m D Γ u do
+      return match u with
+        | .inl q => s!": {q.1} names what the flattening makes"
+        | .inr i => s!": the instance of {i.module}"
+    D := D ++ Spec.Model.unitDefs mods k m u
+  return ""
+
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
 def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
@@ -1425,6 +1438,9 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let D := if once then (D.foldl (fun (seen, out) q =>
       if seen.contains q.1 then (seen, out) else (seen.insert q.1, q :: out)) (({} : Std.HashSet String), [])).2.reverse
     else D
+  -- `sem_eq` needs `flatOk?`: where it is false, no theorem of the file would check
+  if !plain && !Spec.Model.flatOk? mods mods.length m { m with defs := D } D allc (.name "TRUE") then
+    throw s!"{m.name}: its meaning is not that of its flattened definitions{notFlat mods m allc}"
   let ns := leanName m.name
   -- a `NEW VARIABLE` of a name defined or declared, which SANY rejects, would read as it
   if let some x := (ts.flatMap (·.vars)).find? (D.map (·.1) ++ allc ++ Spec.prelude.map (·.1)).contains then
