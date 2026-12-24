@@ -51486,7 +51486,11 @@ static int bk_call(char **argv) {
     return run_program(argv, &out, -1);
 }
 
-static void bk_rm(const char *path) { bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}); }
+/* path's tree removed, made writable first (a checker's may not be): rm's status (#321). */
+static int bk_rm(const char *path) {
+    bk_call((char *[]){"chmod", "-R", "u+rwX", "--", (char *)path, NULL});
+    return bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}) || !access(path, F_OK);
+}
 
 static void bk_mkdirs(const char *path) {
     char *p = xstrdup(path);
@@ -51639,9 +51643,12 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     char *marker = tl_cat("{\"checker\": \"%s\", \"version\": \"%s\", \"target\": \"%s\", \"release\": \"%s\", \"sha256\": \"%s\"}\n", c->name, c->version, bk_target(), index->release, c->sha);
     tl_save(tl_cat("%s/installed.json", x), marker, strlen(marker));
     bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
-    if (bk_have(c)) return *bk_have(c);   /* an install of the same made meanwhile */
-    bk_rm(where);
-    if (rename(x, where)) bk_die("cannot move the install to %s", where);
+    for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
+        int e = errno;
+        if (bk_have(c)) return *bk_have(c);   /* an install of the same made meanwhile (#320) */
+        if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
+        if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
+    }
     return (BkChecker){c->name, c->version, index->release, c->sha, where};
 }
 
@@ -51711,15 +51718,23 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
     BkArgs a = {0};
     const char *config = NULL, *metadir = NULL, *spec = argc ? argv[argc - 1] : NULL;
     if (!spec || *spec == '-') bk_die("%s: no module to check", name);
+    int module = family, takes = family;   /* checker.json's run takes the module, and a config (#323) */
+    for (int i = 0; !family && run && i < run->n; i++)
+        if (run->v[i]->kind == 's') module |= !!strstr(run->v[i]->s, "{module}"), takes |= !!strstr(run->v[i]->s, "{config}");
+    if (!module) bk_die("%s: its checker.json has no \"run\" that takes {module}; nothing was run", name);
     for (int i = 0; run && i < run->n && run->v[i]->kind == 's' && run->v[i]->s[0] != '-' && !strchr(run->v[i]->s, '{'); i++) bk_push(&a, run->v[i]->s);
     int prefix = a.n;
     for (int i = 0; i < argc - 1; i++) {
         const char *f = argv[i];
         if (!strcmp(f, "--")) {   /* the rest is the checker's, as written */
-            while (++i < argc - 1) bk_push(&a, argv[i]);
+            for (; ++i < argc - 1; bk_push(&a, argv[i])) if (!strcmp(argv[i], "-metadir") && i + 1 < argc - 1) metadir = argv[i + 1];
             break;
         }
         if (family == 1) {
+            if (*f != '-') {   /* an option's value, as -config MDP.cfg's (#324) */
+                bk_push(&a, f);
+                continue;
+            }
             for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
             if (f[1] == 'D') bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
             if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = argv[i + 1];
@@ -51730,7 +51745,7 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
         if (family == 2) {
             while (k < 8 && strcmp(bk_apalache[k].flag, f)) k++;
             if (k < 8) arity = bk_apalache[k].arity;
-        } else k = strcmp(f, "-config") ? 8 : 0;
+        } else k = strcmp(f, "-config") || !takes ? 8 : 0;
         if (k == 8) bk_die("%s has no counterpart of %s; nothing was run", name, f);
         if (i + arity > argc - 2) bk_die("%s takes an argument", f);
         if (!strcmp(f, "-inv") && family == 2 && strspn(argv[i + 1], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,") != strlen(argv[i + 1]))
@@ -51846,12 +51861,13 @@ static int bk_run(int argc, char **argv) {
 /* manyan -backend-pin NAME[@VERSION]: its version into the project's tlasm.json. */
 static void bk_pin_write(const char *name, const char *version) {
     char *root = tlasm_root(""), *path = tl_cat("%stlasm.json", root ? root : ""), *text = read_file(path);
-    BkChecker c = bk_resolve(NULL, name, version);
+    BkChecker c = bk_resolve(version ? (root ? root : "") : NULL, name, version);   /* @VERSION, from the pin's release if it is the pin's (#318) */
     Json *m = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path), *b = json_get(m, "backends");
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     Json *old = json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
-    Json *oh = old && old->kind == 'o' && json_str(old, "version") && !strcmp(json_str(old, "version"), c.version) ? json_get(old, "sha256") : NULL;
+    const char *ov = old && old->kind == 'o' ? json_str(old, "version") : NULL, *orel = ov ? json_str(old, "release") : NULL;
+    Json *oh = ov && !strcmp(ov, c.version) && orel && !strcmp(orel, c.release) ? json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
     tl_set(h, bk_target(), tl_string(c.sha));
     tl_set(p, "version", tl_string(c.version)), tl_set(p, "release", tl_string(c.release)), tl_set(p, "sha256", h);
@@ -51885,7 +51901,7 @@ static int bk_command(int argc, char **argv) {
         if (!strcmp(verb, "-remove")) {
             char *where = version ? bk_where(name, version) : tl_cat("%s/%s", bk_dir(), name);
             if (access(where, F_OK)) bk_die("%s%s%s is not installed", name, version ? " " : "", version ? version : "");
-            bk_rm(where);
+            if (bk_rm(where)) bk_die("cannot remove %s", where);
             return 0;
         }
         if (!strcmp(verb, "-pin")) return bk_pin_write(name, version), 0;

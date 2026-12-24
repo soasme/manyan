@@ -485,11 +485,11 @@ class Referees:
             found, left = [], []
             runs = {}
 
-            def run(name, command):
+            def run(name, command, cfg=None):
                 if name not in runs:
                     d = directory / name
                     d.mkdir()
-                    for f, text in files.items():
+                    for f, text in (files if cfg is None else {**files, "M.cfg": cfg}).items():
                         (d / f).write_text(text)
                     runs[name] = d, self.check(command, d, options)
                 return runs[name]
@@ -507,12 +507,17 @@ class Referees:
                     left.append("engine/tlc: TLC crashes on TLCSet in a property")
                 elif other_counterexample(files["M.cfg"], ours[2], theirs[2]):
                     left.append("engine/tlc: another counterexample under SYMMETRY")
+                elif tlceval_crash(ours[0], theirs[0]):   # docs/manual.md, "TLA⁺ or TLC"
+                    left.append("engine/tlc: TLC cannot read a variable inside TLCEval")
+                elif missed(files["M.cfg"], ours[1], theirs[1]) and \
+                        (run("whole", self.engine, unreduced(files["M.cfg"]))[1] or (None, None))[1] == 13:
+                    left.append("engine/tlc: TLC misses a violation under VIEW or SYMMETRY")
                 elif fuzz.differs(ours[2], theirs[2]):
                     found.append(("engine/tlc", signature(ours[2], theirs[2]), first_difference(ours[2], theirs[2])))
             if not {"engine/sem", "tlc/sem"} & set(pairs):
                 return found, left
             cfg = files["M.cfg"]
-            unread = re.search(r"^(VIEW|SYMMETRY|ALIAS)\b", cfg, re.M) or {"-view", "-continue", "-deadlock"} & set(options)
+            unread = re.search(r"^(VIEW|SYMMETRY|ALIAS)\b", cfg, re.M) or {"-view", "-continue", "-deadlock", "-difftrace"} & set(options)
             if unread:
                 return found, left + ["sem: not comparable"]
             d = directory / "sem"
@@ -525,11 +530,15 @@ class Referees:
             strict_d, strict = run("strict", self.engine + ["-strict"])
 
             def judged(result, d):
-                # A configuration refused (151), as a constant FALSE constraint, comes before the
-                # assumptions: no verdict of the model.
-                if result is None or result[1] == 151:
+                # A module or configuration refused (150, 151, or a temporal formula TLC cannot
+                # handle), as a constant FALSE constraint, comes before the assumptions: no
+                # verdict of the model.
+                if result is None or result[1] == 255 and not fuzz.VERDICT.search(result[0]) or result[1] in (150, 151) or "cannot handle the temporal formula" in result[0] \
+                        or "Temporal formula is a tautology" in result[0]:
                     return None
                 raw = fuzz.back_into(result[0])
+                if "Deadlock reached" in raw and re.search(r"Temporal propert.*violated", raw):
+                    return None
                 return fuzz.judge(raw, result[1], verdict, self.sem, d, "M", cfg,
                                   options=self.library, universe="-")
 
@@ -572,11 +581,26 @@ def unprinted(out):
 
 def other_counterexample(cfg, ours, theirs):
     """Under SYMMETRY, two behaviors that violate a temporal property, alike in all but the
-    values of their states: each is a counterexample."""
-    states = lambda out: [l for l in out.splitlines() if not l.startswith("/\\ ")]
+    values of their states and the actions between them: each is a counterexample."""
+    states = lambda out: [re.sub(r"^((?:State|Back to state) \d+:) <.*>$", r"\1", l) for l in out.splitlines() if not l.startswith("/\\ ")]
     theirs = fuzz.back_into(theirs)
     return (bool(re.search(r"^SYMMETRY\b", cfg, re.M)) and "Temporal propert" in ours and ours != theirs
             and states(ours) == states(theirs))
+
+
+def tlceval_crash(ours, theirs):
+    """TLC stops inside TLCEval at a variable it should read, and Manyan does not."""
+    crash = lambda out: "tlc2.module.TLCEval.tlcEval" in out and "is either undefined or not an operator" in out
+    return crash(theirs) and not crash(ours)
+
+
+def missed(cfg, ours, theirs):
+    """Under VIEW or SYMMETRY, a temporal violation (13) that only Manyan reports."""
+    return bool(re.search(r"^(VIEW|SYMMETRY)\b", cfg, re.M)) and ours == 13 and theirs == 0
+
+
+def unreduced(cfg):
+    return re.sub(r"(?m)^(VIEW|SYMMETRY)\b.*\n", "", cfg)
 
 
 def side(out):
@@ -679,10 +703,10 @@ def read_known(path):
     return [(int(issue), pair, re.compile(pattern)) for issue, pair, pattern in lines]
 
 
-def known_issue(known, closed, pair, options, sig, why):
+def known_issue(known, closed, pair, options, sig, why, cfg):
     """The open issue that names this disagreement, or None where it is new: of no line of the
     file, or of one whose issue is closed, which is a regression."""
-    text = "\n".join([" ".join(options), sig, why])
+    text = "\n".join([" ".join(options), sig, why, cfg])
     return next((issue for issue, p, pattern in known if p == pair and issue not in closed and pattern.search(text)), None)
 
 
@@ -734,7 +758,8 @@ def main():
         for i, files, options, (found, left) in pool.map(one, indices):
             skipped.update(left)
             failed += bool(found)
-            issues = [known_issue(known, closed, pair, options, sig, why) for pair, sig, why in found]
+            issues = [known_issue(known, closed, pair, options, sig, why, files["M.cfg"])
+                      for pair, sig, why in found]
             new += None in issues   # models with a disagreement that no open issue names
             seen.update(set(issues) - {None})
             if args.keep and STRICT in left:
