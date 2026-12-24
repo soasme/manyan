@@ -34131,14 +34131,15 @@ static Sym *root_sym(int name) { return module_lookup(root, name); }
 static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
     /* As TLC, a theorem's or an assumption's name is none, but a theorem's as a property or an invariant */
     int checkable = s && s->def->thm == 2 && (strcmp(what, "property") == 0 || strcmp(what, "invariant") == 0);
-    if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN) || (s->def->thm && !checkable))
+    int constant = s && s->def->kind == D_CONST && s->def->value && !s->def->nparams;   /* a declared one, checked as its value */
+    if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN && !constant) || (s->def->thm && !checkable))
         config_error("The %s %s specified in the configuration file\nis not defined in the specification.", what, S(name));
     if (s->def->nparams && args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
     if (s->def->nparams && args == 's') config_error("TLC requires %s not to take any argument.", S(name));
     if (s->def->nparams) return s->def->body;   /* its parameters undefined there */
     Def *d = s->def;
     Expr *e = NEW(Expr);
-    e->kind = K_CALL;
+    e->kind = constant ? K_DECL : K_CALL;
     e->made = 1;
     e->def = d;
     e->mod = d->mod;
@@ -35369,7 +35370,7 @@ static void warn_symmetry_sets(Expr *body, Value *g) {
    As TLC, a constant definition is evaluated as the configuration is read,
    unless it is a literal or fails: TRUE is dropped, another value is an
    error. */
-static int literal_def(Expr *e) { return e->def->body->kind == X_NUM || e->def->body->kind == X_STR; }
+static int literal_def(Expr *e) { return e->def->body && (e->def->body->kind == X_NUM || e->def->body->kind == X_STR); }
 
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
