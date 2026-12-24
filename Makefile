@@ -366,6 +366,7 @@ $(SEM): lean/*.lean lean/Manyanlib/*.lean lean/Manyanlib/Ref/*.lean lean/Manyanl
 proofs-sem: $(TLA_JAR)
 	lake build Manyanlib.Ref.Audit Manyanlib && lake test
 	python3 tests/lean_snippets.py
+	python3 bench/tlapsbench/test_count.py
 	python3 tests/ref_modules.py $(TLA_JAR)
 
 # manyan-sem trace on traces TLC prints and ITF: each line of tests/ref/cases is
