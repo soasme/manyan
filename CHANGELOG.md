@@ -1,3 +1,12 @@
+Unreleased:
+
+- The oracle is TLC a121004, the v1.8.0 jar rebuilt again on 2026-12-24
+  (its checksum stopped matching, so every CI job that fetches it failed).
+  `BagIn(e, B)` is `e \in DOMAIN B` whatever `B`'s counts, as `Bags`
+  defines it and TLC now computes it: `BagIn(2, 2 :> -1)` is `TRUE`, which
+  only `-strict` gave before. `BagIn` of a value no function is TLC's new
+  error, not its NullPointerException. `TLCGet("revision")` is a121004's.
+
 2026-12-25 0.35.2:
 
 - A `-join` worker wrote, and removed after the check, any file the
