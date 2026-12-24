@@ -29,7 +29,7 @@ EXAMPLES = os.environ.get("PYSPEC_EXAMPLES")
 ORIGINALS = Path(EXAMPLES).resolve() / "specifications" if EXAMPLES else VENDORED
 GRAPHED = 100_000
 # models whose manifest records one state of depth more than TLC finds, with one worker or four
-DEEPER = {"EWD840", "PrisonerLightUnknown", "SpanTree", "kvstore"}
+DEEPER = {"EWD840", "PrisonerLightUnknown", "SpanTree", "kvstore", "ElevatorSafetySmall"}
 LIBRARIES = [Path(d).resolve() for d in os.environ.get("PYSPEC_LIBRARY", "").split(os.pathsep) if d]
 RECORDED = {"success": 0, "safety failure": 12, "liveness failure": 13}
 
