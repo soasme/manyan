@@ -12924,7 +12924,8 @@ static Value *force(Env *b) {
             b->v = v;
             b->stateful = 1;
             b->state = b->perm || (gen_init && gen_target) ? snapshot(cur_state) : NULL;
-        } else if (prime_now && !enabled_now) b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
+        } else if (prime_now && !enabled_now && !(b->v && b->stateful == 1))   /* TLC keeps the unprimed value, not a primed one over it */
+            b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
     }
     arena = saved;
     return v;
