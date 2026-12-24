@@ -9,7 +9,13 @@ A module is read (Static.lean: steps, unread steps), written as Lean
 (`manyan-sem prove`) and compiled; a theorem is proved whole when its
 `<Thm>_holds` rests on no axiom beyond TRUSTED, as `tests/prove/check.sh`
 has it.  A missing `sorryAx` proves nothing: Lean keeps a declaration the
-kernel rejects (one naming a theorem that timed out) as an axiom.  Run from the repository root with
+kernel rejects (one naming a theorem that timed out) as an axiom.
+
+A compile is classified by how lean's process ended: "timeout" (the cap),
+"killed" (a signal or out of memory), "errors" (any other failure) or "ok"
+(exit 0, with every theorem's axioms printed).  Open steps are unknown (null)
+for a module with no file, or whose compile did not end.
+Run from the repository root with
 `lean` on PATH and LEAN_PATH naming the built Manyanlib.
 """
 import json, os, re, subprocess, sys, tempfile, threading, time
@@ -46,6 +52,21 @@ def counted(log):
     return sorted(n for n, a in axioms.items() if set(a.split(", ")) <= TRUSTED)
 
 
+def compiled(code, log, names):
+    """A row's compile fields, from lean's exit, its log and the theorems asked about."""
+    printed = all(re.search(r"[.']%s_holds' (depends|does not depend) on" % re.escape(n), log) for n in names)
+    if code == "timeout":
+        status = "timeout"
+    elif code < 0 or code >= 128 or "INTERNAL PANIC: out of memory" in log:
+        status = "killed"
+    else:
+        status = "ok" if code == 0 and printed else "errors"
+    ended = status in ("ok", "errors")
+    errors = len(re.findall(r"^\S+:\d+:\d+: error", log, re.M))
+    opened = log.count("declaration uses 'sorry'") + log.count("declaration uses `sorry`")
+    return {"proved": counted(log), "open_steps": opened if ended else None, "errors": errors, "compile": status}
+
+
 def module(rel, corpus, lib, tmp):
     row = {"name": rel}
     src = os.path.join(corpus, "source", rel)
@@ -68,7 +89,7 @@ def module(rel, corpus, lib, tmp):
     gen = os.path.join(tmp, "m.lean")
     code, row["gen_s"], _ = sh([".lake/build/bin/manyan-sem", "-DTLA-Library=" + lib, "prove", src], GEN_CAP, gen)
     if code != 0:
-        return row | {"compile": "no-file", "reason": f"prove exit {code}: " + read(gen)[:300]}
+        return row | {"compile": "no-file", "open_steps": None, "reason": f"prove exit {code}: " + read(gen)[:300]}
     text = read(gen)
     row["lean_bytes"] = len(text.encode())
     ns = re.search(r"^namespace (\S+)", text, re.M)  # the file's names are in it
@@ -77,16 +98,8 @@ def module(rel, corpus, lib, tmp):
         f.writelines(f"#print axioms {ns.group(1) + '.' if ns else ''}{n}_holds\n" for n in names)
     code, row["compile_s"], row["compile_mb"] = sh(["lean", "-M", str(COMPILE_MB), gen], COMPILE_CAP, os.path.join(tmp, "compile"))
     log = read(os.path.join(tmp, "compile"))
-    row["proved"] = counted(log)
     row["theorem_names"] = names
-    row["open_steps"] = log.count("declaration uses 'sorry'") + log.count("declaration uses `sorry`")
-    row["errors"] = len(re.findall(r"^\S+:\d+:\d+: error", log, re.M))
-    if code == "timeout":
-        row["compile"] = "timeout"
-    elif "out of memory" in log.lower():
-        row["compile"] = "oom"
-    else:
-        row["compile"] = "ok" if row["errors"] == 0 else "errors"
+    row |= compiled(code, log, names)
     if row["compile"] != "ok":
         row["reason"] = next((l for l in log.splitlines() if "error" in l), "exit %s" % code)[:300]
     return row
@@ -108,13 +121,14 @@ def run(a):
 
 def totals(rows):
     ok = [r for r in rows if r.get("static") == "OK"]
-    s = lambda k: sum(r.get(k, 0) for r in ok)
-    return {"modules": len(rows), "generated": len(ok), "theorems": s("theorems"), "steps": s("steps"),
+    s = lambda k: sum(r.get(k) or 0 for r in ok)
+    generated = sum(r.get("compile") != "no-file" for r in ok)
+    return {"modules": len(rows), "generated": generated, "theorems": s("theorems"), "steps": s("steps"),
             "unread": s("unread"), "proved_whole": sum(len(r.get("proved", [])) for r in rows),
-            "open_steps": s("open_steps"), "compile_timeout": sum(r.get("compile") == "timeout" for r in rows),
-            "compile_oom": sum(r.get("compile") == "oom" for r in rows),
+            "open_steps": s("open_steps"), "open_unknown": sum(r.get("open_steps", 0) is None for r in rows),
+            "compile_killed": sum(r.get("compile") == "killed" for r in rows), "compile_timeout": sum(r.get("compile") == "timeout" for r in rows),
             "compile_errors": sum(r.get("compile") == "errors" for r in rows),
-            "not_generated": len(rows) - len(ok)}
+            "not_generated": len(rows) - generated}
 
 
 def merge(out_json, out_md, files):
@@ -127,7 +141,7 @@ def merge(out_json, out_md, files):
     for r in rows:
         md.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
             r["name"], r.get("static"), r.get("theorems", ""), len(r.get("proved", [])) if "proved" in r else "",
-            r.get("steps", ""), r.get("unread", ""), r.get("open_steps", ""), r.get("compile", ""),
+            r.get("steps", ""), r.get("unread", ""), "?" if r.get("open_steps", "") is None else r.get("open_steps", ""), r.get("compile", ""),
             r.get("compile_s", ""), r.get("compile_mb", ""), round(r["lean_bytes"] / 1e6, 1) if "lean_bytes" in r else "", (r.get("reason", "") or "").replace("|", "/").replace("\n", " ")[:120]))
     open(out_md, "w").write("\n".join(md) + "\n")
 
@@ -142,8 +156,8 @@ def compare(base, head):
     gained, lost = sorted(h - b), sorted(b - h)
     print("## Against the base\n")
     print("| | base | head |\n|---|--:|--:|")
-    for k in bt:
-        print(f"| {k} | {bt[k]} | {ht.get(k)} |")
+    for k in ht:
+        print(f"| {k} | {bt.get(k, '')} | {ht[k]} |")
     print(f"\n**Gained {len(gained)}**, **lost {len(lost)}**\n")
     for title, xs in (("Gained", gained), ("Lost", lost)):
         if xs:

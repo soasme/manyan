@@ -1,16 +1,51 @@
 #!/usr/bin/env python3
-"""What tlapsbench.py counts as proved.  Run from the repository root."""
-import subprocess
-from tlapsbench import counted
+"""What tlapsbench.py counts as built and as proved.  Run from the repository root."""
+import os, subprocess, tempfile
+from tlapsbench import compiled, counted, sh, totals
 
+PANIC = "INTERNAL PANIC: out of memory\n"
+OK = "'M.Safety_holds' depends on axioms: [propext, Classical.choice, Quot.sound]\n"
+SORRY = """\
+m.lean:12:8: warning: declaration uses 'sorry'
+'M.Safety_holds' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+"""
 # locks/Peterson, where a step timed out: the kernel rejected IndInvariant_steps
 # (unknown constant), which Lean kept as an axiom, with no sorryAx
-LOG = """\
+AXIOM = """\
+m.lean:4294:8: error: (kernel) unknown constant 'Peterson.IndInvariant_12_22'
 'Peterson.IndInvariant_holds' depends on axioms: [propext, Classical.choice, Peterson.IndInvariant_steps, Quot.sound]
 'Peterson.Typing_holds' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
 'Peterson.Refinement_holds' depends on axioms: [propext, Classical.choice, Quot.sound]
 """
-assert counted(LOG) == ["Refinement"], counted(LOG)
+PETERSON = ["IndInvariant", "Typing", "Refinement"]
+
+# (lean's exit, its log, the theorems asked about): status, proved, open steps
+CASES = [
+    ((0, OK, ["Safety"]), ("ok", ["Safety"], 0)),
+    ((0, SORRY, ["Safety"]), ("ok", [], 1)),
+    ((1, AXIOM, PETERSON), ("errors", ["Refinement"], 0)),
+    ((1, "m.lean:3:0: error: unknown identifier 'tla'\n", ["Safety"]), ("errors", [], 0)),
+    ((1, "", ["Safety"]), ("errors", [], 0)),
+    ((0, "", ["Safety"]), ("errors", [], 0)),       # exit 0, a theorem's axioms missing
+    ((-9, "", ["Safety"]), ("killed", [], None)),   # no error line
+    ((134, SORRY, ["Safety"]), ("killed", [], None)),
+    ((1, PANIC, ["Safety"]), ("killed", [], None)),
+    (("timeout", SORRY, ["Safety"]), ("timeout", [], None)),
+]
+rows = []
+for args, want in CASES:
+    row = compiled(*args)
+    got = (row["compile"], row["proved"], row["open_steps"])
+    assert got == want, (args, got)
+    rows.append(row | {"static": "OK"})
+rows.append({"static": "OK", "compile": "no-file", "open_steps": None})
+t = totals(rows)
+assert (t["open_steps"], t["open_unknown"], t["generated"], t["not_generated"]) == (1, 5, 10, 1), t
+
+# a real process killed
+with tempfile.TemporaryDirectory() as tmp:
+    code, _, _ = sh(["sh", "-c", "kill -9 $$"], 10, os.path.join(tmp, "log"))
+assert compiled(code, "", ["Safety"])["compile"] == "killed", code
 
 # the same with Lean itself: `step` runs out of depth and is never added
 LEAN = """\
