@@ -90,7 +90,7 @@ jobs:
           echo "commit $(git rev-parse HEAD)" > fuzztla/target/checkers/manyan/VERSION
       # The mt campaigns rewrite what an earlier pbt campaign kept.
       - if: startsWith(matrix.how, 'mt')
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: base
           key: fuzztla-corpus-${{ github.run_id }}
@@ -110,7 +110,7 @@ jobs:
       - if: matrix.name == 'pbt'
         run: python3 tests/fuzztla.py prune corpus && mv corpus base
       - if: matrix.name == 'pbt'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: base
           key: fuzztla-corpus-${{ github.run_id }}
