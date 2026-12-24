@@ -1,0 +1,45 @@
+# Diagnostics for the large TLAPS-Bench files: what their generated Lean is made of, and where the compile spends its time.
+name: tb-size
+on:
+  workflow_dispatch:
+  push:
+    branches: [tb-size]
+    paths: [".github/workflows/tb-size.yml", ".github/tb-size.py"]
+env:
+  CORPUS: 0f56adfcfd21fa314432ddb4246bceb46e6ff935
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: [Paxos/Paxos, tlaplus_examples_Bakery-Boulangerie/Boulanger, Data/GraphTheorem, ZooKeeper_LowLevel/ZkV3_7_0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          test: false
+          lint: false
+          build-args: manyan-sem
+      - name: Corpus and libraries
+        run: |
+          git clone -q https://github.com/specular-org/TLAPS-Bench.git "$RUNNER_TEMP/corpus"
+          git -C "$RUNNER_TEMP/corpus" checkout -q "$CORPUS"
+          python3 "$RUNNER_TEMP/corpus/scripts/install_proof_libraries.py" --root "$RUNNER_TEMP/libs" install
+      - name: Generate and size
+        run: |
+          mkdir out
+          lib="$RUNNER_TEMP/libs/tlapm:$RUNNER_TEMP/libs/community"
+          .lake/build/bin/manyan-sem -DTLA-Library=$lib prove "$RUNNER_TEMP/corpus/source/${{ matrix.mod }}.tla" > out/m.lean
+          python3 .github/tb-size.py out/m.lean | tee out/size.md
+      - name: Compile under the profiler (cap 40 min)
+        run: |
+          export LEAN_PATH=$PWD/.lake/build/lib/lean
+          timeout -s INT 2400 lean -M 12000 -Dprofiler=true -Dprofiler.threshold=3000 out/m.lean > out/profile.log 2>&1 || echo "exit $?" >> out/profile.log
+          grep -c . out/profile.log; head -c 6000 out/profile.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: size-${{ strategy.job-index }}
+          path: out
