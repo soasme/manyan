@@ -6,6 +6,11 @@ Unreleased:
   defines it and TLC now computes it: `BagIn(2, 2 :> -1)` is `TRUE`, which
   only `-strict` gave before. `BagIn` of a value no function is TLC's new
   error, not its NullPointerException. `TLCGet("revision")` is a121004's.
+- The oracle's jar is assembled (tests/tla_jar.py) from parts at fixed
+  URLs, each pinned by checksum: Central's snapshot of a121004 and the
+  libraries its release bundles, from that commit's `lib/`. The release's
+  jar, rebuilt in place at each upstream commit, broke every CI job that
+  fetched it, three times on 2026-12-24.
 
 2026-12-25 0.35.2:
 
