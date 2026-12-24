@@ -20,12 +20,14 @@ A joined worker whose coordinator is killed says so and exits 255; one
 told the check ended exits 0. A peer that is no worker (another byte
 order) is dropped, and a coordinator out of files to take workers with
 warns and waits instead of spinning. A check ended by SIGTERM as -jit
-builds leaves nothing it started: no worker, compiler or file.
+builds leaves nothing it started: no worker, compiler or file. A coordinator that
+names a file by a path, not a name, has no file of the worker's written or removed.
 """
 import os
 import re
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -321,6 +323,31 @@ Next == \\/ c = 0 /\\ x' \\in 0..5999 /\\ c' = 1
     return None
 
 
+def named(engine):
+    """A coordinator names a file by a path: the worker, which was not told -allow-io, keeps to its own directory."""
+    u32 = lambda n: struct.pack("<I", n)
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "precious.txt"
+        target.write_text("the worker user's own file")
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        worker = subprocess.Popen(engine + ["-join", f"127.0.0.1:{srv.getsockname()[1]}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        srv.settimeout(10)
+        peer, _ = srv.accept()
+        peer.settimeout(10)
+        peer.recv(4096)
+        name, text = str(target).encode(), b"written by the coordinator's file name"
+        payload = struct.pack("<Q", 0) + u32(1) + u32(1) + b"F" + u32(len(name)) + name + u32(len(text)) + text
+        peer.sendall(b"S" + struct.pack("<Q", len(payload)) + payload)
+        try:
+            worker.communicate(timeout=15)
+        except subprocess.TimeoutExpired:
+            worker.kill()
+            worker.communicate()
+        return None if target.exists() and target.read_text() == "the worker user's own file" else "the worker wrote or removed a file the coordinator named by its path"
+
+
 def main():
     engine = [str(Path(sys.argv[1]).resolve())]
     cases = {name: lambda m=model, a=after: case(engine, m, a) for name, (model, after) in CASES.items()}
@@ -331,6 +358,7 @@ def main():
     cases["stranger"] = lambda: stranger(engine)
     cases["no files"] = lambda: unfiled(engine)
     cases["interrupted"] = lambda: interrupted(engine)
+    cases["named file"] = lambda: named(engine)
     passed = 0
     for name, run in cases.items():
         failed = run()
