@@ -1,5 +1,5 @@
 name = "manyanlib"
-version = "0.35.1"
+version = "0.35.2"
 description = "TLA⁺'s semantics in Lean: TLAPS's object logic, and evaluation and model checking proved against it"
 keywords = ["TLA+", "semantics", "model checking", "formal verification"]
 license = "MIT"
