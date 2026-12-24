@@ -12,6 +12,16 @@ Unreleased:
   back into the state it starts in goes back to that state, as `-strict`
   printed it, where it was printed stuttering there. `TLCGet("revision")`
   is 8650790's.
+- A failing `Assert` in an action property, an invariant on a state
+  outside the `CONSTRAINT`, a `CONSTRAINT`, an `ACTION_CONSTRAINT` or a
+  temporal property TLC evaluates on each state exited 255, where TLC exits
+  14; in a temporal property's tableau on an initial state it exited 14,
+  where TLC exits 255 (#225).
+- An invariant failing to evaluate on a state outside the `CONSTRAINT`, or
+  a step of it failing as TLC replays it, printed no nested positions,
+  where TLC prints the invariant's, or the step's, as with `-continue` and,
+  outside the model, `-dfid` (#227). Eight tests' expected outputs, blessed
+  without them, are TLC's now.
 - The API's result (`ManyanResult`, `-result`) held a garbled value for a
   state variable that is a filter (`{f \in [1..2 -> {}] : P}`): the filter
   could not be copied, and its arena was freed. It is now kept as its
