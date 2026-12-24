@@ -100,6 +100,13 @@ Each rule is a definition, located at its line; `Next` is their
 disjunction. A trace's actions name those definitions and their places,
 so each step maps back to its rule.
 
+[`examples/pyspec`](../examples/pyspec/README.md) is a larger one, and
+experimental: a spec language with Python's syntax and TLA⁺'s meaning. It
+reads a spec with Python's `ast`, builds the IR through the Python package,
+and prints the trace in the spec's own names and lines. Each of its examples
+has a twin in TLA⁺ text, and `make test-pyspec` checks that both give the same
+verdict, counts and trace.
+
 ## The builder
 
 Each `manyan_ir_` call makes a node and returns its handle, a

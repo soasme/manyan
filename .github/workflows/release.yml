@@ -60,6 +60,8 @@ jobs:
             cc -O2 -std=c11 -fprofile-instr-use=.obj/pgo/manyan.profdata -arch $arch -shared -fPIC -DMANYAN_NO_MAIN \
               manyan.c manyan-std.c -lm -o $arch/libmanyan.dylib
           done
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: make -o manyan -o libmanyan.dylib test-pyspec PYSPEC_BIN=$PWD/arm64/manyan PYSPEC_LIB=$PWD/arm64/libmanyan.dylib
       - run: |
           softwareupdate --install-rosetta --agree-to-license
           for arch in arm64 x86_64; do
