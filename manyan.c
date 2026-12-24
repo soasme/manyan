@@ -14947,6 +14947,7 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
 static __attribute__((noinline)) Value *call_replaced(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     d = d->replacement;
     if (d->effectful) return eval_body(d->body, (Ctx){NULL, NULL});
+    if (!n && d->kind == D_CONST && d->value) return d->value;   /* as TLC, the configuration's, whatever an instance substitutes for it */
     if (!n || d->kind != D_CONST) return call_own(d, args, n, c, call);
     Value *v = decl_value(d, c, call);
     if (v->kind != V_OPER) return v;
