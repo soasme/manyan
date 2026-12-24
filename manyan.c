@@ -51608,7 +51608,7 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
     for (int i = 0; i < argc - 1; i++) {
         const char *f = argv[i];
         if (!strcmp(f, "--")) {   /* the rest is the checker's, as written */
-            while (++i < argc - 1) bk_push(&a, argv[i]);
+            for (; ++i < argc - 1; bk_push(&a, argv[i])) if (!strcmp(argv[i], "-metadir") && i + 1 < argc - 1) metadir = argv[i + 1];
             break;
         }
         if (family == 1) {

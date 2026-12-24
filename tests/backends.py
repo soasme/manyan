@@ -130,6 +130,7 @@ def tlc_family(m):
     check(m.ran("-backend", "tlc", "-config", "MDP.cfg", "Spec")[1] == ["-config", "MDP.cfg", "-metadir", "TMP", "Spec"], "a value that starts with D (#324)")
     # a Manyan flag no other checker has is refused, and nothing runs
     check(m.ran("-backend", "tlc", "-workers", "2", "--", "-foo", "bar", "Spec")[1] == ["-workers", "2", "-foo", "bar", "-metadir", "TMP", "Spec"], "--")
+    check(m.ran("-backend", "tlc", "--", "-metadir", "m", "Spec")[1] == ["-metadir", "m", "Spec"], "-metadir after -- (#326)")
     for flag in ["-jit", "-symbolic", "-strict", "-timeout"]:
         m.run("-backend", "tlc", flag, "Spec", status=255, says=[f"{flag} is Manyan's own"])
         check(not m.log.exists(), f"{flag} ran the checker")
