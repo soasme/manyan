@@ -173,6 +173,12 @@ int main(void) {
     manyan_ir_add(ir, manyan_ir_assume(ir, NULL, manyan_ir_assume_prove(ir, 0, NULL, goal)), 0);
     EXPECT(quiet_check(ir, &o) == MANYAN_ERROR_PARSE && manyan_error() && strstr(manyan_error(), "ASSUME ... PROVE"), "ASSUME ... PROVE assumed: %s", manyan_error() ? manyan_error() : "NULL");
     manyan_ir_free(ir);
+    ir = counter(0);   /* a constant ASSUME ... PROVE theorem as a PROPERTY: refused as TLC does, never evaluated (#452) */
+    manyan_ir_add(ir, manyan_ir_theorem(ir, "T", manyan_ir_assume_prove(ir, 0, NULL, manyan_ir_bool(ir, 1))), 0);
+    manyan_ir_model(ir, MANYAN_MODEL_PROPERTY, "T");
+    EXPECT(quiet_check(ir, &o) == MANYAN_ERROR_CONFIG && manyan_error() && strstr(manyan_error(), "theorem that TLC cannot check"),
+           "a theorem's ASSUME ... PROVE as a property: %s", manyan_error() ? manyan_error() : "NULL");
+    manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);   /* \in(a) by its name: SANY's arity check */
     manyan_ir_module(ir, "M");
     ManyanNode in = manyan_ir_int(ir, 1);
