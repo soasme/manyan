@@ -1,0 +1,149 @@
+# FuzzTLA (tlaplus/model-checker-hardening) against next-0.36's tip, TLC the
+# oracle (tests/fuzztla.py). Every pull request to a next- branch reruns
+# FuzzTLA's Manyan findings. Every six hours, and by hand, campaigns run and each new
+# disagreement becomes an issue labelled fuzztla, at most 5 a run. Scheduled
+# runs open them only while FUZZTLA_FILE below is true, and otherwise print
+# them, as a push to a fuzztla/ branch does. GitHub runs the schedule from the
+# default branch alone. Each release bumps SCHEDULED_REF and FUZZTLA_REV below.
+name: fuzztla
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      ref: { description: "Manyan's ref, SCHEDULED_REF if empty" }
+      minutes: { description: "each campaign's minutes", default: "60" }
+      create: { description: "open issues", type: boolean, default: false }
+  push:
+    branches: ["fuzztla/**"]
+  pull_request:
+    branches: ["next-*"]
+
+concurrency:
+  group: fuzztla-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # The branch that scheduled and manual runs check.
+  SCHEDULED_REF: next-0.36
+  # Bump to take FuzzTLA's new generators and findings.
+  FUZZTLA_REV: 186af4eee49de38a26283a6795d55bb07f9222c5
+  # Set to "true" once a live scheduled dry run is checked.
+  FUZZTLA_FILE: "false"
+  MINUTES: ${{ inputs.minutes || (github.event_name == 'push' && '15') || '60' }}
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
+      - uses: actions/checkout@v4
+        with: { repository: tlaplus/model-checker-hardening, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -r fuzztla/script/requirements.txt
+      - run: make manyan
+      - run: python3 tests/fuzztla.py regress
+
+  fuzz:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      # The runners are shared with every pull request's CI.
+      max-parallel: 2
+      matrix:
+        include:
+          - { name: pbt, how: pbt }
+          - { name: pbt2, how: pbt }
+          - { name: gbt, how: gbt }
+          - { name: mt, how: mt }
+          - { name: mt-temporal, how: mt-temporal }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
+      - uses: actions/checkout@v4
+        with: { repository: tlaplus/model-checker-hardening, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: fuzztla/pom.xml
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -r fuzztla/script/requirements.txt
+      - run: make manyan .obj/tla/tla2tools.jar
+      - name: Build FuzzTLA, with this Manyan as its checker
+        run: |
+          mvn --batch-mode --no-transfer-progress -q -DskipTests -f fuzztla/pom.xml package
+          mkdir -p fuzztla/target/checkers/manyan
+          cp manyan fuzztla/target/checkers/manyan/
+          echo "commit $(git rev-parse HEAD)" > fuzztla/target/checkers/manyan/VERSION
+      # The mt campaigns rewrite what an earlier pbt campaign kept.
+      - if: startsWith(matrix.how, 'mt')
+        uses: actions/cache/restore@v4
+        with:
+          path: base
+          key: fuzztla-corpus-${{ github.run_id }}
+          restore-keys: fuzztla-corpus-
+      - run: python3 tests/fuzztla.py campaign ${{ matrix.how }} corpus --minutes "$MINUTES" --base base
+      - run: python3 tests/fuzztla.py find corpus --name ${{ matrix.name }} --out found-${{ matrix.name }}.json --entries-out entries-${{ matrix.name }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzztla-${{ matrix.name }}
+          path: |
+            found-${{ matrix.name }}.json
+            corpus/config.toml
+            corpus/*.csv
+            entries-${{ matrix.name }}/
+          if-no-files-found: ignore
+      - if: matrix.name == 'pbt'
+        run: python3 tests/fuzztla.py prune corpus && mv corpus base
+      - if: matrix.name == 'pbt'
+        uses: actions/cache/save@v4
+        with:
+          path: base
+          key: fuzztla-corpus-${{ github.run_id }}
+
+  file:
+    needs: fuzz
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    # The only job that can write, and it runs nothing of FuzzTLA's.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
+      - uses: actions/checkout@v4
+        with: { repository: tlaplus/model-checker-hardening, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: fuzztla-*, path: found, merge-multiple: true }
+      - run: make manyan .obj/tla/tla2tools.jar
+      - name: Open issues for what is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CREATE: ${{ ((github.event_name == 'schedule' && env.FUZZTLA_FILE == 'true') || inputs.create == true) && '--create' || '' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          shopt -s nullglob
+          missing=0
+          for name in pbt pbt2 gbt mt mt-temporal; do
+            [ -f found/found-$name.json ] || { echo "::error::no report of $name"; missing=1; }
+          done
+          python3 tests/fuzztla.py file found/found-*.json $CREATE --run "$RUN" --versions \
+            "Manyan $(git rev-parse --short=12 HEAD), TLC 8650790, FuzzTLA ${FUZZTLA_REV:0:12}"
+          exit $missing

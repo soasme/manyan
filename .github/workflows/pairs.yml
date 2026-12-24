@@ -1,0 +1,94 @@
+# Specs that combine two features and three (tests/pairs/pairs.py), checked by
+# TLC, by Manyan in each of its modes, and by manyan-sem: weekly, on a change
+# to tests/pairs, or run by hand. The report job writes the pair coverage
+# (coverage.json) and fails on a failure tests/pairs/known.toml does not name.
+# GitHub runs the schedule from main alone; a run from main checks next-0.36.
+name: pairs
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches: ["next-*"]
+    paths: ["tests/pairs/**", ".github/workflows/pairs.yml"]
+
+concurrency:
+  group: pairs-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: manyan-sem
+          test: false
+      - run: make manyan .obj/manyan-again .obj/manyan-parallel
+      - run: mkdir bin && cp manyan .obj/manyan-again .obj/manyan-parallel .lake/build/bin/manyan-sem bin/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pairs-bin
+          path: bin
+
+  run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: pairs-bin
+          path: bin
+      - run: chmod +x bin/* && make tla-tools
+      - run: |
+          TLC="java -cp $PWD/.obj/tla/tla2tools.jar:$(echo $PWD/.obj/CommunityModules-*)/modules.jar tlc2.TLC"
+          python3 tests/pairs/pairs.py run --tlc "$TLC" --manyan bin/manyan --parallel bin/manyan-parallel --again bin/manyan-again --sem bin/manyan-sem \
+            --shard ${{ matrix.shard }}/10 --out shard-${{ matrix.shard }}.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pairs-shard-${{ matrix.shard }}
+          path: shard-*.json
+          if-no-files-found: ignore
+
+  report:
+    needs: run
+    if: always() && needs.run.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name == 'main' && 'next-0.36' || github.sha }}" }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pairs-shard-*
+          merge-multiple: true
+      # Every shard's: a shard that wrote none would leave its pairs out.
+      - run: |
+          test $(ls shard-*.json | wc -l) = 10
+          python3 tests/pairs/pairs.py report shard-*.json --out coverage.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pairs-coverage
+          path: |
+            coverage.json
+            shard-*.json
