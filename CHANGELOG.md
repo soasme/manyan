@@ -34,6 +34,9 @@
 - examples/pyspec, a frontend in Python syntax on the IR, with ports of
   tlaplus/Examples' models, each checked against its original's state
   graph (`make test-pyspec`) (#306).
+- Known issue, fixed in 0.36.0: `PROPERTY T`, where `T` is a theorem whose
+  statement is a constant `ASSUME ... PROVE`, crashes Manyan; TLC refuses
+  it as a theorem it cannot check (#452).
 
 2026-12-24 0.35.1:
 
