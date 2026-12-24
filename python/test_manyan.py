@@ -485,6 +485,24 @@ class TestIR(unittest.TestCase):
         self.assertTrue(run.error.startswith("Invariant Inv is violated."))
         self.assertEqual(len(ir.check(invariants=["x < 2"]).result.states), 3)   # options as check's
 
+    def test_int_past_64_bits(self):
+        """An int past int64 is its numeral, never truncated (#294): TLC's error, or -strict's integer."""
+        for v, inv in (2**70, ">"), (-2**70, "<"):
+            ir = manyan.IR()
+            ir.module("Big")
+            ir.extends("Integers")
+            ir.add(ir.variable("x"), 0)
+            ir.add(ir.define("Init", [], ir.op(ir.EQ, [ir.name("x"), ir.int(v)])), 0)
+            ir.add(ir.define("Next", [], ir.op(ir.EQ, [ir.op(ir.PRIME, [ir.name("x")]), ir.name("x")])), 0)
+            ir.add(ir.define("Inv", [], ir.call(inv, [ir.name("x"), ir.int(-5 if v < 0 else 5)])), 0)
+            for kind, name in (ir.INIT, "Init"), (ir.NEXT, "Next"), (ir.INVARIANT, "Inv"):
+                ir.model(kind, name)
+            self.assertIsNone(ir.error)
+            self.assertEqual(ir.check(strict=True).status, 0)
+            run = ir.check()
+            self.assertEqual(run.status, 255)
+            self.assertIn("TLC can't handle a number this big.", run.error)
+
     def test_error_at(self):
         run = self.counter(fail=True).check()
         self.assertEqual(run.status, 10)

@@ -93,6 +93,12 @@ export async function checkIR(module, calls, args) {
   for (const [name, given] of calls) {
     const codes = CALLS[name], c = [];
     const args = name === "path" ? [given[0].map((k) => (typeof k === "string" ? 0 : k)), given[0].map((k) => (typeof k === "string" ? k : null))] : [...given];
+    if (name === "int" && BigInt.asIntN(64, BigInt(args[0] ?? 0)) !== BigInt(args[0] ?? 0)) {   /* past int64: its numeral, of any size */
+      const v = BigInt(args[0]), n = m._manyan_ir_numeral(ir, str((v < 0n ? -v : v).toString())), p = alloc(4);
+      m.HEAPU32[p >> 2] = n;
+      made.push((v < 0n ? m._manyan_ir_call(ir, str("-."), 1, p) : n) >>> 0);
+      continue;
+    }
     if (name === "string") {   /* its UTF-8 bytes and their count, NUL among them */
       const bytes = new TextEncoder().encode(String(args[0] ?? "")), p = alloc(bytes.length);
       m.HEAPU8.set(bytes, p);
