@@ -12904,6 +12904,13 @@ static Value *kept_value(Env *b) {
      value for the interpreter (fast_interp).
    - a definition's value is kept with the state it was computed in, by
      how it is primed (state_def). */
+static Def enabled_mark;
+/* Whether chain in has an instance of a module, ENABLED's marks aside. */
+static int in_instanced(Inst *in) {
+    while (in && in->def == &enabled_mark) in = in->parent;
+    return in != NULL;
+}
+
 static Value *force(Env *b) {
     if (b->v && !b->stateful) return b->v;
     Value *was = kept_value(b);
@@ -12920,6 +12927,8 @@ static Value *force(Env *b) {
                 b->v = v, b->stateful = MADE_OUTER, b->state = gen_init && gen_target ? snapshot(cur_state) : NULL;
             else b->v = v, b->stateful = MADE_IN, b->made_in = states_now();
         } else if (reads == state_reads) { b->v = v; b->stateful = 0; }
+        else if (!strict && enabled_now && moving != moving_reads && in_instanced(b->ctx_inst)) b->v = v, b->stateful = 0;
+            /* as TLC, which keeps the value a prime first had in ENABLED, through an instance, for its other successors */
         else if (moving == moving_reads && !shifted && cur_state) {   /* no state, as stateless_value: nothing to keep it for */
             b->v = v;
             b->stateful = 1;
