@@ -34528,6 +34528,12 @@ static Expr *spec_call;   /* its call, through the instances the configuration r
 static int literal_def(Expr *e);
 
 static void use_specification(Expr *spec) {
+    if (spec->def->replacement) {   /* Spec <- Other, or the operator Spec names */
+        Expr *to = NEW(Expr);
+        *to = *spec;
+        to->def = spec->def->replacement;
+        spec = to;
+    }
     spec_def = spec->def;
     spec_call = spec;
     Value *v = symbolic_mode || literal_def(spec) ? NULL : constant_value(spec);   /* as TLC, a constant one is its value */
