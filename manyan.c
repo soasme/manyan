@@ -30666,10 +30666,10 @@ static int dist_join(int argc, char **argv) {
             char *name = xmalloc(len + 1);
             memcpy(name, p, len), name[len] = 0, p += len;
             uint32_t size = dist_get32(&p);
-            FILE *f = fopen(name, "wb");
+            FILE *f = *name && !last_slash(name) && strcmp(name, "..") ? fopen(name, "wb") : NULL;   /* a name, not a path */
             ok = f && fwrite(p, 1, size, f) == size && !fclose(f);
             p += size;
-            buf_add(&names, name, len + 1);
+            if (f) buf_add(&names, name, len + 1);
         }
         ManyanOptions o;
         int parsed = ok && command_options(m, args, &o) < 0;
