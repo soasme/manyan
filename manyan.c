@@ -29902,8 +29902,9 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     return r;
 }
 
-/* A level in parts whose new states fit the claim table, by the last
-   level's successors: the workers give back what does not fit, for the
+/* A level in parts whose new states fit the claim table, the first by the
+   last level's successors, each after it by the successors this level has
+   had so far: the workers give back what does not fit, for the
    search to expand alone, and a part that ran out halves the next. The
    table holds at most 16 claims a state of the level, so that a level
    after one of few states and many successors costs what its states do,

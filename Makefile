@@ -158,7 +158,7 @@ $(OBJDIR)/manyan-claims: tests/claims.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c $(LDLIBS) -o $@
 
-test-claims: $(OBJDIR)/manyan-claims
+test-claims: manyan $(OBJDIR)/manyan-claims
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-claims -workers 4" --strict
 	cd tests/claims && ../../$(OBJDIR)/manyan-claims -given-back -workers 4 Subsets.tla > /dev/null 2> given-back.out; \
 		status=$$?; out=$$(cat given-back.out); rm -f given-back.out; \
