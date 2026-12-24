@@ -670,14 +670,14 @@ property Through proved as written (tsem)
 property Ends proved as written (tsem)
 OpenArrow
 deadlock proved as written
-property Both not proved: the temporal operator -+->
-property Same not proved: X0 -+-> X0 is not of the fragment
-property Bad not proved: X0 -+-> X1 is not of the fragment
-property Bad1 not proved: X1 -+-> X1 is not of the fragment
+property Both proved (tsem)
+property Same proved (tsem)
+property Bad proved (tsem)
+property Bad1 proved (tsem)
 property Vac not proved: No -+-> x = 5 is not of the fragment
-property Lag not proved: the temporal operator -+->
-property Short not proved: the temporal operator -+->
-property Longer not proved: the temporal operator -+->
+property Lag proved (tsem)
+property Short proved (tsem)
+property Longer proved (tsem)
 property Live not proved: the temporal operator -+->
 property NoValF not proved: the temporal operator -+->
 property NoValG not proved: the temporal operator -+->
@@ -686,7 +686,7 @@ deadlock proved as written
 property P not proved: the temporal operator -+->
 OpenCycle
 deadlock proved as written
-property P not proved: x = 0 -+-> x = 1 is not of the fragment
+property P proved (tsem)
 Spliced
 invariant Here proved
 deadlock proved
