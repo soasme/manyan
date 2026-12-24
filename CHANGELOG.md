@@ -1,5 +1,10 @@
 Unreleased:
 
+- `-memory` was refused ("cannot be kept on this system") on Linux where
+  RssAnon reads 0 kB, as recent kernels' per-CPU counters can for a small
+  process on many cores. A zero is a reading; where RssAnon reads 0 the
+  memory is smaps_rollup's (Pss_Anon, else Anonymous), during the check
+  too, and only memory no source gives is refused (#292).
 - The oracle is TLC 8650790, the v1.8.0 jar rebuilt on 2026-12-24
   (tlaplus#1559): a temporal property's counterexample whose cycle comes
   back into the state it starts in goes back to that state, as `-strict`
