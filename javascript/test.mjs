@@ -232,6 +232,21 @@ const counter = (fail) => {
   assert.equal(m.status, 255);
   assert.match(m.error, /a part already/);
   console.log("PASS an IR misused");
+  for (const [v, inv] of [[2n ** 70n, ">"], [-(2n ** 70n), "<"]]) {   // past int64: its numeral, never truncated (#294)
+    const big = new IR();
+    big.module("Big");
+    big.extends("Integers");
+    big.add(big.variable("x"), 0);
+    big.add(big.define("Init", [], big.op(big.EQ, [big.name("x"), big.int(v)])), 0);
+    big.add(big.define("Next", [], big.op(big.EQ, [big.op(big.PRIME, [big.name("x")]), big.name("x")])), 0);
+    big.add(big.define("Inv", [], big.call(inv, [big.name("x"), big.int(v < 0n ? -5 : 5)])), 0);
+    big.model(big.INIT, "Init"), big.model(big.NEXT, "Next"), big.model(big.INVARIANT, "Inv");
+    assert.equal((await big.check(["-strict"])).status, 0);
+    const b = await big.check();
+    assert.equal(b.status, 255);
+    assert.match(b.error, /TLC can't handle a number this big\./);
+  }
+  console.log("PASS an IR's int past 64 bits");
   const rec = new IR();   // r = [a |-> "s"]; r' = [r EXCEPT !.a = "t\u00e9"]; Inv: r.a = "s"
   rec.module("R");
   rec.add(rec.variable("r"), 0);

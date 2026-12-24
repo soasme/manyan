@@ -48858,41 +48858,57 @@ static double limit_seconds(void) {
     return (double)(t.tv_sec - limited_at.tv_sec) + (double)(t.tv_nsec - limited_at.tv_nsec) / 1e9;
 }
 
+#define NO_MEMORY ((size_t)-1)   /* the memory cannot be read */
 #if defined(__linux__) || defined(__CYGWIN__)
-/* The bytes /proc gives process pid's key in file, 0 where it gives none. */
+#ifndef PROC_PATH   /* tests/proc.c's own */
+#define PROC_PATH(b, n, pid, file) snprintf(b, n, "/proc/%ld/%s", (long)(pid), file)
+#endif
+/* The bytes /proc gives process pid's key in file, NO_MEMORY where it gives none. */
 static size_t proc_bytes(pid_t pid, const char *file, const char *key) {
     char text[8192];
-    snprintf(text, sizeof text, "/proc/%ld/%s", (long)pid, file);
+    PROC_PATH(text, sizeof text, pid, file);
     int fd = open(text, O_RDONLY);
     ssize_t n = fd < 0 ? 0 : read(fd, text, sizeof text - 1);
     if (fd >= 0) close(fd);
     text[n > 0 ? n : 0] = 0;
     const char *at = strstr(text, key);
-    return at ? (size_t)strtoull(at + strlen(key), NULL, 10) * 1024 : 0;
+    return at ? (size_t)strtoull(at + strlen(key), NULL, 10) * 1024 : NO_MEMORY;
 }
 #endif
 
 /* The memory of process pid's own: anonymous and resident, no file's
-   pages, as a -metadir's. A page a worker shares with the search since its
-   fork is each's, or on Linux, if exact, each's in part. */
+   pages, as a -metadir's; NO_MEMORY if it cannot be read. A page a worker
+   shares with the search since its fork is each's, or on Linux, if exact,
+   each's in part. */
 static size_t process_memory(pid_t pid, int exact) {
     (void)pid, (void)exact;
 #if defined(__APPLE__)
     struct rusage_info_v0 r;
-    return proc_pid_rusage(pid, RUSAGE_INFO_V0, (rusage_info_t *)&r) ? 0 : r.ri_phys_footprint;
+    return proc_pid_rusage(pid, RUSAGE_INFO_V0, (rusage_info_t *)&r) ? NO_MEMORY : r.ri_phys_footprint;
 #elif defined(__linux__)
-    size_t n = exact ? proc_bytes(pid, "smaps_rollup", "\nPss_Anon:") : 0;
-    return n ? n : proc_bytes(pid, "status", "\nRssAnon:");
+    /* RssAnon is counted per CPU, and on many cores reads 0 for a small
+       process: then, as exact, smaps_rollup's */
+    size_t n = exact ? NO_MEMORY : proc_bytes(pid, "status", "\nRssAnon:");
+    if (n && n != NO_MEMORY) return n;
+    size_t m = proc_bytes(pid, "smaps_rollup", "\nPss_Anon:");
+    if (m == NO_MEMORY) m = proc_bytes(pid, "smaps_rollup", "\nAnonymous:");
+    return m != NO_MEMORY ? m : exact ? proc_bytes(pid, "status", "\nRssAnon:") : n;
 #elif defined(__CYGWIN__)
     return proc_bytes(pid, "status", "\nVmRSS:");   /* all it has resident */
 #elif defined(__wasm__)
     return (size_t)sbrk(0);
 #elif defined(_WIN32)
     PROCESS_MEMORY_COUNTERS m;
-    return GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m) ? m.PagefileUsage : 0;
+    return GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m) ? m.PagefileUsage : NO_MEMORY;
 #else
-    return 0;
+    return NO_MEMORY;
 #endif
+}
+
+/* Process pid's memory, 0 if it cannot be read (a worker that has exited). */
+static size_t memory_of(pid_t pid, int exact) {
+    size_t n = process_memory(pid, exact);
+    return n == NO_MEMORY ? 0 : n;
 }
 
 /* The memory of the check, its workers' and what they share once. */
@@ -48900,9 +48916,9 @@ static size_t memory_used(void) {
     size_t used = 0;
     for (int exact = 0; exact < 2; exact++) {   /* the exact count takes long: only where the other is past the budget */
         int workers = nforked;
-        used = process_memory(getpid(), exact);
+        used = memory_of(getpid(), exact);
         used -= used < memory_before ? used : memory_before;
-        for (int i = 0; i < workers; i++) used += process_memory(worker_pids[i], exact);
+        for (int i = 0; i < workers; i++) used += memory_of(worker_pids[i], exact);
 #ifdef __linux__
         struct stat file;
         if (counted_fd >= 0 && !fstat(counted_fd, &file)) used += (size_t)file.st_blocks * 512;
@@ -49171,7 +49187,7 @@ static int check_model(const ManyanOptions *o) {
     }
     time_limit = o->timeout, memory_budget = (unsigned long long)o->memory > SIZE_MAX ? SIZE_MAX : (size_t)o->memory;
     memory_before = process_memory(getpid(), 0);
-    if ((memory_budget && !memory_before) || !limits_start()) {
+    if ((memory_budget && memory_before == NO_MEMORY) || !limits_start()) {
         fprintf(stderr, "manyan: -timeout and -memory cannot be kept on this system\n");
         return MANYAN_ERROR;
     }

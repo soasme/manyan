@@ -7,6 +7,17 @@ Unreleased:
   and `-backend-pin` manage them. A download is kept only if its SHA-256
   matches the release's index, and the pin's in `tlasm.json` where it has
   one for this system (#172).
+
+2026-12-24 0.35.1:
+
+- The Python and JavaScript IR's `int` truncated an integer past 64 bits
+  (`ir.int(2**70)` was 0). Such an integer is now its numeral, of any
+  size: TLC's error by default, `-strict`'s integer (#294).
+- `-memory` was refused ("cannot be kept on this system") on Linux where
+  RssAnon reads 0 kB, as recent kernels' per-CPU counters can for a small
+  process on many cores. A zero is a reading; where RssAnon reads 0 the
+  memory is smaps_rollup's (Pss_Anon, else Anonymous), during the check
+  too, and only memory no source gives is refused (#292).
 - The oracle is TLC 8650790, the v1.8.0 jar rebuilt on 2026-12-24
   (tlaplus#1559): a temporal property's counterexample whose cycle comes
   back into the state it starts in goes back to that state, as `-strict`
@@ -83,6 +94,8 @@ Unreleased:
   `(\E q \in {} : P) ~> Q` evaluated `Q` and stopped on its error; as TLC,
   which expands the quantifier into its cases, it is now `FALSE` or `TRUE`
   (#255).
+- `mutants-sem` was not rerun: `lean/` is unchanged since v0.35.0 but for
+  its version string, and v0.35.0 passed 141/141.
 
 2026-12-23 0.35.0:
 

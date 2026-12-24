@@ -322,6 +322,9 @@ class IR:
         f = getattr(self._lib, "manyan_ir_" + name)
 
         def call(*args):
+            if name == "int" and not -2**63 <= args[0] < 2**63:   # past int64: its numeral, of any size
+                n = self.numeral(str(abs(args[0])))
+                return n if args[0] > 0 else self.call("-.", [n])
             if name == "string":   # its bytes and their count
                 b = args[0].encode()
                 return f(self._ir, b, len(b))
