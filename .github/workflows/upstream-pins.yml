@@ -1,0 +1,94 @@
+# The Makefile pins TLC as parts at fixed URLs (TLA_PARTS, each with its
+# sha256), and Apalache (APALACHE_VERSION). Every day this checks that
+# every TLC part still downloads with its checksum, that Central has no newer
+# 1.8.x snapshot than the pinned one, that the pinned snapshot is not within
+# 14 days of its expiry (the "kept until" date in the Makefile), and that
+# Apalache has no newer release. When one of them is true it opens an issue
+# labelled upstream-pin, or comments on the open one. It never edits a pin:
+# a re-pin means re-blessing against the new oracle.
+name: upstream-pins
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the pins with upstream
+        run: |
+          moved=""
+          keys=()
+          note() { moved="$moved- $1"$'\n'; keys+=("$1"); }
+          central=https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools
+
+          # 1. Every pinned TLC part downloads with its checksum.
+          rev=$(sed -n 's/^TLA_REV = //p' Makefile)
+          lib=$(sed -n 's/^TLA_LIB = //p' Makefile | sed "s|\$(TLA_REV)|$rev|")
+          parts=$(sed -n '/^TLA_PARTS = /,/[^\\]$/p' Makefile | grep -o '[^ ]*=[0-9a-f]\{64\}' | sed "s|\$(TLA_LIB)|$lib|")
+          [ -n "$rev" ] && [ -n "$parts" ] || { echo "TLA_REV or TLA_PARTS not found."; exit 1; }
+          for part in $parts; do
+            url=${part%=*}
+            want=${part##*=}
+            if curl -fsSL -o "$RUNNER_TEMP/part" "$url"; then
+              got=$(sha256sum "$RUNNER_TEMP/part" | cut -d' ' -f1)
+            else
+              got="no download"
+            fi
+            [ "$got" = "$want" ] || note "TLC part \`$url\`: pinned sha256 \`$want\`, now \`$got\`."
+          done
+
+          # 2. No newer 1.8.x snapshot on Central.
+          pinned=$(grep -o 'tla2tools-1\.8\.[0-9]*-[0-9]*\.[0-9]*-[0-9]*\.jar' Makefile | head -1 | sed 's/^tla2tools-//; s/\.jar$//')
+          line=$(curl -fsSL "$central/maven-metadata.xml" | sed -n 's|.*<version>\(1\.8\.[0-9]*-SNAPSHOT\)</version>.*|\1|p' | sort -V | tail -1)
+          newest=$(curl -fsSL "$central/$line/maven-metadata.xml" |
+            tr -d '\n ' | sed -n 's|.*<extension>jar</extension><value>\([^<]*\)</value>.*|\1|p')
+          [ -n "$pinned" ] && [ -n "$newest" ] || { echo "No pinned or newest snapshot."; exit 1; }
+          stamp() { local v=${1#*-}; echo "${v%-*}"; }
+          [[ "$(stamp "$newest")" > "$(stamp "$pinned")" ]] &&
+            note "TLC snapshot on Central: pinned \`$pinned\`, newest \`$newest\`."
+
+          # 3. The pinned snapshot expires in 14 days or less.
+          expiry=$(sed -n 's/.*kept until \([0-9-]*\).*/\1/p' Makefile | head -1)
+          [ -n "$expiry" ] || { echo "No \"kept until\" date in the Makefile."; exit 1; }
+          [[ "$(date -u +%F)" < "$(date -u -d "$expiry -14 days" +%F)" ]] ||
+            note "The pinned TLC snapshot \`$pinned\` is kept on Central until $expiry; that is 14 days away or less."
+
+          # 4. Apalache.
+          apalache_old=$(sed -n 's/^APALACHE_VERSION = //p' Makefile)
+          apalache_new=$(git ls-remote --tags https://github.com/apalache-mc/apalache |
+            sed -n 's|.*refs/tags/v\([0-9][0-9.]*\)$|\1|p' | sort -V | tail -1)
+          [ -n "$apalache_old" ] && [ -n "$apalache_new" ] || { echo "An Apalache version is empty."; exit 1; }
+          [ "$apalache_old" = "$apalache_new" ] || note "Apalache: pinned \`$apalache_old\`, latest release \`$apalache_new\`."
+
+          if [ -z "$moved" ]; then
+            echo "The pins match upstream."
+            exit 0
+          fi
+
+          body="Upstream moved:"$'\n\n'"$moved"$'\n'"A re-pin means re-blessing against the new oracle. This workflow never edits the pins."
+          open=$(gh issue list --label upstream-pin --state open --limit 1 --json number,body,comments)
+          number=$(jq -r '.[0].number // empty' <<<"$open")
+          if [ -z "$number" ]; then
+            gh label create upstream-pin --description "An upstream pin moved" --color fbca04 2>/dev/null || true
+            gh issue create --label upstream-pin --title "An upstream pin moved" --body "$body"
+            exit 0
+          fi
+          seen=$(jq -r '.[0] | .body, (.comments[].body)' <<<"$open")
+          for key in "${keys[@]}"; do
+            grep -qF -- "$key" <<<"$seen" || fresh=1
+          done
+          if [ -n "${fresh:-}" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            echo "Issue #$number already names these."
+          fi
