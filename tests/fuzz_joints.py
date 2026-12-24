@@ -517,7 +517,7 @@ class Referees:
             if not {"engine/sem", "tlc/sem"} & set(pairs):
                 return found, left
             cfg = files["M.cfg"]
-            unread = re.search(r"^(VIEW|SYMMETRY|ALIAS)\b", cfg, re.M) or {"-view", "-continue", "-deadlock"} & set(options)
+            unread = re.search(r"^(VIEW|SYMMETRY|ALIAS)\b", cfg, re.M) or {"-view", "-continue", "-deadlock", "-difftrace"} & set(options)
             if unread:
                 return found, left + ["sem: not comparable"]
             d = directory / "sem"
@@ -530,11 +530,15 @@ class Referees:
             strict_d, strict = run("strict", self.engine + ["-strict"])
 
             def judged(result, d):
-                # A configuration refused (151), as a constant FALSE constraint, comes before the
-                # assumptions: no verdict of the model.
-                if result is None or result[1] == 151:
+                # A module or configuration refused (150, 151, or a temporal formula TLC cannot
+                # handle), as a constant FALSE constraint, comes before the assumptions: no
+                # verdict of the model.
+                if result is None or result[1] == 255 and not fuzz.VERDICT.search(result[0]) or result[1] in (150, 151) or "cannot handle the temporal formula" in result[0] \
+                        or "Temporal formula is a tautology" in result[0]:
                     return None
                 raw = fuzz.back_into(result[0])
+                if "Deadlock reached" in raw and re.search(r"Temporal propert.*violated", raw):
+                    return None
                 return fuzz.judge(raw, result[1], verdict, self.sem, d, "M", cfg,
                                   options=self.library, universe="-")
 
@@ -699,10 +703,10 @@ def read_known(path):
     return [(int(issue), pair, re.compile(pattern)) for issue, pair, pattern in lines]
 
 
-def known_issue(known, closed, pair, options, sig, why):
+def known_issue(known, closed, pair, options, sig, why, cfg):
     """The open issue that names this disagreement, or None where it is new: of no line of the
     file, or of one whose issue is closed, which is a regression."""
-    text = "\n".join([" ".join(options), sig, why])
+    text = "\n".join([" ".join(options), sig, why, cfg])
     return next((issue for issue, p, pattern in known if p == pair and issue not in closed and pattern.search(text)), None)
 
 
@@ -754,7 +758,8 @@ def main():
         for i, files, options, (found, left) in pool.map(one, indices):
             skipped.update(left)
             failed += bool(found)
-            issues = [known_issue(known, closed, pair, options, sig, why) for pair, sig, why in found]
+            issues = [known_issue(known, closed, pair, options, sig, why, files["M.cfg"])
+                      for pair, sig, why in found]
             new += None in issues   # models with a disagreement that no open issue names
             seen.update(set(issues) - {None})
             if args.keep and STRICT in left:

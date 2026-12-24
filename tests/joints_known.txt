@@ -1,6 +1,6 @@
 # Disagreements of tests/fuzz_joints.py that an open issue of soasme/manyan names, one
 # line each: ISSUE PAIR PATTERN. PATTERN is searched in the model's options, the
-# signature and the first lines that differ. A disagreement on no line, or only on lines
+# signature, the first lines that differ and the configuration. A disagreement on no line, or only on lines
 # of closed issues, fails the run. A fix takes its lines out in the same pull request.
 # Keep a pattern to what only that bug prints: a wide one hides the next bug.
 222 engine/tlc must be of forms <>\[\]A or \[\]<>A
@@ -41,3 +41,7 @@
 467 engine/tlc (?m)Evaluating action property \S+ failed\. exit 255 \| [^\n]*exit 13$
 468 engine/tlc (?m)^State N: Stuttering \| State N: <
 469 engine/tlc Deadlock reached\. exit 11 \| Deadlock reached\.; Deadlock reached\.
+470 engine/sem (?s)(lean/ N|lean/ has|lean/ has every).*CONSTANT Old <- New
+471 engine/sem (?s)no error found, but lean/ has .*'states': 0, 'init': 0
+470 tlc/sem (?s)(lean/ N|lean/ has|lean/ has every).*CONSTANT Old <- New
+471 tlc/sem (?s)no error found, but lean/ has .*'states': 0, 'init': 0
