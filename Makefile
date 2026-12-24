@@ -30,11 +30,22 @@ endif
 PREFIX ?= /usr/local
 OBJDIR = .obj
 
-# TLA+ tools 1.8.0, the oracle, pinned by checksum: commit 865079098ff4 (its
-# manifest's X-Git-Revision), released 2026-12-24.
+# TLA+ tools 1.8.0, the oracle: commit a121004b223a (its manifest's
+# X-Git-Revision), released 2026-12-24. The v1.8.0 release's jar is rebuilt
+# in place at upstream commits, so tests/tla_jar.py assembles it from parts
+# at fixed URLs, each pinned by checksum: Central's snapshot of the commit
+# (TLC's classes; kept until 2027-03-24, 90 days from its timestamp) and the
+# libraries the release's jar bundles, from the commit's lib/.
 TLA_JAR = $(OBJDIR)/tla/tla2tools.jar
-TLA_URL = https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-TLA_SHA256 = 146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89
+TLA_REV = a121004b223af0c589db5ec0b128e7dc05811c10
+TLA_LIB = https://raw.githubusercontent.com/tlaplus/tlaplus/$(TLA_REV)/tlatools/org.lamport.tlatools/lib
+TLA_PARTS = \
+  https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools/1.8.0-SNAPSHOT/tla2tools-1.8.0-20261224.193118-148.jar=4c4e5b129a8c7093b9ab4bc3c99197c2417645f1baafe7ace778b565d7a85652 \
+  $(TLA_LIB)/gson/gson-2.14.0.jar=2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f \
+  $(TLA_LIB)/javax.mail/mailapi-1.6.8.jar=7e48062979926440efc304514035bff83199d9fbb34470fbc6355f0827755914 \
+  $(TLA_LIB)/javax.mail/smtp-1.6.8.jar=a4279756e05745caf682e89079516056d2be4fd4199590a508e498a4e8da9379 \
+  $(TLA_LIB)/javax.mail/javax.activation_1.1.0.v201211130549.jar=89690179f5e4e8c0963efb1a18d43f852e5334bc0bb68337eea2e78d24aad360 \
+  $(TLA_LIB)/prettier4j-0.3.2.jar=c798de2c5c19cb03ceb27b264c6a7e74bbd94e243f9a08b0f05906980369882f
 # CommunityModules on TLC's class path, as tlaplus/Examples' CI puts it,
 # give the modules of its names, such as IOUtils, their Java operators.
 COMMUNITY_REV = 202612160103
@@ -59,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net
+.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc
 
 all: manyan
 
@@ -95,7 +106,7 @@ else
 	$(CC) $(CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
 endif
 
-test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends
+test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends test-proc
 
 test-spec: manyan
 	python3 tests/spec_runner.py ./manyan --strict --verbose
@@ -164,11 +175,13 @@ $(OBJDIR)/manyan-claims: tests/claims.c $(SRC) $(HDR)
 	mkdir -p $(OBJDIR)
 	$(CC) $(CFLAGS) $(LDFLAGS) tests/claims.c manyan-std.c $(LDLIBS) -o $@
 
-test-claims: $(OBJDIR)/manyan-claims
+test-claims: manyan $(OBJDIR)/manyan-claims
 	python3 tests/spec_runner.py "$(OBJDIR)/manyan-claims -workers 4" --strict
 	cd tests/claims && ../../$(OBJDIR)/manyan-claims -given-back -workers 4 Subsets.tla > /dev/null 2> given-back.out; \
 		status=$$?; out=$$(cat given-back.out); rm -f given-back.out; \
 		test $$status = 0 && test "$$out" = "given back 0" || { echo "test-claims: exit $$status, $$out"; exit 1; }
+	cd tests/claims && start=$$(date +%s) && ../../manyan -workers 2 Narrow.tla > /dev/null && test $$(( $$(date +%s) - start )) -lt 4 \
+		|| { echo "test-claims: Narrow took 4 s or more, or failed"; exit 1; }
 	@echo "claims                     ok"
 
 # manyan.c and manyan-std.c built to link at run time, as the Python
@@ -190,6 +203,10 @@ test-worker-death: manyan
 # A check past -timeout or -memory ends itself, wherever it is.
 test-limits: manyan
 	python3 tests/limits.py ./manyan
+
+# -memory whatever Linux's /proc gives, as tests/proc.c reads it (Linux only).
+test-proc:
+	python3 tests/proc_memory.py .
 
 # -mcp's server: each tool, through one session.
 test-value-semantics: manyan
@@ -225,11 +242,36 @@ PYSPEC_VENV = $(OBJDIR)/pyspec-venv
 PYSPEC_TOOLS = pytest==9.2.0 ty==1.5.0
 PYSPEC_BIN ?= $(abspath manyan)
 PYSPEC_LIB ?= $(abspath $(LIB))
-test-pyspec: manyan $(LIB)
+PYSPEC_PYTEST = cd examples/pyspec && MANYAN_LIB=$(PYSPEC_LIB) MANYAN=$(PYSPEC_BIN) $(abspath $(PYSPEC_VENV))/bin/pytest -q -p no:cacheprovider
+pyspec-venv:
 	@test -d $(PYSPEC_VENV) || uv venv -q $(PYSPEC_VENV)
 	@uv pip install -q --python $(PYSPEC_VENV) $(PYSPEC_TOOLS)
-	cd examples/pyspec && MANYAN_LIB=$(PYSPEC_LIB) MANYAN=$(PYSPEC_BIN) $(abspath $(PYSPEC_VENV))/bin/pytest -q -p no:cacheprovider
+
+test-pyspec: manyan $(LIB) pyspec-venv
+	$(PYSPEC_PYTEST)
 	cd examples/pyspec && $(abspath $(PYSPEC_VENV))/bin/ty check --python $(abspath $(PYSPEC_VENV)) --extra-search-path ../../python
+
+# Every port of a tlaplus/Examples model against its original, fetched at the
+# commit tests/test_ports.py names. test-pyspec runs only those whose originals
+# are in the tree.
+PYSPEC_EXAMPLES_REV = ca168055339d5cbcee95b7eefcb97c1ee59f9914
+PYSPEC_EXAMPLES = $(OBJDIR)/Examples-$(PYSPEC_EXAMPLES_REV)
+$(PYSPEC_EXAMPLES):
+	rm -rf $@.tmp && git init -q $@.tmp
+	git -C $@.tmp fetch -q --depth 1 https://github.com/tlaplus/Examples $(PYSPEC_EXAMPLES_REV)
+	git -C $@.tmp checkout -q FETCH_HEAD && mv $@.tmp $@
+
+# TLAPS's module, which some originals extend for their proofs.
+PYSPEC_TLAPM_REV = c8ddc44a80b621989f96a9ee2c371301c52b109f
+PYSPEC_LIBRARY = $(OBJDIR)/tlaps-library-$(PYSPEC_TLAPM_REV)
+$(PYSPEC_LIBRARY):
+	rm -rf $@.tmp && mkdir -p $@.tmp
+	curl -fsSL -o $@.tmp/TLAPS.tla https://raw.githubusercontent.com/tlaplus/tlapm/$(PYSPEC_TLAPM_REV)/library/TLAPS.tla
+	echo "9afe54984062748a0568966434cc0945d682f8cd89fdbc38f73b5579751b0c55  $@.tmp/TLAPS.tla" | shasum -a 256 -c -
+	mv $@.tmp $@
+
+test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY)
+	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
 
 # The oracle must agree with every expected output, but where a test's
 # semantics line says it is wrong (docs/standards/output.md, 2).
@@ -312,8 +354,7 @@ test-tla-slow: manyan $(TLA_JAR) $(COMMUNITY)
 tla-tools: $(TLA_JAR) $(COMMUNITY)
 $(TLA_JAR):
 	mkdir -p $(dir $@)
-	curl -fsSL -o $@.tmp $(TLA_URL)
-	echo "$(TLA_SHA256)  $@.tmp" | shasum -a 256 -c -
+	python3 tests/tla_jar.py $@.tmp $(TLA_PARTS)
 	mv $@.tmp $@
 
 $(OBJDIR)/manyan-sanitize: $(SRC) $(HDR)

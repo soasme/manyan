@@ -92,6 +92,9 @@ reaches: workers, `-coordinator`/`-join`, `-metadir`, checkpoints,
   that its invariant stays non-vacuous. When a defect is fixed in the code,
   repair the model (`Repairs`) to match, and move the hunt to a repaired
   configuration. Models drift from `manyan.c` unless someone changes both.
+* Add each bug it found to `docs/specular.md`, one row per bug, as the page
+  says (issue, fix, release, models), and keep its models under
+  `.specular/specs/`.
 * Then tune `docs/specular-guidance.md`: add what was fixed to its known
   incidents, drop questions the suites now answer, and add what the run
   missed. Note where `tests/tla` has drifted from `manyan.c`.

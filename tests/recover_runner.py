@@ -156,15 +156,20 @@ PATH={shlex.quote(os.environ["PATH"])} exec gzip "$@"
 
 def damaged(engine, tmp):
     """Each count of the header (nstates, expanded, nlevels) made -1 is
-    refused as damaged, not read past what was allocated."""
+    refused as damaged, not read past what was allocated; so is a
+    checkpoint with one bit flipped, in the header's generated count or
+    the middle of its states."""
     run = killed(engine + EVERY + ["R"], tmp, 40)
     path = Path(tmp) / run / "checkpoint"
     good, refused = path.read_bytes(), 0
-    for offset in (36, 40, 44):
-        path.write_bytes(good[:offset] + (-1).to_bytes(4, sys.byteorder, signed=True) + good[offset + 4:])
+    damages = [good[:offset] + (-1).to_bytes(4, sys.byteorder, signed=True) + good[offset + 4:] for offset in (36, 40, 44)]
+    for offset in (66, len(good) // 2):
+        damages.append(good[:offset] + bytes([good[offset] ^ 1]) + good[offset + 1:])
+    for damage in damages:
+        path.write_bytes(damage)
         p = subprocess.run(engine + ["-recover", run, "R"], cwd=tmp, capture_output=True, text=True)
         refused += p.returncode == 255 and "it is damaged" in p.stderr
-    return refused == 3
+    return refused == len(damages)
 
 
 def let_go(engine, tmp):

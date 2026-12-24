@@ -1,5 +1,7 @@
 """Two processes share a lock. At most one is in the critical section."""
 
+from Integers import *
+
 Processes = Constant({1, 2})
 locked = Variable()
 critical = Variable()

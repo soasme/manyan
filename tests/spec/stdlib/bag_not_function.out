@@ -1,6 +1,4 @@
-Error: Evaluating assumption line 4, col 8 to line 4, col 19 of module bag_not_function failed.
-Attempted to apply the operator overridden by the Java method
-public static tlc2.value.IBoolValue tlc2.module.Bags.BagIn(tlc2.value.impl.Value,tlc2.value.impl.Value),
-but it produced the following error:
-Cannot read field "values" because "fcn" is null
+Error: Evaluating assumption line 5, col 8 to line 5, col 19 of module bag_not_function failed.
+The second argument of BagIn should be a function with a finite domain, but instead it is:
+{}
 exit 10

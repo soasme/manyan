@@ -1,2 +1,2 @@
 [src]
-exclude = ["specs"]  # specs are read, never run: their names are not Python's
+exclude = ["specs", "tests/forms"]  # specs are read, never run: their names are not Python's

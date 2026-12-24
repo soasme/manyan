@@ -10,6 +10,13 @@ at = <<0, 0>>
 State 2: <Next line 9, col 26 to line 9, col 78 of module apply_fcndef_const>
 at = <<2, 0>>
 
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 10, column 8 to line 10, column 57 in apply_fcndef_const
+1. Line 10, column 25 to line 10, column 57 in apply_fcndef_const
+2. Line 10, column 38 to line 10, column 57 in apply_fcndef_const
+3. Line 10, column 38 to line 10, column 53 in apply_fcndef_const
+
 2 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
 exit 75

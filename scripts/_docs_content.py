@@ -133,6 +133,9 @@ MD_PAGES = [
     ("reference/frontend", "Writing a Frontend for Manyan", "Reference", "reference",
      "Build a model in memory through manyan.h's IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.",
      "frontend.md", None),
+    ("reference/specular", "Specular Findings", "Reference", "reference",
+     "Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.",
+     "specular.md", None),
     ("reference/manyan-sem", "manyan-sem: Checking a Checker", "Reference", "reference",
      "manyan-sem, the reference semantics as a program, checks any model checker's counterexamples against TLA⁺.",
      "reference.md", None),
@@ -154,6 +157,9 @@ MD_PAGES = [
     ("benchmarks/apalache-gaps", "Apalache Gaps", "Benchmarks", "benchmarks",
      "What -symbolic does not yet do that Apalache 0.63.0 does, measured on Apalache's own tests.",
      "apalache-gaps.md", None),
+    ("users", "Who Uses Manyan", "Project", "get-started",
+     "Projects that run Manyan: Specular, tla-py and FuzzTLA, and how each uses it.",
+     "users.md", None),
     ("roadmap", "Roadmap", "Project", "get-started",
      "Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.",
      "roadmap.md", None),
@@ -543,6 +549,7 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         md["reference/ee-design"],
         md["reference/frontend"],
         md["reference/manyan-sem"],
+        md["reference/specular"],
         # =====================================================================
         # SECTION 4: BENCHMARKS
         # =====================================================================
@@ -555,6 +562,7 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         # =====================================================================
         # SECTION 5: PROJECT
         # =====================================================================
+        md["users"],
         md["roadmap"],
         md["changelog"],
         # =====================================================================

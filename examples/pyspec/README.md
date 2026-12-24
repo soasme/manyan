@@ -17,6 +17,8 @@ for the IR.
 a 3 gallon jug and a 5 gallon jug. Part of it:
 
 ```python
+from Integers import *
+
 big = Variable()
 small = Variable()
 
@@ -54,27 +56,27 @@ State 1: Init
   big = 0
   small = 0
 
-State 2: FillBig, line 13
+State 2: FillBig, line 15
   big = 5
   small = 0
 
-State 3: BigToSmall, line 30
+State 3: BigToSmall, line 32
   big = 2
   small = 3
 
-State 4: EmptySmall, line 25
+State 4: EmptySmall, line 27
   big = 2
   small = 0
 
-State 5: BigToSmall, line 29
+State 5: BigToSmall, line 31
   big = 0
   small = 2
 
-State 6: FillBig, line 13
+State 6: FillBig, line 15
   big = 5
   small = 2
 
-State 7: BigToSmall, line 30
+State 7: BigToSmall, line 32
   big = 4
   small = 3
 
@@ -92,64 +94,125 @@ not run on Windows.
 
 ## What is supported
 
+A spec is one module or several. Each definition ends in one `return`, and a
+name is defined before it is used, as in TLA+. Two things differ from Python:
+tuples count from 1, and a `for` binds a name over a TLA+ set, not over a
+Python iterable.
+
+### Modules
+
+| Spec | TLA+ |
+|---|---|
+| `from Naturals import *`, `from Sequences import Len` | `EXTENDS`: Naturals, Integers, Sequences, FiniteSets, TLC, Bags |
+| `from M import *`, `from M import Op, x` | `EXTENDS M`, the module `M.py` beside this one; only what is imported can be named |
+| `import M as L` | `L == INSTANCE M` |
+| `L = instance("M", c=e, v=w)` | `L == INSTANCE M WITH c <- e, v <- w` |
+| `instance("M", c=e)` alone | `INSTANCE M WITH c <- e` |
+| `def L(x): return instance("M", c=x)` | `L(x) == INSTANCE M WITH c <- x` |
+| `L.Op(a)`, `L(x).Op(a)` | `L!Op(a)`, `L(x)!Op(a)` |
+
+Numbers need `from Naturals import *` or `Integers`, and unary minus needs
+`Integers`.
+
+### Statements
+
 | Spec | TLA+ |
 |---|---|
 | `x = Variable()` | `VARIABLE x` |
-| `N = Constant(3)` | `CONSTANT N`, assigned 3 |
-| `def Init():` and `def Next():` | the initial predicate and the next-state relation, both required |
-| `def Enter(p): return ...` | `Enter(p) == ...` |
-| `Enter(p)`, `Next()` | `Enter(p)`, `Next` |
-| `x_next` | `x'` |
-| `and`, `or`, `not` | `/\`, `\/`, `~` |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | `=`, `#`, `<`, `<=`, `>`, `>=` |
-| `+`, `-`, `*`, `//`, `%` | `+`, `-`, `*`, `\div`, `%` |
-| integers, `True`, `False`, strings | the same values |
-| `{1, 2}`, `set()`, `x in S`, `x not in S` | `{1, 2}`, `{}`, `x \in S`, `x \notin S` |
-| `{x for x in S if P}` | `{x \in S : P}` |
-| `all(P for x in S)`, `any(P for x in S)` | `\A x \in S : P`, `\E x \in S : P` |
-| `all(P for x in S if Q)` | `\A x \in S : Q => P` |
-| `any(P for x in S if Q)` | `\E x \in S : Q /\ P` |
+| `N = Constant()`, `N = Constant(3)` | `CONSTANT N`, assigned by the model or here |
+| `Name = e` | `Name == e` |
+| `f = {x: ... f[x - 1] ... for x in S}` | `f[x \in S] == ...` |
+| `def Op(p, q): return e` | `Op(p, q) == e`; a parameter the body calls is an operator; `Op` may call itself |
+| `name = e` or `def` before `return` | `LET ... IN` |
+| `assume(P)` | `ASSUME P` |
+
+### Expressions
+
+| Spec | TLA+ |
+|---|---|
+| `x_next`, `prime(e)`, `unchanged(x, y)` | `x'`, `e'`, `UNCHANGED <<x, y>>` |
+| `and`, `or`, `not`, `implies(a, b)`, `equiv(a, b)` | `/\`, `\/`, `~`, `=>`, `<=>` |
+| `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in` | `=`, `#`, `<`, `<=`, `>`, `>=`, `\in`, `\notin` |
+| `+`, `-`, `*`, `//`, `%`, `**` | `+`, `-`, `*`, `\div`, `%`, `^` |
+| `range(a, b + 1)` | `a..b` |
+| integers, `True`, `False`, strings, `BOOLEAN`, `STRING` | the same values |
+| `{1, 2}`, `set()` | `{1, 2}`, `{}` |
+| `S \| T`, `S & T`, `S.difference(T)`, `S.issubset(T)` | `\cup`, `\cap`, `\`, `\subseteq` |
+| `union(S)`, `subsets(S)`, `product(S, T)` | `UNION S`, `SUBSET S`, `S \X T` |
+| `{x for x in S if P}`, `{f(x) for x in S}` | `{x \in S : P}`, `{f(x) : x \in S}` |
+| `all(P for x in S if Q)`, `any(P for x in S if Q)` | `\A x \in S : Q => P`, `\E x \in S : Q /\ P` |
+| `any(P for x in S for y in T)`, `any(any(P for y in T) for x in S)` | `\E x \in S, y \in T : P`, `\E x \in S : \E y \in T : P`, which TLC enumerates in another order |
+| `for a, b in S` | `<<a, b>> \in S` |
+| `choose(x for x in S if P)`, `choose(lambda v: P)` | `CHOOSE x \in S : P`, `CHOOSE v : P` |
+| `{x: e for x in S}`, `{(x, y): e for x in S for y in T}` | `[x \in S \|-> e]`, `[x \in S, y \in T \|-> e]` |
+| `f[a]`, `f[a, b]`, `domain(f)`, `functions(S, T)` | `f[a]`, `f[a, b]`, `DOMAIN f`, `[S -> T]` |
+| `{**f, k: v, j: w}` | `[f EXCEPT ![k] = v, ![j] = w]` |
+| `prior`, `{**f, k: {**prior, j: v}}` | `@`, `[f EXCEPT ![k][j] = v]` |
+| `{"a": 1}`, `r.a`, `records(a=S)` | `[a \|-> 1]`, `r.a`, `[a : S]` |
 | `(a, b)`, `t[1]` | `<<a, b>>`, `t[1]`, the first element |
-| `{"name": "a"}`, `r["name"]` | `[name \|-> "a"]`, `r.name` |
-| `unchanged(x, y)` | `UNCHANGED <<x, y>>` |
-| `@invariant` | `INVARIANT` in the model |
-| `@temporal`, `always(P)`, `eventually(P)` | `PROPERTY` in the model, `[]P`, `<>P` |
-| `WF_vars(Next())` at the top level | the spec `Init /\ [][Next]_vars /\ WF_vars(Next)`, where `vars` is every variable |
+| `a if c else b`, `case((c, a), (d, b), other=e)` | `IF c THEN a ELSE b`, `CASE c -> a [] d -> b [] OTHER -> e` |
+| `lambda x: e` | `LAMBDA x : e` |
+| `concat(s, t)`, `maps_to(k, v)`, `override(f, g)` | `s \o t`, `k :> v`, `f @@ g` |
+| `bag_add(B, C)`, `bag_remove(B, C)`, `bag_within(B, C)` | `B (+) C`, `B (-) C`, `B \sqsubseteq C` |
 
-Each definition is one `return`, after an optional docstring. Define a name
-before you use it, as in TLA+. A primed variable is the variable's name and
-`_next`, so no other name can end in `_next`.
+### Temporal formulas
 
-Two things differ from Python. Tuples count from 1. A `for` in `all` or `any`
-binds a name over a TLA+ set, not over a Python iterable.
+| Spec | TLA+ |
+|---|---|
+| `always(P)`, `eventually(P)`, `leads_to(P, Q)` | `[]P`, `<>P`, `P ~> Q` |
+| `step(A, v)`, `angle(A, v)`, `enabled(A)` | `[A]_v`, `<<A>>_v`, `ENABLED A` |
+| `WF(v, A)`, `SF(v, A)` | `WF_v(A)`, `SF_v(A)` |
+
+A name that Python or this language keeps for itself takes one `_`: `in_` is
+TLA+'s `in`, and `from_` is `from`.
+
+### The model
+
+A spec of one model can say it itself: `def Init():`, `def Next():`,
+`@invariant`, `@temporal`, and `WF_vars(Next())` for the spec
+`Init /\ [][Next]_vars /\ WF_vars(Next)`, where `vars` is every variable.
+
+A `models.py` beside the modules states one model or more, as a `.cfg` does:
+
+```python
+model("MCInnerFIFO", module="MCInnerFIFO", specification="Spec", invariants=["TypeInvariant"],
+      constraints=["qConstraint"], constants={"Message": {ModelValue("m1")}, "qLen": 3})
+```
+
+Its arguments are `module`, `init`, `next`, `specification`, `invariants`,
+`properties`, `constraints`, `action_constraints`, `postconditions`,
+`symmetry`, `view`, `alias`, `check_deadlock`, `constants` and `replace`
+(`CONSTANT Jug <- MCJug`).
 
 ## What is not supported
 
-manyan-pyspec rejects these with the line and column:
+manyan-pyspec rejects these with the file, line and column:
 
-- statements other than the ones above: assignment inside a `def`, `if`, `for`,
-  `while`, `import`, `class` and the rest
-- `is`, chained comparisons such as `0 <= x < 3`, `/`, `**`
-- lists, list and dict comprehensions, `{f(x) for x in S}`, slices, attributes
-- `lambda`, `:=`, conditional expressions, floats, `None`
-- default, keyword and `*` arguments
-
-The demo also leaves out much of TLA+: functions and `EXCEPT`, union and the
-other set operators, `CHOOSE`, `LET`, `IF`, `CASE`, strong fairness, the
-standard modules past `Integers`, more than one module, and any command line
-option of Manyan's.
+- statements other than the ones above: `if`, `for`, `while`, `class` and the rest
+- `is`, chained comparisons such as `0 <= x < 3`, `/`
+- lists and list comprehensions, slices, `:=`, floats, `None`
+- default and `*` arguments, and keywords other than those of `records`, `case` and `instance`
+- mutual recursion, `LOCAL`, constants that are operators, and theorems
 
 Where the IR falls short of what this front end needs, there is an issue:
 
-- Integers past 64 bits go through `numeral`, because `IR.int` cuts them to 0
-  ([#294](https://github.com/soasme/manyan/issues/294)). A constant below -2^63
-  cannot be given at all
+- A constant below -2^63 cannot be given at all
   ([#295](https://github.com/soasme/manyan/issues/295)), and one past 64 bits
   crashes without `-strict`
   ([#296](https://github.com/soasme/manyan/issues/296)).
 - An error that names no line: an invariant that is not a state predicate, a
   parameterized `Init`, `Next`, invariant or property, and a deadlock
   ([#297](https://github.com/soasme/manyan/issues/297)).
+
+## Ports of tlaplus/Examples
+
+[`specs/`](specs) holds ports of
+[tlaplus/Examples](https://github.com/tlaplus/Examples) models, written by
+hand from the TLA+, under its [licence](specs/LICENSE.md). Each is checked
+against its original in Manyan's text front end: the same verdict, violated
+property, state counts, depth, trace and, up to 100,000 states, the same state
+graph with its actions. The counts must also be those the Examples manifest
+records, and `models.py` must state what the `.cfg` states.
 
 ## Develop
 
@@ -160,7 +223,9 @@ make test-pyspec
 ```
 
 It runs the tests with pytest on this repository's own Python package and
-library, then `ty check`. Both come from `uv`.
+library, then `ty check`. Both come from `uv`. `make test-pyspec-ports` fetches
+tlaplus/Examples and checks every port; CI runs it on a push to `main`.
 
-Each example has a twin in TLA+ text under [`tests/tla`](tests/tla). The tests
-check that both give the same verdict, state counts and trace.
+Each demo spec has a twin in TLA+ text under [`tests/tla`](tests/tla), and
+[`tests/forms`](tests/forms) has specs that use every form above, each with a
+twin that must give the same state graph.

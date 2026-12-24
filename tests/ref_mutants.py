@@ -7,7 +7,8 @@ mutant the proofs reject (an error in another file than the one changed)
 is caught by them; one that breaks its own file is a bad mutant. A
 mutant's text may be a list, each part changed alike.
 The source is restored after each. Arguments keep only the mutants whose
-names hold one of them. Exits 1 if one survives."""
+names hold one of them, and MUTANTS_SHARD=I/N every Nth from the Ith.
+Exits 1 if one survives."""
 import os, pathlib, re, subprocess, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 L = str(root / 'lean')
@@ -362,6 +363,8 @@ def failing():
 specs = subprocess.run(['git', 'ls-files', '*.tla', ':!tests/lint'], cwd=root, capture_output=True, text=True).stdout.split()
 only = sys.argv[1:]
 MUTANTS = [m for m in MUTANTS if not only or any(o in m[0] for o in only)]
+shard = os.environ.get('MUTANTS_SHARD')   # I/N: every Nth mutant from the Ith, a job of CI's matrix
+if shard: MUTANTS = MUTANTS[int(shard.split('/')[0])::int(shard.split('/')[1])]
 
 # Every mutant applies, before any is built: a run that stops halfway leaves a mutant's ref.
 MUTANTS = [(n, f, a, b) if isinstance(a, list) else (n, f, [a], [b]) for n, f, a, b in MUTANTS]

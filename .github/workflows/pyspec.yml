@@ -1,0 +1,24 @@
+# Every port of a tlaplus/Examples model in examples/pyspec, through the IR,
+# against its original through the text front end. make test runs a small
+# subset on each pull request; this runs them all, on a push to main.
+name: pyspec
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+
+concurrency:
+  group: pyspec-${{ github.run_id }}
+
+permissions:
+  contents: read
+
+jobs:
+  ports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: make test-pyspec-ports

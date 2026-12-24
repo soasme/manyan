@@ -173,6 +173,12 @@ int main(void) {
     manyan_ir_add(ir, manyan_ir_assume(ir, NULL, manyan_ir_assume_prove(ir, 0, NULL, goal)), 0);
     EXPECT(quiet_check(ir, &o) == MANYAN_ERROR_PARSE && manyan_error() && strstr(manyan_error(), "ASSUME ... PROVE"), "ASSUME ... PROVE assumed: %s", manyan_error() ? manyan_error() : "NULL");
     manyan_ir_free(ir);
+    ir = counter(0);   /* a constant ASSUME ... PROVE theorem as a PROPERTY: refused as TLC does, never evaluated (#452) */
+    manyan_ir_add(ir, manyan_ir_theorem(ir, "T", manyan_ir_assume_prove(ir, 0, NULL, manyan_ir_bool(ir, 1))), 0);
+    manyan_ir_model(ir, MANYAN_MODEL_PROPERTY, "T");
+    EXPECT(quiet_check(ir, &o) == MANYAN_ERROR_CONFIG && manyan_error() && strstr(manyan_error(), "theorem that TLC cannot check"),
+           "a theorem's ASSUME ... PROVE as a property: %s", manyan_error() ? manyan_error() : "NULL");
+    manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);   /* \in(a) by its name: SANY's arity check */
     manyan_ir_module(ir, "M");
     ManyanNode in = manyan_ir_int(ir, 1);
@@ -192,7 +198,9 @@ int main(void) {
     const char *first = manyan_ir_error(ir);
     EXPECT(first && strstr(first, "a part already"), "the first error: %s", first ? first : "NULL");
     EXPECT(!manyan_ir_int(ir, 2) && manyan_ir_error(ir) == first, "a call after an error made a node");
+    memset(&r, 0xAA, sizeof r);
     EXPECT(quiet_check(ir, &o) == MANYAN_ERROR && manyan_error() && !strcmp(manyan_error(), first), "a misused builder checked");
+    EXPECT(!r.length && r.violated && !r.violated[0] && r.generated == -1, "a misused builder's result unwritten");
     manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);
     ManyanNode bogus[] = {12345};
@@ -216,6 +224,10 @@ int main(void) {
     manyan_ir_module(ir, "M");
     manyan_ir_nested(ir, "N");
     EXPECT(!manyan_ir_module(ir, "P") && manyan_ir_error(ir), "a module begun in a nested one");
+    manyan_ir_free(ir);
+    ir = manyan_ir_new(MANYAN_IR_VERSION);
+    manyan_ir_module(ir, "A");
+    EXPECT(!manyan_ir_module(ir, "A") && manyan_ir_error(ir) && strstr(manyan_ir_error(ir), "A twice"), "a module name twice");
     manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);
     ManyanNode p = manyan_ir_param(ir, "p", 0);

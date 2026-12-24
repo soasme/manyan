@@ -8,6 +8,11 @@ holder = (l_1 :> None @@ l_2 :> None)
 State 2: <Next line 7, col 39 to line 7, col 92 of module typed_model_values_types_tlc>
 holder = (l_1 :> p_1 @@ l_2 :> None)
 
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 8 to line 8, column 46 in typed_model_values_types_tlc
+1. Line 8, column 25 to line 8, column 46 in typed_model_values_types_tlc
+
 2 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
 exit 75
