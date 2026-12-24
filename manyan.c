@@ -35681,6 +35681,9 @@ typedef struct TF {
 
 static TF **eventualities;
 static int neventualities;
+/* Under a view, the state predicates S of the negated property's conjuncts
+   []S, which hold on every tableau node. */
+static List view_always;
 /* The F and G of each -+-> translated, their state predicates at the first
    state: G's can fail there only where F is satisfiable, which a state
    satisfying F's shows (empty_prefixes). */
@@ -35694,6 +35697,7 @@ static int tf_ht_size, tf_count, tf_no_intern;
 
 static void tf_reset(void) {
     neventualities = 0;
+    view_always = (List){0};
     natoms = 0;
     tf_count = 0;
     nwhiles = 0;
@@ -36708,7 +36712,8 @@ static int nfairs;
    successors, regenerated once without printing, as TLC generated them
    once, with their fingerprints, the action atoms on the step to each
    (2 if it holds, else 1), at natoms each, and so the fairness's steps,
-   at nfairs each. */
+   at nfairs each. Under a view the state atoms too, on the successor
+   itself. */
 typedef struct { int n; uint64_t *fp; signed char *holds, *fair; } Successors;
 static Successors *real_succ;   /* each state's, for the atoms set up */
 static int nreal_succ;
@@ -36774,8 +36779,18 @@ static Successors *real_successors(int s) {
     for (int k = 0; k < n; k++) {
         Value **next = (Value **)real_found.v[k];
         fp[k] = fingerprint(next, state_depth(s) + 1);
-        for (int i = 0; i < natoms; i++)
-            if (atoms[i]->action && atoms[i]->index == i) holds[(size_t)k * (size_t)natoms + (size_t)i] = (signed char)(holds_at(atoms[i], s, next) ? 2 : 1);
+        for (int i = 0; i < natoms; i++) {
+            if (atoms[i]->index != i || (!atoms[i]->action && !view_expr)) continue;
+            int v;
+            if (atoms[i]->action) v = holds_at(atoms[i], s, next);
+            else {   /* at the successor, as TLC finds it */
+                int64_t level = cur_level;
+                cur_level = state_depth(s) + 1;
+                v = holds_in(atoms[i]->atom, atoms[i]->c, next, NULL);
+                cur_level = level;
+            }
+            holds[(size_t)k * (size_t)natoms + (size_t)i] = (signed char)(v ? 2 : 1);
+        }
         for (int f = 0; f < nfairs; f++)
             fair[(size_t)k * (size_t)nfairs + (size_t)f] = (signed char)holds_from(fairs[f].step, fairs[f].c, s, next);
     }
@@ -37255,6 +37270,30 @@ static int real_step_admits(int n, int s, Successors *r, int k) {
     return 1;
 }
 
+/* Collects view_always from the negated property f. */
+static void collect_view_always(TF *f, int always) {
+    if (f->op == TF_AND) collect_view_always(f->a, always), collect_view_always(f->b, always);
+    else if (f->op == TF_ALWAYS) collect_view_always(f->a, 1);
+    else if (f->op == TF_ATOM && always && !f->action) list_add(&view_always, (Value *)f);
+}
+
+/* Under a view TLC adds a successor's edge only if the successor itself
+   satisfies those, not only the state kept for its view: the first of s's
+   real steps to the state `to`, from step k on, that satisfies them and
+   n's actions, or -1. */
+static int view_step(int n, int s, Successors *r, int to, int k) {
+    for (; k < r->n; k++) {
+        if (r->fp[k] != state_fp(to) || !real_step_admits(n, s, r, k)) continue;
+        int i = 0;
+        for (; i < view_always.n; i++) {
+            TF *t = (TF *)view_always.v[i];
+            if ((r->holds[(size_t)k * (size_t)natoms + (size_t)t->index] == 2) == t->neg) break;
+        }
+        if (i == view_always.n) return k;
+    }
+    return -1;
+}
+
 /* Whether the step from s to `to`, the state graph's step e of s if e
    is not negative, can satisfy tableau node n's actions: under symmetry
    or a view, some step of s to a state with to's fingerprint, or s
@@ -37561,6 +37600,7 @@ static void pnode_steps(int p, const int *edges, int n, int stutter) {
         for (int k = 0; k < tnodes[t].nsucc; k++) {   /* in TLC's order */
             int u = tnodes[t].succ[k];
             if (!tnode_admits(u, target)) continue;
+            if (view_expr && target != s && view_step(t, s, real_successors(s), target, 0) < 0) continue;
             if (3 * m + 3 > steps_cap) steps_found = xrealloc(steps_found, sizeof(int) * (size_t)(steps_cap = 2 * steps_cap + 18));
             steps_found[3 * m] = pnode_find(target, u, 1);
             steps_found[3 * m + 1] = action;
@@ -37646,11 +37686,18 @@ static int fair_enabled(Fair *f, int s) { return holds_from(f->enabled, f->c, s,
 /* Whether a step of s to `to`, from tableau node n, is one of f's
    action: under symmetry or a view, some step of s to a state with to's
    fingerprint that is, and satisfies n's actions as tnode_step does, the
-   same step both (another would make a cycle no behavior takes). */
+   same step both (another would make a cycle no behavior takes). Under a
+   view the step is one view_step gives. */
 static int fair_step(Fair *f, int s, int to, int n) {
     if (to == STUTTER) return 0;
     if (!nsymmetry && !view_expr) return holds_from(f->step, f->c, s, state_values(to));
     Successors *r = real_successors(s);
+    if (view_expr) {
+        for (int k = view_step(n, s, r, to, 0); k >= 0; k = view_step(n, s, r, to, k + 1)) {
+            if (r->fair[(size_t)k * (size_t)nfairs + (size_t)(f - fairs)]) return 1;
+        }
+        return 0;
+    }
     for (int k = 0; k < r->n; k++)
         if (r->fp[k] == state_fp(to) && r->fair[(size_t)k * (size_t)nfairs + (size_t)(f - fairs)] && real_step_admits(n, s, r, k)) return 1;
     return 0;
@@ -38943,6 +38990,7 @@ static TF *live_setup(int p) {
     for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf_again(fair_rest[i], fair_rest_c[i], 0), neg);
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
+    if (view_expr) collect_view_always(neg, 0);
     atom_cache_reset();
     return live_negated = neg;
 }
