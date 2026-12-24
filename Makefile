@@ -98,10 +98,10 @@ endif
 test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends
 
 test-spec: manyan
-	python3 tests/spec_runner.py ./manyan --strict
-	python3 tests/spec_runner.py "./manyan -workers 4" --strict
+	python3 tests/spec_runner.py ./manyan --strict --verbose
+	python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
 	rm -f $(OBJDIR)/served && mkdir -p $(OBJDIR)
-	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict
+	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
 
 # What a check found (ManyanOptions.result) is what it printed.
