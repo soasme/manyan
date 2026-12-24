@@ -240,6 +240,7 @@ PYSPEC_LIBRARY = $(OBJDIR)/tlaps-library-$(PYSPEC_TLAPM_REV)
 $(PYSPEC_LIBRARY):
 	rm -rf $@.tmp && mkdir -p $@.tmp
 	curl -fsSL -o $@.tmp/TLAPS.tla https://raw.githubusercontent.com/tlaplus/tlapm/$(PYSPEC_TLAPM_REV)/library/TLAPS.tla
+	echo "9afe54984062748a0568966434cc0945d682f8cd89fdbc38f73b5579751b0c55  $@.tmp/TLAPS.tla" | shasum -a 256 -c -
 	mv $@.tmp $@
 
 test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY)

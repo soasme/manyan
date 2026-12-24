@@ -121,7 +121,7 @@ Numbers need `from Naturals import *` or `Integers`, and unary minus needs
 | `x = Variable()` | `VARIABLE x` |
 | `N = Constant()`, `N = Constant(3)` | `CONSTANT N`, assigned by the model or here |
 | `Name = e` | `Name == e` |
-| `f = {x: ... f[x - 1] ... for x in S}` | `f[x \\in S] == ...` |
+| `f = {x: ... f[x - 1] ... for x in S}` | `f[x \in S] == ...` |
 | `def Op(p, q): return e` | `Op(p, q) == e`; a parameter the body calls is an operator; `Op` may call itself |
 | `name = e` or `def` before `return` | `LET ... IN` |
 | `assume(P)` | `ASSUME P` |
@@ -131,19 +131,19 @@ Numbers need `from Naturals import *` or `Integers`, and unary minus needs
 | Spec | TLA+ |
 |---|---|
 | `x_next`, `prime(e)`, `unchanged(x, y)` | `x'`, `e'`, `UNCHANGED <<x, y>>` |
-| `and`, `or`, `not`, `implies(a, b)`, `equiv(a, b)` | `/\\`, `\\/`, `~`, `=>`, `<=>` |
-| `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in` | `=`, `#`, `<`, `<=`, `>`, `>=`, `\\in`, `\\notin` |
-| `+`, `-`, `*`, `//`, `%`, `**` | `+`, `-`, `*`, `\\div`, `%`, `^` |
+| `and`, `or`, `not`, `implies(a, b)`, `equiv(a, b)` | `/\`, `\/`, `~`, `=>`, `<=>` |
+| `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in` | `=`, `#`, `<`, `<=`, `>`, `>=`, `\in`, `\notin` |
+| `+`, `-`, `*`, `//`, `%`, `**` | `+`, `-`, `*`, `\div`, `%`, `^` |
 | `range(a, b + 1)` | `a..b` |
 | integers, `True`, `False`, strings, `BOOLEAN`, `STRING` | the same values |
 | `{1, 2}`, `set()` | `{1, 2}`, `{}` |
-| `S \| T`, `S & T`, `S.difference(T)`, `S.issubset(T)` | `\\cup`, `\\cap`, `\\`, `\\subseteq` |
-| `union(S)`, `subsets(S)`, `product(S, T)` | `UNION S`, `SUBSET S`, `S \\X T` |
-| `{x for x in S if P}`, `{f(x) for x in S}` | `{x \\in S : P}`, `{f(x) : x \\in S}` |
-| `all(P for x in S if Q)`, `any(P for x in S if Q)` | `\\A x \\in S : Q => P`, `\\E x \\in S : Q /\\ P` |
-| `for a, b in S` | `<<a, b>> \\in S` |
-| `choose(x for x in S if P)`, `choose(lambda v: P)` | `CHOOSE x \\in S : P`, `CHOOSE v : P` |
-| `{x: e for x in S}`, `{(x, y): e for x in S for y in T}` | `[x \\in S \|-> e]`, `[x \\in S, y \\in T \|-> e]` |
+| `S \| T`, `S & T`, `S.difference(T)`, `S.issubset(T)` | `\cup`, `\cap`, `\`, `\subseteq` |
+| `union(S)`, `subsets(S)`, `product(S, T)` | `UNION S`, `SUBSET S`, `S \X T` |
+| `{x for x in S if P}`, `{f(x) for x in S}` | `{x \in S : P}`, `{f(x) : x \in S}` |
+| `all(P for x in S if Q)`, `any(P for x in S if Q)` | `\A x \in S : Q => P`, `\E x \in S : Q /\ P` |
+| `for a, b in S` | `<<a, b>> \in S` |
+| `choose(x for x in S if P)`, `choose(lambda v: P)` | `CHOOSE x \in S : P`, `CHOOSE v : P` |
+| `{x: e for x in S}`, `{(x, y): e for x in S for y in T}` | `[x \in S \|-> e]`, `[x \in S, y \in T \|-> e]` |
 | `f[a]`, `f[a, b]`, `domain(f)`, `functions(S, T)` | `f[a]`, `f[a, b]`, `DOMAIN f`, `[S -> T]` |
 | `{**f, k: v, j: w}` | `[f EXCEPT ![k] = v, ![j] = w]` |
 | `prior`, `{**f, k: {**prior, j: v}}` | `@`, `[f EXCEPT ![k][j] = v]` |
@@ -151,8 +151,8 @@ Numbers need `from Naturals import *` or `Integers`, and unary minus needs
 | `(a, b)`, `t[1]` | `<<a, b>>`, `t[1]`, the first element |
 | `a if c else b`, `case((c, a), (d, b), other=e)` | `IF c THEN a ELSE b`, `CASE c -> a [] d -> b [] OTHER -> e` |
 | `lambda x: e` | `LAMBDA x : e` |
-| `concat(s, t)`, `maps_to(k, v)`, `override(f, g)` | `s \\o t`, `k :> v`, `f @@ g` |
-| `bag_add(B, C)`, `bag_remove(B, C)`, `bag_within(B, C)` | `B (+) C`, `B (-) C`, `B \\sqsubseteq C` |
+| `concat(s, t)`, `maps_to(k, v)`, `override(f, g)` | `s \o t`, `k :> v`, `f @@ g` |
+| `bag_add(B, C)`, `bag_remove(B, C)`, `bag_within(B, C)` | `B (+) C`, `B (-) C`, `B \sqsubseteq C` |
 
 ### Temporal formulas
 

@@ -165,8 +165,9 @@ class Loader:
 class Translator:
     """One module's units, emitted into the IR."""
 
-    def __init__(self, ir: manyan.IR, loader: Loader, module: Module):
-        self.ir, self.loader, self.module = ir, loader, module
+    def __init__(self, ir: manyan.IR, loader: Loader, module: Module, root: bool):
+        # root: of the module checked, with no model() to name its Init and Next
+        self.ir, self.loader, self.module, self.root = ir, loader, module, root
         self.scope: dict[str, Symbol] = {}  # what is defined so far
         self.standard: dict[str, str] = {}  # the spec's name of a standard operator: TLA+'s
         self.local: list[str] = []  # parameters, bound names and LET's, innermost last
@@ -388,6 +389,9 @@ class Translator:
                 self.instance(s, s.name, params, call)
                 self.local.clear()
                 return []
+        # Manyan refuses Init(p) too, but says no line
+        if s.args.args and self.root and s.name in ("Init", "Next"):
+            raise self.error(s, "Init and Next take no parameters")
         if s.args.args and s.decorator_list:
             raise self.error(s, "an invariant and a temporal property take no parameters")
         recursive = any(isinstance(n, ast.Name) and n.id == s.name for b in s.body for n in ast.walk(b))
@@ -841,7 +845,7 @@ def build(source: str, path: Path | None = None, model: dict[str, ast.expr] | No
     decorated: list[tuple[int, str]] = []
     translators = []
     for module in order:
-        translator = Translator(ir, loader, module)
+        translator = Translator(ir, loader, module, module is root and model is None)
         decorated += translator.units()
         translators.append(translator)
     top = translators[0]
@@ -855,9 +859,6 @@ def build(source: str, path: Path | None = None, model: dict[str, ast.expr] | No
                 if name not in top.scope:
                     raise SpecError(1, 1, f"a spec needs def {name}()", root.shown)
             decorated += [(ir.INIT, "Init"), (ir.NEXT, "Next")]
-        for name in ("Init", "Next"):
-            if name in top.scope and top.scope[name].arity:  # Manyan refuses this too, but says no line
-                raise SpecError(1, 1, "Init and Next take no parameters", root.shown)
         for statement, name in decorated:
             ir.model(statement, name)
     else:

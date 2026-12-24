@@ -104,8 +104,9 @@ def test_columns_count_characters():
 
 @pytest.mark.parametrize("name", ["Init", "Next"])
 def test_init_and_next_take_no_parameters(name):
-    with pytest.raises(SpecError, match="no parameters"):
+    with pytest.raises(SpecError, match="no parameters") as raised:
         build(SPEC.replace(f"def {name}()", f"def {name}(p)"))
+    assert (raised.value.line, raised.value.col) == ({"Init": 3, "Next": 6}[name], 1)
 
 
 def test_missing_next():

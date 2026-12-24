@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from functools import cache
 from pathlib import Path
 
@@ -36,8 +37,11 @@ RUN = [key for key, (directory, name, _) in PORTS.items() if EXAMPLES or (VENDOR
 
 
 def found(kind: str, first: Path, second: str, graph: bool = True) -> dict:
-    ran = subprocess.run([sys.executable, str(HERE / "found.py"), kind, str(first), second, "graph" if graph else ""],
-                         capture_output=True, text=True, timeout=600)
+    # the dump's directory is this process's, which also lives when the check is killed
+    with tempfile.TemporaryDirectory() as scratch:
+        dump = str(Path(scratch) / "graph") if graph else ""
+        ran = subprocess.run([sys.executable, str(HERE / "found.py"), kind, str(first), second, dump],
+                             capture_output=True, text=True, timeout=600)
     assert ran.returncode == 0, ran.stderr
     return json.loads(ran.stdout)
 
@@ -73,7 +77,10 @@ def test_port(key, tmp_path):
     module = ast.literal_eval(model["module"])
     assert stated_by_model(model) == stated_by_cfg((ORIGINALS / directory / f"{name}.cfg").read_text())
     recorded = manifest(directory.parts[0])[f"specifications/{key}.cfg"]
-    graph = recorded.get("distinctStates", 0) <= GRAPHED
+    states = recorded.get("distinctStates")
+    if states is None:  # not recorded: count them before graphing them
+        states = found("port", SPECS / directory, name, graph=False)["distinct"]
+    graph = states <= GRAPHED
     port = found("port", SPECS / directory, name, graph)
     assert port == original(directory, name, module, tmp_path, graph=graph)
     assert not graph or port["graph"]

@@ -1,13 +1,13 @@
 """One check in a process of its own, which a crash or a timeout cannot take the tests
-down with: `found.py port DIR NAME` or `found.py original TLA CFG`, and print as JSON all
-it found but where, as the locations are each source's own."""
+down with: `found.py port DIR NAME DUMP` or `found.py original TLA CFG DUMP`, DUMP a file for the
+state graph or "", and print as JSON all it found but where, as the locations are each
+source's own."""
 
 import hashlib
 import json
 import re
 import resource
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -32,24 +32,23 @@ def graph_of(dump: str) -> str:
 
 # A dump of a model gone wrong can have no end: no file grows past this.
 LARGEST = 1 << 29
+MEMORY = 1 << 31
 
 
 def main(kind: str, first: str, second: str, graph: str) -> None:
     resource.setrlimit(resource.RLIMIT_FSIZE, (LARGEST, LARGEST))
-    with tempfile.TemporaryDirectory() as scratch:
-        report(kind, first, second, graph, Path(scratch) / "graph")
-
-
-def report(kind: str, first: str, second: str, graph: str, dump: Path) -> None:
-    options: dict = {"no_te_spec": 1} | ({"dump": str(dump), "dump_actions": 1} if graph == "graph" else {})
+    dump = Path(graph) if graph else None
+    options: dict = {"no_te_spec": 1, "memory": MEMORY} | ({"dump": graph, "dump_actions": 1} if graph else {})
     if kind == "port":
         run = check_model(Path(first), second, **options)
     else:
         run = manyan.check(Path(first), config=second, **options)
     r = run.result
     assert r is not None, run.output
+    if dump:
+        assert dump.stat().st_size < LARGEST, "the state graph was cut short"
     print(json.dumps({
-        "graph": hashlib.sha256(graph_of(dump.read_text()).encode()).hexdigest() if dump.exists() else None,
+        "graph": hashlib.sha256(graph_of(dump.read_text()).encode()).hexdigest() if dump else None,
         "status": run.status, "error": run.error if run.status not in (0, 12, 13) else None,
         # a violated formula is named by where it is, which is each source's own
         "violated": [re.sub(r"line .* of module (\w+)", r"a formula of \1", v) for v in r.violated], "generated": r.generated, "distinct": r.distinct, "depth": r.depth, "loop": r.loop,
