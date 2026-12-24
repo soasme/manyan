@@ -1317,7 +1317,8 @@ heartbeats. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
 `Append` and `\o` give (`Spec/TlaSeq.lean`; `tests/prove/SeqFacts`). Where `grind` fails,
 integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 `*`, `\div` and `%` (by a literal divisor), the orders and `IF`, and
-closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). A step it cannot prove is left
+closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). Last, each `IF a = b` is Lean's
+`if`, so a `CASE` on the condition picks a branch (`tests/prove/IfStep`). A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
 rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
 its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
