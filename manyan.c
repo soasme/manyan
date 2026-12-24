@@ -27958,6 +27958,8 @@ static int next_emit(void) {
                 if (continued_trace("invariant", invariants[bad].name, st)) return 1;
             } else {
                 reported_trace(expanding, st, cur_action);
+                /* as after an error of a step: a finite counterexample of the temporal checks, printed */
+                if (ntemporal_props) note_expanded(expanding), live_cut_in(expanding + 1);
                 violation = MANYAN_VIOLATION_SAFETY;
                 return 1;
             }
@@ -27993,6 +27995,8 @@ static int next_emit(void) {
                 if (continued_trace("invariant", invariants[bad].name, st)) return 1;
             } else {
                 reported_trace(expanding, st, cur_action);
+                /* as after an error of a step: a finite counterexample of the temporal checks, printed */
+                if (ntemporal_props) note_expanded(expanding), live_cut_in(expanding + 1);
                 violation = MANYAN_VIOLATION_SAFETY;
                 return 1;
             }
