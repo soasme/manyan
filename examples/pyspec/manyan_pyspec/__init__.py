@@ -240,6 +240,10 @@ class Translator:
                                 value=ast.Call(func=ast.Name(id="Variable"), args=[], keywords=[])):
                     self.add(s, "variable", self.declare(s, name, Symbol("variable")))
                 case ast.Assign(targets=[ast.Name(id=name)],
+                                value=ast.Call(func=ast.Name(id="Constant"), args=[], keywords=[ast.keyword(
+                                    arg="arity", value=ast.Constant(value=int(arity)))])) if arity > 0:
+                    self.add(s, "constant", self.declare(s, name, Symbol("operator")), arity)
+                case ast.Assign(targets=[ast.Name(id=name)],
                                 value=ast.Call(func=ast.Name(id="Constant"), args=args, keywords=[])) \
                         if len(args) <= 1:
                     tla = self.declare(s, name, Symbol("constant"))
