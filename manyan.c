@@ -50568,6 +50568,14 @@ static void tl_die(const char *fmt, ...) {
     exit(MANYAN_ERROR);
 }
 
+/* The text of the manifest at path, or NULL if there is none: one that
+   cannot be read is an error, never taken for no manifest (#322). */
+static char *tl_read_manifest(const char *path) {
+    char *text = read_file(path);
+    if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
+    return text;
+}
+
 static char *tl_cat(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -51258,13 +51266,6 @@ static Json *tl_new_dependency(const char *url, const char *tag, const char **na
 
 /* manyan -add URL[@TAG], -remove NAME, -lock [-locked] and -sync
    [-locked | -frozen], in the current directory's project. */
-/* The text of the manifest at path, or NULL if there is none: one that
-   cannot be read is an error, never taken for no manifest (#322). */
-static char *tl_read_manifest(const char *path) {
-    char *text = read_file(path);
-    if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
-    return text;
-}
 
 static int tlasm_command(int argc, char **argv) {
 #if FORKS
