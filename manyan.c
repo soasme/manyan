@@ -35596,6 +35596,11 @@ static int setup_model(void) {
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
+            if (it->op == '<' && !d->nparams) {   /* as TLC, C <- TRUE is C = TRUE */
+                const char *to = S(it->target);
+                Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
+                if (built) it->op = '=', it->value = built;
+            }
             if (it->op == '=' && it->args) d->value = table_add(d, it);
             else if (it->op == '=') {
                 d->value = it->value;
