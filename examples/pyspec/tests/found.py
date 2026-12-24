@@ -61,6 +61,8 @@ def main(kind: str, first: str, second: str, graph: str) -> None:
         "graph": hashlib.sha256(graph_of(dump.read_text()).encode()).hexdigest() if dump else None,
         "status": run.status, "error": run.error if run.status not in (0, 12, 13) else None,
         "violated": [named(v) for v in r.violated],
+        # PrintT's tuples and strings: all that a model of assumptions alone has to say
+        "printed": [line for line in run.output.splitlines() if line.startswith(("<<", '"'))],
         "generated": r.generated, "distinct": r.distinct, "depth": r.depth, "loop": r.loop,
         "states": [{k: show(v) for k, v in state.items()} for state in r.states],
         "steps": [[a["name"], {k: show(v) for k, v in a.get("context", {}).items()}] for a in r.actions],
