@@ -1315,9 +1315,13 @@ partial def specProof (γ : Ctx) (T : List String) (closed : String) (l : Live) 
       s!"fun b {pat} => {goalPf s!"{steps} b {" ".intercalate (args.map (·.2))}"}")
   | _ => none
 
+/-- The depth a big module's terms need: its definitions are a list literal whose
+elaboration (`rfl`, a quoted `simp` set) recurses once or more for each of them. -/
+def recDepth (n : Nat) : String := if n > 100 then s!"set_option maxRecDepth {32 * n} in\n" else ""
+
 /-- `flat_ok`, `flatOk?` of `m` a part at a time (`flatOk?_parts`): each
 instance unit's parts, then the units around them. -/
-def flatOkLean (m : Module) : String := Id.run do
+def flatOkLean (m : Module) (nd : Nat) : String := Id.run do
   let k := "mods.length"
   let mut out := s!"
 theorem bad_eq : m.instances.flatMap (instSubsts mods {k}) ++ hidExt mods {k} m = bad := by decide +kernel
@@ -1374,7 +1378,7 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by decide +kernel)
     start := p + 1
   let close := String.ofList (List.replicate cuts.length ')')
   return out ++ s!"
-theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
+{recDepth nd}theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
   rw [show units m = {shape}((units m).drop {start}){close} from rfl]
   exact {proof}(by decide +kernel){close}
 
@@ -1459,9 +1463,9 @@ def m0 : Module :=
 def mods0 : List Module := [
   {",\n  ".intercalate (mods0.map moduleLit)}]
 
-theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
+{recDepth D.length}theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
 
-theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
+{recDepth D.length}theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
 
 theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
 " else ""}{if spliced then s!"
@@ -1470,7 +1474,7 @@ in its place, as flattening takes no module with instances extended. -/
 def m0 : Module :=
   {moduleLit m0}
 
-theorem m_eq : Spec.Model.splice mods m0 = m := by rfl
+{recDepth D.length}theorem m_eq : Spec.Model.splice mods m0 = m := by rfl
 
 theorem spliced : Spec.Model.splices? mods (mods.length - 1) m0 = true := by decide +kernel
 " else ""}
@@ -1528,7 +1532,7 @@ theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide 
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-{if split then flatOkLean m else ""}
+{if split then flatOkLean m D.length else ""}
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
@@ -2138,7 +2142,7 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax \"unfold_defs\" \" [\" Lean.Parser.Tactic.simpLemma,* \"]\" (Lean.Parser.Tactic.location)? : tactic
-macro_rules
+{recDepth lemmas.length}macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
     `(tactic| simp (config := \{ decide := true }) only [{", ".intercalate lemmas}, $ls,*] $[$loc]?)
 
