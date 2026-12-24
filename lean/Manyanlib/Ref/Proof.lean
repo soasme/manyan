@@ -1459,9 +1459,9 @@ def m0 : Module :=
 def mods0 : List Module := [
   {",\n  ".intercalate (mods0.map moduleLit)}]
 
-theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
+theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
-theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
 theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
 " else ""}{if spliced then s!"
@@ -1470,7 +1470,7 @@ in its place, as flattening takes no module with instances extended. -/
 def m0 : Module :=
   {moduleLit m0}
 
-theorem m_eq : Spec.Model.splice mods m0 = m := by rfl
+theorem m_eq : Spec.Model.splice mods m0 = m := by kernel_rfl
 
 theorem spliced : Spec.Model.splices? mods (mods.length - 1) m0 = true := by decide +kernel
 " else ""}

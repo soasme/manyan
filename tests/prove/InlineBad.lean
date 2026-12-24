@@ -132,9 +132,9 @@ def mods0 : List Module := [
   [.op "+" [.name "Low", .name "High"],
    .name "K"])] }]
 
-theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
+theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
-theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
 theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
 
