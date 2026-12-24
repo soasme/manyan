@@ -7,7 +7,9 @@
 
 A module is read (Static.lean: steps, unread steps), written as Lean
 (`manyan-sem prove`) and compiled; a theorem is proved whole when its
-`<Thm>_holds` rests on no `sorryAx`.  Run from the repository root with
+`<Thm>_holds` rests on no axiom beyond TRUSTED, as `tests/prove/check.sh`
+has it.  A missing `sorryAx` proves nothing: Lean keeps a declaration the
+kernel rejects (one naming a theorem that timed out) as an axiom.  Run from the repository root with
 `lean` on PATH and LEAN_PATH naming the built Manyanlib.
 """
 import json, os, re, subprocess, sys, tempfile, threading, time
@@ -15,6 +17,7 @@ import json, os, re, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC_CAP, GEN_CAP, COMPILE_CAP = 120, 120, 1800
 STATIC_MB, COMPILE_MB = 2500, 12000
+TRUSTED = {"propext", "Classical.choice", "Quot.sound"}
 COLS = ["kw", "theorems", "steps", "unread", "generated", "tla_calls", "bare_sorry", "comments"]
 
 
@@ -69,7 +72,7 @@ def module(rel, corpus, lib, tmp):
     code, row["compile_s"], row["compile_mb"] = sh(["lean", "-M", str(COMPILE_MB), gen], COMPILE_CAP, os.path.join(tmp, "compile"))
     log = read(os.path.join(tmp, "compile"))
     axioms = dict(re.findall(r"'(?:\S+\.)?(\S+)_holds' depends on axioms: \[(.*)\]", log))
-    row["proved"] = sorted(n for n, a in axioms.items() if "sorryAx" not in a)
+    row["proved"] = sorted(n for n, a in axioms.items() if set(a.split(", ")) <= TRUSTED)
     row["theorem_names"] = names
     row["open_steps"] = log.count("declaration uses 'sorry'") + log.count("declaration uses `sorry`")
     row["errors"] = len(re.findall(r"^\S+:\d+:\d+: error", log, re.M))
