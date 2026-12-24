@@ -265,6 +265,11 @@ def pin(m):
         subprocess.run(["git", *args], cwd=repo, env=git, check=True, capture_output=True)
     m.run("-add", f"file://{repo}", cwd=proj, says=["util"])
     check(json.loads((proj / "tlasm.json").read_text())["backends"] == pinned, "-add dropped backends")
+    # another system's hash is kept only for the same release's archive (#319)
+    other = {"tlc": {"version": "2.0.0", "release": "20261201", "sha256": {"other-os": "ab" * 32}}}
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": other}))
+    m.run("-backend-pin", "tlc@2.0.0", cwd=proj)
+    check(json.loads((proj / "tlasm.json").read_text())["backends"] == {"tlc": pinned["tlc"]}, "an older release's hash kept")
     m.run("-backend-pin", "nope", cwd=proj, status=255, says=["no nope"])
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": []}))
     m.run("-backend", "tlc", "spec/Spec", cwd=proj, status=255, says=['"backends" is not an object'])

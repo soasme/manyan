@@ -51751,7 +51751,8 @@ static void bk_pin_write(const char *name, const char *version) {
     if (!b) b = tl_json('o'), tl_set(m, "backends", b);
     if (b->kind != 'o') tl_die("%s: \"backends\" is not an object", path);
     Json *old = json_get(b, name), *p = tl_json('o'), *h = tl_json('o');
-    Json *oh = old && old->kind == 'o' && json_str(old, "version") && !strcmp(json_str(old, "version"), c.version) ? json_get(old, "sha256") : NULL;
+    const char *ov = old && old->kind == 'o' ? json_str(old, "version") : NULL, *orel = ov ? json_str(old, "release") : NULL;
+    Json *oh = ov && !strcmp(ov, c.version) && orel && !strcmp(orel, c.release) ? json_get(old, "sha256") : NULL;   /* of this archive: same release (#319) */
     for (int i = 0; oh && oh->kind == 'o' && i < oh->n; i++) if (oh->v[i]->kind == 's') tl_set(h, oh->keys[i], oh->v[i]);   /* other systems' */
     tl_set(h, bk_target(), tl_string(c.sha));
     tl_set(p, "version", tl_string(c.version)), tl_set(p, "release", tl_string(c.release)), tl_set(p, "sha256", h);
