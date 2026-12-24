@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-LABEL = "fuzztla"
+LABELS = ("fuzztla", "bug")
 # Tests of FuzzTLA's Manyan findings that fail, each with its issue.
 # #171: TLC overflows Java's stack on the deep CHOOSE chain and exits 255.
 STILL_OPEN = {"manyan-035-" + v for v in ("repro", "v2", "v3", "v4", "v5", "v6", "v7")}
@@ -455,6 +455,14 @@ def known_findings(fz):
             yield test.name, None, ((test / (module + ".tla")).read_text(), (test / config).read_text())
 
 
+def next_milestone(repo):
+    """The open milestone of the lowest version: the next release's."""
+    out = subprocess.run(["gh", "api", "repos/%s/milestones?state=open" % repo, "-q", ".[].title"],
+                         check=True, capture_output=True, text=True).stdout.split()
+    versions = [t for t in out if re.fullmatch(r"\d+(\.\d+)*", t)]
+    return min(versions, key=lambda t: tuple(map(int, t.split("."))), default=None)
+
+
 def file(a):
     fz = a.fuzztla.resolve()
     checkers = Checkers(fz, a.manyan, a.tlc)
@@ -470,6 +478,8 @@ def file(a):
                        [k for k in issues if not k[1] and k[2]])
         known += [(where, f["signature"]) for where, f in run if f]
     print("known:", ", ".join(where for where, _ in known) or "none")
+    milestone = next_milestone(a.repo)
+    print("labels %s, milestone %s" % (", ".join(LABELS), milestone or "none"))
     created = 0
     for f in findings:
         same = next((where for where, s in known if duplicate(f["signature"], s)), None)
@@ -484,7 +494,8 @@ def file(a):
         text = body(f, a.versions, a.run)
         print("== %s\n%s" % (title(f), text))
         if a.create:
-            subprocess.run(["gh", "issue", "create", "-R", a.repo, "--label", LABEL, "--title", title(f),
+            subprocess.run(["gh", "issue", "create", "-R", a.repo, *(x for l in LABELS for x in ("--label", l)),
+                            *(("--milestone", milestone) if milestone else ()), "--title", title(f),
                             "--body-file", "-"], input=text, text=True, check=True)
     print("%d %s" % (created, "filed" if a.create else "would be filed (dry run)"))
 
