@@ -7,3 +7,6 @@ model("TwoPhase", module="TwoPhase", specification="TPSpec", invariants=["TPType
 
 model("2PCwithBTM", module="2PCwithBTM", specification="Spec", invariants=["TypeOK", "Consistency"],
       constants={"RM": {ModelValue("rm1"), ModelValue("rm2"), ModelValue("rm3")}, "RMMAYFAIL": True, "TMMAYFAIL": True})
+
+model("PaxosCommit", module="PaxosCommit", specification="PCSpec", invariants=["PCTypeOK"],
+      constants={"RM": {ModelValue("r1"), ModelValue("r2")}, "Acceptor": {ModelValue("a1"), ModelValue("a2"), ModelValue("a3")}, "Majority": {{ModelValue("a1"), ModelValue("a2")}, {ModelValue("a1"), ModelValue("a3")}, {ModelValue("a2"), ModelValue("a3")}}, "Ballot": {0, 1}})
