@@ -222,6 +222,20 @@ out: it writes no trace exploration spec, and refuses `-fmt`, `-lint`,
 A check copies what it needs out of the builder. One builder can be
 checked any number of times, and grown between checks.
 
+A module the IR extends or instantiates and does not build is a standard
+module, or one of TLC's `-DTLA-Library`, given as a Java property in
+`properties` (`"TLA-Library=dir"`; directories, jars and zips separated
+by `:`, `;` on Windows). A frontend that mixes its own nodes with a
+hand-written `PyLib.tla`:
+
+```python
+ir.extends("PyLib")   # PyLib.tla in ./lib
+run = ir.check(properties=["TLA-Library=lib"])
+```
+
+An IR run has no spec file, so it reads no module beside one, and no
+`tlasm_modules/` on its own: give that directory in `TLA-Library` too.
+
 ## Errors and traces in the frontend's terms
 
 Every message that names a location names the frontend's, as the trace
