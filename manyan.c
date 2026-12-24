@@ -51612,6 +51612,10 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
             break;
         }
         if (family == 1) {
+            if (*f != '-') {   /* an option's value, as -config MDP.cfg's (#324) */
+                bk_push(&a, f);
+                continue;
+            }
             for (int k = 0; bk_own[k]; k++) if (!strcmp(f, bk_own[k])) bk_die("%s is Manyan's own, which %s has no counterpart of; nothing was run", f, name);
             if (f[1] == 'D') bk_die("%s is a Java option: set JAVA_TOOL_OPTIONS=%s for a Java checker; nothing was run", f, f);
             if (i + 1 < argc - 1 && !strcmp(f, "-metadir")) metadir = argv[i + 1];

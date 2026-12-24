@@ -126,6 +126,7 @@ def tlc_family(m):
     check(m.ran("-backend", "tlc", "-metadir", "m", "-noTE", "Spec")[1] == ["-metadir", "m", "-noGenerateSpecTE", "Spec"], "-metadir, -noTE")
     check(m.ran("-backend", "tlc-rs", "Spec")[1] == ["-metadir", "TMP", "Spec"], "tlc-rs's states go to the scratch directory too")
     m.run("-backend", "tlc", "-Dk=v", "Spec", status=255, says=["JAVA_TOOL_OPTIONS"])
+    check(m.ran("-backend", "tlc", "-config", "MDP.cfg", "Spec")[1] == ["-config", "MDP.cfg", "-metadir", "TMP", "Spec"], "a value that starts with D (#324)")
     # a Manyan flag no other checker has is refused, and nothing runs
     check(m.ran("-backend", "tlc", "-workers", "2", "--", "-foo", "bar", "Spec")[1] == ["-workers", "2", "-foo", "bar", "-metadir", "TMP", "Spec"], "--")
     for flag in ["-jit", "-symbolic", "-strict", "-timeout"]:
