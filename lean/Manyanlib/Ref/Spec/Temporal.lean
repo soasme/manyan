@@ -16,6 +16,12 @@ temporal scope gives each name that means a temporal formula what it means
 of a behavior, of its arguments; a name bound to no temporal formula is
 `none` there, and `den` reads it.
 
+Where TLA⁺ leaves the value open, `tden` is `False` (so its negation
+`True`): a `CASE` of several guards true, or of none and no `OTHER`; a
+`RECURSIVE` temporal operator no finite expansion fixes; an operator it
+does not read (`-+->`, `\EE`); an operator not temporal applied to a
+temporal argument; an atom of no Boolean value. Every bridge excludes
+these (`caseArm`, `tsemOk?`, `valsOk?`, `propAtomOk?`).
 -/
 namespace Manyanlib.Ref.Spec
 universe u
