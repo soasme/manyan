@@ -144,7 +144,7 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 | S3-CR-D-7 | #348 | Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields. | PR #371 | PR open | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-23 | #350 | `-workers 2` or `-workers 4` can be dozens of times slower on a narrow-then-wide state graph. | PR #364 | unreleased | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-25 | #351 | One flipped bit in a checkpoint file can crash `-recover` or silently change counts. | PR #366 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-25 | #351 | One flipped bit in a checkpoint file can crash `-recover` or silently change counts. | PR #366 | unreleased | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-33 | #352 | The vacuity lint gives no warning for a top-level implication property whose antecedent is false initially. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-34 | #353 | The vacuity lint misses a dead call of a parametrised action when other calls fire. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-35 | #354 | `-strict` refuses `\\AA` properties although the release notes say they are checked. | not started | not fixed | `.specular/specs/features-0.35.0/` |
