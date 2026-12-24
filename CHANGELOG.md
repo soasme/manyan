@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-24 0.35.1:
 
 - The Python and JavaScript IR's `int` truncated an integer past 64 bits
   (`ir.int(2**70)` was 0). Such an integer is now its numeral, of any
@@ -84,6 +84,8 @@ Unreleased:
   `(\E q \in {} : P) ~> Q` evaluated `Q` and stopped on its error; as TLC,
   which expands the quantifier into its cases, it is now `FALSE` or `TRUE`
   (#255).
+- `mutants-sem` was not rerun: `lean/` is unchanged since v0.35.0 but for
+  its version string, and v0.35.0 passed 141/141.
 
 2026-12-23 0.35.0:
 
