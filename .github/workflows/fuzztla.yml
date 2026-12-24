@@ -1,7 +1,8 @@
 # FuzzTLA (tlaplus/model-checker-hardening) against next-0.36's tip, TLC the
 # oracle (tests/fuzztla.py). Every pull request reruns FuzzTLA's Manyan
 # findings. Every six hours, and by hand, campaigns run and each new
-# disagreement becomes an issue labelled fuzztla, at most 5 a run. Scheduled
+# disagreement becomes an issue labelled fuzztla and bug, in the next
+# release's milestone, at most 5 a run (tests/fuzztla_file.py). Scheduled
 # runs open them only while FUZZTLA_FILE below is true, and otherwise print
 # them, as a push to a fuzztla/ branch does. GitHub runs the schedule from the
 # default branch alone. Each release bumps SCHEDULED_REF and FUZZTLA_REV below.
@@ -47,6 +48,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
+      - run: python3 tests/fuzztla_file.py
       - run: make manyan
       - run: python3 tests/fuzztla.py regress
 
