@@ -12,7 +12,9 @@ import hashlib
 import json
 import os
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -73,18 +75,22 @@ class Project:
     def manifest(self, deps):
         (self.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, "dependencies": deps}))
 
-    def run(self, *args, status=0, says=(), cwd=None):
-        p = subprocess.run([self.manyan, *args], cwd=cwd or self.dir, env=ENV, capture_output=True, text=True)
+    def run(self, *args, status=0, says=(), cwd=None, limit=None):
+        def cap():   # a file-size limit, whose write fails as a full disk's does
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+        p = subprocess.run([self.manyan, *args], cwd=cwd or self.dir, env=ENV, capture_output=True, text=True,
+                           preexec_fn=cap if limit else None)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
             check(s in out, f"{args}: no {s!r} in:\n{out}")
         return out
 
-    def fails(self, *args, says):
+    def fails(self, *args, says, limit=None):
         """args fail saying says, and change nothing."""
         before = self.files()
-        self.run(*args, status=255, says=says)
+        self.run(*args, status=255, says=says, limit=limit)
         check(self.files() == before, f"{args} failed but changed the project")
 
     def files(self):
@@ -290,6 +296,56 @@ def sync(manyan, base):
     p.run("-sync", says=["+ lib v1.1.0"])
 
 
+def unreadable(manyan, base):
+    """A manifest or lock that cannot be read is not an absent one: nothing changes."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+    p.run("-sync")
+    before = p.files()
+    for name in ["tlasm.json", "tlasm.lock"]:
+        (p.dir / name).chmod(0)
+        if os.access(p.dir / name, os.R_OK):   # root reads it
+            (p.dir / name).chmod(0o644)
+            continue
+        for args in [("-sync",), ("-sync", "-locked"), ("-lock",), ("-add", lib.url), ("-remove", "lib")]:
+            p.run(*args, status=255, says=[f"{name}: cannot read it"])
+        (p.dir / name).chmod(0o644)
+        check(p.files() == before, f"an unreadable {name} changed the project")
+
+
+def undeletable(manyan, base):
+    """A module file that cannot be removed fails the command, which changes nothing."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+    p.run("-sync")
+    modules = p.dir / "tlasm_modules"
+    (modules / "Stray.tla").write_text(module("Stray"))
+    modules.chmod(0o555)
+    if os.access(modules, os.W_OK):   # root removes it
+        modules.chmod(0o755)
+        return
+    p.fails("-sync", says=["cannot remove tlasm_modules/Stray.tla"])
+    p.fails("-remove", "lib", says=["cannot remove tlasm_modules/"])
+    modules.chmod(0o755)
+
+
+def full_disk(manyan, base):
+    """A write that fails part-way through a sync leaves no new module beside the old lock."""
+    base.mkdir()
+    pk = Repo(base, "pk")
+    pk.commit({"FA.tla": module("FA", "Val == 1"), "FB.tla": module("FB", "Val2 == 10")}, "v1.0.0")
+    pk.commit({"FA.tla": module("FA", "Val == 2"), "FB.tla": module("FB", "Val2 == 20") + "(* " + "x" * (3 << 20) + " *)\n"}, "v1.1.0")
+    p = Project(manyan, base, "p", {"pk": {"git": pk.url, "version": "1.0.0"}})
+    p.run("-sync")
+    p.manifest({"pk": {"git": pk.url, "version": "1.1.0"}})
+    p.fails("-sync", says=["cannot write tlasm_modules/FB.tla"], limit=1 << 20)
+    p.run("-sync", says=["pk v1.1.0"])
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -405,7 +461,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, full_disk, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:

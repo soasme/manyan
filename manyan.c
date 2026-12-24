@@ -29904,23 +29904,28 @@ static int run_level(int lo, int hi, int per, size_t n, int job) {
     return r;
 }
 
-/* A level in parts whose new states fit the claim table, by the last
-   level's successors: the workers give back what does not fit, for the
+/* A level in parts whose new states fit the claim table, the first by the
+   last level's successors, each after it by those of the part before: the
+   workers give back what does not fit, for the
    search to expand alone, and a part that ran out halves the next. The
    table holds at most 16 claims a state of the level, so that a level
    after one of few states and many successors costs what its states do,
    not what all the states found do. */
 static int expand_level(int lo, int hi) {
     double g = growth > 1 ? growth : 1;
-    int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : hi - lo;
-    if (part < 1) part = 1;   /* a state of more successors than claims: those that do not fit are given back */
+    int halved = 0;
     for (int at = lo; at < hi;) {
+        int part = (double)max_claims / (4 * g) < hi - lo ? (int)((double)max_claims / (4 * g)) : hi - lo;
+        if ((part >>= halved) < 1) part = 1;   /* a state of more successors than claims: those that do not fit are given back */
         int end = hi - at > part ? at + part : hi;
         size_t want = (size_t)(4 * (end - at) * g), n = 4096;
         while (n < want && n < max_claims && n < 16 * (size_t)(hi - lo)) n *= 2;
+        int64_t before = generated;
         int status = run_level(at, end, BATCH, n, EXPAND);
         if (status || exit_requested) return status;
-        if (atomic_load(&control->starved) && part > BATCH * nworkers) part /= 2;
+        if (atomic_load(&control->starved) && part > BATCH * nworkers) halved++;
+        g = (double)(generated - before) / (end - at);   /* this level's successors, not the last level's */
+        if (g < 1) g = 1;
         at = end;
     }
     return 0;
@@ -30942,6 +30947,15 @@ static uint64_t checkpoint_off(const Buf *r, size_t off) {
     return off < gone ? off : off + wgone;
 }
 
+static uint64_t cp_s1, cp_s2;   /* Fletcher sums of the bytes of a checkpoint, as written; they end it */
+static void cp_sum(const void *p, size_t n) {
+    for (const unsigned char *b = p; n--; b++) cp_s2 += cp_s1 += *b;
+}
+static size_t cp_fwrite(const void *p, size_t size, size_t n, FILE *f) {
+    cp_sum(p, size * n);
+    return fwrite(p, size, n, f);
+}
+
 static void checkpoint_write(int next) {
     if (!checkpoint_path) checkpoint_path = run_file(checkpoint_gzip ? "checkpoint.gz" : "checkpoint"), checkpoint_tmp = run_file("checkpoint.tmp");
     char *path = checkpoint_path, *tmp = checkpoint_tmp;
@@ -30956,44 +30970,47 @@ static void checkpoint_write(int next) {
 #endif
     FILE *f = checkpoint_open(tmp, 1, checkpoint_gzip);
     int ok = f != NULL;
+    cp_s1 = cp_s2 = 0;
     if (ok) {
-        ok &= fwrite(&h, sizeof h, 1, f) == 1;
-        for (int i = 0; i < nstrs; i++) ok &= fwrite(&strs[i].len, sizeof(int), 1, f) == 1 && fwrite(strs[i].s, 1, (size_t)strs[i].len, f) == (size_t)strs[i].len;
+        ok &= cp_fwrite(&h, sizeof h, 1, f) == 1;
+        for (int i = 0; i < nstrs; i++) ok &= cp_fwrite(&strs[i].len, sizeof(int), 1, f) == 1 && cp_fwrite(strs[i].s, 1, (size_t)strs[i].len, f) == (size_t)strs[i].len;
         for (int i = 0; i < nstates; i++) {
             StateRec r = states[i];
             uint64_t off = checkpoint_off(&store, state_off(i));
             r.off_lo = (uint32_t)off, r.off_hi_action = (r.off_hi_action & ~0xffu) | (uint32_t)(off >> 32 & 0xff);
-            ok &= fwrite(&r, sizeof r, 1, f) == 1;
+            ok &= cp_fwrite(&r, sizeof r, 1, f) == 1;
         }
         size_t wgone = workers_gone();
-        ok &= fwrite(store.s + gone_low, 1, store.n - gone_low, f) == store.n - gone_low;
-        ok &= fwrite(store.s + store.cap + wgone, 1, high - wgone, f) == high - wgone;
-        ok &= fwrite(vals.s, 1, vals.n, f) == vals.n && fwrite(vals.s + vals.cap, 1, vhigh, f) == vhigh;
-        ok &= fwrite(level_at, sizeof(int), (size_t)nlevels, f) == (size_t)nlevels;
+        ok &= cp_fwrite(store.s + gone_low, 1, store.n - gone_low, f) == store.n - gone_low;
+        ok &= cp_fwrite(store.s + store.cap + wgone, 1, high - wgone, f) == high - wgone;
+        ok &= cp_fwrite(vals.s, 1, vals.n, f) == vals.n && cp_fwrite(vals.s + vals.cap, 1, vhigh, f) == vhigh;
+        ok &= cp_fwrite(level_at, sizeof(int), (size_t)nlevels, f) == (size_t)nlevels;
         for (uint64_t i = 0; i < h.interned; i++) {
             uint64_t off = checkpoint_off(&vals, ioff[i]);
-            ok &= fwrite(&off, sizeof off, 1, f) == 1;
+            ok &= cp_fwrite(&off, sizeof off, 1, f) == 1;
         }
-        ok &= fwrite(islots, sizeof(ISlot), nislots, f) == nislots;
+        ok &= cp_fwrite(islots, sizeof(ISlot), nislots, f) == nislots;
         for (int i = 0; ntemporal_props && i < nstates; i++)
-            ok &= fwrite(&state_edges[i].nedges, sizeof(int), 1, f) == 1 && fwrite(state_edges[i].edges, sizeof(int), 2 * (size_t)state_edges[i].nedges, f) == 2 * (size_t)state_edges[i].nedges;
-        if (ntemporal_props) ok &= fwrite(gen_after, sizeof(int64_t), (size_t)next, f) == (size_t)next;
-        ok &= fwrite(possible_counts, sizeof(int64_t), (size_t)npossibles, f) == (size_t)npossibles;
-        ok &= fwrite(&nregisters, sizeof(int), 1, f) == 1;   /* each TLC worker's TLCSet registers */
+            ok &= cp_fwrite(&state_edges[i].nedges, sizeof(int), 1, f) == 1 && cp_fwrite(state_edges[i].edges, sizeof(int), 2 * (size_t)state_edges[i].nedges, f) == 2 * (size_t)state_edges[i].nedges;
+        if (ntemporal_props) ok &= cp_fwrite(gen_after, sizeof(int64_t), (size_t)next, f) == (size_t)next;
+        ok &= cp_fwrite(possible_counts, sizeof(int64_t), (size_t)npossibles, f) == (size_t)npossibles;
+        ok &= cp_fwrite(&nregisters, sizeof(int), 1, f) == 1;   /* each TLC worker's TLCSet registers */
         for (int w = 0; w < nregisters; w++) {
-            ok &= fwrite(&registers[w].n, sizeof(int), 1, f) == 1;
+            ok &= cp_fwrite(&registers[w].n, sizeof(int), 1, f) == 1;
             for (int i = 0; i < registers[w].n; i++) {
                 Register *r = &registers[w].r[i];
-                ok &= fwrite(&r->key, sizeof r->key, 1, f) == 1 && fwrite(&r->val.n, sizeof r->val.n, 1, f) == 1 && fwrite(r->val.s, 1, r->val.n, f) == r->val.n;
+                ok &= cp_fwrite(&r->key, sizeof r->key, 1, f) == 1 && cp_fwrite(&r->val.n, sizeof r->val.n, 1, f) == 1 && cp_fwrite(r->val.s, 1, r->val.n, f) == r->val.n;
             }
         }
         int64_t ncounted = coverage >= 0 ? ncov : -1;   /* -coverage's counts */
-        ok &= fwrite(&ncounted, sizeof ncounted, 1, f) == 1;
+        ok &= cp_fwrite(&ncounted, sizeof ncounted, 1, f) == 1;
         if (coverage >= 0) {
-            ok &= fwrite(&cov_reached, sizeof cov_reached, 1, f) == 1 && fwrite(cov_hll, 1, 1024 * (size_t)nvars, f) == 1024 * (size_t)nvars;
+            ok &= cp_fwrite(&cov_reached, sizeof cov_reached, 1, f) == 1 && cp_fwrite(cov_hll, 1, 1024 * (size_t)nvars, f) == 1024 * (size_t)nvars;
             for (int64_t i = 0; i < ncov; i++)
-                ok &= fwrite(&cov_all[i]->count, sizeof(int64_t), 1, f) == 1 && fwrite(&cov_all[i]->cost, sizeof(int64_t), 1, f) == 1;
+                ok &= cp_fwrite(&cov_all[i]->count, sizeof(int64_t), 1, f) == 1 && cp_fwrite(&cov_all[i]->cost, sizeof(int64_t), 1, f) == 1;
         }
+        uint64_t sums[2] = {cp_s1, cp_s2};
+        ok &= fwrite(sums, sizeof sums, 1, f) == 1;   /* the sums of all before it */
         ok &= (checkpoint_gzip ? pclose(f) : fclose(f)) == 0;
     }
 #ifdef SIGPIPE
@@ -31043,6 +31060,25 @@ static _Noreturn void checkpoint_bad(const char *path, const char *why) {
     stop(MANYAN_ERROR);
 }
 
+/* The checkpoint is as written: its bytes have its sums, before anything of it is read. */
+static void checkpoint_verify(const char *path, int gzip) {
+    FILE *f = checkpoint_open(path, 0, gzip);
+    unsigned char buf[65536 + 16];
+    size_t held = 0, got;
+    cp_s1 = cp_s2 = 0;
+    while (f && (got = fread(buf + held, 1, 65536, f)) > 0) {
+        size_t all = held + got, keep = all < 16 ? all : 16;
+        cp_sum(buf, all - keep);
+        memmove(buf, buf + all - keep, keep);
+        held = keep;
+    }
+    uint64_t sums[2] = {0, 0};
+    if (held == 16) memcpy(sums, buf, 16);
+    int ok = f && held == 16 && sums[0] == cp_s1 && sums[1] == cp_s2;
+    if (f) gzip ? pclose(f) : fclose(f);
+    if (!ok) checkpoint_bad(path, "it is damaged");
+}
+
 static void checkpoint_read(FILE *f, void *p, size_t n, const char *path) {
     if (n && fread(p, 1, n, f) != n) checkpoint_bad(path, "it is cut short");
 }
@@ -31061,6 +31097,7 @@ static int recover(void) {
     Checkpoint h;
     checkpoint_read(f, &h, sizeof h, path);
     if (strcmp(h.version, "manyan " MANYAN_VERSION)) checkpoint_bad(path, "another version of manyan wrote it");
+    checkpoint_verify(path, gzip);
     if (h.nvars != nvars || h.nstrs < nstrs) checkpoint_bad(path, "it is of another model");
     if (h.nstates < 0 || h.expanded < 0 || h.expanded > h.nstates || h.nlevels < 0 || h.gone_states < 0 || h.store_gone > h.store_n)
         checkpoint_bad(path, "it is damaged");
@@ -32998,7 +33035,6 @@ ManyanNode manyan_ir_module(ManyanIR *ir, const char *name) {
     for (uint32_t i = 0; s && i < ir->nstmts; i++)
         if (ir->nodes[ir->stmts[i]].sort == IR_MODULE && !strcmp(ir->nodes[ir->stmts[i]].s, s)) ir_fail(ir, "manyan_ir_module: %s twice", s);
     ManyanNode h = s ? ir_push(ir, (IrNode){.sort = IR_MODULE, .s = s}) : 0;
-    if (!h) free(s);
     return h && ir_stmt(ir, h) ? ir->mod = h : 0;
 }
 
@@ -33011,7 +33047,7 @@ ManyanNode manyan_ir_nested(ManyanIR *ir, const char *name) {
     if (!ir->mod) return ir_fail(ir, "manyan_ir_nested: no module begun");
     char *s = ir_name(ir, name, "manyan_ir_nested");
     ManyanNode h = s ? ir_push(ir, (IrNode){.sort = IR_MODULE, .op = (int)ir->mod, .s = s, .used = 1}) : 0;
-    if (!h) { free(s); return 0; }
+    if (!h) return 0;
     return ir_module_add(ir, 0, (void *)(uintptr_t)h) ? ir->mod = h : 0;
 }
 
@@ -49172,9 +49208,15 @@ static char *config_section(char *text, const char *path) {
     return s ? s : xstrdup("");
 }
 
-static int check_model(const ManyanOptions *o) {
+/* What a check that found nothing reports. */
+static ManyanResult *result_none(ManyanResult *r) {
     static const char *none[] = {NULL};
-    if ((found = o->result)) *found = (ManyanResult){.violated = none, .generated = -1, .distinct = -1, .left = -1, .depth = -1};
+    if (r) *r = (ManyanResult){.violated = none, .generated = -1, .distinct = -1, .left = -1, .depth = -1};
+    return r;
+}
+
+static int check_model(const ManyanOptions *o) {
+    found = result_none(o->result);
     if (o->fmt) return format_file(o->spec);
     if (o->fp < 0 || o->fp >= (int)(sizeof fp_polys / sizeof *fp_polys)) {
         fprintf(stderr, "manyan: -fp takes an integer from 0 to %d\n", (int)(sizeof fp_polys / sizeof *fp_polys) - 1);
@@ -49990,6 +50032,7 @@ int manyan_check(const ManyanOptions *o) {
 /* A check of a builder, as manyan_check's of its root module. */
 static int ir_run(const ManyanIR *ir, const ManyanOptions *o, int (*run)(const ManyanOptions *)) {
     if (!o) return MANYAN_ERROR;
+    result_none(o->result);
     uint32_t root_at = ir && !ir->error ? ir_root(ir) : 0;
     if (!root_at || o->fmt || o->lint || o->typecheck || o->symbolic) {
         snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : !root_at ? "the builder has no module"
@@ -50606,6 +50649,14 @@ static void tl_die(const char *fmt, ...) {
     exit(MANYAN_ERROR);
 }
 
+/* The text of the manifest or lock at path, or NULL if there is none: one
+   that cannot be read is an error, never taken for none. */
+static char *tl_read_manifest(const char *path) {
+    char *text = read_file(path);
+    if (!text && errno != ENOENT) tl_die("%s: cannot read it: %s", path, strerror(errno));
+    return text;
+}
+
 static char *tl_cat(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -50802,10 +50853,18 @@ static Json *tl_parse(const char *text, const char *what) {
     return j;
 }
 
-static void tl_save(const char *path, const char *text, size_t n) {
+/* Writes path.tmp, which a failure removes. */
+static int tl_stage(const char *path, const char *text, size_t n) {
     char *tmp = tl_cat("%s.tmp", path);
     FILE *f = fopen(tmp, "wb");
-    if (!f || fwrite(text, 1, n, f) != n || fclose(f) || rename(tmp, path)) tl_die("cannot write %s", path);
+    int ok = f && fwrite(text, 1, n, f) == n;
+    if (f && fclose(f)) ok = 0;
+    if (!ok) remove(tmp);
+    return ok;
+}
+
+static void tl_save(const char *path, const char *text, size_t n) {
+    if (!tl_stage(path, text, n) || rename(tl_cat("%s.tmp", path), path)) tl_die("cannot write %s", path);
 }
 
 static void tl_save_json(const char *path, Json *j) {
@@ -51152,9 +51211,12 @@ static int tl_installed(const char *dir, TlPackages ps) {
 }
 
 /* Makes dir's .tla files those of ps. A file the lock already pinned that
-   had other contents, or one of no package, is told. */
+   had other contents, or one of no package, is told. All the new files are
+   written before one replaces an old: a failed write changes none. */
 static void tl_install(const char *dir, TlPackages ps, TlPackages old, int current) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
+    char **staged = NULL;
+    int nstaged = 0;
     for (int i = 0; i < ps.n; i++)
         for (int k = 0; k < ps.v[i].nfiles; k++) {
             char *path = tl_cat("%s/%s", dir, tl_module_file(ps.v[i].files[k]));
@@ -51162,13 +51224,21 @@ static void tl_install(const char *dir, TlPackages ps, TlPackages old, int curre
             char *had = read_file(path);
             if (had && read_size == text->n && !memcmp(had, text->s, text->n)) continue;
             if (current && had) printf("tlasm: restored %s, which did not match tlasm.lock\n", path);
-            tl_save(path, text->s, text->n);
+            if (!tl_stage(path, text->s, text->n)) {
+                while (nstaged) remove(tl_cat("%s.tmp", staged[--nstaged]));
+                tl_die("cannot write %s", path);
+            }
+            staged = xrealloc(staged, sizeof *staged * (size_t)(nstaged + 1));
+            staged[nstaged++] = path;
         }
+    for (int i = 0; i < nstaged; i++)
+        if (rename(tl_cat("%s.tmp", staged[i]), staged[i])) tl_die("cannot write %s", staged[i]);
     DIR *d = opendir(dir);
     for (const char *file; (file = tl_next_module(d));) {
         if (tl_listed(ps, file)) continue;
-        if (current || !tl_listed(old, file)) printf("tlasm: removed %s/%s, which is not in tlasm.lock\n", dir, file);
-        remove(tl_cat("%s/%s", dir, file));
+        char *path = tl_cat("%s/%s", dir, file);
+        if (remove(path)) tl_die("cannot remove %s: %s", path, strerror(errno));
+        if (current || !tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
     }
     if (d) closedir(d);
 }
@@ -51184,7 +51254,7 @@ static void tl_change(char sign, const TlPackage *p, TlPackages other) {
    makes tlasm_modules match it; and the manifest, if edited. */
 static void tl_sync(const char *root, Json *manifest, int edited, int install, int locked, int frozen) {
     char *lock_path = tl_cat("%stlasm.lock", root), *dir = tl_cat("%stlasm_modules", root);
-    char *text = read_file(lock_path);
+    char *text = tl_read_manifest(lock_path);
     Json *lock = text ? tl_parse(text, lock_path) : NULL;
     Json *deps = json_get(manifest, "dependencies");
     if (!deps) deps = tl_json('o');
@@ -51312,7 +51382,7 @@ static int tlasm_command(int argc, char **argv) {
     char *root = tlasm_root("");
     if (!root && !add) tl_die("no tlasm.json here or above");
     if (!root) root = "";
-    char *path = tl_cat("%stlasm.json", root), *text = read_file(path);
+    char *path = tl_cat("%stlasm.json", root), *text = tl_read_manifest(path);
     Json *manifest = text ? tl_parse(text, path) : tl_parse("{\"tlasm\": 1}", path);
     Json *deps = json_get(manifest, "dependencies");
     if (!deps) deps = tl_json('o'), tl_set(manifest, "dependencies", deps);
