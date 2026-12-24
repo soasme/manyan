@@ -6,7 +6,7 @@ pat = re.compile(r'^(?:/--(?:(?!-/).)*?-/\n)?(?:set_option [^\n]* in\n)?(?:priva
 out, last = [], 0
 for m in pat.finditer(t):
     out.append(t[last:m.start()])
-    out.append(f'#eval do IO.println s!"@@ {m.group(1).replace(chr(34), "")} {{← IO.monoMsNow}}"\n')
+    out.append('#eval do let t ← IO.monoMsNow; IO.println s!"@@ %s {t}"\n' % m.group(1).replace('"', ''))
     last = m.start()
 out.append(t[last:])
 open(sys.argv[2], 'w').write(''.join(out))
