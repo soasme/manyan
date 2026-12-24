@@ -40,6 +40,12 @@ def read(path):
         return f.read()
 
 
+def counted(log):
+    """The theorems of a compile's `#print axioms` lines that are proved."""
+    axioms = dict(re.findall(r"'(?:\S+\.)?(\S+)_holds' depends on axioms: \[(.*)\]", log))
+    return sorted(n for n, a in axioms.items() if set(a.split(", ")) <= TRUSTED)
+
+
 def module(rel, corpus, lib, tmp):
     row = {"name": rel}
     src = os.path.join(corpus, "source", rel)
@@ -71,8 +77,7 @@ def module(rel, corpus, lib, tmp):
         f.writelines(f"#print axioms {ns.group(1) + '.' if ns else ''}{n}_holds\n" for n in names)
     code, row["compile_s"], row["compile_mb"] = sh(["lean", "-M", str(COMPILE_MB), gen], COMPILE_CAP, os.path.join(tmp, "compile"))
     log = read(os.path.join(tmp, "compile"))
-    axioms = dict(re.findall(r"'(?:\S+\.)?(\S+)_holds' depends on axioms: \[(.*)\]", log))
-    row["proved"] = sorted(n for n, a in axioms.items() if set(a.split(", ")) <= TRUSTED)
+    row["proved"] = counted(log)
     row["theorem_names"] = names
     row["open_steps"] = log.count("declaration uses 'sorry'") + log.count("declaration uses `sorry`")
     row["errors"] = len(re.findall(r"^\S+:\d+:\d+: error", log, re.M))
