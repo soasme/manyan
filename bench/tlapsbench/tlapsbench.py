@@ -74,7 +74,7 @@ def module(rel, corpus, lib, tmp):
     lst = os.path.join(tmp, "one.list")
     with open(lst, "w") as f:
         f.write(src + "\n")
-    code, secs, _ = sh(["lean", "-M", str(STATIC_MB), "--run", os.path.join(HERE, "Static.lean"),
+    code, row["static_s"], _ = sh(["lean", "-M", str(STATIC_MB), "--run", os.path.join(HERE, "Static.lean"),
                         lst, os.path.join(corpus, "source") + "/"] + lib.split(":"), STATIC_CAP, os.path.join(tmp, "static"))
     tsv = [l.split("\t") for l in read(os.path.join(tmp, "static")).splitlines() if l.startswith(rel + "\t")]
     if code != 0 or not tsv:
