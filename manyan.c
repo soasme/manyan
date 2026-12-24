@@ -49170,9 +49170,15 @@ static char *config_section(char *text, const char *path) {
     return s ? s : xstrdup("");
 }
 
-static int check_model(const ManyanOptions *o) {
+/* What a check that found nothing reports. */
+static ManyanResult *result_none(ManyanResult *r) {
     static const char *none[] = {NULL};
-    if ((found = o->result)) *found = (ManyanResult){.violated = none, .generated = -1, .distinct = -1, .left = -1, .depth = -1};
+    if (r) *r = (ManyanResult){.violated = none, .generated = -1, .distinct = -1, .left = -1, .depth = -1};
+    return r;
+}
+
+static int check_model(const ManyanOptions *o) {
+    found = result_none(o->result);
     if (o->fmt) return format_file(o->spec);
     if (o->fp < 0 || o->fp >= (int)(sizeof fp_polys / sizeof *fp_polys)) {
         fprintf(stderr, "manyan: -fp takes an integer from 0 to %d\n", (int)(sizeof fp_polys / sizeof *fp_polys) - 1);
@@ -49988,6 +49994,7 @@ int manyan_check(const ManyanOptions *o) {
 /* A check of a builder, as manyan_check's of its root module. */
 static int ir_run(const ManyanIR *ir, const ManyanOptions *o, int (*run)(const ManyanOptions *)) {
     if (!o) return MANYAN_ERROR;
+    result_none(o->result);
     uint32_t root_at = ir && !ir->error ? ir_root(ir) : 0;
     if (!root_at || o->fmt || o->lint || o->typecheck || o->symbolic) {
         snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : !root_at ? "the builder has no module"

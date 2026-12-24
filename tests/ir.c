@@ -192,7 +192,9 @@ int main(void) {
     const char *first = manyan_ir_error(ir);
     EXPECT(first && strstr(first, "a part already"), "the first error: %s", first ? first : "NULL");
     EXPECT(!manyan_ir_int(ir, 2) && manyan_ir_error(ir) == first, "a call after an error made a node");
+    memset(&r, 0xAA, sizeof r);
     EXPECT(quiet_check(ir, &o) == MANYAN_ERROR && manyan_error() && !strcmp(manyan_error(), first), "a misused builder checked");
+    EXPECT(!r.length && r.violated && !r.violated[0] && r.generated == -1, "a misused builder's result unwritten");
     manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);
     ManyanNode bogus[] = {12345};
