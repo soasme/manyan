@@ -1019,12 +1019,6 @@ Manyan answers as TLC does. Where TLC's answer is not what TLA⁺ defines,
   back to the cycle's position by the behavior's next step; it names the
   properties those states violate, or none ("Temporal properties were
   violated."). So does Manyan; with `-strict` it prints the lasso.
-- a temporal property's counterexample whose cycle comes back into the
-  state it starts in: TLC prints it stuttering there, a behavior fairness
-  may rule out, and so does Manyan; with `-strict` it goes back to that
-  state. Under `SYMMETRY` or a `VIEW` a step to a state with the same
-  fingerprint is printed so too, by the step the cycle takes: one that
-  meets the property's negation and, in the cycle, the fairness.
 - constant parts of a temporal formula: TLC evaluates each, under `/\`,
   `\/`, `~`, `=>`, `<=>` and an `IF` whose guard needs a state, as it
   builds its tableau, and fails if one does, as Manyan does: `<>(FALSE /\

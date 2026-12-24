@@ -28895,8 +28895,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1797387693), mk_str(intern("2026-12-16T02:21:33.585Z")), mk_int(9126),
-                     mk_str(intern("7c00e6c")), mk_str(intern("2026.12.16.022133"))};
+    Value *vals[] = {mk_int(1798074009), mk_str(intern("2026-12-24T01:00:09.435Z")), mk_int(9128),
+                     mk_str(intern("8650790")), mk_str(intern("2026.12.24.010009"))};
     return mk_record(5, names, vals);
 }
 
@@ -40035,9 +40035,8 @@ static void pem_back(int from, int root, Ints *post) {
 
 /* TLC's printTrace: the shortest path to the root, then the cycle of the
    walk and the way back, each state once in a row; a cycle of the root's
-   state alone stutters, and so, as TLC prints it, does one back into its
-   state: with -strict that goes back to it, as stuttering there is a
-   behavior fairness may rule out. */
+   state alone stutters, and one back into its state goes back to it
+   (TLC 8650790, tlaplus#1559). */
 static void pem_print(int root, int *roots, int nroots) {
     List path = {0}, acts = {0};
     product_path(roots, nroots, root, NULL, 0, &path, &acts);
@@ -40058,7 +40057,7 @@ static void pem_print(int root, int *roots, int nroots) {
         if (i < path.n) at = k - 1;
     }
     shown_pem = pem;
-    if (k - 1 == at || (!strict && ls[k - 1] == pnodes[root].state)) {   /* stutters, numbered as TLC the state after the cycle's first */
+    if (k - 1 == at) {   /* stutters, numbered as TLC the state after the cycle's first */
         stutter_number = at + 2;
         print_lasso(ls, la, k, -1, la[k - 1], k - 1);
     }

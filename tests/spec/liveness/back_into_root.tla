@@ -1,8 +1,8 @@
 ---- MODULE back_into_root ----
-\* semantics: TLC prints the cycle 4 -> 3 -> 1 -> 4 as stuttering in 4, which WF_s(A) rules out
 \* The lasso's cycle passes other states and comes back into the state it
-\* starts in: it goes back to that state, though TLC prints it stuttering.
-\* options: -fp 0 -strict
+\* starts in: it goes back to that state, as TLC since 8650790 (tlaplus#1559;
+\* before, TLC printed it stuttering, which WF_s(A) rules out).
+\* options: -fp 0
 EXTENDS Naturals
 VARIABLE s
 Init == s \in {2, 5}
