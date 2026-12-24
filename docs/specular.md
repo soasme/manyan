@@ -129,19 +129,19 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 | S3-CR-D-19 | #326 | `-backend tlc -- -metadir X` runs TLC with Manyan's scratch directory instead of `X`. | PR #332 | PR open | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-20 | #327 | A checker killed by a signal gives exit 255 with no explanatory message. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-21 | #328 | Backend install fails when URLs contain brackets or braces, or a relative home contains a colon. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-2 | #336 | An unreadable manifest or lock is treated as absent, wiping dependencies with exit 0. | PR #362 | PR open | `.specular/specs/features-0.35.0/` |
-| S3-MC-11 | #337 | A temporal conjunct in the specification that TLC refuses passes with exit 0. | PR #370 | PR open | `.specular/specs/features-0.35.0/` |
-| S3-MC-13 | #338 | Declaring a module name twice in the C IR builder aborts the host process. | PR #365 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-2 | #336 | An unreadable manifest or lock is treated as absent, wiping dependencies with exit 0. | PR #362 | unreleased | `.specular/specs/features-0.35.0/` |
+| S3-MC-11 | #337 | A temporal conjunct in the specification that TLC refuses passes with exit 0. | PR #370 | unreleased | `.specular/specs/features-0.35.0/` |
+| S3-MC-13 | #338 | Declaring a module name twice in the C IR builder aborts the host process. | PR #365 | unreleased | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-24 | #339 | A join worker overwrites and deletes any file path a coordinator names, even without `-allow-io`. | PR #361 | unreleased | `.specular/specs/features-0.35.0/` |
-| S3-MC-1 | #340 | A failed `-sync` write leaves some new module files beside the old lock. | PR #368 | PR open | `.specular/specs/features-0.35.0/` |
-| S3-MC-3 | #341 | `-remove` and `-sync` report success when a module file cannot be deleted. | PR #363 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-1 | #340 | A failed `-sync` write leaves some new module files beside the old lock. | PR #368 | unreleased | `.specular/specs/features-0.35.0/` |
+| S3-MC-3 | #341 | `-remove` and `-sync` report success when a module file cannot be deleted. | PR #363 | unreleased | `.specular/specs/features-0.35.0/` |
 | S3-MC-5 | #342 | The lock file differs when only the order of dependency keys changes. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-MC-10 | #343 | Killing Manyan by SIGTERM or SIGINT leaves scratch directories behind. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-MC-12 | #344 | The vacuity lint misses a dead action that uses `ENABLED` and flags parts only `ENABLED` reads. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-MC-14 | #345 | The C IR check leaves the caller's result struct unwritten when it returns an error. | PR #367 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-MC-14 | #345 | The C IR check leaves the caller's result struct unwritten when it returns an error. | PR #367 | unreleased | `.specular/specs/features-0.35.0/` |
 | S3-MC-15 | #346 | An IR builder with an unclosed nested module is accepted and later fails with a misleading error. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-4 | #347 | `-add` replaces a symlinked manifest with a regular file and widens its permissions. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-7 | #348 | Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields. | PR #371 | PR open | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-7 | #348 | Rewriting the manifest corrupts surrogate pairs, NULs and large integers in unknown fields. | PR #371 | unreleased | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-8 | #349 | Malformed manifest JSON is accepted, and `-add` can write back invalid JSON. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-23 | #350 | `-workers 2` or `-workers 4` can be dozens of times slower on a narrow-then-wide state graph. | PR #364 | unreleased | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-25 | #351 | One flipped bit in a checkpoint file can crash `-recover` or silently change counts. | PR #366 | unreleased | `.specular/specs/features-0.35.0/` |
