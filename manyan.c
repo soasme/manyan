@@ -34671,7 +34671,8 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         if (d->kind != D_OP || d->native || d->nparams != e->n || (e->n && (call || (d->recursive && !deciding)))) break;
         check_theorem(d, call, e->def->name, 0);
         eval_depth++;
-        property_parts(d->body, call, call_ctx(d, d->local == 2 ? c.env : NULL, c.inst, e->args, c), e->def->name, out, n);
+        /* inside an instance, d takes no argument, and the instance's are still to be read in c */
+        property_parts(d->body, call, call ? c : call_ctx(d, d->local == 2 ? c.env : NULL, c.inst, e->args, c), e->def->name, out, n);
         eval_depth--;
         return;
     }
