@@ -247,7 +247,7 @@ Manyan never turns a status into 0. These checkers use Manyan's statuses:
 `make test-backends` checks it against a fake index of fake checkers over
 `file://`: the arguments each checker gets, the statuses, a wrong hash, an
 archive that unpacks outside its directory, an install with no marker, the
-pin, and that `-add` keeps it. `make test-backends-net` also runs tlc-rs from
-the real release on a good and a bad spec. The real TLC, Apalache and bbcvc-tla-rs
-were run by hand on a passing, a failing and a deadlocking spec when this was
-written.
+pin, and that `-add` keeps it. `make test-backends-net` also runs the real
+release's TLC, Apalache, tlc-rs and bbcvc-tla-rs on a passing, a failing and a
+deadlocking spec, and checks each exits 0, 12 and 11; the gates workflow runs
+it on Linux and macOS.

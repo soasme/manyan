@@ -4,9 +4,10 @@ it got to FAKE_LOG and exits with FAKE_STATUS.
 
 usage: backends.py MANYAN [--net]
 
-With --net, also the real release of soasme/tlaplus-mc-standalone: tlc-rs
-checked on a good and a bad spec. The one test that needs the network, so not
-part of `make test`.
+With --net, also the real release of soasme/tlaplus-mc-standalone: TLC,
+Apalache, tlc-rs and bbcvc-tla-rs, on a good, a bad and a deadlocking spec.
+It needs the network, so it is not part of `make test`; the gates
+workflow's backends job runs it.
 """
 import argparse
 import hashlib
@@ -317,18 +318,23 @@ def old_release(m):
 
 
 def net(manyan, base):
-    """The real release: tlc-rs, 2.6 MB, on a good and a bad spec."""
+    """The real release: TLC, Apalache, tlc-rs and bbcvc-tla-rs, each on a
+    good spec, a violated invariant and a deadlock, with the statuses
+    docs/backends.md gives (Apalache's deadlock is 11, as Manyan reads it)."""
     base.mkdir()
-    (base / "Ok.tla").write_text("---- MODULE Ok ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == x < 3\n====\n")
-    (base / "Ok.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
-    (base / "Bad.tla").write_text((base / "Ok.tla").read_text().replace("Ok", "Bad").replace("x < 3", "x < 2"))
-    (base / "Bad.cfg").write_text((base / "Ok.cfg").read_text())
+    spec = "---- MODULE %s ----\nEXTENDS Naturals\nVARIABLE\n  \\* @type: Int;\n  x\nInit == x = 0\nNext == %s\nInv == x < %d\n====\n"
+    for name, nxt, bound in ("Ok", "x' = (x + 1) % 3", 3), ("Bad", "x' = (x + 1) % 3", 2), ("Dead", "x < 1 /\\ x' = x + 1", 9):
+        (base / (name + ".tla")).write_text(spec % (name, nxt, bound))
+        (base / (name + ".cfg")).write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
     env = {k: v for k, v in os.environ.items() if k != "MANYAN_BACKENDS_INDEX"}
     env["MANYAN_HOME"] = str(base / "home")
-    for spec, want in [("Ok", 0), ("Bad", 12)]:
-        p = subprocess.run([manyan, "-backend", "tlc-rs", spec], cwd=base, env=env, capture_output=True, text=True, timeout=600)
-        check(p.returncode == want, f"tlc-rs {spec}: exit {p.returncode}, not {want}:\n{p.stdout}{p.stderr}")
-    check((base / "home/backends/tlc-rs").is_dir(), "tlc-rs was not installed")
+    for checker in ("tlc-rs", "tlc", "bbcvc-tla-rs", "apalache"):
+        for name, want in ("Ok", 0), ("Bad", 12), ("Dead", 11):
+            p = subprocess.run([manyan, "-backend", checker, name], cwd=base, env=env, capture_output=True, text=True,
+                               timeout=900)
+            check(p.returncode == want, f"{checker} {name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
+        check((base / "home/backends" / checker).is_dir(), f"{checker} was not installed")
+        print(f"{checker}: Ok 0, Bad 12, Dead 11", flush=True)
 
 
 def main():
