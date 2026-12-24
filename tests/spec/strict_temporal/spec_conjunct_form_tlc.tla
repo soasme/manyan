@@ -1,4 +1,4 @@
----- MODULE spec_conjunct_form ----
+---- MODULE spec_conjunct_form_tlc ----
 EXTENDS Naturals
 VARIABLE x
 Init == x = 0
