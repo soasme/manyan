@@ -1,0 +1,10 @@
+Error: The second argument of \div is 0.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 6, column 13 in constraint_initial_error_stack
+1. Line 8, column 6 to line 8, column 17 in constraint_initial_error_stack
+2. Line 8, column 6 to line 8, column 13 in constraint_initial_error_stack
+
+1 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

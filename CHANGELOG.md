@@ -7,6 +7,63 @@ Unreleased:
   and `-backend-pin` manage them. A download is kept only if its SHA-256
   matches the release's index, and the pin's in `tlasm.json` where it has
   one for this system (#172).
+- The API's result (`ManyanResult`, `-result`) held a garbled value for a
+  state variable that is a filter (`{f \in [1..2 -> {}] : P}`): the filter
+  could not be copied, and its arena was freed. It is now kept as its
+  elements, as TLC holds it.
+- `WF_<<x, y>>(A)`, `SF_<<x, y>>(A)` or `ENABLED <<A>>_<<x, y>>` where `A`
+  leaves `y'` unassigned passed or reported a violation; as TLC, which makes
+  the tuple `<<x, y>>'` whole, it is now an error at `y'`. With `-strict`
+  `y'` is free, as before (#253).
+- A POSTCONDITION TLC cannot resolve (not defined, constant, with
+  arguments) went unreported after a violation by an initial state, which
+  TLC reports with the state, then the violation again (exit 151), and
+  after a temporal violation, where TLC throws it (exit 1) (#203).
+- A constant definition that calls a CommunityModules operator TLC computes
+  in Java (FoldSet) was no constant where the operator's TLA⁺ body binds a
+  variable's name: a FALSE CONSTRAINT passed, and a TRUE INVARIANT went
+  unwarned. A POSTCONDITION Manyan computed once but TLC does not (Max,
+  Range, binding such a name) was refused as a constant, where TLC checks it
+  (#211).
+- An error a standard module's operator raises in an ACTION_CONSTRAINT
+  (`\div` or `%` by 0, `Head(<<>>)`) was wrapped as an unexpected exception,
+  where TLC reports it plainly (#212).
+- After an error in an ACTION_CONSTRAINT the closing statistics said 0
+  states left on queue, where TLC counts its queue (#214).
+- An error in a CONSTRAINT on an initial state, or in the VIEW of a
+  successor, left out the nested expressions TLC prints after it (#213);
+  with -continue Manyan went on to check the properties, where TLC stops
+  (#219).
+- A temporal violation TLC reports after a successor that leaves a variable
+  out, the finite counterexample its temporal checks stop at once the state
+  is added, was missing (#215).
+- A constant VIEW was refused before the properties, constraints and action
+  constraints, where TLC refuses it after them: a trivially false property
+  or a FALSE constraint is TLC's error (#204).
+- WF_v(A) or SF_v(A) where A leaves a variable of v without a next value
+  failed as an undefined identifier, where TLC gives its own error, at v
+  (#205).
+- With -view, a VIEW and an ALIAS, a trace printed each state as the view,
+  where TLC prints the alias (#217).
+- An error a standard module's operator raised in a set filter's predicate,
+  as TLC tests membership in the set, was reported as itself, where TLC
+  cannot decide if the element is in the set (#220).
+- After an UNCHANGED conjunct, the nested expressions of a later error left
+  out UNCHANGED's argument and its tuple's elements, which TLC lists (#218).
+- An error in the operator a Java method applies (FoldLeft, FoldSet,
+  FoldFunction's LAMBDA) left out of the nested expressions the values made
+  in it, which TLC lists (#221).
+- Constant definitions that call each other, as `D <- [N] E` where `E`
+  calls `I!D`, overflowed Manyan's own stack (a crash, exit 139) where TLC
+  reports its StackOverflowError (since 0.31.0 at least).
+- A filter of `[D -> {}]` over an infinite `D` (`{f \in [Nat -> {}] : P}`)
+  failed to enumerate `D`, where TLC gives `{}`: the filter now asks, as
+  enumerating the set does, whether it is empty first (#254).
+- In a temporal formula, `\E` or `\A` over a set with no elements whose
+  body reads the state was kept as a state predicate, so
+  `(\E q \in {} : P) ~> Q` evaluated `Q` and stopped on its error; as TLC,
+  which expands the quantifier into its cases, it is now `FALSE` or `TRUE`
+  (#255).
 
 2026-12-23 0.35.0:
 

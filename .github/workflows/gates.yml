@@ -1,8 +1,9 @@
 # The gates that need a Linux host or hours: fuzz-model against manyan-sem,
 # the IR's builder under libFuzzer with ASan and UBSan, the sanitized build
 # over the suites and mutated models, and make test's suites. Run by hand, by
-# a push to a gates/ branch, or by a pull request to a next- branch (with 10
-# minutes of libFuzzer); each job fails on any disagreement or sanitizer report.
+# a push to a gates/ branch, or by a pull request to a next- or release-
+# branch (with 10 minutes of libFuzzer); each job fails on any disagreement
+# or sanitizer report.
 name: gates
 
 on:
@@ -14,7 +15,7 @@ on:
   push:
     branches: ["gates/**"]
   pull_request:
-    branches: ["next-*"]
+    branches: ["next-*", "release-*"]
 
 concurrency:
   group: gates-${{ github.event.pull_request.number || github.run_id }}

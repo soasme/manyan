@@ -272,12 +272,14 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 36 | An integer past 2^31 - 1 † | overflow | as TLC | goes on, to 480 bits | the integers are unbounded |
 | 37 | A safety property of a specification with fairness | checked without the fairness | as TLC | on the fair graph | §14.1 |
 | 38 | A fairness condition that adds safety (`-lint`) | no warning | as TLC | `-strict -lint` warns | §8.9; #153 |
+| 39 | `ENABLED <<A>>_<<x, y>>`, `A` leaving `y'` unassigned | makes `<<x, y>>'` whole, fails at `y'` | as TLC | `y'` is free: enabled where `A` changes `x` | §16.1.4; #253 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 [Machine closure](manual.md#machine-closure--strict--lint). The rule is that
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
+Row 39 came with 0.35.1.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.
 
@@ -312,6 +314,10 @@ table's order. Where it says "Manyan" alone, it means the default.
   `Try(A(_)) == ENABLED A(v)` and `F(y) == x' = 0 /\ y' = 1`, `I!Try(F)`
   is `ENABLED (x' = 0 /\ x' = 1)`, FALSE (TLC: TRUE), and the book's own
   `I!C`, `C == B(A)` with `B(d) == ENABLED d`, is TRUE (TLC: FALSE).
+- `ENABLED <<A>>_<<x, y>>` where `A` leaves `y'` unassigned, as a
+  fairness condition makes it: `y'` is free, so with `A` changing `x` the
+  step changes the subscript. TLC makes the tuple `<<x, y>>'` whole and
+  stops at `y'`'s error, and so does Manyan; with `-strict` it is enabled.
 - a typed model value: TLC types a model value named with a letter, `_`
   and more by its letter, `p_1` of type `p`, and stops at an error
   comparing it with a model value of another type or with a value that

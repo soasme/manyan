@@ -46,12 +46,27 @@ MD_PAGES = [
     ("manual/running", "Running", "Manual", "manual",
      "Manyan's command line: every option, the files it reads, and what it prints.",
      "manual.md", "Running"),
+    ("manual/packages", "Packages: tlasm", "Manual", "manual",
+     "tlasm takes TLA⁺ modules from git repositories, at their tags, into a project's tlasm_modules/, with manyan -add, -remove, -lock and -sync.",
+     "manual.md", "Packages: tlasm"),
     ("manual/configuration", "Model Configuration", "Manual", "manual",
      "The model configuration file: CONSTANT, INIT and NEXT or SPECIFICATION, INVARIANT, PROPERTY, SYMMETRY, VIEW and the rest.",
      "manual.md", "Model configuration"),
     ("manual/checks", "What Is Checked", "Manual", "manual",
      "Assumptions, invariants, action properties, deadlock and temporal properties under fairness, as TLC checks them.",
      "manual.md", "What is checked"),
+    ("manual/vacuity", "Vacuity", "Manual", "manual",
+     "-vacuity warns, after a check that finds no error, of what may have passed for want of anything to check.",
+     "manual.md", "Vacuity: -vacuity"),
+    ("manual/trace-validation", "Trace Validation", "Manual", "manual",
+     "-validateTrace checks that a spec has a behavior whose states are a trace's, as for the logs of MongoDB, Azure CCF and etcd/raft.",
+     "manual.md", "Trace validation"),
+    ("manual/mbt", "Model-Based Testing", "Manual", "manual",
+     "Generate tests of a system from its spec: Python's manyan.mbt steps a spec in the process.",
+     "manual.md", "Model-based testing"),
+    ("manual/mcp", "MCP Server", "Manual", "manual",
+     "manyan -mcp serves the Model Context Protocol, for an agent to check, simulate and explore specs.",
+     "manual.md", "MCP"),
     ("manual/simulation", "Simulation", "Manual", "manual",
      "Random simulation with -simulate and -generate, drawing the same behaviors as TLC for a seed.",
      "manual.md", "Simulation"),
@@ -64,18 +79,30 @@ MD_PAGES = [
     ("manual/exit-statuses", "Exit Statuses", "Manual", "manual",
      "Manyan's exit statuses, the same as TLC's, so scripts and CI written for TLC run it unchanged.",
      "manual.md", "Exit statuses"),
+    ("manual/limits", "Limits", "Manual", "manual",
+     "-timeout and -memory end a check that would take more, with its counts so far and exit status 124 or 125.",
+     "manual.md", "Limits"),
     ("manual/workers", "Workers", "Manual", "manual",
      "Parallel checking with -workers: deterministic, with the same violation and trace for any number of workers.",
      "manual.md", "Workers"),
+    ("manual/distributed", "Workers on Other Machines", "Manual", "manual",
+     "As TLC's distributed mode: -coordinator and -join expand a check's states on other machines.",
+     "manual.md", "Workers on other machines"),
     ("manual/library", "C Library", "Manual", "manual",
      "Embed Manyan with its C API: check a spec in process and define native operators.",
      "manual.md", "Library"),
     ("manual/testing", "Testing", "Manual", "manual",
      "How Manyan is tested against TLC and Apalache: conformance suites, fuzzing, and reference semantics.",
      "manual.md", "Testing"),
+    ("manual/hidden-variables", "Hidden Variables: \\EE", "Manual", "manual",
+     "-strict checks \\EE h : F for a safety F over a small finite domain of the hidden variable.",
+     "manual.md", "Hidden variables: \\EE"),
+    ("manual/machine-closure", "Machine Closure: -strict -lint", "Manual", "manual",
+     "-strict -lint warns where a specification may not be machine closed: a fairness condition that adds safety.",
+     "manual.md", "Machine closure: -strict -lint"),
     ("manual/strict", "TLA⁺ or TLC: -strict", "Manual", "manual",
-     "By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do, in each case listed here.",
-     "manual.md", "TLA⁺ or TLC: -strict"),
+     "By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do: what it is, how it works, and a table of each difference.",
+     "strict.md", None),
     ("manual/limitations", "Limitations", "Manual", "manual",
      "What Manyan leaves out of TLC by decision, and why.",
      "manual.md", "Limitations"),
@@ -94,6 +121,12 @@ MD_PAGES = [
     ("reference/manyanlib", "Manyanlib: the Lean Library", "Reference", "reference",
      "TLA⁺'s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.",
      "manyanlib.md", None),
+    ("reference/tlasm", "The tlasm Standard", "Reference", "reference",
+     "tlasm, the TLA⁺ spec manager: tlasm.json, tlasm.lock, how versions resolve, and the tlasm_modules directory, for any tool to implement.",
+     "tlasm.md", None),
+    ("reference/ee-design", "\\EE under -strict: Design", "Reference", "reference",
+     "How -strict checks \\EE h : F: the search over a state and the set of values h may have, and its cost.",
+     "ee-design.md", None),
     ("reference/frontend", "Writing a Frontend for Manyan", "Reference", "reference",
      "Build a model in memory through manyan.h's IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.",
      "frontend.md", None),
@@ -130,6 +163,8 @@ FENCE_RE = re.compile(r"^(```|~~~)")
 HEAD_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 # A release in CHANGELOG.md, "2026-12-01 0.20.2:", is a ## heading
 RELEASE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d[\w.]*):$")
+# Anchors of docs/*.md sections that a page of another file now holds
+LINK_ALIASES = {("manual.md", "tla-or-tlc--strict"): ("manual/strict", "")}
 LANGS = {"sh": "bash", "shell": "bash", "console": "bash", "bash": "bash", "python": "python", "py": "python", "tla": "tla"}
 
 
@@ -183,6 +218,7 @@ def _link_map() -> dict[tuple[str, str], tuple[str, str]]:
                 m = re.search(r"\{#([^}]+)\}$", line)
                 if m and not FENCE_RE.match(line):
                     links[(name, m.group(1))] = (slug, m.group(1))
+    links.update(LINK_ALIASES)
     return links
 
 
@@ -471,15 +507,24 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         # =====================================================================
         md["manual/building"],
         md["manual/running"],
+        md["manual/packages"],
         md["manual/configuration"],
         md["manual/checks"],
+        md["manual/vacuity"],
+        md["manual/trace-validation"],
+        md["manual/mbt"],
+        md["manual/mcp"],
         md["manual/simulation"],
         md["manual/symbolic"],
         md["manual/typecheck"],
         md["manual/exit-statuses"],
+        md["manual/limits"],
         md["manual/workers"],
+        md["manual/distributed"],
         md["manual/library"],
         md["manual/testing"],
+        md["manual/hidden-variables"],
+        md["manual/machine-closure"],
         md["manual/strict"],
         md["manual/limitations"],
         # =====================================================================
@@ -490,6 +535,8 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         md["reference/types"],
         md["reference/std"],
         md["reference/manyanlib"],
+        md["reference/tlasm"],
+        md["reference/ee-design"],
         md["reference/frontend"],
         md["reference/manyan-sem"],
         # =====================================================================
