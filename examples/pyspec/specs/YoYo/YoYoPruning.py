@@ -110,8 +110,8 @@ def Down(n):
 
 def UpSource(n):
     upMsgs = {msg for msg in mailbox[n] if msg.phase == "up"}
-    noSndrs = {msg.sndr for msg in {mm for mm in upMsgs if mm.reply == "no"}}
-    pruned = {msg.sndr for msg in {mm for mm in upMsgs if mm.prune}}
+    noSndrs = {msg.sndr for msg in upMsgs if msg.reply == "no"}
+    pruned = {msg.sndr for msg in upMsgs if msg.prune}
     return (active[n]
             and kind(n) == "source"
             and phase[n] == "up"
@@ -125,8 +125,8 @@ def UpSource(n):
 
 def UpOther(n):
     upMsgs = {msg for msg in mailbox[n] if msg.phase == "up"}
-    noSndrs = {msg.sndr for msg in {mm for mm in upMsgs if mm.reply == "no"}}
-    pruned = {msg.sndr for msg in {mm for mm in upMsgs if mm.prune}}
+    noSndrs = {msg.sndr for msg in upMsgs if msg.reply == "no"}
+    pruned = {msg.sndr for msg in upMsgs if msg.prune}
     downMsgs = {msg for msg in mailbox[n] if msg.phase == "down" and msg.sndr in incoming[n]}
     valsRcvd = {msg.val for msg in downMsgs}
 
@@ -138,7 +138,7 @@ def UpOther(n):
 
     isLoneSink = kind(n) == "sink" and Cardinality(incoming[n]) == 1
     min_ = Min({msg.val for msg in downMsgs})
-    minSndrs = {msg.sndr for msg in {mm for mm in downMsgs if mm.val == min_}}
+    minSndrs = {msg.sndr for msg in downMsgs if msg.val == min_}
     return (active[n]
             and kind(n) in {"internal", "sink"}
             and phase[n] == "up"

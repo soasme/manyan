@@ -117,7 +117,7 @@ def AllNodesTerminateIfNoMessages():
 
 
 def Inv():
-    return (all(implies(tpos < i, not active[i]) for i in Node)
+    return (all(not active[i] for i in Node if tpos < i)
             or any(color[j] == "black" for j in range(0, tpos + 1))
             or tcolor == "black")
 

@@ -103,7 +103,7 @@ def Down(n):
 
 def UpSource(n):
     upMsgs = {msg for msg in mailbox[n] if msg.phase == "up"}
-    noSndrs = {msg.sndr for msg in {mm for mm in upMsgs if mm.reply == "no"}}
+    noSndrs = {msg.sndr for msg in upMsgs if msg.reply == "no"}
     return (kind(n) == "source"
             and phase[n] == "up"
             and {msg.sndr for msg in upMsgs} == outgoing[n]
@@ -115,10 +115,10 @@ def UpSource(n):
 
 def UpOther(n):
     upMsgs = {msg for msg in mailbox[n] if msg.phase == "up"}
-    noSndrs = {msg.sndr for msg in {mm for mm in upMsgs if mm.reply == "no"}}
+    noSndrs = {msg.sndr for msg in upMsgs if msg.reply == "no"}
     downMsgs = {msg for msg in mailbox[n] if msg.phase == "down" and msg.sndr in incoming[n]}
     min_ = Min({msg.val for msg in downMsgs})
-    minSndrs = {msg.sndr for msg in {mm for mm in downMsgs if mm.val == min_}}
+    minSndrs = {msg.sndr for msg in downMsgs if msg.val == min_}
     return (kind(n) in {"internal", "sink"}
             and phase[n] == "up"
             and {msg.sndr for msg in upMsgs} == outgoing[n]
