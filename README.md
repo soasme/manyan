@@ -133,6 +133,8 @@ decides, and every other case
 [docs/strict.md](docs/strict.md) lists, each tested both ways, with how it
 works and examples.
 
+See [who uses Manyan](docs/users.md): Specular, tla-py and FuzzTLA.
+
 **Fast startup and checking.** A small native executable avoids Java startup
 overhead. Benchmarks on the included models show substantial speedups over
 TLC, though performance depends on the specification and hardware.
