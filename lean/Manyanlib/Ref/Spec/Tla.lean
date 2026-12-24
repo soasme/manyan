@@ -369,6 +369,14 @@ elab "#require_macro " k:ident : command => do
   if (macroAttribute.getEntries (← getEnv) kind).isEmpty then
     throwError "the syntax `{kind}` has no macro: no step would be tried"
 
+open Lean Meta Elab Tactic in
+/-- `rfl` that only the kernel checks: the elaborator's own check of a module
+rewritten evaluates the rewriting past `maxRecDepth` for a long module. -/
+elab "kernel_rfl" : tactic => liftMetaTactic fun g => do
+  let some (_, a, _) := (← g.getType).eq? | throwError "kernel_rfl: not an equation"
+  g.assign (← mkEqRefl a)
+  return []
+
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
