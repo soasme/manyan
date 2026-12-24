@@ -31,7 +31,8 @@ jobs:
           apalache_old=$(pin APALACHE_VERSION)
           apalache_new=$(git ls-remote --tags https://github.com/apalache-mc/apalache |
             sed -n 's|.*refs/tags/v\([0-9][0-9.]*\)$|\1|p' | sort -V | tail -1)
-          [ -n "$tla_old" ] && [ -n "$tla_new" ] && [ -n "$apalache_old" ] && [ -n "$apalache_new" ]
+          [ -n "$tla_old" ] && [ -n "$tla_new" ] && [ -n "$apalache_old" ] && [ -n "$apalache_new" ] ||
+            { echo "A pin or an upstream value is empty."; exit 1; }
 
           moved=""
           if [ "$tla_old" != "$tla_new" ]; then
