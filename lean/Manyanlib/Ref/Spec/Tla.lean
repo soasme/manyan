@@ -373,6 +373,14 @@ elab "sorry_free " c:ident : tactic => do
 theorem Meaning.exp_const {U : Type _} {e : Exp U} (h : ∀ m m', e m = e m') (m : Moment U) :
     some (Meaning.exp e) = some (.exp fun _ => e m) := congrArg (some ∘ Meaning.exp) (funext fun m' => h m' m)
 
+open Classical in
+/-- `IF a = b` as Lean's: `simp` leaves a `holds` alone inside an `if`'s condition. -/
+theorem cond_eq {U : Type _} (M : Model U) (a b x y : U) :
+    M.cond (M.eq a b) x y = if a = b then x else y := by
+  split
+  · exact (M.condI _ x y).1 ((Model.holds_eq ..).2 (by assumption))
+  · exact (M.condI _ x y).2 fun h => by exact absurd ((Model.holds_eq ..).1 h) (by assumption)
+
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic
@@ -412,9 +420,14 @@ macro_rules
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
       | tla_arith $h
-      -- Last, as doing it for every goal costs `TwoPhase` a step: a conjunct for each
-      -- field of a record set's member, and again.
+      -- As doing it for every goal costs `TwoPhase` a step: a conjunct for each field
+      -- of a record set's member, and again.
       | (simp only [forall_eq_or_imp, forall_eq] at *
-         tla_close $h)))
+         tla_close $h)
+      -- Last, each `IF a = b` as Lean's `if`, and one `grind` of few splits: all of
+      -- `tla_close` again runs out of memory on a goal that does not close.
+      | tla_bounded 200000 (
+          simp only [Spec.cond_eq] at *
+          grind (splits := 8) [str_inj $h, ofInt_inj $h, update_apply $h])))
 
 end Manyanlib.Ref.Spec
