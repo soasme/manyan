@@ -54,7 +54,7 @@ jobs:
           mv "$tlapm/library" corpora/tlapm && cp -r "$community" corpora/community
           python3 bench/proofcov.py list --examples corpora/examples --tlaps corpora/tlaps --pairs corpora/pairs > models.json
           tar czf corpora.tgz --exclude=.git corpora models.json
-          python3 -c "import collections, json; print(dict(collections.Counter(m['corpus'] for m in json.load(open('models.json')))))" >> "$GITHUB_STEP_SUMMARY"
+          python3 -c "import collections, json; ms = json.load(open('models.json')); print(len(ms), 'distinct models;', dict(collections.Counter(i[0] for m in ms for i in m['in']))))" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: corpora

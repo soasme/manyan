@@ -15,7 +15,9 @@ TLAPS-Bench's modules (bench/tlapsbench/modules.txt): a .cfg beside one,
 or of a module that extends or instantiates it, in TLAPS-Bench or in the
 Examples directory it was taken from (Apalache's models aside). Each model runs under a wall cap
 (--cap) and a resident memory cap (--mb); past the shard's --budget
-seconds, the models left count as timeouts. Run from the repository root.
+seconds, the models left count as timeouts. A model in several corpora
+runs once; its verdicts count in each, and once in all. Run from the
+repository root.
 """
 import json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
@@ -86,8 +88,14 @@ def tlaps_models(tlaps, examples):
 
 
 def listing(a):
+    """Each distinct (spec, cfg) once, with the corpora it is in and its name in each."""
     examples, tlaps, pairs = Path(a["examples"]), Path(a["tlaps"]), Path(a["pairs"])
-    return examples_models(examples) + pairs_models(pairs) + tlaps_models(tlaps, examples)
+    out = {}
+    for e in examples_models(examples) + pairs_models(pairs) + tlaps_models(tlaps, examples):
+        root = e.get("root", e["corpus"])
+        out.setdefault((root, e["tla"], e["cfg"]), {"root": root, "tla": e["tla"], "cfg": e["cfg"], "in": []})["in"].append(
+            [e["corpus"], e["model"]])
+    return list(out.values())
 
 
 # --- a line of `manyan-sem proof` ---------------------------------------------
@@ -215,7 +223,7 @@ def key(reason):
 
 def measure(entry, roots, sem, lib, cap, mb):
     """The seconds, exit code and parsed lines of a model's `manyan-sem proof`."""
-    root = roots[entry.get("root", entry["corpus"])]
+    root = roots[entry["root"]]
     tla, cfg = root / entry["tla"], root / entry["cfg"]
     secs, out, code, killed = spec_runner.guarded([sem, "-DTLA-Library=" + lib, "proof", tla.name, str(cfg)],
                                                    tla.parent, cap, mb)
@@ -240,11 +248,11 @@ def run(a):
         return measure(e, roots, a.get("sem", str(SEM)), a["lib"], cap, mb)
     with ThreadPoolExecutor(int(a.get("jobs", 2))) as pool:
         for e, (secs, code, rows) in zip(mine, pool.map(one, mine)):
-            at = {"corpus": e["corpus"], "model": e["model"]}
+            at = {"in": e["in"]}
             shard["models"].append(at | {"seconds": round(secs, 1), "exit": code})
             shard["verdicts"] += [at | {"kind": k, "name": n, "status": s, "written": w, "tsem": t, "reason": r,
                                         "key": key(r) if s == "not proved" else ""} for k, n, s, w, t, r in rows]
-            print(e["corpus"], e["model"], round(secs, 1), *(r[2] for r in rows), flush=True)
+            print(*e["in"][0], round(secs, 1), *(r[2] for r in rows), flush=True)
             (out / f"shard-{a['shard']}.json").write_text(json.dumps(shard))
 
 
@@ -252,22 +260,22 @@ def run(a):
 
 def report(out_json, out_md, files):
     shards = [json.loads(Path(f).read_text()) for f in files]
-    models = sorted((m for s in shards for m in s["models"]), key=lambda m: (m["corpus"], m["model"]))
-    verdicts = sorted((v for s in shards for v in s["verdicts"]), key=lambda v: (v["corpus"], v["model"]))
-    corpora = sorted({m["corpus"] for m in models}) + ["all"]
-    tally = {c: {s: 0 for s in STATUSES} for c in corpora}
-    for v in verdicts:
-        for c in (v["corpus"], "all"):
-            tally[c][v["status"]] += 1
+    # a model in several corpora ran once: its verdicts count in each, and once in all
+    models = sorted((m for s in shards for m in s["models"]), key=lambda m: m["in"])
+    verdicts = sorted((v for s in shards for v in s["verdicts"]), key=lambda v: v["in"])
+    of = lambda x, c: c == "all" or any(c == i[0] for i in x["in"])
+    corpora = sorted({i[0] for m in models for i in m["in"]}) + ["all"]
+    tally = {c: {s: sum(v["status"] == s for v in verdicts if of(v, c)) for s in STATUSES} for c in corpora}
     keys = {}
     for v in verdicts:
         if v["status"] == "not proved":
             keys.setdefault(v["key"], []).append(v)
     ranking = sorted(keys.items(), key=lambda kv: -len(kv[1]))
     proved = lambda t: sum(t[s] for s in STATUSES[:3])
-    totals = {c: {"models": sum(m["corpus"] == c or c == "all" for m in models), "verdicts": sum(tally[c].values()),
-                  "theorems": proved(tally[c]), "tsem": sum(v["tsem"] for v in verdicts if c in (v["corpus"], "all")),
+    totals = {c: {"models": sum(of(m, c) for m in models), "verdicts": sum(tally[c].values()),
+                  "theorems": proved(tally[c]), "tsem": sum(v["tsem"] for v in verdicts if of(v, c)),
                   **tally[c]} for c in corpora}
+    shared = sum(len({i[0] for i in m["in"]}) > 1 for m in models)
     Path(out_json).write_text(json.dumps({"commit": os.environ.get("GITHUB_SHA", ""), "totals": totals,
                                           "unlock": {k: len(vs) for k, vs in ranking},
                                           "models": models, "verdicts": verdicts}, indent=1))
@@ -279,16 +287,17 @@ def report(out_json, out_md, files):
         t, n = totals[c], totals[c]["verdicts"]
         md.append(f"| {c} | {t['models']} | {n} | {pct(t['theorems'], n)} | "
                   + " | ".join(pct(t[s], n) for s in STATUSES) + f" | {t['tsem']} |")
-    md += ["", "A model killed or failing counts as one verdict (`timeout`, `error`); "
+    md += ["", f"{shared} of the {len(models)} models are in more than one corpus; all counts each once. "
+           "A model killed or failing counts as one verdict (`timeout`, `error`); "
            "so does a line of the whole model (`not proved: ...`, `undefined: ...`).", "",
            "### What a construct would unlock: the not-proved verdicts naming it", "",
            "| construct | verdicts | models | examples |", "|---|--:|--:|---|"]
     cell = lambda s: s.replace("|", "\\|").replace("\n", " ")
     for k, vs in ranking:
-        seen = list(dict.fromkeys((v["corpus"], v["model"]) for v in vs))
-        ex = [next(v for v in vs if (v["corpus"], v["model"]) == m) for m in seen[:2]]
+        seen = list(dict.fromkeys("/".join(v["in"][0]) for v in vs))
+        ex = [next(v for v in vs if "/".join(v["in"][0]) == m) for m in seen[:2]]
         md.append(f"| `{cell(k)}` | {len(vs)} | {len(seen)} | "
-                  + "<br>".join(cell(f"{v['corpus']}/{v['model']}: {v['reason'][:100]}") for v in ex) + " |")
+                  + "<br>".join(cell(f"{'/'.join(v['in'][0])}: {v['reason'][:100]}") for v in ex) + " |")
     Path(out_md).write_text("\n".join(md) + "\n")
 
 
