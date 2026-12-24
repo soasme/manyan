@@ -15974,13 +15974,11 @@ NATIVE(n_bagcardinality) {
     return mk_int(n);
 }
 
-NATIVE(n_bagin) {
+NATIVE(n_bagin) {   /* Bags' e \in DOMAIN B, as TLC since a121004 */
     UNUSED;
     Value *f = bag_fcn(a[1]);
-    if (!f) fail("Cannot read field \"values\" because \"fcn\" is null");
-    if (strict) return BOOLV(fcn_index(f, a[0]) >= 0);   /* Bags' e \in DOMAIN B; TLC's asks for a count above 0 */
-    Value *n = bag_copies(a[0], f, "BagIn");
-    return BOOLV(n && n->u.i > 0);
+    if (!f) fail_module("The second argument of BagIn should be a function with a finite domain, but instead it is:\n%s", pretty(a[1]));
+    return BOOLV(fcn_index(f, a[0]) >= 0);
 }
 
 NATIVE(n_copiesin) {
@@ -28899,8 +28897,8 @@ static Value *search_config(void) {
    Makefile's oracle. */
 static Value *tlc_revision(void) {
     const char *names[] = {"timestamp", "date", "count", "tag", "calver"};
-    Value *vals[] = {mk_int(1798074009), mk_str(intern("2026-12-24T01:00:09.435Z")), mk_int(9128),
-                     mk_str(intern("8650790")), mk_str(intern("2026.12.24.010009"))};
+    Value *vals[] = {mk_int(1798139891), mk_str(intern("2026-12-24T19:18:11.646Z")), mk_int(9130),
+                     mk_str(intern("a121004")), mk_str(intern("2026.12.24.191811"))};
     return mk_record(5, names, vals);
 }
 
