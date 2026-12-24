@@ -1,5 +1,8 @@
 Unreleased:
 
+- The Python and JavaScript IR's `int` truncated an integer past 64 bits
+  (`ir.int(2**70)` was 0). Such an integer is now its numeral, of any
+  size: TLC's error by default, `-strict`'s integer (#294).
 - The oracle is TLC 8650790, the v1.8.0 jar rebuilt on 2026-12-24
   (tlaplus#1559): a temporal property's counterexample whose cycle comes
   back into the state it starts in goes back to that state, as `-strict`
