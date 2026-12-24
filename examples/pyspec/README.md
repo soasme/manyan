@@ -180,7 +180,8 @@ model("MCInnerFIFO", module="MCInnerFIFO", specification="Spec", invariants=["Ty
 Its arguments are `module`, `init`, `next`, `specification`, `invariants`,
 `properties`, `constraints`, `action_constraints`, `postconditions`,
 `symmetry`, `view`, `alias`, `check_deadlock`, `constants` and `replace`
-(`CONSTANT Jug <- MCJug`).
+(`CONSTANT Jug <- MCJug`; `replace={"Voting": {"Ballot": "MCBallot"}}` is
+`Ballot <-[Voting] MCBallot`, in that module only).
 
 ## What is not supported
 

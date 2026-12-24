@@ -901,7 +901,11 @@ def state_model(top: Translator, model: dict[str, ast.expr]) -> None:
         ir.model(ir.CHECK_DEADLOCK, "TRUE" if ast.literal_eval(model["check_deadlock"]) else "FALSE")
     if "replace" in model:
         for name, by in ast.literal_eval(model["replace"]).items():
-            ir.replace(tla_name(name), tla_name(by))
+            if isinstance(by, dict):  # CONSTANT Ballot <-[Voting] MCBallot: in that module
+                for constant, definition in by.items():
+                    ir.replace_in(name, tla_name(constant), tla_name(definition))
+            else:
+                ir.replace(tla_name(name), tla_name(by))
     if "constants" in model:
         constants = model["constants"]
         if isinstance(model, Model):  # places are of models.py, not of the spec

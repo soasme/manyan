@@ -142,6 +142,15 @@ def test_a_constants_place_is_in_models_py(tmp_path):
     assert (raised.value.line, raised.value.col) == (42, 23)
 
 
+def test_a_replacement_in_one_module(tmp_path):
+    (tmp_path / "lib.py").write_text("from Naturals import *\nx = Variable()\nBound = 5\ndef Small():\n    return x < Bound\n")
+    (tmp_path / "m.py").write_text(SPEC + 'Zero = 0\nL = instance("lib")\ndef Inv():\n    return L.Small()\n')
+    listed = 'model("m", module="m", init="Init", next="Next", invariants=["Inv"], check_deadlock=False%s)\n'
+    for replaced, status in (("", 0), (', replace={"lib": {"Bound": "Zero"}}', 12)):
+        (tmp_path / "models.py").write_text(listed % replaced)
+        assert check_model(tmp_path, "m", no_te_spec=1).status == status
+
+
 def test_command_line_prints_the_trace():
     root = Path(__file__).parent.parent
     done = subprocess.run([sys.executable, "-m", "manyan_pyspec", "specs/diehard.py"], cwd=root, capture_output=True, text=True,
