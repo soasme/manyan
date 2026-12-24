@@ -1,9 +1,9 @@
-"""A voucher is issued, then redeemed or cancelled.
-
-Ported by hand from https://github.com/tlaplus/Examples/blob/ca168055339d5cbcee95b7eefcb97c1ee59f9914/specifications/byihive/VoucherLifeCycle.tla
-(MIT, see specs/LICENSE.md)."""
+"""The life cycle of a voucher, from tlaplus/Examples, ported:
+https://github.com/tlaplus/Examples/blob/ca168055339d5cbcee95b7eefcb97c1ee59f9914/specifications/byihive/VoucherLifeCycle.tla
+"""
 
 V = Constant()
+
 vState = Variable()
 vlcState = Variable()
 
@@ -19,8 +19,7 @@ def VInit():
 
 def Issue(v):
     return (vState[v] == "phantom" and vlcState[v] == "init"
-            and vState_next == {**vState, v: "valid"}
-            and vlcState_next == {**vlcState, v: "working"})
+            and vState_next == {**vState, v: "valid"} and vlcState_next == {**vlcState, v: "working"})
 
 
 def Transfer(v):
@@ -29,14 +28,12 @@ def Transfer(v):
 
 def Redeem(v):
     return (vState[v] == "valid" and vlcState[v] == "working"
-            and vState_next == {**vState, v: "redeemed"}
-            and vlcState_next == {**vlcState, v: "done"})
+            and vState_next == {**vState, v: "redeemed"} and vlcState_next == {**vlcState, v: "done"})
 
 
 def Cancel(v):
     return (vState[v] == "valid" and vlcState[v] == "working"
-            and vState_next == {**vState, v: "cancelled"}
-            and vlcState_next == {**vlcState, v: "done"})
+            and vState_next == {**vState, v: "cancelled"} and vlcState_next == {**vlcState, v: "done"})
 
 
 def VNext():
@@ -44,9 +41,9 @@ def VNext():
 
 
 def VConsistent():
-    return all(vlcState[v] == "done" and vState[v] in {"redeemed", "cancelled"}
-               or vlcState[v] == "init" and vState[v] == "phantom"
-               or vlcState[v] == "working" and vState[v] in {"valid"}
+    return all((vlcState[v] == "done" and vState[v] in {"redeemed", "cancelled"})
+               or (vlcState[v] == "init" and vState[v] == "phantom")
+               or (vlcState[v] == "working" and vState[v] in {"valid"})
                for v in V)
 
 
