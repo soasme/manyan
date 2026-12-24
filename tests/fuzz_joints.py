@@ -485,11 +485,11 @@ class Referees:
             found, left = [], []
             runs = {}
 
-            def run(name, command):
+            def run(name, command, cfg=None):
                 if name not in runs:
                     d = directory / name
                     d.mkdir()
-                    for f, text in files.items():
+                    for f, text in (files if cfg is None else {**files, "M.cfg": cfg}).items():
                         (d / f).write_text(text)
                     runs[name] = d, self.check(command, d, options)
                 return runs[name]
@@ -507,6 +507,11 @@ class Referees:
                     left.append("engine/tlc: TLC crashes on TLCSet in a property")
                 elif other_counterexample(files["M.cfg"], ours[2], theirs[2]):
                     left.append("engine/tlc: another counterexample under SYMMETRY")
+                elif tlceval_crash(ours[0], theirs[0]):   # docs/manual.md, "TLA⁺ or TLC"
+                    left.append("engine/tlc: TLC cannot read a variable inside TLCEval")
+                elif missed(files["M.cfg"], ours[1], theirs[1]) and \
+                        (run("whole", self.engine, unreduced(files["M.cfg"]))[1] or (None, None))[1] == 13:
+                    left.append("engine/tlc: TLC misses a violation under VIEW or SYMMETRY")
                 elif fuzz.differs(ours[2], theirs[2]):
                     found.append(("engine/tlc", signature(ours[2], theirs[2]), first_difference(ours[2], theirs[2])))
             if not {"engine/sem", "tlc/sem"} & set(pairs):
@@ -572,11 +577,26 @@ def unprinted(out):
 
 def other_counterexample(cfg, ours, theirs):
     """Under SYMMETRY, two behaviors that violate a temporal property, alike in all but the
-    values of their states: each is a counterexample."""
-    states = lambda out: [l for l in out.splitlines() if not l.startswith("/\\ ")]
+    values of their states and the actions between them: each is a counterexample."""
+    states = lambda out: [re.sub(r"^((?:State|Back to state) \d+:) <.*>$", r"\1", l) for l in out.splitlines() if not l.startswith("/\\ ")]
     theirs = fuzz.back_into(theirs)
     return (bool(re.search(r"^SYMMETRY\b", cfg, re.M)) and "Temporal propert" in ours and ours != theirs
             and states(ours) == states(theirs))
+
+
+def tlceval_crash(ours, theirs):
+    """TLC stops inside TLCEval at a variable it should read, and Manyan does not."""
+    crash = lambda out: "tlc2.module.TLCEval.tlcEval" in out and "is either undefined or not an operator" in out
+    return crash(theirs) and not crash(ours)
+
+
+def missed(cfg, ours, theirs):
+    """Under VIEW or SYMMETRY, a temporal violation (13) that only Manyan reports."""
+    return bool(re.search(r"^(VIEW|SYMMETRY)\b", cfg, re.M)) and ours == 13 and theirs == 0
+
+
+def unreduced(cfg):
+    return re.sub(r"(?m)^(VIEW|SYMMETRY)\b.*\n", "", cfg)
 
 
 def side(out):

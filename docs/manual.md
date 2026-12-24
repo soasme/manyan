@@ -1107,6 +1107,9 @@ Known gaps, not decisions, each to be closed:
 - Where TLC fails with a Java exception or hangs, Manyan reports what
   the model does instead. So with `TLCSet` in a temporal property: TLC,
   model checking, fails on its simulator, which only a simulation has.
+- TLC stops at a variable of the state inside some `TLCEval`, as in
+  `x' = TLCEval(0 * x)`, with "the identifier x is either undefined or not
+  an operator". Manyan gives the value.
 - With temporal properties, `-dump dot FILE` writes the state graph as
   TLC does; TLC also writes `FILE_liveness.dot`, its graph of states and
   tableau nodes named by its fingerprints, which Manyan does not. A

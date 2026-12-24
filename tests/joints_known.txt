@@ -17,3 +17,27 @@
 215 engine/tlc (?m)^(?![^|\n]*Temporal propert)[^\n]*exit 75 \| [^\n]*Temporal propert[^\n]*exit 75$
 # An error inside TLCEval, which TLC names by its Java method.
 234 engine/tlc (?s)tlc2\.module\.TLCEval\.tlcEval
+# Assert: the exit status.
+225 engine/tlc (?m)The first argument of Assert evaluated to FALSE[^|\n]*exit (255 \| [^\n]*exit 14|14 \| [^\n]*exit 255)$
+# TLCSet and SubBag: not constant to TLC.
+310 engine/tlc (?m)^Warning: The invariant \S+ is a constant-level formula
+310 engine/tlc post condition \S+ cannot be a constant[^|\n]*\|(?![^\n]*cannot be a constant)
+310 engine/tlc (?m)tautology \(its negation is unsatisfiable\)\. exit 77 \| [^\n]*exit 0$
+310 engine/tlc The invariant of \S+ is equal to FALSE exit 151 \| The property of
+# The same, the other way: an operator argument that uses a variable is constant to TLC.
+216 engine/tlc The spec is trivially false[^|\n]*\| The invariant of \S+ is equal to FALSE
+462 engine/tlc (?m)^[^|\n]*Temporal propert[^|\n]*exit 13 \|  exit 0$
+463 engine/tlc unable to fingerprint\. exit 75 \| (?![^\n]*unable to fingerprint)
+464 engine/tlc (?s)^[^\n]*-continue[^\n]*\n(?:[^\n|]*; )?TLC threw an unexpected exception\.; TLC threw an unexpected exception\.
+465 engine/tlc is violated by the initial state: exit 1[23] \| The spec is trivially false
+466 engine/tlc (?m)^(?![^|\n]*Temporal propert)[^\n]*Invariant \S+ is violated[^|\n]*exit 12 \| [^\n]*Temporal propert[^\n]*exit 12$
+467 engine/tlc (?s)^[^\n]*-view[^\n]*\n(?![^\n|]*unexpected exception)[^\n]*exit 75 \| TLC threw an unexpected exception\.;[^\n]*exit 255\n
+467 engine/tlc (?m)Attempted [^|\n]*exit 75 \| [^\n]*Attempted [^\n]*exit 255$
+467 engine/tlc (?m)non-enumerable quantifier bound[^|\n]*exit 255 \| [^\n]*non-enumerable[^\n]*exit 75$
+216 engine/tlc (?m)is violated by the initial state[^|\n]*exit 1[23] \| The property of \S+ is equal to FALSE
+223 engine/tlc (?s)^[^\n]*-view[^\n]*\n/\\ x = N \| FALSE
+356 engine/tlc (?m)^N \| Error: Temporal propert
+464 engine/tlc (?s)^[^\n]*-continue[^\n]*\n([^\n;|]+; )\1
+467 engine/tlc (?m)Evaluating action property \S+ failed\. exit 255 \| [^\n]*exit 13$
+468 engine/tlc (?m)^State N: Stuttering \| State N: <
+469 engine/tlc Deadlock reached\. exit 11 \| Deadlock reached\.; Deadlock reached\.
