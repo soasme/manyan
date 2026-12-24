@@ -206,7 +206,18 @@ takes `v` by name instead: it finds §17.8's `I!C` FALSE. A recursive
 operator or LET the expansion reaches is `unknown`. Over a universe,
 whose states give no such values, it is `unknown`; where `INSTANCE N`
 gives `v` itself, `v'` is the instancing module's. The configuration's
-`D <- [N] E` and `D = [N] e` replace the definition `D` of `N` alone, as
+`D <- E` and `D = e`, where `D` is a definition the specification has
+from a module it extends (or instantiates without a name, that module
+having no constant or variable), reach every use of that definition, those
+in the definitions an instance copies too: after `J == INSTANCE B`,
+`J!Reads`, `B`'s `Reads == D`, reads `E`, while `J!D` is a definition of its own, and
+stays, as TLC does it (`CfgInst`). Where `E` is itself a definition that
+uses a constant the instance substitutes, TLC reads it with the instance's
+constant, which `manyan-sem` does not. Where the specification has `D` by
+a `LOCAL INSTANCE`, or by an instance without a name of a module with
+constants, TLC gives it a copy of its own and replaces that alone, which
+`manyan-sem` does not: it replaces `D` in the instantiated module's
+definitions too. `D <- [N] E` and `D = [N] e` replace the definition `D` of `N` alone, as
 TLC does, though TLC leaves `D` as it is where an instance in a `LET`
 names it (`LET M == INSTANCE N IN M!D`, not `M!E` of an `E` that uses
 `D`). Where the specification extends `X` and instantiates `Y`, which

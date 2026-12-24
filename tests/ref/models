@@ -178,6 +178,9 @@ ExtLocal
 RefineMap
 DefReplaced
 DefValueInst
+CfgInst
+CfgInstEq
+CfgInstMod
 Diamond
 BoundSet
 BoundSetOk
