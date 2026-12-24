@@ -59,7 +59,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-proc test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net
+.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-proc test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net
 
 all: manyan
 
@@ -217,11 +217,36 @@ PYSPEC_VENV = $(OBJDIR)/pyspec-venv
 PYSPEC_TOOLS = pytest==9.2.0 ty==1.5.0
 PYSPEC_BIN ?= $(abspath manyan)
 PYSPEC_LIB ?= $(abspath $(LIB))
-test-pyspec: manyan $(LIB)
+PYSPEC_PYTEST = cd examples/pyspec && MANYAN_LIB=$(PYSPEC_LIB) MANYAN=$(PYSPEC_BIN) $(abspath $(PYSPEC_VENV))/bin/pytest -q -p no:cacheprovider
+pyspec-venv:
 	@test -d $(PYSPEC_VENV) || uv venv -q $(PYSPEC_VENV)
 	@uv pip install -q --python $(PYSPEC_VENV) $(PYSPEC_TOOLS)
-	cd examples/pyspec && MANYAN_LIB=$(PYSPEC_LIB) MANYAN=$(PYSPEC_BIN) $(abspath $(PYSPEC_VENV))/bin/pytest -q -p no:cacheprovider
+
+test-pyspec: manyan $(LIB) pyspec-venv
+	$(PYSPEC_PYTEST)
 	cd examples/pyspec && $(abspath $(PYSPEC_VENV))/bin/ty check --python $(abspath $(PYSPEC_VENV)) --extra-search-path ../../python
+
+# Every port of a tlaplus/Examples model against its original, fetched at the
+# commit tests/test_ports.py names. test-pyspec runs only those whose originals
+# are in the tree.
+PYSPEC_EXAMPLES_REV = ca168055339d5cbcee95b7eefcb97c1ee59f9914
+PYSPEC_EXAMPLES = $(OBJDIR)/Examples-$(PYSPEC_EXAMPLES_REV)
+$(PYSPEC_EXAMPLES):
+	rm -rf $@.tmp && git init -q $@.tmp
+	git -C $@.tmp fetch -q --depth 1 https://github.com/tlaplus/Examples $(PYSPEC_EXAMPLES_REV)
+	git -C $@.tmp checkout -q FETCH_HEAD && mv $@.tmp $@
+
+# TLAPS's module, which some originals extend for their proofs.
+PYSPEC_TLAPM_REV = c8ddc44a80b621989f96a9ee2c371301c52b109f
+PYSPEC_LIBRARY = $(OBJDIR)/tlaps-library-$(PYSPEC_TLAPM_REV)
+$(PYSPEC_LIBRARY):
+	rm -rf $@.tmp && mkdir -p $@.tmp
+	curl -fsSL -o $@.tmp/TLAPS.tla https://raw.githubusercontent.com/tlaplus/tlapm/$(PYSPEC_TLAPM_REV)/library/TLAPS.tla
+	echo "9afe54984062748a0568966434cc0945d682f8cd89fdbc38f73b5579751b0c55  $@.tmp/TLAPS.tla" | shasum -a 256 -c -
+	mv $@.tmp $@
+
+test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY)
+	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
 
 # The oracle must agree with every expected output, but where a test's
 # semantics line says it is wrong (docs/standards/output.md, 2).

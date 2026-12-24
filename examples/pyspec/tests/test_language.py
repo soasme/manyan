@@ -10,8 +10,8 @@ import pytest
 from manyan_pyspec import SpecError, build, check
 
 SPEC = """\
+from Integers import *
 x = Variable()
-
 def Init():
     return x == 0
 
@@ -47,36 +47,32 @@ def Meaning():
 
 
 @pytest.mark.parametrize("source, line, col, message", [
-    ("x = 1", 8, 1, "at the top level"),
-    ("import os", 8, 1, "at the top level"),
-    ("class C: pass", 8, 1, "at the top level"),
-    ("async def F(): return 1", 8, 1, "at the top level"),
-    ("def F(): x = 1", 8, 10, "one `return`"),
-    ("def F(): x += 1", 8, 10, "one `return`"),
-    ("def F(): x.append(1)", 8, 10, "one `return`"),
-    ("def F():\n    for y in x: pass\n    return 1", 9, 5, "one `return`"),
-    ("def F():\n    while x: pass", 9, 5, "one `return`"),
-    ("def F():\n    if x: return 1\n    return 2", 9, 5, "one `return`"),
+    ("y += 1", 8, 1, "at a module's top level"),
+    ("import os", 8, 1, "no module os"),
+    ("class C: pass", 8, 1, "at a module's top level"),
+    ("async def F(): return 1", 8, 1, "at a module's top level"),
+    ("def F(): x = 1", 8, 10, "ends in `return`"),
+    ("def F(): x += 1", 8, 10, "ends in `return`"),
+    ("def F(): x.append(1)", 8, 10, "ends in `return`"),
+    ("def F():\n    for y in x: pass\n    return 1", 9, 5, "before `return`"),
+    ("def F():\n    while x: pass", 9, 5, "ends in `return`"),
+    ("def F():\n    if x: return 1\n    return 2", 9, 5, "before `return`"),
     ("def F(p=1): return p", 8, 1, "plain names"),
     ("def F(*p): return p", 8, 1, "plain names"),
     ("@cache\ndef F(): return 1", 8, 2, "decorators"),
     ("def F(): return x is 0", 8, 17, "not `is`"),
     ("def F(): return 0 < x < 2", 8, 17, "chained"),
     ("def F(): return x / 2", 8, 17, "no /"),
-    ("def F(): return x ** 2", 8, 17, "no meaning"),
     ("def F(): return {}", 8, 17, "set()"),
     ("def F(): return [x]", 8, 17, "List has no meaning"),
     ("def F(): return 1.5", 8, 17, "Constant has no meaning"),
     ("def F(): return None", 8, 17, "Constant has no meaning"),
-    ("def F(): return lambda: 1", 8, 17, "Lambda has no meaning"),
     ("def F(): return (y := 1)", 8, 18, "NamedExpr has no meaning"),
-    ("def F(): return 1 if x else 2", 8, 17, "IfExp has no meaning"),
-    ("def F(): return x.a", 8, 17, "Attribute has no meaning"),
     ("def F(): return x[0:1]", 8, 17, "no slices"),
-    ("def F(): return {y for y in x}", 8, 17, "set comprehension"),
-    ("def F(): return {y + 1 for y in x if y}", 8, 17, "set comprehension"),
+    ("def F(): return {y + 1: y for y in x}", 8, 17, "the key is what is bound"),
+    ("def F(): return {y: 1 for y in x if y}", 8, 17, "no `if`"),
     ("def F(): return all(x)", 8, 17, "write all"),
-    ("def F(): return all(a for a, b in x)", 8, 27, "binds one name"),
+    ("def F(): return all(a for x.a in x)", 8, 27, "a name or a tuple"),
     ("def F(): return x.pop()", 8, 17, "no meaning in TLA+"),
     ("def F(): return F(p=1)", 8, 17, "no keywords"),
     ("def F(): return y_next", 8, 17, "not a variable"),
@@ -106,10 +102,18 @@ def test_columns_count_characters():
     assert raised.value.col == 17
 
 
+@pytest.mark.skipif(sys.version_info < (3, 15), reason="new syntax in Python 3.15")
+def test_a_comprehension_does_not_unpack():
+    with pytest.raises(SpecError, match="does not unpack") as raised:
+        build(SPEC + "def F(): return {**x for x in x}")
+    assert (raised.value.line, raised.value.col) == (8, 17)
+
+
 @pytest.mark.parametrize("name", ["Init", "Next"])
 def test_init_and_next_take_no_parameters(name):
-    with pytest.raises(SpecError, match="no parameters"):
+    with pytest.raises(SpecError, match="no parameters") as raised:
         build(SPEC.replace(f"def {name}()", f"def {name}(p)"))
+    assert (raised.value.line, raised.value.col) == ({"Init": 3, "Next": 6}[name], 1)
 
 
 def test_missing_next():
@@ -119,7 +123,7 @@ def test_missing_next():
 
 @pytest.mark.parametrize("body, status, line, col", [
     ('x_next == x + "a"', 75, 7, 22),  # fails while TLC evaluates it
-    ("x_next == nope", 150, 7, 22),    # fails in Manyan's resolver
+    ("x_next == Init(1)", 150, 7, 22),  # fails in Manyan's resolver
 ])
 def test_manyan_errors_point_at_the_source(body, status, line, col):
     run = check(SPEC.replace("unchanged(x)", body))
@@ -132,4 +136,4 @@ def test_command_line_prints_the_trace():
                           env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (root, root.parent.parent / "python")))})
     assert done.returncode == 12, done.stderr
     assert done.stdout.startswith("Invariant NotSolved is violated.\n")
-    assert "State 7: BigToSmall, line 30\n  big = 4\n  small = 3\n" in done.stdout
+    assert "State 7: BigToSmall, line 32\n  big = 4\n  small = 3\n" in done.stdout

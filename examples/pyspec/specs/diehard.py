@@ -1,6 +1,8 @@
 """The jugs of Die Hard 3: measure 4 gallons with a 3 gallon and a 5 gallon jug.
 The invariant says it cannot be done, so the counterexample is the solution."""
 
+from Integers import *
+
 big = Variable()
 small = Variable()
 

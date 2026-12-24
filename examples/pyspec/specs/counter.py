@@ -1,5 +1,7 @@
 """A counter that goes round. Fairness makes it reach the top again and again."""
 
+from Integers import *
+
 N = Constant(4)
 x = Variable()
 
