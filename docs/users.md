@@ -29,6 +29,13 @@ checks it with Manyan in its own process, through the `manyan` crate. It maps
 Manyan's result back to a trace in Python names
 ([architecture](https://github.com/soasme/tanny/blob/main/docs/architecture.md)).
 
+## Temporal Typing
+
+[Temporal Typing](https://github.com/soasme/temporal-typing) writes the
+verdict semantics of its declarations as a TLA⁺ spec, and its test suite has
+Manyan check that spec (`make tla`). Its declarations are checked by Tanny,
+which is built on Manyan.
+
 ## FuzzTLA
 
 [FuzzTLA](https://github.com/tlaplus/model-checker-hardening) fuzzes TLA⁺
