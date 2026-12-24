@@ -1,0 +1,135 @@
+"""What each construct means, what is rejected, and where errors point."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from manyan_pyspec import SpecError, build, check
+
+SPEC = """\
+x = Variable()
+
+def Init():
+    return x == 0
+
+def Next():
+    return unchanged(x)
+"""
+
+
+def test_constructs_mean_what_tla_says():
+    run = check(SPEC + """
+C = Constant(-1)
+D = Constant({-2, 5})
+E = Constant({set()})
+S = Constant({1, 2, 3})
+
+def Twice(n):
+    return n * 2
+
+@invariant
+def Meaning():
+    return (C == -1 and -2 in D and set() in E
+            and (7, 8)[1] == 7
+            and {"a": 1, "b": 2}["b"] == 2
+            and {n for n in S if n > 1 if n < 3} == {2}
+            and all(m == n * 2 + 1 for n in S for m in {Twice(n) + 1})
+            and all(n > 1 for n in S if n != 1)
+            and any(n == 3 for n in S if n > 2)
+            and not any(n == 1 for n in S if n > 2)
+            and 2 in S and 4 not in S
+            and -7 // 2 == -4 and -7 % 2 == 1)
+""")
+    assert run.status == 0, run.output
+
+
+@pytest.mark.parametrize("source, line, col, message", [
+    ("x = 1", 8, 1, "at the top level"),
+    ("import os", 8, 1, "at the top level"),
+    ("class C: pass", 8, 1, "at the top level"),
+    ("async def F(): return 1", 8, 1, "at the top level"),
+    ("def F(): x = 1", 8, 10, "one `return`"),
+    ("def F(): x += 1", 8, 10, "one `return`"),
+    ("def F(): x.append(1)", 8, 10, "one `return`"),
+    ("def F():\n    for y in x: pass\n    return 1", 9, 5, "one `return`"),
+    ("def F():\n    while x: pass", 9, 5, "one `return`"),
+    ("def F():\n    if x: return 1\n    return 2", 9, 5, "one `return`"),
+    ("def F(p=1): return p", 8, 1, "plain names"),
+    ("def F(*p): return p", 8, 1, "plain names"),
+    ("@cache\ndef F(): return 1", 8, 2, "decorators"),
+    ("def F(): return x is 0", 8, 17, "not `is`"),
+    ("def F(): return 0 < x < 2", 8, 17, "chained"),
+    ("def F(): return x / 2", 8, 17, "no /"),
+    ("def F(): return x ** 2", 8, 17, "no meaning"),
+    ("def F(): return {}", 8, 17, "set()"),
+    ("def F(): return [x]", 8, 17, "List has no meaning"),
+    ("def F(): return 1.5", 8, 17, "Constant has no meaning"),
+    ("def F(): return None", 8, 17, "Constant has no meaning"),
+    ("def F(): return lambda: 1", 8, 17, "Lambda has no meaning"),
+    ("def F(): return (y := 1)", 8, 18, "NamedExpr has no meaning"),
+    ("def F(): return 1 if x else 2", 8, 17, "IfExp has no meaning"),
+    ("def F(): return x.a", 8, 17, "Attribute has no meaning"),
+    ("def F(): return x[0:1]", 8, 17, "no slices"),
+    ("def F(): return {y for y in x}", 8, 17, "set comprehension"),
+    ("def F(): return {y + 1 for y in x if y}", 8, 17, "set comprehension"),
+    ("def F(): return all(x)", 8, 17, "write all"),
+    ("def F(): return all(a for a, b in x)", 8, 27, "binds one name"),
+    ("def F(): return x.pop()", 8, 17, "no meaning in TLA+"),
+    ("def F(): return F(p=1)", 8, 17, "no keywords"),
+    ("def F(): return y_next", 8, 17, "not a variable"),
+    ("def F(): return x()", 8, 17, "no definition x"),
+    ("def F(p): return p()", 8, 18, "no definition p"),
+    ("@invariant\ndef F(p): return p", 9, 1, "no parameters"),
+    ("@temporal\ndef F(p): return p", 9, 1, "no parameters"),
+    ("x = Variable()", 8, 1, "declared twice"),
+    ("N = Constant(1)\nN = Constant(2)", 9, 1, "declared twice"),
+    ("x = Constant(1)", 8, 1, "declared twice"),
+    ("def F_next(): return 1", 8, 1, "primed"),
+    ("def set(): return 1", 8, 1, "already has a meaning"),
+    ("def F(): return Init", 8, 17, "call the definition"),
+    ("N = Constant(x + 1)", 8, 14, "constant's value"),
+    ("def F(: return 1", 8, 7, ""),
+])
+def test_rejected(source, line, col, message):
+    with pytest.raises(SpecError) as raised:
+        build(SPEC + source)
+    assert (raised.value.line, raised.value.col) == (line, col), raised.value
+    assert message in raised.value.message
+
+
+def test_columns_count_characters():
+    with pytest.raises(SpecError) as raised:
+        build(SPEC + 'def F(): return "é" is x')
+    assert raised.value.col == 17
+
+
+@pytest.mark.parametrize("name", ["Init", "Next"])
+def test_init_and_next_take_no_parameters(name):
+    with pytest.raises(SpecError, match="no parameters"):
+        build(SPEC.replace(f"def {name}()", f"def {name}(p)"))
+
+
+def test_missing_next():
+    with pytest.raises(SpecError, match="def Next"):
+        build("def Init(): return True")
+
+
+@pytest.mark.parametrize("body, status, line, col", [
+    ('x_next == x + "a"', 75, 7, 22),  # fails while TLC evaluates it
+    ("x_next == nope", 150, 7, 22),    # fails in Manyan's resolver
+])
+def test_manyan_errors_point_at_the_source(body, status, line, col):
+    run = check(SPEC.replace("unchanged(x)", body))
+    assert (run.status, run.at and run.at[1:3]) == (status, (line, col)), run.output
+
+
+def test_command_line_prints_the_trace():
+    root = Path(__file__).parent.parent
+    done = subprocess.run([sys.executable, "-m", "manyan_pyspec", "specs/diehard.py"], cwd=root, capture_output=True, text=True,
+                          env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (root, root.parent.parent / "python")))})
+    assert done.returncode == 12, done.stderr
+    assert done.stdout.startswith("Invariant NotSolved is violated.\n")
+    assert "State 7: BigToSmall, line 30\n  big = 4\n  small = 3\n" in done.stdout

@@ -59,7 +59,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net
+.PHONY: all lib test test-pyspec test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net
 
 all: manyan
 
@@ -95,7 +95,7 @@ else
 	$(CC) $(CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
 endif
 
-test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends
+test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends
 
 test-spec: manyan
 	python3 tests/spec_runner.py ./manyan --strict
@@ -217,6 +217,16 @@ test-backends-net: manyan
 # The Python package's run(), on this executable, and its check(), on this library.
 test-python: manyan $(LIB)
 	MANYAN_LIB=$(abspath $(LIB)) python3 python/test_manyan.py
+
+# examples/pyspec, a front end in Python syntax: its tests on this library, then ty on its code.
+# pytest and ty come from uv, into a venv under $(OBJDIR).
+PYSPEC_VENV = $(OBJDIR)/pyspec-venv
+PYSPEC_BIN ?= $(abspath manyan)
+PYSPEC_LIB ?= $(abspath $(LIB))
+test-pyspec: manyan $(LIB)
+	@test -x $(PYSPEC_VENV)/bin/ty || { uv venv -q $(PYSPEC_VENV) && uv pip install -q --python $(PYSPEC_VENV) pytest ty; }
+	cd examples/pyspec && MANYAN_LIB=$(PYSPEC_LIB) MANYAN=$(PYSPEC_BIN) $(abspath $(PYSPEC_VENV))/bin/pytest -q -p no:cacheprovider
+	cd examples/pyspec && $(abspath $(PYSPEC_VENV))/bin/ty check --python $(abspath $(PYSPEC_VENV)) --extra-search-path ../../python
 
 # The oracle must agree with every expected output, but where a test's
 # semantics line says it is wrong (docs/standards/output.md, 2).
