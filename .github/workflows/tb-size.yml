@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [tb-size]
-    paths: [".github/workflows/tb-size.yml", ".github/tb-size.py"]
+    paths: [".github/workflows/tb-size.yml", ".github/tb-mark.py"]
 env:
   CORPUS: 0f56adfcfd21fa314432ddb4246bceb46e6ff935
 jobs:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mod: [Paxos/Paxos, tlaplus_examples_Bakery-Boulangerie/Boulanger, Data/GraphTheorem, ZooKeeper_LowLevel/ZkV3_7_0]
+        mod: [tlaplus_examples_Bakery-Boulangerie/Boulanger, Data/GraphTheorem]
     steps:
       - uses: actions/checkout@v4
       - uses: leanprover/lean-action@v1
@@ -36,7 +36,8 @@ jobs:
       - name: Compile under the profiler (cap 40 min)
         run: |
           export LEAN_PATH=$PWD/.lake/build/lib/lean
-          timeout -s INT 2400 lean -M 12000 -Dprofiler=true -Dprofiler.threshold=3000 out/m.lean > out/profile.log 2>&1 || echo "exit $?" >> out/profile.log
+          python3 .github/tb-mark.py out/m.lean out/mark.lean
+          timeout -s INT 2400 lean -M 12000 -Dprofiler=true -Dprofiler.threshold=3000 out/mark.lean > out/profile.log 2>&1 || echo "exit $?" >> out/profile.log
           grep -c . out/profile.log; head -c 6000 out/profile.log
       - uses: actions/upload-artifact@v4
         if: always()
