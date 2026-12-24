@@ -1,0 +1,64 @@
+# The Makefile pins the TLC jar (TLA_SHA256) and Apalache (APALACHE_VERSION).
+# TLC's v1.8.0 jar is a rolling release, so it can change under the pin and
+# break CI. Every day this compares each pin with upstream and, when one
+# moved, opens an issue labelled upstream-pin, or comments on the open one.
+# It never edits a pin: a re-pin means re-blessing against the new oracle.
+name: upstream-pins
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the pins with upstream
+        run: |
+          pin() { sed -n "s/^$1 = //p" Makefile; }
+          tla_url=$(pin TLA_URL)
+          tla_old=$(pin TLA_SHA256)
+          curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" "$tla_url"
+          tla_new=$(sha256sum "$RUNNER_TEMP/tla2tools.jar" | cut -d' ' -f1)
+          apalache_old=$(pin APALACHE_VERSION)
+          apalache_new=$(git ls-remote --tags https://github.com/apalache-mc/apalache |
+            sed -n 's|.*refs/tags/v\([0-9][0-9.]*\)$|\1|p' | sort -V | tail -1)
+          [ -n "$tla_old" ] && [ -n "$tla_new" ] && [ -n "$apalache_old" ] && [ -n "$apalache_new" ]
+
+          moved=""
+          if [ "$tla_old" != "$tla_new" ]; then
+            moved="$moved- TLC jar at $tla_url: pinned sha256 \`$tla_old\`, upstream now \`$tla_new\`."$'\n'
+          fi
+          if [ "$apalache_old" != "$apalache_new" ]; then
+            moved="$moved- Apalache: pinned \`$apalache_old\`, latest release \`$apalache_new\`."$'\n'
+          fi
+          if [ -z "$moved" ]; then
+            echo "Both pins match upstream."
+            exit 0
+          fi
+
+          body="Upstream moved:"$'\n\n'"$moved"$'\n'"A re-pin means re-blessing against the new oracle. This workflow never edits the pins."
+          open=$(gh issue list --label upstream-pin --state open --limit 1 --json number,body,comments)
+          number=$(jq -r '.[0].number // empty' <<<"$open")
+          if [ -z "$number" ]; then
+            gh label create upstream-pin --description "An upstream pin moved" --color fbca04 2>/dev/null || true
+            gh issue create --label upstream-pin --title "An upstream pin moved" --body "$body"
+            exit 0
+          fi
+          seen=$(jq -r '.[0] | .body, (.comments[].body)' <<<"$open")
+          for value in "$tla_new" "$apalache_new"; do
+            case "$moved" in *"\`$value\`"*) grep -qF "$value" <<<"$seen" || fresh=1 ;; esac
+          done
+          if [ -n "${fresh:-}" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            echo "Issue #$number already names these values."
+          fi
