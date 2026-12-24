@@ -14844,14 +14844,19 @@ static Value **copy_values(Value **vs, int n, long *budget) {
 
 static Value *def_value(Def *d, Ctx c);
 static unsigned long effects;   /* the prints, draws, TLCSets and reads of the run so far */
+static unsigned long tlcsets;
+static int precomputing;   /* evaluate_constant's attempt, which TLCSet fails */
 
 /* Constant definition d, computed and kept; whether it had an effect,
-   kept too. */
+   kept too. One whose computing reached a TLCSet, TLC does not keep: it is
+   computed each time (uncached). */
 static __attribute__((noinline)) Value *cache_def(Def *d) {
-    unsigned long seen = effects;
-    d->cache = def_value(d, (Ctx){NULL, NULL});
+    unsigned long seen = effects, sets = tlcsets;
+    Value *v = def_value(d, (Ctx){NULL, NULL});
     d->effectful = effects != seen;
-    return d->cache;
+    if (tlcsets != sets) d->uncached = 1;
+    else d->cache = v;
+    return v;
 }
 
 static int def_scan(Def *d);
@@ -15800,6 +15805,8 @@ NATIVE(n_tlcget) {
 NATIVE(n_tlcset) {
     UNUSED;
     effects++;
+    tlcsets++;
+    if (precomputing) fail("TLCSet, as TLC starts, has no worker to set it for.");
     if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "exit")) {   /* the search stops after this state */
         if (a[1]->kind == V_BOOL && a[1]->u.i) {
             if (in_worker) worker_cannot();
@@ -17885,7 +17892,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
             eval_depth--;
             return r;
         }
-        if (e->n == 0 && def_level(d) == 0) break;   /* TLC computes it as a constant */
+        if (e->n == 0 && def_level(d) == 0 && !d->uncached) break;   /* TLC computes it as a constant */
         Env *env = NULL;
         for (int i = 0; i < e->n; i++) {
             if (d->params[i]->arity) env = mk_binding(d->params[i], eval_operator_arg(e->args[i], c), env);
@@ -23214,7 +23221,7 @@ static int branches(Expr *e, int depth) {
     case X_CASE: for (int i = 1; i < e->n; i += 2) if (branches(e->args[i], depth)) return 1; return 0;
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
-        if (d->kind != D_OP || d->native || (!e->n && d->local != 2 && def_level(d) == 0)) return 0;   /* a formula */
+        if (d->kind != D_OP || d->native || (!e->n && d->local != 2 && def_level(d) == 0 && !d->uncached)) return 0;   /* a formula */
         return !d->body || branches(d->body, depth + 1);
     }
     default: return 0;
@@ -23325,7 +23332,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if ((b = fenv_find(env, d))) return gen_inline(d, e->args, e->n, b->scope, env);   /* a LET's, its body generated */
         if (d->value) break;   /* the configuration's, D = v */
         if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
-            if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+            if (e->n == 0 && def_level(d) == 0 && !d->uncached) break;   /* computed as a constant */
             return gen_inline(d, e->args, e->n, NULL, env);
         }
         if (!d->native || d->replacement) return NULL;
@@ -23359,7 +23366,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if (d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body) return NULL;
         Inst *in = fast_chain(e), *outer = fast_inst;
         if (!in || !inlinable(d, e->args, e->n)) return NULL;
-        if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+        if (e->n == 0 && def_level(d) == 0 && !d->uncached) break;   /* computed as a constant */
         FEnv *scope = NULL;
         for (int i = 0; i < e->n; i++) {
             FEnv *nb = xcalloc(1, sizeof *nb);
@@ -26481,7 +26488,7 @@ static Ln *ly_stmt(Expr *e, Ctx c, LyEnv *env) {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n) goto guard;
         if (d->local == 2) return ly_let_call(d, e, c, env, ly_stmt);
-        if (e->n == 0 && def_level(d) == 0) goto guard;   /* TLC computes it as a constant */
+        if (e->n == 0 && def_level(d) == 0 && !d->uncached) goto guard;   /* TLC computes it as a constant */
         for (int i = 0; i < e->n; i++) if (d->params[i]->arity) ly_fail();
         LyEnv *inner = NULL;   /* its body sees only its parameters */
         for (int i = 0; i < e->n; i++) {
@@ -35011,7 +35018,11 @@ static void evaluate_constant(Def *d) {
            state (x * 1 is of level 0 by Naturals' a*b == TRUE, and fails) */
         if (level_bound(d->body) && def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) d->uncached = 1;
         else if (sigsetjmp(here, 0)) d->uncached = 1;
-        else call_def(d, NULL, 0, (Ctx){NULL, NULL}, NULL);
+        else {
+            precomputing = 1;
+            call_def(d, NULL, 0, (Ctx){NULL, NULL}, NULL);
+        }
+        precomputing = 0;
     }
     eval_restore(s);
 }
