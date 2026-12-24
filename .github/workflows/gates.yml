@@ -62,6 +62,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: make test test-jit fuzz-while RUNS=$RUNS SEED=$SEED
 
   sanitize:
