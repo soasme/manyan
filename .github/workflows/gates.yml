@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: leanprover/lean-action@v1
       - run: make manyan
       - run: make fuzz-model RUNS=$RUNS SEED=$SEED
@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: clang -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -DFUZZING -DMANYAN_NO_MAIN tests/fuzz_ir.c manyan.c manyan-std.c -lm -pthread -o fuzz-ir
       - run: mkdir -p corpus && ulimit -s 65536 && ./fuzz-ir -max_total_time=$((MINUTES * 60)) -rss_limit_mb=4096 -timeout=60 -print_final_stats=1 corpus
       - if: failure()
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,5 +69,5 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make sanitize fuzz RUNS=$RUNS SEED=$SEED
