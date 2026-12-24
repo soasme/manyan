@@ -309,6 +309,24 @@ def unreadable(manyan, base):
         check(p.files() == before, f"an unreadable {name} changed the project")
 
 
+def undeletable(manyan, base):
+    """A module file that cannot be removed fails the command, which changes nothing."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+    p.run("-sync")
+    modules = p.dir / "tlasm_modules"
+    (modules / "Stray.tla").write_text(module("Stray"))
+    modules.chmod(0o555)
+    if os.access(modules, os.W_OK):   # root removes it
+        modules.chmod(0o755)
+        return
+    p.fails("-sync", says=["cannot remove tlasm_modules/Stray.tla"])
+    p.fails("-remove", "lib", says=["cannot remove tlasm_modules/"])
+    modules.chmod(0o755)
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -424,7 +442,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:

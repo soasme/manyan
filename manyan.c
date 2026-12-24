@@ -51209,8 +51209,9 @@ static void tl_install(const char *dir, TlPackages ps, TlPackages old, int curre
     DIR *d = opendir(dir);
     for (const char *file; (file = tl_next_module(d));) {
         if (tl_listed(ps, file)) continue;
-        if (current || !tl_listed(old, file)) printf("tlasm: removed %s/%s, which is not in tlasm.lock\n", dir, file);
-        remove(tl_cat("%s/%s", dir, file));
+        char *path = tl_cat("%s/%s", dir, file);
+        if (remove(path)) tl_die("cannot remove %s: %s", path, strerror(errno));
+        if (current || !tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
     }
     if (d) closedir(d);
 }
