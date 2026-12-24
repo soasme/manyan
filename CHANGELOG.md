@@ -1,5 +1,7 @@
 Unreleased:
 
+- After an invariant violation, the temporal violation TLC also reports, a
+  finite counterexample of its checks, was missing (#466).
 - `manyan -backend NAME[@VERSION] SPEC` runs another model checker (TLC,
   Apalache, tlc-rs and others, built by soasme/tlaplus-mc-standalone) with
   Manyan's options in its own spelling, and reports Manyan's exit status
