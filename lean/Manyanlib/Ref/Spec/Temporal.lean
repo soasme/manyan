@@ -15,6 +15,7 @@ definitions that apply each other, what their finite expansions fix. A
 temporal scope gives each name that means a temporal formula what it means
 of a behavior, of its arguments; a name bound to no temporal formula is
 `none` there, and `den` reads it.
+
 -/
 namespace Manyanlib.Ref.Spec
 universe u
@@ -97,7 +98,10 @@ variable {U : Type u} (M : Model U)
 where an instance marks `A` (`enabledMarks`, as `Expr.markAt` writes
 it), as Specifying Systems has `I!(ENABLED A)` (§17.8): `ENABLED` of `A`'s
 twin `t`, each variable `x` the instance takes as its own valued `z` in
-the current state, as `atomIn` reads it. -/
+the current state, as `atomIn` reads it. Only an `ENABLED` that is the
+whole atom: one inside a larger atom (`ENABLED I!A /\ P`) `den` reads with
+a value TLAPS's axioms leave open, which is sound but not complete, and
+the bridges exclude it (#289). -/
 def atom (ρ : Scope U) (e : Expr) (b : Behavior U) : Prop :=
   match e with
   | .op "ENABLED" [y] => match enabledMarks y with

@@ -1132,6 +1132,10 @@ expansion is `Expr.instEnabled`'s construction, checked against the
 book's examples (`BookInstance`), not proved (`atomIn`, which reads
 an atom so and otherwise as `semIn`). `WF_v(A)` of a marked `A` has its
 mark only under `ENABLED`: its `<<A>>_v` is `A`'s own (`Expr.unmark`).
+`tden` reads a marked `ENABLED` so only where it is a whole atom: inside
+a larger one (`ENABLED I!A /\ P`, `~ENABLED I!A`) `den` gives it a value
+TLAPS's axioms leave open, sound but not complete, and the bridges
+exclude it (#289).
 
 Each behavior of the specification in a model, every step one it
 allows, is a run of `manyan-sem`'s search, of `manyan-sem`'s values
