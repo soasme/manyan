@@ -20,7 +20,8 @@ with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(out, "w", zipfile.ZIP_D
     for n, part in enumerate(parts):
         url, sha = part.rsplit("=", 1)
         path = Path(d) / str(n)
-        subprocess.run(["curl", "-fsSL", "-o", str(path), url], check=True)
+        # Many CI jobs fetch at once, and the hosts answer some with a 503.
+        subprocess.run(["curl", "-fsSL", "--retry", "5", "--retry-all-errors", "-o", str(path), url], check=True)
         got = hashlib.sha256(path.read_bytes()).hexdigest()
         if got != sha:
             sys.exit(f"tla_jar.py: {url}: SHA-256 {got}, not the pinned {sha}")
