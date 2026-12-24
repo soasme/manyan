@@ -47539,16 +47539,18 @@ static void itf_close(Buf *b, int count, int depth, char c) {
     buf_add(b, &c, 1);
 }
 
-static void itf_string(Buf *b, const char *s) {
+static void itf_string_n(Buf *b, const char *s, size_t n) {
     buf_puts(b, "\"");
-    for (; *s; s++) {
-        const char *esc = strchr("\b\t\n\f\r\"\\", *s);
+    for (const char *end = s + n; s < end; s++) {
+        const char *esc = *s ? strchr("\b\t\n\f\r\"\\", *s) : NULL;
         if (esc) buf_printf(b, "\\%c", "btnfr\"\\"[esc - "\b\t\n\f\r\"\\"]);
         else if ((unsigned char)*s < 0x20) buf_printf(b, "\\u%04x", (unsigned char)*s);
         else buf_add(b, s, 1);
     }
     buf_puts(b, "\"");
 }
+
+static void itf_string(Buf *b, const char *s) { itf_string_n(b, s, strlen(s)); }
 
 static void itf_key(Buf *b, int *count, int depth, const char *key) {
     itf_item(b, count, depth);
@@ -50081,8 +50083,19 @@ static long long integer_arg(char **argv, int *i) {
    model loaded in the server's (manyan_explore). */
 
 /* JSON, as a request is read: null, true, false, a number, a string, an
-   array or an object, whose keys are its elements' names. */
+   array or an object, whose keys are its elements' names. A string has its
+   length in n, a number of more than 2^53 its digits in s. */
 typedef struct Json { char kind; double num; char *s; int n; struct Json **v; char **keys; } Json;   /* kind: 0 t f n s a o */
+
+/* The value of the 4 hex digits at s, or -1. */
+static int json_hex4(const char *s) {
+    int u = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!isxdigit((unsigned char)s[i])) return -1;
+        u = u * 16 + (isdigit((unsigned char)s[i]) ? s[i] - '0' : (s[i] | 32) - 'a' + 10);
+    }
+    return u;
+}
 
 static Json *json_parse(const char **p, int depth) {
     while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
@@ -50116,18 +50129,18 @@ static Json *json_parse(const char **p, int depth) {
             char e = **p;
             if (e == '\\') {
                 e = *++*p;
-                if (e == 'u') {   /* UTF-8 of a code point of the BMP */
-                    unsigned u = 0;
-                    for (int i = 0; i < 4; i++) {
-                        char h = *++*p;
-                        if (!isxdigit((unsigned char)h)) return NULL;
-                        u = u * 16 + (unsigned)(isdigit((unsigned char)h) ? h - '0' : (h | 32) - 'a' + 10);
-                    }
-                    char out[3];
-                    int n = u < 0x80 ? 1 : u < 0x800 ? 2 : 3;
+                if (e == 'u') {   /* UTF-8 of a code point, a pair of surrogates one */
+                    int u = json_hex4(*p + 1);
+                    if (u < 0) return NULL;
+                    *p += 4;
+                    int low = u >= 0xd800 && u < 0xdc00 && (*p)[1] == '\\' && (*p)[2] == 'u' ? json_hex4(*p + 3) : -1;
+                    if (low >= 0xdc00 && low < 0xe000) u = 0x10000 + ((u - 0xd800) << 10) + (low - 0xdc00), *p += 6;
+                    char out[4];
+                    int n = u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
                     if (n == 1) out[0] = (char)u;
                     else if (n == 2) out[0] = (char)(0xc0 | u >> 6), out[1] = (char)(0x80 | (u & 0x3f));
-                    else out[0] = (char)(0xe0 | u >> 12), out[1] = (char)(0x80 | (u >> 6 & 0x3f)), out[2] = (char)(0x80 | (u & 0x3f));
+                    else if (n == 3) out[0] = (char)(0xe0 | u >> 12), out[1] = (char)(0x80 | (u >> 6 & 0x3f)), out[2] = (char)(0x80 | (u & 0x3f));
+                    else out[0] = (char)(0xf0 | u >> 18), out[1] = (char)(0x80 | (u >> 12 & 0x3f)), out[2] = (char)(0x80 | (u >> 6 & 0x3f)), out[3] = (char)(0x80 | (u & 0x3f));
                     buf_add(&b, out, (size_t)n);
                     continue;
                 }
@@ -50137,7 +50150,7 @@ static Json *json_parse(const char **p, int depth) {
             buf_add(&b, &e, 1);
         }
         ++*p;
-        j->kind = 's', j->s = b.s;
+        j->kind = 's', j->s = b.s, j->n = (int)b.n;
         return j;
     }
     if (!strncmp(*p, "true", 4) || !strncmp(*p, "false", 5) || !strncmp(*p, "null", 4)) {
@@ -50149,6 +50162,8 @@ static Json *json_parse(const char **p, int depth) {
     j->num = strtod(*p, &end);
     if (end == *p) return NULL;
     j->kind = 'n';
+    size_t digits = strspn(*p + (c == '-'), "0123456789");
+    if (fabs(j->num) > 9007199254740992.0 && *p + (c == '-') + digits == end) j->s = xstrndup(*p, (size_t)(end - *p));
     *p = end;
     return j;
 }
@@ -50167,8 +50182,8 @@ static const char *json_str(Json *j, const char *key) {
 static void json_write(Buf *b, Json *j) {
     if (!j || !j->kind) { buf_puts(b, "null"); return; }
     if (j->kind == 't' || j->kind == 'f') { buf_puts(b, j->kind == 't' ? "true" : "false"); return; }
-    if (j->kind == 'n') { buf_printf(b, "%.17g", j->num); return; }
-    if (j->kind == 's') { itf_string(b, j->s); return; }
+    if (j->kind == 'n') { j->s ? buf_puts(b, j->s) : buf_printf(b, "%.17g", j->num); return; }
+    if (j->kind == 's') { itf_string_n(b, j->s, (size_t)j->n); return; }
     buf_puts(b, j->kind == 'o' ? "{" : "[");
     for (int i = 0; i < j->n; i++) {
         if (i) buf_puts(b, ",");
@@ -50756,7 +50771,7 @@ static Json *tl_json(char kind) {
 
 static Json *tl_string(const char *s) {
     Json *j = tl_json('s');
-    j->s = xstrdup(s);
+    j->s = xstrdup(s), j->n = (int)strlen(s);
     return j;
 }
 
@@ -50772,7 +50787,7 @@ static void tl_set(Json *j, const char *key, Json *v) {
 /* Whether a and b are the same JSON, in any order of keys. */
 static int tl_same(Json *a, Json *b) {
     if (!a || !b || a->kind != b->kind || a->n != b->n) return 0;
-    if (a->kind == 's') return !strcmp(a->s, b->s);
+    if (a->kind == 's') return !memcmp(a->s, b->s, (size_t)a->n);
     if (a->kind == 'n') return a->num == b->num;
     for (int i = 0; i < a->n; i++) if (!tl_same(a->v[i], a->kind == 'o' ? json_get(b, a->keys[i]) : b->v[i])) return 0;
     return 1;

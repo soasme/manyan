@@ -290,6 +290,19 @@ def sync(manyan, base):
     p.run("-sync", says=["+ lib v1.1.0"])
 
 
+def unknown_fields(manyan, base):
+    """A rewritten manifest keeps what it has no use for, as it was read."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    extra = {"description": "script \U0001d49c", "note": "a\u0000b", "buildno": 12345678901234567890}
+    (p.dir / "tlasm.json").write_text(json.dumps({"tlasm": 1, **extra, "dependencies": {}}))   # as \ud835\udc9c, \u0000
+    p.run("-add", lib.url)
+    got = json.loads((p.dir / "tlasm.json").read_bytes().decode())
+    check({k: got[k] for k in extra} == extra, f"the manifest's unknown fields: {got}")
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -405,7 +418,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, refused, standard_name]
+        tests = [packages, sync, unknown_fields, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
