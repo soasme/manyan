@@ -2885,11 +2885,24 @@ static Value *union_cache(Value *s) {
 
 /* The elements of s as TLC's x \in s takes them in Init and Next and a
    filter tests them (its quantifiers take them sorted): a UNION it keeps, those of each of its
-   sets in turn, duplicates too; another set, in order. Only to iterate:
+   sets in turn, duplicates too; S \cup T it keeps, S's then T's; another set, in order. Only to iterate:
    the result is no normalized set. */
 static Value *elements(Value *s) {
-    if (s->kind != V_LAZY || s->lazy != L_UNION) return enumerate(s);
+    if (s->kind != V_LAZY || (s->lazy != L_UNION && s->lazy != L_CUP)) return enumerate(s);
     if (s->u.l.set) return s->u.l.set;
+    if (s->lazy == L_CUP) {   /* S's elements, then T's: one in both twice */
+        Value *a = s->u.l.a, *b = s->u.l.b;
+        if (!is_set(a) || user_set(a) || !is_set(b) || user_set(b))
+            fail("Attempted to enumerate S \\cup T when S:\n%s\nand T:\n%s\nare not both enumerable", pretty(a), pretty(b));
+        fp_enter(s->u.l.expr);
+        Value *ea = elements(a), *eb = elements(b);
+        fp_leave(s->u.l.expr);
+        bounded((int64_t)ea->n + eb->n);
+        Value *r = mk_set(ea->n + eb->n);
+        memcpy(r->u.set.elems, ea->u.set.elems, sizeof(Value *) * (size_t)ea->n);
+        memcpy(r->u.set.elems + ea->n, eb->u.set.elems, sizeof(Value *) * (size_t)eb->n);
+        return r;
+    }
     union_sets(s);
     List l = {0};
     fp_enter(s->u.l.expr);
