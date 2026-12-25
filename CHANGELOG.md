@@ -1,5 +1,7 @@
 Unreleased:
 
+- The action of a parametrized instance's specification was labelled with the
+  instance's arguments, `Action(4)`, where TLC writes `Action` (#434).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it

@@ -18361,8 +18361,8 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         if (in) {
             Ctx at = c;
             Def *op = instance_label(e, &at);
-            if (op) add_action(e, at, qualified, in->where, op);
-            else add_action(e, c, qualified, e, NULL);
+            if (!op) add_action(e, c, qualified, e, NULL);
+            else add_action(e, at, qualified, in->where, e->def->part ? NULL : op);   /* TLC's Action takes no arguments */
             return;
         }
         split_action(e->def->body, instance_ctx(e, c), qualified, NULL);
