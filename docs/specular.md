@@ -162,10 +162,10 @@ Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 an
 
 | Id | Issue | What was wrong | Fix | Release | Spec |
 |---|---|---|---|---|---|
-| S4-MC-2 | #666 | A `-join` worker reads past the coordinator's message and can write a file named from heap bytes. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-MC-2 | #666 | A `-join` worker reads past the coordinator's message and can write a file named from heap bytes. | PR #676 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
 | S4-MC-6 | #667 | `-backend-install` segfaults when the install is removed between its two checks. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
-| S4-D-1 | #621 | A `-join` worker removes any file named after a NUL in a file name, past #339's check. | PR #653 | unreleased | `.specular/specs/changes-0.36.0/` |
-| S4-D-2 | #618 | `SYMMETRY C` with `CONSTANT C = {}` segfaults. | PR #648 | unreleased | `.specular/specs/changes-0.36.0/` |
+| S4-D-1 | #621 | A `-join` worker removes any file named after a NUL in a file name, past #339's check. | PR #653 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
+| S4-D-2 | #618 | `SYMMETRY C` with `CONSTANT C = {}` segfaults. | PR #648 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
 | S4-D-3 | #619 | With a VIEW, a `~>` property under WF is reported violated; no behavior violates it. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
 | S4-D-4 | #622 | pyspec: an instanced module's `Constant` default replaces the root's constant of the same name. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
 | S4-D-5 | #623 | pyspec: `instance()` puts the module's invariants and fairness in the root's cfg, so a valid spec is refused. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
@@ -179,7 +179,7 @@ Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 an
 | S4-D-13 | #627 | A failing Assert in an unfingerprintable value of a liveness property gives the wrong exit status. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
 | S4-D-14 | #633 | A tlasm.json rewrite changes 2^53+1 to 2^53. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
 | S4-D-15 | #634 | A tlasm.json rewrite writes `1e400` as `inf`, which is not JSON. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
-| S4-D-16 | #628 | tlasm's JSON parser reads past a text that ends in a backslash inside a string. | PR #668 | PR open | `.specular/specs/changes-0.36.0/` |
+| S4-D-16 | #628 | tlasm's JSON parser reads past a text that ends in a backslash inside a string. | PR #668 | v0.36.1 | `.specular/specs/changes-0.36.0/` |
 | S4-D-17 | #635 | Two `-sync` at once share `PATH.tmp` and one can fail "cannot write". | not started | not fixed | `.specular/specs/changes-0.36.0/` |
 | S4-D-18 | #636 | A module `-add` cannot remove leaves the new modules installed with no lock. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
 | S4-D-19 | #637 | `-backend` with a positional `{config}` and no cfg runs the checker with no module and exits 0. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
