@@ -365,14 +365,72 @@ elab "#require_macro " k:ident : command => do
   if (macroAttribute.getEntries (← getEnv) kind).isEmpty then
     throwError "the syntax `{kind}` has no macro: no step would be tried"
 
+open Lean Meta Elab Tactic in
+/-- The goals `tla_split` leaves of `g`, and whether it split one. -/
+partial def tlaSplit (g : MVarId) : TacticM (Array MVarId × Bool) := do
+  let (_, g) ← g.intros
+  g.withContext do
+    let tgt ← instantiateMVars (← g.getType)
+    let rec uses (e : Expr) : StateM (Array FVarId) Unit := do
+      if let .app (.fvar a) (.lit (.strVal _)) := e then
+        unless (← get).contains a do modify (·.push a)
+      match e with
+      | .app f a => do uses f; uses a
+      | .lam _ t b _ | .forallE _ t b _ => do uses t; uses b
+      | .mdata _ b => uses b
+      | _ => pure ()
+    let next := (uses tgt |>.run #[]).2
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let ty ← instantiateMVars d.type
+      if next.any (ty.containsFVar ·) && (ty.isAppOf ``And || ty.isAppOf ``Or || ty.isAppOf ``Exists) then
+        let mut out := #[]
+        for sub in ← g.cases d.fvarId do
+          out := out ++ (← tlaSplit sub.mvarId).1
+        return (out, true)
+    return (#[g], false)
+
+open Lean Elab Tactic in
+/-- `tla_split`: a goal that names the next state, as one goal for each case of
+the action (a disjunction or a witness of a hypothesis that names it), each with
+its conjunctions apart and the goal's `∀` and `→` introduced. It fails where
+there is no case to split, as a goal with one case is `grind`'s as it stands.
+The idea is that of Veil (verse-lab/veil, Apache-2.0, `Frontend/DSL/Tactic/Core.lean`),
+which splits a goal before `grind`. -/
+elab "tla_split" : tactic => do
+  let (gs, split) ← tlaSplit (← getMainGoal)
+  unless split do throwError "tla_split: no case to split"
+  replaceMainGoal gs.toList
+
+open Lean Elab Tactic in
+/-- `tla_bounded n (tacs)`: `tacs`, as an attempt that the step may do without. It has
+at most `n` heartbeats (as `maxHeartbeats` counts them) and an eighth of what the step
+has left, so that the tactics after it still have the rest of the step's budget. It fails,
+with the goal as it was, where it runs out, which a plain `first` does not catch. -/
+elab "tla_bounded " n:num " (" t:tacticSeq ")" : tactic => do
+  let saved ← saveState
+  let ctx ← readThe Core.Context
+  let left := ctx.maxHeartbeats - ((← IO.getNumHeartbeats) - ctx.initHeartbeats)
+  tryCatchRuntimeEx
+    (withCurrHeartbeats <| withTheReader Core.Context (fun c => { c with maxHeartbeats := min (n.getNat * 1000) (left / 8) }) (evalTactic t))
+    fun ex => do
+      saved.restore
+      if ex.isRuntime then throwError "tla_bounded: out of heartbeats" else throw ex
+
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
-/-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
-sets and functions as Lean's, closed by `grind` with the facts above. -/
+/-- `tla_prefix h`, `h : M.Axioms`: a goal of the model's connectives, sets and
+functions as Lean's propositions, one goal for each conjunct. -/
+syntax "tla_prefix " term : tactic
+/-- `tla_leaf h`: such a goal closed by `grind`, `tla_diag`, `tla_arith` or the
+cases of a `∀` over a set's members. -/
+syntax "tla_leaf " term : tactic
+/-- `tla_close h`: the goal as Lean's, each conjunct closed case by case of the
+action (`tla_split`), or as it is. -/
 syntax "tla_close " term : tactic
 macro_rules
-  | `(tactic| tla_close $h) => `(tactic| (
+  | `(tactic| tla_prefix $h) => `(tactic| (
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
     disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin,
       holds_ofProp',
@@ -388,12 +446,21 @@ macro_rules
       holds_mem_pair $h, tuple_apply_one $h, tuple_apply_two $h] at *
     intros
     try and_intros
-    all_goals try tla_witness
+    all_goals try tla_witness))
+
+macro_rules
+  | `(tactic| tla_close $h) => `(tactic| (
+    tla_prefix $h
     all_goals first
+      | tla_leaf $h
+      | tla_bounded 400000 (tla_split; all_goals tla_leaf $h)))
+
+macro_rules
+  | `(tactic| tla_leaf $h) => `(tactic| (first
       | grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
-      isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h,
+      isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, subint_ofInt $h,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h]
@@ -402,7 +469,7 @@ macro_rules
          grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
          holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
          record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
-         isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h,
+         isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, subint_ofInt $h,
          holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
@@ -410,6 +477,7 @@ macro_rules
       -- Last, as doing it for every goal costs `TwoPhase` a step: a conjunct for each
       -- field of a record set's member, and again.
       | (simp only [forall_eq_or_imp, forall_eq] at *
-         tla_close $h)))
+         tla_prefix $h
+         all_goals tla_leaf $h)))
 
 end Manyanlib.Ref.Spec
