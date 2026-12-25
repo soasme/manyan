@@ -1,0 +1,15 @@
+Error: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to compute the number of elements in the overridden value Int.
+While working on the initial state:
+x = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 6, column 13 in print_subset_key_tlc
+1. Line 8, column 8 to line 8, column 41 in print_subset_key_tlc
+
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
