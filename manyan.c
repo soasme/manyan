@@ -34382,7 +34382,7 @@ static Expr *rescope(Expr *scope, Expr *part) {
     *d = *scope->def;
     d->body = part;
     d->part = 1;
-    d->copied = scope->def;
+    d->copied = scope->def->copied ? scope->def->copied : scope->def;   /* the definition, for a LET to bind */
     d->level = -1;
     d->level_mask = 0, d->level_bound = 0;   /* the part's own: it may use fewer of the arguments */
     d->cache = NULL;
