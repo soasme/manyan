@@ -17,5 +17,11 @@ x = 1
 State 3:
 x = 2
 
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 9, column 9 to line 9, column 46 in dfid_next_error
+1. Line 9, column 14 to line 9, column 46 in dfid_next_error
+2. Line 9, column 28 to line 9, column 35 in dfid_next_error
+
 6 states generated, 3 distinct states found.
 exit 255

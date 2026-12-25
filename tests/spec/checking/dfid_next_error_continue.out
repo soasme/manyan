@@ -24,6 +24,10 @@ See the User Output or TLC Console for clues to what happened.
 The exception was a tlc2.tool.EvalException
 : The first argument of Assert evaluated to FALSE; the second argument was:
 "too far"
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 9 to line 8, column 46 in dfid_next_error_continue
+1. Line 8, column 9 to line 8, column 32 in dfid_next_error_continue
 
 6 states generated, 3 distinct states found.
 exit 255
