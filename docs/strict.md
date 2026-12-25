@@ -367,7 +367,7 @@ table's order. Where it says "Manyan" alone, it means the default.
   in the formula, under `/\`, `\/`, `~`, `=>`, `[]`, `<>` and `~>`, as
   `P => [][x' > x]_x` or `[](x = 0 => <><<x' = 2>>_x)`. A counterexample is
   a lasso as any other's. Under a `VIEW`, and where the
-  formula's disjunctive normal form, with the fairness, has more than 4096
+  formula's disjunctive normal form, with the fairness, has more than 2^20
   disjuncts, the check keeps TLC's error.
 - `F -+-> G`, the assumption/guarantee formula: TLC cannot handle it, as
   Manyan; with `-strict` a property checks it where `F` and `G` are safety
