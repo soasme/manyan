@@ -1,0 +1,15 @@
+Error: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLCEval.tlcEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel),
+but it produced the following error:
+Attempted to select nonexistent field "zz" from the record
+[a |-> 1]
+line 5, col 21 to line 5, col 32 of module tlceval_error_wrapped
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 5, column 9 to line 5, column 33 in tlceval_error_wrapped
+1. Line 5, column 13 to line 5, column 33 in tlceval_error_wrapped
+2. Line 5, column 21 to line 5, column 32 in tlceval_error_wrapped
+
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 0.
+exit 75
