@@ -151,6 +151,7 @@ has them: `+`, `-`, `-.` (prefix minus), `\div`, `..`, `Append`,
 |---|---|
 | `TRUE`, `42`, `"s"` | `bool(1)`, `int(42)` (or `numeral("42")`, of any size), `string("s", 1)` |
 | `\h2A`, `1.5` | `numeral("\\h2A")`, `numeral("1.5")`: any numeral as TLA⁺ writes it |
+| `-1` | `int(-1)`, or `call("-.", 1, &one)` of `numeral("1")` (a numeral has no sign), also as a constant's value in `assign` |
 | `x`, `F(a, b)`, `I!F(a)` | `name("x")`, `call("F", 2, args)`, `through(name("I"), "F", 1, args)` |
 | `\in(a, S)`, by its name | `call("\\in", 2, args)`; `op(MANYAN_OP_IN, …)` is `a \in S` |
 | `F(x)!2!<<`, `F!(a)` | `through(through(call("F", …), "2", 0, NULL), "<<", 0, NULL)`; `1`…, `<<`, `>>`, `:`, `@`, and `()` with its arguments |
