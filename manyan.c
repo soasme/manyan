@@ -10212,6 +10212,12 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
             }
             names = 1, own = 0;
         } else if (s->sel == SEL_COLON) {
+            int last = k + 1 == e->nseg;
+            if (k > i + 1 && s[-1].sel != 0 && s[-1].sel != SEL_COLON) { semantic_note(seg_at(e, s - 1), "!: should not follow an operand selector."); return NULL; }
+            if (!(last ? names && !own : e->segs[k + 1].sel == 0)) {   /* after a name, at the end or before a name */
+                semantic_note(seg_at(e, s), "`!:' can be used only after a name and either at the end after an\noperator name or before an operator name.");
+                return NULL;
+            }
             names = 0;
         } else {
             int n = 0;
