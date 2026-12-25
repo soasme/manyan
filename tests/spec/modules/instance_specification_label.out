@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Low is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+level = 0
+
+State 2: <Action line 6, col 1 to line 6, col 60 of module instance_specification_label>
+level = 3
+
+State 3: <Action line 6, col 1 to line 6, col 60 of module instance_specification_label>
+level = 6
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 12
