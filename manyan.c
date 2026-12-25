@@ -2202,8 +2202,8 @@ static int vcmp(Value *a, Value *b) {
             if (m != n) return m < n ? -1 : 1;
             return a->n ? (a->u.range.lo > b->u.range.lo) - (a->u.range.lo < b->u.range.lo) : 0;
         }
-        if (a->kind == V_LAZY && a->lazy == L_SUBSET && b->kind == V_LAZY && b->lazy == L_SUBSET) {
-            fp_enter(src);   /* as TLC, two SUBSETs by their base sets */
+        if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == b->lazy && (a->lazy == L_SUBSET || a->lazy == L_SEQ)) {
+            fp_enter(src);   /* as TLC, two SUBSETs, or two Seqs, by their base sets */
             c = vcmp(a->u.l.a, b->u.l.a);
             fp_leave(src);
             return c;
