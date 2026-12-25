@@ -1,3 +1,4 @@
+import Manyanlib.Ref.Spec.Unghost
 import Manyanlib.Ref.Check
 import Manyanlib.Ref.Context
 import Manyanlib.Ref.Print
@@ -1407,6 +1408,14 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   -- a module with instances that lists a definition twice: what it and each it
   -- instantiates extend is written in place of their `EXTENDS` (`modSem_inline`)
   let (m0, mods0) := (m, mods)
+  -- a module reached twice by way of one that is plain but for instances no
+  -- one can see is that of a plain module without them (`modSem_unghost`)
+  let bare := mods.map Spec.Model.unghost
+  let unghosted := !Spec.Model.plain? mods (mods.length + 1) m &&
+    Spec.Model.plain? bare (mods.length + 1) m &&
+    ((flatPlain bare (mods.length + 1) m).map (·.1)).eraseDups.length !=
+      (flatPlain bare (mods.length + 1) m).length
+  let mods := if unghosted then bare else mods
   let twice := !Spec.Model.plain? mods (mods.length + 1) m &&
     (match flattenParts mods m [] (mods.length + 1) with
       | .ok fm => (fm.defs.map (·.1)).eraseDups.length != fm.defs.length
@@ -1453,7 +1462,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
-{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
+{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if unghosted then "import Manyanlib.Ref.Spec.Unghost\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
@@ -1484,6 +1493,13 @@ theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
 
 theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+" else ""}{if unghosted then s!"
+/-- The modules as written: `mods` are these without the instances no one
+can see. -/
+def mods0 : List Module := [
+  {",\n  ".intercalate (mods0.map moduleLit)}]
+
+theorem mods_eq : mods0.map Spec.Model.unghost = mods := by rfl
 " else ""}{if spliced then s!"
 /-- The module as written: `m` is it with the module it extends first written
 in its place, as flattening takes no module with instances extended. -/
@@ -1506,7 +1522,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if twice || unghosted then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -1552,7 +1568,7 @@ theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ (if unghosted then "← M.modSem_unghost (by rfl), mods_eq, " else "") ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)")}, Model.sem, scopeRec_flat D_later]

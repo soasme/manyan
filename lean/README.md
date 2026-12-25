@@ -1395,7 +1395,10 @@ modules it extends too.
 
 A module two others extend, as `TLAPS` often is, has its definitions once
 in a plain module's file, as SANY loads it once; `sem_eq` is then by
-`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`).
+`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`). A module with no
+definitions of its own and only `LOCAL` instances, as TLAPS's
+`SequenceTheorems`, is plain without them (`modSem_unghost`,
+`Spec/Unghost.lean`; `tests/prove/Unghost`).
 
 A module with instances is read as `ref` flattens it, without the static
 checks, which reject a module and change no definition
