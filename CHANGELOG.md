@@ -1,5 +1,6 @@
 Unreleased:
 
+- After an error with no call stack, such as a non-Boolean constraint or a set past `-maxSetSize`, say so as TLC does (#771).
 2026-12-26 0.36.1:
 
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
