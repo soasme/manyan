@@ -1,0 +1,114 @@
+# How many of manyan-sem's verdicts are theorems (bench/proofcov.py): manyan-sem
+# proof over tlaplus/Examples' models that full-bench checks, the pair specs of
+# tests/pairs, and the models of TLAPS-Bench's modules. Manual, on any branch:
+#   gh workflow run proofcov.yml --ref BRANCH
+# and on each push to next-0.36 or a release branch that changes lean/.
+# Build once, fetch the corpora once, shard the models.
+name: proofcov
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [next-0.36, "release-*"]
+    paths: ["lean/**"]
+
+permissions:
+  contents: read
+
+env:
+  SHARDS: 18
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: manyan-sem
+          test: false
+          lint: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manyan-sem
+          path: .lake/build/bin/manyan-sem
+          retention-days: 3
+
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 bench/proofcov.py test
+      - name: Corpora and libraries
+        run: |
+          # the pins of full-bench (Makefile) and of tlapsbench.yml
+          rev() { sed -n "s/^$1 = //p" Makefile; }
+          ex=.obj/Examples-$(rev EXAMPLES_REV) tlapm=.obj/tlapm-$(rev TLAPM_REV) community=.obj/CommunityModules-$(rev COMMUNITY_REV)
+          make "$ex" "$tlapm" "$community"
+          tb=$(sed -n 's/^  CORPUS: //p' .github/workflows/tlapsbench.yml)
+          git init -q tlaps && git -C tlaps fetch -q --depth 1 https://github.com/specular-org/TLAPS-Bench.git "$tb"
+          git -C tlaps checkout -q FETCH_HEAD
+          mkdir corpora && mv "$ex" corpora/examples && mv tlaps corpora/tlaps
+          mv "$tlapm/library" corpora/tlapm && cp -r "$community" corpora/community
+          python3 bench/proofcov.py list --examples corpora/examples --tlaps corpora/tlaps --pairs corpora/pairs > models.json
+          tar czf corpora.tgz --exclude=.git corpora models.json
+          python3 -c "import collections, json; ms = json.load(open('models.json')); print(len(ms), 'distinct models;', dict(collections.Counter(i[0] for m in ms for i in m['in']))))" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corpora
+          path: corpora.tgz
+          retention-days: 3
+
+  shard:
+    needs: [build, plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: manyan-sem
+          path: .lake/build/bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: corpora
+      - name: Run
+        run: |
+          chmod +x .lake/build/bin/manyan-sem && tar xzf corpora.tgz
+          # each model capped at 300 s and 6000 MB; past 5 h the rest count as timeouts
+          python3 bench/proofcov.py run --models models.json --examples corpora/examples --tlaps corpora/tlaps \
+            --pairs corpora/pairs --lib "$PWD/corpora/community:$PWD/corpora/tlapm" \
+            --shard ${{ matrix.shard }} --shards "$SHARDS" --out out --cap 300 --mb 6000 --budget 18000 --jobs 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rows-${{ matrix.shard }}
+          path: out
+          retention-days: 3
+
+  report:
+    needs: shard
+    if: ${{ !cancelled() && needs.shard.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rows-*
+          path: rows
+      - name: Merge
+        run: |
+          mkdir report
+          python3 bench/proofcov.py report report/report.json report/report.md rows/rows-*/shard-*.json
+          echo "$(find rows -name "shard-*.json" | wc -l) of $SHARDS shards reported." >> "$GITHUB_STEP_SUMMARY"
+          cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proofcov-report
+          path: report
