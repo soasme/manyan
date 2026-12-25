@@ -16,9 +16,6 @@ def atomOf (c : Ctx) (a : Expr × Env) (s t : State) : M Bool := holds c s (some
 section
 variable {α σ : Type _} {I : α → σ → σ → Bool → Prop} {b : Nat → σ}
 
-theorem Ltl.conj_sat (f g : Ltl α) : (Ltl.conj f g).Sat I b ↔ f.Sat I b ∧ g.Sat I b := by
-  unfold Ltl.conj; split <;> simp_all [Ltl.Sat]
-
 theorem Ltl.disj_sat (f g : Ltl α) : (Ltl.disj f g).Sat I b ↔ f.Sat I b ∨ g.Sat I b := by
   unfold Ltl.disj; split <;> simp_all [Ltl.Sat]
 

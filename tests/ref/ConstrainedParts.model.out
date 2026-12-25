@@ -15,3 +15,5 @@ property AllStay violated
 property Never violated
 property Nested holds
 property Avoided holds
+property Implied holds
+property Chosen holds

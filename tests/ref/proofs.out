@@ -167,6 +167,8 @@ property AllStay proved as written where it holds (tsem, spec)
 property Never proved as written where it holds (tsem, spec)
 property Nested proved as written where it holds (tsem, spec)
 property Avoided proved as written where it holds (tsem, spec)
+property Implied proved as written where it holds (tsem, spec)
+property Chosen proved as written where it holds (tsem, spec)
 OpenEnabled
 invariant Inv proved as written
 deadlock proved as written
