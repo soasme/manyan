@@ -33291,10 +33291,13 @@ static int cfg_name(CfgLexer *L, int kind) {
    when no value is made (§7.5). */
 static int cfg_depth;
 
-/* A constant past 64 bits without -strict, where TLC crashes parsing it:
+/* A constant past 64 bits that is not read, where TLC crashes parsing it:
    said, with its exit status. */
+static Value *huge_literal(const char *text);
 static _Noreturn void past_integers(const char *digits, int len, const char *where) {
-    message(1000, M_ERROR, "The number %.*s%s is past TLC's integers; -strict reads it.\n", len > 64 ? 64 : len, digits, where);
+    char *text = xstrndup(digits, (size_t)len);
+    int reads = !strict && huge_literal(text);   /* not past 480 bits */
+    message(1000, M_ERROR, "The number %.*s%s is past TLC's integers%s.\n", len > 64 ? 64 : len, digits, where, reads ? "; -strict reads it" : "");
     stop(MANYAN_ERROR);
 }
 
@@ -33307,7 +33310,7 @@ static Value *cfg_int(int64_t v) {
         xfree(text);
         if (big) return big;
     }
-    if (cfg_num == NUM_HUGE && !strict) past_integers(cfg_text, cfg_len, "");
+    if (cfg_num == NUM_HUGE) past_integers(cfg_text, cfg_len, "");
     if (cfg_num == NUM_HUGE || !int_fits(v)) {
         char text[96];
         snprintf(text, sizeof text, "For input string: \"%.*s\"\n", cfg_len > 64 ? 64 : cfg_len, cfg_text);
@@ -34345,7 +34348,7 @@ static Value *ir_int(const IrNode *x, int negative, const char *constant) {
     int big = 0;
     for (const char *p = x->s; *p; p++) big |= v > (UINT64_MAX - 9) / 10, v = v * 10 + (uint64_t)(*p - '0');
     if ((big || v > (uint64_t)INT64_MAX) && !negative && strict && wide_ints) return huge_literal(x->s);   /* as cfg_int */
-    if ((big || v > (uint64_t)INT64_MAX) && !strict) {
+    if (big || v > (uint64_t)INT64_MAX + (negative != 0)) {
         char where[200];
         int n = snprintf(where, sizeof where, ", of the constant %.64s", constant);
         if (x->l1 > 0) snprintf(where + n, sizeof where - (size_t)n, " at line %d, column %d,", x->l1, x->c1);
