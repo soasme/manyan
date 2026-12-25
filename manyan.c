@@ -35417,8 +35417,8 @@ static void expr_image(Buf *b, Expr *e) {
 static int symmetry_moves(Value *g, Value *m) {
     for (int i = 0; i < g->n; i++) {
         Value *f = realize(g->u.set.elems[i]);
-        for (int j = 0; j < f->n; j++)
-            if (veq(f->u.fcn.keys[j], m)) { if (!veq(f->u.fcn.vals[j], m)) return 1; break; }
+        for (int j = 0; is_fcn(f) && j < f->n; j++)   /* one that is no function is the search's error */
+            if (veq(fcn_key(f, j), m)) { if (!veq(f->u.fcn.vals[j], m)) return 1; break; }
     }
     return 0;
 }
@@ -35764,7 +35764,7 @@ static int setup_model(void) {
             Value *g = enumerate(eval(config_call(it->name, "symmetry function", 0), root_ctx));
             handler = NULL;
             for (int j = 0; j < g->n; j++)
-                if (!is_fcn(realize(g->u.set.elems[j]))) {
+                if (realize(g->u.set.elems[j])->kind != V_FCN || realize(g->u.set.elems[j])->made == MADE_RECORD) {   /* to TLC a tuple or a record is none */
                     print_exception("java.lang.RuntimeException", ": ", "The symmetry values must be function records.\n");
                     stop(MANYAN_ERROR);
                 }

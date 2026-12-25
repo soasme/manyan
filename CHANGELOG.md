@@ -1,5 +1,7 @@
 Unreleased:
 
+- A SYMMETRY set holding a tuple crashed, or a set of tuples passed, where TLC
+  refuses it (#524).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
