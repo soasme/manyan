@@ -2202,6 +2202,12 @@ static int vcmp(Value *a, Value *b) {
             if (m != n) return m < n ? -1 : 1;
             return a->n ? (a->u.range.lo > b->u.range.lo) - (a->u.range.lo < b->u.range.lo) : 0;
         }
+        if (a->kind == V_LAZY && a->lazy == L_SUBSET && b->kind == V_LAZY && b->lazy == L_SUBSET) {
+            fp_enter(src);   /* as TLC, two SUBSETs by their base sets */
+            c = vcmp(a->u.l.a, b->u.l.a);
+            fp_leave(src);
+            return c;
+        }
         if (a->kind == V_SET && user_set(b)) {   /* TLC's SetEnumValue cannot enumerate the other */
             if ((c = strict_finite_first(a, b))) return c;
             fp_enter(src);
