@@ -33106,12 +33106,17 @@ static _Noreturn void cfg_string_error(CfgLexer *L, int n) {
 }
 
 /* What a configuration file's NUL bytes are read as, its text being a C
-   string. */
-#define CFG_NUL '\1'
+   string: a control byte the file does not have, else 1; 0 if it has no NUL. */
+static char cfg_nul;
 
 static char *read_config_file(const char *path) {
     char *text = read_file(path);
-    if (text) for (size_t i = 0; i < read_size; i++) if (!text[i]) text[i] = CFG_NUL;
+    unsigned char seen[256] = {0};
+    for (size_t i = 0; text && i < read_size; i++) seen[(unsigned char)text[i]] = 1;
+    cfg_nul = 0;
+    if (seen[0]) for (int c = 31; c >= 1; c--) if (!seen[c] && (c < 9 || c > 13)) cfg_nul = (char)c;
+    if (seen[0] && !cfg_nul) cfg_nul = 1;
+    for (size_t i = 0; cfg_nul && i < read_size; i++) if (!text[i]) text[i] = cfg_nul;
     return text;
 }
 
@@ -33121,7 +33126,7 @@ static int cfg_lex(CfgLexer *L) {
     L->tline = L->line;
     if (!*s) return 0;
     cfg_text = s;
-    if (*s == CFG_NUL) {   /* TLC's lexer takes none between two tokens */
+    if (cfg_nul && *s == cfg_nul) {   /* TLC's lexer takes none between two tokens */
         const char *start = s;
         while (start > L->s && start[-1] != '\n') start--;
         int col = 0;
@@ -33147,7 +33152,7 @@ static int cfg_lex(CfgLexer *L) {
                 escaped = 1;
                 n++;
             }
-            buf_add(&b, s + n, 1);
+            buf_add(&b, cfg_nul && s[n] == cfg_nul ? "" : s + n, 1);
             n++;
         }
         if (escaped) {
@@ -49751,7 +49756,7 @@ static void reset_check(void) {
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
-    Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
+    Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(cfg_nul); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(first_error); Z(first_error_open); Z(first_error_expr); Z(ir_mod); Z(ir_section); Z(ir_depth); Z(ir_outside); Z(ir_proving);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(tlasm_project); Z(tlasm_looked); Z(root_text); Z(config_text); Z(cur_module);
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(warning_keys); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);

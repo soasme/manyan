@@ -13,6 +13,8 @@ Unreleased:
   instanced module declares as a constant or variable (#202).
 - -backend-install crashed when another process removed the install between
   its two looks (#667).
+- A NUL byte in a string of the configuration was read as the byte 0x01, so
+  two different strings were equal (#626).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
