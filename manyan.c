@@ -32043,6 +32043,8 @@ static int search(void) {
             /* After an error in a property TLC went on as it replays Init. */
             replay_error(NULL);
             if (over != 2) print_unfingerprinted(fps, nfp);
+            else   /* and for its Java StackOverflowError, that it has no call stack */
+                message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
             if (nfp) { int64_t all = count_initial(); if (all > generated) generated = all; }
             print_counts(nstates);
             return MANYAN_FAILURE_EVAL;   /* TLC: a failed Assert too */
