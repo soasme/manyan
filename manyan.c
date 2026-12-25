@@ -919,13 +919,13 @@ static int tracking;   /* 1 while replaying an error; 2 while counting coverage,
 
 /* -vacuity: each disjunct, implication antecedent, ~> and fairness the
    pass after the check looks at, and whether it ever did anything. */
-typedef struct { Expr *e; char kind, did; } Vacuum;
+typedef struct { Expr *e, *loc; Env *env; char kind, did; } Vacuum;   /* what is noted is e in env, and told of at loc */
 static int vacuity;   /* -vacuity, of the command line: manyan.h's structs take no new field */
 static int vac_gen, vac_implies;   /* -vacuity; the pass generating steps, or evaluating the checks */
 static Vacuum *vacuums;
 static int nvacuums, capvacuums;
 enum { VAC_DISJUNCT, VAC_IMPLIES, VAC_LEADSTO, VAC_FAIR };
-static void vac_note(Expr *e, int kind, int did);
+static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did);
 static Cov *cov_at;    /* with coverage, the node the expression evaluated now counts at */
 static int cov_stop;   /* with coverage, a step's continuation, met evaluating, asked to stop */
 static int coverage = -1;   /* minutes between TLC's coverage statistics (-coverage), -1 for none */
@@ -13976,7 +13976,7 @@ static __attribute__((noinline)) Value *ev_implies(Expr *e, Ctx c) {
     }
     Value *a = eval(e->args[0], c);
     if (a->kind != V_BOOL) fail_at(e, "Attempted to evaluate an expression of form P => Q when P was\n%s.", kind_string(a));
-    if (vac_implies) vac_note(e, VAC_IMPLIES, a->u.i != 0);
+    if (vac_implies) vac_note(e, e, NULL, VAC_IMPLIES, a->u.i != 0);
     if (!a->u.i) return TRUEV;
     Value *b = eval(e->args[1], c);
     if (b->kind != V_BOOL) fail_at(e, "Attempted to evaluate an expression of form P => Q when Q was\n%s.", kind_string(b));
@@ -17930,7 +17930,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
             for (int i = 0; i < e->n; i++) {
                 unsigned long before = gen_emits;
                 if (gen(e->args[i], c, k)) return 1;
-                vac_note(e->args[i], VAC_DISJUNCT, gen_emits != before);
+                vac_note(e->args[i], e->args[i], NULL, VAC_DISJUNCT, gen_emits != before);
             }
             return 0;
         }
@@ -18212,14 +18212,17 @@ static int enabled(Expr *a, Ctx c) {
 /* The next-state action split at its disjunctions, constant existential
    quantifiers, and the definitions it uses; each part is named by the
    definition it belongs to and located by its expression (Output §5.1). */
-typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *fast; } Action;   /* op: the definition whose arguments label it; cov: its coverage; fast: its fast_gen form, once tried */
+typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *fast; Expr *site; } Action;   /* op: the definition whose arguments label it; cov: its coverage; fast: its fast_gen form, once tried; site: the call with arguments whose body it is, else e, where -vacuity tells of it */
 
 static Action *actions;
 static int nactions;
 
+static Expr *split_call;   /* the innermost call split into its body */
+
 static void add_action(Expr *e, Ctx c, int name, Expr *loc, Def *op) {
     actions = xrealloc(actions, sizeof(Action) * (size_t)(nactions + 1));
-    actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL};
+    Expr *site = split_call && split_call->n && split_call->def->body == e ? split_call : e;
+    actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL, site};
     nactions++;
 }
 
@@ -18349,7 +18352,10 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         error_restore(&er);
         if (failed) { add_action(e, c, e->def->name, e, NULL); return; }
         deeper();
+        Expr *outer = split_call;
+        split_call = e;
         split_action(d->body, (Ctx){env, c.inst}, d->name, d);
+        split_call = outer;
         eval_depth--;
         return;
     }
@@ -37509,14 +37515,14 @@ static int ee_violated(void) {
 
 /* ---------------------------------------------------------------- -vacuity */
 
-static void vac_note(Expr *e, int kind, int did) {
+static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did) {
     for (int i = 0; i < nvacuums; i++)
-        if (vacuums[i].e == e && vacuums[i].kind == kind) {
+        if (vacuums[i].e == e && vacuums[i].env == env && vacuums[i].kind == kind) {
             vacuums[i].did |= (char)did;
             return;
         }
     if (nvacuums == capvacuums) vacuums = xrealloc(vacuums, sizeof(Vacuum) * (size_t)(capvacuums = 2 * capvacuums + 16));
-    vacuums[nvacuums++] = (Vacuum){e, (char)kind, (char)did};
+    vacuums[nvacuums++] = (Vacuum){e, loc, env, (char)kind, (char)did};
 }
 
 /* The antecedents of e, a property: P of P ~> Q and of [](P => F), P of a
@@ -37535,7 +37541,7 @@ static void vac_property(Expr *e, Ctx c) {
     if ((e->kind == K_LEADSTO || e->kind == K_IMPLIES) && expr_level(e->args[0]) <= 1) {
         int did = 0;
         for (int s = 0; s < nstates && !did; s++) did = holds_from(e->args[0], c, s, NULL);
-        if (expr_level(e->args[0]) == 1) vac_note(e, e->kind == K_LEADSTO ? VAC_LEADSTO : VAC_IMPLIES, did);
+        if (expr_level(e->args[0]) == 1) vac_note(e, e, NULL, e->kind == K_LEADSTO ? VAC_LEADSTO : VAC_IMPLIES, did);
         vac_property(e->args[1], c);
     } else if (e->kind == K_AND || e->kind == K_OR || e->kind == K_ALWAYS || e->kind == K_EVENTUALLY || e->kind == K_LEADSTO ||
                e->kind == K_IMPLIES) {
@@ -37603,13 +37609,13 @@ static void vac_look(void) {
         region_close(region);
         arena = &perm_arena;
     }
-    for (int a = 0; a < nactions; a++) vac_note(actions[a].e, VAC_DISJUNCT, fired[a]);
+    for (int a = 0; a < nactions; a++) vac_note(actions[a].e, actions[a].site, actions[a].c.env, VAC_DISJUNCT, fired[a]);   /* each call and binding by itself */
     for (int p = 0; p < ntemporal_props; p++) vac_property(temporal_props[p].expr, temporal_props[p].ctx);
     collect_fairnesses();
     for (int f = 0; f < nfairs; f++) {
         int did = 0;
         for (int s = 0; s < nstates && !did; s++) did = fair_enabled(&fairs[f], s);
-        vac_note(fairs[f].step, VAC_FAIR, did);
+        vac_note(fairs[f].step, fairs[f].step, NULL, VAC_FAIR, did);
     }
 }
 
@@ -37650,7 +37656,7 @@ static void vac_report(void) {
         if (inner) continue;
         Buf b = {0};
         buf_printf(&b, "Vacuity: %s in any of the %d states checked%s:\n%s", what[(int)v->kind], nstates,
-                   nsymmetry || view_expr ? ", which SYMMETRY or a VIEW reduces" : "", loc_str(v->e));
+                   nsymmetry || view_expr ? ", which SYMMETRY or a VIEW reduces" : "", loc_str(v->loc));
         warning(1000, b.s);
         xfree(b.s);
     }
@@ -49504,7 +49510,7 @@ static void reset_check(void) {
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(gen_emits); Z(generated); Z(initials); Z(found);
     Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(names_bound); Z(nnames_bound); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
-    Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
+    Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
