@@ -91,6 +91,18 @@ MD_PAGES = [
     ("manual/distributed", "Workers on Other Machines", "Check specs", "check",
      "As TLC's distributed mode: -coordinator and -join expand a check's states on other machines.",
      "manual.md", "Workers on other machines"),
+    ("python", "Python", "Python and embedding", "python",
+     "pip install manyan: run a check, check in Python's process, and test a system against its spec with manyan.mbt.",
+     "../python/README.md", None),
+    ("python/pyspec", "pyspec: Specs in Python Syntax", "Python and embedding", "python",
+     "Experimental: a spec language with Python's syntax and TLA+'s meaning, run from a checkout.",
+     "../examples/pyspec/README.md", None),
+    ("javascript", "JavaScript", "Python and embedding", "python",
+     "@soasme/manyan: Manyan compiled to WebAssembly, for a web page or Node.js.",
+     "../javascript/README.md", None),
+    ("rust", "Rust", "Python and embedding", "python",
+     "The manyan crate: check a specification in process and get what it found as Rust values.",
+     "../crates/manyan/README.md", None),
     ("manual/library", "C Library", "Python and embedding", "python",
      "Embed Manyan with its C API: check a spec in process and define native operators.",
      "manual.md", "Library"),
@@ -133,6 +145,12 @@ MD_PAGES = [
     ("reference/frontend", "Writing a Frontend for Manyan", "Python and embedding", "python",
      "Build a model in memory through manyan.h's IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.",
      "frontend.md", None),
+    ("internals/layout", "Fixed Layouts", "Internals", "reference",
+     "A design for checking a spec on fixed-size, packed states, and where it stands.",
+     "layout.md", None),
+    ("internals/pairs", "Pair Coverage", "Internals", "reference",
+     "tests/pairs: small specifications that combine two features, run in TLC and in Manyan.",
+     "pairs.md", None),
     ("reference/specular", "Specular Findings", "Internals", "reference",
      "Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.",
      "specular.md", None),
@@ -361,7 +379,7 @@ cargo add manyan              # Rust, in process''')}
     <tr><td><strong>Manage checkers</strong></td><td><a href="{{ROOT}}manual/backends/">-backend</a></td><td></td></tr>
     <tr><td><strong>Share modules</strong></td><td><a href="{{ROOT}}manual/packages/">tlasm</a></td><td><a href="{{ROOT}}reference/tlasm/">The tlasm Standard</a></td></tr>
     <tr><td><strong>Prove</strong></td><td><a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a></td><td><a href="{{ROOT}}reference/manyanlib/">Manyanlib</a>, <a href="{REPO}/blob/main/lean/README.md#a-modules-own-theorems-manyan-sem-prove">manyan-sem prove</a></td></tr>
-    <tr><td><strong>Use Python or embed</strong></td><td><a href="{REPO}/blob/main/python/README.md">Python</a></td><td><a href="{{ROOT}}manual/library/">C API</a>, <a href="{{ROOT}}reference/frontend/">Frontends</a>, <a href="{{ROOT}}manual/mcp/">MCP</a></td></tr>
+    <tr><td><strong>Use Python or embed</strong></td><td><a href="{{ROOT}}python/">Python</a></td><td><a href="{{ROOT}}manual/library/">C API</a>, <a href="{{ROOT}}reference/frontend/">Frontends</a>, <a href="{{ROOT}}manual/mcp/">MCP</a></td></tr>
     <tr><td><strong>Try it in a browser</strong></td><td><a href="{{ROOT}}playground/">Playground</a></td><td></td></tr>
   </tbody>
 </table>
@@ -537,6 +555,10 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         md["reference/manyan-sem"],
         md["reference/manyanlib"],
         # Python and embedding
+        md["python"],
+        md["python/pyspec"],
+        md["javascript"],
+        md["rust"],
         md["manual/library"],
         md["reference/frontend"],
         md["manual/mcp"],
@@ -553,6 +575,8 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         md["benchmarks/etcd"],
         md["benchmarks/optimizations"],
         md["reference/ee-design"],
+        md["internals/layout"],
+        md["internals/pairs"],
         md["reference/specular"],
         # Project
         md["users"],
