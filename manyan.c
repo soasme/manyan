@@ -34727,11 +34727,24 @@ static Sym *root_sym(int name) { return module_lookup(root, name); }
 /* The definition the configuration names as what. TLC rejects one with
    parameters as a role (args 'r') or by name ('s'), or, for SYMMETRY (0),
    evaluates it. */
+/* The definition that replaces the declared constant s, without parameters; else NULL. */
+static Def *replaced_constant(Sym *s) {
+    Def *r = s && s->def->kind == D_CONST && !s->def->nparams ? s->def->replacement : NULL;
+    return r && r->kind == D_OP && !r->nparams ? r : NULL;
+}
+
 /* The call of the definition s of name, as the configuration names it for what. */
 static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
     /* As TLC, a theorem's or an assumption's name is none, but a theorem's as a property or an invariant */
     int checkable = s && s->def->thm == 2 && (strcmp(what, "property") == 0 || strcmp(what, "invariant") == 0);
     int constant = s && s->def->kind == D_CONST && s->def->value && !s->def->nparams;   /* a declared one, checked as its value */
+    Def *of = replaced_constant(s);
+    if (of) {   /* C <- R: as TLC, a definition C of R's body */
+        Def *c = NEW(Def);
+        *c = *of, c->name = name, c->cache = NULL;
+        Sym *t = NEW(Sym);
+        *t = *s, t->def = c, s = t;
+    }
     if (!s || (s->def->kind != D_OP && s->def->kind != D_FCN && !constant) || (s->def->thm && !checkable))
         config_error("The %s %s specified in the configuration file\nis not defined in the specification.", what, S(name));
     if (s->def->nparams && args == 'r') config_error("TLC requires %s not to take any argument, but one was given: %s", what, S(name));
@@ -36085,6 +36098,7 @@ static int constant_through(Expr *e, Def **chain, int n, int *replaced, int dept
 
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
+    if (replaced_constant(root_sym(e->def->name))) return 1;   /* C <- R: TLC evaluates it in each state */
     Value *v = literal_def(e) ? NULL : constant_value(e);
     /* TLC asks its level bound alone, to which an operator argument adds
        nothing: a constant, if its value comes without a state. */

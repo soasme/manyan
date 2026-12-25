@@ -59,6 +59,8 @@ Unreleased:
   operator around it had no initial state predicate (#571).
 - A SPECIFICATION built through an operator argument had no initial state
   predicate (#382).
+- A constant replaced by an operator and named in the configuration, as an
+  invariant, was "not defined" (#625).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
