@@ -104,6 +104,23 @@ def test_vendored_originals_are_upstreams():
         assert copy.read_bytes() == (ORIGINALS / copy.relative_to(VENDORED)).read_bytes(), copy
 
 
+# DiningPhilosophers_anim states no invariant, so its ALIAS draws nothing: given one that
+# fails once a philosopher eats, both sides must draw the same frames.
+@pytest.mark.skipif(not EXAMPLES, reason="needs PYSPEC_EXAMPLES")
+def test_a_drawing_of_a_trace(tmp_path):
+    directory, name, model = PORTS["DiningPhilosophers/DiningPhilosophers_anim"]
+    shutil.copytree(SPECS / directory, tmp_path / "port")
+    replace(tmp_path / "port" / f"{name}.py", "def AnimAlias():",
+            "def NobodyEats():\n    return all(not IsEating(p) for p in P)\n\n\ndef AnimAlias():")
+    replace(tmp_path / "port" / "models.py", 'module="DiningPhilosophers_anim",',
+            'module="DiningPhilosophers_anim", invariants=["NobodyEats"],')
+    port = found("port", tmp_path / "port", name)
+    assert port["status"] == 12 and len(port["frames"]) == len(port["states"]) > 1, port["error"]
+    assert port == original(directory, name, ast.literal_eval(model["module"]), tmp_path, [
+        (f"{name}.tla", "AnimAlias ==", "NobodyEats == \\A p \\in P : ~IsEating(p)\n\nAnimAlias =="),
+        (f"{name}.cfg", "ALIAS", "INVARIANT NobodyEats\nALIAS")])
+
+
 # The same mistake made in a port and in its original: both must find it, the same way.
 # Each is (model, the port's edits, the original's edits, the status).
 REFINEMENT = '"start" if pc[t] == "inc" else pc[t] for t in Threads})\n\n\ndef Refinement'

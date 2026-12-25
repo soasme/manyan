@@ -29,6 +29,9 @@ STANDARD: dict[str, dict[str, str]] = {
     "Bags": {n: n for n in ("IsABag", "BagToSet", "SetToBag", "BagIn", "EmptyBag", "SubBag",
                             "BagOfAll", "BagCardinality", "CopiesIn", "BagUnion")}
     | {"bag_add": "(+)", "bag_remove": "(-)", "bag_within": "\\sqsubseteq"},
+    # CommunityModules', which Manyan reads from a directory of TLA-Library: only what a port uses
+    "SequencesExt": {"SetToSeq": "SetToSeq"},
+    "SVG": {n: n for n in ("SVGElem", "SVGDoc", "SVGSerialize", "Group", "Rect", "Circle", "Line", "Text")},
 }
 VALUES = {"Nat", "Int", "EmptyBag", "JavaTime"}  # named, not called
 
