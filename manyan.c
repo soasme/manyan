@@ -24645,7 +24645,7 @@ static void jit_abandon(void) {}
    order; a function over a finite domain is a slot per key; a record a
    slot per field; a subset of an atom a bitset over its universe. */
 
-static Value *constant_value(Expr *e);
+static Value *constant_value(Expr *e), *evaluated_constant(Expr *e);
 static Value *kept_for_good(Value *v);
 
 enum { LY_ATOM, LY_FCN, LY_REC, LY_SUBSET };
@@ -34475,7 +34475,11 @@ static int level_bound(Expr *e) {
 static Value *constant_value(Expr *e) {
     if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)
         return e->def->replacement->value;   /* D <- C, C a constant, whatever D's body */
-    if (expr_level(e) || level_bound(e)) return NULL;
+    return expr_level(e) || level_bound(e) ? NULL : evaluated_constant(e);
+}
+
+/* The value of e, of constant level, or NULL where it fails. */
+static Value *evaluated_constant(Expr *e) {
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
@@ -35664,9 +35668,63 @@ static void warn_symmetry_sets(Expr *body, Value *g) {
    error. */
 static int literal_def(Expr *e) { return e->def->body && (e->def->body->kind == X_NUM || e->def->body->kind == X_STR); }
 
+/* Whether e, seen through the n INSTANCEs of chain, is of constant level as
+   SANY has it: a variable of an instanced module replaced by a constant
+   counts as that constant. Only what is certainly so; replaced says that a
+   variable was. */
+static int constant_through(Expr *e, Def **chain, int n, int *replaced, int depth) {
+    if (!e) return 1;
+    if (depth > 100) return 0;
+    switch (e->kind) {
+    case K_DECL: case K_PARAMCALL:
+        for (int k = n - 1; k >= 0; k--)
+            for (int i = 0; i < chain[k]->nsubst; i++)
+                if (chain[k]->subst_decl[i] == e->def) {
+                    for (int a = 0; a < e->n; a++) if (!constant_through(e->args[a], chain, n, replaced, depth + 1)) return 0;
+                    if (e->def->kind == D_VAR) *replaced = 1;
+                    return constant_through(chain[k]->subst_expr[i], chain, k, replaced, depth + 1);
+                }
+        if (def_level(e->def)) return 0;
+        break;
+    case K_PRIME: case K_UNCHANGED: case K_ENABLED: case X_SQACT: case X_ANGLEACT: case K_CDOT:
+    case K_ALWAYS: case K_EVENTUALLY: case K_LEADSTO: case X_WF: case X_SF: case K_WHILE: case X_TFORALL: case X_TEXISTS:
+        return 0;
+    case K_CALL: case X_OPREF:
+        if (e->def && (e->def->native || e->def->replacement || !e->def->body)) { if (!constant_def(e->def)) return 0; }
+        else if (e->def && !constant_through(e->def->body, chain, n, replaced, depth + 1)) return 0;
+        break;
+    case K_INSTCALL: {
+        if (e->def->replacement) return 0;
+        Def **in = NEWN(Def *, n + e->ndefs);
+        for (int i = 0; i < n + e->ndefs; i++) in[i] = i < n ? chain[i] : e->defs[i - n];
+        if (!constant_through(e->def->body, in, n + e->ndefs, replaced, depth + 1)) return 0;
+        break;
+    }
+    case X_LAMBDA:
+        if (!constant_through(e->def->body, chain, n, replaced, depth + 1)) return 0;
+        break;
+    case X_LET:
+        for (int i = 0; i < e->ndefs; i++) if (!constant_through(e->defs[i]->body, chain, n, replaced, depth + 1)) return 0;
+        break;
+    case X_EXCEPT:
+        for (int i = 0; i < e->n - 1; i++)
+            for (int j = 0; j < e->paths[i].n; j++) if (!constant_through(e->paths[i].keys[j], chain, n, replaced, depth + 1)) return 0;
+        break;
+    default: break;
+    }
+    for (int i = 0; i < e->n; i++) if (!constant_through(e->args[i], chain, n, replaced, depth + 1)) return 0;
+    for (int i = 0; i < e->nb; i++) if (!constant_through(e->bounds[i].set, chain, n, replaced, depth + 1)) return 0;
+    for (int i = 0; i < e->nseg; i++)
+        for (int j = 0; j < e->segs[i].n; j++) if (!constant_through(e->segs[i].args[j], chain, n, replaced, depth + 1)) return 0;
+    return 1;
+}
+
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
     Value *v = literal_def(e) ? NULL : constant_value(e);
+    int replaced = 0;
+    if (!v && !literal_def(e) && (expr_level(e) || level_bound(e)) && constant_through(e, NULL, 0, &replaced, 0) && replaced)
+        v = evaluated_constant(e);
     if (!v) return 1;
     if (v->kind == V_BOOL && v->u.i) {
         if (!strcmp(what, "invariant")) {

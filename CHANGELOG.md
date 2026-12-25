@@ -1,5 +1,8 @@
 Unreleased:
 
+- A configured name that is constant through an INSTANCE replacing a variable by
+  a constant was not treated as one: no constant-level warning for a TRUE
+  invariant, as TLC gives (#418).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
