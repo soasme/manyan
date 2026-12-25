@@ -40,6 +40,7 @@
 #include <sys/mman.h>
 #include <sys/wait.h>
 #ifdef __APPLE__
+#include <mach-o/dyld.h>
 #include <libproc.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
@@ -28995,8 +28996,13 @@ static Value *search_config(void) {
     char seed[24], poly[24], install[4096];
     snprintf(seed, sizeof seed, "%lld", (long long)draw_seed);
     snprintf(poly, sizeof poly, "%lld", (long long)fp_polys[fp_poly]);
+#ifdef __APPLE__
+    uint32_t size = sizeof install;
+    if (_NSGetExecutablePath(install, &size)) strcpy(install, "unknown");
+#else
     ssize_t n = readlink("/proc/self/exe", install, sizeof install - 1);
     snprintf(install, sizeof install, "%.*s", n > 0 ? (int)n : 7, n > 0 ? install : "unknown");
+#endif
     Value *mode = mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), *where = mk_str(intern(install));
     if (!simulating)
         return mk_record(6, (const char *[]){"mode", "deadlock", "worker", "seed", "fingerprint", "install"},

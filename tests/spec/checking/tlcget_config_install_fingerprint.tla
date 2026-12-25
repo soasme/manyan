@@ -4,6 +4,7 @@
 EXTENDS TLC
 VARIABLE idle
 ASSUME PrintT("install" \in DOMAIN TLCGet("config"))
+ASSUME PrintT(TLCGet("config").install # "unknown")
 ASSUME PrintT(TLCGet("config").fingerprint)
 Start == idle = TRUE
 Step == UNCHANGED idle
