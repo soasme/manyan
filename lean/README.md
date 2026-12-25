@@ -1312,7 +1312,9 @@ Each step is tried at once. A step whose `BY` cites the three premises
 of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`; the third not
 needed where `P` is `I`) is proved by `inv1`; any other is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
-(`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 4000000
+(`Spec/Tla.lean`) and, on each conjunct of the goal, first tries `tla_frame` (a conjunct of the next state that
+names only variables each case of the action leaves `UNCHANGED` is the current state's own clause;
+`tests/prove/Frame`), then calls `grind`, with a budget of 4000000
 heartbeats. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
 `Append` and `\o` give (`Spec/TlaSeq.lean`; `tests/prove/SeqFacts`). Where `grind` fails,
 integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,

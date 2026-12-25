@@ -365,6 +365,61 @@ elab "#require_macro " k:ident : command => do
   if (macroAttribute.getEntries (← getEnv) kind).isEmpty then
     throwError "the syntax `{kind}` has no macro: no step would be tried"
 
+open Lean Meta Elab Tactic in
+partial def tlaFrame : TacticM Unit := withMainContext do
+  let g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
+  -- the functions `String → _` the goal applies to a string, with the strings
+  let mut used : Array (FVarId × String) := #[]
+  let rec uses (e : Expr) : StateM (Array (FVarId × String)) Unit := do
+    if let .app f (.lit (.strVal x)) := e then
+      if let .fvar a := f then
+        unless (← get).contains (a, x) do modify (·.push (a, x))
+    match e with
+    | .app f a => do uses f; uses a
+    | .lam _ t b _ | .forallE _ t b _ => do uses t; uses b
+    | .mdata _ b => uses b
+    | _ => pure ()
+  used := (uses tgt |>.run #[]).2
+  let next := used.map (·.1)
+  if next.isEmpty then throwError "tla_frame: the goal names no next-state value"
+  -- split a conjunction; a disjunction or a witness that names the next state
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    if ty.isAppOf ``And || ((ty.isAppOf ``Or || ty.isAppOf ``Exists) && next.any (ty.containsFVar ·)) then
+      let subs ← g.cases d.fvarId
+      for sub in subs do
+        setGoals [sub.mvarId]
+        tlaFrame
+      return
+  -- a leaf: each `t "x"` is `s "x"` here, or the case changes x
+  let mut g := g
+  for (a, x) in used do
+    let mut found := false
+    for d in ← getLCtx do
+      if found || d.isImplementationDetail then continue
+      if let some (_, l, r) := (← instantiateMVars d.type).eq? then
+        let at? (e : Expr) := e.isApp && e.appFn!.isFVar && e.appArg! == mkStrLit x
+        for (u, v, symm) in [(l, r, false), (r, l, true)] do
+          if !found && at? u && u.appFn!.fvarId! == a && at? v && v.appFn!.fvarId! != a then
+            found := true
+            let res ← g.rewrite (← instantiateMVars (← g.getType)) d.toExpr symm
+            g ← g.replaceTargetEq res.eNew res.eqProof
+    unless found do throwError "tla_frame: this case changes {x}"
+  g.assumption
+  replaceMainGoal []
+
+open Lean Elab Tactic in
+/-- `tla_frame`: of a goal that mentions the next state `t` only at the
+variables an action leaves `UNCHANGED` (`t "x" = s "x"` in each case of the
+action), closes it without `grind`: case by case it rewrites `t "x"` to
+`s "x"` and finds the goal among the hypotheses, as the current state's
+clause. It fails at once, leaving the goal as it was, where a case changes a
+variable the goal names. The idea is that of Veil's frame tactic (verse-lab/veil,
+Apache-2.0, `Backend/Tactic/Frame.lean`). -/
+elab "tla_frame" : tactic => tlaFrame
+
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
@@ -389,6 +444,7 @@ macro_rules
     intros
     try and_intros
     all_goals try tla_witness
+    all_goals try tla_frame
     all_goals first
       | grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
