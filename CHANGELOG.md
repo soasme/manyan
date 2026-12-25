@@ -11,6 +11,8 @@ Unreleased:
   file name, without -allow-io (#621).
 - -lint refused `[]` or `<>` over a LET with an action, where SANY accepts it
   (#442).
+- -lint refused the name of a DEFINE step in a DEF list, where SANY accepts it
+  (#443).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
