@@ -402,45 +402,6 @@ theorem writtenAtom_eq {U : Type _} {M : Model U} {ι : _root_.String → U} {va
     exact hin _ (.head _) ρ h.2
 
 universe u in
-/-- `model_property_holds` of the module as written: where `ref model`
-reports a property holds, and `flatOk?` holds of each expression of the
-model, each run of each behavior of the specification read in the module
-as written (`modSem`) is one ref's search finds, of which the property
-holds, in every model of TLAPS's axioms where the constants are as ref
-has them. -/
-theorem written_property_holds {mods : List Module} {m₀ fm m : Module} {cfg : Config}
-    (hfl : flattenParts mods m₀ [] (mods.length + 1) = .ok fm) (h3 : cfg.rows = [])
-    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
-    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
-    {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
-      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
-    {Ns : List _root_.String} {O : List (_root_.String × _root_.String)} {vs : List (_root_.String × Val)}
-    {D' : List (_root_.String × List _root_.String × Expr)}
-    (hcs : writtenConsts? (worldVal? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs w fuel)
-      ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length).map (·.1)) Ns O (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) = some (vs, D'))
-    {ops D'' : List (_root_.String × List _root_.String × Expr)}
-    (hops : opSubsts? ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) cfg.allSubsts D' = some (ops, D''))
-    (hio : ops = [] ∨ m₀.instances = [])
-    (hob : ops.all (fun q => writtenOk? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O q.2.2) = true)
-    (hlb : letsOk? (O.map (·.1)) (substLets mods m₀ fm) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
-    {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties)
-    (hwm : (modelExprs md).all (writtenOkL? mods m₀ fm D'' ((constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs).map (·.1)) O) = true) :
-    ∃ e, (x, e) ∈ md.properties ∧
-      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
-      ∀ b : _root_.Nat → _root_.String → V, writtenInit M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b 0) →
-      (∀ i, writtenStep M (M.writtenSem ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length ++ vs) mods m₀ fm ops) m.vars md (b i) (b (i + 1))) →
-      ∃ run : _root_.Nat → State, (∀ k, StateOk M ι m.vars (run k) ∧
-          b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
-        ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
-  obtain ⟨e, he, hp⟩ := model_property_holds h3 hsub hw hmd hord hok hspec h hx
-  refine ⟨e, he, fun V M hM ι hι b hi hs => ?_⟩
-  have key := written_sem (written_val h3 hsub hw hord hok hM hι (writtenConsts?_later hcs)) hfl hcs hops hio hob hlb (writtenConsts?_later hcs) hwm
-  exact hp V M hM ι hι b ((written_init key).1 hi) fun i => (written_step key).1 (hs i)
-
-universe u in
 /-- `model_property_holds_model` of the module as written: where `ref
 model` reports a property holds, and `flatOk?` holds of what each atom
 of it and of the fairness reads and of each expression of the model, no

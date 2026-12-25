@@ -799,6 +799,8 @@ make test              # tests/spec with 1 and with 4 workers, also checking eac
 make test-javascript   # tests/spec with the WebAssembly build, but for IOExec, and its result in JavaScript (needs emcc and node)
 make site              # docs/ as the site's HTML pages, with the playground, in .obj/site (needs Python-Markdown)
 make test-spec-oracle  # also runs TLC on every test (downloads tla2tools 1.8.0)
+make test-sem          # builds lean/'s proofs and tests manyan-sem on tests/ref (needs Lean 4)
+make mutants-sem       # checks that manyan-sem's tests catch changes to it
 make test-jit          # tests/spec with -jit, each check compiled as it starts: the same reports (needs cc)
 make bless ONLY=name   # writes a test's expected output from TLC
 make sanitize          # tests/spec, tests/lint and tests/fmt under UBSan (and Guard Malloc on macOS)
@@ -1011,7 +1013,8 @@ Not supported, by decision, each for the reason given:
   another run does not share. A check that writes or reads one stops,
   saying so; other values are written as TLC writes them.
 - TLC's checkpoints, which are its JVM's (Manyan's `-recover` reads its
-  own), and distributed checking.
+  own), and TLC's distributed mode, which [`-coordinator` and
+  `-join`](#workers-on-other-machines) replace with Manyan's own.
 - the checks of temporal properties during the search on a state space
   without end: TLC makes them at its progress reports, by the clock, the
   first a few seconds in, and stops at a violation found there; Manyan

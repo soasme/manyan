@@ -1,14 +1,16 @@
 import Manyanlib.Ref.Spec.Lazy
 import Manyanlib.Ref.Spec.Instance
 import Manyanlib.Ref.Temporal
+import Manyanlib.Ref.Spec.Temporal
 
 /-!
 # Laws of TLA⁺, of the definition
 
 What *Specifying Systems* says of the operators, proved of the definition
-(`Logic.lean`, `Den.lean`, `TSat`), each with its section. The definition
-is what a reader trusts, and no test runs it: a law here is false of a
-definition that misreads what it speaks of (`tests/ref_spec_mutants.py`).
+(`Logic.lean`, `Den.lean`, `tden` of `Spec/Temporal.lean`), each with
+its section. The definition is what a reader trusts, and no test runs
+it: a law here is false of a definition that misreads what it speaks of
+(`tests/ref_spec_mutants.py`).
 -/
 namespace Manyanlib.Ref.Spec.Model
 variable {U : Type _} {M : Model U}
@@ -256,73 +258,95 @@ does here, at each moment: under a prime, in the next state. -/
 theorem law_inst_subst (ρ : Scope U) (e : Expr) : M.substMeaning 0 ρ e = .exp (M.den ρ e) := rfl
 
 end
-end Manyanlib.Ref.Spec.Model
 
-namespace Manyanlib.Ref
-/-! ## Temporal formulas (§8, §16.2.4) -/
-variable {c : Ctx} {ρ : Env} {F G : Expr} {d : Nat} {b : Nat → State}
+/-! ## Temporal formulas (§8, §16.2.4), as `tden` reads them -/
+section
+variable {ρ : Scope U} {τ : TScope U} {F G : Expr} {b : Behavior U}
 
 /-- The behavior `b` from its `i`th state. -/
-def after (b : Nat → State) (i : Nat) : Nat → State := fun k => b (i + k)
+def suffix (b : Behavior U) (i : _root_.Nat) : Behavior U := fun k => b (i + k)
 
-theorem after_after (b : Nat → State) (i j : Nat) : after (after b i) j = after b (i + j) := by
-  funext k; simp [after, Nat.add_assoc]
+theorem suffix_suffix (b : Behavior U) (i j : _root_.Nat) : suffix (suffix b i) j = suffix b (i + j) := by
+  funext k; simp [suffix, Nat.add_assoc]
 
-theorem after_zero (b : Nat → State) : after b 0 = b := by funext k; simp [after]
+theorem suffix_zero (b : Behavior U) : suffix b 0 = b := by funext k; simp [suffix]
 
-theorem temporal_op {o : String} (args : List Expr) (ho : ["[]", "<>", "~>", "WF_", "SF_"].contains o = true) :
-    temporal c ρ 64 (.op o args) = true := by
-  unfold temporal; rw [temporal.go]; simp only [ho, ite_true]; rfl
+/-- A temporal operator the scope does not name means what `tprim` says. -/
+theorem tden_temporal {o : _root_.String} {args : List Expr} (ho : temporalOps.contains o = true) (hτ : τ.lookup o = none) :
+    M.tden ρ τ (.op o args) b ↔ M.tdenList ρ τ args fun ps => M.tprim ρ o args ps b := by
+  have ht : tem τ (.op o args) = true := by rw [tem]; simp only [ho, Bool.true_or]
+  rw [tden]; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hτ]
 
-section
-variable (hd : ¬ d > 1000)
-include hd
+/-- A formula not temporal is of the behavior's first step (§16.2.4). -/
+theorem law_tstep {e : Expr} {b' : Behavior U} (h : tem τ e = false) (h0 : b 0 = b' 0) (h1 : b 1 = b' 1) :
+    M.tden ρ τ e b ↔ M.tden ρ τ e b' := by
+  have q : ∀ b, M.tden ρ τ e b ↔ M.atom ρ e b := fun b => by
+    cases e with
+    | name x =>
+      unfold tem at h; unfold tden
+      split
+      · next t ht => rw [ht] at h; cases h
+      · rfl
+    | bind k x s body => cases k <;> (unfold tden; rw [h]; rfl)
+    | _ => unfold tden; rw [h]; rfl
+  rw [q, q]; unfold atom; rw [h0, h1]
+
+/-- `\E x \in S : F` of a value in `S` that makes `F` true. -/
+theorem law_texists {x : _root_.String} {s : Expr} {u : U} (ht : tem τ (.bind .ex x s F) = true)
+    (hu : M.inBound ρ s u b) (hF : M.tden ((x, .exp fun _ => u) :: ρ) ((x, none) :: τ) F b) :
+    M.tden ρ τ (.bind .ex x s F) b := by
+  rw [tden]; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte]; exact ⟨u, hu, hF⟩
+
+/-- `\A x \in S : F` of each value in `S`. -/
+theorem law_tforall {x : _root_.String} {s : Expr} {u : U} (ht : tem τ (.bind .all x s F) = true)
+    (hu : M.inBound ρ s u b) (hF : M.tden ρ τ (.bind .all x s F) b) :
+    M.tden ((x, .exp fun _ => u) :: ρ) ((x, none) :: τ) F b := by
+  rw [tden] at hF; simp only [ht, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hF; exact hF u hu
 
 /-- `[]F`: `F` of each suffix. -/
-theorem law_always :
-    TSat c ρ (.op "[]" [F]) d b ↔ ∀ i, TSat c ρ F d (after b i) := by
-  rw [TSat]; simp only [temporal_op (o := "[]") _ (by decide), hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]; exact Iff.rfl
+theorem law_tbox (hτ : τ.lookup "[]" = none) :
+    M.tden ρ τ (.op "[]" [F]) b ↔ ∀ i, M.tden ρ τ F (suffix b i) := by
+  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim]; rfl
 
 /-- `<>F` is `~[]~F`: `F` of some suffix. -/
-theorem law_eventually :
-    TSat c ρ (.op "<>" [F]) d b ↔ ∃ i, TSat c ρ F d (after b i) := by
-  rw [TSat]; simp only [temporal_op (o := "<>") _ (by decide), hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, Classical.not_forall_not]
-  exact Iff.rfl
+theorem law_tdiamond (hτ : τ.lookup "<>" = none) :
+    M.tden ρ τ (.op "<>" [F]) b ↔ ∃ i, M.tden ρ τ F (suffix b i) := by
+  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim, Classical.not_forall_not]; rfl
 
 /-- `[]F` implies `F`. -/
-theorem law_always_now (s : TSat c ρ (.op "[]" [F]) d b) :
-    TSat c ρ F d b := after_zero b ▸ (law_always hd).1 s 0
+theorem law_tbox_now (hτ : τ.lookup "[]" = none) (s : M.tden ρ τ (.op "[]" [F]) b) : M.tden ρ τ F b :=
+  suffix_zero b ▸ (law_tbox hτ).1 s 0
 
 /-- `[][]F` is `[]F`. -/
-theorem law_always_always :
-    TSat c ρ (.op "[]" [.op "[]" [F]]) d b ↔ TSat c ρ (.op "[]" [F]) d b := by
-  rw [law_always hd]
-  refine ⟨fun s => after_zero b ▸ s 0, fun s i => (law_always hd).2 fun j => ?_⟩
-  rw [after_after]; exact (law_always hd).1 s _
+theorem law_tbox_box (hτ : τ.lookup "[]" = none) :
+    M.tden ρ τ (.op "[]" [.op "[]" [F]]) b ↔ M.tden ρ τ (.op "[]" [F]) b := by
+  rw [law_tbox hτ]
+  refine ⟨fun s => suffix_zero b ▸ s 0, fun s i => (law_tbox hτ).2 fun j => ?_⟩
+  rw [suffix_suffix]; exact (law_tbox hτ).1 s _
 
 /-- `F ~> G` is `[](F => <>G)`: each suffix of `F` has one of `G`, itself or a later. -/
-theorem law_leadsto :
-    TSat c ρ (.op "~>" [F, G]) d b ↔ ∀ i, TSat c ρ F d (after b i) → ∃ j, TSat c ρ G d (after b (i + j)) := by
-  rw [TSat]; simp only [temporal_op (o := "~>") _ (by decide), hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false, Classical.not_forall_not]
-  simp only [← after_after]; exact Iff.rfl
+theorem law_tleadsto (hτ : τ.lookup "~>" = none) :
+    M.tden ρ τ (.op "~>" [F, G]) b ↔ ∀ i, M.tden ρ τ F (suffix b i) → ∃ j, M.tden ρ τ G (suffix b (i + j)) := by
+  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim, Classical.not_forall_not]
+  simp only [← suffix_suffix]; rfl
 
 /-- `F ~> F`. -/
-theorem law_leadsto_refl : TSat c ρ (.op "~>" [F, F]) d b :=
-  (law_leadsto hd).2 fun i s => ⟨0, s⟩
+theorem law_tleadsto_refl (hτ : τ.lookup "~>" = none) : M.tden ρ τ (.op "~>" [F, F]) b :=
+  (law_tleadsto hτ).2 fun _ s => ⟨0, s⟩
 
 /-- `WF_v(A)` is `[]<>~ENABLED <<A>>_v \/ []<><<A>>_v` (§8.4). -/
-theorem law_wf {A v : Expr} :
-    TSat c ρ (.op "WF_" [v, A]) d b ↔
-      (∀ i, ∃ j, ¬ Atom c ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (after b (i + j))) ∨
-      (∀ i, ∃ j, Atom c ρ (.op "<<A>>_" [A.unmark, v]) (after b (i + j))) := by
-  rw [TSat]; simp only [temporal_op (o := "WF_") _ (by decide), hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
-  have e : ∀ i j, (fun k => b (i + (j + k))) = after b (i + j) := fun i j => by funext k; simp [after, Nat.add_assoc]
+theorem law_twf {A v : Expr} (hτ : τ.lookup "WF_" = none) :
+    M.tden ρ τ (.op "WF_" [v, A]) b ↔
+      (∀ i, ∃ j, ¬ M.atom ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (suffix b (i + j))) ∨
+      (∀ i, ∃ j, M.atom ρ (.op "<<A>>_" [A.unmark, v]) (suffix b (i + j))) := by
+  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim]
+  have e : ∀ i j, (fun k => b (i + (j + k))) = suffix b (i + j) := fun i j => by funext k; simp [suffix, Nat.add_assoc]
   simp only [e]
   constructor
   · intro h
     refine Classical.or_iff_not_imp_left.2 fun hn i => ?_
     obtain ⟨n, hn⟩ := Classical.not_forall.1 hn
-    have hn : ∀ j, Atom c ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (after b (n + j)) := fun j =>
+    have hn : ∀ j, M.atom ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (suffix b (n + j)) := fun j =>
       Classical.not_not.1 fun hj => hn ⟨j, hj⟩
     obtain ⟨j, hj⟩ := Classical.not_forall_not.1 (h (i + n) fun j => by
       have := hn (i + j); rwa [show n + (i + j) = i + n + j by omega] at this)
@@ -332,21 +356,30 @@ theorem law_wf {A v : Expr} :
     · obtain ⟨j, hj⟩ := h i; exact hA j hj
 
 /-- `SF_v(A)` is `<>[]~ENABLED <<A>>_v \/ []<><<A>>_v` (§8.4). -/
-theorem law_sf {A v : Expr} :
-    TSat c ρ (.op "SF_" [v, A]) d b ↔
-      (∃ i, ∀ j, ¬ Atom c ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (after b (i + j))) ∨
-      (∀ i, ∃ j, Atom c ρ (.op "<<A>>_" [A.unmark, v]) (after b (i + j))) := by
-  rw [TSat]; simp only [temporal_op (o := "SF_") _ (by decide), hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false]
-  have e : ∀ i j, (fun k => b (i + (j + k))) = after b (i + j) := fun i j => by funext k; simp [after, Nat.add_assoc]
+theorem law_tsf {A v : Expr} (hτ : τ.lookup "SF_" = none) :
+    M.tden ρ τ (.op "SF_" [v, A]) b ↔
+      (∃ i, ∀ j, ¬ M.atom ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (suffix b (i + j))) ∨
+      (∀ i, ∃ j, M.atom ρ (.op "<<A>>_" [A.unmark, v]) (suffix b (i + j))) := by
+  rw [tden_temporal (by decide) hτ]; simp only [tdenList, tprim]
+  have e : ∀ i j, (fun k => b (i + (j + k))) = suffix b (i + j) := fun i j => by funext k; simp [suffix, Nat.add_assoc]
   simp only [e]
-  exact (sf_logic (fun i => Atom c ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (after b i))
-    (fun i => Atom c ρ (.op "<<A>>_" [A.unmark, v]) (after b i))).symm
+  exact (sf_logic (fun i => M.atom ρ (.op "ENABLED" [.op "<<A>>_" [A, v]]) (suffix b i))
+    (fun i => M.atom ρ (.op "<<A>>_" [A.unmark, v]) (suffix b i))).symm
 
 /-- `SF_v(A)` implies `WF_v(A)` (§8.5). -/
-theorem law_sf_wf {A v : Expr} (s : TSat c ρ (.op "SF_" [v, A]) d b) :
-    TSat c ρ (.op "WF_" [v, A]) d b := by
-  refine (law_wf hd).2 (((law_sf hd).1 s).imp_left fun ⟨n, hn⟩ i => ⟨n, ?_⟩)
+theorem law_tsf_wf {A v : Expr} (hs : τ.lookup "SF_" = none) (hw : τ.lookup "WF_" = none)
+    (s : M.tden ρ τ (.op "SF_" [v, A]) b) : M.tden ρ τ (.op "WF_" [v, A]) b := by
+  refine (law_twf hw).2 (((law_tsf hs).1 s).imp_left fun ⟨n, hn⟩ i => ⟨n, ?_⟩)
   have := hn i; rwa [Nat.add_comm] at this
 
 end
+end Manyanlib.Ref.Spec.Model
+
+namespace Manyanlib.Ref
+
+/-- `temporal` finds a temporal operator. -/
+theorem temporal_op {c : Ctx} {ρ : Env} {o : String} (args : List Expr) (ho : ["[]", "<>", "~>", "WF_", "SF_"].contains o = true) :
+    temporal c ρ 64 (.op o args) = true := by
+  unfold temporal; rw [temporal.go]; simp only [ho, ite_true]; rfl
+
 end Manyanlib.Ref

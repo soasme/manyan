@@ -1,4 +1,7 @@
 ---- MODULE spec_conjunct_tautology ----
+\* semantics: a FALSE conjunct of Spec leaves it no behavior, so OK holds.
+\* TLC: spec_conjunct_tautology_tlc.
+\* options: -strict
 EXTENDS Naturals
 VARIABLE x
 Init == x = 0

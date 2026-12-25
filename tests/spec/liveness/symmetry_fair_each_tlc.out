@@ -1,0 +1,18 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property EachLit was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+lit = (s1 :> FALSE @@ s2 :> FALSE)
+
+State 2: <On(s1) line 6, col 10 to line 6, col 51 of module symmetry_fair_each_tlc>
+lit = (s1 :> TRUE @@ s2 :> FALSE)
+
+Back to state 1: <Out(s1) line 7, col 11 to line 7, col 52 of module symmetry_fair_each_tlc>
+
+7 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 13

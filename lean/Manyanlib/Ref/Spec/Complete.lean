@@ -2944,40 +2944,6 @@ theorem constraints_den {Γ : List (_root_.String × Val)} {defs : List (_root_.
       (fun _ h => by cases h; exact ht) (hak e he) hf).1 hh) Bool.false_ne_true⟩
 
 universe u in
-/-- Where `ref model` reports a property holds, of a module and
-specification of the fragment, its constraints too: each behavior of the
-specification in a model is a run of ref's search, of ref's values, of
-which the property holds as *Specifying Systems* defines its temporal
-operators (`TSat`) where the fairness holds of it. -/
-theorem property_holds {Γ : List (_root_.String × Val)} {defs : List (_root_.String × List _root_.String × Expr)}
-    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
-    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
-    (hwv : w.vars = vars) (hu : md.univ = none)
-    (hst : w.states = none) {w₀ : World} {k₀ : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k₀)))
-    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
-    (hk : ∀ e ∈ md.constraints, InvE θ (opsOf defs S) Rs defs e) (hak : ∀ e ∈ md.actionConstraints, InvE θ (opsOf defs S) Rs defs e)
-    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
-    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
-    {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
-    ∃ e, (x, e) ∈ md.properties ∧
-      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
-      (∀ q ∈ Γ, M.Wf ι q.2) → ∀ b : _root_.Nat → _root_.String → V, modelInit M ι Γ defs vars md (b 0) →
-      (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) →
-      ∃ run : _root_.Nat → State, (∀ k, StateOk M ι vars (run k) ∧
-          b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
-        ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
-  obtain ⟨levels, outside, e, hex, -, -⟩ := Model.check_property h hx
-  obtain ⟨init, hin, hall⟩ := Model.explore_reachable hex
-  obtain ⟨e, init', outside', -, hxe, hin', -, hts⟩ := Model.check_holds_tsat hc h hx
-  rw [hin] at hin'
-  cases hin'
-  refine ⟨e, hxe, fun V M hM ι hι hΓw b hb0 hbs => ?_⟩
-  obtain ⟨hkM, hakM⟩ := constraints_den mo hc hwd hwv hst hen hd₀ hv₀ hk hak hM hι hΓw
-  obtain ⟨run, h0, hs, hok⟩ := behavior_run mo hc hwd hwv hu hi hb hin
-    (fun s hs => by obtain ⟨k, vv, -, rfl, hsucc⟩ := hall s hs; exact ⟨_, hsucc⟩) hM hι hΓw hkM hakM hb0 hbs
-  exact ⟨run, hok, hts run h0 hs⟩
-
-universe u in
 /-- Where `ref model` checks deadlock and reports none, of a module and
 specification of the fragment, its constraints too, the next-state
 action allows a step from each state of each behavior of the
@@ -3111,7 +3077,7 @@ universe u in
 /-- Where `ref model` reports a property holds, of a module and
 specification of the fragment, its constraints too, and no universe, and
 the formula `f` it searched for, the fairness and the property's
-negation as `toLtl` writes them (`toLtl_sat`), has atoms of `PropAtom`:
+negation as `toLtl` writes them, has atoms of `PropAtom`:
 no behavior of the specification in every model satisfies `f`, its atoms meaning what `atomIn` has them
 mean in the model. -/
 theorem property_holds_model {Γ : List (_root_.String × Val)}
@@ -3171,6 +3137,88 @@ theorem Ltl.sat_mono {α : Type} {σ τ : Type _} {I : α → σ → σ → Bool
         (fun a ha k pos hk => by have := h a ha (i + k) pos; rw [Nat.add_assoc] at this; exact this hk) hi⟩
 
 universe u in
+/-- `property_violated_model`, and each initial atom holds, as ref finds
+it, of the lasso's first two states too, not its first alone: ref
+evaluates it with the first state, reading no next one. -/
+theorem property_violated_model_init {Γ : List (_root_.String × Val)}
+    {defs : List (_root_.String × List _root_.String × Expr)}
+    {vars S Rs : List _root_.String} (mo : ModOk θ Γ defs vars S Rs) {md : Ref.Model} {w : World} {n : _root_.Nat}
+    (hc : md.c = tie Oracle.exec w n) (hwd : ∀ x, w.defs.lookup x = (modWorld Γ defs vars).defs.lookup x)
+    (hwv : w.vars = vars) (hcon : md.constraints = []) (hacon : md.actionConstraints = [])
+    (hst : w.states = none) {w₀ : World} {k : _root_.Nat} (hen : w.enabled = some (enabledAt (tie Oracle.exec w₀ k)))
+    (hd₀ : w₀.defs = w.defs) (hv₀ : w₀.vars = w.vars)
+    (hi : ∀ f ∈ md.init, ∃ e pos, f = .atom (e, []) pos ∧ Core θ (opsOf defs S) Rs e)
+    (hb : ∀ a ∈ md.box, a.2 = [] ∧ Core θ (opsOf defs S) Rs a.1)
+    {r} (h : md.check = .ok r) {x} (hx : (x, .ok false) ∈ r.properties) :
+    ∃ e f, (x, e) ∈ md.properties ∧ toLtl md.c [] false e = .ok f ∧
+      ∃ (trace : List State) (j : _root_.Nat) (hj : j < trace.length),
+      ((md.fairness.foldl .and f).All (fun a => ValsOk Rs a.2 ∧ ValsApart a.2 ∧ PropAtom θ (opsOf defs S) Rs vars defs a.2 a.1) →
+      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
+      (∀ q ∈ Γ, M.Wf ι q.2) → 
+      let b := fun i x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default
+      modelInit M ι Γ defs vars md (b 0) ∧
+      (∀ e pos, Ltl.atom (e, ([] : Env)) pos ∈ md.init →
+        (M.holds (M.sem (M.constScope ι Γ) defs e ⟨b 0, b 1, false⟩) ↔ pos = true)) ∧
+      (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
+      (md.fairness.foldl .and f).Sat
+        (fun a s t pos => M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
+  obtain ⟨levels, init, e, hex, hxe, hbox | ⟨trace, j, hpl, hv⟩⟩ := Model.check_violated h hx
+  · exfalso
+    have hin : ∀ s t, md.inModel s t = .ok true := by
+      intro s t; unfold Model.inModel; rw [hcon, hacon]; cases s <;> rfl
+    obtain ⟨⟨is, -, hout⟩, hvis⟩ := Model.outside_exact hex
+    have none : ∀ q, q ∉ md.found levels init := by
+      intro ⟨p, t, d⟩ hq
+      unfold Model.found at hq
+      simp only [hcon, hacon, List.isEmpty_nil, Bool.and_self, ↓reduceIte, List.append_nil] at hq
+      rcases outsideOf_mem hq with ⟨-, -, ht⟩ | ⟨k, v, hv, -, ht, -⟩
+      · have := ((hout t).1 ht).2; rw [hin] at this; cases this
+      · obtain ⟨_, _, _, _, _, hiff⟩ := hvis k v hv
+        have := ((hiff t).1 ht).2.2; rw [hin] at this; cases this
+    obtain ⟨-, -, -, -, -, -, -, -, -, q, hm, -⟩ := boxViolates_true hbox
+    exact none q hm
+  obtain ⟨hj, f, hf, h0, hsteps, -, hsat⟩ := Model.validate_sound hv
+  refine ⟨e, f, hxe, hf, trace, j, hj, fun hfc V M hM ι hι hΓw => ?_⟩
+  have ok : ∀ i, StateOk M ι vars (lasso trace j hj i) := by
+    intro i q hq
+    have hp := List.all_eq_true.1 hpl _ (List.getElem_mem _ : lasso trace j hj i ∈ trace)
+    simp only [State.plain, State.canonical, State.apart, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hp
+    obtain ⟨⟨⟨hk, hg⟩, hcn⟩, ha⟩ := hp
+    have g := hg q hq
+    have cn : Canon q.2 := (code_inj (ground_canon _ g) g (hcn q hq)) ▸ canon_canon q.2
+    have gq := ground_of_canon _ cn g
+    refine ⟨?_, gq, wf_of_apart hM hι gq (ha q hq)⟩
+    rw [← hwv, ← tie_w (O := Oracle.exec) (w := w) (n := n), ← hc, ← hk]
+    exact List.mem_map_of_mem hq
+  have hm : ∀ i, M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)) =
+      ⟨fun x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default,
+       fun x => (((lasso trace j hj (i + 1)).lookup x).map (M.ofVal ι)).getD M.default, false⟩ := fun _ => rfl
+  have hinit : ∀ {μ : Moment V}, μ.cur = (M.moment ι (lasso trace j hj 0) (lasso trace j hj 0)).cur →
+      ∀ e' pos, Ltl.atom (e', ([] : Env)) pos ∈ md.init →
+        (M.holds (M.sem (M.constScope ι Γ) defs e' μ) ↔ pos = true) := by
+    intro μ hμ e' pos hat
+    have h1 := allM_true h0 _ hat
+    simp only [Ltl.holdsInit, hc] at h1
+    obtain ⟨bb, eb, hpos⟩ := bind_ok h1
+    obtain ⟨e₀, pos₀, hf₀, ce⟩ := hi _ hat
+    cases hf₀
+    have hbp : bb = pos := by simpa [pure, Except.pure] using hpos
+    subst hbp
+    exact fragment_holds hM hι mo hΓw hwd hwv (stRep_init (ok 0) hμ) ce eb
+  refine ⟨⟨fun x hx => by simp only; rw [stateOk_none (ok 0) hx]; rfl, hinit rfl,
+      fun e he => (by rw [hcon] at he; cases he)⟩, hinit rfl,
+    fun i => ⟨fun x hx => by simp only; rw [stateOk_none (ok (i + 1)) hx]; rfl, fun e' hbe => ?_,
+      fun e he => (by rw [hcon] at he; cases he), fun e he => (by rw [hacon] at he; cases he)⟩, ?_⟩
+  · have h1 := allM_true (hsteps i) _ hbe
+    simp only [Ref.holds, hc] at h1
+    exact (fragment_holds hM hι mo hΓw hwd hwv (stRep_step (ok i) (ok (i + 1))) (hb _ hbe).2 h1).2 rfl
+  · refine Ltl.sat_mono (I := evalAtoms md.atom) (fun s x => ((s.lookup x).map (M.ofVal ι)).getD M.default)
+      _ hfc (fun a ha i pos hp => ?_) hsat
+    show M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 (M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)))) ↔ _
+    exact propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (ok i) (ok (i + 1))
+      ⟨⟨ha.1, ha.1.wf hM hι ha.2.1⟩, ha.2.2⟩ hp
+
+universe u in
 /-- Where `ref model` reports a property violated, of a module and
 specification of the fragment with no constraints and no universe, it
 has a lasso of states that, in every model, draws a behavior of the specification, its first state
@@ -3197,57 +3245,9 @@ theorem property_violated_model {Γ : List (_root_.String × Val)}
       modelInit M ι Γ defs vars md (b 0) ∧ (∀ i, modelStep M ι Γ defs vars md (b i) (b (i + 1))) ∧
       (md.fairness.foldl .and f).Sat
         (fun a s t pos => M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 ⟨s, t, false⟩) ↔ pos = true) b) := by
-  obtain ⟨levels, init, e, hex, hxe, hbox | ⟨trace, j, hpl, hv⟩⟩ := Model.check_violated h hx
-  · exfalso
-    have hin : ∀ s t, md.inModel s t = .ok true := by
-      intro s t; unfold Model.inModel; rw [hcon, hacon]; cases s <;> rfl
-    obtain ⟨⟨is, -, hout⟩, hvis⟩ := Model.outside_exact hex
-    have none : ∀ q, q ∉ md.found levels init := by
-      intro ⟨p, t, d⟩ hq
-      unfold Model.found at hq
-      simp only [hcon, hacon, List.isEmpty_nil, Bool.and_self, ↓reduceIte, List.append_nil] at hq
-      rcases outsideOf_mem hq with ⟨-, -, ht⟩ | ⟨k, v, hv, -, ht, -⟩
-      · have := ((hout t).1 ht).2; rw [hin] at this; cases this
-      · obtain ⟨_, _, _, _, _, hiff⟩ := hvis k v hv
-        have := ((hiff t).1 ht).2.2; rw [hin] at this; cases this
-    obtain ⟨-, -, -, -, q, hm, -⟩ := boxViolates_true hbox
-    exact none q hm
-  obtain ⟨hj, f, hf, h0, hsteps, -, hsat⟩ := Model.validate_sound hv
-  refine ⟨e, f, hxe, hf, trace, j, hj, fun hfc V M hM ι hι hΓw => ?_⟩
-  have ok : ∀ i, StateOk M ι vars (lasso trace j hj i) := by
-    intro i q hq
-    have hp := List.all_eq_true.1 hpl _ (List.getElem_mem _ : lasso trace j hj i ∈ trace)
-    simp only [State.plain, State.canonical, State.apart, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hp
-    obtain ⟨⟨⟨hk, hg⟩, hcn⟩, ha⟩ := hp
-    have g := hg q hq
-    have cn : Canon q.2 := (code_inj (ground_canon _ g) g (hcn q hq)) ▸ canon_canon q.2
-    have gq := ground_of_canon _ cn g
-    refine ⟨?_, gq, wf_of_apart hM hι gq (ha q hq)⟩
-    rw [← hwv, ← tie_w (O := Oracle.exec) (w := w) (n := n), ← hc, ← hk]
-    exact List.mem_map_of_mem hq
-  have hm : ∀ i, M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)) =
-      ⟨fun x => (((lasso trace j hj i).lookup x).map (M.ofVal ι)).getD M.default,
-       fun x => (((lasso trace j hj (i + 1)).lookup x).map (M.ofVal ι)).getD M.default, false⟩ := fun _ => rfl
-  refine ⟨⟨fun x hx => by simp only; rw [stateOk_none (ok 0) hx]; rfl, fun e' pos hat => ?_,
-      fun e he => (by rw [hcon] at he; cases he)⟩,
-    fun i => ⟨fun x hx => by simp only; rw [stateOk_none (ok (i + 1)) hx]; rfl, fun e' hbe => ?_,
-      fun e he => (by rw [hcon] at he; cases he), fun e he => (by rw [hacon] at he; cases he)⟩, ?_⟩
-  · have h1 := allM_true h0 _ hat
-    simp only [Ltl.holdsInit, hc] at h1
-    obtain ⟨bb, eb, hpos⟩ := bind_ok h1
-    obtain ⟨e₀, pos₀, hf₀, ce⟩ := hi _ hat
-    cases hf₀
-    have hbp : bb = pos := by simpa [pure, Except.pure] using hpos
-    subst hbp
-    exact fragment_holds hM hι mo hΓw hwd hwv (stRep_init (ok 0) rfl) ce eb
-  · have h1 := allM_true (hsteps i) _ hbe
-    simp only [Ref.holds, hc] at h1
-    exact (fragment_holds hM hι mo hΓw hwd hwv (stRep_step (ok i) (ok (i + 1))) (hb _ hbe).2 h1).2 rfl
-  · refine Ltl.sat_mono (I := evalAtoms md.atom) (fun s x => ((s.lookup x).map (M.ofVal ι)).getD M.default)
-      _ hfc (fun a ha i pos hp => ?_) hsat
-    show M.holds (atomIn M ι (M.constScope ι Γ) defs a.2 a.1 (M.moment ι (lasso trace j hj i) (lasso trace j hj (i + 1)))) ↔ _
-    exact propAtom_holds mo hc hwd hwv hst hen hd₀ hv₀ hM hι hΓw (ok i) (ok (i + 1))
-      ⟨⟨ha.1, ha.1.wf hM hι ha.2.1⟩, ha.2.2⟩ hp
+  obtain ⟨e, f, hxe, hf, trace, j, hj, hn⟩ := property_violated_model_init mo hc hwd hwv hcon hacon hst hen hd₀ hv₀ hi hb h hx
+  exact ⟨e, f, hxe, hf, trace, j, hj, fun hfc V M hM ι hι hΓw =>
+    let k := hn hfc V M hM ι hι hΓw; ⟨k.1, k.2.2⟩⟩
 
 /-- Where `ref trace` finds whether a formula holds of a lasso
 (`holdsOnLasso`: `fair`, `property`), each of its atoms of `PropAtom`, it

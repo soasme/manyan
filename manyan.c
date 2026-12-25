@@ -2202,6 +2202,12 @@ static int vcmp(Value *a, Value *b) {
             if (m != n) return m < n ? -1 : 1;
             return a->n ? (a->u.range.lo > b->u.range.lo) - (a->u.range.lo < b->u.range.lo) : 0;
         }
+        if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == b->lazy && (a->lazy == L_SUBSET || a->lazy == L_SEQ)) {
+            fp_enter(src);   /* as TLC, two SUBSETs, or two Seqs, by their base sets */
+            c = vcmp(a->u.l.a, b->u.l.a);
+            fp_leave(src);
+            return c;
+        }
         if (a->kind == V_SET && user_set(b)) {   /* TLC's SetEnumValue cannot enumerate the other */
             if ((c = strict_finite_first(a, b))) return c;
             fp_enter(src);
@@ -9471,9 +9477,10 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
     int k = sany_kind(d);
     if (k == sany_kind(old) && def_arity(old) == def_arity(d) && d->kind != D_FCN &&
         (k == D_CONST || k == D_VAR || k == D_OP || k == D_THM || k == D_INST)) {
-        Module *file = file_module(cur_module), *target = k == D_INST ? d->target : NULL;
         /* An instance's I!D first, of the module's own definitions, in the
-           order its context enumerates them; those it extends are the same. */
+           order its context enumerates them; those it extends are the same.
+           As SANY, none of a LET's, whose module may not be read yet. */
+        Module *file = file_module(cur_module), *target = k == D_INST && d->local != 2 ? d->target : NULL;
         CtxNames c = target ? context_enumeration(target) : (CtxNames){0};
         for (int i = 0; i < c.n; i++) {
             Def *x = c.a[i].def;
@@ -10968,7 +10975,8 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                     }
                 Def *found = NULL;
                 for (int k = i + 1; k < e->ndefs && !found; k++)
-                    if (e->defs[k]->kind != D_RECURSIVE && e->defs[k]->name == d->name) found = e->defs[k];
+                    /* as SANY, an INSTANCE defines no operator declared RECURSIVE */
+                    if (e->defs[k]->kind != D_RECURSIVE && e->defs[k]->kind != D_INST && e->defs[k]->name == d->name) found = e->defs[k];
                 if (!found) {
                     if (!undefined) undefined = d;
                     inner = scope_bind(inner, d->name, d);
@@ -12215,6 +12223,8 @@ static int every_argument;
 static Value *n_tlcget(Expr *call, Value **a, Ctx c);
 static Value *n_counterexample(Expr *call, Value **a, Ctx c);
 
+static int tlc_subbag;   /* bounding Bags' SubBag, the one standard operator TLC defines in TLA+ alone */
+
 static int def_level(Def *d) {
     if (every_argument ? d->level_bound > 0 : d->level >= 0 && (d->local != 2 || d->level_probe == level_probe))
         return every_argument ? d->level_bound - 1 : d->level;
@@ -12226,7 +12236,10 @@ static int def_level(Def *d) {
     if (d->kind == D_VAR || (every_argument && (d->native == n_tlcget || d->native == n_counterexample)))
         l = 1;   /* the minLevel of TLCGet and CounterExample */
     else if ((d->kind == D_OP || d->kind == D_FCN) && !(every_argument && d->native)) {   /* TLC's Java override has no body */
+        int subbag = every_argument && !strict && d->body && d->mod->standard && !strcmp(S(d->name), "SubBag");
+        tlc_subbag += subbag;
         if (d->body) l = expr_level(d->body);
+        tlc_subbag -= subbag;
         for (int i = 0; i < d->nb; i++) if (d->bounds[i].set) { int b = expr_level(d->bounds[i].set); if (b > l) l = b; }
     } else if (d->kind == D_INST) {
         for (int i = 0; i < d->nsubst; i++) {
@@ -12373,11 +12386,11 @@ static int is_oparg(Expr *e) {
    with a state variable's name, which TLC's bound on its level counts as
    that variable (Tool.getLevelBound looks the name up among the
    variables): Range(f) == {f[x] : x \in DOMAIN f} beside VARIABLE x. A
-   standard module's operators TLC computes in Java. */
+   standard module's operators TLC computes in Java, but for SubBag. */
 static Sym *root_sym(int name);
 static int variable_named(Expr *e) {
     if (!e->def || !(e->kind == K_BOUND || e->kind == K_PARAMCALL || (e->kind == K_CALL && e->def->local))) return 0;
-    if (!e->mod || e->mod->standard) return 0;
+    if (!e->mod || (e->mod->standard && !tlc_subbag)) return 0;
     Sym *s = root_sym(e->def->name);
     return s && s->def && s->def->kind == D_VAR && s->def != e->def;
 }
@@ -15630,7 +15643,10 @@ static Value *printable(Value *v, const char *null) {
     else if (!terse && v->kind == V_LAZY && !user_set(v) && (set_is_infinite(v) || (v->lazy == L_FCNSET && set_is_infinite(v->u.l.a))))
         count_infinite(v);   /* [Nat -> {}] too */
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) printable(v->u.set.elems[i], null);
-    if (is_fcn(v)) for (int i = 0; i < v->n; i++) printable(v->u.fcn.vals[i], null);
+    if (is_fcn(v)) for (int i = 0; i < v->n; i++) {
+        if (!strict && v->kind == V_FCN) printable(v->u.fcn.keys[i], null);   /* TLC sizes a SUBSET to print it, a key's too */
+        printable(v->u.fcn.vals[i], null);
+    }
     return v;
 }
 #define NORMALIZED "Cannot invoke \"tlc2.value.impl.Value.deepNormalize()\" because \"values[i]\" is null"
@@ -19814,6 +19830,28 @@ static uint64_t *perm_hashes_kept;
 static uint64_t *fp_fps, *fp_vh;
 static Value **fp_last;
 static unsigned *fp_last_resets;
+/* Whether v holds a function or a sequence with values of different kinds,
+   which TLC may fail to compare with a permutation of it (model values it
+   compares with any). */
+static int mixed_range(Value *v) {
+    if (v->kind == V_SET) {
+        for (int i = 0; i < v->n; i++) if (mixed_range(v->u.set.elems[i])) return 1;
+        return 0;
+    }
+    if (v->kind != V_TUPLE && v->kind != V_FCN) return 0;
+    int kind = -1;
+    for (int i = 0; i < v->n; i++) {
+        Value *x = v->u.fcn.vals[i];
+        if (mixed_range(x)) return 1;
+        if (x->kind == V_MODEL || v->made == MADE_RECORD) continue;
+        int k = x->kind == V_INTERVAL || x->kind == V_LAZY ? V_SET : x->kind == V_FCN || x->kind == V_LAMBDA ? V_TUPLE : x->kind;
+        if (kind >= 0 && k != kind) return 1;
+        kind = k;
+    }
+    return 0;
+}
+static int sym_compares;   /* such a value was permuted: the states are compared too, as TLC */
+
 static uint64_t fingerprint(Value **st, int64_t level) {
     if (view_expr) return value_hash(view_of(nsymmetry ? least_permutation(st) : st, level));
     uint64_t h = 0;
@@ -19841,6 +19879,7 @@ static uint64_t fingerprint(Value **st, int64_t level) {
             if (kept[0] == same && same) memcpy(h, kept + 1, sizeof(uint64_t) * (size_t)nsymmetry);
             else {
                 if (!permuted_hashes(st[i], h, 0, 0)) for (int p = 0; p < nsymmetry; p++) h[p] = same;
+                else if (!sym_compares) sym_compares = mixed_range(st[i]);
                 kept[0] = same;
                 memcpy(kept + 1, h, sizeof(uint64_t) * (size_t)nsymmetry);
             }
@@ -19851,6 +19890,7 @@ static uint64_t fingerprint(Value **st, int64_t level) {
     }
     uint64_t best = fp_fps[0];
     for (int p = 1; p < nsymmetry; p++) if (fp_fps[p] < best) best = fp_fps[p];
+    if (sym_compares) least_permutation(st);   /* for its error */
     return best;
 }
 
@@ -30739,7 +30779,8 @@ static int dist_join(int argc, char **argv) {
             char *name = xmalloc(len + 1);
             memcpy(name, p, len), name[len] = 0, p += len;
             uint32_t size = dist_get32(&p);
-            FILE *f = *name && !last_slash(name) && strcmp(name, "..") ? fopen(name, "wb") : NULL;   /* a name, not a path */
+            /* a name, not a path, and none hiding another after a NUL */
+            FILE *f = *name && strlen(name) == len && !last_slash(name) && strcmp(name, "..") ? fopen(name, "wb") : NULL;
             ok = f && fwrite(p, 1, size, f) == size && !fclose(f);
             p += size;
             if (f) buf_add(&names, name, len + 1);
@@ -33046,7 +33087,7 @@ void manyan_ir_locate(ManyanIR *ir, int line, int col, int end_line, int end_col
 void manyan_ir_locate_part(ManyanIR *ir, ManyanNode node, size_t part, int line, int col, int end_line, int end_col) {
     if (!ir || ir->error) return;
     IrNode *x = node && node < ir->n ? &ir->nodes[node] : NULL;
-    if (!x || part >= x->nnames || (x->kind == IRK_INST && part + 1 == x->nnames) || line < 0 || col < 0 || end_line < 0 || end_col < 0) {
+    if (!x || x->sort == IR_MODULE || part >= x->nnames || (x->kind == IRK_INST && part + 1 == x->nnames) || line < 0 || col < 0 || end_line < 0 || end_col < 0) {
         ir_fail(ir, "manyan_ir_locate_part: no part %zu of node %u, or a negative line or column", part, node);
         return;
     }
@@ -34316,8 +34357,10 @@ static Value *constant_value(Expr *e) {
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); return NULL; }
+    if (sigsetjmp(here, 0)) { precomputing = 0; eval_restore(es); error_reset(); return NULL; }
+    precomputing = !strict;   /* TLC has no worker yet: one reaching a TLCSet is no constant to it */
     Value *v = eval(e, root_ctx);
+    precomputing = 0;
     eval_restore(es);
     return v;
 }
@@ -34892,7 +34935,7 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         eval_restore(es);
         error_restore(&er);
         if (failed) break;
-        if (!each.n) {   /* TLC stops at once, whatever else it checks */
+        if (!each.n && !strict) {   /* TLC stops at once, whatever else it checks */
             message(2253, M_ERROR, "Temporal formula is a tautology (its negation is unsatisfiable).\n");
             stop(MANYAN_FAILURE_LIVENESS_EVAL);
         }
@@ -35446,8 +35489,8 @@ static void expr_image(Buf *b, Expr *e) {
 static int symmetry_moves(Value *g, Value *m) {
     for (int i = 0; i < g->n; i++) {
         Value *f = realize(g->u.set.elems[i]);
-        for (int j = 0; j < f->n; j++)
-            if (veq(f->u.fcn.keys[j], m)) { if (!veq(f->u.fcn.vals[j], m)) return 1; break; }
+        for (int j = 0; is_fcn(f) && j < f->n; j++)   /* one that is no function is the search's error */
+            if (veq(fcn_key(f, j), m)) { if (!veq(f->u.fcn.vals[j], m)) return 1; break; }
     }
     return 0;
 }
@@ -35782,6 +35825,12 @@ static int setup_model(void) {
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
             /* As TLC: an undefined name is reported, any other error as no set of functions. */
+            if (root_sym(it->name) && root_sym(it->name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
+                Buf m = {0};
+                buf_printf(&m, "The symmetry function %s must specify a set of permutations.\n", S(it->name));
+                print_exception("java.lang.RuntimeException", ": ", m.s);
+                stop(MANYAN_ERROR);
+            }
             sigjmp_buf here;
             handler = &here;
             if (sigsetjmp(here, 0)) {
@@ -35793,7 +35842,7 @@ static int setup_model(void) {
             Value *g = enumerate(eval(config_call(it->name, "symmetry function", 0), root_ctx));
             handler = NULL;
             for (int j = 0; j < g->n; j++)
-                if (!is_fcn(realize(g->u.set.elems[j]))) {
+                if (realize(g->u.set.elems[j])->kind != V_FCN || realize(g->u.set.elems[j])->made == MADE_RECORD) {   /* to TLC a tuple or a record is none */
                     print_exception("java.lang.RuntimeException", ": ", "The symmetry values must be function records.\n");
                     stop(MANYAN_ERROR);
                 }
@@ -35926,7 +35975,10 @@ static void tf_ht_insert(TF *t) {
     tf_ht[j] = t;
 }
 
+static unsigned long tf_nonconstants;   /* the atoms, [] and <> made or found */
+
 static TF *tf_new(int op, TF *a, TF *b) {
+    tf_nonconstants += op != TF_AND && op != TF_OR && op != TF_TRUE && op != TF_FALSE;
     if (op == TF_AND || op == TF_OR) {   /* TLC simplifies a junction with a constant */
         int unit = op == TF_AND ? TF_TRUE : TF_FALSE;
         if (a->op == unit) return b;
@@ -36202,6 +36254,14 @@ static int over_empty(Expr *e, Ctx c) {
     return 0;
 }
 
+/* t, the translation of the Boolean operator e, whose operands made no node
+   but constants since `made`.  As TLC, it then asks e's level bound, which
+   counts an IF's untaken branch: past a state's, the whole of e is an
+   action. */
+static TF *tf_whole(TF *t, unsigned long made, Expr *e, Ctx c, int neg) {
+    return !strict && tf_nonconstants == made && level_in_bound(e, c) >= 2 ? tf_atom(e, c, neg) : t;
+}
+
 static TF *to_tf(Expr *e, Ctx c, int neg) {
     if (e->kind == X_LET) return to_tf(e->args[0], temporal_let(e, c), neg);
     /* -+->, which TLC cannot handle: as the property or a Boolean part of it,
@@ -36227,6 +36287,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         }
         if (e->kind != X_IF && !over_empty(e, c)) return tf_atom(e, c, neg);
     }
+    unsigned long made = tf_nonconstants;
     switch (e->kind) {
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
@@ -36252,9 +36313,12 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         int op = (e->kind == K_AND) != neg ? TF_AND : TF_OR;
         TF *t = to_tf(e->args[0], c, neg);
         for (int i = 1; i < e->n; i++) t = tf_new(op, t, to_tf(e->args[i], c, neg));
-        return t;
+        return tf_whole(t, made, e, c, neg);
     }
-    case K_NOT: return to_tf(e->args[0], c, !neg);
+    case K_NOT: {
+        TF *t = to_tf(e->args[0], c, !neg);
+        return tf_whole(t, made, e, c, neg);
+    }
     case X_IF: {
         /* As TLC, a guard that evaluates without a state chooses its branch,
            at any level, which ends a recursion; else IF p THEN A ELSE B is
@@ -36271,11 +36335,11 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         int conj = neg ? TF_OR : TF_AND, disj = neg ? TF_AND : TF_OR;
         TF *then = tf_new(conj, to_tf(e->args[0], c, neg), to_tf(e->args[1], c, neg));
         TF *other = tf_new(conj, to_tf(e->args[0], c, !neg), to_tf(e->args[2], c, neg));
-        return tf_new(disj, then, other);
+        return tf_whole(tf_new(disj, then, other), made, e, c, neg);
     }
     case K_IMPLIES: {
         TF *a = to_tf(e->args[0], c, !neg), *b = to_tf(e->args[1], c, neg);
-        return tf_new(neg ? TF_AND : TF_OR, a, b);
+        return tf_whole(tf_new(neg ? TF_AND : TF_OR, a, b), made, e, c, neg);
     }
     case K_EQUIV: {
         if (!strict) break;   /* TLC cannot handle it */
@@ -36336,7 +36400,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         }
         for_bindings(e->bounds, e->nb, c, NULL, tf_bound_fn, &d);
         eval_restore(es);
-        return d.acc ? d.acc : tf_new(d.op == TF_AND ? TF_TRUE : TF_FALSE, NULL, NULL);
+        return d.acc ? tf_whole(d.acc, made, e, c, neg) : tf_new(d.op == TF_AND ? TF_TRUE : TF_FALSE, NULL, NULL);
     }
     default: break;
     }
@@ -38847,7 +38911,7 @@ static void add_init_lits(TF **v, int n) {
    whether it has nothing left to do (accepts), the initial nodes (init),
    and whether an error model has no condition (empty), where TLC stops
    at a finite counterexample. */
-typedef struct { TFList act, st, *tab, *nodes; Ints *next; unsigned char *accepts; int *init; int ntab, nnodes, ninit, empty; } LiveGroup;
+typedef struct { TFList act, st, *tab, *nodes; Ints *next; unsigned char *accepts; int *init; int ntab, nnodes, ninit, empty; TF *tf; } LiveGroup;
 
 static int live_groups(LiveGroup **out);
 
@@ -39199,6 +39263,7 @@ static TF *live_setup(int p) {
 /* Whether a temporal property fails on the state graph; if so, its
    counterexample is printed and the exit status returned. TLC stops
    first at the earliest finite counterexample (live_cut_violated). */
+static void test_before_cut(void);
 static int live_cut_violated(void) {
     decoded_reset();
     int first = -1, at = -1;   /* the last set up is the first property, whose product the check takes on */
@@ -39207,7 +39272,8 @@ static int live_cut_violated(void) {
         if (s >= 0 && (first < 0 || s <= live_cut)) { first = p; live_cut = s; at = node; }
     }
     if (first < 0) return 0;
-    if (first) live_cut_at(live_setup(first), &at);
+    if (!strict) test_before_cut();   /* -strict: TLA+'s violation stands whatever a later state does */
+    if (first || !strict) live_cut_at(live_setup(first), &at);
     print_cut(at);
     return MANYAN_VIOLATION_SAFETY;
 }
@@ -39344,7 +39410,7 @@ static int live_groups(LiveGroup **out) {
             g->empty |= !pems[j].aea.n && !pems[j].aes.n && !pems[j].ea.n;
         }
         if (pems[i].tf.n) {
-            TF *tf = pem_tableau(&pems[i]);
+            TF *tf = g->tf = pem_tableau(&pems[i]);
             tnode_quotient = 0;
             tnodes_reset();
             int *init, ninit;
@@ -39396,6 +39462,24 @@ static void live_eval_state(LiveGroup *groups, int n, int s) {
                 int t = e < r->nedges ? r->edges[2 * e] : s;
                 for (int i = 0; i < x->tab[u].n && !lit_fails_at(x->tab[u].v[i], t); i++) {}
             }
+    }
+}
+
+/* TLC tests the successors of each state it expands in its error models in
+   turn, and stops at the first with a finite counterexample: a literal
+   that fails before that is its error. */
+static void test_before_cut(void) {
+    LiveGroup *groups;
+    int n = live_groups(&groups), at;
+    atom_cache_reset();
+    atoms_keep();
+    for (live_at = 0; live_at < live_cut; live_at++) live_eval_state(groups, n, live_at), decoded_trim();
+    for (int g = 0; g < n; g++) {
+        live_eval_state(groups, g + 1, live_cut);
+        if (!groups[g].empty || !groups[g].tf) continue;
+        tnodes_reset();
+        product_reset();
+        if (live_build(groups[g].tf, 1, &at) == live_cut) break;
     }
 }
 
@@ -41028,7 +41112,7 @@ static int check_temporal_forms(int simulating) {
             unsatisfiable += never || tf_false(negated[p]);
         }
     }
-    if (temporal && unsatisfiable == temporal && !simulating) {
+    if (temporal && unsatisfiable == temporal && !simulating && !strict) {   /* to TLA+ a valid property holds */
         message(2253, M_ERROR, "Temporal formula is a tautology (its negation is unsatisfiable).\n");
         return MANYAN_FAILURE_LIVENESS_EVAL;
     }
@@ -49252,7 +49336,7 @@ static void reset_check(void) {
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
-    Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
+    Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(first_error); Z(first_error_open); Z(first_error_expr); Z(ir_mod); Z(ir_section); Z(ir_depth); Z(ir_outside); Z(ir_proving);
@@ -49277,7 +49361,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing); Z(sym_compares);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
@@ -49703,9 +49787,15 @@ static int check_model(const ManyanOptions *o) {
     }
     if (!o->simulate && warns(2279) && ntemporal_props) {   /* as TLC's checker starts, before the assumptions */
         if (nsymmetry)
-            warning(2279, "Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss "
+            warning(2279, strict ? "-strict checks temporal properties without SYMMETRY, on every state: up to as many times "
+                    "more states as there are permutations, in as much more time and memory."
+                    : "Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss "
                     "violations of the stated liveness properties. Please check liveness without symmetry defined.");
     }
+    /* TLC judges fairness and a property's parts on one state of each
+       orbit, which misreads what names a permuted value: -strict checks
+       liveness on the whole graph. */
+    if (strict && ntemporal_props && !o->simulate) nsymmetry = 0;
     int status = symbolic_mode ? 0 : check_temporal_forms(o->simulate);   /* TLC's tableau, built as its checker starts */
     if (!status && dfid_max >= 0 && (o->workers > 1 || ntemporal_props)) {
         int many = o->workers > 1;
@@ -50299,6 +50389,7 @@ static void write_result(void) {
     buf_puts(&b, "}\n");
     fwrite(b.s, 1, b.n, result_file);
     fclose(result_file);
+    result_file = NULL;   /* a check after this one in the process has none */
     xfree(b.s);
 }
 

@@ -1,6 +1,7 @@
 ---- MODULE forall_empty_property ----
-\* (apalache-temporal-003) \A over the empty set around a temporal formula:
-\* TLC rejects the property as a tautology, exit 77.
+\* semantics: \A over the empty set is TRUE, so Prop holds.
+\* TLC: forall_empty_property_tlc.
+\* options: -strict
 EXTENDS Integers
 VARIABLE x
 Init == x = 0

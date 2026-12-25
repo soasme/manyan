@@ -271,6 +271,12 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 37 | A safety property of a specification with fairness | checked without the fairness | as TLC | on the fair graph | §14.1 |
 | 38 | A fairness condition that adds safety (`-lint`) | no warning | as TLC | `-strict -lint` warns | §8.9; #153 |
 | 39 | `ENABLED <<A>>_<<x, y>>`, `A` leaving `y'` unassigned | makes `<<x, y>>'` whole, fails at `y'` | as TLC | `y'` is free: enabled where `A` changes `x` | §16.1.4; #253 |
+| 40 | An invariant, POSTCONDITION or property with `TLCSet` or `SubBag` and no variable † | not a constant: no worker to set a register for, and the names `SubBag` binds are taken for variables | as TLC | a constant | it has no variable; #310 |
+| 41 | `PrintT` of a function with `SUBSET Int` as a key † | cannot count `Int` to print the key | as TLC | prints `(SUBSET Int :> 1)` | printing is no part of a value's meaning; #519 |
+| 42 | A finite counterexample, where a property fails to evaluate in a state found before it is reported † | the evaluation error | as TLC | the violation | no later state changes it; #248 |
+| 43 | A property no behavior can violate: a valid one, `\A` over `{}`, or a `Spec` with a `FALSE` conjunct † | "Temporal formula is a tautology", exit 77 | as TLC | holds | every behavior satisfies it; #375 |
+| 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
+| 45 | `SYMMETRY` with a temporal property | judges fairness and the property on one state of each orbit | as TLC | checks every state, `SYMMETRY` left out | a permutation changes what `WF_v(A(p))` says of `p` |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -348,7 +354,7 @@ table's order. Where it says "Manyan" alone, it means the default.
   []<>A"): with `-strict` it is checked, `<><<A>>_v` and `[][A]_v` anywhere
   in the formula, under `/\`, `\/`, `~`, `=>`, `[]`, `<>` and `~>`, as
   `P => [][x' > x]_x` or `[](x = 0 => <><<x' = 2>>_x)`. A counterexample is
-  a lasso as any other's. Under `SYMMETRY` or a `VIEW`, and where the
+  a lasso as any other's. Under a `VIEW`, and where the
   formula's disjunctive normal form, with the fairness, has more than 4096
   disjuncts, the check keeps TLC's error.
 - `F -+-> G`, the assumption/guarantee formula: TLC cannot handle it, as
@@ -362,7 +368,7 @@ table's order. Where it says "Manyan" alone, it means the default.
   predicates shows it, and with none the check stops, as whether `F` is
   satisfiable is not known. TLC's error stays where `-+->` is negated (under
   a `~`, or an assumption of `=>`) or under a temporal operator, as `[](F
-  -+-> G)`, with `-symbolic`, and under `SYMMETRY` or a `VIEW`.
+  -+-> G)`, with `-symbolic`, and under a `VIEW`.
 - a `CASE` in a temporal formula ("TLC cannot handle the temporal
   formula"): with `-strict` it is checked when deciding its `IF`s and
   `CASE`s whose guards are constants, expanding its `RECURSIVE` calls,
@@ -501,16 +507,16 @@ table's order. Where it says "Manyan" alone, it means the default.
   cycle one the fairness allows. With a constraint, or `-simulate`, which
   cut the graph and may leave no fair behavior in it, `-strict` checks
   them as TLC does: on each state and step found, the fairness left out.
-
-### An open difference that is not in `-strict`
-
-[#222](https://github.com/soasme/manyan/issues/222), open, reports a
-property that TLC refuses ("Temporal formulas containing actions must be of
-forms...") where Manyan gives a verdict, with or without `-strict`: a
-formula with an action that the constants remove, such as
-`~(IF FALSE THEN []FALSE ELSE FALSE)` beside a property that otherwise
-passes. Whether Manyan refuses as TLC does, or the case joins the list
-above, is not decided. It is not counted in the table.
+- a temporal property with `SYMMETRY`: TLC keeps one state of each orbit,
+  and judges fairness and the property's parts there, so what names a
+  permuted value moves from one value to another along a cycle. With `\A p
+  \in P : WF_f(Up(p))` it reports a lasso that is not fair, which raises and
+  lowers one `p` for ever while another could be raised; with other specs it
+  misses a violation. TLC warns that this is dangerous. With `-strict` such
+  a model is checked without the symmetry, on every state, which takes as
+  much more time and memory as the orbits are large. A warning says so, in
+  place of TLC's.
+  Invariants and action properties alone keep the symmetry.
 
 ## When to use it
 
@@ -545,7 +551,7 @@ Where it costs:
   state graph with the fairness, as a liveness property is, where TLC
   checks it state by state. I did not measure what that costs.
 - A temporal formula with actions is checked in a tableau. Past 4096
-  disjuncts in its normal form, or under `SYMMETRY` or a `VIEW`, the check
+  disjuncts in its normal form, or under a `VIEW`, the check
   keeps TLC's error.
 - `-strict` does not check `\EE` under `SYMMETRY`, a `VIEW`, `-simulate`,
   `-dfid` or `-symbolic`.

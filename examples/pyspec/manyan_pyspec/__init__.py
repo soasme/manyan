@@ -141,6 +141,8 @@ class Loader:
                         module.exports[alias.asname or alias.name] = Symbol("instance", other.name)
                 case ast.Assign(targets=[ast.Name(id=name)], value=value):
                     match value:
+                        case ast.Call(func=ast.Name(id="Constant"), keywords=[_]):
+                            module.exports[name] = Symbol("operator")
                         case ast.Call(func=ast.Name(id="Variable" | "Constant" as kind)):
                             module.exports[name] = Symbol(kind.lower())
                         case ast.Call(func=ast.Name(id="instance"), args=[ast.Constant(value=str(source))]):
@@ -239,6 +241,10 @@ class Translator:
                 case ast.Assign(targets=[ast.Name(id=name)],
                                 value=ast.Call(func=ast.Name(id="Variable"), args=[], keywords=[])):
                     self.add(s, "variable", self.declare(s, name, Symbol("variable")))
+                case ast.Assign(targets=[ast.Name(id=name)],
+                                value=ast.Call(func=ast.Name(id="Constant"), args=[], keywords=[ast.keyword(
+                                    arg="arity", value=ast.Constant(value=int(arity)))])) if arity > 0:
+                    self.add(s, "constant", self.declare(s, name, Symbol("operator")), arity)
                 case ast.Assign(targets=[ast.Name(id=name)],
                                 value=ast.Call(func=ast.Name(id="Constant"), args=args, keywords=[])) \
                         if len(args) <= 1:
@@ -828,18 +834,26 @@ LISTS = {"INVARIANT": "invariants", "PROPERTY": "properties", "CONSTRAINT": "con
 FIELDS = {"module", "constants", "replace", "check_deadlock", *STATEMENTS.values(), *LISTS.values()}
 
 
-def models(path: Path) -> dict[str, dict[str, ast.expr]]:
+class Model(dict[str, ast.expr]):
+    """A model() and the models.py it is in, where its constants' values are."""
+
+    def __init__(self, fields: dict[str, ast.expr], file: Module):
+        super().__init__(fields)
+        self.file = file
+
+
+def models(path: Path) -> dict[str, Model]:
     """The models a models.py states: model("Name", module="M", invariants=[...], ...) each.
     A constant's value is kept as written; the other arguments are literals."""
     found = {}
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    for s in tree.body:
+    file = Module(path.stem, path.read_text(encoding="utf-8"), path)
+    for s in file.tree.body:
         match s:
             case ast.Expr(value=ast.Constant(value=str())):
                 pass
             case ast.Expr(value=ast.Call(func=ast.Name(id="model"), args=[ast.Constant(value=str(name))],
                                          keywords=keywords)) if all(k.arg in FIELDS for k in keywords):
-                found[name] = {k.arg: k.value for k in keywords if k.arg}
+                found[name] = Model({k.arg: k.value for k in keywords if k.arg}, file)
             case _:
                 raise SpecError(s.lineno, s.col_offset + 1, 'a models.py has only model("Name", ...)', str(path))
     return found
@@ -893,9 +907,15 @@ def state_model(top: Translator, model: dict[str, ast.expr]) -> None:
         ir.model(ir.CHECK_DEADLOCK, "TRUE" if ast.literal_eval(model["check_deadlock"]) else "FALSE")
     if "replace" in model:
         for name, by in ast.literal_eval(model["replace"]).items():
-            ir.replace(tla_name(name), tla_name(by))
+            if isinstance(by, dict):  # CONSTANT Ballot <-[Voting] MCBallot: in that module
+                for constant, definition in by.items():
+                    ir.replace_in(name, tla_name(constant), tla_name(definition))
+            else:
+                ir.replace(tla_name(name), tla_name(by))
     if "constants" in model:
         constants = model["constants"]
+        if isinstance(model, Model):  # places are of models.py, not of the spec
+            top = Translator(ir, top.loader, model.file, False)
         if not isinstance(constants, ast.Dict):
             raise SpecError(constants.lineno, constants.col_offset + 1, "constants is a dict")
         for key, value in zip(constants.keys, constants.values):

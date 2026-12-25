@@ -1,4 +1,14 @@
-Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+Warning: -strict checks temporal properties without SYMMETRY, on every state: up to as many times more states as there are permutations, in as much more time and memory.
 (Use the -nowarning option to disable this warning.)
-Error: Temporal formulas containing actions must be of forms <>[]A or []<>A.
-exit 255
+Finished computing initial states: 2 distinct states generated.
+Error: Temporal property Ev was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+who = p1
+
+State 2: Stuttering
+6 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 13

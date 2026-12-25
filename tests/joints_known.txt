@@ -41,5 +41,3 @@
 467 engine/tlc (?m)Evaluating action property \S+ failed\. exit 255 \| [^\n]*exit 13$
 468 engine/tlc (?m)^State N: Stuttering \| State N: <
 469 engine/tlc Deadlock reached\. exit 11 \| Deadlock reached\.; Deadlock reached\.
-471 engine/sem (?s)no error found, but lean/ has .*'states': 0, 'init': 0
-471 tlc/sem (?s)no error found, but lean/ has .*'states': 0, 'init': 0

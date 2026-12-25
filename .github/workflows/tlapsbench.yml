@@ -2,10 +2,11 @@
 # reads, how many steps it leaves unread, and which theorems the Lean file
 # proves whole (bench/tlapsbench/tlapsbench.py). Manual, on any branch:
 #   gh workflow run tlapsbench.yml --ref BRANCH [-f base_run=RUN_ID]
-# A pull request on next-0.36 that changes lean/ and has the label tlapsbench
+# A pull request on main that changes lean/ and has the label tlapsbench
 # (added when its other checks pass, so it runs once) is compared with the last
-# report of next-0.36 (run here too if none is kept), and fails if a theorem
-# proved there is not proved at the head. Each push to next-0.36 runs it.
+# report of main (run here too if none is kept, as before the first push run), and fails if a theorem
+# proved there is not proved at the head. Each push to main runs it and keeps
+# the report (artifact tlapsbench-report), so a pull request builds only its head.
 # Build once, shard the modules.
 name: tlapsbench
 
@@ -17,11 +18,17 @@ on:
         required: false
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    branches: [next-0.36]
+    branches: [main]
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "bench/tlapsbench/**", ".github/workflows/tlapsbench.yml"]
   push:
-    branches: [next-0.36]
+    branches: [main]
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "bench/tlapsbench/**", ".github/workflows/tlapsbench.yml"]
+
+# A new push to a pull request cancels its older run. A run on main, a manual run or a
+# schedule has a group of its own and is never cancelled or replaced while it waits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

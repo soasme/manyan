@@ -2,6 +2,38 @@ Unreleased:
 
 - A SPECIFICATION built through an operator argument had no initial state
   predicate (#382).
+- SYMMETRY naming a declared constant whose value is {} crashed (#618).
+- A -join worker removed any file a coordinator named after a NUL byte in a
+  file name, without -allow-io (#621).
+- -strict refused a property no behavior can violate as TLC's tautology,
+  where TLA+ has it hold (#375).
+- An invariant with TLCSet was warned of as constant, a POSTCONDITION with
+  SubBag refused and a property with SubBag called a tautology, where TLC
+  takes none of them for a constant (#310).
+- Seq(S) as a key of a function stopped with an error where TLC finds it
+  (#518).
+- SUBSET Int as a key of a function, as in `SUBSET Int \in DOMAIN f`, stopped
+  with an error where TLC compares the two SUBSETs by their sets (#512).
+- A SYMMETRY set holding a tuple crashed, or a set of tuples passed, where TLC
+  refuses it (#524).
+- A property with a finite counterexample was reported violated where TLC
+  stops at an error in a state it finds first (#248).
+- A property as `~(IF FALSE THEN []FALSE ELSE FALSE)` was checked, where TLC
+  refuses it as a formula with an action (#222).
+- Print and PrintT showed a function with SUBSET Int as a key, where TLC fails
+  to print it (#519).
+- manyan_ir_locate_part on a module node could write past its buffer; it is
+  now an error (#521).
+- A second check in one process after one with -result used the closed file
+  (#522).
+- Under SYMMETRY, a state whose permutations hold values of different
+  kinds completed, where TLC stops as it compares them (#396).
+- A LET's INSTANCE redefining a name could crash (under RECURSIVE, or built
+  as IR), warned of each definition instantiated, where SANY warns of the
+  name alone, and was accepted as defining a name declared RECURSIVE (#503).
+- `-strict` reported a violation no fair behavior has, or missed one, for a
+  temporal property under SYMMETRY; it now checks such a model without the
+  symmetry (#523).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

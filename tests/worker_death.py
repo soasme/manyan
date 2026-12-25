@@ -323,8 +323,9 @@ Next == \\/ c = 0 /\\ x' \\in 0..5999 /\\ c' = 1
     return None
 
 
-def named(engine):
-    """A coordinator names a file by a path: the worker, which was not told -allow-io, keeps to its own directory."""
+def named(engine, prefix=b""):
+    """A coordinator names a file by a path, or after a NUL: the worker, which was not told -allow-io, keeps to
+    its own directory."""
     u32 = lambda n: struct.pack("<I", n)
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / "precious.txt"
@@ -337,7 +338,7 @@ def named(engine):
         peer, _ = srv.accept()
         peer.settimeout(10)
         peer.recv(4096)
-        name, text = str(target).encode(), b"written by the coordinator's file name"
+        name, text = prefix + str(target).encode(), b"written by the coordinator's file name"
         payload = struct.pack("<Q", 0) + u32(1) + u32(1) + b"F" + u32(len(name)) + name + u32(len(text)) + text
         peer.sendall(b"S" + struct.pack("<Q", len(payload)) + payload)
         try:
@@ -359,6 +360,7 @@ def main():
     cases["no files"] = lambda: unfiled(engine)
     cases["interrupted"] = lambda: interrupted(engine)
     cases["named file"] = lambda: named(engine)
+    cases["named after a NUL"] = lambda: named(engine, b"x\0")
     passed = 0
     for name, run in cases.items():
         failed = run()
