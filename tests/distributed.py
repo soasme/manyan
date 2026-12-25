@@ -19,15 +19,22 @@ import sys
 import tempfile
 
 manyan, args = sys.argv[1], sys.argv[2:]
-# A port of this process's own, below the ones the system gives out:
-# a free one it gives out, released for the coordinator, may be given
-# to another test's meanwhile, or to a connection's end.
-with socket.socket() as s:
-    try:
-        s.bind(("127.0.0.1", 20000 + os.getpid() % 28000))
-    except OSError:
-        s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
+# A port of this process's own, below the ones the system gives out (from
+# 32768 on Linux, 49152 on macOS): a free one it gives out, released for the
+# coordinator, may be given to another test's connection meanwhile, and so
+# may one of ours past 32768, where 40288 was taken so (#239). Free on every
+# address, as the coordinator binds it.
+def free(port):
+    with socket.socket() as s:
+        try:
+            return s.bind(("", port)) or True
+        except OSError:
+            return False
+
+
+port = next((p for i in range(12000) if free(p := 20000 + (os.getpid() + i) % 12000)), None)
+if port is None:
+    sys.exit("distributed.py: no free port below 32768")
 env = dict(os.environ, MANYAN_DIST_LEVEL="1")
 with tempfile.TemporaryFile() as said:
     worker = subprocess.Popen([manyan, "-join", f"127.0.0.1:{port}", "-workers", "2", "-allow-io"], env=env,

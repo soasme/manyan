@@ -40,6 +40,15 @@ file in the nearest directory at or above it that has a `tlasm.json`.
 
 Only `tlasm` is required.
 
+`backends`, which no package needs, maps the id of a model checker to the
+version a client that runs checkers uses for this project, and the release
+of tlaplus-mc-standalone that has it:
+`"backends": {"tlc": {"version": "1.8.0", "release": "20261223", "sha256": {"macos-arm64": "..."}}}`,
+where `sha256` has the hash of the archive for each system.
+Manyan's `-backend` reads it
+([backends.md](backends.md)); other clients ignore it, as they do any field
+they do not know.
+
 - `tlasm` is the version of this standard, the integer 1.
 - `name` is the package's name. It matches `[A-Za-z0-9][A-Za-z0-9_.-]*`.
 - `version` is the package's version, for people to read. The git tag, not

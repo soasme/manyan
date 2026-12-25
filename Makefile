@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-proc test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net
+.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc
 
 all: manyan
 
@@ -108,13 +108,13 @@ else
 	$(CC) $(CFLAGS) $(PGO_USE) $(LDFLAGS) $(SRC) $(LDLIBS) -o $@
 endif
 
-test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-proc
+test: test-spec test-result test-again test-claims test-recover test-worker-death test-limits test-value-semantics test-mcp test-python test-pyspec test-symbolic test-typecheck test-lint test-fmt test-tla test-ir test-vacuity test-tlasm test-backends test-proc
 
 test-spec: manyan
-	python3 tests/spec_runner.py ./manyan --strict
-	python3 tests/spec_runner.py "./manyan -workers 4" --strict
+	python3 tests/spec_runner.py ./manyan --strict --verbose
+	python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
 	rm -f $(OBJDIR)/served && mkdir -p $(OBJDIR)
-	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict
+	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
 
 # What a check found (ManyanOptions.result) is what it printed.
@@ -163,6 +163,12 @@ test-again: $(OBJDIR)/manyan-again
 	python3 tests/typecheck_runner.py $(OBJDIR)/manyan-again --strict
 	python3 tests/lint_runner.py $(OBJDIR)/manyan-again --strict
 	python3 tests/fmt_runner.py $(OBJDIR)/manyan-again --strict
+
+# Every level expanded by the workers, however small: tests/pairs' engine of
+# -workers, whose models have a few states a level.
+$(OBJDIR)/manyan-parallel: $(SRC) $(HDR)
+	mkdir -p $(OBJDIR)
+	$(CC) $(CFLAGS) $(LDFLAGS) -DPARALLEL_LEVEL=1 $(SRC) $(LDLIBS) -o $@
 
 # A claim table of 2^12 and results of 2^16 bytes, which levels outgrow:
 # each is expanded in parts that fit, by the workers, its states as one
@@ -218,6 +224,14 @@ test-tlasm: manyan $(COMMUNITY)
 
 test-tlasm-net: manyan
 	python3 tests/tlasm.py ./manyan --net
+
+# -backend's checker manager (docs/backends.md), on a fake index of fake checkers;
+# test-backends-net also tlc-rs from the real release.
+test-backends: manyan
+	python3 tests/backends.py ./manyan
+
+test-backends-net: manyan
+	python3 tests/backends.py ./manyan --net
 
 # The Python package's run(), on this executable, and its check(), on this library.
 test-python: manyan $(LIB)
@@ -408,6 +422,7 @@ $(SEM): lean/*.lean lean/Manyanlib/*.lean lean/Manyanlib/Ref/*.lean lean/Manyanl
 proofs-sem: $(TLA_JAR)
 	lake build Manyanlib.Ref.Audit Manyanlib && lake test
 	python3 tests/lean_snippets.py
+	python3 bench/tlapsbench/test_count.py
 	python3 tests/ref_modules.py $(TLA_JAR)
 
 # manyan-sem trace on traces TLC prints and ITF: each line of tests/ref/cases is
@@ -462,6 +477,12 @@ fuzz-grid: manyan $(SEM) $(TLA_JAR) $(COMMUNITY)
 
 fuzz-model: manyan $(SEM)
 	python3 tests/fuzz.py model ./manyan --sem $(SEM) --runs $(RUNS) --seed $(SEED)
+
+# Features forced together, errors in them, three referees: the engine,
+# manyan-sem and TLC (tests/fuzz_joints.py).
+fuzz-joints: manyan $(SEM) $(TLA_JAR) $(COMMUNITY)
+	rm -rf $(OBJDIR)/community && mkdir -p $(OBJDIR)/community && unzip -q -j $(COMMUNITY)/modules.jar '*.tla' -d $(OBJDIR)/community
+	python3 tests/fuzz_joints.py ./manyan --sem $(SEM) --tlc "$(TLC)" --library $(OBJDIR)/community --runs $(RUNS) --seed $(SEED) --keep $(OBJDIR)/joints
 
 fuzz-model-simulate: manyan $(SEM)
 	python3 tests/fuzz.py model ./manyan --sem $(SEM) --simulate --runs $(RUNS) --seed $(SEED)

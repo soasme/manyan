@@ -151,19 +151,25 @@ def one(path):
     return path, "agrees", compare(want, got, opts)
 
 
-ref, only = pathlib.Path(sys.argv[1]).resolve(), [a for a in sys.argv[2:] if a != "-v"]   # only: the tests whose names hold one of these
-# NAME_tlc pins what TLC does where -strict (and ref) follow the book
-tests = [p for p in sorted(spec_runner.SPEC.rglob("*.tla")) if not p.stem.endswith("_tlc") and (not only or any(o in str(p) for o in only))]
-counts, failed = collections.Counter(), []
-with ThreadPoolExecutor(2) as pool:
-    for path, how, why in pool.map(one, tests):
-        key = str(path.relative_to(spec_runner.SPEC).with_suffix(""))
-        if why and key not in DIFFERS:
-            failed.append(f"{key}: {why}")
-        elif not why and key in DIFFERS:
-            print(f"{key}: agrees now; take it out of DIFFERS")
-        counts["differs" if why else how] += 1
-print(", ".join(f"{n} {k}" for k, n in counts.most_common()), "of the models tests/spec checks")
-for f in failed:
-    print("WRONG", f)
-sys.exit(1 if failed else 0)
+def main():
+    global ref
+    ref, only = pathlib.Path(sys.argv[1]).resolve(), [a for a in sys.argv[2:] if a != "-v"]   # only: the tests whose names hold one of these
+    # NAME_tlc pins what TLC does where -strict (and ref) follow the book
+    tests = [p for p in sorted(spec_runner.SPEC.rglob("*.tla")) if not p.stem.endswith("_tlc") and (not only or any(o in str(p) for o in only))]
+    counts, failed = collections.Counter(), []
+    with ThreadPoolExecutor(2) as pool:
+        for path, how, why in pool.map(one, tests):
+            key = str(path.relative_to(spec_runner.SPEC).with_suffix(""))
+            if why and key not in DIFFERS:
+                failed.append(f"{key}: {why}")
+            elif not why and key in DIFFERS:
+                print(f"{key}: agrees now; take it out of DIFFERS")
+            counts["differs" if why else how] += 1
+    print(", ".join(f"{n} {k}" for k, n in counts.most_common()), "of the models tests/spec checks")
+    for f in failed:
+        print("WRONG", f)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

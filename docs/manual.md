@@ -135,6 +135,7 @@ those given, read and written in memory).
 | `-memory SIZE` | stop the check once it and its workers hold SIZE bytes, or with `K`, `M` or `G` that many KiB, MiB or GiB, with its counts so far and exit status 125 ([limits](#limits)) |
 | `-fpbits N`, `-cleanup`, `-lncheck WHEN` | accepted for TLC's command lines, and ignored: Manyan checks liveness once the states are found, as `-lncheck final` |
 | `-add URL[@TAG]`, `-remove NAME`, `-lock`, `-sync` | manage the project's packages, each alone on the command line ([tlasm](#packages-tlasm)) |
+| `-backend NAME[@VERSION]` | alone first on the command line: run another checker, TLC, Apalache or tlc-rs, on the same options where it has them ([Other checkers](backends.md)); `-backend-list [-all]`, `-backend-install`, `-backend-remove` and `-backend-pin NAME[@VERSION]` manage them |
 | `-h` | print the usage and exit |
 
 A run prints TLC's report on standard output: the initial states, then
@@ -814,6 +815,7 @@ make fuzz-prove        # random expressions: TLAPS proves Manyan's value, or pro
 make fuzz-sem          # random expressions, Manyan's value against lean/'s semantics of TLA⁺ (needs Lean 4)
 make fuzz-grid         # each standard operator on each kind of value, by Manyan, TLC, and with -strict by lean/
 make fuzz-model        # random models, Manyan's verdict, counts and traces against lean/'s
+make fuzz-joints       # features forced together, errors in them: Manyan, lean/ and TLC (downloads it)
 make fuzz-model-simulate  # the same with -simulate: each error found is one, by a behavior of the spec
 make fuzz-model-symbolic  # the same, typed for Apalache, with -symbolic and a random -length
 make bench             # times Manyan against TLC; writes docs/benchmark.md
@@ -910,8 +912,18 @@ must be found, by a shortest behavior. A model `-symbolic` takes over
 error `-simulate` reports is one: a behavior of the specification at
 least as long as the shortest that shows it. `--keep DIR` keeps each
 failing model.
+`make fuzz-joints` puts features of the language together in one model,
+most with an expression that fails somewhere in it, and checks it three
+ways: Manyan's output against TLC's, and each one's verdict against
+`lean/`'s. It prints one model of each kind of disagreement, cut down
+while the disagreement holds. CI runs it every 6 hours
+(`.github/workflows/joints.yml`); `tests/fuzz_coverage.py` counts what
+of the grammar its models write.
+`tests/joints_known.txt` names the disagreements an open issue already
+covers: the run prints their counts and fails only on another, or on one
+whose issue is closed. A fix takes its lines out in the same pull request.
 
-All ten take `RUNS=` (1000) and `SEED=` (1); a run with a seed is
+All of them take `RUNS=` (1000) and `SEED=` (1); a run with a seed is
 repeatable. A case any of them finds becomes a test in `tests/spec`.
 A test where TLC's verdict is wrong has a line `\* semantics: WHY`; its
 expected output is Manyan's, and the oracle does not run it.
@@ -1095,7 +1107,11 @@ Known gaps, not decisions, each to be closed:
   property's finite counterexample, it prints again what the last
   state's actions print, after the behavior up to it; Manyan does not.
 - Where TLC fails with a Java exception or hangs, Manyan reports what
-  the model does instead.
+  the model does instead. So with `TLCSet` in a temporal property: TLC,
+  model checking, fails on its simulator, which only a simulation has.
+- TLC stops at a variable of the state inside some `TLCEval`, as in
+  `x' = TLCEval(0 * x)`, with "the identifier x is either undefined or not
+  an operator". Manyan gives the value.
 - With temporal properties, `-dump dot FILE` writes the state graph as
   TLC does; TLC also writes `FILE_liveness.dot`, its graph of states and
   tableau nodes named by its fingerprints, which Manyan does not. A

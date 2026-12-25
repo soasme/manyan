@@ -1,0 +1,163 @@
+# TLAPS-Bench under `manyan-sem prove`: for each of its modules, whether it
+# reads, how many steps it leaves unread, and which theorems the Lean file
+# proves whole (bench/tlapsbench/tlapsbench.py). Manual, on any branch:
+#   gh workflow run tlapsbench.yml --ref BRANCH [-f base_run=RUN_ID]
+# A pull request on next-0.36 that changes lean/ and has the label tlapsbench
+# (added when its other checks pass, so it runs once) is compared with the last
+# report of next-0.36 (run here too if none is kept), and fails if a theorem
+# proved there is not proved at the head. Each push to next-0.36 runs it.
+# Build once, shard the modules.
+name: tlapsbench
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_run:
+        description: "Run id whose report to compare with (optional)"
+        required: false
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    branches: [next-0.36]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "bench/tlapsbench/**", ".github/workflows/tlapsbench.yml"]
+  push:
+    branches: [next-0.36]
+    paths: ["lean/**", "lakefile.toml", "lean-toolchain", "bench/tlapsbench/**", ".github/workflows/tlapsbench.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # the corpus, and the library it reads: tlapm's and CommunityModules' modules,
+  # at the commits TLAPS-Bench's config/proof-library-sources.json pins
+  CORPUS: 0f56adfcfd21fa314432ddb4246bceb46e6ff935
+  SHARDS: 18
+
+jobs:
+  plan:
+    # a pull request runs only with the label: about 20 jobs each, on a shared account
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'tlapsbench')
+    runs-on: ubuntu-latest
+    outputs:
+      subjects: ${{ steps.p.outputs.subjects }}
+      base_run: ${{ steps.p.outputs.base_run }}
+    steps:
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.base_ref }}
+          INPUT: ${{ inputs.base_run }}
+        run: |
+          # subjects: the head, and the base when a pull request has no report of it to compare with
+          base_run=$INPUT
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            base_run=$(gh run list -R "$GITHUB_REPOSITORY" -w tlapsbench.yml -b "$BASE" -s success -L 1 --json databaseId -q '.[0].databaseId // empty')
+          fi
+          subjects='[{"name":"head","ref":"'$GITHUB_SHA'"}]'
+          if [ "${{ github.event_name }}" = pull_request ] && [ -z "$base_run" ]; then
+            subjects='[{"name":"head","ref":"'$GITHUB_SHA'"},{"name":"base","ref":"'${{ github.event.pull_request.base.sha }}'"}]'
+          fi
+          echo "subjects=$subjects" >> $GITHUB_OUTPUT
+          echo "base_run=$base_run" >> $GITHUB_OUTPUT
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        subject: ${{ fromJSON(needs.plan.outputs.subjects) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.subject.ref }}
+      - uses: leanprover/lean-action@v1
+        with:
+          test: false
+          lint: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.subject.name }}
+          path: |
+            .lake/build/lib/lean
+            .lake/build/bin/manyan-sem
+          retention-days: 3
+
+  shard:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        subject: ${{ fromJSON(needs.plan.outputs.subjects) }}
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.subject.ref }}
+      # the script and module list are of this workflow's commit, whatever is measured
+      - uses: actions/checkout@v4
+        with:
+          path: tb
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-${{ matrix.subject.name }}
+          path: .lake/build
+      - name: Lean toolchain
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+          chmod +x .lake/build/bin/manyan-sem
+      - name: Corpus and libraries
+        run: |
+          git clone -q https://github.com/specular-org/TLAPS-Bench.git "$RUNNER_TEMP/corpus"
+          git -C "$RUNNER_TEMP/corpus" checkout -q "$CORPUS"
+          python3 "$RUNNER_TEMP/corpus/scripts/install_proof_libraries.py" --root "$RUNNER_TEMP/libs" install
+      - name: Run
+        run: |
+          LEAN_PATH=$PWD/.lake/build/lib/lean python3 tb/bench/tlapsbench/tlapsbench.py run \
+            --corpus "$RUNNER_TEMP/corpus" --lib "$RUNNER_TEMP/libs/tlapm:$RUNNER_TEMP/libs/community" \
+            --shard ${{ matrix.shard }} --shards $SHARDS --out out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rows-${{ matrix.subject.name }}-${{ matrix.shard }}
+          path: out
+          retention-days: 3
+
+  report:
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.shard.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rows-*
+          path: rows
+      - name: Merge
+        run: |
+          for s in head base; do
+            ls rows/rows-$s-*/shard-*.json >/dev/null 2>&1 || continue
+            python3 bench/tlapsbench/tlapsbench.py merge report-$s.json report-$s.md rows/rows-$s-*/shard-*.json
+          done
+          mkdir report && cp report-head.json report/report.json && cp report-head.md report/report.md
+          cat report-head.md >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tlapsbench-report
+          path: report
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=
+          if [ -f report-base.json ]; then base=report-base.json
+          elif [ -n "${{ needs.plan.outputs.base_run }}" ]; then
+            gh run download "${{ needs.plan.outputs.base_run }}" -n tlapsbench-report -D basedir && base=basedir/report.json
+          fi
+          [ -n "$base" ] || { echo "No base report: nothing to compare with." >> $GITHUB_STEP_SUMMARY; exit 0; }
+          python3 bench/tlapsbench/tlapsbench.py compare "$base" report-head.json | tee compare.md >> $GITHUB_STEP_SUMMARY
+          status=${PIPESTATUS[0]}
+          exit $status
+        shell: bash

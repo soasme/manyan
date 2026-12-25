@@ -1,0 +1,42 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ text = "q\"b\\n\n\tz"
+/\ forest = {[tag |-> "leaf", kids |-> <<>>], [tag |-> "node", kids |-> <<{<<2, 3>>}>>]}
+/\ turn = 0
+/\ gapped = (3 :> -3 @@ 7 :> -7)
+/\ flags = (FALSE :> TRUE @@ TRUE :> FALSE)
+/\ limits = {-2147483648, 2147483647}
+/\ offset = (0 :> 0 @@ 1 :> 1 @@ 2 :> 2)
+/\ selves = (n1 :> n1 @@ n2 :> n2)
+/\ blanks = <<{}, <<>>, <<>>, "">>
+/\ pairs = (<<1, "u">> :> TRUE)
+
+State 2: <Next line 21, col 9 to line 23, col 91 of module dump_trace_value_shapes>
+/\ text = "q\"b\\n\n\tz"
+/\ forest = {[tag |-> "leaf", kids |-> <<>>], [tag |-> "node", kids |-> <<{<<2, 3>>}>>]}
+/\ turn = 1
+/\ gapped = (3 :> -3 @@ 7 :> -7)
+/\ flags = (FALSE :> TRUE @@ TRUE :> FALSE)
+/\ limits = {-2147483648, 2147483647}
+/\ offset = (0 :> 0 @@ 1 :> 1 @@ 2 :> 2)
+/\ selves = (n1 :> n1 @@ n2 :> n2)
+/\ blanks = <<{}, <<>>, <<>>, "">>
+/\ pairs = (<<1, "u">> :> TRUE)
+
+"CounterExample written: shapes.json"
+"CounterExample written: shapes.tla"
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12
+--- shapes.json
+{"counterexample":{"action":[[[1,{"text":"q\"b\\n\n\tz","forest":[{"tag":"leaf","kids":[]},{"tag":"node","kids":[[[2,3]]]}],"turn":0,"gapped":{"3":-3,"7":-7},"flags":{"FALSE":true,"TRUE":false},"limits":[-2147483648,2147483647],"offset":{"0":0,"1":1,"2":2},"selves":{"n1":"n1","n2":"n2"},"blanks":[[],[],[],""],"pairs":{"<<1, \"u\">>":true}}],{"name":"Next","location":{"beginLine":21,"beginColumn":9,"endLine":23,"endColumn":91,"module":"dump_trace_value_shapes"}},[2,{"text":"q\"b\\n\n\tz","forest":[{"tag":"leaf","kids":[]},{"tag":"node","kids":[[[2,3]]]}],"turn":1,"gapped":{"3":-3,"7":-7},"flags":{"FALSE":true,"TRUE":false},"limits":[-2147483648,2147483647],"offset":{"0":0,"1":1,"2":2},"selves":{"n1":"n1","n2":"n2"},"blanks":[[],[],[],""],"pairs":{"<<1, \"u\">>":true}}]]],"state":[[1,{"text":"q\"b\\n\n\tz","forest":[{"tag":"leaf","kids":[]},{"tag":"node","kids":[[[2,3]]]}],"turn":0,"gapped":{"3":-3,"7":-7},"flags":{"FALSE":true,"TRUE":false},"limits":[-2147483648,2147483647],"offset":{"0":0,"1":1,"2":2},"selves":{"n1":"n1","n2":"n2"},"blanks":[[],[],[],""],"pairs":{"<<1, \"u\">>":true}}],[2,{"text":"q\"b\\n\n\tz","forest":[{"tag":"leaf","kids":[]},{"tag":"node","kids":[[[2,3]]]}],"turn":1,"gapped":{"3":-3,"7":-7},"flags":{"FALSE":true,"TRUE":false},"limits":[-2147483648,2147483647],"offset":{"0":0,"1":1,"2":2},"selves":{"n1":"n1","n2":"n2"},"blanks":[[],[],[],""],"pairs":{"<<1, \"u\">>":true}}]]},"vars":["gapped","offset","pairs","flags","selves","blanks","text","limits","forest","turn"]}
+--- shapes.tla
+---- MODULE shapes ----
+LOCAL INSTANCE TLC
+
+CounterExample == 
+	[action |-> {<<<<1, [text |-> "q\"b\\n\n\tz", forest |-> {[tag |-> "leaf", kids |-> <<>>], [tag |-> "node", kids |-> <<{<<2, 3>>}>>]}, turn |-> 0, gapped |-> (3 :> -3 @@ 7 :> -7), flags |-> (FALSE :> TRUE @@ TRUE :> FALSE), limits |-> {-2147483648, 2147483647}, offset |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2), selves |-> (n1 :> n1 @@ n2 :> n2), blanks |-> <<{}, <<>>, <<>>, "">>, pairs |-> (<<1, "u">> :> TRUE)]>>, [name |-> "Next", location |-> [beginLine |-> 21, beginColumn |-> 9, endLine |-> 23, endColumn |-> 91, module |-> "dump_trace_value_shapes"]], <<2, [text |-> "q\"b\\n\n\tz", forest |-> {[tag |-> "leaf", kids |-> <<>>], [tag |-> "node", kids |-> <<{<<2, 3>>}>>]}, turn |-> 1, gapped |-> (3 :> -3 @@ 7 :> -7), flags |-> (FALSE :> TRUE @@ TRUE :> FALSE), limits |-> {-2147483648, 2147483647}, offset |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2), selves |-> (n1 :> n1 @@ n2 :> n2), blanks |-> <<{}, <<>>, <<>>, "">>, pairs |-> (<<1, "u">> :> TRUE)]>>>>}, state |-> {<<1, [text |-> "q\"b\\n\n\tz", forest |-> {[tag |-> "leaf", kids |-> <<>>], [tag |-> "node", kids |-> <<{<<2, 3>>}>>]}, turn |-> 0, gapped |-> (3 :> -3 @@ 7 :> -7), flags |-> (FALSE :> TRUE @@ TRUE :> FALSE), limits |-> {-2147483648, 2147483647}, offset |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2), selves |-> (n1 :> n1 @@ n2 :> n2), blanks |-> <<{}, <<>>, <<>>, "">>, pairs |-> (<<1, "u">> :> TRUE)]>>, <<2, [text |-> "q\"b\\n\n\tz", forest |-> {[tag |-> "leaf", kids |-> <<>>], [tag |-> "node", kids |-> <<{<<2, 3>>}>>]}, turn |-> 1, gapped |-> (3 :> -3 @@ 7 :> -7), flags |-> (FALSE :> TRUE @@ TRUE :> FALSE), limits |-> {-2147483648, 2147483647}, offset |-> (0 :> 0 @@ 1 :> 1 @@ 2 :> 2), selves |-> (n1 :> n1 @@ n2 :> n2), blanks |-> <<{}, <<>>, <<>>, "">>, pairs |-> (<<1, "u">> :> TRUE)]>>}]
+
+====

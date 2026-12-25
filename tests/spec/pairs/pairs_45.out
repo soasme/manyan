@@ -1,0 +1,33 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The first argument of Assert evaluated to FALSE; the second argument was:
+"boom"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 12, col 9 to line 12, col 329 of module pairs_45>
+/\ x = 1
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 12, column 9 to line 12, column 329 in pairs_45
+1. Line 12, column 9 to line 12, column 315 in pairs_45
+2. Line 12, column 9 to line 12, column 301 in pairs_45
+3. Line 12, column 9 to line 12, column 13 in pairs_45
+4. Line 7, column 10 to line 7, column 16 in pairs_45
+5. Line 4, column 10 to line 4, column 16 in Helper
+6. Line 12, column 18 to line 12, column 301 in pairs_45
+7. Line 12, column 19 to line 12, column 292 in pairs_45
+8. Line 12, column 22 to line 12, column 162 in pairs_45
+9. Line 12, column 41 to line 12, column 162 in pairs_45
+10. Line 12, column 46 to line 12, column 162 in pairs_45
+11. Line 12, column 46 to line 12, column 159 in pairs_45
+12. Line 12, column 81 to line 12, column 143 in pairs_45
+13. Line 12, column 95 to line 12, column 132 in pairs_45
+14. Line 12, column 98 to line 12, column 118 in pairs_45
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 14

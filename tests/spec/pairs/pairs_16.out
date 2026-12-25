@@ -1,0 +1,16 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+/\ v = 0
+
+State 2: <Step line 12, col 9 to line 12, col 41 of module pairs_16>
+/\ x = 1
+/\ y = 0
+/\ _ALIASEvalError = "The first argument of Assert evaluated to FALSE; the second argument was:\n\"boom\""
+
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 12

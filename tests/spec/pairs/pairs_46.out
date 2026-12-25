@@ -1,0 +1,38 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: TLC encountered the non-enumerable quantifier bound
+Nat
+line 19, col 85 to line 19, col 87 of module pairs_46
+The set Nat contains infinitely many elements. As a result, TLC cannot evaluate expressions that
+universally (\A) or existentially (\E) quantify over Nat, because this would require checking an
+infinite number of cases. Note that TLC handles set membership like T \subseteq Nat for any finite set T.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 59 of module pairs_46>
+/\ x = 1
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 19, column 8 to line 19, column 140 in pairs_46
+1. Line 19, column 18 to line 19, column 140 in pairs_46
+2. Line 19, column 19 to line 19, column 131 in pairs_46
+3. Line 5, column 10 to line 5, column 10 in Helper
+4. Line 19, column 24 to line 19, column 130 in pairs_46
+5. Line 19, column 24 to line 19, column 128 in pairs_46
+6. Line 19, column 57 to line 19, column 127 in pairs_46
+7. Line 19, column 58 to line 19, column 122 in pairs_46
+8. Line 19, column 72 to line 19, column 111 in pairs_46
+9. Line 19, column 75 to line 19, column 97 in pairs_46
+
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

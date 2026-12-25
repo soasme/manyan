@@ -1,0 +1,36 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to check equality of integer 1 with non-integer:
+"a"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 12, col 9 to line 12, col 41 of module pairs_58>
+/\ x = 1
+/\ y = 0
+
+State 3: <Reset line 13, col 10 to line 13, col 35 of module pairs_58>
+/\ x = 0
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 17, column 9 to line 17, column 327 in pairs_58
+1. Line 17, column 20 to line 17, column 327 in pairs_58
+2. Line 17, column 21 to line 17, column 318 in pairs_58
+3. Line 17, column 24 to line 17, column 176 in pairs_58
+4. Line 17, column 43 to line 17, column 176 in pairs_58
+5. Line 17, column 48 to line 17, column 176 in pairs_58
+6. Line 17, column 53 to line 17, column 107 in pairs_58
+7. Line 17, column 54 to line 17, column 102 in pairs_58
+8. Line 17, column 68 to line 17, column 91 in pairs_58
+9. Line 17, column 71 to line 17, column 77 in pairs_58
+
+3 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 75
