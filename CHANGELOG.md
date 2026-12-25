@@ -1,5 +1,7 @@
 Unreleased:
 
+- -strict refused a property no behavior can violate as TLC's tautology,
+  where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
   SubBag refused and a property with SubBag called a tautology, where TLC
   takes none of them for a constant (#310).

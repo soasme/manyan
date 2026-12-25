@@ -21,6 +21,10 @@ import spec_runner
 
 # Tests whose verdict ref disagrees with, and why.
 DIFFERS = {
+    # A known gap of manyan-sem, soasme/manyan#550, whose fix removes this entry. It splits the
+    # SPECIFICATION after folding this FALSE conjunct, so the whole Spec reads as Init == FALSE:
+    # 0 states. TLC splits at /\ first, as Manyan, so the 3 states are right. The verdicts agree.
+    "liveness/spec_conjunct_tautology": "manyan-sem splits the SPECIFICATION after folding its FALSE conjunct (#550): no state",
     "checking/constraint_initial": "TLC counts the level of initial states the constraint drops: depth 1 of none",
     "errors/alias_format_width_continue": "TLC runs out of memory printing the behavior to the violation, and prints its initial state alone",
 }
