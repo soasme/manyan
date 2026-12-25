@@ -15,6 +15,7 @@ set_option autoImplicit false
 -- one theorem is checked at a time: those checked together share a machine's memory
 set_option Elab.async false
 
+
 namespace UnghostBad
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 
@@ -216,10 +217,11 @@ theorem O_0 : OnceIn mods D (onceL.drop 0) :=
 theorem once_ok : once? mods D (mods.length + 1) m = true :=
   once?_of_kids (L := onceL) (by decide +kernel) (by decide +kernel) O_0
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, ← M.modSem_unghost (by with_unfolding_all rfl), mods_eq, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel), Model.sem, scopeRec_flat D_later]
+  rw [sem, ← M.modSem_unghost (by with_unfolding_all rfl), mods_eq, M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide), Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- Double(n) == n + n -/
@@ -611,6 +613,7 @@ theorem sem_D {U : Type} (M : Model U) (c : Consts U) (e : Expr) : M.sem (κ M c
   rw [Model.sem, scopeRec_flat D_later]
   rfl
 
+set_option maxRecDepth 8192 in
 /-- Safe, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -650,6 +653,7 @@ theorem Safe_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
      [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safe_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
+set_option maxRecDepth 8192 in
 /-- Safe: `Inv` holds at each state of each behavior of
 `specSys` where the constants have `Γ`'s values and the model `md` has
 `Init` as an atom of the first state and `[Next]_x` as an action of each step. -/
@@ -661,10 +665,10 @@ theorem Safe_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
       ∀ k, M.holds (M.sem (M.constScope ι Γ) D (.name "Inv") (M.moment ι (b k) (b k))) :=
   spec_of_steps (ρ := S M (⟨cOf M ι Γ, fun _ _ => M.default⟩))
     (by rw [constScope_eq (by rw [hΓ]; decide +kernel), hΓ]; rfl)
-    D_later (S_none M _ _ (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
+    D_later (S_none M _ _ (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
     (Safe_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
 
 end UnghostBad
