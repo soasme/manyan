@@ -3676,7 +3676,7 @@ static const char *keywords[] = {
     "PICK", "NEW", "ACTION", "STATE", "TEMPORAL", "ONLY", "PROVE", "DEFINE", NULL};
 
 static const char *symbols[] = {
-    "(\\X)", "-+->", "<=>", "...", "::=", "|->", "(+)", "(-)", "(.)", "(/)",
+    "(\\X)", "-+->", "<=>", "...", "::=", "|->", "(+)", "(-)", "(.)", "(/)", "-|-",
     "<<", ">>", "==", "/=", "<=", ">=", "=<", "=>", "->", "<-", "/\\", "\\/", "..", "::", ":=", ":>",
     "<:", "@@", "~>", "[]", "<>", "++", "--", "**", "//", "^^", "%%", "&&", "||", "$$", "??", "!!",
     "##", "|-", "-|", "|=", "=|", "^+", "^*", "^#", "-.",
@@ -5176,6 +5176,7 @@ static Def *parse_instance(Tok *start, int name);
 
 /* Name == e, Name(p) == e, f[x \in S] == e, a + b == e, -. a == e, a ^+ == e. */
 static Def *parse_definition(int local) {
+    if (is_op(peek(), "-|-")) next();   /* SANY's DEFBREAK, which it takes for the start of a definition */
     Tok *t = peek();
     const char *notes = t->notes;
     Def *d;
@@ -5344,19 +5345,19 @@ static int step_level(Tok *t) {
 /* Whether a definition begins here: F ==, F(x) ==, f[x \in S] ==, or an
    operator's, a + b ==, -. a ==, a ^+ ==. */
 static int def_ahead(void) {
-    int k = 0;
-    Tok *t = peek_at(0);
-    if (t->kind == T_IDENT && (is_op(peek_at(1), "(") || is_op(peek_at(1), "["))) {
+    int o = is_op(peek_at(0), "-|-"), k = 0;   /* as SANY, its DEFBREAK may be written */
+    Tok *t = peek_at(o);
+    if (t->kind == T_IDENT && (is_op(peek_at(o + 1), "(") || is_op(peek_at(o + 1), "["))) {
         int depth = 0;
-        for (k = 1; peek_at(k)->kind != T_EOF; k++) {
-            depth += is_op(peek_at(k), "(") || is_op(peek_at(k), "[") ? 1 : is_op(peek_at(k), ")") || is_op(peek_at(k), "]") ? -1 : 0;
+        for (k = 1; peek_at(o + k)->kind != T_EOF; k++) {
+            depth += is_op(peek_at(o + k), "(") || is_op(peek_at(o + k), "[") ? 1 : is_op(peek_at(o + k), ")") || is_op(peek_at(o + k), "]") ? -1 : 0;
             if (!depth) break;
         }
-        return is_op(peek_at(k + 1), "==");
+        return is_op(peek_at(o + k + 1), "==");
     }
-    if (t->kind == T_IDENT) return is_op(peek_at(1), "==") || ((op_info(peek_at(1), INFIX) || op_info(peek_at(1), POSTFIX)) &&
-                                   (is_op(peek_at(2), "==") || (peek_at(2)->kind == T_IDENT && is_op(peek_at(3), "=="))));
-    return op_info(t, PREFIX) && peek_at(1)->kind == T_IDENT && is_op(peek_at(2), "==");
+    if (t->kind == T_IDENT) return is_op(peek_at(o + 1), "==") || ((op_info(peek_at(o + 1), INFIX) || op_info(peek_at(o + 1), POSTFIX)) &&
+                                   (is_op(peek_at(o + 2), "==") || (peek_at(o + 2)->kind == T_IDENT && is_op(peek_at(o + 3), "=="))));
+    return op_info(t, PREFIX) && peek_at(o + 1)->kind == T_IDENT && is_op(peek_at(o + 2), "==");
 }
 
 /* A proof's steps, which X_PROOF lists. args[0] of an X_STEP is its
