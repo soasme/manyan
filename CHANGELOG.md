@@ -1,5 +1,7 @@
 Unreleased:
 
+- A PROPERTY defined as a literal that is no Boolean is evaluated on the
+  initial state, as TLC does, not refused with the configuration (#430).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).

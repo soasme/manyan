@@ -35181,7 +35181,9 @@ static void use_property(Expr *p) {
     Part *parts = NULL;
     int n = 0;
     check_theorem(d, p->kind == K_INSTCALL ? p : NULL, d->name, 1);
-    property_parts(p->kind == K_INSTCALL ? d->body : p, p->kind == K_INSTCALL ? p : NULL, root_ctx, d->name, &parts, &n);
+    /* one written as a literal TLC does not have the value of: it is a formula, evaluated */
+    int body = p->kind == K_INSTCALL || (!d->replacement && d->body && (d->body->kind == X_NUM || d->body->kind == X_STR));
+    property_parts(body ? d->body : p, p->kind == K_INSTCALL ? p : NULL, root_ctx, d->name, &parts, &n);
     use_parts(d, parts, n);
     xfree(parts);
 }
