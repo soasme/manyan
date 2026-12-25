@@ -23,6 +23,8 @@ Unreleased:
   where SANY refuses it (#446).
 - -lint accepted an INSTANCE step of a module nested in the file, where SANY reads
   it as a file too and reports it twice defined (#448).
+- -lint accepted proofs nested more than 100 deep, where SANY stops with a parse
+  error (#447).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
