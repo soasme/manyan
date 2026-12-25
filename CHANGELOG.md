@@ -5,6 +5,8 @@ Unreleased:
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
   SubBag refused and a property with SubBag called a tautology, where TLC
   takes none of them for a constant (#310).
+- Seq(S) as a key of a function stopped with an error where TLC finds it
+  (#518).
 - SUBSET Int as a key of a function, as in `SUBSET Int \in DOMAIN f`, stopped
   with an error where TLC compares the two SUBSETs by their sets (#512).
 - An argument or LET name used unprimed, primed, then unprimed again was
