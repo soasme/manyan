@@ -47,6 +47,8 @@ Unreleased:
   constant of the same name (#622).
 - pyspec: the @invariant, @temporal and fairness of an instanced module went
   into the root's model, so a valid spec was refused (#623).
+- FALSE passed to an operator of an INSTANCE in a property was not seen: the
+  spec is trivially false, as TLC says (#465).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
