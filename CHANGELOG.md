@@ -1,5 +1,6 @@
 Unreleased:
 
+- An invariant that reads a variable only through an operator argument is warned of as constant-level, as TLC does; not with `-strict` (#216).
 - A configured name that is constant through an INSTANCE replacing a variable by
   a constant was not treated as one: no constant-level warning for a TRUE
   invariant, as TLC gives (#418).

@@ -278,6 +278,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
 | 45 | `SYMMETRY` with a temporal property | judges fairness and the property on one state of each orbit | as TLC | checks every state, `SYMMETRY` left out | a permutation changes what `WF_v(A(p))` says of `p` |
 | 46 | A fair step back to a state, under a `VIEW`, after another such step | missed: the property holds | as TLC | violated | the fair behavior exists |
+| 47 | An invariant or property that reads a variable only through an operator argument, as `Once(LAMBDA h : h \/ x = 0, TRUE)` † | warns that it is a constant-level formula | as TLC | no warning: it is state-level | it names a variable; #216 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
