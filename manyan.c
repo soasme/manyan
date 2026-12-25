@@ -32862,7 +32862,11 @@ static void cfg_space(CfgLexer *L) {
             int depth = 0;
             do {
                 const char *t = L->s + L->pos;
-                if (!*t) config_error("Unterminated comment in the configuration file.");
+                if (!*t) {   /* TLC's lexer meets the end of the text one line below its last */
+                    message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column 0.  "
+                            "Encountered: <EOF> after : \"\"\n", L->line + 1);
+                    stop(MANYAN_ERROR_CONFIG);
+                }
                 if (t[0] == '(' && t[1] == '*') { depth++; L->pos += 2; }
                 else if (t[0] == '*' && t[1] == ')') { depth--; L->pos += 2; }
                 else { L->line += *t == '\n'; L->pos++; }
@@ -32933,8 +32937,8 @@ static char *read_config_file(const char *path) {
 static int cfg_lex(CfgLexer *L) {
     cfg_space(L);
     const char *s = L->s + L->pos;
-    if (!*s) return 0;
     L->tline = L->line;
+    if (!*s) return 0;
     cfg_text = s;
     if (*s == CFG_NUL) {   /* TLC's lexer takes none between two tokens */
         const char *start = s;
@@ -33092,6 +33096,7 @@ static void read_config(const char *text, int scanning) {
         int key = cfg_keyword(kind);
         if (key < 0) cfg_fail(&L, "It was expecting a keyword, but did not find it.");
         const char *k = cfg_keywords[key];
+        int kwline = L.tline;
         kind = cfg_token(&L);
         if (key < 2) {
             while (kind && cfg_keyword(kind) < 0) {
@@ -33119,7 +33124,10 @@ static void read_config(const char *text, int scanning) {
                         list_add(&args, a ? a : TRUEV);   /* scanning makes no values */
                         kind = cfg_token(&L);
                     } while (cfg_is(kind, ","));
-                    if (!cfg_is(kind, ")")) cfg_fail(&L, "It was expecting ), but did not find it.");
+                    if (!cfg_is(kind, ")")) {   /* TLC's error names the keyword's line and says no more */
+                        L.tline = kwline;
+                        cfg_fail(&L, "");
+                    }
                     kind = cfg_token(&L);
                 }
                 int op = cfg_is(kind, "=") ? '=' : cfg_is(kind, "<-") && !args.n ? '<' : 0;
