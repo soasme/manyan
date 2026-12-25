@@ -21018,8 +21018,7 @@ static void initial_error(Value **st, const char *text) {
     begin_message(2102, M_ERROR);
     eputs(text);
     eprintf("While working on the initial state:\n");
-    print_state(st);
-    eprintf("\n");
+    if (fprint_shown(stdout, st)) eprintf("\n");   /* with -view, TLC's toString of it */
     end_message(2102);
 }
 
@@ -32871,8 +32870,7 @@ static int sim_run(const ManyanOptions *o) {
         if (failed) {
             if (failed != MANYAN_ERROR_CONFIG) {   /* not one resolving a name, which says so */
                 printf("While working on the initial state:\n");
-                print_state(st);
-                printf("\n");
+                if (fprint_shown(stdout, st)) printf("\n");
             }
             sim_summary();
             return MANYAN_ERROR;

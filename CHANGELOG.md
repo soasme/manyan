@@ -1,5 +1,7 @@
 Unreleased:
 
+- With `-view`, the initial state an error was met with prints as the view's
+  value, as TLC (#796).
 2026-12-26 0.36.1:
 
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
