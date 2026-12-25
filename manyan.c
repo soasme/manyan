@@ -32271,7 +32271,7 @@ static int search(void) {
             if (!keep_going && ntemporal_props && expanding >= 0) note_expanded(expanding), live_cut_in(expanding + 1);
             print_counts(nstates - expanded - violation_fresh);
             if (again) return rfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
-            return failed ? failed : keep_going ? MANYAN_ERROR : MANYAN_FAILURE_SAFETY_EVAL;
+            return failed ? failed : keep_going ? check_failure_status(1) : MANYAN_FAILURE_SAFETY_EVAL;
         }
         /* An error of a step: TLC's temporal checks stop at a finite
            counterexample in the states expanded before, as [][]P false on
@@ -39745,7 +39745,7 @@ static int live_report(int fp) {
     live_print(fp);
     print_counts_after(live_at);
     dump_again(live_at);
-    return check_failure_status(1);
+    return fp ? MANYAN_ERROR : check_failure_status(1);   /* TLC's for a value it cannot fingerprint there, an Assert's too */
 }
 
 /* Whether TLC, which evaluates the temporal properties as it expands each
