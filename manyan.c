@@ -970,8 +970,10 @@ static void error_reset(void) {
 static int silent_errors;      /* inside try_realize: error messages are discarded */
 
 static int fp_stack;   /* the fingerprint trace's depth for the nested expressions where a Java method's error cut it, else 0 */
+static int view_unwind(void);
 static _Noreturn void raise_error(void) {
-    if (tracking == 1 && nfrozen < 0 && !silent_errors && nframes > frame_floor) {
+    int viewing = view_unwind();
+    if (tracking == 1 && nfrozen < 0 && !silent_errors && (nframes > frame_floor || viewing)) {
         int d = fp_stack ? fp_stack : fp_depth, nfp = d < 64 ? d : 64;
         frozen = xmalloc(sizeof(Expr *) * (size_t)(nframes + nfp + 1));
         if (nframes) memcpy(frozen, frames, sizeof(Expr *) * (size_t)nframes);
@@ -14786,6 +14788,16 @@ static EvalFn eval_tracking[K_WHILE + 1];
 static const EvalFn *eval_fns = eval_kind;
 static inline Value *eval(Expr *e, Ctx c) { return eval_fns[e->kind](e, c); }
 
+/* Evaluating the VIEW, which TLC does outside its call stack and before any
+   fingerprint: an error in it holds the frames of the state's, and no value. */
+static struct { const EvalFn *fns; int fp_depth, on, failed; } view_eval;   /* failed: the error that last left it */
+/* Leaves the VIEW's evaluation, as an error does: whether one was going on. */
+static int view_unwind(void) {
+    if (!view_eval.on) return view_eval.failed = 0;
+    eval_fns = view_eval.fns, fp_depth = view_eval.fp_depth, fp_stack = 0, view_eval.on = 0, view_eval.failed = 1;
+    return 1;
+}
+
 
 /* An argument for an operator parameter: an operator. */
 static Value *eval_operator_arg(Expr *a, Ctx c) {
@@ -19799,7 +19811,11 @@ static Value *view_of(Value **st, int64_t level) {
     Value **saved = cur_state;
     int64_t saved_level = cur_level;
     cur_state = st, cur_level = level;
+    view_eval.fns = eval_fns, view_eval.fp_depth = fp_depth, view_eval.on = 1;
+    eval_fns = eval_kind;   /* TLC's call stack has no frame of the VIEW's expression */
     Value *v = eval(view_expr, root_ctx);
+    eval_fns = view_eval.fns;
+    view_eval.on = 0;
     cur_state = saved, cur_level = saved_level;
     return v;
 }
@@ -31708,8 +31724,8 @@ static int search(void) {
             print_counts(nstates - expanded - checking_invariant());
             return checking_invariant() ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
-        int outside = fingerprinting;
-        fingerprinting = 0;
+        int outside = fingerprinting, viewed = view_eval.failed;   /* a VIEW's error is its evaluator's, not a fingerprint's */
+        fingerprinting = view_eval.failed = 0;
         if (outside || checking(constraints, nconstraints) || checking(action_constraints, naction_constraints)) {
             /* TLC: an unexpected exception, with the behavior to the
                successor. A successor TLC cannot fingerprint it seeks again
@@ -31720,7 +31736,7 @@ static int search(void) {
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                if (error_module == 1 && !outside) print_error();   /* a standard module's EvalException, plainly */
+                if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
                 else print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside) print_trace(expanding, NULL, 0);
                 else print_trace(expanding, error_state, cur_action);
@@ -31729,7 +31745,7 @@ static int search(void) {
             if (outside) {
                 replay_error(decode_state(expanding));
                 if (bad < 0) {   /* found again by equality, it fails again */
-                    print_error_exception("java.lang.RuntimeException", ": ");
+                    print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
                 } else {
                     print_exception("java.lang.NullPointerException", ": ", "Cannot read field \"state\" because \"currentStateInfo\" is null\n");
                     if (keep_going) {   /* and printing the behavior again, comparing fails */
@@ -49304,7 +49320,7 @@ static void reset_check(void) {
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
