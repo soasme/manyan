@@ -36,6 +36,22 @@ Unreleased:
 - `-strict` reported a violation no fair behavior has, or missed one, for a
   temporal property under SYMMETRY; it now checks such a model without the
   symmetry (#523).
+- `LET IN e`, with no definition, was accepted; it is a parse error, as
+  SANY's (#520).
+- A LET's f[x \in S] applied, then used whole (DOMAIN f), evaluated every
+  element again; it is one value, lazy where applied first, as TLC (#397).
+- A SPECIFICATION built through an operator argument had no initial state
+  predicate (#382).
+- A CONSTANT of the configuration may name an instance's definition, I!D = v
+  or I!D <- E, as TLC (#393).
+- TLCSet of a value holding a set of mixed kinds was an error (#399).
+- CommunityModules' PointOnLine, DyadicRationals' Reduce and Half, and
+  UndirectedGraphs' SimplePath and AreConnectedIn give what TLC's Java
+  gives (#401).
+- A POSTCONDITION using _Possible's _Counts, or TLCGet("all:named"), saw no
+  counts of the _POSSIBLE predicates (#405).
+- A product or record set with an empty factor, beside values TLC cannot
+  compare, raised a comparison error on =, Cardinality or \A (#398).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
@@ -58,6 +74,9 @@ Unreleased:
   through a named instance, as the module has it (#388), as TLC.
 - A model value is in no `Seq(S)`, function, record or product set:
   `FALSE`, as TLC, not an error (#394).
+- Under a VIEW, a property was violated by a fair step back to a state that
+  follows another such step, where TLC sees only the first; `-strict` still
+  reports it (#497).
 
 2026-12-25 0.36.0:
 
