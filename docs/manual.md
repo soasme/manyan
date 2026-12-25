@@ -944,6 +944,8 @@ stutters, make `F` hold of it (Lamport, *The Temporal Logic of Actions*,
 searches the state graph with the set of values `h` may have; the property
 is violated, `Temporal properties were violated` (exit 13), when a behavior
 leaves none, and the trace is that behavior.
+`\AA h : F` and `~\EE h : ~F` are not checked: TLC's error, as without
+`-strict`.
 
 - `F` must say the values of `h` as `Init` and `Next` say a variable's:
   `h = e` or `h \in S` initially, and `h' = e`, `h' \in S` or
@@ -1082,7 +1084,7 @@ miss a counterexample of a property such as `P ~> Q`, or report another.
 A simulated behavior prints each record with its fields in the standard
 order; TLC prints a record in its constructor's order until it first
 compares or fingerprints it, which it does as it goes. Real numbers
-(`Reals`, decimals), `\AA` and `\EE` (but with [`-strict`](#hidden-variables-ee)) give TLC's errors, as TLC cannot
+(`Reals`, decimals), `\AA`, and `\EE` (but with [`-strict`](#hidden-variables-ee)) give TLC's errors, as TLC cannot
 check them either. `RandomElement`, `RandomSubset` and
 `RandomSetOfSubsets` draw as TLC in a simulation, and in the assumptions
 and constants when model checking. SANY also parses `\A <<>> \in S :
