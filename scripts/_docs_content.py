@@ -393,6 +393,9 @@ cargo add manyan              # Rust, in process''')}
 <h2 id="embeddable">Small and Embeddable</h2>
 <p>The checker is written in C11, its core in one file, <code>manyan.c</code>, with no runtime or dependencies. <code>manyan.h</code> exposes it as a C API, and <code>manyan-std.c</code> adds the operators TLC computes in Java on that same API. <a href="https://tanny.julin.ai/" target="_blank" rel="noopener">Tanny</a> links it in process to model-check Python specifications.</p>
 
+<h2 id="beyond">Beyond Checking</h2>
+<p><code>manyan -backend</code> <a href="{{ROOT}}manual/backends/">runs other checkers</a>, pinned per project. tlasm <a href="{{ROOT}}manual/packages/">shares modules</a> as packages. <a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a> and <a href="{{ROOT}}reference/manyanlib/">Manyanlib</a> give TLA⁺'s semantics in Lean 4, with proofs. Python, Rust and JavaScript programs use Manyan as a library.</p>
+
 <h2 id="comparison">How It Compares</h2>
 <table>
   <thead><tr><th></th><th>TLC</th><th>Apalache</th><th>Manyan</th></tr></thead>
@@ -401,11 +404,11 @@ cargo add manyan              # Rust, in process''')}
     <tr><td>Explicit-state checking</td><td>Yes</td><td>No</td><td>Yes, with TLC's output</td></tr>
     <tr><td>Symbolic checking</td><td>No</td><td>Yes</td><td>Experimental, with Apalache's outcomes</td></tr>
     <tr><td>Type checking</td><td>No</td><td>Yes</td><td>Experimental, with Apalache's outcomes</td></tr>
-    <tr><td>Embedding</td><td>Java</td><td>Java</td><td>A C API</td></tr>
+    <tr><td>Embedding</td><td>Java</td><td>Java</td><td>A C API; Python, Rust and JavaScript</td></tr>
   </tbody>
 </table>
 
-{_admonition("important", "The oracles decide", '<p>Every choice the language leaves open is TLC 1.8.0&rsquo;s, and every expected output in the tests comes from TLC or Apalache. <a href="{ROOT}manual/testing/">Testing</a> lists how: over 2,000 conformance models, random expressions and simulations compared with TLC, and a reference semantics in Lean 4.</p>')}
+{_admonition("important", "The oracles decide", '<p>Every choice the language leaves open is TLC 1.8.0&rsquo;s, and the expected outputs in the tests come from TLC or Apalache, or say why they differ. <a href="{ROOT}manual/testing/">Testing</a> lists how: over 2,000 conformance models, random expressions and simulations compared with TLC, and a reference semantics in Lean 4.</p>')}
 """,
         },
         {

@@ -38,7 +38,9 @@ make install PREFIX=~/.local  # or to ~/.local/bin
 
 [`examples/DieHard.tla`](examples/DieHard.tla) asks how to measure 4 gallons
 with a 3 gallon jug and a 5 gallon jug. Its invariant `NotSolved` says it
-cannot be done, so the counterexample is a solution:
+cannot be done, so the counterexample is a solution. In a clone of this
+repository, or with that file and
+[`DieHard.cfg`](examples/DieHard.cfg) saved in an `examples` folder:
 
 ```sh
 $ manyan examples/DieHard
