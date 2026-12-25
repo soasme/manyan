@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace SfEv
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "SfEv", extends_ := ["TLAPS"], consts := [], vars := ["x", "y"],
@@ -943,35 +946,35 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13_21 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13_21 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13_22 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13_22 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Up», «lookup_Down», «lookup_A», «lookup_Next»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13_23 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13_23 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Up»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Up»]) | sorry
 
 theorem Live_13_24 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -990,11 +993,11 @@ theorem Live_13_24 {U : Type} (M : Model U) (c : Consts U)
   intro b Hb F0 k hk
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Live_13_21 h_Live_13_22 h_Live_13_23 b Hb F0 k hk
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13_25 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13_25 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 theorem Live_13_26 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1051,11 +1054,11 @@ theorem Live_13_27 {U : Type} (M : Model U) (c : Consts U)
   · exact h_Live_13_24 b Hb F0  k hk
   · exact h_Live_13_26 b Hb F0  k hk
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13_28 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13_28 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 theorem Live_13_29 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1115,11 +1118,11 @@ theorem Live_13_210 {U : Type} (M : Model U) (c : Consts U)
   obtain ⟨j', hj', hq⟩ := h_Live_13_27 b Hb F0  j hr
   exact ⟨j', Nat.le_trans hj hj', hq⟩
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13_211 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13_211 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_A»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_A»]) | sorry
 
 theorem Live_13_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

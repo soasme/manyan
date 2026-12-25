@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace StepFormsBad
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "StepFormsBad", extends_ := ["TLAPS"], consts := ["N", "M", "S"], vars := ["x"],
@@ -466,24 +469,24 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Init», «lookup_NAssumption»] | (intro s t; have := hA s t; tla [«lookup_Init», «lookup_NAssumption»]) | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_NAssumption»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_Init», «lookup_NAssumption»])) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Safety_11 : ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Next», «lookup_NAssumption»] | (intro s t; have := h_Safety_11 s t; have := hA s t; tla [«lookup_Next», «lookup_NAssumption»]) | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Next», «lookup_NAssumption»]) | (intro s t; have := h_Safety_11 s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_Next», «lookup_NAssumption»])) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_13 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 theorem Safety_14 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :

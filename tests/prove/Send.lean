@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace Send
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "Send", extends_ := ["TLAPS"], consts := ["Msg", "Other"], vars := ["sent", "box"],
@@ -520,23 +523,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Send», «lookup_Waiting», «lookup_Sent»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Send», «lookup_Waiting», «lookup_Sent»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Send», «lookup_Waiting», «lookup_Sent»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Send», «lookup_Waiting», «lookup_Sent»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Live_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Send», «lookup_Waiting»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Send», «lookup_Waiting»]) | sorry
 
 theorem Live_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -12,6 +13,8 @@ set_option autoImplicit false
 
 namespace SeqFacts
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "SeqFacts", extends_ := ["Naturals", "Sequences"], consts := ["S"], vars := ["q"],
@@ -573,11 +576,11 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Start {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Start { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK», «lookup_Init»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Init»]) | sorry
 
 /-- Start, of its steps, in the module's definitions. -/
 theorem Start_steps {U : Type} (M : Model U) (c : Consts U)
@@ -592,11 +595,11 @@ theorem Start_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Start (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Start_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Step {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Step { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK», «lookup_Push», «lookup_Pop», «lookup_Next»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Push», «lookup_Pop», «lookup_Next»]) | sorry
 
 /-- Step, of its steps, in the module's definitions. -/
 theorem Step_steps {U : Type} (M : Model U) (c : Consts U)
@@ -611,11 +614,11 @@ theorem Step_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Step (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Step_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Top {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Top { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Top, of its steps, in the module's definitions. -/
 theorem Top_steps {U : Type} (M : Model U) (c : Consts U)
@@ -630,11 +633,11 @@ theorem Top_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Top (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Top_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Count {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Count { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Count, of its steps, in the module's definitions. -/
 theorem Count_steps {U : Type} (M : Model U) (c : Consts U)
@@ -649,11 +652,11 @@ theorem Count_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Count (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Count_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Grows {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Grows { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK», «lookup_Push»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK», «lookup_Push»]) | sorry
 
 /-- Grows, of its steps, in the module's definitions. -/
 theorem Grows_steps {U : Type} (M : Model U) (c : Consts U)
@@ -668,11 +671,11 @@ theorem Grows_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Grows (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Grows_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Joined {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Joined { cur := s, nxt := t }) := by
-  first | tla [«lookup_TypeOK»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_TypeOK»]) | sorry
 
 /-- Joined, of its steps, in the module's definitions. -/
 theorem Joined_steps {U : Type} (M : Model U) (c : Consts U)

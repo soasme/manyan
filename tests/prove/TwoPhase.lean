@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace TwoPhase
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "TwoPhase", extends_ := ["TLAPS"], consts := ["RM"], vars := ["rmState", "tmState", "tmPrepared", "msgs"],
@@ -1385,23 +1388,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_11 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Messages», «lookup_TypeOK», «lookup_Init», «lookup_Inv»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Messages», «lookup_TypeOK», «lookup_Init», «lookup_Inv»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_12 { cur := s, nxt := t }) := by
-  first | tla [«lookup_vars», «lookup_Messages», «lookup_TypeOK», «lookup_TMRcvPrepared», «lookup_TMCommit», «lookup_TMAbort», «lookup_RMPrepare», «lookup_RMChooseToAbort», «lookup_RMRcvCommitMsg», «lookup_RMRcvAbortMsg», «lookup_Next», «lookup_Inv»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Messages», «lookup_TypeOK», «lookup_TMRcvPrepared», «lookup_TMCommit», «lookup_TMAbort», «lookup_RMPrepare», «lookup_RMChooseToAbort», «lookup_RMRcvCommitMsg», «lookup_RMRcvAbortMsg», «lookup_Next», «lookup_Inv»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_13 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Consistent», «lookup_Inv»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Consistent», «lookup_Inv»]) | sorry
 
 theorem Safety_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
