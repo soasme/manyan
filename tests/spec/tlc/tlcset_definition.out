@@ -1,0 +1,12 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Silent is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+word = "none"
+
+State 2: <Read line 10, col 9 to line 10, col 54 of module tlcset_definition>
+word = "last"
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 12
