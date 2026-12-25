@@ -29407,6 +29407,7 @@ static int live_error(void);
 static int64_t *gen_after;
 static int ngen_after;
 static int live_cut = -1;   /* the state TLC stopped expanding at in its temporal checks */
+static int live_error_at = -1;   /* the state TLC met an error of the properties at, as it looks for one before */
 static void print_counts_after(int s);
 static void live_print_state(int s);
 static int nprint_groups;   /* the groups whose evaluation prints: live_init_lits */
@@ -39708,7 +39709,10 @@ static int live_report(int fp) {
     handler = NULL;
     /* TLC's tableau stops at a finite counterexample once the state is
        expanded, as an initial state that falsifies the property, first */
-    if (live_cut_in(live_at + 1)) return cut_reported(MANYAN_VIOLATION_SAFETY);
+    live_error_at = live_at;
+    int cut = live_cut_in(live_at + 1);
+    live_error_at = -1;
+    if (cut) return cut_reported(MANYAN_VIOLATION_SAFETY);
     if (!fp && !live_graph_has(live_group, live_at)) live_replay(), print_evaluating();
     live_print(fp);
     print_counts_after(live_at);
@@ -39919,10 +39923,21 @@ static void test_before_cut(void);
 static int live_cut_violated(void) {
     decoded_reset();
     int first = -1, at = -1;   /* the last set up is the first property, whose product the check takes on */
-    for (int p = ntemporal_props - 1; p >= 0; p--) {
-        int node, s = live_cut_at(live_setup(p), &node);
-        if (s >= 0 && (first < 0 || s <= live_cut)) { first = p; live_cut = s; at = node; }
+    volatile int failed = -1;  /* the first property that fails to evaluate */
+    for (volatile int p = ntemporal_props - 1; p >= 0; p--) {
+        sigjmp_buf one, *outer = handler;
+        EvalState es = eval_save();
+        handler = &one;
+        if (!sigsetjmp(one, 0)) {
+            int node, s = live_cut_at(live_setup(p), &node);
+            if (s >= 0 && (first < 0 || s <= live_cut)) { first = p; live_cut = s; at = node; }
+        } else failed = p, eval_restore(es);
+        handler = outer;
     }
+    /* TLC takes each state's properties in turn: with an error met, a
+       violation stands if it came before, as of an earlier state, or of an
+       earlier property on that one */
+    if (failed >= 0 && (first < 0 || live_error_at < 0 || live_cut > live_error_at || (live_cut == live_error_at && first > failed))) return 0;
     if (first < 0) return 0;
     if (!strict) test_before_cut();   /* -strict: TLA+'s violation stands whatever a later state does */
     if (first || !strict) live_cut_at(live_setup(first), &at);
