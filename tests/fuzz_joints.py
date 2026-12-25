@@ -24,7 +24,6 @@ differs from manyan-sem only as -strict does.
 import argparse
 import collections
 import concurrent.futures
-import hashlib
 import random
 import re
 import shutil
@@ -686,15 +685,15 @@ def minimise(referees, files, options, pair, sig, budget=150):
 
 
 def check_jar(tlc):
-    """The TLC jar of the command is the Makefile's pinned one."""
+    """The TLC jar of the command is of the Makefile's TLA_REV (make assembles it from parts it pins by SHA-256)."""
     jar = next(p for a in tlc.split() for p in a.split(":") if p.endswith("tla2tools.jar"))
-    pin = re.search(r"^TLA_SHA256 = (\w+)", (fuzz.ROOT / "Makefile").read_text(), re.M).group(1)
-    found = hashlib.sha256(Path(jar).read_bytes()).hexdigest()
-    if found != pin:
-        sys.exit(f"{jar} is not the pinned jar: sha256 {found}, the Makefile's {pin}")
+    pin = re.search(r"^TLA_REV = (\w+)", (fuzz.ROOT / "Makefile").read_text(), re.M).group(1)
     with zipfile.ZipFile(jar) as z:
-        revision = re.search(r"X-Git-ShortRevision: (\S+)", z.read("META-INF/MANIFEST.MF").decode())
-    print(f"TLC {revision.group(1)}", flush=True)
+        revision = re.search(r"X-Git-Revision: (\S+)", z.read("META-INF/MANIFEST.MF").decode())
+    found = revision.group(1) if revision else "none"
+    if found != pin:
+        sys.exit(f"{jar} is not the pinned jar: TLC {found}, the Makefile's {pin}")
+    print(f"TLC {found[:7]}", flush=True)
 
 
 def read_known(path):
