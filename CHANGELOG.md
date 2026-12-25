@@ -7,6 +7,8 @@ Unreleased:
   could not determine whether it contains all state variables (#417).
 - An error under UNCHANGED of an instance's operator listed the call's and the
   INSTANCE's positions more often than TLC does (#437).
+- An initial state holding a value TLC cannot keep, as Seq({"a"}), was reported
+  without the positions TLC lists (#242).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
