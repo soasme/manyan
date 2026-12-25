@@ -338,7 +338,7 @@ def undeletable(manyan, base):
     for name, says in ("Old.tla", "cannot remove tlasm_modules/Old.tla"), ("More.tla", "cannot write tlasm_modules/More.tla"):
         (modules / name).mkdir()
         (modules / name / "f").write_text("")
-        p.fails("-add", lib.url + "@^1.1.0", says=[says])
+        p.fails("-add", lib.url + "@v1.1.0", says=[says])
         check(not (modules / "More.tla").is_file(), "More.tla installed by a failed -add")
         (modules / name / "f").unlink()
         (modules / name).rmdir()
