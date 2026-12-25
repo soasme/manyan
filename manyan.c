@@ -10389,7 +10389,10 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
         }
         if (!d) { unknown_path(e); return; }
         if (i + 1 < e->nseg && d->kind == D_INST) {
-            check_arity(e, d, s->n, s->args);
+            Buf upto = {0};   /* as SANY, the instance's own name: the path up to it */
+            for (int k = 0; k <= i; k++) buf_printf(&upto, "%s%s", k ? "!" : "", S(e->segs[k].name));
+            check_arity_named(e, d, s->n, s->args, upto.s);
+            xfree(upto.s);
             resolve_call_args(d, s, sc, e);
             pargs[np] = *s;
             path[np++] = d;

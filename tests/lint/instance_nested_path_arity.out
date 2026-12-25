@@ -1,0 +1,13 @@
+SEMANTIC ERROR
+line 19, col 7 to line 19, col 16 of module instance_nested_path_arity
+The operator O1!Box2 requires 2 arguments.
+line 20, col 14 to line 20, col 16 of module instance_nested_path_arity
+The operator O1!Box2 requires 2 arguments.
+line 22, col 15 to line 22, col 17 of module instance_nested_path_arity
+The operator O1!Plain requires 0 arguments.
+line 24, col 7 to line 24, col 21 of module instance_nested_path_arity
+The operator O2 requires 1 arguments.
+line 25, col 7 to line 25, col 19 of module instance_nested_path_arity
+The operator O2!Box2 requires 2 arguments.
+line 26, col 17 to line 26, col 25 of module instance_nested_path_arity
+The operator O2!Box2 requires 2 arguments.
