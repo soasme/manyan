@@ -1579,7 +1579,10 @@ static Value *select_members(Value *s, Value *t, int in);
    definition, printing it. */
 static int set_op_enumerable(Value *v) {
     Value *a = v->u.l.a, *b = v->u.l.b;
-    if (v->lazy == L_CUP) return enumerable(a) && enumerable(b) && !kinds_differ(enumerate(a), enumerate(b));
+    if (v->lazy == L_CUP) {   /* not of one too big to enumerate: its definition is printed */
+        Value *x = enumerable(a) && enumerable(b) ? try_normalize(a) : NULL, *y = x ? try_normalize(b) : NULL;
+        return y && !kinds_differ(x, y);
+    }
     return enumerable(a) || (v->lazy == L_CAP && enumerable(b));
 }
 
@@ -17335,10 +17338,11 @@ static Value *try_normalize(Value *s) {
     EvalState es = eval_save();
     ErrorState e = error_save();
     Value *volatile r = NULL;
-    sigjmp_buf here;
+    sigjmp_buf here, *outer = handler;
     handler = &here;
     silent_errors = 1;
     if (!sigsetjmp(here, 0)) r = normalize_set(s);
+    handler = outer;
     eval_restore(es);
     error_restore(&e);
     return r;
