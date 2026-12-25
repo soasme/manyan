@@ -1,5 +1,7 @@
 Unreleased:
 
+2026-12-26 0.36.1:
+
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
