@@ -1,5 +1,8 @@
 Unreleased:
 
+- manyan-sem prove: a module of some 300 definitions, as ZooKeeper_LowLevel/ZkV3_7_0,
+  builds: its `sem_eq` has 4,000,000 heartbeats and leaves open a fact the
+  kernel cannot compute (#376).
 - manyan-sem prove: a fact the kernel finds false in the proof of a flattened
   module or of `<Thm>_spec` is left open as `sorry`, so Paxos/Voting builds,
   where it stopped with errors (#178).

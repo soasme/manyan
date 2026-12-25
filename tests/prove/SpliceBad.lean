@@ -185,6 +185,7 @@ theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cn
 theorem flat_ok : flatOk? mods mods.length m fm D cnames (.name "TRUE") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by kdecide) units_ok D_nodup D_later_0 (by kdecide) (by kdecide)
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by

@@ -117,10 +117,11 @@ theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel), Model.sem, scopeRec_flat D_later]
+  rw [sem, M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup (by kdecide) (by kdecide), Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- Two == 2 -/
