@@ -49757,9 +49757,15 @@ static int check_model(const ManyanOptions *o) {
     }
     if (!o->simulate && warns(2279) && ntemporal_props) {   /* as TLC's checker starts, before the assumptions */
         if (nsymmetry)
-            warning(2279, "Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss "
+            warning(2279, strict ? "-strict checks temporal properties without SYMMETRY, on every state: up to as many times "
+                    "more states as there are permutations, in as much more time and memory."
+                    : "Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss "
                     "violations of the stated liveness properties. Please check liveness without symmetry defined.");
     }
+    /* TLC judges fairness and a property's parts on one state of each
+       orbit, which misreads what names a permuted value: -strict checks
+       liveness on the whole graph. */
+    if (strict && ntemporal_props && !o->simulate) nsymmetry = 0;
     int status = symbolic_mode ? 0 : check_temporal_forms(o->simulate);   /* TLC's tableau, built as its checker starts */
     if (!status && dfid_max >= 0 && (o->workers > 1 || ntemporal_props)) {
         int many = o->workers > 1;

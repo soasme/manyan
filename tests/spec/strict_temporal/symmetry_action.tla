@@ -1,5 +1,7 @@
 \* options: -strict
-\* Under SYMMETRY the check keeps TLC's error.
+\* semantics: who may stay p1 for ever, with no step that changes it
+\* A temporal property is checked without the SYMMETRY, so its action is
+\* checked as any other.
 ---- MODULE symmetry_action ----
 EXTENDS TLC
 CONSTANT P
