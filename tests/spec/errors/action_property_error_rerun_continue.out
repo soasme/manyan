@@ -1,0 +1,87 @@
+Finished computing initial states: 1 distinct state generated.
+<<"n", 1>>
+<<"m", 1>>
+"act"
+<<"n", 2>>
+<<"m", 2>>
+"act"
+Error: Evaluating action property P failed.
+The second argument of < should be an integer, but instead it is:
+"a"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+<<"n", 1>>
+<<"m", 1>>
+<<"n", 2>>
+<<"m", 2>>
+<<"n", 3>>
+<<"m", 3>>
+State 2: <Next line 6, col 9 to line 6, col 88 of module action_property_error_rerun_continue>
+x = 2
+
+Error: The second argument of < should be an integer, but instead it is:
+"a"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+<<"n", 1>>
+<<"m", 1>>
+<<"n", 2>>
+<<"m", 2>>
+<<"n", 3>>
+<<"m", 3>>
+State 2: <Next line 6, col 9 to line 6, col 88 of module action_property_error_rerun_continue>
+x = 2
+
+<<"n", 1>>
+<<"m", 1>>
+<<"n", 2>>
+<<"m", 2>>
+<<"n", 3>>
+<<"m", 3>>
+"act"
+"act"
+Error: Evaluating action property P failed.
+The second argument of < should be an integer, but instead it is:
+"a"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+<<"n", 1>>
+<<"m", 1>>
+<<"n", 2>>
+<<"m", 2>>
+<<"n", 3>>
+<<"m", 3>>
+State 2: <Next line 6, col 9 to line 6, col 88 of module action_property_error_rerun_continue>
+x = 2
+
+Error: The second argument of < should be an integer, but instead it is:
+"a"
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+<<"n", 1>>
+<<"m", 1>>
+<<"n", 2>>
+<<"m", 2>>
+<<"n", 3>>
+<<"m", 3>>
+State 2: <Next line 6, col 9 to line 6, col 88 of module action_property_error_rerun_continue>
+x = 2
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 8 to line 8, column 47 in action_property_error_rerun_continue
+1. Line 8, column 9 to line 8, column 44 in action_property_error_rerun_continue
+2. Line 8, column 27 to line 8, column 43 in action_property_error_rerun_continue
+3. Line 8, column 37 to line 8, column 43 in action_property_error_rerun_continue
+
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

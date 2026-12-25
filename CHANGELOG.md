@@ -1,5 +1,7 @@
 Unreleased:
 
+- After an action property failed to evaluate, Next's Print did not run again
+  as TLC reruns the step (#602).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
