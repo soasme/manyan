@@ -1,6 +1,7 @@
 ---- MODULE tautology ----
-\* A property whose negation its constants make FALSE is a tautology, which
-\* TLC does not check; 1 = 1 is a constant, TRUE.
+\* semantics: Prop is valid, so every behavior satisfies it.
+\* TLC: tautology_tlc.
+\* options: -strict
 EXTENDS Naturals
 VARIABLE x
 Spec == x = 0 /\ [][x' = 1 - x]_x

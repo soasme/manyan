@@ -34870,7 +34870,7 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         eval_restore(es);
         error_restore(&er);
         if (failed) break;
-        if (!each.n) {   /* TLC stops at once, whatever else it checks */
+        if (!each.n && !strict) {   /* TLC stops at once, whatever else it checks */
             message(2253, M_ERROR, "Temporal formula is a tautology (its negation is unsatisfiable).\n");
             stop(MANYAN_FAILURE_LIVENESS_EVAL);
         }
@@ -40958,7 +40958,7 @@ static int check_temporal_forms(int simulating) {
             unsatisfiable += never || tf_false(negated[p]);
         }
     }
-    if (temporal && unsatisfiable == temporal && !simulating) {
+    if (temporal && unsatisfiable == temporal && !simulating && !strict) {   /* to TLA+ a valid property holds */
         message(2253, M_ERROR, "Temporal formula is a tautology (its negation is unsatisfiable).\n");
         return MANYAN_FAILURE_LIVENESS_EVAL;
     }
