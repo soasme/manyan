@@ -83,7 +83,6 @@ NESTED_KNOWN = {
     "checking/temporal_constraint.tla",
     "config/substitute_cycle.tla",   # #771
     "config/substitute_target_init.tla",   # #771
-    "errors/action_constraint_not_boolean.tla",   # #771
     "errors/action_property_alias_continue.tla",   # #771
     "errors/as_error_except.tla",
     "errors/constraint_numeral.tla",
