@@ -140,7 +140,7 @@ or use `-backend-remove`. `MANYAN_BACKENDS_INDEX` is the URL of the latest
 index, `https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json`
 by default, and the index of release R is `$MANYAN_BACKENDS_RELEASES/R/index.json`,
 the same site's `releases/download` by default. Scratch directories are made
-in `TMPDIR` and in the cache, and removed when the command ends.
+in `TMPDIR` and in the cache, and removed when the command ends, or a SIGTERM, SIGINT or SIGHUP ends it.
 
 ## Options
 
