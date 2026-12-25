@@ -21,6 +21,8 @@ Unreleased:
 - Where an action property fails to evaluate and the next-state action then fails as the step is rerun, the run ends with TLC's positions, counts and exit status (#435).
 - After an action property failed to evaluate, Next's Print did not run again
   as TLC reruns the step (#602).
+- A state holding a union with a set too big to enumerate ended in an unexpected
+  exception as it was printed, not in TLC's fingerprint error (#432).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
