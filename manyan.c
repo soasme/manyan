@@ -36299,9 +36299,10 @@ static TF **eventualities;
 static int neventualities;
 /* Under a view, the state predicates S of the negated property's conjuncts
    []S, which hold on every tableau node. */
-static List view_always;
 /* Without -strict, where the negated property has a tableau, TLC keeps one
    edge back to a state, the first such step's; without one, all. */
+static List view_atoms;   /* under a view, the predicates a successor must satisfy */
+static int tf_has(TF *f, int temporal);
 static int view_first;
 /* The F and G of each -+-> translated, their state predicates at the first
    state: G's can fail there only where F is satisfiable, which a state
@@ -36316,7 +36317,6 @@ static int tf_ht_size, tf_count, tf_no_intern;
 
 static void tf_reset(void) {
     neventualities = 0;
-    view_always = (List){0};
     natoms = 0;
     tf_count = 0;
     nwhiles = 0;
@@ -37950,27 +37950,45 @@ static int real_step_admits(int n, int s, Successors *r, int k) {
     return 1;
 }
 
-/* Collects view_always from the negated property f. */
-static void collect_view_always(TF *f, int always) {
-    if (f->op == TF_AND) collect_view_always(f->a, always), collect_view_always(f->b, always);
-    else if (f->op == TF_ALWAYS) collect_view_always(f->a, 1);
-    else if (f->op == TF_ATOM && always && !f->action) list_add(&view_always, (Value *)f);
+/* The state predicates TLC's tableau holds: those of the negated property
+   but in its conjuncts <>[]A and []<>A, A not temporal, which TLC checks on
+   the graph's edges. */
+static void collect_view_atoms(TF *f, int tableau) {
+    if (!tableau) {
+        if (f->op == TF_AND || f->op == TF_OR) { collect_view_atoms(f->a, 0); collect_view_atoms(f->b, 0); return; }
+        if (((f->op == TF_EVENTUALLY && f->a->op == TF_ALWAYS) || (f->op == TF_ALWAYS && f->a->op == TF_EVENTUALLY)) &&
+            !tf_has(f->a->a, 1)) return;
+    }
+    if (f->op == TF_ATOM) { if (!f->action) list_add(&view_atoms, (Value *)f); return; }
+    if (f->a) collect_view_atoms(f->a, 1);
+    if (f->b) collect_view_atoms(f->b, 1);
+}
+
+static int view_atom(TF *t) {
+    for (int i = 0; i < view_atoms.n; i++) {
+        TF *a = (TF *)view_atoms.v[i];
+        if (a->index == t->index && a->neg == t->neg) return 1;
+    }
+    return 0;
+}
+
+/* Whether the k-th of r's successors satisfies those of the tableau node u;
+   u < 0 asks nothing. */
+static int real_state_admits(int u, Successors *r, int k) {
+    for (int i = 0; u >= 0 && i < tnodes[u].nlits; i++) {
+        TF *t = tnodes[u].lits[i];
+        if (t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && view_atom(t) && (r->holds[(size_t)k * (size_t)natoms + (size_t)t->index] == 2) == t->neg)) return 0;
+    }
+    return 1;
 }
 
 /* Under a view TLC adds a successor's edge only if the successor itself
-   satisfies those, not only the state kept for its view: the first of s's
-   real steps to the state `to`, from step k on, that satisfies them and
-   n's actions, or -1. */
-static int view_step(int n, int s, Successors *r, int to, int k) {
-    for (; k < r->n; k++) {
-        if (r->fp[k] != state_fp(to) || !real_step_admits(n, s, r, k)) continue;
-        int i = 0;
-        for (; i < view_always.n; i++) {
-            TF *t = (TF *)view_always.v[i];
-            if ((r->holds[(size_t)k * (size_t)natoms + (size_t)t->index] == 2) == t->neg) break;
-        }
-        if (i == view_always.n) return k;
-    }
+   satisfies the state predicates of the tableau node the edge goes to, not
+   only the state kept for its view: the first of s's real steps to the
+   state `to`, from step k on, that satisfies u's and n's actions, or -1. */
+static int view_step(int n, int u, int s, Successors *r, int to, int k) {
+    for (; k < r->n; k++)
+        if (r->fp[k] == state_fp(to) && real_step_admits(n, s, r, k) && real_state_admits(u, r, k)) return k;
     return -1;
 }
 
@@ -38280,7 +38298,7 @@ static void pnode_steps(int p, const int *edges, int n, int stutter) {
         for (int k = 0; k < tnodes[t].nsucc; k++) {   /* in TLC's order */
             int u = tnodes[t].succ[k];
             if (!tnode_admits(u, target)) continue;
-            if (view_expr && target != s && view_step(t, s, real_successors(s), target, 0) < 0) continue;
+            if (view_expr && target != s && view_step(t, u, s, real_successors(s), target, 0) < 0) continue;
             if (3 * m + 3 > steps_cap) steps_found = xrealloc(steps_found, sizeof(int) * (size_t)(steps_cap = 2 * steps_cap + 18));
             steps_found[3 * m] = pnode_find(target, u, 1);
             steps_found[3 * m + 1] = action;
@@ -38369,12 +38387,12 @@ static int fair_enabled(Fair *f, int s) { return holds_from(f->enabled, f->c, s,
    same step both (another would make a cycle no behavior takes). Under a
    view the step is one view_step gives, and of those back to s maybe only
    the first (view_first). */
-static int fair_step(Fair *f, int s, int to, int n) {
+static int fair_step(Fair *f, int s, int to, int n, int u) {
     if (to == STUTTER) return 0;
     if (!nsymmetry && !view_expr) return holds_from(f->step, f->c, s, state_values(to));
     Successors *r = real_successors(s);
     if (view_expr) {
-        for (int k = view_step(n, s, r, to, 0); k >= 0; k = view_step(n, s, r, to, k + 1)) {
+        for (int k = view_step(n, u, s, r, to, 0); k >= 0; k = view_step(n, u, s, r, to, k + 1)) {
             if (r->fair[(size_t)k * (size_t)nfairs + (size_t)(f - fairs)]) return 1;
             if (to == s && view_first) break;
         }
@@ -38578,7 +38596,7 @@ static TF *live_negated;   /* the negated property being checked */
    step of its action, or for weak fairness one where it is disabled. */
 static int fair_edge(int f, int p, int k) {
     int to = pnode_act(&pnodes[p], k) == STUTTER ? STUTTER : pnodes[pnodes[p].succ[k]].state;
-    return fair_step(&fairs[f], pnodes[p].state, to, pnodes[p].tnode) || (!fairs[f].strong && !fair_enabled(&fairs[f], pnodes[p].state));
+    return fair_step(&fairs[f], pnodes[p].state, to, pnodes[p].tnode, pnodes[pnodes[p].succ[k]].tnode) || (!fairs[f].strong && !fair_enabled(&fairs[f], pnodes[p].state));
 }
 
 static int accept_component(int *nodes, int n) {
@@ -38606,7 +38624,7 @@ static int accept_component(int *nodes, int n) {
         for (int i = 0; i < n && !step; i++)
             for (int k = 0; k < pnodes[nodes[i]].nsucc && !step; k++)
                 if (in_set(nodes, n, pnodes[nodes[i]].succ[k]))
-                    step = fair_step(fr, pnodes[nodes[i]].state, pnode_act(&pnodes[nodes[i]], k) == STUTTER ? STUTTER : pnodes[pnodes[nodes[i]].succ[k]].state, pnodes[nodes[i]].tnode);
+                    step = fair_step(fr, pnodes[nodes[i]].state, pnode_act(&pnodes[nodes[i]], k) == STUTTER ? STUTTER : pnodes[pnodes[nodes[i]].succ[k]].state, pnodes[nodes[i]].tnode, pnodes[pnodes[nodes[i]].succ[k]].tnode);
         if (step) continue;
         for (int i = 0; i < n; i++) {
             if (fair_enabled(fr, pnodes[nodes[i]].state)) enabled_any = 1;
@@ -39672,7 +39690,8 @@ static TF *live_setup(int p) {
     for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf_again(fair_rest[i], fair_rest_c[i], 0), neg);
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
-    if (view_expr) collect_view_always(neg, 0);
+    view_atoms = (List){0};
+    if (view_expr) collect_view_atoms(neg, 0);
     view_first = view_expr && !strict && tf_tableau(neg);
     atom_cache_reset();
     return live_negated = neg;
@@ -41054,7 +41073,7 @@ static int min_holds(Min *g, TF *f, int s, int e, int to, int w) {
 static int min_fair(Min *g, int s, int to) {
     int c = 0, b = g->nt;
     for (int f = 0; f < nfairs; f++) {
-        int taken = to != s && fair_step(&fairs[f], s, to, 0), on = fair_enabled(&fairs[f], s);
+        int taken = to != s && fair_step(&fairs[f], s, to, 0, -1), on = fair_enabled(&fairs[f], s);
         if (fairs[f].strong) c |= (taken << b) | (on << (b + 1)), b += 2;
         else c |= (taken || !on) << b, b++;
     }
@@ -41316,7 +41335,7 @@ static void min_explain(int *ls, int n, int p) {
         int taken = -1, off = -1;
         for (int i = p; i < n; i++) {
             int s = ls[i], t = i + 1 < n ? ls[i + 1] : ls[p];
-            if (taken < 0 && t != s && fair_step(&fairs[f], s, t, 0)) taken = i;
+            if (taken < 0 && t != s && fair_step(&fairs[f], s, t, 0, -1)) taken = i;
             if (off < 0 && !fair_enabled(&fairs[f], s)) off = i;
         }
         Buf name = {0};
@@ -49779,7 +49798,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);

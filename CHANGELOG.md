@@ -87,6 +87,9 @@ Unreleased:
 - `ToString` and `Assert` showed the pairs of a function made by `@@`, and the
   fields of a record in `Assert`, in the order of the names, where TLC shows
   them as written (#558).
+- Under a VIEW, a property was reported violated by a fair step to a state
+  of the same view that breaks a `[]` under `<>`, as a `~>` negated has;
+  TLC takes no such step (#619).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
