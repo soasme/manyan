@@ -1,5 +1,7 @@
 Unreleased:
 
+- A product with a factor such as [SUBSET (1..33) -> {"z"}], of one element
+  over a huge domain, was an overflow error (#410).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
