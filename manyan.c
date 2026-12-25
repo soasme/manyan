@@ -16463,9 +16463,8 @@ NATIVE(n_tostring) {
 /* TLCEval(v): v as TLC converts it, a set enumerated and a function
    computed (toSetEnum, else toFcnRcd): a tuple, record or [x \in S |-> e]
    becomes a function of its pairs. */
-NATIVE(n_tlceval) {
-    UNUSED;
-    Value *v = a[0];
+NATIVE(n_tlceval) {   /* an evaluation method, as TLC's: an error of its argument is wrapped */
+    Value *v = a ? a[0] : eval(call->args[0], c);
     if (v->kind == V_INTERVAL) return enumerate(v);
     if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
     if (v->kind != V_TUPLE && (v->kind != V_FCN || v->made == MADE_PLAIN)) return v;
@@ -16903,7 +16902,7 @@ static const struct { const char *module, *name; Native fn; const char *ret, *me
     {"Randomization", "RandomSubset", n_randomsubset, J_V, "RandomSubset(" J_V "," J_V ")"},
     {"Randomization", "RandomSetOfSubsets", n_randomsetofsubsets, J_V, "RandomSetOfSubsets(" J_V "," J_V "," J_V ")"},
     {"TLC", "ToString", n_tostring, J_V, "ToString(" J_V ")"},
-    {"TLC", "TLCEval", n_tlceval, J_V, "TLCEval(" J_V ")"},
+    {"TLC", "TLCEval", n_tlceval, J_V, "TLCEval.tlcEval(" J_EVAL ")"},
     {NULL, NULL, NULL, NULL, NULL}};
 
 /* The number of arguments of a native's Java method; an evaluation

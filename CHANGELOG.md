@@ -1,5 +1,6 @@
 Unreleased:
 
+- An error inside TLCEval did not name its Java method, as TLC does (#234).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
