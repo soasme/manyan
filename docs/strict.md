@@ -238,7 +238,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 2 | A function not yet computed, compared with itself | computes it, fails where its body does | as TLC | a value equals itself | equality is reflexive |
 | 3 | An error in a bound's set after an empty one † | reports the error | as TLC | stops at the empty set: `\A` is `TRUE`, `\E` `FALSE` | definitions of `\A`, `\E` and set maps |
 | 4 | `@'` in `[f EXCEPT ![d] = e]` | `@` | as TLC | `(f[d])'` | tlaplus#1521 |
-| 5 | `ENABLED` in an instance † | binds the instance's variable by name | as TLC | §17.8's expansion | §17.8; #170 |
+| 5 | `ENABLED` in an instance † | binds the instance's variable by name; an argument or `LET` that reads it primed keeps its first value | as TLC | §17.8's expansion | §17.8; #170 |
 | 6 | A typed model value, `p_1` | type by its letter; error on other types | as TLC | unequal to every other value | every model value is |
 | 7 | A user module named as a standard one | TLC's Java operators | as TLC | the module's own definitions | the module is what it says |
 | 8 | `[][Next]_v` with a variable missing from `v` † | warns, explores `Next` alone | as TLC | exit 151 | exploring `Next` alone can miss a violation |

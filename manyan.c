@@ -3019,6 +3019,11 @@ static int set_member(Value *v, Value *s) {
         }
         return v->u.i >= s->u.range.lo && v->u.i <= s->u.range.hi;
     case V_LAZY:
+        /* as TLC, a model value is no sequence, function or record */
+        if (v->kind == V_MODEL && (s->lazy == L_SEQ || s->lazy == L_FCNSET || s->lazy == L_RCDSET || s->lazy == L_TIMES)) {
+            if (mv_type(v)) typed_member(v, s);
+            return 0;
+        }
         switch (s->lazy) {
         case L_NAT: case L_INT: case L_STRING:
             if (mv_type(v)) typed_member(v, s);
@@ -3538,6 +3543,7 @@ struct Def {
     int var_index;        /* D_VAR of the root: index in the state, or -1 */
     Value *value;         /* the configured value of a constant or definition */
     Def *replacement;     /* D_CONST or D_OP replaced by an operator of the configuration */
+    Def *unset;           /* a definition the configuration gives a value (D = v), as its module has it */
     int replaced_in;      /* D <- [M] E's M: I!D is E too, as TLC; with D <- E, I!D is D but through unnamed INSTANCEs (replaces) */
     int bad_target;       /* the undefined name the configuration replaces it by */
     int level;            /* 0 constant, 1 state, 2 action, 3 temporal; -1 unknown */
@@ -3738,7 +3744,7 @@ static void lex_space(Lexer *L, int prev_line) {
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f') { lex_advance(L, 1); continue; }
         if (c == '\\' && L->src[L->pos + 1] == '*') {
             int start = L->pos, line = L->line;
-            while (L->src[L->pos] && L->src[L->pos] != '\n') lex_advance(L, 1);
+            while (L->src[L->pos] && L->src[L->pos] != '\n' && L->src[L->pos] != '\r') lex_advance(L, 1);   /* as SANY, a CR ends it */
             if (fmt_mode)
                 PUSH(fmt_comments, nfmt_comments, ((FmtComment){start, L->pos, line, L->line, 0, prev_line && line == prev_line}));
             continue;
@@ -9816,6 +9822,7 @@ static Def *operator_def(Expr *at, int op, Scope *sc) {
 
 static int expr_level(Expr *e), level_bound(Expr *e);
 static int def_level(Def *d);
+static int constant_def(Def *d);
 /* Whether the configuration's replacement of the definition instance call e
    names replaces it: D <- [M] E does; D <- E only where D is a name of the
    root module, brought by unnamed INSTANCEs alone, not I!D. */
@@ -12237,6 +12244,19 @@ static int def_level(Def *d) {
     return l;
 }
 
+/* Whether TLC computes d, of no parameters, as a constant: by its own
+   bound on the level too, which counts the arguments d's operators ignore,
+   as those of TRUE in Naturals' a*b == TRUE. */
+static int constant_def(Def *d) {
+    if (def_level(d)) return 0;
+    if (!d->level_bound) {
+        every_argument = 1;
+        def_level(d);
+        every_argument = 0;
+    }
+    return d->level_bound == 1;
+}
+
 static int max_level(Expr **args, int n);
 
 /* The highest level of the substitutions for the declarations e names,
@@ -12904,6 +12924,13 @@ static Value *kept_value(Env *b) {
      value for the interpreter (fast_interp).
    - a definition's value is kept with the state it was computed in, by
      how it is primed (state_def). */
+static Def enabled_mark;
+/* Whether chain in has an instance of a module, ENABLED's marks aside. */
+static int in_instanced(Inst *in) {
+    while (in && in->def == &enabled_mark) in = in->parent;
+    return in != NULL;
+}
+
 static Value *force(Env *b) {
     if (b->v && !b->stateful) return b->v;
     Value *was = kept_value(b);
@@ -12920,6 +12947,8 @@ static Value *force(Env *b) {
                 b->v = v, b->stateful = MADE_OUTER, b->state = gen_init && gen_target ? snapshot(cur_state) : NULL;
             else b->v = v, b->stateful = MADE_IN, b->made_in = states_now();
         } else if (reads == state_reads) { b->v = v; b->stateful = 0; }
+        else if (!strict && enabled_now && moving != moving_reads && in_instanced(b->ctx_inst)) b->v = v, b->stateful = 0;
+            /* as TLC, which keeps the value a prime first had in ENABLED, through an instance, for its other successors */
         else if (moving == moving_reads && !shifted && cur_state) {   /* no state, as stateless_value: nothing to keep it for */
             b->v = v;
             b->stateful = 1;
@@ -13807,7 +13836,20 @@ static Value *inst_const(Expr *e) {
     return &computed_each_time;
 }
 
+/* As TLC, D = v, but not D = [M] v, leaves D as its module has it behind I!D,
+   for I a named instance: the call e of that, or e. */
+static Expr *as_written(Expr *e) {
+    if (!e->def->unset || e->n) return e;
+    int named = 0;
+    for (int i = 0; i < e->ndefs; i++) named |= e->defs[i]->name != 0;
+    if (!named) return e;
+    Expr *x = NEW(Expr);
+    *x = *e, x->def = e->def->unset, x->value = NULL;
+    return x;
+}
+
 static __attribute__((noinline)) Value *ev_instcall(Expr *e, Ctx c) {
+    e = as_written(e);
     Def *d = e->def;
     if (replaces(e)) return call_def(d, e->args, e->n, c, e);   /* by the configuration, an operator of the root module */
     if (ninst_consts && !e->n) {   /* as TLC computed it as it started */
@@ -14847,14 +14889,19 @@ static Value **copy_values(Value **vs, int n, long *budget) {
 
 static Value *def_value(Def *d, Ctx c);
 static unsigned long effects;   /* the prints, draws, TLCSets and reads of the run so far */
+static unsigned long tlcsets;
+static int precomputing;   /* evaluate_constant's attempt, which TLCSet fails */
 
 /* Constant definition d, computed and kept; whether it had an effect,
-   kept too. */
+   kept too. One whose computing reached a TLCSet, TLC does not keep: it is
+   computed each time (uncached). */
 static __attribute__((noinline)) Value *cache_def(Def *d) {
-    unsigned long seen = effects;
-    d->cache = def_value(d, (Ctx){NULL, NULL});
+    unsigned long seen = effects, sets = tlcsets;
+    Value *v = def_value(d, (Ctx){NULL, NULL});
     d->effectful = effects != seen;
-    return d->cache;
+    if (tlcsets != sets) d->uncached = 1;
+    else d->cache = v;
+    return v;
 }
 
 static int def_scan(Def *d);
@@ -14931,7 +14978,7 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     while (in && in->def == &enabled_mark) in = in->parent;
     if (n == 0 && !in && !d->scoped) {   /* a definition of the spec, computed once if constant */
         if (d->cache) return d->cache;
-        if (def_level(d) == 0 && !keep_lazy && !d->uncached) return cache_def(d);
+        if (constant_def(d) && !keep_lazy && !d->uncached) return cache_def(d);
         if (!c.inst) return state_def(d);
     }
     Env *env = d->scoped ? c.env : NULL;
@@ -14950,6 +14997,7 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
 static __attribute__((noinline)) Value *call_replaced(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     d = d->replacement;
     if (d->effectful) return eval_body(d->body, (Ctx){NULL, NULL});
+    if (!n && d->kind == D_CONST && d->value) return d->value;   /* as TLC, the configuration's, whatever an instance substitutes for it */
     if (!n || d->kind != D_CONST) return call_own(d, args, n, c, call);
     Value *v = decl_value(d, c, call);
     if (v->kind != V_OPER) return v;
@@ -15803,6 +15851,8 @@ NATIVE(n_tlcget) {
 NATIVE(n_tlcset) {
     UNUSED;
     effects++;
+    tlcsets++;
+    if (precomputing) fail("TLCSet, as TLC starts, has no worker to set it for.");
     if (a[0]->kind == V_STR && !strcmp(S(a[0]->u.i), "exit")) {   /* the search stops after this state */
         if (a[1]->kind == V_BOOL && a[1]->u.i) {
             if (in_worker) worker_cannot();
@@ -17494,6 +17544,14 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc) {
             return gen_unchanged(e->def->body, (Ctx){NULL, c.inst}, k, pc);
         }
     }
+    /* An instanced module's definition of one variable, itself or through
+       others: of what the instance substitutes for it. As TLC, one of a tuple
+       is not split, and its primed value is read. */
+    if (e->kind == K_INSTCALL && e->n == 0 && e->def->kind == D_OP && !e->def->native && !replaced_call(e)) {
+        Expr *x = e->def->body;
+        while (x && x->kind == K_CALL && x->n == 0 && x->def->kind == D_OP && !x->def->native && x->def->local != 2) x = x->def->body;
+        if (x && x->kind == K_DECL) return gen_unchanged(e->def->body, instance_ctx(e, c), k, NULL);
+    }
     if (e->kind == X_LET) return gen_unchanged(e->args[0], let_env(e, c), k, pc);
     if (e->kind == K_BOUND) {   /* a parameter: of its argument */
         Env *b = env_find(c.env, e->def);
@@ -17888,7 +17946,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
             eval_depth--;
             return r;
         }
-        if (e->n == 0 && def_level(d) == 0) break;   /* TLC computes it as a constant */
+        if (e->n == 0 && constant_def(d) && !d->uncached) break;   /* TLC computes it as a constant */
         Env *env = NULL;
         for (int i = 0; i < e->n; i++) {
             if (d->params[i]->arity) env = mk_binding(d->params[i], eval_operator_arg(e->args[i], c), env);
@@ -17940,11 +17998,12 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
     case K_INSTCALL: {
         Expr *own = replaced_call(e);
         if (own) return gen(own, (Ctx){c.env, NULL}, k);
+        e = as_written(e);
         if (e->def->kind != D_OP || e->def->native) break;
         /* As a definition of the module, one TLC computes as a constant. */
         int plain = e->n == 0;
         for (int i = 0; i < e->ndefs && plain; i++) plain = e->defs[i]->nparams == 0;
-        if (plain && expr_level(e) == 0) break;
+        if (plain && expr_level(e) == 0 && constant_def(e->def)) break;
         deeper();
         int r = gen(e->def->body, instance_ctx(e, c), k);
         eval_depth--;
@@ -23218,7 +23277,7 @@ static int branches(Expr *e, int depth) {
     case X_CASE: for (int i = 1; i < e->n; i += 2) if (branches(e->args[i], depth)) return 1; return 0;
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
-        if (d->kind != D_OP || d->native || (!e->n && d->local != 2 && def_level(d) == 0)) return 0;   /* a formula */
+        if (d->kind != D_OP || d->native || (!e->n && d->local != 2 && constant_def(d) && !d->uncached)) return 0;   /* a formula */
         return !d->body || branches(d->body, depth + 1);
     }
     default: return 0;
@@ -23329,7 +23388,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if ((b = fenv_find(env, d))) return gen_inline(d, e->args, e->n, b->scope, env);   /* a LET's, its body generated */
         if (d->value) break;   /* the configuration's, D = v */
         if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
-            if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+            if (e->n == 0 && constant_def(d) && !d->uncached) break;   /* computed as a constant */
             return gen_inline(d, e->args, e->n, NULL, env);
         }
         if (!d->native || d->replacement) return NULL;
@@ -23363,7 +23422,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if (d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body) return NULL;
         Inst *in = fast_chain(e), *outer = fast_inst;
         if (!in || !inlinable(d, e->args, e->n)) return NULL;
-        if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+        if (e->n == 0 && constant_def(d) && !d->uncached) break;   /* computed as a constant */
         FEnv *scope = NULL;
         for (int i = 0; i < e->n; i++) {
             FEnv *nb = xcalloc(1, sizeof *nb);
@@ -25785,7 +25844,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
             x->a[0] = ly_int(ly_lower(e->args[0], c, env)), x->a[1] = ly_int(ly_lower(e->args[1], c, env));
             return x;
         }
-        if (e->n == 0 && d->kind == D_OP && !d->native && def_level(d) == 0) return ly_generic(e, c, env);
+        if (e->n == 0 && d->kind == D_OP && !d->native && constant_def(d)) return ly_generic(e, c, env);
         return ly_call(d, e->args, e->n, c, env, e);
     }
     default:
@@ -26485,7 +26544,7 @@ static Ln *ly_stmt(Expr *e, Ctx c, LyEnv *env) {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n) goto guard;
         if (d->local == 2) return ly_let_call(d, e, c, env, ly_stmt);
-        if (e->n == 0 && def_level(d) == 0) goto guard;   /* TLC computes it as a constant */
+        if (e->n == 0 && constant_def(d) && !d->uncached) goto guard;   /* TLC computes it as a constant */
         for (int i = 0; i < e->n; i++) if (d->params[i]->arity) ly_fail();
         LyEnv *inner = NULL;   /* its body sees only its parameters */
         for (int i = 0; i < e->n; i++) {
@@ -32615,7 +32674,7 @@ static void cfg_space(CfgLexer *L) {
     for (;;) {
         const char *s = L->s + L->pos;
         if (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') { L->line += *s == '\n'; L->pos++; continue; }
-        if (s[0] == '\\' && s[1] == '*') { while (L->s[L->pos] && L->s[L->pos] != '\n') L->pos++; continue; }
+        if (s[0] == '\\' && s[1] == '*') { while (L->s[L->pos] && L->s[L->pos] != '\n' && L->s[L->pos] != '\r') L->pos++; continue; }
         if (s[0] == '(' && s[1] == '*') {
             int depth = 0;
             do {
@@ -34515,6 +34574,12 @@ static Expr *spec_call;   /* its call, through the instances the configuration r
 static int literal_def(Expr *e);
 
 static void use_specification(Expr *spec) {
+    if (spec->def->replacement) {   /* Spec <- Other, or the operator Spec names */
+        Expr *to = NEW(Expr);
+        *to = *spec;
+        to->def = spec->def->replacement;
+        spec = to;
+    }
     spec_def = spec->def;
     spec_call = spec;
     Value *v = symbolic_mode || literal_def(spec) ? NULL : constant_value(spec);   /* as TLC, a constant one is its value */
@@ -35008,14 +35073,18 @@ static void evaluate_constant(Def *d) {
     if (d->kind == D_FCN && !d->self && d->local != 2 && def_level(d) == 0 && !sigsetjmp(here, 0)) {
         d->cache = def_value(d, (Ctx){NULL, NULL});   /* TLC keeps a function definition computed in full, if it can be */
     }
-    if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && def_level(d) == 0) {
+    if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && constant_def(d)) {
         /* TLC evaluates one each time where its level bound is not
            constant, as one that fails: seen only where it has an effect
            (TLCGet's); without, it is computed once, if it can be without a
            state (x * 1 is of level 0 by Naturals' a*b == TRUE, and fails) */
         if (level_bound(d->body) && def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) d->uncached = 1;
         else if (sigsetjmp(here, 0)) d->uncached = 1;
-        else call_def(d, NULL, 0, (Ctx){NULL, NULL}, NULL);
+        else {
+            precomputing = 1;
+            call_def(d, NULL, 0, (Ctx){NULL, NULL}, NULL);
+        }
+        precomputing = 0;
     }
     eval_restore(s);
 }
@@ -35606,6 +35675,10 @@ static int setup_model(void) {
             }
             if (it->op == '=' && it->args) d->value = table_add(d, it);
             else if (it->op == '=') {
+                if (d->kind == D_OP && !d->native && !d->nparams && !d->unset && !it->module) {   /* [M]'s is for I!D too */
+                    d->unset = NEW(Def);
+                    *d->unset = *d;
+                }
                 d->value = it->value;
                 if (d->kind == D_OP && !d->native && !d->nparams && d->value->kind == V_BOOL) {   /* so an action or a formula is it, wherever it is taken apart */
                     Expr *b = NEW(Expr);
@@ -49126,7 +49199,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
