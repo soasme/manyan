@@ -35801,6 +35801,12 @@ static int setup_model(void) {
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
             /* As TLC: an undefined name is reported, any other error as no set of functions. */
+            if (root_sym(it->name) && root_sym(it->name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
+                Buf m = {0};
+                buf_printf(&m, "The symmetry function %s must specify a set of permutations.\n", S(it->name));
+                print_exception("java.lang.RuntimeException", ": ", m.s);
+                stop(MANYAN_ERROR);
+            }
             sigjmp_buf here;
             handler = &here;
             if (sigsetjmp(here, 0)) {

@@ -1,5 +1,6 @@
 Unreleased:
 
+- SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
