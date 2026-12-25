@@ -10830,6 +10830,13 @@ static void resolve_label(Label *l, Scope *sc, Scope *bounds, Expr *at) {
     l->defs = defs;
 }
 
+/* Why a label may not be here, if it may not, as SANY. */
+static const char *label_refusal(void) {
+    return !in_def_body ? "Label not in definition or proof step."
+         : in_def_body == 2 ? "Label not allowed within scope of declaration in nested ASSUME/PROVE."
+         : except_fcn && !strict ? "Labels inside EXCEPT clauses are not yet implemented." : NULL;
+}
+
 static void resolve_expr(Expr *e, Scope *sc) {
     too_deep_if_low();
     if (!e->label || e->label->defs) {
@@ -10837,10 +10844,7 @@ static void resolve_expr(Expr *e, Scope *sc) {
         return;
     }
     Expr *at = label_span(e);   /* the label's span, taken before its expression may be left unresolved */
-    /* as SANY, an illegal label's expression is left unresolved */
-    const char *bad = !in_def_body ? "Label not in definition or proof step."
-                    : in_def_body == 2 ? "Label not allowed within scope of declaration in nested ASSUME/PROVE."
-                    : except_fcn && !strict ? "Labels inside EXCEPT clauses are not yet implemented." : NULL;   /* as SANY */
+    const char *bad = label_refusal();   /* as SANY, an illegal label's expression is left unresolved */
     if (bad) {
         semantic_note(at, "%s", bad);
         unresolved(e);
@@ -11092,7 +11096,11 @@ static Scope *resolve_assume(Expr *e, Scope *sc, int nested) {
     int saved_in_def = in_def_body;
     for (int i = 0; i < e->n - 1; i++) {
         Expr *x = e->args[i];
-        if (x->kind == X_ASSUMEPROVE) resolve_assume(x, sc, 1);
+        if (x->kind == X_ASSUMEPROVE) {
+            const char *bad = x->label ? label_refusal() : NULL;
+            if (bad) semantic_note(label_span(x), "%s", bad), unresolved(x);
+            else resolve_assume(x, sc, 1);
+        }
         else if (x->kind != X_NEW) resolve_expr(x, sc);
         else {
             if (x->n) resolve_expr(x->args[0], sc);

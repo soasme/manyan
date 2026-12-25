@@ -17,6 +17,8 @@ Unreleased:
   refuses it (#444).
 - -lint accepted a selector of an update of EXCEPT, as `E!2`, where SANY refuses it
   (#445).
+- -lint accepted a label on a nested ASSUME ... PROVE where a label is not allowed,
+  where SANY refuses it (#446).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
