@@ -42,3 +42,4 @@ which is built on Manyan.
 model checkers against TLC and keeps a record of what it finds in each one.
 Manyan is one of the checkers it runs, and its findings are in
 [findings/manyan](https://github.com/tlaplus/model-checker-hardening/tree/main/findings/manyan).
+A line for the CI test.
