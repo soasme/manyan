@@ -34384,6 +34384,7 @@ static Expr *rescope(Expr *scope, Expr *part) {
     d->part = 1;
     d->copied = scope->def;
     d->level = -1;
+    d->level_mask = 0, d->level_bound = 0;   /* the part's own: it may use fewer of the arguments */
     d->cache = NULL;
     e->def = d;
     return e;
@@ -34421,6 +34422,22 @@ static int constant_conjunct(Expr *e, Expr *call, const char *as) {
     return 1;
 }
 
+/* h(x), a part of e's definition: where h is e's parameter and its argument
+   names an operator, the call of that operator; else NULL. */
+static Expr *applied_param(Expr *e, Expr *part) {
+    if (part->kind != K_PARAMCALL || e->kind != K_CALL) return NULL;
+    int j = e->n - 1;
+    while (j >= 0 && e->def->params[j] != part->def) j--;
+    Expr *a = j < 0 ? NULL : e->args[j];
+    if (!a || !(a->kind == X_OPREF || a->kind == X_LAMBDA || (a->kind == K_CALL && !a->n))) return NULL;
+    Def *q = a->def->replacement ? a->def->replacement : a->def;
+    if (q->kind != D_OP || q->native || q->nparams != part->n) return NULL;
+    Expr *c = NEW(Expr);
+    *c = *part;
+    c->kind = K_CALL, c->def = q, c->made = 1;
+    return c;
+}
+
 static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
     Expr *own = e->n ? NULL : replaced_call(e);
     if (own) { conjuncts(own, NULL, out, n, spec); return; }
@@ -34454,7 +34471,7 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
     }
     int scope = (e->kind == K_CALL && e->n && e->def->kind == D_OP && !e->def->native && !e->def->replacement &&
                  e->def->nparams == e->n) || e->kind == X_LET;
-    if (spec && scope && expr_level(e) > 1 && eval_depth < 5000) {
+    if (spec && scope && (spec > 1 || expr_level(e) > 1) && eval_depth < 5000) {
         Expr **parts = NULL;
         int m = 0, same = 1;
         eval_depth++;
@@ -34466,6 +34483,12 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
             while (j >= 0 && e->def->params[j] != parts[i]->def) j--;
             if (j >= 0) {   /* a parameter: its argument, where the call is */
                 conjuncts(e->args[j], call, out, n, spec);
+                continue;
+            }
+            Expr *applied = spec ? applied_param(e, parts[i]) : NULL;
+            if (applied) {
+                /* 2: a parameter's call reads as level 0 in its definition */
+                conjuncts(rescope(e, applied), call, out, n, 2);
                 continue;
             }
             *out = xrealloc(*out, sizeof(Expr *) * (size_t)(*n + 2));
