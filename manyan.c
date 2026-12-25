@@ -20940,6 +20940,22 @@ static int count_possible(Check *c, Value *v) {
     return 1;
 }
 
+/* Puts the counts where TLC keeps them, each worker's register
+   "s:_possible", which _Possible's _Counts sums for a POSTCONDITION:
+   here all counted by the first, the others' 0. */
+static void register_possibles(void) {
+    int64_t key = register_id(mk_str(intern("s:_possible")));
+    for (int w = 0, n = npossibles ? (registers_of(0), nregisters) : 0; w < n; w++) {
+        List keys = {0}, vals = {0};
+        for (int j = 0; j < npossibles; j++)
+            if (possible_counts[j] >= 0) list_add(&keys, mk_str(possibles[j].name)), list_add(&vals, mk_int(w ? 0 : possible_counts[j]));
+        if (!keys.n) return;
+        Buf *b = register_in(&registers[w], key, 1);
+        b->n = 0;
+        encode(b, mk_fcn_from(&keys, &vals));
+    }
+}
+
 /* TLC's check of the _POSSIBLE predicates, after the POSTCONDITIONs: at
    the first never witnessed, it prints the counts and fails. */
 static int check_possibles(void) {
@@ -21002,6 +21018,7 @@ static int check_posts(int after_error) {
     handler = &here;
     checking_posts = 1;
     as_worker = 0;   /* the checker's, after an error in a worker too */
+    if (nposts) register_possibles();
     for (int i = 0, written = !te_spec; i <= nposts && !status; i++) {
         if (!written && (i == nposts || !posts[i].module)) {   /* TLC's own, after the command line's */
             written = 1;
