@@ -297,122 +297,35 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>. x \in S -/
 def claim_Two_1 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- <1>. x = x -/
 def claim_Two_1_u2 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "=" [.name "x", .name "x"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "=" [.name "x", .name "x"]))
 
 /-- <1> QED of THEOREM \A S : \A x \in S : x \in S -/
 def claim_Two_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- <1>. SUFFICES \E y \in S : y = x -/
 def claim_Wit_1 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op
-      "=>"
-      [.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op "=" [.name "y", .name "x"]),
-       .bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op "=" [.name "y", .name "x"])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"]), .bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"])]))
 
 /-- <1>. WITNESS x -/
 def claim_Wit_1_u2 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- <1> QED of THEOREM \A S : \A x \in S : \E y \in S : y = x -/
 def claim_Wit_1_u2_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.bind
-      (.all)
-      "y"
-      (.op "{}" [.name "x"])
-      (.op "=" [.name "y", .name "x"])))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.bind (.all) "y" (.op "{}" [.name "x"]) (.op "=" [.name "y", .name "x"])))
 
 /-- QED of THEOREM \A S : \A x \in S : \E y \in S : y = x -/
 def claim_Wit_1_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.bind
-      (.ex)
-      "y"
-      (.name "S")
-      (.op "=" [.name "y", .name "x"])))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"])))
 
 /-- QED of THEOREM \A S : \A x \in S : \E y \in S : y = x -/
 def claim_Wit_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.bind
-      (.ex)
-      "y"
-      (.name "S")
-      (.op "=" [.name "y", .name "x"])))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"])))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -467,11 +380,7 @@ theorem Two_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Wit_1 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wit_1 { cur := s, nxt := t }) :=
-  self_imp M c [Hyp.new "S" (.name "$any"), Hyp.new "x" (.name "S")] (.bind
-  (.ex)
-  "y"
-  (.name "S")
-  (.op "=" [.name "y", .name "x"])) (by decide +kernel)
+  self_imp M c [Hyp.new "S" (.name "$any"), Hyp.new "x" (.name "S")] (.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"])) (by decide +kernel)
 
 set_option maxHeartbeats 4000000 in
 theorem Wit_1_u2 {U : Type} (M : Model U) (c : Consts U)
@@ -497,15 +406,7 @@ theorem Wit_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Wit_1 : ∀ s t, M.holds (M.den (S M c) claim_Wit_1 { cur := s, nxt := t }))
     (h_Wit_1_qed : ∀ s t, M.holds (M.den (S M c) claim_Wit_1_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Wit_qed { cur := s, nxt := t }) :=
-  mp M c [Hyp.new "S" (.name "$any"), Hyp.new "x" (.name "S")] (.bind
-  (.ex)
-  "y"
-  (.name "S")
-  (.op "=" [.name "y", .name "x"])) (.bind
-  (.ex)
-  "y"
-  (.name "S")
-  (.op "=" [.name "y", .name "x"])) (by decide +kernel) h_Wit_1 h_Wit_1_qed
+  mp M c [Hyp.new "S" (.name "$any"), Hyp.new "x" (.name "S")] (.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"])) (.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .name "x"])) (by decide +kernel) h_Wit_1 h_Wit_1_qed
 
 /-- Wit, of its steps, in the module's definitions. -/
 theorem Wit_steps {U : Type} (M : Model U) (c : Consts U)

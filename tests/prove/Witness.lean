@@ -19,41 +19,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("One", [], .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.bind
-    (.ex)
-    "m"
-    (.name "Nat")
-    (.op "=" [.name "m", .name "n"]))),
-      ("Two", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])),
-      ("Any", [], .bind
-  (.ex)
-  "x"
-  (.name "$any")
-  (.op "=" [.name "x", .int 7]))] }
+      ("One", [], .bind (.all) "n" (.name "Nat") (.bind (.ex) "m" (.name "Nat") (.op "=" [.name "m", .name "n"]))),
+      ("Two", [], .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])),
+      ("Any", [], .bind (.ex) "x" (.name "$any") (.op "=" [.name "x", .int 7]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -130,51 +98,19 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- One == \A n \in Nat : \E m \in Nat : m = n -/
 theorem «lookup_One» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "One" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.bind
-    (.ex)
-    "m"
-    (.name "Nat")
-    (.op "=" [.name "m", .name "n"]))))) :=
+    (S M c).lookup "One" = some (.exp (M.den (S M c) (.bind (.all) "n" (.name "Nat") (.bind (.ex) "m" (.name "Nat") (.op "=" [.name "m", .name "n"]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Two == \A S : 1 \in S => \E x \in S : \E y \in S : x \in S /\ y \in S -/
 theorem «lookup_Two» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Two" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])))) :=
+    (S M c).lookup "Two" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Any == \E x : x = 7 -/
 theorem «lookup_Any» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Any" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "x"
-  (.name "$any")
-  (.op "=" [.name "x", .int 7])))) :=
+    (S M c).lookup "Any" = some (.exp (M.den (S M c) (.bind (.ex) "x" (.name "$any") (.op "=" [.name "x", .int 7])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -392,243 +328,55 @@ theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>2. WITNESS n -/
 def claim_One_12 : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "\\in" [.name "n", .name "Nat"])
+  .bind (.all) "n" (.name "Nat") (.op "\\in" [.name "n", .name "Nat"])
 
 /-- <1> QED of THEOREM \A n \in Nat : \E m \in Nat : m = n -/
 def claim_One_12_qed : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.bind
-    (.all)
-    "m"
-    (.op "{}" [.name "n"])
-    (.op "=" [.name "m", .name "n"]))
+  .bind (.all) "n" (.name "Nat") (.bind (.all) "m" (.op "{}" [.name "n"]) (.op "=" [.name "m", .name "n"]))
 
 /-- QED of THEOREM \A n \in Nat : \E m \in Nat : m = n -/
 def claim_One_qed : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.bind
-    (.ex)
-    "m"
-    (.name "Nat")
-    (.op "=" [.name "m", .name "n"]))
+  .bind (.all) "n" (.name "Nat") (.bind (.ex) "m" (.name "Nat") (.op "=" [.name "m", .name "n"]))
 
 /-- <1>1. SUFFICES \E x \in S : \E y \in S : x \in S /\ y \in S -/
 def claim_Two_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.op "\\in" [.int 1, .name "S"],
-        .bind
-          (.ex)
-          "x"
-          (.name "S")
-          (.bind
-            (.ex)
-            "y"
-            (.name "S")
-            (.op
-              "/\\"
-              [.op
-                 "\\in"
-                 [.name "x", .name "S"],
-               .op
-                 "\\in"
-                 [.name "y", .name "S"]]))]),
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.op "\\in" [.int 1, .name "S"],
-        .bind
-          (.ex)
-          "x"
-          (.name "S")
-          (.bind
-            (.ex)
-            "y"
-            (.name "S")
-            (.op
-              "/\\"
-              [.op
-                 "\\in"
-                 [.name "x", .name "S"],
-               .op
-                 "\\in"
-                 [.name "y", .name "S"]]))])]
+  .op "=>" [.bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))]), .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])]
 
 /-- <1>2. WITNESS 1 -/
 def claim_Two_12 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .op "\\in" [.int 1, .name "S"]])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .op "\\in" [.int 1, .name "S"]])
 
 /-- <1>2w. WITNESS 1 -/
 def claim_Two_12w : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.all)
-       "x"
-       (.op "{}" [.int 1])
-       (.op "\\in" [.int 1, .name "S"])])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.all) "x" (.op "{}" [.int 1]) (.op "\\in" [.int 1, .name "S"])])
 
 /-- <1>3. 1 \in S -/
 def claim_Two_13 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.all)
-       "x"
-       (.op "{}" [.int 1])
-       (.bind
-         (.all)
-         "y"
-         (.op "{}" [.int 1])
-         (.op "\\in" [.int 1, .name "S"]))])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 1]) (.op "\\in" [.int 1, .name "S"]))])
 
 /-- <1> QED of THEOREM \A S : 1 \in S => \E x \in S : \E y \in S : x \in S /\ y \in S -/
 def claim_Two_12w_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.all)
-       "x"
-       (.op "{}" [.int 1])
-       (.bind
-         (.all)
-         "y"
-         (.op "{}" [.int 1])
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 1]) (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])
 
 /-- QED of THEOREM \A S : 1 \in S => \E x \in S : \E y \in S : x \in S /\ y \in S -/
 def claim_Two_12_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.all)
-       "x"
-       (.op "{}" [.int 1])
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])
 
 /-- QED of THEOREM \A S : 1 \in S => \E x \in S : \E y \in S : x \in S /\ y \in S -/
 def claim_Two_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])
 
 /-- QED of THEOREM \A S : 1 \in S => \E x \in S : \E y \in S : x \in S /\ y \in S -/
 def claim_Two_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])
 
 /-- <1> QED of THEOREM \E x : x = 7 -/
 def claim_Any_11_qed : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.op "{}" [.int 7])
-  (.op "=" [.name "x", .int 7])
+  .bind (.all) "x" (.op "{}" [.int 7]) (.op "=" [.name "x", .int 7])
 
 /-- QED of THEOREM \E x : x = 7 -/
 def claim_Any_qed : Expr :=
-  .bind
-  (.ex)
-  "x"
-  (.name "$any")
-  (.op "=" [.name "x", .int 7])
+  .bind (.ex) "x" (.name "$any") (.op "=" [.name "x", .int 7])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -684,27 +432,7 @@ theorem One_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Two_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])) (by decide +kernel)
 
 theorem Two_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
@@ -737,10 +465,7 @@ theorem Two_12_qed {U : Type} (M : Model U) (c : Consts U)
     ∀ s t, M.holds (M.den (S M c) claim_Two_12_qed { cur := s, nxt := t }) :=
   fun s t => closeE_witness (M := M) h (ρ := S M c) (hs := [Hyp.new "S" (.name "$any"),
  Hyp.fact (.op "\\in" [.int 1, .name "S"]),
- Hyp.new "x" (.op "{}" [.int 1])]) (x := "y") (d := .int 1) (p := .op
-  "/\\"
-  [.op "\\in" [.name "x", .name "S"],
-   .op "\\in" [.name "y", .name "S"]]) (a := (.name "S") ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_Two_12w s t) (h_Two_12w_qed s t)
+ Hyp.new "x" (.op "{}" [.int 1])]) (x := "y") (d := .int 1) (p := .op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]) (a := (.name "S") ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_Two_12w s t) (h_Two_12w_qed s t)
 
 theorem Two_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -748,61 +473,14 @@ theorem Two_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Two_12_qed : ∀ s t, M.holds (M.den (S M c) claim_Two_12_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_11_qed { cur := s, nxt := t }) :=
   fun s t => closeE_witness (M := M) h (ρ := S M c) (hs := [Hyp.new "S" (.name "$any"),
- Hyp.fact (.op "\\in" [.int 1, .name "S"])]) (x := "x") (d := .int 1) (p := .bind
-  (.ex)
-  "y"
-  (.name "S")
-  (.op
-    "/\\"
-    [.op "\\in" [.name "x", .name "S"],
-     .op "\\in" [.name "y", .name "S"]])) (a := (.name "S") ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_Two_12 s t) (h_Two_12_qed s t)
+ Hyp.fact (.op "\\in" [.int 1, .name "S"])]) (x := "x") (d := .int 1) (p := .bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]])) (a := (.name "S") ) (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ ["=>", "\\in", "{}"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ (h_Two_12 s t) (h_Two_12_qed s t)
 
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Two_11 : ∀ s t, M.holds (M.den (S M c) claim_Two_11 { cur := s, nxt := t }))
     (h_Two_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Two_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.int 1, .name "S"],
-     .bind
-       (.ex)
-       "x"
-       (.name "S")
-       (.bind
-         (.ex)
-         "y"
-         (.name "S")
-         (.op
-           "/\\"
-           [.op "\\in" [.name "x", .name "S"],
-            .op
-              "\\in"
-              [.name "y", .name "S"]]))])) (by decide +kernel) h_Two_11 h_Two_11_qed
+  mp M c [] (.bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])) (.bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.int 1, .name "S"], .bind (.ex) "x" (.name "S") (.bind (.ex) "y" (.name "S") (.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "y", .name "S"]]))])) (by decide +kernel) h_Two_11 h_Two_11_qed
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)

@@ -19,23 +19,8 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Each", [], .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])),
-      ("Both", [], .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]])] }
+      ("Each", [], .bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])),
+      ("Both", [], .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -111,28 +96,13 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Each == \A n \in Nat : n < 2 -/
 theorem «lookup_Each» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Each" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])))) :=
+    (S M c).lookup "Each" = some (.exp (M.den (S M c) (.bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Both == (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 theorem «lookup_Both» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]))) :=
+    (S M c).lookup "Both" = some (.exp (M.den (S M c) (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -342,176 +312,39 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. PICK x, y -/
 def claim_Each_11 : Expr :=
-  .bind
-  (.ex)
-  "x"
-  (.op "{}" [.int 1])
-  (.bind
-    (.ex)
-    "y"
-    (.op "{}" [.int 2])
-    (.op "<" [.name "y", .name "x"]))
+  .bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "y", .name "x"]))
 
 /-- <1> QED of THEOREM \A n \in Nat : n < 2 -/
 def claim_Each_11_qed : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.op "{}" [.int 1])
-  (.bind
-    (.all)
-    "y"
-    (.op "{}" [.int 2])
-    (.op
-      "=>"
-      [.op "<" [.name "y", .name "x"],
-       .bind
-         (.all)
-         "n"
-         (.name "Nat")
-         (.op "<" [.name "n", .int 2])]))
+  .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 2]) (.op "=>" [.op "<" [.name "y", .name "x"], .bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])]))
 
 /-- QED of THEOREM \A n \in Nat : n < 2 -/
 def claim_Each_qed : Expr :=
-  .bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])
+  .bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])
 
 /-- <1>1. SUFFICES 1 = 2 -/
 def claim_Both_11 : Expr :=
-  .op
-  "=>"
-  [.op
-     "=>"
-     [.bind
-        (.ex)
-        "x"
-        (.op "{}" [.int 1])
-        (.bind
-          (.ex)
-          "y"
-          (.op "{}" [.int 2])
-          (.op "<" [.name "x", .name "y"])),
-      .op "=" [.int 1, .int 2]],
-   .op
-     "=>"
-     [.bind
-        (.ex)
-        "x"
-        (.op "{}" [.int 1])
-        (.bind
-          (.ex)
-          "y"
-          (.op "{}" [.int 2])
-          (.op "<" [.name "x", .name "y"])),
-      .op "=" [.int 1, .int 2]]]
+  .op "=>" [.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]], .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]]
 
 /-- <1>2. PICK x, y -/
 def claim_Both_12 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"]))]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"]))]
 
 /-- <1>3. y = 1 -/
 def claim_Both_13 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .bind
-     (.all)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.all)
-       "y"
-       (.op "{}" [.int 2])
-       (.op
-         "=>"
-         [.op "<" [.name "x", .name "y"],
-          .op "=" [.name "y", .int 1]]))]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 2]) (.op "=>" [.op "<" [.name "x", .name "y"], .op "=" [.name "y", .int 1]]))]
 
 /-- <1> QED of THEOREM (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 def claim_Both_12_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .bind
-     (.all)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.all)
-       "y"
-       (.op "{}" [.int 2])
-       (.op
-         "=>"
-         [.op "<" [.name "x", .name "y"],
-          .op "=" [.int 1, .int 2]]))]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .bind (.all) "x" (.op "{}" [.int 1]) (.bind (.all) "y" (.op "{}" [.int 2]) (.op "=>" [.op "<" [.name "x", .name "y"], .op "=" [.int 1, .int 2]]))]
 
 /-- QED of THEOREM (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 def claim_Both_11_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]
 
 /-- QED of THEOREM (\E x \in {1} : \E y \in {2} : x < y) => 1 = 2 -/
 def claim_Both_qed : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]
+  .op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -549,11 +382,7 @@ theorem Each_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Each_11 : ∀ s t, M.holds (M.den (S M c) claim_Each_11 { cur := s, nxt := t }))
     (h_Each_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Each_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Each_qed { cur := s, nxt := t }) :=
-  pick M c [] [("x", .op "{}" [.int 1]), ("y", .op "{}" [.int 2])] (.op "<" [.name "y", .name "x"]) (.bind
-  (.all)
-  "n"
-  (.name "Nat")
-  (.op "<" [.name "n", .int 2])) (by decide +kernel) (by decide +kernel) h_Each_11 h_Each_11_qed
+  pick M c [] [("x", .op "{}" [.int 1]), ("y", .op "{}" [.int 2])] (.op "<" [.name "y", .name "x"]) (.bind (.all) "n" (.name "Nat") (.op "<" [.name "n", .int 2])) (by decide +kernel) (by decide +kernel) h_Each_11 h_Each_11_qed
 
 /-- Each, of its steps, in the module's definitions. -/
 theorem Each_steps {U : Type} (M : Model U) (c : Consts U)
@@ -571,32 +400,13 @@ theorem Each_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Both_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]) (by decide +kernel)
+  self_imp M c [] (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]) (by decide +kernel)
 
 theorem Both_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Both_11 : ∀ s t, M.holds (M.den (S M c) claim_Both_11 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_12 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.ex)
-  "x"
-  (.op "{}" [.int 1])
-  (.bind
-    (.ex)
-    "y"
-    (.op "{}" [.int 2])
-    (.op "<" [.name "x", .name "y"]))) (by decide +kernel)
+  self_imp M c [] (.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"]))) (by decide +kernel)
 
 set_option maxHeartbeats 4000000 in
 theorem Both_13 {U : Type} (M : Model U) (c : Consts U)
@@ -633,29 +443,7 @@ theorem Both_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Both_11 : ∀ s t, M.holds (M.den (S M c) claim_Both_11 { cur := s, nxt := t }))
     (h_Both_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Both_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Both_qed { cur := s, nxt := t }) :=
-  mp M c [] (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]) (.op
-  "=>"
-  [.bind
-     (.ex)
-     "x"
-     (.op "{}" [.int 1])
-     (.bind
-       (.ex)
-       "y"
-       (.op "{}" [.int 2])
-       (.op "<" [.name "x", .name "y"])),
-   .op "=" [.int 1, .int 2]]) (by decide +kernel) h_Both_11 h_Both_11_qed
+  mp M c [] (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]) (.op "=>" [.bind (.ex) "x" (.op "{}" [.int 1]) (.bind (.ex) "y" (.op "{}" [.int 2]) (.op "<" [.name "x", .name "y"])), .op "=" [.int 1, .int 2]]) (by decide +kernel) h_Both_11 h_Both_11_qed
 
 /-- Both, of its steps, in the module's definitions. -/
 theorem Both_steps {U : Type} (M : Model U) (c : Consts U)

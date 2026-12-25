@@ -19,121 +19,16 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Plain", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))),
-      ("Two", [], .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])),
-      ("Bad", [], .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])),
-      ("Cases", [], .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])),
-      ("Cases2", [], .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]])),
-      ("Pick", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])),
-      ("PickBad", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])),
-      ("Take", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op
-      "\\in"
-      [.name "x",
-       .op
-         "\\cup"
-         [.name "S", .op "{}" [.int 1]]]))),
-      ("Have", [], .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])),
-      ("HaveBad", [], .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]]))] }
+      ("Plain", [], .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))),
+      ("Two", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])),
+      ("Bad", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])),
+      ("Cases", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])),
+      ("Cases2", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])),
+      ("Pick", [], .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])),
+      ("PickBad", [], .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])),
+      ("Take", [], .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .op "\\cup" [.name "S", .op "{}" [.int 1]]]))),
+      ("Have", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])),
+      ("HaveBad", [], .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -217,166 +112,61 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Plain == \A S : \A T : S \subseteq T => \A x \in S : x \in T -/
 theorem «lookup_Plain» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Plain" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))))) :=
+    (S M c).lookup "Plain" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Two == \A p \in {1, 2} : p # 1 => p = 2 -/
 theorem «lookup_Two» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Two" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])))) :=
+    (S M c).lookup "Two" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Bad == \A p \in {1, 2, 3} : p # 1 => p = 2 -/
 theorem «lookup_Bad» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Bad" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])))) :=
+    (S M c).lookup "Bad" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Cases == \A p \in {1, 2, 3} : p # 2 => p = 1 \/ p = 3 -/
 theorem «lookup_Cases» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cases" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])))) :=
+    (S M c).lookup "Cases" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Cases2 == \A p \in {1, 2, 3} : p = 1 \/ p = 3 -/
 theorem «lookup_Cases2» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cases2" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]])))) :=
+    (S M c).lookup "Cases2" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Pick == \A S : (\E y \in S : y = 3) => 3 \in S -/
 theorem «lookup_Pick» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Pick" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])))) :=
+    (S M c).lookup "Pick" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- PickBad == \A S : (\E y \in S : y = 3) => 3 \in S -/
 theorem «lookup_PickBad» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "PickBad" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])))) :=
+    (S M c).lookup "PickBad" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Take == \A S : \A x \in S : x \in S \cup {1} -/
 theorem «lookup_Take» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Take" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op
-      "\\in"
-      [.name "x",
-       .op
-         "\\cup"
-         [.name "S", .op "{}" [.int 1]]]))))) :=
+    (S M c).lookup "Take" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .op "\\cup" [.name "S", .op "{}" [.int 1]]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- Have == \A p \in {1, 2} : p # 1 => p = 2 -/
 theorem «lookup_Have» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Have" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])))) :=
+    (S M c).lookup "Have" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- HaveBad == \A p \in {1, 2} : p # 1 => p = 2 -/
 theorem «lookup_HaveBad» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "HaveBad" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])))) :=
+    (S M c).lookup "HaveBad" = some (.exp (M.den (S M c) (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
@@ -602,696 +392,151 @@ theorem none_9 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. SUFFICES x \in T -/
 def claim_Plain_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.bind
-       (.all)
-       "T"
-       (.name "$any")
-       (.op
-         "=>"
-         [.op
-            "\\subseteq"
-            [.name "S", .name "T"],
-          .bind
-            (.all)
-            "x"
-            (.name "S")
-            (.op
-              "\\in"
-              [.name "x", .name "T"])])),
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.bind
-       (.all)
-       "T"
-       (.name "$any")
-       (.op
-         "=>"
-         [.op
-            "\\subseteq"
-            [.name "S", .name "T"],
-          .bind
-            (.all)
-            "x"
-            (.name "S")
-            (.op
-              "\\in"
-              [.name "x", .name "T"])]))]
+  .op "=>" [.bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])])), .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))]
 
 /-- <1>2. x \in T -/
 def claim_Plain_12 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))
 
 /-- <1> QED of THEOREM \A S : \A T : S \subseteq T => \A x \in S : x \in T -/
 def claim_Plain_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))
 
 /-- QED of THEOREM \A S : \A T : S \subseteq T => \A x \in S : x \in T -/
 def claim_Plain_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))
 
 /-- <1>1. SUFFICES \A p \in {1, 2} : p = 1 \/ p = 2 -/
 def claim_Two_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "p"
-     (.op "{}" [.int 1, .int 2])
-     (.op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 2]]),
-   .bind
-     (.all)
-     "p"
-     (.op "{}" [.int 1, .int 2])
-     (.op
-       "=>"
-       [.op "#" [.name "p", .int 1],
-        .op "=" [.name "p", .int 2]])]
+  .op "=>" [.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 2]]), .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])]
 
 /-- <1> QED of THEOREM \A p \in {1, 2} : p # 1 => p = 2 -/
 def claim_Two_11_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- QED of THEOREM \A p \in {1, 2} : p # 1 => p = 2 -/
 def claim_Two_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- <1>1. SUFFICES \A p \in {1, 2, 3} : p \in {1, 2, 3} -/
 def claim_Bad_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "p"
-     (.op
-       "{}"
-       [.int 1, .int 2, .int 3])
-     (.op
-       "\\in"
-       [.name "p",
-        .op
-          "{}"
-          [.int 1, .int 2, .int 3]]),
-   .bind
-     (.all)
-     "p"
-     (.op
-       "{}"
-       [.int 1, .int 2, .int 3])
-     (.op
-       "=>"
-       [.op "#" [.name "p", .int 1],
-        .op "=" [.name "p", .int 2]])]
+  .op "=>" [.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]]), .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])]
 
 /-- <1> QED of THEOREM \A p \in {1, 2, 3} : p # 1 => p = 2 -/
 def claim_Bad_11_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]])
 
 /-- QED of THEOREM \A p \in {1, 2, 3} : p # 1 => p = 2 -/
 def claim_Bad_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- <1>1. SUFFICES p = 1 \/ p = 3 -/
 def claim_Cases_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "p"
-     (.op
-       "{}"
-       [.int 1, .int 2, .int 3])
-     (.op
-       "=>"
-       [.op "#" [.name "p", .int 2],
-        .op
-          "\\/"
-          [.op "=" [.name "p", .int 1],
-           .op "=" [.name "p", .int 3]]]),
-   .bind
-     (.all)
-     "p"
-     (.op
-       "{}"
-       [.int 1, .int 2, .int 3])
-     (.op
-       "=>"
-       [.op "#" [.name "p", .int 2],
-        .op
-          "\\/"
-          [.op "=" [.name "p", .int 1],
-           .op "=" [.name "p", .int 3]]])]
+  .op "=>" [.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]]), .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])]
 
 /-- <1>2. CASE p = 1 -/
 def claim_Cases_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "=>"
-       [.op "=" [.name "p", .int 1],
-        .op
-          "\\/"
-          [.op "=" [.name "p", .int 1],
-           .op "=" [.name "p", .int 3]]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "=>" [.op "=" [.name "p", .int 1], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]]])
 
 /-- <1>3. CASE p = 3 -/
 def claim_Cases_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "=>"
-       [.op "=" [.name "p", .int 3],
-        .op
-          "\\/"
-          [.op "=" [.name "p", .int 1],
-           .op "=" [.name "p", .int 3]]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "=>" [.op "=" [.name "p", .int 3], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]]])
 
 /-- <1> QED of THEOREM \A p \in {1, 2, 3} : p # 2 => p = 1 \/ p = 3 -/
 def claim_Cases_11_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])
 
 /-- QED of THEOREM \A p \in {1, 2, 3} : p # 2 => p = 1 \/ p = 3 -/
 def claim_Cases_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])
 
 /-- <1>1. SUFFICES p = 1 \/ p = 3 -/
 def claim_Cases2_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "p"
-     (.op
-       "{}"
-       [.int 1, .int 2, .int 3])
-     (.op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]),
-   .bind
-     (.all)
-     "p"
-     (.op
-       "{}"
-       [.int 1, .int 2, .int 3])
-     (.op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]])]
+  .op "=>" [.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]), .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])]
 
 /-- <1>2. CASE p = 1 -/
 def claim_Cases2_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "=" [.name "p", .int 1],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "=" [.name "p", .int 1], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])
 
 /-- <1>3. CASE p = 2 -/
 def claim_Cases2_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "=" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "=" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])
 
 /-- <1> QED of THEOREM \A p \in {1, 2, 3} : p = 1 \/ p = 3 -/
 def claim_Cases2_11_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])
 
 /-- QED of THEOREM \A p \in {1, 2, 3} : p = 1 \/ p = 3 -/
 def claim_Cases2_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])
 
 /-- <1>1. SUFFICES 3 \in S -/
 def claim_Pick_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.bind
-          (.ex)
-          "y"
-          (.name "S")
-          (.op "=" [.name "y", .int 3]),
-        .op "\\in" [.int 3, .name "S"]]),
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.bind
-          (.ex)
-          "y"
-          (.name "S")
-          (.op "=" [.name "y", .int 3]),
-        .op "\\in" [.int 3, .name "S"]])]
+  .op "=>" [.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]]), .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])]
 
 /-- <1>2. PICK y -/
 def claim_Pick_12 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3])])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3])])
 
 /-- <1>3. y \in S -/
 def claim_Pick_13 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .bind
-       (.all)
-       "y"
-       (.name "S")
-       (.op
-         "=>"
-         [.op "=" [.name "y", .int 3],
-          .op
-            "\\in"
-            [.name "y", .name "S"]])])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .bind (.all) "y" (.name "S") (.op "=>" [.op "=" [.name "y", .int 3], .op "\\in" [.name "y", .name "S"]])])
 
 /-- <1> QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
 def claim_Pick_12_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .bind
-       (.all)
-       "y"
-       (.name "S")
-       (.op
-         "=>"
-         [.op "=" [.name "y", .int 3],
-          .op "\\in" [.int 3, .name "S"]])])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .bind (.all) "y" (.name "S") (.op "=>" [.op "=" [.name "y", .int 3], .op "\\in" [.int 3, .name "S"]])])
 
 /-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
 def claim_Pick_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])
 
 /-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
 def claim_Pick_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])
 
 /-- <1>1. SUFFICES 3 \in S -/
 def claim_PickBad_11 : Expr :=
-  .op
-  "=>"
-  [.bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.bind
-          (.ex)
-          "y"
-          (.name "S")
-          (.op "=" [.name "y", .int 3]),
-        .op "\\in" [.int 3, .name "S"]]),
-   .bind
-     (.all)
-     "S"
-     (.name "$any")
-     (.op
-       "=>"
-       [.bind
-          (.ex)
-          "y"
-          (.name "S")
-          (.op "=" [.name "y", .int 3]),
-        .op "\\in" [.int 3, .name "S"]])]
+  .op "=>" [.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]]), .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])]
 
 /-- <1>2. PICK y -/
 def claim_PickBad_12 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 4])])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 4])])
 
 /-- <1> QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
 def claim_PickBad_12_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .bind
-       (.all)
-       "y"
-       (.name "S")
-       (.op
-         "=>"
-         [.op "=" [.name "y", .int 4],
-          .op "\\in" [.int 3, .name "S"]])])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .bind (.all) "y" (.name "S") (.op "=>" [.op "=" [.name "y", .int 4], .op "\\in" [.int 3, .name "S"]])])
 
 /-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
 def claim_PickBad_11_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])
 
 /-- QED of THEOREM \A S : (\E y \in S : y = 3) => 3 \in S -/
 def claim_PickBad_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])
 
 /-- <1>3. x \in S -/
 def claim_Take_13 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- <1> QED of THEOREM \A S : \A x \in S : x \in S \cup {1} -/
 def claim_Take_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op
-      "\\in"
-      [.name "x",
-       .op
-         "\\cup"
-         [.name "S", .op "{}" [.int 1]]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .op "\\cup" [.name "S", .op "{}" [.int 1]]]))
 
 /-- <1>2. HAVE p # 1 -/
 def claim_Have_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "#" [.name "p", .int 1]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "#" [.name "p", .int 1]])
 
 /-- <1> QED of THEOREM \A p \in {1, 2} : p # 1 => p = 2 -/
 def claim_Have_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- <1>2. HAVE p = 1 -/
 def claim_HaveBad_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 1]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 1]])
 
 /-- <1> QED of THEOREM \A p \in {1, 2} : p # 1 => p = 2 -/
 def claim_HaveBad_qed : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])
+  .bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -1315,26 +560,7 @@ macro_rules
 theorem Plain_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Plain_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))) (by decide +kernel)
 
 set_option maxHeartbeats 4000000 in
 theorem Plain_12 {U : Type} (M : Model U) (c : Consts U)
@@ -1354,45 +580,7 @@ theorem Plain_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Plain_11 : ∀ s t, M.holds (M.den (S M c) claim_Plain_11 { cur := s, nxt := t }))
     (h_Plain_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Plain_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Plain_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "T"
-    (.name "$any")
-    (.op
-      "=>"
-      [.op
-         "\\subseteq"
-         [.name "S", .name "T"],
-       .bind
-         (.all)
-         "x"
-         (.name "S")
-         (.op
-           "\\in"
-           [.name "x", .name "T"])]))) (by decide +kernel) h_Plain_11 h_Plain_11_qed
+  mp M c [] (.bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))) (.bind (.all) "S" (.name "$any") (.bind (.all) "T" (.name "$any") (.op "=>" [.op "\\subseteq" [.name "S", .name "T"], .bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "T"])]))) (by decide +kernel) h_Plain_11 h_Plain_11_qed
 
 /-- Plain, of its steps, in the module's definitions. -/
 theorem Plain_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1424,21 +612,7 @@ theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Two_11 : ∀ s t, M.holds (M.den (S M c) claim_Two_11 { cur := s, nxt := t }))
     (h_Two_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Two_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])) (.bind
-  (.all)
-  "p"
-  (.op "{}" [.int 1, .int 2])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])) (by decide +kernel) h_Two_11 h_Two_11_qed
+  mp M c [] (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 2]])) (.bind (.all) "p" (.op "{}" [.int 1, .int 2]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])) (by decide +kernel) h_Two_11 h_Two_11_qed
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1470,27 +644,7 @@ theorem Bad_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Bad_11 : ∀ s t, M.holds (M.den (S M c) claim_Bad_11 { cur := s, nxt := t }))
     (h_Bad_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Bad_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Bad_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\in"
-    [.name "p",
-     .op
-       "{}"
-       [.int 1, .int 2, .int 3]])) (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 1],
-     .op "=" [.name "p", .int 2]])) (by decide +kernel) h_Bad_11 h_Bad_11_qed
+  mp M c [] (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\in" [.name "p", .op "{}" [.int 1, .int 2, .int 3]])) (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 1], .op "=" [.name "p", .int 2]])) (by decide +kernel) h_Bad_11 h_Bad_11_qed
 
 /-- Bad, of its steps, in the module's definitions. -/
 theorem Bad_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1508,19 +662,7 @@ theorem Bad_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Cases_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])) (by decide +kernel)
 
 set_option maxHeartbeats 4000000 in
 theorem Cases_12 {U : Type} (M : Model U) (c : Consts U)
@@ -1547,31 +689,7 @@ theorem Cases_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Cases_11 : ∀ s t, M.holds (M.den (S M c) claim_Cases_11 { cur := s, nxt := t }))
     (h_Cases_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Cases_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])) (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "=>"
-    [.op "#" [.name "p", .int 2],
-     .op
-       "\\/"
-       [.op "=" [.name "p", .int 1],
-        .op "=" [.name "p", .int 3]]])) (by decide +kernel) h_Cases_11 h_Cases_11_qed
+  mp M c [] (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])) (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "=>" [.op "#" [.name "p", .int 2], .op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]]])) (by decide +kernel) h_Cases_11 h_Cases_11_qed
 
 /-- Cases, of its steps, in the module's definitions. -/
 theorem Cases_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1589,16 +707,7 @@ theorem Cases_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Cases2_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases2_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]])) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])) (by decide +kernel)
 
 set_option maxHeartbeats 4000000 in
 theorem Cases2_12 {U : Type} (M : Model U) (c : Consts U)
@@ -1625,25 +734,7 @@ theorem Cases2_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Cases2_11 : ∀ s t, M.holds (M.den (S M c) claim_Cases2_11 { cur := s, nxt := t }))
     (h_Cases2_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Cases2_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Cases2_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]])) (.bind
-  (.all)
-  "p"
-  (.op
-    "{}"
-    [.int 1, .int 2, .int 3])
-  (.op
-    "\\/"
-    [.op "=" [.name "p", .int 1],
-     .op "=" [.name "p", .int 3]])) (by decide +kernel) h_Cases2_11 h_Cases2_11_qed
+  mp M c [] (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])) (.bind (.all) "p" (.op "{}" [.int 1, .int 2, .int 3]) (.op "\\/" [.op "=" [.name "p", .int 1], .op "=" [.name "p", .int 3]])) (by decide +kernel) h_Cases2_11 h_Cases2_11_qed
 
 /-- Cases2, of its steps, in the module's definitions. -/
 theorem Cases2_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1661,27 +752,12 @@ theorem Cases2_holds {U : Type} (M : Model U) (c : Consts U)
 theorem Pick_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Pick_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])) (by decide +kernel)
 
 theorem Pick_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Pick_12 { cur := s, nxt := t }) :=
-  self_imp M c [Hyp.new "S" (.name "$any")] (.bind
-  (.ex)
-  "y"
-  (.name "S")
-  (.op "=" [.name "y", .int 3])) (by decide +kernel)
+  self_imp M c [Hyp.new "S" (.name "$any")] (.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3])) (by decide +kernel)
 
 set_option maxHeartbeats 4000000 in
 theorem Pick_13 {U : Type} (M : Model U) (c : Consts U)
@@ -1714,29 +790,7 @@ theorem Pick_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Pick_11 : ∀ s t, M.holds (M.den (S M c) claim_Pick_11 { cur := s, nxt := t }))
     (h_Pick_11_qed : ∀ s t, M.holds (M.den (S M c) claim_Pick_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Pick_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel) h_Pick_11 h_Pick_11_qed
+  mp M c [] (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])) (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])) (by decide +kernel) h_Pick_11 h_Pick_11_qed
 
 /-- Pick, of its steps, in the module's definitions. -/
 theorem Pick_steps {U : Type} (M : Model U) (c : Consts U)
@@ -1754,18 +808,7 @@ theorem Pick_holds {U : Type} (M : Model U) (c : Consts U)
 theorem PickBad_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_PickBad_11 { cur := s, nxt := t }) :=
-  self_imp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel)
+  self_imp M c [] (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])) (by decide +kernel)
 
 set_option maxHeartbeats 4000000 in
 theorem PickBad_12 {U : Type} (M : Model U) (c : Consts U)
@@ -1797,29 +840,7 @@ theorem PickBad_qed {U : Type} (M : Model U) (c : Consts U)
     (h_PickBad_11 : ∀ s t, M.holds (M.den (S M c) claim_PickBad_11 { cur := s, nxt := t }))
     (h_PickBad_11_qed : ∀ s t, M.holds (M.den (S M c) claim_PickBad_11_qed { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_PickBad_qed { cur := s, nxt := t }) :=
-  mp M c [] (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.bind
-       (.ex)
-       "y"
-       (.name "S")
-       (.op "=" [.name "y", .int 3]),
-     .op "\\in" [.int 3, .name "S"]])) (by decide +kernel) h_PickBad_11 h_PickBad_11_qed
+  mp M c [] (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])) (.bind (.all) "S" (.name "$any") (.op "=>" [.bind (.ex) "y" (.name "S") (.op "=" [.name "y", .int 3]), .op "\\in" [.int 3, .name "S"]])) (by decide +kernel) h_PickBad_11 h_PickBad_11_qed
 
 /-- PickBad, of its steps, in the module's definitions. -/
 theorem PickBad_steps {U : Type} (M : Model U) (c : Consts U)

@@ -19,55 +19,12 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Even", ["x"], .op
-  "="
-  [.op "%" [.name "x", .int 2],
-   .int 0]),
-      ("Min", ["m", "n"], .op
-  "IF"
-  [.op "<" [.name "m", .name "n"],
-   .name "m",
-   .name "n"]),
-      ("Odds", [], .bind
-  (.all)
-  "x"
-  (.name "Nat")
-  (.op
-    "Even"
-    [.op
-       "+"
-       [.op "+" [.name "x", .name "x"],
-        .int 1]])),
-      ("Least", [], .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.bind
-    (.all)
-    "n"
-    (.name "Nat")
-    (.op
-      "<"
-      [.op "Min" [.name "m", .name "n"],
-       .name "m"]))),
-      ("Halves", [], .bind
-  (.all)
-  "x"
-  (.name "Int")
-  (.op
-    "="
-    [.op
-       "*"
-       [.int 2,
-        .op "\\div" [.name "x", .int 2]],
-     .name "x"])),
-      ("Truncates", [], .op
-  "="
-  [.op
-     "\\div"
-     [.op "-" [.int 0, .int 3],
-      .int 2],
-   .op "-" [.int 0, .int 1]])] }
+      ("Even", ["x"], .op "=" [.op "%" [.name "x", .int 2], .int 0]),
+      ("Min", ["m", "n"], .op "IF" [.op "<" [.name "m", .name "n"], .name "m", .name "n"]),
+      ("Odds", [], .bind (.all) "x" (.name "Nat") (.op "Even" [.op "+" [.op "+" [.name "x", .name "x"], .int 1]])),
+      ("Least", [], .bind (.all) "m" (.name "Nat") (.bind (.all) "n" (.name "Nat") (.op "<" [.op "Min" [.name "m", .name "n"], .name "m"]))),
+      ("Halves", [], .bind (.all) "x" (.name "Int") (.op "=" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .name "x"])),
+      ("Truncates", [], .op "=" [.op "\\div" [.op "-" [.int 0, .int 3], .int 2], .op "-" [.int 0, .int 1]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -147,80 +104,37 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Even(x) == x % 2 = 0 -/
 theorem «lookup_Even» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Even" = some (.op fun as => M.den (M.bindParams ["x"] as ++ S M c) (.op
-  "="
-  [.op "%" [.name "x", .int 2],
-   .int 0])) :=
+    (S M c).lookup "Even" = some (.op fun as => M.den (M.bindParams ["x"] as ++ S M c) (.op "=" [.op "%" [.name "x", .int 2], .int 0])) :=
   lookup_flat (D := D) (ps := ["x"]) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Min(m, n) == IF m < n THEN m ELSE n -/
 theorem «lookup_Min» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Min" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op
-  "IF"
-  [.op "<" [.name "m", .name "n"],
-   .name "m",
-   .name "n"])) :=
+    (S M c).lookup "Min" = some (.op fun as => M.den (M.bindParams ["m", "n"] as ++ S M c) (.op "IF" [.op "<" [.name "m", .name "n"], .name "m", .name "n"])) :=
   lookup_flat (D := D) (ps := ["m", "n"]) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Odds == \A x \in Nat : Even(x + x + 1) -/
 theorem «lookup_Odds» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Odds" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "x"
-  (.name "Nat")
-  (.op
-    "Even"
-    [.op
-       "+"
-       [.op "+" [.name "x", .name "x"],
-        .int 1]])))) :=
+    (S M c).lookup "Odds" = some (.exp (M.den (S M c) (.bind (.all) "x" (.name "Nat") (.op "Even" [.op "+" [.op "+" [.name "x", .name "x"], .int 1]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Least == \A m \in Nat : \A n \in Nat : Min(m, n) < m -/
 theorem «lookup_Least» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Least" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.bind
-    (.all)
-    "n"
-    (.name "Nat")
-    (.op
-      "<"
-      [.op "Min" [.name "m", .name "n"],
-       .name "m"]))))) :=
+    (S M c).lookup "Least" = some (.exp (M.den (S M c) (.bind (.all) "m" (.name "Nat") (.bind (.all) "n" (.name "Nat") (.op "<" [.op "Min" [.name "m", .name "n"], .name "m"]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Halves == \A x \in Int : 2 * (x \div 2) = x -/
 theorem «lookup_Halves» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Halves" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "x"
-  (.name "Int")
-  (.op
-    "="
-    [.op
-       "*"
-       [.int 2,
-        .op "\\div" [.name "x", .int 2]],
-     .name "x"])))) :=
+    (S M c).lookup "Halves" = some (.exp (M.den (S M c) (.bind (.all) "x" (.name "Int") (.op "=" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .name "x"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Truncates == (0 - 3) \div 2 = 0 - 1 -/
 theorem «lookup_Truncates» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Truncates" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op
-     "\\div"
-     [.op "-" [.int 0, .int 3],
-      .int 2],
-   .op "-" [.int 0, .int 1]]))) :=
+    (S M c).lookup "Truncates" = some (.exp (M.den (S M c) (.op "=" [.op "\\div" [.op "-" [.int 0, .int 3], .int 2], .op "-" [.int 0, .int 1]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
@@ -450,55 +364,19 @@ theorem none_10 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A x \in Nat : Even(x + x + 1) -/
 def claim_Odds : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.name "Nat")
-  (.op
-    "Even"
-    [.op
-       "+"
-       [.op "+" [.name "x", .name "x"],
-        .int 1]])
+  .bind (.all) "x" (.name "Nat") (.op "Even" [.op "+" [.op "+" [.name "x", .name "x"], .int 1]])
 
 /-- THEOREM \A m \in Nat : \A n \in Nat : Min(m, n) < m -/
 def claim_Least : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.name "Nat")
-  (.bind
-    (.all)
-    "n"
-    (.name "Nat")
-    (.op
-      "<"
-      [.op "Min" [.name "m", .name "n"],
-       .name "m"]))
+  .bind (.all) "m" (.name "Nat") (.bind (.all) "n" (.name "Nat") (.op "<" [.op "Min" [.name "m", .name "n"], .name "m"]))
 
 /-- THEOREM \A x \in Int : 2 * (x \div 2) = x -/
 def claim_Halves : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.name "Int")
-  (.op
-    "="
-    [.op
-       "*"
-       [.int 2,
-        .op "\\div" [.name "x", .int 2]],
-     .name "x"])
+  .bind (.all) "x" (.name "Int") (.op "=" [.op "*" [.int 2, .op "\\div" [.name "x", .int 2]], .name "x"])
 
 /-- THEOREM (0 - 3) \div 2 = 0 - 1 -/
 def claim_Truncates : Expr :=
-  .op
-  "="
-  [.op
-     "\\div"
-     [.op "-" [.int 0, .int 3],
-      .int 2],
-   .op "-" [.int 0, .int 1]]
+  .op "=" [.op "\\div" [.op "-" [.int 0, .int 3], .int 2], .op "-" [.int 0, .int 1]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

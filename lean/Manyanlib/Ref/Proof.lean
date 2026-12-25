@@ -484,9 +484,10 @@ def theoremsOf (s : String) : Except String (List Theorem) := do
 
 /-! ## Goals -/
 
-/-- `e` as a Lean term. -/
+/-- `e` as a Lean term, on one line: the indentation of a wrapped one is
+half the bytes of a big module's file. -/
 def exprLit (e : Expr) : String :=
-  (((repr e).pretty 100).replace "Manyanlib.Ref.Expr." ".").replace "Manyanlib.Ref.Binder." "."
+  (((repr e).pretty 1000000).replace "Manyanlib.Ref.Expr." ".").replace "Manyanlib.Ref.Binder." "."
 
 /-- `a` and `b` are written alike. -/
 def sameE (a b : Expr) : Bool := a.same b

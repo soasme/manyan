@@ -21,94 +21,15 @@ def m : Module :=
     assumes := [],
     defs := [
       ("vars", [], .op "<<>>" [.name "x", .name "y"]),
-      ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "x", .int 0],
-   .op "=" [.name "y", .int 0]]),
-      ("Up", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "#" [.name "x", .int 1],
-      .op
-        "="
-        [.op "'" [.name "x"], .int 1]],
-   .op
-     "="
-     [.op "'" [.name "y"], .name "y"]]),
-      ("Down", [], .op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "x"], .int 0],
-   .op
-     "="
-     [.op "'" [.name "y"], .name "y"]]),
-      ("A", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]],
-      .op
-        "="
-        [.op "'" [.name "y"], .int 1]],
-   .op
-     "="
-     [.op "'" [.name "x"], .name "x"]]),
-      ("Next", [], .op
-  "\\/"
-  [.op "\\/" [.name "Up", .name "Down"],
-   .name "A"]),
-      ("Spec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "Init",
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op "SF_" [.name "vars", .name "A"]]),
-      ("Live", [], .op
-  "=>"
-  [.name "Spec",
-   .op
-     "~>"
-     [.op "=" [.name "y", .int 0],
-      .op "=" [.name "y", .int 1]]]),
-      ("Again", [], .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "[]"
-           [.op "=" [.name "y", .int 0]],
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]]),
-      ("Bare", [], .op
-  "=>"
-  [.op
-     "[]"
-     [.op "=" [.name "y", .int 0]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]])] }
+      ("Init", [], .op "/\\" [.op "=" [.name "x", .int 0], .op "=" [.name "y", .int 0]]),
+      ("Up", [], .op "/\\" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.op "'" [.name "x"], .int 1]], .op "=" [.op "'" [.name "y"], .name "y"]]),
+      ("Down", [], .op "/\\" [.op "=" [.op "'" [.name "x"], .int 0], .op "=" [.op "'" [.name "y"], .name "y"]]),
+      ("A", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "=" [.op "'" [.name "y"], .int 1]], .op "=" [.op "'" [.name "x"], .name "x"]]),
+      ("Next", [], .op "\\/" [.op "\\/" [.name "Up", .name "Down"], .name "A"]),
+      ("Spec", [], .op "/\\" [.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "SF_" [.name "vars", .name "A"]]),
+      ("Live", [], .op "=>" [.name "Spec", .op "~>" [.op "=" [.name "y", .int 0], .op "=" [.name "y", .int 1]]]),
+      ("Again", [], .op "=>" [.op "/\\" [.op "/\\" [.op "[]" [.op "=" [.name "y", .int 0]], .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "<>" [.op "=" [.name "y", .int 0]]]),
+      ("Bare", [], .op "=>" [.op "[]" [.op "=" [.name "y", .int 0]], .op "<>" [.op "=" [.name "y", .int 0]]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -198,134 +119,55 @@ theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Init == x = 0 /\ y = 0 -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "x", .int 0],
-   .op "=" [.name "y", .int 0]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "x", .int 0], .op "=" [.name "y", .int 0]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Up == x # 1 /\ x' = 1 /\ y' = y -/
 theorem «lookup_Up» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Up" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "#" [.name "x", .int 1],
-      .op
-        "="
-        [.op "'" [.name "x"], .int 1]],
-   .op
-     "="
-     [.op "'" [.name "y"], .name "y"]]))) :=
+    (S M c).lookup "Up" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.op "'" [.name "x"], .int 1]], .op "=" [.op "'" [.name "y"], .name "y"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Down == x' = 0 /\ y' = y -/
 theorem «lookup_Down» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Down" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.op "'" [.name "x"], .int 0],
-   .op
-     "="
-     [.op "'" [.name "y"], .name "y"]]))) :=
+    (S M c).lookup "Down" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.op "'" [.name "x"], .int 0], .op "=" [.op "'" [.name "y"], .name "y"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- A == x = 1 /\ y = 0 /\ y' = 1 /\ x' = x -/
 theorem «lookup_A» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "A" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]],
-      .op
-        "="
-        [.op "'" [.name "y"], .int 1]],
-   .op
-     "="
-     [.op "'" [.name "x"], .name "x"]]))) :=
+    (S M c).lookup "A" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "=" [.op "'" [.name "y"], .int 1]], .op "=" [.op "'" [.name "x"], .name "x"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Next == Up \/ Down \/ A -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.op "\\/" [.name "Up", .name "Down"],
-   .name "A"]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "\\/" [.op "\\/" [.name "Up", .name "Down"], .name "A"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars /\ WF_vars(Up) /\ SF_vars(A) -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "Init",
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op "SF_" [.name "vars", .name "A"]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "SF_" [.name "vars", .name "A"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Live == Spec => y = 0 ~> y = 1 -/
 theorem «lookup_Live» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Live" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "~>"
-     [.op "=" [.name "y", .int 0],
-      .op "=" [.name "y", .int 1]]]))) :=
+    (S M c).lookup "Live" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "~>" [.op "=" [.name "y", .int 0], .op "=" [.name "y", .int 1]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- Again == [] (y = 0) /\ [] [Next]_vars /\ WF_vars(Up) => <> (y = 0) -/
 theorem «lookup_Again» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Again" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "[]"
-           [.op "=" [.name "y", .int 0]],
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]]))) :=
+    (S M c).lookup "Again" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.op "/\\" [.op "[]" [.op "=" [.name "y", .int 0]], .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "<>" [.op "=" [.name "y", .int 0]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- Bare == [] (y = 0) => <> (y = 0) -/
 theorem «lookup_Bare» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Bare" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "[]"
-     [.op "=" [.name "y", .int 0]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]]))) :=
+    (S M c).lookup "Bare" = some (.exp (M.den (S M c) (.op "=>" [.op "[]" [.op "=" [.name "y", .int 0]], .op "<>" [.op "=" [.name "y", .int 0]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
@@ -583,346 +425,79 @@ theorem none_17 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. y = 0 /\ [Next]_vars => (y = 0)' \/ (y = 1)' -/
 def claim_Live_11 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "=" [.name "y", .int 0],
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op
-     "\\/"
-     [.op
-        "'"
-        [.op "=" [.name "y", .int 0]],
-      .op
-        "'"
-        [.op "=" [.name "y", .int 1]]]]
+  .op "=>" [.op "/\\" [.op "=" [.name "y", .int 0], .op "[A]_" [.name "Next", .name "vars"]], .op "\\/" [.op "'" [.op "=" [.name "y", .int 0]], .op "'" [.op "=" [.name "y", .int 1]]]]
 
 /-- <1>2. y = 0 /\ <<Next /\ A>>_vars => (y = 1)' -/
 def claim_Live_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "=" [.name "y", .int 0],
-      .op
-        "<<A>>_"
-        [.op "/\\" [.name "Next", .name "A"],
-         .name "vars"]],
-   .op
-     "'"
-     [.op "=" [.name "y", .int 1]]]
+  .op "=>" [.op "/\\" [.op "=" [.name "y", .int 0], .op "<<A>>_" [.op "/\\" [.name "Next", .name "A"], .name "vars"]], .op "'" [.op "=" [.name "y", .int 1]]]
 
 /-- <2>1. x # 1 /\ y = 0 /\ [Next]_vars => (x # 1 /\ y = 0)' \/ (x = 1 \/ y = 1)' -/
 def claim_Live_13_21 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "#" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]],
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op
-     "\\/"
-     [.op
-        "'"
-        [.op
-           "/\\"
-           [.op "#" [.name "x", .int 1],
-            .op "=" [.name "y", .int 0]]],
-      .op
-        "'"
-        [.op
-           "\\/"
-           [.op "=" [.name "x", .int 1],
-            .op "=" [.name "y", .int 1]]]]]
+  .op "=>" [.op "/\\" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "[A]_" [.name "Next", .name "vars"]], .op "\\/" [.op "'" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]]], .op "'" [.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]]]]
 
 /-- <2>2. x # 1 /\ y = 0 /\ <<Next /\ Up>>_vars => (x = 1 \/ y = 1)' -/
 def claim_Live_13_22 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "#" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]],
-      .op
-        "<<A>>_"
-        [.op "/\\" [.name "Next", .name "Up"],
-         .name "vars"]],
-   .op
-     "'"
-     [.op
-        "\\/"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 1]]]]
+  .op "=>" [.op "/\\" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "<<A>>_" [.op "/\\" [.name "Next", .name "Up"], .name "vars"]], .op "'" [.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]]]
 
 /-- <2>3. x # 1 /\ y = 0 => ENABLED <<Up>>_vars -/
 def claim_Live_13_23 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "#" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]],
-   .op
-     "ENABLED"
-     [.op
-        "<<A>>_"
-        [.name "Up", .name "vars"]]]
+  .op "=>" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "ENABLED" [.op "<<A>>_" [.name "Up", .name "vars"]]]
 
 /-- <2>4. [] [Next]_vars /\ WF_vars(Up) => x # 1 /\ y = 0 ~> x = 1 \/ y = 1 -/
 def claim_Live_13_24 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "~>"
-     [.op
-        "/\\"
-        [.op "#" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]],
-      .op
-        "\\/"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 1]]]]
+  .op "=>" [.op "/\\" [.op "[]" [.op "[A]_" [.name "Next", .name "vars"]], .op "WF_" [.name "vars", .name "Up"]], .op "~>" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]]]
 
 /-- <2>5. x = 1 /\ y = 0 => x = 1 \/ y = 1 -/
 def claim_Live_13_25 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "=" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]],
-   .op
-     "\\/"
-     [.op "=" [.name "x", .int 1],
-      .op "=" [.name "y", .int 1]]]
+  .op "=>" [.op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]]
 
 /-- <2>6. [] [Next]_vars /\ WF_vars(Up) => x = 1 /\ y = 0 ~> x = 1 \/ y = 1 -/
 def claim_Live_13_26 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "~>"
-     [.op
-        "/\\"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]],
-      .op
-        "\\/"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 1]]]]
+  .op "=>" [.op "/\\" [.op "[]" [.op "[A]_" [.name "Next", .name "vars"]], .op "WF_" [.name "vars", .name "Up"]], .op "~>" [.op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]]]
 
 /-- <2>7. [] [Next]_vars /\ WF_vars(Up) => (x # 1 /\ y = 0) \/ (x = 1 /\ y = 0) ~> x = 1 \/ y = 1 -/
 def claim_Live_13_27 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "~>"
-     [.op
-        "\\/"
-        [.op
-           "/\\"
-           [.op "#" [.name "x", .int 1],
-            .op "=" [.name "y", .int 0]],
-         .op
-           "/\\"
-           [.op "=" [.name "x", .int 1],
-            .op "=" [.name "y", .int 0]]],
-      .op
-        "\\/"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 1]]]]
+  .op "=>" [.op "/\\" [.op "[]" [.op "[A]_" [.name "Next", .name "vars"]], .op "WF_" [.name "vars", .name "Up"]], .op "~>" [.op "\\/" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]], .op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]]]
 
 /-- <2>8. y = 0 => (x # 1 /\ y = 0) \/ (x = 1 /\ y = 0) -/
 def claim_Live_13_28 : Expr :=
-  .op
-  "=>"
-  [.op "=" [.name "y", .int 0],
-   .op
-     "\\/"
-     [.op
-        "/\\"
-        [.op "#" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]],
-      .op
-        "/\\"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 0]]]]
+  .op "=>" [.op "=" [.name "y", .int 0], .op "\\/" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]]]
 
 /-- <2>9. [] [Next]_vars /\ WF_vars(Up) => y = 0 ~> (x # 1 /\ y = 0) \/ (x = 1 /\ y = 0) -/
 def claim_Live_13_29 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "~>"
-     [.op "=" [.name "y", .int 0],
-      .op
-        "\\/"
-        [.op
-           "/\\"
-           [.op "#" [.name "x", .int 1],
-            .op "=" [.name "y", .int 0]],
-         .op
-           "/\\"
-           [.op "=" [.name "x", .int 1],
-            .op "=" [.name "y", .int 0]]]]]
+  .op "=>" [.op "/\\" [.op "[]" [.op "[A]_" [.name "Next", .name "vars"]], .op "WF_" [.name "vars", .name "Up"]], .op "~>" [.op "=" [.name "y", .int 0], .op "\\/" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]]]]
 
 /-- <2>10. [] [Next]_vars /\ WF_vars(Up) => y = 0 ~> x = 1 \/ y = 1 -/
 def claim_Live_13_210 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "~>"
-     [.op "=" [.name "y", .int 0],
-      .op
-        "\\/"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 1]]]]
+  .op "=>" [.op "/\\" [.op "[]" [.op "[A]_" [.name "Next", .name "vars"]], .op "WF_" [.name "vars", .name "Up"]], .op "~>" [.op "=" [.name "y", .int 0], .op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]]]
 
 /-- <2>11. y = 0 /\ (x = 1 \/ y = 1) => ENABLED <<A>>_vars -/
 def claim_Live_13_211 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "=" [.name "y", .int 0],
-      .op
-        "\\/"
-        [.op "=" [.name "x", .int 1],
-         .op "=" [.name "y", .int 1]]],
-   .op
-     "ENABLED"
-     [.op "<<A>>_" [.name "A", .name "vars"]]]
+  .op "=>" [.op "/\\" [.op "=" [.name "y", .int 0], .op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]], .op "ENABLED" [.op "<<A>>_" [.name "A", .name "vars"]]]
 
 /-- <2> QED of <1>3. [] (y = 0) /\ [] [Next]_vars /\ WF_vars(Up) => <> ENABLED <<A>>_vars -/
 def claim_Live_13_qed : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "[]"
-           [.op "=" [.name "y", .int 0]],
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "<>"
-     [.op
-        "ENABLED"
-        [.op
-           "<<A>>_"
-           [.name "A", .name "vars"]]]]
+  .op "=>" [.op "/\\" [.op "/\\" [.op "[]" [.op "=" [.name "y", .int 0]], .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "<>" [.op "ENABLED" [.op "<<A>>_" [.name "A", .name "vars"]]]]
 
 /-- <1> QED of THEOREM Spec => y = 0 ~> y = 1 -/
 def claim_Live_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op
-     "~>"
-     [.op "=" [.name "y", .int 0],
-      .op "=" [.name "y", .int 1]]]
+  .op "=>" [.name "Spec", .op "~>" [.op "=" [.name "y", .int 0], .op "=" [.name "y", .int 1]]]
 
 /-- <1>1. y = 0 => y = 0 -/
 def claim_Again_11 : Expr :=
-  .op
-  "=>"
-  [.op "=" [.name "y", .int 0],
-   .op "=" [.name "y", .int 0]]
+  .op "=>" [.op "=" [.name "y", .int 0], .op "=" [.name "y", .int 0]]
 
 /-- <1> QED of THEOREM [] (y = 0) /\ [] [Next]_vars /\ WF_vars(Up) => <> (y = 0) -/
 def claim_Again_qed : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "[]"
-           [.op "=" [.name "y", .int 0]],
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]]
+  .op "=>" [.op "/\\" [.op "/\\" [.op "[]" [.op "=" [.name "y", .int 0]], .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "<>" [.op "=" [.name "y", .int 0]]]
 
 /-- <1>1. y = 0 => y = 0 -/
 def claim_Bare_11 : Expr :=
-  .op
-  "=>"
-  [.op "=" [.name "y", .int 0],
-   .op "=" [.name "y", .int 0]]
+  .op "=>" [.op "=" [.name "y", .int 0], .op "=" [.name "y", .int 0]]
 
 /-- <1> QED of THEOREM [] (y = 0) => <> (y = 0) -/
 def claim_Bare_qed : Expr :=
-  .op
-  "=>"
-  [.op
-     "[]"
-     [.op "=" [.name "y", .int 0]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]]
+  .op "=>" [.op "[]" [.op "=" [.name "y", .int 0]], .op "<>" [.op "=" [.name "y", .int 0]]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -980,13 +555,7 @@ theorem Live_13_24 {U : Type} (M : Model U) (c : Consts U)
     (h_Live_13_23 : ∀ s t, M.holds (M.den (S M c) claim_Live_13_23 { cur := s, nxt := t })) :
     ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op
-  "/\\"
-  [.op "#" [.name "x", .int 1],
-   .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
+      ∀ k, M.holds (M.den (S M c) (.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
   intro b Hb F0 k hk
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Live_13_21 h_Live_13_22 h_Live_13_23 b Hb F0 k hk
 
@@ -1001,13 +570,7 @@ theorem Live_13_26 {U : Type} (M : Model U) (c : Consts U)
     (h_Live_13_25 : ∀ s t, M.holds (M.den (S M c) claim_Live_13_25 { cur := s, nxt := t })) :
     ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
+      ∀ k, M.holds (M.den (S M c) (.op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
   intro b Hb F0 k hk
   exact imp_lt M c h_Live_13_25 b k hk
 
@@ -1015,37 +578,13 @@ theorem Live_13_27 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Live_13_24 : ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op
-  "/\\"
-  [.op "#" [.name "x", .int 1],
-   .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j)))
+      ∀ k, M.holds (M.den (S M c) (.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j)))
     (h_Live_13_26 : ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j))) :
+      ∀ k, M.holds (M.den (S M c) (.op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j))) :
     ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "#" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]],
-   .op
-     "/\\"
-     [.op "=" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
+      ∀ k, M.holds (M.den (S M c) (.op "\\/" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
   intro b Hb F0 k hk
   rcases or_lt M c (by decide +kernel) b k hk with hk | hk
   · exact h_Live_13_24 b Hb F0  k hk
@@ -1062,16 +601,7 @@ theorem Live_13_29 {U : Type} (M : Model U) (c : Consts U)
     (h_Live_13_28 : ∀ s t, M.holds (M.den (S M c) claim_Live_13_28 { cur := s, nxt := t })) :
     ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "#" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]],
-   .op
-     "/\\"
-     [.op "=" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]]]) (stepAt b j)) := by
+      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]]) (stepAt b j)) := by
   intro b Hb F0 k hk
   exact imp_lt M c h_Live_13_28 b k hk
 
@@ -1079,37 +609,13 @@ theorem Live_13_210 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Live_13_29 : ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "#" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]],
-   .op
-     "/\\"
-     [.op "=" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]]]) (stepAt b j)))
+      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]]) (stepAt b j)))
     (h_Live_13_27 : ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "#" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]],
-   .op
-     "/\\"
-     [.op "=" [.name "x", .int 1],
-      .op "=" [.name "y", .int 0]]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j))) :
+      ∀ k, M.holds (M.den (S M c) (.op "\\/" [.op "/\\" [.op "#" [.name "x", .int 1], .op "=" [.name "y", .int 0]], .op "/\\" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 0]]]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j))) :
     ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
+      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j)) := by
   intro b Hb F0 k hk
   obtain ⟨j, hj, hr⟩ := h_Live_13_29 b Hb F0  k hk
   obtain ⟨j', hj', hq⟩ := h_Live_13_27 b Hb F0  j hr
@@ -1125,17 +631,12 @@ theorem Live_13_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Live_13_210 : ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
-      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op
-  "\\/"
-  [.op "=" [.name "x", .int 1],
-   .op "=" [.name "y", .int 1]]) (stepAt b j)))
+      ∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (S M c) (.op "\\/" [.op "=" [.name "x", .int 1], .op "=" [.name "y", .int 1]]) (stepAt b j)))
     (h_Live_13_211 : ∀ s t, M.holds (M.den (S M c) claim_Live_13_211 { cur := s, nxt := t })) :
     ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
       (∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k))) →
-      ∃ j, M.holds (M.den (S M c) (.op
-  "ENABLED"
-  [.op "<<A>>_" [.name "A", .name "vars"]]) (stepAt b j)) := by
+      ∃ j, M.holds (M.den (S M c) (.op "ENABLED" [.op "<<A>>_" [.name "A", .name "vars"]]) (stepAt b j)) := by
   intro b Hb F0 HP
   obtain ⟨j, _, hr⟩ := h_Live_13_210 b Hb F0 0 (HP 0)
   exact (imp_lt M c h_Live_13_211 b j (by
@@ -1149,9 +650,7 @@ theorem Live_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Live_13_qed : ∀ b, (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
       (∀ k, M.holds (M.den (S M c) (.op "=" [.name "y", .int 0]) (stepAt b k))) →
-      ∃ j, M.holds (M.den (S M c) (.op
-  "ENABLED"
-  [.op "<<A>>_" [.name "A", .name "vars"]]) (stepAt b j))) :
+      ∃ j, M.holds (M.den (S M c) (.op "ENABLED" [.op "<<A>>_" [.name "A", .name "vars"]]) (stepAt b j))) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "Next", .name "vars"]) (stepAt b k))) →
       M.WF (M.den (S M c) (.name "Up")) (M.den (S M c) (.name "vars")) b →
@@ -1210,13 +709,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Live_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "~>"
-     [.op "=" [.name "y", .int 0],
-      .op "=" [.name "y", .int 1]]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op "=>" [.name "Spec", .op "~>" [.op "=" [.name "y", .int 0], .op "=" [.name "y", .int 1]]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι []) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [], fun _ _ => M.default⟩
   have hκ : M.constScope ι [] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1233,33 +726,7 @@ theorem Live_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "Init",
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op "SF_" [.name "vars", .name "A"]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.name "Init",
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op "SF_" [.name "vars", .name "A"]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h))))) (writes_wf_den (S_none M _ "ENABLED" (by decide +kernel)) (S_none M _ "<<A>>_" (by decide +kernel)) hr rfl rfl (lk_none _ rfl) (lk_none _ rfl))) (writes_sf_den (S_none M _ "ENABLED" (by decide +kernel)) (S_none M _ "<<A>>_" (by decide +kernel)) hr rfl rfl (lk_none _ rfl) (lk_none _ rfl)))) (writes_leadsTo (temporal_calm calm_world (by decide +kernel) 64) (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "SF_" [.name "vars", .name "A"]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "SF_" [.name "vars", .name "A"]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h))))) (writes_wf_den (S_none M _ "ENABLED" (by decide +kernel)) (S_none M _ "<<A>>_" (by decide +kernel)) hr rfl rfl (lk_none _ rfl) (lk_none _ rfl))) (writes_sf_den (S_none M _ "ENABLED" (by decide +kernel)) (S_none M _ "<<A>>_" (by decide +kernel)) hr rfl rfl (lk_none _ rfl) (lk_none _ rfl)))) (writes_leadsTo (temporal_calm calm_world (by decide +kernel) 64) (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by decide +kernel)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨⟨⟨H0, Hb⟩, F0⟩, F1⟩ => leadsTo_sat.2 (Live_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) (wf_sat.1 F0) (sf_sat.1 F1)))
 
 theorem Again_11 {U : Type} (M : Model U) (c : Consts U)
@@ -1303,24 +770,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Again_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op
-  "=>"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "[]"
-           [.op "=" [.name "y", .int 0]],
-         .op
-           "[]"
-           [.op
-              "[A]_"
-              [.name "Next", .name "vars"]]],
-      .op "WF_" [.name "vars", .name "Up"]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op "=>" [.op "/\\" [.op "/\\" [.op "[]" [.op "=" [.name "y", .int 0]], .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Up"]], .op "<>" [.op "=" [.name "y", .int 0]]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι []) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [], fun _ _ => M.default⟩
   have hκ : M.constScope ι [] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1375,14 +825,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Bare_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op
-  "=>"
-  [.op
-     "[]"
-     [.op "=" [.name "y", .int 0]],
-   .op
-     "<>"
-     [.op "=" [.name "y", .int 0]]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [] n states enabled) [] true (.op "=>" [.op "[]" [.op "=" [.name "y", .int 0]], .op "<>" [.op "=" [.name "y", .int 0]]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι []) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [], fun _ _ => M.default⟩
   have hκ : M.constScope ι [] = κ M c := by rw [constScope_eq (by simp)]; rfl

@@ -20,65 +20,15 @@ def m : Module :=
     assumes := [],
     defs := [
       ("vars", [], .op "<<>>" [.name "pc", .name "req"]),
-      ("Init", [], .op
-  "/\\"
-  [.op "=" [.name "pc", .str "idle"],
-   .op "=" [.name "req", .bool false]]),
-      ("Request", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "pc", .str "idle"],
-      .op
-        "="
-        [.op "'" [.name "pc"],
-         .str "waiting"]],
-   .op
-     "="
-     [.op "'" [.name "req"], .bool true]]),
-      ("Grant", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "pc", .str "waiting"],
-      .op
-        "="
-        [.op "'" [.name "pc"], .str "cs"]],
-   .op
-     "="
-     [.op "'" [.name "req"], .name "req"]]),
-      ("Release", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "pc", .str "cs"],
-      .op
-        "="
-        [.op "'" [.name "pc"], .str "idle"]],
-   .op
-     "="
-     [.op "'" [.name "req"], .bool false]]),
-      ("Next", [], .op
-  "\\/"
-  [.op "\\/" [.name "Request", .name "Grant"],
-   .name "Release"]),
-      ("Spec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]]],
-   .op "WF_" [.name "vars", .name "Grant"]]),
+      ("Init", [], .op "/\\" [.op "=" [.name "pc", .str "idle"], .op "=" [.name "req", .bool false]]),
+      ("Request", [], .op "/\\" [.op "/\\" [.op "=" [.name "pc", .str "idle"], .op "=" [.op "'" [.name "pc"], .str "waiting"]], .op "=" [.op "'" [.name "req"], .bool true]]),
+      ("Grant", [], .op "/\\" [.op "/\\" [.op "=" [.name "pc", .str "waiting"], .op "=" [.op "'" [.name "pc"], .str "cs"]], .op "=" [.op "'" [.name "req"], .name "req"]]),
+      ("Release", [], .op "/\\" [.op "/\\" [.op "=" [.name "pc", .str "cs"], .op "=" [.op "'" [.name "pc"], .str "idle"]], .op "=" [.op "'" [.name "req"], .bool false]]),
+      ("Next", [], .op "\\/" [.op "\\/" [.name "Request", .name "Grant"], .name "Release"]),
+      ("Spec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Grant"]]),
       ("Waiting", [], .op "=" [.name "pc", .str "waiting"]),
       ("InCS", [], .op "=" [.str "cs", .str "cs"]),
-      ("Live", [], .op
-  "=>"
-  [.name "Spec",
-   .op "~>" [.name "Waiting", .name "InCS"]])] }
+      ("Live", [], .op "=>" [.name "Spec", .op "~>" [.name "Waiting", .name "InCS"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -168,84 +118,37 @@ theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Init == pc = "idle" /\ req = FALSE -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "=" [.name "pc", .str "idle"],
-   .op "=" [.name "req", .bool false]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "pc", .str "idle"], .op "=" [.name "req", .bool false]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Request == pc = "idle" /\ pc' = "waiting" /\ req' = TRUE -/
 theorem «lookup_Request» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Request" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "pc", .str "idle"],
-      .op
-        "="
-        [.op "'" [.name "pc"],
-         .str "waiting"]],
-   .op
-     "="
-     [.op "'" [.name "req"], .bool true]]))) :=
+    (S M c).lookup "Request" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "=" [.name "pc", .str "idle"], .op "=" [.op "'" [.name "pc"], .str "waiting"]], .op "=" [.op "'" [.name "req"], .bool true]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Grant == pc = "waiting" /\ pc' = "cs" /\ req' = req -/
 theorem «lookup_Grant» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Grant" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "pc", .str "waiting"],
-      .op
-        "="
-        [.op "'" [.name "pc"], .str "cs"]],
-   .op
-     "="
-     [.op "'" [.name "req"], .name "req"]]))) :=
+    (S M c).lookup "Grant" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "=" [.name "pc", .str "waiting"], .op "=" [.op "'" [.name "pc"], .str "cs"]], .op "=" [.op "'" [.name "req"], .name "req"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Release == pc = "cs" /\ pc' = "idle" /\ req' = FALSE -/
 theorem «lookup_Release» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Release" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op "=" [.name "pc", .str "cs"],
-      .op
-        "="
-        [.op "'" [.name "pc"], .str "idle"]],
-   .op
-     "="
-     [.op "'" [.name "req"], .bool false]]))) :=
+    (S M c).lookup "Release" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "=" [.name "pc", .str "cs"], .op "=" [.op "'" [.name "pc"], .str "idle"]], .op "=" [.op "'" [.name "req"], .bool false]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Next == Request \/ Grant \/ Release -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.op "\\/" [.name "Request", .name "Grant"],
-   .name "Release"]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "\\/" [.op "\\/" [.name "Request", .name "Grant"], .name "Release"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars /\ WF_vars(Grant) -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]]],
-   .op "WF_" [.name "vars", .name "Grant"]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .op "WF_" [.name "vars", .name "Grant"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
@@ -263,10 +166,7 @@ theorem «lookup_InCS» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Live == Spec => Waiting ~> InCS -/
 theorem «lookup_Live» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Live" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .op "~>" [.name "Waiting", .name "InCS"]]))) :=
+    (S M c).lookup "Live" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "~>" [.name "Waiting", .name "InCS"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
@@ -512,51 +412,19 @@ theorem none_14 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. Waiting /\ [Next]_vars => Waiting' \/ InCS' -/
 def claim_Live_11 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Waiting",
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op
-     "\\/"
-     [.op "'" [.name "Waiting"],
-      .op "'" [.name "InCS"]]]
+  .op "=>" [.op "/\\" [.name "Waiting", .op "[A]_" [.name "Next", .name "vars"]], .op "\\/" [.op "'" [.name "Waiting"], .op "'" [.name "InCS"]]]
 
 /-- <1>2. Waiting /\ <<Next /\ Grant>>_vars => InCS' -/
 def claim_Live_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Waiting",
-      .op
-        "<<A>>_"
-        [.op
-           "/\\"
-           [.name "Next", .name "Grant"],
-         .name "vars"]],
-   .op "'" [.name "InCS"]]
+  .op "=>" [.op "/\\" [.name "Waiting", .op "<<A>>_" [.op "/\\" [.name "Next", .name "Grant"], .name "vars"]], .op "'" [.name "InCS"]]
 
 /-- <1>3. Waiting => ENABLED <<Grant>>_vars -/
 def claim_Live_13 : Expr :=
-  .op
-  "=>"
-  [.name "Waiting",
-   .op
-     "ENABLED"
-     [.op
-        "<<A>>_"
-        [.name "Grant", .name "vars"]]]
+  .op "=>" [.name "Waiting", .op "ENABLED" [.op "<<A>>_" [.name "Grant", .name "vars"]]]
 
 /-- <1> QED of THEOREM Spec => Waiting ~> InCS -/
 def claim_Live_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op "~>" [.name "Waiting", .name "InCS"]]
+  .op "=>" [.name "Spec", .op "~>" [.name "Waiting", .name "InCS"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

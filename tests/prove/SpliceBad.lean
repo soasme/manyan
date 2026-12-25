@@ -22,13 +22,9 @@ def m : Module :=
     defs := [
       ("KZero", [], .op "=" [.name "K", .int 0]),
       ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"]),
+      ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"]),
       ("Start", [], .op "=" [.name "v", .int 0]),
-      ("Zeroed", [], .op
-  "=>"
-  [.name "Init", .op "~" [.name "C!Zero"]])] }
+      ("Zeroed", [], .op "=>" [.name "Init", .op "~" [.name "C!Zero"]])] }
 
 def mods : List Module := [
   { name := "SpliceX", extends_ := ["Naturals", "SpliceBase"], consts := ["K"], vars := ["v"],
@@ -38,9 +34,7 @@ def mods : List Module := [
     defs := [
       ("KZero", [], .op "=" [.name "K", .int 0]),
       ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"])] },
+      ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"])] },
   { name := "SpliceBase", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -71,9 +65,7 @@ def m0 : Module :=
     assumes := [],
     defs := [
       ("Start", [], .op "=" [.name "v", .int 0]),
-      ("Zeroed", [], .op
-  "=>"
-  [.name "Init", .op "~" [.name "C!Zero"]])] }
+      ("Zeroed", [], .op "=>" [.name "Init", .op "~" [.name "C!Zero"]])] }
 
 theorem m_eq : Spec.Model.splice mods m0 = m := by rfl
 
@@ -110,13 +102,9 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("C!$w", [], .name "v"),
   ("C!Zero", [], .op "=" [.name "C!$w", .int 0]),
   ("Init", [], .op "=" [.name "v", .name "ZeroOf"]),
-  ("Next", [], .op
-  "="
-  [.op "'" [.name "v"], .name "v"]),
+  ("Next", [], .op "=" [.op "'" [.name "v"], .name "v"]),
   ("Start", [], .op "=" [.name "v", .int 0]),
-  ("Zeroed", [], .op
-  "=>"
-  [.name "Init", .op "~" [.name "C!Zero"]])]
+  ("Zeroed", [], .op "=>" [.name "Init", .op "~" [.name "C!Zero"]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["C!$w"]
@@ -244,9 +232,7 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == v' = v -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "v"], .name "v"]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "v"], .name "v"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
@@ -258,9 +244,7 @@ theorem «lookup_Start» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Zeroed == Init => ~ C!Zero -/
 theorem «lookup_Zeroed» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Zeroed" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Init", .op "~" [.name "C!Zero"]]))) :=
+    (S M c).lookup "Zeroed" = some (.exp (M.den (S M c) (.op "=>" [.name "Init", .op "~" [.name "C!Zero"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
@@ -474,9 +458,7 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Init => ~ C!Zero -/
 def claim_Zeroed : Expr :=
-  .op
-  "=>"
-  [.name "Init", .op "~" [.name "C!Zero"]]
+  .op "=>" [.name "Init", .op "~" [.name "C!Zero"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

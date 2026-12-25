@@ -23,53 +23,10 @@ def m : Module :=
       ("vars", [], .name "done"),
       ("Procs", [], .op ".." [.int 1, .name "N"]),
       ("Init", [], .op "=" [.name "done", .op "{}" []]),
-      ("Step", ["p"], .op
-  "/\\"
-  [.op "\\notin" [.name "p", .name "done"],
-   .op
-     "="
-     [.op "'" [.name "done"],
-      .op
-        "\\cup"
-        [.name "done", .op "{}" [.name "p"]]]]),
-      ("Next", [], .bind
-  (.ex)
-  "p"
-  (.name "Procs")
-  (.op "Step" [.name "p"])),
-      ("Spec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Step" [.name "p"]])]),
-      ("Live", [], .op
-  "=>"
-  [.name "Spec",
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])])] }
+      ("Step", ["p"], .op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "=" [.op "'" [.name "done"], .op "\\cup" [.name "done", .op "{}" [.name "p"]]]]),
+      ("Next", [], .bind (.ex) "p" (.name "Procs") (.op "Step" [.name "p"])),
+      ("Spec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .bind (.all) "p" (.name "Procs") (.op "WF_" [.name "vars", .op "Step" [.name "p"]])]),
+      ("Live", [], .op "=>" [.name "Spec", .bind (.all) "p" (.name "Procs") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -168,68 +125,25 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Step(p) == p \notin done /\ done' = done \cup {p} -/
 theorem «lookup_Step» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Step" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op
-  "/\\"
-  [.op "\\notin" [.name "p", .name "done"],
-   .op
-     "="
-     [.op "'" [.name "done"],
-      .op
-        "\\cup"
-        [.name "done", .op "{}" [.name "p"]]]])) :=
+    (S M c).lookup "Step" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "=" [.op "'" [.name "done"], .op "\\cup" [.name "done", .op "{}" [.name "p"]]]])) :=
   lookup_flat (D := D) (ps := ["p"]) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Next == \E p \in Procs : Step(p) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.name "Procs")
-  (.op "Step" [.name "p"])))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.name "Procs") (.op "Step" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars /\ \A p \in Procs : WF_vars(Step(p)) -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Step" [.name "p"]])]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .bind (.all) "p" (.name "Procs") (.op "WF_" [.name "vars", .op "Step" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Live == Spec => \A p \in Procs : p \notin done ~> p \in done -/
 theorem «lookup_Live» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Live" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Live" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .bind (.all) "p" (.name "Procs") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
@@ -491,92 +405,19 @@ theorem none_17 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [Next]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Live_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "Procs")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "Next", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.name "Procs") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "Next", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<Next /\ Step(p)>>_vars => (p \in done)' -/
 def claim_Live_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "Procs")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "Next",
-              .op "Step" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.name "Procs") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "Next", .op "Step" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Step(p)>>_vars -/
 def claim_Live_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "Procs")
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Step" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.name "Procs") (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Step" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM Spec => \A p \in Procs : p \notin done ~> p \in done -/
 def claim_Live_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "Spec", .bind (.all) "p" (.name "Procs") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -676,21 +517,7 @@ theorem Live_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
     (k_N : _root_.Int) (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool))
     (h_v_Procs : (toLtlWorld [("N", .int k_N)] n states enabled).ev .empty [] (.name "Procs") = .ok (.set ((List.range (k_N - (1) + 1).toNat).map fun (i : _root_.Nat) => Val.int ((1) + i)))) :
-    ∃ f, toLtl (toLtlWorld [("N", .int k_N)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec",
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("N", .int k_N)] n states enabled) [] true (.op "=>" [.name "Spec", .bind (.all) "p" (.name "Procs") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("N", .int k_N)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("N", .int k_N)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("N", .int k_N)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -725,41 +552,7 @@ theorem Live_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
       rw [e, ofVal_set, List.map_map, ← enum_range h]
       exact congrArg _ (List.map_congr_left fun i _ => by simp [ofVal_int])
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Step" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "Next", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Step" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .name "Procs") h_v_Procs (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .name "Procs") h_v_Procs (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .bind (.all) "p" (.name "Procs") (.op "WF_" [.name "vars", .op "Step" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]], .bind (.all) "p" (.name "Procs") (.op "WF_" [.name "vars", .op "Step" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .name "Procs") h_v_Procs (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .name "Procs") h_v_Procs (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_Procs _).2 (Live_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_Procs _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
 end FairRange

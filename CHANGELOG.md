@@ -1,5 +1,8 @@
 Unreleased:
 
+- `manyan-sem prove` writes each expression on one line, so the generated Lean
+  files of the 171 TLAPS-Bench modules are 39 percent smaller, a big one up to
+  63 percent (#269, #376).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
