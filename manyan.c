@@ -7006,7 +7006,7 @@ static Module *extendee(Module *m, int i) { return load_module(m->extends[i], m,
 
 /* ---------------------------------------------------------------- resolver */
 
-typedef struct Scope { int name; Def *def; struct Scope *next; Expr *from; } Scope;   /* from: the INSTANCE step that brought it */
+typedef struct Scope { int name; Def *def; struct Scope *next; Expr *from; } Scope;   /* from: the step that brought it: an INSTANCE's names, a step's own */
 
 static Module *cur_module;   /* the module being resolved */
 
@@ -11085,7 +11085,10 @@ static int resolve_def_entry(Expr *x, Scope *sc) {
     Sym *sym = d ? NULL : module_lookup(cur_module, name);
     if (sym) d = sym->def;
     if (!d && !is_core_op(name) && !builtin_name(name)) semantic_note(x, "Unknown operator: `%s'.", S(name));
-    if (d && (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST || d->kind == D_THM) && S(name)[0] != '<') return 1;
+    Scope *bound = sc;
+    while (bound && bound->name != name) bound = bound->next;
+    int defines = bound && bound->from && bound->from->op == S_DEFINE;   /* as SANY, a DEFINE step's name is one */
+    if (d && (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST || d->kind == D_THM) && (S(name)[0] != '<' || defines)) return 1;
     semantic_note(x, "DEF clause entry should describe a defined operator.");
     return 0;
 }
@@ -11169,6 +11172,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         semantic_note(e, e->op == S_BY ? "Empty BY" : "Empty USE or HIDE statement.");
     if (e->def) {   /* checked once */
         after = scope_bind(after, e->def->name, e->def);
+        after->from = e;
         Scope *s = NEW(Scope);
         *s = *after;
         s->next = in;
