@@ -3492,7 +3492,7 @@ struct Expr {
     unsigned char fixed;  /* fixed_expr: 0 not yet known, 1 yes, 2 no */
     unsigned char made;   /* made by manyan, not written: no frame of TLC's call stack */
     unsigned char bullet; /* parsed as a bullet list (/\ or \/) */
-    unsigned char named;  /* X_OP: an infix or postfix operator written as a name, + or +(a, b) */
+    unsigned char named;  /* X_OP: an infix or postfix operator written as a name, + or +(a, b); X_STEP: named <*>a or <+>a */
     unsigned char pure;   /* X_FCN: computing it has no effect: 1 yes, 2 no, 0 unknown (lambda_apply) */
     unsigned char apure;  /* arg_pure: 1 no effect but what its names are bound to (anames), 2 may have one, 0 unknown */
     int nanames;
@@ -5509,6 +5509,11 @@ static Expr *parse_proof(int level) {
                 const char *n = S(s->id);
                 int len = (int)strlen(n);
                 while (n[len - 1] == '.') len--;   /* <1>2.... too */
+                char level[256];
+                if (n[1] == '*' || n[1] == '+') {   /* as SANY, an error, but named <own>a all the same */
+                    snprintf(level, sizeof level, "<%d>%.*s", own, len - 3, n + 3);
+                    n = level, len = (int)strlen(level), step->named = 1;
+                }
                 step->def = thm_name(intern_n(n, len), s);
                 step->def->body = step_body(step, s);
             }
@@ -11107,7 +11112,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         return sc;
     }
     in_proof_expr++;
-    if (e->def && strchr("*+", S(e->def->name)[1])) semantic_note(e->def->where, "<*> and <+> cannot be used for a named step.");
+    if (e->def && e->named) semantic_note(e->def->where, "<*> and <+> cannot be used for a named step.");
     int listed = e->field;   /* of BY, USE or HIDE, what it lists that SANY keeps */
     if ((e->op == S_BY || e->op == S_USE || e->op == S_HIDE) && !e->field && !e->num) semantic_note(e, "Empty BY, USE, or HIDE");
     Scope *after = sc, *in = sc;   /* the scope of the steps after, of its proof */
