@@ -20679,16 +20679,27 @@ static Def *late_def(int name, const char *role, Buf *why) {
 
 static Expr *unfold(Expr *e);
 
-/* The expression e's value is of, through definitions, LETs and instances
-   without arguments: a record's, where TLC keeps its constructor's order,
-   as of a trace spec's ALIAS. */
+/* The expression e's value is of, through definitions, LETs, instances
+   without arguments, and the branch an IF or a CASE takes in the state
+   being evaluated: a record's, where TLC keeps its constructor's order,
+   as of a trace spec's ALIAS. A branch is taken where nothing but
+   definitions led to it: the context of a LET or an instance is not kept. */
 static Expr *made_by(Expr *e) {
+    int plain = 1;
+    reprinting++;   /* the conditions have printed, as the record was made */
     for (int i = 0; i < 64; i++) {
         e = unfold(e);
-        if (e->kind == X_LET) e = e->args[0];
-        else if (e->kind == K_INSTCALL && !e->n && e->def->kind == D_OP && !e->def->nparams && !e->def->native) e = e->def->body;
-        else break;
+        if (e->kind == X_LET) e = e->args[0], plain = 0;
+        else if (e->kind == K_INSTCALL && !e->n && e->def->kind == D_OP && !e->def->nparams && !e->def->native) e = e->def->body, plain = 0;
+        else if (plain && e->kind == X_IF) e = e->args[eval(e->args[0], root_ctx)->u.i ? 1 : 2];
+        else if (plain && e->kind == X_CASE) {
+            int k = 0;
+            while (k + 1 < e->n && e->args[k] && !eval(e->args[k], root_ctx)->u.i) k += 2;
+            if (k + 1 >= e->n) break;
+            e = e->args[k + 1];
+        } else break;
     }
+    reprinting--;
     return e;
 }
 
@@ -20704,7 +20715,7 @@ static void state_text(Buf *b, Value **st) {
    record constructor gives them, as TLC prints the record unnormalized; an
    error evaluating it is printed as a variable _ALIASEvalError after st's. */
 /* The ALIAS of state st, followed by next, at level; NULL if it fails, why. */
-static Value *alias_value(Value **st, Value **next, int level, Buf *why) {
+static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **made) {
     Buf t = {0};
     Def *d = late_def(alias_name, "alias", &t);
     Value *v = NULL;
@@ -20723,6 +20734,7 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why) {
         next_state = next;
         cur_level = level;
         v = realize(eval(d->body, root_ctx));
+        if (made) *made = made_by(d->body);
     } else {
         exception_text(why, error_whole());
     }
@@ -20749,23 +20761,22 @@ static int shown_was(Value *record, Value **st, int name, Value *v) {
     return unchanged(was, v);
 }
 
-static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff);
+static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int diff);
 static void trace_state_text(Buf *b, Value **st, Value **next, int level, int diff) {
     if (!alias_name) { state_text(b, st); return; }
     Buf why = {0};
-    Value *v = alias_value(st, next, level, &why);
-    alias_text(b, st, v, why, diff);
+    Expr *made = NULL;
+    Value *v = alias_value(st, next, level, &why, &made);
+    alias_text(b, st, v, made, why, diff);
 }
 
 /* State st as its ALIAS v shows it, or, v NULL, failed, why. */
-static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff) {
-    Def *d = v ? late_def(alias_name, "alias", &why) : NULL;
+static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int diff) {
     Value *was_record = shown_record;
     Value **was_state = shown_state;
     shown_record = v && fcn_is_record(v) ? v : NULL;
     shown_state = st;
     if (v && fcn_is_record(v)) {
-        Expr *made = made_by(d->body);
         int fmt = intern("_format");
         const char *format = NULL;
         for (int i = 0; i < v->n; i++) {
@@ -27716,10 +27727,11 @@ static char *dot_label(Value **st, Value **prev, int level) {
         Buf a = {0}, why = {0};
         /* TLC evaluates the state's ALIAS after its successor's, to diff
            against, and not where the successor's is no record, but a value */
-        Value *v = alias_value(st, NULL, level, &why);
+        Expr *made = NULL;
+        Value *v = alias_value(st, NULL, level, &why, &made);
         if (prev && (!v || fcn_is_record(v))) trace_state_text(&a, prev, NULL, level - 1, 0), a.n = 0;
         else if (prev) shown_record = NULL, shown_state = prev;
-        alias_text(&a, st, v, why, prev != NULL);
+        alias_text(&a, st, v, made, why, prev != NULL);
         buf_puts(&a, "");
         shown_record = was_record, shown_state = was_state;
         text = a.s, len = a.n;
@@ -28992,7 +29004,7 @@ static Value *post_state(Value ***st, int n, int i, int aliased) {
     Buf why = {0};
     int depth = java_depth;   /* TLC evaluates the ALIAS before the postconditions */
     java_depth = 0;
-    Value *alias = aliased ? alias_value(st[i], st[i + 1 < n ? i + 1 : i], i + 1, &why) : NULL;
+    Value *alias = aliased ? alias_value(st[i], st[i + 1 < n ? i + 1 : i], i + 1, &why, NULL) : NULL;
     java_depth = depth;
     List keys = {0}, vals = {0};
     for (int v = 0; v < nvars; v++) list_add(&keys, mk_str(vars[v]->name)), list_add(&vals, st[i][v]);
