@@ -19409,7 +19409,8 @@ typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps
    store. The arrays of an element per state are mapped this long: they
    are sparse, taken as they are touched. */
 #define MAX_STATES (metadir ? INT_MAX : 1 << 29)
-#define STORE_BYTES ((size_t)1 << (metadir ? 38 : 36))
+#define STORE_BYTES (metadir ? metadir_store_bytes() : (size_t)1 << 36)
+static size_t metadir_store_bytes(void);
 
 /* The bytes of vals, the values states share, which are far fewer than
    the states'; one that finds no room is kept whole. Every byte reserved
@@ -19621,6 +19622,23 @@ static char *run_file(const char *name) {
     sprintf(path, "%s/%s", dir, name);
     run_files = xrealloc(run_files, sizeof(char *) * (size_t)(nrun_files + 1));
     return run_files[nrun_files++] = path;
+}
+
+static int metadir_store_bits;   /* 0 before the volume is asked */
+
+/* The store's bytes in -metadir: 2^38, or the most its volume takes of a
+   file, sparse as it is: macOS 10.15 refuses one far past the volume. */
+static size_t metadir_store_bytes(void) {
+    if (metadir_store_bits) return (size_t)1 << metadir_store_bits;
+    int bits = 38;
+#if WIDE
+    const char *path = run_file("probe");
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    while (fd >= 0 && bits > 30 && ftruncate(fd, (off_t)((size_t)1 << bits))) bits--;
+    if (fd >= 0) close(fd), unlink(path);
+    if (bits == 30) bits = 38;   /* not the size: map_file reports it */
+#endif
+    return (size_t)1 << (metadir_store_bits = bits);
 }
 
 static size_t memory_budget;   /* -memory, 0 for none */
@@ -50031,7 +50049,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(metadir_store_bits);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
