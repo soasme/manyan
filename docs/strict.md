@@ -271,6 +271,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 37 | A safety property of a specification with fairness | checked without the fairness | as TLC | on the fair graph | §14.1 |
 | 38 | A fairness condition that adds safety (`-lint`) | no warning | as TLC | `-strict -lint` warns | §8.9; #153 |
 | 39 | `ENABLED <<A>>_<<x, y>>`, `A` leaving `y'` unassigned | makes `<<x, y>>'` whole, fails at `y'` | as TLC | `y'` is free: enabled where `A` changes `x` | §16.1.4; #253 |
+| 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -501,16 +502,6 @@ table's order. Where it says "Manyan" alone, it means the default.
   cycle one the fairness allows. With a constraint, or `-simulate`, which
   cut the graph and may leave no fair behavior in it, `-strict` checks
   them as TLC does: on each state and step found, the fairness left out.
-
-### An open difference that is not in `-strict`
-
-[#222](https://github.com/soasme/manyan/issues/222), open, reports a
-property that TLC refuses ("Temporal formulas containing actions must be of
-forms...") where Manyan gives a verdict, with or without `-strict`: a
-formula with an action that the constants remove, such as
-`~(IF FALSE THEN []FALSE ELSE FALSE)` beside a property that otherwise
-passes. Whether Manyan refuses as TLC does, or the case joins the list
-above, is not decided. It is not counted in the table.
 
 ## When to use it
 
