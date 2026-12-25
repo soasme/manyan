@@ -1287,7 +1287,8 @@ checker's verdicts are proved of, where the model has `Init` as an atom
 of the first state and `[Next]_v` as an action of each step.
 Each step is tried at once. A step whose `BY` cites the three premises
 of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`; the third not
-needed where `P` is `I`) is proved by `inv1`; any other is tried with `tla`, which unfolds the definitions,
+needed where `P` is `I`) is proved by `inv1`, also where `I` applies operators that take parameters,
+none applying itself (`tests/prove/InvOp`); any other is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 4000000
 heartbeats. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
