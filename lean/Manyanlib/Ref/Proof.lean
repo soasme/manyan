@@ -1410,10 +1410,11 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
   let plain := Spec.Model.plain? mods (mods.length + 1) m
   if !arities.isEmpty && !plain then throw "operator constants of a module with instances: not yet"
-  let D ← if plain then pure (flatPlain mods (mods.length + 1) m) else
-    match flattenParts mods m [] (mods.length + 1) with
-    | .ok fm => pure fm.defs
+  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances
+  let fm ← match flattenParts mods m [] (mods.length + 1) with
+    | .ok fm => pure fm
     | .error e => throw s!"{m.name}: {repr e}"
+  let D := if plain then flatPlain mods (mods.length + 1) m else fm.defs
   -- `flatOk?` a part at a time, where the lemmas for that apply
   let split := !plain && m.instances.all (fun i => i.params.isEmpty &&
       (mods.find? (·.name == i.module)).any (Spec.Model.plain? mods mods.length)) &&
