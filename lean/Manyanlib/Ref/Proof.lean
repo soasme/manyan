@@ -8,6 +8,7 @@ import Manyanlib.Ref.Spec.ToLtlSet
 import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
+import Manyanlib.Ref.Spec.Induction
 
 /-!
 # Theorems and their proofs, as goals for Lean
@@ -220,13 +221,18 @@ partial def factsP : P (List Fact) := do
     let _ ← next
   pure out
 
-/-- `DEF` names. -/
+/-- `DEF` names, an operator's its symbol: `**`. -/
 def defsP : P (List String) := do
   if (← isId "DEF") || (← isId "DEFS") then
     let _ ← next
     let mut out := []
     repeat
-      out := out ++ [← qualP (← ident)]
+      let x ← match ← peek with
+        | .sym o => do
+          if (infixes.lookup o).isNone && !postfixes.contains o then throw "DEF of no operator"
+          let _ ← next; pure o
+        | _ => qualP (← ident)
+      out := out ++ [x]
       positionP
       if !(← isSym ",") then break
       let _ ← next
@@ -957,6 +963,12 @@ partial def provedBy (n : String) : Proof → String
     | none => s!"{n}_qed"
   | _ => n
 
+/-- The name of the goal of the QED of the steps after step `n`, of the proof
+`pf`: that of `n`'s own steps is `n_qed` already. -/
+def restQed (n : String) : Proof → String
+  | .steps _ => s!"{n}_rest"
+  | _ => s!"{n}_qed"
+
 mutual
 /-- The goals of a proof of `claim` of the context `hs` (`closeE`), its
 Lean name `base`, the facts known being `known` (a label or name, and its
@@ -989,7 +1001,7 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
         stepsGoals base qed ((l, provedBy n pf) :: known) uf' ud hs claim text ss
     let after (l : String) (c : Expr) (t : String) (pf : Proof) (hs' : List Hyp) (e : Expr) :=
       let n := nameOf l
-      let sq := s!"{n}_qed"
+      let sq := restQed n pf
       let rest := stepsGoals base sq ((l, provedBy n pf) :: known) uf ud (hs ++ hs') e text ss
       proofGoals n known uf ud hs c s!"{l}. {t}" pf ++
         rest ++ match ss.findSome? fun | .qed _ pf => some pf | _ => none with
@@ -1043,7 +1055,7 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
         | none => stepsGoals base qed known uf ud hs claim text ss
         | some d =>
           let n := nameOf l
-          let sq := s!"{n}_qed"
+          let sq := restQed n pf
           let member := Expr.op "\\in" [d, s]
           let hs' := [Hyp.new x (.op "{}" [d])]
           let known := if any then known else (l, provedBy n pf) :: known
@@ -1488,6 +1500,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   if let some x := (ts.flatMap (·.vars)).find? (D.map (·.1) ++ allc ++ Spec.prelude.map (·.1)).contains then
     throw s!"{m.name}: NEW VARIABLE {x}, a name already defined"
   let mut out := s!"import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -1502,6 +1515,8 @@ set_option autoImplicit false
 {if D.length > 100 then s!"set_option maxRecDepth {32 * D.length}\n" else ""}
 namespace {ns}
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   {moduleLit m}
@@ -1906,7 +1921,10 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let lookups := ", ".intercalate ((D.map (·.1)).filter (unfolds g) |>.map lookupName)
       let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
         | some (i, n, v, p) => match inv1Of (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
-          | some (inv, h1, h2, h3) => some <| s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
+          | some (inv, h1, h2, h3) =>
+            -- else the file would not build, the premise false
+            if Spec.Model.stateOkR? D.reverse inv then some <| s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
+            else some " := by\n  sorry\n"
           | none => some " := by\n  sorry\n"
         | none => match (liveShape fm g.claim (unfolds g)).bind fun _ => liveShape fm g.claim with
           | some l =>
@@ -1984,11 +2002,13 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           let theirs : List String := if cited_defs.isEmpty then [] else
             (D.map Prod.fst).filter fun x => cited_defs.contains x && !unfolds g x
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
-          let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
+          -- bounded: running out of heartbeats leaves the step open, no error of the file
+          let tla := s!"tla_bounded 4000000 (tla [{lookups}])"
+          let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
           -- last, so that only a step none of the others closes rests on them, and
       -- capped, for it mostly tries steps that stay open
           let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
-          s!" := by\n  first | tla [{lookups}]{again}{later} | sorry\n"
+          s!" := by\n  first | {tla}{again}{later} | sorry\n"
       let cites := cites.filter fun f => !late.contains f || namesFact body f
       let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
         | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
@@ -1996,7 +2016,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       match stmt with
       | some st =>
         thms := thms ++
-          s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 4000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
+          s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 9000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
         stmts := stmts ++ [(g.name, st, cites, (shape.map fun (_, es, h) => (h, es)).getD ("", []))]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim of none of the forms read, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
@@ -2179,7 +2199,8 @@ theorem {named} \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
     (by decide) ({pf})
 "
         -- and of the specification's behaviors, as `specSys` has them
-        if let some (i, n, v, p) := (if arities.isEmpty then invShape fm t.stmt else none) then
+        if let some (i, n, v, p) := (if arities.isEmpty then invShape fm t.stmt else none).filter
+            fun (i, _, v, p) => [i, v, p].all (Spec.Model.stateOkR? D.reverse) then
           thms := thms ++ s!"
 set_option maxRecDepth 8192 in
 /-- {base}: `{(print p).getD "?"}` holds at each state of each behavior of

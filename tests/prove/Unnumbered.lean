@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace Unnumbered
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "Unnumbered", extends_ := ["TLAPS"], consts := [], vars := [],
@@ -435,23 +438,23 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_1 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_1 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_1_u2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_1_u2 { cur := s, nxt := t }) := by
-  first | tla [] | tla_capped (intro s t; have := (Two_1 M c h hA) s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | tla_capped (intro s t; have := (Two_1 M c h hA) s t; tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_qed { cur := s, nxt := t }) := by
-  first | tla [] | tla_capped (intro s t; have := (Two_1 M c h hA) s t; have := (Two_1_u2 M c h hA) s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | tla_capped (intro s t; have := (Two_1 M c h hA) s t; have := (Two_1_u2 M c h hA) s t; tla []) | sorry
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)
@@ -475,17 +478,17 @@ theorem Wit_1 {U : Type} (M : Model U) (c : Consts U)
   (.name "S")
   (.op "=" [.name "y", .name "x"])) (by decide +kernel)
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Wit_1_u2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wit_1_u2 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Wit_1_u2_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Wit_1_u2_qed { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
 theorem Wit_1_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

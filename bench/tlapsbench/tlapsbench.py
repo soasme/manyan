@@ -156,6 +156,8 @@ def compare(base, head):
     gained, lost = sorted(h - b), sorted(b - h)
     print("## Against the base\n")
     print("| | base | head |\n|---|--:|--:|")
+    built = lambda p: sum(r.get("compile") == "ok" for r in json.load(open(p))["modules"])
+    print(f"| modules that build | {built(base)} | {built(head)} |")
     for k in ht:
         print(f"| {k} | {bt.get(k, '')} | {ht[k]} |")
     print(f"\n**Gained {len(gained)}**, **lost {len(lost)}**\n")

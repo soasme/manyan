@@ -315,6 +315,11 @@ def unreadable(manyan, base):
         check(p.files() == before, f"an unreadable {name} changed the project")
 
 
+    # a string that a backslash ends: refused without reading past it (make sanitize sees that)
+    (p.dir / "tlasm.json").write_text('{"tlasm":1,"x":"abc\\')
+    p.run("-lock", status=255, says=["tlasm.json is not a JSON object"])
+
+
 def undeletable(manyan, base):
     """A module file that cannot be removed fails the command, which changes nothing."""
     base.mkdir()

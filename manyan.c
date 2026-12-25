@@ -2515,7 +2515,7 @@ static Value **product_sets(Value *s, int64_t *total) {
     *total = 1;
     for (int i = 0; i < n; i++) {
         Value *part = s->u.l.names[n + i];
-        if (!set_is_infinite(part) && set_size(part) == 0) {
+        if (!set_is_infinite(part) && tlc_empty(part)) {   /* before any other is sorted, as TLC */
             *total = 0;
             for (int j = 0; j < n; j++) sets[j] = mk_set(0);
             return sets;
@@ -2950,6 +2950,8 @@ static int64_t set_size(Value *s) {
         return n;
     }
     int overflow = 0;
+    for (int i = 0; i < s->n; i++)   /* before any is sorted, as TLC */
+        if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 0;
     for (int i = 0; i < s->n; i++) {
         if (set_is_infinite(s->u.l.names[s->n + i])) { overflow = 1; continue; }
         k = set_size(s->u.l.names[s->n + i]);
@@ -4602,6 +4604,7 @@ static Expr *parse_primary(void) {
                 if (d->kind == D_INST) PUSH(P->mod->let_targets, P->mod->nlet_targets, (int)(intptr_t)d->target);
                 PUSH(e->defs, e->ndefs, d);
             }
+            if (!e->ndefs) parse_error(P->file, peek()->line, peek()->col, "LET needs a definition before IN");
             next();
             e->n = 1;
             e->args = NEWN(Expr *, 1);
@@ -10353,6 +10356,39 @@ static void resolve_call_args(Def *d, Seg *s, Scope *sc, Expr *e) {
 
 /* Resolves A!B(x)!C: each segment but the last names an instance, or
    the segments after a definition select a subexpression of it. */
+/* The names I!D the configuration substitutes for, and the definition the
+   calls through that instance have of their own, once one is resolved. */
+typedef struct { char *name; Def *def; } Override;
+static Override *overrides;
+static int noverrides;
+
+static void instance_override(const char *name) {
+    overrides = xrealloc(overrides, sizeof *overrides * (size_t)(noverrides + 1));
+    overrides[noverrides++] = (Override){xstrndup(name, strlen(name)), NULL};
+}
+
+static Override *find_override(const char *name) {
+    for (int i = 0; i < noverrides; i++) if (!strcmp(overrides[i].name, name)) return &overrides[i];
+    return NULL;
+}
+
+/* e, a call through an instance, made to call its own D where the
+   configuration substitutes for I!D, as TLC's copy of D is apart from D. */
+static void instance_copy(Expr *e) {
+    if (!noverrides || e->def->kind != D_OP || e->def->native) return;
+    Buf b = {0};
+    for (int k = 0; k < e->ndefs; k++) if (e->defs[k]->name) buf_printf(&b, "%s!", S(e->defs[k]->name));
+    buf_puts(&b, S(e->def->name));
+    Override *o = find_override(b.s);
+    xfree(b.s);
+    if (!o) return;
+    if (!o->def) {
+        o->def = NEW(Def);
+        *o->def = *e->def;
+    }
+    e->def = o->def;
+}
+
 static void resolve_path(Expr *e, Scope *sc, int want_arity) {
     Def *path_buf[32], **path = path_buf;
     Seg pargs_buf[32], *pargs = pargs_buf;
@@ -10438,6 +10474,7 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
     e->defs = NEWN(Def *, np);
     memcpy(e->defs, path, sizeof(Def *) * (size_t)np);
     e->ndefs = np;
+    if (np) instance_copy(e);
     e->args = args;
     e->n = nargs;
     /* segs now holds each instance's arguments, aligned with defs. */
@@ -12900,6 +12937,8 @@ static int holds(Env *b) {
     return !b->state || (cur_state && !memcmp(b->state, cur_state, sizeof(Value *) * (size_t)nvars));
 }
 
+static Value *fcndef_value(Def *d, Ctx c);
+
 /* b's value where it holds, or NULL: read as what it was computed from. */
 static Value *kept_value(Env *b) {
     if (!holds(b)) return NULL;
@@ -12951,7 +12990,9 @@ static Value *force(Env *b) {
     unsigned long reads = state_reads, moving = moving_reads, lazies = lazies_made;
     Ctx c = {b->ctx_env, b->ctx_inst};
     Arena *saved = keeping(b->perm);
-    Value *v = eval(b->e, c);
+    /* A LET's f[x \in S]: as TLC's LazyValue, its first use makes the value
+       every later one reads, lazy if that applied it */
+    Value *v = b->def && b->def->kind == D_FCN ? fcndef_value(b->def, c) : eval(b->e, c);
     if (b->perm == (arena == &perm_arena)) {
         held_by(b);
         if (lazies != lazies_made) {
@@ -14414,7 +14455,7 @@ static Value *apply_parts(Expr *e, Ctx c, int lazy, const char *in, Value **key,
     Value *f = NULL;
     *dom = NULL;
     if (fe->kind == K_DECL && fe->def->kind == D_VAR && !c.inst) f = decl_value(fe->def, c, fe);   /* a variable: no laziness to keep */
-    else if (lazy && fe->kind == K_CALL && fe->def->kind == D_FCN && !fe->def->replacement && !fe->def->cache) *dom = fcndef_domain(fe->def, c);
+    else if (lazy && fe->kind == K_CALL && fe->def->kind == D_FCN && fe->def->local != 2 && !fe->def->replacement && !fe->def->cache) *dom = fcndef_domain(fe->def, c);
     else {
         int keep = keep_lazy;
         keep_lazy = lazy;
@@ -14959,7 +15000,8 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     if (d->kind == D_FCN) {
         if (d->local != 2 && d->level == 0 && d->cache) return d->cache;
         if (d->local != 2 && !d->scoped && !c.inst && def_level(d) == 1) return state_def(d);   /* of the state: once in it */
-        return fcndef_value(d, c);
+        Env *b = d->local == 2 ? env_find(c.env, d) : NULL;
+        return b ? force(b) : fcndef_value(d, c);
     }
     if (d->kind == D_PARAM) {
         Env *b = env_find(c.env, d);
@@ -15574,6 +15616,8 @@ static int tlc_finite(Value *s) {
     case L_SUBSET: return tlc_finite(a);
     case L_TIMES: case L_RCDSET: {   /* finite when a part is empty, or all are finite */
         int all = 1;
+        for (int i = 0; i < s->n; i++)   /* an empty part, before any is sorted, as TLC */
+            if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 1;
         for (int i = 0; i < s->n; i++) {
             Value *part = s->u.l.names[s->n + i];
             if (!tlc_finite(part)) all = 0;
@@ -15746,6 +15790,13 @@ static Value *register_get(Value *k) {
 typedef struct { int64_t key; Buf val; int had; } Undo;
 static Undo *undos;
 static int nundos;
+/* Encoding a register's value: TLC keeps it as it is, a set as written
+   unsorted, so one whose elements it cannot compare too. */
+static int encoding_register;
+/* The sets as written decoded so far. A value holding one is left unhashed,
+   as hashing it would sort the set. */
+static unsigned decoded_as_written;
+
 static void register_set(Value *k, Value *v) {
     if (settling) worker_cannot();   /* a successor's invariant, which another may check too: the search's to set */
     int64_t key = register_id(k);
@@ -15761,7 +15812,9 @@ static void register_set(Value *k, Value *v) {
         }
     }
     Buf val = {0};
+    encoding_register = 1;
     encode(&val, v);
+    encoding_register = 0;
     if (as_worker) {
         Buf *b = register_in(rs, key, 1);
         xfree(b->s);
@@ -18938,6 +18991,11 @@ static inline void put_tagged(Buf *b, char tag, int64_t v) {
 
 static void encode(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA) v = realize(v);
+    if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
+        put_tagged(b, 'E', v->n);
+        for (int i = 0; i < v->n; i++) encode(b, v->u.l.a->u.set.elems[i]);
+        return;
+    }
     switch (v->kind) {
     case V_BOOL: buf_add(b, v->u.i ? "b\1" : "b\0", 2); return;
     case V_INT: put_tagged(b, 'i', v->u.i); return;
@@ -19056,28 +19114,47 @@ static Value *decode(const char **p) {
     case 's': return mk_str(get_int(p));
     case 'm': return mk_model(get_int(p));
     case 'I': { int64_t lo = get_int(p); int64_t hi = get_int(p); return mk_interval(lo, hi); }
+    case 'E': {   /* a register's set as written */
+        Value *s = mk_lazy(L_ENUM);
+        int n = s->n = (int)get_int(p);
+        s->u.l.a = mk_set(n);
+        for (int i = 0; i < n; i++) s->u.l.a->u.set.elems[i] = decode(p);
+        s->u.l.expr = NULL;
+        decoded_as_written++;
+        return s;
+    }
     case 'S': {
         int n = get_int(p);
         Value *s = mk_set(n);
-        for (int i = 0; i < n; i++) sum += elem_hash(s->u.set.elems[i] = decode(p));
-        s->u.set.hash = sum;
+        unsigned before = decoded_as_written;
+        for (int i = 0; i < n; i++) {
+            s->u.set.elems[i] = decode(p);
+            if (decoded_as_written == before) sum += elem_hash(s->u.set.elems[i]);
+        }
+        s->u.set.hash = decoded_as_written == before ? sum : 0;
         return s;
     }
     case 'T': {
         int n = get_int(p);
         Value *t = mk_tuple(n);
-        for (int i = 0; i < n; i++) sum += pair_hash(t, i, t->u.fcn.vals[i] = decode(p));
-        t->u.fcn.hash = sum;
+        unsigned before = decoded_as_written;
+        for (int i = 0; i < n; i++) {
+            t->u.fcn.vals[i] = decode(p);
+            if (decoded_as_written == before) sum += pair_hash(t, i, t->u.fcn.vals[i]);
+        }
+        t->u.fcn.hash = decoded_as_written == before ? sum : 0;
         return t;
     }
     default: {
         int n = get_int(p);
         Value *f = mk_fcn(n);
+        unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
             f->u.fcn.keys[i] = decode(p);
-            sum += pair_hash(f, i, f->u.fcn.vals[i] = decode(p));
+            f->u.fcn.vals[i] = decode(p);
+            if (decoded_as_written == before) sum += pair_hash(f, i, f->u.fcn.vals[i]);
         }
-        f->u.fcn.hash = sum;
+        f->u.fcn.hash = decoded_as_written == before ? sum : 0;
         if (tag == 'R') f->made = MADE_RECORD, f->u.fcn.keys = shared_keys(f->u.fcn.keys, n);
         f->range = tag == 'N';
         return f;
@@ -20068,6 +20145,7 @@ static Value **enc_last;
 static unsigned *enc_last_resets;
 static uint32_t *enc_last_id;
 static void encode_state(Buf *b, Value **st) {
+    encoding_register = 0;   /* left set where a register's value failed to encode */
     if (simulating || dist_port) {   /* a simulation empties the store for each behavior; a worker is sent the bytes */
         for (int i = 0; i < nvars; i++) encode(b, st[i]);
         return;
@@ -20866,6 +20944,22 @@ static int count_possible(Check *c, Value *v) {
     return 1;
 }
 
+/* Puts the counts where TLC keeps them, each worker's register
+   "s:_possible", which _Possible's _Counts sums for a POSTCONDITION:
+   here all counted by the first, the others' 0. */
+static void register_possibles(void) {
+    int64_t key = register_id(mk_str(intern("s:_possible")));
+    for (int w = 0, n = npossibles ? (registers_of(0), nregisters) : 0; w < n; w++) {
+        List keys = {0}, vals = {0};
+        for (int j = 0; j < npossibles; j++)
+            if (possible_counts[j] >= 0) list_add(&keys, mk_str(possibles[j].name)), list_add(&vals, mk_int(w ? 0 : possible_counts[j]));
+        if (!keys.n) return;
+        Buf *b = register_in(&registers[w], key, 1);
+        b->n = 0;
+        encode(b, mk_fcn_from(&keys, &vals));
+    }
+}
+
 /* TLC's check of the _POSSIBLE predicates, after the POSTCONDITIONs: at
    the first never witnessed, it prints the counts and fails. */
 static int check_possibles(void) {
@@ -20928,6 +21022,7 @@ static int check_posts(int after_error) {
     handler = &here;
     checking_posts = 1;
     as_worker = 0;   /* the checker's, after an error in a worker too */
+    if (nposts) register_possibles();
     for (int i = 0, written = !te_spec; i <= nposts && !status; i++) {
         if (!written && (i == nposts || !posts[i].module)) {   /* TLC's own, after the command line's */
             written = 1;
@@ -30155,6 +30250,13 @@ static void dist_u64(Buf *b, uint64_t v) { buf_add(b, (const char *)&v, sizeof v
 static void dist_bytes(Buf *b, const char *s, size_t n) { dist_u32(b, (uint32_t)n); buf_add(b, s, n); }
 static uint32_t dist_get32(const char **p) { uint32_t v; memcpy(&v, *p, sizeof v); *p += sizeof v; return v; }
 static uint64_t dist_get64(const char **p) { uint64_t v; memcpy(&v, *p, sizeof v); *p += sizeof v; return v; }
+/* Whether n bytes are left from *p, before end. */
+static int dist_fits(const char **p, const char *end, size_t n) { return (size_t)(end - *p) >= n; }
+/* A length of another end's; 0, clearing *whole, where the message ends first. */
+static uint32_t dist_length(const char **p, const char *end, int *whole) {
+    if (dist_fits(p, end, 4)) return dist_get32(p);
+    return *whole = 0;
+}
 
 /* A message: its type and length, then what it says. */
 static size_t dist_begin(Buf *b, char type) {
@@ -30757,34 +30859,42 @@ static int dist_join(int argc, char **argv) {
     }
     if (dist_fd >= 0 && dist_write(hello.s, hello.n) && dist_recv(&type, &msg) && type == DIST_SPEC && mkdtemp(dir)) {
         const char *p = msg.s, *end = msg.s + msg.n;
-        inv_first = (long long)dist_get64(&p);
-        int nargs = (int)dist_get32(&p), m = 1;
+        int whole = 1;   /* no length of the coordinator's reaches past the message's end */
+        inv_first = dist_fits(&p, end, 8) ? (long long)dist_get64(&p) : 0;
+        uint32_t nargs = dist_length(&p, end, &whole);   /* each at least its length's 4 bytes */
+        if (nargs > (size_t)(end - p) / 4) whole = 0, nargs = 0;
+        int m = 1;
         char **args = xcalloc((size_t)nargs + 2, sizeof(char *));
         args[0] = "manyan";
-        for (int i = 0; i < nargs; i++) {
-            uint32_t len = dist_get32(&p);
-            char *a = xmalloc(len + 1);
+        for (uint32_t i = 0; whole && i < nargs; i++) {
+            uint32_t len = dist_length(&p, end, &whole);
+            if (!whole || !dist_fits(&p, end, len)) { whole = 0; break; }
+            char *a = xmalloc((size_t)len + 1);
             memcpy(a, p, len), a[len] = 0, p += len;
             if (!strcmp(a, "-coordinator") || !strcmp(a, "-result")) {   /* the coordinator's */
-                uint32_t skip = dist_get32(&p);
+                uint32_t skip = dist_length(&p, end, &whole);
+                if (!whole || !dist_fits(&p, end, skip)) { whole = 0; break; }
                 p += skip, i++;
                 continue;
             }
             args[m++] = a;
         }
         Buf names = {0};
-        int ok = chdir(dir) == 0;
+        int ok = whole && chdir(dir) == 0;
         while (ok && p < end) {
-            uint32_t len = dist_get32(&p);
-            char *name = xmalloc(len + 1);
+            uint32_t len = dist_length(&p, end, &whole);
+            if (!whole || !dist_fits(&p, end, len)) { ok = whole = 0; break; }
+            char *name = xmalloc((size_t)len + 1);
             memcpy(name, p, len), name[len] = 0, p += len;
-            uint32_t size = dist_get32(&p);
+            uint32_t size = dist_length(&p, end, &whole);
+            if (!whole || !dist_fits(&p, end, size)) { ok = whole = 0; break; }
             /* a name, not a path, and none hiding another after a NUL */
             FILE *f = *name && strlen(name) == len && !last_slash(name) && strcmp(name, "..") ? fopen(name, "wb") : NULL;
             ok = f && fwrite(p, 1, size, f) == size && !fclose(f);
             p += size;
             if (f) buf_add(&names, name, len + 1);
         }
+        if (!whole) fputs("manyan: the coordinator's model is cut short\n", stderr);
         ManyanOptions o;
         int parsed = ok && command_options(m, args, &o) < 0;
         if (parsed && o.allow_io && !allow_io)
@@ -32964,7 +33074,19 @@ static void read_config(const char *text, int scanning) {
                 buf_add(&raw, cfg_text, (size_t)cfg_len), buf_puts(&raw, " ");
                 cfg_raw = scanning ? NULL : &raw;
                 int name = cfg_name(&L, kind), module = 0;
+                Buf path = {0};
+                buf_add(&path, cfg_text, (size_t)cfg_len);
                 kind = cfg_token(&L);
+                if (cfg_is(kind, "!")) {   /* I!D, an instance's definition: TLC joins the name */
+                    while (cfg_is(kind, "!")) {
+                        cfg_name(&L, cfg_token(&L));
+                        buf_puts(&path, "!"), buf_add(&path, cfg_text, (size_t)cfg_len);
+                        kind = cfg_token(&L);
+                    }
+                    if (scanning) instance_override(path.s);
+                    else name = intern_n(path.s, (int)path.n);
+                }
+                xfree(path.s);
                 List args = {0};
                 if (cfg_is(kind, "(")) {   /* name(a, ...) = value: an operator's value at a, ... */
                     do {
@@ -34425,8 +34547,9 @@ static Expr *rescope(Expr *scope, Expr *part) {
     *d = *scope->def;
     d->body = part;
     d->part = 1;
-    d->copied = scope->def;
+    d->copied = scope->def->copied ? scope->def->copied : scope->def;   /* the definition, for a LET to bind */
     d->level = -1;
+    d->level_mask = 0, d->level_bound = 0;   /* the part's own: it may use fewer of the arguments */
     d->cache = NULL;
     e->def = d;
     return e;
@@ -34464,6 +34587,22 @@ static int constant_conjunct(Expr *e, Expr *call, const char *as) {
     return 1;
 }
 
+/* h(x), a part of e's definition: where h is e's parameter and its argument
+   names an operator, the call of that operator; else NULL. */
+static Expr *applied_param(Expr *e, Expr *part) {
+    if (part->kind != K_PARAMCALL || e->kind != K_CALL) return NULL;
+    int j = e->n - 1;
+    while (j >= 0 && e->def->params[j] != part->def) j--;
+    Expr *a = j < 0 ? NULL : e->args[j];
+    if (!a || !(a->kind == X_OPREF || a->kind == X_LAMBDA || (a->kind == K_CALL && !a->n))) return NULL;
+    Def *q = a->def->replacement ? a->def->replacement : a->def;
+    if (q->kind != D_OP || q->native || q->nparams != part->n) return NULL;
+    Expr *c = NEW(Expr);
+    *c = *part;
+    c->kind = K_CALL, c->def = q, c->made = 1;
+    return c;
+}
+
 static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
     Expr *own = e->n ? NULL : replaced_call(e);
     if (own) { conjuncts(own, NULL, out, n, spec); return; }
@@ -34497,7 +34636,7 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
     }
     int scope = (e->kind == K_CALL && e->n && e->def->kind == D_OP && !e->def->native && !e->def->replacement &&
                  e->def->nparams == e->n) || e->kind == X_LET;
-    if (spec && scope && expr_level(e) > 1 && eval_depth < 5000) {
+    if (spec && scope && (spec > 1 || expr_level(e) > 1) && eval_depth < 5000) {
         Expr **parts = NULL;
         int m = 0, same = 1;
         eval_depth++;
@@ -34509,6 +34648,12 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
             while (j >= 0 && e->def->params[j] != parts[i]->def) j--;
             if (j >= 0) {   /* a parameter: its argument, where the call is */
                 conjuncts(e->args[j], call, out, n, spec);
+                continue;
+            }
+            Expr *applied = spec ? applied_param(e, parts[i]) : NULL;
+            if (applied) {
+                /* 2: a parameter's call reads as level 0 in its definition */
+                conjuncts(rescope(e, applied), call, out, n, 2);
                 continue;
             }
             *out = xrealloc(*out, sizeof(Expr *) * (size_t)(*n + 2));
@@ -35626,15 +35771,17 @@ static int substituted(int name, int module) {
 }
 
 /* TLC's checks of a substitution for d, configured for module (0: the root). */
-static void check_substitution(Def *d, int module) {
+/* lhs: the name the configuration gives d, where it is not d's own. */
+static void check_substitution(Def *d, int module, const char *lhs) {
     if (!d->replacement && !d->bad_target) return;
+    if (!lhs) lhs = S(d->name);
     int target = d->bad_target ? d->bad_target : d->replacement->name;
     if (substituted(target, module))
         config_error("In the configuration file, the identifier %s appears\non the right-hand side of a <- after already appearing on the\nleft-hand side of one.", S(target));
     if (d->bad_target)
-        config_error("The configuration file substitutes for %s with the undefined identifier %s.", S(d->name), S(d->bad_target));
+        config_error("The configuration file substitutes for %s with the undefined identifier %s.", lhs, S(d->bad_target));
     if (d->kind != D_CONST && d->replacement->kind != D_CONST && d->nparams != d->replacement->nparams)
-        config_error("The configuration file substitutes for %s with %s of different number of arguments.", S(d->name), S(target));
+        config_error("The configuration file substitutes for %s with %s of different number of arguments.", lhs, S(target));
 }
 
 static void collect_names(Expr *e, Def ***defs, int *n, int *cap);
@@ -35691,13 +35838,14 @@ static int setup_model(void) {
             if (!c[i]->value && !c[i]->replacement && !c[i]->bad_target && !sym_cinit_name && (!symbolic_mode || names_const(c[i]))
                 && root_sym(c[i]->name)->def == c[i])   /* declared again: TLC gives the first the value, and the rest none */
                 config_error("The constant parameter %s is not assigned a value by the configuration file.", S(c[i]->name));
-        for (int i = 0; i < n; i++) check_substitution(c[i], 0);
-        for (int i = 0; i < root->nsyms; i++) check_substitution(root->syms[i].def, 0);
+        for (int i = 0; i < n; i++) check_substitution(c[i], 0, NULL);
+        for (int i = 0; i < root->nsyms; i++) check_substitution(root->syms[i].def, 0, NULL);
+        for (int i = 0; i < noverrides; i++) if (overrides[i].def) check_substitution(overrides[i].def, 0, overrides[i].name);
         if (stray) config_error("In the configuration file, the identifier %s does not appear in the specification.", S(stray));
         for (int i = 0; i < ncfg; i++) {
             Module *m = cfg[i].module ? find_module(cfg[i].module) : NULL;
             Sym *s = m ? module_lookup(m, cfg[i].name) : NULL;
-            if (s) check_substitution(s->def, cfg[i].module);
+            if (s) check_substitution(s->def, cfg[i].module, NULL);
         }
         if (module_stray) config_error("In the configuration file, the identifier %s does not appear in the specification.", S(module_stray));
         if (no_module) config_error("In the configuration file, the module name %s is not a module in the specification.", S(no_module));
@@ -35711,6 +35859,17 @@ static int setup_model(void) {
         if (pass == 0) {
             Module *m = it->module ? find_module(it->module) : root;
             Sym *s = m ? module_lookup(m, it->name) : NULL;
+            Override *o = s || it->module ? NULL : find_override(S(it->name));
+            Sym own = {0};
+            if (o) {
+                Def *path[32];
+                int npath = 0;
+                if (!o->def && instance_def(root, S(it->name), path, &npath)) continue;   /* no call to change */
+                if (!o->def) o = NULL;
+            }
+            if (o) {
+                own.def = o->def, s = &own;
+            }
             if (s && s->def->thm && it->op != '=') s = NULL;   /* as TLC, a theorem's or an assumption's name is none to substitute */
             if (s && it->op == '<' && s->def->kind == D_VAR) s = NULL;   /* nor a variable's */
             if (s && it->module && s->def->kind == D_CONST) continue;   /* [M] names M's definitions, not its constants */
@@ -35725,7 +35884,7 @@ static int setup_model(void) {
             }
             if (it->op == '=' && it->args) d->value = table_add(d, it);
             else if (it->op == '=') {
-                if (d->kind == D_OP && !d->native && !d->nparams && !d->unset && !it->module) {   /* [M]'s is for I!D too */
+                if (d->kind == D_OP && !d->native && !d->nparams && !d->unset && !it->module && !o) {   /* [M]'s is for I!D too, and I!D's own */
                     d->unset = NEW(Def);
                     *d->unset = *d;
                 }
@@ -35745,7 +35904,7 @@ static int setup_model(void) {
                     *r = (Def){.kind = D_OP, .name = t->def->name, .mod = root, .where = t->def->where, .level = -1, .body = config_sym_call(t, t->name, "name", 0)};
                     d->replacement = r;
                 } else d->replacement = t->def;
-                d->replaced_in = it->module;
+                d->replaced_in = o ? root->name : it->module;   /* replaces: through the instance's name too */
             }
         } else if (strcmp(k, "INIT") == 0 || strcmp(k, "NEXT") == 0) {
             const char *what = k[0] == 'I' ? "initial predicate" : "next state action";
@@ -35905,6 +36064,9 @@ static int neventualities;
 /* Under a view, the state predicates S of the negated property's conjuncts
    []S, which hold on every tableau node. */
 static List view_always;
+/* Without -strict, where the negated property has a tableau, TLC keeps one
+   edge back to a state, the first such step's; without one, all. */
+static int view_first;
 /* The F and G of each -+-> translated, their state predicates at the first
    state: G's can fail there only where F is satisfiable, which a state
    satisfying F's shows (empty_prefixes). */
@@ -37929,7 +38091,8 @@ static int fair_enabled(Fair *f, int s) { return holds_from(f->enabled, f->c, s,
    action: under symmetry or a view, some step of s to a state with to's
    fingerprint that is, and satisfies n's actions as tnode_step does, the
    same step both (another would make a cycle no behavior takes). Under a
-   view the step is one view_step gives. */
+   view the step is one view_step gives, and of those back to s maybe only
+   the first (view_first). */
 static int fair_step(Fair *f, int s, int to, int n) {
     if (to == STUTTER) return 0;
     if (!nsymmetry && !view_expr) return holds_from(f->step, f->c, s, state_values(to));
@@ -37937,6 +38100,7 @@ static int fair_step(Fair *f, int s, int to, int n) {
     if (view_expr) {
         for (int k = view_step(n, s, r, to, 0); k >= 0; k = view_step(n, s, r, to, k + 1)) {
             if (r->fair[(size_t)k * (size_t)nfairs + (size_t)(f - fairs)]) return 1;
+            if (to == s && view_first) break;
         }
         return 0;
     }
@@ -39233,6 +39397,7 @@ static TF *live_setup(int p) {
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
     if (view_expr) collect_view_always(neg, 0);
+    view_first = view_expr && !strict && tf_tableau(neg);
     atom_cache_reset();
     return live_negated = neg;
 }
@@ -49313,7 +49478,7 @@ static void reset_check(void) {
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
-    Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
+    Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(first_error); Z(first_error_open); Z(first_error_expr); Z(ir_mod); Z(ir_section); Z(ir_depth); Z(ir_outside); Z(ir_proving);
@@ -49338,7 +49503,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing); Z(sym_compares);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
@@ -50438,6 +50603,7 @@ static Json *json_parse(const char **p, int depth) {
             char e = **p;
             if (e == '\\') {
                 e = *++*p;
+                if (!e) return NULL;   /* a backslash ends the text */
                 if (e == 'u') {   /* UTF-8 of a code point, a pair of surrogates one */
                     int u = json_hex4(*p + 1);
                     if (u < 0) return NULL;

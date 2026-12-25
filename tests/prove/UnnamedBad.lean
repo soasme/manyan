@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace UnnamedBad
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "UnnamedBad", extends_ := ["Naturals", "TLAPS"], consts := [], vars := [],
@@ -372,17 +375,17 @@ set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Even_1 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Even_1 { cur := s, nxt := t }) := by
-  first | tla [«lookup_Double»] | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Double»]) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Even_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Even_qed { cur := s, nxt := t }) := by
-  first | tla [] | tla_capped (intro s t; have := (Even_1 M c h hA) s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | tla_capped (intro s t; have := (Even_1 M c h hA) s t; tla []) | sorry
 
 /-- Even, of its steps, in the module's definitions. -/
 theorem Even_steps {U : Type} (M : Model U) (c : Consts U)
@@ -397,17 +400,17 @@ theorem Even_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c claim_Even_qed (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Even_steps M c h hA
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Free_1 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Free_1 { cur := s, nxt := t }) := by
-  first | tla [] | sorry
+  first | tla_bounded 4000000 (tla []) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Free_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Free_qed { cur := s, nxt := t }) := by
-  first | tla [] | tla_capped (intro s t; have := (Free_1 M c h hA) s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | tla_capped (intro s t; have := (Free_1 M c h hA) s t; tla []) | sorry
 
 /-- Free, of its steps, in the module's definitions. -/
 theorem Free_steps {U : Type} (M : Model U) (c : Consts U)

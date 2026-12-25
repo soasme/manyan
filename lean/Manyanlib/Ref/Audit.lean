@@ -11,6 +11,8 @@ import Manyanlib.Ref.Spec.Diamond
 import Manyanlib.Ref.Spec.Unghost
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
+-- imported by the files of `manyan-sem prove`; not by Proof.lean, whose importers index a `trace[..]`
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Sound
 import Manyanlib.Ref.Choice
 import Manyanlib.Ref.Canon

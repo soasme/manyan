@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -13,6 +14,8 @@ set_option autoImplicit false
 
 namespace Pick
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   { name := "Pick", extends_ := ["Naturals", "TLAPS"], consts := [], vars := [],
@@ -996,19 +999,19 @@ theorem Two_12 {U : Type} (M : Model U) (c : Consts U)
     (.op "{}" [.int 2])
     (.op "<" [.name "x", .name "y"]))) (by decide +kernel)
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Two_12 : ∀ s t, M.holds (M.den (S M c) claim_Two_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_13 { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Two_12 s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Two_12 s t; tla_bounded 4000000 (tla [])) | sorry
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Two_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Two_13 : ∀ s t, M.holds (M.den (S M c) claim_Two_13 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_12_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Two_13 s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Two_13 s t; tla_bounded 4000000 (tla [])) | sorry
 
 theorem Two_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1106,12 +1109,12 @@ theorem One_12 {U : Type} (M : Model U) (c : Consts U)
     (.name "S")
     (.op "#" [.name "a", .name "b"]))) (by decide +kernel)
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem One_12_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_One_12 : ∀ s t, M.holds (M.den (S M c) claim_One_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_One_12_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_One_12 s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_One_12 s t; tla_bounded 4000000 (tla [])) | sorry
 
 theorem One_11_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
@@ -1230,12 +1233,12 @@ theorem Any_12 {U : Type} (M : Model U) (c : Consts U)
     (.name "$any")
     (.op "#" [.name "x", .name "y"]))) (by decide +kernel)
 
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 9000000 in
 theorem Any_13w_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
     (h_Any_12 : ∀ s t, M.holds (M.den (S M c) claim_Any_12 { cur := s, nxt := t })) :
     ∀ s t, M.holds (M.den (S M c) claim_Any_13w_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Any_12 s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := h_Any_12 s t; tla_bounded 4000000 (tla [])) | sorry
 
 theorem Any_13_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
