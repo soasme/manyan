@@ -1,5 +1,6 @@
 Unreleased:
 
+- TLCSet of a value holding a set of mixed kinds was an error (#399).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

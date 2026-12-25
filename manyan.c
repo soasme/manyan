@@ -15730,6 +15730,10 @@ static Value *register_get(Value *k) {
 typedef struct { int64_t key; Buf val; int had; } Undo;
 static Undo *undos;
 static int nundos;
+/* Encoding a register's value: TLC keeps it as it is, a set as written
+   unsorted, so one whose elements it cannot compare too. */
+static int encoding_register;
+
 static void register_set(Value *k, Value *v) {
     if (settling) worker_cannot();   /* a successor's invariant, which another may check too: the search's to set */
     int64_t key = register_id(k);
@@ -15745,7 +15749,9 @@ static void register_set(Value *k, Value *v) {
         }
     }
     Buf val = {0};
+    encoding_register = 1;
     encode(&val, v);
+    encoding_register = 0;
     if (as_worker) {
         Buf *b = register_in(rs, key, 1);
         xfree(b->s);
@@ -18922,6 +18928,11 @@ static inline void put_tagged(Buf *b, char tag, int64_t v) {
 
 static void encode(Buf *b, Value *v) {
     if (v->kind == V_LAMBDA) v = realize(v);
+    if (encoding_register && v->kind == V_LAZY && v->lazy == L_ENUM) {
+        put_tagged(b, 'E', v->n);
+        for (int i = 0; i < v->n; i++) encode(b, v->u.l.a->u.set.elems[i]);
+        return;
+    }
     switch (v->kind) {
     case V_BOOL: buf_add(b, v->u.i ? "b\1" : "b\0", 2); return;
     case V_INT: put_tagged(b, 'i', v->u.i); return;
@@ -19040,6 +19051,14 @@ static Value *decode(const char **p) {
     case 's': return mk_str(get_int(p));
     case 'm': return mk_model(get_int(p));
     case 'I': { int64_t lo = get_int(p); int64_t hi = get_int(p); return mk_interval(lo, hi); }
+    case 'E': {   /* a register's set as written */
+        Value *s = mk_lazy(L_ENUM);
+        int n = s->n = (int)get_int(p);
+        s->u.l.a = mk_set(n);
+        for (int i = 0; i < n; i++) s->u.l.a->u.set.elems[i] = decode(p);
+        s->u.l.expr = NULL;
+        return s;
+    }
     case 'S': {
         int n = get_int(p);
         Value *s = mk_set(n);
