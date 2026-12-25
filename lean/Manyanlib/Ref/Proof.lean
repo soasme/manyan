@@ -1798,14 +1798,18 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut claimNames : List String := []
   let mut reads : List String := D.flatMap fun (_, ps, d) => d.uses.filter (!ps.contains ·)
   let mut k := 0
-  let mut stmts : List (String × String × List String × String × List String) := []
-  let mut claimOf : List (String × Expr) := []
+  -- the statements and claims of the earlier theorems' QEDs, for a theorem's
+  -- own to follow: not of all their steps, which every goal would search
+  let mut tops : List (String × String × List String × String × List String) := []
+  let mut topClaims : List (String × Expr) := []
   -- each theorem assembled of its steps, by its name, a fact of those after
   -- it; the goal that proves it; and the definitions its proof unfolds
   let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
     let base := t.name.getD s!"thm{k}"
+    let mut stmts := tops
+    let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name
     let named := assumes.filterMap fun | Expr.name x => some (x, x) | _ => none
     let known := named ++ earlier.map fun (x, top, _) => (x, top)
@@ -1819,7 +1823,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let late := g.facts.filter fun f => unlabelled.contains f || earlier.any (·.2.1 == f)
       let base_facts := g.facts.filter (!late.contains ·)
       reads := reads ++ g.claim.uses
-      unfolded := unfolded ++ g.defs
+      unfolded := unfolded ++ g.defs.filter (!unfolded.contains ·)
       -- a cited step: of its statement, a temporal one's too
       -- the steps cited; an assumption is of `hA`, no hypothesis of its own
       let cites := g.facts.filter fun f => !named.any (·.1 == f)
@@ -1909,7 +1913,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
               | none, none, none => none
       -- a form of the facts, of the late ones only where the others give none
       let proved (b : Option String) := b.filter (!·.endsWith "  sorry\n")
-      let body := match proved (formOf base_facts) <|> proved (formOf g.facts) <|> formOf base_facts with
+      let form := formOf base_facts
+      let body := match proved form <|> (if late.isEmpty then none else proved (formOf g.facts)) <|> form with
         | some b => b
         | none =>
           -- else of the facts at the goal's two states, for `grind` instantiates no `∀ s t`
@@ -1928,8 +1933,9 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
             if claimOf.lookup f |>.any (!hasTemporal ·) then
               (closedTerm earlier stmts (stmts.length + 1) f).map fun t => s!"have := {t} s t; "
             else none)
-          let theirs : List String := (D.map Prod.fst).filter fun x => !unfolds g x &&
-            earlier.any fun (_, top, ds) => late.contains top && ds.contains x
+          let cited_defs := (earlier.filter (late.contains ·.2.1)).flatMap (·.2.2)
+          let theirs : List String := if cited_defs.isEmpty then [] else
+            (D.map Prod.fst).filter fun x => cited_defs.contains x && !unfolds g x
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
           let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
           -- last, so that only a step none of the others closes rests on them, and
@@ -1948,9 +1954,12 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim of none of the forms read, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
     let top := provedBy base t.pf
-    if let some (_, st, _, (tmpl, es)) := stmts.find? (·.1 == top) then
+    if let some entry@(_, st, _, (tmpl, es)) := stmts.find? (·.1 == top) then
       if let some pf := closedTerm earlier stmts (stmts.length + 1) top then
-        if let some x := t.name then earlier := earlier ++ [(x, top, unfolded)]
+        if let some x := t.name then
+          earlier := earlier ++ [(x, top, unfolded)]
+          tops := tops ++ [entry]
+          topClaims := topClaims ++ (claimOf.filter (·.1 == top))
         let rws := ", ".intercalate (es.eraseDups.map (s!"sem_eq M c {·} (by decide +kernel)"))
         thms := thms ++ s!"\n/-- {base}, of its steps, in the module's definitions. -/\ntheorem {base}_steps \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {st} :=\n  {pf}\n"
         thms := thms ++ s!"\n/-- {base}, in the module as written. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {tmpl.replace "SEM" "sem M c "} := by\n  rw [{rws}]\n  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat{if (evShape fm t.stmt).isSome then ", ev_sat" else ""}] using {base}_steps M c h hA\n"
