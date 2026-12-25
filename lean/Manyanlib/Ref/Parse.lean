@@ -63,7 +63,8 @@ where
   go : List Char → Nat → Array Token → Except String (Array Token)
   | [], _, out => pure out
   | '\n' :: cs, _, out => go cs 1 out
-  | '\\' :: '*' :: cs, col, out => go (cs.dropWhile (· != '\n')) col out
+  -- a carriage return ends it too, as SANY's
+  | '\\' :: '*' :: cs, col, out => go (cs.dropWhile fun d => d != '\n' && d != '\r') col out
   | '(' :: '*' :: cs, col, out => comment cs 1 (col + 2) out
   | c :: cs, col, out =>
     let all := c :: cs
