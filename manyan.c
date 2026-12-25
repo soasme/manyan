@@ -1965,6 +1965,7 @@ struct Env {
         MadeIn *made_in;   /* MADE_IN: the states a lazy value in v was made in */
         uint64_t primed;   /* PRIMED: the evaluation of a prime it was read in (prime_now) */
     };
+    Value **assigned;   /* v, forced as a state was generated: the values it had assigned then */
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
 };
@@ -12938,6 +12939,13 @@ static int holds(Env *b) {
 }
 
 static Value *fcndef_value(Def *d, Ctx c);
+/* Whether a state being generated has the values b was forced with, or
+   more, as TLC reads the cached value of a LazyValue. */
+static int forced_in_target(Env *b) {
+    for (int i = 0; b->assigned && i < nvars; i++)
+        if (b->assigned[i] && !(gen_target && gen_target[i] && veq(b->assigned[i], gen_target[i]))) return 0;
+    return 1;
+}
 
 /* b's value where it holds, or NULL: read as what it was computed from. */
 static Value *kept_value(Env *b) {
@@ -13009,6 +13017,7 @@ static Value *force(Env *b) {
             b->state = b->perm || (gen_init && gen_target) ? snapshot(cur_state) : NULL;
         } else if (prime_now && !enabled_now && !(b->v && b->stateful == 1))   /* TLC keeps the unprimed value, not a primed one over it */
             b->v = v, b->stateful = PRIMED, b->primed = prime_now;   /* for the rest of this prime, one state */
+        if (b->v == v) b->assigned = snapshot(gen_target);
     }
     arena = saved;
     return v;
@@ -18080,9 +18089,10 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         return r;
     }
     case K_BOUND: {
-        /* A parameter stands for its argument, which may be an action. */
+        /* A parameter stands for its argument, which may be an action, but
+           for its value once that is held, as TLC's LazyValue is. */
         Env *b = env_find(c.env, e->def);
-        if (!b || !b->e) break;
+        if (!b || !b->e || (b->v && holds(b) && forced_in_target(b))) break;
         deeper();
         int r = gen(b->e, (Ctx){b->ctx_env, b->ctx_inst}, k);
         eval_depth--;
