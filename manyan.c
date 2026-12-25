@@ -9822,6 +9822,7 @@ static Def *operator_def(Expr *at, int op, Scope *sc) {
 
 static int expr_level(Expr *e), level_bound(Expr *e);
 static int def_level(Def *d);
+static int constant_def(Def *d);
 /* Whether the configuration's replacement of the definition instance call e
    names replaces it: D <- [M] E does; D <- E only where D is a name of the
    root module, brought by unnamed INSTANCEs alone, not I!D. */
@@ -12241,6 +12242,19 @@ static int def_level(Def *d) {
         d->level_probe = level_probe;   /* a LET definition may use the probe */
     }
     return l;
+}
+
+/* Whether TLC computes d, of no parameters, as a constant: by its own
+   bound on the level too, which counts the arguments d's operators ignore,
+   as those of TRUE in Naturals' a*b == TRUE. */
+static int constant_def(Def *d) {
+    if (def_level(d)) return 0;
+    if (!d->level_bound) {
+        every_argument = 1;
+        def_level(d);
+        every_argument = 0;
+    }
+    return d->level_bound == 1;
 }
 
 static int max_level(Expr **args, int n);
@@ -14956,7 +14970,7 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     while (in && in->def == &enabled_mark) in = in->parent;
     if (n == 0 && !in && !d->scoped) {   /* a definition of the spec, computed once if constant */
         if (d->cache) return d->cache;
-        if (def_level(d) == 0 && !keep_lazy && !d->uncached) return cache_def(d);
+        if (constant_def(d) && !keep_lazy && !d->uncached) return cache_def(d);
         if (!c.inst) return state_def(d);
     }
     Env *env = d->scoped ? c.env : NULL;
@@ -17922,7 +17936,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
             eval_depth--;
             return r;
         }
-        if (e->n == 0 && def_level(d) == 0) break;   /* TLC computes it as a constant */
+        if (e->n == 0 && constant_def(d)) break;   /* TLC computes it as a constant */
         Env *env = NULL;
         for (int i = 0; i < e->n; i++) {
             if (d->params[i]->arity) env = mk_binding(d->params[i], eval_operator_arg(e->args[i], c), env);
@@ -17979,7 +17993,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
         /* As a definition of the module, one TLC computes as a constant. */
         int plain = e->n == 0;
         for (int i = 0; i < e->ndefs && plain; i++) plain = e->defs[i]->nparams == 0;
-        if (plain && expr_level(e) == 0) break;
+        if (plain && expr_level(e) == 0 && constant_def(e->def)) break;
         deeper();
         int r = gen(e->def->body, instance_ctx(e, c), k);
         eval_depth--;
@@ -23252,7 +23266,7 @@ static int branches(Expr *e, int depth) {
     case X_CASE: for (int i = 1; i < e->n; i += 2) if (branches(e->args[i], depth)) return 1; return 0;
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
-        if (d->kind != D_OP || d->native || (!e->n && d->local != 2 && def_level(d) == 0)) return 0;   /* a formula */
+        if (d->kind != D_OP || d->native || (!e->n && d->local != 2 && constant_def(d))) return 0;   /* a formula */
         return !d->body || branches(d->body, depth + 1);
     }
     default: return 0;
@@ -23363,7 +23377,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if ((b = fenv_find(env, d))) return gen_inline(d, e->args, e->n, b->scope, env);   /* a LET's, its body generated */
         if (d->value) break;   /* the configuration's, D = v */
         if (d->kind == D_OP && !d->native && !d->replacement && !d->recursive && !d->scoped && d->local != 2 && d->body) {
-            if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+            if (e->n == 0 && constant_def(d)) break;   /* computed as a constant */
             return gen_inline(d, e->args, e->n, NULL, env);
         }
         if (!d->native || d->replacement) return NULL;
@@ -23397,7 +23411,7 @@ static GNode *gen_compile(Expr *e, FEnv *env) {
         if (d->replacement || d->value || d->kind != D_OP || d->native || d->recursive || d->scoped || !d->body) return NULL;
         Inst *in = fast_chain(e), *outer = fast_inst;
         if (!in || !inlinable(d, e->args, e->n)) return NULL;
-        if (e->n == 0 && def_level(d) == 0) break;   /* computed as a constant */
+        if (e->n == 0 && constant_def(d)) break;   /* computed as a constant */
         FEnv *scope = NULL;
         for (int i = 0; i < e->n; i++) {
             FEnv *nb = xcalloc(1, sizeof *nb);
@@ -25819,7 +25833,7 @@ static Ln *ly_lower(Expr *e, Ctx c, LyEnv *env) {
             x->a[0] = ly_int(ly_lower(e->args[0], c, env)), x->a[1] = ly_int(ly_lower(e->args[1], c, env));
             return x;
         }
-        if (e->n == 0 && d->kind == D_OP && !d->native && def_level(d) == 0) return ly_generic(e, c, env);
+        if (e->n == 0 && d->kind == D_OP && !d->native && constant_def(d)) return ly_generic(e, c, env);
         return ly_call(d, e->args, e->n, c, env, e);
     }
     default:
@@ -26519,7 +26533,7 @@ static Ln *ly_stmt(Expr *e, Ctx c, LyEnv *env) {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n) goto guard;
         if (d->local == 2) return ly_let_call(d, e, c, env, ly_stmt);
-        if (e->n == 0 && def_level(d) == 0) goto guard;   /* TLC computes it as a constant */
+        if (e->n == 0 && constant_def(d)) goto guard;   /* TLC computes it as a constant */
         for (int i = 0; i < e->n; i++) if (d->params[i]->arity) ly_fail();
         LyEnv *inner = NULL;   /* its body sees only its parameters */
         for (int i = 0; i < e->n; i++) {
@@ -35048,7 +35062,7 @@ static void evaluate_constant(Def *d) {
     if (d->kind == D_FCN && !d->self && d->local != 2 && def_level(d) == 0 && !sigsetjmp(here, 0)) {
         d->cache = def_value(d, (Ctx){NULL, NULL});   /* TLC keeps a function definition computed in full, if it can be */
     }
-    if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && def_level(d) == 0) {
+    if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && constant_def(d)) {
         /* TLC evaluates one each time where its level bound is not
            constant, as one that fails: seen only where it has an effect
            (TLCGet's); without, it is computed once, if it can be without a
