@@ -31529,6 +31529,7 @@ static int dfid_next(int s, int pos) {
             /* TLC's replay of the step checks one outside the model again,
                never seen: with -continue its error, silent, is the run's status */
             if (inv && keep_going && dfid_outside) dfid_error = MANYAN_ERROR;
+            if (prop && keep_going) dfid_error = MANYAN_ERROR;   /* as TLC, an action property's */
         }
         return dfid_nonleaf;
     }
