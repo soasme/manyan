@@ -1013,7 +1013,8 @@ Not supported, by decision, each for the reason given:
   another run does not share. A check that writes or reads one stops,
   saying so; other values are written as TLC writes them.
 - TLC's checkpoints, which are its JVM's (Manyan's `-recover` reads its
-  own), and distributed checking.
+  own), and TLC's distributed mode, which [`-coordinator` and
+  `-join`](#workers-on-other-machines) replace with Manyan's own.
 - the checks of temporal properties during the search on a state space
   without end: TLC makes them at its progress reports, by the clock, the
   first a few seconds in, and stops at a violation found there; Manyan
