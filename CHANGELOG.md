@@ -1,5 +1,6 @@
 Unreleased:
 
+- `make manyan` failed with Apple clang 11 (macOS 10.15) (#790).
 2026-12-26 0.36.1:
 
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
