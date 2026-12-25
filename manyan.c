@@ -34791,7 +34791,11 @@ static Value *constant_value(Expr *e) {
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (sigsetjmp(here, 0)) { precomputing = 0; eval_restore(es); error_reset(); return NULL; }
+    if (sigsetjmp(here, 0)) {
+        precomputing = 0; eval_restore(es); error_reset();
+        if (e->kind == K_CALL && !e->n && e->def->kind == D_OP && !e->def->nparams) e->def->uncached = 1;   /* as TLC, tried once */
+        return NULL;
+    }
     precomputing = !strict;   /* TLC has no worker yet: one reaching a TLCSet is no constant to it */
     Value *v = eval(e, root_ctx);
     precomputing = 0;
@@ -35589,7 +35593,7 @@ static void evaluate_constant(Def *d) {
     if (d->kind == D_FCN && !d->self && d->local != 2 && def_level(d) == 0 && !sigsetjmp(here, 0)) {
         d->cache = def_value(d, (Ctx){NULL, NULL});   /* TLC keeps a function definition computed in full, if it can be */
     }
-    if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && constant_def(d)) {
+    if (d->kind == D_OP && !d->nparams && !d->native && !d->cache && !d->uncached && constant_def(d)) {
         /* TLC evaluates one each time where its level bound is not
            constant, as one that fails: seen only where it has an effect
            (TLCGet's); without, it is computed once, if it can be without a
