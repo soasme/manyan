@@ -6,6 +6,8 @@ Unreleased:
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
   gave (#666).
+- A TLCSet counter in an action ended lower than TLC's under WF, SF or a
+  <>[] of ENABLED, which TLC evaluates twice in a state (#440).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
