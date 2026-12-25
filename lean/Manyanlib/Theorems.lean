@@ -46,6 +46,6 @@ theorem equal_sound {e₁ e₂ : Expr} (hc₁ : inFragment e₁ = true) (hc₂ :
 #assert_axioms eval_sound equal_sound
 
 export Manyanlib.Ref.Spec.Model (written_invariant_holds written_invariant_violated written_deadlock_reached
-  written_deadlock_free written_property_holds written_property_holds_model)
+  written_deadlock_free written_property_holds_model)
 
 end Manyanlib

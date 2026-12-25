@@ -20,6 +20,8 @@ on:
     branches: ["fuzztla/**"]
   pull_request:
     branches: ["next-*"]
+    # Not a pull request that changes docs only; docs/manual.md stays in.
+    paths: ["**", "!docs/**", "!**/*.md", "!.specular/**", "docs/manual.md"]
 
 concurrency:
   group: fuzztla-${{ github.event.pull_request.number || github.ref }}

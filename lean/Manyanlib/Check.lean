@@ -18,13 +18,58 @@ open Manyanlib.Ref
 
 export Manyanlib.Ref (Verdict)
 
+/-- `k` and the modules whose definitions it has as its own, not as copies:
+those it extends, and of an instance without a name that is not `LOCAL`,
+those with no constant or variable. -/
+def sharedModules (mods : List Module) : Nat → Module → List Module
+  | 0, _ => []
+  | fuel + 1, k =>
+    let find (x : String) := mods.find? (·.name == x)
+    let has (x : String) := ((find x).map (sharedModules mods fuel)).getD []
+    let bare (s : Module) := (sharedModules mods fuel s).all fun t => t.consts.isEmpty && t.vars.isEmpty
+    k :: k.extends_.flatMap has ++
+      (k.instances.filter fun i => i.name.isEmpty && !i.isLocal).flatMap fun i => (has i.module).filter bare
+
+/-- Of each named instance under `k`, one whose module has the definitions of
+`s`: the prefix of its definitions and how many parameters it adds to them. -/
+def instancesOf (mods : List Module) (s : String) : Nat → String → Nat → Module → List (String × Nat)
+  | 0, _, _, _ => []
+  | fuel + 1, pre, n, k =>
+    (sharedModules mods fuel k).flatMap fun k' => k'.instances.flatMap fun i =>
+      match mods.find? (·.name == i.module) with
+      | some used =>
+        if i.name.isEmpty then [] else
+        -- `hideLocals`' name of a `LOCAL` instance of a module `k` has
+        let hidden := if k'.name != k.name && k'.locals.contains i.name then k'.name ++ "$" else ""
+        let p := pre ++ hidden ++ i.name ++ "!"
+        let n := n + i.params.length
+        (if (sharedModules mods fuel used).any (·.name == s) then [(p, n)] else []) ++
+          instancesOf mods s fuel p n used
+      | none => []
+
+/-- `fm`, `m` flattened, with TLC's reading of a configuration that replaces
+`x`, `x <- D` or `x = v`, a definition `m` has from another module: an
+instance of that module copies the definitions that use `x`, which still use
+`m`'s, while its `I!x` is a definition of its own. -/
+def replacedInInstances (mods : List Module) (m : Module) (xs : List String) (fm : Module) : Module :=
+  let fuel := mods.length + 1
+  let subs : List (String × String × Nat) := xs.flatMap fun x =>
+    (sharedModules mods fuel m).flatMap fun s =>
+      if s.name == m.name || s.locals.contains x || !s.defs.any (·.1 == x) then [] else
+      (instancesOf mods s.name fuel "" 0 m).map fun (p, n) => (p, x, n)
+  { fm with defs := fm.defs.map fun (d, ps, e) =>
+      (d, ps, e.rename fun y => (subs.find? fun (p, x, _) => d.startsWith p && y == p ++ x).map fun (_, x, n) => fun
+        | some as => if (as.drop n).isEmpty then .name x else .op x (as.drop n)
+        | none => .name x) }
+
 /-- The module and configuration `manyan-sem` checks: `m` flattened, and each
 override of a built-in, `Nat <- D`, as `D` written in its place, as TLC
 reads it (`Spec.Model.overrides`). Every command checks these, so what
 `manyan-sem model` checks is what `manyan-sem proof`'s theorems are of. -/
 def checked (mods : List Module) (m : Module) (cfg : Config) : M (Module × Config) := do
-  pure (Spec.Model.overrides (← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
-    cfg.modConsts.map (fun (n, x, _) => (n, x)))) cfg)
+  let fm ← flatten mods m (cfg.modSubsts.map (fun (n, x, _) => (n, x)) ++
+    cfg.modConsts.map (fun (n, x, _) => (n, x)))
+  pure (Spec.Model.overrides (replacedInInstances mods m (cfg.substs.map (·.1) ++ cfg.consts.map (·.1)) fm) cfg)
 
 /-- What checking a model gives. -/
 inductive Result where

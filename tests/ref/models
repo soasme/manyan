@@ -178,6 +178,9 @@ ExtLocal
 RefineMap
 DefReplaced
 DefValueInst
+CfgInst
+CfgInstEq
+CfgInstMod
 Diamond
 BoundSet
 BoundSetOk
@@ -202,3 +205,4 @@ OpenArrow
 OpenUnfair
 OpenCycle
 Spliced
+SpecEnabled

@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Open
+import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Mono
 import Manyanlib.Ref.Ext
 import Manyanlib.Ref.Graph
@@ -6,12 +7,12 @@ import Manyanlib.Ref.Graph
 /-!
 # Checking `F -+-> G`
 
-`Model.whilePlus` decides `F -+-> G` (`WhilePlus`, `Open.lean`) of a
-model's behaviors, for `F` and `G` conjunctions of state predicates,
-`[]P` and `[][A]_v` (`parts`); of any other formula it says unknown.
-Where it says holds, every run of the specification satisfies it
-(`whilePlus_holds`); where it says violated, a fair behavior of the
-specification does not (`whilePlus_violated`).
+`check` decides `F -+-> G` (`WhilePlus`, `Open.lean`) of a model's
+behaviors, for `F` and `G` conjunctions of state predicates, `[]P` and
+`[][A]_v` (`parts`); of any other formula it says unknown. What it checks
+is here (`check_cert`, `holdsCert_closed`, `lassoCert_parts`); that its
+answers are right of the specification's behaviors in every model, in
+`Spec/OpenRun.lean`.
 
 An atom's value at an unfinished next state, none of it given, is its
 value on every step from the state (`sem_ext`): so a state predicate is
@@ -52,10 +53,6 @@ def parts (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat) : Option (List A × List
 termination_by (1001 - depth, sizeOf e)
 decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; simp; omega)
 
-/-- What `parts` says of a formula is what `TSat` says. -/
-def Says (c : Ctx) (p : List A × List A) (τ : Nat → State) : Prop :=
-  (∀ a ∈ p.1, on c a (τ 0) (τ 1) = true) ∧ ∀ a ∈ p.2, ∀ i, on c a (τ i) (τ (i + 1)) = true
-
 theorem on_iff {c a s t} : on c a s t = true ↔ atomOf c a s t = .ok true := by
   unfold on; split <;> simp_all
 
@@ -64,92 +61,6 @@ theorem off_iff {c a s t} : off c a s t = true ↔ atomOf c a s t = .ok false :=
 
 theorem not_off_of_on {c a s t} (h : on c a s t = true) : off c a s t = false := by
   rw [on_iff] at h; simp [off, h]
-
-theorem parts_sat (c : Ctx) : ∀ ρ e depth p, parts c ρ e depth = some p →
-    ∀ τ : Nat → State, TSat c ρ e depth τ ↔ Says c p τ := by
-  intro ρ e depth
-  induction ρ, e, depth using parts.induct c with
-  | case1 ρ e depth ht =>
-    intro p h τ
-    rw [parts.eq_def, ite_eq_left ht] at h; cases h
-    rw [TSat.eq_def, ite_eq_left ht]; simp [Says, Atom, on_iff]
-  | case2 ρ e depth ht hd =>
-    intro p h; rw [parts.eq_def, ite_eq_right ht, dite_eq_left hd] at h; cases h
-  | case3 ρ depth hd a g ht iha ihg =>
-    intro p h τ
-    rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd] at h
-    simp only [bind, Option.bind] at h
-    cases hx : parts c ρ a depth with
-    | none => rw [hx] at h; cases h
-    | some x =>
-    rw [hx] at h; dsimp only at h
-    cases hy : parts c ρ g depth with
-    | none => rw [hy] at h; cases h
-    | some y =>
-    rw [hy] at h; dsimp only [pure] at h
-    cases h
-    rw [TSat.eq_def, ite_eq_right ht, dite_eq_right hd]
-    simp only [iha x hx, ihg y hy, Says, List.mem_append, or_imp, forall_and]
-    exact ⟨fun ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, c⟩, b, d⟩, fun ⟨⟨a, c⟩, b, d⟩ => ⟨⟨a, b⟩, c, d⟩⟩
-  | case4 ρ depth hd a ha ht =>
-    intro p h τ
-    rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd] at h
-    simp only [ite_eq_left ha, Option.some.injEq] at h; subst h
-    rw [TSat.eq_def, ite_eq_right ht, dite_eq_right hd]
-    have : ∀ b : Nat → State, TSat c ρ a depth b ↔ Atom c ρ a b := fun b => by rw [TSat.eq_def, ite_eq_left ha]
-    simp only [this, Says, Atom, on_iff, List.not_mem_nil, false_imp_iff, implies_true, true_and,
-      List.mem_singleton, forall_eq]
-    exact Iff.rfl
-  | case5 ρ depth hd a ha ht =>
-    intro p h; rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd] at h; simp only [ite_eq_right ha] at h; cases h
-  | case6 ρ depth hd x d ρ' hx ht ih =>
-    intro p h τ
-    rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd] at h; simp only [hx] at h
-    rw [TSat.eq_def, ite_eq_right ht, dite_eq_right hd]; simp only [hx]; exact ih p h τ
-  | case7 ρ depth hd x d ρ' hx ht ih =>
-    intro p h τ
-    rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd] at h; simp only [hx] at h
-    rw [TSat.eq_def, ite_eq_right ht, dite_eq_right hd]; simp only [hx]; exact ih p h τ
-  | case8 ρ depth hd x h1 h2 ht =>
-    intro p
-    rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd]
-    show (match c.lookup ρ x with
-      | some (.expr d ρ') | some (.op [] d ρ') => parts c ρ' d (depth + 1)
-      | _ => none) = some p → _
-    split
-    · exact (h1 _ _ (by assumption)).elim
-    · exact (h2 _ _ (by assumption)).elim
-    · intro h; cases h
-  | case9 ρ e depth ht hd h1 h2 h3 =>
-    intro p
-    rw [parts.eq_def, ite_eq_right ht, dite_eq_right hd]
-    split
-    · exact (h1 _ _ rfl).elim
-    · exact (h2 _ rfl).elim
-    · exact (h3 _ rfl).elim
-    · intro h; cases h
-
-/-- A state predicate's value is its value on every step from the state. -/
-theorem at_sound {w : World} {n : Nat} (hv : w.vars ≠ []) {a : A} {s : State} {b : Bool}
-    (h : at_ (tie .exec w n) a s = some b) (t : State) : atomOf (tie .exec w n) a s t = .ok b := by
-  have h' : atomOf (tie .exec w n) a s [] = .ok b := by
-    revert h; unfold at_; cases atomOf (tie .exec w n) a s [] <;> simp [Except.toOption]
-  have he : St.Ext w.vars (.mk s (some []) false) (.mk s (some t) false) :=
-    .inr ⟨rfl, rfl, [], t, rfl, rfl, fun x v h => by simp at h, by
-      cases hw : w.vars with
-      | nil => exact absurd hw hv
-      | cons x l => simp⟩
-  have r := (tie_ext .exec w mono_exec n).ev _ _ he a.2 a.1
-  unfold atomOf holds at h' ⊢
-  cases hx : (tie .exec w n).ev (.mk s (some []) false) a.2 a.1 with
-  | error e => rw [hx] at h'; cases h'
-  | ok v =>
-    rw [hx] at r h'
-    have : (tie .exec w n).ev (.mk s (some t) false) a.2 a.1 = .ok v := by
-      cases hy : (tie .exec w n).ev (.mk s (some t) false) a.2 a.1 with
-      | error e => rw [hy] at r; cases r <;> contradiction
-      | ok u => rw [hy] at r; cases r; rfl
-    rw [this]; exact h'
 
 /-!
 ## The two answers, of the atoms' values
@@ -167,53 +78,6 @@ def Fails (σ : Nat → State) (k : Nat) : Prop :=
   (∃ a ∈ G.1, at_ c a (σ 0) = some false) ∨ (∃ a ∈ G.2, at_ c a (σ k) = some false) ∨
     ∃ a ∈ G.2, ∃ i < k, off c a (σ i) (σ (i + 1)) = true
 
-/-- Stuttering after the `n`th state satisfies what `Stays` says. -/
-theorem says_stutter {w : World} {d : Nat} (hv : w.vars ≠ []) {σ n}
-    (h : Stays (tie .exec w d) F σ (n + 1)) : Says (tie .exec w d) F fun i => σ (min i n) := by
-  obtain ⟨h1, h2, h3⟩ := h
-  simp only [Nat.add_sub_cancel] at h2 h3
-  refine ⟨fun a ha => ?_, fun a ha i => ?_⟩
-  · simp only [Nat.zero_min]; exact on_iff.2 (at_sound hv (h1 a ha) _)
-  · by_cases hi : i < n
-    · simp only [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left (show i + 1 ≤ n by omega)]
-      exact h2 a ha i hi
-    · simp only [Nat.min_eq_right (show n ≤ i by omega), Nat.min_eq_right (show n ≤ i + 1 by omega)]
-      exact h3 a ha
-
-/-- A prefix on which `F` stays and after which `G` fails refutes
-`F -+-> G`, however the behavior goes on. -/
-theorem not_whilePlus {w : World} {d : Nat} (hv : w.vars ≠ []) {ρ f g depth}
-    (hf : parts (tie .exec w d) ρ f depth = some F) (hg : parts (tie .exec w d) ρ g depth = some G)
-    {σ : Nat → State} (hs : ∀ i, State.Of w.vars (σ i)) {k : Nat}
-    (hF : match k with
-      | 0 => ∃ s, State.Of w.vars s ∧ Stays (tie .exec w d) F (fun _ => s) 1
-      | n + 1 => Stays (tie .exec w d) F σ (n + 1))
-    (hG : Fails (tie .exec w d) G σ k) : ¬ WhilePlus (tie .exec w d) ρ f g depth σ := by
-  intro ⟨_, h⟩
-  have hw : (tie Oracle.exec w d).w = w := by cases d <;> rfl
-  have pF : PrefixSat (tie .exec w d) ρ f depth k σ := by
-    unfold PrefixSat; rw [hw]
-    cases k with
-    | zero =>
-      obtain ⟨s, hs', h⟩ := hF
-      exact ⟨fun _ => s, fun _ => hs', fun i hi => absurd hi (Nat.not_lt_zero _),
-        (parts_sat _ _ _ _ _ hf _).2 (says_stutter F (n := 0) hv h)⟩
-    | succ n =>
-      exact ⟨_, fun i => hs _, fun i hi => by simp only [Nat.min_eq_left (show i ≤ n by omega)],
-        (parts_sat _ _ _ _ _ hf _).2 (says_stutter F hv hF)⟩
-  obtain ⟨τ, _, heq, hsat⟩ := h k pF
-  obtain ⟨g1, g2⟩ := (parts_sat _ _ _ _ _ hg _).1 hsat
-  have e0 : τ 0 = σ 0 := heq 0 (by omega)
-  have no : ∀ {a : A} {s t}, at_ (tie .exec w d) a s = some false → on (tie .exec w d) a s t = true → False :=
-    fun {a s t} h1 h2 => by
-      rw [on_iff, at_sound hv h1 t] at h2; cases h2
-  rcases hG with ⟨a, ha, h⟩ | ⟨a, ha, h⟩ | ⟨a, ha, i, hi, h⟩
-  · exact no h (e0 ▸ g1 a ha)
-  · exact no h (heq k (by omega) ▸ g2 a ha k)
-  · have := g2 a ha i
-    rw [heq i (by omega), heq (i + 1) (by omega), on_iff] at this
-    rw [off_iff, this] at h; cases h
-
 /-- What a set of states `R` closed under `F`'s steps shows: `G` holds
 one step longer than `F`, on every run of `next`. -/
 structure Closed (init : List State) (next : State → List State) (R : State → Prop) : Prop where
@@ -222,69 +86,6 @@ structure Closed (init : List State) (next : State → List State) (R : State �
   closed : ∀ s, R s → ∀ t ∈ next s, (∀ a ∈ F.2, off c a s t = false) → R t
   keeps : ∀ s, R s → (∀ a ∈ F.2, at_ c a s ≠ some false) → ∀ t ∈ next s,
     ∀ a ∈ G.2, on c a s t = true ∧ on c a t t = true
-
-theorem whilePlus_of_closed {w : World} {d : Nat} (hv : w.vars ≠ []) {ρ f g depth}
-    (hf : parts (tie .exec w d) ρ f depth = some F) (hg : parts (tie .exec w d) ρ g depth = some G)
-    {init next R} (hc : Closed (tie .exec w d) F G init next R)
-    (hinit : ∀ s ∈ init, State.Of w.vars s) (hstates : ∀ s, R s → ∀ t ∈ next s, State.Of w.vars t)
-    {σ : Nat → State} (h0 : σ 0 ∈ init)
-    (hn : ∀ k, σ (k + 1) ∈ next (σ k)) : WhilePlus (tie .exec w d) ρ f g depth σ := by
-  have hw : (tie Oracle.exec w d).w = w := by cases d <;> rfl
-  have no : ∀ {a : A} {s t}, on (tie .exec w d) a s t = true → at_ (tie .exec w d) a s ≠ some false :=
-    fun {a s t} h1 h2 => by rw [on_iff, at_sound hv h2 t] at h1; cases h1
-  -- `G`'s atoms, where `F`'s first `n` states are not yet refuted
-  have key : ∀ τ : Nat → State, Says (tie .exec w d) F τ → ∀ n, (∀ i < n, τ i = σ i) →
-      (∀ a ∈ G.2, ∀ i < n, on (tie .exec w d) a (σ i) (σ (i + 1)) = true) ∧
-      ∀ a ∈ G.2, on (tie .exec w d) a (σ n) (σ n) = true := by
-    intro τ ⟨t1, t2⟩ n heq
-    cases n with
-    | zero => exact ⟨fun _ _ i hi => absurd hi (Nat.not_lt_zero _), (hc.initial _ h0).2⟩
-    | succ m =>
-      have hstart : R (σ 0) := hc.start _ h0 fun a ha => no (heq 0 (by omega) ▸ t1 a ha)
-      have good : ∀ i < m, ∀ a ∈ F.2, on (tie .exec w d) a (σ i) (σ (i + 1)) = true := fun i hi a ha => by
-        have := t2 a ha i; rwa [heq i (by omega), heq (i + 1) (by omega)] at this
-      have inR : ∀ i ≤ m, R (σ i) := by
-        intro i
-        induction i with
-        | zero => exact fun _ => hstart
-        | succ i ih => exact fun hi => hc.closed _ (ih (by omega)) _ (hn i) fun a ha => not_off_of_on (good i (by omega) a ha)
-      have live : ∀ i ≤ m, ∀ a ∈ F.2, at_ (tie .exec w d) a (σ i) ≠ some false := fun i hi a ha => by
-        have := t2 a ha i; rw [heq i (by omega)] at this; exact no this
-      have step : ∀ i ≤ m, ∀ a ∈ G.2, on (tie .exec w d) a (σ i) (σ (i + 1)) = true ∧
-          on (tie .exec w d) a (σ (i + 1)) (σ (i + 1)) = true := fun i hi =>
-        hc.keeps _ (inR i hi) (live i hi) _ (hn i)
-      exact ⟨fun a ha i hi => (step i (by omega) a ha).1, fun a ha => (step m (by omega) a ha).2⟩
-  have init1 : ∀ t, ∀ a ∈ G.1, on (tie .exec w d) a (σ 0) t = true := fun t a ha =>
-    on_iff.2 (at_sound hv ((hc.initial _ h0).1 a ha) t)
-  refine ⟨fun hF => ?_, fun n hpre => ?_⟩
-  · have sF := (parts_sat _ _ _ _ _ hf _).1 hF
-    exact (parts_sat _ _ _ _ _ hg _).2 ⟨init1 _, fun a ha i => (key σ sF (i + 1) fun _ _ => rfl).1 a ha i (by omega)⟩
-  · obtain ⟨τ, _, heq, hsat⟩ := hpre
-    have sF := (parts_sat _ _ _ _ _ hf _).1 hsat
-    have ⟨k1, k2⟩ := key τ sF n heq
-    have hs : ∀ i ≤ n, State.Of w.vars (σ i) := by
-      intro i hi
-      cases i with
-      | zero => exact hinit _ h0
-      | succ i =>
-        obtain ⟨t1, t2⟩ := sF
-        have inR : ∀ j ≤ i, R (σ j) := by
-          intro j
-          induction j with
-          | zero => exact fun _ => hc.start _ h0 fun a ha => no (heq 0 (by omega) ▸ t1 a ha)
-          | succ j ih =>
-            intro hj
-            refine hc.closed _ (ih (by omega)) _ (hn j) fun a ha => ?_
-            have := t2 a ha j; rw [heq j (by omega), heq (j + 1) (by omega)] at this; exact not_off_of_on this
-        exact hstates _ (inR i (Nat.le_refl _)) _ (hn i)
-    refine ⟨fun i => σ (min i n), by rw [hw]; exact fun i => hs _ (Nat.min_le_right ..),
-      fun i hi => by simp only [Nat.min_eq_left (show i ≤ n by omega)],
-      (parts_sat _ _ _ _ _ hg _).2 ⟨fun a ha => by simp only [Nat.zero_min]; exact init1 _ a ha, fun a ha i => ?_⟩⟩
-    by_cases hi : i < n
-    · simp only [Nat.min_eq_left (Nat.le_of_lt hi), Nat.min_eq_left (show i + 1 ≤ n by omega)]
-      exact k1 a ha i hi
-    · simp only [Nat.min_eq_right (show n ≤ i by omega), Nat.min_eq_right (show n ≤ i + 1 by omega)]
-      exact k2 a ha
 
 /-!
 ## The checker
@@ -300,14 +101,9 @@ def sound (vars : List String) (s : State) : Bool := s.plain vars && s.canonical
 def has (vars : List String) (l : List State) (t : State) : Bool :=
   sound vars t && l.any fun s => sound vars s && stateKey s == stateKey t
 
-theorem sound_of {vars s} (h : sound vars s = true) : State.Of vars s := by
-  simp only [sound, State.plain, Bool.and_eq_true, beq_iff_eq] at h
-  exact ⟨h.1.1.1, h.1.2, h.2⟩
-
-theorem has_mem {vars l t} (h : has vars l t = true) : t ∈ l ∧ State.Of vars t := by
+theorem has_mem {vars l t} (h : has vars l t = true) : t ∈ l := by
   simp only [has, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at h
   obtain ⟨ht, s, hs, hs', hk⟩ := h
-  refine ⟨?_, sound_of ht⟩
   simp only [sound, State.plain, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at ht hs'
   rw [stateKey_inj (hs'.1.1.1.trans ht.1.1.1.symm) hs'.1.1.2 ht.1.1.2 hk] at hs
   exact hs
@@ -339,7 +135,7 @@ theorem fails_of {c G σ k} (h : failsB c G σ k = true) : Fails c G σ k := by
 
 /-- `R` shows `F -+-> G` of every run: what `Closed` asks of it. And each
 atom of `F` has a value wherever it is followed, or the answer is unknown:
-`TSat` reads no value as false, which would cut `F` short. -/
+one with no value would leave unknown whether `F` is cut short. -/
 def holdsCert (md : Model) (F G : List A × List A) (init R : List State) : M Bool := do
   let c := md.c
   let vars := c.w.vars
@@ -369,20 +165,24 @@ def lassoCert (md : Model) (F G : List A × List A) (init trace : List State) (j
   else pure false
 
 theorem stepTo_ok {md s t} (h : stepTo md s t = .ok true) :
-    (∃ ts x, md.successors s = .ok (ts, x) ∧ t ∈ ts) ∧ State.Of md.c.w.vars t := by
+    ∃ ts x, md.successors s = .ok (ts, x) ∧ t ∈ ts := by
   unfold stepTo at h
   cases hs : md.successors s with
   | error e => rw [hs] at h; cases h
   | ok r =>
     rw [hs] at h
     have h' := Except.ok.inj h
-    exact ⟨⟨r.1, r.2, rfl, (has_mem h').1⟩, (has_mem h').2⟩
+    exact ⟨r.1, r.2, rfl, has_mem h'⟩
 
-theorem holdsCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.vars ≠ []) {ρ f g F G}
-    (hf : parts md.c ρ f 0 = some F) (hg : parts md.c ρ g 0 = some G) {init R}
-    (h : holdsCert md F G init R = .ok true) {σ : Nat → State} (h0 : σ 0 ∈ init)
-    (hn : ∀ k, (searched md.successors init).step (σ k) (σ (k + 1))) : WhilePlus md.c ρ f g 0 σ := by
-  have hw : md.c.w = w := by rw [hc]; cases d <;> rfl
+/-- The successors ref finds of `s`; none, where it finds no answer. -/
+def nextOf (md : Model) (s : State) : List State := match md.successors s with | .ok r => r.1 | .error _ => []
+
+theorem nextOf_step {md : Model} {init s t} (h : (searched md.successors init).step s t) : t ∈ nextOf md s := by
+  obtain ⟨ts, x, e, ht⟩ := h; simp only [nextOf, e]; exact ht
+
+/-- What `holdsCert` checks: `R` is closed (`Closed`). -/
+theorem holdsCert_closed {md : Model} {F G init R} (h : holdsCert md F G init R = .ok true) :
+    Closed md.c F G init (nextOf md) (· ∈ R) := by
   unfold holdsCert at h
   dsimp only at h
   split at h
@@ -405,36 +205,34 @@ theorem holdsCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.v
       have := List.all_eq_true.1 this t ht
       simp only [Bool.and_eq_true, Bool.or_eq_true] at this
       refine ⟨this.1.1.1, fun hF => this.1.2.resolve_left (by simp [hF]), fun hl => this.2.resolve_left (by simp [hl])⟩
-  let next : State → List State := fun s => match md.successors s with | .ok r => r.1 | .error _ => []
-  have hnext : ∀ s t, (searched md.successors init).step s t → t ∈ next s := by
-    rintro s t ⟨ts, x, e, ht⟩; simp only [next, e]; exact ht
-  have ofNext : ∀ s ∈ R, ∀ t ∈ next s, sound md.c.w.vars t = true ∧
+  have ofNext : ∀ s ∈ R, ∀ t ∈ nextOf md s, sound md.c.w.vars t = true ∧
       ((F.2.all fun a => !off md.c a s t) = true → has md.c.w.vars R t = true) ∧
       ((F.2.all fun a => !(at_ md.c a s == some false)) = true →
         (G.2.all fun a => on md.c a s t && on md.c a t t) = true) := by
     intro s hs t ht
     obtain ⟨ts, x, e, h⟩ := each s hs
-    simp only [next, e] at ht; exact h t ht
-  have hcl : Closed md.c F G init next (· ∈ R) := by
-    refine ⟨fun s hs => ?_, fun s hs hF => ?_, fun s hs t ht hF => ?_, fun s hs hl t ht a ha => ?_⟩
-    · exact ⟨(hi s hs).1.1.1.2, (hi s hs).1.1.2⟩
-    · rcases (hi s hs).2 with ⟨a, ha, h⟩ | h
-      · exact absurd h (hF a ha)
-      · exact (has_mem h).1
-    · exact (has_mem ((ofNext s hs t ht).2.1 (List.all_eq_true.2 fun a ha => by simp [hF a ha]))).1
-    · have := (ofNext s hs t ht).2.2 (List.all_eq_true.2 fun a ha => by simp [hl a ha])
-      simpa using List.all_eq_true.1 this a ha
-  rw [hc] at hf hg hcl ⊢
-  refine whilePlus_of_closed F G hv hf hg hcl (fun s hs => ?_) (fun s hs t ht => ?_) h0 fun k => hnext _ _ (hn k)
-  · exact hw ▸ sound_of (hi s hs).1.1.1.1
-  · exact hw ▸ sound_of (ofNext s hs t ht).1
+    simp only [nextOf, e] at ht; exact h t ht
+  refine ⟨fun s hs => ?_, fun s hs hF => ?_, fun s hs t ht hF => ?_, fun s hs hl t ht a ha => ?_⟩
+  · exact ⟨(hi s hs).1.1.1.2, (hi s hs).1.1.2⟩
+  · rcases (hi s hs).2 with ⟨a, ha, h⟩ | h
+    · exact absurd h (hF a ha)
+    · exact has_mem h
+  · exact has_mem ((ofNext s hs t ht).2.1 (List.all_eq_true.2 fun a ha => by simp [hF a ha]))
+  · have := (ofNext s hs t ht).2.2 (List.all_eq_true.2 fun a ha => by simp [hl a ha])
+    simpa using List.all_eq_true.1 this a ha
 
-theorem lassoCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.vars ≠ []) {ρ f g F G}
-    (hf : parts md.c ρ f 0 = some F) (hg : parts md.c ρ g 0 = some G) {init trace j k s}
+/-- What `lassoCert` checks: the lasso is a fair run of the
+specification, of states of the variables, on whose first states `F`
+stays and after which `G` fails. -/
+theorem lassoCert_parts {md : Model} {F G init trace j k s}
     (h : lassoCert md F G init trace j k s = .ok true) :
-    ∃ σ : Nat → State, σ 0 ∈ init ∧ (∀ i, (searched md.successors init).step (σ i) (σ (i + 1))) ∧
-      (md.fairness.foldl Ltl.and Ltl.tt).Sat (evalAtoms md.atom) σ ∧ ¬ WhilePlus md.c ρ f g 0 σ := by
-  have hw : md.c.w = w := by rw [hc]; cases d <;> rfl
+    ∃ hj : j < trace.length, lasso trace j hj 0 ∈ init ∧
+      (∀ i, (searched md.successors init).step (lasso trace j hj i) (lasso trace j hj (i + 1))) ∧
+      (∀ i, sound md.c.w.vars (lasso trace j hj i) = true) ∧
+      (md.fairness.foldl Ltl.and Ltl.tt).Sat (evalAtoms md.atom) (lasso trace j hj) ∧
+      Fails md.c G (lasso trace j hj) k ∧ match k with
+      | 0 => ∃ s, sound md.c.w.vars s = true ∧ Stays md.c F (fun _ => s) 1
+      | n + 1 => Stays md.c F (lasso trace j hj) (n + 1) := by
   unfold lassoCert at h
   split at h
   case isFalse => cases h
@@ -449,23 +247,24 @@ theorem lassoCert_sound {md : Model} {w d} (hc : md.c = tie .exec w d) (hv : w.v
     Bool.and_eq_true] at h
   obtain ⟨h0, hsteps, hat⟩ := lasso_steps hj hacc hlast
   have h0' : has md.c.w.vars init (lasso trace j hj 0) = true := Except.ok.inj h0
-  have states : ∀ i, State.Of w.vars (lasso trace j hj i) := by
-    intro i
-    cases i with
-    | zero => exact hw ▸ (has_mem h0').2
-    | succ i => exact hw ▸ (stepTo_ok (hsteps i)).2
-  refine ⟨lasso trace j hj, (has_mem h0').1, fun i => (stepTo_ok (hsteps i)).1, ?_, ?_⟩
+  have hsound : ∀ {t} {l : List State}, has md.c.w.vars l t = true → sound md.c.w.vars t = true := fun h => by
+    simp only [has, Bool.and_eq_true] at h; exact h.1
+  refine ⟨hj, has_mem h0', fun i => stepTo_ok (hsteps i), fun i => ?_, ?_, fails_of h.1, ?_⟩
+  · cases i with
+    | zero => exact hsound h0'
+    | succ i =>
+      have := hsteps i; unfold stepTo at this
+      cases hs : md.successors (lasso trace j hj i) with
+      | error e => rw [hs] at this; cases this
+      | ok r => rw [hs] at this; exact hsound (Except.ok.inj this)
   · have := (holdsOnLasso_iff hj _ (by omega) hfair).2 rfl
     simpa only [Nat.zero_add] using this
-  have hG := fails_of h.1
-  rw [hc] at hf hg hG ⊢
-  refine not_whilePlus F G hv hf hg states (k := k) ?_ hG
-  have h2 := h.2
-  cases k with
-  | zero =>
-    simp only [Bool.and_eq_true] at h2
-    exact ⟨s, hw ▸ sound_of h2.1, stays_of (hc ▸ h2.2)⟩
-  | succ n => exact stays_of (hc ▸ h2)
+  · have h2 := h.2
+    cases k with
+    | zero =>
+      simp only [Bool.and_eq_true] at h2
+      exact ⟨s, h2.1, stays_of h2.2⟩
+    | succ n => exact stays_of h2
 
 /-! The search. -/
 
@@ -572,37 +371,34 @@ theorem certified_sound {md F G init l r} (h : certified md F G init l = .ok r) 
     · exact ih h
     · cases h; exact ⟨trace, j, k, w, rfl, hb⟩
 
-/-- Where `check` says `F -+-> G` holds, it holds of every run of the
-specification, as `WhilePlus` defines it; where it says violated, a fair
-run does not satisfy it. -/
-theorem check_sound {md : Model} {w d} (hc : md.c = tie .exec w d) {ρ f g r}
-    (h : check md ρ f g = .ok r) :
-    ∃ init outside, md.initial = .ok (init, outside) ∧ match r with
-    | .holds => ∀ σ : Nat → State, σ 0 ∈ init →
-        (∀ k, (searched md.successors init).step (σ k) (σ (k + 1))) → WhilePlus md.c ρ f g 0 σ
-    | .violated .. => ∃ σ : Nat → State, σ 0 ∈ init ∧
-        (∀ k, (searched md.successors init).step (σ k) (σ (k + 1))) ∧
-        (md.fairness.foldl Ltl.and Ltl.tt).Sat (evalAtoms md.atom) σ ∧ ¬ WhilePlus md.c ρ f g 0 σ := by
-  have hw : md.c.w = w := by rw [hc]; cases d <;> rfl
+/-- What `check` checked: `F` and `G` read by `parts`, of a model with
+variables and no constraints, and the certificate of its answer. -/
+theorem check_cert {md : Model} {ρ f g r} (h : check md ρ f g = .ok r) :
+    md.c.w.vars ≠ [] ∧ md.constraints = [] ∧ md.actionConstraints = [] ∧
+    ∃ F G init outside, parts md.c ρ f 0 = some F ∧ parts md.c ρ g 0 = some G ∧
+      md.initial = .ok (init, outside) ∧ match r with
+      | .holds => ∃ R, holdsCert md F G init R = .ok true
+      | .violated trace j k => ∃ s, lassoCert md F G init trace j k s = .ok true := by
   unfold check at h
   split at h; · cases h
   next hv =>
-  have hv : w.vars ≠ [] := fun e => hv (by rw [hw, e]; rfl)
   split at h; · cases h
+  next hk =>
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, List.isEmpty_iff] at hk
   split at h
   case h_2 => cases h
   next F G hf hg =>
   obtain ⟨⟨init, outside⟩, hi, h⟩ := bind_ok h
   obtain ⟨found, _, h⟩ := bind_ok h
   obtain ⟨b, hb, h⟩ := bind_ok h
-  refine ⟨init, outside, hi, ?_⟩
+  refine ⟨fun e => hv (by rw [e]; rfl), hk.1, hk.2, F, G, init, outside, hf, hg, hi, ?_⟩
   cases b
   · simp only [Bool.false_eq_true, ite_false] at h
     obtain ⟨l, _, h⟩ := bind_ok h
     obtain ⟨trace, j, k, s, rfl, hs⟩ := certified_sound h
-    exact lassoCert_sound hc hv hf hg hs
+    exact ⟨s, hs⟩
   · cases h
-    exact fun σ h0 hn => holdsCert_sound hc hv hf hg hb h0 hn
+    exact ⟨_, hb⟩
 
 /-! ## In a verdict -/
 
@@ -616,7 +412,8 @@ def arrow (c : Ctx) : Nat → Env → Expr → Option (Env × Expr × Expr)
   | _, _, _ => none
 
 /-- `v` with each property that is `F -+-> G` answered by `check`
-(`check_sound`): the tableau's formulas cannot say it. -/
+(`Spec.Model.model_whilePlus_holds`, `model_whilePlus_violated`): the
+tableau's formulas cannot say it. -/
 def verdict (md : Model) (v : Verdict) : Verdict :=
   { v with properties := v.properties.map fun (x, a) =>
       match (md.properties.lookup x).bind (arrow md.c 100 []) with

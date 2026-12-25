@@ -356,6 +356,15 @@ elab "tla_diag " h:term : tactic => withMainContext do
         let (_, g) ← (← g.assert `diag (← inferType fact) fact).intro1P
         pure [g]
 
+open Lean Elab Command in
+/-- `#require_macro k`: an error unless the syntax `k` has a macro. A step's
+`first` catches the absence of a tactic whose `macro_rules` failed, and ends in
+`sorry` with no step tried. -/
+elab "#require_macro " k:ident : command => do
+  let kind ← liftCoreM <| realizeGlobalConstNoOverload k
+  if (macroAttribute.getEntries (← getEnv) kind).isEmpty then
+    throwError "the syntax `{kind}` has no macro: no step would be tried"
+
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 

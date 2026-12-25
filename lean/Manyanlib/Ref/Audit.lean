@@ -50,6 +50,8 @@ import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
 import Manyanlib.Ref.Spec.Decide
+import Manyanlib.Ref.Spec.TemporalRun
+import Manyanlib.Ref.Spec.OpenRun
 import Manyanlib.Ref.Modules
 import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
@@ -118,9 +120,13 @@ namespace Manyanlib.Ref
 #assert_axioms number_spec expand_complete tableau_first tableau_next
 -- Where the search of the tableau's product finds no fair cycle, and what it built checks, no behavior satisfies the formula.
 #assert_axioms tableau_none satisfiable_none
--- `F -+-> G` of safety forms: where `While.check` says holds, it holds of every run, as `WhilePlus`
--- (`Manyanlib/Ref/Open.lean`) defines it; where violated, a fair run does not satisfy it.
-#assert_axioms While.check_sound While.not_whilePlus
+-- `F -+-> G` of safety forms: where `While.check` says holds, it holds of every behavior of the specification
+-- in every model, as `Spec.Model.WhilePlus` (`Manyanlib/Ref/Open.lean`) defines it, `F` and `G` read as `tsem`
+-- reads them; where violated, a fair behavior does not satisfy it; where `whileOk?` covers them
+-- (`Manyanlib/Ref/Spec/OpenRun.lean`).
+#assert_axioms While.whileBy_of_closed While.not_whileBy While.parts_toLtl Spec.Model.parts_tsem
+#assert_axioms Spec.Model.whilePlus_holds_model Spec.Model.whilePlus_violated_model
+#assert_axioms Spec.Model.model_whilePlus_holds Spec.Model.model_whilePlus_violated
 -- A run of the system the search explores is a path of the graph of its levels (`Manyanlib/Ref/Graph.lean`).
 #assert_axioms graph_path Model.violatedIn_false
 -- The states `ref model` counts are the reachable states, each once.
@@ -155,8 +161,8 @@ namespace Manyanlib.Ref
 #assert_axioms divmod arith_int pow_int range_mem
 -- A part of a temporal formula of constant level, which `toLtl` folds, is the same in every state (`Manyanlib/Ref/Const.lean`).
 #assert_axioms tie_const
--- The formula `toLtl` writes of a temporal formula holds of a behavior just where the formula means it does, `[]`, `<>`, `~>`, `WF` and `SF` as Specifying Systems defines them (`Manyanlib/Ref/Temporal.lean`).
-#assert_axioms toLtl_sat wf_logic sf_logic Model.check_holds_tsat Model.check_holds_spec Model.validate_violates
+-- `WF` and `SF` as `toLtl` writes them are Specifying Systems' (`Manyanlib/Ref/Temporal.lean`).
+#assert_axioms wf_logic sf_logic
 -- The built-ins' denotations are those of the standard modules' own definitions (`Manyanlib/Ref/Modules.lean`).
 #assert_axioms len_def head_def tail_def append_def concat_def seq_def range_def div_def mod_def order_defs neg_def cardinality_def card_recurs isFiniteSet_def
 -- -validateTrace's search finds as many of a trace's states as some behavior has (`Manyanlib/Ref/Validate.lean`).
@@ -227,7 +233,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.enabledAt_marked
 -- Each behavior a model allows is a run of ref's search, and a property ref reports holds holds of it
 -- (`Manyanlib/Ref/Spec/Complete.lean`).
-#assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds Spec.Model.property_holds_model
+#assert_axioms Spec.Model.reached Spec.Model.behavior_run Spec.Model.property_holds_model
 #assert_axioms Spec.Model.atom_holds Spec.Model.propAtom_holds Spec.Model.property_violated_model
 -- Checkers of the fragment answer true only of its expressions (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.atomOk?_sound Spec.Model.propAtomOk?_sound Spec.Model.invOk?_sound Spec.Model.core?_sound Spec.Model.setE?_sound Spec.Model.predOnly?_sound Spec.Model.natRecOk?_sound
@@ -241,8 +247,15 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.model_world Spec.Model.model_invariant_holds
 -- The same of deadlock, the next-state action of the fragment too (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.nextOk?_sound Spec.Model.model_deadlock_reached Spec.Model.model_deadlock_free
-#assert_axioms Spec.Model.model_property_holds Spec.Model.model_property_holds_model
+#assert_axioms Spec.Model.model_property_holds_model
 #assert_axioms Spec.Model.model_property_violated_model
+-- The same of a property, as `tsem` (`Manyanlib/Ref/Spec/Temporal.lean`) reads it, where `tsemOk?` covers it: the
+-- formula `toLtl` writes holds where `tsem` says (`Manyanlib/Ref/Spec/TemporalRun.lean`).
+#assert_axioms Spec.Model.toLtl_tden Spec.Model.tscopeOf_wscope Spec.Model.toLtl_tsem
+#assert_axioms Spec.Model.model_property_holds_tsem Spec.Model.model_property_violated_tsem
+-- Of a SPECIFICATION tsemOk? covers too, the fairness read as tsem reads the specification.
+#assert_axioms Spec.Model.model_property_holds_spec Spec.Model.property_violated_model_init
+#assert_axioms Spec.Model.model_property_violated_spec
 -- An assumption `ref model` finds TRUE or FALSE, of such a configuration, is so in every
 -- model (`Manyanlib/Ref/Spec/Decide.lean`).
 #assert_axioms Spec.Model.mkWorld_defs Spec.Model.model_assume_holds
@@ -278,7 +291,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.opOf_fixed Spec.Model.solution_fixed
 #assert_axioms Spec.Model.written_invariant_holds Spec.Model.written_invariant_violated
 #assert_axioms Spec.Model.written_deadlock_reached Spec.Model.written_deadlock_free
-#assert_axioms Spec.Model.written_property_holds Spec.Model.written_property_holds_model
+#assert_axioms Spec.Model.written_property_holds_model
 #assert_axioms Spec.Model.written_property_violated_model Spec.Model.written_assume_holds
 #assert_axioms Spec.Model.written_trace_behaves Spec.Model.written_trace_wrong Spec.Model.written_trace_invariant
 #assert_axioms Spec.Model.written_trace_lasso Spec.Model.written_trace_sat
@@ -300,8 +313,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.law_extend Spec.Model.law_tuple Spec.Model.law_divmod Spec.Model.law_prime
 #assert_axioms Spec.Model.law_prime_twice Spec.Model.law_prime_op Spec.Model.law_unchanged Spec.Model.law_box
 #assert_axioms Spec.Model.law_angle Spec.Model.law_box_angle Spec.Model.law_enabled Spec.Model.law_step_enabled
-#assert_axioms Spec.Model.law_let_op Spec.Model.law_permutations Spec.Model.law_inst_op Spec.Model.law_inst_subst law_always law_eventually
-#assert_axioms law_always_now law_always_always law_leadsto law_leadsto_refl law_wf law_sf law_sf_wf
+#assert_axioms Spec.Model.law_let_op Spec.Model.law_permutations Spec.Model.law_inst_op Spec.Model.law_inst_subst
+#assert_axioms Spec.Model.law_tstep Spec.Model.law_texists Spec.Model.law_tforall Spec.Model.law_tbox
+#assert_axioms Spec.Model.law_tdiamond Spec.Model.law_tbox_now Spec.Model.law_tbox_box Spec.Model.law_tleadsto
+#assert_axioms Spec.Model.law_tleadsto_refl Spec.Model.law_twf Spec.Model.law_tsf Spec.Model.law_tsf_wf
 
 -- The rule of invariance (INV1), for proofs of `Spec => []Safe`
 #assert_axioms Spec.Model.inv_rule Spec.Model.inv_rule_den Spec.Model.den_state Spec.Model.stateOkR?_sound

@@ -1171,36 +1171,6 @@ theorem model_deadlock_free {m : Module} {cfg : Config} (h3 : cfg.rows = [])
 
 universe u in
 /-- Where `ref model` reports a property holds, of such a configuration
-and the checkers find the module and what `ref
-model` checks of it of the fragment: each behavior of the specification
-in a model of TLAPS's axioms, where the constants are as ref has them, is
-a run of ref's search, of which the property holds as *Specifying
-Systems* defines its temporal operators where the fairness holds. -/
-theorem model_property_holds {m : Module} {cfg : Config} (h3 : cfg.rows = [])
-    (hsub : cfg.allSubsts.all (fun p => !decide (p.2 ∈ cfg.allConsts.map (·.1)) && decide (p.2 ∈ m.defs.map (·.1))) = true)
-    {w : World} (hw : mkWorld m cfg = .ok w) {md : Ref.Model} (hmd : mkModel m cfg none = .ok md)
-    {order S Rs : List _root_.String}
-    (hord : (substDefs cfg.allSubsts m.defs ++ m.defs).all
-      (fun q => decide (q.1 ∈ order) || decide (q.1 ∈ cfg.allConsts.map (·.1))) = true)
-    (hok : modOk? θ (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars S Rs = true)
-    (hspec : specOk? θ (opsOf (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) S) Rs (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) md = true)
-    {r} (h : md.check = .ok r) {x} (hx : (x, .ok true) ∈ r.properties) :
-    ∃ e, (x, e) ∈ md.properties ∧
-      ∀ (V : Type u) (M : Model V), M.Axioms → ∀ ι : _root_.String → V, M.Fresh ι →
-      ∀ b : _root_.Nat → _root_.String → V, modelInit M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b 0) →
-      (∀ i, modelStep M ι (constsOf w.defs (substDefs cfg.allSubsts m.defs ++ m.defs).length) (reorder (substDefs cfg.allSubsts m.defs ++ m.defs) order) m.vars md (b i) (b (i + 1))) →
-      ∃ run : _root_.Nat → State, (∀ k, StateOk M ι m.vars (run k) ∧
-          b k = fun x => ((run k).lookup x).map (M.ofVal ι) |>.getD M.default) ∧
-        ((∀ g ∈ md.fairness, g.Sat (evalAtoms md.atom) run) → TSat md.c [] e 0 run) := by
-  obtain ⟨w', n, hc, hv, hu, hwd⟩ := model_world h3 hsub hw hmd hord
-  obtain ⟨w₁, w'', -, hc'', hd'', hv'', -, hst, hen⟩ := mkModel_ctx hmd
-  obtain rfl : w' = w'' := by simpa [tie_w] using congrArg Ctx.w (hc.symm.trans hc'')
-  obtain ⟨-, hi, hb, hk, hak⟩ := specOk?_sound hspec
-  obtain ⟨e, he, hp⟩ := property_holds (modOk?_sound hok) hc hwd hv hu hst hen hd''.symm hv''.symm hk hak hi hb h hx
-  exact ⟨e, he, fun V M hM ι hι => hp V M hM ι hι ((modOk?_sound hok).wf hM hι)⟩
-
-universe u in
-/-- Where `ref model` reports a property holds, of such a configuration
 and the checkers find the module, what `ref model`
 checks of it, and the atoms of the formula it searched for (the
 fairness and the property's negation, as `toLtl` writes them) of
