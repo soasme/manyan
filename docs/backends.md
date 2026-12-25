@@ -198,7 +198,8 @@ gets `.tla` added, as Apalache wants a file name.
 The `checker.json` of each archive has the arguments that check a spec, as
 `"run": ["check", "--config={config}", "{module}"]`. For a checker Manyan has
 no table for, Manyan runs those, with the module and `-config` (or `SPEC.cfg`,
-if it exists; else the config is left out), and refuses every other option.
+if it exists; else the config's argument is left out, with the flag before it),
+and refuses every other option.
 A `run` with no `{module}` is refused, as is `-config` when it has no
 `{config}`: nothing is run, so nothing passes unchecked.
 This is untested for most of the index: whether it runs depends on the

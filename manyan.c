@@ -52057,7 +52057,9 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
         for (int i = prefix; run && i < run->n; i++) {
             const char *s = run->v[i]->kind == 's' ? run->v[i]->s : "";
             if (strstr(s, "{config}") && !config) {
-                if (!strcmp(s, "{config}") && a.n > prefix) a.v[--a.n] = NULL;   /* its flag */
+                if (strstr(s, "{module}")) bk_die("%s: its checker.json takes the module and the config in one argument; nothing was run", name);
+                const char *before = i > prefix && run->v[i - 1]->kind == 's' ? run->v[i - 1]->s : "";
+                if (!strcmp(s, "{config}") && a.n > prefix && *before == '-' && !strchr(before, '=') && !strstr(before, "{module}")) a.v[--a.n] = NULL;   /* its flag */
                 continue;
             }
             char *t = xstrdup(s);

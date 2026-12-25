@@ -1,5 +1,7 @@
 Unreleased:
 
+- -backend with a checker.json that takes {config} by position, and no cfg,
+  ran the checker without the module and exited 0 (#637).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
