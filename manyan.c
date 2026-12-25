@@ -2593,6 +2593,15 @@ static _Noreturn void sort_error(Value *a, Value *b);
 static Value **elements_slot(Value *s);
 static Value *enumerate_lazy(Value *s);
 
+/* TLC counts the elements of the S of SUBSET S before it enumerates them,
+   and fails for a value that is no set; it names the SUBSET it was making. */
+static void subset_of_atom(Value *s) {
+    Value *of = s->u.l.a;
+    if (of->kind != V_BOOL && of->kind != V_INT && of->kind != V_BIG && of->kind != V_STR && of->kind != V_MODEL) return;
+    fp_enter(s->u.l.expr);
+    fail("Attempted to compute the number of elements in the %s %s.", kind_name(of), pretty(of));
+}
+
 static Value *enumerate_other(Value *s) {
     if (s->kind == V_INTERVAL) {
         Value *r = mk_set(interval_size(s));
@@ -2703,6 +2712,7 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
     Arena own = {0};
     Filter f = {s, fn, data, arena == &perm_arena ? &own : NULL};
     int r = 0, streamed = 1;
+    if (in->kind == V_LAZY && in->lazy == L_SUBSET) subset_of_atom(in);
     if (in->kind == V_LAZY && in->lazy == L_SUBSET && !in->u.l.b && !set_is_infinite(in->u.l.a)) {
         Value *base = enumerate(in->u.l.a);
         fp_enter(in->u.l.expr);
@@ -2738,6 +2748,7 @@ static Value *enumerate_lazy(Value *s) {
     switch (s->lazy) {
     /* A set TLC made with a source names it if enumerating it fails. */
     case L_SUBSET: {
+        subset_of_atom(s);
         fp_enter(s->u.l.expr);
         if (set_is_infinite(s->u.l.a)) count_infinite(s->u.l.a);
         Value *base = enumerate(s->u.l.a);
@@ -2957,6 +2968,7 @@ static int64_t set_size(Value *s) {
         return enumerate(s)->n;
     int64_t n = 1, k;
     if (s->lazy == L_SUBSET) {
+        subset_of_atom(s);
         if ((k = set_size(s->u.l.a)) < 0 || k > 30) return -1;
         return (int64_t)1 << k;
     }
@@ -3077,6 +3089,15 @@ static int set_member(Value *v, Value *s) {
             if (v->kind == V_LAMBDA) count_infinite(v->u.l.a);   /* TLC cannot make it a function of its pairs */
             if (!is_fcn(v))
                 fail("Attempted to check if \n%s\nwhich is not a TLC function value, is in the set of functions:\n%s", value_str(v), pretty(s));
+            if (user_set(s->u.l.a)) {   /* TLC compares the function's domain with it, which fails if it is Nat or the like */
+                Value *keys = mk_set(v->n);
+                for (int i = 0; i < v->n; i++) keys->u.set.elems[i] = fcn_key(v, i);
+                fp_enter(s->u.l.expr);
+                if (v->kind == V_TUPLE || v->range) veq(keys, s->u.l.a);   /* an interval, as TLC holds it, is the receiver */
+                else veq(s->u.l.a, keys);
+                fp_leave(s->u.l.expr);
+                return 0;
+            }
             Value *dom = enumerate(s->u.l.a);
             if (dom->n != v->n) return 0;
             for (int i = 0; i < v->n; i++) {
@@ -13395,7 +13416,9 @@ static int gen_bound_fn(Ctx c, void *data), exists_fn(Ctx c, void *data), forall
    once (enumerate_lazy), where they can be taken one at a time; or NULL,
    and in symbolic checking, which refuses it as Apalache does. */
 static Value *subset_streamed(Value *s) {
-    if (symbolic_mode || s->kind != V_LAZY || s->lazy != L_SUBSET || set_is_infinite(s->u.l.a)) return NULL;
+    if (symbolic_mode || s->kind != V_LAZY || s->lazy != L_SUBSET) return NULL;
+    subset_of_atom(s);
+    if (set_is_infinite(s->u.l.a)) return NULL;
     Value *base = enumerate(s->u.l.a);
     return base->n > 24 ? base : NULL;
 }
@@ -14243,7 +14266,6 @@ static Value *subset_of(Expr *e, Ctx c) {
     s->u.l.expr = source(e);
     s->u.l.a = eval(e->args[0], c);
     if (is_fcn(s->u.l.a) && !s->u.l.a->n) s->u.l.a = mk_set(0);   /* TLC's: the empty function is the empty set */
-    if (!is_set(s->u.l.a)) fail_at(e, "Attempted to compute SUBSET of the non-set:\n%s", pretty(s->u.l.a));
     return s;
 }
 
@@ -15511,7 +15533,7 @@ NATIVE(n_div) {
     if (x == INT64_MIN && y == -1) fail_module("Overflow when computing %lld \\div %lld", (long long)x, (long long)y);
     int64_t q = x / y;
     if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
-    return mk_int(check_int(q, x, y, "\\div"));
+    return mk_int(check_int(q, x, y, " \\div "));
 }
 
 NATIVE(n_mod) {
@@ -15639,7 +15661,12 @@ NATIVE(n_selectseq) {
     List l = {0};
     for (int i = 0; i < x->n; i++) {
         Value *r = apply_oper(a[1], &x->u.fcn.vals[i], 1, call);
-        if (r->kind != V_BOOL) fail_module("The second argument of SelectSeq should be a operator, but instead it is:\n%s", pretty(r));
+        if (r->kind != V_BOOL) {
+            /* TLC takes an operator whose body is a numeral or a string for that value */
+            int literal = a[1]->kind == V_OPER && (a[1]->u.op.def->body->kind == X_NUM || a[1]->u.op.def->body->kind == X_STR);
+            fail_module("The second argument of SelectSeq should be a %soperator, but instead it is:\n%s",
+                        literal ? "" : "boolean-valued ", pretty(literal ? r : a[1]));
+        }
         if (r->u.i) list_add(&l, x->u.fcn.vals[i]), bounded(l.n);
     }
     Value *t = mk_tuple(l.n);
@@ -16090,7 +16117,7 @@ NATIVE(n_sortseq) {
         while (j >= 0) {
             Value *pair[2] = {v, t->u.fcn.vals[j]};
             Value *r = apply_oper(a[1], pair, 2, call);
-            if (r->kind != V_BOOL) fail_module("The second argument of SortSeq should be a function, but instead it is:\n%s", pretty(r));
+            if (r->kind != V_BOOL) fail_module("The second argument of SortSeq should be a boolean function, but instead it is:\n%s", pretty(r));
             if (!r->u.i) break;
             t->u.fcn.vals[j + 1] = t->u.fcn.vals[j];
             j--;
@@ -16373,7 +16400,7 @@ static Value *element_at(Value *s, int64_t i) { return s->kind == V_INTERVAL ? m
 static Value *random_element(Value *s) {
     if (s->kind == V_SET && s->u.set.product) s = s->u.set.product;
     /* a set TLC cannot enumerate, as Nat, or functions from one */
-    if (user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && user_set(s->u.l.a)))
+    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && user_set(s->u.l.a)))
         fail_module("Applying RandomElement to the following value,\nwhich is not a finite set:\n%s", pretty(s));
     if (is_product(s) && !(s->lazy == L_FCNSET && set_is_infinite(s->u.l.a))) {
         int n;
@@ -36105,22 +36132,30 @@ static int setup_model(void) {
             view_expr = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "view function", 'r');
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
-            /* As TLC: an undefined name is reported, any other error as no set of functions. */
+            /* As TLC: an undefined name is reported, an error evaluating it is thrown, and
+               what it makes is no set of functions if it cannot be enumerated. */
             if (root_sym(it->name) && root_sym(it->name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
                 Buf m = {0};
                 buf_printf(&m, "The symmetry function %s must specify a set of permutations.\n", S(it->name));
                 print_exception("java.lang.RuntimeException", ": ", m.s);
                 stop(MANYAN_ERROR);
             }
-            sigjmp_buf here;
+            sigjmp_buf here, then;
             handler = &here;
             if (sigsetjmp(here, 0)) {
                 handler = NULL;
                 if (error_status == MANYAN_ERROR_CONFIG) { print_error(); stop(MANYAN_ERROR_CONFIG); }
+                print_error_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
+                stop(MANYAN_ERROR);
+            }
+            Value *made = eval(config_call(it->name, "symmetry function", 0), root_ctx);
+            handler = &then;
+            if (sigsetjmp(then, 0)) {
+                handler = NULL;
                 print_exception("java.lang.RuntimeException", ": ", "The symmetry operator must specify a set of functions.\n");
                 stop(MANYAN_ERROR);
             }
-            Value *g = enumerate(eval(config_call(it->name, "symmetry function", 0), root_ctx));
+            Value *g = enumerate(made);
             handler = NULL;
             for (int j = 0; j < g->n; j++)
                 if (realize(g->u.set.elems[j])->kind != V_FCN || realize(g->u.set.elems[j])->made == MADE_RECORD) {   /* to TLC a tuple or a record is none */
@@ -37175,7 +37210,9 @@ static int stutters(Expr *e, Ctx c) {
 static int atoms_quiet;   /* their prints made as TLC makes them (live_print_state): none again */
 static int fast_formula(Expr *e, Ctx c);
 
-static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
+/* e in c in cur, or on a step to next. A state predicate of a temporal formula (predicate) that is
+   no Boolean is TLC's error of its own. */
+static int holds_as(Expr *e, Ctx c, Value **cur, Value **next, int predicate) {
     Value **saved_cur = cur_state, **saved_next = next_state;
     int saved_shifted = shifted, quiet = reprinting;
     Arena *saved_arena = arena;
@@ -37186,7 +37223,11 @@ static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     reprinting |= atoms_quiet;
     fast_stamp++;
     int v = next && stutters(e, c) ? e->kind == X_SQACT : fast_formula(e, c);
-    if (v < 0) v = eval_bool(e, c);
+    if (v < 0) {
+        Value *x = eval(e, c);
+        if (x->kind != V_BOOL && predicate) fail("A state predicate was evaluated to a non-boolean value.");
+        v = x->kind == V_BOOL ? (int)x->u.i : eval_bool(e, c);
+    }
     fast_stamp++;
     reprinting = quiet;
     cur_state = saved_cur;
@@ -37196,6 +37237,11 @@ static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     if (arena != &scratch_arena) arena_reset(&scratch_arena);
     return v;
 }
+
+static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) { return holds_as(e, c, cur, next, 0); }
+
+/* The atom t of a temporal formula, in cur or on a step to next. */
+static int atom_in(TF *t, Value **cur, Value **next) { return holds_as(t->atom, t->c, cur, next, !t->action); }
 
 static int atom_holds(TF *t, int s, int to) { return atom_holds_on(t, s, state_values(to)); }
 
@@ -37247,7 +37293,7 @@ static void atom_fill(signed char *slot, TF *t, Value **cur, Value **next) {
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (!sigsetjmp(here, 0)) *slot = (signed char)(holds_in(t->atom, t->c, cur, next) ? 2 : 1);
+    if (!sigsetjmp(here, 0)) *slot = (signed char)(atom_in(t, cur, next) ? 2 : 1);
     eval_restore(saved);
 }
 
@@ -37358,7 +37404,7 @@ static Successors *real_successors(int s) {
             else {   /* at the successor, as TLC finds it */
                 int64_t level = cur_level;
                 cur_level = state_depth(s) + 1;
-                v = holds_in(atoms[i]->atom, atoms[i]->c, next, NULL);
+                v = atom_in(atoms[i], next, NULL);
                 cur_level = level;
             }
             holds[(size_t)k * (size_t)natoms + (size_t)i] = (signed char)(v ? 2 : 1);
@@ -38588,7 +38634,7 @@ static int holds_on_lasso(TF *t, Value ***ls, int n, int cyc, int pos) {
     case TF_AND: return holds_on_lasso(t->a, ls, n, cyc, pos) && holds_on_lasso(t->b, ls, n, cyc, pos);
     case TF_OR: return holds_on_lasso(t->a, ls, n, cyc, pos) || holds_on_lasso(t->b, ls, n, cyc, pos);
     case TF_ATOM:
-        return holds_in(t->atom, t->c, ls[pos], t->action ? pos + 1 < n ? ls[pos + 1] : lasso_back ? lasso_back : ls[cyc] : NULL) != t->neg;
+        return atom_in(t, ls[pos], t->action ? pos + 1 < n ? ls[pos + 1] : lasso_back ? lasso_back : ls[cyc] : NULL) != t->neg;
     case TF_NEXT: return holds_on_lasso(t->a, ls, n, cyc, pos + 1 < n ? pos + 1 : cyc);
     default: {   /* from pos on, which in the cycle is all of it */
         if (t->until) {   /* a, or the guard at each state before */
@@ -39272,7 +39318,7 @@ static void live_init_lits(void) {
 /* Whether a tableau node's literal t, not of an action, is false of the
    state of values st: FALSE is. */
 static int lit_fails(TF *t, Value **st) {
-    return t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && holds_in(t->atom, t->c, st, NULL) == t->neg);
+    return t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && atom_in(t, st, NULL) == t->neg);
 }
 
 /* The same of state s of the state graph, its value known. */
@@ -39680,7 +39726,7 @@ static int eval_live(TF *f, Value **s, Value **t) {
     case TF_FALSE: return 0;
     case TF_AND: return eval_live(f->a, s, t) && eval_live(f->b, s, t);
     case TF_OR: return eval_live(f->a, s, t) || eval_live(f->b, s, t);
-    default: return holds_in(f->atom, f->c, s, f->action ? t : NULL) != f->neg;
+    default: return atom_in(f, s, f->action ? t : NULL) != f->neg;
     }
 }
 

@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 38 of module selectseq_named_operator_not_boolean failed.
+The second argument of SelectSeq should be a boolean-valued operator, but instead it is:
+<Operator Num>
+exit 10
