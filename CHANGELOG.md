@@ -23,6 +23,9 @@ Unreleased:
   (#522).
 - Under SYMMETRY, a state whose permutations hold values of different
   kinds completed, where TLC stops as it compares them (#396).
+- A LET's INSTANCE redefining a name could crash (under RECURSIVE, or built
+  as IR), warned of each definition instantiated, where SANY warns of the
+  name alone, and was accepted as defining a name declared RECURSIVE (#503).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
