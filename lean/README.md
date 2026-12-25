@@ -79,7 +79,10 @@ gives is its meaning in every model of TLAPS's axioms (`model_value`),
 and `same` or `differs` whether every model has the two equal
 (`model_same`). `manyan-sem proof -values` says, line by line, which answers a
 theorem covers (`tests/ref/exprs.proofs.out`), each `proved` made of the
-theorem and the values it found (`proofLine`).
+theorem and the values it found (`proofLine`). Where it says `undefined`, `<<>>[n]` is
+`proved open`: two models of the axioms, which differ in the value they give a function
+outside its domain, give it different values (`apply_open`,
+`Manyanlib/Ref/Spec/Undefined.lean`). Other `undefined` answers are `not proved`.
 
 `manyan-sem print` writes an expression back as TLA⁺, with only the parentheses
 the precedence table needs (`Manyanlib/Ref/Print.lean`), and checks that the

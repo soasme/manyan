@@ -2,6 +2,7 @@ import Manyanlib.Ref.Trace
 import Manyanlib.Ref.Validate
 import Manyanlib.Ref.Print
 import Manyanlib.Ref.Spec.Written
+import Manyanlib.Ref.Spec.Undefined
 import Manyanlib.Check
 import Manyanlib.Load
 import Manyanlib.Ref.Proof
@@ -100,6 +101,11 @@ is made of the theorem, of the values `line` finds. -/
 def proofLine (s : String) : String :=
   let core (e : Expr) := Spec.Model.core? (Spec.Model.kindsOf []) [] [] e
   let open_ := "not proved: manyan-sem leaves it open"
+  -- where `manyan-sem` says `undefined`: some two models of TLAPS's axioms differ (`Spec.apply_open`)
+  let undef (e : Expr) := match e with
+    | .op "app" [.op "<<>>" [], .int n] =>
+      Spec.Model.claim (Spec.apply_open n) "proved open: two models of TLAPS's axioms give it different values"
+    | _ => open_
   match s.splitOn "\t" with
   | [e, v] =>
     match parse e, parse v with
@@ -119,6 +125,7 @@ def proofLine (s : String) : String :=
       if hc : core e then
         match hv : evalE e with
         | .ok _ => Spec.Model.claim (Spec.Model.model_value.{0} hc hv) "proved"
+        | .error (.undef _) => undef e
         | .error _ => open_
       else "not proved: not of the fragment"
     | .error why => s!"error: {why}"

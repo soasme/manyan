@@ -31,12 +31,16 @@ instance : Nonempty ZFSet := ⟨empty⟩
 
 def Fcn (S : ZFSet) (e : ZFSet → ZFSet) : ZFSet := image S fun x => kpair x (e x)
 def DOMAIN (f : ZFSet) : ZFSet := sep (sUnion (sUnion f)) fun x => ∃ y, kpair x y ∈ f
-def fapply (f x : ZFSet) : ZFSet := epsilon fun y => kpair x y ∈ f
-def FuncSet (S T' : ZFSet) : ZFSet := sep (powerset (powerset (powerset (union S T')))) fun f =>
-  f = Fcn (DOMAIN f) (fapply f) ∧ DOMAIN f = S ∧ ∀ x, x ∈ S → fapply f x ∈ T'
+
+variable {j : ZFSet}
+
+/-- `f x` where `f` has a pair for `x`; `j`, a value the axioms do not fix, where it has none. -/
+def fapply (j f x : ZFSet) : ZFSet := if ∃ y, kpair x y ∈ f then epsilon fun y => kpair x y ∈ f else j
+def FuncSet (j S T' : ZFSet) : ZFSet := sep (powerset (powerset (powerset (union S T')))) fun f =>
+  f = Fcn (DOMAIN f) (fapply j f) ∧ DOMAIN f = S ∧ ∀ x, x ∈ S → fapply j f x ∈ T'
 
 /-- The model, arithmetic aside. -/
-def base : Model ZFSet where
+def base (j : ZFSet) : Model ZFSet where
   eq a b := bool (a = b)
   TRUE := T
   FALSE := empty
@@ -57,23 +61,24 @@ def base : Model ZFSet where
   infinity := omega
   Fcn := Fcn
   DOMAIN := DOMAIN
-  fapply := fapply
-  FuncSet := FuncSet
+  fapply := fapply j
+  FuncSet := FuncSet j
   addint _ _ := empty
   multint _ _ := empty
   leq _ _ := empty
   div _ _ := empty
 
 /-! Arithmetic, by the conditional definitions, each in terms of the last. -/
-def withAdd : Model ZFSet := { base with addint := fun a b => base.fapply (base.pr_addint a) b }
-def withMult : Model ZFSet := { withAdd with multint := fun a b => withAdd.fapply (withAdd.pr_multint a) b }
-def withLeq : Model ZFSet := { withMult with leq := fun a b => withMult.mem (withMult.subint b a) withMult.Nat }
-def model : Model ZFSet := { withLeq with
-  div := fun a b => withLeq.bChoose withLeq.Int fun q =>
-    withLeq.bEx (withLeq.intvl withLeq.zero (withLeq.subint b withLeq.one)) fun r =>
-      withLeq.eq a (withLeq.addint (withLeq.multint b q) r) }
+def withAdd (j : ZFSet) : Model ZFSet := { base j with addint := fun a b => (base j).fapply ((base j).pr_addint a) b }
+def withMult (j : ZFSet) : Model ZFSet := { withAdd j with multint := fun a b => (withAdd j).fapply ((withAdd j).pr_multint a) b }
+def withLeq (j : ZFSet) : Model ZFSet := { withMult j with leq := fun a b => (withMult j).mem ((withMult j).subint b a) (withMult j).Nat }
+/-- The model whose `f x` is `j` where `f` has no pair for `x`. -/
+def modelAt (j : ZFSet) : Model ZFSet := { withLeq j with
+  div := fun a b => (withLeq j).bChoose (withLeq j).Int fun q =>
+    (withLeq j).bEx ((withLeq j).intvl (withLeq j).zero ((withLeq j).subint b (withLeq j).one)) fun r =>
+      (withLeq j).eq a ((withLeq j).addint ((withLeq j).multint b q) r) }
 
-theorem holds_mem {a S : ZFSet} : model.holds (model.mem a S) ↔ a ∈ S := bool_eq_T
+theorem holds_mem {a S : ZFSet} : (modelAt j).holds ((modelAt j).mem a S) ↔ a ∈ S := bool_eq_T
 
 /-! ## Functions as sets of pairs -/
 
@@ -98,15 +103,16 @@ theorem DOMAIN_Fcn (S : ZFSet) (e : ZFSet → ZFSet) : DOMAIN (Fcn S e) = S := b
     · exact mem_pair.2 (.inl rfl)
     · exact kpair_mem_Fcn.2 ⟨hx, rfl⟩
 
-theorem fapply_Fcn {v S : ZFSet} {e : ZFSet → ZFSet} (hv : v ∈ S) : fapply (Fcn S e) v = e v :=
-  (kpair_mem_Fcn.1 (epsilon_spec (p := fun y => kpair v y ∈ Fcn S e) ⟨e v, kpair_mem_Fcn.2 ⟨hv, rfl⟩⟩)).2
+theorem fapply_Fcn {v S : ZFSet} {e : ZFSet → ZFSet} (hv : v ∈ S) : fapply j (Fcn S e) v = e v :=
+  have h : ∃ y, kpair v y ∈ Fcn S e := ⟨e v, kpair_mem_Fcn.2 ⟨hv, rfl⟩⟩
+  by simp only [fapply, h, ↓reduceIte]; exact (kpair_mem_Fcn.1 (epsilon_spec (p := fun y => kpair v y ∈ Fcn S e) h)).2
 
 theorem Fcn_congr {S : ZFSet} {e e' : ZFSet → ZFSet} (h : ∀ x, x ∈ S → e x = e' x) : Fcn S e = Fcn S e' := by
   apply ext; intro p; rw [mem_Fcn, mem_Fcn]
   exact ⟨fun ⟨x, hx, hp⟩ => ⟨x, hx, h x hx ▸ hp⟩, fun ⟨x, hx, hp⟩ => ⟨x, hx, (h x hx).symm ▸ hp⟩⟩
 
 theorem mem_FuncSet {f S T' : ZFSet} :
-    f ∈ FuncSet S T' ↔ f = Fcn (DOMAIN f) (fapply f) ∧ DOMAIN f = S ∧ ∀ x, x ∈ S → fapply f x ∈ T' := by
+    f ∈ FuncSet j S T' ↔ f = Fcn (DOMAIN f) (fapply j f) ∧ DOMAIN f = S ∧ ∀ x, x ∈ S → fapply j f x ∈ T' := by
   unfold FuncSet; rw [mem_sep]
   refine ⟨fun h => h.2, fun h => ⟨?_, h⟩⟩
   obtain ⟨hf, hd, hT⟩ := h
@@ -125,7 +131,7 @@ theorem mem_FuncSet {f S T' : ZFSet} :
 
 /-! ## The defined operators of sets -/
 
-theorem mem_upair {z a b : ZFSet} : z ∈ model.upair a b ↔ z = a ∨ z = b := by
+theorem mem_upair {z a b : ZFSet} : z ∈ (modelAt j).upair a b ↔ z = a ∨ z = b := by
   show z ∈ image (powerset (powerset empty)) (fun x => if bool (x = empty) = T then a else b) ↔ _
   rw [mem_image]
   simp only [bool_eq_T]
@@ -140,8 +146,8 @@ theorem mem_upair {z a b : ZFSet} : z ∈ model.upair a b ↔ z = a ∨ z = b :=
       · have h : single empty ≠ empty := fun h => empty_ne_T h.symm
         simp [h]
 
-theorem mem_union' {z a b : ZFSet} : z ∈ model.union a b ↔ z ∈ a ∨ z ∈ b := by
-  show z ∈ sUnion (model.upair a b) ↔ _
+theorem mem_union' {z a b : ZFSet} : z ∈ (modelAt j).union a b ↔ z ∈ a ∨ z ∈ b := by
+  show z ∈ sUnion ((modelAt j).upair a b) ↔ _
   rw [mem_sUnion]
   constructor
   · intro ⟨y, hy, hz⟩
@@ -152,17 +158,18 @@ theorem mem_union' {z a b : ZFSet} : z ∈ model.union a b ↔ z ∈ a ∨ z ∈
     · exact ⟨a, mem_upair.2 (.inl rfl), h⟩
     · exact ⟨b, mem_upair.2 (.inr rfl), h⟩
 
-theorem succ_eq (x : ZFSet) : model.union (model.addElt x model.emptyset) x = succ x := by
+theorem succ_eq (x : ZFSet) : (modelAt j).union ((modelAt j).addElt x (modelAt j).emptyset) x = succ x := by
   apply ext; intro z
   unfold succ Model.addElt
   rw [mem_union', mem_union', ZFSet.mem_union, mem_upair, mem_single]
-  simp [not_mem_empty z, show model.emptyset = empty from rfl]
+  simp [not_mem_empty z, show (modelAt j).emptyset = empty from rfl]
 
 /-! ## The axioms -/
 
 set_option maxRecDepth 100000 in
-theorem axioms : model.Axioms := by
-  have hb : ∀ {A : ZFSet}, model.holds A ↔ A = T := Iff.rfl
+set_option maxHeartbeats 1600000 in
+theorem axiomsAt (j : ZFSet) : (modelAt j).Axioms := by
+  have hb : ∀ {A : ZFSet}, (modelAt j).holds A ↔ A = T := Iff.rfl
   constructor
   case eqTrueI => exact fun _ h => Model.holds_eq.2 h
   case choose_det =>
@@ -211,12 +218,12 @@ theorem axioms : model.Axioms := by
   case fcnIsAFcn =>
     intro S e
     apply Model.holds_eq.2
-    show Fcn S e = Fcn (DOMAIN (Fcn S e)) (fapply (Fcn S e))
+    show Fcn S e = Fcn (DOMAIN (Fcn S e)) (fapply j (Fcn S e))
     rw [DOMAIN_Fcn]; exact Fcn_congr fun x hx => (fapply_Fcn hx).symm
   case fcnEqual =>
     intro f g hf hg hd hv
-    replace hf : f = Fcn (DOMAIN f) (fapply f) := Model.holds_eq.1 hf
-    replace hg : g = Fcn (DOMAIN g) (fapply g) := Model.holds_eq.1 hg
+    replace hf : f = Fcn (DOMAIN f) (fapply j f) := Model.holds_eq.1 hf
+    replace hg : g = Fcn (DOMAIN g) (fapply j g) := Model.holds_eq.1 hg
     replace hd : DOMAIN f = DOMAIN g := Model.holds_eq.1 hd
     simp only [Model.holds_bAll, Model.holds_eq, holds_mem] at hv
     rw [hf, hg, hd]; exact Fcn_congr hv
@@ -229,6 +236,10 @@ theorem axioms : model.Axioms := by
   case multint_def => exact fun _ _ _ _ => rfl
   case int_leq_def => exact fun _ _ _ _ => rfl
   case int_div_def => exact fun _ _ _ _ => rfl
+
+/-- The model Fresh.lean builds on: `f x` is `{}` where `f` has no pair for `x`. -/
+abbrev model : Model ZFSet := modelAt empty
+theorem axioms : model.Axioms := axiomsAt empty
 
 end ZFModel
 end
