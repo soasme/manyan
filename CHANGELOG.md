@@ -1,5 +1,7 @@
 Unreleased:
 
+- An initial state holding a value TLC cannot keep, as Seq({"a"}), was reported
+  without the positions TLC lists (#242).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it

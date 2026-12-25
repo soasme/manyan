@@ -20376,10 +20376,12 @@ static int replay_emit(void) {
         sigjmp_buf *outer = handler, here;
         handler = &here;
         frame_floor = nframes;
+        volatile int whole = 0;   /* the variable's own value cannot be kept: all of Init's frames */
         if (!sigsetjmp(here, 0)) fingerprint(gen_target, cur_level + 1);
+        else whole = !fp_depth;
         frame_floor = -1;
         handler = outer;
-        if (nfrozen > 0) raise_error();
+        if (nfrozen > 0 || whole) raise_error();
         eval_restore(es);
         error_restore(&er);
     }

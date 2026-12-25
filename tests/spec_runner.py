@@ -82,7 +82,6 @@ NESTED_KNOWN = {
     "errors/lazy_domain_cascade.tla",
     "errors/message_cascade.tla",
     "errors/next_non_boolean.tla",
-    "errors/state_holds_seq_initially.tla",   # #242
     "errors/trace_rebuild_fails.tla",
     "liveness/dump_error_stuttering.tla",
     "liveness/error_fairness_enabled.tla",
