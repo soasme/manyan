@@ -273,6 +273,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 39 | `ENABLED <<A>>_<<x, y>>`, `A` leaving `y'` unassigned | makes `<<x, y>>'` whole, fails at `y'` | as TLC | `y'` is free: enabled where `A` changes `x` | §16.1.4; #253 |
 | 40 | An invariant, POSTCONDITION or property with `TLCSet` or `SubBag` and no variable † | not a constant: no worker to set a register for, and the names `SubBag` binds are taken for variables | as TLC | a constant | it has no variable; #310 |
 | 43 | A property no behavior can violate: a valid one, `\A` over `{}`, or a `Spec` with a `FALSE` conjunct † | "Temporal formula is a tautology", exit 77 | as TLC | holds | every behavior satisfies it; #375 |
+| 42 | A finite counterexample, where a property fails to evaluate in a state found before it is reported † | the evaluation error | as TLC | the violation | no later state changes it; #248 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's

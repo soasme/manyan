@@ -38837,7 +38837,7 @@ static void add_init_lits(TF **v, int n) {
    whether it has nothing left to do (accepts), the initial nodes (init),
    and whether an error model has no condition (empty), where TLC stops
    at a finite counterexample. */
-typedef struct { TFList act, st, *tab, *nodes; Ints *next; unsigned char *accepts; int *init; int ntab, nnodes, ninit, empty; } LiveGroup;
+typedef struct { TFList act, st, *tab, *nodes; Ints *next; unsigned char *accepts; int *init; int ntab, nnodes, ninit, empty; TF *tf; } LiveGroup;
 
 static int live_groups(LiveGroup **out);
 
@@ -39189,6 +39189,7 @@ static TF *live_setup(int p) {
 /* Whether a temporal property fails on the state graph; if so, its
    counterexample is printed and the exit status returned. TLC stops
    first at the earliest finite counterexample (live_cut_violated). */
+static void test_before_cut(void);
 static int live_cut_violated(void) {
     decoded_reset();
     int first = -1, at = -1;   /* the last set up is the first property, whose product the check takes on */
@@ -39197,7 +39198,8 @@ static int live_cut_violated(void) {
         if (s >= 0 && (first < 0 || s <= live_cut)) { first = p; live_cut = s; at = node; }
     }
     if (first < 0) return 0;
-    if (first) live_cut_at(live_setup(first), &at);
+    if (!strict) test_before_cut();   /* -strict: TLA+'s violation stands whatever a later state does */
+    if (first || !strict) live_cut_at(live_setup(first), &at);
     print_cut(at);
     return MANYAN_VIOLATION_SAFETY;
 }
@@ -39334,7 +39336,7 @@ static int live_groups(LiveGroup **out) {
             g->empty |= !pems[j].aea.n && !pems[j].aes.n && !pems[j].ea.n;
         }
         if (pems[i].tf.n) {
-            TF *tf = pem_tableau(&pems[i]);
+            TF *tf = g->tf = pem_tableau(&pems[i]);
             tnode_quotient = 0;
             tnodes_reset();
             int *init, ninit;
@@ -39386,6 +39388,24 @@ static void live_eval_state(LiveGroup *groups, int n, int s) {
                 int t = e < r->nedges ? r->edges[2 * e] : s;
                 for (int i = 0; i < x->tab[u].n && !lit_fails_at(x->tab[u].v[i], t); i++) {}
             }
+    }
+}
+
+/* TLC tests the successors of each state it expands in its error models in
+   turn, and stops at the first with a finite counterexample: a literal
+   that fails before that is its error. */
+static void test_before_cut(void) {
+    LiveGroup *groups;
+    int n = live_groups(&groups), at;
+    atom_cache_reset();
+    atoms_keep();
+    for (live_at = 0; live_at < live_cut; live_at++) live_eval_state(groups, n, live_at), decoded_trim();
+    for (int g = 0; g < n; g++) {
+        live_eval_state(groups, g + 1, live_cut);
+        if (!groups[g].empty || !groups[g].tf) continue;
+        tnodes_reset();
+        product_reset();
+        if (live_build(groups[g].tf, 1, &at) == live_cut) break;
     }
 }
 
