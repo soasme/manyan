@@ -11,6 +11,7 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace MutexLock
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 

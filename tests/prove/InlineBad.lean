@@ -11,6 +11,7 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace InlineBad
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 
@@ -132,9 +133,9 @@ def mods0 : List Module := [
   [.op "+" [.name "Low", .name "High"],
    .name "K"])] }]
 
-theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
+theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
-theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
 theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
 
@@ -248,7 +249,7 @@ theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((ex
       I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames (extFlat mods mods.length m) (units m) = true := by
-  rw [show units m = (((units m).drop 0).take 8) ++ .inr I0 :: (((units m).drop 9)) from rfl]
+  rw [show units m = (((units m).drop 0).take 8) ++ .inr I0 :: (((units m).drop 9)) from by kernel_rfl]
   exact unitsOk?_split (by kdecide) I0_unit ((by kdecide))
 
 theorem flat_ok : flatOk? mods mods.length m fm D cnames (.name "TRUE") = true :=

@@ -11,6 +11,7 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 
+
 namespace MutexLockI
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 
@@ -436,7 +437,7 @@ theorem I0_unit : unitOk? mods mods.length (nestOk? mods mods.length) bad m ((ex
       I0_kept I0_subs I0_self I0_later I0_free I0_untouched I0_clash) I0_inner I0_args I0_drop
 
 theorem units_ok : unitsOk? mods mods.length (nestOk? mods mods.length) bad m cnames (extFlat mods mods.length m) (units m) = true := by
-  rw [show units m = (((units m).drop 0).take 0) ++ .inr I0 :: (((units m).drop 1)) from rfl]
+  rw [show units m = (((units m).drop 0).take 0) ++ .inr I0 :: (((units m).drop 1)) from by kernel_rfl]
   exact unitsOk?_split (by kdecide) I0_unit ((by kdecide))
 
 theorem flat_ok : flatOk? mods mods.length m fm D cnames (.name "TRUE") = true :=
@@ -1143,7 +1144,7 @@ theorem Refines_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
      "[]"
      [.op
         "[A]_"
-        [.name "L!Next", .name "L!$locked"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) ((hr _ (fun _ h => by simp at h)).trans (by first | (simp only [Model.den, Model.denList, Model.denArgs, List.isEmpty_cons, Bool.false_eq_true, ite_false, «lookup_L!$locked»]; done) | sorry)))))))
+        [.name "L!Next", .name "L!$locked"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) ((hr _ (fun _ h => by simp at h)).trans (by first | (unfold_defs [«lookup_L!$locked»]; done) | sorry)))))))
     (by decide) (fun b ⟨H0, Hb⟩ => ⟨atom_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).1, box_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).2⟩)
 
 end MutexLockI
