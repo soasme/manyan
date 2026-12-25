@@ -18,7 +18,7 @@ in `lean/`). Its version is Manyan's.
 
 ## Adding it to a project
 
-A project uses the Lean toolchain of the release it requires. For 0.35.2
+A project uses the Lean toolchain of the release it requires. For 0.36.0
 that is `leanprover/lean4:v4.34.0`, in the release's `lean-toolchain`:
 
 ```sh
@@ -31,17 +31,17 @@ Then require Manyanlib at the release's tag, in `lakefile.toml`:
 [[require]]
 name = "manyanlib"
 git = "https://github.com/soasme/manyan"
-rev = "v0.35.2"
+rev = "v0.36.0"
 ```
 
 or in `lakefile.lean`:
 
 ```lean
-require manyanlib from git "https://github.com/soasme/manyan" @ "v0.35.2"
+require manyanlib from git "https://github.com/soasme/manyan" @ "v0.36.0"
 ```
 
 ```sh
-lake update    # clones the repository at v0.35.2
+lake update    # clones the repository at v0.36.0
 lake build
 ```
 

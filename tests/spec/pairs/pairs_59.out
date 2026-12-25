@@ -1,0 +1,43 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 16, column 42 to line 16, column 147 in pairs_59
+1. Line 16, column 42 to line 16, column 45 in pairs_59
+2. Line 13, column 9 to line 13, column 59 in pairs_59
+3. Line 13, column 9 to line 13, column 41 in pairs_59
+4. Line 13, column 9 to line 13, column 27 in pairs_59
+5. Line 13, column 9 to line 13, column 13 in pairs_59
+6. Line 4, column 10 to line 4, column 16 in Helper
+7. Line 13, column 18 to line 13, column 27 in pairs_59
+8. Line 13, column 32 to line 13, column 41 in pairs_59
+9. Line 13, column 46 to line 13, column 59 in pairs_59
+10. Line 16, column 50 to line 16, column 147 in pairs_59
+11. Line 16, column 51 to line 16, column 138 in pairs_59
+12. Line 16, column 65 to line 16, column 131 in pairs_59
+13. Line 16, column 66 to line 16, column 117 in pairs_59
+14. Line 10, column 13 to line 10, column 50 in pairs_59
+15. Line 10, column 16 to line 10, column 21 in pairs_59
+16. Line 10, column 16 to line 10, column 16 in pairs_59
+17. Line 16, column 73 to line 16, column 115 in pairs_59
+18. Line 16, column 87 to line 16, column 104 in pairs_59
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: A non-boolean expression (an integer) was used as the condition of an IF.
+line 16, col 87 to line 16, col 104 of module pairs_59
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 59 of module pairs_59>
+/\ x = 1
+/\ y = 0
+
+4 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

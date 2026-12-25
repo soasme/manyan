@@ -1,0 +1,8 @@
+Error: Property line 16, col 30 to line 16, col 34 of module pairs_12 is violated by the initial state:
+/\ x = 0
+/\ y = 0
+
+Error: Evaluating postcondition Post at line 21, col 9 to line 21, col 127 of module pairs_12 failed.
+Attempted to compute cardinality of the value
+1
+exit 13

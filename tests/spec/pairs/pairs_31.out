@@ -1,0 +1,42 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 13, col 9 to line 13, col 332 of module pairs_31>
+/\ x = 1
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 16, column 42 to line 16, column 53 in pairs_31
+1. Line 16, column 42 to line 16, column 45 in pairs_31
+2. Line 13, column 9 to line 13, column 332 in pairs_31
+3. Line 13, column 9 to line 13, column 314 in pairs_31
+4. Line 13, column 9 to line 13, column 169 in pairs_31
+5. Line 13, column 9 to line 13, column 27 in pairs_31
+6. Line 13, column 9 to line 13, column 13 in pairs_31
+7. Line 10, column 11 to line 10, column 33 in pairs_31
+8. Line 10, column 11 to line 10, column 17 in pairs_31
+9. Line 6, column 1 to line 6, column 33 in pairs_31
+10. Line 5, column 10 to line 5, column 26 in HelperS
+11. Line 5, column 10 to line 5, column 16 in HelperS
+12. Line 5, column 21 to line 5, column 26 in HelperS
+13. Line 13, column 18 to line 13, column 27 in pairs_31
+14. Line 13, column 32 to line 13, column 169 in pairs_31
+15. Line 13, column 38 to line 13, column 168 in pairs_31
+16. Line 13, column 57 to line 13, column 164 in pairs_31
+17. Line 13, column 72 to line 13, column 157 in pairs_31
+18. Line 13, column 84 to line 13, column 156 in pairs_31
+19. Line 13, column 85 to line 13, column 149 in pairs_31
+20. Line 13, column 85 to line 13, column 138 in pairs_31
+21. Line 13, column 87 to line 13, column 136 in pairs_31
+22. Line 13, column 101 to line 13, column 125 in pairs_31
+
+3 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

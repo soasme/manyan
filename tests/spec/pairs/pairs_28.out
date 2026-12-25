@@ -1,0 +1,6 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Evaluating postcondition Post at line 19, col 9 to line 19, col 145 of module pairs_28 failed.
+The second argument of \div is 0.
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 10

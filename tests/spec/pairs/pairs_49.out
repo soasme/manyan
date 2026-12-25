@@ -1,0 +1,8 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating postcondition Post at line 19, col 9 to line 19, col 182 of module pairs_49 failed.
+Attempted to compute the value of an expression of form
+CHOOSE x \in S: P, but no element of S satisfied P.
+line 19, col 105 to line 19, col 133 of module pairs_49
+3 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 10

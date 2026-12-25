@@ -118,15 +118,15 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 
 | Id | Issue | What was wrong | Fix | Release | Spec |
 |---|---|---|---|---|---|
-| S3-MC-6 | #318 | `-backend-pin` fails for a version that has left the latest index. | PR #333 | unreleased | `.specular/specs/features-0.35.0/` |
-| S3-MC-7 | #319 | `-backend-pin` mixes another system's older-release hash into a newer release's pin. | PR #334 | PR open | `.specular/specs/features-0.35.0/` |
-| S3-MC-8 | #320 | Two simultaneous installs of the same checker version can make one fail with exit 255. | PR #335 | PR open | `.specular/specs/features-0.35.0/` |
-| S3-MC-9 | #321 | A failed checker removal is reported as success and blocks all later installs. | PR #335 | PR open | `.specular/specs/features-0.35.0/` |
-| S3-MC-16 | #322 | `-backend-pin` on an unreadable manifest replaces it, losing dependencies and other fields. | PR #329 | PR open | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-16 | #323 | A backend checker description with no usable `run` gives a false exit 0 and drops `-config`. | PR #330 | unreleased | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-17 | #324 | `-backend tlc -config MDP.cfg` is refused as a Java option. | PR #331 | unreleased | `.specular/specs/features-0.35.0/` |
+| S3-MC-6 | #318 | `-backend-pin` fails for a version that has left the latest index. | PR #333 | v0.36.0 | `.specular/specs/features-0.35.0/` |
+| S3-MC-7 | #319 | `-backend-pin` mixes another system's older-release hash into a newer release's pin. | PR #334 | v0.36.0 | `.specular/specs/features-0.35.0/` |
+| S3-MC-8 | #320 | Two simultaneous installs of the same checker version can make one fail with exit 255. | PR #335 | v0.36.0 | `.specular/specs/features-0.35.0/` |
+| S3-MC-9 | #321 | A failed checker removal is reported as success and blocks all later installs. | PR #335 | v0.36.0 | `.specular/specs/features-0.35.0/` |
+| S3-MC-16 | #322 | `-backend-pin` on an unreadable manifest replaces it, losing dependencies and other fields. | PR #329 | v0.36.0 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-16 | #323 | A backend checker description with no usable `run` gives a false exit 0 and drops `-config`. | PR #330 | v0.36.0 | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-17 | #324 | `-backend tlc -config MDP.cfg` is refused as a Java option. | PR #331 | v0.36.0 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-18 | #325 | `-backend-list -all` marks a version installed when only another version is. | not started | not fixed | `.specular/specs/features-0.35.0/` |
-| S3-CR-D-19 | #326 | `-backend tlc -- -metadir X` runs TLC with Manyan's scratch directory instead of `X`. | PR #332 | unreleased | `.specular/specs/features-0.35.0/` |
+| S3-CR-D-19 | #326 | `-backend tlc -- -metadir X` runs TLC with Manyan's scratch directory instead of `X`. | PR #332 | v0.36.0 | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-20 | #327 | A checker killed by a signal gives exit 255 with no explanatory message. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-D-21 | #328 | Backend install fails when URLs contain brackets or braces, or a relative home contains a colon. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-MC-2 | #336 | An unreadable manifest or lock is treated as absent, wiping dependencies with exit 0. | PR #362 | v0.35.2 | `.specular/specs/features-0.35.0/` |

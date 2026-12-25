@@ -65,6 +65,14 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: make test test-jit fuzz-while RUNS=$RUNS SEED=$SEED
 
+  backends:   # -backend with the real checkers of soasme/tlaplus-mc-standalone (tests/backends.py --net)
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test-backends-net
+
   sanitize:
     runs-on: ubuntu-latest
     timeout-minutes: 300

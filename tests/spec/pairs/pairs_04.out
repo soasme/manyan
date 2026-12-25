@@ -1,0 +1,5 @@
+Error: Property line 17, col 30 to line 17, col 34 of module pairs_04 is violated by the initial state:
+/\ x = 0
+/\ y = 0
+/\ z = s1
+exit 13

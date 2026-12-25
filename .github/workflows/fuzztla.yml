@@ -30,9 +30,9 @@ permissions:
 
 env:
   # The branch that scheduled and manual runs check.
-  SCHEDULED_REF: next-0.36
+  SCHEDULED_REF: main
   # Bump to take FuzzTLA's new generators and findings.
-  FUZZTLA_REV: 186af4eee49de38a26283a6795d55bb07f9222c5
+  FUZZTLA_REV: b7b4710c2845a71f77811d1d93a983f79db15e33
   # Set to "true" once a live scheduled dry run is checked.
   FUZZTLA_FILE: "false"
   MINUTES: ${{ inputs.minutes || (github.event_name == 'push' && '15') || '60' }}
@@ -49,6 +49,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
+      - run: python3 tests/fuzztla_file.py
       - run: make manyan
       - run: python3 tests/fuzztla.py regress
 
@@ -146,5 +147,5 @@ jobs:
             [ -f found/found-$name.json ] || { echo "::error::no report of $name"; missing=1; }
           done
           python3 tests/fuzztla.py file found/found-*.json $CREATE --run "$RUN" --versions \
-            "Manyan $(git rev-parse --short=12 HEAD), TLC 8650790, FuzzTLA ${FUZZTLA_REV:0:12}"
+            "Manyan $(git rev-parse --short=12 HEAD), TLC a121004, FuzzTLA ${FUZZTLA_REV:0:12}"
           exit $missing

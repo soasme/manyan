@@ -1116,8 +1116,8 @@ def manyan_trace(out):
     return states, loop
 
 
-def model_verdict(reference, directory, name, trace=None):
-    command = [reference, "model", f"{name}.tla", f"{name}.cfg", "U"] + (["T"] if trace else [])
+def model_verdict(reference, directory, name, trace=None, options=(), universe="U"):
+    command = [reference, "model", *options, f"{name}.tla", f"{name}.cfg", universe] + (["T"] if trace else [])
     if trace:
         (directory / "T").write_text(trace)
     _, out, code, killed = spec_runner.guarded(command, directory, 300, MEMORY)
@@ -1143,7 +1143,7 @@ def model_verdict(reference, directory, name, trace=None):
     return v
 
 
-def judge(out, code, ref, reference, directory, name, cfg, length=None, simulated=False):
+def judge(out, code, ref, reference, directory, name, cfg, length=None, simulated=False, options=(), universe="U"):
     """Why Manyan's verdict is not TLA+'s, or None. length: Manyan checked behaviors of up to that many
     steps; simulated: behaviors drawn at random, so an error may be missed, or found by a longer one."""
     m = VERDICT.search(out)
@@ -1217,7 +1217,7 @@ def judge(out, code, ref, reference, directory, name, cfg, length=None, simulate
             return f"{what}, but lean/ has every property hold"
         check = f"{kind} {(set(names) & set(violated) or set(violated)).pop()}"
     text = check + "\n" + "\n".join(trace) + "\n" + (f"loop {loop}\n" if loop is not None and check.startswith("property") else "")
-    validated = model_verdict(reference, directory, name, text)
+    validated = model_verdict(reference, directory, name, text, options, universe)
     if validated.get("trace") is not True:
         return f"Manyan's trace is not a behavior that shows it: {validated}\n{text}"
     return None

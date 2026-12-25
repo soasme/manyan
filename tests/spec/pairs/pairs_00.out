@@ -1,0 +1,17 @@
+Finished computing initial states: 2 states generated, with 1 of them distinct.
+Error: Invariant Inv is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+State 2: <Step line 11, col 9 to line 11, col 59 of module pairs_00>
+/\ x = 1
+/\ y = 0
+
+Error: Evaluating postcondition Post at line 20, col 9 to line 20, col 181 of module pairs_00 failed.
+Attempted to evaluate a CASE with no conditions true.
+line 20, col 123 to line 20, col 137 of module pairs_00
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 12

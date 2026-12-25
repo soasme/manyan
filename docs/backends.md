@@ -1,0 +1,255 @@
+# Other checkers: manyan -backend
+
+Manyan can run other TLA+ model checkers. A project that depends only on
+Manyan can still check a spec with TLC, Apalache or a Rust checker, with the
+options it already gives Manyan.
+
+Manyan does not contain these checkers. It downloads them from
+[soasme/tlaplus-mc-standalone](https://github.com/soasme/tlaplus-mc-standalone),
+which builds each one from its upstream source every week and publishes the
+archives with an `index.json` (see its
+[release format](https://github.com/soasme/tlaplus-mc-standalone/blob/main/docs/distributions.md)).
+The design follows rustup and uv: install a version, pin it per project, keep
+it in a cache.
+
+This is new in 0.36.0 and its commands can change. It needs `curl` and `tar`
+on the path, and a system with `fork`, so there is no Windows or WebAssembly
+build of it. The archives exist for `linux-x86_64`, `linux-arm64`,
+`macos-arm64` and `macos-x86_64`.
+
+## Use
+
+```sh
+manyan -backend tlc Spec.tla          # installs the latest TLC on first use
+manyan -backend tlc@1.8.0 -workers 4 -config Spec.cfg Spec
+manyan -backend apalache -length 8 -inv Inv Spec
+```
+
+`-backend NAME[@VERSION]` is the first argument. The rest is a Manyan command
+line, and the last argument is the module. Manyan translates the options (see
+[Options](#options)), runs the checker in the current directory, prints its
+output as it comes, and exits with its status, as Manyan's own
+([Exit statuses](#exit-statuses)). It prints one line of its own on standard
+error first, `manyan: running tlc 1.8.0`.
+
+| command | does |
+|---|---|
+| `-backend-list` | list the installed checkers |
+| `-backend-list -all` | list what the index offers for this system, and which are installed |
+| `-backend-install NAME[@VERSION]` | install a checker; without a version, the index's |
+| `-backend-remove NAME[@VERSION]` | delete a version, or every version of the checker |
+| `-backend-pin NAME[@VERSION]` | write the version into the project's `tlasm.json` |
+
+```
+$ manyan -backend-install tlc-rs
+manyan: installing tlc-rs 0.4.0 for macos-arm64
+tlc-rs 0.4.0: /Users/me/Library/Application Support/manyan/backends/tlc-rs/0.4.0-macos-arm64
+$ manyan -backend-list
+tlc-rs 0.4.0 macos-arm64 release 20261223
+$ manyan -backend tlc-rs Bad; echo $?
+...
+12
+```
+
+The checkers are the ids of the index: `tlc`, `apalache`, `tlc-rs`,
+`bbcvc-tla-rs`, and about twenty more
+([list](https://github.com/soasme/tlaplus-mc-standalone/blob/main/docs/checkers.md)).
+
+## Which version runs
+
+The first that applies:
+
+1. the `@VERSION` on the command line;
+2. the project's pin;
+3. the installed version of the latest release;
+4. the index's version, installed first.
+
+A version that is installed runs with no network. A version that is not is
+installed from the latest index, or refused with the versions that index has.
+The index holds one version of each checker per release, and a new release is
+made every week, so a version leaves the latest index. The pin therefore
+records the release that had it, and a version the latest index lacks is read
+from that release's index (see [the pin](#the-pin)).
+
+### The pin
+
+`-backend-pin tlc@1.8.0` writes this into the `tlasm.json` of the current
+project, and makes one if there is none, as `-add` does:
+
+```json
+{
+  "tlasm": 1,
+  "backends": {
+    "tlc": {
+      "version": "1.8.0",
+      "release": "20261223",
+      "sha256": {"macos-arm64": "..."}
+    }
+  }
+}
+```
+
+`-backend-pin` installs the checker if it is not installed, and writes the
+release it was installed from and the SHA-256 of its archive for this system.
+Pinning again on another system adds that system's hash. A run or install
+whose archive has another hash than the pin's is refused, so a re-uploaded
+asset or a changed index entry is noticed. A system with no hash in the pin is
+not checked. A version alone, `"tlc": "1.8.0"`, written by
+hand, is also a pin; then only the latest index can give it.
+
+A `-backend` run finds the project from the module's directory upward, so
+`manyan -backend tlc spec/Spec` uses the pin from anywhere under the project.
+Other `tlasm.json` fields stay, and `-add` keeps the key ([tlasm.md](tlasm.md)).
+The hash is in the pin, not in `tlasm.lock`: the lock is for packages.
+
+## What is checked
+
+The index lists the SHA-256 of every archive. An install:
+
+1. downloads the archive into a scratch directory inside the cache;
+2. compares its SHA-256 with the index's, and stops on a difference;
+3. lists the archive, and stops if any entry is outside the checker's own
+   directory, or has a `..` component;
+4. unpacks it, and checks that `NAME/bin/NAME` exists and can run;
+5. writes `installed.json` (checker, version, target, release, sha256), and
+   only then renames the directory into place.
+
+A directory without `installed.json` is not an install and is never run. A
+failed or interrupted install leaves nothing under a checker's name, and
+two installs of the same version at once keep the first. Only
+`https://` URLs are fetched, with redirects to `https://` only. `file://` is
+allowed only when the index itself was read from a `file://` URL, which is how
+the tests work.
+
+What this does not give you: the hash comes from the same release as the
+archive, so it guards against a bad download, not against a release that was
+published bad. Nothing checks an install again once it is made. Archives are not signed. A checker runs with your
+privileges, as any program you download does.
+
+## Where things are
+
+| | |
+|---|---|
+| `$MANYAN_HOME/backends` | if `MANYAN_HOME` is set |
+| `$XDG_DATA_HOME/manyan/backends` | else, if `XDG_DATA_HOME` is set |
+| `~/Library/Application Support/manyan/backends` | else, on macOS |
+| `~/.local/share/manyan/backends` | else |
+
+Under it, a checker's versions are `NAME/VERSION-TARGET/`. Delete a directory,
+or use `-backend-remove`. `MANYAN_BACKENDS_INDEX` is the URL of the latest
+index, `https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json`
+by default, and the index of release R is `$MANYAN_BACKENDS_RELEASES/R/index.json`,
+the same site's `releases/download` by default. Scratch directories are made
+in `TMPDIR` and in the cache, and removed when the command ends.
+
+## Options
+
+A checker has its own command line. Manyan maps what it can and refuses the
+rest: it prints which option has no counterpart, exits 255, and runs nothing.
+To give a checker an option Manyan has no name for, write it after `--`, before
+the module. Those arguments go to the checker as written, in front of the
+module and after the ones Manyan translated:
+
+```sh
+manyan -backend apalache -length 5 -- --smt-solver=cvc5 Spec
+```
+
+### TLC, tlc-rs and bbcvc-tla-rs
+
+These three take TLC's command line, and Manyan's options are TLC's. Every
+option goes through as written, except:
+
+- `-noTE` and `-noTEBin` are Manyan's names for `-noGenerateSpecTE` and
+  `-noGenerateSpecTEBin`;
+- `-metadir` is a scratch directory if you gave none, so the run leaves no
+  `states/` in the current directory;
+- `-Dk=v` is refused: TLC takes it before its class name, not after. Set
+  `JAVA_TOOL_OPTIONS=-Dk=v` for a Java checker;
+- these are Manyan's own and refused: `-coordinator`, `-join`, `-jit`,
+  `-symbolic`, `-length`, `-cinit`, `-max-error`, `-run-dir`, `-typecheck`,
+  `-lint`, `-fmt`, `-allow-io`, `-vacuity`, `-strict`, `-minimize`,
+  `-stack`, `-integers`, `-validateTrace`, `-mcp`, `-result`, `-timeout`,
+  `-memory`.
+
+An option TLC has that Manyan does not is passed on, and the checker answers
+for it. A checker may refuse an option that TLC takes: tlc-rs
+and bbcvc-tla-rs run a part of TLC's, and say so.
+
+### Apalache
+
+Apalache checks symbolically, as `manyan -symbolic` does, and takes these:
+
+| Manyan | Apalache |
+|---|---|
+| `-config FILE` | `--config=FILE`; `SPEC.cfg`, if it exists, when you give none, as Manyan |
+| `-deadlock` | `--no-deadlock` |
+| `-length N` | `--length=N` |
+| `-inv NAMES` | `--inv=NAMES`: operator names, as `Inv` or `InvA,InvB`; Manyan's `-inv` also takes an expression, which Apalache cannot |
+| `-cinit NAME` | `--cinit=NAME` |
+| `-max-error N` | `--max-error=N` |
+| `-run-dir DIR` | `--run-dir=DIR` |
+| `-symbolic` | nothing: it is always symbolic |
+
+Anything else is refused, `-workers` and `-metadir` among them. The module
+gets `.tla` added, as Apalache wants a file name.
+
+### Any other checker
+
+The `checker.json` of each archive has the arguments that check a spec, as
+`"run": ["check", "--config={config}", "{module}"]`. For a checker Manyan has
+no table for, Manyan runs those, with the module and `-config` (or `SPEC.cfg`,
+if it exists; else the config is left out), and refuses every other option.
+A `run` with no `{module}` is refused, as is `-config` when it has no
+`{config}`: nothing is run, so nothing passes unchecked.
+This is untested for most of the index: whether it runs depends on the
+checker, and its statuses may not mean what Manyan's do.
+
+## Exit statuses
+
+Manyan returns the checker's status when it is one of Manyan's: 0, 1, 10 to 14,
+75 to 77, 150, 151 and 255 ([the list](manual.md#exit-statuses)). Any other
+status, and a signal, is 255, and Manyan prints which status the checker gave.
+Manyan never turns a status into 0. These checkers use Manyan's statuses:
+
+| checker | notes |
+|---|---|
+| TLC | the same statuses, by definition |
+| tlc-rs, bbcvc-tla-rs | 0, 11 and 12 as TLC, as checked; tlc-rs also exits 2 (refused the request), 3 (a defect) and 4 (a limit), which become 255 |
+| Apalache | 0 is no error, 255 an error. It exits 12 for a deadlock as for a violated invariant; Manyan reads `The outcome is: Deadlock` in its output and exits 11 for that. Other violations stay 12 |
+
+## Gaps
+
+- **Output** is the checker's. Manyan adds one line on standard error and
+  changes nothing else, so `-tool` and `-userFile` act as the checker does
+  them. Manyan's `-result FILE` is refused.
+- **Apalache is bounded.** It looks for a violation within `-length` steps
+  (10 if you give none). Status 0 means none was found in that many steps,
+  not that there is none. It also needs type annotations, which TLC and
+  Manyan do not; a spec without them gives 255 there, where `-typecheck` in
+  Manyan gives 120. It writes `_apalache-out/` in the current directory.
+- **Limits.** `-timeout` and `-memory` are refused; wrap the run in
+  `timeout(1)` or give the Java checkers `JAVA_TOOL_OPTIONS=-Xmx2g`.
+- **Same name, different checks.** A checker named for TLC is not TLC: tlc-rs
+  and bbcvc-tla-rs implement a part of it, and a spec may pass in one and fail
+  in another.
+- **Names.** `-backend` must be the first argument. A checker's id is the
+  name of the archive, so `tla-rs` is the Rust checker of fabracht, and
+  `tlc-rs` is another.
+- **Targets.** There are no Windows builds, and the macOS binaries are not
+  signed; a download by `curl`, as here, is not quarantined.
+- **Java.** The archives of TLC and Apalache carry their own Java runtime
+  (50 MB and 240 MB), so the machine needs none, and the checker does not
+  use the one it has.
+- **No build for a system.** A checker the release has no archive of for
+  this system is refused with the ones it has
+  (`no irontla for macos-x86_64 in release 20261223; it has: ...`).
+
+## Tests
+
+`make test-backends` checks it against a fake index of fake checkers over
+`file://`: the arguments each checker gets, the statuses, a wrong hash, an
+archive that unpacks outside its directory, an install with no marker, the
+pin, and that `-add` keeps it. `make test-backends-net` also runs the real
+release's TLC, Apalache, tlc-rs and bbcvc-tla-rs on a passing, a failing and a
+deadlocking spec, and checks each exits 0, 12 and 11; the gates workflow runs
+it on Linux and macOS.
