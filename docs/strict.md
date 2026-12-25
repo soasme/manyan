@@ -277,13 +277,14 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 43 | A property no behavior can violate: a valid one, `\A` over `{}`, or a `Spec` with a `FALSE` conjunct † | "Temporal formula is a tautology", exit 77 | as TLC | holds | every behavior satisfies it; #375 |
 | 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
 | 45 | `SYMMETRY` with a temporal property | judges fairness and the property on one state of each orbit | as TLC | checks every state, `SYMMETRY` left out | a permutation changes what `WF_v(A(p))` says of `p` |
+| 46 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 [Machine closure](manual.md#machine-closure--strict--lint). The rule is that
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
-Row 39 came with 0.35.1. Row 10, a cycle back into its first state, went
+Row 39 came with 0.35.1, row 46 with #555. Row 10, a cycle back into its first state, went
 with TLC 8650790 (tlaplus#1559), which prints it as `-strict` did.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.
@@ -517,6 +518,14 @@ table's order. Where it says "Manyan" alone, it means the default.
   much more time and memory as the orbits are large. A warning says so, in
   place of TLC's.
   Invariants and action properties alone keep the symmetry.
+- a product or a record set with `Any` in it and an empty factor, as
+  `Any \X {}` or `[n1 : Any, n2 : {}]`: TLC asks the factors in order
+  whether each is empty, and refuses at `Any` ("Shouldn't call isEmpty() on
+  value ANY"), as Manyan does. A set with an empty factor is empty whatever
+  `Any` is, so with `-strict` `({"ref"} \X {}) = (Any \X {})` is `TRUE`.
+  Whether `Any` itself is empty, which `[Any -> {}]` and `Any \X {1}` depend
+  on, TLA⁺ leaves open (`Any` is `CHOOSE x : TRUE`), and that stays TLC's
+  error.
 
 ## When to use it
 

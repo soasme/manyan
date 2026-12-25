@@ -32,6 +32,9 @@ Unreleased:
 - `-strict` reported a violation no fair behavior has, or missed one, for a
   temporal property under SYMMETRY; it now checks such a model without the
   symmetry (#523).
+- A set with `Any` in it was empty or not as Manyan chose, where TLC refuses
+  "Shouldn't call isEmpty() on value ANY"; `-strict` keeps the answer where
+  an empty factor decides (#555).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

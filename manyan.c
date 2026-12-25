@@ -2426,11 +2426,17 @@ static Value *enum_set(List *l, Expr *src);
    unsorted, otherwise by its elements, enumerated. */
 static int tlc_empty(Value *s) {
     if (s->kind != V_LAZY) return set_size(s) == 0;
+    if (s->lazy == L_ANY) fail("Shouldn't call isEmpty() on value ANY");   /* TLA+ leaves Any, CHOOSE x : TRUE, unspecified */
     if (user_set(s) || s->lazy == L_SUBSET || s->lazy == L_ENUM) return 0;
     if (s->lazy == L_FCNSET) return !tlc_empty(s->u.l.a) && tlc_empty(s->u.l.b);
     if (s->lazy == L_RCDSET || s->lazy == L_TIMES) {
-        for (int i = 0; i < s->n; i++) if (tlc_empty(s->u.l.names[s->n + i])) return 1;
-        return 0;
+        Value *any = NULL;
+        for (int i = 0; i < s->n; i++) {
+            Value *p = s->u.l.names[s->n + i];
+            if (strict && p->kind == V_LAZY && p->lazy == L_ANY) any = p;   /* -strict: an empty factor decides, whatever Any is */
+            else if (tlc_empty(p)) return 1;
+        }
+        return any ? tlc_empty(any) : 0;
     }
     if (s->lazy == L_UNION && is_set(s->u.l.a) && !set_is_infinite(s->u.l.a)) {   /* TLC looks for a first element, its sets sorted */
         Value *sets = enumerate(union_sets(s));
