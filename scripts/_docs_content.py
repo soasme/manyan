@@ -326,59 +326,46 @@ The depth of the complete state graph search is 7.""",
             "tab": "start",
             "slug": "",
             "title": "Manyan",
-            "description": "A fast model checker for TLA⁺, compatible with TLC and Apalache: the same semantics, output and exit statuses, without a JVM.",
+            "description": "A TLA⁺ toolchain: a model checker compatible with TLC and Apalache, a checker manager, packages, a semantics and prover in Lean, and Python.",
             "keywords": "manyan tla+ model checker tlc apalache formal verification c11 wasm",
             "body": f"""
-<p class="lead"><strong>A fast model checker for TLA⁺, compatible with TLC and Apalache.</strong>
-Manyan checks TLA⁺ specifications and model configurations as TLC does, with the same semantics, output and exit statuses,
-and checks them symbolically and type-checks them as Apalache does, without a JVM.</p>
+<p class="lead"><strong>A TLA⁺ toolchain with a fast model checker at its core, compatible with TLC and Apalache.</strong></p>
 
 <ul class="plain-points">
-  <li><strong>Compatible.</strong> TLC 1.8.0 and Apalache 0.63.0 are its oracles: every expected output in its tests comes from them.</li>
-  <li><strong>Fast.</strong> A small native executable: no JVM to start, and several times as fast as TLC on the <a href="{{ROOT}}benchmarks/">benchmark</a>.</li>
-  <li><strong>Embeddable.</strong> One C11 file with no dependencies, a <a href="{{ROOT}}manual/library/">C API</a>, and a WebAssembly build for the browser.</li>
+  <li><strong>Check specs</strong> as TLC does, with TLC's output and exit statuses, without a JVM. With <code>-strict</code>, get TLA⁺'s answer where TLC's differs.</li>
+  <li><strong>Run other checkers</strong> with <code>manyan -backend</code>: TLC, Apalache and others, pinned per project.</li>
+  <li><strong>Share modules</strong> as packages with tlasm.</li>
+  <li><strong>Prove</strong> with <code>manyan-sem</code>, a semantics of TLA⁺ in Lean 4.</li>
+  <li><strong>Embed</strong> it from C, Python, Rust or JavaScript, or try it in the <a href="{{ROOT}}playground/">Playground</a>.</li>
 </ul>
-
-<p class="quick-links">
-  <a href="{{ROOT}}get-started/quickstart/">Quick Start &rarr;</a> &middot;
-  <a href="{{ROOT}}playground/">Playground &rarr;</a> &middot;
-  <a href="{{ROOT}}manual/running/">Manual</a> &middot;
-  <a href="{{ROOT}}reference/standard/">TLA⁺ Standard</a>
-</p>
 
 <h2 id="install">Installation</h2>
 {_code("bash", '''pip install manyan            # or: uv tool install manyan
-npm install @soasme/manyan    # compiled to WebAssembly, for a web page or Node.js''')}
+npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
+cargo add manyan              # Rust, in process''')}
+<p><a href="{{ROOT}}get-started/install/">Installation</a> has the release binaries and the build from source. Manyan is before 1.0, so its commands and APIs can change.</p>
 
-<h2 id="at-a-glance">At a Glance</h2>
-<p>Measure 4 gallons with a 3-gallon jug and a 5-gallon jug. The invariant <code>NotSolved</code> says it cannot be done, so its counterexample is a solution:</p>
+<h2 id="at-a-glance">A First Check</h2>
+<p>Measure 4 gallons with a 3 gallon jug and a 5 gallon jug. The invariant <code>NotSolved</code> says it cannot be done, so its counterexample is a solution:</p>
 {die_hard_tla}
 {die_hard_cfg}
 {die_hard_run}
-<p>The output and the exit status (<code>12</code>, an invariant is violated) are TLC's, so scripts and CI written for TLC run Manyan as they run TLC.</p>
+<p>The exit status is <code>12</code>, an invariant is violated, as TLC's. So scripts and CI written for TLC run Manyan as they run TLC. The <a href="{{ROOT}}get-started/quickstart/">Quick Start</a> goes on from here.</p>
 
-<h2 id="modes">What It Does</h2>
+<h2 id="next-steps">Pick a Path</h2>
+<span id="modes"></span>
 <table>
-  <thead><tr><th>Mode</th><th>Option</th><th>Learn More</th></tr></thead>
+  <thead><tr><th>To</th><th>Start at</th><th>Also</th></tr></thead>
   <tbody>
-    <tr><td><strong>Model checking</strong>, as TLC</td><td><code>manyan SPEC</code>, <code>-workers N</code></td><td><a href="{{ROOT}}manual/checks/">What Is Checked</a></td></tr>
-    <tr><td><strong>Simulation</strong>, as TLC</td><td><code>-simulate</code>, <code>-generate</code></td><td><a href="{{ROOT}}manual/simulation/">Simulation</a></td></tr>
-    <tr><td><strong>Symbolic checking</strong>, as Apalache (experimental)</td><td><code>-symbolic</code></td><td><a href="{{ROOT}}manual/symbolic/">Symbolic Checking</a></td></tr>
-    <tr><td><strong>Type checking</strong>, as Apalache (experimental)</td><td><code>-typecheck</code></td><td><a href="{{ROOT}}manual/typecheck/">Type Checking</a></td></tr>
-    <tr><td><strong>Formatting and linting</strong></td><td><code>-fmt</code>, <code>-lint</code></td><td><a href="{{ROOT}}manual/running/">Running</a></td></tr>
-    <tr><td><strong>TLA⁺'s answers</strong> where TLC's differ</td><td><code>-strict</code></td><td><a href="{{ROOT}}manual/strict/">TLA⁺ or TLC</a></td></tr>
-    <tr><td><strong>TLA⁺'s semantics in Lean</strong>, proved</td><td>Manyanlib, <code>manyan-sem</code></td><td><a href="{{ROOT}}reference/manyanlib/">Manyanlib</a></td></tr>
+    <tr><td><strong>Check specs</strong></td><td><a href="{{ROOT}}manual/running/">Running</a></td><td><a href="{{ROOT}}manual/strict/">TLA⁺ or TLC</a>, <a href="{{ROOT}}manual/symbolic/">Symbolic</a>, <a href="{{ROOT}}manual/typecheck/">Type Checking</a>, <a href="{{ROOT}}manual/limitations/">Limitations</a></td></tr>
+    <tr><td><strong>Manage checkers</strong></td><td><a href="{{ROOT}}manual/backends/">-backend</a></td><td></td></tr>
+    <tr><td><strong>Share modules</strong></td><td><a href="{{ROOT}}manual/packages/">tlasm</a></td><td><a href="{{ROOT}}reference/tlasm/">The tlasm Standard</a></td></tr>
+    <tr><td><strong>Prove</strong></td><td><a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a></td><td><a href="{{ROOT}}reference/manyanlib/">Manyanlib</a>, <a href="{REPO}/blob/main/lean/README.md#a-modules-own-theorems-manyan-sem-prove">manyan-sem prove</a></td></tr>
+    <tr><td><strong>Use Python or embed</strong></td><td><a href="{REPO}/blob/main/python/README.md">Python</a></td><td><a href="{{ROOT}}manual/library/">C API</a>, <a href="{{ROOT}}reference/frontend/">Frontends</a>, <a href="{{ROOT}}manual/mcp/">MCP</a></td></tr>
+    <tr><td><strong>Try it in a browser</strong></td><td><a href="{{ROOT}}playground/">Playground</a></td><td></td></tr>
   </tbody>
 </table>
-
-<h2 id="next-steps">Where to Start</h2>
-<ul>
-  <li><strong>Nothing installed?</strong> Check a spec in the <a href="{{ROOT}}playground/">Playground</a>, in your browser.</li>
-  <li><strong>Ready to install?</strong> Follow <a href="{{ROOT}}get-started/install/">Installation</a> and the <a href="{{ROOT}}get-started/quickstart/">Quick Start</a>.</li>
-  <li><strong>Coming from TLC?</strong> Read <a href="{{ROOT}}manual/running/">Running</a> and <a href="{{ROOT}}manual/limitations/">Limitations</a>.</li>
-  <li><strong>Want the exact rules?</strong> Read <a href="{{ROOT}}reference/standard/">The Manyan TLA⁺ Standard</a>.</li>
-  <li><strong>Working in Lean?</strong> Add <a href="{{ROOT}}reference/manyanlib/">Manyanlib</a>, TLA⁺'s semantics as a library.</li>
-</ul>
+<p>The <a href="{{ROOT}}reference/standard/">TLA⁺ Standard</a> has the exact rules. <a href="{{ROOT}}manual/testing/">Testing</a> says how TLC 1.8.0 and Apalache 0.63.0 check them, and <a href="{{ROOT}}benchmarks/">Benchmark</a> compares the speed with TLC's.</p>
 
 <h2 id="name">The Name</h2>
 <p>Manyan (曼衍, <em>màn yǎn</em>, said "mahn-yen") comes from Zhuangzi's Qi Wu Lun: “和之以天倪，因之以曼衍.” It evokes continuous unfolding and transformation, as of the states of a system.</p>
@@ -418,7 +405,7 @@ npm install @soasme/manyan    # compiled to WebAssembly, for a web page or Node.
   </tbody>
 </table>
 
-{_admonition("important", "The oracles decide", '<p>Every choice the language leaves open is TLC 1.8.0&rsquo;s, and every expected output in the tests comes from TLC or Apalache. <a href="{ROOT}manual/testing/">Testing</a> lists how: over 800 conformance models, random expressions and simulations compared with TLC, and a reference semantics in Lean 4.</p>')}
+{_admonition("important", "The oracles decide", '<p>Every choice the language leaves open is TLC 1.8.0&rsquo;s, and every expected output in the tests comes from TLC or Apalache. <a href="{ROOT}manual/testing/">Testing</a> lists how: over 2,000 conformance models, random expressions and simulations compared with TLC, and a reference semantics in Lean 4.</p>')}
 """,
         },
         {
@@ -438,7 +425,7 @@ uv tool install manyan''')}
 
 <h2 id="npm">2. From npm (WebAssembly)</h2>
 {_code("bash", "npm install @soasme/manyan")}
-<p>Manyan compiled to WebAssembly, for a web page or Node.js, on files given in memory. It runs one worker, as WebAssembly cannot fork. The <a href="{{ROOT}}playground/">Playground</a> runs it.</p>
+<p>Manyan compiled to WebAssembly, for a web page or Node.js, on files given in memory. It runs one worker, as WebAssembly cannot fork. The <a href="{{ROOT}}playground/">Playground</a> runs it. A Rust project adds it with <code>cargo add manyan</code>.</p>
 
 <h2 id="releases">3. A Release Binary</h2>
 <p>Each <a href="{REPO}/releases" target="_blank" rel="noopener">release</a> has <code>manyan</code> built for macOS, Linux and Windows.</p>

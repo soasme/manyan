@@ -19,7 +19,7 @@ from _docs_content import build_pages
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / ".obj" / "site"
 NAME = "Manyan"
-TAGLINE = "A fast model checker for TLA⁺, compatible with TLC and Apalache."
+TAGLINE = "A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache."
 REPO = "https://github.com/soasme/manyan"
 LANGUAGE = "C"
 DOMAIN = "manyan.julin.ai"
@@ -1011,7 +1011,7 @@ def render_page(
         if not is_current:
             nav_links.append(f'<a class="eco-link" href="{eurl}">{html.escape(ename)} &nearr;</a>')
 
-    page_title = f"{NAME} — A Fast Model Checker for TLA⁺" if not slug else f"{title} — {NAME}"
+    page_title = f"{NAME} — A TLA⁺ Model Checker and Toolchain" if not slug else f"{title} — {NAME}"
     canonical_url = f"{SITE_URL}/" if not slug else f"{SITE_URL}/{slug}/"
     og_type = "website" if not slug else "article"
     if not slug:

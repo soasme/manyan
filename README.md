@@ -2,90 +2,43 @@
 
 <p align="center"><img src="docs/logo.jpg" alt="Manyan logo: a dragon and a koi in a circle" width="240"></p>
 
-A fast model checker for TLA⁺, compatible with TLC and Apalache.
+A TLA⁺ toolchain with a fast model checker at its core, compatible with TLC
+and Apalache.
 
-Website: [manyan.julin.ai](https://manyan.julin.ai), with
-the manual and a [playground](https://manyan.julin.ai/playground/).
+- **Check specs** as TLC does, with TLC's output and exit statuses, without a
+  JVM. With `-strict`, get TLA⁺'s answer where TLC's differs.
+- **Run other checkers** with `manyan -backend`: TLC, Apalache and others,
+  pinned per project.
+- **Share modules** as packages with tlasm.
+- **Prove** with `manyan-sem`, a semantics of TLA⁺ in Lean 4.
+- **Embed** it from C, Python, Rust or JavaScript, or try it in the
+  [playground](https://manyan.julin.ai/playground/).
 
-Manyan checks TLA⁺ specifications and model configurations with the same
-semantics and default reporting behavior as TLC, and checks them
-symbolically and type-checks them as Apalache does, without requiring a
-JVM. It is an independent implementation written in C11, designed for fast
-feedback, predictable results, and embedding in other tools.
+The website is [manyan.julin.ai](https://manyan.julin.ai). Manyan is before
+1.0, so its commands and APIs can change.
 
-Manyan does not extend the TLA⁺ language or fork TLC or Apalache. They are
-its reference oracles: TLC 1.8.0 for model checking and simulation,
-Apalache 0.63.0 for symbolic checking (`-symbolic`) and type checking
-(`-typecheck`). Compatibility tests compare results, output, and exit
-statuses against them.
-
-Where TLC's answer is not what TLA⁺ means, `-strict` gives TLA⁺'s, as
-`manyan-sem` decides it: a reference semantics of TLA⁺ in Lean 4
-(`lean/`) that follows *Specifying Systems*, its evaluation proved sound
-against TLAPS's object logic.
-
-**Naming:** Manyan (曼衍, *màn yǎn*, said "mahn-yen") comes from Zhuangzi's Qi Wu Lun (齐物论):
-“和之以天倪，因之以曼衍.” It evokes continuous unfolding and transformation—a
-fitting image for exploring the possible states of a system.
-
-## Getting started
-
-Each [release](https://github.com/soasme/manyan/releases) has `manyan`
-built for macOS, Linux and Windows, and so does PyPI:
+## Install
 
 ```sh
-pip install manyan            # or uv tool install manyan
+pip install manyan            # or: uv tool install manyan
+npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
+cargo add manyan              # Rust, in process
 ```
 
-`npm install @soasme/manyan` is Manyan compiled to WebAssembly, for a web page or
-Node.js; the [playground](https://manyan.julin.ai/playground/) checks a spec
-in your browser with it. For Rust, `cargo add manyan` embeds Manyan in process
-(`crates/`). To build the executable instead:
+Each [release](https://github.com/soasme/manyan/releases) also has `manyan`
+built for macOS, Linux and Windows. To build from source:
 
 ```sh
 make                          # builds ./manyan; needs a C11 compiler
-make install                  # install to your $PATH (/usr/local/bin)
+make install                  # installs to /usr/local/bin
+make install PREFIX=~/.local  # or to ~/.local/bin
 ```
 
-To install into your current user workspace, run
+## A first check
 
-```sh
-make install PREFIX=~/.local  # installs ~/.local/bin/manyan
-```
-
-See [the manual](docs/manual.md) for the options, the configuration file,
-exit statuses and the C API.
-
-### The reference semantics in Lean
-
-`manyan-sem`, the reference semantics as a program, comes with each
-release for Linux (x86-64) and macOS (arm64). To build it, with
-[elan](https://github.com/leanprover/elan):
-
-```sh
-lake build                    # .lake/build/bin/manyan-sem, and the proofs
-echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/manyan-sem
-{1, 3, 5}
-```
-
-The same code is a Lean library, Manyanlib, for Lean projects that read,
-evaluate or check TLA⁺, or prove things about what it means:
-
-```toml
-[[require]]
-name = "manyanlib"
-git = "https://github.com/soasme/manyan"
-rev = "v0.36.0"
-```
-
-[docs/manyanlib.md](docs/manyanlib.md) is its guide: adding it to a
-project, evaluating, checking a model, and what is proved.
-[docs/reference.md](docs/reference.md) checks another checker's
-counterexamples with `manyan-sem`.
-
-## Example Usage
-
-Try it out:
+[`examples/DieHard.tla`](examples/DieHard.tla) asks how to measure 4 gallons
+with a 3 gallon jug and a 5 gallon jug. Its invariant `NotSolved` says it
+cannot be done, so the counterexample is a solution:
 
 ```sh
 $ manyan examples/DieHard
@@ -103,184 +56,108 @@ State 2: <Next line 9, col 12 to line 9, col 37 of module DieHard>
 ...
 ```
 
-To enable multi-worker mode:
+The exit status is 12, an invariant is violated, as TLC's.
 
-```
+## Pick a path
+
+### Check specs
+
+Manyan reads TLC's modules and `.cfg` files. It checks invariants, action
+properties, deadlock and temporal properties under fairness, and it
+simulates. Symbolic checking (`-symbolic`) and type checking (`-typecheck`)
+follow Apalache and are experimental. `-lint` and `-fmt` check and format a
+module.
+
+```sh
 manyan -workers auto examples/DieHard   # one worker per core
+manyan -strict examples/DieHard         # TLA⁺'s answer where TLC's differs
 ```
 
-To get TLA⁺'s answer where TLC's differs from it:
+Read [the manual](docs/manual.md), [TLA⁺ or TLC](docs/strict.md) for
+`-strict`, and [limitations](docs/manual.md#limitations) for what is left out
+of TLC.
 
+### Manage checkers
+
+```sh
+manyan -backend tlc Spec.tla      # installs the latest TLC on first use
+manyan -backend-pin apalache      # writes the version into tlasm.json
 ```
-manyan -strict examples/DieHard
+
+[Other checkers](docs/backends.md) says which checkers there are, how
+versions are chosen and how Manyan's options translate.
+
+### Packages
+
+```sh
+manyan -add https://github.com/tlaplus/CommunityModules   # its latest version tag
+manyan -sync                                              # install what tlasm.lock pins
 ```
 
-## Why Manyan?
+tlasm takes TLA⁺ modules from git repositories into a project's
+`tlasm_modules/`. See [the manual](docs/manual.md#packages-tlasm) and [the
+tlasm standard](docs/tlasm.md).
 
-**Compatible with TLC and Apalache.** Manyan accepts TLC-style TLA⁺ modules
-and `.cfg` files. Its default output and exit statuses are tested against
-TLC so it can be used in existing scripts and CI workflows. Some TLC
-features are left out by decision; see [limitations](docs/manual.md#limitations).
-`-symbolic` and `-typecheck` give the outcomes of Apalache's `check` and
-`typecheck`, its counterexamples in ITF, and its type errors; what they
-do not do yet is in [docs/apalache-gaps.md](docs/apalache-gaps.md).
+### Proofs
 
-**TLC's answers, or TLA⁺'s.** By default Manyan answers as TLC does,
-even where TLC departs from TLA⁺. With `-strict` it answers as TLA⁺ and
-*Specifying Systems* define, as `manyan-sem` does: integers past
-2^63 - 1, fairness that leaves no behavior, errors a later conjunct
-decides, and every other case
-[docs/strict.md](docs/strict.md) lists, each tested both ways, with how it
-works and examples.
+`manyan-sem` is a reference semantics of TLA⁺ written in Lean 4. It follows
+*Specifying Systems*, and its evaluation is proved sound against TLAPS's
+object logic. Manyan's `-strict` answers as it does. It comes with each
+release for Linux (x86-64) and macOS (arm64), or build it with
+[elan](https://github.com/leanprover/elan):
 
-See [who uses Manyan](docs/users.md): Specular, tla-py and FuzzTLA.
+```sh
+$ lake build                    # .lake/build/bin/manyan-sem, and the proofs
+$ echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/manyan-sem
+{1, 3, 5}
+```
 
-**Fast startup and checking.** A small native executable avoids Java startup
-overhead. Benchmarks on the included models show substantial speedups over
-TLC, though performance depends on the specification and hardware.
+- [Checking a model checker](docs/reference.md) with `manyan-sem`, whether it
+  is TLC, Apalache or your own.
+- [Manyanlib](docs/manyanlib.md), the same code as a Lean library.
+- [`manyan-sem prove`](lean/README.md#a-modules-own-theorems-manyan-sem-prove),
+  experimental, writes a module's theorems and proofs as Lean.
 
-**Deterministic parallel checking.** Use `-workers N` to explore states in
-parallel. Manyan merges results in single-worker order, preserving the
-reported violation and trace across worker counts.
+### Python and embedding
 
-**Small, embeddable implementation.** The checker is written in C11, with its
-core in one file, `manyan.c`, and no runtime or dependencies. `manyan.h`
-exposes it as a C API, and `manyan-std.c` adds the operators TLC computes in
-Java, on that same API.
+```python
+import manyan
 
-## Performance
+run = manyan.run(["DieHard"], cwd="examples")
+run.status           # 12: an invariant is violated
+run.result.violated  # ['NotSolved']
+```
 
-Wall-clock seconds, best of 10 runs, on x86_64 Linux (`bench.yml` on
-GitHub's runners, for 0.32.0), with one worker and with four. TLC is
-tla2tools 1.8.0 (7c00e6c). Every run prints the same report as TLC with
-one worker.
+- [Python](python/README.md): `run`, `check` in process, and model-based
+  tests with `manyan.mbt`.
+- [pyspec](examples/pyspec/README.md): an experimental spec language in
+  Python syntax, run from a checkout.
+- [The C API](docs/manual.md#library), the [Rust crate](crates/manyan/README.md)
+  and [JavaScript](javascript/README.md).
+- [Writing a frontend](docs/frontend.md): build a model in memory and check
+  it with no TLA⁺ text.
+- `manyan -mcp` serves the [Model Context Protocol](docs/manual.md#mcp) to an
+  agent.
 
-| spec | distinct states | TLC | Manyan | speedup | TLC (4) | Manyan (4) | speedup |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| closure | 65536 | 2.44 | 0.46 | 5.4x | 1.63 | 0.21 | 7.7x |
-| counters | 823543 | 4.16 | 0.92 | 4.5x | 3.83 | 0.60 | 6.3x |
-| liveness | 38880 | 4.37 | 0.26 | 16.7x | 2.95 | 0.16 | 18.6x |
-| log | 31501 | 0.94 | 0.06 | 15.2x | 0.92 | 0.04 | 20.9x |
-| mutex | 11365 | 0.75 | 0.03 | 27.1x | 0.72 | 0.02 | 42.2x |
-| partition | 21147 | 1.25 | 0.21 | 5.9x | 1.11 | 0.11 | 10.5x |
-| queue | 183680 | 1.27 | 0.17 | 7.3x | 1.21 | 0.12 | 10.2x |
-| recursion | 78125 | 1.51 | 0.33 | 4.6x | 1.30 | 0.18 | 7.3x |
-| refinement | 30618 | 0.92 | 0.06 | 15.6x | 0.90 | 0.03 | 28.4x |
-| symmetry | 21123 | 1.61 | 0.18 | 9.1x | 1.22 | 0.09 | 13.7x |
-| walk | 768 | 1.31 | 0.23 | 5.6x | 1.30 | 0.11 | 12.2x |
+### Playground
 
-`make bench` reproduces these numbers in [docs/benchmark.md](docs/benchmark.md);
-[docs/optimizations.md](docs/optimizations.md) records how they were reached.
-
-## What it supports
-
-- The TLA⁺ language as TLC evaluates it: operators, functions, records,
-  sequences, sets (including lazily evaluated infinite ones), `CHOOSE`,
-  `LET`, recursion, `EXTENDS`, parameterized `INSTANCE`, nested modules,
-  labels and subexpression names (`Op(a)!lab!:!2`), SANY's level checks.
-- Standard modules: Naturals, Integers, Reals, Sequences, FiniteSets, TLC,
-  Bags, Randomization, RealTime, Toolbox, Json, and TLCExt with
-  its operators of counterexamples, fingerprints and interaction; as TLC
-  since 3ebc60c, TLCExt has no `Trace` (a history variable names a
-  behavior's states).
-- Model configuration: `CONSTANT` values, model values and `<-`
-  substitutions, `INIT`/`NEXT` or `SPECIFICATION`, `INVARIANT`,
-  `PROPERTY`, `CONSTRAINT`, `ACTION_CONSTRAINT`, `SYMMETRY`, `VIEW`,
-  `ALIAS`, `POSTCONDITION`, `CHECK_DEADLOCK`.
-- Checking: assumptions, invariants, action properties, deadlock, and
-  temporal properties under weak and strong fairness, with TLC's
-  counterexamples; random simulation (`-simulate`, `-generate`), drawing
-  the same behaviors as TLC for a seed, and writing them to files (`file=`);
-  TLC's `-continue`, `-difftrace`, `-view`, `-userFile`, `-dump` (dot or
-  the states), `-inv`, `-invlevel`, `-postCondition` and `-dumpTrace` (json
-  or tla).
-- Larger models and long runs: `-metadir` keeps the states found in files
-  the system pages out as memory fills, and the fingerprint set, past
-  `-fpmem`, in a sorted file, as TLC's; a temporal property's check stays
-  in memory. `-checkpoint` writes the search
-  every so many minutes, and `-recover` goes on from it (`-gzip`
-  compresses it).
-- TLC's error messages and exit statuses for evaluation errors, parse
-  errors and configuration errors.
-- `-strict`: TLA⁺'s meaning where TLC's differs, as `manyan-sem` decides
-  it, including integers past 64 bits (to 480 bits), and a property's
-  safety parts checked under the specification's fairness.
-- Other checkers: `manyan -backend NAME[@VERSION] SPEC` runs TLC,
-  Apalache, tlc-rs or another checker on the same spec with Manyan's
-  options, installed, cached and pinned per project as rustup and uv do
-  (new in 0.36.0; [docs/backends.md](docs/backends.md)).
-- Formatting and linting: `-fmt` formats a TLA⁺ module in one canonical
-  layout while preserving comments, proofs and meaning; `-lint` runs
-  SANY's syntax, semantic, level and warning checks without a model.
-- Experimental: `-symbolic` checks invariants, temporal properties and
-  deadlock on behaviors of up to `-length` steps with a SAT solver, as
-  Apalache does, with its `--cinit` (`-cinit`), `--max-error`
-  (`-max-error`, with the configuration's `VIEW`), `--run-dir` (`-run-dir`,
-  counterexamples in ITF), action and trace invariants, `Gen` and its
-  module, and TLC's fairness; 226 of
-  Apalache's own tests give its outcome, refusing what it refuses, and so
-  do all 46 tlaplus/Examples models checked with Apalache (see the
-  [manual](docs/manual.md#symbolic-checking-experimental) and
-  [docs/symbolic-bench.md](docs/symbolic-bench.md)).
-- Experimental: `-typecheck` checks types and `@type` annotations as
-  Apalache's type checker does; all 71 of Apalache's type checking tests
-  give its outcome (see the
-  [manual](docs/manual.md#type-checking-experimental)).
-
-Left out by decision, each for a reason the
-[manual](docs/manual.md#limitations) gives: TLC's `-terse`, `-maxSetSize`,
-`-dfid`, `-coverage`, `-tool` and `-generateSpecTE`, reading TLC's
-checkpoints, and distributed checking. Real numbers and `\AA`/`\EE`
-give TLC's errors, as TLC cannot check them either. The proof language is
-parsed and skipped.
+[The playground](https://manyan.julin.ai/playground/) checks a spec in your
+browser. Nothing to install.
 
 ## How it is tested
 
-`manyan` follows [the Manyan TLA⁺ Standard](docs/standards/tla2.md) and,
-for `-typecheck`, [the Type Annotation Standard](docs/standards/types.md),
-with TLC 1.8.0 as the oracle for every choice the language leaves open,
-and Apalache 0.63.0 for symbolic checking and type checking. The tests
-follow it; they need python3, and those that run TLC or Apalache also need
-Java (they download tla2tools 1.8.0 and Apalache 0.63.0 themselves):
+TLC 1.8.0 and Apalache 0.63.0 are the oracles: the tests' expected outputs
+come from them, or say why they differ. See
+[testing](docs/manual.md#testing), [the standard](docs/standards/tla2.md) that
+`manyan` follows, and [the benchmark](docs/benchmark.md) against TLC.
 
-- `tests/spec`: over 1,700 models, each with TLC's output and exit status.
-  `make test-spec-oracle` runs TLC on every one of them as well, so a test
-  can't drift from what TLC does. `tests/spec/tlc` holds models imported
-  from TLC's own test suite, `tests/spec/validation` models ported from
-  tlaplus/ValidationTestSuite.
-- `make test` runs the suite with one worker and with four;
-  `make sanitize` runs it under UndefinedBehaviorSanitizer (with Guard
-  Malloc on macOS, AddressSanitizer elsewhere).
-- `make fuzz` runs mutated models of the suite under the sanitizers, to
-  find crashes; `make fuzz-oracle` compares what `manyan` and TLC print for
-  random expressions, `make fuzz-sim` for random simulations of the
-  suite's models, `make fuzz-check` for its models checked with random
-  options, and `make fuzz-live` for random temporal properties
-  under fairness, to find differences. `make fuzz-prove` (TLAPS) and
-  `make fuzz-sem` (`lean/`, a reference semantics in Lean 4) check
-  Manyan's values against TLA⁺'s semantics, and `make fuzz-model` its
-  verdicts and traces, which wins over TLC on a
-  verdict. What they find becomes a test. `manyan-sem`, the reference
-  semantics' checker, checks other checkers' counterexamples too
-  ([docs/reference.md](docs/reference.md)).
-- `lean/`'s proofs: `make test-sem` builds them and checks
-  `manyan-sem` on `tests/ref`; `lean/Manyanlib/Ref/Audit.lean` fails if a
-  headline theorem rests on an axiom beyond Lean's three, and `make
-  mutants-sem` checks that the tests catch changes to `manyan-sem`.
-- `tests/tla` models parts of `manyan`'s algorithms in TLA⁺, for TLC and `manyan` to
-  check.
-- `tests/symbolic`: 290 models for `-symbolic`, 226 of them from Apalache's
-  own tests, each with Apalache 0.63.0's outcome; `make
-  test-symbolic-oracle` runs Apalache on them too, so a test can't drift
-  from what Apalache does.
-- `tests/typecheck`: Apalache's 71 type checking tests for `-typecheck`, and
-  tests of each rule of the Type Annotation Standard, each with Apalache's
-  outcome or the reason it differs; `make test-typecheck-oracle` runs
-  Apalache on them too.
-- `make full-bench` checks tlaplus/Examples' models against TLC
-  ([docs/fullbench.md](docs/fullbench.md)), and `make full-bench-symbolic`
-  those it checks with Apalache against Apalache
-  ([docs/symbolic-bench.md](docs/symbolic-bench.md)).
+See also [who uses Manyan](docs/users.md) and the [roadmap](docs/roadmap.md).
+
+## The name
+
+Manyan (曼衍, *màn yǎn*, said "mahn-yen") comes from Zhuangzi's Qi Wu Lun
+(齐物论): “和之以天倪，因之以曼衍.” It evokes continuous unfolding and
+transformation, as of the states of a system.
 
 ## Layout
 
