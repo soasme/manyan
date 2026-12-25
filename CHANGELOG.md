@@ -1,5 +1,7 @@
 Unreleased:
 
+- A stack overflow in Init or on an initial state left out TLC's block saying
+  its error call stack is empty (#603).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
