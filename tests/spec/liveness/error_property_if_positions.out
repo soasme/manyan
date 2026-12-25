@@ -1,0 +1,16 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 11 to line 8, column 46 in error_property_if_positions
+1. Line 8, column 35 to line 8, column 46 in error_property_if_positions
+2. Line 8, column 35 to line 8, column 42 in error_property_if_positions
+
+Error: The second argument of \div is 0.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ x = 0
+/\ y = 0
+
+2 states generated, 2 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

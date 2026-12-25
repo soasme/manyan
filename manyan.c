@@ -36281,6 +36281,8 @@ static Value *stateless_value(Expr *e, Ctx c) {
     EvalState s = eval_save();
     ErrorState er = error_save();
     Value **cur = cur_state, **next = next_state;
+    Expr **was_frozen = frozen;
+    int was_nfrozen = nfrozen;   /* a failed probe is no error to report */
     cur_state = next_state = NULL;
     Value *volatile v = NULL;
     sigjmp_buf here;
@@ -36288,6 +36290,7 @@ static Value *stateless_value(Expr *e, Ctx c) {
     if (!sigsetjmp(here, 0)) v = eval(e, c);
     eval_restore(s);
     error_restore(&er);
+    frozen = was_frozen, nfrozen = was_nfrozen;
     cur_state = cur;
     next_state = next;
     return v;
