@@ -272,10 +272,10 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 38 | A fairness condition that adds safety (`-lint`) | no warning | as TLC | `-strict -lint` warns | §8.9; #153 |
 | 39 | `ENABLED <<A>>_<<x, y>>`, `A` leaving `y'` unassigned | makes `<<x, y>>'` whole, fails at `y'` | as TLC | `y'` is free: enabled where `A` changes `x` | §16.1.4; #253 |
 | 40 | An invariant, POSTCONDITION or property with `TLCSet` or `SubBag` and no variable † | not a constant: no worker to set a register for, and the names `SubBag` binds are taken for variables | as TLC | a constant | it has no variable; #310 |
-| 43 | A property no behavior can violate: a valid one, `\A` over `{}`, or a `Spec` with a `FALSE` conjunct † | "Temporal formula is a tautology", exit 77 | as TLC | holds | every behavior satisfies it; #375 |
-| 42 | A finite counterexample, where a property fails to evaluate in a state found before it is reported † | the evaluation error | as TLC | the violation | no later state changes it; #248 |
-| 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
 | 41 | `PrintT` of a function with `SUBSET Int` as a key † | cannot count `Int` to print the key | as TLC | prints `(SUBSET Int :> 1)` | printing is no part of a value's meaning; #519 |
+| 42 | A finite counterexample, where a property fails to evaluate in a state found before it is reported † | the evaluation error | as TLC | the violation | no later state changes it; #248 |
+| 43 | A property no behavior can violate: a valid one, `\A` over `{}`, or a `Spec` with a `FALSE` conjunct † | "Temporal formula is a tautology", exit 77 | as TLC | holds | every behavior satisfies it; #375 |
+| 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
 | 45 | `SYMMETRY` with a temporal property | judges fairness and the property on one state of each orbit | as TLC | checks every state, `SYMMETRY` left out | a permutation changes what `WF_v(A(p))` says of `p` |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
