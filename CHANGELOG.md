@@ -1,5 +1,7 @@
 Unreleased:
 
+- A product or record set with an empty factor, beside values TLC cannot
+  compare, raised a comparison error on =, Cardinality or \A (#398).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

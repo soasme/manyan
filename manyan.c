@@ -2509,7 +2509,7 @@ static Value **product_sets(Value *s, int64_t *total) {
     *total = 1;
     for (int i = 0; i < n; i++) {
         Value *part = s->u.l.names[n + i];
-        if (!set_is_infinite(part) && set_size(part) == 0) {
+        if (!set_is_infinite(part) && tlc_empty(part)) {   /* before any other is sorted, as TLC */
             *total = 0;
             for (int j = 0; j < n; j++) sets[j] = mk_set(0);
             return sets;
@@ -2944,6 +2944,8 @@ static int64_t set_size(Value *s) {
         return n;
     }
     int overflow = 0;
+    for (int i = 0; i < s->n; i++)   /* before any is sorted, as TLC */
+        if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 0;
     for (int i = 0; i < s->n; i++) {
         if (set_is_infinite(s->u.l.names[s->n + i])) { overflow = 1; continue; }
         k = set_size(s->u.l.names[s->n + i]);
@@ -15561,6 +15563,8 @@ static int tlc_finite(Value *s) {
     case L_SUBSET: return tlc_finite(a);
     case L_TIMES: case L_RCDSET: {   /* finite when a part is empty, or all are finite */
         int all = 1;
+        for (int i = 0; i < s->n; i++)   /* an empty part, before any is sorted, as TLC */
+            if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 1;
         for (int i = 0; i < s->n; i++) {
             Value *part = s->u.l.names[s->n + i];
             if (!tlc_finite(part)) all = 0;
