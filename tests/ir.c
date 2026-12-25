@@ -216,6 +216,24 @@ int main(void) {
     ManyanNode t = manyan_ir_bool(ir, 1);
     EXPECT(!manyan_ir_op(ir, MANYAN_OP_AND, 1, &t) && manyan_ir_error(ir), "AND of one part");
     manyan_ir_free(ir);
+    ir = manyan_ir_new(MANYAN_IR_VERSION);   /* a constant of -. of a numeral, as int gives -1, and below -2^63 not */
+    manyan_ir_module(ir, "neg");
+    manyan_ir_extends(ir, "Integers");
+    manyan_ir_add(ir, manyan_ir_constant(ir, "C", 0), 0);
+    manyan_ir_add(ir, manyan_ir_variable(ir, "x"), 0);
+    ManyanNode start[] = {manyan_ir_name(ir, "x"), manyan_ir_int(ir, 0)}, minus[] = {manyan_ir_name(ir, "C"), manyan_ir_int(ir, -1)}, same[2], x = manyan_ir_name(ir, "x");
+    same[0] = manyan_ir_op(ir, MANYAN_OP_PRIME, 1, &x), same[1] = manyan_ir_name(ir, "x");
+    manyan_ir_add(ir, manyan_ir_define(ir, "Init", 0, NULL, manyan_ir_op(ir, MANYAN_OP_EQ, 2, start)), 0);
+    manyan_ir_add(ir, manyan_ir_define(ir, "Next", 0, NULL, manyan_ir_op(ir, MANYAN_OP_EQ, 2, same)), 0);
+    manyan_ir_add(ir, manyan_ir_define(ir, "Inv", 0, NULL, manyan_ir_op(ir, MANYAN_OP_EQ, 2, minus)), 0);
+    manyan_ir_model(ir, MANYAN_MODEL_INIT, "Init");
+    manyan_ir_model(ir, MANYAN_MODEL_NEXT, "Next");
+    manyan_ir_model(ir, MANYAN_MODEL_INVARIANT, "Inv");
+    ManyanNode digit = manyan_ir_numeral(ir, "1");
+    manyan_ir_assign(ir, "C", manyan_ir_call(ir, "-.", 1, &digit));
+    int neg = quiet_check(ir, &o);
+    EXPECT(neg == 0, "a constant of -. of a numeral: status %d, %s", neg, manyan_error() ? manyan_error() : "NULL");
+    manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);
     EXPECT(!manyan_ir_call(ir, NULL, 0, NULL) && !manyan_ir_name(ir, "") && manyan_ir_error(ir), "a NULL or empty name");
     manyan_ir_free(ir);

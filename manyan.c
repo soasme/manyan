@@ -33900,23 +33900,29 @@ static void ir_scan_value(uint32_t h, int depth) {
     for (uint32_t i = 0; i < x->nkids; i++) ir_scan_value(x->kids[i], depth + 1);
 }
 
+/* The integer of numeral x, negated if negative. */
+static Value *ir_int(const IrNode *x, int negative, const char *constant) {
+    if (strspn(x->s, "0123456789") != strlen(x->s))
+        config_error("The value of the constant %s in the model is not a number, string, Boolean, model value or set of them.", constant);
+    uint64_t v = 0;
+    int big = 0;
+    for (const char *p = x->s; *p; p++) big |= v > (UINT64_MAX - 9) / 10, v = v * 10 + (uint64_t)(*p - '0');
+    if ((big || v > (uint64_t)INT64_MAX) && !negative && strict && wide_ints) return huge_literal(x->s);   /* as cfg_int */
+    if (big || v > (uint64_t)INT64_MAX || !int_fits(negative ? -(int64_t)v : (int64_t)v)) {
+        char text[96];
+        snprintf(text, sizeof text, "For input string: \"%s%.64s\"\n", negative ? "-" : "", x->s);
+        print_exception("java.lang.NumberFormatException", ": ", text);
+        stop(MANYAN_ERROR);
+    }
+    return mk_int(negative ? -(int64_t)v : (int64_t)v);
+}
+
 static Value *ir_value(uint32_t h, const char *constant) {
     const IrNode *x = &cur_ir->nodes[h];
-    if (x->kind == X_NUM && strspn(x->s, "0123456789") != strlen(x->s))
-        config_error("The value of the constant %s in the model is not a number, string, Boolean, model value or set of them.", constant);
-    if (x->kind == X_NUM) {
-        uint64_t v = 0;
-        int big = 0;
-        for (const char *p = x->s; *p; p++) big |= v > (UINT64_MAX - 9) / 10, v = v * 10 + (uint64_t)(*p - '0');
-        if ((big || v > (uint64_t)INT64_MAX) && !x->op && strict && wide_ints) return huge_literal(x->s);   /* as cfg_int */
-        if (big || v > (uint64_t)INT64_MAX || !int_fits(x->op ? -(int64_t)v : (int64_t)v)) {
-            char text[96];
-            snprintf(text, sizeof text, "For input string: \"%s%.64s\"\n", x->op ? "-" : "", x->s);
-            print_exception("java.lang.NumberFormatException", ": ", text);
-            stop(MANYAN_ERROR);
-        }
-        return mk_int(x->op ? -(int64_t)v : (int64_t)v);
-    }
+    if (x->kind == X_NUM) return ir_int(x, x->op, constant);
+    if (x->kind == X_NAME && x->nnames == 1 && !strcmp(x->names[0], "-.") && x->counts[0] == 1 && cur_ir->nodes[x->kids[0]].kind == X_NUM &&
+        !cur_ir->nodes[x->kids[0]].op)   /* -. of a numeral, as int builds a negative one */
+        return ir_int(&cur_ir->nodes[x->kids[0]], 1, constant);
     if (x->kind == X_STR) return mk_str(intern_n(x->s, (int)x->len));
     if (x->kind == X_BOOL) return x->op ? TRUEV : FALSEV;
     if (x->kind == IRK_MODEL) return mk_model(intern(x->s));
