@@ -4,6 +4,7 @@ Unreleased:
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
   gave (#666).
+- SIGTERM or SIGHUP ended Manyan but left the -backend checker running (#582).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
