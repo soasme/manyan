@@ -19,31 +19,9 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("vars", [], .op
-  "<<>>"
-  [.name "n",
-   .name "i",
-   .name "b",
-   .name "s"]),
-      ("TypeOK", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "\\in" [.name "n", .name "Nat"],
-         .op "\\in" [.name "i", .name "Int"]],
-      .op
-        "\\in"
-        [.name "b", .name "BOOLEAN"]],
-   .op "\\in" [.name "s", .name "STRING"]]),
-      ("Stays", [], .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "UNCHANGED" [.name "vars"]],
-   .op "'" [.name "TypeOK"]])] }
+      ("vars", [], .op "<<>>" [.name "n", .name "i", .name "b", .name "s"]),
+      ("TypeOK", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "\\in" [.name "n", .name "Nat"], .op "\\in" [.name "i", .name "Int"]], .op "\\in" [.name "b", .name "BOOLEAN"]], .op "\\in" [.name "s", .name "STRING"]]),
+      ("Stays", [], .op "=>" [.op "/\\" [.name "TypeOK", .op "UNCHANGED" [.name "vars"]], .op "'" [.name "TypeOK"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -120,41 +98,19 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- vars == <<n, i, b, s>> -/
 theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op
-  "<<>>"
-  [.name "n",
-   .name "i",
-   .name "b",
-   .name "s"]))) :=
+    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op "<<>>" [.name "n", .name "i", .name "b", .name "s"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- TypeOK == n \in Nat /\ i \in Int /\ b \in BOOLEAN /\ s \in STRING -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op "\\in" [.name "n", .name "Nat"],
-         .op "\\in" [.name "i", .name "Int"]],
-      .op
-        "\\in"
-        [.name "b", .name "BOOLEAN"]],
-   .op "\\in" [.name "s", .name "STRING"]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "\\in" [.name "n", .name "Nat"], .op "\\in" [.name "i", .name "Int"]], .op "\\in" [.name "b", .name "BOOLEAN"]], .op "\\in" [.name "s", .name "STRING"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Stays == TypeOK /\ UNCHANGED vars => TypeOK' -/
 theorem «lookup_Stays» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "UNCHANGED" [.name "vars"]],
-   .op "'" [.name "TypeOK"]]))) :=
+    (S M c).lookup "Stays" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "TypeOK", .op "UNCHANGED" [.name "vars"]], .op "'" [.name "TypeOK"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -400,13 +356,7 @@ theorem none_14 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM TypeOK /\ UNCHANGED vars => TypeOK' -/
 def claim_Stays : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "UNCHANGED" [.name "vars"]],
-   .op "'" [.name "TypeOK"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .op "UNCHANGED" [.name "vars"]], .op "'" [.name "TypeOK"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

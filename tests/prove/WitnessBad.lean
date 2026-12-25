@@ -19,16 +19,8 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Member", [], .bind
-  (.ex)
-  "m"
-  (.op "{}" [.int 1, .int 2])
-  (.op "=" [.name "m", .int 3])),
-      ("Body", [], .bind
-  (.ex)
-  "m"
-  (.op "{}" [.int 1, .int 2])
-  (.op "=" [.name "m", .int 3]))] }
+      ("Member", [], .bind (.ex) "m" (.op "{}" [.int 1, .int 2]) (.op "=" [.name "m", .int 3])),
+      ("Body", [], .bind (.ex) "m" (.op "{}" [.int 1, .int 2]) (.op "=" [.name "m", .int 3]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -104,21 +96,13 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Member == \E m \in {1, 2} : m = 3 -/
 theorem «lookup_Member» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Member" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "m"
-  (.op "{}" [.int 1, .int 2])
-  (.op "=" [.name "m", .int 3])))) :=
+    (S M c).lookup "Member" = some (.exp (M.den (S M c) (.bind (.ex) "m" (.op "{}" [.int 1, .int 2]) (.op "=" [.name "m", .int 3])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Body == \E m \in {1, 2} : m = 3 -/
 theorem «lookup_Body» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Body" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "m"
-  (.op "{}" [.int 1, .int 2])
-  (.op "=" [.name "m", .int 3])))) :=
+    (S M c).lookup "Body" = some (.exp (M.den (S M c) (.bind (.ex) "m" (.op "{}" [.int 1, .int 2]) (.op "=" [.name "m", .int 3])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
@@ -320,49 +304,27 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>2. WITNESS 3 -/
 def claim_Member_12 : Expr :=
-  .op
-  "\\in"
-  [.int 3,
-   .op "{}" [.int 1, .int 2]]
+  .op "\\in" [.int 3, .op "{}" [.int 1, .int 2]]
 
 /-- <1> QED of THEOREM \E m \in {1, 2} : m = 3 -/
 def claim_Member_12_qed : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op "{}" [.int 3])
-  (.op "=" [.name "m", .int 3])
+  .bind (.all) "m" (.op "{}" [.int 3]) (.op "=" [.name "m", .int 3])
 
 /-- QED of THEOREM \E m \in {1, 2} : m = 3 -/
 def claim_Member_qed : Expr :=
-  .bind
-  (.ex)
-  "m"
-  (.op "{}" [.int 1, .int 2])
-  (.op "=" [.name "m", .int 3])
+  .bind (.ex) "m" (.op "{}" [.int 1, .int 2]) (.op "=" [.name "m", .int 3])
 
 /-- <1>1. WITNESS 1 -/
 def claim_Body_11 : Expr :=
-  .op
-  "\\in"
-  [.int 1,
-   .op "{}" [.int 1, .int 2]]
+  .op "\\in" [.int 1, .op "{}" [.int 1, .int 2]]
 
 /-- <1> QED of THEOREM \E m \in {1, 2} : m = 3 -/
 def claim_Body_11_qed : Expr :=
-  .bind
-  (.all)
-  "m"
-  (.op "{}" [.int 1])
-  (.op "=" [.name "m", .int 3])
+  .bind (.all) "m" (.op "{}" [.int 1]) (.op "=" [.name "m", .int 3])
 
 /-- QED of THEOREM \E m \in {1, 2} : m = 3 -/
 def claim_Body_qed : Expr :=
-  .bind
-  (.ex)
-  "m"
-  (.op "{}" [.int 1, .int 2])
-  (.op "=" [.name "m", .int 3])
+  .bind (.ex) "m" (.op "{}" [.int 1, .int 2]) (.op "=" [.name "m", .int 3])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

@@ -23,190 +23,20 @@ def m : Module :=
     defs := [
       ("vars", [], .op "<<>>" [.name "done"]),
       ("Init", [], .op "=" [.name "done", .op "{}" []]),
-      ("Finish", ["p"], .op
-  "/\\"
-  [.op "\\notin" [.name "p", .name "done"],
-   .op
-     "="
-     [.op "'" [.name "done"],
-      .op
-        "\\cup"
-        [.name "done", .op "{}" [.name "p"]]]]),
+      ("Finish", ["p"], .op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "=" [.op "'" [.name "done"], .op "\\cup" [.name "done", .op "{}" [.name "p"]]]]),
       ("Noop", ["p"], .op "UNCHANGED" [.name "done"]),
-      ("CupNext", [], .bind
-  (.ex)
-  "p"
-  (.op
-    "\\cup"
-    [.name "Procs", .op "{}" [.int 0]])
-  (.op "Finish" [.name "p"])),
-      ("CupSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CupNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]),
-      ("Cup", [], .op
-  "=>"
-  [.name "CupSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]),
-      ("CrossNext", [], .bind
-  (.ex)
-  "p"
-  (.op "\\X" [.name "Procs", .name "Procs"])
-  (.op "Finish" [.name "p"])),
-      ("CrossSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CrossNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]),
-      ("Cross", [], .op
-  "=>"
-  [.name "CrossSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]),
-      ("RangeNext", [], .bind
-  (.ex)
-  "p"
-  (.op ".." [.int 1, .name "N"])
-  (.op "Finish" [.name "p"])),
-      ("RangeSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "RangeNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]),
-      ("Range", [], .op
-  "=>"
-  [.name "RangeSpec",
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]),
-      ("FiltNext", [], .bind
-  (.ex)
-  "p"
-  (.bind
-    (.filter)
-    "q"
-    (.name "Procs")
-    (.op "#" [.name "q", .int 0]))
-  (.op "Finish" [.name "p"])),
-      ("FiltSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "FiltNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]),
-      ("Filt", [], .op
-  "=>"
-  [.name "FiltSpec",
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])])] }
+      ("CupNext", [], .bind (.ex) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "Finish" [.name "p"])),
+      ("CupSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CupNext", .name "vars"]]], .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]),
+      ("Cup", [], .op "=>" [.name "CupSpec", .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]),
+      ("CrossNext", [], .bind (.ex) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "Finish" [.name "p"])),
+      ("CrossSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CrossNext", .name "vars"]]], .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]),
+      ("Cross", [], .op "=>" [.name "CrossSpec", .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]),
+      ("RangeNext", [], .bind (.ex) "p" (.op ".." [.int 1, .name "N"]) (.op "Finish" [.name "p"])),
+      ("RangeSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "RangeNext", .name "vars"]]], .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]),
+      ("Range", [], .op "=>" [.name "RangeSpec", .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]),
+      ("FiltNext", [], .bind (.ex) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "Finish" [.name "p"])),
+      ("FiltSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "FiltNext", .name "vars"]]], .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]),
+      ("Filt", [], .op "=>" [.name "FiltSpec", .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -308,15 +138,7 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Finish(p) == p \notin done /\ done' = done \cup {p} -/
 theorem «lookup_Finish» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Finish" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op
-  "/\\"
-  [.op "\\notin" [.name "p", .name "done"],
-   .op
-     "="
-     [.op "'" [.name "done"],
-      .op
-        "\\cup"
-        [.name "done", .op "{}" [.name "p"]]]])) :=
+    (S M c).lookup "Finish" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "=" [.op "'" [.name "done"], .op "\\cup" [.name "done", .op "{}" [.name "p"]]]])) :=
   lookup_flat (D := D) (ps := ["p"]) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -328,235 +150,73 @@ theorem «lookup_Noop» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- CupNext == \E p \in Procs \cup {0} : Finish(p) -/
 theorem «lookup_CupNext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CupNext" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.op
-    "\\cup"
-    [.name "Procs", .op "{}" [.int 0]])
-  (.op "Finish" [.name "p"])))) :=
+    (S M c).lookup "CupNext" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "Finish" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- CupSpec == Init /\ [] [CupNext]_vars /\ \A p \in Procs \cup {0} : WF_vars(Noop(p)) -/
 theorem «lookup_CupSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CupSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CupNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]))) :=
+    (S M c).lookup "CupSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CupNext", .name "vars"]]], .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Cup == CupSpec => \A p \in Procs \cup {0} : p \notin done ~> p \in done -/
 theorem «lookup_Cup» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cup" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "CupSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Cup" = some (.exp (M.den (S M c) (.op "=>" [.name "CupSpec", .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- CrossNext == \E p \in Procs \X Procs : Finish(p) -/
 theorem «lookup_CrossNext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CrossNext" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.op "\\X" [.name "Procs", .name "Procs"])
-  (.op "Finish" [.name "p"])))) :=
+    (S M c).lookup "CrossNext" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "Finish" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- CrossSpec == Init /\ [] [CrossNext]_vars /\ \A p \in Procs \X Procs : WF_vars(Noop(p)) -/
 theorem «lookup_CrossSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CrossSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CrossNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]))) :=
+    (S M c).lookup "CrossSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CrossNext", .name "vars"]]], .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- Cross == CrossSpec => \A p \in Procs \X Procs : p \notin done ~> p \in done -/
 theorem «lookup_Cross» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cross" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "CrossSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Cross" = some (.exp (M.den (S M c) (.op "=>" [.name "CrossSpec", .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
 /-- RangeNext == \E p \in 1 .. N : Finish(p) -/
 theorem «lookup_RangeNext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "RangeNext" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.op ".." [.int 1, .name "N"])
-  (.op "Finish" [.name "p"])))) :=
+    (S M c).lookup "RangeNext" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.op ".." [.int 1, .name "N"]) (.op "Finish" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- RangeSpec == Init /\ [] [RangeNext]_vars /\ \A p \in 1 .. N : WF_vars(Noop(p)) -/
 theorem «lookup_RangeSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "RangeSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "RangeNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]))) :=
+    (S M c).lookup "RangeSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "RangeNext", .name "vars"]]], .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
 /-- Range == RangeSpec => \A p \in 1 .. N : p \notin done ~> p \in done -/
 theorem «lookup_Range» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Range" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "RangeSpec",
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Range" = some (.exp (M.den (S M c) (.op "=>" [.name "RangeSpec", .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 15) rfl)
     (by decide +kernel)
 
 /-- FiltNext == \E p \in {q \in Procs : q # 0} : Finish(p) -/
 theorem «lookup_FiltNext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "FiltNext" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.bind
-    (.filter)
-    "q"
-    (.name "Procs")
-    (.op "#" [.name "q", .int 0]))
-  (.op "Finish" [.name "p"])))) :=
+    (S M c).lookup "FiltNext" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "Finish" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 16) rfl)
     (by decide +kernel)
 
 /-- FiltSpec == Init /\ [] [FiltNext]_vars /\ \A p \in {q \in Procs : q # 0} : WF_vars(Noop(p)) -/
 theorem «lookup_FiltSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "FiltSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "FiltNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]))) :=
+    (S M c).lookup "FiltSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "FiltNext", .name "vars"]]], .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 17) rfl)
     (by decide +kernel)
 
 /-- Filt == FiltSpec => \A p \in {q \in Procs : q # 0} : p \notin done ~> p \in done -/
 theorem «lookup_Filt» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Filt" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "FiltSpec",
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Filt" = some (.exp (M.den (S M c) (.op "=>" [.name "FiltSpec", .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 18) rfl)
     (by decide +kernel)
 
@@ -838,385 +498,67 @@ theorem none_21 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [CupNext]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Cup_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "\\cup"
-    [.name "Procs", .op "{}" [.int 0]])
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "CupNext", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "CupNext", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<CupNext /\ Finish(p)>>_vars => (p \in done)' -/
 def claim_Cup_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "\\cup"
-    [.name "Procs", .op "{}" [.int 0]])
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "CupNext",
-              .op "Finish" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "CupNext", .op "Finish" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Finish(p)>>_vars -/
 def claim_Cup_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op
-    "\\cup"
-    [.name "Procs", .op "{}" [.int 0]])
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Finish" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Finish" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM CupSpec => \A p \in Procs \cup {0} : p \notin done ~> p \in done -/
 def claim_Cup_qed : Expr :=
-  .op
-  "=>"
-  [.name "CupSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "CupSpec", .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [CrossNext]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Cross_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "\\X" [.name "Procs", .name "Procs"])
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "CrossNext", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "CrossNext", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<CrossNext /\ Finish(p)>>_vars => (p \in done)' -/
 def claim_Cross_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "\\X" [.name "Procs", .name "Procs"])
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "CrossNext",
-              .op "Finish" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "CrossNext", .op "Finish" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Finish(p)>>_vars -/
 def claim_Cross_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op "\\X" [.name "Procs", .name "Procs"])
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Finish" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Finish" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM CrossSpec => \A p \in Procs \X Procs : p \notin done ~> p \in done -/
 def claim_Cross_qed : Expr :=
-  .op
-  "=>"
-  [.name "CrossSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "CrossSpec", .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [RangeNext]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Range_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op ".." [.int 1, .name "N"])
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "RangeNext", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "RangeNext", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<RangeNext /\ Finish(p)>>_vars => (p \in done)' -/
 def claim_Range_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op ".." [.int 1, .name "N"])
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "RangeNext",
-              .op "Finish" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "RangeNext", .op "Finish" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Finish(p)>>_vars -/
 def claim_Range_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.op ".." [.int 1, .name "N"])
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Finish" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Finish" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM RangeSpec => \A p \in 1 .. N : p \notin done ~> p \in done -/
 def claim_Range_qed : Expr :=
-  .op
-  "=>"
-  [.name "RangeSpec",
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "RangeSpec", .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [FiltNext]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Filt_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.bind
-    (.filter)
-    "q"
-    (.name "Procs")
-    (.op "#" [.name "q", .int 0]))
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "FiltNext", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "FiltNext", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<FiltNext /\ Finish(p)>>_vars => (p \in done)' -/
 def claim_Filt_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.bind
-    (.filter)
-    "q"
-    (.name "Procs")
-    (.op "#" [.name "q", .int 0]))
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "FiltNext",
-              .op "Finish" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "FiltNext", .op "Finish" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Finish(p)>>_vars -/
 def claim_Filt_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.bind
-    (.filter)
-    "q"
-    (.name "Procs")
-    (.op "#" [.name "q", .int 0]))
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Finish" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Finish" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM FiltSpec => \A p \in {q \in Procs : q # 0} : p \notin done ~> p \in done -/
 def claim_Filt_qed : Expr :=
-  .op
-  "=>"
-  [.name "FiltSpec",
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "FiltSpec", .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -1262,12 +604,8 @@ theorem Cup_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Cup_13 : ∀ s t, M.holds (M.den (S M c) claim_Cup_13 { cur := s, nxt := t })) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "CupNext", .name "vars"]) (stepAt b k))) →
-      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) := by
+      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) := by
   sorry
 
 /-- Cup, of its steps, in the module's definitions. -/
@@ -1275,12 +613,8 @@ theorem Cup_steps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "CupNext", .name "vars"]) (stepAt b k))) →
-      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) :=
+      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) :=
   (Cup_qed M c h hA (Cup_11 M c h hA) (Cup_12 M c h hA) (Cup_13 M c h hA))
 
 /-- Cup, in the module as written. -/
@@ -1288,15 +622,9 @@ theorem Cup_holds {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
       (ltlBox (sem M c (.op "[A]_" [.name "CupNext", .name "vars"]))).Sat (stepI M) b →
-      (∀ u, (∀ m, M.holds (M.mem u (sem M c (.op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) m))) → (ltlWF M (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars"))).Sat (stepI M) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (sem M c (.op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) m))) → (ltlLeadsTo (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"])) (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]))).Sat (stepI M) b := by
-  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "CupNext", .name "vars"]) (by decide +kernel), sem_eq M c (.op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) (by decide +kernel)]
+      (∀ u, (∀ m, M.holds (M.mem u (sem M c (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) m))) → (ltlWF M (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars"))).Sat (stepI M) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (sem M c (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) m))) → (ltlLeadsTo (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"])) (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]))).Sat (stepI M) b := by
+  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "CupNext", .name "vars"]) (by decide +kernel), sem_eq M c (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Cup_steps M c h hA
 
 /-- The checker's context of the module's definitions, its constants
@@ -1335,28 +663,12 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Cup_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (v0 v1 : Val) (vs_CupAt1 : List Val) (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool))
-    (h_v_CupAt1 : (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled).ev .empty [] (.op   "\\cup"   [.name "Procs", .op "{}" [.int 0]]) = .ok (.set vs_CupAt1))
+    (h_v_CupAt1 : (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled).ev .empty [] (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) = .ok (.set vs_CupAt1))
     (hι : M.Fresh ι)
     (h_ok : modOk? fragKinds [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"] [] [] = true)
-    (h_set_CupAt1 : setE? fragKinds (opsOf (timeless temporals D) []) [] (.op   "\\cup"   [.name "Procs", .op "{}" [.int 0]]) = true)
-    (h_ev_CupAt1 : (tie Oracle.exec (modWorld [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"]) n).ev (.mk [] none true) [] (.op   "\\cup"   [.name "Procs", .op "{}" [.int 0]]) = .ok (.set vs_CupAt1)) :
-    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op
-  "=>"
-  [.name "CupSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]) 0 = .ok f ∧
+    (h_set_CupAt1 : setE? fragKinds (opsOf (timeless temporals D) []) [] (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) = true)
+    (h_ev_CupAt1 : (tie Oracle.exec (modWorld [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"]) n).ev (.mk [] none true) [] (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) = .ok (.set vs_CupAt1)) :
+    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op "=>" [.name "CupSpec", .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("Procs", v0), ("N", v1)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("Procs", v0), ("N", v1)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("Procs", v0), ("N", v1)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1380,54 +692,12 @@ theorem Cup_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
   have lk_in : ∀ x w y, (y == x) = false → (modWorld [("Procs", v0), ("N", v1)] D ["done"]).defs.lookup y = none →
       (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled).lookup [(x, .val w)] y = none :=
     fun x w y hy h => by simp [Ctx.lookup, List.lookup, hy, hd, h]
-  have hA_CupAt1 : ∀ m, M.den (S M c) (.op   "\\cup"   [.name "Procs", .op "{}" [.int 0]]) m = M.ofVal ι (.set vs_CupAt1) :=
+  have hA_CupAt1 : ∀ m, M.den (S M c) (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) m = M.ofVal ι (.set vs_CupAt1) :=
     fun m => by
       unfold S; rw [← hκ]
       exact den_set_of_ev (T := temporals) h hι h_ok (setE?_sound h_set_CupAt1) (by decide +kernel) (by decide +kernel) (by decide +kernel) h_ev_CupAt1 m
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CupNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CupNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Procs", .op "{}" [.int 0]])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) h_v_CupAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op
-  "\\cup"
-  [.name "Procs", .op "{}" [.int 0]]) h_v_CupAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CupNext", .name "vars"]]], .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CupNext", .name "vars"]]], .bind (.all) "p" (.op "\\cup" [.name "Procs", .op "{}" [.int 0]]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op "\\cup" [.name "Procs", .op "{}" [.int 0]]) h_v_CupAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op "\\cup" [.name "Procs", .op "{}" [.int 0]]) h_v_CupAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_CupAt1 _).2 (Cup_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_CupAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
 set_option maxHeartbeats 4000000 in
@@ -1490,23 +760,7 @@ theorem Cross_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
     (h_ok : modOk? fragKinds [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"] [] [] = true)
     (h_set_CrossAt1 : setE? fragKinds (opsOf (timeless temporals D) []) [] (.op "\\X" [.name "Procs", .name "Procs"]) = true)
     (h_ev_CrossAt1 : (tie Oracle.exec (modWorld [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"]) n).ev (.mk [] none true) [] (.op "\\X" [.name "Procs", .name "Procs"]) = .ok (.set vs_CrossAt1)) :
-    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op
-  "=>"
-  [.name "CrossSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op "=>" [.name "CrossSpec", .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("Procs", v0), ("N", v1)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("Procs", v0), ("N", v1)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("Procs", v0), ("N", v1)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1535,45 +789,7 @@ theorem Cross_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
       unfold S; rw [← hκ]
       exact den_set_of_ev (T := temporals) h hι h_ok (setE?_sound h_set_CrossAt1) (by decide +kernel) (by decide +kernel) (by decide +kernel) h_ev_CrossAt1 m
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CrossNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CrossNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\X"
-       [.name "Procs", .name "Procs"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op "\\X" [.name "Procs", .name "Procs"]) h_v_CrossAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op "\\X" [.name "Procs", .name "Procs"]) h_v_CrossAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CrossNext", .name "vars"]]], .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CrossNext", .name "vars"]]], .bind (.all) "p" (.op "\\X" [.name "Procs", .name "Procs"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op "\\X" [.name "Procs", .name "Procs"]) h_v_CrossAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op "\\X" [.name "Procs", .name "Procs"]) h_v_CrossAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_CrossAt1 _).2 (Cross_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_CrossAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
 set_option maxHeartbeats 4000000 in
@@ -1636,21 +852,7 @@ theorem Range_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
     (h_ok : modOk? fragKinds [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"] [] [] = true)
     (h_set_RangeAt1 : setE? fragKinds (opsOf (timeless temporals D) []) [] (.op ".." [.int 1, .name "N"]) = true)
     (h_ev_RangeAt1 : (tie Oracle.exec (modWorld [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"]) n).ev (.mk [] none true) [] (.op ".." [.int 1, .name "N"]) = .ok (.set vs_RangeAt1)) :
-    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op
-  "=>"
-  [.name "RangeSpec",
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op "=>" [.name "RangeSpec", .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("Procs", v0), ("N", v1)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("Procs", v0), ("N", v1)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("Procs", v0), ("N", v1)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1679,41 +881,7 @@ theorem Range_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
       unfold S; rw [← hκ]
       exact den_set_of_ev (T := temporals) h hι h_ok (setE?_sound h_set_RangeAt1) (by decide +kernel) (by decide +kernel) (by decide +kernel) h_ev_RangeAt1 m
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "RangeNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "RangeNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op ".." [.int 1, .name "N"])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op ".." [.int 1, .name "N"]) h_v_RangeAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op ".." [.int 1, .name "N"]) h_v_RangeAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "RangeNext", .name "vars"]]], .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "RangeNext", .name "vars"]]], .bind (.all) "p" (.op ".." [.int 1, .name "N"]) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .op ".." [.int 1, .name "N"]) h_v_RangeAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .op ".." [.int 1, .name "N"]) h_v_RangeAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_RangeAt1 _).2 (Range_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_RangeAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
 set_option maxHeartbeats 4000000 in
@@ -1741,16 +909,8 @@ theorem Filt_qed {U : Type} (M : Model U) (c : Consts U)
     (h_Filt_13 : ∀ s t, M.holds (M.den (S M c) claim_Filt_13 { cur := s, nxt := t })) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "FiltNext", .name "vars"]) (stepAt b k))) →
-      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) := by
+      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) := by
   sorry
 
 /-- Filt, of its steps, in the module's definitions. -/
@@ -1758,16 +918,8 @@ theorem Filt_steps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "FiltNext", .name "vars"]) (stepAt b k))) →
-      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) :=
+      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) :=
   (Filt_qed M c h hA (Filt_11 M c h hA) (Filt_12 M c h hA) (Filt_13 M c h hA))
 
 /-- Filt, in the module as written. -/
@@ -1775,21 +927,9 @@ theorem Filt_holds {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
       (ltlBox (sem M c (.op "[A]_" [.name "FiltNext", .name "vars"]))).Sat (stepI M) b →
-      (∀ u, (∀ m, M.holds (M.mem u (sem M c (.bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) m))) → (ltlWF M (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars"))).Sat (stepI M) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (sem M c (.bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) m))) → (ltlLeadsTo (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"])) (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]))).Sat (stepI M) b := by
-  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "FiltNext", .name "vars"]) (by decide +kernel), sem_eq M c (.bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) (by decide +kernel)]
+      (∀ u, (∀ m, M.holds (M.mem u (sem M c (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) m))) → (ltlWF M (M.den (("p", .exp fun _ => u) :: S M c) (.op "Noop" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars"))).Sat (stepI M) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (sem M c (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) m))) → (ltlLeadsTo (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"])) (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]))).Sat (stepI M) b := by
+  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "FiltNext", .name "vars"]) (by decide +kernel), sem_eq M c (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Filt_steps M c h hA
 
 /-- Filt, of the formula `toLtl` writes of it in a context of the module's
@@ -1799,30 +939,12 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Filt_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (v0 v1 : Val) (vs_FiltAt1 : List Val) (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool))
-    (h_v_FiltAt1 : (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled).ev .empty [] (.bind   (.filter)   "q"   (.name "Procs")   (.op "#" [.name "q", .int 0])) = .ok (.set vs_FiltAt1))
+    (h_v_FiltAt1 : (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled).ev .empty [] (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) = .ok (.set vs_FiltAt1))
     (hι : M.Fresh ι)
     (h_ok : modOk? fragKinds [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"] [] [] = true)
-    (h_set_FiltAt1 : setE? fragKinds (opsOf (timeless temporals D) []) [] (.bind   (.filter)   "q"   (.name "Procs")   (.op "#" [.name "q", .int 0])) = true)
-    (h_ev_FiltAt1 : (tie Oracle.exec (modWorld [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"]) n).ev (.mk [] none true) [] (.bind   (.filter)   "q"   (.name "Procs")   (.op "#" [.name "q", .int 0])) = .ok (.set vs_FiltAt1)) :
-    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op
-  "=>"
-  [.name "FiltSpec",
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]) 0 = .ok f ∧
+    (h_set_FiltAt1 : setE? fragKinds (opsOf (timeless temporals D) []) [] (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) = true)
+    (h_ev_FiltAt1 : (tie Oracle.exec (modWorld [("Procs", v0), ("N", v1)] (timeless temporals D) ["done"]) n).ev (.mk [] none true) [] (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) = .ok (.set vs_FiltAt1)) :
+    ∃ f, toLtl (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled) [] true (.op "=>" [.name "FiltSpec", .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("Procs", v0), ("N", v1)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("Procs", v0), ("N", v1)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("Procs", v0), ("N", v1)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1846,62 +968,12 @@ theorem Filt_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String �
   have lk_in : ∀ x w y, (y == x) = false → (modWorld [("Procs", v0), ("N", v1)] D ["done"]).defs.lookup y = none →
       (toLtlWorld [("Procs", v0), ("N", v1)] n states enabled).lookup [(x, .val w)] y = none :=
     fun x w y hy h => by simp [Ctx.lookup, List.lookup, hy, hd, h]
-  have hA_FiltAt1 : ∀ m, M.den (S M c) (.bind   (.filter)   "q"   (.name "Procs")   (.op "#" [.name "q", .int 0])) m = M.ofVal ι (.set vs_FiltAt1) :=
+  have hA_FiltAt1 : ∀ m, M.den (S M c) (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) m = M.ofVal ι (.set vs_FiltAt1) :=
     fun m => by
       unfold S; rw [← hκ]
       exact den_set_of_ev (T := temporals) h hι h_ok (setE?_sound h_set_FiltAt1) (by decide +kernel) (by decide +kernel) (by decide +kernel) h_ev_FiltAt1 m
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "FiltNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "FiltNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.bind
-       (.filter)
-       "q"
-       (.name "Procs")
-       (.op "#" [.name "q", .int 0]))
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) h_v_FiltAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .bind
-  (.filter)
-  "q"
-  (.name "Procs")
-  (.op "#" [.name "q", .int 0])) h_v_FiltAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "FiltNext", .name "vars"]]], .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "FiltNext", .name "vars"]]], .bind (.all) "p" (.bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) (.op "WF_" [.name "vars", .op "Noop" [.name "p"]])]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.left (by decide) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h))))) (writes_all (x := "p") (s := .bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) h_v_FiltAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_wf_den (Δ := ("p", .exp fun _ => M.ofVal ι w) :: S M c) (S_none M c "ENABLED" (by decide +kernel)) (S_none M c "<<A>>_" (by decide +kernel)) (hr_in [("p", .val w)]) rfl rfl (lk_in "p" w "ENABLED" rfl rfl) (lk_in "p" w "<<A>>_" rfl rfl))))) (writes_all (x := "p") (s := .bind (.filter) "q" (.name "Procs") (.op "#" [.name "q", .int 0])) h_v_FiltAt1 (temporal_all calm_world (by decide +kernel) (by decide) 64) (fun w _ => writes_leadsTo (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (temporal_calm_values calm_world (Temporal.values_cons Temporal.values_nil _ _) (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr_in _ _ (fun _ h => by simp at h))))))
     (by decide) (fun b ⟨⟨H0, Hb⟩, F0⟩ => fun w hw => leadsTo_sat.2 ((forall_set h ι hA_FiltAt1 _).2 (Filt_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb) ((forall_set h ι hA_FiltAt1 _).1 (fun w hw => wf_sat.1 (F0 w hw)))) w hw))
 
 end FairInlineBad

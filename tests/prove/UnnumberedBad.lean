@@ -289,39 +289,15 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>. x \in S -/
 def claim_Two_1 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- <1>. x \notin S -/
 def claim_Two_1_u2 : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\notin" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\notin" [.name "x", .name "S"]))
 
 /-- <1> QED of THEOREM \A S : \A x \in S : x \in S -/
 def claim_Two_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "x"
-    (.name "S")
-    (.op "\\in" [.name "x", .name "S"]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "x" (.name "S") (.op "\\in" [.name "x", .name "S"]))
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

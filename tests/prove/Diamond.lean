@@ -20,16 +20,7 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Sides", [], .op
-  "/\\"
-  [.op
-     "="
-     [.name "Low",
-      .op "+" [.name "Two", .int 1]],
-   .op
-     "="
-     [.name "High",
-      .op "Double" [.name "Two"]]])] }
+      ("Sides", [], .op "/\\" [.op "=" [.name "Low", .op "+" [.name "Two", .int 1]], .op "=" [.name "High", .op "Double" [.name "Two"]]])] }
 
 def mods : List Module := [
   { name := "DiamondA", extends_ := ["DiamondC"], consts := [], vars := [],
@@ -84,16 +75,7 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
-  ("Sides", [], .op
-  "/\\"
-  [.op
-     "="
-     [.name "Low",
-      .op "+" [.name "Two", .int 1]],
-   .op
-     "="
-     [.name "High",
-      .op "Double" [.name "Two"]]])]
+  ("Sides", [], .op "/\\" [.op "=" [.name "Low", .op "+" [.name "Two", .int 1]], .op "=" [.name "High", .op "Double" [.name "Two"]]])]
 
 def ok (e : Expr) : Bool := true
 
@@ -167,16 +149,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Sides == Low = Two + 1 /\ High = Double(Two) -/
 theorem «lookup_Sides» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Sides" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.name "Low",
-      .op "+" [.name "Two", .int 1]],
-   .op
-     "="
-     [.name "High",
-      .op "Double" [.name "Two"]]]))) :=
+    (S M c).lookup "Sides" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "Low", .op "+" [.name "Two", .int 1]], .op "=" [.name "High", .op "Double" [.name "Two"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -382,16 +355,7 @@ theorem none_4 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM Low = Two + 1 /\ High = Double(Two) -/
 def claim_Sides : Expr :=
-  .op
-  "/\\"
-  [.op
-     "="
-     [.name "Low",
-      .op "+" [.name "Two", .int 1]],
-   .op
-     "="
-     [.name "High",
-      .op "Double" [.name "Two"]]]
+  .op "/\\" [.op "=" [.name "Low", .op "+" [.name "Two", .int 1]], .op "=" [.name "High", .op "Double" [.name "Two"]]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

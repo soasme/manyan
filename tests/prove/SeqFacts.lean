@@ -19,62 +19,17 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("TypeOK", [], .op
-  "\\in"
-  [.name "q", .op "Seq" [.name "S"]]),
+      ("TypeOK", [], .op "\\in" [.name "q", .op "Seq" [.name "S"]]),
       ("Init", [], .op "=" [.name "q", .op "<<>>" []]),
-      ("Push", [], .bind
-  (.ex)
-  "x"
-  (.name "S")
-  (.op
-    "="
-    [.op "'" [.name "q"],
-     .op "Append" [.name "q", .name "x"]])),
-      ("Pop", [], .op
-  "/\\"
-  [.op "#" [.name "q", .op "<<>>" []],
-   .op
-     "="
-     [.op "'" [.name "q"],
-      .op "Tail" [.name "q"]]]),
+      ("Push", [], .bind (.ex) "x" (.name "S") (.op "=" [.op "'" [.name "q"], .op "Append" [.name "q", .name "x"]])),
+      ("Pop", [], .op "/\\" [.op "#" [.name "q", .op "<<>>" []], .op "=" [.op "'" [.name "q"], .op "Tail" [.name "q"]]]),
       ("Next", [], .op "\\/" [.name "Push", .name "Pop"]),
       ("Start", [], .op "=>" [.name "Init", .name "TypeOK"]),
-      ("Step", [], .op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Next"],
-   .op "'" [.name "TypeOK"]]),
-      ("Top", [], .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "#" [.name "q", .op "<<>>" []]],
-   .op
-     "\\in"
-     [.op "Head" [.name "q"], .name "S"]]),
-      ("Count", [], .op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "\\in"
-     [.op "Len" [.name "q"], .name "Nat"]]),
-      ("Grows", [], .op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Push"],
-   .op
-     "="
-     [.op "Len" [.op "'" [.name "q"]],
-      .op
-        "+"
-        [.op "Len" [.name "q"], .int 1]]]),
-      ("Joined", [], .op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "\\in"
-     [.op "\\o" [.name "q", .name "q"],
-      .op "Seq" [.name "S"]]])] }
+      ("Step", [], .op "=>" [.op "/\\" [.name "TypeOK", .name "Next"], .op "'" [.name "TypeOK"]]),
+      ("Top", [], .op "=>" [.op "/\\" [.name "TypeOK", .op "#" [.name "q", .op "<<>>" []]], .op "\\in" [.op "Head" [.name "q"], .name "S"]]),
+      ("Count", [], .op "=>" [.name "TypeOK", .op "\\in" [.op "Len" [.name "q"], .name "Nat"]]),
+      ("Grows", [], .op "=>" [.op "/\\" [.name "TypeOK", .name "Push"], .op "=" [.op "Len" [.op "'" [.name "q"]], .op "+" [.op "Len" [.name "q"], .int 1]]]),
+      ("Joined", [], .op "=>" [.name "TypeOK", .op "\\in" [.op "\\o" [.name "q", .name "q"], .op "Seq" [.name "S"]]])] }
 
 def mods : List Module := [
   ]
@@ -131,9 +86,7 @@ theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = t
 
 /-- TypeOK == q \in Seq(S) -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "\\in"
-  [.name "q", .op "Seq" [.name "S"]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "\\in" [.name "q", .op "Seq" [.name "S"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 0) rfl)
     (by decide +kernel)
 
@@ -145,26 +98,13 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Push == \E x \in S : q' = Append(q, x) -/
 theorem «lookup_Push» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Push" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "x"
-  (.name "S")
-  (.op
-    "="
-    [.op "'" [.name "q"],
-     .op "Append" [.name "q", .name "x"]])))) :=
+    (S M c).lookup "Push" = some (.exp (M.den (S M c) (.bind (.ex) "x" (.name "S") (.op "=" [.op "'" [.name "q"], .op "Append" [.name "q", .name "x"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
 /-- Pop == q # <<>> /\ q' = Tail(q) -/
 theorem «lookup_Pop» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Pop" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op "#" [.name "q", .op "<<>>" []],
-   .op
-     "="
-     [.op "'" [.name "q"],
-      .op "Tail" [.name "q"]]]))) :=
+    (S M c).lookup "Pop" = some (.exp (M.den (S M c) (.op "/\\" [.op "#" [.name "q", .op "<<>>" []], .op "=" [.op "'" [.name "q"], .op "Tail" [.name "q"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
@@ -182,61 +122,31 @@ theorem «lookup_Start» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Step == TypeOK /\ Next => TypeOK' -/
 theorem «lookup_Step» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Step" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Next"],
-   .op "'" [.name "TypeOK"]]))) :=
+    (S M c).lookup "Step" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "TypeOK", .name "Next"], .op "'" [.name "TypeOK"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Top == TypeOK /\ q # <<>> => Head(q) \in S -/
 theorem «lookup_Top» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Top" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "#" [.name "q", .op "<<>>" []]],
-   .op
-     "\\in"
-     [.op "Head" [.name "q"], .name "S"]]))) :=
+    (S M c).lookup "Top" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "TypeOK", .op "#" [.name "q", .op "<<>>" []]], .op "\\in" [.op "Head" [.name "q"], .name "S"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Count == TypeOK => Len(q) \in Nat -/
 theorem «lookup_Count» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Count" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "\\in"
-     [.op "Len" [.name "q"], .name "Nat"]]))) :=
+    (S M c).lookup "Count" = some (.exp (M.den (S M c) (.op "=>" [.name "TypeOK", .op "\\in" [.op "Len" [.name "q"], .name "Nat"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Grows == TypeOK /\ Push => Len(q') = Len(q) + 1 -/
 theorem «lookup_Grows» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Grows" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Push"],
-   .op
-     "="
-     [.op "Len" [.op "'" [.name "q"]],
-      .op
-        "+"
-        [.op "Len" [.name "q"], .int 1]]]))) :=
+    (S M c).lookup "Grows" = some (.exp (M.den (S M c) (.op "=>" [.op "/\\" [.name "TypeOK", .name "Push"], .op "=" [.op "Len" [.op "'" [.name "q"]], .op "+" [.op "Len" [.name "q"], .int 1]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Joined == TypeOK => q \o q \in Seq(S) -/
 theorem «lookup_Joined» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Joined" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "\\in"
-     [.op "\\o" [.name "q", .name "q"],
-      .op "Seq" [.name "S"]]]))) :=
+    (S M c).lookup "Joined" = some (.exp (M.den (S M c) (.op "=>" [.name "TypeOK", .op "\\in" [.op "\\o" [.name "q", .name "q"], .op "Seq" [.name "S"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
@@ -506,53 +416,23 @@ def claim_Start : Expr :=
 
 /-- THEOREM TypeOK /\ Next => TypeOK' -/
 def claim_Step : Expr :=
-  .op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Next"],
-   .op "'" [.name "TypeOK"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .name "Next"], .op "'" [.name "TypeOK"]]
 
 /-- THEOREM TypeOK /\ q # <<>> => Head(q) \in S -/
 def claim_Top : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "TypeOK",
-      .op "#" [.name "q", .op "<<>>" []]],
-   .op
-     "\\in"
-     [.op "Head" [.name "q"], .name "S"]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .op "#" [.name "q", .op "<<>>" []]], .op "\\in" [.op "Head" [.name "q"], .name "S"]]
 
 /-- THEOREM TypeOK => Len(q) \in Nat -/
 def claim_Count : Expr :=
-  .op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "\\in"
-     [.op "Len" [.name "q"], .name "Nat"]]
+  .op "=>" [.name "TypeOK", .op "\\in" [.op "Len" [.name "q"], .name "Nat"]]
 
 /-- THEOREM TypeOK /\ Push => Len(q') = Len(q) + 1 -/
 def claim_Grows : Expr :=
-  .op
-  "=>"
-  [.op "/\\" [.name "TypeOK", .name "Push"],
-   .op
-     "="
-     [.op "Len" [.op "'" [.name "q"]],
-      .op
-        "+"
-        [.op "Len" [.name "q"], .int 1]]]
+  .op "=>" [.op "/\\" [.name "TypeOK", .name "Push"], .op "=" [.op "Len" [.op "'" [.name "q"]], .op "+" [.op "Len" [.name "q"], .int 1]]]
 
 /-- THEOREM TypeOK => q \o q \in Seq(S) -/
 def claim_Joined : Expr :=
-  .op
-  "=>"
-  [.name "TypeOK",
-   .op
-     "\\in"
-     [.op "\\o" [.name "q", .name "q"],
-      .op "Seq" [.name "S"]]]
+  .op "=>" [.name "TypeOK", .op "\\in" [.op "\\o" [.name "q", .name "q"], .op "Seq" [.name "S"]]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

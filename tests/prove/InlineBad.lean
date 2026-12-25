@@ -28,10 +28,7 @@ def m : Module :=
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true),
       ("K", [], .int 1),
-      ("Sides", [], .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]])] }
+      ("Sides", [], .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]])] }
 
 def mods : List Module := [
   { name := "InlineA", extends_ := ["Naturals"], consts := [], vars := [],
@@ -74,10 +71,7 @@ def mods : List Module := [
       ("Double", ["n"], .op "*" [.name "n", .name "Two"]),
       ("Low", [], .op "+" [.name "Two", .int 1]),
       ("High", [], .op "Double" [.name "Two"]),
-      ("Sum", [], .op
-  "+"
-  [.op "+" [.name "Low", .name "High"],
-   .name "K"])] }]
+      ("Sum", [], .op "+" [.op "+" [.name "Low", .name "High"], .name "K"])] }]
 
 /-- The module as written, and the modules it uses: `m` and `mods` are these
 with what each extends written in place of its `EXTENDS`, as flattening them
@@ -89,10 +83,7 @@ def m0 : Module :=
     assumes := [],
     defs := [
       ("K", [], .int 1),
-      ("Sides", [], .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]])] }
+      ("Sides", [], .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]])] }
 
 def mods0 : List Module := [
   { name := "InlineA", extends_ := ["InlineC"], consts := [], vars := [],
@@ -127,10 +118,7 @@ def mods0 : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ("Sum", [], .op
-  "+"
-  [.op "+" [.name "Low", .name "High"],
-   .name "K"])] }]
+      ("Sum", [], .op "+" [.op "+" [.name "Low", .name "High"], .name "K"])] }]
 
 theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
 
@@ -174,14 +162,8 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("I!Double", ["n"], .op "*" [.name "n", .name "I!Two"]),
   ("I!Low", [], .op "+" [.name "I!Two", .int 1]),
   ("I!High", [], .op "I!Double" [.name "I!Two"]),
-  ("I!Sum", [], .op
-  "+"
-  [.op "+" [.name "I!Low", .name "I!High"],
-   .name "I!$K"]),
-  ("Sides", [], .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]])]
+  ("I!Sum", [], .op "+" [.op "+" [.name "I!Low", .name "I!High"], .name "I!$K"]),
+  ("Sides", [], .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]])]
 
 /-- An expression that names none of the names the flattening makes. -/
 def bad : List _root_.String := ["I!$K"]
@@ -342,19 +324,13 @@ theorem «lookup_I!High» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- I!Sum == ? -/
 theorem «lookup_I!Sum» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "I!Sum" = some (.exp (M.den (S M c) (.op
-  "+"
-  [.op "+" [.name "I!Low", .name "I!High"],
-   .name "I!$K"]))) :=
+    (S M c).lookup "I!Sum" = some (.exp (M.den (S M c) (.op "+" [.op "+" [.name "I!Low", .name "I!High"], .name "I!$K"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- Sides == I!Sum = Low + High -/
 theorem «lookup_Sides» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Sides" = some (.exp (M.den (S M c) (.op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]]))) :=
+    (S M c).lookup "Sides" = some (.exp (M.den (S M c) (.op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
@@ -556,10 +532,7 @@ theorem none_3 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM I!Sum = Low + High -/
 def claim_Sides : Expr :=
-  .op
-  "="
-  [.name "I!Sum",
-   .op "+" [.name "Low", .name "High"]]
+  .op "=" [.name "I!Sum", .op "+" [.name "Low", .name "High"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

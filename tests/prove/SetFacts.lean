@@ -19,192 +19,16 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("Init", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.name "st",
-         .bind
-           (.fcn)
-           "p"
-           (.name "P")
-           (.str "idle")],
-      .op "=" [.name "msg", .op "{}" []]],
-   .op
-     "="
-     [.name "f",
-      .bind
-        (.fcn)
-        "p"
-        (.name "P")
-        (.record
-          [("v", .name "V"), ("seen", .op "{}" [])])]]),
-      ("TypeOK", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.name "st",
-         .op
-           "->"
-           [.name "P",
-            .op
-              "{}"
-              [.str "idle", .str "busy"]]],
-      .op
-        "\\subseteq"
-        [.name "msg",
-         .op
-           "\\X"
-           [.name "P",
-            .op "{}" [.name "V"]]]],
-   .op
-     "\\in"
-     [.name "f",
-      .op
-        "->"
-        [.name "P",
-         .recordSet
-           [("v", .op "{}" [.name "V"]),
-            ("seen", .op "SUBSET" [.name "P"])]]]]),
-      ("CantorIn", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "g"
-    (.op
-      "->"
-      [.name "S", .op "SUBSET" [.name "S"]])
-    (.op
-      "\\in"
-      [.bind
-         (.filter)
-         "x"
-         (.name "S")
-         (.op
-           "\\notin"
-           [.name "x",
-            .op
-              "app"
-              [.name "g", .name "x"]]),
-       .op "SUBSET" [.name "S"]]))),
-      ("CantorNe", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "g"
-    (.op
-      "->"
-      [.name "S", .op "SUBSET" [.name "S"]])
-    (.bind
-      (.all)
-      "x"
-      (.name "S")
-      (.op
-        "#"
-        [.op "app" [.name "g", .name "x"],
-         .bind
-           (.filter)
-           "z"
-           (.name "S")
-           (.op
-             "\\notin"
-             [.name "z",
-              .op
-                "app"
-                [.name "g", .name "z"]])])))),
-      ("NotAll", [], .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "z"
-       (.name "S")
-       (.op "\\notin" [.name "z", .name "z"]),
-     .name "S"])),
+      ("Init", [], .op "/\\" [.op "/\\" [.op "=" [.name "st", .bind (.fcn) "p" (.name "P") (.str "idle")], .op "=" [.name "msg", .op "{}" []]], .op "=" [.name "f", .bind (.fcn) "p" (.name "P") (.record [("v", .name "V"), ("seen", .op "{}" [])])]]),
+      ("TypeOK", [], .op "/\\" [.op "/\\" [.op "\\in" [.name "st", .op "->" [.name "P", .op "{}" [.str "idle", .str "busy"]]], .op "\\subseteq" [.name "msg", .op "\\X" [.name "P", .op "{}" [.name "V"]]]], .op "\\in" [.name "f", .op "->" [.name "P", .recordSet [("v", .op "{}" [.name "V"]), ("seen", .op "SUBSET" [.name "P"])]]]]),
+      ("CantorIn", [], .bind (.all) "S" (.name "$any") (.bind (.all) "g" (.op "->" [.name "S", .op "SUBSET" [.name "S"]]) (.op "\\in" [.bind (.filter) "x" (.name "S") (.op "\\notin" [.name "x", .op "app" [.name "g", .name "x"]]), .op "SUBSET" [.name "S"]]))),
+      ("CantorNe", [], .bind (.all) "S" (.name "$any") (.bind (.all) "g" (.op "->" [.name "S", .op "SUBSET" [.name "S"]]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "g", .name "x"], .bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .op "app" [.name "g", .name "z"]])])))),
+      ("NotAll", [], .bind (.all) "S" (.name "$any") (.op "\\notin" [.bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .name "z"]), .name "S"])),
       ("Types", [], .op "=>" [.name "Init", .name "TypeOK"]),
-      ("Pairs", [], .bind
-  (.all)
-  "a"
-  (.name "P")
-  (.bind
-    (.all)
-    "b"
-    (.name "P")
-    (.op
-      "/\\"
-      [.op
-         "/\\"
-         [.op
-            "\\in"
-            [.op
-               "<<>>"
-               [.name "a", .name "b"],
-             .op
-               "\\X"
-               [.name "P", .name "P"]],
-          .op
-            "="
-            [.op
-               "app"
-               [.op
-                  "<<>>"
-                  [.name "a", .name "b"],
-                .int 1],
-             .name "a"]],
-       .op
-         "="
-         [.op
-            "app"
-            [.op
-               "<<>>"
-               [.name "a", .name "b"],
-             .int 2],
-          .name "b"]]))),
-      ("Union", [], .bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "\\in"
-    [.name "x",
-     .op "UNION" [.op "{}" [.name "P"]]])),
-      ("Meet", [], .bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "/\\"
-    [.op
-       "\\in"
-       [.name "x",
-        .op "\\cap" [.name "P", .name "P"]],
-     .op
-       "\\notin"
-       [.name "x",
-        .op "\\" [.name "P", .name "P"]]])),
-      ("Image", [], .bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "\\in"
-    [.op "<<>>" [.name "x"],
-     .bind
-       (.map)
-       "y"
-       (.name "P")
-       (.op "<<>>" [.name "y"])]))] }
+      ("Pairs", [], .bind (.all) "a" (.name "P") (.bind (.all) "b" (.name "P") (.op "/\\" [.op "/\\" [.op "\\in" [.op "<<>>" [.name "a", .name "b"], .op "\\X" [.name "P", .name "P"]], .op "=" [.op "app" [.op "<<>>" [.name "a", .name "b"], .int 1], .name "a"]], .op "=" [.op "app" [.op "<<>>" [.name "a", .name "b"], .int 2], .name "b"]]))),
+      ("Union", [], .bind (.all) "x" (.name "P") (.op "\\in" [.name "x", .op "UNION" [.op "{}" [.name "P"]]])),
+      ("Meet", [], .bind (.all) "x" (.name "P") (.op "/\\" [.op "\\in" [.name "x", .op "\\cap" [.name "P", .name "P"]], .op "\\notin" [.name "x", .op "\\" [.name "P", .name "P"]]])),
+      ("Image", [], .bind (.all) "x" (.name "P") (.op "\\in" [.op "<<>>" [.name "x"], .bind (.map) "y" (.name "P") (.op "<<>>" [.name "y"])]))] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -288,139 +112,31 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Init == st = [p \in P |-> "idle"] /\ msg = {} /\ f = [p \in P |-> [v |-> V, seen |-> {}]] -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.name "st",
-         .bind
-           (.fcn)
-           "p"
-           (.name "P")
-           (.str "idle")],
-      .op "=" [.name "msg", .op "{}" []]],
-   .op
-     "="
-     [.name "f",
-      .bind
-        (.fcn)
-        "p"
-        (.name "P")
-        (.record
-          [("v", .name "V"), ("seen", .op "{}" [])])]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "=" [.name "st", .bind (.fcn) "p" (.name "P") (.str "idle")], .op "=" [.name "msg", .op "{}" []]], .op "=" [.name "f", .bind (.fcn) "p" (.name "P") (.record [("v", .name "V"), ("seen", .op "{}" [])])]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- TypeOK == st \in [P -> {"idle", "busy"}] /\ msg \subseteq P \X {V} /\ f \in [P -> [v : {V}, seen : SUBSET P]] -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.name "st",
-         .op
-           "->"
-           [.name "P",
-            .op
-              "{}"
-              [.str "idle", .str "busy"]]],
-      .op
-        "\\subseteq"
-        [.name "msg",
-         .op
-           "\\X"
-           [.name "P",
-            .op "{}" [.name "V"]]]],
-   .op
-     "\\in"
-     [.name "f",
-      .op
-        "->"
-        [.name "P",
-         .recordSet
-           [("v", .op "{}" [.name "V"]),
-            ("seen", .op "SUBSET" [.name "P"])]]]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "\\in" [.name "st", .op "->" [.name "P", .op "{}" [.str "idle", .str "busy"]]], .op "\\subseteq" [.name "msg", .op "\\X" [.name "P", .op "{}" [.name "V"]]]], .op "\\in" [.name "f", .op "->" [.name "P", .recordSet [("v", .op "{}" [.name "V"]), ("seen", .op "SUBSET" [.name "P"])]]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- CantorIn == \A S : \A g \in [S -> (SUBSET S)] : {x \in S : x \notin g[x]} \in SUBSET S -/
 theorem «lookup_CantorIn» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CantorIn" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "g"
-    (.op
-      "->"
-      [.name "S", .op "SUBSET" [.name "S"]])
-    (.op
-      "\\in"
-      [.bind
-         (.filter)
-         "x"
-         (.name "S")
-         (.op
-           "\\notin"
-           [.name "x",
-            .op
-              "app"
-              [.name "g", .name "x"]]),
-       .op "SUBSET" [.name "S"]]))))) :=
+    (S M c).lookup "CantorIn" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.bind (.all) "g" (.op "->" [.name "S", .op "SUBSET" [.name "S"]]) (.op "\\in" [.bind (.filter) "x" (.name "S") (.op "\\notin" [.name "x", .op "app" [.name "g", .name "x"]]), .op "SUBSET" [.name "S"]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- CantorNe == \A S : \A g \in [S -> (SUBSET S)] : \A x \in S : g[x] # {z \in S : z \notin g[z]} -/
 theorem «lookup_CantorNe» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CantorNe" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "g"
-    (.op
-      "->"
-      [.name "S", .op "SUBSET" [.name "S"]])
-    (.bind
-      (.all)
-      "x"
-      (.name "S")
-      (.op
-        "#"
-        [.op "app" [.name "g", .name "x"],
-         .bind
-           (.filter)
-           "z"
-           (.name "S")
-           (.op
-             "\\notin"
-             [.name "z",
-              .op
-                "app"
-                [.name "g", .name "z"]])])))))) :=
+    (S M c).lookup "CantorNe" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.bind (.all) "g" (.op "->" [.name "S", .op "SUBSET" [.name "S"]]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "g", .name "x"], .bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .op "app" [.name "g", .name "z"]])])))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- NotAll == \A S : {z \in S : z \notin z} \notin S -/
 theorem «lookup_NotAll» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "NotAll" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "z"
-       (.name "S")
-       (.op "\\notin" [.name "z", .name "z"]),
-     .name "S"])))) :=
+    (S M c).lookup "NotAll" = some (.exp (M.den (S M c) (.bind (.all) "S" (.name "$any") (.op "\\notin" [.bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .name "z"]), .name "S"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -432,93 +148,25 @@ theorem «lookup_Types» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Pairs == \A a \in P : \A b \in P : <<a, b>> \in P \X P /\ <<a, b>>[1] = a /\ <<a, b>>[2] = b -/
 theorem «lookup_Pairs» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Pairs" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "a"
-  (.name "P")
-  (.bind
-    (.all)
-    "b"
-    (.name "P")
-    (.op
-      "/\\"
-      [.op
-         "/\\"
-         [.op
-            "\\in"
-            [.op
-               "<<>>"
-               [.name "a", .name "b"],
-             .op
-               "\\X"
-               [.name "P", .name "P"]],
-          .op
-            "="
-            [.op
-               "app"
-               [.op
-                  "<<>>"
-                  [.name "a", .name "b"],
-                .int 1],
-             .name "a"]],
-       .op
-         "="
-         [.op
-            "app"
-            [.op
-               "<<>>"
-               [.name "a", .name "b"],
-             .int 2],
-          .name "b"]]))))) :=
+    (S M c).lookup "Pairs" = some (.exp (M.den (S M c) (.bind (.all) "a" (.name "P") (.bind (.all) "b" (.name "P") (.op "/\\" [.op "/\\" [.op "\\in" [.op "<<>>" [.name "a", .name "b"], .op "\\X" [.name "P", .name "P"]], .op "=" [.op "app" [.op "<<>>" [.name "a", .name "b"], .int 1], .name "a"]], .op "=" [.op "app" [.op "<<>>" [.name "a", .name "b"], .int 2], .name "b"]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Union == \A x \in P : x \in UNION {P} -/
 theorem «lookup_Union» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Union" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "\\in"
-    [.name "x",
-     .op "UNION" [.op "{}" [.name "P"]]])))) :=
+    (S M c).lookup "Union" = some (.exp (M.den (S M c) (.bind (.all) "x" (.name "P") (.op "\\in" [.name "x", .op "UNION" [.op "{}" [.name "P"]]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- Meet == \A x \in P : x \in P \cap P /\ x \notin P \ P -/
 theorem «lookup_Meet» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Meet" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "/\\"
-    [.op
-       "\\in"
-       [.name "x",
-        .op "\\cap" [.name "P", .name "P"]],
-     .op
-       "\\notin"
-       [.name "x",
-        .op "\\" [.name "P", .name "P"]]])))) :=
+    (S M c).lookup "Meet" = some (.exp (M.den (S M c) (.bind (.all) "x" (.name "P") (.op "/\\" [.op "\\in" [.name "x", .op "\\cap" [.name "P", .name "P"]], .op "\\notin" [.name "x", .op "\\" [.name "P", .name "P"]]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- Image == \A x \in P : <<x>> \in {<<y>> : y \in P} -/
 theorem «lookup_Image» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Image" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "\\in"
-    [.op "<<>>" [.name "x"],
-     .bind
-       (.map)
-       "y"
-       (.name "P")
-       (.op "<<>>" [.name "y"])])))) :=
+    (S M c).lookup "Image" = some (.exp (M.den (S M c) (.bind (.all) "x" (.name "P") (.op "\\in" [.op "<<>>" [.name "x"], .bind (.map) "y" (.name "P") (.op "<<>>" [.name "y"])])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
@@ -796,74 +444,15 @@ theorem none_20 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- THEOREM \A S : \A g \in [S -> (SUBSET S)] : {x \in S : x \notin g[x]} \in SUBSET S -/
 def claim_CantorIn : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "g"
-    (.op
-      "->"
-      [.name "S", .op "SUBSET" [.name "S"]])
-    (.op
-      "\\in"
-      [.bind
-         (.filter)
-         "x"
-         (.name "S")
-         (.op
-           "\\notin"
-           [.name "x",
-            .op
-              "app"
-              [.name "g", .name "x"]]),
-       .op "SUBSET" [.name "S"]]))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "g" (.op "->" [.name "S", .op "SUBSET" [.name "S"]]) (.op "\\in" [.bind (.filter) "x" (.name "S") (.op "\\notin" [.name "x", .op "app" [.name "g", .name "x"]]), .op "SUBSET" [.name "S"]]))
 
 /-- THEOREM \A S : \A g \in [S -> (SUBSET S)] : \A x \in S : g[x] # {z \in S : z \notin g[z]} -/
 def claim_CantorNe : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.bind
-    (.all)
-    "g"
-    (.op
-      "->"
-      [.name "S", .op "SUBSET" [.name "S"]])
-    (.bind
-      (.all)
-      "x"
-      (.name "S")
-      (.op
-        "#"
-        [.op "app" [.name "g", .name "x"],
-         .bind
-           (.filter)
-           "z"
-           (.name "S")
-           (.op
-             "\\notin"
-             [.name "z",
-              .op
-                "app"
-                [.name "g", .name "z"]])])))
+  .bind (.all) "S" (.name "$any") (.bind (.all) "g" (.op "->" [.name "S", .op "SUBSET" [.name "S"]]) (.bind (.all) "x" (.name "S") (.op "#" [.op "app" [.name "g", .name "x"], .bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .op "app" [.name "g", .name "z"]])])))
 
 /-- THEOREM \A S : {z \in S : z \notin z} \notin S -/
 def claim_NotAll : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "\\notin"
-    [.bind
-       (.filter)
-       "z"
-       (.name "S")
-       (.op "\\notin" [.name "z", .name "z"]),
-     .name "S"])
+  .bind (.all) "S" (.name "$any") (.op "\\notin" [.bind (.filter) "z" (.name "S") (.op "\\notin" [.name "z", .name "z"]), .name "S"])
 
 /-- THEOREM Init => TypeOK -/
 def claim_Types : Expr :=
@@ -871,87 +460,19 @@ def claim_Types : Expr :=
 
 /-- THEOREM \A a \in P : \A b \in P : <<a, b>> \in P \X P /\ <<a, b>>[1] = a /\ <<a, b>>[2] = b -/
 def claim_Pairs : Expr :=
-  .bind
-  (.all)
-  "a"
-  (.name "P")
-  (.bind
-    (.all)
-    "b"
-    (.name "P")
-    (.op
-      "/\\"
-      [.op
-         "/\\"
-         [.op
-            "\\in"
-            [.op
-               "<<>>"
-               [.name "a", .name "b"],
-             .op
-               "\\X"
-               [.name "P", .name "P"]],
-          .op
-            "="
-            [.op
-               "app"
-               [.op
-                  "<<>>"
-                  [.name "a", .name "b"],
-                .int 1],
-             .name "a"]],
-       .op
-         "="
-         [.op
-            "app"
-            [.op
-               "<<>>"
-               [.name "a", .name "b"],
-             .int 2],
-          .name "b"]]))
+  .bind (.all) "a" (.name "P") (.bind (.all) "b" (.name "P") (.op "/\\" [.op "/\\" [.op "\\in" [.op "<<>>" [.name "a", .name "b"], .op "\\X" [.name "P", .name "P"]], .op "=" [.op "app" [.op "<<>>" [.name "a", .name "b"], .int 1], .name "a"]], .op "=" [.op "app" [.op "<<>>" [.name "a", .name "b"], .int 2], .name "b"]]))
 
 /-- THEOREM \A x \in P : x \in UNION {P} -/
 def claim_Union : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "\\in"
-    [.name "x",
-     .op "UNION" [.op "{}" [.name "P"]]])
+  .bind (.all) "x" (.name "P") (.op "\\in" [.name "x", .op "UNION" [.op "{}" [.name "P"]]])
 
 /-- THEOREM \A x \in P : x \in P \cap P /\ x \notin P \ P -/
 def claim_Meet : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "/\\"
-    [.op
-       "\\in"
-       [.name "x",
-        .op "\\cap" [.name "P", .name "P"]],
-     .op
-       "\\notin"
-       [.name "x",
-        .op "\\" [.name "P", .name "P"]]])
+  .bind (.all) "x" (.name "P") (.op "/\\" [.op "\\in" [.name "x", .op "\\cap" [.name "P", .name "P"]], .op "\\notin" [.name "x", .op "\\" [.name "P", .name "P"]]])
 
 /-- THEOREM \A x \in P : <<x>> \in {<<y>> : y \in P} -/
 def claim_Image : Expr :=
-  .bind
-  (.all)
-  "x"
-  (.name "P")
-  (.op
-    "\\in"
-    [.op "<<>>" [.name "x"],
-     .bind
-       (.map)
-       "y"
-       (.name "P")
-       (.op "<<>>" [.name "y"])])
+  .bind (.all) "x" (.name "P") (.op "\\in" [.op "<<>>" [.name "x"], .bind (.map) "y" (.name "P") (.op "<<>>" [.name "y"])])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

@@ -30,127 +30,15 @@ def mods : List Module := [
     defs := [
       ("Procs", [], .op ".." [.int 1, .name "N"]),
       ("vars", [], .op "<<>>" [.name "pc", .name "owner"]),
-      ("Init", [], .op
-  "/\\"
-  [.op
-     "="
-     [.name "pc",
-      .bind
-        (.fcn)
-        "p"
-        (.name "Procs")
-        (.str "idle")],
-   .op "=" [.name "owner", .int 0]]),
-      ("Enter", ["p"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "pc", .name "p"],
-            .str "idle"],
-         .op "=" [.name "owner", .int 0]],
-      .op
-        "="
-        [.op "'" [.name "owner"], .name "p"]],
-   .op
-     "="
-     [.op "'" [.name "pc"],
-      .except
-        (.name "pc")
-        [([.name "p"], .str "cs")]]]),
-      ("Exit", ["p"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.op "app" [.name "pc", .name "p"],
-         .str "cs"],
-      .op
-        "="
-        [.op "'" [.name "owner"], .int 0]],
-   .op
-     "="
-     [.op "'" [.name "pc"],
-      .except
-        (.name "pc")
-        [([.name "p"], .str "idle")]]]),
-      ("Next", [], .bind
-  (.ex)
-  "p"
-  (.name "Procs")
-  (.op
-    "\\/"
-    [.op "Enter" [.name "p"],
-     .op "Exit" [.name "p"]])),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]),
-      ("Mutex", [], .bind
-  (.all)
-  "p"
-  (.name "Procs")
-  (.bind
-    (.all)
-    "q"
-    (.name "Procs")
-    (.op
-      "=>"
-      [.op
-         "/\\"
-         [.op
-            "="
-            [.op
-               "app"
-               [.name "pc", .name "p"],
-             .str "cs"],
-          .op
-            "="
-            [.op
-               "app"
-               [.name "pc", .name "q"],
-             .str "cs"]],
-       .op "=" [.name "p", .name "q"]]))),
-      ("TypeOK", [], .op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "pc",
-      .op
-        "->"
-        [.name "Procs",
-         .op "{}" [.str "idle", .str "cs"]]],
-   .op
-     "\\in"
-     [.name "owner",
-      .op
-        "\\cup"
-        [.name "Procs", .op "{}" [.int 0]]]]),
-      ("Inv", [], .op
-  "/\\"
-  [.name "TypeOK",
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "<=>"
-       [.op
-          "="
-          [.op "app" [.name "pc", .name "p"],
-           .str "cs"],
-        .op "=" [.name "owner", .name "p"]])]),
-      ("Safety", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Mutex"]])] },
+      ("Init", [], .op "/\\" [.op "=" [.name "pc", .bind (.fcn) "p" (.name "Procs") (.str "idle")], .op "=" [.name "owner", .int 0]]),
+      ("Enter", ["p"], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "idle"], .op "=" [.name "owner", .int 0]], .op "=" [.op "'" [.name "owner"], .name "p"]], .op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "p"], .str "cs")]]]),
+      ("Exit", ["p"], .op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.op "'" [.name "owner"], .int 0]], .op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "p"], .str "idle")]]]),
+      ("Next", [], .bind (.ex) "p" (.name "Procs") (.op "\\/" [.op "Enter" [.name "p"], .op "Exit" [.name "p"]])),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]),
+      ("Mutex", [], .bind (.all) "p" (.name "Procs") (.bind (.all) "q" (.name "Procs") (.op "=>" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.op "app" [.name "pc", .name "q"], .str "cs"]], .op "=" [.name "p", .name "q"]]))),
+      ("TypeOK", [], .op "/\\" [.op "\\in" [.name "pc", .op "->" [.name "Procs", .op "{}" [.str "idle", .str "cs"]]], .op "\\in" [.name "owner", .op "\\cup" [.name "Procs", .op "{}" [.int 0]]]]),
+      ("Inv", [], .op "/\\" [.name "TypeOK", .bind (.all) "p" (.name "Procs") (.op "<=>" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.name "owner", .name "p"]])]),
+      ("Safety", [], .op "=>" [.name "Spec", .op "[]" [.name "Mutex"]])] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -165,30 +53,8 @@ def mods : List Module := [
     assumes := [],
     defs := [
       ("Init", [], .op "=" [.name "locked", .bool false]),
-      ("Next", [], .op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "~" [.name "locked"],
-      .op
-        "="
-        [.op "'" [.name "locked"],
-         .bool true]],
-   .op
-     "/\\"
-     [.name "locked",
-      .op
-        "="
-        [.op "'" [.name "locked"],
-         .bool false]]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "locked"]]])] }]
+      ("Next", [], .op "\\/" [.op "/\\" [.op "~" [.name "locked"], .op "=" [.op "'" [.name "locked"], .bool true]], .op "/\\" [.name "locked", .op "=" [.op "'" [.name "locked"], .bool false]]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "locked"]]])] }]
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := ["N"]
@@ -218,153 +84,19 @@ def D : List (_root_.String × List _root_.String × Expr) := [
   ("Zenon", [], .bool true),
   ("Procs", [], .op ".." [.int 1, .name "N"]),
   ("vars", [], .op "<<>>" [.name "pc", .name "owner"]),
-  ("Init", [], .op
-  "/\\"
-  [.op
-     "="
-     [.name "pc",
-      .bind
-        (.fcn)
-        "p"
-        (.name "Procs")
-        (.str "idle")],
-   .op "=" [.name "owner", .int 0]]),
-  ("Enter", ["p"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "pc", .name "p"],
-            .str "idle"],
-         .op "=" [.name "owner", .int 0]],
-      .op
-        "="
-        [.op "'" [.name "owner"], .name "p"]],
-   .op
-     "="
-     [.op "'" [.name "pc"],
-      .except
-        (.name "pc")
-        [([.name "p"], .str "cs")]]]),
-  ("Exit", ["p"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.op "app" [.name "pc", .name "p"],
-         .str "cs"],
-      .op
-        "="
-        [.op "'" [.name "owner"], .int 0]],
-   .op
-     "="
-     [.op "'" [.name "pc"],
-      .except
-        (.name "pc")
-        [([.name "p"], .str "idle")]]]),
-  ("Next", [], .bind
-  (.ex)
-  "p"
-  (.name "Procs")
-  (.op
-    "\\/"
-    [.op "Enter" [.name "p"],
-     .op "Exit" [.name "p"]])),
-  ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]),
-  ("Mutex", [], .bind
-  (.all)
-  "p"
-  (.name "Procs")
-  (.bind
-    (.all)
-    "q"
-    (.name "Procs")
-    (.op
-      "=>"
-      [.op
-         "/\\"
-         [.op
-            "="
-            [.op
-               "app"
-               [.name "pc", .name "p"],
-             .str "cs"],
-          .op
-            "="
-            [.op
-               "app"
-               [.name "pc", .name "q"],
-             .str "cs"]],
-       .op "=" [.name "p", .name "q"]]))),
-  ("TypeOK", [], .op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "pc",
-      .op
-        "->"
-        [.name "Procs",
-         .op "{}" [.str "idle", .str "cs"]]],
-   .op
-     "\\in"
-     [.name "owner",
-      .op
-        "\\cup"
-        [.name "Procs", .op "{}" [.int 0]]]]),
-  ("Inv", [], .op
-  "/\\"
-  [.name "TypeOK",
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "<=>"
-       [.op
-          "="
-          [.op "app" [.name "pc", .name "p"],
-           .str "cs"],
-        .op "=" [.name "owner", .name "p"]])]),
-  ("Safety", [], .op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Mutex"]]),
+  ("Init", [], .op "/\\" [.op "=" [.name "pc", .bind (.fcn) "p" (.name "Procs") (.str "idle")], .op "=" [.name "owner", .int 0]]),
+  ("Enter", ["p"], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "idle"], .op "=" [.name "owner", .int 0]], .op "=" [.op "'" [.name "owner"], .name "p"]], .op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "p"], .str "cs")]]]),
+  ("Exit", ["p"], .op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.op "'" [.name "owner"], .int 0]], .op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "p"], .str "idle")]]]),
+  ("Next", [], .bind (.ex) "p" (.name "Procs") (.op "\\/" [.op "Enter" [.name "p"], .op "Exit" [.name "p"]])),
+  ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]),
+  ("Mutex", [], .bind (.all) "p" (.name "Procs") (.bind (.all) "q" (.name "Procs") (.op "=>" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.op "app" [.name "pc", .name "q"], .str "cs"]], .op "=" [.name "p", .name "q"]]))),
+  ("TypeOK", [], .op "/\\" [.op "\\in" [.name "pc", .op "->" [.name "Procs", .op "{}" [.str "idle", .str "cs"]]], .op "\\in" [.name "owner", .op "\\cup" [.name "Procs", .op "{}" [.int 0]]]]),
+  ("Inv", [], .op "/\\" [.name "TypeOK", .bind (.all) "p" (.name "Procs") (.op "<=>" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.name "owner", .name "p"]])]),
+  ("Safety", [], .op "=>" [.name "Spec", .op "[]" [.name "Mutex"]]),
   ("L!$locked", [], .op "#" [.name "owner", .int 0]),
   ("L!Init", [], .op "=" [.name "L!$locked", .bool false]),
-  ("L!Next", [], .op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "~" [.name "L!$locked"],
-      .op
-        "="
-        [.op "'" [.name "L!$locked"],
-         .bool true]],
-   .op
-     "/\\"
-     [.name "L!$locked",
-      .op
-        "="
-        [.op "'" [.name "L!$locked"],
-         .bool false]]]),
-  ("L!Spec", [], .op
-  "/\\"
-  [.name "L!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "L!Next", .name "L!$locked"]]]),
+  ("L!Next", [], .op "\\/" [.op "/\\" [.op "~" [.name "L!$locked"], .op "=" [.op "'" [.name "L!$locked"], .bool true]], .op "/\\" [.name "L!$locked", .op "=" [.op "'" [.name "L!$locked"], .bool false]]]),
+  ("L!Spec", [], .op "/\\" [.name "L!Init", .op "[]" [.op "[A]_" [.name "L!Next", .name "L!$locked"]]]),
   ("Refines", [], .op "=>" [.name "Spec", .name "L!Spec"])]
 
 /-- An expression that names none of the names the flattening makes. -/
@@ -482,167 +214,55 @@ theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Init == pc = [p \in Procs |-> "idle"] /\ owner = 0 -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "="
-     [.name "pc",
-      .bind
-        (.fcn)
-        "p"
-        (.name "Procs")
-        (.str "idle")],
-   .op "=" [.name "owner", .int 0]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "=" [.name "pc", .bind (.fcn) "p" (.name "Procs") (.str "idle")], .op "=" [.name "owner", .int 0]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Enter(p) == pc[p] = "idle" /\ owner = 0 /\ owner' = p /\ pc' = [pc EXCEPT ![p] = "cs"] -/
 theorem «lookup_Enter» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Enter" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op "app" [.name "pc", .name "p"],
-            .str "idle"],
-         .op "=" [.name "owner", .int 0]],
-      .op
-        "="
-        [.op "'" [.name "owner"], .name "p"]],
-   .op
-     "="
-     [.op "'" [.name "pc"],
-      .except
-        (.name "pc")
-        [([.name "p"], .str "cs")]]])) :=
+    (S M c).lookup "Enter" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "idle"], .op "=" [.name "owner", .int 0]], .op "=" [.op "'" [.name "owner"], .name "p"]], .op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "p"], .str "cs")]]])) :=
   lookup_flat (D := D) (ps := ["p"]) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Exit(p) == pc[p] = "cs" /\ owner' = 0 /\ pc' = [pc EXCEPT ![p] = "idle"] -/
 theorem «lookup_Exit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Exit" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.op "app" [.name "pc", .name "p"],
-         .str "cs"],
-      .op
-        "="
-        [.op "'" [.name "owner"], .int 0]],
-   .op
-     "="
-     [.op "'" [.name "pc"],
-      .except
-        (.name "pc")
-        [([.name "p"], .str "idle")]]])) :=
+    (S M c).lookup "Exit" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.op "'" [.name "owner"], .int 0]], .op "=" [.op "'" [.name "pc"], .except (.name "pc") [([.name "p"], .str "idle")]]])) :=
   lookup_flat (D := D) (ps := ["p"]) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Next == \E p \in Procs : Enter(p) \/ Exit(p) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.name "Procs")
-  (.op
-    "\\/"
-    [.op "Enter" [.name "p"],
-     .op "Exit" [.name "p"]])))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.name "Procs") (.op "\\/" [.op "Enter" [.name "p"], .op "Exit" [.name "p"]])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- Mutex == \A p \in Procs : \A q \in Procs : pc[p] = "cs" /\ pc[q] = "cs" => p = q -/
 theorem «lookup_Mutex» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Mutex" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "p"
-  (.name "Procs")
-  (.bind
-    (.all)
-    "q"
-    (.name "Procs")
-    (.op
-      "=>"
-      [.op
-         "/\\"
-         [.op
-            "="
-            [.op
-               "app"
-               [.name "pc", .name "p"],
-             .str "cs"],
-          .op
-            "="
-            [.op
-               "app"
-               [.name "pc", .name "q"],
-             .str "cs"]],
-       .op "=" [.name "p", .name "q"]]))))) :=
+    (S M c).lookup "Mutex" = some (.exp (M.den (S M c) (.bind (.all) "p" (.name "Procs") (.bind (.all) "q" (.name "Procs") (.op "=>" [.op "/\\" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.op "app" [.name "pc", .name "q"], .str "cs"]], .op "=" [.name "p", .name "q"]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- TypeOK == pc \in [Procs -> {"idle", "cs"}] /\ owner \in Procs \cup {0} -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "\\in"
-     [.name "pc",
-      .op
-        "->"
-        [.name "Procs",
-         .op "{}" [.str "idle", .str "cs"]]],
-   .op
-     "\\in"
-     [.name "owner",
-      .op
-        "\\cup"
-        [.name "Procs", .op "{}" [.int 0]]]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "/\\" [.op "\\in" [.name "pc", .op "->" [.name "Procs", .op "{}" [.str "idle", .str "cs"]]], .op "\\in" [.name "owner", .op "\\cup" [.name "Procs", .op "{}" [.int 0]]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- Inv == TypeOK /\ \A p \in Procs : pc[p] = "cs" <=> owner = p -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "TypeOK",
-   .bind
-     (.all)
-     "p"
-     (.name "Procs")
-     (.op
-       "<=>"
-       [.op
-          "="
-          [.op "app" [.name "pc", .name "p"],
-           .str "cs"],
-        .op "=" [.name "owner", .name "p"]])]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "/\\" [.name "TypeOK", .bind (.all) "p" (.name "Procs") (.op "<=>" [.op "=" [.op "app" [.name "pc", .name "p"], .str "cs"], .op "=" [.name "owner", .name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
 /-- Safety == Spec => [] Mutex -/
 theorem «lookup_Safety» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec", .op "[]" [.name "Mutex"]]))) :=
+    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "Mutex"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
@@ -660,35 +280,13 @@ theorem «lookup_L!Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- L!Next == ? -/
 theorem «lookup_L!Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "L!Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "~" [.name "L!$locked"],
-      .op
-        "="
-        [.op "'" [.name "L!$locked"],
-         .bool true]],
-   .op
-     "/\\"
-     [.name "L!$locked",
-      .op
-        "="
-        [.op "'" [.name "L!$locked"],
-         .bool false]]]))) :=
+    (S M c).lookup "L!Next" = some (.exp (M.den (S M c) (.op "\\/" [.op "/\\" [.op "~" [.name "L!$locked"], .op "=" [.op "'" [.name "L!$locked"], .bool true]], .op "/\\" [.name "L!$locked", .op "=" [.op "'" [.name "L!$locked"], .bool false]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 16) rfl)
     (by decide +kernel)
 
 /-- L!Spec == ? -/
 theorem «lookup_L!Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "L!Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "L!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "L!Next", .name "L!$locked"]]]))) :=
+    (S M c).lookup "L!Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "L!Init", .op "[]" [.op "[A]_" [.name "L!Next", .name "L!$locked"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 17) rfl)
     (by decide +kernel)
 
@@ -972,30 +570,11 @@ def claim_Refines_12 : Expr :=
 
 /-- <1>3. Inv /\ [Next]_vars => Inv' -/
 def claim_Refines_13 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "vars"]], .op "'" [.name "Inv"]]
 
 /-- <1>4. Inv /\ [Next]_vars => [L!Next]_ (owner # 0) -/
 def claim_Refines_14 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op
-     "[A]_"
-     [.name "L!Next",
-      .op "#" [.name "owner", .int 0]]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "vars"]], .op "[A]_" [.name "L!Next", .op "#" [.name "owner", .int 0]]]
 
 /-- <1> QED of THEOREM Spec => L!Spec -/
 def claim_Refines_qed : Expr :=
@@ -1120,28 +699,7 @@ theorem Refines_spec {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "L!Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "L!Next", .name "L!$locked"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) ((hr _ (fun _ h => by simp at h)).trans (by simp only [Model.den, Model.denList, Model.denArgs, List.isEmpty_cons, Bool.false_eq_true, ite_false, «lookup_L!$locked»])))))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "L!Init", .op "[]" [.op "[A]_" [.name "L!Next", .name "L!$locked"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) ((hr _ (fun _ h => by simp at h)).trans (by simp only [Model.den, Model.denList, Model.denArgs, List.isEmpty_cons, Bool.false_eq_true, ite_false, «lookup_L!$locked»])))))))
     (by decide) (fun b ⟨H0, Hb⟩ => ⟨atom_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).1, box_sat.2 (Refines_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)).2⟩)
 
 end MutexLockI

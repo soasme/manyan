@@ -20,442 +20,22 @@ def m : Module :=
     instances := [],
     assumes := [],
     defs := [
-      ("vars", [], .op
-  "<<>>"
-  [.name "rmState",
-   .name "tmState",
-   .name "tmPrepared",
-   .name "msgs"]),
-      ("Messages", [], .op
-  "\\cup"
-  [.recordSet
-     [("type", .op "{}" [.str "Prepared"]),
-      ("rm", .name "RM")],
-   .recordSet
-     [("type",
-       .op
-         "{}"
-         [.str "Commit", .str "Abort"])]]),
-      ("TypeOK", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "\\in"
-           [.name "rmState",
-            .op
-              "->"
-              [.name "RM",
-               .op
-                 "{}"
-                 [.str "working",
-                  .str "prepared",
-                  .str "committed",
-                  .str "aborted"]]],
-         .op
-           "\\in"
-           [.name "tmState",
-            .op
-              "{}"
-              [.str "init",
-               .str "committed",
-               .str "aborted"]]],
-      .op
-        "\\subseteq"
-        [.name "tmPrepared", .name "RM"]],
-   .op
-     "\\subseteq"
-     [.name "msgs", .name "Messages"]]),
-      ("Init", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.name "rmState",
-            .bind
-              (.fcn)
-              "r"
-              (.name "RM")
-              (.str "working")],
-         .op
-           "="
-           [.name "tmState", .str "init"]],
-      .op
-        "="
-        [.name "tmPrepared", .op "{}" []]],
-   .op "=" [.name "msgs", .op "{}" []]]),
-      ("TMRcvPrepared", ["r"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.name "tmState", .str "init"],
-         .op
-           "\\in"
-           [.record
-              [("type", .str "Prepared"), ("rm", .name "r")],
-            .name "msgs"]],
-      .op
-        "="
-        [.op "'" [.name "tmPrepared"],
-         .op
-           "\\cup"
-           [.name "tmPrepared",
-            .op "{}" [.name "r"]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "rmState",
-         .name "tmState",
-         .name "msgs"]]]),
-      ("TMCommit", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "/\\"
-           [.op
-              "="
-              [.name "tmState", .str "init"],
-            .op
-              "="
-              [.name "tmPrepared", .name "RM"]],
-         .op
-           "="
-           [.op "'" [.name "tmState"],
-            .str "committed"]],
-      .op
-        "="
-        [.op "'" [.name "msgs"],
-         .op
-           "\\cup"
-           [.name "msgs",
-            .op
-              "{}"
-              [.record [("type", .str "Commit")]]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "rmState", .name "tmPrepared"]]]),
-      ("TMAbort", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.name "tmState", .str "init"],
-         .op
-           "="
-           [.op "'" [.name "tmState"],
-            .str "aborted"]],
-      .op
-        "="
-        [.op "'" [.name "msgs"],
-         .op
-           "\\cup"
-           [.name "msgs",
-            .op
-              "{}"
-              [.record [("type", .str "Abort")]]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "rmState", .name "tmPrepared"]]]),
-      ("RMPrepare", ["r"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op
-              "app"
-              [.name "rmState", .name "r"],
-            .str "working"],
-         .op
-           "="
-           [.op "'" [.name "rmState"],
-            .except
-              (.name "rmState")
-              [([.name "r"], .str "prepared")]]],
-      .op
-        "="
-        [.op "'" [.name "msgs"],
-         .op
-           "\\cup"
-           [.name "msgs",
-            .op
-              "{}"
-              [.record
-                 [("type", .str "Prepared"),
-                  ("rm", .name "r")]]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState", .name "tmPrepared"]]]),
-      ("RMChooseToAbort", ["r"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.op
-           "app"
-           [.name "rmState", .name "r"],
-         .str "working"],
-      .op
-        "="
-        [.op "'" [.name "rmState"],
-         .except
-           (.name "rmState")
-           [([.name "r"], .str "aborted")]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState",
-         .name "tmPrepared",
-         .name "msgs"]]]),
-      ("RMRcvCommitMsg", ["r"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.record [("type", .str "Commit")],
-         .name "msgs"],
-      .op
-        "="
-        [.op "'" [.name "rmState"],
-         .except
-           (.name "rmState")
-           [([.name "r"], .str "committed")]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState",
-         .name "tmPrepared",
-         .name "msgs"]]]),
-      ("RMRcvAbortMsg", ["r"], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.record [("type", .str "Abort")],
-         .name "msgs"],
-      .op
-        "="
-        [.op "'" [.name "rmState"],
-         .except
-           (.name "rmState")
-           [([.name "r"], .str "aborted")]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState",
-         .name "tmPrepared",
-         .name "msgs"]]]),
-      ("Next", [], .op
-  "\\/"
-  [.op
-     "\\/"
-     [.name "TMCommit", .name "TMAbort"],
-   .bind
-     (.ex)
-     "r"
-     (.name "RM")
-     (.op
-       "\\/"
-       [.op
-          "\\/"
-          [.op
-             "\\/"
-             [.op
-                "\\/"
-                [.op "TMRcvPrepared" [.name "r"],
-                 .op "RMPrepare" [.name "r"]],
-              .op "RMChooseToAbort" [.name "r"]],
-           .op "RMRcvCommitMsg" [.name "r"]],
-        .op "RMRcvAbortMsg" [.name "r"]])]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]),
-      ("Consistent", [], .bind
-  (.all)
-  "r1"
-  (.name "RM")
-  (.bind
-    (.all)
-    "r2"
-    (.name "RM")
-    (.op
-      "~"
-      [.op
-         "/\\"
-         [.op
-            "="
-            [.op
-               "app"
-               [.name "rmState", .name "r1"],
-             .str "aborted"],
-          .op
-            "="
-            [.op
-               "app"
-               [.name "rmState", .name "r2"],
-             .str "committed"]]]))),
-      ("Inv", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "/\\"
-                 [.op
-                    "/\\"
-                    [.op
-                       "/\\"
-                       [.name "TypeOK",
-                        .bind
-                          (.all)
-                          "r"
-                          (.name "RM")
-                          (.op
-                            "=>"
-                            [.op
-                               "="
-                               [.op
-                                  "app"
-                                  [.name "rmState", .name "r"],
-                                .str "working"],
-                             .op
-                               "\\notin"
-                               [.record
-                                  [("type", .str "Prepared"),
-                                   ("rm", .name "r")],
-                                .name "msgs"]])],
-                     .bind
-                       (.all)
-                       "r"
-                       (.name "tmPrepared")
-                       (.op
-                         "\\in"
-                         [.record
-                            [("type", .str "Prepared"),
-                             ("rm", .name "r")],
-                          .name "msgs"])],
-                  .op
-                    "<=>"
-                    [.op
-                       "\\in"
-                       [.record [("type", .str "Commit")],
-                        .name "msgs"],
-                     .op
-                       "="
-                       [.name "tmState", .str "committed"]]],
-               .op
-                 "<=>"
-                 [.op
-                    "\\in"
-                    [.record [("type", .str "Abort")],
-                     .name "msgs"],
-                  .op
-                    "="
-                    [.name "tmState", .str "aborted"]]],
-            .op
-              "=>"
-              [.op
-                 "="
-                 [.name "tmState", .str "committed"],
-               .op
-                 "="
-                 [.name "tmPrepared", .name "RM"]]],
-         .bind
-           (.all)
-           "r"
-           (.name "RM")
-           (.op
-             "=>"
-             [.op
-                "="
-                [.op
-                   "app"
-                   [.name "rmState", .name "r"],
-                 .str "committed"],
-              .op
-                "="
-                [.name "tmState", .str "committed"]])],
-      .bind
-        (.all)
-        "r"
-        (.name "RM")
-        (.op
-          "=>"
-          [.op
-             "="
-             [.op
-                "app"
-                [.name "rmState", .name "r"],
-              .str "aborted"],
-           .op
-             "#"
-             [.name "tmState", .str "committed"]])],
-   .bind
-     (.all)
-     "r"
-     (.name "RM")
-     (.op
-       "=>"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op
-                "app"
-                [.name "rmState", .name "r"],
-              .str "aborted"],
-           .op
-             "\\in"
-             [.record
-                [("type", .str "Prepared"), ("rm", .name "r")],
-              .name "msgs"]],
-        .op
-          "="
-          [.name "tmState", .str "aborted"]])]),
-      ("Safety", [], .op
-  "=>"
-  [.name "Spec",
-   .op "[]" [.name "Consistent"]])] }
+      ("vars", [], .op "<<>>" [.name "rmState", .name "tmState", .name "tmPrepared", .name "msgs"]),
+      ("Messages", [], .op "\\cup" [.recordSet [("type", .op "{}" [.str "Prepared"]), ("rm", .name "RM")], .recordSet [("type", .op "{}" [.str "Commit", .str "Abort"])]]),
+      ("TypeOK", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "\\in" [.name "rmState", .op "->" [.name "RM", .op "{}" [.str "working", .str "prepared", .str "committed", .str "aborted"]]], .op "\\in" [.name "tmState", .op "{}" [.str "init", .str "committed", .str "aborted"]]], .op "\\subseteq" [.name "tmPrepared", .name "RM"]], .op "\\subseteq" [.name "msgs", .name "Messages"]]),
+      ("Init", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "rmState", .bind (.fcn) "r" (.name "RM") (.str "working")], .op "=" [.name "tmState", .str "init"]], .op "=" [.name "tmPrepared", .op "{}" []]], .op "=" [.name "msgs", .op "{}" []]]),
+      ("TMRcvPrepared", ["r"], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "tmState", .str "init"], .op "\\in" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"]], .op "=" [.op "'" [.name "tmPrepared"], .op "\\cup" [.name "tmPrepared", .op "{}" [.name "r"]]]], .op "UNCHANGED" [.op "<<>>" [.name "rmState", .name "tmState", .name "msgs"]]]),
+      ("TMCommit", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "tmState", .str "init"], .op "=" [.name "tmPrepared", .name "RM"]], .op "=" [.op "'" [.name "tmState"], .str "committed"]], .op "=" [.op "'" [.name "msgs"], .op "\\cup" [.name "msgs", .op "{}" [.record [("type", .str "Commit")]]]]], .op "UNCHANGED" [.op "<<>>" [.name "rmState", .name "tmPrepared"]]]),
+      ("TMAbort", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "tmState", .str "init"], .op "=" [.op "'" [.name "tmState"], .str "aborted"]], .op "=" [.op "'" [.name "msgs"], .op "\\cup" [.name "msgs", .op "{}" [.record [("type", .str "Abort")]]]]], .op "UNCHANGED" [.op "<<>>" [.name "rmState", .name "tmPrepared"]]]),
+      ("RMPrepare", ["r"], .op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "working"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "prepared")]]], .op "=" [.op "'" [.name "msgs"], .op "\\cup" [.name "msgs", .op "{}" [.record [("type", .str "Prepared"), ("rm", .name "r")]]]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared"]]]),
+      ("RMChooseToAbort", ["r"], .op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "working"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "aborted")]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared", .name "msgs"]]]),
+      ("RMRcvCommitMsg", ["r"], .op "/\\" [.op "/\\" [.op "\\in" [.record [("type", .str "Commit")], .name "msgs"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "committed")]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared", .name "msgs"]]]),
+      ("RMRcvAbortMsg", ["r"], .op "/\\" [.op "/\\" [.op "\\in" [.record [("type", .str "Abort")], .name "msgs"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "aborted")]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared", .name "msgs"]]]),
+      ("Next", [], .op "\\/" [.op "\\/" [.name "TMCommit", .name "TMAbort"], .bind (.ex) "r" (.name "RM") (.op "\\/" [.op "\\/" [.op "\\/" [.op "\\/" [.op "TMRcvPrepared" [.name "r"], .op "RMPrepare" [.name "r"]], .op "RMChooseToAbort" [.name "r"]], .op "RMRcvCommitMsg" [.name "r"]], .op "RMRcvAbortMsg" [.name "r"]])]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]),
+      ("Consistent", [], .bind (.all) "r1" (.name "RM") (.bind (.all) "r2" (.name "RM") (.op "~" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r1"], .str "aborted"], .op "=" [.op "app" [.name "rmState", .name "r2"], .str "committed"]]]))),
+      ("Inv", [], .op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.name "TypeOK", .bind (.all) "r" (.name "RM") (.op "=>" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "working"], .op "\\notin" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"]])], .bind (.all) "r" (.name "tmPrepared") (.op "\\in" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"])], .op "<=>" [.op "\\in" [.record [("type", .str "Commit")], .name "msgs"], .op "=" [.name "tmState", .str "committed"]]], .op "<=>" [.op "\\in" [.record [("type", .str "Abort")], .name "msgs"], .op "=" [.name "tmState", .str "aborted"]]], .op "=>" [.op "=" [.name "tmState", .str "committed"], .op "=" [.name "tmPrepared", .name "RM"]]], .bind (.all) "r" (.name "RM") (.op "=>" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "committed"], .op "=" [.name "tmState", .str "committed"]])], .bind (.all) "r" (.name "RM") (.op "=>" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "aborted"], .op "#" [.name "tmState", .str "committed"]])], .bind (.all) "r" (.name "RM") (.op "=>" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "aborted"], .op "\\in" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"]], .op "=" [.name "tmState", .str "aborted"]])]),
+      ("Safety", [], .op "=>" [.name "Spec", .op "[]" [.name "Consistent"]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -545,517 +125,97 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- vars == <<rmState, tmState, tmPrepared, msgs>> -/
 theorem «lookup_vars» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op
-  "<<>>"
-  [.name "rmState",
-   .name "tmState",
-   .name "tmPrepared",
-   .name "msgs"]))) :=
+    (S M c).lookup "vars" = some (.exp (M.den (S M c) (.op "<<>>" [.name "rmState", .name "tmState", .name "tmPrepared", .name "msgs"]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Messages == [type : {"Prepared"}, rm : RM] \cup [type : {"Commit", "Abort"}] -/
 theorem «lookup_Messages» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Messages" = some (.exp (M.den (S M c) (.op
-  "\\cup"
-  [.recordSet
-     [("type", .op "{}" [.str "Prepared"]),
-      ("rm", .name "RM")],
-   .recordSet
-     [("type",
-       .op
-         "{}"
-         [.str "Commit", .str "Abort"])]]))) :=
+    (S M c).lookup "Messages" = some (.exp (M.den (S M c) (.op "\\cup" [.recordSet [("type", .op "{}" [.str "Prepared"]), ("rm", .name "RM")], .recordSet [("type", .op "{}" [.str "Commit", .str "Abort"])]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- TypeOK == rmState \in [RM -> {"working", "prepared", "committed", "aborted"}] /\ tmState \in {"init", "committed", "aborted"} /\ tmPrepared \subseteq RM /\ msgs \subseteq Messages -/
 theorem «lookup_TypeOK» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "\\in"
-           [.name "rmState",
-            .op
-              "->"
-              [.name "RM",
-               .op
-                 "{}"
-                 [.str "working",
-                  .str "prepared",
-                  .str "committed",
-                  .str "aborted"]]],
-         .op
-           "\\in"
-           [.name "tmState",
-            .op
-              "{}"
-              [.str "init",
-               .str "committed",
-               .str "aborted"]]],
-      .op
-        "\\subseteq"
-        [.name "tmPrepared", .name "RM"]],
-   .op
-     "\\subseteq"
-     [.name "msgs", .name "Messages"]]))) :=
+    (S M c).lookup "TypeOK" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "\\in" [.name "rmState", .op "->" [.name "RM", .op "{}" [.str "working", .str "prepared", .str "committed", .str "aborted"]]], .op "\\in" [.name "tmState", .op "{}" [.str "init", .str "committed", .str "aborted"]]], .op "\\subseteq" [.name "tmPrepared", .name "RM"]], .op "\\subseteq" [.name "msgs", .name "Messages"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Init == rmState = [r \in RM |-> "working"] /\ tmState = "init" /\ tmPrepared = {} /\ msgs = {} -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.name "rmState",
-            .bind
-              (.fcn)
-              "r"
-              (.name "RM")
-              (.str "working")],
-         .op
-           "="
-           [.name "tmState", .str "init"]],
-      .op
-        "="
-        [.name "tmPrepared", .op "{}" []]],
-   .op "=" [.name "msgs", .op "{}" []]]))) :=
+    (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "rmState", .bind (.fcn) "r" (.name "RM") (.str "working")], .op "=" [.name "tmState", .str "init"]], .op "=" [.name "tmPrepared", .op "{}" []]], .op "=" [.name "msgs", .op "{}" []]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- TMRcvPrepared(r) == tmState = "init" /\ [type |-> "Prepared", rm |-> r] \in msgs /\ tmPrepared' = tmPrepared \cup {r} /\ UNCHANGED <<rmState, tmState, msgs>> -/
 theorem «lookup_TMRcvPrepared» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TMRcvPrepared" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.name "tmState", .str "init"],
-         .op
-           "\\in"
-           [.record
-              [("type", .str "Prepared"), ("rm", .name "r")],
-            .name "msgs"]],
-      .op
-        "="
-        [.op "'" [.name "tmPrepared"],
-         .op
-           "\\cup"
-           [.name "tmPrepared",
-            .op "{}" [.name "r"]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "rmState",
-         .name "tmState",
-         .name "msgs"]]])) :=
+    (S M c).lookup "TMRcvPrepared" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "tmState", .str "init"], .op "\\in" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"]], .op "=" [.op "'" [.name "tmPrepared"], .op "\\cup" [.name "tmPrepared", .op "{}" [.name "r"]]]], .op "UNCHANGED" [.op "<<>>" [.name "rmState", .name "tmState", .name "msgs"]]])) :=
   lookup_flat (D := D) (ps := ["r"]) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- TMCommit == tmState = "init" /\ tmPrepared = RM /\ tmState' = "committed" /\ msgs' = msgs \cup {[type |-> "Commit"]} /\ UNCHANGED <<rmState, tmPrepared>> -/
 theorem «lookup_TMCommit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TMCommit" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "/\\"
-           [.op
-              "="
-              [.name "tmState", .str "init"],
-            .op
-              "="
-              [.name "tmPrepared", .name "RM"]],
-         .op
-           "="
-           [.op "'" [.name "tmState"],
-            .str "committed"]],
-      .op
-        "="
-        [.op "'" [.name "msgs"],
-         .op
-           "\\cup"
-           [.name "msgs",
-            .op
-              "{}"
-              [.record [("type", .str "Commit")]]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "rmState", .name "tmPrepared"]]]))) :=
+    (S M c).lookup "TMCommit" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "tmState", .str "init"], .op "=" [.name "tmPrepared", .name "RM"]], .op "=" [.op "'" [.name "tmState"], .str "committed"]], .op "=" [.op "'" [.name "msgs"], .op "\\cup" [.name "msgs", .op "{}" [.record [("type", .str "Commit")]]]]], .op "UNCHANGED" [.op "<<>>" [.name "rmState", .name "tmPrepared"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- TMAbort == tmState = "init" /\ tmState' = "aborted" /\ msgs' = msgs \cup {[type |-> "Abort"]} /\ UNCHANGED <<rmState, tmPrepared>> -/
 theorem «lookup_TMAbort» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "TMAbort" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.name "tmState", .str "init"],
-         .op
-           "="
-           [.op "'" [.name "tmState"],
-            .str "aborted"]],
-      .op
-        "="
-        [.op "'" [.name "msgs"],
-         .op
-           "\\cup"
-           [.name "msgs",
-            .op
-              "{}"
-              [.record [("type", .str "Abort")]]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "rmState", .name "tmPrepared"]]]))) :=
+    (S M c).lookup "TMAbort" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.name "tmState", .str "init"], .op "=" [.op "'" [.name "tmState"], .str "aborted"]], .op "=" [.op "'" [.name "msgs"], .op "\\cup" [.name "msgs", .op "{}" [.record [("type", .str "Abort")]]]]], .op "UNCHANGED" [.op "<<>>" [.name "rmState", .name "tmPrepared"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 /-- RMPrepare(r) == rmState[r] = "working" /\ rmState' = [rmState EXCEPT ![r] = "prepared"] /\ msgs' = msgs \cup {[type |-> "Prepared", rm |-> r]} /\ UNCHANGED <<tmState, tmPrepared>> -/
 theorem «lookup_RMPrepare» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "RMPrepare" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "="
-           [.op
-              "app"
-              [.name "rmState", .name "r"],
-            .str "working"],
-         .op
-           "="
-           [.op "'" [.name "rmState"],
-            .except
-              (.name "rmState")
-              [([.name "r"], .str "prepared")]]],
-      .op
-        "="
-        [.op "'" [.name "msgs"],
-         .op
-           "\\cup"
-           [.name "msgs",
-            .op
-              "{}"
-              [.record
-                 [("type", .str "Prepared"),
-                  ("rm", .name "r")]]]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState", .name "tmPrepared"]]])) :=
+    (S M c).lookup "RMPrepare" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "working"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "prepared")]]], .op "=" [.op "'" [.name "msgs"], .op "\\cup" [.name "msgs", .op "{}" [.record [("type", .str "Prepared"), ("rm", .name "r")]]]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared"]]])) :=
   lookup_flat (D := D) (ps := ["r"]) D_later D_nodup (List.mem_of_getElem? (i := 10) rfl)
     (by decide +kernel)
 
 /-- RMChooseToAbort(r) == rmState[r] = "working" /\ rmState' = [rmState EXCEPT ![r] = "aborted"] /\ UNCHANGED <<tmState, tmPrepared, msgs>> -/
 theorem «lookup_RMChooseToAbort» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "RMChooseToAbort" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "="
-        [.op
-           "app"
-           [.name "rmState", .name "r"],
-         .str "working"],
-      .op
-        "="
-        [.op "'" [.name "rmState"],
-         .except
-           (.name "rmState")
-           [([.name "r"], .str "aborted")]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState",
-         .name "tmPrepared",
-         .name "msgs"]]])) :=
+    (S M c).lookup "RMChooseToAbort" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "working"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "aborted")]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared", .name "msgs"]]])) :=
   lookup_flat (D := D) (ps := ["r"]) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- RMRcvCommitMsg(r) == [type |-> "Commit"] \in msgs /\ rmState' = [rmState EXCEPT ![r] = "committed"] /\ UNCHANGED <<tmState, tmPrepared, msgs>> -/
 theorem «lookup_RMRcvCommitMsg» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "RMRcvCommitMsg" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.record [("type", .str "Commit")],
-         .name "msgs"],
-      .op
-        "="
-        [.op "'" [.name "rmState"],
-         .except
-           (.name "rmState")
-           [([.name "r"], .str "committed")]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState",
-         .name "tmPrepared",
-         .name "msgs"]]])) :=
+    (S M c).lookup "RMRcvCommitMsg" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "\\in" [.record [("type", .str "Commit")], .name "msgs"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "committed")]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared", .name "msgs"]]])) :=
   lookup_flat (D := D) (ps := ["r"]) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
 /-- RMRcvAbortMsg(r) == [type |-> "Abort"] \in msgs /\ rmState' = [rmState EXCEPT ![r] = "aborted"] /\ UNCHANGED <<tmState, tmPrepared, msgs>> -/
 theorem «lookup_RMRcvAbortMsg» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "RMRcvAbortMsg" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "\\in"
-        [.record [("type", .str "Abort")],
-         .name "msgs"],
-      .op
-        "="
-        [.op "'" [.name "rmState"],
-         .except
-           (.name "rmState")
-           [([.name "r"], .str "aborted")]]],
-   .op
-     "UNCHANGED"
-     [.op
-        "<<>>"
-        [.name "tmState",
-         .name "tmPrepared",
-         .name "msgs"]]])) :=
+    (S M c).lookup "RMRcvAbortMsg" = some (.op fun as => M.den (M.bindParams ["r"] as ++ S M c) (.op "/\\" [.op "/\\" [.op "\\in" [.record [("type", .str "Abort")], .name "msgs"], .op "=" [.op "'" [.name "rmState"], .except (.name "rmState") [([.name "r"], .str "aborted")]]], .op "UNCHANGED" [.op "<<>>" [.name "tmState", .name "tmPrepared", .name "msgs"]]])) :=
   lookup_flat (D := D) (ps := ["r"]) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- Next == TMCommit \/ TMAbort \/ \E r \in RM : TMRcvPrepared(r) \/ RMPrepare(r) \/ RMChooseToAbort(r) \/ RMRcvCommitMsg(r) \/ RMRcvAbortMsg(r) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "\\/"
-     [.name "TMCommit", .name "TMAbort"],
-   .bind
-     (.ex)
-     "r"
-     (.name "RM")
-     (.op
-       "\\/"
-       [.op
-          "\\/"
-          [.op
-             "\\/"
-             [.op
-                "\\/"
-                [.op "TMRcvPrepared" [.name "r"],
-                 .op "RMPrepare" [.name "r"]],
-              .op "RMChooseToAbort" [.name "r"]],
-           .op "RMRcvCommitMsg" [.name "r"]],
-        .op "RMRcvAbortMsg" [.name "r"]])]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "\\/" [.op "\\/" [.name "TMCommit", .name "TMAbort"], .bind (.ex) "r" (.name "RM") (.op "\\/" [.op "\\/" [.op "\\/" [.op "\\/" [.op "TMRcvPrepared" [.name "r"], .op "RMPrepare" [.name "r"]], .op "RMChooseToAbort" [.name "r"]], .op "RMRcvCommitMsg" [.name "r"]], .op "RMRcvAbortMsg" [.name "r"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_vars -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 15) rfl)
     (by decide +kernel)
 
 /-- Consistent == \A r1 \in RM : \A r2 \in RM : ~ (rmState[r1] = "aborted" /\ rmState[r2] = "committed") -/
 theorem «lookup_Consistent» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Consistent" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "r1"
-  (.name "RM")
-  (.bind
-    (.all)
-    "r2"
-    (.name "RM")
-    (.op
-      "~"
-      [.op
-         "/\\"
-         [.op
-            "="
-            [.op
-               "app"
-               [.name "rmState", .name "r1"],
-             .str "aborted"],
-          .op
-            "="
-            [.op
-               "app"
-               [.name "rmState", .name "r2"],
-             .str "committed"]]]))))) :=
+    (S M c).lookup "Consistent" = some (.exp (M.den (S M c) (.bind (.all) "r1" (.name "RM") (.bind (.all) "r2" (.name "RM") (.op "~" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r1"], .str "aborted"], .op "=" [.op "app" [.name "rmState", .name "r2"], .str "committed"]]]))))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 16) rfl)
     (by decide +kernel)
 
 /-- Inv == ((((TypeOK /\ \A r \in RM : rmState[r] = "working" => [type |-> "Prepared", rm |-> r] \notin msgs) /\ \A r \in tmPrepared : [type |-> "Prepared", rm |-> r] \in msgs) /\ ([type |-> "Commit"] \in msgs <=> tmState = "committed") /\ ([type |-> "Abort"] \in msgs <=> tmState = "aborted") /\ (tmState = "committed" => tmPrepared = RM) /\ \A r \in RM : rmState[r] = "committed" => tmState = "committed") /\ \A r \in RM : rmState[r] = "aborted" => tmState # "committed") /\ \A r \in RM : rmState[r] = "aborted" /\ [type |-> "Prepared", rm |-> r] \in msgs => tmState = "aborted" -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.op
-        "/\\"
-        [.op
-           "/\\"
-           [.op
-              "/\\"
-              [.op
-                 "/\\"
-                 [.op
-                    "/\\"
-                    [.op
-                       "/\\"
-                       [.name "TypeOK",
-                        .bind
-                          (.all)
-                          "r"
-                          (.name "RM")
-                          (.op
-                            "=>"
-                            [.op
-                               "="
-                               [.op
-                                  "app"
-                                  [.name "rmState", .name "r"],
-                                .str "working"],
-                             .op
-                               "\\notin"
-                               [.record
-                                  [("type", .str "Prepared"),
-                                   ("rm", .name "r")],
-                                .name "msgs"]])],
-                     .bind
-                       (.all)
-                       "r"
-                       (.name "tmPrepared")
-                       (.op
-                         "\\in"
-                         [.record
-                            [("type", .str "Prepared"),
-                             ("rm", .name "r")],
-                          .name "msgs"])],
-                  .op
-                    "<=>"
-                    [.op
-                       "\\in"
-                       [.record [("type", .str "Commit")],
-                        .name "msgs"],
-                     .op
-                       "="
-                       [.name "tmState", .str "committed"]]],
-               .op
-                 "<=>"
-                 [.op
-                    "\\in"
-                    [.record [("type", .str "Abort")],
-                     .name "msgs"],
-                  .op
-                    "="
-                    [.name "tmState", .str "aborted"]]],
-            .op
-              "=>"
-              [.op
-                 "="
-                 [.name "tmState", .str "committed"],
-               .op
-                 "="
-                 [.name "tmPrepared", .name "RM"]]],
-         .bind
-           (.all)
-           "r"
-           (.name "RM")
-           (.op
-             "=>"
-             [.op
-                "="
-                [.op
-                   "app"
-                   [.name "rmState", .name "r"],
-                 .str "committed"],
-              .op
-                "="
-                [.name "tmState", .str "committed"]])],
-      .bind
-        (.all)
-        "r"
-        (.name "RM")
-        (.op
-          "=>"
-          [.op
-             "="
-             [.op
-                "app"
-                [.name "rmState", .name "r"],
-              .str "aborted"],
-           .op
-             "#"
-             [.name "tmState", .str "committed"]])],
-   .bind
-     (.all)
-     "r"
-     (.name "RM")
-     (.op
-       "=>"
-       [.op
-          "/\\"
-          [.op
-             "="
-             [.op
-                "app"
-                [.name "rmState", .name "r"],
-              .str "aborted"],
-           .op
-             "\\in"
-             [.record
-                [("type", .str "Prepared"), ("rm", .name "r")],
-              .name "msgs"]],
-        .op
-          "="
-          [.name "tmState", .str "aborted"]])]))) :=
+    (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.op "/\\" [.name "TypeOK", .bind (.all) "r" (.name "RM") (.op "=>" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "working"], .op "\\notin" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"]])], .bind (.all) "r" (.name "tmPrepared") (.op "\\in" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"])], .op "<=>" [.op "\\in" [.record [("type", .str "Commit")], .name "msgs"], .op "=" [.name "tmState", .str "committed"]]], .op "<=>" [.op "\\in" [.record [("type", .str "Abort")], .name "msgs"], .op "=" [.name "tmState", .str "aborted"]]], .op "=>" [.op "=" [.name "tmState", .str "committed"], .op "=" [.name "tmPrepared", .name "RM"]]], .bind (.all) "r" (.name "RM") (.op "=>" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "committed"], .op "=" [.name "tmState", .str "committed"]])], .bind (.all) "r" (.name "RM") (.op "=>" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "aborted"], .op "#" [.name "tmState", .str "committed"]])], .bind (.all) "r" (.name "RM") (.op "=>" [.op "/\\" [.op "=" [.op "app" [.name "rmState", .name "r"], .str "aborted"], .op "\\in" [.record [("type", .str "Prepared"), ("rm", .name "r")], .name "msgs"]], .op "=" [.name "tmState", .str "aborted"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 17) rfl)
     (by decide +kernel)
 
 /-- Safety == Spec => [] Consistent -/
 theorem «lookup_Safety» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .op "[]" [.name "Consistent"]]))) :=
+    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.name "Consistent"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 18) rfl)
     (by decide +kernel)
 
@@ -1345,15 +505,7 @@ def claim_Safety_11 : Expr :=
 
 /-- <1>2. Inv /\ [Next]_vars => Inv' -/
 def claim_Safety_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.name "Inv",
-      .op
-        "[A]_"
-        [.name "Next", .name "vars"]],
-   .op "'" [.name "Inv"]]
+  .op "=>" [.op "/\\" [.name "Inv", .op "[A]_" [.name "Next", .name "vars"]], .op "'" [.name "Inv"]]
 
 /-- <1>3. Inv => Consistent -/
 def claim_Safety_13 : Expr :=
@@ -1361,10 +513,7 @@ def claim_Safety_13 : Expr :=
 
 /-- <1> QED of THEOREM Spec => [] Consistent -/
 def claim_Safety_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op "[]" [.name "Consistent"]]
+  .op "=>" [.name "Spec", .op "[]" [.name "Consistent"]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -1459,10 +608,7 @@ values' (`constScope`, as `specSys`'s). -/
 theorem Safety_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String → U)
     (v0 : Val) (n : _root_.Nat) (states : Option (List State))
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [("RM", v0)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec",
-   .op "[]" [.name "Consistent"]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("RM", v0)] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.name "Consistent"]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("RM", v0)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("RM", v0)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("RM", v0)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -1479,21 +625,7 @@ theorem Safety_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "vars"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safety_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 /-- Safety: `Consistent` holds at each state of each behavior of

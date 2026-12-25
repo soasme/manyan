@@ -19,41 +19,13 @@ def m : Module :=
     instances := [],
     assumes := [.name "FS"],
     defs := [
-      ("FS", [], .bind
-  (.all)
-  "s"
-  (.name "S")
-  (.op
-    "\\in"
-    [.op "F" [.name "s"], .name "S"])),
+      ("FS", [], .bind (.all) "s" (.name "S") (.op "\\in" [.op "F" [.name "s"], .name "S"])),
       ("Init", [], .op "\\in" [.name "x", .name "S"]),
-      ("Next", [], .op
-  "="
-  [.op "'" [.name "x"],
-   .op "F" [.name "x"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]),
-      ("Closed", [], .bind
-  (.all)
-  "s"
-  (.name "S")
-  (.op
-    "\\in"
-    [.op "F" [.op "F" [.name "s"]],
-     .name "S"])),
-      ("Safety", [], .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op "\\in" [.name "x", .name "S"]]]),
-      ("Wrong", [], .op
-  "="
-  [.op "F" [.int 0], .int 0])] }
+      ("Next", [], .op "=" [.op "'" [.name "x"], .op "F" [.name "x"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]),
+      ("Closed", [], .bind (.all) "s" (.name "S") (.op "\\in" [.op "F" [.op "F" [.name "s"]], .name "S"])),
+      ("Safety", [], .op "=>" [.name "Spec", .op "[]" [.op "\\in" [.name "x", .name "S"]]]),
+      ("Wrong", [], .op "=" [.op "F" [.int 0], .int 0])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -134,13 +106,7 @@ theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- FS == \A s \in S : F(s) \in S -/
 theorem «lookup_FS» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "FS" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "s"
-  (.name "S")
-  (.op
-    "\\in"
-    [.op "F" [.name "s"], .name "S"])))) :=
+    (S M c).lookup "FS" = some (.exp (M.den (S M c) (.bind (.all) "s" (.name "S") (.op "\\in" [.op "F" [.name "s"], .name "S"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
@@ -152,53 +118,31 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == x' = F(x) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "'" [.name "x"],
-   .op "F" [.name "x"]]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "=" [.op "'" [.name "x"], .op "F" [.name "x"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_x -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Closed == \A s \in S : F(F(s)) \in S -/
 theorem «lookup_Closed» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Closed" = some (.exp (M.den (S M c) (.bind
-  (.all)
-  "s"
-  (.name "S")
-  (.op
-    "\\in"
-    [.op "F" [.op "F" [.name "s"]],
-     .name "S"])))) :=
+    (S M c).lookup "Closed" = some (.exp (M.den (S M c) (.bind (.all) "s" (.name "S") (.op "\\in" [.op "F" [.op "F" [.name "s"]], .name "S"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Safety == Spec => [] (x \in S) -/
 theorem «lookup_Safety» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op "\\in" [.name "x", .name "S"]]]))) :=
+    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.op "\\in" [.name "x", .name "S"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Wrong == F(0) = 0 -/
 theorem «lookup_Wrong» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Wrong" = some (.exp (M.den (S M c) (.op
-  "="
-  [.op "F" [.int 0], .int 0]))) :=
+    (S M c).lookup "Wrong" = some (.exp (M.den (S M c) (.op "=" [.op "F" [.int 0], .int 0]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
@@ -428,65 +372,31 @@ theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. \A s \in S : F(s) \in S -/
 def claim_Closed_11 : Expr :=
-  .bind
-  (.all)
-  "s"
-  (.name "S")
-  (.op
-    "\\in"
-    [.op "F" [.name "s"], .name "S"])
+  .bind (.all) "s" (.name "S") (.op "\\in" [.op "F" [.name "s"], .name "S"])
 
 /-- <1> QED of THEOREM \A s \in S : F(F(s)) \in S -/
 def claim_Closed_qed : Expr :=
-  .bind
-  (.all)
-  "s"
-  (.name "S")
-  (.op
-    "\\in"
-    [.op "F" [.op "F" [.name "s"]],
-     .name "S"])
+  .bind (.all) "s" (.name "S") (.op "\\in" [.op "F" [.op "F" [.name "s"]], .name "S"])
 
 /-- <1>1. Init => x \in S -/
 def claim_Safety_11 : Expr :=
-  .op
-  "=>"
-  [.name "Init",
-   .op "\\in" [.name "x", .name "S"]]
+  .op "=>" [.name "Init", .op "\\in" [.name "x", .name "S"]]
 
 /-- <1>2. x \in S /\ [Next]_x => (x \in S)' -/
 def claim_Safety_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "\\in" [.name "x", .name "S"],
-      .op "[A]_" [.name "Next", .name "x"]],
-   .op
-     "'"
-     [.op "\\in" [.name "x", .name "S"]]]
+  .op "=>" [.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "[A]_" [.name "Next", .name "x"]], .op "'" [.op "\\in" [.name "x", .name "S"]]]
 
 /-- <1>3. x \in S => x \in S -/
 def claim_Safety_13 : Expr :=
-  .op
-  "=>"
-  [.op "\\in" [.name "x", .name "S"],
-   .op "\\in" [.name "x", .name "S"]]
+  .op "=>" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "x", .name "S"]]
 
 /-- <1> QED of THEOREM Spec => [] (x \in S) -/
 def claim_Safety_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op "\\in" [.name "x", .name "S"]]]
+  .op "=>" [.name "Spec", .op "[]" [.op "\\in" [.name "x", .name "S"]]]
 
 /-- THEOREM F(0) = 0 -/
 def claim_Wrong : Expr :=
-  .op
-  "="
-  [.op "F" [.int 0], .int 0]
+  .op "=" [.op "F" [.int 0], .int 0]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

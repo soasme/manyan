@@ -297,16 +297,7 @@ theorem none_5 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1> QED of THEOREM \A S : x \in S => x' \in S -/
 def claim_Same_qed : Expr :=
-  .bind
-  (.all)
-  "S"
-  (.name "$any")
-  (.op
-    "=>"
-    [.op "\\in" [.name "x", .name "S"],
-     .op
-       "\\in"
-       [.op "'" [.name "x"], .name "S"]])
+  .bind (.all) "S" (.name "$any") (.op "=>" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.op "'" [.name "x"], .name "S"]])
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/

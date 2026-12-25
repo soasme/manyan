@@ -20,30 +20,8 @@ def m : Module :=
     assumes := [],
     defs := [
       ("Init", [], .op "=" [.name "locked", .bool false]),
-      ("Next", [], .op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "~" [.name "locked"],
-      .op
-        "="
-        [.op "'" [.name "locked"],
-         .bool true]],
-   .op
-     "/\\"
-     [.name "locked",
-      .op
-        "="
-        [.op "'" [.name "locked"],
-         .bool false]]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "locked"]]])] }
+      ("Next", [], .op "\\/" [.op "/\\" [.op "~" [.name "locked"], .op "=" [.op "'" [.name "locked"], .bool true]], .op "/\\" [.name "locked", .op "=" [.op "'" [.name "locked"], .bool false]]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "locked"]]])] }
 
 def mods : List Module := [
   ]
@@ -98,35 +76,13 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == (~ locked /\ locked' = TRUE) \/ (locked /\ locked' = FALSE) -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "/\\"
-     [.op "~" [.name "locked"],
-      .op
-        "="
-        [.op "'" [.name "locked"],
-         .bool true]],
-   .op
-     "/\\"
-     [.name "locked",
-      .op
-        "="
-        [.op "'" [.name "locked"],
-         .bool false]]]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "\\/" [.op "/\\" [.op "~" [.name "locked"], .op "=" [.op "'" [.name "locked"], .bool true]], .op "/\\" [.name "locked", .op "=" [.op "'" [.name "locked"], .bool false]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_locked -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op
-        "[A]_"
-        [.name "Next", .name "locked"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "locked"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 

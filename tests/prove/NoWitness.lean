@@ -21,196 +21,23 @@ def m : Module :=
     defs := [
       ("vars", [], .op "<<>>" [.name "done"]),
       ("Init", [], .op "=" [.name "done", .op "{}" []]),
-      ("Finish", ["p"], .op
-  "/\\"
-  [.op "\\notin" [.name "p", .name "done"],
-   .op
-     "="
-     [.op "'" [.name "done"],
-      .op
-        "\\cup"
-        [.name "done", .op "{}" [.name "p"]]]]),
+      ("Finish", ["p"], .op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "=" [.op "'" [.name "done"], .op "\\cup" [.name "done", .op "{}" [.name "p"]]]]),
       ("InfAll", [], .name "Nat"),
-      ("InfNext", [], .bind
-  (.ex)
-  "p"
-  (.name "InfAll")
-  (.op "Finish" [.name "p"])),
-      ("InfSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "InfNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "InfAll")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]),
-      ("Inf", [], .op
-  "=>"
-  [.name "InfSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "InfAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]),
+      ("InfNext", [], .bind (.ex) "p" (.name "InfAll") (.op "Finish" [.name "p"])),
+      ("InfSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "InfNext", .name "vars"]]], .bind (.all) "p" (.name "InfAll") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]),
+      ("Inf", [], .op "=>" [.name "InfSpec", .bind (.all) "p" (.name "InfAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]),
       ("VarAll", [], .name "done"),
-      ("VarNext", [], .bind
-  (.ex)
-  "p"
-  (.name "VarAll")
-  (.op "Finish" [.name "p"])),
-      ("VarSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "VarNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "VarAll")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]),
-      ("Var", [], .op
-  "=>"
-  [.name "VarSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "VarAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]),
-      ("HeldSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "InfNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "done")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]),
-      ("Held", [], .op
-  "=>"
-  [.name "HeldSpec",
-   .op
-     "~>"
-     [.op "=" [.name "done", .op "{}" []],
-      .op "#" [.name "done", .op "{}" []]]]),
-      ("LitSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "InfNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]),
-      ("Lit", [], .op
-  "=>"
-  [.name "LitSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]),
-      ("CatAll", [], .op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]),
-      ("CatNext", [], .bind
-  (.ex)
-  "p"
-  (.name "CatAll")
-  (.op "Finish" [.name "p"])),
-      ("CatSpec", [], .op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CatNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "CatAll")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]),
-      ("Cat", [], .op
-  "=>"
-  [.name "CatSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "CatAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])])] }
+      ("VarNext", [], .bind (.ex) "p" (.name "VarAll") (.op "Finish" [.name "p"])),
+      ("VarSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "VarNext", .name "vars"]]], .bind (.all) "p" (.name "VarAll") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]),
+      ("Var", [], .op "=>" [.name "VarSpec", .bind (.all) "p" (.name "VarAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]),
+      ("HeldSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "InfNext", .name "vars"]]], .bind (.all) "p" (.name "done") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]),
+      ("Held", [], .op "=>" [.name "HeldSpec", .op "~>" [.op "=" [.name "done", .op "{}" []], .op "#" [.name "done", .op "{}" []]]]),
+      ("LitSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "InfNext", .name "vars"]]], .bind (.all) "p" (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]),
+      ("Lit", [], .op "=>" [.name "LitSpec", .bind (.all) "p" (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]),
+      ("CatAll", [], .op "\\cup" [.name "Nat", .op "{}" [.int 0]]),
+      ("CatNext", [], .bind (.ex) "p" (.name "CatAll") (.op "Finish" [.name "p"])),
+      ("CatSpec", [], .op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CatNext", .name "vars"]]], .bind (.all) "p" (.name "CatAll") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]),
+      ("Cat", [], .op "=>" [.name "CatSpec", .bind (.all) "p" (.name "CatAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -315,15 +142,7 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Finish(p) == p \notin done /\ done' = done \cup {p} -/
 theorem «lookup_Finish» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Finish" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op
-  "/\\"
-  [.op "\\notin" [.name "p", .name "done"],
-   .op
-     "="
-     [.op "'" [.name "done"],
-      .op
-        "\\cup"
-        [.name "done", .op "{}" [.name "p"]]]])) :=
+    (S M c).lookup "Finish" = some (.op fun as => M.den (M.bindParams ["p"] as ++ S M c) (.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "=" [.op "'" [.name "done"], .op "\\cup" [.name "done", .op "{}" [.name "p"]]]])) :=
   lookup_flat (D := D) (ps := ["p"]) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
@@ -335,54 +154,19 @@ theorem «lookup_InfAll» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- InfNext == \E p \in InfAll : Finish(p) -/
 theorem «lookup_InfNext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "InfNext" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.name "InfAll")
-  (.op "Finish" [.name "p"])))) :=
+    (S M c).lookup "InfNext" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.name "InfAll") (.op "Finish" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- InfSpec == Init /\ [] [InfNext]_vars /\ \A p \in InfAll : WF_vars(Finish(p)) -/
 theorem «lookup_InfSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "InfSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "InfNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "InfAll")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]))) :=
+    (S M c).lookup "InfSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "InfNext", .name "vars"]]], .bind (.all) "p" (.name "InfAll") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Inf == InfSpec => \A p \in InfAll : p \notin done ~> p \in done -/
 theorem «lookup_Inf» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Inf" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "InfSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "InfAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Inf" = some (.exp (M.den (S M c) (.op "=>" [.name "InfSpec", .bind (.all) "p" (.name "InfAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
@@ -394,197 +178,67 @@ theorem «lookup_VarAll» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- VarNext == \E p \in VarAll : Finish(p) -/
 theorem «lookup_VarNext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "VarNext" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.name "VarAll")
-  (.op "Finish" [.name "p"])))) :=
+    (S M c).lookup "VarNext" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.name "VarAll") (.op "Finish" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 11) rfl)
     (by decide +kernel)
 
 /-- VarSpec == Init /\ [] [VarNext]_vars /\ \A p \in VarAll : WF_vars(Finish(p)) -/
 theorem «lookup_VarSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "VarSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "VarNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "VarAll")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]))) :=
+    (S M c).lookup "VarSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "VarNext", .name "vars"]]], .bind (.all) "p" (.name "VarAll") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 12) rfl)
     (by decide +kernel)
 
 /-- Var == VarSpec => \A p \in VarAll : p \notin done ~> p \in done -/
 theorem «lookup_Var» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Var" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "VarSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "VarAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Var" = some (.exp (M.den (S M c) (.op "=>" [.name "VarSpec", .bind (.all) "p" (.name "VarAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 13) rfl)
     (by decide +kernel)
 
 /-- HeldSpec == Init /\ [] [InfNext]_vars /\ \A p \in done : WF_vars(Finish(p)) -/
 theorem «lookup_HeldSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "HeldSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "InfNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "done")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]))) :=
+    (S M c).lookup "HeldSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "InfNext", .name "vars"]]], .bind (.all) "p" (.name "done") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 14) rfl)
     (by decide +kernel)
 
 /-- Held == HeldSpec => done = {} ~> done # {} -/
 theorem «lookup_Held» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Held" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "HeldSpec",
-   .op
-     "~>"
-     [.op "=" [.name "done", .op "{}" []],
-      .op "#" [.name "done", .op "{}" []]]]))) :=
+    (S M c).lookup "Held" = some (.exp (M.den (S M c) (.op "=>" [.name "HeldSpec", .op "~>" [.op "=" [.name "done", .op "{}" []], .op "#" [.name "done", .op "{}" []]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 15) rfl)
     (by decide +kernel)
 
 /-- LitSpec == Init /\ [] [InfNext]_vars /\ \A p \in Nat \cup {0} : WF_vars(Finish(p)) -/
 theorem «lookup_LitSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "LitSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "InfNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]))) :=
+    (S M c).lookup "LitSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "InfNext", .name "vars"]]], .bind (.all) "p" (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 16) rfl)
     (by decide +kernel)
 
 /-- Lit == LitSpec => \A p \in Nat \cup {0} : p \notin done ~> p \in done -/
 theorem «lookup_Lit» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Lit" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "LitSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Lit" = some (.exp (M.den (S M c) (.op "=>" [.name "LitSpec", .bind (.all) "p" (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 17) rfl)
     (by decide +kernel)
 
 /-- CatAll == Nat \cup {0} -/
 theorem «lookup_CatAll» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CatAll" = some (.exp (M.den (S M c) (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]))) :=
+    (S M c).lookup "CatAll" = some (.exp (M.den (S M c) (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 18) rfl)
     (by decide +kernel)
 
 /-- CatNext == \E p \in CatAll : Finish(p) -/
 theorem «lookup_CatNext» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CatNext" = some (.exp (M.den (S M c) (.bind
-  (.ex)
-  "p"
-  (.name "CatAll")
-  (.op "Finish" [.name "p"])))) :=
+    (S M c).lookup "CatNext" = some (.exp (M.den (S M c) (.bind (.ex) "p" (.name "CatAll") (.op "Finish" [.name "p"])))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 19) rfl)
     (by decide +kernel)
 
 /-- CatSpec == Init /\ [] [CatNext]_vars /\ \A p \in CatAll : WF_vars(Finish(p)) -/
 theorem «lookup_CatSpec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "CatSpec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.op
-     "/\\"
-     [.name "Init",
-      .op
-        "[]"
-        [.op
-           "[A]_"
-           [.name "CatNext", .name "vars"]]],
-   .bind
-     (.all)
-     "p"
-     (.name "CatAll")
-     (.op
-       "WF_"
-       [.name "vars",
-        .op "Finish" [.name "p"]])]))) :=
+    (S M c).lookup "CatSpec" = some (.exp (M.den (S M c) (.op "/\\" [.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "CatNext", .name "vars"]]], .bind (.all) "p" (.name "CatAll") (.op "WF_" [.name "vars", .op "Finish" [.name "p"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 20) rfl)
     (by decide +kernel)
 
 /-- Cat == CatSpec => \A p \in CatAll : p \notin done ~> p \in done -/
 theorem «lookup_Cat» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Cat" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "CatSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "CatAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]))) :=
+    (S M c).lookup "Cat" = some (.exp (M.den (S M c) (.op "=>" [.name "CatSpec", .bind (.all) "p" (.name "CatAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 21) rfl)
     (by decide +kernel)
 
@@ -850,300 +504,59 @@ theorem none_19 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [InfNext]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Inf_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "InfAll")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "InfNext", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.name "InfAll") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "InfNext", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<InfNext /\ Finish(p)>>_vars => (p \in done)' -/
 def claim_Inf_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "InfAll")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "InfNext",
-              .op "Finish" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.name "InfAll") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "InfNext", .op "Finish" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Finish(p)>>_vars -/
 def claim_Inf_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "InfAll")
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Finish" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.name "InfAll") (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Finish" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM InfSpec => \A p \in InfAll : p \notin done ~> p \in done -/
 def claim_Inf_qed : Expr :=
-  .op
-  "=>"
-  [.name "InfSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "InfAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "InfSpec", .bind (.all) "p" (.name "InfAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [VarNext]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Var_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "VarAll")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "VarNext", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.name "VarAll") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "VarNext", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<VarNext /\ Finish(p)>>_vars => (p \in done)' -/
 def claim_Var_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "VarAll")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "VarNext",
-              .op "Finish" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.name "VarAll") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "VarNext", .op "Finish" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Finish(p)>>_vars -/
 def claim_Var_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "VarAll")
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Finish" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.name "VarAll") (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Finish" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM VarSpec => \A p \in VarAll : p \notin done ~> p \in done -/
 def claim_Var_qed : Expr :=
-  .op
-  "=>"
-  [.name "VarSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "VarAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "VarSpec", .bind (.all) "p" (.name "VarAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- <1> QED of THEOREM HeldSpec => done = {} ~> done # {} -/
 def claim_Held_qed : Expr :=
-  .op
-  "=>"
-  [.name "HeldSpec",
-   .op
-     "~>"
-     [.op "=" [.name "done", .op "{}" []],
-      .op "#" [.name "done", .op "{}" []]]]
+  .op "=>" [.name "HeldSpec", .op "~>" [.op "=" [.name "done", .op "{}" []], .op "#" [.name "done", .op "{}" []]]]
 
 /-- <1> QED of THEOREM LitSpec => \A p \in Nat \cup {0} : p \notin done ~> p \in done -/
 def claim_Lit_qed : Expr :=
-  .op
-  "=>"
-  [.name "LitSpec",
-   .bind
-     (.all)
-     "p"
-     (.op
-       "\\cup"
-       [.name "Nat", .op "{}" [.int 0]])
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "LitSpec", .bind (.all) "p" (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- <1>1. ASSUME ... PROVE p \notin done /\ [CatNext]_vars => (p \notin done)' \/ (p \in done)' -/
 def claim_Cat_11 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "CatAll")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "[A]_"
-          [.name "CatNext", .name "vars"]],
-     .op
-       "\\/"
-       [.op
-          "'"
-          [.op
-             "\\notin"
-             [.name "p", .name "done"]],
-        .op
-          "'"
-          [.op
-             "\\in"
-             [.name "p", .name "done"]]]])
+  .bind (.all) "p" (.name "CatAll") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "[A]_" [.name "CatNext", .name "vars"]], .op "\\/" [.op "'" [.op "\\notin" [.name "p", .name "done"]], .op "'" [.op "\\in" [.name "p", .name "done"]]]])
 
 /-- <1>2. ASSUME ... PROVE p \notin done /\ <<CatNext /\ Finish(p)>>_vars => (p \in done)' -/
 def claim_Cat_12 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "CatAll")
-  (.op
-    "=>"
-    [.op
-       "/\\"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "<<A>>_"
-          [.op
-             "/\\"
-             [.name "CatNext",
-              .op "Finish" [.name "p"]],
-           .name "vars"]],
-     .op
-       "'"
-       [.op
-          "\\in"
-          [.name "p", .name "done"]]])
+  .bind (.all) "p" (.name "CatAll") (.op "=>" [.op "/\\" [.op "\\notin" [.name "p", .name "done"], .op "<<A>>_" [.op "/\\" [.name "CatNext", .op "Finish" [.name "p"]], .name "vars"]], .op "'" [.op "\\in" [.name "p", .name "done"]]])
 
 /-- <1>3. ASSUME ... PROVE p \notin done => ENABLED <<Finish(p)>>_vars -/
 def claim_Cat_13 : Expr :=
-  .bind
-  (.all)
-  "p"
-  (.name "CatAll")
-  (.op
-    "=>"
-    [.op "\\notin" [.name "p", .name "done"],
-     .op
-       "ENABLED"
-       [.op
-          "<<A>>_"
-          [.op "Finish" [.name "p"],
-           .name "vars"]]])
+  .bind (.all) "p" (.name "CatAll") (.op "=>" [.op "\\notin" [.name "p", .name "done"], .op "ENABLED" [.op "<<A>>_" [.op "Finish" [.name "p"], .name "vars"]]])
 
 /-- <1> QED of THEOREM CatSpec => \A p \in CatAll : p \notin done ~> p \in done -/
 def claim_Cat_qed : Expr :=
-  .op
-  "=>"
-  [.name "CatSpec",
-   .bind
-     (.all)
-     "p"
-     (.name "CatAll")
-     (.op
-       "~>"
-       [.op
-          "\\notin"
-          [.name "p", .name "done"],
-        .op
-          "\\in"
-          [.name "p", .name "done"]])]
+  .op "=>" [.name "CatSpec", .bind (.all) "p" (.name "CatAll") (.op "~>" [.op "\\notin" [.name "p", .name "done"], .op "\\in" [.name "p", .name "done"]])]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -1240,12 +653,8 @@ theorem Lit_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "InfNext", .name "vars"]) (stepAt b k))) →
-      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Finish" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) := by
+      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Finish" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) := by
   first | tla [] | sorry
 
 /-- Lit, of its steps, in the module's definitions. -/
@@ -1253,12 +662,8 @@ theorem Lit_steps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, M.holds (M.den (S M c) (.name "Init") (stepAt b 0)) →
       (∀ k, M.holds (M.den (S M c) (.op "[A]_" [.name "InfNext", .name "vars"]) (stepAt b k))) →
-      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Finish" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) :=
+      (∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) m))) → M.WF (M.den (("p", .exp fun _ => u) :: S M c) (.op "Finish" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars")) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (M.den (S M c) (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) m))) → ∀ k, M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"]) (stepAt b k)) → ∃ j, k ≤ j ∧ M.holds (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]) (stepAt b j)) :=
   (Lit_qed M c h hA)
 
 /-- Lit, in the module as written. -/
@@ -1266,15 +671,9 @@ theorem Lit_holds {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ b, (Ltl.atom (sem M c (.name "Init")) true).Sat (stepI M) b →
       (ltlBox (sem M c (.op "[A]_" [.name "InfNext", .name "vars"]))).Sat (stepI M) b →
-      (∀ u, (∀ m, M.holds (M.mem u (sem M c (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]) m))) → (ltlWF M (M.den (("p", .exp fun _ => u) :: S M c) (.op "Finish" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars"))).Sat (stepI M) b) →
-      ∀ u, (∀ m, M.holds (M.mem u (sem M c (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]) m))) → (ltlLeadsTo (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"])) (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]))).Sat (stepI M) b := by
-  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "InfNext", .name "vars"]) (by decide +kernel), sem_eq M c (.op
-  "\\cup"
-  [.name "Nat", .op "{}" [.int 0]]) (by decide +kernel)]
+      (∀ u, (∀ m, M.holds (M.mem u (sem M c (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) m))) → (ltlWF M (M.den (("p", .exp fun _ => u) :: S M c) (.op "Finish" [.name "p"])) (M.den (("p", .exp fun _ => u) :: S M c) (.name "vars"))).Sat (stepI M) b) →
+      ∀ u, (∀ m, M.holds (M.mem u (sem M c (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) m))) → (ltlLeadsTo (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\notin" [.name "p", .name "done"])) (M.den (("p", .exp fun _ => u) :: S M c) (.op "\\in" [.name "p", .name "done"]))).Sat (stepI M) b := by
+  rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "InfNext", .name "vars"]) (by decide +kernel), sem_eq M c (.op "\\cup" [.name "Nat", .op "{}" [.int 0]]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Lit_steps M c h hA
 
 set_option maxHeartbeats 4000000 in

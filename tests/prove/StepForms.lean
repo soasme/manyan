@@ -22,26 +22,9 @@ def m : Module :=
     defs := [
       ("NAssumption", [], .op "\\in" [.name "N", .name "S"]),
       ("Init", [], .op "=" [.name "x", .name "N"]),
-      ("Next", [], .op
-  "\\/"
-  [.op
-     "="
-     [.op "'" [.name "x"], .name "x"],
-   .op
-     "="
-     [.op "'" [.name "x"], .name "N"]]),
-      ("Spec", [], .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]),
-      ("Safety", [], .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op "\\in" [.name "x", .name "S"]]])] }
+      ("Next", [], .op "\\/" [.op "=" [.op "'" [.name "x"], .name "x"], .op "=" [.op "'" [.name "x"], .name "N"]]),
+      ("Spec", [], .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]),
+      ("Safety", [], .op "=>" [.name "Spec", .op "[]" [.op "\\in" [.name "x", .name "S"]]])] }
 
 def mods : List Module := [
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
@@ -132,36 +115,19 @@ theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
 
 /-- Next == x' = x \/ x' = N -/
 theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op
-  "\\/"
-  [.op
-     "="
-     [.op "'" [.name "x"], .name "x"],
-   .op
-     "="
-     [.op "'" [.name "x"], .name "N"]]))) :=
+    (S M c).lookup "Next" = some (.exp (M.den (S M c) (.op "\\/" [.op "=" [.op "'" [.name "x"], .name "x"], .op "=" [.op "'" [.name "x"], .name "N"]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_x -/
 theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]))) :=
+    (S M c).lookup "Spec" = some (.exp (M.den (S M c) (.op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Safety == Spec => [] (x \in S) -/
 theorem «lookup_Safety» {U : Type} (M : Model U) (c : Consts U) :
-    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op "\\in" [.name "x", .name "S"]]]))) :=
+    (S M c).lookup "Safety" = some (.exp (M.den (S M c) (.op "=>" [.name "Spec", .op "[]" [.op "\\in" [.name "x", .name "S"]]]))) :=
   lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
@@ -395,53 +361,23 @@ theorem none_9 {U : Type} (M : Model U) (c : Consts U) :
 
 /-- <1>1. Init => x \in S -/
 def claim_Safety_11 : Expr :=
-  .op
-  "=>"
-  [.name "Init",
-   .op "\\in" [.name "x", .name "S"]]
+  .op "=>" [.name "Init", .op "\\in" [.name "x", .name "S"]]
 
 /-- <1>2. x \in S /\ [Next]_x => (x \in S)' -/
 def claim_Safety_12 : Expr :=
-  .op
-  "=>"
-  [.op
-     "/\\"
-     [.op "\\in" [.name "x", .name "S"],
-      .op "[A]_" [.name "Next", .name "x"]],
-   .op
-     "'"
-     [.op "\\in" [.name "x", .name "S"]]]
+  .op "=>" [.op "/\\" [.op "\\in" [.name "x", .name "S"], .op "[A]_" [.name "Next", .name "x"]], .op "'" [.op "\\in" [.name "x", .name "S"]]]
 
 /-- <1>3. [i \in S |-> i] = [i \in S |-> i] -/
 def claim_Safety_13 : Expr :=
-  .op
-  "="
-  [.bind
-     (.fcn)
-     "i"
-     (.name "S")
-     (.name "i"),
-   .bind
-     (.fcn)
-     "i"
-     (.name "S")
-     (.name "i")]
+  .op "=" [.bind (.fcn) "i" (.name "S") (.name "i"), .bind (.fcn) "i" (.name "S") (.name "i")]
 
 /-- <1>4. x \in S => x \in S -/
 def claim_Safety_14 : Expr :=
-  .op
-  "=>"
-  [.op "\\in" [.name "x", .name "S"],
-   .op "\\in" [.name "x", .name "S"]]
+  .op "=>" [.op "\\in" [.name "x", .name "S"], .op "\\in" [.name "x", .name "S"]]
 
 /-- <1> QED of THEOREM Spec => [] (x \in S) -/
 def claim_Safety_qed : Expr :=
-  .op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op "\\in" [.name "x", .name "S"]]]
+  .op "=>" [.name "Spec", .op "[]" [.op "\\in" [.name "x", .name "S"]]]
 
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
@@ -543,12 +479,7 @@ theorem Safety_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
     (v0 v1 v2 : Val) (n : _root_.Nat) (states : Option (List State))
     (hA : Assumed M ⟨cOf M ι [("N", v0), ("M", v1), ("S", v2)], fun _ _ => M.default⟩)
     (enabled : Option (State → Env → Expr → Manyanlib.Ref.M Bool)) :
-    ∃ f, toLtl (toLtlWorld [("N", v0), ("M", v1), ("S", v2)] n states enabled) [] true (.op
-  "=>"
-  [.name "Spec",
-   .op
-     "[]"
-     [.op "\\in" [.name "x", .name "S"]]]) 0 = .ok f ∧
+    ∃ f, toLtl (toLtlWorld [("N", v0), ("M", v1), ("S", v2)] n states enabled) [] true (.op "=>" [.name "Spec", .op "[]" [.op "\\in" [.name "x", .name "S"]]]) 0 = .ok f ∧
       ∀ b : _root_.Nat → _root_.String → U, f.Sat (fun a => stepI M (M.atomIn ι (M.constScope ι [("N", v0), ("M", v1), ("S", v2)]) D a.2 a.1)) b := by
   let c : Consts U := ⟨cOf M ι [("N", v0), ("M", v1), ("S", v2)], fun _ _ => M.default⟩
   have hκ : M.constScope ι [("N", v0), ("M", v1), ("S", v2)] = κ M c := by rw [constScope_eq (by simp)]; rfl
@@ -564,17 +495,7 @@ theorem Safety_toLtl {U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
   have hr : ∀ e, (∀ y, e = .op "ENABLED" [y] → enabledMarks y = none) → M.atomIn ι (κ M c) D [] e = M.den (S M c) e :=
     fun e he => (atomIn_reads e he).trans (sem_D M c e)
   exact sat_of_writes (r := fun a => M.atomIn ι (κ M c) D a.2 a.1) (ρ := []) (k := 64)
-    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op
-  "/\\"
-  [.name "Init",
-   .op
-     "[]"
-     [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
+    (writes_imp (temporal_hot calm_world (.left (by decide) (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))))) (by decide)) (writes_name (temporal_hot calm_world (.name (d := .op "/\\" [.name "Init", .op "[]" [.op "[A]_" [.name "Next", .name "x"]]]) (by decide +kernel) (by decide) (.inl (lk _ _ rfl)) (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide)))) (by decide)) (.inl (lk _ _ rfl)) (writes_and (temporal_hot calm_world (.right (by decide) (by decide +kernel) (.op (n := 0) (by decide))) (by decide)) (writes_atom (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))) (writes_box (temporal_calm calm_world (by decide +kernel) 64) (reads_of_atom (nf _ _ (by with_unfolding_all rfl)) (hr _ (fun _ h => by simp at h)))))
     (by decide) (fun b ⟨H0, Hb⟩ => box_sat.2 (Safety_steps M c h hA b (atom_sat.1 H0) (box_sat.1 Hb)))
 
 /-- Safety: `x \in S` holds at each state of each behavior of
