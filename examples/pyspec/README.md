@@ -118,6 +118,7 @@ Numbers need `from Naturals import *` or `Integers`, and unary minus needs
 |---|---|
 | `x = Variable()` | `VARIABLE x` |
 | `N = Constant()`, `N = Constant(3)` | `CONSTANT N`, assigned by the model or here |
+| `Send = Constant(arity=2)` | `CONSTANT Send(_, _)`, which the model replaces |
 | `Name = e` | `Name == e` |
 | `f = {x: ... f[x - 1] ... for x in S}` | `f[x \in S] == ...` |
 | `def Op(p, q): return e` | `Op(p, q) == e`; a parameter the body calls is an operator; `Op` may call itself |
@@ -180,7 +181,8 @@ model("MCInnerFIFO", module="MCInnerFIFO", specification="Spec", invariants=["Ty
 Its arguments are `module`, `init`, `next`, `specification`, `invariants`,
 `properties`, `constraints`, `action_constraints`, `postconditions`,
 `symmetry`, `view`, `alias`, `check_deadlock`, `constants` and `replace`
-(`CONSTANT Jug <- MCJug`).
+(`CONSTANT Jug <- MCJug`; `replace={"Voting": {"Ballot": "MCBallot"}}` is
+`Ballot <-[Voting] MCBallot`, in that module only).
 
 ## What is not supported
 
@@ -189,8 +191,8 @@ manyan-pyspec rejects these with the file, line and column:
 - statements other than the ones above: `if`, `for`, `while`, `class` and the rest
 - `is`, chained comparisons such as `0 <= x < 3`, `/`
 - lists and list comprehensions, slices, `:=`, floats, `None`
-- default and `*` arguments, and keywords other than those of `records`, `case` and `instance`
-- mutual recursion, `LOCAL`, constants that are operators, and theorems
+- default and `*` arguments, and keywords other than those of `records`, `case`, `instance` and `Constant`
+- mutual recursion, `LOCAL`, and theorems
 
 Where the IR falls short of what this front end needs, there is an issue:
 

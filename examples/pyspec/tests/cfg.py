@@ -41,7 +41,11 @@ def stated_by_cfg(text: str) -> dict:
         elif section == "constants":
             operator = tokens.pop(0)
             if operator == "<-":
-                found.setdefault("replace", {})[t] = tokens.pop(0)
+                into, by = found.setdefault("replace", {}), tokens.pop(0)
+                if by == "[":  # <-[Module]
+                    module, _, by = tokens.pop(0), tokens.pop(0), tokens.pop(0)
+                    into = into.setdefault(module, {})
+                into[t] = by
             else:
                 assert operator == "=", f"a cfg form this reads not: {t} {operator}"
                 found.setdefault("constants", {})[t] = value()
@@ -89,7 +93,8 @@ def stated_by_model(model: dict[str, ast.expr]) -> dict:
             found[field] = {tla_name(ast.literal_eval(k)): value(v)  # ty: ignore[invalid-argument-type]
                             for k, v in zip(e.keys, e.values)}
         elif field == "replace":
-            found[field] = {tla_name(k): tla_name(v) for k, v in ast.literal_eval(e).items()}
+            found[field] = {tla_name(k): {tla_name(c): tla_name(d) for c, d in v.items()} if isinstance(v, dict)
+                            else tla_name(v) for k, v in ast.literal_eval(e).items()}
         elif field == "check_deadlock":
             found[field] = ast.literal_eval(e)
         elif field in LISTS.values():
