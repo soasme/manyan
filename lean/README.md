@@ -1462,12 +1462,19 @@ spliced module then reaches a plain module twice, `inline` is applied to it
 as well (`tests/prove/SpliceInline`). Not yet: an `X` with instances that is
 extended after another module.
 
+A module of theorems, as `SequenceTheorems`, may `LOCAL INSTANCE` one for
+their proofs, which no definition or statement of its own uses. Where that
+alone keeps the module from being plain, the file reads it without the
+instance (`prune`, `Spec/Prune.lean`; `modSem_prune` gives that this means
+the same where `prunes?` holds; `tests/prove/Pruned`), after the static
+checks of it as written (`tests/prove/PrunedClash`).
+
 Not yet, so of TLAPS-Bench's twelve modules that would list a definition twice
-only `Consensus/Voting` is read whole: one where `X` also lists a definition
-twice (`PaxosCommit_proof`); one where the duplicates come of an unnamed
-`LOCAL INSTANCE`, as `SequenceTheorems`' of `NaturalsInduction` (`tcp_proof`,
-`SumSequence`, `OpenAddressing_proof`, `Quicksort`,
-`SchedulingAllocator_proof`, `bcastByz`, `BlockingQueueFair_proofs`); and an
+`Consensus/Voting`, `Quicksort`, `SchedulingAllocator_proof` and `bcastByz`
+are read without one: one where `X` also lists a definition
+twice (`PaxosCommit_proof`); one where a parameter is named as a definition of
+another module (`tcp_proof`, `SumSequence`, `OpenAddressing_proof`); one with
+instances of its own beside (`BlockingQueueFair_proofs`); and an
 instance of a module with `ENABLED` whose variables it substitutes
 (`EWD998_proof`, `BlockingQueueFair`). Their files do not build (`D_nodup` or
 `flat_ok` is false).

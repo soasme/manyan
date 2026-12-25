@@ -8,6 +8,7 @@ import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
 import Manyanlib.Ref.Spec.Induction
+import Manyanlib.Ref.Spec.Prune
 
 /-!
 # Theorems and their proofs, as goals for Lean
@@ -1398,6 +1399,17 @@ theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
 modules it uses, as `modSem` reads them. -/
 def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
   let (m0, mods0) := (m, mods)
+  -- where it leaves the module plain, the modules it extends drop the `LOCAL
+  -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
+  -- are of them as written
+  let dropped := (mods.filter fun k => k.name != m.name && !k.instances.isEmpty &&
+    Spec.Model.droppable? mods mods.length k).map (·.name)
+  let pruned := !Spec.Model.plain? mods (mods.length + 1) m &&
+    Spec.Model.prunes? mods dropped (mods.length + 1) m &&
+    Spec.Model.plain? (mods.map (Spec.Model.prune dropped)) (mods.length + 1) m
+  if pruned then
+    if let .error e := flattenParts mods m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
+  let mods := if pruned then mods.map (Spec.Model.prune dropped) else mods
   -- a module with instances that is extended first is written in the place of
   -- its `EXTENDS` (`modSem_splice`): flattening takes only plain ones there
   let spliced :=
@@ -1421,6 +1433,8 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
       "show mods.length + 1 = mods0.length - 1 + 2 from rfl, M.modSem_splice spliced,\n    show mods0.length - 1 + 2 = mods.length + 1 from rfl, M.modSem_inline inlined, mods_eq, m_eq"
     else if twice then "M.modSem_inline inlined, mods_eq, m_eq" else
     "show mods.length + 1 = mods.length - 1 + 2 from rfl, M.modSem_splice spliced, m_eq,\n    show mods.length - 1 + 2 = mods.length + 1 from rfl"
+  let unpruned := if pruned then
+    "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else ""
   -- as written: a module written in another's place leaves its assumptions
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
@@ -1450,7 +1464,7 @@ import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
-{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
+{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if pruned then "import Manyanlib.Ref.Spec.Prune\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
@@ -1492,6 +1506,17 @@ def m0 : Module :=
 theorem m_eq : Spec.Model.splice mods m0 = m := by rfl
 
 theorem spliced : Spec.Model.splices? mods (mods.length - 1) m0 = true := by decide +kernel
+" else ""}{if pruned then s!"
+/-- The modules as written: `mods` is them without the `LOCAL INSTANCE`s of
+those `dropped` names, which no definition of theirs uses. -/
+def mods0 : List Module := [
+  {",\n  ".intercalate (mods0.map moduleLit)}]
+
+def dropped : List _root_.String := {strsLit dropped}
+
+theorem mods_eq : mods0.map (Spec.Model.prune dropped) = mods := by rfl
+
+theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true := by decide +kernel
 " else ""}
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := {strsLit allc}
@@ -1505,7 +1530,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if twice || pruned then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -1551,7 +1576,7 @@ theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)")}, Model.sem, scopeRec_flat D_later]
