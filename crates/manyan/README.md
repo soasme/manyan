@@ -4,7 +4,7 @@ Check TLA⁺ specifications with [Manyan](https://github.com/soasme/manyan), in 
 
 ```toml
 [dependencies]
-manyan = "0.20"
+manyan = "0.36"
 ```
 
 ```rust

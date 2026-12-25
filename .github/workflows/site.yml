@@ -12,9 +12,11 @@ on:
 permissions:
   contents: write
 
+# A deploy that is running finishes, and only the newest push waits behind it:
+# main moves faster than a deploy takes, so cancelling one never let it finish.
 concurrency:
   group: site
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   wasm:
