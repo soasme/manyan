@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 44 of module tostring_record_set_overridden failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLC.ToString(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to compute the number of elements in the overridden value Nat.
+exit 10

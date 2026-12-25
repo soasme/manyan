@@ -135,6 +135,9 @@ Unreleased:
 - A set with `Any` in it was empty or not as Manyan chose, where TLC refuses
   "Shouldn't call isEmpty() on value ANY"; `-strict` keeps the answer where
   an empty factor decides (#555).
+- `Cardinality` and `ToString` of a record set, product or set of functions
+  with a field TLC cannot count gave a value where TLC refuses; `-strict`
+  keeps `0` for `Cardinality` of an empty one (#556).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 59 of module tostring_function_set_overflow failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.module.TLC.ToString(tlc2.value.impl.Value),
+but it produced the following error:
+Overflow when computing the number of elements in (1..50000 \X 1..50000)
+exit 10
