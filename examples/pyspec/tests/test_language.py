@@ -41,6 +41,9 @@ def Meaning():
             and any(n == 3 for n in S if n > 2)
             and not any(n == 1 for n in S if n > 2)
             and 2 in S and 4 not in S
+            and all(n > 0 for n in S if n > 1)
+            and all(a < b for a, b in {(1, 2), (3, 4)})
+            and case((C == 0, 1), other=2) == 2
             and -7 // 2 == -4 and -7 % 2 == 1)
 """)
     assert run.status == 0, run.output
@@ -158,6 +161,71 @@ def test_a_constant_that_is_an_operator(tmp_path):
     (tmp_path / "models.py").write_text('model("m", module="m", init="Init", next="Next", invariants=["Inv"],\n'
                                         '      check_deadlock=False, replace={"Op": "Plus"})\n')
     assert check_model(tmp_path, "m", no_te_spec=1).status == 0
+
+
+def test_for_x_in_s_for_y_in_t_is_one_quantifier():
+    run = check("""
+x = Variable()
+def Init():
+    return x == (0, 0)
+
+def Next():
+    return x == (0, 0) and any(x_next == (a, b) for a in {1, 2} for b in {1, 2})
+
+@invariant
+def Mixed():
+    return x != (1, 2) and x != (2, 1)
+""", no_te_spec=1)
+    assert "x = <<2, 1>>" in run.output, run.output  # two nested \\E reach <<1, 2>> first
+
+
+def test_weak_and_strong_fairness_are_properties_of_a_model(tmp_path):
+    (tmp_path / "m.py").write_text("""
+from Naturals import *
+x = Variable()
+def Init():
+    return x == 0
+
+def Flip():
+    return x < 2 and x_next == 1 - x
+
+def Stop():
+    return x == 0 and x_next == 2
+
+def Next():
+    return Flip() or Stop()
+
+@temporal
+def Weakly():
+    return not (WF(x, Flip()) and WF(x, Stop())) or eventually(x == 2)
+
+@temporal
+def Strongly():
+    return not (WF(x, Flip()) and SF(x, Stop())) or eventually(x == 2)
+""")
+    listed = 'model("m", module="m", init="Init", next="Next", properties=["%s"], check_deadlock=False)\n'
+    for name, status in (("Weakly", 13), ("Strongly", 0)):
+        (tmp_path / "models.py").write_text(listed % name)
+        run = check_model(tmp_path, "m", no_te_spec=1)
+        assert run.status == status, run.output
+
+
+def test_a_view_is_what_tells_states_apart(tmp_path):
+    (tmp_path / "m.py").write_text("""
+from Naturals import *
+x = Variable()
+def Init():
+    return x == 0
+
+def Next():
+    return x_next == (x + 1) % 4
+
+def Parity():
+    return x % 2
+""")
+    (tmp_path / "models.py").write_text('model("m", module="m", init="Init", next="Next", view="Parity", check_deadlock=False)\n')
+    run = check_model(tmp_path, "m", no_te_spec=1)
+    assert "2 distinct states found" in run.output, run.output
 
 
 def test_command_line_prints_the_trace():
