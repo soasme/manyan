@@ -82,6 +82,7 @@ class Module:
         self.exports: dict[str, Symbol] = {}
         self.standard: dict[str, str] = {}  # the standard operators it sees: its name, TLA+'s
         self.numbers = ""  # "Naturals" or "Integers", as arithmetic needs
+        self.extended: list[Module] = []  # those it EXTENDS
 
 
 class Loader:
@@ -126,6 +127,7 @@ class Loader:
                             module.numbers = source
                     else:
                         other = self.find(module, s, source)
+                        module.extended.append(other)
                         module.numbers = max(module.numbers, other.numbers, key=["", "Naturals", "Integers"].index)
                         for alias in names:
                             if alias.name == "*":
@@ -174,6 +176,8 @@ class Translator:
         self.standard: dict[str, str] = {}  # the spec's name of a standard operator: TLA+'s
         self.local: list[str] = []  # parameters, bound names and LET's, innermost last
         self.operators: set[str] = set()  # those among them that are called
+        # Whether its @invariant, @temporal and fairness are the model's: not an instanced module's
+        self.checked = True
 
     def error(self, at: ast.AST, message: str) -> SpecError:
         line, col, _, _ = self.span(at)
@@ -269,7 +273,7 @@ class Translator:
                     fairness.append((s, action))
                 case _:
                     raise self.error(s, "this statement has no meaning at a module's top level")
-        if fairness:
+        if fairness and self.checked:
             self.specification(fairness)
             model.append((self.ir.SPECIFICATION, "_Spec"))
         return model
@@ -869,9 +873,15 @@ def build(source: str, path: Path | None = None, model: dict[str, ast.expr] | No
     order = [root] + [m for m in loader.modules.values() if m is not root]
     decorated: list[tuple[int, str]] = []
     translators = []
+    checked = [root]  # the root, and what it EXTENDS
+    for module in checked:
+        checked += [m for m in module.extended if m not in checked]
     for module in order:
         translator = Translator(ir, loader, module, module is root and model is None)
-        decorated += translator.units()
+        translator.checked = module in checked
+        units = translator.units()
+        if translator.checked:
+            decorated += units
         translators.append(translator)
     top = translators[0]
     for name, symbol in top.scope.items():

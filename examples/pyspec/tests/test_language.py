@@ -151,6 +151,17 @@ def test_a_replacement_in_one_module(tmp_path):
         assert check_model(tmp_path, "m", no_te_spec=1).status == status
 
 
+def test_an_instanced_module_adds_nothing_to_the_model(tmp_path):
+    lib = ("from Naturals import *\ny = Variable()\ndef Init():\n    return y == 0\ndef Next():\n    return y_next == (y + 1) % 3\n"
+           "WF_vars(Next())\n@invariant\ndef Inv():\n    return y < 2\n")
+    (tmp_path / "lib.py").write_text(lib)
+    spec = ("from Naturals import *\nx = Variable()\ndef Init():\n    return x == 0\ndef Next():\n"
+            "    return x_next == (x + 1) % 3\nL = instance(\"lib\", y=x)\n")
+    for fairness in "", "WF_vars(Next())\n":
+        (tmp_path / "m.py").write_text(spec + fairness)
+        assert check(spec + fairness, tmp_path / "m.py", no_te_spec=1).status == 0
+
+
 def test_a_constant_that_is_an_operator(tmp_path):
     (tmp_path / "lib.py").write_text("Op = Constant(arity=2)\n")
     (tmp_path / "m.py").write_text(SPEC + "from lib import Op\ndef Plus(a, b):\n    return a + b\n"
