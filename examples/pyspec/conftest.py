@@ -15,3 +15,11 @@ import manyan  # noqa: E402
 
 setattr(manyan, "find_manyan_lib", lambda: os.environ["MANYAN_LIB"])
 setattr(manyan, "find_manyan_bin", lambda: os.environ.get("MANYAN", str(ROOT / "manyan")))
+
+
+def pytest_collection_modifyitems(items):
+    """PYSPEC_SHARD=i/n runs every n-th test from the i-th, so n runs together run each once."""
+    if shard := os.environ.get("PYSPEC_SHARD"):
+        part, parts = map(int, shard.split("/"))
+        assert 1 <= part <= parts, f"PYSPEC_SHARD={shard}"
+        items[:] = items[part - 1::parts]

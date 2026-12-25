@@ -256,6 +256,7 @@ test-pyspec: manyan $(LIB) pyspec-venv
 # Every port of a tlaplus/Examples model against its original, fetched at the commit
 # tests/test_ports.py names. test-pyspec runs only those whose originals are in the tree.
 # PYSPEC_BINARIES=1 also builds every port as a binary, not only the few test_binary.py names.
+# PYSPEC_SHARD=2/4 runs the second of four parts of the tests (conftest.py).
 PYSPEC_EXAMPLES_REV = ca168055339d5cbcee95b7eefcb97c1ee59f9914
 PYSPEC_EXAMPLES = $(OBJDIR)/Examples-$(PYSPEC_EXAMPLES_REV)
 $(PYSPEC_EXAMPLES):
