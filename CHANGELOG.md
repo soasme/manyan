@@ -1,5 +1,7 @@
 Unreleased:
 
+- A POSTCONDITION using _Possible's _Counts, or TLCGet("all:named"), saw no
+  counts of the _POSSIBLE predicates (#405).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
