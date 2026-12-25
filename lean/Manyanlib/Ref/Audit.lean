@@ -147,7 +147,7 @@ namespace Manyanlib.Ref
 #assert_axioms Model.check_prop Model.check_property Model.check_holds
 -- A property reported violated: a state or step TLC checks as it finds it violates it, or a lasso `validate`
 -- accepts.
-#assert_axioms Ltl.boxes_sat boxViolates_true Model.violatedIn_true Model.check_violated
+#assert_axioms tlcParts_sat Ltl.boxes_sat boxViolates_true Model.violatedIn_true Model.check_violated
 -- Sets kept unevaluated and their twins (`Manyanlib/Ref/Lazy.lean`, `Manyanlib/Ref/Twin.lean`, `Manyanlib/Ref/Fragment.lean`).
 #assert_axioms sameMembers_of_eq mem_agree equal_twin apply_twin choose_twins
 #assert_axioms Frag.mono Fits.eq_good Frag.good Frag.twins
