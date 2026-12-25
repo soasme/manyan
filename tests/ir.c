@@ -179,6 +179,12 @@ int main(void) {
     EXPECT(quiet_check(ir, &o) == MANYAN_ERROR_CONFIG && manyan_error() && strstr(manyan_error(), "theorem that TLC cannot check"),
            "a theorem's ASSUME ... PROVE as a property: %s", manyan_error() ? manyan_error() : "NULL");
     manyan_ir_free(ir);
+    ir = counter(0);   /* a constant past 64 bits without -strict: said, not TLC's crash (#296) */
+    manyan_ir_add(ir, manyan_ir_constant(ir, "K", 0), 0);
+    manyan_ir_assign(ir, "K", manyan_ir_numeral(ir, "1180591620717411303424"));
+    EXPECT(quiet_check(ir, &o) == MANYAN_ERROR && manyan_error() && strstr(manyan_error(), "1180591620717411303424, of the constant K at line "),
+           "a constant past 64 bits: %s", manyan_error() ? manyan_error() : "NULL");
+    manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);   /* \in(a) by its name: SANY's arity check */
     manyan_ir_module(ir, "M");
     ManyanNode in = manyan_ir_int(ir, 1);

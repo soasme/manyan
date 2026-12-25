@@ -3,6 +3,8 @@ Unreleased:
 - With `-dfid -continue`, an action property that fails to evaluate exits 255, as TLC does, not 13 (#779).
 - Liveness under a `VIEW` that hides no state is searched as TLC searches
   it, and prints TLC's counterexample, such as with a `CONSTRAINT` (#356).
+- A constant past 64 bits without -strict printed TLC's crash; it now says the
+  number is past TLC's integers and -strict reads it (#296).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
