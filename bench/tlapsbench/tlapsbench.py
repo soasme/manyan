@@ -21,7 +21,7 @@ Run from the repository root with
 import json, os, re, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATIC_CAP, GEN_CAP, COMPILE_CAP = 120, 120, 1800
+STATIC_CAP, GEN_CAP, COMPILE_CAP = 240, 120, 1800
 STATIC_MB, COMPILE_MB = 2500, 12000
 TRUSTED = {"propext", "Classical.choice", "Quot.sound"}
 COLS = ["kw", "theorems", "steps", "unread", "generated", "tla_calls", "bare_sorry", "comments"]
