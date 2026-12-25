@@ -281,13 +281,14 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 47 | An invariant or property that reads a variable only through an operator argument, as `Once(LAMBDA h : h \/ x = 0, TRUE)` † | as a constant: warns, or reports it `FALSE` | as TLC | state-level, as it reads | it names a variable; #216 |
 | 48 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
 | 49 | `Cardinality` of a record set or product with a field TLC cannot enumerate, before an empty one | refuses: `Attempted to enumerate S \ T` | as TLC | `0` | a set with an empty factor is empty; #556 |
+| 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}` | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 [Machine closure](manual.md#machine-closure--strict--lint). The rule is that
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
-Row 39 came with 0.35.1, row 48 with #555, row 49 with #556. Row 10, a cycle back into its first state, went
+Row 39 came with 0.35.1, row 48 with #555, row 49 with #556, row 50 with #557. Row 10, a cycle back into its first state, went
 with TLC 8650790 (tlaplus#1559), which prints it as `-strict` did.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.
@@ -555,6 +556,12 @@ above, is not decided. It is not counted in the table.
   cardinality is `0`. `ToString` of such a set, and of a set of functions
   with a domain TLC cannot count, fails in both modes: TLA⁺ has no
   `ToString`.
+- `TLCEval` of a constant set of values that do not compare, as `{1, "a"}`:
+  TLC normalizes the value of a constant argument outside any binding, to
+  keep it, and refuses ("Attempted to compare string "a" with non-string"),
+  as Manyan does. `TLC.tla` defines `TLCEval(v) == v`, so with `-strict`
+  `1 \in TLCEval({1, "a"})` is `TRUE`. In an operator's parameter, a `LET`
+  definition or a bound name TLC does not normalize, and neither does Manyan.
 
 ## When to use it
 

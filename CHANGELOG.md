@@ -154,6 +154,8 @@ Unreleased:
 - `Cardinality` and `ToString` of a record set, product or set of functions
   with a field TLC cannot count gave a value where TLC refuses; `-strict`
   keeps `0` for `Cardinality` of an empty one (#556).
+- `TLCEval` of a constant set of values that do not compare, as `{1, "a"}`,
+  gave the set where TLC refuses; `-strict` keeps it (#557).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

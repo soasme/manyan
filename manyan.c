@@ -16675,11 +16675,10 @@ NATIVE(n_tostring) {
     return mk_str(intern(s));
 }
 
-/* TLCEval(v): v as TLC converts it, a set enumerated and a function
+/* v as TLC's TLCEval converts it, a set enumerated and a function
    computed (toSetEnum, else toFcnRcd): a tuple, record or [x \in S |-> e]
    becomes a function of its pairs. */
-NATIVE(n_tlceval) {   /* an evaluation method, as TLC's: an error of its argument is wrapped */
-    Value *v = a ? a[0] : eval(call->args[0], c);
+static Value *tlceval_convert(Value *v) {
     if (v->kind == V_INTERVAL) return enumerate(v);
     if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
     if (v->kind != V_TUPLE && (v->kind != V_FCN || v->made == MADE_PLAIN)) return v;
@@ -16690,6 +16689,18 @@ NATIVE(n_tlceval) {   /* an evaluation method, as TLC's: an error of its argumen
     }
     f->range = v->kind == V_TUPLE ? v->n > 0 : v->made != MADE_RECORD && v->range;
     return f;
+}
+
+/* TLCEval(e): e's value converted. Where e is a constant outside any
+   binding (a parameter, a LET definition or a bound name), TLC also
+   normalizes it, to keep it, which fails for a set of values that do not
+   compare: TLCEval({1, "a"}). Its module defines TLCEval(v) == v, so
+   -strict leaves the value as it is. */
+NATIVE(n_tlceval) {
+    UNUSED;
+    Value *v = tlceval_convert(a ? a[0] : eval(call->args[0], c));
+    if (!strict && !c.env && !expr_level(call->args[0])) deep_normalize(v);
+    return v;
 }
 
 /* TLCExt's operators. */
