@@ -49695,15 +49695,26 @@ static int check_model(const ManyanOptions *o) {
     spec_dir = xmalloc(strlen(path) + 1);
     if (slash) { memcpy(spec_dir, path, (size_t)(slash - path + 1)); spec_dir[slash - path + 1] = 0; }
     else spec_dir[0] = 0;
-    char *config_path;
-    if (o->config) {
-        config_path = (char *)o->config;
-    } else {
+    int config_read = !(o->typecheck || o->lint || o->fmt || cur_ir);
+    char *config_path = (char *)o->config;
+    if (!config_path) {
         config_path = xmalloc(strlen(path) + 1);
         strcpy(config_path, path);
         strcpy(config_path + strlen(config_path) - 4, ".cfg");
     }
-    config_text = (o->typecheck || o->lint || o->fmt || cur_ir) ? xstrdup("") : read_config_file(config_path);
+    if (o->config && config_read) {
+        /* As TLC: NAME and NAME.cfg both name NAME.cfg, found in the working directory or beside the module;
+           failing that, the name as given (a .tla module, /dev/stdin). */
+        size_t n = strlen(o->config);
+        if (n >= 4 && !strcmp(o->config + n - 4, ".cfg")) n -= 4;
+        char *cfg = xmalloc(n + 5), *beside = xmalloc(strlen(spec_dir) + n + 5);
+        memcpy(cfg, o->config, n), strcpy(cfg + n, ".cfg");
+        strcat(strcpy(beside, spec_dir), cfg);
+        char *tries[] = { cfg, o->config[0] == '/' ? cfg : beside, (char *)o->config };
+        for (int k = 0; k < 3 && !config_text; k++)
+            if ((config_text = read_config_file(tries[k]))) config_path = tries[k];
+        if (!config_text) config_path = cfg;
+    } else config_text = config_read ? read_config_file(config_path) : xstrdup("");
     if (!config_text) config_error("Cannot open the configuration file %s.", config_path);
     if (config_text && strlen(config_path) >= 4 && !strcmp(config_path + strlen(config_path) - 4, ".tla"))
         config_text = config_section(config_text, config_path);
