@@ -9501,6 +9501,7 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
 }
 
 /* A new name in scope, which must not hide one (§5.6). */
+static void redefined_after(Def *old, Def *d);
 static Scope *scope_bind(Scope *sc, int name, Def *d) {
     if ((builtin_name(name) && d->where && d->kind != D_OP && d->kind != D_FCN) || d->builtin) {
         semantic_note(d->where, "Symbol %s is a built-in operator, and cannot be redefined.", d->builtin ? d->builtin : sany_name(name));
@@ -9509,10 +9510,12 @@ static Scope *scope_bind(Scope *sc, int name, Def *d) {
         Sym *sym = old || !cur_module ? NULL : module_lookup(cur_module, name);
         if (old && old != d) {   /* as SANY, the first stays */
             redefined(old, d, d->where);
+            if (d->kind == D_OP) redefined_after(old, d);   /* not a function */
             return sc;
         }
         if (sym && sym->def != d) {
             redefined(sym->def, d, d->where);
+            if (d->kind == D_OP && !sym->def->recursive && sym->def->kind != D_RECURSIVE) redefined_after(sym->def, d);
             return sc;
         }
     }
