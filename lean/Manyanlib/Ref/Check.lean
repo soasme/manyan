@@ -1844,15 +1844,6 @@ def enabledBy (c : Ctx) (s : State) (ρ : Env) (e : Expr) : M Bool := do
   let _ ← fillStates c (some s) false raw
   pure false
 
-/-- Where an instance marks `ENABLED A` (`markEnabled`), the variables it
-takes as its own, each with the name whose value it has in the current
-state, and what it reads: `$in(A, <<<<x^, x>>, ...>>, T)`, or
-`<<$in(A, ..., T)>>_e` of `WF_e(A)` and `SF_e(A)`, reads `T`. -/
-def enabledMarks : Expr → Option (List (String × String) × Expr)
-  | .op "$in" [_, .op "<<>>" xs, t] | .op "<<A>>_" [.op "$in" [_, .op "<<>>" xs, t], _] =>
-    some (xs.filterMap (fun | .op "<<>>" [.name x, .name y] => some (x, y) | _ => none), t)
-  | _ => none
-
 /-- `ENABLED e` in `s`. Where an instance `I == INSTANCE N WITH v <- e`
 marks it, its `v` is `e` and its `v'` a variable of its own, as
 Specifying Systems (§17.8) has `I!(ENABLED A)`: it reads `A`'s twin,

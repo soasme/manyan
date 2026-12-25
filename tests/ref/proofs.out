@@ -6,24 +6,24 @@ invariant NotAllDone proved as written
 deadlock proved as written
 Live
 deadlock proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 Fair
 deadlock proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 FairEach
 deadlock proved as written
-property Each proved as written
-property Both proved as written
+property Each proved as written (tsem, spec)
+property Both proved as written (tsem, spec)
 RecSubset
 invariant Bound proved as written
 invariant Small proved as written
 deadlock proved as written
 EnabledNot
-property Stops proved as written
-property Moves proved as written
+property Stops proved as written (tsem, spec)
+property Moves proved as written (tsem, spec)
 OpArg
 invariant Inv proved as written
-property Moves proved as written
+property Moves proved as written (tsem, spec)
 FcnProduct
 invariant Inv proved as written
 RecOp
@@ -31,10 +31,10 @@ invariant Inv proved as written
 deadlock proved as written
 Weak
 deadlock proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 Strong
 deadlock proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 Gen
 deadlock proved as written
 Constrained
@@ -49,7 +49,7 @@ NoExt
 undefined: -, an operator of Naturals, which NoExt does not extend
 Stutter
 deadlock proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 Queue
 deadlock proved as written
 Steps
@@ -61,9 +61,9 @@ invariant Inv proved as written
 OpNest
 invariant Inv proved as written
 Monolith
-property Done proved as written
+property Done proved as written (tsem, spec)
 Nested
-property Done proved as written
+property Done proved as written (tsem, spec)
 Table
 not proved: an operator the configuration defines by rows is not of the fragment
 Primed
@@ -112,7 +112,7 @@ invariant Inv proved
 deadlock proved
 Flip
 deadlock proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 Order
 deadlock proved as written
 PrimedEnabled
@@ -143,30 +143,30 @@ deadlock proved as written
 InstanceDeclared
 deadlock proved as written
 ConstrainedProps
-property Below proved as written where it holds
-property NoFour proved as written where it holds
-property Never6 proved as written where it holds
+property Below proved as written where it holds (tsem, spec)
+property NoFour proved as written where it holds (tsem, spec)
+property Never6 proved as written where it holds (tsem, spec)
 ConstrainedFair
-property Stay proved as written where it holds
-property NotOne proved as written where it holds
-property Not5 proved as written where it holds
-property Never9 proved as written where it holds
-property Ends proved as written where it holds
+property Stay proved as written where it holds (tsem, spec)
+property NotOne proved as written where it holds (tsem, spec)
+property Not5 proved as written where it holds (tsem, spec)
+property Never9 proved as written where it holds (tsem, spec)
+property Ends proved as written where it holds (tsem, spec)
 ConstrainedParts
-property States proved as written where it holds
-property Steps proved as written where it holds
-property Kept proved as written where it holds
-property Zero proved as written where it holds
-property NotZero proved as written where it holds
-property NotSeven proved as written where it holds
-property NotOneNow proved as written where it holds
-property Mixed proved as written where it holds
-property Each proved as written where it holds
-property EachNow proved as written where it holds
-property AllStay proved as written where it holds
-property Never proved as written where it holds
-property Nested proved as written where it holds
-property Avoided proved as written where it holds
+property States proved as written where it holds (tsem, spec)
+property Steps proved as written where it holds (tsem, spec)
+property Kept proved as written where it holds (tsem, spec)
+property Zero proved as written where it holds (tsem, spec)
+property NotZero proved as written where it holds (tsem, spec)
+property NotSeven proved as written where it holds (tsem, spec)
+property NotOneNow proved as written where it holds (tsem, spec)
+property Mixed proved as written where it holds (tsem, spec)
+property Each proved as written where it holds (tsem, spec)
+property EachNow proved as written where it holds (tsem, spec)
+property AllStay proved as written where it holds (tsem, spec)
+property Never proved as written where it holds (tsem, spec)
+property Nested proved as written where it holds (tsem, spec)
+property Avoided proved as written where it holds (tsem, spec)
 OpenEnabled
 invariant Inv proved as written
 deadlock proved as written
@@ -263,26 +263,26 @@ assumption 6 not proved: fact is not of the fragment
 assumption 7 not proved: [i \in Int, j \in Int |-> i + j] is not of the fragment
 assumption 8 proved as written
 ConstSub
-property P proved as written
-property Q proved as written
-property R proved as written
-property S proved as written
+property P proved as written (tsem, spec)
+property Q proved as written (tsem, spec)
+property R proved as written (tsem, spec)
+property S proved as written (tsem, spec)
 KeptStep
-property P proved as written
-property Q proved as written
+property P proved as written (tsem, spec)
+property Q proved as written (tsem, spec)
 OpenProperty
 invariant Inv proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 OverStd
 unknown: [OverStdLib] Nat in the configuration, where Nat may be an operator of a standard module OverStdLib uses
 Library
 unknown: INSTANCE Randomization, a library module the reference does not have
 CaseProp
 deadlock proved as written
-property Prop proved as written
+property Prop proved as written (tsem)
 property Two not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
 property None not proved: a CASE in a temporal formula whose guards are not constant, or of several TRUE
-property Oth proved as written
+property Oth proved as written (tsem)
 InstEnabled
 invariant E not proved: I!E is not of the fragment
 invariant EU not proved: I!EU is not of the fragment
@@ -294,7 +294,7 @@ invariant Outer proved
 invariant EP not proved: I!EP is not of the fragment
 invariant ES not proved: I!ES is not of the fragment
 deadlock proved
-property Fair proved
+property Fair proved (tsem, spec)
 BookInstance
 invariant BookG not proved: I!G(x, FALSE) is not of the fragment
 invariant BookC not proved: I!C is not of the fragment
@@ -342,11 +342,11 @@ OverNext
 invariant Inv proved
 deadlock proved
 ParamApart
-property P proved as written
+property P proved as written (tsem, spec)
 StringSub
 deadlock proved as written
-property P proved as written
-property Q proved as written
+property P proved as written (tsem, spec)
+property Q proved as written (tsem, spec)
 ConstrEnabled
 invariant Inv proved as written
 AConstrEnabled
@@ -356,13 +356,13 @@ invariant Inv proved as written
 invariant Some proved as written
 ActEnabled
 deadlock proved as written
-property Step proved as written
-property Again proved as written
+property Step proved as written (tsem, spec)
+property Again proved as written (tsem, spec)
 LiveArg
-property Live proved as written
-property Live1 proved as written
-property Live2 proved as written
-property Live3 proved as written
+property Live proved as written (tsem, spec)
+property Live1 proved as written (tsem, spec)
+property Live2 proved as written (tsem, spec)
+property Live3 proved as written (tsem, spec)
 Override
 invariant TypeOK proved
 invariant InSeq proved
@@ -406,15 +406,15 @@ InstConst
 invariant Small proved
 PropOut
 deadlock proved as written
-property Square proved as written
-property Bit proved as written
+property Square proved as written (tsem, spec)
+property Bit proved as written (tsem, spec)
 DefWhy
 not proved: the definition Msg, of CHOOSE v : v \notin Nat is not of the fragment
 PropName
 deadlock proved as written
-property Always proved as written
-property Stuck proved as written
-property Never proved as written
+property Always proved as written (tsem, spec)
+property Stuck proved as written (tsem, spec)
+property Never proved as written (tsem, spec)
 PropShadow
 undefined: CanStep, which Shadow binds where PropShadow has it already
 LocalInst
@@ -458,10 +458,10 @@ invariant Inv proved as written
 deadlock proved as written
 InstEn
 invariant Inv proved as written
-property Done proved as written
+property Done proved as written (tsem, spec)
 InstEnSub
 invariant Inv proved
-property Done proved
+property Done proved (tsem, spec)
 InstTwice
 invariant I2 proved
 invariant I7 proved
@@ -514,42 +514,42 @@ assumption 4 proved as written
 assumption 5 proved as written
 BookTaut
 deadlock proved as written
-property T1 proved as written
-property T2 proved as written
-property T3 proved as written
-property T4 proved as written
-property T5 proved as written
-property T6 proved as written
-property T7 proved as written
-property T8 proved as written
-property T9 proved as written
-property T10 proved as written
-property T11 proved as written
-property T12 proved as written
-property T13 proved as written
-property T14 proved as written
-property T15 proved as written
-property T16 proved as written
-property T17 proved as written
-property T18 proved as written
-property T19 proved as written
-property T20 proved as written
-property T21 proved as written
-property T22 proved as written
-property T23 proved as written
-property N7 proved as written
-property N9 proved as written
-property N1 proved as written
-property N2 proved as written
-property N3 proved as written
-property N4 proved as written
-property N5 proved as written
-property N6 proved as written
+property T1 proved as written (tsem, spec)
+property T2 proved as written (tsem, spec)
+property T3 proved as written (tsem, spec)
+property T4 proved as written (tsem, spec)
+property T5 proved as written (tsem, spec)
+property T6 proved as written (tsem, spec)
+property T7 proved as written (tsem, spec)
+property T8 proved as written (tsem, spec)
+property T9 proved as written (tsem, spec)
+property T10 proved as written (tsem, spec)
+property T11 proved as written (tsem, spec)
+property T12 proved as written (tsem, spec)
+property T13 proved as written (tsem, spec)
+property T14 proved as written (tsem, spec)
+property T15 proved as written (tsem, spec)
+property T16 proved as written (tsem, spec)
+property T17 proved as written (tsem, spec)
+property T18 proved as written (tsem, spec)
+property T19 proved as written (tsem, spec)
+property T20 proved as written (tsem, spec)
+property T21 proved as written (tsem, spec)
+property T22 proved as written (tsem, spec)
+property T23 proved as written (tsem, spec)
+property N7 proved as written (tsem, spec)
+property N9 proved as written (tsem, spec)
+property N1 proved as written (tsem, spec)
+property N2 proved as written (tsem, spec)
+property N3 proved as written (tsem, spec)
+property N4 proved as written (tsem, spec)
+property N5 proved as written (tsem, spec)
+property N6 proved as written (tsem, spec)
 EnabledAny
 invariant E1 proved as written
 invariant E7 proved as written
 deadlock proved as written
-property P proved as written
+property P proved as written (tsem, spec)
 TwoBox
 invariant Inv proved as written
 deadlock proved as written
@@ -600,7 +600,7 @@ assumption 1 proved as written
 invariant Inv proved as written
 deadlock proved as written
 RefineMap
-property Refines proved as written
+property Refines proved as written (tsem, spec)
 DefReplaced
 invariant Inv proved as written
 deadlock proved as written
@@ -654,30 +654,30 @@ ClashDecl
 undefined: R, which ClashDecl has as a definition and as a constant or variable
 ActionTemporal
 deadlock proved as written
-property Often proved as written
-property Never proved as written
-property Again proved as written
-property NoStep proved as written
-property Leads proved as written
-property Either proved as written
-property Neither proved as written
-property Nested proved as written
+property Often proved as written (tsem, spec)
+property Never proved as written (tsem, spec)
+property Again proved as written (tsem, spec)
+property NoStep proved as written (tsem, spec)
+property Leads proved as written (tsem, spec)
+property Either proved as written (tsem, spec)
+property Neither proved as written (tsem, spec)
+property Nested proved as written (tsem, spec)
 ActionStutter
 deadlock proved as written
-property Moves proved as written
-property Later proved as written
-property Through proved as written
-property Ends proved as written
+property Moves proved as written (tsem, spec)
+property Later proved as written (tsem, spec)
+property Through proved as written (tsem, spec)
+property Ends proved as written (tsem, spec)
 OpenArrow
 deadlock proved as written
-property Both not proved: the temporal operator -+->
-property Same not proved: X0 -+-> X0 is not of the fragment
-property Bad not proved: X0 -+-> X1 is not of the fragment
-property Bad1 not proved: X1 -+-> X1 is not of the fragment
+property Both proved (tsem)
+property Same proved (tsem)
+property Bad proved (tsem)
+property Bad1 proved (tsem)
 property Vac not proved: No -+-> x = 5 is not of the fragment
-property Lag not proved: the temporal operator -+->
-property Short not proved: the temporal operator -+->
-property Longer not proved: the temporal operator -+->
+property Lag proved (tsem)
+property Short proved (tsem)
+property Longer proved (tsem)
 property Live not proved: the temporal operator -+->
 property NoValF not proved: the temporal operator -+->
 property NoValG not proved: the temporal operator -+->
@@ -686,7 +686,9 @@ deadlock proved as written
 property P not proved: the temporal operator -+->
 OpenCycle
 deadlock proved as written
-property P not proved: x = 0 -+-> x = 1 is not of the fragment
+property P proved (tsem)
 Spliced
 invariant Here proved
 deadlock proved
+SpecEnabled
+not proved: ENABLED Next in the next-state action is not of the fragment

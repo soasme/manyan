@@ -304,13 +304,14 @@ satisfies the fairness and violates it (`Model.check_holds`, by
 `Model.violatedIn_false`).
 The formula is the one `toLtl` writes of the property, in negation
 normal form, its definitions expanded and its parts of constant level
-folded (`Manyanlib/Ref/Temporal.lean`). It holds of a behavior just where the
-property means it does, `[]` as `Ltl.Sat` has it, and `<>F == ~[]~F`,
-`F ~> G == [](F => <>G)`, `WF_v(A) == []([]ENABLED <<A>>_v =>
-<><<A>>_v)` (written `[]<>(~ENABLED <<A>>_v \/ <<A>>_v)`, one `<>` for the
-tableau to carry, `wf_logic`) and `SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v` as
-*Specifying Systems* defines them (`TSat`), of a behavior along which
-its atoms have values (`toLtl_sat`). A part folded is the same in every
+folded. It holds of a behavior of a model just where the property
+means it does as `tden` reads it (`Spec/Temporal.lean`: `[]` as
+*Specifying Systems* defines it, and `<>F == ~[]~F`, `F ~> G ==
+[](F => <>G)`, `WF_v(A) == []([]ENABLED <<A>>_v => <><<A>>_v)` and
+`SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v`; `WF` written
+`[]<>(~ENABLED <<A>>_v \/ <<A>>_v)`, one `<>` for the tableau to carry,
+`wf_logic`), its atoms read as `atomIn` reads them, where `tsemOk?`
+covers it (`toLtl_tden`, `toLtl_tsem`, `Spec/TemporalRun.lean`). A part folded is the same in every
 state: an expression of constant level, of no variable, prime, `ENABLED`
 or `UNCHANGED`, nor name undefined but `Nat`, `Int`, `STRING` and
 `BOOLEAN` (`UnboundKept`), evaluates alike in every state (`tie_const`). An `IF`
@@ -319,25 +320,30 @@ arm of the one guard TRUE, or `OTHER` where none is (`caseArm`); a
 `LET` or an operator's argument of such is its value, as `\A` and `\E`
 bind one (`foldDef`); a `CASE` of several guards TRUE, which chooses among their arms, or of
 guards not constant, is unknown. So where `manyan-sem model` says a property holds, it
-holds, so defined, of every fair run of the system it searched: it
-evaluates each atom on each step of the graph, and where one has no
-value, neither has the property (`satisfiable_none`,
-`Model.check_holds_tsat`). An action is in a formula only as `[][A]_v`
+holds, so defined, of every fair behavior of the specification in every
+model (`model_property_holds_tsem`): it evaluates each atom on each step
+of the graph, and where one has no value, neither has the property
+(`satisfiable_none`). An action is in a formula only as `[][A]_v`
 and `<><<A>>_v` (17.2), and those nest under any Boolean operator, `[]`,
 `<>` and `~>`: `manyan-sem` decides them all, where TLC takes only
 `[]<><<A>>_v` and `<>[][A]_v` of the liveness forms and rejects the rest
 with error 2214 (`tests/ref/ActionTemporal`, `ActionStutter`).
 `F -+-> G` (§16.2.4, `WhilePlus`) is decided for `F` and `G`
 conjunctions of state predicates, `[]P` and `[][A]_v`, without a
-`CONSTRAINT` (`While.check`, `While.check_sound`; `tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`);
-of other forms, and of an `F` no state satisfies, it is unknown.
+`CONSTRAINT` (`While.check`; `model_whilePlus_holds`,
+`model_whilePlus_violated`, of the specification's behaviors in every
+model, `F` and `G` read by `tden`, where `whileOk?` covers them;
+`tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`); of other forms, and of
+an `F` no state satisfies, it is unknown.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
 of a specification is of its own conjuncts (`mkModel_fairness`), so of
-every run it searched that satisfies the specification, so defined
-(`Model.check_holds_spec`). And a lasso `Model.validate` passes violates the
-property, so defined, where its atoms have values along it
-(`Model.validate_violates`).
+every behavior that satisfies the specification, so defined, where
+`tsemOk?` covers the specification too (`model_property_holds_spec`).
+And where the model's initial atoms and actions have no `ENABLED` at
+their top (`initPlain?`), the counterexample is a behavior of the
+specification, so defined, that does not satisfy the property
+(`model_property_violated_spec`).
 Where it finds a fair cycle, the tableau gives its counterexample as a
 lasso, and `manyan-sem model` reports the violation only if the lasso passes
 `Model.validate`, the check `manyan-sem trace` makes. A lasso that passes is a
@@ -480,9 +486,9 @@ behavior of `x = 0 /\ [][x' = (x+1)%3]_x`,
 of `h` alone before each of `x`, and false by that formula.
 
 No test runs the definition the proofs are of (`Spec/Logic.lean`,
-`Spec/Den.lean`, `Spec/Instance.lean`, `TSat` of `Temporal.lean`, and
-`Open.lean`'s `-+->` and `\EE`, which only `While.check` reads).
-`Spec/Laws.lean` proves of it 48 laws *Specifying Systems* states, and
+`Spec/Den.lean`, `Spec/Instance.lean`, `tden` of `Spec/Temporal.lean`,
+and `Open.lean`'s `-+->` and `\EE`, which only the theorems of
+`While.check` read). `Spec/Laws.lean` proves of it 51 laws *Specifying Systems* states, and
 `make mutants-spec` plants a plausible bug in each of its parts and prints
 the theorems that no longer build: each bug must break one.
 
@@ -1126,12 +1132,14 @@ expansion is `Expr.instEnabled`'s construction, checked against the
 book's examples (`BookInstance`), not proved (`atomIn`, which reads
 an atom so and otherwise as `semIn`). `WF_v(A)` of a marked `A` has its
 mark only under `ENABLED`: its `<<A>>_v` is `A`'s own (`Expr.unmark`).
+`tden` reads a marked `ENABLED` so only where it is a whole atom: inside
+a larger one (`ENABLED I!A /\ P`, `~ENABLED I!A`) `den` gives it a value
+TLAPS's axioms leave open, sound but not complete, and the bridges
+exclude it (#289).
 
-`model_property_holds`: each behavior of the specification in a model,
-every step one it allows, is a run of `manyan-sem`'s search, of `manyan-sem`'s values
-(`behavior_run`), and a property `manyan-sem model` reports holds holds of that
-run as *Specifying Systems* defines the temporal operators (`TSat`).
-`model_property_holds_model`: where the atoms of the formula `manyan-sem model`
+Each behavior of the specification in a model, every step one it
+allows, is a run of `manyan-sem`'s search, of `manyan-sem`'s values
+(`behavior_run`). `model_property_holds_model`: where the atoms of the formula `manyan-sem model`
 searched for, the fairness and the property's negation as `toLtl` writes
 them, are of the fragment, `ENABLED` of one, or `~`, `<=>`, `/\`, `\/` and `=>`
 of such (`AtomE`, `atomOk?`; `atomE_den`: where `manyan-sem` finds one `TRUE`
@@ -1178,7 +1186,11 @@ checks first (`model_assume_holds`, `assumeReport`), for each invariant,
 for deadlock and for each property: `proved`, `not proved`, or `proved
 where it holds` (a property of a specification with constraints); `proved
 as written` is of the module as written, `modSem`'s (below), not only of
-its flattening. Each line that says `proved` is made by `claim` of its
+its flattening. A property's line ends `(tsem)` where the theorems say it
+of the property as `tden` reads it, the fairness as the model's formulas
+(`model_property_holds_tsem`, `_violated_tsem`), and `(tsem, spec)` where
+they say it of the specification as `tden` reads it too
+(`model_property_holds_spec`, `_violated_spec`). Each line that says `proved` is made by `claim` of its
 theorem, applied to the premises the report has checked
 (`Manyanlib/Ref/Spec/Report.lean`): a line no theorem backs does not
 compile. With
