@@ -1,11 +1,10 @@
-# The Makefile pins TLC as parts at fixed URLs (TLA_PARTS, each with its
-# sha256), and Apalache (APALACHE_VERSION). Every day this checks that
-# every TLC part still downloads with its checksum, that Central has no newer
-# 1.8.x snapshot than the pinned one, that the pinned snapshot is not within
-# 14 days of its expiry (the "kept until" date in the Makefile), and that
-# Apalache has no newer release. When one of them is true it opens an issue
-# labelled upstream-pin, or comments on the open one. A newer snapshot alone
-# is reported once every 7 days, since re-pinning TLC is a deliberate choice.
+# The Makefile pins TLC as a jar in a release of soasme/tlaplus-mc-standalone
+# (TLA_URL, TLA_SHA256), and Apalache (APALACHE_VERSION). Every day this checks
+# that TLC's jar still downloads with its checksum, that the latest release
+# there has no jar of a later TLC commit, and that Apalache has no newer
+# release. When one of them is true it opens an issue labelled upstream-pin, or
+# comments on the open one. A later TLC alone is reported once every 7 days,
+# since re-pinning TLC is a deliberate choice.
 # It never edits a pin: a re-pin means re-blessing against the new oracle.
 name: upstream-pins
 
@@ -27,53 +26,41 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compare the pins with upstream
         run: |
-          snapshot_days=7
+          tlc_days=7
           moved=""
-          snap=""
+          later=""
           keys=()
           note() { moved="$moved- $1"$'\n'; keys+=("$1"); }
-          central=https://central.sonatype.com/repository/maven-snapshots/org/lamport/tla2tools
 
-          # 1. Every pinned TLC part downloads with its checksum.
-          rev=$(sed -n 's/^TLA_REV = //p' Makefile)
-          lib=$(sed -n 's/^TLA_LIB = //p' Makefile | sed "s|\$(TLA_REV)|$rev|")
-          parts=$(sed -n '/^TLA_PARTS = /,/[^\\]$/p' Makefile | grep -o '[^ ]*=[0-9a-f]\{64\}' | sed "s|\$(TLA_LIB)|$lib|")
-          [ -n "$rev" ] && [ -n "$parts" ] || { echo "TLA_REV or TLA_PARTS not found."; exit 1; }
-          for part in $parts; do
-            url=${part%=*}
-            want=${part##*=}
-            if curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/part" "$url"; then
-              got=$(sha256sum "$RUNNER_TEMP/part" | cut -d' ' -f1)
-            else
-              got="no download"
-            fi
-            [ "$got" = "$want" ] || note "TLC part \`$url\`: pinned sha256 \`$want\`, now \`$got\`."
-          done
+          # 1. TLC's jar downloads with its checksum.
+          url=$(sed -n 's/^TLA_URL = //p' Makefile)
+          want=$(sed -n 's/^TLA_SHA256 = //p' Makefile)
+          pinned=$(sed -n 's/^TLA_REV = //p' Makefile)
+          [ -n "$url" ] && [ -n "$want" ] && [ -n "$pinned" ] || { echo "TLA_URL, TLA_SHA256 or TLA_REV not found."; exit 1; }
+          if curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/tla2tools.jar" "$url"; then
+            got=$(sha256sum "$RUNNER_TEMP/tla2tools.jar" | cut -d' ' -f1)
+          else
+            got="no download"
+          fi
+          [ "$got" = "$want" ] || note "TLC's jar \`$url\`: pinned sha256 \`$want\`, now \`$got\`."
 
-          # 2. No newer 1.8.x snapshot on Central.
-          pinned=$(grep -o 'tla2tools-1\.8\.[0-9]*-[0-9]*\.[0-9]*-[0-9]*\.jar' Makefile | head -1 | sed 's/^tla2tools-//; s/\.jar$//')
-          line=$(curl -fsSL --retry 5 --retry-all-errors "$central/maven-metadata.xml" | sed -n 's|.*<version>\(1\.8\.[0-9]*-SNAPSHOT\)</version>.*|\1|p' | sort -V | tail -1)
-          newest=$(curl -fsSL --retry 5 --retry-all-errors "$central/$line/maven-metadata.xml" |
-            tr -d '\n ' | sed -n 's|.*<extension>jar</extension><value>\([^<]*\)</value>.*|\1|p')
-          [ -n "$pinned" ] && [ -n "$newest" ] || { echo "No pinned or newest snapshot."; exit 1; }
-          stamp() { local v=${1#*-}; echo "${v%-*}"; }
-          [[ "$(stamp "$newest")" > "$(stamp "$pinned")" ]] &&
-            snap="- TLC snapshot on Central: pinned \`$pinned\`, newest \`$newest\`."
+          # 2. No jar of a later TLC commit in mc-standalone's latest release.
+          # (A release from before it published jars has none.)
+          newest=$(curl -fsSL --retry 5 --retry-all-errors https://github.com/soasme/tlaplus-mc-standalone/releases/latest/download/index.json | jq -r '.jar.commit // empty')
+          if [ -n "$newest" ]; then
+            status=$(gh api "repos/tlaplus/tlaplus/compare/$pinned...$newest" --jq .status)
+            [ "$status" = ahead ] &&
+              later="- TLC in soasme/tlaplus-mc-standalone: pinned \`${pinned:0:12}\`, latest release \`${newest:0:12}\`."
+          fi
 
-          # 3. The pinned snapshot expires in 14 days or less.
-          expiry=$(sed -n 's/.*kept until \([0-9-]*\).*/\1/p' Makefile | head -1)
-          [ -n "$expiry" ] || { echo "No \"kept until\" date in the Makefile."; exit 1; }
-          [[ "$(date -u +%F)" < "$(date -u -d "$expiry -14 days" +%F)" ]] ||
-            note "The pinned TLC snapshot \`$pinned\` is kept on Central until $expiry; that is 14 days away or less."
-
-          # 4. Apalache.
+          # 3. Apalache.
           apalache_old=$(sed -n 's/^APALACHE_VERSION = //p' Makefile)
           apalache_new=$(git ls-remote --tags https://github.com/apalache-mc/apalache |
             sed -n 's|.*refs/tags/v\([0-9][0-9.]*\)$|\1|p' | sort -V | tail -1)
           [ -n "$apalache_old" ] && [ -n "$apalache_new" ] || { echo "An Apalache version is empty."; exit 1; }
           [ "$apalache_old" = "$apalache_new" ] || note "Apalache: pinned \`$apalache_old\`, latest release \`$apalache_new\`."
 
-          if [ -z "$moved$snap" ]; then
+          if [ -z "$moved$later" ]; then
             echo "The pins match upstream."
             exit 0
           fi
@@ -84,20 +71,20 @@ jobs:
           if [ -z "$number" ]; then
             gh label create upstream-pin --description "An upstream pin moved" --color fbca04 2>/dev/null || true
             gh issue create --label upstream-pin --title "An upstream pin moved" \
-              --body "Upstream moved:"$'\n\n'"$moved${snap:+$snap$'\n'}$footer"
+              --body "Upstream moved:"$'\n\n'"$moved${later:+$later$'\n'}$footer"
             exit 0
           fi
           seen=$(jq -r '.[0] | .body, (.comments[].body)' <<<"$open")
           for key in "${keys[@]}"; do
             grep -qF -- "$key" <<<"$seen" || fresh=1
           done
-          # A newer snapshot alone is due once the issue's last activity is old enough.
-          if [ -n "$snap" ] && jq -e --argjson days "$snapshot_days" \
+          # A later TLC alone is due once the issue's last activity is old enough.
+          if [ -n "$later" ] && jq -e --argjson days "$tlc_days" \
             '.[0] | . as $i | (([$i.comments[].createdAt] | max) // $i.createdAt) | (now - fromdateiso8601) > $days * 86400' <<<"$open" >/dev/null; then
-            due=$snap$'\n'
+            due=$later$'\n'
           fi
           if [ -n "${fresh:-}" ] || [ -n "${due:-}" ]; then
             gh issue comment "$number" --body "Upstream moved:"$'\n\n'"$moved${due:-}$footer"
           else
-            echo "Issue #$number already names these, or the snapshot was reported in the last $snapshot_days days."
+            echo "Issue #$number already names these, or a later TLC was reported in the last $tlc_days days."
           fi

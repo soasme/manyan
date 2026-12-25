@@ -77,6 +77,8 @@ Unreleased:
 - Under a VIEW, a property was violated by a fair step back to a state that
   follows another such step, where TLC sees only the first; `-strict` still
   reports it (#497).
+- The oracle's jar, TLC a121004 as before, is downloaded from a release of
+  soasme/tlaplus-mc-standalone, not assembled from Central's snapshot.
 
 2026-12-25 0.36.0:
 
