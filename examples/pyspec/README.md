@@ -156,6 +156,9 @@ Numbers need `from Naturals import *` or `Integers`, and unary minus needs
 | `concat(s, t)`, `maps_to(k, v)`, `override(f, g)` | `s \o t`, `k :> v`, `f @@ g` |
 | `bag_add(B, C)`, `bag_remove(B, C)`, `bag_within(B, C)` | `B (+) C`, `B (-) C`, `B \sqsubseteq C` |
 
+The `for`s of one set or function are bound together, as TLA⁺ binds them: the set of one cannot use what
+another binds. Write `union({{f(a, b) for b in T(a)} for a in S})`.
+
 ### Temporal formulas
 
 | Spec | TLA+ |

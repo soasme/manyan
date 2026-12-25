@@ -88,6 +88,9 @@ def Meaning():
     ("def F(): return Init", 8, 17, "call the definition"),
     ("N = Constant(x + 1)", 8, 14, "constant's value"),
     ("def F(: return 1", 8, 7, ""),
+    ("def F(): return {(a, b) for a in x for b in x if a != b}", 8, 50, "of an earlier one"),
+    ("def F(): return {b for a in x for b in a}", 8, 40, "of an earlier one"),
+    ("def F(): return {(a, b): 1 for a in x for b in a}", 8, 48, "of an earlier one"),
 ])
 def test_rejected(source, line, col, message):
     with pytest.raises(SpecError) as raised:
