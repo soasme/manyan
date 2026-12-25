@@ -40650,8 +40650,34 @@ static void worker_groups(int lo, int hi) {
    product with the state graph, a group at a time. */
 static void refuse_general(void);
 
+/* Whether the VIEW keeps a state for a successor of other values, or
+   may, the search stopped by an error. TLC's graph then holds what the
+   state graph does not (#356). */
+static int view_hides(void) {
+    if (exit_requested) return 1;
+    int quiet = reprinting, hides = 0;
+    reprinting = 1;
+    Arena *saved = arena;
+    arena = &scratch_arena;
+    for (int s = 0; s < nstates && !hides; s++) {
+        Region *region = region_open();
+        generate_again(state_values(s), 0, nactions);
+        for (int k = 0; k < real_found.n && !hides; k++) {
+            Value **st = (Value **)real_found.v[k];
+            int to = fp_find(fingerprint(st, state_depth(s) + 1));
+            hides = to < 0 || state_key(st) != state_key(state_values(to));
+        }
+        region_close(region);
+        if (saved != &scratch_arena) arena_reset(&scratch_arena);   /* what a kept value held, as holds_in drops it */
+    }
+    arena = saved;
+    reprinting = quiet;
+    return hides;
+}
+
 static int pem_violated(void) {
-    if (nsymmetry || view_expr || !ntemporal_props) return -1;
+    if (nsymmetry || !ntemporal_props) return -1;
+    if (view_expr && (strict || sim_n || view_hides())) return -1;
     decoded_reset();
     tf_reset();
     TF *f = NULL, *neg = NULL;

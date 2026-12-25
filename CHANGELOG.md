@@ -1,5 +1,7 @@
 Unreleased:
 
+- Liveness under a `VIEW` that hides no state is searched as TLC searches
+  it, and prints TLC's counterexample, such as with a `CONSTRAINT` (#356).
 2026-12-26 0.36.1:
 
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
