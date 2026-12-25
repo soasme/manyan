@@ -1,0 +1,8 @@
+Error: Evaluating assumption line 6, col 8 to line 6, col 59 of module card_empty_field_tlc failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),
+but it produced the following error:
+Attempted to enumerate S \ T when S:
+Nat
+is not enumerable.
+exit 10

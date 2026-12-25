@@ -2955,6 +2955,7 @@ static int64_t set_size(Value *s) {
         for (; k > 0 && n; k--) if ((n *= r) > 2147483647) return -1;
         return n;
     }
+    if (!strict && tlc_empty(s)) return 0;   /* TLC asks the fields in order, failing at one it cannot enumerate; -strict, as TLA+, finds any empty one */
     int overflow = 0;
     for (int i = 0; i < s->n; i++) {
         if (set_is_infinite(s->u.l.names[s->n + i])) { overflow = 1; continue; }
@@ -15638,6 +15639,22 @@ static void deep_normalize(Value *v) {
     if (is_fcn(v)) for (int i = 0; i < v->n; i++) deep_normalize(v->u.fcn.vals[i]);
 }
 
+/* TLC's toString of [S -> T], [a : S] or S \X T counts the parts in order,
+   the domain unless it is empty, each field unless an earlier one is: a
+   part it cannot count fails, though another part is empty. */
+static void count_parts(Value *v) {
+    int n = v->lazy == L_FCNSET ? 2 : v->n;
+    Value *a = v->u.l.a, *b = v->u.l.b;
+    if (v->lazy == L_FCNSET && tlc_empty(a)) return;
+    for (int i = 0; i < n; i++) {
+        Value *p = v->lazy == L_FCNSET ? (i ? b : a) : v->u.l.names[v->n + i];
+        if (set_is_infinite(p)) count_infinite(p);
+        int64_t k = set_size(p);
+        if (k < 0) fail("Overflow when computing the number of elements in%s%s", p->lazy == L_TIMES ? " " : ":\n", pretty(p));
+        if (k == 0 && v->lazy != L_FCNSET) return;
+    }
+}
+
 /* v, as TLC prints it: it sorts the sets that make it, then enumerates an
    infinite S \cup T or S \ T inside and a filter, or counts an infinite set it would
    print as written, which fails, and meets a variable a step left out
@@ -15645,6 +15662,7 @@ static void deep_normalize(Value *v) {
 static Value *printable(Value *v, const char *null) {
     if (!v) fail("%s", null);
     sort_parts(v);
+    if (!terse && v->kind == V_LAZY && (v->lazy == L_FCNSET || v->lazy == L_RCDSET || v->lazy == L_TIMES)) count_parts(v);
     if (!terse && v->kind == V_LAZY && (v->lazy >= L_UNION || v->lazy == L_FILTER)) enumerate(v);   /* as its toString, which -terse leaves */
     else if (!terse && v->kind == V_LAZY && !user_set(v) && (set_is_infinite(v) || (v->lazy == L_FCNSET && set_is_infinite(v->u.l.a))))
         count_infinite(v);   /* [Nat -> {}] too */
