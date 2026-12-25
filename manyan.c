@@ -50555,9 +50555,10 @@ int manyan_check(const ManyanOptions *o) {
 static int ir_run(const ManyanIR *ir, const ManyanOptions *o, int (*run)(const ManyanOptions *)) {
     if (!o) return MANYAN_ERROR;
     result_none(o->result);
-    uint32_t root_at = ir && !ir->error ? ir_root(ir) : 0;
+    int nested = ir && ir->mod && ir->nodes[ir->mod].op;
+    uint32_t root_at = ir && !ir->error && !nested ? ir_root(ir) : 0;
     if (!root_at || o->fmt || o->lint || o->typecheck || o->symbolic) {
-        snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : !root_at ? "the builder has no module"
+        snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : nested ? "a nested module not ended" : !root_at ? "the builder has no module"
                  : "-fmt, -lint, -typecheck and -symbolic read TLA+ text, not the IR");
         return MANYAN_ERROR;
     }
