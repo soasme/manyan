@@ -21,6 +21,8 @@ Unreleased:
   now an error (#521).
 - A second check in one process after one with -result used the closed file
   (#522).
+- Under SYMMETRY, a state whose permutations hold values of different
+  kinds completed, where TLC stops as it compares them (#396).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
