@@ -830,6 +830,7 @@ theorem sem_D {U : Type} (M : Model U) (c : Consts U) (e : Expr) : M.sem (κ M c
   rw [Model.sem, scopeRec_flat D_later]
   rfl
 
+set_option maxRecDepth 8192 in
 /-- Live, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same

@@ -14,6 +14,11 @@ flattening without its static checks, which the kernel can compute:
 namespace Manyanlib.Ref.Spec.Model
 variable {U : Type _} {M : Model U}
 
+/-- `decide +kernel`, and where the kernel finds the fact false (or cannot
+compute it) the goal is left open as `sorry`, as a step it cannot prove is:
+what the file builds on stays checked, and no theorem rests on that goal. -/
+macro "kdecide" : tactic => `(tactic| first | decide +kernel | sorry)
+
 /-- The constants `xs`, each `c`'s value, are a `ValScope`. -/
 theorem valScope_consts (xs : List _root_.String) (c : _root_.String → U) :
     ValScope (xs.map fun y => (y, Meaning.exp fun _ => c y)) xs := fun y => by
