@@ -1,5 +1,7 @@
 Unreleased:
 
+- A property with a finite counterexample was reported violated where TLC
+  stops at an error in a state it finds first (#248).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

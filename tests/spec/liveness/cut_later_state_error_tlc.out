@@ -1,0 +1,19 @@
+Finished computing initial states: 1 distinct state generated.
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 17 to line 8, column 45 in cut_later_state_error_tlc
+1. Line 8, column 26 to line 8, column 44 in cut_later_state_error_tlc
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: In computing ENABLED, TLC encountered a CASE with no conditions true.
+line 8, col 26 to line 8, col 44 of module cut_later_state_error_tlc
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+2 states generated, 2 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255
