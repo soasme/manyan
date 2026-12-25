@@ -12215,6 +12215,8 @@ static int every_argument;
 static Value *n_tlcget(Expr *call, Value **a, Ctx c);
 static Value *n_counterexample(Expr *call, Value **a, Ctx c);
 
+static int tlc_subbag;   /* bounding Bags' SubBag, the one standard operator TLC defines in TLA+ alone */
+
 static int def_level(Def *d) {
     if (every_argument ? d->level_bound > 0 : d->level >= 0 && (d->local != 2 || d->level_probe == level_probe))
         return every_argument ? d->level_bound - 1 : d->level;
@@ -12226,7 +12228,10 @@ static int def_level(Def *d) {
     if (d->kind == D_VAR || (every_argument && (d->native == n_tlcget || d->native == n_counterexample)))
         l = 1;   /* the minLevel of TLCGet and CounterExample */
     else if ((d->kind == D_OP || d->kind == D_FCN) && !(every_argument && d->native)) {   /* TLC's Java override has no body */
+        int subbag = every_argument && !strict && d->body && d->mod->standard && !strcmp(S(d->name), "SubBag");
+        tlc_subbag += subbag;
         if (d->body) l = expr_level(d->body);
+        tlc_subbag -= subbag;
         for (int i = 0; i < d->nb; i++) if (d->bounds[i].set) { int b = expr_level(d->bounds[i].set); if (b > l) l = b; }
     } else if (d->kind == D_INST) {
         for (int i = 0; i < d->nsubst; i++) {
@@ -12373,11 +12378,11 @@ static int is_oparg(Expr *e) {
    with a state variable's name, which TLC's bound on its level counts as
    that variable (Tool.getLevelBound looks the name up among the
    variables): Range(f) == {f[x] : x \in DOMAIN f} beside VARIABLE x. A
-   standard module's operators TLC computes in Java. */
+   standard module's operators TLC computes in Java, but for SubBag. */
 static Sym *root_sym(int name);
 static int variable_named(Expr *e) {
     if (!e->def || !(e->kind == K_BOUND || e->kind == K_PARAMCALL || (e->kind == K_CALL && e->def->local))) return 0;
-    if (!e->mod || e->mod->standard) return 0;
+    if (!e->mod || (e->mod->standard && !tlc_subbag)) return 0;
     Sym *s = root_sym(e->def->name);
     return s && s->def && s->def->kind == D_VAR && s->def != e->def;
 }
@@ -34310,8 +34315,10 @@ static Value *constant_value(Expr *e) {
     EvalState es = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (sigsetjmp(here, 0)) { eval_restore(es); error_reset(); return NULL; }
+    if (sigsetjmp(here, 0)) { precomputing = 0; eval_restore(es); error_reset(); return NULL; }
+    precomputing = !strict;   /* TLC has no worker yet: one reaching a TLCSet is no constant to it */
     Value *v = eval(e, root_ctx);
+    precomputing = 0;
     eval_restore(es);
     return v;
 }
