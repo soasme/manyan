@@ -4602,6 +4602,7 @@ static Expr *parse_primary(void) {
                 if (d->kind == D_INST) PUSH(P->mod->let_targets, P->mod->nlet_targets, (int)(intptr_t)d->target);
                 PUSH(e->defs, e->ndefs, d);
             }
+            if (!e->ndefs) parse_error(P->file, peek()->line, peek()->col, "LET needs a definition before IN");
             next();
             e->n = 1;
             e->args = NEWN(Expr *, 1);
