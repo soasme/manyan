@@ -73,6 +73,9 @@ MD_PAGES = [
     ("manual/simulation", "Simulation", "Check specs", "check",
      "Random simulation with -simulate and -generate, drawing the same behaviors as TLC for a seed.",
      "manual.md", "Simulation"),
+    ("manual/lint-fmt", "Linting and Formatting", "Check specs", "check",
+     "-lint checks a module as SANY does; -fmt writes it in one layout.",
+     "lint-fmt.md", None),
     ("manual/symbolic", "Symbolic Checking", "Check specs", "check",
      "Experimental: -symbolic checks bounded behaviors with a SAT solver, as Apalache does.",
      "manual.md", "Symbolic checking (experimental)"),
@@ -133,6 +136,9 @@ MD_PAGES = [
     ("reference/std", "Standard Modules", "Reference", "reference",
      "The operators of TLC's standard modules and CommunityModules that Manyan computes in C, and how to write one.",
      "std.md", None),
+    ("proofs/prove", "manyan-sem prove", "Semantics and proofs", "proofs",
+     "Experimental: write a TLA+ module's theorems and proofs as Lean, and check them.",
+     "prove.md", None),
     ("reference/manyanlib", "Manyanlib: the Lean Library", "Semantics and proofs", "proofs",
      "TLA⁺'s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.",
      "manyanlib.md", None),
@@ -378,7 +384,7 @@ cargo add manyan              # Rust, in process''')}
     <tr><td><strong>Check specs</strong></td><td><a href="{{ROOT}}manual/running/">Running</a></td><td><a href="{{ROOT}}manual/strict/">TLA⁺ or TLC</a>, <a href="{{ROOT}}manual/symbolic/">Symbolic</a>, <a href="{{ROOT}}manual/typecheck/">Type Checking</a>, <a href="{{ROOT}}manual/limitations/">Limitations</a></td></tr>
     <tr><td><strong>Manage checkers</strong></td><td><a href="{{ROOT}}manual/backends/">-backend</a></td><td></td></tr>
     <tr><td><strong>Share modules</strong></td><td><a href="{{ROOT}}manual/packages/">tlasm</a></td><td><a href="{{ROOT}}reference/tlasm/">The tlasm Standard</a></td></tr>
-    <tr><td><strong>Prove</strong></td><td><a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a></td><td><a href="{{ROOT}}reference/manyanlib/">Manyanlib</a>, <a href="{REPO}/blob/main/lean/README.md#a-modules-own-theorems-manyan-sem-prove">manyan-sem prove</a></td></tr>
+    <tr><td><strong>Prove</strong></td><td><a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a></td><td><a href="{{ROOT}}reference/manyanlib/">Manyanlib</a>, <a href="{{ROOT}}proofs/prove/">manyan-sem prove</a></td></tr>
     <tr><td><strong>Use Python or embed</strong></td><td><a href="{{ROOT}}python/">Python</a></td><td><a href="{{ROOT}}manual/library/">C API</a>, <a href="{{ROOT}}reference/frontend/">Frontends</a>, <a href="{{ROOT}}manual/mcp/">MCP</a></td></tr>
     <tr><td><strong>Try it in a browser</strong></td><td><a href="{{ROOT}}playground/">Playground</a></td><td></td></tr>
   </tbody>
@@ -543,6 +549,7 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         md["manual/strict"],
         md["manual/machine-closure"],
         md["manual/hidden-variables"],
+        md["manual/lint-fmt"],
         md["manual/symbolic"],
         md["benchmarks/apalache-gaps"],
         md["manual/typecheck"],
@@ -554,6 +561,7 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
         # Semantics and proofs
         md["reference/manyan-sem"],
         md["reference/manyanlib"],
+        md["proofs/prove"],
         # Python and embedding
         md["python"],
         md["python/pyspec"],
