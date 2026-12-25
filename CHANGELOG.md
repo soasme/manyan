@@ -1,5 +1,7 @@
 Unreleased:
 
+- The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
+  backslash inside a string (#628).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
