@@ -40,73 +40,88 @@ def _admonition(kind: str, title: str, body_html: str) -> str:
 # A heading takes that ## section of the file; None takes the whole file.
 
 MD_PAGES = [
-    ("manual/building", "Building", "Manual", "manual",
+    ("manual/building", "Building", "Start", "start",
      "Build Manyan from source with a C11 compiler, profile-guided; install it, or use the PyPI and npm packages.",
      "manual.md", "Building"),
-    ("manual/running", "Running", "Manual", "manual",
+    ("manual/running", "Running", "Check specs", "check",
      "Manyan's command line: every option, the files it reads, and what it prints.",
      "manual.md", "Running"),
-    ("manual/packages", "Packages: tlasm", "Manual", "manual",
+    ("manual/packages", "Packages: tlasm", "Checkers and packages", "tools",
      "tlasm takes TLA⁺ modules from git repositories, at their tags, into a project's tlasm_modules/, with manyan -add, -remove, -lock and -sync.",
      "manual.md", "Packages: tlasm"),
-    ("manual/backends", "Other Checkers: -backend", "Manual", "manual",
+    ("manual/backends", "Other Checkers: -backend", "Checkers and packages", "tools",
      "manyan -backend runs TLC, Apalache, tlc-rs and other checkers with Manyan's options, installed and pinned per project, as rustup and uv do.",
      "backends.md", None),
-    ("manual/configuration", "Model Configuration", "Manual", "manual",
+    ("manual/configuration", "Model Configuration", "Check specs", "check",
      "The model configuration file: CONSTANT, INIT and NEXT or SPECIFICATION, INVARIANT, PROPERTY, SYMMETRY, VIEW and the rest.",
      "manual.md", "Model configuration"),
-    ("manual/checks", "What Is Checked", "Manual", "manual",
+    ("manual/checks", "What Is Checked", "Check specs", "check",
      "Assumptions, invariants, action properties, deadlock and temporal properties under fairness, as TLC checks them.",
      "manual.md", "What is checked"),
-    ("manual/vacuity", "Vacuity", "Manual", "manual",
+    ("manual/vacuity", "Vacuity", "Check specs", "check",
      "-vacuity warns, after a check that finds no error, of what may have passed for want of anything to check.",
      "manual.md", "Vacuity: -vacuity"),
-    ("manual/trace-validation", "Trace Validation", "Manual", "manual",
+    ("manual/trace-validation", "Trace Validation", "Check specs", "check",
      "-validateTrace checks that a spec has a behavior whose states are a trace's, as for the logs of MongoDB, Azure CCF and etcd/raft.",
      "manual.md", "Trace validation"),
-    ("manual/mbt", "Model-Based Testing", "Manual", "manual",
+    ("manual/mbt", "Model-Based Testing", "Check specs", "check",
      "Generate tests of a system from its spec: Python's manyan.mbt steps a spec in the process.",
      "manual.md", "Model-based testing"),
-    ("manual/mcp", "MCP Server", "Manual", "manual",
+    ("manual/mcp", "MCP Server", "Python and embedding", "python",
      "manyan -mcp serves the Model Context Protocol, for an agent to check, simulate and explore specs.",
      "manual.md", "MCP"),
-    ("manual/simulation", "Simulation", "Manual", "manual",
+    ("manual/simulation", "Simulation", "Check specs", "check",
      "Random simulation with -simulate and -generate, drawing the same behaviors as TLC for a seed.",
      "manual.md", "Simulation"),
-    ("manual/symbolic", "Symbolic Checking", "Manual", "manual",
+    ("manual/lint-fmt", "Linting and Formatting", "Check specs", "check",
+     "-lint checks a module as SANY does; -fmt writes it in one layout.",
+     "lint-fmt.md", None),
+    ("manual/symbolic", "Symbolic Checking", "Check specs", "check",
      "Experimental: -symbolic checks bounded behaviors with a SAT solver, as Apalache does.",
      "manual.md", "Symbolic checking (experimental)"),
-    ("manual/typecheck", "Type Checking", "Manual", "manual",
+    ("manual/typecheck", "Type Checking", "Check specs", "check",
      "Experimental: -typecheck checks types and @type annotations as Apalache's type checker does.",
      "manual.md", "Type checking (experimental)"),
-    ("manual/exit-statuses", "Exit Statuses", "Manual", "manual",
+    ("manual/exit-statuses", "Exit Statuses", "Check specs", "check",
      "Manyan's exit statuses, the same as TLC's, so scripts and CI written for TLC run it unchanged.",
      "manual.md", "Exit statuses"),
-    ("manual/limits", "Limits", "Manual", "manual",
+    ("manual/limits", "Limits", "Check specs", "check",
      "-timeout and -memory end a check that would take more, with its counts so far and exit status 124 or 125.",
      "manual.md", "Limits"),
-    ("manual/workers", "Workers", "Manual", "manual",
+    ("manual/workers", "Workers", "Check specs", "check",
      "Parallel checking with -workers: deterministic, with the same violation and trace for any number of workers.",
      "manual.md", "Workers"),
-    ("manual/distributed", "Workers on Other Machines", "Manual", "manual",
+    ("manual/distributed", "Workers on Other Machines", "Check specs", "check",
      "As TLC's distributed mode: -coordinator and -join expand a check's states on other machines.",
      "manual.md", "Workers on other machines"),
-    ("manual/library", "C Library", "Manual", "manual",
+    ("python", "Python", "Python and embedding", "python",
+     "pip install manyan: run a check, check in Python's process, and test a system against its spec with manyan.mbt.",
+     "../python/README.md", None),
+    ("python/pyspec", "pyspec: Specs in Python Syntax", "Python and embedding", "python",
+     "Experimental: a spec language with Python's syntax and TLA+'s meaning, run from a checkout.",
+     "../examples/pyspec/README.md", None),
+    ("javascript", "JavaScript", "Python and embedding", "python",
+     "@soasme/manyan: Manyan compiled to WebAssembly, for a web page or Node.js.",
+     "../javascript/README.md", None),
+    ("rust", "Rust", "Python and embedding", "python",
+     "The manyan crate: check a specification in process and get what it found as Rust values.",
+     "../crates/manyan/README.md", None),
+    ("manual/library", "C Library", "Python and embedding", "python",
      "Embed Manyan with its C API: check a spec in process and define native operators.",
      "manual.md", "Library"),
-    ("manual/testing", "Testing", "Manual", "manual",
+    ("manual/testing", "Testing", "Internals", "reference",
      "How Manyan is tested against TLC and Apalache: conformance suites, fuzzing, and reference semantics.",
      "manual.md", "Testing"),
-    ("manual/hidden-variables", "Hidden Variables: \\EE", "Manual", "manual",
+    ("manual/hidden-variables", "Hidden Variables: \\EE", "Check specs", "check",
      "-strict checks \\EE h : F for a safety F over a small finite domain of the hidden variable.",
      "manual.md", "Hidden variables: \\EE"),
-    ("manual/machine-closure", "Machine Closure: -strict -lint", "Manual", "manual",
+    ("manual/machine-closure", "Machine Closure: -strict -lint", "Check specs", "check",
      "-strict -lint warns where a specification may not be machine closed: a fairness condition that adds safety.",
      "manual.md", "Machine closure: -strict -lint"),
-    ("manual/strict", "TLA⁺ or TLC: -strict", "Manual", "manual",
+    ("manual/strict", "TLA⁺ or TLC: -strict", "Check specs", "check",
      "By default Manyan answers as TLC; with -strict, as TLA⁺ and manyan-sem do: what it is, how it works, and a table of each difference.",
      "strict.md", None),
-    ("manual/limitations", "Limitations", "Manual", "manual",
+    ("manual/limitations", "Limitations", "Check specs", "check",
      "What Manyan leaves out of TLC by decision, and why.",
      "manual.md", "Limitations"),
     ("reference/standard", "The Manyan TLA⁺ Standard", "Reference", "reference",
@@ -121,49 +136,58 @@ MD_PAGES = [
     ("reference/std", "Standard Modules", "Reference", "reference",
      "The operators of TLC's standard modules and CommunityModules that Manyan computes in C, and how to write one.",
      "std.md", None),
-    ("reference/manyanlib", "Manyanlib: the Lean Library", "Reference", "reference",
+    ("proofs/prove", "manyan-sem prove", "Semantics and proofs", "proofs",
+     "Experimental: write a TLA+ module's theorems and proofs as Lean, and check them.",
+     "prove.md", None),
+    ("reference/manyanlib", "Manyanlib: the Lean Library", "Semantics and proofs", "proofs",
      "TLA⁺'s semantics as a Lean 4 library: evaluate expressions, check models as TLC does, and the theorems behind the answers.",
      "manyanlib.md", None),
-    ("reference/tlasm", "The tlasm Standard", "Reference", "reference",
+    ("reference/tlasm", "The tlasm Standard", "Checkers and packages", "tools",
      "tlasm, the TLA⁺ spec manager: tlasm.json, tlasm.lock, how versions resolve, and the tlasm_modules directory, for any tool to implement.",
      "tlasm.md", None),
-    ("reference/ee-design", "\\EE under -strict: Design", "Reference", "reference",
+    ("reference/ee-design", "\\EE under -strict: Design", "Internals", "reference",
      "How -strict checks \\EE h : F: the search over a state and the set of values h may have, and its cost.",
      "ee-design.md", None),
-    ("reference/frontend", "Writing a Frontend for Manyan", "Reference", "reference",
+    ("reference/frontend", "Writing a Frontend for Manyan", "Python and embedding", "python",
      "Build a model in memory through manyan.h's IR, from C, Rust, Python or JavaScript, and check it with no TLA⁺ text.",
      "frontend.md", None),
-    ("reference/specular", "Specular Findings", "Reference", "reference",
+    ("internals/layout", "Fixed Layouts", "Internals", "reference",
+     "A design for checking a spec on fixed-size, packed states, and where it stands.",
+     "layout.md", None),
+    ("internals/pairs", "Pair Coverage", "Internals", "reference",
+     "tests/pairs: small specifications that combine two features, run in TLC and in Manyan.",
+     "pairs.md", None),
+    ("reference/specular", "Specular Findings", "Internals", "reference",
      "Every bug Specular, an AI agent that models the code in TLA⁺, has found in Manyan: its issue, fix, release and models.",
      "specular.md", None),
-    ("reference/manyan-sem", "manyan-sem: Checking a Checker", "Reference", "reference",
+    ("reference/manyan-sem", "manyan-sem: Checking a Checker", "Semantics and proofs", "proofs",
      "manyan-sem, the reference semantics as a program, checks any model checker's counterexamples against TLA⁺.",
      "reference.md", None),
-    ("benchmarks", "Benchmark", "Benchmarks", "benchmarks",
-     "Manyan against TLC on the bench specs, with 1 worker and with 8: wall-clock seconds and speedups.",
+    ("benchmarks", "Benchmark", "Internals", "reference",
+     "Manyan against TLC on the bench specs, with 1 worker and with 4: wall-clock seconds and speedups.",
      "benchmark.md", None),
-    ("benchmarks/full", "Full Benchmark", "Benchmarks", "benchmarks",
+    ("benchmarks/full", "Full Benchmark", "Internals", "reference",
      "Manyan against TLC on the models of tlaplus/Examples: does it print what TLC prints on specs it was not written for?",
      "fullbench.md", None),
-    ("benchmarks/symbolic", "Symbolic Benchmark", "Benchmarks", "benchmarks",
+    ("benchmarks/symbolic", "Symbolic Benchmark", "Internals", "reference",
      "-symbolic against Apalache on the models of tlaplus/Examples that Apalache checks.",
      "symbolic-bench.md", None),
-    ("benchmarks/etcd", "etcd Trace Validation", "Benchmarks", "benchmarks",
+    ("benchmarks/etcd", "etcd Trace Validation", "Internals", "reference",
      "etcd's raft trace validation, run with Manyan and with TLC.",
      "etcd.md", None),
-    ("benchmarks/optimizations", "Optimizations", "Benchmarks", "benchmarks",
+    ("benchmarks/optimizations", "Optimizations", "Internals", "reference",
      "What made Manyan fast, what was tried and gave nothing, and how to measure.",
      "optimizations.md", None),
-    ("benchmarks/apalache-gaps", "Apalache Gaps", "Benchmarks", "benchmarks",
+    ("benchmarks/apalache-gaps", "Apalache Gaps", "Check specs", "check",
      "What -symbolic does not yet do that Apalache 0.63.0 does, measured on Apalache's own tests.",
      "apalache-gaps.md", None),
-    ("users", "Who Uses Manyan", "Project", "get-started",
+    ("users", "Who Uses Manyan", "Project", "start",
      "Projects that run Manyan: Specular, tla-py and FuzzTLA, and how each uses it.",
      "users.md", None),
-    ("roadmap", "Roadmap", "Project", "get-started",
+    ("roadmap", "Roadmap", "Project", "start",
      "Where Manyan is going: the same as TLC, fast where TLC is slow, and embeddable.",
      "roadmap.md", None),
-    ("changelog", "Changelog", "Project", "get-started",
+    ("changelog", "Changelog", "Project", "start",
      "Release history for Manyan.",
      "../CHANGELOG.md", None),
 ]
@@ -320,75 +344,60 @@ State 7: <Next line 13, col 44 to line 13, col 79 of module DieHard>
 The depth of the complete state graph search is 7.""",
     )
     return [
-        # =====================================================================
-        # SECTION 1: GET STARTED
-        # =====================================================================
+        # Start
         {
-            "section": "Get Started",
-            "tab": "get-started",
+            "section": "Start",
+            "tab": "start",
             "slug": "",
             "title": "Manyan",
-            "description": "A fast model checker for TLA⁺, compatible with TLC and Apalache: the same semantics, output and exit statuses, without a JVM.",
+            "description": "A TLA⁺ toolchain: a model checker compatible with TLC and Apalache, a checker manager, packages, a semantics and prover in Lean, and Python.",
             "keywords": "manyan tla+ model checker tlc apalache formal verification c11 wasm",
             "body": f"""
-<p class="lead"><strong>A fast model checker for TLA⁺, compatible with TLC and Apalache.</strong>
-Manyan checks TLA⁺ specifications and model configurations as TLC does, with the same semantics, output and exit statuses,
-and checks them symbolically and type-checks them as Apalache does, without a JVM.</p>
+<p class="lead"><strong>A TLA⁺ toolchain with a fast model checker at its core, compatible with TLC and Apalache.</strong></p>
 
 <ul class="plain-points">
-  <li><strong>Compatible.</strong> TLC 1.8.0 and Apalache 0.63.0 are its oracles: every expected output in its tests comes from them.</li>
-  <li><strong>Fast.</strong> A small native executable: no JVM to start, and several times as fast as TLC on the <a href="{{ROOT}}benchmarks/">benchmark</a>.</li>
-  <li><strong>Embeddable.</strong> One C11 file with no dependencies, a <a href="{{ROOT}}manual/library/">C API</a>, and a WebAssembly build for the browser.</li>
+  <li><strong>Check specs</strong> as TLC does, with TLC's output and exit statuses, without a JVM. With <code>-strict</code>, get TLA⁺'s answer where TLC's differs.</li>
+  <li><strong>Run other checkers</strong> with <code>manyan -backend</code>: TLC, Apalache and others, pinned per project.</li>
+  <li><strong>Share modules</strong> as packages with tlasm.</li>
+  <li><strong>Prove</strong> with <code>manyan-sem</code>, a semantics of TLA⁺ in Lean 4.</li>
+  <li><strong>Embed</strong> it from C, Python, Rust or JavaScript, or try it in the <a href="{{ROOT}}playground/">Playground</a>.</li>
 </ul>
-
-<p class="quick-links">
-  <a href="{{ROOT}}get-started/quickstart/">Quick Start &rarr;</a> &middot;
-  <a href="{{ROOT}}playground/">Playground &rarr;</a> &middot;
-  <a href="{{ROOT}}manual/running/">Manual</a> &middot;
-  <a href="{{ROOT}}reference/standard/">TLA⁺ Standard</a>
-</p>
 
 <h2 id="install">Installation</h2>
 {_code("bash", '''pip install manyan            # or: uv tool install manyan
-npm install @soasme/manyan    # compiled to WebAssembly, for a web page or Node.js''')}
+npm install @soasme/manyan    # WebAssembly, for a web page or Node.js
+cargo add manyan              # Rust, in process''')}
+<p><a href="{{ROOT}}get-started/install/">Installation</a> has the release binaries and the build from source. Manyan is before 1.0, so its commands and APIs can change.</p>
 
-<h2 id="at-a-glance">At a Glance</h2>
-<p>Measure 4 gallons with a 3-gallon jug and a 5-gallon jug. The invariant <code>NotSolved</code> says it cannot be done, so its counterexample is a solution:</p>
+<h2 id="at-a-glance">A First Check</h2>
+<p>Measure 4 gallons with a 3 gallon jug and a 5 gallon jug. The invariant <code>NotSolved</code> says it cannot be done, so its counterexample is a solution:</p>
 {die_hard_tla}
 {die_hard_cfg}
 {die_hard_run}
-<p>The output and the exit status (<code>12</code>, an invariant is violated) are TLC's, so scripts and CI written for TLC run Manyan as they run TLC.</p>
+<p>The exit status is <code>12</code>, an invariant is violated, as TLC's. So scripts and CI written for TLC run Manyan as they run TLC. The <a href="{{ROOT}}get-started/quickstart/">Quick Start</a> goes on from here.</p>
 
-<h2 id="modes">What It Does</h2>
+<h2 id="next-steps">Pick a Path</h2>
+<span id="modes"></span>
 <table>
-  <thead><tr><th>Mode</th><th>Option</th><th>Learn More</th></tr></thead>
+  <thead><tr><th>To</th><th>Start at</th><th>Also</th></tr></thead>
   <tbody>
-    <tr><td><strong>Model checking</strong>, as TLC</td><td><code>manyan SPEC</code>, <code>-workers N</code></td><td><a href="{{ROOT}}manual/checks/">What Is Checked</a></td></tr>
-    <tr><td><strong>Simulation</strong>, as TLC</td><td><code>-simulate</code>, <code>-generate</code></td><td><a href="{{ROOT}}manual/simulation/">Simulation</a></td></tr>
-    <tr><td><strong>Symbolic checking</strong>, as Apalache (experimental)</td><td><code>-symbolic</code></td><td><a href="{{ROOT}}manual/symbolic/">Symbolic Checking</a></td></tr>
-    <tr><td><strong>Type checking</strong>, as Apalache (experimental)</td><td><code>-typecheck</code></td><td><a href="{{ROOT}}manual/typecheck/">Type Checking</a></td></tr>
-    <tr><td><strong>Formatting and linting</strong></td><td><code>-fmt</code>, <code>-lint</code></td><td><a href="{{ROOT}}manual/running/">Running</a></td></tr>
-    <tr><td><strong>TLA⁺'s answers</strong> where TLC's differ</td><td><code>-strict</code></td><td><a href="{{ROOT}}manual/strict/">TLA⁺ or TLC</a></td></tr>
-    <tr><td><strong>TLA⁺'s semantics in Lean</strong>, proved</td><td>Manyanlib, <code>manyan-sem</code></td><td><a href="{{ROOT}}reference/manyanlib/">Manyanlib</a></td></tr>
+    <tr><td><strong>Check specs</strong></td><td><a href="{{ROOT}}manual/running/">Running</a></td><td><a href="{{ROOT}}manual/strict/">TLA⁺ or TLC</a>, <a href="{{ROOT}}manual/symbolic/">Symbolic</a>, <a href="{{ROOT}}manual/typecheck/">Type Checking</a>, <a href="{{ROOT}}manual/limitations/">Limitations</a></td></tr>
+    <tr><td><strong>Manage checkers</strong></td><td><a href="{{ROOT}}manual/backends/">-backend</a></td><td></td></tr>
+    <tr><td><strong>Share modules</strong></td><td><a href="{{ROOT}}manual/packages/">tlasm</a></td><td><a href="{{ROOT}}reference/tlasm/">The tlasm Standard</a></td></tr>
+    <tr><td><strong>Prove</strong></td><td><a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a></td><td><a href="{{ROOT}}reference/manyanlib/">Manyanlib</a>, <a href="{{ROOT}}proofs/prove/">manyan-sem prove</a></td></tr>
+    <tr><td><strong>Use Python or embed</strong></td><td><a href="{{ROOT}}python/">Python</a></td><td><a href="{{ROOT}}manual/library/">C API</a>, <a href="{{ROOT}}reference/frontend/">Frontends</a>, <a href="{{ROOT}}manual/mcp/">MCP</a></td></tr>
+    <tr><td><strong>Try it in a browser</strong></td><td><a href="{{ROOT}}playground/">Playground</a></td><td></td></tr>
   </tbody>
 </table>
-
-<h2 id="next-steps">Where to Start</h2>
-<ul>
-  <li><strong>Nothing installed?</strong> Check a spec in the <a href="{{ROOT}}playground/">Playground</a>, in your browser.</li>
-  <li><strong>Ready to install?</strong> Follow <a href="{{ROOT}}get-started/install/">Installation</a> and the <a href="{{ROOT}}get-started/quickstart/">Quick Start</a>.</li>
-  <li><strong>Coming from TLC?</strong> Read <a href="{{ROOT}}manual/running/">Running</a> and <a href="{{ROOT}}manual/limitations/">Limitations</a>.</li>
-  <li><strong>Want the exact rules?</strong> Read <a href="{{ROOT}}reference/standard/">The Manyan TLA⁺ Standard</a>.</li>
-  <li><strong>Working in Lean?</strong> Add <a href="{{ROOT}}reference/manyanlib/">Manyanlib</a>, TLA⁺'s semantics as a library.</li>
-</ul>
+<p>The <a href="{{ROOT}}reference/standard/">TLA⁺ Standard</a> has the exact rules. <a href="{{ROOT}}manual/testing/">Testing</a> says how TLC 1.8.0 and Apalache 0.63.0 check them, and <a href="{{ROOT}}benchmarks/">Benchmark</a> compares the speed with TLC's.</p>
 
 <h2 id="name">The Name</h2>
 <p>Manyan (曼衍, <em>màn yǎn</em>, said "mahn-yen") comes from Zhuangzi's Qi Wu Lun: “和之以天倪，因之以曼衍.” It evokes continuous unfolding and transformation, as of the states of a system.</p>
 """,
         },
         {
-            "section": "Get Started",
-            "tab": "get-started",
+            "section": "Start",
+            "tab": "start",
             "slug": "get-started/why",
             "title": "Why Manyan?",
             "description": "Why an independent TLA⁺ model checker: TLC's answers and output, without a JVM, fast, deterministic in parallel, and embeddable.",
@@ -408,6 +417,9 @@ npm install @soasme/manyan    # compiled to WebAssembly, for a web page or Node.
 <h2 id="embeddable">Small and Embeddable</h2>
 <p>The checker is written in C11, its core in one file, <code>manyan.c</code>, with no runtime or dependencies. <code>manyan.h</code> exposes it as a C API, and <code>manyan-std.c</code> adds the operators TLC computes in Java on that same API. <a href="https://tanny.julin.ai/" target="_blank" rel="noopener">Tanny</a> links it in process to model-check Python specifications.</p>
 
+<h2 id="beyond">Beyond Checking</h2>
+<p><code>manyan -backend</code> <a href="{{ROOT}}manual/backends/">runs other checkers</a>, pinned per project. tlasm <a href="{{ROOT}}manual/packages/">shares modules</a> as packages. <a href="{{ROOT}}reference/manyan-sem/">manyan-sem</a> and <a href="{{ROOT}}reference/manyanlib/">Manyanlib</a> give TLA⁺'s semantics in Lean 4, with proofs. Python, Rust and JavaScript programs use Manyan as a library.</p>
+
 <h2 id="comparison">How It Compares</h2>
 <table>
   <thead><tr><th></th><th>TLC</th><th>Apalache</th><th>Manyan</th></tr></thead>
@@ -416,16 +428,16 @@ npm install @soasme/manyan    # compiled to WebAssembly, for a web page or Node.
     <tr><td>Explicit-state checking</td><td>Yes</td><td>No</td><td>Yes, with TLC's output</td></tr>
     <tr><td>Symbolic checking</td><td>No</td><td>Yes</td><td>Experimental, with Apalache's outcomes</td></tr>
     <tr><td>Type checking</td><td>No</td><td>Yes</td><td>Experimental, with Apalache's outcomes</td></tr>
-    <tr><td>Embedding</td><td>Java</td><td>Java</td><td>A C API</td></tr>
+    <tr><td>Embedding</td><td>Java</td><td>Java</td><td>A C API; Python, Rust and JavaScript</td></tr>
   </tbody>
 </table>
 
-{_admonition("important", "The oracles decide", '<p>Every choice the language leaves open is TLC 1.8.0&rsquo;s, and every expected output in the tests comes from TLC or Apalache. <a href="{ROOT}manual/testing/">Testing</a> lists how: over 800 conformance models, random expressions and simulations compared with TLC, and a reference semantics in Lean 4.</p>')}
+{_admonition("important", "The oracles decide", '<p>Every choice the language leaves open is TLC 1.8.0&rsquo;s, and the expected outputs in the tests come from TLC or Apalache, or say why they differ. <a href="{ROOT}manual/testing/">Testing</a> lists how: over 2,000 conformance models, random expressions and simulations compared with TLC, and a reference semantics in Lean 4.</p>')}
 """,
         },
         {
-            "section": "Get Started",
-            "tab": "get-started",
+            "section": "Start",
+            "tab": "start",
             "slug": "get-started/install",
             "title": "Installation",
             "description": "Install Manyan from PyPI or npm, download a release for macOS, Linux or Windows, or build it with a C11 compiler.",
@@ -440,7 +452,7 @@ uv tool install manyan''')}
 
 <h2 id="npm">2. From npm (WebAssembly)</h2>
 {_code("bash", "npm install @soasme/manyan")}
-<p>Manyan compiled to WebAssembly, for a web page or Node.js, on files given in memory. It runs one worker, as WebAssembly cannot fork. The <a href="{{ROOT}}playground/">Playground</a> runs it.</p>
+<p>Manyan compiled to WebAssembly, for a web page or Node.js, on files given in memory. It runs one worker, as WebAssembly cannot fork. The <a href="{{ROOT}}playground/">Playground</a> runs it. A Rust project adds it with <code>cargo add manyan</code>.</p>
 
 <h2 id="releases">3. A Release Binary</h2>
 <p>Each <a href="{REPO}/releases" target="_blank" rel="noopener">release</a> has <code>manyan</code> built for macOS, Linux and Windows.</p>
@@ -467,8 +479,8 @@ manyan version {version}''')}
 """,
         },
         {
-            "section": "Get Started",
-            "tab": "get-started",
+            "section": "Start",
+            "tab": "start",
             "slug": "get-started/quickstart",
             "title": "Quick Start",
             "description": "Check your first TLA⁺ spec with Manyan, read its counterexample, and run it with workers and simulation.",
@@ -511,65 +523,9 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
 <p>Next: every option in <a href="{{ROOT}}manual/running/">Running</a>, or the <a href="{{ROOT}}manual/configuration/">Model Configuration</a>.</p>
 """,
         },
-        # =====================================================================
-        # SECTION 2: MANUAL
-        # =====================================================================
         md["manual/building"],
-        md["manual/running"],
-        md["manual/packages"],
-        md["manual/backends"],
-        md["manual/configuration"],
-        md["manual/checks"],
-        md["manual/vacuity"],
-        md["manual/trace-validation"],
-        md["manual/mbt"],
-        md["manual/mcp"],
-        md["manual/simulation"],
-        md["manual/symbolic"],
-        md["manual/typecheck"],
-        md["manual/exit-statuses"],
-        md["manual/limits"],
-        md["manual/workers"],
-        md["manual/distributed"],
-        md["manual/library"],
-        md["manual/testing"],
-        md["manual/hidden-variables"],
-        md["manual/machine-closure"],
-        md["manual/strict"],
-        md["manual/limitations"],
-        # =====================================================================
-        # SECTION 3: REFERENCE
-        # =====================================================================
-        md["reference/standard"],
-        md["reference/output"],
-        md["reference/types"],
-        md["reference/std"],
-        md["reference/manyanlib"],
-        md["reference/tlasm"],
-        md["reference/ee-design"],
-        md["reference/frontend"],
-        md["reference/manyan-sem"],
-        md["reference/specular"],
-        # =====================================================================
-        # SECTION 4: BENCHMARKS
-        # =====================================================================
-        md["benchmarks"],
-        md["benchmarks/full"],
-        md["benchmarks/symbolic"],
-        md["benchmarks/etcd"],
-        md["benchmarks/optimizations"],
-        md["benchmarks/apalache-gaps"],
-        # =====================================================================
-        # SECTION 5: PROJECT
-        # =====================================================================
-        md["users"],
-        md["roadmap"],
-        md["changelog"],
-        # =====================================================================
-        # SECTION 6: INTERACTIVE
-        # =====================================================================
         {
-            "section": "Interactive",
+            "section": "Start",
             "tab": "playground",
             "slug": "playground",
             "title": "Playground",
@@ -578,4 +534,60 @@ $ manyan -lint DieHard       # SANY's checks, without a model''')}
             "wide": True,
             "body": (DOCS / "playground.html").read_text(encoding="utf-8"),
         },
+        # Check specs
+        md["manual/running"],
+        md["manual/configuration"],
+        md["manual/checks"],
+        md["manual/vacuity"],
+        md["manual/simulation"],
+        md["manual/trace-validation"],
+        md["manual/mbt"],
+        md["manual/workers"],
+        md["manual/distributed"],
+        md["manual/limits"],
+        md["manual/exit-statuses"],
+        md["manual/strict"],
+        md["manual/machine-closure"],
+        md["manual/hidden-variables"],
+        md["manual/lint-fmt"],
+        md["manual/symbolic"],
+        md["benchmarks/apalache-gaps"],
+        md["manual/typecheck"],
+        md["manual/limitations"],
+        # Checkers and packages
+        md["manual/backends"],
+        md["manual/packages"],
+        md["reference/tlasm"],
+        # Semantics and proofs
+        md["reference/manyan-sem"],
+        md["reference/manyanlib"],
+        md["proofs/prove"],
+        # Python and embedding
+        md["python"],
+        md["python/pyspec"],
+        md["javascript"],
+        md["rust"],
+        md["manual/library"],
+        md["reference/frontend"],
+        md["manual/mcp"],
+        # Reference
+        md["reference/standard"],
+        md["reference/output"],
+        md["reference/types"],
+        md["reference/std"],
+        # Internals
+        md["manual/testing"],
+        md["benchmarks"],
+        md["benchmarks/full"],
+        md["benchmarks/symbolic"],
+        md["benchmarks/etcd"],
+        md["benchmarks/optimizations"],
+        md["reference/ee-design"],
+        md["internals/layout"],
+        md["internals/pairs"],
+        md["reference/specular"],
+        # Project
+        md["users"],
+        md["roadmap"],
+        md["changelog"],
     ]

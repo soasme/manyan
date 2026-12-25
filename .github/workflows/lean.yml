@@ -15,6 +15,12 @@ on:
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run; A run on main, a manual run or a
+# schedule has a group of its own and is never cancelled or replaced while it waits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   sem:
     strategy:

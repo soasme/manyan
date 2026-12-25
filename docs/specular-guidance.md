@@ -86,6 +86,9 @@ Manyan (`specular run --guidance=docs/specular-guidance.md`), with
 
 - `docs/specular.md` lists every bug Specular has found, with its issue, fix and
   release. Check it before confirming a scenario; a known bug keeps its row.
+- The fourth run (0.36.0): a `-join` worker trusts the coordinator's file
+  records. A NUL in a name passed the path check (#621), and a short record is
+  read past the message (#666).
 
 - `tests/tla`: TLA+ models of the search (`BFS`, `Workers`, `InitSlices`,
   `Liveness`, `Tableau`), checked against the C code by `make test-tla`. They

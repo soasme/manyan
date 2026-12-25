@@ -584,10 +584,12 @@ evaluated natively.
   `ToString`, `TLCEval`.
 - **TLCExt**: `AssertError`, `TLCCache`, `TLCModelValue`,
   `TLCGetOrDefault`; `AssertEq`, `TLCNoOp` and `TLCGetAndSet` are their
-  definitions. `CounterExample`, `ToTrace`, `TLCFP`,
-  `PickSuccessor`, `TLCDefer` and `TLCEvalDefinition` need TLC's own
-  traces, fingerprints or successors: Manyan stops, saying it does not
-  support the one evaluated.
+  definitions. `CounterExample` and `ToTrace` give a counterexample's
+  states and actions, and `TLCFP(v)` is TLC's fingerprint of `v`.
+  `PickSuccessor(e)` asks on standard input, where `e` is false, whether
+  to take the step. `TLCDefer(e)` is `TRUE`, and a simulation evaluates
+  `e` once it picks the successor. `TLCEvalDefinition(name)` is the value
+  of the root module's definition of that name, which has no parameters.
 
 `RandomElement(S)` and the Randomization operators draw as TLC does, from
 `java.util.Random` seeded with `-seed`: the model, the assumptions and

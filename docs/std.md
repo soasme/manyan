@@ -9,8 +9,10 @@ says how one is written.
 
 Naturals, Integers, Reals, Sequences, FiniteSets, TLC, Bags,
 Randomization, RealTime, Toolbox, TLCExt and Json are built into `manyan.c`: a
-spec need not supply them, and one it supplies is read in their place. Of
-TLCExt, `TLCFP` is TLC's fingerprint of the value under `-fp`'s
+spec need not supply them, and one it supplies is read in their place.
+TLCExt has its operators of counterexamples, fingerprints and interaction.
+As TLC since 3ebc60c, it has no `Trace`: a history variable names a
+behavior's states. Of TLCExt, `TLCFP` is TLC's fingerprint of the value under `-fp`'s
 polynomial, which TLC picks at random without it
 ([limitations](manual.md#limitations)).
 `PickSuccessor(e)` asks on standard input, as TLC does, whether to take
