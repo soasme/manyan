@@ -30661,7 +30661,7 @@ static int dist_join(int argc, char **argv) {
     int allow_io = 0;
     for (int i = 2; i < argc; i++)
         if (!strcmp(argv[i], "-allow-io")) allow_io = 1;
-        else if (!strcmp(argv[i], "-workers") && i + 1 < argc) n = !strcmp(argv[++i], "auto") ? sysconf(_SC_NPROCESSORS_ONLN) : atol(argv[i]);
+        else if (!strcmp(argv[i], "-workers") && i + 1 < argc) n = !strcasecmp(argv[++i], "auto") ? sysconf(_SC_NPROCESSORS_ONLN) : atol(argv[i]);
         else if (!addr && argv[i][0] != '-') addr = argv[i];
         else { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
     const char *colon = addr ? strrchr(addr, ':') : NULL;
@@ -50632,7 +50632,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
         else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(argv, &i);
         else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(argv, &i);
         else if (strcmp(argv[i], "-workers") == 0 && i + 1 < argc) {
-            if (strcmp(argv[i + 1], "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
+            if (strcasecmp(argv[i + 1], "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
             else if ((o->workers = (int)integer_arg(argv, &i)) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
         else if (strcmp(argv[i], "-dump") == 0 && i + 1 < argc) {
