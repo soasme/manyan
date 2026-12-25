@@ -7,6 +7,9 @@ Unreleased:
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
+- A temporal violation on a state space without end was never found, and
+  the check ran out of memory; the properties are now checked during the
+  search too, from 2^20 states expanded, then at each four times as many (#554).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with

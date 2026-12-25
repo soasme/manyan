@@ -27911,6 +27911,7 @@ static int live_fails_from(int lo, int own);
 static int live_report(int fp);
 static void live_print(int fp);
 static void live_watch(int n);
+static int live_partial;   /* checking the states expanded so far: the others have no step, not even a stutter */
 static void live_first(void);
 
 /* Whether a step to st violates an action property, which TLC checks
@@ -38023,7 +38024,7 @@ static void pnode_steps(int p, const int *edges, int n, int stutter) {
    none, as TLC's graph has no such node. */
 static void pnode_successors(int p) {
     Edges *r = &state_edges[pnodes[p].state];
-    if (exit_requested && pnodes[p].state >= expanded) { pnode_steps(p, NULL, 0, 0); return; }
+    if ((exit_requested || live_partial) && pnodes[p].state >= expanded) { pnode_steps(p, NULL, 0, 0); return; }
     int self = 0;
     for (int e = 0; e < r->nedges; e++) self |= r->edges[2 * e] == pnodes[p].state;
     pnode_steps(p, r->edges, r->nedges, !self);
@@ -39309,18 +39310,62 @@ static void live_first(void) {
 }
 
 /* TLC evaluates the properties on each state it expands and stops at an
-   error there, where Manyan evaluates them after the search. So that it
-   stops too on a state space without end, it tries the last state
-   expanded once there are 2^16, and each time they double; at an error
-   there, it finds the first as TLC does. */
-static int live_watched;
+   error there, and checks them at its progress reports, where Manyan does
+   both after the search. So that it stops too on a state space without
+   end, it does them as the states expanded, n, reach 2^16 (errors) and
+   each time they double: at an error in the last state expanded it finds the first as
+   TLC does, and a violation among the states expanded, their steps all
+   known, is one of the whole graph. */
+static int live_watched, live_checked;   /* the states expanded at the last of each */
+static int live_error(void), open_prefix(void);
+static void collect_fairnesses(void);
+static int live_violated(void), cut_reported(int violated);
+static void live_prefix(int n) {
+    int saved_expanded = expanded;
+    sigjmp_buf *outer = handler, live;
+    EvalState es = eval_save();
+    Arena step = scratch_arena;
+    scratch_arena = (Arena){0};
+    arena = &perm_arena;
+    collect_fairnesses();
+    expanded = n;
+    live_partial = 1;
+    handler = &live;
+    volatile int violated = 0;
+    if (sigsetjmp(live, 0)) stop(live_error());   /* as the check at the end reports it */
+    /* F -+-> G with no state yet where F's predicates hold: one may come. */
+    if (!open_prefix()) violated = live_violated();
+    live_partial = 0;
+    handler = outer;
+    if (violated == MANYAN_VIOLATION_SAFETY) stop(cut_reported(violated));
+    if (violated) {
+        int post = check_posts(2);
+        if (post > 0) stop(post);
+        print_counts(nstates - expanded);
+        stop(violated);
+    }
+    error_reset();
+    arena_free(&scratch_arena);
+    scratch_arena = step;
+    eval_restore(es);
+    expanded = saved_expanded;
+}
+
 static void live_watch(int n) {
-    if (n < 65536 || n < 2 * live_watched) return;
-    live_watched = n;
-    expanding = n;
-    if (live_fails_from(n - 1, 0)) {
-        int failed = live_fails_from(live_clean, 0);
-        stop(live_report(failed == 2));
+    if (n >= 65536 && n >= 2 * live_watched) {
+        live_watched = expanding = n;
+        if (live_fails_from(n - 1, 0)) {
+            int failed = live_fails_from(live_clean, 0);
+            stop(live_report(failed == 2));
+        }
+    }
+    /* The violations from 2^20 states, so that a smaller state space ends
+       as TLC ends it, before its first check, then at each four times as
+       many, the checks costing together a third of the last; not with -minimize, whose
+       shortest counterexample is the whole graph's. */
+    if (ntemporal_props && !minimize && n >= 1 << 20 && n >= 4 * live_checked) {
+        live_checked = expanding = n;
+        live_prefix(n);
     }
 }
 
@@ -49503,7 +49548,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(live_partial); Z(live_watched); Z(live_checked);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
