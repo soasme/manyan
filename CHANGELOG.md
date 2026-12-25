@@ -55,6 +55,10 @@ Unreleased:
   not 255, where a temporal property's value cannot be fingerprinted (#627).
 - -backend with a checker.json that takes {config} by position, and no cfg,
   ran the checker without the module and exited 0 (#637).
+- A SPECIFICATION with a LAMBDA or LET operator naming a parameter of the
+  operator around it had no initial state predicate (#571).
+- A SPECIFICATION built through an operator argument had no initial state
+  predicate (#382).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
