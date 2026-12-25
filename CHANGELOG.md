@@ -9,6 +9,8 @@ Unreleased:
   (#518).
 - SUBSET Int as a key of a function, as in `SUBSET Int \in DOMAIN f`, stopped
   with an error where TLC compares the two SUBSETs by their sets (#512).
+- A SYMMETRY set holding a tuple crashed, or a set of tuples passed, where TLC
+  refuses it (#524).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
