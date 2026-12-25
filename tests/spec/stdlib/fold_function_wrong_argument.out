@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 38 of module fold_function_wrong_argument failed.
+The third argument of FoldFunction should be a function, but instead it is:
+5
+exit 10
