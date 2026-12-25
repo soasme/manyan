@@ -50222,6 +50222,7 @@ static void write_result(void) {
     buf_puts(&b, "}\n");
     fwrite(b.s, 1, b.n, result_file);
     fclose(result_file);
+    result_file = NULL;   /* a check after this one in the process has none */
     xfree(b.s);
 }
 
