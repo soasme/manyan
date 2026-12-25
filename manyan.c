@@ -20526,6 +20526,7 @@ static Expr *unfold(Expr *e);
    definitions led to it: the context of a LET or an instance is not kept. */
 static Expr *made_by(Expr *e) {
     int plain = 1;
+    reprinting++;   /* the conditions have printed, as the record was made */
     for (int i = 0; i < 64; i++) {
         e = unfold(e);
         if (e->kind == X_LET) e = e->args[0], plain = 0;
@@ -20538,6 +20539,7 @@ static Expr *made_by(Expr *e) {
             e = e->args[k + 1];
         } else break;
     }
+    reprinting--;
     return e;
 }
 
