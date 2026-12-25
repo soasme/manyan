@@ -15,6 +15,8 @@ Unreleased:
   (#443).
 - -lint accepted `!:` after an operand selector, or not after a name, where SANY
   refuses it (#444).
+- -lint accepted a selector of an update of EXCEPT, as `E!2`, where SANY refuses it
+  (#445).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with

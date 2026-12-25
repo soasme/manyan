@@ -10281,7 +10281,8 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
                     applied = cur;
                     cur = tuple = t;
                 }
-            } else if ((n = operand(s->sel, cur->n)) && (cur->kind != X_EXCEPT || n == 1)) {
+            } else if ((n = operand(s->sel, cur->n))) {
+                if (cur->kind == X_EXCEPT && n > 1) { semantic_note(seg_at(e, s), "Selecting subexpression of an EXCEPT not yet implemented."); return NULL; }
                 cur = cur->args[n - 1];
             }
             if (!n || !cur) {
