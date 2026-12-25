@@ -10,8 +10,6 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 
 set_option linter.unusedVariables false
 set_option autoImplicit false
--- one theorem is checked at a time: those checked together share a machine's memory
-set_option Elab.async false
 
 namespace Diamond
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
@@ -118,58 +116,12 @@ theorem D_later_0 : laterUses? (D.drop 0) = true := laterUses?_at (by decide +ke
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-/-- The modules `m` extends, each with the depth `once?` reaches it at. -/
-def onceL : List (_root_.Nat × _root_.String) := [(4, "TLAPS"), (4, "DiamondB"), (4, "DiamondA"), (3, "DiamondC")]
 
-theorem OA_3_2 : laterUses? ((modDefs mods "DiamondC").drop 2) = true := by decide +kernel
-theorem OA_3_1 : laterUses? ((modDefs mods "DiamondC").drop 1) = true := laterUses?_at (by decide +kernel) OA_3_2
-theorem OA_3_0 : laterUses? ((modDefs mods "DiamondC").drop 0) = true := laterUses?_at (by decide +kernel) OA_3_1
-theorem OB_3_2 : ((modDefs mods "DiamondC").drop 2).all (onceB? D) = true := by decide +kernel
-theorem OB_3_1 : ((modDefs mods "DiamondC").drop 1).all (onceB? D) = true := all_at (by decide +kernel) OB_3_2
-theorem OB_3_0 : ((modDefs mods "DiamondC").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_3_1
-theorem OC_3_2 : ((modDefs mods "DiamondC").drop 2).all (onceC? D (modOwn mods 3 "DiamondC")) = true := by decide +kernel
-theorem OC_3_1 : ((modDefs mods "DiamondC").drop 1).all (onceC? D (modOwn mods 3 "DiamondC")) = true := all_at (by decide +kernel) OC_3_2
-theorem OC_3_0 : ((modDefs mods "DiamondC").drop 0).all (onceC? D (modOwn mods 3 "DiamondC")) = true := all_at (by decide +kernel) OC_3_1
-theorem O_3 : OnceIn mods D (onceL.drop 3) :=
-  onceIn_at (n := 2) (x := "DiamondC") (by decide +kernel) OA_3_0 OB_3_0 OC_3_0 (by decide +kernel) (onceIn_drop (by decide +kernel))
-theorem OA_2_1 : laterUses? ((modDefs mods "DiamondA").drop 1) = true := by decide +kernel
-theorem OA_2_0 : laterUses? ((modDefs mods "DiamondA").drop 0) = true := laterUses?_at (by decide +kernel) OA_2_1
-theorem OB_2_1 : ((modDefs mods "DiamondA").drop 1).all (onceB? D) = true := by decide +kernel
-theorem OB_2_0 : ((modDefs mods "DiamondA").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_2_1
-theorem OC_2_1 : ((modDefs mods "DiamondA").drop 1).all (onceC? D (modOwn mods 4 "DiamondA")) = true := by decide +kernel
-theorem OC_2_0 : ((modDefs mods "DiamondA").drop 0).all (onceC? D (modOwn mods 4 "DiamondA")) = true := all_at (by decide +kernel) OC_2_1
-theorem O_2 : OnceIn mods D (onceL.drop 2) :=
-  onceIn_at (n := 3) (x := "DiamondA") (by decide +kernel) OA_2_0 OB_2_0 OC_2_0 (by decide +kernel) O_3
-theorem OA_1_1 : laterUses? ((modDefs mods "DiamondB").drop 1) = true := by decide +kernel
-theorem OA_1_0 : laterUses? ((modDefs mods "DiamondB").drop 0) = true := laterUses?_at (by decide +kernel) OA_1_1
-theorem OB_1_1 : ((modDefs mods "DiamondB").drop 1).all (onceB? D) = true := by decide +kernel
-theorem OB_1_0 : ((modDefs mods "DiamondB").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_1_1
-theorem OC_1_1 : ((modDefs mods "DiamondB").drop 1).all (onceC? D (modOwn mods 4 "DiamondB")) = true := by decide +kernel
-theorem OC_1_0 : ((modDefs mods "DiamondB").drop 0).all (onceC? D (modOwn mods 4 "DiamondB")) = true := all_at (by decide +kernel) OC_1_1
-theorem O_1 : OnceIn mods D (onceL.drop 1) :=
-  onceIn_at (n := 3) (x := "DiamondB") (by decide +kernel) OA_1_0 OB_1_0 OC_1_0 (by decide +kernel) O_2
-theorem OA_0_3 : laterUses? ((modDefs mods "TLAPS").drop 3) = true := by decide +kernel
-theorem OA_0_2 : laterUses? ((modDefs mods "TLAPS").drop 2) = true := laterUses?_at (by decide +kernel) OA_0_3
-theorem OA_0_1 : laterUses? ((modDefs mods "TLAPS").drop 1) = true := laterUses?_at (by decide +kernel) OA_0_2
-theorem OA_0_0 : laterUses? ((modDefs mods "TLAPS").drop 0) = true := laterUses?_at (by decide +kernel) OA_0_1
-theorem OB_0_3 : ((modDefs mods "TLAPS").drop 3).all (onceB? D) = true := by decide +kernel
-theorem OB_0_2 : ((modDefs mods "TLAPS").drop 2).all (onceB? D) = true := all_at (by decide +kernel) OB_0_3
-theorem OB_0_1 : ((modDefs mods "TLAPS").drop 1).all (onceB? D) = true := all_at (by decide +kernel) OB_0_2
-theorem OB_0_0 : ((modDefs mods "TLAPS").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_0_1
-theorem OC_0_3 : ((modDefs mods "TLAPS").drop 3).all (onceC? D (modOwn mods 4 "TLAPS")) = true := by decide +kernel
-theorem OC_0_2 : ((modDefs mods "TLAPS").drop 2).all (onceC? D (modOwn mods 4 "TLAPS")) = true := all_at (by decide +kernel) OC_0_3
-theorem OC_0_1 : ((modDefs mods "TLAPS").drop 1).all (onceC? D (modOwn mods 4 "TLAPS")) = true := all_at (by decide +kernel) OC_0_2
-theorem OC_0_0 : ((modDefs mods "TLAPS").drop 0).all (onceC? D (modOwn mods 4 "TLAPS")) = true := all_at (by decide +kernel) OC_0_1
-theorem O_0 : OnceIn mods D (onceL.drop 0) :=
-  onceIn_at (n := 3) (x := "TLAPS") (by decide +kernel) OA_0_0 OB_0_0 OC_0_0 (by decide +kernel) O_1
-
-theorem once_ok : once? mods D (mods.length + 1) m = true :=
-  once?_of_kids (L := onceL) (by decide +kernel) (by decide +kernel) O_0
-
+set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel), Model.sem, scopeRec_flat D_later]
+  rw [sem, M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup (by kdecide) (by kdecide), Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- Two == 2 -/
