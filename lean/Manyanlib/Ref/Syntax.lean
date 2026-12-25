@@ -294,19 +294,25 @@ def Expr.mapKids {m : Type → Type} [Monad m] (g : Expr → m Expr) : Expr → 
 def Expr.renameTo (x y : String) (e : Expr) : Expr :=
   e.rename fun z => if z == x then some fun | none => .name y | some args => .op y args else none
 
+/-- `x` written `x#t`. -/
+def Expr.apartName (t x : String) : String := x ++ "#" ++ t
+
 /-- `e` with each name it binds `x` written `x#t`, so an expression
 substituted into it, which has no such name free, is captured by none. -/
-def Expr.apart (t : String) : Nat → Expr → Expr
-  | 0, e => e
-  | n + 1, e =>
-    let x' (x : String) := x ++ "#" ++ t
-    match e with
-    | .bind b x s body => .bind b (x' x) (s.apart t n) ((body.apart t n).renameTo x (x' x))
-    | .lambda ps body => .lambda (ps.map x') (ps.foldl (fun b p => b.renameTo p (x' p)) (body.apart t n))
-    | .letIn x ps d body =>
-      .letIn (x' x) (ps.map x') (ps.foldl (fun b p => b.renameTo p (x' p)) ((d.apart t n).renameTo x (x' x)))
-        ((body.apart t n).renameTo x (x' x))
-    | e => Id.run (e.mapKids (m := Id) (pure <| Expr.apart t n ·))
+def Expr.apart (t : String) : Expr → Expr
+  | .op o args => .op o (args.map (·.apart t))
+  | .bind b x s body => .bind b (apartName t x) (s.apart t) ((body.apart t).renameTo x (apartName t x))
+  | .lambda ps body => .lambda (ps.map (apartName t)) (ps.foldl (fun b p => b.renameTo p (apartName t p)) (body.apart t))
+  | .record fs => .record (fs.map fun ke => (ke.1, ke.2.apart t))
+  | .recordSet fs => .recordSet (fs.map fun ke => (ke.1, ke.2.apart t))
+  | .except g us => .except (g.apart t) (us.map fun u => (u.1.map (·.apart t), u.2.apart t))
+  | .letIn x ps d body =>
+    .letIn (apartName t x) (ps.map (apartName t)) (ps.foldl (fun b p => b.renameTo p (apartName t p)) ((d.apart t).renameTo x (apartName t x)))
+      ((body.apart t).renameTo x (apartName t x))
+  | .case arms o => .case (arms.map fun pe => (pe.1.apart t, pe.2.apart t)) (o.attach.map fun ⟨e, _⟩ => e.apart t)
+  | e => e
+termination_by e => sizeOf e
+decreasing_by expr_dec
 
 /-- `e` with each name of `σ` replaced by its expression: an operator
 parameter applied, `(LAMBDA q : b)(a)`, β-reduced, the lambda's names put
@@ -316,7 +322,7 @@ def Expr.substAll (σ : List (String × Expr)) (t : String) (e : Expr) : Expr :=
     | none => v
     | some args => match v with
       | .lambda qs b => if qs.length != args.length then .op "an operator argument of the wrong arity" []
-        else (b.apart (t ++ "l") 10000).rename fun y => ((qs.zip args).lookup y).map
+        else (b.apart (t ++ "l")).rename fun y => ((qs.zip args).lookup y).map
           fun a => fun | none => a | some _ => .op "an operator argument of the wrong arity" []
       | .name d => .op d args
       | _ => .op "an operator argument of the wrong arity" []
@@ -431,10 +437,30 @@ def Expr.expandOnce (defs : List (String × List String × Expr)) (want : String
   e.rename fun x => match defs.find? (·.1 == x) with
     | none => none
     | some (_, ps, body) => some fun
-      | none => if ps.isEmpty && want x [] then body.apart t 10000 else .name x
+      | none => if ps.isEmpty && want x [] then body.apart t else .name x
       | some args =>
         if !want x args || ps.length != args.length then .op x args
-        else (body.apart t 10000).substAll (ps.zip args) t
+        else (body.apart t).substAll (ps.zip args) t
+
+/-- `e` with each LET `letWant` picks written in where it is used. -/
+def Expr.unlet (letWant : List String → Expr → Expr → Bool) (t : String) : Expr → Expr
+  | .op o args => .op o (args.map (·.unlet letWant t))
+  | .bind b x s body => .bind b x (s.unlet letWant t) (body.unlet letWant t)
+  | .lambda ps body => .lambda ps (body.unlet letWant t)
+  | .record fs => .record (fs.map fun ke => (ke.1, ke.2.unlet letWant t))
+  | .recordSet fs => .recordSet (fs.map fun ke => (ke.1, ke.2.unlet letWant t))
+  | .except g us => .except (g.unlet letWant t) (us.map fun u => (u.1.map (·.unlet letWant t), u.2.unlet letWant t))
+  | .letIn x ps d body =>
+    let d := d.unlet letWant t
+    let body := body.unlet letWant t
+    if !letWant ps d body then .letIn x ps d body
+    else if d.uses.contains x then cannotExpand "a recursive LET"
+    else (body.apart t).substAll [(x, if ps.isEmpty then d else .lambda ps d)] t
+  | .case arms o => .case (arms.map fun pe => (pe.1.unlet letWant t, pe.2.unlet letWant t))
+      (o.attach.map fun ⟨e, _⟩ => e.unlet letWant t)
+  | e => e
+termination_by e => sizeOf e
+decreasing_by expr_dec
 
 /-- `e` expanded until no call `want` picks is left: `cannotExpand` where
 that does not end in `fuel` passes, a recursive operator's. `k` numbers
@@ -446,19 +472,8 @@ def Expr.expand (defs : List (String × List String × Expr)) (want : String →
     let k ← modifyGet fun k => (k, k + 1)
     let e' := e.expandOnce defs want s!"x{k}"
     -- a LET's definition that primes: written in where it is used
-    let e' := unlet letWant s!"y{k}" 10000 e'
+    let e' := e'.unlet letWant s!"y{k}"
     if e'.same e then pure e else Expr.expand defs want letWant fuel e'
-where
-  unlet (letWant : List String → Expr → Expr → Bool) (t : String) : Nat → Expr → Expr
-  | 0, e => e
-  | n + 1, e => match e with
-    | .letIn x ps d body =>
-      let d := unlet letWant t n d
-      let body := unlet letWant t n body
-      if !letWant ps d body then .letIn x ps d body
-      else if d.uses.contains x then cannotExpand "a recursive LET"
-      else (body.apart t 10000).substAll [(x, if ps.isEmpty then d else .lambda ps d)] t
-    | e => Id.run (e.mapKids (m := Id) (pure <| unlet letWant t n ·))
 
 /-- In the twin `e` of an `ENABLED`, each variable of `xs` where a prime
 reaches it, as `UNCHANGED` and `[A]_v`'s `v` do, written `x^j`. -/
