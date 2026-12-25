@@ -18118,7 +18118,8 @@ static int enabled_emit(void) {
 
 static int enabled(Expr *a, Ctx c) {
     Value **saved_target = gen_target, **saved_next = next_state, **saved_seen = enabled_seen;
-    int saved_init = gen_init, saved_names = nenabled_names, saved_slicing = slicing;
+    int saved_init = gen_init, saved_names = nenabled_names, saved_slicing = slicing, saved_vac = vac_gen;
+    unsigned long saved_emits = gen_emits;   /* the steps ENABLED tries are not the action's: -vacuity counts neither */
     int (*saved_emit)(void) = gen_emit;
     EnabledOut out = {0, enabled_seen}, *saved_out = enabled_out;
     Value **fresh = NEWN(Value *, nvars + 16);
@@ -18136,7 +18137,10 @@ static int enabled(Expr *a, Ctx c) {
     Inst *saved_now = enabled_now;
     enabled_now = mark;
     slicing = 0;
+    vac_gen = 0;
     gen(a, c, NULL);
+    vac_gen = saved_vac;
+    gen_emits = saved_emits;
     slicing = saved_slicing;
     enabled_now = saved_now;
     nenabled_names = saved_names;
