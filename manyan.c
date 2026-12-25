@@ -4777,7 +4777,12 @@ static Expr *parse_primary(void) {
             if (is_op(peek(), ":")) {
                 /* SANY's: {1 \in S : x \in T} is not allowed, {(1 \in S) : x \in T} is;
                    with -strict, as TLA+, both are the set of all 1 \in S */
-                if (!strict && first->kind == X_OP && !first->pl1 && first->op == intern("\\in"))
+                Tok *op = P->t;   /* as SANY, one written \in only: not ∈ */
+                if (first->kind == X_OP && first->n == 2) {
+                    Expr *left = first->args[0];
+                    while (op->pos < (left->pl1 ? left->pend : left->end)) op++;
+                }
+                if (!strict && first->kind == X_OP && !first->pl1 && first->op == intern("\\in") && !op->text)
                     parse_error(P->file, t->line, t->col, "Form {a \\in b : c \\in d }, at line %d, is not allowed", t->line);
                 next();
                 e = mk_expr(X_MAP, t);
