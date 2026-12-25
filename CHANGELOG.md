@@ -3,6 +3,11 @@ Unreleased:
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
+- -lint gave other errors than SANY for built-in operator symbols declared, an
+  instance of a parameterized module in a path, an INSTANCE that meets an
+  operator for a constant, a LET that hides a parameter, a step named `<*>a`,
+  an undefined operator symbol as an argument, a step HAVE, TAKE or WITNESS
+  with a proof, `WF_[v]`, `{a ∈ b : c ∈ d}` and `-|-` (part of #450).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
