@@ -16,5 +16,11 @@ x = 2
 State 4:
 x = 3
 
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 8 to line 8, column 30 in dfid_property_error_continue
+1. Line 8, column 9 to line 8, column 27 in dfid_property_error_continue
+2. Line 8, column 9 to line 8, column 22 in dfid_property_error_continue
+
 8 states generated, 4 distinct states found.
 exit 255
