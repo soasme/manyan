@@ -116,6 +116,7 @@ test-spec: manyan
 	rm -f $(OBJDIR)/served && mkdir -p $(OBJDIR)
 	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
+	python3 tests/distributed_port.py ./manyan
 
 # What a check found (ManyanOptions.result) is what it printed.
 $(OBJDIR)/manyan-result: tests/result.c $(SRC) $(HDR)
