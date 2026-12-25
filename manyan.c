@@ -9398,8 +9398,11 @@ static void unresolved(Expr *e) {
    symbol, then at the expression it is applied in. */
 static void unresolved_symbol(Expr *e) {
     Expr *a = e->args[0];
-    if (a->pos == e->pos && a->end == e->end)   /* an operator argument, -. alone, applied by operator_def */
-        semantic_error(e, "Could not find declaration or definition of symbol '%s'.", S(e->op));
+    if (a->pos == e->pos && a->end == e->end) {   /* an operator argument, -. alone, applied by operator_def */
+        semantic_note(e, "Could not find declaration or definition of symbol '%s'.", S(e->op));
+        unresolved(e);
+        return;
+    }
     int prefix = e->n == 1 && (a->pl1 ? a->ppos : a->pos) > e->pos;
     int from = a->pl1 ? a->pend : a->end;
     Expr at = *e;
@@ -10687,6 +10690,10 @@ static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_na
     }
     if (a->kind == X_OPREF) {
         a->def = operator_def(a, a->op, sc);
+        if (nsemantic_found > found) {   /* as SANY, then of the argument at the call */
+            if (call) semantic_note(call, "Argument number %d to operator '%s' \nshould be a %d-parameter operator.", idx + 1, op_name, want);
+            return;
+        }
         if (def_arity(a->def) != want) {   /* op named by its location, as SANY does */
             Buf where = {0};
             if (op) { Expr span = def_span(op); file_loc_text(&where, &span); }
