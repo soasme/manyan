@@ -49,6 +49,11 @@ def Init():
             and log == {self: () for self in N.difference(F)})
 
 
+def Commit(self, r, votesForLeader):
+    return (log_next == {**log, self: Linearize(dag, LeaderVertex(r - 2))}
+            if IsQuorum({Node(pv) for pv in votesForLeader}) else log_next == log)
+
+
 def Deliver(self, r, delivered):
     newV = (self, r)
     return (IsQuorum({Node(v) for v in delivered})
@@ -64,11 +69,6 @@ def Deliver(self, r, delivered):
             and es_next == es | {(newV, pv) for pv in delivered}
             and (Commit(self, r, {pv for pv in delivered if (pv, LeaderVertex(r - 2)) in es_next})
                  if r > 2 else log_next == log))
-
-
-def Commit(self, r, votesForLeader):
-    return (log_next == {**log, self: Linearize(dag, LeaderVertex(r - 2))}
-            if IsQuorum({Node(pv) for pv in votesForLeader}) else log_next == log)
 
 
 def correctNode(self):
