@@ -1,5 +1,6 @@
 Unreleased:
 
+- CHOOSE over SUBSET of a set of more than 24 elements failed (#408).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
