@@ -1499,6 +1499,7 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 {if once then "-- one theorem is checked at a time: those checked together share a machine's memory\nset_option Elab.async false\n" else ""}
+{if D.length > 100 then s!"set_option maxRecDepth {32 * D.length}\n" else ""}
 namespace {ns}
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 
