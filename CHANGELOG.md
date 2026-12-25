@@ -65,6 +65,8 @@ Unreleased:
   invariant, was "not defined" (#625).
 - P <- TRUE, FALSE or BOOLEAN for a P with parameters was refused as an
   undefined identifier (#624).
+- A configuration with C <- TRUE and D <- C, which TLC refuses, was checked
+  (#630).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).

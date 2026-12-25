@@ -36213,7 +36213,7 @@ static Def **tlc_constants(int *n) {
 /* Whether the configuration substitutes for name, in module (0: the root). */
 static int substituted(int name, int module) {
     for (int i = 0; i < ncfg; i++)
-        if (cfg[i].op == '<' && cfg[i].name == name && cfg[i].module == module) return 1;
+        if ((cfg[i].op == '<' || cfg[i].target) && cfg[i].name == name && cfg[i].module == module) return 1;   /* C <- TRUE too */
     return 0;
 }
 
