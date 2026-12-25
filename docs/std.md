@@ -34,14 +34,15 @@ gives, error messages included.
 | Combinatorics | `choose` |
 | CSV | `CSVWrite`, `CSVWriteRecord`, `CSVRead`, `CSVRecords` (a line too short for `CSVRead`'s columns fails in `CSVRead`, where TLC fails when the record is used) |
 | FiniteSetsExt | `FoldSet`, `Quantify` (not `kSubset`, a set TLC's Java keeps unevaluated: Manyan's is the definition's, the same set, but its errors are the definition's, for a first argument not a number, a second not a set, a non-set tested for membership, and a set of an infinite one printed) |
+| DyadicRationals | `Reduce`, and so `Add` and `Half` |
 | Functions | `FoldFunction`, `FoldFunctionOnSet`, `IsInjective`, `AntiFunction` |
 | Graphs | `SimplePath`, `AreConnectedIn`, `IsStronglyConnected` |
 | IOUtils | `IOEnv`, `atoi`, `IOExec`, `IOEnvExec`, `IOExecTemplate`, `IOEnvExecTemplate`, `Serialize` (format `TXT`; another format is the definition's; an error evaluating its value or file stops the check, where TLC gives `exitValue` 1 and the error's Java text, and a value or file not a string gives that record without the text); `Deserialize` is the definition's for every format, TLC's `TXT` not yet; `IOSerialize`, `IODeserialize` (TLC's binary values, gzip'd by the `gzip` program; not a model value, which TLC writes as its index in the run: the check stops, saying so; a string as Java's low byte of each UTF-16 unit) |
 | Json | `ToJson`, `ToJsonArray`, `ToJsonObject`, `JsonSerialize`, `ndJsonSerialize`, `JsonDeserialize`, `ndJsonDeserialize` |
 | SequencesExt | `SetToSeq`, `SetToSeqs`, `Contains`, `LongestCommonPrefix`, `FoldSeq`, `FoldLeft`, `FoldRight`, `FoldLeftDomain`, `FoldRightDomain`, `ReplaceFirstSubSeq` and `ReplaceAllSubSeqs` (of strings; of other values the definitions'), `SelectInSeq`, `SelectInSubSeq`, `SelectLastInSeq`, `SelectLastInSubSeq`, `RemoveFirst`, `RemoveFirstMatch`, `Suffixes`, `AllSubSeqs`, `IsPrefix` |
 | Statistics | `ChiSquare` |
-| SVG | `SVGElemToString`, `NodeOfRingNetwork` |
-| UndirectedGraphs | `ConnectedComponents` |
+| SVG | `SVGElemToString`, `NodeOfRingNetwork`, `PointOnLine` |
+| UndirectedGraphs | `SimplePath`, `AreConnectedIn`, `ConnectedComponents` |
 
 Those that run a program, read the environment, or read or write a file
 work only with `-allow-io` (`ManyanOptions.allow_io`), as the
