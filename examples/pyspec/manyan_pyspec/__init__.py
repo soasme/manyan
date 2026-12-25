@@ -7,6 +7,7 @@ forms."""
 
 import ast
 import keyword
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -859,12 +860,13 @@ def models(path: Path) -> dict[str, Model]:
     return found
 
 
-def build(source: str, path: Path | None = None, model: dict[str, ast.expr] | None = None) -> manyan.IR:
+def build(source: str, path: Path | None = None, model: dict[str, ast.expr] | None = None,
+          new_ir: Callable[[], manyan.IR] = manyan.IR) -> manyan.IR:
     """The IR of a spec's source, at `path` where it imports modules beside it,
     under `model`, as models() gives one, or under what the spec itself says."""
     loader = Loader()
     root = loader.load(Module(path.stem if path else "pyspec", source, path))
-    ir = manyan.IR()
+    ir = new_ir()
     # the root is emitted first, and is the module checked
     order = [root] + [m for m in loader.modules.values() if m is not root]
     decorated: list[tuple[int, str]] = []
@@ -928,8 +930,13 @@ def check(source: str, path: Path | None = None, model: dict[str, ast.expr] | No
     return build(source, path, model).check(**options)
 
 
+def model_of(directory: Path, name: str) -> tuple[Path, Model]:
+    """The model `name` of directory/models.py, and its module's file."""
+    model = models(directory / "models.py")[name]
+    return directory / f"{ast.literal_eval(model['module'])}.py", model
+
+
 def check_model(directory: Path, name: str, **options) -> manyan.Run:
     """Check the model `name` of directory/models.py."""
-    model = models(directory / "models.py")[name]
-    path = directory / f"{ast.literal_eval(model['module'])}.py"
+    path, model = model_of(directory, name)
     return check(path.read_text(encoding="utf-8"), path, model, **options)
