@@ -15996,6 +15996,19 @@ static Value *printable(Value *v, const char *null) {
     if (!terse && v->kind == V_LAZY && (v->lazy >= L_UNION || v->lazy == L_FILTER)) enumerate(v);   /* as its toString, which -terse leaves */
     else if (!terse && v->kind == V_LAZY && !user_set(v) && (set_is_infinite(v) || (v->lazy == L_FCNSET && set_is_infinite(v->u.l.a))))
         count_infinite(v);   /* [Nat -> {}] too */
+    /* TLC sizes a product's or record set's parts in turn to print it, up to
+       an empty one, and lists a function set's domain, which it cannot of
+       functions over an infinite set; -strict prints what the set is. */
+    Value *kept = v->kind == V_SET && v->u.set.product ? v->u.set.product : v;   /* the product TLC keeps */
+    if (!strict && !terse && kept->kind == V_LAZY && (kept->lazy == L_TIMES || kept->lazy == L_RCDSET))
+        for (int i = 0; i < kept->n; i++) {
+            Value *part = kept->u.l.names[kept->n + i];
+            if (set_is_infinite(part)) count_infinite(part);
+            if (tlc_empty(part)) break;
+        }
+    if (!strict && !terse && v->kind == V_LAZY && v->lazy == L_FCNSET && v->u.l.a->kind == V_LAZY &&
+        v->u.l.a->lazy == L_FCNSET && set_is_infinite(v->u.l.a->u.l.a))
+        enumerate(v->u.l.a);
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) printable(v->u.set.elems[i], null);
     if (is_fcn(v)) for (int i = 0; i < v->n; i++) {
         if (!strict && v->kind == V_FCN) printable(v->u.fcn.keys[i], null);   /* TLC sizes a SUBSET to print it, a key's too */
