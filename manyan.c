@@ -970,6 +970,8 @@ static void error_reset(void) {
 static int silent_errors;      /* inside try_realize: error messages are discarded */
 
 static int fp_stack;   /* the fingerprint trace's depth for the nested expressions where a Java method's error cut it, else 0 */
+static void print_exception(const char *cls, const char *then, const char *text);
+static const char *exception_line(const char *why);
 static _Noreturn void raise_error(void) {
     if (tracking == 1 && nfrozen < 0 && !silent_errors && nframes > frame_floor) {
         int d = fp_stack ? fp_stack : fp_depth, nfp = d < 64 ? d : 64;
@@ -980,7 +982,7 @@ static _Noreturn void raise_error(void) {
     }
     fp_stack = 0;
     if (!handler) {
-        fputs(error_message.s ? error_message.s : "error", stdout);
+        print_exception("java.lang.RuntimeException", ": ", exception_line(error_message.s ? error_message.s : "error"));
         stop(MANYAN_ERROR);
     }
     siglongjmp(*handler, 1);
