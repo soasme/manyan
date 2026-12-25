@@ -52467,6 +52467,7 @@ static const char *bk_dir(void) {
 #endif
         h);
     else bk_die("set MANYAN_HOME: there is no home directory");
+    if (dir[0] != '/') dir = tl_cat("./%s", dir);   /* to tar, a name with a colon is on another host */
     return dir;
 }
 
@@ -52510,7 +52511,7 @@ static char *bk_tmp(void) {
 /* url's content in file. Only https; file:// too where the index came from one. */
 static void bk_fetch(const char *url, const char *file, int local) {
     if (strncmp(url, "https://", 8) && !(local && !strncmp(url, "file://", 7))) bk_die("%s is not an https:// URL", url);
-    if (bk_call((char *[]){"curl", "-fsSL", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, (char *)url, NULL}))
+    if (bk_call((char *[]){"curl", "-gfsSL", "--proto", local ? "=https,file" : "=https", "--proto-redir", "=https", "-o", (char *)file, (char *)url, NULL}))
         bk_die("cannot download %s", url);
 }
 
