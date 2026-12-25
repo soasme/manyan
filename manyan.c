@@ -30155,6 +30155,13 @@ static void dist_u64(Buf *b, uint64_t v) { buf_add(b, (const char *)&v, sizeof v
 static void dist_bytes(Buf *b, const char *s, size_t n) { dist_u32(b, (uint32_t)n); buf_add(b, s, n); }
 static uint32_t dist_get32(const char **p) { uint32_t v; memcpy(&v, *p, sizeof v); *p += sizeof v; return v; }
 static uint64_t dist_get64(const char **p) { uint64_t v; memcpy(&v, *p, sizeof v); *p += sizeof v; return v; }
+/* Whether n bytes are left from *p, before end. */
+static int dist_fits(const char **p, const char *end, size_t n) { return (size_t)(end - *p) >= n; }
+/* A length of another end's; 0, clearing *whole, where the message ends first. */
+static uint32_t dist_length(const char **p, const char *end, int *whole) {
+    if (dist_fits(p, end, 4)) return dist_get32(p);
+    return *whole = 0;
+}
 
 /* A message: its type and length, then what it says. */
 static size_t dist_begin(Buf *b, char type) {
@@ -30757,34 +30764,42 @@ static int dist_join(int argc, char **argv) {
     }
     if (dist_fd >= 0 && dist_write(hello.s, hello.n) && dist_recv(&type, &msg) && type == DIST_SPEC && mkdtemp(dir)) {
         const char *p = msg.s, *end = msg.s + msg.n;
-        inv_first = (long long)dist_get64(&p);
-        int nargs = (int)dist_get32(&p), m = 1;
+        int whole = 1;   /* no length of the coordinator's reaches past the message's end */
+        inv_first = dist_fits(&p, end, 8) ? (long long)dist_get64(&p) : 0;
+        uint32_t nargs = dist_length(&p, end, &whole);   /* each at least its length's 4 bytes */
+        if (nargs > (size_t)(end - p) / 4) whole = 0, nargs = 0;
+        int m = 1;
         char **args = xcalloc((size_t)nargs + 2, sizeof(char *));
         args[0] = "manyan";
-        for (int i = 0; i < nargs; i++) {
-            uint32_t len = dist_get32(&p);
-            char *a = xmalloc(len + 1);
+        for (uint32_t i = 0; whole && i < nargs; i++) {
+            uint32_t len = dist_length(&p, end, &whole);
+            if (!whole || !dist_fits(&p, end, len)) { whole = 0; break; }
+            char *a = xmalloc((size_t)len + 1);
             memcpy(a, p, len), a[len] = 0, p += len;
             if (!strcmp(a, "-coordinator") || !strcmp(a, "-result")) {   /* the coordinator's */
-                uint32_t skip = dist_get32(&p);
+                uint32_t skip = dist_length(&p, end, &whole);
+                if (!whole || !dist_fits(&p, end, skip)) { whole = 0; break; }
                 p += skip, i++;
                 continue;
             }
             args[m++] = a;
         }
         Buf names = {0};
-        int ok = chdir(dir) == 0;
+        int ok = whole && chdir(dir) == 0;
         while (ok && p < end) {
-            uint32_t len = dist_get32(&p);
-            char *name = xmalloc(len + 1);
+            uint32_t len = dist_length(&p, end, &whole);
+            if (!whole || !dist_fits(&p, end, len)) { ok = whole = 0; break; }
+            char *name = xmalloc((size_t)len + 1);
             memcpy(name, p, len), name[len] = 0, p += len;
-            uint32_t size = dist_get32(&p);
+            uint32_t size = dist_length(&p, end, &whole);
+            if (!whole || !dist_fits(&p, end, size)) { ok = whole = 0; break; }
             /* a name, not a path, and none hiding another after a NUL */
             FILE *f = *name && strlen(name) == len && !last_slash(name) && strcmp(name, "..") ? fopen(name, "wb") : NULL;
             ok = f && fwrite(p, 1, size, f) == size && !fclose(f);
             p += size;
             if (f) buf_add(&names, name, len + 1);
         }
+        if (!whole) fputs("manyan: the coordinator's model is cut short\n", stderr);
         ManyanOptions o;
         int parsed = ok && command_options(m, args, &o) < 0;
         if (parsed && o.allow_io && !allow_io)
