@@ -1386,6 +1386,35 @@ theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by decide +kernel) units_ok D_nodup D_later_0 (by decide +kernel) (by decide +kernel)
 "
 
+/-- The modules `once?` reaches below depth `n` of `m`, each with its depth, after the module that
+extends it: `once?` of each, one kernel check at a time. -/
+def onceLedger (mods : List Module) : Nat → Module → List (Nat × String) → List (Nat × String)
+  | 0, _, acc => acc
+  | n + 1, m, acc => m.extends_.foldl (fun acc y => match mods.find? (·.name == y) with
+      | some e => if acc.contains (n, y) then acc else (n, y) :: onceLedger mods n e acc
+      | none => acc) acc
+
+/-- `once?` of a module, from `once?` of what it extends: of each module a theorem of its own, of
+each of its definitions one more, as one check of every definition of a module takes some gigabytes. -/
+def onceLean (mods : List Module) (m : Module) : String :=
+  let L := onceLedger mods (mods.length + 1) m []
+  let chain := fun (k : Nat) (nm : String) (stmt : Nat → String) (step : String) (len : Nat) =>
+    s!"theorem {nm}_{k}_{len} : {stmt len} := by decide +kernel\n" ++
+    "".intercalate ((List.range len).reverse.map fun i => s!"theorem {nm}_{k}_{i} : {stmt i} := {step} (by decide +kernel) {nm}_{k}_{i+1}\n")
+  let node := fun (k : Nat) (dx : Nat × String) =>
+    let (d, x) := dx
+    let len := ((mods.find? (·.name == x)).map (·.defs.length)).getD 0
+    let next := if k + 1 == L.length then s!"(onceIn_drop (by decide +kernel))" else s!"O_{k+1}"
+    chain k "OA" (fun i => s!"laterUses? ((modDefs mods {x.quote}).drop {i}) = true") "laterUses?_at" len ++
+    chain k "OB" (fun i => s!"((modDefs mods {x.quote}).drop {i}).all (onceB? D) = true") "all_at" len ++
+    chain k "OC" (fun i => s!"((modDefs mods {x.quote}).drop {i}).all (onceC? D (modOwn mods {d} {x.quote})) = true") "all_at" len ++
+    s!"theorem O_{k} : OnceIn mods D (onceL.drop {k}) :=\n  onceIn_at (n := {d - 1}) (x := {x.quote}) (by decide +kernel) OA_{k}_0 OB_{k}_0 OC_{k}_0 (by decide +kernel) {next}\n"
+  s!"/-- The modules `m` extends, each with the depth `once?` reaches it at. -/
+def onceL : List (_root_.Nat × _root_.String) := [{", ".intercalate (L.map fun (n, x) => s!"({n}, {x.quote})")}]
+
+" ++ (if L.isEmpty then "theorem O_0 : OnceIn mods D (onceL.drop 0) := onceIn_drop (by decide +kernel)\n" else
+    "".intercalate ((L.zipIdx.map fun (dx, k) => (k, dx)).reverse.map fun (k, dx) => node k dx)) ++
+  "\ntheorem once_ok : once? mods D (mods.length + 1) m = true :=\n  once?_of_kids (L := onceL) (by decide +kernel) (by decide +kernel) O_0\n"
 /-- The proof of the goal `n` from those of its facts: of an earlier theorem's
 QED (`earlier`), its `_steps`; else of `stmts`, its lemma applied to those of
 the facts it takes as hypotheses. -/
@@ -1469,7 +1498,7 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 
 set_option linter.unusedVariables false
 set_option autoImplicit false
-
+{if once then "-- one theorem is checked at a time: those checked together share a machine's memory\nset_option Elab.async false\n" else ""}
 namespace {ns}
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 
@@ -1564,11 +1593,11 @@ theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide 
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-{if split then flatOkLean m else ""}
+{if once then onceLean mods m else ""}{if split then flatOkLean m else ""}
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ (if unghosted then "← M.modSem_unghost (by rfl), mods_eq, " else "") ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ (if unghosted then "← M.modSem_unghost (by rfl), mods_eq, " else "") ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)")}, Model.sem, scopeRec_flat D_later]
