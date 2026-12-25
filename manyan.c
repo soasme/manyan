@@ -36049,6 +36049,9 @@ static int constant_through(Expr *e, Def **chain, int n, int *replaced, int dept
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
     Value *v = literal_def(e) ? NULL : constant_value(e);
+    /* TLC asks its level bound alone, to which an operator argument adds
+       nothing: a constant, if its value comes without a state. */
+    if (!v && !strict && !literal_def(e) && expr_level(e) == 1 && !level_bound(e)) v = evaluated_constant(e);
     int replaced = 0;
     if (!v && !literal_def(e) && (expr_level(e) || level_bound(e)) && constant_through(e, NULL, 0, &replaced, 0) && replaced)
         v = evaluated_constant(e);
@@ -36322,7 +36325,7 @@ static int setup_model(void) {
         } else if (strncmp(k, "PROPERT", 7) == 0) {
             e = config_call(it->name, "property", 's');
             if (e->def->thm == 2 && e->def->body->kind == X_ASSUMEPROVE) theorem_error("property", it->name);   /* never evaluated: no expression (#452) */
-            if (expr_level(e) == 1 && e->def->thm != 2) {   /* a theorem is checked as one */
+            if (expr_level(e) == 1 && e->def->thm != 2 && (strict || level_bound(e))) {   /* a theorem is checked as one */
                 Buf b = {0};
                 const char *p = S(it->name);
                 buf_printf(&b, "The formula %s is a state-level formula, but it was used as a PROPERTY (or PROPERTIES), "
