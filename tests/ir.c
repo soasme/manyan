@@ -232,6 +232,16 @@ int main(void) {
     EXPECT(!manyan_ir_module(ir, "P") && manyan_ir_error(ir), "a module begun in a nested one");
     manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);
+    manyan_ir_module(ir, "M");
+    manyan_ir_nested(ir, "N");
+    manyan_ir_add(ir, manyan_ir_variable(ir, "x"), 0);
+    manyan_ir_add(ir, manyan_ir_define(ir, "Init", 0, NULL, manyan_ir_bool(ir, 1)), 0);
+    manyan_ir_model(ir, MANYAN_MODEL_INIT, "Init");
+    int open = quiet_check(ir, &o);
+    EXPECT(open == MANYAN_ERROR && manyan_error() && strstr(manyan_error(), "a nested module not ended"), "a check of a nested module not ended: %d, %s",
+           open, manyan_error() ? manyan_error() : "NULL");
+    manyan_ir_free(ir);
+    ir = manyan_ir_new(MANYAN_IR_VERSION);
     manyan_ir_module(ir, "A");
     EXPECT(!manyan_ir_module(ir, "A") && manyan_ir_error(ir) && strstr(manyan_ir_error(ir), "A twice"), "a module name twice");
     manyan_ir_free(ir);
