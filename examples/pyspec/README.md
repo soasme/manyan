@@ -114,6 +114,9 @@ Python iterable.
 Numbers need `from Naturals import *` or `Integers`, and unary minus needs
 `Integers`.
 
+An instanced module's `@invariant`, `@temporal` and `WF_vars` are not the
+model's: only the checked module's are, and those of what it `EXTENDS`.
+
 ### Statements
 
 | Spec | TLA+ |

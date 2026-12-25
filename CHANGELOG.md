@@ -43,6 +43,8 @@ Unreleased:
 - A constant invariant that fails ran its Print once more than TLC (#601).
 - An error in one [] property was reported where TLC reports another's
   violation, found first (#544).
+- pyspec: the @invariant, @temporal and fairness of an instanced module went
+  into the root's model, so a valid spec was refused (#623).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
