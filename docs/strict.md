@@ -279,15 +279,15 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 45 | `SYMMETRY` with a temporal property | judges fairness and the property on one state of each orbit | as TLC | checks every state, `SYMMETRY` left out | a permutation changes what `WF_v(A(p))` says of `p` |
 | 46 | A fair step back to a state, under a `VIEW`, after another such step | missed: the property holds | as TLC | violated | the fair behavior exists |
 | 47 | An invariant or property that reads a variable only through an operator argument, as `Once(LAMBDA h : h \/ x = 0, TRUE)` † | as a constant: warns, or reports it `FALSE` | as TLC | state-level, as it reads | it names a variable; #216 |
-| 46 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
-| 47 | `Cardinality` of a record set or product with a field TLC cannot enumerate, before an empty one | refuses: `Attempted to enumerate S \ T` | as TLC | `0` | a set with an empty factor is empty; #556 |
+| 48 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
+| 49 | `Cardinality` of a record set or product with a field TLC cannot enumerate, before an empty one | refuses: `Attempted to enumerate S \ T` | as TLC | `0` | a set with an empty factor is empty; #556 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
 [Machine closure](manual.md#machine-closure--strict--lint). The rule is that
 each difference has a test pair (the tree has 90 `_tlc` twins). I did not
 check that every row has one, so that is unconfirmed.
-Row 39 came with 0.35.1, row 46 with #555, row 47 with #556. Row 10, a cycle back into its first state, went
+Row 39 came with 0.35.1, row 48 with #555, row 49 with #556. Row 10, a cycle back into its first state, went
 with TLC 8650790 (tlaplus#1559), which prints it as `-strict` did.
 Row 1's tests are derived by hand, as `manyan-sem` does not decide `\EE`.
 Row 38's TLC column, that TLC does not warn, is unconfirmed too.
