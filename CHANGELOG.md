@@ -1,5 +1,7 @@
 Unreleased:
 
+- A -join worker removed any file a coordinator named after a NUL byte in a
+  file name, without -allow-io (#621).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
