@@ -12433,17 +12433,30 @@ static int max_level(Expr **args, int n);
    INSTANCEs of chain, outermost first: as SANY, an instance's definition
    is of the level of what it uses. */
 static unsigned level_walks;   /* subst_level's walks, each marking the definitions it enters */
+/* Set while subst_level also counts what reads a state itself: a variable
+   no instance substitutes, and ENABLED. */
+static int subst_reads;
+static int variable_named(Expr *e);
+
 static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
     if (!e) return 0;
     Def *in = chain[n - 1];
     int l = 0, k;
-    if (e->kind == K_DECL || e->kind == K_PARAMCALL)
+    if (e->kind == K_DECL || e->kind == K_PARAMCALL) {
+        int substituted = 0;
         for (int i = 0; i < in->nsubst; i++)
             if (in->subst_decl[i] == e->def) {
                 Expr *x = in->subst_expr[i];
+                substituted = 1;
                 k = n == 1 ? expr_level(x) : subst_level(x, chain, n - 1, ++level_walks);
                 if (k > l) l = k;
             }
+        if (subst_reads && !substituted && e->def->kind == D_VAR) l = 1;
+    }
+    /* what reads a state itself: ENABLED, and TLC's minLevel of TLCGet,
+       CounterExample and a name that is also a variable's */
+    if (subst_reads && (e->kind == K_ENABLED || (every_argument && (variable_named(e) ||
+        (e->def && (e->def->native == n_tlcget || e->def->native == n_counterexample)))))) l = 1;
     if ((e->kind == K_CALL || e->kind == K_INSTCALL || e->kind == X_OPREF) && e->def->level_walk != walk) {
         Def *d = e->def;
         d->level_walk = walk;
@@ -12551,6 +12564,26 @@ static int variable_named(Expr *e) {
     return s && s->def && s->def->kind == D_VAR && s->def != e->def;
 }
 
+/* Whether an instance on e's path substitutes for a variable, which may
+   lower the level of what it instantiates (the substitute a constant). */
+static int substitutes_variable(Expr *e) {
+    for (int i = 0; i < e->ndefs; i++)
+        for (int j = 0; j < e->defs[i]->nsubst; j++) if (e->defs[i]->subst_decl[j]->kind == D_VAR) return 1;
+    return 0;
+}
+
+/* Whether what e calls still reads a state once substituted. */
+static int substituted_reads(Expr *e) {
+    Def *def = e->def;
+    unsigned walk = def->level_walk = ++level_walks;
+    int outer = subst_reads;
+    subst_reads = 1;
+    int l = subst_level(def->body, e->defs, e->ndefs, walk);
+    for (int i = 0; i < def->nb; i++) { int b = subst_level(def->bounds[i].set, e->defs, e->ndefs, walk); if (b > l) l = b; }
+    subst_reads = outer;
+    return l;
+}
+
 static int expr_level(Expr *e) {
     if ((e->kind == K_BOUND || e->kind == K_PARAMCALL || e->kind == X_OPREF) && level_probe && e->def == level_probe) return 4;
     if (every_argument && is_oparg(e)) return 0;
@@ -12580,6 +12613,7 @@ static int expr_level(Expr *e) {
             for (int i = 0; i < def->nb; i++) { int b = subst_level(def->bounds[i].set, e->defs, e->ndefs, walk); if (b > p) p = b; }
             if (p > d) d = p;
         }
+        if (d == 1 && substitutes_variable(e) && !substituted_reads(e)) d = 0;
         for (int i = 0; i < e->nseg; i++) { int a = max_level(e->segs[i].args, e->segs[i].n); if (a > d) d = a; }
         return d > l ? d : l;
     }
@@ -49798,7 +49832,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
