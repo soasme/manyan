@@ -1,5 +1,7 @@
 Unreleased:
 
+- FALSE passed to an operator of an INSTANCE in a property was not seen: the
+  spec is trivially false, as TLC says (#465).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).

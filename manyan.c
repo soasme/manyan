@@ -34807,7 +34807,8 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
             return;
         }
         if (!p || !p->e) break;
-        property_parts(p->e, call, (Ctx){p->ctx_env, p->ctx_inst}, name, out, n);
+        /* a call with arguments is taken apart only outside an instance, so there it was written */
+        property_parts(p->e, NULL, (Ctx){p->ctx_env, p->ctx_inst}, name, out, n);
         return;
     }
     case K_CALL: {
@@ -34841,8 +34842,9 @@ static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int
         if (e->def->kind != D_OP || e->def->native || (e->n && call)) break;
         Def *in;
         int at = instance_name(e, &in);
+        if (e->n && e->def->recursive && !deciding) break;
         check_theorem(e->def, through(call, e), at, 0);
-        property_parts(e->def->body, through(call, e), c, at, out, n);
+        property_parts(e->def->body, through(call, e), e->n ? call_ctx(e->def, NULL, c.inst, e->args, c) : c, at, out, n);
         return;
     }
     case K_IMPLIES:
