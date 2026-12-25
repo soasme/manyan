@@ -1,5 +1,6 @@
 Unreleased:
 
+- A constant invariant that fails ran its Print once more than TLC (#601).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
