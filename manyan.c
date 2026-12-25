@@ -51496,9 +51496,20 @@ static int tl_installed(const char *dir, TlPackages ps) {
 
 /* Makes dir's .tla files those of ps. A file the lock already pinned that
    had other contents, or one of no package, is told. All the new files are
-   written before one replaces an old: a failed write changes none. */
+   written before one replaces an old: a failed write changes none; nor does
+   a directory named as a module that could not give way to the change. */
 static void tl_install(const char *dir, TlPackages ps, TlPackages old, int current) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
+    DIR *had_dirs = opendir(dir);
+    for (const char *file; (file = tl_next_module(had_dirs));) {
+        char *path = tl_cat("%s/%s", dir, file);
+        struct stat st;
+        if (lstat(path, &st) || !S_ISDIR(st.st_mode)) continue;
+        if (tl_listed(ps, file)) tl_die("cannot write %s: it is a directory", path);
+        if (rmdir(path)) tl_die("cannot remove %s: %s", path, strerror(errno));   /* an empty one goes */
+        if (!tl_listed(old, file)) printf("tlasm: removed %s, which is not in tlasm.lock\n", path);
+    }
+    if (had_dirs) closedir(had_dirs);
     char **staged = NULL;
     int nstaged = 0;
     for (int i = 0; i < ps.n; i++)
