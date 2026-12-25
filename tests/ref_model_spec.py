@@ -21,7 +21,10 @@ import spec_runner
 
 # Tests whose verdict ref disagrees with, and why.
 DIFFERS = {
-    "liveness/spec_conjunct_tautology": "a FALSE conjunct of Spec leaves no behavior, so no state of one; TLC and Manyan count what Init and Next reach",
+    # The verdicts agree: the property holds. Under -strict Manyan explores Init and Next and
+    # reports their 3 states (TLC refuses the model as a tautology); ref finds no state, as a
+    # FALSE conjunct of Spec leaves no behavior (soasme/manyan#375).
+    "liveness/spec_conjunct_tautology": "Spec has a FALSE conjunct: ref counts no state, Manyan those Init and Next reach",
     "checking/constraint_initial": "TLC counts the level of initial states the constraint drops: depth 1 of none",
     "errors/alias_format_width_continue": "TLC runs out of memory printing the behavior to the violation, and prints its initial state alone",
 }
