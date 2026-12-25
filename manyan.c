@@ -3652,7 +3652,7 @@ struct Module {
     int nunits, capunits;
     Module **nested;
     int nnested;
-    int *let_targets;     /* the modules a LET of its instantiates */
+    int *let_targets;     /* the modules a LET or a proof step of its instantiates */
     int nlet_targets;
     Tok *toks;
     int ntoks;
@@ -5459,7 +5459,9 @@ static Expr *parse_step(int level) {
     } else if (kind == S_DEFINE) {
         do PUSH(e->defs, e->ndefs, parse_definition(0)); while (def_ahead());
     } else if (kind == S_INSTANCE) {
-        PUSH(e->defs, e->ndefs, parse_instance(t, 0));
+        Def *d = parse_instance(t, 0);
+        PUSH(P->mod->let_targets, P->mod->nlet_targets, (int)(intptr_t)d->target);
+        PUSH(e->defs, e->ndefs, d);
     } else if (kind == S_TAKE || kind == S_PICK) {
         parse_bounds(e, 2);
         if (kind == S_PICK) expect_op(":"), PUSH(e->args, e->n, parse_expr());
