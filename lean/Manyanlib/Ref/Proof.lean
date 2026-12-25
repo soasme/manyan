@@ -1455,6 +1455,10 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let D := if once then (D.foldl (fun (seen, out) q =>
       if seen.contains q.1 then (seen, out) else (seen.insert q.1, q :: out)) (({} : Std.HashSet String), [])).2.reverse
     else D
+  -- which SANY's checks must still pass: they refuse a parameter named as a
+  -- definition in scope, though not one defined later or out of sight
+  if once && !pruned then
+    if let .error e := flattenParts mods0 m0 [] (mods0.length + 1) then throw s!"{m.name}: {repr e}"
   let ns := leanName m.name
   -- a `NEW VARIABLE` of a name defined or declared, which SANY rejects, would read as it
   if let some x := (ts.flatMap (·.vars)).find? (D.map (·.1) ++ allc ++ Spec.prelude.map (·.1)).contains then
