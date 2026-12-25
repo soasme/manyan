@@ -32,7 +32,9 @@ exit ${FAKE_STATUS:-0}
 RUNS = {"tlc": ["-metadir", "{tmp}", "-config", "{config}", "{module}"],
         "tlc-rs": ["-config", "{config}", "{module}"],
         "apalache": ["check", "--config={config}", "--length=10", "{module}"],
-        "dive": ["check", "{module}", "--config", "{config}"], "nocfg": ["check", "{module}"], "nomod": ["check"], "norun": None}
+        "dive": ["check", "{module}", "--config", "{config}"], "nocfg": ["check", "{module}"], "nomod": ["check"], "norun": None,
+        "posit": ["check", "{module}", "{config}"], "joint": ["check", "--files={module},{config}"],
+        "glued": ["check", "-s{module}", "{config}"]}
 
 
 def check(cond, what):
@@ -97,7 +99,9 @@ def standard(m):
     """An index of fake checkers."""
     m.index(archive(m.base, "tlc", "1.0.0"), archive(m.base, "tlc", "2.0.0"), archive(m.base, "tlc-rs", "0.4.0"),
             archive(m.base, "apalache", "0.1.0"), archive(m.base, "dive", "0.2.1"), archive(m.base, "nocfg", "1.0.0"),
-            archive(m.base, "nomod", "1.0.0"), archive(m.base, "norun", "1.0.0"))
+            archive(m.base, "nomod", "1.0.0"), archive(m.base, "norun", "1.0.0"),
+            archive(m.base, "posit", "1.0.0"), archive(m.base, "joint", "1.0.0"),
+            archive(m.base, "glued", "1.0.0"))
 
 
 def install(m):
@@ -192,6 +196,14 @@ def unmapped(m):
         m.run("-backend-install", name)
         m.run("-backend", name, "Spec", status=255, says=['no "run" that takes {module}; nothing was run'])
         check(not m.log.exists(), f"{name} was run")
+    # with no cfg, only a flag goes with its {config}: never the module (#637)
+    for name in "posit", "joint", "glued":
+        m.run("-backend-install", name)
+    check(m.ran("-backend", "posit", "Spec")[1] == ["check", "Spec"], "a positional {config} with no cfg")
+    check(m.ran("-backend", "glued", "Spec")[1] == ["check", "-sSpec"], "a flag holding {module} before {config}")
+    m.log.unlink()
+    m.run("-backend", "joint", "Spec", status=255, says=["takes the module and the config in one argument; nothing was run"])
+    check(not m.log.exists(), "joint was run with no module")
     m.run("-backend-install", "nocfg")
     check(m.ran("-backend", "nocfg", "Spec")[1] == ["check", "Spec"], "nocfg")
     m.run("-backend", "nocfg", "-config", "A.cfg", "Spec", status=255, says=["nocfg has no counterpart of -config"])

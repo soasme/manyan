@@ -53,6 +53,8 @@ Unreleased:
   initial state, as TLC does, not refused with the configuration (#430).
 - A failing Assert exited 255, not 14, in an invariant with -continue, and 14,
   not 255, where a temporal property's value cannot be fingerprinted (#627).
+- -backend with a checker.json that takes {config} by position, and no cfg,
+  ran the checker without the module and exited 0 (#637).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
