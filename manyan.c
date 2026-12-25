@@ -20582,6 +20582,9 @@ static int unchanged(Value *p, Value *v) {
 
 /* State number of a trace, reached by action. With -difftrace, only the
    variables that changed from prev, unless prev is NULL. */
+/* Whether d is a numeral or a string, which TLC does not compute before the configuration. */
+static int literal_body(Def *d) { return d->body && (d->body->kind == X_NUM || d->body->kind == X_STR); }
+
 /* The definition the configuration names as role, which TLC resolves
    only as it uses it: a POSTCONDITION or the ALIAS. NULL if TLC fails to,
    its error in why. */
@@ -20589,7 +20592,7 @@ static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
     if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
-    else if (d->value || (d->cache && !level_bound(d->body))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
+    else if (!literal_body(d) && (d->value || (d->cache && !level_bound(d->body)))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
     else if (d->nparams) buf_printf(why, "TLC requires %s not to take any argument, but one was given: %s", role, S(name));
     else return d;
     return NULL;
@@ -21036,7 +21039,7 @@ static int check_posts(int after_error) {
         }
         if (i == nposts) break;
         Buf b = {0};
-        loc_text(&b, d[i]->body);
+        node_text(&b, d[i]->body);
         post_given = posts[i].module != 0;
         if (sigsetjmp(here, 0)) {
             begin_message(2405, M_ERROR);
@@ -35662,7 +35665,7 @@ static void warn_symmetry_sets(Expr *body, Value *g) {
    As TLC, a constant definition is evaluated as the configuration is read,
    unless it is a literal or fails: TRUE is dropped, another value is an
    error. */
-static int literal_def(Expr *e) { return e->def->body && (e->def->body->kind == X_NUM || e->def->body->kind == X_STR); }
+static int literal_def(Expr *e) { return literal_body(e->def); }
 
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
