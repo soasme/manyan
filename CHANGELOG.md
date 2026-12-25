@@ -5,6 +5,8 @@ Unreleased:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
   could not determine whether it contains all state variables (#417).
+- An error under UNCHANGED of an instance's operator listed the call's and the
+  INSTANCE's positions more often than TLC does (#437).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
