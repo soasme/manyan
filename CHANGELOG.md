@@ -1,5 +1,7 @@
 Unreleased:
 
+- An error in one [] property was reported where TLC reports another's
+  violation, found first (#544).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
