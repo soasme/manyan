@@ -1,0 +1,24 @@
+Finished computing initial states: 2 distinct states generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: In evaluation, the identifier bass is either undefined or not an operator.
+line 4, col 29 to line 4, col 32 of module instance_pair_left_unchanged
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ bass = 1
+/\ treble = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 6, column 26 in instance_pair_left_unchanged
+1. Line 6, column 19 to line 6, column 26 in instance_pair_left_unchanged
+2. Line 4, column 1 to line 4, column 49 in instance_pair_left_unchanged
+3. Line 3, column 13 to line 3, column 27 in Mixer
+4. Line 3, column 15 to line 3, column 18 in Mixer
+5. Line 4, column 29 to line 4, column 32 in instance_pair_left_unchanged
+
+2 states generated, 2 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

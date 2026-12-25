@@ -17589,7 +17589,7 @@ static int unchanged_in(Expr *e, Ctx c, Cont *k, Inst *pc);
 static int gen_unchanged(Expr *e, Ctx c, Cont *k, Inst *pc) {
     if (tracking != 1) return unchanged_in(e, c, k, pc);
     int n = nframes;
-    frames_push(e);
+    if (!e->made) frame_push(e);   /* not an INSTANCE's, which TLC does not keep */
     int found = unchanged_in(e, c, k, pc);
     nframes = n;
     return found;

@@ -1,0 +1,25 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.IntValue tlc2.module.Integers.Plus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),
+but it produced the following error:
+Cannot cast tlc2.value.impl.SetEnumValue to tlc2.value.impl.IntValue
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ bass = 1
+/\ treble = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 7, column 9 to line 7, column 36 in unchanged_instance_then_error
+1. Line 7, column 9 to line 7, column 21 in unchanged_instance_then_error
+2. Line 7, column 19 to line 7, column 21 in unchanged_instance_then_error
+3. Line 7, column 26 to line 7, column 36 in unchanged_instance_then_error
+4. Line 7, column 26 to line 7, column 32 in unchanged_instance_then_error
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
