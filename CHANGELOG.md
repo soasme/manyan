@@ -1,5 +1,7 @@
 Unreleased:
 
+- Printing an empty product or record set with an infinite part, as Int \X {},
+  or functions over an infinite domain, succeeded where TLC fails (#428).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
