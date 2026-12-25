@@ -21,7 +21,7 @@ Run from the repository root with
 import json, os, re, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATIC_CAP, GEN_CAP, COMPILE_CAP = 120, 120, 1800
+STATIC_CAP, GEN_CAP, COMPILE_CAP = 240, 120, 1800
 STATIC_MB, COMPILE_MB = 2500, 12000
 TRUSTED = {"propext", "Classical.choice", "Quot.sound"}
 COLS = ["kw", "theorems", "steps", "unread", "generated", "tla_calls", "bare_sorry", "comments"]
@@ -74,7 +74,7 @@ def module(rel, corpus, lib, tmp):
     lst = os.path.join(tmp, "one.list")
     with open(lst, "w") as f:
         f.write(src + "\n")
-    code, secs, _ = sh(["lean", "-M", str(STATIC_MB), "--run", os.path.join(HERE, "Static.lean"),
+    code, row["static_s"], _ = sh(["lean", "-M", str(STATIC_MB), "--run", os.path.join(HERE, "Static.lean"),
                         lst, os.path.join(corpus, "source") + "/"] + lib.split(":"), STATIC_CAP, os.path.join(tmp, "static"))
     tsv = [l.split("\t") for l in read(os.path.join(tmp, "static")).splitlines() if l.startswith(rel + "\t")]
     if code != 0 or not tsv:
