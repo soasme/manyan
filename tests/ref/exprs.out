@@ -164,3 +164,5 @@ unknown: a set whose elements TLA⁺ leaves open whether they are equal (= betwe
 -1
 1
 unknown: a power too large to compute
+undefined: a function applied outside its domain
+undefined: a function applied outside its domain

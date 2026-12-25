@@ -70,6 +70,28 @@ full, and fails if one rests on an axiom beyond Lean's three
 (`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
 `native_decide` or `implemented_by` beneath it would add one.
 
+## Rechecking with other kernels
+
+Lean's kernel accepts each proof as `lake build` makes it. Two more
+checkers read the result:
+
+- `make check-kernel` runs `leanchecker` (lean4checker, shipped with the
+  toolchain) over the `.olean` files of `Manyanlib` and `Manyanlib.Ref.Audit`:
+  each declaration is replayed through the kernel in a separate process,
+  which also catches an `.olean` changed after the build. `make test-sem`, which CI runs, includes it.
+  Lean 4.34.0, Linux x86-64, 4 cores: 106 modules replayed, none
+  rejected, 44 s and 4.7 GB.
+- nanoda 0.4.33, an independent kernel in Rust, checked the same
+  declarations once (not in CI): `lean4export` v4.34.0 writes
+  `Manyanlib` and what it imports (1.1 GB), and `nanoda_bin` with the
+  Nat and String extensions, 4 threads, and the three axioms of Lean
+  plus `Lean.trustCompiler` permitted, checked 188414 declarations
+  with no error in 60 s and 1.5 GB. Its export declares `sorryAx`, which core has, so it is
+  skipped, and nanoda would have failed on a declaration that used it.
+
+So a `proved` verdict rests on three kernels that agree: Lean's, `leanchecker`'s and
+nanoda's. The first two check each change; nanoda has checked this tree once.
+
 A line `EXPR<TAB>VALUE` asks whether `EXPR` equals `VALUE`: `same`, or
 `differs: ` and its value. `make fuzz-sem` sends it random expressions
 with the values Manyan prints for them.
@@ -79,7 +101,10 @@ gives is its meaning in every model of TLAPS's axioms (`model_value`),
 and `same` or `differs` whether every model has the two equal
 (`model_same`). `manyan-sem proof -values` says, line by line, which answers a
 theorem covers (`tests/ref/exprs.proofs.out`), each `proved` made of the
-theorem and the values it found (`proofLine`).
+theorem and the values it found (`proofLine`). Where it says `undefined`, `<<>>[n]` is
+`proved open`: two models of the axioms, which differ in the value they give a function
+outside its domain, give it different values (`apply_open`,
+`Manyanlib/Ref/Spec/Undefined.lean`). Other `undefined` answers are `not proved`.
 
 `manyan-sem print` writes an expression back as TLA⁺, with only the parentheses
 the precedence table needs (`Manyanlib/Ref/Print.lean`), and checks that the
@@ -1240,7 +1265,12 @@ TLAPS's axioms and for any values of the constants its `ASSUME`s hold
 of. A `USE` or `HIDE` of the module's gives or takes back facts and
 definitions of the theorems after it. A `BY` fact of a positional name
 (`<1>1!2`, `A!:`) cites the whole step or name; one that is an expression
-is not cited. A step's goal is of the module's definitions in order (`Valid`, of
+is not cited. A `BY` or `USE` of an earlier theorem of the module by its
+name cites it, if that theorem is assembled of its steps. Such a fact, and
+that of a step of no label (`<1>`), is tried last, within Lean's default
+heartbeats (`tla_capped`): a step proved without it
+rests on neither, and one that needs a cited theorem's also unfolds what
+that proof unfolds, `DEF` or not. A step's goal is of the module's definitions in order (`Valid`, of
 `S`); the theorem is then proved of `modSem`, the module as written
 (`<Thm>_holds`, by `sem_eq`). A temporal claim is stated only in the
 forms below (INV1, leads-to, refinement); other temporal steps are left open,
@@ -1325,8 +1355,8 @@ closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). Last, e
 `if`, so a `CASE` on the condition picks a branch (`tests/prove/IfStep`). A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
 rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
-its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
-the others are opaque, and INV1's `QED` needs `DEF` of the names its
+its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since
+(but see a cited theorem, above); the others are opaque, and INV1's `QED` needs `DEF` of the names its
 claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
 `Mutex` and `TwoPhase` (two-phase commit, its messages records), all of
@@ -1393,7 +1423,10 @@ modules it extends too.
 
 A module two others extend, as `TLAPS` often is, has its definitions once
 in a plain module's file, as SANY loads it once; `sem_eq` is then by
-`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`).
+`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`). A module with no
+definitions of its own and only `LOCAL` instances, as TLAPS's
+`SequenceTheorems`, is plain without them (`modSem_unghost`,
+`Spec/Unghost.lean`; `tests/prove/Unghost`).
 
 A module with instances is read as `ref` flattens it, without the static
 checks, which reject a module and change no definition
