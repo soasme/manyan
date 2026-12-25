@@ -17,6 +17,8 @@ Unreleased:
   refuses it as a formula with an action (#222).
 - Print and PrintT showed a function with SUBSET Int as a key, where TLC fails
   to print it (#519).
+- manyan_ir_locate_part on a module node could write past its buffer; it is
+  now an error (#521).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

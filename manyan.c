@@ -33060,7 +33060,7 @@ void manyan_ir_locate(ManyanIR *ir, int line, int col, int end_line, int end_col
 void manyan_ir_locate_part(ManyanIR *ir, ManyanNode node, size_t part, int line, int col, int end_line, int end_col) {
     if (!ir || ir->error) return;
     IrNode *x = node && node < ir->n ? &ir->nodes[node] : NULL;
-    if (!x || part >= x->nnames || (x->kind == IRK_INST && part + 1 == x->nnames) || line < 0 || col < 0 || end_line < 0 || end_col < 0) {
+    if (!x || x->sort == IR_MODULE || part >= x->nnames || (x->kind == IRK_INST && part + 1 == x->nnames) || line < 0 || col < 0 || end_line < 0 || end_col < 0) {
         ir_fail(ir, "manyan_ir_locate_part: no part %zu of node %u, or a negative line or column", part, node);
         return;
     }

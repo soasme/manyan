@@ -183,7 +183,8 @@ const char *manyan_ir_error(const ManyanIR *);   /* the first misuse, or NULL */
 /* Where the nodes made next are, in the frontend's source: lines and columns from 1. */
 void manyan_ir_locate(ManyanIR *, int line, int col, int end_line, int end_col);
 /* Where part i of node is, of its names: a record's field, a bound name,
-   an instance's target, a segment of a name; else where the node is. */
+   an instance's target, a segment of a name; else where the node is. A
+   module node's names have no location: an error. */
 void manyan_ir_locate_part(ManyanIR *, ManyanNode node, size_t part, int line, int col, int end_line, int end_col);
 /* Modules: the first begun is the root, which messages name as its name. */
 ManyanNode manyan_ir_module(ManyanIR *, const char *name);
