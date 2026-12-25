@@ -20708,7 +20708,7 @@ static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff) {
         return;
     }
     for (int i = 0; i < nvars; i++)   /* not a record: the state, under -difftrace what changed */
-        if (!diff || !shown_was(was_record, was_state, vars[i]->name, st[i]))
+        if (!diff || !shown_was(v ? NULL : was_record, was_state, vars[i]->name, st[i]))   /* TLC diffs a state not aliased to a record against the state before, not its alias */
             buf_printf(b, "%s%s = %s\n", v && nvars == 1 ? "" : "/\\ ", S(vars[i]->name), st[i] ? pretty(st[i]) : "null");
     if (v) return;
     buf_printf(b, "/\\ _ALIASEvalError = %s\n", pretty(mk_str(intern(why.s))));
