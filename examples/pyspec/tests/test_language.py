@@ -154,6 +154,14 @@ def test_a_replacement_in_one_module(tmp_path):
         assert check_model(tmp_path, "m", no_te_spec=1).status == status
 
 
+@pytest.mark.parametrize("name, kind", [("c", "constant"), ("v", "variable")])
+def test_an_instance_has_no_name_for_what_it_substitutes(tmp_path, name, kind):
+    (tmp_path / "lib.py").write_text("c = Constant()\nv = Variable()\n")
+    with pytest.raises(SpecError, match=f"is a {kind} of lib") as raised:
+        build(SPEC + f'L = instance("lib", c=1, v=x)\ndef F():\n    return L.{name}\n', tmp_path / "m.py")
+    assert (raised.value.line, raised.value.col) == (10, 12), raised.value
+
+
 def test_a_constant_that_is_an_operator(tmp_path):
     (tmp_path / "lib.py").write_text("Op = Constant(arity=2)\n")
     (tmp_path / "m.py").write_text(SPEC + "from lib import Op\ndef Plus(a, b):\n    return a + b\n"

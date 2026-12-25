@@ -588,6 +588,10 @@ class Translator:
                 return self.node(e, "field", self.expr(e.value), tla_name(e.attr))
         if e.attr not in self.loader.modules[symbol.module].exports:
             raise self.error(e, f"{symbol.module} has no {e.attr}")
+        declared = self.loader.modules[symbol.module].exports[e.attr].kind
+        if declared in ("constant", "variable"):
+            raise self.error(e, f"{e.attr} is a {declared} of {symbol.module}, which an instance "
+                                "substitutes: name what it is given")
         return self.node(e, "through", base, tla_name(e.attr), args)
 
     def dictionary(self, e: ast.Dict) -> int:
