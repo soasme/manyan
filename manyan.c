@@ -20538,9 +20538,17 @@ static int check_initial(Value **st);
 static int sim_stopped;   /* TLC's simulator stopped by an exception, or a violation by an initial state */
 
 static int64_t replay_nexts;   /* the successors of the action replayed */
+static Value ***replay_steps;  /* if replay_keeping, the successors up to the one sought */
+static int nreplay_steps, replay_keeping;
 static int replay_emit(void) {
     int complete = 1;
     for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
+    if (replay_keeping && complete && !replay_found) {
+        Value **to = memcpy(NEWN(Value *, nvars), gen_target, sizeof(Value *) * (size_t)nvars);
+        for (int i = 0; i < nvars; i++) materialize(to[i]);
+        replay_steps = xrealloc(replay_steps, sizeof *replay_steps * (size_t)(nreplay_steps + 1));
+        replay_steps[nreplay_steps++] = to;
+    }
     /* TLC keeps them all, in a vector of at most -maxSetSize */
     if (complete && !gen_init && ++replay_nexts > set_bound) fail("Too many possible next states for the last state in the trace.");
     if (!replay_found) {
@@ -32130,18 +32138,28 @@ static int search(void) {
                it names, and of which as an error of the step it prints only
                the behavior. */
             int failed = 0;
+            Value **from = decode_state(expanding), **to = error_state;
+            Check *failing = error_check;   /* which a check that passes forgets */
             for (int k = 0; k <= keep_going; k++) {
                 int unfingerprinted = k && nfp;
                 begin_message(2113, M_ERROR);
-                eprintf("Evaluating action property %s failed.\n", S(error_check->name));
+                eprintf("Evaluating action property %s failed.\n", S(failing->name));
                 if (unfingerprinted) eprintf("tlc2.tool.FingerprintException\n");
                 else print_error_text();
                 end_message(2113);
-                failed = print_trace(expanding, error_state, cur_action);
-                if (unfingerprinted) print_trace(expanding, error_state, cur_action);
-                else if (keep_going) print_next_failure(expanding, error_state, cur_action, status);
+                failed = print_trace(expanding, to, cur_action);
+                if (unfingerprinted) print_trace(expanding, to, cur_action);
+                else if (keep_going) print_next_failure(expanding, to, cur_action, status);
+                if (k || nfp) continue;
+                /* as TLC reruns the step: Next, then the properties of each successor up to the one that failed */
+                replay_keeping = 1, nreplay_steps = 0;
+                replay(from, to, cur_level);
+                replay_keeping = 0;
+                for (int i = 0; i + 1 < nreplay_steps; i++)
+                    for (int j = 0; j < naction_props; j++) replay_check(&action_props[j], from, replay_steps[i]);
+                if (keep_going) replay_check(failing, from, to);   /* the call stack is this run's */
             }
-            replay_check(error_check, decode_state(expanding), error_state);
+            if (!keep_going || nfp) replay_check(failing, from, to);
             print_unfingerprinted(fps, nfp);
             print_counts(nstates - expanded - violation_fresh);
             return failed ? failed : nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
@@ -49889,7 +49907,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
