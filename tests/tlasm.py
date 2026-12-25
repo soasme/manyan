@@ -441,6 +441,16 @@ def pinned_order(manyan, base):
         p.run("-lock")
         locks.append(p.read("tlasm.lock")["packages"]["util"])
     check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.0", f"the lock depends on the order: {locks}")
+    util.git("tag", "v1.0.1")   # two tags on the commit, a range and both pins
+    util.git("push", "-qf", str(util.bare), "--tags")
+    Repo(base, "viarange").commit({"Viarange.tla": module("Viarange")}, "v1.0.0", deps={"util": {"git": util.url, "version": "^1.0.0"}}, name="viarange")
+    Repo(base, "viatag1").commit({"Viatag1.tla": module("Viatag1")}, "v1.0.0", deps={"util": {"git": util.url, "tag": "v1.0.1"}}, name="viatag1")
+    locks = []
+    for i, order in enumerate([["viacommit", "viatag1", "viarange"], ["viatag1", "viacommit", "viarange"]]):
+        p = Project(manyan, base, f"q{i}", {n: {"git": f"file://{base}/{n}.git", "tag": "v1.0.0"} for n in order})
+        p.run("-lock")
+        locks.append(p.read("tlasm.lock")["packages"]["util"])
+    check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.1", f"with a range, the lock depends on the order: {locks}")
 
 
 def refused(manyan, base):
