@@ -4627,6 +4627,7 @@ static Expr *parse_primary(void) {
             e = mk_expr(is_kw(t, "WF_") ? X_WF : X_SF, t);
             Expr *a[2];
             a[0] = parse_subscript(0);
+            if (a[0]->kind == X_SQACT && a[0]->named) syntax_error("Ill-structured fairness expression");   /* [v], without _: SANY cannot link its arguments */
             int n;   /* as SANY, an argument: an operator symbol parses, to be refused */
             Expr **arg = parse_args(&n);
             if (n != 1) syntax_error("expected one argument");
