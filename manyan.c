@@ -37598,6 +37598,29 @@ static void generate_again(Value **cur, int a, int n) {
     cur_state = saved_cur; next_state = saved_next; gen_target = saved_target; gen_emit = saved_emit;
 }
 
+/* The state predicate t in st, at level: 2 true, 1 false, 3 failing to
+   evaluate. TLC evaluates a successor's only where it uses it, so the
+   failure waits for that (#798). */
+static signed char atom_in_successor(TF *t, Value **st, int64_t level) {
+    EvalState es = eval_save();
+    ErrorState er = error_save();
+    Value **saved_cur = cur_state, **saved_next = next_state;
+    int saved_shifted = shifted, quiet = reprinting, silent = silent_errors;
+    int64_t saved_level = cur_level;
+    Arena *saved_arena = arena;
+    sigjmp_buf here, *outer = handler;
+    volatile signed char v = 3;
+    handler = &here;
+    silent_errors = 1;
+    cur_level = level;
+    if (!sigsetjmp(here, 0)) v = atom_in(t, st, NULL) ? 2 : 1;
+    eval_restore(es);
+    error_restore(&er);
+    cur_state = saved_cur, next_state = saved_next, shifted = saved_shifted, reprinting = quiet;
+    cur_level = saved_level, arena = saved_arena, handler = outer, silent_errors = silent;
+    return v;
+}
+
 static Successors *real_successors(int s) {
     Successors *r = &real_succ[s];
     if (r->fp) return r;
@@ -37617,15 +37640,9 @@ static Successors *real_successors(int s) {
         fp[k] = fingerprint(next, state_depth(s) + 1);
         for (int i = 0; i < natoms; i++) {
             if (atoms[i]->index != i || (!atoms[i]->action && !view_expr)) continue;
-            int v;
-            if (atoms[i]->action) v = holds_at(atoms[i], s, next);
-            else {   /* at the successor, as TLC finds it */
-                int64_t level = cur_level;
-                cur_level = state_depth(s) + 1;
-                v = atom_in(atoms[i], next, NULL);
-                cur_level = level;
-            }
-            holds[(size_t)k * (size_t)natoms + (size_t)i] = (signed char)(v ? 2 : 1);
+            holds[(size_t)k * (size_t)natoms + (size_t)i] =
+                atoms[i]->action ? (signed char)(holds_at(atoms[i], s, next) ? 2 : 1)
+                : atom_in_successor(atoms[i], next, state_depth(s) + 1);   /* at the successor, as TLC finds it */
         }
         for (int f = 0; f < nfairs; f++)
             fair[(size_t)k * (size_t)nfairs + (size_t)f] = (signed char)holds_from(fairs[f].step, fairs[f].c, s, next);
@@ -38135,12 +38152,24 @@ static int view_atom(TF *t) {
     return 0;
 }
 
+/* t, a state predicate, in the k-th successor of s: its error raised now
+   that it is used. */
+static int successor_holds(TF *t, int s, Successors *r, int k) {
+    signed char v = r->holds[(size_t)k * (size_t)natoms + (size_t)t->index];
+    if (v == 3) {
+        generate_again(state_values(s), 0, nactions);
+        cur_level = state_depth(s) + 1;
+        v = atom_in(t, (Value **)real_found.v[k], NULL) ? 2 : 1;
+    }
+    return (v == 2) != t->neg;
+}
+
 /* Whether the k-th of r's successors satisfies those of the tableau node u;
    u < 0 asks nothing. */
-static int real_state_admits(int u, Successors *r, int k) {
+static int real_state_admits(int u, int s, Successors *r, int k) {
     for (int i = 0; u >= 0 && i < tnodes[u].nlits; i++) {
         TF *t = tnodes[u].lits[i];
-        if (t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && view_atom(t) && (r->holds[(size_t)k * (size_t)natoms + (size_t)t->index] == 2) == t->neg)) return 0;
+        if (t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && view_atom(t) && !successor_holds(t, s, r, k))) return 0;
     }
     return 1;
 }
@@ -38151,7 +38180,7 @@ static int real_state_admits(int u, Successors *r, int k) {
    state `to`, from step k on, that satisfies u's and n's actions, or -1. */
 static int view_step(int n, int u, int s, Successors *r, int to, int k) {
     for (; k < r->n; k++)
-        if (r->fp[k] == state_fp(to) && real_step_admits(n, s, r, k) && real_state_admits(u, r, k)) return k;
+        if (r->fp[k] == state_fp(to) && real_step_admits(n, s, r, k) && real_state_admits(u, s, r, k)) return k;
     return -1;
 }
 
@@ -40415,8 +40444,10 @@ static char *variant_atoms(Value **cur, Value **next, int64_t level) {
     Arena *lasting = arena;   /* what evaluating makes is dropped, only h stays */
     arena = &scratch_arena;
     Region *region = region_open();
-    for (int i = 0; i < natoms; i++)
-        h[i] = atoms[i]->index == i && atoms[i]->action == (next != NULL) && holds_in(atoms[i]->atom, atoms[i]->c, cur, next);
+    for (int i = 0; i < natoms; i++) {
+        if (atoms[i]->index != i || atoms[i]->action != (next != NULL)) continue;
+        h[i] = next ? (char)holds_in(atoms[i]->atom, atoms[i]->c, cur, next) : atom_in_successor(atoms[i], cur, level) - 1;   /* 2: failing */
+    }
     region_close(region);
     arena = lasting;
     if (arena != &scratch_arena) arena_reset(&scratch_arena);
@@ -40475,12 +40506,20 @@ static void variant_expand(Variant *v) {
     xfree(to); xfree(st);
 }
 
+/* t, a state predicate, in a variant other than the state kept: its error
+   raised now that it is used. */
+static int variant_holds(TF *t, Variant *v) {
+    int h = v->st[t->index];
+    if (h == 2) h = atom_in(t, v->vals, NULL);
+    return h != t->neg;
+}
+
 /* Whether the variant's state satisfies tableau node n's literals. */
 static int variant_admits(int n, Variant *v) {
     if (!v->st) return tnode_admits(n, v->state);
     for (int i = 0; i < tnodes[n].nlits; i++) {
         TF *t = tnodes[n].lits[i];
-        if (t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && v->st[t->index] == t->neg)) return 0;
+        if (t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && !variant_holds(t, v))) return 0;
     }
     return 1;
 }
@@ -40595,7 +40634,7 @@ static int pem_holds_view(TF *f, int p, int k) {
     case TF_OR: return pem_holds_view(f->a, p, k) || pem_holds_view(f->b, p, k);
     default:
         if (f->action) return vedges[p].act[k][f->index] != f->neg;
-        return vnode[p] && vnode[p]->st ? vnode[p]->st[f->index] != f->neg : atom_holds_on(f, pnodes[p].state, NULL);
+        return vnode[p] && vnode[p]->st ? variant_holds(f, vnode[p]) : atom_holds_on(f, pnodes[p].state, NULL);
     }
 }
 
