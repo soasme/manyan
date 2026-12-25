@@ -52414,8 +52414,12 @@ static TlPackages tl_resolve(Json *manifest) {
             }
             if (!tag) tl_conflict(&q, name);
         } else
-            for (int k = i; top && k < q.n; k++)
-                if (!strcmp(q.v[k].name, name) && !tl_in_range(q.v[k].spec, top->version)) tl_conflict(&q, name);
+            for (int k = i; k < q.n; k++) {
+                if (strcmp(q.v[k].name, name)) continue;
+                if (top && !tl_in_range(q.v[k].spec, top->version)) tl_conflict(&q, name);
+                /* of the tags that pin the commit, one whatever the order */
+                if (pin && q.v[k].tag && (!tag || strcmp(q.v[k].tag, tag) < 0)) tag = q.v[k].tag;
+            }
         ps.v = xrealloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
         TlPackage *p = &ps.v[ps.n++];
         *p = (TlPackage){.name = name, .git = s->git, .commit = s->commit, .tag = tag};

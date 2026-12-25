@@ -428,6 +428,21 @@ def kept_link_and_mode(manyan, base):
     check(shared.stat().st_mode & 0o7777 == 0o600, f"the manifest's mode: {oct(shared.stat().st_mode)}")
 
 
+def pinned_order(manyan, base):
+    """A commit pinned by tag and by hash locks the same in either order."""
+    base.mkdir()
+    util = Repo(base, "util")
+    commit = util.commit({"Util.tla": module("Util")}, "v1.0.0")
+    for name, pin in [("viatag", {"tag": "v1.0.0"}), ("viacommit", {"commit": commit})]:
+        Repo(base, name).commit({f"{name.title()}.tla": module(name.title())}, "v1.0.0", deps={"util": {"git": util.url, **pin}}, name=name)
+    locks = []
+    for i, order in enumerate([["viatag", "viacommit"], ["viacommit", "viatag"]]):
+        p = Project(manyan, base, f"p{i}", {n: {"git": f"file://{base}/{n}.git", "tag": "v1.0.0"} for n in order})
+        p.run("-lock")
+        locks.append(p.read("tlasm.lock")["packages"]["util"])
+    check(locks[0] == locks[1] and locks[0].get("tag") == "v1.0.0", f"the lock depends on the order: {locks}")
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -543,7 +558,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, kept_link_and_mode, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, pinned_order, kept_link_and_mode, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
