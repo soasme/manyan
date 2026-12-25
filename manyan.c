@@ -12887,6 +12887,8 @@ static int holds(Env *b) {
     return !b->state || (cur_state && !memcmp(b->state, cur_state, sizeof(Value *) * (size_t)nvars));
 }
 
+static Value *fcndef_value(Def *d, Ctx c);
+
 /* b's value where it holds, or NULL: read as what it was computed from. */
 static Value *kept_value(Env *b) {
     if (!holds(b)) return NULL;
@@ -12938,7 +12940,9 @@ static Value *force(Env *b) {
     unsigned long reads = state_reads, moving = moving_reads, lazies = lazies_made;
     Ctx c = {b->ctx_env, b->ctx_inst};
     Arena *saved = keeping(b->perm);
-    Value *v = eval(b->e, c);
+    /* A LET's f[x \in S]: as TLC's LazyValue, its first use makes the value
+       every later one reads, lazy if that applied it */
+    Value *v = b->def && b->def->kind == D_FCN ? fcndef_value(b->def, c) : eval(b->e, c);
     if (b->perm == (arena == &perm_arena)) {
         held_by(b);
         if (lazies != lazies_made) {
@@ -14401,7 +14405,7 @@ static Value *apply_parts(Expr *e, Ctx c, int lazy, const char *in, Value **key,
     Value *f = NULL;
     *dom = NULL;
     if (fe->kind == K_DECL && fe->def->kind == D_VAR && !c.inst) f = decl_value(fe->def, c, fe);   /* a variable: no laziness to keep */
-    else if (lazy && fe->kind == K_CALL && fe->def->kind == D_FCN && !fe->def->replacement && !fe->def->cache) *dom = fcndef_domain(fe->def, c);
+    else if (lazy && fe->kind == K_CALL && fe->def->kind == D_FCN && fe->def->local != 2 && !fe->def->replacement && !fe->def->cache) *dom = fcndef_domain(fe->def, c);
     else {
         int keep = keep_lazy;
         keep_lazy = lazy;
@@ -14946,7 +14950,8 @@ static Value *call_own(Def *d, Expr **args, int n, Ctx c, Expr *call) {
     if (d->kind == D_FCN) {
         if (d->local != 2 && d->level == 0 && d->cache) return d->cache;
         if (d->local != 2 && !d->scoped && !c.inst && def_level(d) == 1) return state_def(d);   /* of the state: once in it */
-        return fcndef_value(d, c);
+        Env *b = d->local == 2 ? env_find(c.env, d) : NULL;
+        return b ? force(b) : fcndef_value(d, c);
     }
     if (d->kind == D_PARAM) {
         Env *b = env_find(c.env, d);
