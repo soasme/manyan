@@ -277,7 +277,10 @@ or enumerated, else `unknown` (`Model.candidates`); so the search is
 the states it counts are the reachable states, each once
 (`Model.states_exact`, by `explore_nodup`). It reads no `SYMMETRY`: where TLC
 counts one state of each class of states a permutation of model values
-maps to each other, `manyan-sem` counts them all.
+maps to each other, `manyan-sem` counts them all. States ref tells apart can be one in every
+model (`x = ""` and `x = <<>>`): where `=` finds each two of the states it counts apart
+(`statesApart`, whose `untold` lists the pairs it does not), each model has the same number of
+distinct states (`states_distinct`, `Manyanlib/Ref/Spec/Count.lean`).
 
 A property's verdict comes from the tableau (`Manyanlib/Ref/Tableau.lean`).
 `number` numbers a formula by its subformulas, each operand before the
