@@ -28,4 +28,7 @@ Never == FALSE
 \* Not parts to TLC, which looks for a fair behavior and finds none.
 Nested == [](Not5 /\ NotOne)
 Avoided == ~<>(x = 1)
+\* Nor these, though their constant side decides them (#471).
+Implied == TRUE => NotOne
+Chosen == IF TRUE THEN NotOne ELSE Not5
 ====

@@ -901,6 +901,108 @@ theorem Model.check_holds {md : Model} {v} (h : md.check = .ok v) {x} (hm : (x, 
   obtain ⟨init, f, hi, hf, hn⟩ := Model.violatedIn_false hx hv
   exact ⟨e, init, outside, f, hxe, hi, hf, hn⟩
 
+theorem Ltl.conj_sat {α σ} {I : α → σ → σ → Bool → Prop} {b : Nat → σ} (f g : Ltl α) :
+    (Ltl.conj f g).Sat I b ↔ f.Sat I b ∧ g.Sat I b := by
+  unfold Ltl.conj; split <;> simp_all [Ltl.Sat]
+
+theorem foldl_conj_sat {α σ} {I : α → σ → σ → Bool → Prop} {b : Nat → σ} :
+    ∀ (l : List (Ltl α)) (f : Ltl α), (l.foldl .conj f).Sat I b → f.Sat I b ∧ ∀ q ∈ l, q.Sat I b
+  | [], _, h => ⟨h, by simp⟩
+  | q :: l, f, h => by
+    obtain ⟨h1, h2⟩ := foldl_conj_sat l _ h
+    obtain ⟨hf, hq⟩ := (Ltl.conj_sat f q).1 h1
+    exact ⟨hf, List.forall_mem_cons.2 ⟨hq, h2⟩⟩
+
+/-- A behavior that satisfies a property satisfies each part of it TLC
+checks (`tlcParts`), as `toLtl` reads the part. -/
+theorem tlcParts_sat {σ : Type _} {I : Expr × Env → σ → σ → Bool → Prop} {b : Nat → σ} {c : Ctx}
+    (ρ : Env) (e : Expr) (d : Nat) {ps f} (hp : tlcParts c ρ e d = .ok ps) (hf : toLtl c ρ true e d = .ok f)
+    (hs : f.Sat I b) : ∀ q ∈ ps, ∀ g, toLtl c q.2.1 true q.1 q.2.2 = .ok g → g.Sat I b := by
+  intro q hq g hg
+  have hf0 := hf
+  -- the part is the property itself
+  have whole : ps = [(e, ρ, d)] → g.Sat I b := by
+    intro h; subst h
+    simp only [List.mem_singleton] at hq; subst hq
+    rw [hf0] at hg; cases hg; exact hs
+  unfold tlcParts at hp
+  by_cases ht : temporal c ρ 64 e = false
+  · simp only [ht, Bool.not_false, ite_true, pure, Except.pure, Except.ok.injEq] at hp
+    exact whole hp.symm
+  simp only [Bool.not_eq_false] at ht
+  by_cases hd : d > 1000
+  · simp [ht, hd, unknown, throw, throwThe, MonadExceptOf.throw] at hp
+  unfold toLtl at hf
+  simp only [ht, hd, Bool.not_true, Bool.false_eq_true, ite_false, dite_false] at hp hf
+  generalize he : e = e0 at hp hf whole
+  split at hp
+  all_goals first
+    | (simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm)
+    | skip
+  · -- a /\ b
+    rename_i a b'
+    simp only [ite_true] at hf
+    cases ha : tlcParts c ρ a d <;> simp only [ha, bind, Except.bind, reduceCtorEq] at hp
+    cases hb : tlcParts c ρ b' d <;> simp only [hb, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at hp
+    cases fa : toLtl c ρ true a d <;> simp only [fa, bind, Except.bind, reduceCtorEq] at hf
+    cases fb : toLtl c ρ true b' d <;> simp only [fb, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at hf
+    subst hp hf
+    obtain ⟨sa, sb⟩ := (Ltl.conj_sat _ _).1 hs
+    rcases List.mem_append.1 hq with hq | hq
+    · exact tlcParts_sat ρ a d ha fa sa q hq g hg
+    · exact tlcParts_sat ρ b' d hb fb sb q hq g hg
+  · -- LET
+    exact tlcParts_sat _ _ d hp hf hs q hq g hg
+  · -- \A x \in s : b
+    rename_i x s b'
+    cases hv : c.ev .empty ρ s <;> simp only [hv, bind, Except.bind, reduceCtorEq] at hp hf
+    rename_i v0
+    cases hs' : asSet v0 <;> simp only [hs', reduceCtorEq] at hp hf
+    rename_i vs
+    cases hr : vs.mapM (fun v => tlcParts c ((x, .val v) :: ρ) b' d) <;>
+      simp only [hr, pure, Except.pure, Except.ok.injEq, reduceCtorEq] at hp
+    cases hl : vs.mapM (fun v => toLtl c ((x, .val v) :: ρ) true b' d) <;>
+      simp only [hl, pure, Except.pure, Except.ok.injEq, beq_self_eq_true, ite_true] at hf
+    all_goals first | (cases hf; done) | skip
+    subst hp hf
+    rename_i R L
+    obtain ⟨-, hL⟩ := foldl_conj_sat L _ hs
+    obtain ⟨eR, gR⟩ := mapM_ok_get hr
+    obtain ⟨eL, gL⟩ := mapM_ok_get hl
+    obtain ⟨r, hrR, hqr⟩ := List.mem_flatten.1 hq
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hrR
+    have hi' : i < vs.length := eR ▸ hi
+    exact tlcParts_sat _ b' d (gR i hi') (gL i hi') (hL _ (List.getElem_mem (eL ▸ hi'))) q hqr g hg
+  · -- a name
+    split at hp
+    all_goals first
+      | (simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm)
+      | skip
+    all_goals
+      rename_i hx
+      simp only [hx] at hf
+      exact tlcParts_sat _ _ _ hp hf hs q hq g hg
+  · -- an operator
+    split at hp
+    all_goals first
+      | (simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm)
+      | skip
+    rename_i hx
+    split at hp
+    · simp only [pure, Except.pure, Except.ok.injEq] at hp; exact whole hp.symm
+    rename_i hx hl
+    split at hf
+    all_goals first
+      | (obtain ⟨h1, h2⟩ := Expr.op.inj ‹Expr.op _ _ = Expr.op _ _›; subst h1 h2; exfalso; solve_by_elim)
+      | (cases ‹Expr.op _ _ = _›; done)
+      | (simp [unknown, throw, throwThe, MonadExceptOf.throw] at hf; done)
+      | skip
+    obtain ⟨h1, h2⟩ := Expr.op.inj ‹Expr.op _ _ = Expr.op _ _›; subst h1 h2
+    simp only [hx, hl] at hf
+    exact tlcParts_sat _ _ _ hp hf hs q hq g hg
+termination_by (1001 - d, sizeOf e)
+decreasing_by all_goals subst he; first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; simp; omega)
+
 /-- The parts of a formula a behavior satisfies hold where TLC checks
 them, on it: at its first state, at each, or on each step. So a part
 false there is a violation. -/
@@ -925,21 +1027,36 @@ theorem Ltl.boxes_sat {σ : Type _} {I : Expr × Env → σ → σ → Bool → 
     split at hm <;> simp_all [Sat]
   | _ => simp [boxes] at hm
 
-/-- Where `boxViolates`, a part of the property is false at a state or
-step of `found`. -/
+/-- Where `boxViolates`, a part of the property TLC checks as it finds
+states (`tlcParts`, `tlcBoxed`) is false at a state or step of `found`:
+one of its boxes, which `tlcParts_sat` and `Ltl.boxes_sat` say each
+behavior satisfying the property satisfies. -/
 theorem boxViolates_true {c : Ctx} {found e} (h : boxViolates c found e = .ok true) :
-    ∃ f, toLtl c [] true e = .ok f ∧ ∃ b ∈ f.boxes, ∃ q ∈ found, boxFalse c b q = .ok true := by
+    ∃ ps, tlcParts c [] e = .ok ps ∧ ∃ p ∈ ps, tlcBoxed c p.2.1 p.1 = true ∧
+      ∃ f, toLtl c p.2.1 true p.1 p.2.2 = .ok f ∧
+        ∃ b ∈ f.boxes, ∃ q ∈ found, boxFalse c b q = .ok true := by
   unfold boxViolates at h
-  cases hf : toLtl c [] true e with
-  | error => simp [hf, bind, Except.bind] at h
-  | ok f =>
-    simp only [hf, bind, Except.bind] at h
+  cases hps : tlcParts c [] e with
+  | error => simp [hps, bind, Except.bind] at h
+  | ok ps =>
+    simp only [hps, bind, Except.bind] at h
     have := anyM_ok h
     simp only [ite_true] at this
-    obtain ⟨b, hb, hq⟩ := this
-    have := anyM_ok hq
-    simp only [ite_true] at this
-    exact ⟨f, rfl, b, hb, this⟩
+    obtain ⟨⟨p, ρ, d⟩, hm, hp⟩ := this
+    by_cases hb : tlcBoxed c ρ p = true
+    · simp only [hb, Bool.not_true, Bool.false_eq_true, ite_false] at hp
+      cases hf : toLtl c ρ true p d with
+      | error => simp [hf] at hp
+      | ok f =>
+        simp only [hf] at hp
+        have := anyM_ok hp
+        simp only [ite_true] at this
+        obtain ⟨b, hb', hq⟩ := this
+        have := anyM_ok hq
+        simp only [ite_true] at this
+        obtain ⟨q, hq, hfalse⟩ := this
+        exact ⟨ps, rfl, (p, ρ, d), hm, hb, f, hf, b, hb', q, hq, hfalse⟩
+    · simp [hb, pure, Except.pure] at hp
 
 /-- Where `violatedIn` finds a violation, the counterexample passed
 `validate`: `Model.validate_sound` says what it is. -/

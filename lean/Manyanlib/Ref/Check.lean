@@ -2078,9 +2078,43 @@ def graph (levels : List (List (Visit State (List State)))) : Graph :=
 initial state, at each state, or on each step. -/
 inductive Place | init | state | step
 
-/-- The parts of a property, the conjuncts of its formula, that TLC checks
-as it finds states: a state predicate (FALSE, one of none), `[]P` and
-`[][A]_v`. -/
+/-- The parts of a property as TLC splits it (`processConfigProps`): at
+`/\`, a definition, `LET` and `\A x \in S`, and nowhere else. `~`, `\/`,
+`=>`, `IF`, `CASE` and `\E` it leaves whole, though `toLtl` sees through
+a constant side: `TRUE => []P` is one temporal part, not `[]P`. Each part
+with the depth `toLtl` reads it at. -/
+def tlcParts (c : Ctx) (ρ : Env) (e : Expr) (depth : Nat := 0) : M (List (Expr × Env × Nat)) := do
+  if !temporal c ρ 64 e then return [(e, ρ, depth)]
+  if h : depth > 1000 then unknown "a temporal formula nested too deep" else
+  match e with
+  | .op "~" [_] | .op "\\/" [_, _] | .op "=>" [_, _] | .op "<=>" [_, _] | .op "[]" [_] | .op "<>" [_]
+  | .op "~>" [_, _] | .op "WF_" [_, _] | .op "SF_" [_, _] | .op "IF" [_, _, _] | .case _ _ =>
+    pure [(e, ρ, depth)]
+  | .op "/\\" [a, b] => do pure ((← tlcParts c ρ a depth) ++ (← tlcParts c ρ b depth))
+  | .letIn x ps d b => tlcParts c ((x, foldDef c (if ps.isEmpty then .expr d ρ else .op ps d ρ)) :: ρ) b depth
+  | .bind .all x s b => do
+    let vs ← asSet (← c.ev .empty ρ s)
+    pure (← vs.mapM fun v => tlcParts c ((x, .val v) :: ρ) b depth).flatten
+  | .name x => match c.lookup ρ x with
+    | some (.expr d ρ') | some (.op [] d ρ') => tlcParts c ρ' d (depth + 1)
+    | _ => pure [(e, ρ, depth)]
+  | .op f args => match c.lookup ρ f with
+    | some (.op ps body ρ') =>
+      if ps.length != args.length then pure [(e, ρ, depth)]
+      else tlcParts c (ps.zip (args.map (foldDef c ∘ c.arg ρ)) ++ ρ') body (depth + 1)
+    | _ => pure [(e, ρ, depth)]
+  | _ => pure [(e, ρ, depth)]
+termination_by (1001 - depth, sizeOf e)
+decreasing_by all_goals first | (apply Prod.Lex.left; omega) | (apply Prod.Lex.right; assumption) | (apply Prod.Lex.right; simp; omega)
+
+/-- Whether TLC checks a part as it finds states: one not temporal, or
+`[]P` of a `P` not temporal. -/
+def tlcBoxed (c : Ctx) (ρ : Env) : Expr → Bool
+  | .op "[]" [p] => !temporal c ρ 64 p
+  | e => !temporal c ρ 64 e
+
+/-- What TLC checks of a part as it finds states, of its formula: a state
+predicate (FALSE, one of none), `[]P` and `[][A]_v`. -/
 def Ltl.boxes : Formula → List (Expr × Env × Place)
   | .and f g => f.boxes ++ g.boxes
   | .always (.atom (p@(.op "[A]_" _), ρ) true) => [(p, ρ, .step)]
@@ -2195,9 +2229,12 @@ def boxFalse (c : Ctx) : Expr × Env × Place → Option State × State × Nat �
   | (a, ρ, .step), (some s, t, _) => do pure !(← holds c s (some t) ρ a)
   | _, _ => pure false
 
-/-- Whether a state or step of `found` violates a part of the property `e`. -/
+/-- Whether a state or step of `found` violates a part of the property `e`
+TLC checks as it finds states. -/
 def boxViolates (c : Ctx) (found : List (Option State × State × Nat)) (e : Expr) : M Bool := do
-  (← toLtl c [] true e).boxes.anyM fun b => found.anyM (boxFalse c b)
+  (← tlcParts c [] e).anyM fun (p, ρ, d) => do
+    if !tlcBoxed c ρ p then return false
+    (← toLtl c ρ true p d).boxes.anyM fun b => found.anyM (boxFalse c b)
 
 /-- The errors TLC reports as it finds states, of the levels: each
 invariant violated, with the least depth of a state that violates it,
