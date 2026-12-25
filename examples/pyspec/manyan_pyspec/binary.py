@@ -11,7 +11,7 @@ from pathlib import Path
 
 import manyan
 
-from manyan_pyspec import build
+from manyan_pyspec import build, read
 
 FLAGS = ["-O2", "-std=c11", "-pthread"]
 SOURCES = ("manyan.c", "manyan-std.c")
@@ -78,7 +78,7 @@ def program(path: Path, model=None) -> str:
         ir._lib = Recorder(ir._lib, calls)
         return ir
 
-    build(path.read_text(encoding="utf-8"), path, model, new_ir=recorded)
+    build(read(path), path, model, new_ir=recorded)
     return PROGRAM % ("".join(calls), literal(path.stem.encode()))
 
 

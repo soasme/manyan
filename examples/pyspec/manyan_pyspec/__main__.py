@@ -7,7 +7,7 @@ from pathlib import Path
 
 import manyan
 
-from manyan_pyspec import SpecError, check, model_of
+from manyan_pyspec import SpecError, check, model_of, read
 from manyan_pyspec.binary import executable, program
 
 
@@ -78,7 +78,7 @@ def main() -> int:
     try:
         if args[0] == "build":
             return build_binary(args[1:])
-        run = check(Path(args[0]).read_text(encoding="utf-8"), Path(args[0]))
+        run = check(read(Path(args[0])), Path(args[0]))
     except (SpecError, OSError) as e:
         print(e, file=sys.stderr)
         return 1

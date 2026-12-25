@@ -69,6 +69,15 @@ class Symbol:
     arity: int = 0  # an operator's or instance's parameters
 
 
+def read(path: Path) -> str:
+    """A spec's or a models.py's source."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        before = e.object[:e.start].split(b"\n")
+        raise SpecError(len(before), len(before[-1].decode()) + 1, "not UTF-8", str(path)) from None
+
+
 class Module:
     """A spec module: its syntax, and what it exports."""
 
@@ -80,6 +89,8 @@ class Module:
             self.tree = ast.parse(source)
         except SyntaxError as e:
             raise SpecError(e.lineno or 1, e.offset or 1, e.msg, self.shown) from None
+        except RecursionError:
+            raise SpecError(1, 1, "nested too deeply to parse", self.shown) from None
         self.exports: dict[str, Symbol] = {}
         self.standard: dict[str, str] = {}  # the standard operators it sees: its name, TLA+'s
         self.numbers = ""  # "Naturals" or "Integers", as arithmetic needs
@@ -113,7 +124,7 @@ class Loader:
                     return known
                 if name in STANDARD:
                     raise self.error(importer, at, f"{name} is a standard module's name")
-                return self.load(Module(name, path.read_text(encoding="utf-8"), path))
+                return self.load(Module(name, read(path), path))
         raise self.error(importer, at, f"there is no module {dotted}")
 
     def load(self, module: Module) -> Module:
@@ -230,6 +241,7 @@ class Translator:
         model: list[tuple[int, str]] = []
         fairness: list[tuple[ast.AST, ast.expr]] = []
         for s in self.module.tree.body:
+            self.statement = s
             match s:
                 case ast.Expr(value=ast.Constant(value=str())):  # a docstring
                     pass
@@ -868,7 +880,7 @@ def models(path: Path) -> dict[str, Model]:
     """The models a models.py states: model("Name", module="M", invariants=[...], ...) each.
     A constant's value is kept as written; the other arguments are literals."""
     found = {}
-    file = Module(path.stem, path.read_text(encoding="utf-8"), path)
+    file = Module(path.stem, read(path), path)
     for s in file.tree.body:
         match s:
             case ast.Expr(value=ast.Constant(value=str())):
@@ -898,7 +910,10 @@ def build(source: str, path: Path | None = None, model: dict[str, ast.expr] | No
     for module in order:
         translator = Translator(ir, loader, module, module is root and model is None)
         translator.checked = module in checked
-        units = translator.units()
+        try:
+            units = translator.units()
+        except RecursionError:
+            raise translator.error(translator.statement, "nested too deeply to translate") from None
         if translator.checked:
             decorated += units
         translators.append(translator)
@@ -966,4 +981,4 @@ def model_of(directory: Path, name: str) -> tuple[Path, Model]:
 def check_model(directory: Path, name: str, **options) -> manyan.Run:
     """Check the model `name` of directory/models.py."""
     path, model = model_of(directory, name)
-    return check(path.read_text(encoding="utf-8"), path, model, **options)
+    return check(read(path), path, model, **options)

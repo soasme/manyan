@@ -162,6 +162,17 @@ def Three(): return N == 3
     assert build(spec, tmp_path / "R.py").check(check_deadlock=False).status == 0
 
 
+def test_a_spec_too_deep_or_not_utf8_is_refused_where_it_is(tmp_path):
+    deep = SPEC + "Big = 1" + " + 1" * 5000 + "\n"
+    with pytest.raises(SpecError, match="nested too deeply") as raised:
+        build(deep, tmp_path / "m.py")
+    assert raised.value.line == deep.count("\n")
+    (tmp_path / "lib.py").write_bytes(b"x = 1\n# \xff\n")
+    with pytest.raises(SpecError, match="not UTF-8") as raised:
+        build(SPEC + 'L = instance("lib")\n', tmp_path / "m.py")
+    assert (raised.value.line, raised.value.col) == (2, 3)
+
+
 def test_a_replacement_in_one_module(tmp_path):
     (tmp_path / "lib.py").write_text("from Naturals import *\nx = Variable()\nBound = 5\ndef Small():\n    return x < Bound\n")
     (tmp_path / "m.py").write_text(SPEC + 'Zero = 0\nL = instance("lib")\ndef Inv():\n    return L.Small()\n')

@@ -4,6 +4,8 @@ Unreleased:
 - Liveness under a `VIEW` that hides no state is searched as TLC searches
   it, and prints TLC's counterexample, such as with a `CONSTRAINT` (#356).
 - After an error with no call stack, such as a non-Boolean constraint or a set past `-maxSetSize`, say so as TLC does (#771).
+- pyspec: a spec nested too deeply, or not UTF-8, ended in a Python traceback
+  (#629).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
