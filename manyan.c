@@ -16363,9 +16363,10 @@ NATIVE(n_randomsubset) {
     if (!is_set(a[1]) || set_is_infinite(a[1]))
         fail_module("The second argument of RandomSubset should be a a finite set, but instead it is:\n%s", pretty(a[1]));
     if (a[0]->u.i < 0) fail("%d", (int)a[0]->u.i);   /* Java's NegativeArraySizeException, sizing the subset */
+    List l = {0};
+    if (tlc_empty(a[1])) return list_set(&l);   /* nothing to index, which may not be possible */
     Order o;
     order_begin(&o, a[1]);
-    List l = {0};
     for (int64_t i = 0; o.size > 0 && i < a[0]->u.i; i++) list_add(&l, order_next(&o));
     return list_set(&l);
 }
