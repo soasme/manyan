@@ -75,7 +75,7 @@ evaluate or check TLA⁺, or prove things about what it means:
 [[require]]
 name = "manyanlib"
 git = "https://github.com/soasme/manyan"
-rev = "v0.35.2"
+rev = "v0.36.0"
 ```
 
 [docs/manyanlib.md](docs/manyanlib.md) is its guide: adding it to a
@@ -89,7 +89,7 @@ Try it out:
 
 ```sh
 $ manyan examples/DieHard
-manyan version 0.35.2
+manyan version 0.36.0
 Finished computing initial states: 1 distinct state generated.
 Error: Invariant NotSolved is violated.
 Error: The behavior up to this point is:

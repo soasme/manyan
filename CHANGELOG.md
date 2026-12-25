@@ -1,4 +1,4 @@
-Unreleased:
+2026-12-25 0.36.0:
 
 - After an invariant violation, the temporal violation TLC also reports, a
   finite counterexample of its checks, was missing (#466).
@@ -9,6 +9,31 @@ Unreleased:
   and `-backend-pin` manage them. A download is kept only if its SHA-256
   matches the release's index, and the pin's in `tlasm.json` where it has
   one for this system (#172).
+- With a VIEW, a liveness violation no behavior has was reported: a step
+  the view hides counted as fair, though the state it leads to breaks the
+  property's negation (#462). Known issue: when two successors share a
+  view and the first is the state itself, a violation TLC does not report
+  is still reported, its trace without the fair step (#497).
+- A RECURSIVE temporal operator that never ends on a state-level guard
+  crashed; it is TLC's StackOverflowError (#377).
+- A quantified instance property failed with "identifier is either
+  undefined" where the instance's initial predicate reads the quantifier's
+  variable; it reads it, as TLC (#378).
+- A constant `ASSUME ... PROVE` theorem named as a `PROPERTY` crashed
+  through the IR; it is TLC's error (#452).
+- The configuration: string escapes and a NUL between tokens are refused,
+  and a NUL in a comment is read past, as TLC (#389); `NEXT`, `INIT` or
+  `VIEW` replaced by a constant is refused (#390); `C <- TRUE`, `FALSE` or
+  `BOOLEAN` is that value, not an undefined identifier (#391); a constant
+  named as a property, invariant or constraint is checked as its value
+  (#392).
+- tlasm took a `tlasm.json` it could not read for none, and `-backend-pin`
+  wrote a new one over it, losing its name and dependencies; `-add`,
+  `-remove`, `-lock` and `-sync` read it the same way. It is now an error,
+  and nothing is written (#322).
+- examples/pyspec ports more of tlaplus/Examples: FourQueens, MCFindHighest,
+  MCAlternatingBit, the allocator refinement, MCParReach, MCEcho and others
+  (#374, #454, #455, #459).
 - The oracle is TLC a121004, the v1.8.0 jar rebuilt again on 2026-12-24
   (its checksum stopped matching, so every CI job that fetches it failed).
   `BagIn(e, B)` is `e \in DOMAIN B` whatever `B`'s counts, as `Bags`
@@ -120,9 +145,6 @@ Unreleased:
 - A temporal violation TLC reports after a successor that leaves a variable
   out, the finite counterexample its temporal checks stop at once the state
   is added, was missing (#215).
-- With a VIEW, a liveness violation no behavior has was reported: a step
-  the view hides counted as fair, though the state it leads to breaks the
-  property's negation (#462).
 - A constant VIEW was refused before the properties, constraints and action
   constraints, where TLC refuses it after them: a trivially false property
   or a FALSE constraint is TLC's error (#204).
