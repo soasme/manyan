@@ -40235,6 +40235,7 @@ static Value ***tlc_vals;               /* and their values */
    multiplier grows as a state's successors grow the table. Into tlc_succ
    and tlc_vals, generated again quietly; their number. */
 static int print_mult = 1;
+static int *tlc_real, tlc_real_cap;   /* each entry's index among the successors generated, their number for s itself */
 static int tlc_real_succ(int s) {
     int quiet = reprinting;
     reprinting = 1;
@@ -40263,7 +40264,8 @@ static int tlc_real_succ(int s) {
     int m = 0;
     for (int k = 0; k < c; k++) m += !dup[k];
     m += !self;
-    for (int k = 0; k < m; k++) tlc_succ[k] = at[order[k]], tlc_vals[k] = v[order[k]];
+    if (m > tlc_real_cap) tlc_real = xrealloc(tlc_real, sizeof(int) * (size_t)(tlc_real_cap = m));
+    for (int k = 0; k < m; k++) tlc_succ[k] = at[order[k]], tlc_vals[k] = v[order[k]], tlc_real[k] = order[k];
     return m;
 }
 
@@ -40385,6 +40387,209 @@ static int pem_holds(TF *f, int s, int e, int to) {
     }
 }
 
+/* Under a VIEW that hides states, TLC's graph has a node for each view and
+   tableau node, but expands it from the state at hand when it met the node:
+   the one the search kept, or, once it has expanded that view, the
+   successor it just generated (LiveCheck.addNextState). Variant is such a
+   state, with what TLC evaluates of it. */
+typedef struct Variant {
+    int state, n;   /* the state kept for its view; its successors, -1 not generated */
+    uint64_t key;
+    Value **vals;
+    char *st, *self, **act;   /* the atoms in it, NULL the state kept's; on its stuttering step and on each successor's */
+    struct Variant **to, *next;   /* NULL a view the search never met */
+} Variant;
+typedef struct { int n, cap, *to, *edge; char **act; } VEdges;
+typedef struct { int node, i, k, nitems, *items; Variant *v; } VFrame;
+
+static int view_pem;   /* the search is on such a graph */
+static Variant **variants;   /* each state's */
+static VEdges *vedges;
+static Variant **vnode;
+static int nvnodes, capvnodes;
+
+static char *variant_atoms(Value **cur, Value **next, int64_t level) {
+    char *h = NEWN(char, natoms + 1);
+    int64_t saved = cur_level;
+    cur_level = level;
+    for (int i = 0; i < natoms; i++)
+        h[i] = atoms[i]->index == i && atoms[i]->action == (next != NULL) && holds_in(atoms[i]->atom, atoms[i]->c, cur, next);
+    cur_level = saved;
+    return h;
+}
+
+/* The variant of state s with the values st, or of the state kept (st NULL). */
+static Variant *variant(int s, Value **st) {
+    uint64_t kept = state_key(state_values(s)), key = st ? state_key(st) : kept;
+    for (Variant *v = variants[s]; v; v = v->next) if (v->key == key) return v;
+    Variant *v = NEW(Variant);
+    *v = (Variant){.state = s, .n = -1, .key = key, .next = variants[s]};
+    if (key != kept) v->vals = st, v->st = variant_atoms(st, NULL, state_depth(s));
+    return variants[s] = v;
+}
+
+static Value **variant_values(Variant *v) { return v->vals ? v->vals : state_values(v->state); }
+
+static void variant_expand(Variant *v) {
+    if (v->n >= 0) return;
+    /* generated apart: only the values of a variant not the state kept stay */
+    int quiet = reprinting;
+    Arena *saved = arena;
+    arena = &scratch_arena;
+    Region *region = region_open();
+    reprinting = 1;
+    generate_again(variant_values(v), 0, nactions);
+    reprinting = quiet;
+    int n = real_found.n, *to = xmalloc(sizeof(int) * (size_t)(n + 1));
+    Value ***st = xmalloc(sizeof(Value **) * (size_t)(n + 1));
+    for (int j = 0; j < n; j++) {
+        Value **found = (Value **)real_found.v[j];
+        to[j] = fp_find(fingerprint(found, state_depth(v->state) + 1));
+        st[j] = NULL;
+        uint64_t key = state_key(found);
+        if (to[j] < 0 || key == state_key(state_values(to[j]))) continue;
+        for (Variant *o = variants[to[j]]; o && !st[j]; o = o->next) if (o->key == key) st[j] = o->vals;
+        if (st[j]) continue;
+        arena = saved;
+        st[j] = NEWN(Value *, nvars);
+        for (int i = 0; i < nvars; i++) st[j][i] = kept_for_good(found[i]);
+        arena = &scratch_arena;
+    }
+    region_close(region);
+    arena = saved;
+    if (arena != &scratch_arena) arena_reset(&scratch_arena);
+    v->n = n;
+    v->to = NEWN(Variant *, n + 1);
+    v->act = NEWN(char *, n + 1);
+    v->self = variant_atoms(variant_values(v), variant_values(v), state_depth(v->state));
+    for (int j = 0; j < n; j++) {
+        v->to[j] = to[j] < 0 ? NULL : variant(to[j], st[j]);
+        v->act[j] = to[j] < 0 ? NULL : variant_atoms(variant_values(v), variant_values(v->to[j]), state_depth(v->state));
+    }
+    xfree(to); xfree(st);
+}
+
+/* Whether the variant's state satisfies tableau node n's literals. */
+static int variant_admits(int n, Variant *v) {
+    if (!v->st) return tnode_admits(n, v->state);
+    for (int i = 0; i < tnodes[n].nlits; i++) {
+        TF *t = tnodes[n].lits[i];
+        if (t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && v->st[t->index] == t->neg)) return 0;
+    }
+    return 1;
+}
+
+static void vnodes_room(void) {
+    while (nvnodes < npnodes) {
+        if (nvnodes == capvnodes) {
+            capvnodes = capvnodes ? 2 * capvnodes : 1024;
+            vedges = xrealloc(vedges, sizeof(VEdges) * (size_t)capvnodes);
+            vnode = xrealloc(vnode, sizeof(Variant *) * (size_t)capvnodes);
+        }
+        vedges[nvnodes] = (VEdges){0};
+        vnode[nvnodes++] = NULL;
+    }
+}
+
+static void vedge_add(int p, int q, char *act) {
+    VEdges *r = &vedges[p];
+    int s = pnodes[p].state, e = 0;
+    while (e < state_edges[s].nedges && state_edges[s].edges[2 * e] != pnodes[q].state) e++;
+    if (r->n == r->cap) {
+        r->cap = r->cap ? 2 * r->cap : 4;
+        r->to = xrealloc(r->to, sizeof(int) * (size_t)r->cap);
+        r->edge = xrealloc(r->edge, sizeof(int) * (size_t)r->cap);
+        r->act = xrealloc(r->act, sizeof(char *) * (size_t)r->cap);
+    }
+    r->to[r->n] = q, r->edge[r->n] = e, r->act[r->n++] = act;
+}
+
+static VFrame *vframes;
+static int nvframes, capvframes;
+
+static void vframe_push(int node, Variant *v, int *items, int nitems) {
+    variant_expand(v);
+    if (!items) {   /* a late one: the stuttering step, then the successors as generated */
+        nitems = v->n + 1;
+        items = NEWN(int, nitems);
+        for (int i = 0; i < nitems; i++) items[i] = i ? i - 1 : v->n;
+    }
+    if (nvframes == capvframes) vframes = xrealloc(vframes, sizeof(VFrame) * (size_t)(capvframes = capvframes ? 2 * capvframes : 64));
+    vnode[node] = v;
+    tnode_expand(pnodes[node].tnode);
+    vframes[nvframes++] = (VFrame){node, 0, 0, nitems, items, v};
+}
+
+/* The graph, as TLC builds it expanding the states in turn; without a
+   tableau it expands no node late, and keeps each step to a state it has
+   yet to expand. */
+static void view_build(TF *negated) {
+    int *roots;
+    live_roots(negated, &roots);
+    variants = xcalloc((size_t)nstates, sizeof(Variant *));
+    nvnodes = nvframes = 0;
+    int counted = live_expanded;   /* TLCGet's counts, set as TLC's expanding each state */
+    if (ntlc_fps < nstates) tlc_fps_fill();
+    for (int s0 = 0; s0 < nstates; s0++) {
+        decoded_trim();
+        int n0 = pnodes_of[s0].n;
+        if (!n0) continue;
+        live_expanded = s0;
+        Variant *kept = variant(s0, NULL);
+        int m = tlc_real_succ(s0);
+        int *order = memcpy(NEWN(int, m + 1), tlc_real, sizeof(int) * (size_t)m);
+        for (int i0 = 0; i0 < n0; i0++) {
+            vnodes_room();
+            vframe_push(pnodes_of[s0].v[i0].node, kept, order, m);
+            while (nvframes) {
+                VFrame *f = &vframes[nvframes - 1];
+                int p = f->node, t = pnodes[p].tnode;
+                if (f->i == f->nitems) { nvframes--; continue; }
+                if (f->k == tnodes[t].nsucc) { f->i++, f->k = 0; continue; }
+                int j = f->items[f->i], u = tnodes[t].succ[f->k++];
+                Variant *v = f->v, *to = j == v->n ? v : v->to[j];
+                if (!to || !variant_admits(u, to)) continue;
+                int q = pnode_find(to->state, u, 0), fresh = q < 0;
+                if (fresh) q = pnode_find(to->state, u, 1), vnodes_room();
+                else if (negated || to->state < s0) {   /* TLC has the step already */
+                    int i = 0;
+                    while (i < vedges[p].n && vedges[p].to[i] != q) i++;
+                    if (i < vedges[p].n) continue;
+                }
+                vedge_add(p, q, j == v->n ? v->self : v->act[j]);
+                if (fresh && negated && to->state <= s0) vframe_push(q, to, NULL, 0);
+            }
+        }
+    }
+    vnodes_room();
+    for (int p = 0; p < npnodes; p++) {
+        VEdges *r = &vedges[p];
+        PNode *pn = &pnodes[p];
+        pn->succ = product_raw(sizeof(int) * (size_t)(2 * r->n));
+        pn->nsucc = r->n;
+        if (r->n) memcpy(pn->succ, r->to, sizeof(int) * (size_t)r->n), memcpy(pn->succ + r->n, r->edge, sizeof(int) * (size_t)r->n);
+        xfree(r->to); xfree(r->edge);
+    }
+    xfree(variants);
+    live_expanded = counted;
+}
+
+/* f in node p's state (k negative), or on its k-th step. */
+static int pem_holds_view(TF *f, int p, int k) {
+    switch (f->op) {
+    case TF_TRUE: return 1;
+    case TF_FALSE: return 0;
+    case TF_AND: return pem_holds_view(f->a, p, k) && pem_holds_view(f->b, p, k);
+    case TF_OR: return pem_holds_view(f->a, p, k) || pem_holds_view(f->b, p, k);
+    default:
+        if (f->action) return vedges[p].act[k][f->index] != f->neg;
+        return vnode[p] && vnode[p]->st ? vnode[p]->st[f->index] != f->neg : atom_holds_on(f, pnodes[p].state, NULL);
+    }
+}
+
+/* f in node p's state. */
+static int pem_node_holds(TF *f, int p) { return view_pem ? pem_holds_view(f, p, -1) : pem_holds(f, pnodes[p].state, -1, -1); }
+
 static Pem *pem;          /* the error model searched */
 static TFList promises;   /* the <>F of its tableau */
 static char *pem_in;      /* by node: in the component */
@@ -40421,6 +40626,10 @@ static int pnode_step(PNode *p, int k) {
 /* Whether the edge k of node p holds pem's <>[] conditions, and, with a,
    the action a. */
 static int pem_step(int p, int k, TF *a) {
+    if (view_pem) {
+        for (int i = 0; i < pem->ea.n; i++) if (!pem_holds_view(pem->ea.v[i], p, k)) return 0;
+        return !a || pem_holds_view(a, p, k);
+    }
     int s = pnodes[p].state, to = pnodes[pnodes[p].succ[k]].state, e = pnode_step(&pnodes[p], k);
     for (int i = 0; i < pem->ea.n; i++) if (!pem_holds(pem->ea.v[i], s, e, to)) return 0;
     return !a || pem_holds(a, s, e, to);
@@ -40438,7 +40647,7 @@ static int pem_accept(int *nodes, int n) {
     if (!pem_promised(nodes, n)) return 0;
     for (int i = 0; i < pem->aes.n; i++) {
         int ok = 0;
-        for (int j = 0; j < n && !ok; j++) ok = pem_holds(pem->aes.v[i], pnodes[nodes[j]].state, -1, -1);
+        for (int j = 0; j < n && !ok; j++) ok = pem_node_holds(pem->aes.v[i], nodes[j]);
         if (!ok) return 0;
     }
     for (int i = 0; i < pem->aea.n; i++) {
@@ -40942,7 +41151,7 @@ static int pem_walk(int root, Ints *walk) {
         int cnt0 = cnt;
         for (;;) {
             for (int i = 0; i < pem->aes.n; i++)
-                if (!met[i] && pem_holds(pem->aes.v[i], pnodes[cur].state, -1, -1)) met[i] = 1, cnt--;
+                if (!met[i] && pem_node_holds(pem->aes.v[i], cur)) met[i] = 1, cnt--;
             for (int i = 0; i < promises.n; i++)
                 if (!met[na + i] && pem_fulfils(cur, i)) met[na + i] = 1, cnt--;
             if (cnt <= 0) break;
@@ -41053,14 +41262,15 @@ static void pem_print(int root, int *roots, int nroots) {
 static TFList pem_filled;   /* the <>[] actions evaluated on every edge */
 
 static int pem_group(Pem *pems, int n, int i, int prune) {
-    int forks = nworkers > 1 && !in_worker;
+    int forks = nworkers > 1 && !in_worker && !view_pem;
     TF *tf = pem_tableau(&pems[i]);
     promises = (TFList){0};
     tf_promises(tf);
     tnodes_reset();
     product_reset();
     int *roots, nroots = live_roots(tf, &roots);
-    if (!sim_n) {
+    if (view_pem) view_build(tf);
+    else if (!sim_n) {
         live_build(tf, 0, NULL);
         if (tf) tnodes_check_all();
     }
@@ -41077,7 +41287,7 @@ static int pem_group(Pem *pems, int n, int i, int prune) {
         sim_eval();
         return sim_search(roots, nroots);
     }
-    int offered = prune && njob > 8;   /* the pass costs a few searches */
+    int offered = prune && njob > 8 && !view_pem;   /* the pass costs a few searches */
     if (offered) {
         Pem all = {0};
         pem = &all;
@@ -41153,10 +41363,8 @@ static void worker_groups(int lo, int hi) {
 static void refuse_general(void);
 
 /* Whether the VIEW keeps a state for a successor of other values, or
-   may, the search stopped by an error. TLC's graph then holds what the
-   state graph does not (#356). */
+   may. TLC's graph then holds what the state graph does not (#356). */
 static int view_hides(void) {
-    if (exit_requested) return 1;
     int quiet = reprinting, hides = 0;
     reprinting = 1;
     Arena *saved = arena;
@@ -41178,8 +41386,9 @@ static int view_hides(void) {
 }
 
 static int pem_violated(void) {
+    view_pem = 0;   /* left set by an error */
     if (nsymmetry || !ntemporal_props) return -1;
-    if (view_expr && (strict || sim_n || view_hides())) return -1;
+    if (view_expr && (strict || sim_n || exit_requested)) return -1;
     decoded_reset();
     tf_reset();
     TF *f = NULL, *neg = NULL;
@@ -41213,6 +41422,7 @@ static int pem_violated(void) {
         pems[i].aea_bits = cond_bits(conds_e, pems[i].aea);
     }
     atom_cache_reset();
+    view_pem = view_expr && view_hides();
     live_negated = f;
     pem_filled = (TFList){0};
     int *first = NEWN(int, d.n), ngroups = 0;   /* each group's first error model */
@@ -41222,7 +41432,7 @@ static int pem_violated(void) {
         if (k == i) first[ngroups++] = i;
     }
     signed char *found = NULL;
-    if (nworkers > 1 && ngroups > 2 && !sim_n) {   /* two keep two workers busy, where each group's search keeps them all */
+    if (nworkers > 1 && ngroups > 2 && !sim_n && !view_pem) {   /* two keep two workers busy, where each group's search keeps them all */
         group_found = found = shared((size_t)ngroups);
         group_pems = pems, group_first = first, group_npems = d.n, group_prune = prune;
         stop_workers();   /* to fork with the error models */
@@ -41231,6 +41441,7 @@ static int pem_violated(void) {
     int violated = 0;
     for (int g = 0; g < ngroups && !violated; g++)
         if (!found || found[g] != 1) violated = pem_group(pems, d.n, first[g], prune);
+    view_pem = 0;
     if (found) unmap(found);
     return violated;
 }
@@ -50031,7 +50242,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
