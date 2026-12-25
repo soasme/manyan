@@ -11266,9 +11266,18 @@ static void resolve_def(Def *d, Scope *sc) {
         for (int q = 0; q < nseq; q++) {
             int i = seq[q];
             Def *decl = decls[i];
+            Def *named = scope_lookup(inner, decl->name);   /* as SANY, a constant of no parameters is met by an operator of its name with some, written or not */
+            if (!named && module_lookup(cur_module, decl->name)) named = module_lookup(cur_module, decl->name)->def;
+            int wrong = decl->kind == D_CONST && !decl->arity && named && def_arity(named) > 0;
+            if (wrong) semantic_note(d->where, "Wrong number of arguments (0) given to operator '%s', \nwhich requires %d arguments.", S(decl->name), def_arity(named));
             if (!exprs[i]) {
                 Expr *ref = NEW(Expr);
                 if (d->where) *ref = *d->where;
+                if (wrong) {
+                    unresolved(ref);
+                    exprs[i] = ref;
+                    continue;
+                }
                 ref->kind = decl->arity && !scope_lookup(inner, decl->name) && !module_lookup(cur_module, decl->name) ? X_OPREF : X_NAME;
                 if (decl->arity && !scope_lookup(inner, decl->name)) {
                     Sym *sm = module_lookup(cur_module, decl->name);
