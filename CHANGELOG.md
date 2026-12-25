@@ -1,5 +1,7 @@
 Unreleased:
 
+- pyspec: an instanced module's Constant(v) default replaced the root's
+  constant of the same name (#622).
 - pyspec: the @invariant, @temporal and fairness of an instanced module went
   into the root's model, so a valid spec was refused (#623).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).

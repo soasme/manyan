@@ -142,6 +142,20 @@ def test_a_constants_place_is_in_models_py(tmp_path):
     assert (raised.value.line, raised.value.col) == (42, 23)
 
 
+def test_an_instanced_modules_default_leaves_the_roots_constant(tmp_path):
+    (tmp_path / "M.py").write_text("from Naturals import *\nN = Constant(5)\ny = Variable()\n")
+    spec = """from Naturals import *
+N = Constant(3)
+y = Variable()
+L = instance("M", N=7, y=y)
+def Init(): return y == 0
+def Next(): return y_next == y
+@invariant
+def Three(): return N == 3
+"""
+    assert build(spec, tmp_path / "R.py").check(check_deadlock=False).status == 0
+
+
 def test_a_replacement_in_one_module(tmp_path):
     (tmp_path / "lib.py").write_text("from Naturals import *\nx = Variable()\nBound = 5\ndef Small():\n    return x < Bound\n")
     (tmp_path / "m.py").write_text(SPEC + 'Zero = 0\nL = instance("lib")\ndef Inv():\n    return L.Small()\n')
