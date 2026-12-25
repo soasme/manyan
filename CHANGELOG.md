@@ -1,5 +1,7 @@
 Unreleased:
 
+- -backend-install crashed when another process removed the install between
+  its two looks (#667).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
