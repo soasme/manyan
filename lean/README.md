@@ -70,6 +70,28 @@ full, and fails if one rests on an axiom beyond Lean's three
 (`propext`, `Classical.choice`, `Quot.sound`): a `sorry`,
 `native_decide` or `implemented_by` beneath it would add one.
 
+## Rechecking with other kernels
+
+Lean's kernel accepts each proof as `lake build` makes it. Two more
+checkers read the result:
+
+- `make check-kernel` runs `leanchecker` (lean4checker, shipped with the
+  toolchain) over the `.olean` files of `Manyanlib` and `Manyanlib.Ref.Audit`:
+  each declaration is replayed through the kernel in a separate process,
+  which also catches an `.olean` changed after the build. `make test-sem`, which CI runs, includes it.
+  Lean 4.34.0, Linux x86-64, 4 cores: 106 modules replayed, none
+  rejected, 44 s and 4.7 GB.
+- nanoda 0.4.33, an independent kernel in Rust, checked the same
+  declarations once (not in CI): `lean4export` v4.34.0 writes
+  `Manyanlib` and what it imports (1.1 GB), and `nanoda_bin` with the
+  Nat and String extensions, 4 threads, and the three axioms of Lean
+  plus `Lean.trustCompiler` permitted, checked 188414 declarations
+  with no error in 60 s and 1.5 GB. Its export declares `sorryAx`, which core has, so it is
+  skipped, and nanoda would have failed on a declaration that used it.
+
+So a `proved` verdict rests on three kernels that agree: Lean's, `leanchecker`'s and
+nanoda's. The first two check each change; nanoda has checked this tree once.
+
 A line `EXPR<TAB>VALUE` asks whether `EXPR` equals `VALUE`: `same`, or
 `differs: ` and its value. `make fuzz-sem` sends it random expressions
 with the values Manyan prints for them.
