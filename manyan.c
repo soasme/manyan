@@ -3734,7 +3734,7 @@ static int starts_module(Lexer *L) {
     int i = 0;
     while (s[i] == '-') i++;
     if (i < 4) return 0;
-    while (s[i] == ' ' || s[i] == '\t') i++;
+    while (s[i] == ' ') i++;   /* as SANY, not a tab */
     return strncmp(s + i, "MODULE", 6) == 0 && !id_char(s[i + 6]);
 }
 
@@ -6846,7 +6846,7 @@ static int module_marker(const char *line, const char *end, const char *name) {
     const char *p = line;
     while (p < end && *p == '-') p++;
     if (p - line < 4) return 0;
-    while (p < end && isspace((unsigned char)*p)) p++;
+    while (p < end && *p == ' ') p++;
     size_t n = strlen(name);
     if (end - p < 6 || strncmp(p, "MODULE", 6)) return 0;
     const char *q = p += 6;
