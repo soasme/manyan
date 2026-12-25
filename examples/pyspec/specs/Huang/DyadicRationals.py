@@ -3,6 +3,7 @@ https://github.com/tlaplus/Examples/blob/ca168055339d5cbcee95b7eefcb97c1ee59f991
 """
 
 from Naturals import *
+from Sequences import *
 from TLC import ToString
 
 
