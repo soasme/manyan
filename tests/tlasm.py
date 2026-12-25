@@ -333,6 +333,18 @@ def undeletable(manyan, base):
     modules.chmod(0o755)
 
 
+def shared_name(manyan, base):
+    """A file is written under a name of the process's own: two -sync do not take each other's (#635)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0"}})
+    for name in "tlasm_modules/Lib.tla.tmp", "tlasm.lock.tmp":   # as if another process's
+        (p.dir / name).mkdir(parents=True)
+    p.run("-sync")
+    check((p.dir / "tlasm_modules/Lib.tla").is_file() and (p.dir / "tlasm.lock").is_file(), "-sync wrote nothing")
+
+
 def full_disk(manyan, base):
     """A write that fails part-way through a sync leaves no new module beside the old lock."""
     base.mkdir()
@@ -486,7 +498,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, full_disk, locked_tag, unknown_fields, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, shared_name, full_disk, locked_tag, unknown_fields, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
