@@ -197,13 +197,13 @@ def AddToLeaf():
             and unchanged(root, isLeaf, childOf, lastOf, op, args, focus, toSplit))
 
 
-def PivotOf(keys):
-    return choose(k for k in keys if Balanced({x for x in keys if x < k}, {x for x in keys if x > k}))
-
-
 def Balanced(smaller, larger):
     return (Cardinality(smaller) == Cardinality(larger)
             or Cardinality(smaller) == Cardinality(larger) + 1)
+
+
+def PivotOf(keys):
+    return choose(k for k in keys if Balanced({x for x in keys if x < k}, {x for x in keys if x > k}))
 
 
 def SplitRootLeaf():
