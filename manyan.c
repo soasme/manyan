@@ -36251,6 +36251,21 @@ static int names_const(Def *c) {
     return found;
 }
 
+/* P(a, b) <- TRUE: as TLC, P is the value whatever it is applied to. */
+static Def *constant_operator(Def *d, int name, Value *v) {
+    Expr *b = NEW(Expr);
+    *b = (Expr){.kind = v->kind == V_BOOL ? X_BOOL : K_BOOLEAN, .mod = root};
+    if (b->kind == X_BOOL) b->num = v->u.i;
+    if (d->body) b->l1 = d->body->l1, b->c1 = d->body->c1, b->l2 = d->body->l2, b->c2 = d->body->c2;
+    Def *r = NEW(Def);
+    *r = (Def){.kind = D_OP, .name = name, .mod = root, .where = d->where, .level = -1, .nparams = d->nparams, .params = d->params, .body = b};
+    if (!r->params) {   /* a declared operator's */
+        r->params = NEWN(Def *, d->nparams);
+        for (int i = 0; i < d->nparams; i++) *(r->params[i] = NEW(Def)) = (Def){.kind = D_OP, .name = name, .mod = root, .level = -1};
+    }
+    return r;
+}
+
 static int setup_model(void) {
     for (int i = 0; i < root->ndecls; i++)
         if (root->decls[i]->kind == D_VAR) {
@@ -36326,12 +36341,11 @@ static int setup_model(void) {
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
-            if (it->op == '<' && !d->nparams) {   /* as TLC, C <- TRUE is C = TRUE */
-                const char *to = S(it->target);
-                Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
-                if (built) it->op = '=', it->value = built;
-            }
-            if (it->op == '=' && it->args) d->value = table_add(d, it);
+            const char *to = it->op == '<' ? S(it->target) : "";
+            Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
+            if (built && !d->nparams) it->op = '=', it->value = built;   /* as TLC, C <- TRUE is C = TRUE */
+            if (built && d->nparams) d->replacement = constant_operator(d, it->target, built), d->replaced_in = it->module;
+            else if (it->op == '=' && it->args) d->value = table_add(d, it);
             else if (it->op == '=') {
                 if (d->kind == D_OP && !d->native && !d->nparams && !d->unset && !it->module && !o) {   /* [M]'s is for I!D too, and I!D's own */
                     d->unset = NEW(Def);
