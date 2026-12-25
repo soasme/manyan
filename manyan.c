@@ -3950,6 +3950,7 @@ typedef struct {
     Module *mod;
     const char *file;
     int in_proof;     /* a step's name is an expression there, <1>2: 1 + the level of the steps */
+    int proof_depth;  /* the proofs being parsed, one in another */
 } Parser;
 
 static Parser *P;
@@ -5481,6 +5482,7 @@ static int proof_ahead(int level) {
    step sets the level: its number, or one deeper for <*> and <+>; <+> only
    begins a proof, as SANY. */
 static Expr *parse_proof(int level) {
+    if (++P->proof_depth > 100) syntax_error("Proofs nested more than 100deep.");   /* as SANY, a BY too */
     Tok *proof = is_kw(peek(), "PROOF") ? next() : NULL;
     Tok *t = peek();
     Expr *e = mk_expr(X_PROOF, t);
@@ -5517,6 +5519,7 @@ static Expr *parse_proof(int level) {
         }
         P->in_proof = saved;
     }
+    P->proof_depth--;
     finish(e);
     return e;
 }
