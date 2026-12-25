@@ -27,7 +27,22 @@ env:
   MINUTES: ${{ inputs.minutes || (github.event_name == 'pull_request' && '10') || '45' }}
 
 jobs:
+  # Heavy jobs skip a pull request that changes docs only (.github/code-changed.sh).
+  # A job without a matrix is skipped whole, which counts as passed for a required
+  # check; a matrix job runs but skips its steps, so each check keeps its name.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.c.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 2 }
+      - id: c
+        run: echo "code=$([ "$GITHUB_EVENT_NAME" = pull_request ] && .github/code-changed.sh || echo true)" >> "$GITHUB_OUTPUT"
+
   fuzz-model:
+    if: needs.changes.outputs.code == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -37,6 +52,8 @@ jobs:
       - run: make fuzz-model RUNS=$RUNS SEED=$SEED
 
   fuzz-ir:
+    if: needs.changes.outputs.code == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -54,6 +71,8 @@ jobs:
             leak-*
 
   suite:
+    if: needs.changes.outputs.code == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -74,6 +93,8 @@ jobs:
       - run: make test-backends-net
 
   sanitize:
+    if: needs.changes.outputs.code == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
