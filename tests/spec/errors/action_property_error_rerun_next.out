@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating action property Rule failed.
+Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a tlc2.tool.EvalException
+: Overflow when computing 2000000000+2000000000
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 6, column 61 in action_property_error_rerun_next
+1. Line 6, column 9 to line 6, column 13 in action_property_error_rerun_next
+2. Line 6, column 19 to line 6, column 60 in action_property_error_rerun_next
+3. Line 6, column 33 to line 6, column 60 in action_property_error_rerun_next
+4. Line 6, column 38 to line 6, column 60 in action_property_error_rerun_next
+
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 255

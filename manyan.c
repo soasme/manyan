@@ -20728,7 +20728,7 @@ static Value **kept_state(int s) { return s < gone_states ? NULL : decode_state(
    of the state it failed in, again to locate the error: from == NULL
    replays Init with its checks. The error happens again and ends it.
    Returns whether an error did. */
-static int replay_error(Value **from) {
+static int replay_error(Value **from, Value **to) {
     sigjmp_buf here, *saved = handler;
     int saved_lazy = keep_lazy, saved_shifted = shifted;
     uint64_t saved_prime = prime_now;   /* an error under ' leaves them as there */
@@ -20743,7 +20743,7 @@ static int replay_error(Value **from) {
     volatile int failed = 1;
     if (!sigsetjmp(here, 0)) {
         replay_checks = !from;
-        replay(from, NULL, cur_level);
+        replay(from, to, cur_level);
         failed = 0;
     }
     tracking = was;
@@ -28135,7 +28135,7 @@ static int continued_trace(const char *check, int name, Value **st) {
     /* TLC replays the step, which may now fail: an error of the step, or
        one it cannot fingerprint, with only the behavior before it. */
     fp_depth = 0;
-    if (replay_error(expanding_state)) {
+    if (replay_error(expanding_state, NULL)) {
         int nfp = fp_depth < 64 ? fp_depth : 64;
         Expr *fps[64];
         memcpy(fps, fp_trace, sizeof(Expr *) * (size_t)nfp);
@@ -31353,6 +31353,7 @@ static void print_unfingerprinted(Expr **fps, int n) {
             Expr *e = frozen[i];
             eprintf("%d. Line %d, column %d to line %d, column %d in %s\n", k++, e->l1, e->c1, e->l2, e->c2, S(file_module(e->mod)->name));
         }
+        eprintf("\n");   /* as TLC ends its call stack */
     } else {
         int m = 0;
         for (int i = 0; i < n; i++) if (!m || fps[m - 1] != fps[i]) fps[m++] = fps[i];
@@ -32052,7 +32053,7 @@ static int search(void) {
             if (error_state && error_module != 1 && !live_init_failed) print_initial_error(error_state);
             else if (!live_init_failed) print_general_error();
             /* After an error in a property TLC went on as it replays Init. */
-            replay_error(NULL);
+            replay_error(NULL, NULL);
             if (over != 2) print_unfingerprinted(fps, nfp);
             else   /* and for its Java StackOverflowError, that it has no call stack */
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
@@ -32096,7 +32097,7 @@ static int search(void) {
             }
             if (bad >= 0 && states[expanding].parent >= 0) unrecovered(5, -1, succ);   /* past Init, TLC gives up finding it (TLCTrace) */
             if (outside) {
-                replay_error(decode_state(expanding));
+                replay_error(decode_state(expanding), NULL);
                 if (bad < 0) {   /* found again by equality, it fails again */
                     print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
                 } else {
@@ -32149,12 +32150,35 @@ static int search(void) {
                 end_message(2113);
                 failed = print_trace(expanding, to, cur_action);
                 if (unfingerprinted) print_trace(expanding, to, cur_action);
-                else if (keep_going) print_next_failure(expanding, to, cur_action, status);
-                if (k || nfp) continue;
                 /* as TLC reruns the step: Next, then the properties of each successor up to the one that failed */
-                replay_keeping = 1, nreplay_steps = 0;
-                replay(from, to, cur_level);
-                replay_keeping = 0;
+                int rerun = !k && !nfp, threw = 0;
+                if (!unfingerprinted && keep_going) print_next_failure(expanding, to, cur_action, status);
+                ErrorState first = error_save();
+                if (rerun) {
+                    replay_keeping = 1, nreplay_steps = 0;
+                    threw = replay_error(from, to);
+                    replay_keeping = 0;
+                }
+                if (threw) {   /* Next itself fails: the run's error, as TLC's */
+                    ErrorState next = error_save();
+                    Expr *rfps[64];
+                    int rfp = fp_depth < 64 ? fp_depth : 64;   /* a value the rerun could not fingerprint */
+                    memcpy(rfps, fp_trace, sizeof(Expr *) * (size_t)rfp);
+                    fp_depth = 0;
+                    if (keep_going) {   /* and Next's error as one of the step, twice */
+                        error_restore(&next);
+                        if (rfp) ;   /* one it cannot fingerprint TLC does not name here */
+                        else if (eval_failure_status() == MANYAN_FAILURE_EVAL && error_module != 1)
+                            print_error_exception(error_java ? error_java : "java.lang.RuntimeException", ": ");
+                        else print_error();
+                        print_trace(expanding, NULL, 0);   /* to the state, no successor rebuilt */
+                    }
+                    print_unfingerprinted(rfps, rfp);
+                    print_counts(nstates - expanded - violation_fresh);
+                    return rfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
+                }
+                error_restore(&first);
+                if (!rerun) continue;
                 for (int i = 0; i + 1 < nreplay_steps; i++)
                     for (int j = 0; j < naction_props; j++) replay_check(&action_props[j], from, replay_steps[i]);
                 if (keep_going) replay_check(failing, from, to);   /* the call stack is this run's */
@@ -32185,7 +32209,7 @@ static int search(void) {
                 replay_invariant = 0;
                 replay_dumped = 0;   /* the replay writes each step it finds */
                 fp_depth = 0;
-                again = replay_error(decode_state(expanding)) && !replay_violated;
+                again = replay_error(decode_state(expanding), NULL) && !replay_violated;
                 replay_counting = 0;
                 rfp = fp_depth < 64 ? fp_depth : 64;   /* a value the replay could not fingerprint */
                 memcpy(rfps, fp_trace, sizeof(Expr *) * (size_t)rfp);
@@ -32258,7 +32282,7 @@ static int search(void) {
             print_counts(nstates - expanded);
             return MANYAN_VIOLATION_DEADLOCK;
         }
-        replay_error(from);
+        replay_error(from, NULL);
         if (keep_going) {   /* the error first found, as TLC reports it again */
             ErrorState again = error_save();
             error_restore(&first);

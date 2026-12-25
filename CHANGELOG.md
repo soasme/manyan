@@ -18,6 +18,7 @@ Unreleased:
   two different strings were equal (#626).
 - A stack overflow in Init or on an initial state left out TLC's block saying
   its error call stack is empty (#603).
+- Where an action property fails to evaluate and the next-state action then fails as the step is rerun, the run ends with TLC's positions, counts and exit status (#435).
 - After an action property failed to evaluate, Next's Print did not run again
   as TLC reruns the step (#602).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
