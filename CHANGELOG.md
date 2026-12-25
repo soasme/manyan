@@ -1,5 +1,7 @@
 Unreleased:
 
+- An argument or LET name used unprimed, primed, then unprimed again was
+  evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
   TLC computes it at each use of C (#385).
 - A definition of no parameters that sets a register with TLCSet ran once,
