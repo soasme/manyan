@@ -52098,7 +52098,62 @@ static void tl_write(Buf *b, Json *j, int depth) {
 }
 
 /* A manifest or lock from text, checked for the standard's version. */
+/* The end of the JSON value at p, after its blanks, as RFC 8259 has it, or
+   NULL: json_parse reads more, which a file rewritten would not keep. */
+static const char *json_valid(const char *p, int depth) {
+    p += strspn(p, " \t\r\n");
+    char c = *p;
+    if (depth > 64) return NULL;
+    if (c == '{' || c == '[') {
+        char close = c == '{' ? '}' : ']';
+        p++, p += strspn(p, " \t\r\n");
+        if (*p == close) return p + 1;
+        for (;;) {
+            if (c == '{') {
+                p += strspn(p, " \t\r\n");
+                if (*p != '"' || !(p = json_valid(p, depth + 1))) return NULL;
+                p += strspn(p, " \t\r\n");
+                if (*p++ != ':') return NULL;
+            }
+            if (!(p = json_valid(p, depth + 1))) return NULL;
+            p += strspn(p, " \t\r\n");
+            if (*p == close) return p + 1;
+            if (*p++ != ',') return NULL;
+        }
+    }
+    if (c == '"') {
+        for (p++; *p != '"'; p++) {
+            if ((unsigned char)*p < 0x20) return NULL;
+            if (*p != '\\') continue;
+            if (*++p == 'u') {
+                if (json_hex4(p + 1) < 0) return NULL;
+                p += 4;
+            } else if (!*p || !strchr("\"\\/bfnrt", *p)) return NULL;
+        }
+        return p + 1;
+    }
+    if (!strncmp(p, "true", 4) || !strncmp(p, "null", 4)) return p + 4;
+    if (!strncmp(p, "false", 5)) return p + 5;
+    p += c == '-';
+    size_t n = strspn(p, "0123456789");
+    if (!n || (n > 1 && *p == '0')) return NULL;
+    p += n;
+    if (*p == '.') {
+        if (!(n = strspn(++p, "0123456789"))) return NULL;
+        p += n;
+    }
+    if (*p == 'e' || *p == 'E') {
+        p++, p += *p == '+' || *p == '-';
+        if (!(n = strspn(p, "0123456789"))) return NULL;
+        p += n;
+    }
+    return p;
+}
+
 static Json *tl_parse(const char *text, const char *what) {
+    if (!strncmp(text, "\xef\xbb\xbf", 3)) tl_die("%s starts with a byte order mark", what);
+    const char *end = json_valid(text, 0);
+    if (!end || end[strspn(end, " \t\r\n")]) tl_die("%s is not valid JSON", what);
     const char *p = text;
     Json *j = json_parse(&p, 0);
     if (j) p += strspn(p, " \t\r\n");
