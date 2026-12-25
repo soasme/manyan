@@ -35,6 +35,8 @@ Unreleased:
   element again; it is one value, lazy where applied first, as TLC (#397).
 - A SPECIFICATION built through an operator argument had no initial state
   predicate (#382).
+- A CONSTANT of the configuration may name an instance's definition, I!D = v
+  or I!D <- E, as TLC (#393).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where

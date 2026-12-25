@@ -10354,6 +10354,39 @@ static void resolve_call_args(Def *d, Seg *s, Scope *sc, Expr *e) {
 
 /* Resolves A!B(x)!C: each segment but the last names an instance, or
    the segments after a definition select a subexpression of it. */
+/* The names I!D the configuration substitutes for, and the definition the
+   calls through that instance have of their own, once one is resolved. */
+typedef struct { char *name; Def *def; } Override;
+static Override *overrides;
+static int noverrides;
+
+static void instance_override(const char *name) {
+    overrides = xrealloc(overrides, sizeof *overrides * (size_t)(noverrides + 1));
+    overrides[noverrides++] = (Override){xstrndup(name, strlen(name)), NULL};
+}
+
+static Override *find_override(const char *name) {
+    for (int i = 0; i < noverrides; i++) if (!strcmp(overrides[i].name, name)) return &overrides[i];
+    return NULL;
+}
+
+/* e, a call through an instance, made to call its own D where the
+   configuration substitutes for I!D, as TLC's copy of D is apart from D. */
+static void instance_copy(Expr *e) {
+    if (!noverrides || e->def->kind != D_OP || e->def->native) return;
+    Buf b = {0};
+    for (int k = 0; k < e->ndefs; k++) if (e->defs[k]->name) buf_printf(&b, "%s!", S(e->defs[k]->name));
+    buf_puts(&b, S(e->def->name));
+    Override *o = find_override(b.s);
+    xfree(b.s);
+    if (!o) return;
+    if (!o->def) {
+        o->def = NEW(Def);
+        *o->def = *e->def;
+    }
+    e->def = o->def;
+}
+
 static void resolve_path(Expr *e, Scope *sc, int want_arity) {
     Def *path_buf[32], **path = path_buf;
     Seg pargs_buf[32], *pargs = pargs_buf;
@@ -10439,6 +10472,7 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
     e->defs = NEWN(Def *, np);
     memcpy(e->defs, path, sizeof(Def *) * (size_t)np);
     e->ndefs = np;
+    if (np) instance_copy(e);
     e->args = args;
     e->n = nargs;
     /* segs now holds each instance's arguments, aligned with defs. */
@@ -32969,7 +33003,19 @@ static void read_config(const char *text, int scanning) {
                 buf_add(&raw, cfg_text, (size_t)cfg_len), buf_puts(&raw, " ");
                 cfg_raw = scanning ? NULL : &raw;
                 int name = cfg_name(&L, kind), module = 0;
+                Buf path = {0};
+                buf_add(&path, cfg_text, (size_t)cfg_len);
                 kind = cfg_token(&L);
+                if (cfg_is(kind, "!")) {   /* I!D, an instance's definition: TLC joins the name */
+                    while (cfg_is(kind, "!")) {
+                        cfg_name(&L, cfg_token(&L));
+                        buf_puts(&path, "!"), buf_add(&path, cfg_text, (size_t)cfg_len);
+                        kind = cfg_token(&L);
+                    }
+                    if (scanning) instance_override(path.s);
+                    else name = intern_n(path.s, (int)path.n);
+                }
+                xfree(path.s);
                 List args = {0};
                 if (cfg_is(kind, "(")) {   /* name(a, ...) = value: an operator's value at a, ... */
                     do {
@@ -35654,15 +35700,17 @@ static int substituted(int name, int module) {
 }
 
 /* TLC's checks of a substitution for d, configured for module (0: the root). */
-static void check_substitution(Def *d, int module) {
+/* lhs: the name the configuration gives d, where it is not d's own. */
+static void check_substitution(Def *d, int module, const char *lhs) {
     if (!d->replacement && !d->bad_target) return;
+    if (!lhs) lhs = S(d->name);
     int target = d->bad_target ? d->bad_target : d->replacement->name;
     if (substituted(target, module))
         config_error("In the configuration file, the identifier %s appears\non the right-hand side of a <- after already appearing on the\nleft-hand side of one.", S(target));
     if (d->bad_target)
-        config_error("The configuration file substitutes for %s with the undefined identifier %s.", S(d->name), S(d->bad_target));
+        config_error("The configuration file substitutes for %s with the undefined identifier %s.", lhs, S(d->bad_target));
     if (d->kind != D_CONST && d->replacement->kind != D_CONST && d->nparams != d->replacement->nparams)
-        config_error("The configuration file substitutes for %s with %s of different number of arguments.", S(d->name), S(target));
+        config_error("The configuration file substitutes for %s with %s of different number of arguments.", lhs, S(target));
 }
 
 static void collect_names(Expr *e, Def ***defs, int *n, int *cap);
@@ -35719,13 +35767,14 @@ static int setup_model(void) {
             if (!c[i]->value && !c[i]->replacement && !c[i]->bad_target && !sym_cinit_name && (!symbolic_mode || names_const(c[i]))
                 && root_sym(c[i]->name)->def == c[i])   /* declared again: TLC gives the first the value, and the rest none */
                 config_error("The constant parameter %s is not assigned a value by the configuration file.", S(c[i]->name));
-        for (int i = 0; i < n; i++) check_substitution(c[i], 0);
-        for (int i = 0; i < root->nsyms; i++) check_substitution(root->syms[i].def, 0);
+        for (int i = 0; i < n; i++) check_substitution(c[i], 0, NULL);
+        for (int i = 0; i < root->nsyms; i++) check_substitution(root->syms[i].def, 0, NULL);
+        for (int i = 0; i < noverrides; i++) if (overrides[i].def) check_substitution(overrides[i].def, 0, overrides[i].name);
         if (stray) config_error("In the configuration file, the identifier %s does not appear in the specification.", S(stray));
         for (int i = 0; i < ncfg; i++) {
             Module *m = cfg[i].module ? find_module(cfg[i].module) : NULL;
             Sym *s = m ? module_lookup(m, cfg[i].name) : NULL;
-            if (s) check_substitution(s->def, cfg[i].module);
+            if (s) check_substitution(s->def, cfg[i].module, NULL);
         }
         if (module_stray) config_error("In the configuration file, the identifier %s does not appear in the specification.", S(module_stray));
         if (no_module) config_error("In the configuration file, the module name %s is not a module in the specification.", S(no_module));
@@ -35739,6 +35788,17 @@ static int setup_model(void) {
         if (pass == 0) {
             Module *m = it->module ? find_module(it->module) : root;
             Sym *s = m ? module_lookup(m, it->name) : NULL;
+            Override *o = s || it->module ? NULL : find_override(S(it->name));
+            Sym own = {0};
+            if (o) {
+                Def *path[32];
+                int npath = 0;
+                if (!o->def && instance_def(root, S(it->name), path, &npath)) continue;   /* no call to change */
+                if (!o->def) o = NULL;
+            }
+            if (o) {
+                own.def = o->def, s = &own;
+            }
             if (s && s->def->thm && it->op != '=') s = NULL;   /* as TLC, a theorem's or an assumption's name is none to substitute */
             if (s && it->op == '<' && s->def->kind == D_VAR) s = NULL;   /* nor a variable's */
             if (s && it->module && s->def->kind == D_CONST) continue;   /* [M] names M's definitions, not its constants */
@@ -35753,7 +35813,7 @@ static int setup_model(void) {
             }
             if (it->op == '=' && it->args) d->value = table_add(d, it);
             else if (it->op == '=') {
-                if (d->kind == D_OP && !d->native && !d->nparams && !d->unset && !it->module) {   /* [M]'s is for I!D too */
+                if (d->kind == D_OP && !d->native && !d->nparams && !d->unset && !it->module && !o) {   /* [M]'s is for I!D too, and I!D's own */
                     d->unset = NEW(Def);
                     *d->unset = *d;
                 }
@@ -35773,7 +35833,7 @@ static int setup_model(void) {
                     *r = (Def){.kind = D_OP, .name = t->def->name, .mod = root, .where = t->def->where, .level = -1, .body = config_sym_call(t, t->name, "name", 0)};
                     d->replacement = r;
                 } else d->replacement = t->def;
-                d->replaced_in = it->module;
+                d->replaced_in = o ? root->name : it->module;   /* replaces: through the instance's name too */
             }
         } else if (strcmp(k, "INIT") == 0 || strcmp(k, "NEXT") == 0) {
             const char *what = k[0] == 'I' ? "initial predicate" : "next state action";
@@ -49341,7 +49401,7 @@ static void reset_check(void) {
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
-    Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
+    Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(first_error); Z(first_error_open); Z(first_error_expr); Z(ir_mod); Z(ir_section); Z(ir_depth); Z(ir_outside); Z(ir_proving);
