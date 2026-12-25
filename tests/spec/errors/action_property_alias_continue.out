@@ -41,6 +41,10 @@ This was probably caused by an error in the spec or model.
 See the User Output or TLC Console for clues to what happened.
 The exception was a java.util.IllegalFormatConversionException
 : x != java.lang.String
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+    The error call stack is empty.
+
 3 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 3.
 exit 75

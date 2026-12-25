@@ -934,6 +934,7 @@ static int coverage = -1;   /* minutes between TLC's coverage statistics (-cover
 static void cov_report(void);
 static Expr **frames, **frozen;
 static int capframes, nfrozen = -1;
+static void print_empty_stack(void);
 static void print_evaluating(void);
 static void live_replay(void);
 static int frame_floor = -1;   /* the frames TLC holds as it fingerprints; frozen only by an error above them */
@@ -28207,6 +28208,8 @@ static int action_violated(Value **st) {
         /* TLC checks the step again as it replays it, to the same error. */
         message(2112, M_ERROR, "Action property %s is violated.\n", S(action_props[bad].name)), found_violated(action_props[bad].name);
         violation = continued_trace("action property", action_props[bad].name, st);
+        /* thrown out of TLC's replay, as by an ALIAS failing to format, with no call stack */
+        if (violation && trace_failure_java && !strcmp(trace_failure_java, "java.util.IllegalFormatConversionException")) print_empty_stack();
         return 1;
     }
     reported_trace(expanding, st, cur_action);
@@ -31326,6 +31329,10 @@ static void compare_stack(Buf *b, Value *v) {
 /* After an error, the function constructors that were being computed in
    full, innermost first, which TLC reports it cannot fingerprint (Output §5.2);
    else a blank line. */
+static void print_empty_stack(void) {
+    message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
+}
+
 /* Where TLC prints the nested expressions it was evaluating: its call
    stack replaying the error, outermost first; none, the blank line that
    ends them, alone of a message. */
@@ -31347,7 +31354,8 @@ static void print_evaluating(void) {
    without one, the values with a source, innermost first. */
 static void print_unfingerprinted(Expr **fps, int n) {
     if (!n) {   /* TLC's bound on a set, a Java exception, has no positions */
-        if (!error_java || strcmp(error_java, "util.WrongInvocationException")) print_evaluating();
+        if (error_java && !strcmp(error_java, "util.WrongInvocationException")) print_empty_stack();
+        else print_evaluating();
         return;
     }
     begin_message(2147, M_ERROR);
@@ -32131,9 +32139,9 @@ static int search(void) {
                 }
             }
             else replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
-            if ((outside && !over && !nfp && bad < 0 && nfrozen <= 0) || (over == 1 && !outside))   /* failing again outside its evaluator, or a constraint that is no boolean, TLC has no stack */
-                message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
-            else if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
+            if (!nfp && (over || bad >= 0 || nfrozen <= 0))   /* failing again outside its evaluator, or a constraint that is no boolean, TLC has no stack */
+                print_empty_stack();
+            else if (!over) print_unfingerprinted(fps, nfp);
             print_counts(nstates - expanded);
             return nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
         }
