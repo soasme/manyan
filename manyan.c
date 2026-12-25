@@ -34266,12 +34266,20 @@ static Def *replaced_constant(Sym *s) {
     return r && r->kind == D_OP && !r->nparams ? r : NULL;
 }
 
+/* The constant with a value that replaces the definition s, without parameters; else NULL. */
+static Def *constant_replacement(Sym *s) {
+    Def *r = s && s->def->kind == D_OP && !s->def->nparams ? s->def->replacement : NULL;
+    return r && r->kind == D_CONST && r->value && !r->nparams ? r : NULL;
+}
+
 /* The call of the definition s of name, as the configuration names it for what. */
 static Expr *config_sym_call(Sym *s, int name, const char *what, int args) {
     /* As TLC, a theorem's or an assumption's name is none, but a theorem's as a property or an invariant */
     int checkable = s && s->def->thm == 2 && (strcmp(what, "property") == 0 || strcmp(what, "invariant") == 0);
     int constant = s && s->def->kind == D_CONST && s->def->value && !s->def->nparams;   /* a declared one, checked as its value */
     Def *of = replaced_constant(s);
+    Def *by = constant_replacement(s);
+    if (by) constant = 1, of = by;   /* Pr <- C: C's value, at its level */
     if (of) {   /* C <- R: as TLC, a definition C of R's body */
         Def *c = NEW(Def);
         *c = *of, c->name = name, c->cache = NULL;
