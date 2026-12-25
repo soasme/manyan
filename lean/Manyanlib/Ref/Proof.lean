@@ -7,6 +7,7 @@ import Manyanlib.Ref.Spec.ToLtlSet
 import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
+import Manyanlib.Ref.Spec.Induction
 
 /-!
 # Theorems and their proofs, as goals for Lean
@@ -1839,7 +1840,10 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       let lookups := ", ".intercalate ((D.map (·.1)).filter (unfolds g) |>.map lookupName)
       let body := match invShape fm g.claim (unfolds g) with
         | some (i, n, v, p) => match inv1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
-          | some (inv, h1, h2, h3) => s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
+          | some (inv, h1, h2, h3) =>
+            -- else the file would not build, the premise false
+            if Spec.Model.stateOkR? D.reverse inv then s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
+            else " := by\n  sorry\n"
           | none => " := by\n  sorry\n"
         | none => match (liveShape fm g.claim (unfolds g)).bind fun _ => liveShape fm g.claim with
           | some l =>
@@ -2090,7 +2094,8 @@ theorem {named} \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
     (by decide) ({pf})
 "
         -- and of the specification's behaviors, as `specSys` has them
-        if let some (i, n, v, p) := (if arities.isEmpty then invShape fm t.stmt else none) then
+        if let some (i, n, v, p) := (if arities.isEmpty then invShape fm t.stmt else none).filter
+            fun (i, _, v, p) => [i, v, p].all (Spec.Model.stateOkR? D.reverse) then
           thms := thms ++ s!"
 /-- {base}: `{(print p).getD "?"}` holds at each state of each behavior of
 `specSys` where the constants have `Γ`'s values and the model `md` has
