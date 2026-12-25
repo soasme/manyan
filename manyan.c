@@ -1139,7 +1139,9 @@ struct ManyanValue {
         struct { int neg; uint32_t w[15]; } big;   /* V_BIG: its magnitude in n limbs, least first, the last not 0 */
         struct { Value **elems; uint64_t hash; Expr *source; Value *product; } set;   /* V_SET, sorted, distinct */
         /* product: the s1 \X ... \X sn TLC keeps, held enumerated */
-        struct { Value **keys, **vals; uint64_t hash; Expr *source; } fcn;
+        struct { Value **keys, **vals; uint64_t hash; Expr *source; int *kept; } fcn;
+        /* kept: for a function @@ made, the place in keys of each pair as written, the order TLC
+           keeps until it normalizes the function; else NULL */
         /* V_TUPLE has no keys; source: the <<...>>, [...] or {...} that
            made it, which TLC names when applying or fingerprinting it
            fails, until the state holding it is stored */
@@ -1820,7 +1822,7 @@ static char *value_str(Value *v) {
     return buf_take(&b);
 }
 
-/* ToString prints a record as TLC's Java keeps it, Print in order. */
+/* ToString and Assert print a record, or a function @@ made, as TLC's Java keeps it, Print in order. */
 static char *kept_str(Value *v) {
     printing_kept++;
     char *s = value_str(v);
@@ -1889,7 +1891,8 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
     int seplen = (int)strlen(sep), divlen = (int)strlen(div), divpad = 4;
     char *inner = pad_more(pad, divpad);
     for (int i = 0; i < f->n; i++) {
-        Value *key = f->u.fcn.keys[i], *val = f->u.fcn.vals[i];
+        size_t k = printing_kept ? manyan_kept(f, (size_t)i) : (size_t)i;
+        Value *key = f->u.fcn.keys[k], *val = f->u.fcn.vals[k];
         char *ks = record ? S(key->u.i) : value_str(key);
         char *vs = value_str(val);
         int kl = (int)strlen(ks), vl = (int)strlen(vs);
@@ -14875,6 +14878,7 @@ static Value *copy_value(Value *v, long *budget) {
         if (v->u.set.product && !(c->u.set.product = copy_value(v->u.set.product, budget))) return NULL;
         return c;
     case V_TUPLE: case V_FCN:
+        if (v->kind == V_FCN) c->u.fcn.kept = NULL;   /* a state is normalized */
         if (v->kind == V_FCN && !(c->u.fcn.keys = copy_values(v->u.fcn.keys, v->n, budget))) return NULL;
         return (c->u.fcn.vals = copy_values(v->u.fcn.vals, v->n, budget)) ? c : NULL;
     case V_LAZY:
@@ -15230,6 +15234,7 @@ const char *manyan_class(Value *v) { return java_class(v); }
    variables, after _action if it has one. Stored in a state, it is
    normalized: in order. */
 size_t manyan_kept(Value *v, size_t i) {
+    if (v->kind == V_FCN && v->u.fcn.kept) return (size_t)v->u.fcn.kept[i];
     if (v->kind != V_FCN || v->made != MADE_RECORD) return i;
     Expr *e = v->u.fcn.source;
     size_t a = v->range && v->n > nvars;   /* _action first, as TLC */
@@ -15692,7 +15697,9 @@ NATIVE(n_assert) {
     if (a[0]->kind == V_BOOL && a[0]->u.i) return TRUEV;
     if (silent_errors) raise_error();
     error_reset();
+    printing_kept++;   /* as ToString: its fields as written */
     buf_printf(&error_message, "The first argument of Assert evaluated to FALSE; the second argument was:\n%s", pretty(a[1]));
+    printing_kept--;
     error_status = MANYAN_VIOLATION_ASSERT;
     error_module = 1;
     raise_error();
@@ -15905,15 +15912,27 @@ NATIVE(n_merge) {
             fail_module("The %s argument of @@ should be a function, but instead it is:\n%s", i ? "second" : "first", pretty(a[i]));
     }
     List keys = {0}, vals = {0};
-    for (int i = 0; i < a[0]->n; i++) { list_add(&keys, fcn_key(a[0], i)); list_add(&vals, a[0]->u.fcn.vals[i]); }
+    for (int i = 0; i < a[0]->n; i++) {
+        size_t k = manyan_kept(a[0], (size_t)i);   /* the pairs as TLC keeps them: a's first, then b's not in a */
+        list_add(&keys, fcn_key(a[0], (int)k)); list_add(&vals, a[0]->u.fcn.vals[k]);
+    }
     for (int i = 0; i < a[1]->n; i++) {
-        Value *k = fcn_key(a[1], i);
+        size_t k = manyan_kept(a[1], (size_t)i);
+        Value *key = fcn_key(a[1], (int)k);
         int seen = 0;
-        for (int j = 0; j < a[0]->n && !seen; j++) seen = veq(k, fcn_key(a[0], j));
-        if (!seen) { list_add(&keys, k); list_add(&vals, a[1]->u.fcn.vals[i]); }
+        for (int j = 0; j < a[0]->n && !seen; j++) seen = veq(key, fcn_key(a[0], j));
+        if (!seen) { list_add(&keys, key); list_add(&vals, a[1]->u.fcn.vals[k]); }
     }
     bounded(keys.n);
-    return mk_fcn_from(&keys, &vals);
+    Value *f = mk_fcn_from(&keys, &vals);
+    int *kept = NEWN(int, f->n), sorted = 1;
+    for (int w = 0; w < f->n; w++) {   /* where written pair w went in the sorted keys */
+        int lo = 0, hi = f->n - 1;
+        while (lo < hi) { int mid = (lo + hi) / 2; if (vcmp(f->u.fcn.keys[mid], keys.v[w]) < 0) lo = mid + 1; else hi = mid; }
+        sorted &= (kept[w] = lo) == w;
+    }
+    if (!sorted) f->u.fcn.kept = kept;
+    return f;
 }
 
 NATIVE(n_permutations) {
