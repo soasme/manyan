@@ -13,6 +13,8 @@ Unreleased:
   (#442).
 - -lint refused the name of a DEFINE step in a DEF list, where SANY accepts it
   (#443).
+- -lint accepted `!:` after an operand selector, or not after a name, where SANY
+  refuses it (#444).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
