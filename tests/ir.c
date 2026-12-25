@@ -207,6 +207,12 @@ int main(void) {
     EXPECT(!manyan_ir_op(ir, MANYAN_OP_NOT, 1, bogus) && manyan_ir_error(ir), "a bad handle taken");
     manyan_ir_free(ir);
     ir = manyan_ir_new(MANYAN_IR_VERSION);
+    ManyanNode m = manyan_ir_module(ir, "M");
+    manyan_ir_extends(ir, "Naturals");
+    manyan_ir_locate_part(ir, m, 0, 2, 9, 2, 16);
+    EXPECT(manyan_ir_error(ir), "a part of a module located");   /* its names grow: they have no places */
+    manyan_ir_free(ir);
+    ir = manyan_ir_new(MANYAN_IR_VERSION);
     ManyanNode t = manyan_ir_bool(ir, 1);
     EXPECT(!manyan_ir_op(ir, MANYAN_OP_AND, 1, &t) && manyan_ir_error(ir), "AND of one part");
     manyan_ir_free(ir);
