@@ -29,7 +29,7 @@ def SetToSeq(S):
     def IsInjective(f):
         return all(implies(f[a] == f[b], a == b) for a in domain(f) for b in domain(f))
 
-    return choose(f for f in functions(range(1, len(S) + 1), S) if IsInjective(f))
+    return choose(f for f in functions(range(1, Cardinality(S) + 1), S) if IsInjective(f))
 
 
 store = Variable()

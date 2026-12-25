@@ -19,7 +19,7 @@ def w(k, v):
 
 
 def executionStates(execution):
-    return {i: execution[i].parentState for i in range(1, len(execution) + 1)}
+    return {i: execution[i].parentState for i in range(1, Len(execution) + 1)}
 
 
 def executionTransactions(execution):
@@ -27,7 +27,7 @@ def executionTransactions(execution):
 
 
 def parentState(execution, transaction):
-    ind = choose(i for i in range(1, len(execution) + 1) if execution[i].transaction == transaction)
+    ind = choose(i for i in range(1, Len(execution) + 1) if execution[i].transaction == transaction)
     return execution[ind].parentState
 
 

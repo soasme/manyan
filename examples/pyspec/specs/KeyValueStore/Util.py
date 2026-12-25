@@ -7,7 +7,7 @@ from Sequences import *
 
 
 def Index(seq, e):
-    return choose(i for i in range(1, len(seq) + 1) if seq[i] == e)
+    return choose(i for i in range(1, Len(seq) + 1) if seq[i] == e)
 
 
 def SeqToSet(s):
@@ -16,7 +16,7 @@ def SeqToSet(s):
 
 def ReduceSeq(op, seq, acc):
     """FoldFunction, from the left: its callers' results do not depend on the direction."""
-    return acc if len(seq) == 0 else ReduceSeq(op, Tail(seq), op(Head(seq), acc))
+    return acc if Len(seq) == 0 else ReduceSeq(op, Tail(seq), op(Head(seq), acc))
 
 
 def INTERSECTION(setOfSets):
