@@ -1238,8 +1238,10 @@ of. A `USE` or `HIDE` of the module's gives or takes back facts and
 definitions of the theorems after it. A `BY` fact of a positional name
 (`<1>1!2`, `A!:`) cites the whole step or name; one that is an expression
 is not cited. A `BY` or `USE` of an earlier theorem of the module by its
-name cites it, if that theorem is assembled of its steps; a step that
-needs its fact also unfolds what its proof unfolds. A step's goal is of the module's definitions in order (`Valid`, of
+name cites it, if that theorem is assembled of its steps. Such a fact, and
+that of a step of no label (`<1>`), is tried last: a step proved without it
+rests on neither, and one that needs a cited theorem's also unfolds what
+that proof unfolds, `DEF` or not. A step's goal is of the module's definitions in order (`Valid`, of
 `S`); the theorem is then proved of `modSem`, the module as written
 (`<Thm>_holds`, by `sem_eq`). A temporal claim is stated only in the
 forms below (INV1, leads-to, refinement); other temporal steps are left open,
@@ -1324,8 +1326,8 @@ closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). Last, e
 `if`, so a `CASE` on the condition picks a branch (`tests/prove/IfStep`). A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
 rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
-its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
-the others are opaque, and INV1's `QED` needs `DEF` of the names its
+its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since
+(but see a cited theorem, above); the others are opaque, and INV1's `QED` needs `DEF` of the names its
 claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
 `Mutex` and `TwoPhase` (two-phase commit, its messages records), all of

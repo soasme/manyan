@@ -441,24 +441,21 @@ theorem Two_1 {U : Type} (M : Model U) (c : Consts U)
 
 set_option maxHeartbeats 4000000 in
 theorem Two_1_u2 {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c)
-    (h_Two_1 : ∀ s t, M.holds (M.den (S M c) claim_Two_1 { cur := s, nxt := t })) :
+    (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_1_u2 { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Two_1 s t; tla []) | sorry
+  first | tla [] | (intro s t; have := (Two_1 M c h hA) s t; tla []) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c)
-    (h_Two_1 : ∀ s t, M.holds (M.den (S M c) claim_Two_1 { cur := s, nxt := t }))
-    (h_Two_1_u2 : ∀ s t, M.holds (M.den (S M c) claim_Two_1_u2 { cur := s, nxt := t })) :
+    (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Two_1 s t; have := h_Two_1_u2 s t; tla []) | sorry
+  first | tla [] | (intro s t; have := (Two_1 M c h hA) s t; have := (Two_1_u2 M c h hA) s t; tla []) | sorry
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_qed { cur := s, nxt := t }) :=
-  (Two_qed M c h hA (Two_1 M c h hA) (Two_1_u2 M c h hA (Two_1 M c h hA)))
+  (Two_qed M c h hA)
 
 /-- Two, in the module as written. -/
 theorem Two_holds {U : Type} (M : Model U) (c : Consts U)

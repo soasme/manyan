@@ -16,4 +16,9 @@ THEOREM Sum == ASSUME NEW k \in Nat PROVE Half((k + k) + (k + k)) = k + k
   OBVIOUS
 <1> QED
   BY Halved
+\* `USE` of a theorem gives its fact to the steps after it.
+THEOREM Used == ASSUME NEW j \in Nat PROVE Half(j + j) = j
+<1> USE Halved
+<1> QED
+  OBVIOUS
 ====

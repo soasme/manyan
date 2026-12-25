@@ -329,12 +329,34 @@ def claim_Even_qed : Expr :=
        [.op "Double" [.name "n"], .int 2],
      .int 0])
 
+/-- <1>. n = n + 1 -/
+def claim_Free_1 : Expr :=
+  .bind
+  (.all)
+  "n"
+  (.name "Nat")
+  (.op
+    "="
+    [.name "n",
+     .op "+" [.name "n", .int 1]])
+
+/-- <1> QED of THEOREM \A n \in Nat : n + 0 = n -/
+def claim_Free_qed : Expr :=
+  .bind
+  (.all)
+  "n"
+  (.name "Nat")
+  (.op
+    "="
+    [.op "+" [.name "n", .int 0],
+     .name "n"])
+
 /-- Unfolds the claims, TLAPS's operators, and the definitions whose
 `lookup_X` it is given: the others stay as they are, as `DEF` has it. -/
 syntax "unfold_defs" " [" Lean.Parser.Tactic.simpLemma,* "]" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) =>
-    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, free_Nat, free_Int, free_BOOLEAN, free_STRING, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Even_1, claim_Even_qed, none_1, none_2, none_3, none_4, none_5, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
+    `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, Valid, Model.den, Model.denList, Model.denArgs, List.lookup, List.map, String.reduceBEq, ite_true, ite_false, prim_other, actOps, free_var, free_Nat, free_Int, free_BOOLEAN, free_STRING, prim_prime, prim_unchanged, prim_box, prim_angle, prim_enabled, prime_step, Model.bindParams, List.zip, List.zipWith_cons_cons, List.zipWith_nil_left, List.zipWith_nil_right, List.length_cons, List.length_nil, List.replicate_zero, List.cons_append, List.nil_append, List.append_nil, List.map_cons, List.map_nil, Nat.reduceAdd, Nat.reduceSub, Model.Arg.toExp, Model.denUpdates, List.foldl_cons, List.foldl_nil, claim_Even_1, claim_Even_qed, claim_Free_1, claim_Free_qed, none_1, none_2, none_3, none_4, none_5, tla_enum, tla_tuple, tla_product, tla_if, tla_not, tla_conj, tla_disj, tla_imp, tla_iff, tla_eq, tla_neq, tla_mem, tla_notin, tla_subseteq, tla_subset, tla_supseteq, tla_supset, tla_cup, tla_cap, tla_setminus, tla_SUBSET, tla_UNION, tla_DOMAIN, tla_app, tla_funcSet, tla_oneArg, tla_extend, tla_Seq, tla_Len, tla_add, tla_sub, tla_mul, tla_div, tla_mod, tla_neg, tla_le, tla_ge, tla_lt, tla_gt, tla_intvl, $ls,*] $[$loc]?)
 
 /-- A step's goal, and the steps it cites, unfolded (of the definitions
 given) and closed by `grind`. -/
@@ -351,16 +373,15 @@ theorem Even_1 {U : Type} (M : Model U) (c : Consts U)
 
 set_option maxHeartbeats 4000000 in
 theorem Even_qed {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c)
-    (h_Even_1 : ∀ s t, M.holds (M.den (S M c) claim_Even_1 { cur := s, nxt := t })) :
+    (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Even_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Even_1 s t; tla []) | sorry
+  first | tla [] | (intro s t; have := (Even_1 M c h hA) s t; tla []) | sorry
 
 /-- Even, of its steps, in the module's definitions. -/
 theorem Even_steps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Even_qed { cur := s, nxt := t }) :=
-  (Even_qed M c h hA (Even_1 M c h hA))
+  (Even_qed M c h hA)
 
 /-- Even, in the module as written. -/
 theorem Even_holds {U : Type} (M : Model U) (c : Consts U)
@@ -368,5 +389,30 @@ theorem Even_holds {U : Type} (M : Model U) (c : Consts U)
     ∀ s t, M.holds (sem M c claim_Even_qed { cur := s, nxt := t }) := by
   rw [sem_eq M c claim_Even_qed (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Even_steps M c h hA
+
+set_option maxHeartbeats 4000000 in
+theorem Free_1 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Free_1 { cur := s, nxt := t }) := by
+  first | tla [] | sorry
+
+set_option maxHeartbeats 4000000 in
+theorem Free_qed {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Free_qed { cur := s, nxt := t }) := by
+  first | tla [] | (intro s t; have := (Free_1 M c h hA) s t; tla []) | sorry
+
+/-- Free, of its steps, in the module's definitions. -/
+theorem Free_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_Free_qed { cur := s, nxt := t }) :=
+  (Free_qed M c h hA)
+
+/-- Free, in the module as written. -/
+theorem Free_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_Free_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_Free_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Free_steps M c h hA
 
 end UnnamedBad

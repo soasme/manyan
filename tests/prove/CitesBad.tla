@@ -16,4 +16,8 @@ THEOREM Sum == ASSUME NEW k \in Nat PROVE Half((k + k) + (k + k)) = k + k + 1
   OBVIOUS
 <1> QED
   BY Halved
+\* A theorem that cites the open one and does not need it rests on no `sorry`
+\* (`CitesBad.check.lean`).
+THEOREM Free == ASSUME NEW i \in Nat PROVE i + 0 = i
+  BY Halved
 ====

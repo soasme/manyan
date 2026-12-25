@@ -348,16 +348,15 @@ theorem Even_1 {U : Type} (M : Model U) (c : Consts U)
 
 set_option maxHeartbeats 4000000 in
 theorem Even_qed {U : Type} (M : Model U) (c : Consts U)
-    (h : M.Axioms) (hA : Assumed M c)
-    (h_Even_1 : ∀ s t, M.holds (M.den (S M c) claim_Even_1 { cur := s, nxt := t })) :
+    (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Even_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := h_Even_1 s t; tla []) | sorry
+  first | tla [] | (intro s t; have := (Even_1 M c h hA) s t; tla []) | sorry
 
 /-- Even, of its steps, in the module's definitions. -/
 theorem Even_steps {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Even_qed { cur := s, nxt := t }) :=
-  (Even_qed M c h hA (Even_1 M c h hA))
+  (Even_qed M c h hA)
 
 /-- Even, in the module as written. -/
 theorem Even_holds {U : Type} (M : Model U) (c : Consts U)
