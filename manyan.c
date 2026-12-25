@@ -34723,9 +34723,13 @@ static void subscript_vars(Expr *e, Args *a, Def **path, Seg *segs, int npath, i
             for (int i = 0; i < a->d->nparams; i++)
                 if (a->d->params[i] == e->def) { subscript_vars(a->args[i], a->up, path, segs, npath, nout, in, exact, depth + 1); return; }
         return;
+    case X_NUM: case X_STR:
+        in[nvars] = 1;   /* a literal: TLC gives up, and warns that it did */
+        return;
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
         if (d->kind != D_OP || d->native || d->nparams != e->n) return;
+        if (!e->n && constant_def(d)) return;   /* a value to TLC */
         Args b = {d, e->args, a};
         subscript_vars(d->body, &b, path, segs, npath, nout, in, exact, depth + 1);
         return;
@@ -34800,7 +34804,10 @@ static void use_specification(Expr *spec) {
             Expr *sub = in_instance(call, scoped_like(e, sq->args[1]));
             char *in = xcalloc((size_t)nvars + 1, 1);
             subscript_vars(sub, NULL, NULL, NULL, 0, 0, in, 0, 0);
-            if (warns(2140)) {
+            if (in[nvars])
+                warning(2139, "TLC could not determine if the subscript of the next-state relation contains\n"
+                        "all state variables. Proceed with fingers crossed.");
+            else if (warns(2140)) {
                 for (int v = 0; v < nvars; v++)
                     if (!in[v]) {
                         char text[256];
