@@ -1,9 +1,9 @@
-"""fuzz_brute.py ENGINE [--runs N] [--seed S]
+"""fuzz_brute.py ENGINE [--runs N] [--seed S] [--bound B] [--keep DIR]
 
 Liveness against a brute force: random specs over x in 0..2 and y in 0..1
 with 2 to 4 actions given as edge lists, a WF/SF fairness formula, and a
-temporal property mixing [], <>, ~>, ENABLED and []<><<A>>_v. The oracle
-lists every lasso of at most 7 states of the constrained graph, keeps the
+temporal property mixing [], <>, ~>, ENABLED, []<><<A>>_v and [][A]_v, with state predicates nested to depth 2. The oracle
+lists every lasso of at most BOUND (7) states of the constrained graph, keeps the
 fair ones, and looks for one that violates the property. The engine runs
 without and with -strict, under one of CONSTRAINT, ACTION_CONSTRAINT, VIEW,
 INSTANCE or none, and must agree with the oracle.
@@ -11,8 +11,10 @@ INSTANCE or none, and must agree with the oracle.
 Without -strict TLC's forms are all the engine accepts, so a property it
 rejects as "must be of forms" is skipped. An invariant []P of states is
 checked on every state found, one a constraint cuts off too, and without the
-fairness, except with -strict and no constraint (docs/strict.md, row 37). A
-violation the oracle misses at 7 states is searched again at 12. SYMMETRY is not covered
+fairness, except with -strict and no constraint (docs/strict.md, row 37). [][A]_vars is checked on
+every step out of a state TLC expands, also one a constraint cuts off, and without the fairness. A
+top-level conjunction is checked one conjunct at a time. A
+violation the oracle misses at BOUND states is searched again at BOUND + 5. SYMMETRY is not covered
 (#523)."""
 import argparse, os, random, subprocess, tempfile
 
@@ -20,6 +22,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("engine")
 ap.add_argument("--runs", type=int, default=1000)
 ap.add_argument("--seed", type=int, default=1)
+ap.add_argument("--bound", type=int, default=7, help="longest lasso the oracle lists, in states")
+ap.add_argument("--keep", default="", help="write each spec to this directory and keep it")
 args = ap.parse_args()
 args.engine = os.path.abspath(args.engine)   # run in scratch directories
 
@@ -33,7 +37,9 @@ CFG = {"state": "CONSTRAINT C\n", "action": "ACTION_CONSTRAINT AC\n", "view": "V
 OPS = {"and": "/\\", "or": "\\/", "imp": "=>"}
 
 
-def state_pred(rng, n):
+def state_pred(rng, n, d=0):
+    if d > 0 and rng.random() >= 0.4:
+        return (rng.choice(list(OPS)), state_pred(rng, n, d - 1), state_pred(rng, n, d - 1))
     k = rng.randrange(4)
     if k == 0: return ("x=", rng.randrange(3))
     if k == 1: return ("x#", rng.randrange(3))
@@ -47,12 +53,13 @@ def combine(rng, d, leaf):
 
 def formula(rng, n, d):
     r = rng.random()
-    if d == 0 or r < 0.2: return combine(rng, 1, lambda rng, d: state_pred(rng, n))
+    if d == 0 or r < 0.2: return combine(rng, 1, lambda rng, d: state_pred(rng, n, 2))
     if r < 0.35: return ("box", formula(rng, n, d - 1))
     if r < 0.5: return ("dia", formula(rng, n, d - 1))
     if r < 0.6: return ("not", formula(rng, n, d - 1))
     if r < 0.7: return ("leads", formula(rng, n, d - 1), formula(rng, n, d - 1))
-    if r < 0.8: return ("bdact", rng.randrange(n))
+    if r < 0.75: return ("bdact", rng.randrange(n))
+    if r < 0.8: return ("boxact", rng.randrange(n))
     return combine(rng, d, lambda rng, d: formula(rng, n, d))
 
 
@@ -75,6 +82,7 @@ def tla(f):
     if k == "not": return "~(%s)" % tla(f[1])
     if k == "leads": return "(%s ~> %s)" % (tla(f[1]), tla(f[2]))
     if k == "bdact": return "[]<><<A%d>>_vars" % f[1]
+    if k == "boxact": return "[][A%d]_vars" % f[1]
     return "%s_vars(A%d)" % (k, f[1])   # WF, SF
 
 
@@ -107,6 +115,8 @@ def holds(f, pos, lasso, acts):
     if k == "dia": return any(h(f[1], j) for j in future(pos))
     if k == "leads": return all(not h(f[1], j) or any(h(f[2], m) for m in future(j)) for j in future(pos))
     if k == "bdact": return took(f[1])
+    if k == "boxact":   # every step is a stutter or a step of A
+        return all(ls[j] == ls[nxt(j)] or (ls[j], ls[nxt(j)]) in acts[f[1]] for j in future(pos))
     cycle = range(back, n)   # WF, SF
     return took(f[1]) or not (any if k == "SF" else all)(enabled(f[1], j) for j in cycle)
 
@@ -115,9 +125,10 @@ def graph(acts, keep):
     """The steps the constraint keeps, and every state found: a state a step it
     rejects leads to is found, and its invariants are checked, but it has no steps."""
     steps = {s: {s} for s in STATES}   # [Next]_vars: stuttering is a step
-    found, todo = {(0, 0)}, [(0, 0)]
+    found, todo, expanded = {(0, 0)}, [(0, 0)], {(0, 0)}
     while todo:
         s = todo.pop()
+        expanded.add(s)
         for a in acts:
             for e, t in a:
                 if e == s:
@@ -125,7 +136,7 @@ def graph(acts, keep):
                     if keep(s, t) and t not in steps[s]:
                         steps[s].add(t)
                         todo.append(t)
-    return steps, found
+    return steps, found, expanded
 
 
 def lassos(steps, maxlen):
@@ -142,7 +153,7 @@ def lassos(steps, maxlen):
 
 def oracle(acts, fair, prop, keep, maxlen):
     """A fair lasso violating prop, or None, and whether any lasso is fair."""
-    steps, _ = graph(acts, keep)
+    steps = graph(acts, keep)[0]
     anyfair = False
     for lasso in lassos(steps, maxlen):
         if not holds(fair, 0, lasso, acts): continue
@@ -159,8 +170,20 @@ def invariant(f):
 
 
 def invariant_violated(acts, prop, keep):
-    _, found = graph(acts, keep)
+    found = graph(acts, keep)[1]
     return any(not holds(prop[1], 0, ([s], 0), acts) for s in found)
+
+
+def conjuncts(f):
+    """TLC checks each conjunct of a property on its own."""
+    return conjuncts(f[1]) + conjuncts(f[2]) if f[0] == "and" else [f]
+
+
+def step_violated(acts, a, keep):
+    """[][A]_vars is checked on every step out of a state TLC expands, the fairness left out,
+    and a constraint that cuts the step off does not exempt it."""
+    expanded = graph(acts, keep)[2]
+    return any(s in expanded and t != s and (s, t) not in acts[a] for b in acts for s, t in b)
 
 
 def model(rng):
@@ -207,13 +230,16 @@ for i in range(args.runs):
     mode = rng.choice(MODES)
     n, acts, fair, prop = model(rng)
     keep = KEEP.get(mode, lambda s, t: True)
-    found, anyfair = oracle(acts, fair, prop, keep, 7)
+    found, anyfair = oracle(acts, fair, prop, keep, args.bound)
+    parts = conjuncts(prop)
+    checked = lambda c: c[0] == "boxact" or invariant(c)
     if not anyfair:
         skipped["vacuous"] += 1
         continue
     src = source(n, acts, fair, prop)
     cfg = "SPECIFICATION Spec\nPROPERTY P\n" + CFG.get(mode, "")
-    d = tempfile.mkdtemp(prefix="fuzz-brute-")
+    d = args.keep or tempfile.mkdtemp(prefix="fuzz-brute-")
+    os.makedirs(d, exist_ok=True)
     open(d + "/F.tla", "w").write(src)
     open(d + "/F.cfg", "w").write(cfg)
     if mode == "inst": open(d + "/R.tla", "w").write(INSTANCE)
@@ -222,18 +248,22 @@ for i in range(args.runs):
         if verdict == "rejected":
             skipped["rejected"] += 1
             continue
-        if invariant(prop) and (mode in KEEP or not strict):
-            want = "viol" if invariant_violated(acts, prop, keep) else "ok"
-        elif verdict == "viol" and not found:
-            want = "viol" if oracle(acts, fair, prop, keep, 12)[0] else "ok"
-        else:
-            want = "viol" if found else "ok"
+        # a conjunct that is an invariant or [][A] is checked on states or steps, the rest on fair lassos
+        direct = mode in KEEP or not strict
+        lasso = [c for c in parts if not (direct and checked(c))]
+        bad = any(
+            step_violated(acts, c[1], keep) if c[0] == "boxact" else invariant_violated(acts, c, keep)
+            for c in parts if direct and checked(c))
+        for bound in (args.bound, args.bound + 5):
+            bad = bad or any(oracle(acts, fair, c, keep, bound)[0] for c in lasso)
+            if bad or verdict != "viol": break
+        want = "viol" if bad else "ok"
         runs += 1
         if verdict != want:
             mismatches += 1
             print("=== seed %d run %d, %s%s: engine %s, oracle %s %s\n%s%s%s"
                   % (args.seed, i, mode, ", -strict" if strict else "", verdict,
                      want, found or "", src, cfg, "R.tla:\n" + INSTANCE if mode == "inst" else ""))
-    subprocess.run(["rm", "-rf", d])
+    if not args.keep: subprocess.run(["rm", "-rf", d])
 print("specs", args.runs, "checks", runs, "skipped", skipped, "mismatches", mismatches)
 raise SystemExit(1 if mismatches else 0)
