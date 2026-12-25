@@ -607,6 +607,15 @@ deadlock proved as written
 DefValueInst
 invariant Inv proved as written
 deadlock proved as written
+CfgInst
+invariant Inv proved
+deadlock proved
+CfgInstEq
+invariant Inv proved
+deadlock proved
+CfgInstMod
+invariant Inv proved
+deadlock proved
 Diamond
 invariant Bounded proved
 BoundSet
