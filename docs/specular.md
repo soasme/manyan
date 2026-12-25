@@ -1,6 +1,6 @@
 # Specular: what it found in Manyan
 
-[Specular](https://github.com/specular-org/Specular) reads Manyan's code with an AI agent, writes TLA⁺ models of the parts that carry state, checks the models with Manyan, and tries to reproduce what the models find. This page lists every bug it has found in Manyan, so that nobody has to piece the history together from issues and commits. For how to run it, see "Specular analysis" in `AGENTS.md`. For what the agent is told, see `docs/specular-guidance.md` (the distributed search), `docs/specular-guidance-semantics.md` (what a specification means) and `docs/specular-guidance-features.md` (the features of 0.33 to 0.35).
+[Specular](https://github.com/specular-org/Specular) reads Manyan's code with an AI agent, writes TLA⁺ models of the parts that carry state, checks the models with Manyan, and tries to reproduce what the models find. This page lists every bug it has found in Manyan, so that nobody has to piece the history together from issues and commits. For how to run it, see "Specular analysis" in `AGENTS.md`. For what the agent is told, see `docs/specular-guidance.md` (the distributed search), `docs/specular-guidance-semantics.md` (what a specification means) and `docs/specular-guidance-features.md` (the features of 0.33 to 0.35) and `docs/specular-guidance-changes.md` (what changed for 0.36.0).
 
 A finding is a lead until someone reproduces it. A row below is a finding that was reproduced by hand with Manyan, and, where TLC or manyan-sem is the oracle, with it too. The last section lists what was not.
 
@@ -11,6 +11,7 @@ A finding is a lead until someone reproduces it. A row below is a finding that w
 | 1 | 2026-12-17 | 0.29.3 | Workers, `-coordinator`, `-join`, `-metadir`, checkpoints, `-jit`, liveness with workers | `.specular/specs/distributed-0.29.3/` | about $170, 9 hours |
 | 2 | 2026-12-21 | 0.32.3 | What a specification means: parser, levels, evaluator, modules, configuration, liveness, `-strict` | `.specular/specs/semantics-0.32.3/` | about $142, 13.5 hours |
 | 3 | 2026-12-24 | next-0.36 at 1567f70a | tlasm, `-backend`, the IR, `-vacuity`, `-strict` temporal forms, workers and checkpoints after 0.32.3, liveness under VIEW and SYMMETRY | `.specular/specs/features-0.35.0/` | about $51, 5 hours |
+| 4 | 2026-12-25 | 0.36.0 (6a7b2c25) | What changed since scan 3: pyspec's lowering, liveness under VIEW and after a violation, the configuration reader, workers and checkpoints, the fixes to tlasm and `-backend`, the IR. `-mcp` had not changed | `.specular/specs/changes-0.36.0/` | about $28, 6 hours; no confirmation or classification phase |
 
 Scans 1 and 2 ran before this page existed. Their rows come from the CHANGELOG, the git log and the scans' own reports. A row says "none" in the Issue column where the fix was made with no issue.
 
@@ -155,6 +156,38 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 | S3-CR-D-42 | #359 | An unassigned primed variable in a fairness or `ENABLED` subscript gives a wrong nested-position list. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 | S3-CR-6 | #360 | A temporal property with `IF` or a state-dependent quantifier lists the wrong nested positions on an error. | not started | not fixed | `.specular/specs/features-0.35.0/` |
 
+## Scan 4: 2026-12-25, Manyan 0.36.0
+
+Found in what changed for 0.36.0. Each was reproduced again by hand on 0.36.0 and on main at af61ccc4, with TLC a121004 where it is the oracle. #667 needed gdb to force the interleaving and #669 a stand-in for `rm`. pyspec, the configuration reader, exit statuses and state between two checks were read and tested, not model-checked.
+
+| Id | Issue | What was wrong | Fix | Release | Spec |
+|---|---|---|---|---|---|
+| S4-MC-2 | #666 | A `-join` worker reads past the coordinator's message and can write a file named from heap bytes. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-MC-6 | #667 | `-backend-install` segfaults when the install is removed between its two checks. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-1 | #621 | A `-join` worker removes any file named after a NUL in a file name, past #339's check. | PR #653 | unreleased | `.specular/specs/changes-0.36.0/` |
+| S4-D-2 | #618 | `SYMMETRY C` with `CONSTANT C = {}` segfaults. | PR #648 | unreleased | `.specular/specs/changes-0.36.0/` |
+| S4-D-3 | #619 | With a VIEW, a `~>` property under WF is reported violated; no behavior violates it. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-4 | #622 | pyspec: an instanced module's `Constant` default replaces the root's constant of the same name. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-5 | #623 | pyspec: `instance()` puts the module's invariants and fairness in the root's cfg, so a valid spec is refused. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-6 | #629 | pyspec: a chain of 1200 operators ends in a Python RecursionError traceback. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-7 | #624 | `CONSTANT P <- TRUE` is refused where P takes parameters. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-8 | #625 | A constant replaced by an operator and named as an invariant is "not defined". | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-9 | #630 | `C <- TRUE` hides that C was replaced, so a cfg TLC refuses is checked. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-10 | #626 | A NUL in a cfg string constant is read as byte 0x01, so two different strings compare equal. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-11 | #631 | An invariant replaced by a Boolean constant keeps the replaced definition's level and is refused. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-12 | #632 | `ALIAS` naming a constant prints another error than TLC. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-13 | #627 | A failing Assert in an unfingerprintable value of a liveness property gives the wrong exit status. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-14 | #633 | A tlasm.json rewrite changes 2^53+1 to 2^53. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-15 | #634 | A tlasm.json rewrite writes `1e400` as `inf`, which is not JSON. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-16 | #628 | tlasm's JSON parser reads past a text that ends in a backslash inside a string. | PR #668 | PR open | `.specular/specs/changes-0.36.0/` |
+| S4-D-17 | #635 | Two `-sync` at once share `PATH.tmp` and one can fail "cannot write". | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-18 | #636 | A module `-add` cannot remove leaves the new modules installed with no lock. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-19 | #637 | `-backend` with a positional `{config}` and no cfg runs the checker with no module and exits 0. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-20 | #638 | A backend release name with a quote makes installed.json invalid, and every install repeats. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-21 | #639 | `manyan_error_at()` keeps the previous check's location after a refused check. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-22 | #640 | pyspec: a second `model()` of one name silently replaces the first. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+| S4-D-24 | #669 | A removal stopped part-way leaves a half install that counts as installed. | not started | not fixed | `.specular/specs/changes-0.36.0/` |
+
 ## Not reproduced, not a bug, or folded
 
 | Id | Issue | Reason | Fix | Release | Spec |
@@ -177,6 +210,12 @@ Found in the features added after 0.32.3. Each was reproduced again by hand on a
 | S3-CR-D-30 | none | A library check with `.metadir` on a full disk killed the host process (`_exit(255)` from the SIGBUS handler). Not reproduced on main or next-0.36: `manyan_check` returned 255 and the host lived. | none | none | `.specular/specs/features-0.35.0/` |
 | S3-CR-9 | folded | A bundle of tlasm, backend, worker and checkpoint defects. Each part has its own row above (#336, #348, #349, #339, #351, #323, #324). | see those rows | see those rows | `.specular/specs/features-0.35.0/` |
 | S3 `-C` runaway (not a Manyan bug) | none | A hunt with `-C` whose invariant fails in most states wrote two 6.7 GB logs in 10 minutes. TLC's `-continue` prints every violation too, at the same size per violation (53 KB against 55 KB). Cap the output of such a hunt. | none | none | `.specular/specs/features-0.35.0/` |
+| S4-D-23 | folded | Two modules with `WF_vars` give "SPECIFICATION twice": a consequence of S4-D-5, in #623. | none | none | `.specular/specs/changes-0.36.0/` |
+| S4-MC-1, MC-3, MC-4, MC-5, MC-7 | folded | The models' names for S4-D-1, D-3, D-17, D-18 and D-24. | none | none | `.specular/specs/changes-0.36.0/` |
+| S4 CheckpointAtomic | none | A power loss after the rename leaves a bad checkpoint: S1-D-34 again. `-recover` checks the sums (#351). | none | none | `.specular/specs/changes-0.36.0/` |
+| S4-CR-3 | none | Level parts and checkpoint sums: nothing found by reading or by ten damaged checkpoints; the checkpoint models were not exhaustive. | none | none | `.specular/specs/changes-0.36.0/` |
+| S4-CR-5 to CR-8 | none | Groups for the configuration, pyspec, exit status and state between two checks. Not explored beyond the rows above: the confirmation phase was stopped. Look again. | none | none | `.specular/specs/changes-0.36.0/` |
+| S4 bounded searches | none | Not exhaustive: that a VIEW misses no violation (`ViewVerdictComplete`), and the larger `-join` and checkpoint searches. No violation seen. | none | none | `.specular/specs/changes-0.36.0/` |
 
 ## How to add a row
 
