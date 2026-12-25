@@ -28988,17 +28988,22 @@ static void te_json(void) {
         }
 }
 
-/* TLCGet("config") of a search or a simulation: TLC's fields but those
-   naming its fingerprint polynomial and its jar. TLC's aril is "0",
-   whatever -aril says. */
+/* TLCGet("config") of a search or a simulation: TLC's fields, its fingerprint
+   polynomial (a search's only) and where it is installed (the executable, as
+   TLC's jar). TLC's aril is "0", whatever -aril says. */
 static Value *search_config(void) {
-    char seed[24];
+    char seed[24], poly[24], install[4096];
     snprintf(seed, sizeof seed, "%lld", (long long)draw_seed);
-    const char *names[] = {"mode", "deadlock", "worker", "seed", "traces", "depth", "aril", "sched"};
-    Value *vals[] = {mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers),
-                     mk_str(intern(seed)), mk_int(sim_traces_max), mk_int(sim_depth), mk_str(intern("0")),
-                     mk_str(intern("random"))};
-    return mk_record(simulating ? 8 : 4, names, vals);
+    snprintf(poly, sizeof poly, "%lld", (long long)fp_polys[fp_poly]);
+    ssize_t n = readlink("/proc/self/exe", install, sizeof install - 1);
+    snprintf(install, sizeof install, "%.*s", n > 0 ? (int)n : 7, n > 0 ? install : "unknown");
+    Value *mode = mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), *where = mk_str(intern(install));
+    if (!simulating)
+        return mk_record(6, (const char *[]){"mode", "deadlock", "worker", "seed", "fingerprint", "install"},
+                         (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)), mk_str(intern(poly)), where});
+    return mk_record(9, (const char *[]){"mode", "deadlock", "worker", "seed", "traces", "depth", "aril", "install", "sched"},
+                     (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)),
+                                 mk_int(sim_traces_max), mk_int(sim_depth), mk_str(intern("0")), where, mk_str(intern("random"))});
 }
 
 /* TLCGet("revision"): that of the TLC whose behavior manyan follows, the
