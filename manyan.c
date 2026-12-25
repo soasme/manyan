@@ -13939,8 +13939,13 @@ static Expr *fcndef_bind(Def *d, Value *dom, Value *a, Ctx *c, Expr *where) {
     int argno, why = bind_arg(d->bounds, d->nb, dom, a, d->body, &env, &argno);
     if (why) {
         Value *f = mk_lambda(dom, NULL, d, *c);
-        if (d->tabled && why == 1 && !where && !silent_errors)
-            fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.", pretty(f), pretty(a));
+        if (d->tabled && why == 1 && !where && !silent_errors) {
+            d->tabled = 0;   /* not from within its own making */
+            Value *t = try_realize(f);
+            d->tabled = 1;
+            if (t->kind != V_LAMBDA)   /* one that cannot be a table stays as it is */
+                fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.", pretty(t), pretty(a));
+        }
         if (d->self && !silent_errors) d->tabled = 1;   /* TLC makes its table to print it, and applies that from then on */
         lambda_outside(f, a, why, argno, where);
     }
