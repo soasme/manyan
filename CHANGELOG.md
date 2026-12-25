@@ -132,6 +132,9 @@ Unreleased:
 - A FALSE conjunct of the SPECIFICATION that reads a variable an instance
   replaces by a constant was taken into the initial predicate, and no state
   was checked; it is TLC's "trivially false" error (#553).
+- A set with `Any` in it was empty or not as Manyan chose, where TLC refuses
+  "Shouldn't call isEmpty() on value ANY"; `-strict` keeps the answer where
+  an empty factor decides (#555).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
