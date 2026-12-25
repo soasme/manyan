@@ -9847,6 +9847,7 @@ static Expr *replaced_call(Expr *e) {
     *r = *e;
     r->kind = K_CALL;
     r->ndefs = r->nseg = 0;
+    r->made = 1;   /* the call is e's, whose frame TLC has */
     return r;
 }
 static int module_constant(Module *m);
