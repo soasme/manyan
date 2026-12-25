@@ -1379,7 +1379,7 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by decide +kernel)
   let close := String.ofList (List.replicate cuts.length ')')
   return out ++ s!"
 theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
-  rw [show units m = {shape}((units m).drop {start}){close} from rfl]
+  rw [show units m = {shape}((units m).drop {start}){close} from by kernel_rfl]
   exact {proof}(by decide +kernel){close}
 
 theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
@@ -1499,6 +1499,7 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 set_option linter.unusedVariables false
 set_option autoImplicit false
 {if once then "-- one theorem is checked at a time: those checked together share a machine's memory\nset_option Elab.async false\n" else ""}
+{if D.length > 100 then s!"set_option maxRecDepth {32 * D.length}\n" else ""}
 namespace {ns}
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
 
@@ -1517,9 +1518,9 @@ def m0 : Module :=
 def mods0 : List Module := [
   {",\n  ".intercalate (mods0.map moduleLit)}]
 
-theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
+theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by kernel_rfl
 
-theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by kernel_rfl
 
 theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
 " else ""}{if unghosted then s!"
@@ -1535,7 +1536,7 @@ in its place, as flattening takes no module with instances extended. -/
 def m0 : Module :=
   {moduleLit m0}
 
-theorem m_eq : Spec.Model.splice mods m0 = m := by rfl
+theorem m_eq : Spec.Model.splice mods m0 = m := by kernel_rfl
 
 theorem spliced : Spec.Model.splices? mods (mods.length - 1) m0 = true := by decide +kernel
 " else ""}
