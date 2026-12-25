@@ -107,6 +107,16 @@ def standard(m):
             archive(m.base, "glued", "1.0.0"))
 
 
+def odd_names(m):
+    """Brackets and braces in a URL are not curl's globs, and a relative
+    MANYAN_HOME with a colon is not tar's remote host."""
+    for sub in ["idx[1]", "idx{a,b}"]:
+        (m.base / sub).mkdir()
+        m.index(archive(m.base / sub, "tlc", "1.0.0"), path=f"{sub}/index.json")
+        m.run("-backend-install", "tlc", MANYAN_BACKENDS_INDEX=f"file://{m.base}/{sub}/index.json", MANYAN_HOME=str(m.base / f"h{sub}"))
+    m.run("-backend-install", "tlc", MANYAN_BACKENDS_INDEX=f"file://{m.base}/{sub}/index.json", MANYAN_HOME="h:x")
+
+
 def install(m):
     standard(m)
     out = m.run("-backend-list", "-all")
@@ -254,7 +264,7 @@ def refused_downloads(m):
     m.index(dict(good, sha256="abc"))
     m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
     check(not (m.home / "backends/tlc").exists() and m.leftovers() == [], f"left behind: {list(m.home.rglob('*'))}")
-    # a directory with no installed.json is no install, as one a crash leaves
+    # a directory with no installed.json is no install, odd_names, as one a crash leaves
     half = m.home / f"backends/tlc/5.0.0-{TARGET}/tlc/bin"
     half.mkdir(parents=True)
     (half / "tlc").write_text(FAKE)
@@ -487,7 +497,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
+        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, removal_stopped, races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
