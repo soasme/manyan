@@ -37618,34 +37618,41 @@ static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did) {
 }
 
 /* The antecedents of e, a property: P of P ~> Q and of [](P => F), P of a
-   state, noted as holding in some state or in none. */
-static void vac_property(Expr *e, Ctx c);
+   state, noted as holding in some state or in none. Of P => F not under []
+   or <>, only the initial states are looked at. */
+static void vac_property(Expr *e, Ctx c, int later);
 
-static int vac_property_bound(Ctx c, void *body) {
-    vac_property(body, c);
+typedef struct { Expr *body; int later; } VacBound;
+
+static int vac_property_bound(Ctx c, void *data) {
+    VacBound *b = data;
+    vac_property(b->body, c, b->later);
     return 0;
 }
 
-static void vac_property(Expr *e, Ctx c) {
+static void vac_property(Expr *e, Ctx c, int later) {
     Expr *own = e->n ? NULL : replaced_call(e);
-    if (own) { vac_property(own, root_ctx); return; }
+    if (own) { vac_property(own, root_ctx, later); return; }
     e = unfold(e);
     if ((e->kind == K_LEADSTO || e->kind == K_IMPLIES) && expr_level(e->args[0]) <= 1) {
         int did = 0;
-        for (int s = 0; s < nstates && !did; s++) did = holds_from(e->args[0], c, s, NULL);
+        int later_too = later || e->kind == K_LEADSTO;
+        for (int s = 0; s < nstates && !did; s++) did = (later_too || state_depth(s) == 1) && holds_from(e->args[0], c, s, NULL);
         if (expr_level(e->args[0]) == 1) vac_note(e, e, NULL, e->kind == K_LEADSTO ? VAC_LEADSTO : VAC_IMPLIES, did);
-        vac_property(e->args[1], c);
+        vac_property(e->args[1], c, later_too);
     } else if (e->kind == K_AND || e->kind == K_OR || e->kind == K_ALWAYS || e->kind == K_EVENTUALLY || e->kind == K_LEADSTO ||
                e->kind == K_IMPLIES) {
-        for (int i = 0; i < e->n; i++) vac_property(e->args[i], c);
+        later |= e->kind == K_ALWAYS || e->kind == K_EVENTUALLY || e->kind == K_LEADSTO;
+        for (int i = 0; i < e->n; i++) vac_property(e->args[i], c, later);
     } else if (e->kind == X_FORALL || e->kind == X_EXISTS) {
-        for_bindings(e->bounds, e->nb, c, NULL, vac_property_bound, e->args[0]);
+        VacBound b = {e->args[0], later};
+        for_bindings(e->bounds, e->nb, c, NULL, vac_property_bound, &b);
     } else if (e->kind == K_CALL && e->def->kind == D_OP && !e->def->native && !e->def->recursive) {
         Env *env = e->def->local == 2 ? env_find(c.env, e->def)->ctx_env : NULL;
         for (int i = 0; i < e->n; i++) env = mk_thunk(e->def->params[i], e->args[i], c, env);
-        vac_property(e->def->body, (Ctx){env, c.inst});
-    } else if (e->kind == X_LET) vac_property(e->args[0], temporal_let(e, c));
-    else if (e->kind == K_INSTCALL && e->def->kind == D_OP && !e->def->native) vac_property(e->def->body, instance_ctx(e, c));
+        vac_property(e->def->body, (Ctx){env, c.inst}, later);
+    } else if (e->kind == X_LET) vac_property(e->args[0], temporal_let(e, c), later);
+    else if (e->kind == K_INSTCALL && e->def->kind == D_OP && !e->def->native) vac_property(e->def->body, instance_ctx(e, c), later);
 }
 
 static int vac_emit(void) { return 0; }
@@ -37702,7 +37709,7 @@ static void vac_look(void) {
         arena = &perm_arena;
     }
     for (int a = 0; a < nactions; a++) vac_note(actions[a].e, actions[a].site, actions[a].c.env, VAC_DISJUNCT, fired[a]);   /* each call and binding by itself */
-    for (int p = 0; p < ntemporal_props; p++) vac_property(temporal_props[p].expr, temporal_props[p].ctx);
+    for (int p = 0; p < ntemporal_props; p++) vac_property(temporal_props[p].expr, temporal_props[p].ctx, 0);
     collect_fairnesses();
     for (int f = 0; f < nfairs; f++) {
         int did = 0;
