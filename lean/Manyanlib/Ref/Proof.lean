@@ -1439,7 +1439,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let (m0, mods0) := (m, mods)
   -- a module reached twice by way of one that is plain but for instances no
   -- one can see is that of a plain module without them (`modSem_unghost`)
-  let bare := mods.map Spec.Model.unghost
+  let bare := mods.map (Spec.Model.unghost mods)
   let unghosted := !Spec.Model.plain? mods (mods.length + 1) m &&
     Spec.Model.plain? bare (mods.length + 1) m &&
     ((flatPlain bare (mods.length + 1) m).map (·.1)).eraseDups.length !=
@@ -1528,7 +1528,7 @@ can see. -/
 def mods0 : List Module := [
   {",\n  ".intercalate (mods0.map moduleLit)}]
 
-theorem mods_eq : mods0.map Spec.Model.unghost = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.unghost mods0) = mods := by with_unfolding_all rfl
 " else ""}{if spliced then s!"
 /-- The module as written: `m` is it with the module it extends first written
 in its place, as flattening takes no module with instances extended. -/
@@ -1597,7 +1597,7 @@ theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ (if unghosted then "← M.modSem_unghost (by rfl), mods_eq, " else "") ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ (if unghosted then "← M.modSem_unghost (by with_unfolding_all rfl), mods_eq, " else "") ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)")}, Model.sem, scopeRec_flat D_later]

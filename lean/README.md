@@ -1427,10 +1427,10 @@ in a plain module's file, as SANY loads it once; `sem_eq` is then by
 (`once?`) is proved a module and a definition at a time, each in a theorem
 of its own, with one theorem checked at a time: one `decide +kernel` over
 every definition took 7 to 12 GB on the largest modules.
-`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`). A module with no
-definitions of its own and only `LOCAL` instances, as TLAPS's
-`SequenceTheorems`, is plain without them (`modSem_unghost`,
-`Spec/Unghost.lean`; `tests/prove/Unghost`).
+`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`). A module whose
+instances are all `LOCAL` and that mentions nothing they define, as TLAPS's
+`SequenceTheorems` with the lemmas a proof cites, is plain without them
+(`modSem_unghost`, `Spec/Unghost.lean`; `tests/prove/Unghost`).
 
 A module with instances is read as `ref` flattens it, without the static
 checks, which reject a module and change no definition
