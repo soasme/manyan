@@ -12,6 +12,8 @@ the assumptions hold of. Written by `manyan-sem prove`. -/
 
 set_option linter.unusedVariables false
 set_option autoImplicit false
+-- one theorem is checked at a time: those checked together share a machine's memory
+set_option Elab.async false
 
 namespace Unghost
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
@@ -50,13 +52,15 @@ def mods : List Module := [
     instances := [],
     assumes := [],
     defs := [
-      ] },
+      ("DoubleZero", [], .op
+  "="
+  [.op "Double" [.int 0], .int 0])] },
   { name := "UnghostNone", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
     assumes := [],
     defs := [
-      ] },
+      ("Hidden", [], .int 0)] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -80,13 +84,15 @@ def mods0 : List Module := [
     instances := [{ name := "", params := [], module := "UnghostNone", substs := [], isLocal := true, after := 0 }],
     assumes := [],
     defs := [
-      ] },
+      ("DoubleZero", [], .op
+  "="
+  [.op "Double" [.int 0], .int 0])] },
   { name := "UnghostNone", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
     assumes := [],
     defs := [
-      ] },
+      ("Hidden", [], .int 0)] },
   { name := "TLAPS", extends_ := [], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
     instances := [],
@@ -96,7 +102,7 @@ def mods0 : List Module := [
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true)] }]
 
-theorem mods_eq : mods0.map Spec.Model.unghost = mods := by rfl
+theorem mods_eq : mods0.map (Spec.Model.unghost mods0) = mods := by with_unfolding_all rfl
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := []
@@ -116,6 +122,9 @@ noncomputable def sem {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U
 once: some module is reached twice. -/
 def D : List (_root_.String × List _root_.String × Expr) := [
   ("Double", ["n"], .op "+" [.name "n", .name "n"]),
+  ("DoubleZero", [], .op
+  "="
+  [.op "Double" [.int 0], .int 0]),
   ("PTL", [], .bool true),
   ("SMT", [], .bool true),
   ("Zenon", [], .bool true),
@@ -143,7 +152,8 @@ noncomputable def S {U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- Each definition uses only what is defined before it, and no name twice:
 checked once, as each lemma below needs both. -/
-theorem D_later_9 : laterUses? (D.drop 9) = true := by decide +kernel
+theorem D_later_10 : laterUses? (D.drop 10) = true := by decide +kernel
+theorem D_later_9 : laterUses? (D.drop 9) = true := laterUses?_at (by decide +kernel) D_later_10
 theorem D_later_8 : laterUses? (D.drop 8) = true := laterUses?_at (by decide +kernel) D_later_9
 theorem D_later_7 : laterUses? (D.drop 7) = true := laterUses?_at (by decide +kernel) D_later_8
 theorem D_later_6 : laterUses? (D.drop 6) = true := laterUses?_at (by decide +kernel) D_later_7
@@ -157,11 +167,55 @@ theorem D_later_0 : laterUses? (D.drop 0) = true := laterUses?_at (by decide +ke
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
+/-- The modules `m` extends, each with the depth `once?` reaches it at. -/
+def onceL : List (_root_.Nat × _root_.String) := [(4, "TLAPS"), (4, "UnghostLib"), (3, "UnghostBase"), (4, "UnghostBase")]
+
+theorem OA_3_1 : laterUses? ((modDefs mods "UnghostBase").drop 1) = true := by decide +kernel
+theorem OA_3_0 : laterUses? ((modDefs mods "UnghostBase").drop 0) = true := laterUses?_at (by decide +kernel) OA_3_1
+theorem OB_3_1 : ((modDefs mods "UnghostBase").drop 1).all (onceB? D) = true := by decide +kernel
+theorem OB_3_0 : ((modDefs mods "UnghostBase").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_3_1
+theorem OC_3_1 : ((modDefs mods "UnghostBase").drop 1).all (onceC? D (modOwn mods 4 "UnghostBase")) = true := by decide +kernel
+theorem OC_3_0 : ((modDefs mods "UnghostBase").drop 0).all (onceC? D (modOwn mods 4 "UnghostBase")) = true := all_at (by decide +kernel) OC_3_1
+theorem O_3 : OnceIn mods D (onceL.drop 3) :=
+  onceIn_at (n := 3) (x := "UnghostBase") (by decide +kernel) OA_3_0 OB_3_0 OC_3_0 (by decide +kernel) (onceIn_drop (by decide +kernel))
+theorem OA_2_1 : laterUses? ((modDefs mods "UnghostBase").drop 1) = true := by decide +kernel
+theorem OA_2_0 : laterUses? ((modDefs mods "UnghostBase").drop 0) = true := laterUses?_at (by decide +kernel) OA_2_1
+theorem OB_2_1 : ((modDefs mods "UnghostBase").drop 1).all (onceB? D) = true := by decide +kernel
+theorem OB_2_0 : ((modDefs mods "UnghostBase").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_2_1
+theorem OC_2_1 : ((modDefs mods "UnghostBase").drop 1).all (onceC? D (modOwn mods 3 "UnghostBase")) = true := by decide +kernel
+theorem OC_2_0 : ((modDefs mods "UnghostBase").drop 0).all (onceC? D (modOwn mods 3 "UnghostBase")) = true := all_at (by decide +kernel) OC_2_1
+theorem O_2 : OnceIn mods D (onceL.drop 2) :=
+  onceIn_at (n := 2) (x := "UnghostBase") (by decide +kernel) OA_2_0 OB_2_0 OC_2_0 (by decide +kernel) O_3
+theorem OA_1_1 : laterUses? ((modDefs mods "UnghostLib").drop 1) = true := by decide +kernel
+theorem OA_1_0 : laterUses? ((modDefs mods "UnghostLib").drop 0) = true := laterUses?_at (by decide +kernel) OA_1_1
+theorem OB_1_1 : ((modDefs mods "UnghostLib").drop 1).all (onceB? D) = true := by decide +kernel
+theorem OB_1_0 : ((modDefs mods "UnghostLib").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_1_1
+theorem OC_1_1 : ((modDefs mods "UnghostLib").drop 1).all (onceC? D (modOwn mods 4 "UnghostLib")) = true := by decide +kernel
+theorem OC_1_0 : ((modDefs mods "UnghostLib").drop 0).all (onceC? D (modOwn mods 4 "UnghostLib")) = true := all_at (by decide +kernel) OC_1_1
+theorem O_1 : OnceIn mods D (onceL.drop 1) :=
+  onceIn_at (n := 3) (x := "UnghostLib") (by decide +kernel) OA_1_0 OB_1_0 OC_1_0 (by decide +kernel) O_2
+theorem OA_0_3 : laterUses? ((modDefs mods "TLAPS").drop 3) = true := by decide +kernel
+theorem OA_0_2 : laterUses? ((modDefs mods "TLAPS").drop 2) = true := laterUses?_at (by decide +kernel) OA_0_3
+theorem OA_0_1 : laterUses? ((modDefs mods "TLAPS").drop 1) = true := laterUses?_at (by decide +kernel) OA_0_2
+theorem OA_0_0 : laterUses? ((modDefs mods "TLAPS").drop 0) = true := laterUses?_at (by decide +kernel) OA_0_1
+theorem OB_0_3 : ((modDefs mods "TLAPS").drop 3).all (onceB? D) = true := by decide +kernel
+theorem OB_0_2 : ((modDefs mods "TLAPS").drop 2).all (onceB? D) = true := all_at (by decide +kernel) OB_0_3
+theorem OB_0_1 : ((modDefs mods "TLAPS").drop 1).all (onceB? D) = true := all_at (by decide +kernel) OB_0_2
+theorem OB_0_0 : ((modDefs mods "TLAPS").drop 0).all (onceB? D) = true := all_at (by decide +kernel) OB_0_1
+theorem OC_0_3 : ((modDefs mods "TLAPS").drop 3).all (onceC? D (modOwn mods 4 "TLAPS")) = true := by decide +kernel
+theorem OC_0_2 : ((modDefs mods "TLAPS").drop 2).all (onceC? D (modOwn mods 4 "TLAPS")) = true := all_at (by decide +kernel) OC_0_3
+theorem OC_0_1 : ((modDefs mods "TLAPS").drop 1).all (onceC? D (modOwn mods 4 "TLAPS")) = true := all_at (by decide +kernel) OC_0_2
+theorem OC_0_0 : ((modDefs mods "TLAPS").drop 0).all (onceC? D (modOwn mods 4 "TLAPS")) = true := all_at (by decide +kernel) OC_0_1
+theorem O_0 : OnceIn mods D (onceL.drop 0) :=
+  onceIn_at (n := 3) (x := "TLAPS") (by decide +kernel) OA_0_0 OB_0_0 OC_0_0 (by decide +kernel) O_1
+
+theorem once_ok : once? mods D (mods.length + 1) m = true :=
+  once?_of_kids (L := onceL) (by decide +kernel) (by decide +kernel) O_0
 
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, ← M.modSem_unghost (by rfl), mods_eq, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup (by decide +kernel) (by decide +kernel), Model.sem, scopeRec_flat D_later]
+  rw [sem, ← M.modSem_unghost (by with_unfolding_all rfl), mods_eq, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel), Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- Double(n) == n + n -/
@@ -170,28 +224,36 @@ theorem «lookup_Double» {U : Type} (M : Model U) (c : Consts U) :
   lookup_flat (D := D) (ps := ["n"]) D_later D_nodup (List.mem_of_getElem? (i := 0) rfl)
     (by decide +kernel)
 
+/-- DoubleZero == Double(0) = 0 -/
+theorem «lookup_DoubleZero» {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "DoubleZero" = some (.exp (M.den (S M c) (.op
+  "="
+  [.op "Double" [.int 0], .int 0]))) :=
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
+    (by decide +kernel)
+
 /-- PTL == TRUE -/
 theorem «lookup_PTL» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "PTL" = some (.exp (M.den (S M c) (.bool true))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 1) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
     (by decide +kernel)
 
 /-- SMT == TRUE -/
 theorem «lookup_SMT» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "SMT" = some (.exp (M.den (S M c) (.bool true))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 2) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
     (by decide +kernel)
 
 /-- Zenon == TRUE -/
 theorem «lookup_Zenon» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "Zenon" = some (.exp (M.den (S M c) (.bool true))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 3) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
     (by decide +kernel)
 
 /-- Init == x = 0 -/
 theorem «lookup_Init» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "Init" = some (.exp (M.den (S M c) (.op "=" [.name "x", .int 0]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 4) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
     (by decide +kernel)
 
 /-- Next == x' = Double(x) -/
@@ -200,7 +262,7 @@ theorem «lookup_Next» {U : Type} (M : Model U) (c : Consts U) :
   "="
   [.op "'" [.name "x"],
    .op "Double" [.name "x"]]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 5) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
     (by decide +kernel)
 
 /-- Spec == Init /\ [] [Next]_x -/
@@ -211,13 +273,13 @@ theorem «lookup_Spec» {U : Type} (M : Model U) (c : Consts U) :
    .op
      "[]"
      [.op "[A]_" [.name "Next", .name "x"]]]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 6) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
     (by decide +kernel)
 
 /-- Inv == x = 0 -/
 theorem «lookup_Inv» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "Inv" = some (.exp (M.den (S M c) (.op "=" [.name "x", .int 0]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 7) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
     (by decide +kernel)
 
 /-- Safe == Spec => [] Inv -/
@@ -225,7 +287,7 @@ theorem «lookup_Safe» {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "Safe" = some (.exp (M.den (S M c) (.op
   "=>"
   [.name "Spec", .op "[]" [.name "Inv"]]))) :=
-  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 8) rfl)
+  lookup_flat (D := D) (ps := []) D_later D_nodup (List.mem_of_getElem? (i := 9) rfl)
     (by decide +kernel)
 
 
