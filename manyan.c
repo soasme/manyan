@@ -35856,6 +35856,9 @@ static int neventualities;
 /* Under a view, the state predicates S of the negated property's conjuncts
    []S, which hold on every tableau node. */
 static List view_always;
+/* Without -strict, where the negated property has a tableau, TLC keeps one
+   edge back to a state, the first such step's; without one, all. */
+static int view_first;
 /* The F and G of each -+-> translated, their state predicates at the first
    state: G's can fail there only where F is satisfiable, which a state
    satisfying F's shows (empty_prefixes). */
@@ -37865,7 +37868,8 @@ static int fair_enabled(Fair *f, int s) { return holds_from(f->enabled, f->c, s,
    action: under symmetry or a view, some step of s to a state with to's
    fingerprint that is, and satisfies n's actions as tnode_step does, the
    same step both (another would make a cycle no behavior takes). Under a
-   view the step is one view_step gives. */
+   view the step is one view_step gives, and of those back to s maybe only
+   the first (view_first). */
 static int fair_step(Fair *f, int s, int to, int n) {
     if (to == STUTTER) return 0;
     if (!nsymmetry && !view_expr) return holds_from(f->step, f->c, s, state_values(to));
@@ -37873,6 +37877,7 @@ static int fair_step(Fair *f, int s, int to, int n) {
     if (view_expr) {
         for (int k = view_step(n, s, r, to, 0); k >= 0; k = view_step(n, s, r, to, k + 1)) {
             if (r->fair[(size_t)k * (size_t)nfairs + (size_t)(f - fairs)]) return 1;
+            if (to == s && view_first) break;
         }
         return 0;
     }
@@ -39169,6 +39174,7 @@ static TF *live_setup(int p) {
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
     if (view_expr) collect_view_always(neg, 0);
+    view_first = view_expr && !strict && tf_tableau(neg);
     atom_cache_reset();
     return live_negated = neg;
 }
@@ -49254,7 +49260,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(view_first); Z(tlcsets); Z(precomputing);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);

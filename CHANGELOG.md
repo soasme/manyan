@@ -22,6 +22,9 @@ Unreleased:
   through a named instance, as the module has it (#388), as TLC.
 - A model value is in no `Seq(S)`, function, record or product set:
   `FALSE`, as TLC, not an error (#394).
+- Under a VIEW, a property was violated by a fair step back to a state that
+  follows another such step, where TLC sees only the first; `-strict` still
+  reports it (#497).
 
 2026-12-25 0.36.0:
 

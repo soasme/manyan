@@ -271,6 +271,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 37 | A safety property of a specification with fairness | checked without the fairness | as TLC | on the fair graph | §14.1 |
 | 38 | A fairness condition that adds safety (`-lint`) | no warning | as TLC | `-strict -lint` warns | §8.9; #153 |
 | 39 | `ENABLED <<A>>_<<x, y>>`, `A` leaving `y'` unassigned | makes `<<x, y>>'` whole, fails at `y'` | as TLC | `y'` is free: enabled where `A` changes `x` | §16.1.4; #253 |
+| 46 | A fair step back to a state, under a `VIEW`, after another such step | missed: the property holds | as TLC | violated | the fair behavior exists |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -501,6 +502,15 @@ table's order. Where it says "Manyan" alone, it means the default.
   cycle one the fairness allows. With a constraint, or `-simulate`, which
   cut the graph and may leave no fair behavior in it, `-strict` checks
   them as TLC does: on each state and step found, the fairness left out.
+- under a `VIEW`, several steps lead from a state back to itself: the
+  stuttering one and those that change only what the view hides. Where the
+  property has a temporal formula to track, TLC keeps one edge for them,
+  and reads the fairness actions from the first such successor. A later one
+  that is the fair step goes unseen (under a few of its fingerprint
+  polynomials, `-fp`, TLC does see it), so `<>(x = 1)` holds of `x' = x /\ y'
+  \in {0, 1}` with `WF` and `VIEW x`, though the behavior that flips `y`
+  forever is fair and leaves `x` at 0. With `-strict` each of the steps
+  counts, and the property is violated.
 
 ### An open difference that is not in `-strict`
 
