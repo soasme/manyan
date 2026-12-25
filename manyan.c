@@ -651,6 +651,7 @@ static const struct { int code; const char *text; } templates[] = {
     {2288, "The %1% %2% is a theorem that TLC cannot check.\nTLC checks a theorem only as a property of the form Spec => P, "
            "where Spec is the SPECIFICATION.\nFor any other theorem, TLC would check only that it holds of the behaviors "
            "of Spec, not that it is valid."},
+    {5001, "TLC encountered the following error when trying to read the configuration file %1%:\n%2%"},
     {5003, "TLC found an error in the configuration file at line %1%\nThe keyword %2% was not followed by an identifier."},
     {5004, "TLC found an error in the configuration file at line %1%\nThe keyword %2% appeared twice."},
     {5005, "TLC found an error in the configuration file at line %1%\nExpected an identifier after %2%."},
@@ -49748,7 +49749,7 @@ static int check_model(const ManyanOptions *o) {
             if ((config_text = read_config_file(tries[k]))) config_path = tries[k];
         if (!config_text) config_path = cfg;
     } else config_text = config_read ? read_config_file(config_path) : xstrdup("");
-    if (!config_text) config_error("Cannot open the configuration file %s.", config_path);
+    if (!config_text) config_error("TLC encountered the following error when trying to read the configuration file %s:\nFile not found.", config_path);
     if (config_text && strlen(config_path) >= 4 && !strcmp(config_path + strlen(config_path) - 4, ".tla"))
         config_text = config_section(config_text, config_path);
     read_config(config_text, 1);
