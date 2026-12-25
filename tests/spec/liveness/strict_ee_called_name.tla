@@ -1,4 +1,5 @@
 ---- MODULE strict_ee_called_name ----
+\* semantics: TLC cannot check \EE
 \* A violated \EE property behind an operator call is named as the PROPERTY.
 EXTENDS Naturals
 VARIABLE x
