@@ -1,5 +1,6 @@
 """One check in a process of its own, which a crash or a timeout cannot take the tests
-down with: `found.py port DIR NAME DUMP` or `found.py original TLA CFG DUMP`, DUMP a file for the
+down with: `found.py port DIR NAME DUMP`, `found.py binary DIR NAME DUMP`, which builds the port
+into an executable and runs that, or `found.py original TLA CFG DUMP`, DUMP a file for the
 state graph or "", and print as JSON all it found but where, as the locations are each
 source's own."""
 
@@ -8,13 +9,15 @@ import json
 import re
 import resource
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import conftest  # noqa: E402, F401  (this repository's manyan)
 import manyan
 
-from manyan_pyspec import check_model
+from manyan_pyspec import check_model, model_of
+from manyan_pyspec.binary import executable, program
 from manyan_pyspec.__main__ import show
 
 
@@ -39,6 +42,20 @@ MEMORY = 1500 << 20
 BOUNDS = {"MCDistributedReplicatedLog": [r"\A s \in Servers : Len(cLogs[s]) <= 3"]}
 
 
+def built(directory: Path, name: str, graph: str) -> manyan.Run:
+    """What check_model finds, by an executable of the port."""
+    with tempfile.TemporaryDirectory() as scratch:
+        binary = Path(scratch) / "spec"
+        executable(program(*model_of(directory, name)), binary)
+        setattr(manyan, "find_manyan_bin", lambda: str(binary))
+        dump = ["-dump", "dot,actionlabels", f"{graph}.dot"] if graph else []
+        bounds = [a for bound in BOUNDS.get(name, []) for a in ("-inv", bound)]
+        run = manyan.run(["-noGenerateSpecTE", "-memory", f"{MEMORY >> 20}M", *bounds, *dump], cwd=scratch)
+        if graph:
+            Path(f"{graph}.dot").rename(graph)
+        return run
+
+
 def named(violated: str) -> str:
     """A violated formula is named by where it is, which is each source's own."""
     if violated.startswith("__DebuggerExpr__"):
@@ -52,6 +69,8 @@ def main(kind: str, first: str, second: str, graph: str) -> None:
     options: dict = {"no_te_spec": 1, "memory": MEMORY} | ({"dump": graph, "dump_actions": 1} if graph else {})
     if kind == "port":
         run = check_model(Path(first), second, invariants=BOUNDS.get(second), **options)
+    elif kind == "binary":
+        run = built(Path(first).resolve(), second, graph)
     else:
         run = manyan.check(Path(first), config=second, **options)
     r = run.result

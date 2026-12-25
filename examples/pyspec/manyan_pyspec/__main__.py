@@ -1,12 +1,14 @@
 """manyan-pyspec SPEC.py: check a spec and print the result in its own names."""
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 import manyan
 
-from manyan_pyspec import SpecError, check
+from manyan_pyspec import SpecError, check, model_of
+from manyan_pyspec.binary import executable, program
 
 
 def show(value) -> str:
@@ -50,20 +52,40 @@ if "MANYAN_LIB" in os.environ:
     setattr(manyan, "find_manyan_lib", lambda: os.environ["MANYAN_LIB"])
 
 
+USAGE = """usage: manyan-pyspec SPEC.py
+       manyan-pyspec build SPEC.py -o OUT
+       manyan-pyspec build DIR NAME -o OUT    the model NAME of DIR/models.py"""
+
+
+def build_binary(args: list[str]) -> int:
+    match args:
+        case [spec, "-o", out]:
+            path, model = Path(spec), None
+        case [directory, name, "-o", out]:
+            path, model = model_of(Path(directory), name)
+        case _:
+            print(USAGE, file=sys.stderr)
+            return 2
+    executable(program(path, model), Path(out))
+    return 0
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("usage: manyan-pyspec SPEC.py", file=sys.stderr)
+    args = sys.argv[1:]
+    if not args or (args[0] != "build" and len(args) != 1):
+        print(USAGE, file=sys.stderr)
         return 2
-    path = sys.argv[1]
     try:
-        run = check(Path(path).read_text(encoding="utf-8"), Path(path))
-    except SpecError as e:
+        if args[0] == "build":
+            return build_binary(args[1:])
+        run = check(Path(args[0]).read_text(encoding="utf-8"), Path(args[0]))
+    except (SpecError, OSError) as e:
         print(e, file=sys.stderr)
         return 1
-    except OSError as e:
-        print(e, file=sys.stderr)
+    except subprocess.CalledProcessError as e:
+        print(f"{e.cmd[0]} failed", file=sys.stderr)
         return 1
-    print(report(path, run))
+    print(report(args[0], run))
     return run.status
 
 

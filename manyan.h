@@ -247,6 +247,8 @@ ManyanNode manyan_ir_replace_in(ManyanIR *, const char *module, const char *cons
    with its root module and model for options' spec and config. */
 int manyan_check_ir(const ManyanIR *, const ManyanOptions *);
 int manyan_explore_ir(const ManyanIR *, const ManyanOptions *);
+/* manyan_check_ir with a command line's arguments, SPEC any name; not where manyan.c has -DMANYAN_NO_MAIN. */
+int manyan_check_ir_args(const ManyanIR *, int argc, char **argv);
 /* The last check's error: its message as printed, and where it is (the
    first location the message names, else the innermost expression TLC
    was evaluating), or NULL and a location of NULL module. They live

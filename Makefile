@@ -253,9 +253,9 @@ test-pyspec: manyan $(LIB) pyspec-venv
 	$(PYSPEC_PYTEST)
 	cd examples/pyspec && $(abspath $(PYSPEC_VENV))/bin/ty check --python $(abspath $(PYSPEC_VENV)) --extra-search-path ../../python
 
-# Every port of a tlaplus/Examples model against its original, fetched at the
-# commit tests/test_ports.py names. test-pyspec runs only those whose originals
-# are in the tree.
+# Every port of a tlaplus/Examples model against its original, fetched at the commit
+# tests/test_ports.py names. test-pyspec runs only those whose originals are in the tree.
+# PYSPEC_BINARIES=1 also builds every port as a binary, not only the few test_binary.py names.
 PYSPEC_EXAMPLES_REV = ca168055339d5cbcee95b7eefcb97c1ee59f9914
 PYSPEC_EXAMPLES = $(OBJDIR)/Examples-$(PYSPEC_EXAMPLES_REV)
 $(PYSPEC_EXAMPLES):
@@ -279,7 +279,7 @@ $(PYSPEC_LIBRARY):
 	mv $@.tmp $@
 
 test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY) $(COMMUNITY)
-	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)):$(abspath $(COMMUNITY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
+	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)):$(abspath $(COMMUNITY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py tests/test_binary.py
 
 # The oracle must agree with every expected output, but where a test's
 # semantics line says it is wrong (docs/standards/output.md, 2).
