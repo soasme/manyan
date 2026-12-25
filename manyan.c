@@ -34514,7 +34514,7 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
     }
     int scope = (e->kind == K_CALL && e->n && e->def->kind == D_OP && !e->def->native && !e->def->replacement &&
                  e->def->nparams == e->n) || e->kind == X_LET;
-    if (spec && scope && (spec > 1 || expr_level(e) > 1) && eval_depth < 5000) {
+    if (spec && scope && eval_depth < 5000) {
         Expr **parts = NULL;
         int m = 0, same = 1;
         eval_depth++;
@@ -34522,16 +34522,16 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
         eval_depth--;
         for (int i = 1; i < m; i += 2) same &= parts[i] == call;
         for (int i = 0; same && i < m; i += 2) {
-            int j = e->kind == K_CALL && parts[i]->kind == K_BOUND ? e->n - 1 : -1;
-            while (j >= 0 && e->def->params[j] != parts[i]->def) j--;
+            Expr *bare = unscoped(parts[i]);   /* a lambda's body may name it from further in */
+            int j = e->kind == K_CALL && bare->kind == K_BOUND ? e->n - 1 : -1;
+            while (j >= 0 && e->def->params[j] != bare->def) j--;
             if (j >= 0) {   /* a parameter: its argument, where the call is */
                 conjuncts(e->args[j], call, out, n, spec);
                 continue;
             }
             Expr *applied = spec ? applied_param(e, parts[i]) : NULL;
             if (applied) {
-                /* 2: a parameter's call reads as level 0 in its definition */
-                conjuncts(rescope(e, applied), call, out, n, 2);
+                conjuncts(rescope(e, applied), call, out, n, spec);
                 continue;
             }
             *out = xrealloc(*out, sizeof(Expr *) * (size_t)(*n + 2));

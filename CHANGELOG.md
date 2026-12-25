@@ -1,5 +1,7 @@
 Unreleased:
 
+- A SPECIFICATION with a LAMBDA or LET operator naming a parameter of the
+  operator around it had no initial state predicate (#571).
 - A SPECIFICATION built through an operator argument had no initial state
   predicate (#382).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
