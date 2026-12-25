@@ -37,6 +37,8 @@ RECORDED = {"success": 0, "safety failure": 12, "liveness failure": 13}
 PORTS = {f"{file.parent.relative_to(SPECS)}/{name}": (file.parent.relative_to(SPECS), name, model)
          for file in sorted(SPECS.rglob("models.py")) for name, model in models(file).items()}
 RUN = [key for key, (directory, name, _) in PORTS.items() if EXAMPLES or (VENDORED / directory / f"{name}.cfg").exists()]
+# A shard is of every port: without the originals it would be of those in the tree only.
+assert not os.environ.get("PYSPEC_SHARD") or len(RUN) == len(PORTS), "PYSPEC_SHARD needs PYSPEC_EXAMPLES"
 
 
 def found(kind: str, first: Path, second: str, graph: bool = True) -> dict:

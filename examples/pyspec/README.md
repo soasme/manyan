@@ -296,7 +296,9 @@ make test-pyspec
 It runs the tests with pytest on this repository's own Python package and
 library, then `ty check`. Both come from `uv`. `make test-pyspec-ports` fetches
 tlaplus/Examples and checks every port; CI runs it on a push to `main`, and weekly
-with `PYSPEC_BINARIES=1`, which also builds every port as a binary.
+with `PYSPEC_BINARIES=1`, which also builds every port as a binary, split over
+four jobs by `PYSPEC_SHARD=1/4` to `4/4`. A shard fails if it runs fewer tests
+than it is given, as by a skip.
 
 Each demo spec has a twin in TLA+ text under [`tests/tla`](tests/tla), and
 [`tests/forms`](tests/forms) has specs that use every form above, each with a
