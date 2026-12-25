@@ -162,6 +162,13 @@ def Three(): return N == 3
     assert build(spec, tmp_path / "R.py").check(check_deadlock=False).status == 0
 
 
+def test_two_models_of_one_name_are_refused(tmp_path):
+    (tmp_path / "models.py").write_text('model("m", module="m")\nmodel("m", module="m")\n')
+    with pytest.raises(SpecError, match="the model m is declared twice") as raised:
+        check_model(tmp_path, "m")
+    assert raised.value.line == 2
+
+
 def test_a_replacement_in_one_module(tmp_path):
     (tmp_path / "lib.py").write_text("from Naturals import *\nx = Variable()\nBound = 5\ndef Small():\n    return x < Bound\n")
     (tmp_path / "m.py").write_text(SPEC + 'Zero = 0\nL = instance("lib")\ndef Inv():\n    return L.Small()\n')
