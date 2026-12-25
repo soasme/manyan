@@ -5463,7 +5463,8 @@ static Expr *parse_step(int level) {
         PUSH(e->args, e->n, is_kw(a, "ASSUME") ? parse_assume_prove(next()) : parse_expr());
     }
     finish(e);   /* what it asserts, without its proof */
-    if (kind != S_USE && kind != S_HIDE && kind != S_DEFINE && kind != S_INSTANCE && proof_ahead(level)) e->args[0] = parse_proof(level);
+    int proved = kind != S_USE && kind != S_HIDE && kind != S_DEFINE && kind != S_INSTANCE && kind != S_HAVE && kind != S_TAKE && kind != S_WITNESS;   /* as SANY, only the others have a proof */
+    if (proved && proof_ahead(level)) e->args[0] = parse_proof(level);
     return e;
 }
 
