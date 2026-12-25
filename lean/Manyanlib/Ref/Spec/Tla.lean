@@ -34,6 +34,10 @@ theorem update_apply (h : M.Axioms) {f k x : U} {e : U → U} (hx : M.holds (M.m
   · next e' => subst e'; exact law_except_at h hx
   · next ne => exact law_except_other h hx ne
 
+/-- `![k][q]...` is `![k] = [@ EXCEPT ![q]...]`, which `update_apply` reads. -/
+theorem update_path (f k q : U) (p : List U) (e : U → U) :
+    M.update f (k :: q :: p) e = M.update f [k] fun old => M.update old (q :: p) e := rfl
+
 theorem DOMAIN_update (h : M.Axioms) (f k : U) (p : List U) (e : U → U) :
     M.DOMAIN (M.update f (k :: p) e) = M.DOMAIN f := law_except_domain h f k p e
 
@@ -368,6 +372,22 @@ elab "#require_macro " k:ident : command => do
 namespace Manyanlib.Ref.Spec
 open Manyanlib.Ref.Spec.Model
 
+open Classical in
+/-- `IF a = b` as Lean's: `simp` leaves a `holds` alone inside an `if`'s condition. -/
+theorem cond_eq {U : Type _} (M : Model U) (a b x y : U) :
+    M.cond (M.eq a b) x y = if a = b then x else y := by
+  split
+  · exact (M.condI _ x y).1 ((Model.holds_eq ..).2 (by assumption))
+  · exact (M.condI _ x y).2 fun h => by exact absurd ((Model.holds_eq ..).1 h) (by assumption)
+
+open Lean Elab Tactic in
+/-- `tla_capped t`: `t` within Lean's default heartbeats, running out of
+them a failure `first` passes over, as running out of the theorem's is not. -/
+elab "tla_capped " t:tactic : tactic =>
+  tryCatchRuntimeEx
+    (withCurrHeartbeats <| withTheReader Core.Context ({ · with maxHeartbeats := 200000 * 1000 }) <| evalTactic t)
+    fun _ => throwError "tla_capped: out of heartbeats, or failed"
+
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic
@@ -376,7 +396,7 @@ macro_rules
     simp (config := { failIfUnchanged := false }) only [not_eq_TRUE, conj_eq_TRUE, disj_eq_TRUE, imp_eq_TRUE, eq_eq_TRUE, not_eq_FALSE, conj_eq_FALSE,
     disj_eq_FALSE, imp_eq_FALSE, eq_eq_FALSE, holds_imp, holds_conj, holds_disj, holds_iff, holds_eq, holds_bAll, holds_bEx, holds_All, holds_Ex, holds_not, Model.notin,
       holds_ofProp',
-      holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, isAFcn_update $h, DOMAIN_update $h,
+      holds_mem_enum $h, holds_mem_union $h, holds_mem_FuncSet $h, update_path, isAFcn_update $h, DOMAIN_update $h,
       ($h).fcnIsAFcn, DOMAIN_Fcn $h, str_eq_iff $h, ofInt_eq_iff $h, tuple_eq_iff $h, List.mem_cons,
       List.not_mem_nil, or_false, List.cons.injEq, and_true, holds_subset, holds_mem_recordSet $h,
       isAFcn_record $h, DOMAIN_record $h, record_apply $h, record_eq_iff $h, record_eq_false $h, record_eq_false' $h,
@@ -407,9 +427,14 @@ macro_rules
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
       concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
       | tla_arith $h
-      -- Last, as doing it for every goal costs `TwoPhase` a step: a conjunct for each
-      -- field of a record set's member, and again.
+      -- As doing it for every goal costs `TwoPhase` a step: a conjunct for each field
+      -- of a record set's member, and again.
       | (simp only [forall_eq_or_imp, forall_eq] at *
-         tla_close $h)))
+         tla_close $h)
+      -- Last, each `IF a = b` as Lean's `if`, and one `grind` of few splits: all of
+      -- `tla_close` again runs out of memory on a goal that does not close.
+      | tla_bounded 200000 (
+          simp only [Spec.cond_eq] at *
+          grind (splits := 8) [str_inj $h, ofInt_inj $h, update_apply $h])))
 
 end Manyanlib.Ref.Spec

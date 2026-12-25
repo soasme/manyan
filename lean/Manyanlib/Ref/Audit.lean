@@ -8,6 +8,7 @@ import Manyanlib.Ref.Spec.ToLtl
 import Manyanlib.Ref.Spec.ToLtlSet
 import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Diamond
+import Manyanlib.Ref.Spec.Unghost
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
 import Manyanlib.Ref.Sound
@@ -32,6 +33,7 @@ import Manyanlib.Ref.Validate
 import Manyanlib.Ref.Spec.Models
 import Manyanlib.Ref.Spec.Fresh
 import Manyanlib.Ref.Spec.Apart
+import Manyanlib.Ref.Spec.Undefined
 import Manyanlib.Ref.Spec.Den
 import Manyanlib.Ref.Spec.Flatten
 import Manyanlib.Ref.Spec.Order
@@ -181,6 +183,9 @@ namespace Manyanlib.Ref
 -- Each state ref enumerates, and each of a run its search finds, has values every model has
 -- (`Manyanlib/Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.genStates_ok Spec.Model.run_ok
+-- Where ref says `undefined`, the axioms leave the value open: of `<<>>[n]`, two models of them differ
+-- (`Manyanlib/Ref/Spec/Undefined.lean`).
+#assert_axioms Spec.apply_open
 -- Pairs, `\cup` and enumerated sets in every model (`Manyanlib/Ref/Spec/Sets.lean`).
 #assert_axioms Spec.Model.ext Spec.Model.holds_mem_upair Spec.Model.holds_mem_union Spec.Model.holds_mem_enum Spec.Model.enum_eq_iff
 -- What ref finds equal is equal in every model (`Manyanlib/Ref/Spec/Rep.lean`).
@@ -282,6 +287,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatten_instances Spec.Model.instance_step
 #assert_axioms Spec.Model.flatOk?_sound Spec.Model.nestOk?_sound
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_once
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_unghost
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_inline
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_splice
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF

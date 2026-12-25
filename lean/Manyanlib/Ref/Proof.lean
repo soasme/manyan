@@ -1,3 +1,4 @@
+import Manyanlib.Ref.Spec.Unghost
 import Manyanlib.Ref.Check
 import Manyanlib.Ref.Context
 import Manyanlib.Ref.Print
@@ -979,10 +980,13 @@ partial def stepsGoals (base qed : String) (known : List (String × String)) (uf
     let nameOf (l : String) :=
       let k := known.countP (·.1 == l)
       s!"{base}_{leanName l}" ++ if k == 0 then "" else s!"_u{k + 1}"
+    -- the fact of a step of no label of its own, `<1>`, which no `BY` can
+    -- name, the steps after it use; `~` marks it a late fact (`goalsLean`)
     let goals (l : String) (hs' : List Hyp) (e : Expr) (t : String) (pf : Proof) :=
       let n := nameOf l
+      let uf' := if l.endsWith ">" then uf ++ ["~" ++ provedBy n pf] else uf
       proofGoals n known uf ud hs' e s!"{l}. {t}" pf ++
-        stepsGoals base qed ((l, provedBy n pf) :: known) uf ud hs claim text ss
+        stepsGoals base qed ((l, provedBy n pf) :: known) uf' ud hs claim text ss
     let after (l : String) (c : Expr) (t : String) (pf : Proof) (hs' : List Hyp) (e : Expr) :=
       let n := nameOf l
       let sq := s!"{n}_qed"
@@ -1258,7 +1262,7 @@ partial def specProof (γ : Ctx) (T : List String) (closed : String) (l : Live) 
     -- an atom of the goal as written, read as `_steps` has it
     let read (a : Expr) := if sameE a (inl a) then r else
       s!"(reads_of_atom (nf _ _ (by {closed})) ((hr _ (fun _ h => by simp at h)).trans " ++
-        s!"(by simp only [Model.den, Model.denList, Model.denArgs, List.isEmpty_cons, Bool.false_eq_true, ite_false, {substs}])))"
+        s!"(by unfold_defs [{substs}])))"
     -- a refinement's `AInit`
     let atom (g : Expr) : Option (String × (String → String)) := do
       let (ai, _, _) ← ref
@@ -1411,6 +1415,21 @@ def onceL : List (_root_.Nat × _root_.String) := [{", ".intercalate (L.map fun 
 " ++ (if L.isEmpty then "theorem O_0 : OnceIn mods D (onceL.drop 0) := onceIn_drop (by decide +kernel)\n" else
     "".intercalate ((L.zipIdx.map fun (dx, k) => (k, dx)).reverse.map fun (k, dx) => node k dx)) ++
   "\ntheorem once_ok : once? mods D (mods.length + 1) m = true :=\n  once?_of_kids (L := onceL) (by decide +kernel) (by decide +kernel) O_0\n"
+/-- The proof of the goal `n` from those of its facts: of an earlier theorem's
+QED (`earlier`), its `_steps`; else of `stmts`, its lemma applied to those of
+the facts it takes as hypotheses. -/
+def closedTerm (earlier : List (String × String × List String))
+    (stmts : List (String × String × List String × String × List String)) : Nat → String → Option String
+  | 0, _ => none
+  | fuel + 1, n => do
+    if let some (b, _) := earlier.find? (·.2.1 == n) then return s!"({b}_steps M c h hA)"
+    let (_, _, fs, _) ← stmts.find? (·.1 == n)
+    let args ← fs.mapM (closedTerm earlier stmts fuel)
+    pure s!"({n} M c h hA{String.join (args.map (" " ++ ·))})"
+
+/-- Whether `body` names the hypothesis of the fact `f`. -/
+def namesFact (body f : String) : Bool :=
+  (body.splitOn s!"h_{f}").tail.any fun r => !(r.front.isAlphanum || r.front == '_')
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
@@ -1418,6 +1437,14 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   -- a module with instances that lists a definition twice: what it and each it
   -- instantiates extend is written in place of their `EXTENDS` (`modSem_inline`)
   let (m0, mods0) := (m, mods)
+  -- a module reached twice by way of one that is plain but for instances no
+  -- one can see is that of a plain module without them (`modSem_unghost`)
+  let bare := mods.map Spec.Model.unghost
+  let unghosted := !Spec.Model.plain? mods (mods.length + 1) m &&
+    Spec.Model.plain? bare (mods.length + 1) m &&
+    ((flatPlain bare (mods.length + 1) m).map (·.1)).eraseDups.length !=
+      (flatPlain bare (mods.length + 1) m).length
+  let mods := if unghosted then bare else mods
   let twice := !Spec.Model.plain? mods (mods.length + 1) m &&
     (match flattenParts mods m [] (mods.length + 1) with
       | .ok fm => (fm.defs.map (·.1)).eraseDups.length != fm.defs.length
@@ -1440,10 +1467,11 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
   let plain := Spec.Model.plain? mods (mods.length + 1) m
   if !arities.isEmpty && !plain then throw "operator constants of a module with instances: not yet"
-  let D ← if plain then pure (flatPlain mods (mods.length + 1) m) else
-    match flattenParts mods m [] (mods.length + 1) with
-    | .ok fm => pure fm.defs
+  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances
+  let fm ← match flattenParts mods m [] (mods.length + 1) with
+    | .ok fm => pure fm
     | .error e => throw s!"{m.name}: {repr e}"
+  let D := if plain then flatPlain mods (mods.length + 1) m else fm.defs
   -- `flatOk?` a part at a time, where the lemmas for that apply
   let split := !plain && m.instances.all (fun i => i.params.isEmpty &&
       (mods.find? (·.name == i.module)).any (Spec.Model.plain? mods mods.length)) &&
@@ -1463,7 +1491,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
-{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
+{if once then "import Manyanlib.Ref.Spec.Diamond\n" else ""}{if unghosted then "import Manyanlib.Ref.Spec.Unghost\n" else ""}{if twice then "import Manyanlib.Ref.Spec.Inline\n" else ""}{if spliced then "import Manyanlib.Ref.Spec.Splice\n" else ""}
 /-! Goals of the theorems of module {m.name}, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
 the assumptions hold of. Written by `manyan-sem prove`. -/
@@ -1494,6 +1522,13 @@ theorem m_eq : Spec.Model.inline mods0 mods0.length m0 = m := by rfl
 theorem mods_eq : mods0.map (Spec.Model.inline mods0 mods0.length) = mods := by rfl
 
 theorem inlined : Spec.Model.inlines? mods0 mods0.length (mods.length + 1) m0 = true := by decide +kernel
+" else ""}{if unghosted then s!"
+/-- The modules as written: `mods` are these without the instances no one
+can see. -/
+def mods0 : List Module := [
+  {",\n  ".intercalate (mods0.map moduleLit)}]
+
+theorem mods_eq : mods0.map Spec.Model.unghost = mods := by rfl
 " else ""}{if spliced then s!"
 /-- The module as written: `m` is it with the module it extends first written
 in its place, as flattening takes no module with instances extended. -/
@@ -1516,7 +1551,7 @@ noncomputable def κ \{U : Type} (M : Model U) (c : Consts U) : Scope U :=
 
 /-- What `e` means in the module as written. -/
 noncomputable def sem \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Exp U :=
-  M.modSem {if twice then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
+  M.modSem {if twice || unghosted then "mods0" else "mods"} (mods.length + 1) {if twice || spliced then "m0" else "m"} (κ M c) e
 
 {if once then s!"/-- The definitions of the module and of those it extends, in order, each
 once: some module is reached twice. -/
@@ -1562,7 +1597,7 @@ theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
+  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)") else if once then "rw [sem, " ++ (if unghosted then "← M.modSem_unghost (by rfl), mods_eq, " else "") ++ "M.modSem_once (plain?_sound (by decide +kernel)) D_later D_nodup once_ok (by decide +kernel)" else if plain then "rw [sem, M.modSem_flat (plain?_sound (by decide +kernel)) D_nodup (scoped?_sound (by rw [scoped?_fast]; decide +kernel))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
     (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by decide +kernel) he)")}, Model.sem, scopeRec_flat D_later]
@@ -1808,21 +1843,35 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut claimNames : List String := []
   let mut reads : List String := D.flatMap fun (_, ps, d) => d.uses.filter (!ps.contains ·)
   let mut k := 0
+  -- the statements and claims of the earlier theorems' QEDs, for a theorem's
+  -- own to follow: not of all their steps, which every goal would search
+  let mut tops : List (String × String × List String × String × List String) := []
+  let mut topClaims : List (String × Expr) := []
+  -- each theorem assembled of its steps, by its name, a fact of those after
+  -- it; the goal that proves it; and the definitions its proof unfolds
+  let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
     let base := t.name.getD s!"thm{k}"
-    let mut stmts : List (String × String × List String × String × List String) := []
-    let mut claimOf : List (String × Expr) := []
+    let mut stmts := tops
+    let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name
     let named := assumes.filterMap fun | Expr.name x => some (x, x) | _ => none
-    for g in proofGoals base named (factNames named t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
+    let known := named ++ earlier.map fun (x, top, _) => (x, top)
+    let mut unfolded : List String := []
+    for g in proofGoals base known (factNames known t.uses) t.defs t.hyps t.goal s!"THEOREM {(print t.stmt).getD "?"}" t.pf do
+      -- the late facts, of an earlier theorem or a step of no label: no step
+      -- takes one as a hypothesis unless it is proved of it, so that one that
+      -- needs none rests on none, and unfolds none
+      let unlabelled := g.facts.filterMap fun f => if f.startsWith "~" then some (f.drop 1).toString else none
+      let g := { g with facts := (g.facts.map fun f => if f.startsWith "~" then (f.drop 1).toString else f).eraseDups }
+      let late := g.facts.filter fun f => unlabelled.contains f || earlier.any (·.2.1 == f)
+      let base_facts := g.facts.filter (!late.contains ·)
       reads := reads ++ g.claim.uses
+      unfolded := unfolded ++ g.defs.filter (!unfolded.contains ·)
       -- a cited step: of its statement, a temporal one's too
       -- the steps cited; an assumption is of `hA`, no hypothesis of its own
       let cites := g.facts.filter fun f => !named.any (·.1 == f)
-      let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
-        | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
-        | none => s!"\n    (h_{f} : Valid M c claim_{f})"
       -- the goal, `SEM` each expression's meaning; and the expressions
       let box (n v : Expr) := s!"(.op \"[A]_\" [{exprLit n}, {exprLit v}])"
       -- and the theorem's statement, of `Ltl.Sat` as the checker reads a temporal formula
@@ -1853,33 +1902,33 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       claimOf := claimOf ++ [(g.name, g.claim)]
       -- INV1, of the cited steps that are its three premises; else `tla`
       let lookups := ", ".intercalate ((D.map (·.1)).filter (unfolds g) |>.map lookupName)
-      let body := match invShape fm g.claim (unfolds g) with
-        | some (i, n, v, p) => match inv1Of (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
-          | some (inv, h1, h2, h3) => s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
-          | none => " := by\n  sorry\n"
+      let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
+        | some (i, n, v, p) => match inv1Of (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
+          | some (inv, h1, h2, h3) => some <| s!" :=\n  inv1 M c ({exprLit inv}) (by decide +kernel) {h1} {h2} {h3}\n"
+          | none => some " := by\n  sorry\n"
         | none => match (liveShape fm g.claim (unfolds g)).bind fun _ => liveShape fm g.claim with
           | some l =>
-            let facts := g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)
+            let facts := facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)
             let lives := facts.filterMap fun (f, c) => (liveShape fm c).map ((f, ·) : Live → String × Live)
             let evs := facts.filterMap fun (f, c) => (evShape fm c).map ((f, ·) : Ev → String × Ev)
             match liveProof l facts lives evs allc with
-            | some pf => s!" := by\n  {pf}\n"
-            | none => " := by\n  sorry\n"
+            | some pf => some s!" := by\n  {pf}\n"
+            | none => some " := by\n  sorry\n"
           | none => match (evShape fm g.claim (unfolds g)).bind fun _ => evShape fm g.claim with
           | some l =>
-            let facts := g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)
+            let facts := facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)
             let lives := facts.filterMap fun (f, c) => (liveShape fm c).map ((f, ·) : Live → String × Live)
             match evProof l facts lives with
-            | some pf => s!" := by\n  {pf}\n"
-            | none => " := by\n  sorry\n"
+            | some pf => some s!" := by\n  {pf}\n"
+            | none => some " := by\n  sorry\n"
           | none => match refShape fm g.claim (unfolds g) with
-            | some (i, n, v, ai, an, w) => match refOf (g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v ai an w with
+            | some (i, n, v, ai, an, w) => match refOf (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v ai an w with
               | some (inv, f1, f2, f3, f4) =>
-                s!" :=\n  refine M c ({exprLit inv}) (by decide +kernel) h_{f1} h_{f2} h_{f3} h_{f4}\n"
-              | none => " := by\n  sorry\n"
+                some <| s!" :=\n  refine M c ({exprLit inv}) (by decide +kernel) h_{f1} h_{f2} h_{f3} h_{f4}\n"
+              | none => some " := by\n  sorry\n"
             | none =>
               -- modus ponens, of cited `e => claim` and `e`; else `tla`
-              let facts : List (String × Expr) := g.facts.filterMap fun f => (claimOf.lookup f).map (f, ·)
+              let facts : List (String × Expr) := facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)
               let mp : Option (String × String × List Hyp × Expr × Expr) :=
                 if hasTemporal g.claim then none else facts.findSome? fun (f1 : String × Expr) =>
                   facts.findSome? fun (f2 : String × Expr) => (mpOf g.claim f1.2 f2.2).map fun r => (f1.1, f2.1, r)
@@ -1895,30 +1944,53 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
               if let some (args, hs, x, s, d, p) := wit then
                 let thm := if sameE s (.name "$any") then "closeE_witness_any" else "closeE_witness"
                 let ex := if sameE s (.name "$any") then "" else s!"({exprLit s}) "
-                s!" :=\n  fun s t => {thm} (M := M) h (ρ := S M c) (hs := {hyps hs}) (x := {x.quote}) (d := {exprLit d}) (p := {exprLit p}) " ++
+                some <| s!" :=\n  fun s t => {thm} (M := M) h (ρ := S M c) (hs := {hyps hs}) (x := {x.quote}) (d := {exprLit d}) (p := {exprLit p}) " ++
                   (if sameE s (.name "$any") then "" else s!"(a := {ex}) ") ++
                   s!"(fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ [\"=>\", \"\\\\in\", \"\{}\"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) (by decide +kernel) _ {args}\n"
               else match mp, selfOf g.claim, pk with
               | _, _, some (f1, f2, hs, xs, p, g') =>
                 let xs := ", ".intercalate (xs.map fun ((x, s) : String × Expr) => s!"({x.quote}, {exprLit s})")
-                s!" :=\n  pick M c {hyps hs} [{xs}] ({exprLit p}) ({exprLit g'}) (by decide +kernel) " ++
+                some <| s!" :=\n  pick M c {hyps hs} [{xs}] ({exprLit p}) ({exprLit g'}) (by decide +kernel) " ++
                   s!"(by decide +kernel) h_{f1} h_{f2}\n"
-              | _, some (hs, a), none => s!" :=\n  self_imp M c {hyps hs} ({exprLit a}) (by decide +kernel)\n"
+              | _, some (hs, a), none => some <| s!" :=\n  self_imp M c {hyps hs} ({exprLit a}) (by decide +kernel)\n"
               | some (f1, f2, hs, a, g'), none, none =>
-                s!" :=\n  mp M c {hyps hs} ({exprLit a}) ({exprLit g'}) (by decide +kernel) h_{f1} h_{f2}\n"
-              | none, none, none =>
-                -- else of the facts at the goal's two states, for `grind` instantiates no `∀ s t`
-                let inst := String.join (g.facts.filter (claimOf.lookup · |>.any (!hasTemporal ·)) |>.map fun f =>
-                  s!"have := h_{f} s t; ")
-                -- and of each assumption `ASSUME A == e` cited by its name: its part of `hA`, `A` unfolded
-                let cited := (List.range assumes.length).filter fun i =>
-                  assumes[i]? |>.any fun | Expr.name x => g.facts.contains x && D.any (fun (d : String × List String × Expr) => d.1 == x) | _ => false
-                let inst := inst ++ String.join (cited.map fun i =>
-                  s!"have := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; ")
-                let lookups := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++
-                  cited.filterMap fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none)
-                let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
-                s!" := by\n  first | tla [{lookups}]{again} | sorry\n"
+                some <| s!" :=\n  mp M c {hyps hs} ({exprLit a}) ({exprLit g'}) (by decide +kernel) h_{f1} h_{f2}\n"
+              | none, none, none => none
+      -- a form of the facts, of the late ones only where the others give none
+      let proved (b : Option String) := b.filter (!·.endsWith "  sorry\n")
+      let form := formOf base_facts
+      let body := match proved form <|> (if late.isEmpty then none else proved (formOf g.facts)) <|> form with
+        | some b => b
+        | none =>
+          -- else of the facts at the goal's two states, for `grind` instantiates no `∀ s t`
+          let inst := String.join (base_facts.filter (claimOf.lookup · |>.any (!hasTemporal ·)) |>.map fun f =>
+            s!"have := h_{f} s t; ")
+          -- and of each assumption `ASSUME A == e` cited by its name: its part of `hA`, `A` unfolded
+          let cited := (List.range assumes.length).filter fun i =>
+            assumes[i]? |>.any fun | Expr.name x => base_facts.contains x && D.any (fun (d : String × List String × Expr) => d.1 == x) | _ => false
+          let inst := inst ++ String.join (cited.map fun i =>
+            s!"have := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; ")
+          let lookups := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++
+            cited.filterMap fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none)
+          -- a cited theorem's fact of an operator applies to an expression
+          -- only with the operator unfolded, as its proof had it
+          let lates := String.join (late.filterMap fun f =>
+            if claimOf.lookup f |>.any (!hasTemporal ·) then
+              (closedTerm earlier stmts (stmts.length + 1) f).map fun t => s!"have := {t} s t; "
+            else none)
+          let cited_defs := (earlier.filter (late.contains ·.2.1)).flatMap (·.2.2)
+          let theirs : List String := if cited_defs.isEmpty then [] else
+            (D.map Prod.fst).filter fun x => cited_defs.contains x && !unfolds g x
+          let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
+          let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
+          -- last, so that only a step none of the others closes rests on them, and
+      -- capped, for it mostly tries steps that stay open
+          let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
+          s!" := by\n  first | tla [{lookups}]{again}{later} | sorry\n"
+      let cites := cites.filter fun f => !late.contains f || namesFact body f
+      let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
+        | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
+        | none => s!"\n    (h_{f} : Valid M c claim_{f})"
       match stmt with
       | some st =>
         thms := thms ++
@@ -1927,14 +1999,12 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim of none of the forms read, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's
     let top := provedBy base t.pf
-    if let some (_, st, _, (tmpl, es)) := stmts.find? (·.1 == top) then
-      let rec term (fuel : Nat) (n : String) : Option String := match fuel with
-        | 0 => none
-        | fuel + 1 => do
-          let (_, _, fs, _) ← stmts.find? (·.1 == n)
-          let args ← fs.mapM (term fuel)
-          pure s!"({n} M c h hA{String.join (args.map (" " ++ ·))})"
-      if let some pf := term (stmts.length + 1) top then
+    if let some entry@(_, st, _, (tmpl, es)) := stmts.find? (·.1 == top) then
+      if let some pf := closedTerm earlier stmts (stmts.length + 1) top then
+        if let some x := t.name then
+          earlier := earlier ++ [(x, top, unfolded)]
+          tops := tops ++ [entry]
+          topClaims := topClaims ++ (claimOf.filter (·.1 == top))
         let rws := ", ".intercalate (es.eraseDups.map (s!"sem_eq M c {·} (by decide +kernel)"))
         thms := thms ++ s!"\n/-- {base}, of its steps, in the module's definitions. -/\ntheorem {base}_steps \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {st} :=\n  {pf}\n"
         thms := thms ++ s!"\n/-- {base}, in the module as written. -/\ntheorem {base}_holds \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c) :\n    {tmpl.replace "SEM" "sem M c "} := by\n  rw [{rws}]\n  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat{if (evShape fm t.stmt).isSome then ", ev_sat" else ""}] using {base}_steps M c h hA\n"
@@ -1986,7 +2056,9 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         let live := if !bridged || bounds.any (fun (_, s) => !sets.any (sameE s <| setExpr ·)) then none else shaped.bind fun l =>
           specProof γ T closed { l with keys := inPlace } s!"{base}_steps M c h hA"
             (if inv.isNone && (liveShape fm t.stmt).isNone then ref else none) (inlineSubsts fm)
-            (", ".intercalate ((D.map (·.1)).filter (·.contains '$') |>.map lookupName)) 64 t.stmt
+            -- the substitutions, and the definitions they name
+            (", ".intercalate ((D.map (·.1)).filter (fun x => x.contains '$' ||
+              D.any fun (y, _, d) => y.contains '$' && mentions? x d) |>.map lookupName)) 64 t.stmt
         -- INV1 has a `<Thm>_spec` of `specSys` too
         let named := if inv.isSome then s!"{base}_toLtl" else s!"{base}_spec"
         if let some (w, pf) := live then

@@ -30779,7 +30779,8 @@ static int dist_join(int argc, char **argv) {
             char *name = xmalloc(len + 1);
             memcpy(name, p, len), name[len] = 0, p += len;
             uint32_t size = dist_get32(&p);
-            FILE *f = *name && !last_slash(name) && strcmp(name, "..") ? fopen(name, "wb") : NULL;   /* a name, not a path */
+            /* a name, not a path, and none hiding another after a NUL */
+            FILE *f = *name && strlen(name) == len && !last_slash(name) && strcmp(name, "..") ? fopen(name, "wb") : NULL;
             ok = f && fwrite(p, 1, size, f) == size && !fclose(f);
             p += size;
             if (f) buf_add(&names, name, len + 1);
@@ -35801,6 +35802,12 @@ static int setup_model(void) {
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
             /* As TLC: an undefined name is reported, any other error as no set of functions. */
+            if (root_sym(it->name) && root_sym(it->name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
+                Buf m = {0};
+                buf_printf(&m, "The symmetry function %s must specify a set of permutations.\n", S(it->name));
+                print_exception("java.lang.RuntimeException", ": ", m.s);
+                stop(MANYAN_ERROR);
+            }
             sigjmp_buf here;
             handler = &here;
             if (sigsetjmp(here, 0)) {

@@ -19,7 +19,7 @@ from _docs_content import build_pages
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / ".obj" / "site"
 NAME = "Manyan"
-TAGLINE = "A fast model checker for TLA⁺, compatible with TLC and Apalache."
+TAGLINE = "A TLA⁺ toolchain with a fast model checker, compatible with TLC and Apalache."
 REPO = "https://github.com/soasme/manyan"
 LANGUAGE = "C"
 DOMAIN = "manyan.julin.ai"
@@ -31,10 +31,12 @@ ECOSYSTEM = [
     ("Manyan", "https://manyan.julin.ai/", True),
 ]
 TABS = [
-    ("get-started", "Get Started", "index.html"),
-    ("manual", "Manual", "manual/building/index.html"),
+    ("start", "Start", "index.html"),
+    ("check", "Check specs", "manual/running/index.html"),
+    ("tools", "Tools", "manual/backends/index.html"),
+    ("proofs", "Proofs", "reference/manyan-sem/index.html"),
+    ("python", "Python", "python/index.html"),
     ("reference", "Reference", "reference/standard/index.html"),
-    ("benchmarks", "Benchmarks", "benchmarks/index.html"),
     ("playground", "Playground", "playground/index.html"),
 ]
 # The pages of the site before this one, each sent on to its page here
@@ -726,6 +728,9 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; text-decoration:
 .layout.wide { grid-template-columns: 236px minmax(0, 1fr); }
 .layout.wide .content-inner { max-width: none; }
 
+@media (max-width: 1200px) {
+  .top-nav .nav-sep, .top-nav a.eco-link { display: none; }
+}
 @media (max-width: 1120px) {
   .layout { grid-template-columns: 224px minmax(0, 1fr); }
   .toc-col { display: none; }
@@ -1006,7 +1011,7 @@ def render_page(
         if not is_current:
             nav_links.append(f'<a class="eco-link" href="{eurl}">{html.escape(ename)} &nearr;</a>')
 
-    page_title = f"{NAME} — A Fast Model Checker for TLA⁺" if not slug else f"{title} — {NAME}"
+    page_title = f"{NAME} — A TLA⁺ Model Checker and Toolchain" if not slug else f"{title} — {NAME}"
     canonical_url = f"{SITE_URL}/" if not slug else f"{SITE_URL}/{slug}/"
     og_type = "website" if not slug else "article"
     if not slug:
@@ -1285,7 +1290,7 @@ def build(out_dir: Path) -> None:
 
     # llms-full.txt: the user-facing docs in one file
     full_parts = [f"# {NAME} ({version})", "", f"> {TAGLINE}", "", f"Website: {SITE_URL}/", f"Repository: {REPO}", ""]
-    for rel in ["manual.md", "std.md", "apalache-gaps.md", "benchmark.md"]:
+    for rel in ["manual.md", "strict.md", "backends.md", "tlasm.md", "manyanlib.md", "std.md", "apalache-gaps.md", "benchmark.md"]:
         text = (ROOT / "docs" / rel).read_text(encoding="utf-8").strip()
         full_parts.extend(["---", "", f"<!-- source: docs/{rel} -->", "", text, ""])
     (out_dir / "llms-full.txt").write_text("\n".join(full_parts), encoding="utf-8")
