@@ -9471,9 +9471,10 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
     int k = sany_kind(d);
     if (k == sany_kind(old) && def_arity(old) == def_arity(d) && d->kind != D_FCN &&
         (k == D_CONST || k == D_VAR || k == D_OP || k == D_THM || k == D_INST)) {
-        Module *file = file_module(cur_module), *target = k == D_INST ? d->target : NULL;
         /* An instance's I!D first, of the module's own definitions, in the
-           order its context enumerates them; those it extends are the same. */
+           order its context enumerates them; those it extends are the same.
+           As SANY, none of a LET's, whose module may not be read yet. */
+        Module *file = file_module(cur_module), *target = k == D_INST && d->local != 2 ? d->target : NULL;
         CtxNames c = target ? context_enumeration(target) : (CtxNames){0};
         for (int i = 0; i < c.n; i++) {
             Def *x = c.a[i].def;
@@ -10968,7 +10969,8 @@ static void resolve_expr_body(Expr *e, Scope *sc) {
                     }
                 Def *found = NULL;
                 for (int k = i + 1; k < e->ndefs && !found; k++)
-                    if (e->defs[k]->kind != D_RECURSIVE && e->defs[k]->name == d->name) found = e->defs[k];
+                    /* as SANY, an INSTANCE defines no operator declared RECURSIVE */
+                    if (e->defs[k]->kind != D_RECURSIVE && e->defs[k]->kind != D_INST && e->defs[k]->name == d->name) found = e->defs[k];
                 if (!found) {
                     if (!undefined) undefined = d;
                     inner = scope_bind(inner, d->name, d);
