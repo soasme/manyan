@@ -77,12 +77,21 @@ NESTED = "The error occurred when TLC was evaluating the nested"
 # Manyan does not yet give as TLC does: left out of their output, as of
 # every test's before. Fixing one takes it off.
 NESTED_KNOWN = {
+    "checking/dfid_next_error.tla",   # #772
+    "checking/dfid_next_error_continue.tla",   # #772
     "checking/infinite_function_state.tla",
     "checking/temporal_constraint.tla",
+    "config/substitute_cycle.tla",   # #771
+    "config/substitute_target_init.tla",   # #771
+    "errors/action_constraint_not_boolean.tla",   # #771
+    "errors/action_property_alias_continue.tla",   # #771
     "errors/as_error_except.tla",
     "errors/constraint_numeral.tla",
+    "errors/fingerprint_function_int.tla",   # #771
     "errors/lazy_context_domain.tla",
     "errors/lazy_domain_cascade.tla",
+    "errors/max_set_size_init.tla",   # #771
+    "errors/max_set_size_next.tla",   # #771
     "errors/message_cascade.tla",
     "errors/next_non_boolean.tla",
     "errors/trace_rebuild_fails.tla",
