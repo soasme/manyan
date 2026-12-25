@@ -1,3 +1,4 @@
+// CI test
 /* manyan-std: the operators TLC computes in Java for its modules and for
    CommunityModules', as native operators of manyan.h. See docs/std.md. */
 #ifndef MANYAN_STD_H
