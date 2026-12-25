@@ -35,7 +35,7 @@ TABS = [
     ("check", "Check specs", "manual/running/index.html"),
     ("tools", "Tools", "manual/backends/index.html"),
     ("proofs", "Proofs", "reference/manyan-sem/index.html"),
-    ("python", "Python", "manual/library/index.html"),
+    ("python", "Python", "python/index.html"),
     ("reference", "Reference", "reference/standard/index.html"),
     ("playground", "Playground", "playground/index.html"),
 ]

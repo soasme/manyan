@@ -81,6 +81,8 @@ State 7: BigToSmall, line 32
 66 states generated, 13 distinct, depth 7.
 ```
 
+On macOS the library is `libmanyan.dylib`.
+
 The other examples are [`counter.py`](specs/counter.py), with a liveness
 property under weak fairness, and [`mutex.py`](specs/mutex.py), two
 processes and a lock.
