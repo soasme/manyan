@@ -8,6 +8,7 @@ import Manyanlib.Ref.Spec.ToLtl
 import Manyanlib.Ref.Spec.ToLtlSet
 import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Diamond
+import Manyanlib.Ref.Spec.Unghost
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
 import Manyanlib.Ref.Sound
@@ -282,6 +283,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatten_instances Spec.Model.instance_step
 #assert_axioms Spec.Model.flatOk?_sound Spec.Model.nestOk?_sound
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_once
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_unghost
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_inline
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_splice
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF

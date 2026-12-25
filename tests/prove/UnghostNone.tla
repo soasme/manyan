@@ -1,0 +1,3 @@
+---- MODULE UnghostNone ----
+EXTENDS Naturals
+====
