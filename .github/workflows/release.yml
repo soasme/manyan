@@ -43,8 +43,22 @@ jobs:
           [ "$lake" = "$version" ] || { echo "::error::lakefile.toml says $lake, but manyan.h says $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+  # Heavy jobs skip a pull request that changes docs only (.github/code-changed.sh).
+  # A job without a matrix is skipped whole, which counts as passed for a required
+  # check; a matrix job runs but skips its steps, so each check keeps its name.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.c.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 2 }
+      - id: c
+        run: echo "code=$([ "$GITHUB_EVENT_NAME" = pull_request ] && .github/code-changed.sh || echo true)" >> "$GITHUB_OUTPUT"
+
   macos:
-    needs: version
+    if: needs.changes.outputs.code == 'true'
+    needs: [version, changes]
     runs-on: macos-latest
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -95,7 +109,7 @@ jobs:
           path: wheels/*.whl
 
   linux:
-    needs: version
+    needs: [version, changes]
     strategy:
       matrix:
         include:
@@ -107,9 +121,12 @@ jobs:
             wheel: aarch64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
-      - run: make LDFLAGS=-static
-      - run: |
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        run: make LDFLAGS=-static
+      - if: needs.changes.outputs.code == 'true'
+        run: |
           python3 tests/spec_runner.py ./manyan --strict --verbose
           python3 tests/spec_runner.py "./manyan -workers 4" --strict --verbose
           python3 tests/recover_runner.py ./manyan
@@ -118,7 +135,8 @@ jobs:
           python3 tests/tlasm.py ./manyan
       # -jit's code loads in the static executable on a newer glibc than its
       # own (#146): a check long enough to load it, to its count.
-      - run: |
+      - if: needs.changes.outputs.code == 'true'
+        run: |
           mkdir jit
           cat > jit/J.tla <<'EOF'
           ---- MODULE J ----
@@ -133,14 +151,16 @@ jobs:
             apt-get update -qq && apt-get install -y -qq gcc > /dev/null
             ../manyan -jit J > out 2>&1 || { cat out; exit 1; }
             cat out; if grep -q "not built or loaded" out; then exit 1; fi; grep -q "^600001 states generated" out'
-      - run: |
+      - if: needs.changes.outputs.code == 'true'
+        run: |
           dir=manyan-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}
           mkdir $dir && cp manyan README.md CHANGELOG.md LICENSE $dir
           tar -czf $dir.tar.gz $dir
       # The executable, linked statically, runs on any Linux libc; the
       # library is built for each, in PyPA's image of it, a wheel each:
       # gnu11, as glibc 2.17 knows no _DEFAULT_SOURCE.
-      - run: |
+      - if: needs.changes.outputs.code == 'true'
+        run: |
           for libc in manylinux_2_17 musllinux_1_2; do
             image=quay.io/pypa/$([ $libc = manylinux_2_17 ] && echo manylinux2014 || echo $libc)_${{ matrix.wheel }}
             docker run --rm -e TAG=${libc}_${{ matrix.wheel }} -v "$PWD":/io -w /io $image sh -ec '
@@ -149,18 +169,21 @@ jobs:
               python3.12 -m venv /tmp/venv && /tmp/venv/bin/pip install -q wheels/*-$TAG.whl && /tmp/venv/bin/manyan -version
               cd examples && /tmp/venv/bin/python -c "import manyan, re; r = manyan.run([\"DieHard\"]); assert r.status == 12 and len(r.result.states) == 7, r.output; t = lambda x: (x.status, x.result, re.sub(\"_TTrace_[0-9]+\", \"\", x.output)); assert t(manyan.check(\"DieHard\")) == t(r)"'
           done
-      - uses: actions/upload-artifact@v4
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: release-linux-${{ matrix.arch }}
           path: "*.tar.gz"
-      - uses: actions/upload-artifact@v4
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: wheels-linux-${{ matrix.arch }}
           path: wheels/*.whl
 
   # Workers fork and share memory, so Windows gets Cygwin's POSIX.
   windows:
-    needs: version
+    if: needs.changes.outputs.code == 'true'
+    needs: [version, changes]
     runs-on: windows-latest
     defaults:
       run:
@@ -212,7 +235,8 @@ jobs:
 
   # Cygwin has no arm64 port: Windows on Arm runs the x86_64 build, emulated.
   windows-arm:
-    needs: [version, windows]
+    if: needs.changes.outputs.code == 'true'
+    needs: [version, windows, changes]
     runs-on: windows-11-arm
     defaults:
       run:
@@ -260,7 +284,8 @@ jobs:
   # the Rust crates (x86_64-pc-windows-gnu). It cannot fork, so a check
   # has one worker; -workers 4 checks as one.
   windows-native:
-    needs: version
+    if: needs.changes.outputs.code == 'true'
+    needs: [version, changes]
     runs-on: windows-latest
     defaults:
       run:
@@ -291,7 +316,7 @@ jobs:
   # and Manyanlib's build for Lake: a project requiring Manyanlib at this tag
   # downloads it (preferReleaseBuild), not rebuilding the proofs.
   sem:
-    needs: version
+    needs: [version, changes]
     strategy:
       matrix:
         include:
@@ -299,17 +324,22 @@ jobs:
           - { os: macos-latest, name: macos-arm64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - run: |
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - run: make test-sem
-      - run: |
+      - if: needs.changes.outputs.code == 'true'
+        run: make test-sem
+      - if: needs.changes.outputs.code == 'true'
+        run: |
           dir=manyan-sem-${{ needs.version.outputs.version }}-${{ matrix.name }}
           mkdir $dir && cp .lake/build/bin/manyan-sem lean/README.md LICENSE $dir
           tar -czf $dir.tar.gz $dir
           rm -r .lake/build/bin && lake pack && mv .lake/manyanlib-*.tar.gz .
-      - uses: actions/upload-artifact@v4
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: release-sem-${{ matrix.name }}
           path: "*.tar.gz"
@@ -357,7 +387,8 @@ jobs:
   # The WebAssembly build, tested with the conformance suite as each
   # platform's executable is (Makefile, test-javascript).
   wasm:
-    needs: version
+    if: needs.changes.outputs.code == 'true'
+    needs: [version, changes]
     runs-on: ubuntu-latest
     container: emscripten/emsdk:7.0.0
     steps:
@@ -404,17 +435,20 @@ jobs:
   # The Rust crates (crates/): manyan-sys compiles manyan.c and manyan-std.c
   # from source; manyan wraps it.
   rust:
-    needs: version
+    needs: [version, changes]
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - run: make test-rust
+      - if: needs.changes.outputs.code == 'true'
+        run: make test-rust
 
   # Trusted publishing too: crates.io trusts this workflow and the crates-io
   # environment.
