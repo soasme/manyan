@@ -16991,10 +16991,10 @@ static int gen_cont(Cont *k) {
     int assigned = 1;
     for (int i = 0; i < nvars && assigned; i++) assigned = gen_target[i] != NULL;
     if (k->unchanged == 2) return gen_kept(k->e, k->c, k->next, k->pc);
-    if (!assigned || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
+    if (!assigned || nowarning || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
     /* Once every variable has a value, TLC evaluates the remaining
-       conjuncts as formulas, but not in ENABLED: a disjunction stops at
-       its first true disjunct. */
+       conjuncts as formulas, but not in ENABLED, nor with -nowarning:
+       a disjunction stops at its first true disjunct. */
     for (; k; k = k->next) {
         Value *v = k->unchanged ? BOOLV(kept(k->e, k->c)) : eval(k->e, k->c);
         if (v->kind != V_BOOL) not_boolean(k->e, v);
@@ -23075,7 +23075,7 @@ static void fg_unbind(GCont *k, Value **s, Value **old) {
 static int fg_cont(Value **s, GCont *k) {
     if (!k) return fg_emit();
     Value *old[16];
-    if (fg_assigned == nvars) {
+    if (fg_assigned == nvars && !nowarning) {
         for (; k; k = k->next) {
             int n = k->vals ? *fg_slots : 0, t;
             Value *frame[n ? n : 1];
@@ -23792,6 +23792,7 @@ static Value *jit_elements(Value *t) {
 /* fg_cont once every variable has a value: g's conjuncts from i as
    formulas, then k's. */
 static int jit_formulas(GNode *g, int i, Value **s, GCont *k) {
+    if (nowarning) fg_bail();   /* TLC generates them as it does before then */
     for (; i < g->n; i++) if (!fg_bool(gform(g->a[i]), s)) return 0;
     return fg_cont(s, k);
 }
