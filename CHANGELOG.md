@@ -3,6 +3,8 @@ Unreleased:
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).
+- -lint accepted a label on a nested ASSUME ... PROVE where a label is not allowed,
+  where SANY refuses it (#446).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
