@@ -9679,8 +9679,8 @@ static int def_arity(Def *d) {
    once its body is resolved. */
 static void builtin_again(int name, Def *def, Expr *where, int met) {
     int defined = def->kind == D_OP || def->kind == D_FCN;
-    if (builtin_name(name) && !defined) {
-        semantic_note(where, "Symbol %s is a built-in operator, and cannot be redefined.", S(name));
+    if ((builtin_name(name) || is_core_op(name)) && !defined) {
+        semantic_note(where, "Symbol %s is a built-in operator, and cannot be redefined.", sany_name(name));
         return;
     }
     if (is_core_op(name) || builtin_name(name)) {
