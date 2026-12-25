@@ -1,5 +1,7 @@
 Unreleased:
 
+- `LET IN e`, with no definition, was accepted; it is a parse error, as
+  SANY's (#520).
 - An argument or LET name used unprimed, primed, then unprimed again was
   evaluated a third time, so two unprimed uses could differ (#386).
 - With C <- D, a D that draws at random or prints was computed once, where
