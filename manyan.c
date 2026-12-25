@@ -50393,7 +50393,7 @@ static long long integer_arg(char **argv, int *i) {
 
 /* JSON, as a request is read: null, true, false, a number, a string, an
    array or an object, whose keys are its elements' names. A string has its
-   length in n, a number of more than 2^53 its digits in s. */
+   length in n, a number read its text in s. */
 typedef struct Json { char kind; double num; char *s; int n; struct Json **v; char **keys; } Json;   /* kind: 0 t f n s a o */
 
 /* The value of the 4 hex digits at s, or -1. */
@@ -50471,8 +50471,7 @@ static Json *json_parse(const char **p, int depth) {
     j->num = strtod(*p, &end);
     if (end == *p) return NULL;
     j->kind = 'n';
-    size_t digits = strspn(*p + (c == '-'), "0123456789");
-    if (fabs(j->num) > 9007199254740992.0 && *p + (c == '-') + digits == end) j->s = xstrndup(*p, (size_t)(end - *p));
+    j->s = xstrndup(*p, (size_t)(end - *p));   /* written back as read: a double has neither 2^53 + 1 nor 1e400 */
     *p = end;
     return j;
 }

@@ -333,6 +333,19 @@ def undeletable(manyan, base):
     modules.chmod(0o755)
 
 
+def numbers(manyan, base):
+    """A number of a manifest's is written back as it was (#633, #634)."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    written = ["9007199254740993", "-9007199254740993", "9007199254740993.0", "1e400", "0.1", "1E+2"]
+    (p.dir / "tlasm.json").write_text('{"tlasm": 1, "x": [%s]}' % ", ".join(written))
+    p.run("-add", lib.url)
+    text = (p.dir / "tlasm.json").read_text()
+    check('"x": [%s]' % ",".join(written) in text, f"numbers rewritten: {text}")
+
+
 def full_disk(manyan, base):
     """A write that fails part-way through a sync leaves no new module beside the old lock."""
     base.mkdir()
@@ -486,7 +499,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, full_disk, locked_tag, unknown_fields, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, numbers, full_disk, locked_tag, unknown_fields, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
