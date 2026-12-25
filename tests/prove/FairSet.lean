@@ -1472,6 +1472,7 @@ def fragKinds : Kinds :=
     sets := fun x => ([] : List _root_.String).contains x
     recs := fun x => ([] : List _root_.String).contains x }
 
+set_option maxRecDepth 8192 in
 /-- Cup, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1612,6 +1613,7 @@ theorem Cross_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "CrossNext", .name "vars"]) (by decide +kernel), sem_eq M c (.name "CrossAll") (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Cross_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Cross, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1752,6 +1754,7 @@ theorem Sub_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "SubNext", .name "vars"]) (by decide +kernel), sem_eq M c (.name "SubAll") (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Sub_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Sub, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1892,6 +1895,7 @@ theorem Filt_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "FiltNext", .name "vars"]) (by decide +kernel), sem_eq M c (.name "FiltAll") (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Filt_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Filt, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -2032,6 +2036,7 @@ theorem Map_holds {U : Type} (M : Model U) (c : Consts U)
   rw [sem_eq M c (.name "Init") (by decide +kernel), sem_eq M c (.op "[A]_" [.name "MapNext", .name "vars"]) (by decide +kernel), sem_eq M c (.name "MapAll") (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Map_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Map, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same

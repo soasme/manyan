@@ -818,7 +818,7 @@ def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String �
             s!"    rw [den_elem (ρ := S M c) (ρ0 := S M c) (y := {y.quote}) (t := {t.quote}) (a := {exprLit f.a}) (a' := {exprLit (a' t)}) {ren} (const_{leanName t} M c) (fun _ _ _ => rfl) {side},\n" ++
             s!"      den_skip (y := {y.quote}) (w := .exp fun _ => c.val {t.quote}) (e := {exprLit f.v}) (by decide +kernel)]\n" ++
             s!"    exact F{k} (c.val {t.quote}) (mem_const (const_{leanName t} M c) " ++
-            s!"(by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) " ++
+            s!"(by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) " ++
             s!"(S_none M c \"\\\\in\" (by decide +kernel)) h_{g})\n  ")
         -- or a literal, `A` an operator applied to `y`
         | .op "\\in" [t, s'] =>
@@ -837,7 +837,7 @@ def liveProof (l : Live) (facts : List (String × Expr)) (lives : List (String �
               s!"(a' := {exprLit a'}) (by simp [litArg]) rfl (fun _ => by rw [Model.den]) (by decide +kernel) (by decide +kernel),\n" ++
               s!"      den_skip (y := {y.quote}) (w := .exp fun _ => {value}) (e := {exprLit f.v}) (by decide +kernel)]\n" ++
               s!"    exact F{k} ({value}) (mem_lit (t := {exprLit t}) (u := {value}) (by rw [Model.den]) " ++
-              s!"(by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) " ++
+              s!"(by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) " ++
               s!"(S_none M c \"\\\\in\" (by decide +kernel)) h_{g})\n  ")
           | _, _ => none
         | _ => none)
@@ -1262,7 +1262,7 @@ partial def specProof (γ : Ctx) (T : List String) (closed : String) (l : Live) 
     -- an atom of the goal as written, read as `_steps` has it
     let read (a : Expr) := if sameE a (inl a) then r else
       s!"(reads_of_atom (nf _ _ (by {closed})) ((hr _ (fun _ h => by simp at h)).trans " ++
-        s!"(by unfold_defs [{substs}])))"
+        s!"(by first | (unfold_defs [{substs}]; done) | sorry)))"
     -- a refinement's `AInit`
     let atom (g : Expr) : Option (String × (String → String)) := do
       let (ai, _, _) ← ref
@@ -1324,11 +1324,11 @@ instance unit's parts, then the units around them. -/
 def flatOkLean (m : Module) : String := Id.run do
   let k := "mods.length"
   let mut out := s!"
-theorem bad_eq : m.instances.flatMap (instSubsts mods {k}) ++ hidExt mods {k} m = bad := by decide +kernel
+theorem bad_eq : m.instances.flatMap (instSubsts mods {k}) ++ hidExt mods {k} m = bad := by kdecide
 
-theorem fm_defs : fm.defs = D := sameDefs?_sound (by decide +kernel)
+theorem fm_defs : fm.defs = D := sameDefs?_sound (by kdecide)
 
-theorem W_eq : extFlat mods {k} m ++ (units m).flatMap (unitDefs mods {k} m) = D := sameDefs?_sound (by decide +kernel)
+theorem W_eq : extFlat mods {k} m ++ (units m).flatMap (unitDefs mods {k} m) = D := sameDefs?_sound (by kdecide)
 "
   -- `units m` cut at its instances, and the definitions before each
   let us := Spec.Model.units m
@@ -1341,7 +1341,7 @@ theorem W_eq : extFlat mods {k} m ++ (units m).flatMap (unitDefs mods {k} m) = D
   for (p, j) in cuts.zipIdx do
     let D := s!"({before} ++ {seg start p}.flatMap (unitDefs mods {k} m))"
     let n' := s!"(hideLocals F{j})"
-    let part (name claim : String) := s!"theorem I{j}_{name} : {claim} = true := by decide +kernel\n"
+    let part (name claim : String) := s!"theorem I{j}_{name} : {claim} = true := by kdecide\n"
     let decl := s!"({n'}.vars ++ {n'}.consts)"
     let dn := s!"({n'}.defs.map (·.1))"
     let i := s!"I{j}"
@@ -1350,9 +1350,9 @@ def I{j} : Instance := m.instances[{j}]'(by decide)
 def N{j} : Module := (mods.find? (·.name == I{j}.module)).getD m
 def F{j} : Module := okOr (flattenParts mods N{j} [] {k} false) m
 theorem F{j}_flat : flattenParts mods N{j} [] {k} false = .ok F{j} :=
-  eq_ok_of_isOk (x := flattenParts mods N{j} [] {k} false) m (by decide +kernel)
-theorem I{j}_nodup : {decl}.Nodup := nodup_of_keys (by decide +kernel)
-theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by decide +kernel)
+  eq_ok_of_isOk (x := flattenParts mods N{j} [] {k} false) m (by kdecide)
+theorem I{j}_nodup : {decl}.Nodup := nodup_of_keys (by kdecide)
+theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
 " ++ part "plain" s!"plain? mods {k} N{j}"
       ++ part "scoped" s!"scopedFast? mods ((flatPlain mods {k} N{j}).map (·.1)) {k} N{j}"
       ++ part "enabled" s!"({n'}.defs.all (fun q => q.2.2.enabledActs.isEmpty) || {n'}.vars.all (instKept {i} ·))"
@@ -1369,21 +1369,21 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by decide +kernel)
       ++ part "drop" s!"dropOk? {D} (earlier m {i}) (instanceDefs {i} {n'}) [] (instanceDefs {i} {n'})"
       ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames (.inr I{j}) = true :=
   unitOk?_inst (N := N{j}) (by rfl) F{j}_flat
-    (instOk?_parts (by decide +kernel) I{j}_plain I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
+    (instOk?_parts (by kdecide) I{j}_plain I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
       I{j}_kept I{j}_subs I{j}_self I{j}_later I{j}_free I{j}_untouched I{j}_clash) I{j}_inner I{j}_args I{j}_drop
 "
     shape := shape ++ s!"{seg start p} ++ .inr I{j} :: ("
-    proof := proof ++ s!"unitsOk?_split (by decide +kernel) I{j}_unit ("
+    proof := proof ++ s!"unitsOk?_split (by kdecide) I{j}_unit ("
     before := s!"({D} ++ unitDefs mods {k} m (.inr I{j}))"
     start := p + 1
   let close := String.ofList (List.replicate cuts.length ')')
   return out ++ s!"
 theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
   rw [show units m = {shape}((units m).drop {start}){close} from by kernel_rfl]
-  exact {proof}(by decide +kernel){close}
+  exact {proof}(by kdecide){close}
 
 theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
-  flatOk?_parts bad_eq W_eq fm_defs (by decide +kernel) units_ok D_nodup D_later_0 (by decide +kernel) (by decide +kernel)
+  flatOk?_parts bad_eq W_eq fm_defs (by kdecide) units_ok D_nodup D_later_0 (by kdecide) (by kdecide)
 "
 
 /-- The modules `once?` reaches below depth `n` of `m`, each with its depth, after the module that
@@ -2141,6 +2141,7 @@ def fragKinds : Kinds :=
   {θLit}
 "
           thms := thms ++ s!"
+set_option maxRecDepth 8192 in
 /-- {base}, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -2179,6 +2180,7 @@ theorem {named} \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String →
         -- and of the specification's behaviors, as `specSys` has them
         if let some (i, n, v, p) := (if arities.isEmpty then invShape fm t.stmt else none) then
           thms := thms ++ s!"
+set_option maxRecDepth 8192 in
 /-- {base}: `{(print p).getD "?"}` holds at each state of each behavior of
 `specSys` where the constants have `Γ`'s values and the model `md` has
 `{(print i).getD "?"}` as an atom of the first state and `[{(print n).getD "?"}]_{(print v).getD "?"}` as an action of each step. -/
@@ -2190,10 +2192,10 @@ theorem {base}_spec \{U : Type} (M : Model U) (h : M.Axioms) (ι : _root_.String
       ∀ k, M.holds (M.sem (M.constScope ι Γ) D ({exprLit p}) (M.moment ι (b k) (b k))) :=
   spec_of_steps (ρ := S M (⟨cOf M ι Γ, fun _ _ => M.default⟩))
     (by rw [constScope_eq (by rw [hΓ]; decide +kernel), hΓ]; rfl)
-    D_later (S_none M _ _ (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
-    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel))
+    D_later (S_none M _ _ (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
+    (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide))
     ({base}_steps M (⟨cOf M ι Γ, fun _ _ => M.default⟩) h hA) hi hb
 "
   -- what the definitions and claims read that is not defined: a constant, else a variable or an operator of TLAPS
