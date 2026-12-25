@@ -255,7 +255,7 @@ class Translator:
                         if len(args) <= 1:
                     tla = self.declare(s, name, Symbol("constant"))
                     self.add(s, "constant", tla, 0)
-                    if args:
+                    if args and self.checked:   # an instanced module's constant is what is put for it
                         self.ir.assign(tla, self.literal(args[0]))
                 case ast.Assign(targets=[ast.Name(id=name)],
                                 value=ast.Call(func=ast.Name(id="instance")) as call):
