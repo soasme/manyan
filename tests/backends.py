@@ -25,6 +25,7 @@ TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm6
 FAKE = """#!/bin/sh
 printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$FAKE_OUT" ] && echo "$FAKE_OUT"
+[ -n "$FAKE_SIGNAL" ] && kill -$FAKE_SIGNAL $$
 exit ${FAKE_STATUS:-0}
 """
 RUNS = {"tlc": ["-metadir", "{tmp}", "-config", "{config}", "{module}"],
@@ -145,6 +146,9 @@ def tlc_family(m):
     for given, want in [(0, 0), (11, 11), (12, 12), (13, 13), (75, 75), (150, 150), (151, 151), (255, 255), (4, 255), (3, 255), (2, 255), (124, 255)]:
         out = m.run("-backend", "tlc-rs", "Spec", status=want, FAKE_STATUS=str(given))
         check(given == want or f"exited {given}" in out, out)
+    # a checker killed by a signal, as by the kernel when it runs out of memory, is 255 and says so (#327)
+    for sig, number in [("KILL", 9), ("SEGV", 11)]:
+        m.run("-backend", "tlc-rs", "Spec", status=255, says=[f"tlc-rs killed by signal {number}; reporting 255"], FAKE_SIGNAL=sig)
 
 
 def apalache(m):

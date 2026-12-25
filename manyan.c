@@ -52253,6 +52253,10 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
    where the checker is TLC's; any other is 255. */
 static int bk_status(const char *name, int family, int status, int deadlock) {
     static const int known[] = {0, 1, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 255};
+    if (status < 0) {   /* bk_exec's: minus the signal */
+        fprintf(stderr, "manyan: %s killed by signal %d; reporting %d\n", name, -status, MANYAN_ERROR);
+        return MANYAN_ERROR;
+    }
     if (family == 2 && status == 12 && deadlock) return MANYAN_VIOLATION_DEADLOCK;
     for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (known[i] == status) return status;
     fprintf(stderr, "manyan: %s exited %d, which has no Manyan status; reporting %d\n", name, status, MANYAN_ERROR);
@@ -52260,7 +52264,7 @@ static int bk_status(const char *name, int family, int status, int deadlock) {
 }
 
 /* argv run, its output going on as it comes; with scan, its last lines are
-   kept for the caller, in tail. The exit status, 255 for a signal. */
+   kept for the caller, in tail. The exit status, minus the signal for a signal. */
 static int bk_exec(char **argv, int scan, char tail[8192]) {
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
@@ -52291,7 +52295,7 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
     }
     int status = 0;
     if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
 }
 
 /* manyan -backend NAME[@VERSION] ARGS: ARGS as Manyan's, the checker run. */
