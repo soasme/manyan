@@ -11399,6 +11399,21 @@ static void resolve_def(Def *d, Scope *sc) {
             if (!named && module_lookup(cur_module, decl->name)) named = module_lookup(cur_module, decl->name)->def;
             int wrong = decl->kind == D_CONST && !decl->arity && named && def_arity(named) > 0;
             if (wrong) semantic_note(d->where, "Wrong number of arguments (0) given to operator '%s', \nwhich requires %d arguments.", S(decl->name), def_arity(named));
+            /* As SANY: a name the module has with arguments is not the constant
+               or variable of that name, substituted or not */
+            Sym *own = module_lookup(cur_module, decl->name);
+            if (!wrong && !decl->arity && own && def_arity(own->def)) {
+                Expr *at = NEW(Expr);
+                if (d->where) *at = *d->where;
+                if (own->def->kind == D_CONST) semantic_error(at, "Operator used with the wrong number of arguments.");
+                else semantic_error(at, "Wrong number of arguments (0) given to operator '%s', \nwhich requires %d arguments.", S(decl->name), def_arity(own->def));
+                if (!exprs[i]) {
+                    at->kind = X_NAME, at->nseg = 1, at->segs = NEW(Seg), at->segs->name = at->op = decl->name;
+                    unresolved(at);
+                    exprs[i] = at;
+                    continue;
+                }
+            }
             if (!exprs[i]) {
                 Expr *ref = NEW(Expr);
                 if (d->where) *ref = *d->where;
