@@ -67,8 +67,8 @@ The exit status is 12, an invariant is violated, as TLC's.
 Manyan reads TLC's modules and `.cfg` files. It checks invariants, action
 properties, deadlock and temporal properties under fairness, and it
 simulates. Symbolic checking (`-symbolic`) and type checking (`-typecheck`)
-follow Apalache and are experimental. `-lint` and `-fmt` check and format a
-module.
+follow Apalache and are experimental. [`-lint` and `-fmt`](docs/lint-fmt.md)
+check and format a module.
 
 ```sh
 manyan -workers auto examples/DieHard   # one worker per core
@@ -117,7 +117,7 @@ $ echo '{x \in 1..5 : x % 2 = 1}' | .lake/build/bin/manyan-sem
 - [Checking a model checker](docs/reference.md) with `manyan-sem`, whether it
   is TLC, Apalache or your own.
 - [Manyanlib](docs/manyanlib.md), the same code as a Lean library.
-- [`manyan-sem prove`](lean/README.md#a-modules-own-theorems-manyan-sem-prove),
+- [`manyan-sem prove`](docs/prove.md),
   experimental, writes a module's theorems and proofs as Lean.
 
 ### Python and embedding
@@ -170,6 +170,8 @@ crates/                     Rust crates (`manyan` and `manyan-sys`) on crates.io
 lean/, lakefile.toml        manyan-sem and Manyanlib: TLA⁺'s semantics in Lean 4, with proofs
 docs/standards/             the standards Manyan conforms to: the language, its output, type annotations
 docs/manual.md              how to use Manyan
+docs/lint-fmt.md            -lint and -fmt
+docs/prove.md               manyan-sem prove: a module's theorems in Lean
 docs/backends.md            manyan -backend: other checkers, installed and pinned
 docs/manyanlib.md           Manyanlib, the Lean library: using it from a Lean project
 docs/reference.md           checking a model checker's output with manyan-sem
