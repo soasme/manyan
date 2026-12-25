@@ -51303,17 +51303,22 @@ static Json *tl_parse(const char *text, const char *what) {
     return j;
 }
 
-/* Writes path.tmp, which a failure removes. */
+/* Writes path.tmp, of path's mode, which a failure removes. */
 static int tl_stage(const char *path, const char *text, size_t n) {
     char *tmp = tl_cat("%s.tmp", path);
     FILE *f = fopen(tmp, "wb");
-    int ok = f && fwrite(text, 1, n, f) == n;
+    struct stat st;
+    int ok = f && (stat(path, &st) || !fchmod(fileno(f), st.st_mode & 07777)) && fwrite(text, 1, n, f) == n;
     if (f && fclose(f)) ok = 0;
     if (!ok) remove(tmp);
     return ok;
 }
 
+/* A symlinked path (a manifest shared by projects) is written through. */
 static void tl_save(const char *path, const char *text, size_t n) {
+    struct stat st;
+    char real[PATH_MAX];
+    if (!lstat(path, &st) && S_ISLNK(st.st_mode) && realpath(path, real)) path = real;
     if (!tl_stage(path, text, n) || rename(tl_cat("%s.tmp", path), path)) tl_die("cannot write %s", path);
 }
 

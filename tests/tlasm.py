@@ -376,6 +376,22 @@ def unknown_fields(manyan, base):
     check({k: got[k] for k in extra} == extra, f"the manifest's unknown fields: {got}")
 
 
+def kept_link_and_mode(manyan, base):
+    """A rewritten manifest keeps its symlink and its permissions."""
+    base.mkdir()
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib")}, "v1.0.0")
+    p = Project(manyan, base, "p")
+    shared = base / "shared.json"
+    shared.write_text(json.dumps({"tlasm": 1, "dependencies": {}}))
+    shared.chmod(0o600)
+    (p.dir / "tlasm.json").symlink_to("../shared.json")
+    p.run("-add", lib.url)
+    check((p.dir / "tlasm.json").is_symlink(), "the manifest's symlink was replaced")
+    check(json.loads(shared.read_text())["dependencies"], "the shared manifest was not written")
+    check(shared.stat().st_mode & 0o7777 == 0o600, f"the manifest's mode: {oct(shared.stat().st_mode)}")
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -491,7 +507,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, full_disk, locked_tag, unknown_fields, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, full_disk, locked_tag, unknown_fields, kept_link_and_mode, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:
