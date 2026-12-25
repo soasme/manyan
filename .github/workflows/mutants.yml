@@ -1,25 +1,60 @@
-# make mutants-sem, by hand: each mutant of lean/ (tests/ref_mutants.py) built
-# and run against tests/ref, in 4 shards. A release whose lean/ changed since
-# the last runs it on the release branch; the logs are kept as artifacts.
+# make mutants-sem: each mutant of lean/ (tests/ref_mutants.py) built and run
+# against tests/ref, in 4 shards, the logs kept as artifacts. Every Monday it
+# runs them all. By hand it runs only the mutants of the lean/ files that differ
+# from `since`, a ref (the last release tag if empty); "all" runs every one. On
+# a release-* branch, empty means all: a release runs every mutant. A shard with
+# no mutant to run does not start.
 name: mutants
 
 on:
+  schedule:
+    - cron: "23 4 * * 1"
   workflow_dispatch:
+    inputs:
+      since: { description: "ref: only the mutants of the lean/ files changed since it; all: every mutant", default: "" }
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      since: ${{ steps.p.outputs.since }}
+      shards: ${{ steps.p.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: p
+        env:
+          SINCE: ${{ inputs.since }}
+        run: |
+          since=$SINCE
+          if [ -z "$since" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [[ "$GITHUB_REF_NAME" != release-* ]]; then
+            since=$(git describe --tags --abbrev=0 --match 'v*')
+          fi
+          [ "$since" = all ] && since=""
+          shards=()
+          for i in 0 1 2 3; do
+            [ "$(MUTANTS_COUNT=1 MUTANTS_SINCE=$since MUTANTS_SHARD=$i/4 python3 tests/ref_mutants.py)" -gt 0 ] && shards+=($i)
+          done
+          echo "since=$since" >> "$GITHUB_OUTPUT"
+          echo "shards=$(IFS=,; echo "[${shards[*]}]")" >> "$GITHUB_OUTPUT"
+          echo "since=${since:-all}, shards=[${shards[*]}]"
+
   sem:
+    needs: plan
+    if: needs.plan.outputs.shards != '[]'
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: leanprover/lean-action@v1
         with:
           test: false
-      - run: MUTANTS_SHARD=${{ matrix.shard }}/4 make mutants-sem 2>&1 | tee mutants.log; exit ${PIPESTATUS[0]}
+      - run: MUTANTS_SINCE=${{ needs.plan.outputs.since }} MUTANTS_SHARD=${{ matrix.shard }}/4 make mutants-sem 2>&1 | tee mutants.log; exit ${PIPESTATUS[0]}
         shell: bash
       - if: always()
         uses: actions/upload-artifact@v4
