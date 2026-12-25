@@ -1,0 +1,19 @@
+Error: Attempted to check equality of the set {1, 2, 3} with the value:
+Nat
+While working on the initial state:
+scores = <<30, 45, 60>>
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 4, column 9 to line 4, column 31 in function_set_domain_nat
+1. Line 6, column 10 to line 6, column 60 in function_set_domain_nat
+2. Line 6, column 38 to line 6, column 60 in function_set_domain_nat
+3. Line 6, column 49 to line 6, column 60 in function_set_domain_nat
+
+Reason:
+Attempted to check equality of the set {1, 2, 3} with the value:
+Nat
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
