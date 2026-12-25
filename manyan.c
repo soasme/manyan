@@ -35916,7 +35916,10 @@ static void tf_ht_insert(TF *t) {
     tf_ht[j] = t;
 }
 
+static unsigned long tf_nonconstants;   /* the atoms, [] and <> made or found */
+
 static TF *tf_new(int op, TF *a, TF *b) {
+    tf_nonconstants += op != TF_AND && op != TF_OR && op != TF_TRUE && op != TF_FALSE;
     if (op == TF_AND || op == TF_OR) {   /* TLC simplifies a junction with a constant */
         int unit = op == TF_AND ? TF_TRUE : TF_FALSE;
         if (a->op == unit) return b;
@@ -36192,6 +36195,14 @@ static int over_empty(Expr *e, Ctx c) {
     return 0;
 }
 
+/* t, the translation of the Boolean operator e, whose operands made no node
+   but constants since `made`.  As TLC, it then asks e's level bound, which
+   counts an IF's untaken branch: past a state's, the whole of e is an
+   action. */
+static TF *tf_whole(TF *t, unsigned long made, Expr *e, Ctx c, int neg) {
+    return !strict && tf_nonconstants == made && level_in_bound(e, c) >= 2 ? tf_atom(e, c, neg) : t;
+}
+
 static TF *to_tf(Expr *e, Ctx c, int neg) {
     if (e->kind == X_LET) return to_tf(e->args[0], temporal_let(e, c), neg);
     /* -+->, which TLC cannot handle: as the property or a Boolean part of it,
@@ -36217,6 +36228,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         }
         if (e->kind != X_IF && !over_empty(e, c)) return tf_atom(e, c, neg);
     }
+    unsigned long made = tf_nonconstants;
     switch (e->kind) {
     case K_CALL: {
         Def *d = e->def->replacement ? e->def->replacement : e->def;
@@ -36242,9 +36254,12 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         int op = (e->kind == K_AND) != neg ? TF_AND : TF_OR;
         TF *t = to_tf(e->args[0], c, neg);
         for (int i = 1; i < e->n; i++) t = tf_new(op, t, to_tf(e->args[i], c, neg));
-        return t;
+        return tf_whole(t, made, e, c, neg);
     }
-    case K_NOT: return to_tf(e->args[0], c, !neg);
+    case K_NOT: {
+        TF *t = to_tf(e->args[0], c, !neg);
+        return tf_whole(t, made, e, c, neg);
+    }
     case X_IF: {
         /* As TLC, a guard that evaluates without a state chooses its branch,
            at any level, which ends a recursion; else IF p THEN A ELSE B is
@@ -36261,11 +36276,11 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         int conj = neg ? TF_OR : TF_AND, disj = neg ? TF_AND : TF_OR;
         TF *then = tf_new(conj, to_tf(e->args[0], c, neg), to_tf(e->args[1], c, neg));
         TF *other = tf_new(conj, to_tf(e->args[0], c, !neg), to_tf(e->args[2], c, neg));
-        return tf_new(disj, then, other);
+        return tf_whole(tf_new(disj, then, other), made, e, c, neg);
     }
     case K_IMPLIES: {
         TF *a = to_tf(e->args[0], c, !neg), *b = to_tf(e->args[1], c, neg);
-        return tf_new(neg ? TF_AND : TF_OR, a, b);
+        return tf_whole(tf_new(neg ? TF_AND : TF_OR, a, b), made, e, c, neg);
     }
     case K_EQUIV: {
         if (!strict) break;   /* TLC cannot handle it */
@@ -36326,7 +36341,7 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         }
         for_bindings(e->bounds, e->nb, c, NULL, tf_bound_fn, &d);
         eval_restore(es);
-        return d.acc ? d.acc : tf_new(d.op == TF_AND ? TF_TRUE : TF_FALSE, NULL, NULL);
+        return d.acc ? tf_whole(d.acc, made, e, c, neg) : tf_new(d.op == TF_AND ? TF_TRUE : TF_FALSE, NULL, NULL);
     }
     default: break;
     }
@@ -49262,7 +49277,7 @@ static void reset_check(void) {
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
     Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
-    Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
+    Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(first_error); Z(first_error_open); Z(first_error_expr); Z(ir_mod); Z(ir_section); Z(ir_depth); Z(ir_outside); Z(ir_proving);

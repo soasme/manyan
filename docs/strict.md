@@ -274,6 +274,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 40 | An invariant, POSTCONDITION or property with `TLCSet` or `SubBag` and no variable † | not a constant: no worker to set a register for, and the names `SubBag` binds are taken for variables | as TLC | a constant | it has no variable; #310 |
 | 43 | A property no behavior can violate: a valid one, `\A` over `{}`, or a `Spec` with a `FALSE` conjunct † | "Temporal formula is a tautology", exit 77 | as TLC | holds | every behavior satisfies it; #375 |
 | 42 | A finite counterexample, where a property fails to evaluate in a state found before it is reported † | the evaluation error | as TLC | the violation | no later state changes it; #248 |
+| 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's
@@ -504,16 +505,6 @@ table's order. Where it says "Manyan" alone, it means the default.
   cycle one the fairness allows. With a constraint, or `-simulate`, which
   cut the graph and may leave no fair behavior in it, `-strict` checks
   them as TLC does: on each state and step found, the fairness left out.
-
-### An open difference that is not in `-strict`
-
-[#222](https://github.com/soasme/manyan/issues/222), open, reports a
-property that TLC refuses ("Temporal formulas containing actions must be of
-forms...") where Manyan gives a verdict, with or without `-strict`: a
-formula with an action that the constants remove, such as
-`~(IF FALSE THEN []FALSE ELSE FALSE)` beside a property that otherwise
-passes. Whether Manyan refuses as TLC does, or the case joins the list
-above, is not decided. It is not counted in the table.
 
 ## When to use it
 
