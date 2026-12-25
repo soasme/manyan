@@ -1,9 +1,8 @@
 ---- MODULE back_symmetric_step ----
 \* options: -strict
 \* semantics: TLC prints the cycle at (a :> 0 @@ b :> 1) as stuttering there, which SF_f(Next) rules out, and so finds Prop0 violated too
-\* Under symmetry the cycle is the step of (a :> 0 @@ b :> 1) to
-\* (a :> 1 @@ b :> 0), a state with its fingerprint: the lasso goes back
-\* to it by that step, which Prop0 holds on.
+\* The cycle goes between (a :> 0 @@ b :> 1) and (a :> 1 @@ b :> 0), both
+\* kept, as without the symmetry: Prop0 holds on it.
 EXTENDS Naturals, TLC
 CONSTANT P
 VARIABLE f

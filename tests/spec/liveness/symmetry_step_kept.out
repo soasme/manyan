@@ -1,4 +1,4 @@
-Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+Warning: -strict checks temporal properties without SYMMETRY, on every state: up to as many times more states as there are permutations, in as much more time and memory.
 (Use the -nowarning option to disable this warning.)
 Finished computing initial states: 1 distinct state generated.
 Error: Temporal property Prop was violated.
@@ -9,10 +9,16 @@ State 1: <Initial predicate>
 f = (a :> 0 @@ b :> 0)
 
 State 2: <Next line 11, col 25 to line 11, col 77 of module symmetry_step_kept>
+f = (a :> 1 @@ b :> 0)
+
+State 3: <Next line 11, col 25 to line 11, col 77 of module symmetry_step_kept>
 f = (a :> 0 @@ b :> 1)
 
-Back to state 2: <Next line 11, col 25 to line 11, col 77 of module symmetry_step_kept>
+State 4: <Next line 11, col 25 to line 11, col 77 of module symmetry_step_kept>
+f = (a :> 1 @@ b :> 0)
 
-7 states generated, 2 distinct states found, 0 states left on queue.
+Back to state 3: <Next line 11, col 25 to line 11, col 77 of module symmetry_step_kept>
+
+9 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
 exit 13

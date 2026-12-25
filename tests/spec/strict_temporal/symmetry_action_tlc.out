@@ -1,0 +1,4 @@
+Warning: Declaring symmetry during liveness checking is dangerous. It might cause TLC to miss violations of the stated liveness properties. Please check liveness without symmetry defined.
+(Use the -nowarning option to disable this warning.)
+Error: Temporal formulas containing actions must be of forms <>[]A or []<>A.
+exit 255
