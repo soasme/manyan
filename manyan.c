@@ -19814,6 +19814,28 @@ static uint64_t *perm_hashes_kept;
 static uint64_t *fp_fps, *fp_vh;
 static Value **fp_last;
 static unsigned *fp_last_resets;
+/* Whether v holds a function or a sequence with values of different kinds,
+   which TLC may fail to compare with a permutation of it (model values it
+   compares with any). */
+static int mixed_range(Value *v) {
+    if (v->kind == V_SET) {
+        for (int i = 0; i < v->n; i++) if (mixed_range(v->u.set.elems[i])) return 1;
+        return 0;
+    }
+    if (v->kind != V_TUPLE && v->kind != V_FCN) return 0;
+    int kind = -1;
+    for (int i = 0; i < v->n; i++) {
+        Value *x = v->u.fcn.vals[i];
+        if (mixed_range(x)) return 1;
+        if (x->kind == V_MODEL || v->made == MADE_RECORD) continue;
+        int k = x->kind == V_INTERVAL || x->kind == V_LAZY ? V_SET : x->kind == V_FCN || x->kind == V_LAMBDA ? V_TUPLE : x->kind;
+        if (kind >= 0 && k != kind) return 1;
+        kind = k;
+    }
+    return 0;
+}
+static int sym_compares;   /* such a value was permuted: the states are compared too, as TLC */
+
 static uint64_t fingerprint(Value **st, int64_t level) {
     if (view_expr) return value_hash(view_of(nsymmetry ? least_permutation(st) : st, level));
     uint64_t h = 0;
@@ -19841,6 +19863,7 @@ static uint64_t fingerprint(Value **st, int64_t level) {
             if (kept[0] == same && same) memcpy(h, kept + 1, sizeof(uint64_t) * (size_t)nsymmetry);
             else {
                 if (!permuted_hashes(st[i], h, 0, 0)) for (int p = 0; p < nsymmetry; p++) h[p] = same;
+                else if (!sym_compares) sym_compares = mixed_range(st[i]);
                 kept[0] = same;
                 memcpy(kept + 1, h, sizeof(uint64_t) * (size_t)nsymmetry);
             }
@@ -19851,6 +19874,7 @@ static uint64_t fingerprint(Value **st, int64_t level) {
     }
     uint64_t best = fp_fps[0];
     for (int p = 1; p < nsymmetry; p++) if (fp_fps[p] < best) best = fp_fps[p];
+    if (sym_compares) least_permutation(st);   /* for its error */
     return best;
 }
 
@@ -49200,7 +49224,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
