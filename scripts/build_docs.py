@@ -31,10 +31,12 @@ ECOSYSTEM = [
     ("Manyan", "https://manyan.julin.ai/", True),
 ]
 TABS = [
-    ("get-started", "Get Started", "index.html"),
-    ("manual", "Manual", "manual/building/index.html"),
+    ("start", "Start", "index.html"),
+    ("check", "Check specs", "manual/running/index.html"),
+    ("tools", "Tools", "manual/backends/index.html"),
+    ("proofs", "Proofs", "reference/manyan-sem/index.html"),
+    ("python", "Python", "manual/library/index.html"),
     ("reference", "Reference", "reference/standard/index.html"),
-    ("benchmarks", "Benchmarks", "benchmarks/index.html"),
     ("playground", "Playground", "playground/index.html"),
 ]
 # The pages of the site before this one, each sent on to its page here
@@ -726,6 +728,9 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; text-decoration:
 .layout.wide { grid-template-columns: 236px minmax(0, 1fr); }
 .layout.wide .content-inner { max-width: none; }
 
+@media (max-width: 1200px) {
+  .top-nav .nav-sep, .top-nav a.eco-link { display: none; }
+}
 @media (max-width: 1120px) {
   .layout { grid-template-columns: 224px minmax(0, 1fr); }
   .toc-col { display: none; }
@@ -1285,7 +1290,7 @@ def build(out_dir: Path) -> None:
 
     # llms-full.txt: the user-facing docs in one file
     full_parts = [f"# {NAME} ({version})", "", f"> {TAGLINE}", "", f"Website: {SITE_URL}/", f"Repository: {REPO}", ""]
-    for rel in ["manual.md", "std.md", "apalache-gaps.md", "benchmark.md"]:
+    for rel in ["manual.md", "strict.md", "backends.md", "tlasm.md", "manyanlib.md", "std.md", "apalache-gaps.md", "benchmark.md"]:
         text = (ROOT / "docs" / rel).read_text(encoding="utf-8").strip()
         full_parts.extend(["---", "", f"<!-- source: docs/{rel} -->", "", text, ""])
     (out_dir / "llms-full.txt").write_text("\n".join(full_parts), encoding="utf-8")
