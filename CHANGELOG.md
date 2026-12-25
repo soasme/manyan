@@ -3,6 +3,8 @@ Unreleased:
 - With `-dfid -continue`, an action property that fails to evaluate exits 255, as TLC does, not 13 (#779).
 2026-12-26 0.36.1:
 
+- A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
+  could not determine whether it contains all state variables (#417).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
