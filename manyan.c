@@ -20761,6 +20761,16 @@ static void initial_error(Value **st, const char *text) {
     end_message(2102);
 }
 
+/* TLC writes its trace spec after an error, and its Java method for that
+   fails on a state that lacks a variable. */
+static void print_trace_silent_crash(void) {
+    message(2405, M_ERROR, "Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n%s",
+            exception_line("Attempted to apply the operator overridden by the Java method\n"
+                           "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,\n"
+                           "but it produced the following error:\n"
+                           "Cannot invoke \"tlc2.value.impl.Value.fingerPrint(long)\" because \"this.values[i]\" is null"));
+}
+
 static void print_initial_error(Value **st) {
     Buf b = {0};
     error_text(&b, 1);
@@ -27681,7 +27691,11 @@ static void print_unspecified(Value **st) {
 
 static int init_emit(void) {
     for (int i = 0; i < nvars; i++)
-        if (!succ[i]) fail("The variable %s was not assigned a value by the initial predicate.", S(vars[i]->name));
+        if (!succ[i]) {
+            initial_error(succ, "current state is not a legal state\n");
+            print_trace_silent_crash();
+            stop(MANYAN_ERROR);
+        }
     generated++;
     Value **st = NEWN(Value *, nvars);
     memcpy(st, succ, sizeof(Value *) * (size_t)nvars);
@@ -32626,11 +32640,7 @@ static int sim_run(const ManyanOptions *o) {
                         return post ? post : MANYAN_FAILURE_EVAL;
                     }
                     sim_summary();
-                    message(2405, M_ERROR, "Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n%s",
-                            exception_line("Attempted to apply the operator overridden by the Java method\n"
-                                           "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,\n"
-                                           "but it produced the following error:\n"
-                                           "Cannot invoke \"tlc2.value.impl.Value.fingerPrint(long)\" because \"this.values[i]\" is null"));
+                    print_trace_silent_crash();
                     return MANYAN_FAILURE_EVAL;
                 }
                 States *b = sim_behavior(trace, sim_failed ? sim_checked : NULL, cur_action);
@@ -34471,6 +34481,8 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
         return;
     }
     if (spec && constant_conjunct(e, call, "spec")) return;
+    if (spec && e->kind == K_DECL && e->def->kind == D_VAR)
+        config_error("The operator %s, which equals %s,\ncannot be used as a spec", S(e->def->name), loc_str(e->def->where));
     Def *d = named_def(e);
     if (!d || expr_level(d->body) > 1) e = unfold(e);   /* as TLC, an initial predicate kept whole */
     if (e->kind == K_AND && eval_depth < 5000) {   /* as unfold */
