@@ -50438,6 +50438,7 @@ static Json *json_parse(const char **p, int depth) {
             char e = **p;
             if (e == '\\') {
                 e = *++*p;
+                if (!e) return NULL;   /* a backslash ends the text */
                 if (e == 'u') {   /* UTF-8 of a code point, a pair of surrogates one */
                     int u = json_hex4(*p + 1);
                     if (u < 0) return NULL;
