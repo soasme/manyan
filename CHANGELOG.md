@@ -1,5 +1,8 @@
 Unreleased:
 
+- manyan-sem prove: a fact the kernel finds false in the proof of a flattened
+  module or of `<Thm>_spec` is left open as `sorry`, so Paxos/Voting builds,
+  where it stopped with errors (#178).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).

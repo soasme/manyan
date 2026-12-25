@@ -1070,7 +1070,7 @@ theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
   have G0_Two_10 : M.WF (M.den (S M c) (.op "Step" [.name "t"])) (M.den (S M c) (.name "vars")) b := by
     rw [den_elem (ρ := S M c) (ρ0 := S M c) (y := "p") (t := "t") (a := .op "Step" [.name "p"]) (a' := .op "Step" [.name "t"]) (by simp [Expr.renameTo, Expr.rename]) (const_t M c) (fun _ _ _ => rfl) (by decide +kernel) (by decide +kernel) (by decide +kernel),
       den_skip (y := "p") (w := .exp fun _ => c.val "t") (e := .name "vars") (by decide +kernel)]
-    exact F0 (c.val "t") (mem_const (const_t M c) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) (S_none M c "\\in" (by decide +kernel)) h_Two_10)
+    exact F0 (c.val "t") (mem_const (const_t M c) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) (S_none M c "\\in" (by decide +kernel)) h_Two_10)
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Two_11 h_Two_12 h_Two_13 b Hb G0_Two_10 k hk
 
 /-- Two, of its steps, in the module's definitions. -/
@@ -1121,6 +1121,7 @@ def fragKinds : Kinds :=
     sets := fun x => ([] : List _root_.String).contains x
     recs := fun x => ([] : List _root_.String).contains x }
 
+set_option maxRecDepth 8192 in
 /-- Two, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1246,7 +1247,7 @@ theorem Lit_qed {U : Type} (M : Model U) (c : Consts U)
   have G0_Lit_10 : M.WF (M.den (S M c) (.op "Set" [.int 1, .int 0])) (M.den (S M c) (.name "n")) b := by
     rw [den_lit (ρ := S M c) (y := "p") (o := "Set") (t := .int 1) (u := M.ofInt (1)) (args := [.name "p", .int 0]) (a' := .op "Set" [.int 1, .int 0]) (by simp [litArg]) rfl (fun _ => by rw [Model.den]) (by decide +kernel) (by decide +kernel),
       den_skip (y := "p") (w := .exp fun _ => M.ofInt (1)) (e := .name "n") (by decide +kernel)]
-    exact F0 (M.ofInt (1)) (mem_lit (t := .int 1) (u := M.ofInt (1)) (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) (S_none M c "\\in" (by decide +kernel)) h_Lit_10)
+    exact F0 (M.ofInt (1)) (mem_lit (t := .int 1) (u := M.ofInt (1)) (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) (S_none M c "\\in" (by decide +kernel)) h_Lit_10)
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Lit_11 h_Lit_12 h_Lit_13 b Hb G0_Lit_10 k hk
 
 /-- Lit, of its steps, in the module's definitions. -/
@@ -1280,6 +1281,7 @@ theorem Lit_holds {U : Type} (M : Model U) (c : Consts U)
   (.op "Set" [.name "p", .int 0]), .name "n"]) (by decide +kernel), sem_eq M c (.op "{}" [.int 1, .int 2]) (by decide +kernel), sem_eq M c (.op "\\notin" [.int 1, .name "n"]) (by decide +kernel), sem_eq M c (.op "\\in" [.int 1, .name "n"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Lit_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Lit, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
@@ -1416,7 +1418,7 @@ theorem Str_qed {U : Type} (M : Model U) (c : Consts U)
   have G0_Str_10 : M.WF (M.den (S M c) (.op "Set" [.str "a", .int 0])) (M.den (S M c) (.name "n")) b := by
     rw [den_lit (ρ := S M c) (y := "p") (o := "Set") (t := .str "a") (u := M.str "a") (args := [.name "p", .int 0]) (a' := .op "Set" [.str "a", .int 0]) (by simp [litArg]) rfl (fun _ => by rw [Model.den]) (by decide +kernel) (by decide +kernel),
       den_skip (y := "p") (w := .exp fun _ => M.str "a") (e := .name "n") (by decide +kernel)]
-    exact F0 (M.str "a") (mem_lit (t := .str "a") (u := M.str "a") (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by decide +kernel)) (S_none M c "\\in" (by decide +kernel)) h_Str_10)
+    exact F0 (M.str "a") (mem_lit (t := .str "a") (u := M.str "a") (by rw [Model.den]) (by unfold S; exact statePred_of_scope (constsScope_state _ _ _) (by kdecide)) (S_none M c "\\in" (by decide +kernel)) h_Str_10)
   exact wf1 M c (by decide +kernel) (by decide +kernel) h_Str_11 h_Str_12 h_Str_13 b Hb G0_Str_10 k hk
 
 /-- Str, of its steps, in the module's definitions. -/
@@ -1450,6 +1452,7 @@ theorem Str_holds {U : Type} (M : Model U) (c : Consts U)
   (.op "Set" [.name "p", .int 0]), .name "n"]) (by decide +kernel), sem_eq M c (.op "{}" [.str "a", .str "b"]) (by decide +kernel), sem_eq M c (.op "\\notin" [.str "a", .name "n"]) (by decide +kernel), sem_eq M c (.op "\\in" [.str "a", .name "n"]) (by decide +kernel)]
   simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using Str_steps M c h hA
 
+set_option maxRecDepth 8192 in
 /-- Str, of the formula `toLtl` writes of it in a context of the module's
 definitions, its constants of any values `v`: each behavior satisfies it,
 its atoms read as the checker's `atomIn` has them, the constants the same
