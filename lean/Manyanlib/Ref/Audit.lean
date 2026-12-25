@@ -33,6 +33,7 @@ import Manyanlib.Ref.Validate
 import Manyanlib.Ref.Spec.Models
 import Manyanlib.Ref.Spec.Fresh
 import Manyanlib.Ref.Spec.Apart
+import Manyanlib.Ref.Spec.Count
 import Manyanlib.Ref.Spec.Undefined
 import Manyanlib.Ref.Spec.Den
 import Manyanlib.Ref.Spec.Flatten
@@ -183,6 +184,9 @@ namespace Manyanlib.Ref
 -- Each state ref enumerates, and each of a run its search finds, has values every model has
 -- (`Manyanlib/Ref/Spec/Complete.lean`).
 #assert_axioms Spec.Model.genStates_ok Spec.Model.run_ok
+-- Where `=` finds each two states the search counts apart, they are distinct states in every model, so
+-- the count is the number of distinct states there (`Manyanlib/Ref/Spec/Count.lean`).
+#assert_axioms Spec.Model.stateOf_ne Spec.Model.nodup_stateOf Spec.Model.states_distinct
 -- Where ref says `undefined`, the axioms leave the value open: of `<<>>[n]`, two models of them differ
 -- (`Manyanlib/Ref/Spec/Undefined.lean`).
 #assert_axioms Spec.apply_open
