@@ -35892,6 +35892,7 @@ typedef struct TF {
     Expr *atom;        /* TF_ATOM: a predicate, negated when neg */
     Ctx c;
     int neg, action;   /* action: the predicate relates a state to its successor */
+    int twice;         /* TF_ATOM, of its slot's first: TLC evaluates the ENABLED it is twice, as it sets TLCSet */
     int index;         /* TF_EVENTUALLY: its acceptance set; TF_ATOM: its cache slot */
     int id;            /* unique id for canonical tableau hashing */
     struct TF *next;   /* ()this, once made */
@@ -35954,6 +35955,19 @@ static void tf_ht_insert(TF *t) {
 
 static unsigned long tf_nonconstants;   /* the atoms, [] and <> made or found */
 
+/* The ENABLED atoms of t that TLC evaluates twice in a state, as it checks
+   them for a <>[]: in the first of their slot, which every atom of it reads. */
+static int has_enabled(const Expr *e) {
+    if (e->kind == K_ENABLED) return 1;
+    for (int i = 0; i < e->n; i++) if (e->args[i] && has_enabled(e->args[i])) return 1;
+    return 0;
+}
+
+static void mark_twice(TF *t) {
+    if (t->op == TF_ATOM && has_enabled(t->atom)) atoms[t->index]->twice = 1;
+    else if (t->op == TF_AND || t->op == TF_OR) mark_twice(t->a), mark_twice(t->b);
+}
+
 static TF *tf_new(int op, TF *a, TF *b) {
     tf_nonconstants += op != TF_AND && op != TF_OR && op != TF_TRUE && op != TF_FALSE;
     if (op == TF_AND || op == TF_OR) {   /* TLC simplifies a junction with a constant */
@@ -35984,6 +35998,7 @@ static TF *tf_new(int op, TF *a, TF *b) {
         eventualities[neventualities++] = t;
     }
     if (!tf_no_intern && op != TF_ATOM) tf_ht_insert(t);
+    if (op == TF_EVENTUALLY && a->op == TF_ALWAYS) mark_twice(a->a);
     return t;
 }
 
@@ -36342,8 +36357,11 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         FairParts parts = fairness_parts(e);
         Expr *angle = parts.angle, *en = parts.enabled;
         if (e->kind == X_WF) {
-            if (!neg)
-                return tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, tf_new(TF_OR, tf_atom(en, c, 1), tf_atom(angle, c, 0)), NULL), NULL);
+            if (!neg) {   /* TLC checks its ENABLED as it does <>[]ENABLED => []<>A's */
+                TF *off = tf_atom(en, c, 1);
+                mark_twice(off);
+                return tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, tf_new(TF_OR, off, tf_atom(angle, c, 0)), NULL), NULL);
+            }
             return tf_new(TF_EVENTUALLY, tf_new(TF_ALWAYS, tf_new(TF_AND, tf_atom(en, c, 0), tf_atom(angle, c, 1)), NULL), NULL);
         }
         if (!neg) {   /* built only so: its eventualities are the tableau's */
@@ -36888,7 +36906,9 @@ static int holds_from(Expr *e, Ctx c, int s, Value **next) {
 static int holds_at(TF *t, int s, Value **next) {
     int saved = live_expanded;
     live_expanded = s;
+    unsigned long sets = tlcsets;
     int v = holds_from(t->atom, t->c, s, next);
+    if (atoms[t->index]->twice && tlcsets != sets) holds_from(t->atom, t->c, s, next);   /* TLC's second, whose value it keeps for the other check */
     live_expanded = saved;
     return v;
 }
