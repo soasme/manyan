@@ -35849,6 +35849,8 @@ static int setup_model(void) {
         }
         if (module_stray) config_error("In the configuration file, the identifier %s does not appear in the specification.", S(module_stray));
         if (no_module) config_error("In the configuration file, the module name %s is not a module in the specification.", S(no_module));
+        /* as TLC, before it looks up the invariants, INIT and the rest */
+        for (int i = 0; i < nfinished; i++) evaluate_constants(finished[i]);
     }
     for (int i = 0; i < ncfg; i++) {
         CfgItem *it = &cfg[i];
@@ -49918,7 +49920,6 @@ static int check_model(const ManyanOptions *o) {
         config_error("-strict checks \\EE by model checking, not with -simulate, -symbolic or -dfid.");
     if (validating) check_deadlock = 0;   /* the trace may end anywhere */
 
-    for (int i = 0; i < nfinished; i++) evaluate_constants(finished[i]);
     starting = 0;
     started = time(NULL);
     simulating = o->simulate;   /* the assumptions see a simulation's TLCGet */

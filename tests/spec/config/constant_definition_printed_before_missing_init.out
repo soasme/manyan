@@ -1,0 +1,4 @@
+0  1
+Error: The initial predicate Init specified in the configuration file
+is not defined in the specification.
+exit 151
