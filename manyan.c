@@ -53637,6 +53637,7 @@ static BkList bk_index(const char *release) {
     Json *j = p ? json_parse(&p, 0) : NULL, *a = json_get(j, "artifacts");
     if (!j || !a || a->kind != 'a' || !json_str(j, "release")) bk_die("%s is not a release index", url);
     l.release = xstrdup(json_str(j, "release"));
+    if (!bk_word(l.release)) bk_die("%s has a bad release", url);   /* written into installed.json and a pin */
     for (int i = 0; i < a->n; i++) {
         Json *e = a->v[i];
         const char *c = json_str(e, "checker"), *v = json_str(e, "version"), *t = json_str(e, "target"), *u = json_str(e, "url"), *s = json_str(e, "sha256");

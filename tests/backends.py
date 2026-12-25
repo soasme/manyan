@@ -263,6 +263,8 @@ def refused_downloads(m):
     m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
     m.index(dict(good, sha256="abc"))
     m.run("-backend-install", "tlc@1.0.0", status=255, says=["bad entry for tlc"])
+    m.index(good, release='2026"x')   # would leave installed.json no JSON (#638)
+    m.run("-backend-install", "tlc@1.0.0", status=255, says=["has a bad release"])
     check(not (m.home / "backends/tlc").exists() and m.leftovers() == [], f"left behind: {list(m.home.rglob('*'))}")
     # a directory with no installed.json is no install, odd_names, as one a crash leaves
     half = m.home / f"backends/tlc/5.0.0-{TARGET}/tlc/bin"
