@@ -12,19 +12,95 @@ namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
 variable {U : Type _} {M : Model U}
 
+/-- Of a definition: it is in `D`, with no parameter `D` names. -/
+def onceB? (D : List (_root_.String × List _root_.String × Expr)) (q : _root_.String × List _root_.String × Expr) : Bool :=
+  hasDef? D q && q.2.1.all fun y => !(D.map (·.1)).contains y
+
+/-- Of a definition: each name of `D` it mentions, `own` has. -/
+def onceC? (D : List (_root_.String × List _root_.String × Expr)) (own : List _root_.String)
+    (q : _root_.String × List _root_.String × Expr) : Bool :=
+  (allNames q.2.2).all fun y => own.contains y || !(D.map (·.1)).contains y || !mentions? y q.2.2
+
+/-- What `once?` checks of `m` alone, not of what it extends. -/
+def onceHere? (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) (n : _root_.Nat) (m : Module) : Bool :=
+  laterUses? m.defs && m.defs.all (onceB? D) && m.defs.all (onceC? D ((flatPlain mods n m).map (·.1)))
+
 /-- Whether module `m` and each it extends have their definitions in `D`,
 none using one after it, none with a parameter `D` names, and none naming
 a definition of `D` from a module it does not extend. -/
 def once? (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Module → Bool
   | 0, _ => false
   | n + 1, m =>
-      let own := (flatPlain mods (n + 1) m).map (·.1)
-      laterUses? m.defs &&
-      m.defs.all (fun q => hasDef? D q && q.2.1.all fun y => !(D.map (·.1)).contains y) &&
-      ((D.map (·.1)).filter (!own.contains ·)).all (fun y => m.defs.all fun q => !mentions? y q.2.2) &&
+      onceHere? mods D (n + 1) m &&
       m.extends_.all fun x => match mods.find? (·.name == x) with
         | some e => once? mods D n e
         | none => true
+
+/-- Each module `m` extends that `mods` has is in `L` at depth `n`. -/
+def onceKids? (mods : List Module) (L : List (_root_.Nat × _root_.String)) (n : _root_.Nat) (m : Module) : Bool :=
+  m.extends_.all fun y => (mods.find? (·.name == y)).isNone || L.contains (n, y)
+
+/-- `once?` holds of every module `mods` has under a name, at a depth, of `L`. -/
+def OnceIn (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) (L : List (_root_.Nat × _root_.String)) : Prop :=
+  ∀ p ∈ L, ∀ e, mods.find? (·.name == p.2) = some e → once? mods D p.1 e = true
+
+theorem once?_of_kids {mods : List Module} {D : List (_root_.String × List _root_.String × Expr)} {L : List (_root_.Nat × _root_.String)}
+    {n : _root_.Nat} {m : Module} (hh : onceHere? mods D (n + 1) m = true) (hk : onceKids? mods L n m = true)
+    (hL : OnceIn mods D L) : once? mods D (n + 1) m = true := by
+  simp only [once?, onceHere?, onceKids?, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at hh hk ⊢
+  refine ⟨hh, fun x hx => ?_⟩
+  split
+  · next e hf =>
+    rcases hk x hx with h | h
+    · simp [hf] at h
+    · exact hL _ h e hf
+  · rfl
+
+/-- The definitions of the module `mods` has under the name `x`. -/
+def modDefs (mods : List Module) (x : _root_.String) : List (_root_.String × List _root_.String × Expr) :=
+  ((mods.find? (·.name == x)).map (·.defs)).getD []
+
+/-- The names its definitions flatten to, at depth `n`. -/
+def modOwn (mods : List Module) (n : _root_.Nat) (x : _root_.String) : List _root_.String :=
+  match mods.find? (·.name == x) with
+  | some e => (flatPlain mods n e).map (·.1)
+  | none => []
+
+/-- Each module the one named `x` extends that `mods` has is in `L` at depth `n`. -/
+def onceKidsOf? (mods : List Module) (L : List (_root_.Nat × _root_.String)) (n : _root_.Nat) (x : _root_.String) : Bool :=
+  match mods.find? (·.name == x) with
+  | some e => onceKids? mods L n e
+  | none => false
+
+/-- `P` of each of `l` from the `i`th: one at a time, each a kernel check of its own. -/
+theorem all_at {α : Type _} {P : α → Bool} {l : List α} {i : _root_.Nat} (h : (l[i]?).all P = true)
+    (h' : (l.drop (i + 1)).all P = true) : (l.drop i).all P = true := by
+  by_cases hi : i < l.length
+  · rw [List.drop_eq_getElem_cons hi]
+    rw [List.getElem?_eq_getElem hi] at h
+    rw [List.all_cons, Bool.and_eq_true]
+    exact ⟨h, h'⟩
+  · rw [List.drop_of_length_le (by omega)]; rfl
+
+theorem onceIn_drop {mods : List Module} {D : List (_root_.String × List _root_.String × Expr)} {L : List (_root_.Nat × _root_.String)}
+    {k : _root_.Nat} (h : L.length ≤ k) : OnceIn mods D (L.drop k) := by
+  rw [List.drop_of_length_le h]
+  intro p hp; cases hp
+
+/-- `once?` of the module named `x`, at place `i` of `L`, a check of each definition at a time:
+one check of every definition of a module takes some gigabytes. -/
+theorem onceIn_at {mods : List Module} {D : List (_root_.String × List _root_.String × Expr)} {L : List (_root_.Nat × _root_.String)}
+    {i n : _root_.Nat} {x : _root_.String} (hi : L[i]? = some (n + 1, x))
+    (hA : laterUses? (modDefs mods x) = true) (hB : (modDefs mods x).all (onceB? D) = true)
+    (hC : (modDefs mods x).all (onceC? D (modOwn mods (n + 1) x)) = true)
+    (hK : onceKidsOf? mods (L.drop (i + 1)) n x = true) (h' : OnceIn mods D (L.drop (i + 1))) : OnceIn mods D (L.drop i) := by
+  have hlt := (List.getElem?_eq_some_iff.1 hi).1
+  rw [List.drop_eq_getElem_cons hlt, (List.getElem?_eq_some_iff.1 hi).2]
+  intro p hp e hf
+  rcases List.mem_cons.1 hp with rfl | hp
+  · simp only [modDefs, modOwn, onceKidsOf?, hf, Option.map_some, Option.getD_some] at hA hB hC hK
+    exact once?_of_kids (by simp only [onceHere?, Bool.and_eq_true]; exact ⟨⟨hA, hB⟩, hC⟩) hK h'
+  · exact h' p hp e hf
 
 omit M in
 theorem lookup_of_mem_names {α} {y : _root_.String} :
@@ -59,7 +135,7 @@ theorem entries_once {mods : List Module} {D : List (_root_.String × List _root
   | 0, _, h, _ => h.elim
   | n + 1, m, hp, h => by
     have ⟨hi, _, _, he⟩ := hp
-    simp only [once?, Bool.and_eq_true, List.all_eq_true] at h
+    simp only [once?, onceHere?, onceB?, onceC?, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
     obtain ⟨⟨⟨hm, hq⟩, hout⟩, hx⟩ := h
     have hm : Later m.defs := laterUses?_sound hm
     have sub : ∀ x ∈ m.extends_, ∀ e, mods.find? (·.name == x) = some e →
@@ -117,8 +193,10 @@ theorem entries_once {mods : List Module} {D : List (_root_.String × List _root
                 have hown : y ∈ (flatPlain mods (n + 1) m).map (·.1) := by
                   apply Classical.byContradiction
                   intro hno
-                  have := hout y (List.mem_filter.2 ⟨hyD, by simpa using hno⟩) _ hqm
-                  rw [mentions?_complete hy] at this; cases this
+                  rcases hout _ hqm y (mentions_allNames hy) with (h | h) | h
+                  · exact hno (List.contains_iff_mem.1 h)
+                  · exact Bool.false_ne_true (h.symm.trans (List.contains_iff_mem.2 hyD))
+                  · rw [mentions?_complete hy] at h; cases h
                 rw [flatPlain, List.map_append, List.mem_append] at hown
                 refine hn y ?_
                 rcases hown with h | h
@@ -179,7 +257,7 @@ theorem unitsFlat_once {mods : List Module} {D : List (_root_.String × List _ro
     ∀ {n : _root_.Nat} {m : Module}, Plain mods n m → once? mods D n m = true → UnitsFlat mods n m
   | 0, _, h, _ => h.elim
   | n + 1, m, ⟨hi, _, _, he⟩, h => by
-    simp only [once?, Bool.and_eq_true, List.all_eq_true] at h
+    simp only [once?, onceHere?, onceB?, onceC?, Bool.and_eq_true, List.all_eq_true] at h
     obtain ⟨⟨⟨hm, _⟩, _⟩, hx⟩ := h
     have hd : Later m.defs := laterUses?_sound hm
     refine ⟨fun pre u post e => ?_, fun q hq => ?_, fun x hxm e' hf => ?_, fun i hi' => ?_⟩

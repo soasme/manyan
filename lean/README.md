@@ -1388,7 +1388,10 @@ modules it extends too.
 
 A module two others extend, as `TLAPS` often is, has its definitions once
 in a plain module's file, as SANY loads it once; `sem_eq` is then by
-`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`).
+`modSem_once` (`Spec/Diamond.lean`; `tests/prove/Diamond`). Its side condition
+(`once?`) is proved a module and a definition at a time, each in a theorem
+of its own, with one theorem checked at a time: one `decide +kernel` over
+every definition took 7 to 12 GB on the largest modules.
 
 A module with instances is read as `ref` flattens it, without the static
 checks, which reject a module and change no definition
