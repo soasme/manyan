@@ -9851,15 +9851,16 @@ static Expr *replaced_call(Expr *e) {
 }
 static int module_constant(Module *m);
 
-/* TLA+ has no raw actions in temporal formulas (§6.10). */
+/* TLA+ has no raw actions in temporal formulas (§6.10). SANY looks at an
+   operator application only, so [] and <> over a LET pass. */
 static void check_temporal(Expr *e) {
     switch (e->kind) {
     case K_ALWAYS:
-        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_SQACT)
+        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_SQACT && e->args[0]->kind != X_LET)
             semantic_note(e, "[] followed by action not of form [A]_v.");
         return;
     case K_EVENTUALLY:
-        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_ANGLEACT)
+        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_ANGLEACT && e->args[0]->kind != X_LET)
             semantic_note(e, "<> followed by action not of form <<A>>_v.");
         return;
     case K_LEADSTO: case K_WHILE:
