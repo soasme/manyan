@@ -1,0 +1,47 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Evaluating action property Rule failed.
+Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to access index 2 of tuple
+<<1>>
+which is out of bounds.
+Error: Attempted to apply Head to the empty sequence.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to access index 2 of tuple
+<<1>>
+which is out of bounds.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+Error: TLC was unable to fingerprint.
+
+Fingerprint Stack Trace:
+0. Line 7, column 9 to line 7, column 46 in action_property_error_rerun_next_runtime
+1. Line 7, column 9 to line 7, column 13 in action_property_error_rerun_next_runtime
+2. Line 7, column 19 to line 7, column 45 in action_property_error_rerun_next_runtime
+3. Line 7, column 33 to line 7, column 45 in action_property_error_rerun_next_runtime
+4. Line 7, column 38 to line 7, column 45 in action_property_error_rerun_next_runtime
+5. Line 7, column 38 to line 7, column 42 in action_property_error_rerun_next_runtime
+
+Reason:
+Attempted to access index 2 of tuple
+<<1>>
+which is out of bounds.
+2 states generated, 2 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 75

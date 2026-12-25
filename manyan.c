@@ -30998,6 +30998,7 @@ static void print_unfingerprinted(Expr **fps, int n) {
             Expr *e = frozen[i];
             eprintf("%d. Line %d, column %d to line %d, column %d in %s\n", k++, e->l1, e->c1, e->l2, e->c2, S(file_module(e->mod)->name));
         }
+        eprintf("\n");   /* as TLC ends its call stack */
     } else {
         int m = 0;
         for (int i = 0; i < n; i++) if (!m || fps[m - 1] != fps[i]) fps[m++] = fps[i];
@@ -31800,14 +31801,21 @@ static int search(void) {
                 }
                 if (threw) {   /* Next itself fails: the run's error, as TLC's */
                     ErrorState next = error_save();
+                    Expr *rfps[64];
+                    int rfp = fp_depth < 64 ? fp_depth : 64;   /* a value the rerun could not fingerprint */
+                    memcpy(rfps, fp_trace, sizeof(Expr *) * (size_t)rfp);
+                    fp_depth = 0;
                     if (keep_going) {   /* and Next's error as one of the step, twice */
                         error_restore(&next);
-                        print_error();
+                        if (rfp) ;   /* one it cannot fingerprint TLC does not name here */
+                        else if (eval_failure_status() == MANYAN_FAILURE_EVAL && error_module != 1)
+                            print_error_exception(error_java ? error_java : "java.lang.RuntimeException", ": ");
+                        else print_error();
                         print_trace(expanding, NULL, 0);   /* to the state, no successor rebuilt */
                     }
-                    print_evaluating();
+                    print_unfingerprinted(rfps, rfp);
                     print_counts(nstates - expanded - violation_fresh);
-                    return check_failure_status(error_module == 1);
+                    return rfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
                 }
                 error_restore(&first);
                 if (!rerun) continue;
