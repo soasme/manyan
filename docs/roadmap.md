@@ -32,6 +32,9 @@ is settled against TLA⁺'s semantics, and one that stays is written down.
 
 ## The next two releases
 
+Both releases below are out ([CHANGELOG](../CHANGELOG.md)). What is open is
+in the [milestones](https://github.com/soasme/manyan/milestones).
+
 **0.35.1** is cleanup after 0.35.0
 ([milestone](https://github.com/soasme/manyan/milestone/1)):
 

@@ -164,7 +164,7 @@ MD_PAGES = [
      "manyan-sem, the reference semantics as a program, checks any model checker's counterexamples against TLA⁺.",
      "reference.md", None),
     ("benchmarks", "Benchmark", "Internals", "reference",
-     "Manyan against TLC on the bench specs, with 1 worker and with 8: wall-clock seconds and speedups.",
+     "Manyan against TLC on the bench specs, with 1 worker and with 4: wall-clock seconds and speedups.",
      "benchmark.md", None),
     ("benchmarks/full", "Full Benchmark", "Internals", "reference",
      "Manyan against TLC on the models of tlaplus/Examples: does it print what TLC prints on specs it was not written for?",
