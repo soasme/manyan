@@ -1239,7 +1239,8 @@ definitions of the theorems after it. A `BY` fact of a positional name
 (`<1>1!2`, `A!:`) cites the whole step or name; one that is an expression
 is not cited. A `BY` or `USE` of an earlier theorem of the module by its
 name cites it, if that theorem is assembled of its steps. Such a fact, and
-that of a step of no label (`<1>`), is tried last: a step proved without it
+that of a step of no label (`<1>`), is tried last, within Lean's default
+heartbeats (`tla_capped`): a step proved without it
 rests on neither, and one that needs a cited theorem's also unfolds what
 that proof unfolds, `DEF` or not. A step's goal is of the module's definitions in order (`Valid`, of
 `S`); the theorem is then proved of `modSem`, the module as written

@@ -380,6 +380,14 @@ theorem cond_eq {U : Type _} (M : Model U) (a b x y : U) :
   · exact (M.condI _ x y).1 ((Model.holds_eq ..).2 (by assumption))
   · exact (M.condI _ x y).2 fun h => by exact absurd ((Model.holds_eq ..).1 h) (by assumption)
 
+open Lean Elab Tactic in
+/-- `tla_capped t`: `t` within Lean's default heartbeats, running out of
+them a failure `first` passes over, as running out of the theorem's is not. -/
+elab "tla_capped " t:tactic : tactic =>
+  tryCatchRuntimeEx
+    (withCurrHeartbeats <| withTheReader Core.Context ({ · with maxHeartbeats := 200000 * 1000 }) <| evalTactic t)
+    fun _ => throwError "tla_capped: out of heartbeats, or failed"
+
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
 syntax "tla_close " term : tactic

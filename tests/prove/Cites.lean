@@ -405,7 +405,7 @@ set_option maxHeartbeats 4000000 in
 theorem Two {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
+  first | tla [] | tla_capped (intro s t; have := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)
@@ -430,7 +430,7 @@ set_option maxHeartbeats 4000000 in
 theorem Sum_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Sum_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := (Sum_1 M c h hA) s t; have := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
+  first | tla [] | tla_capped (intro s t; have := (Sum_1 M c h hA) s t; have := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
 
 /-- Sum, of its steps, in the module's definitions. -/
 theorem Sum_steps {U : Type} (M : Model U) (c : Consts U)
@@ -449,7 +449,7 @@ set_option maxHeartbeats 4000000 in
 theorem Used_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Used_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
+  first | tla [] | tla_capped (intro s t; have := (Halved_steps M c h hA) s t; tla [«lookup_Half»]) | sorry
 
 /-- Used, of its steps, in the module's definitions. -/
 theorem Used_steps {U : Type} (M : Model U) (c : Consts U)

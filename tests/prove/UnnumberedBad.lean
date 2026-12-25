@@ -352,13 +352,13 @@ set_option maxHeartbeats 4000000 in
 theorem Two_1_u2 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_1_u2 { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := (Two_1 M c h hA) s t; tla []) | sorry
+  first | tla [] | tla_capped (intro s t; have := (Two_1 M c h hA) s t; tla []) | sorry
 
 set_option maxHeartbeats 4000000 in
 theorem Two_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Two_qed { cur := s, nxt := t }) := by
-  first | tla [] | (intro s t; have := (Two_1 M c h hA) s t; have := (Two_1_u2 M c h hA) s t; tla []) | sorry
+  first | tla [] | tla_capped (intro s t; have := (Two_1 M c h hA) s t; have := (Two_1_u2 M c h hA) s t; tla []) | sorry
 
 /-- Two, of its steps, in the module's definitions. -/
 theorem Two_steps {U : Type} (M : Model U) (c : Consts U)

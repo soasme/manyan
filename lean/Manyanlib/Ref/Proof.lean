@@ -1932,8 +1932,9 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
             earlier.any fun (_, top, ds) => late.contains top && ds.contains x
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
           let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
-          -- last, so that only a step none of the others closes rests on them
-          let later := if lates.isEmpty then "" else s!" | (intro s t; {inst}{lates}tla [{unfolding}])"
+          -- last, so that only a step none of the others closes rests on them, and
+      -- capped, for it mostly tries steps that stay open
+          let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
           s!" := by\n  first | tla [{lookups}]{again}{later} | sorry\n"
       let cites := cites.filter fun f => !late.contains f || namesFact body f
       let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
