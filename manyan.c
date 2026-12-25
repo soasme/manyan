@@ -15733,6 +15733,9 @@ static int nundos;
 /* Encoding a register's value: TLC keeps it as it is, a set as written
    unsorted, so one whose elements it cannot compare too. */
 static int encoding_register;
+/* The sets as written decoded so far. A value holding one is left unhashed,
+   as hashing it would sort the set. */
+static unsigned decoded_as_written;
 
 static void register_set(Value *k, Value *v) {
     if (settling) worker_cannot();   /* a successor's invariant, which another may check too: the search's to set */
@@ -19057,30 +19060,41 @@ static Value *decode(const char **p) {
         s->u.l.a = mk_set(n);
         for (int i = 0; i < n; i++) s->u.l.a->u.set.elems[i] = decode(p);
         s->u.l.expr = NULL;
+        decoded_as_written++;
         return s;
     }
     case 'S': {
         int n = get_int(p);
         Value *s = mk_set(n);
-        for (int i = 0; i < n; i++) sum += elem_hash(s->u.set.elems[i] = decode(p));
-        s->u.set.hash = sum;
+        unsigned before = decoded_as_written;
+        for (int i = 0; i < n; i++) {
+            s->u.set.elems[i] = decode(p);
+            if (decoded_as_written == before) sum += elem_hash(s->u.set.elems[i]);
+        }
+        s->u.set.hash = decoded_as_written == before ? sum : 0;
         return s;
     }
     case 'T': {
         int n = get_int(p);
         Value *t = mk_tuple(n);
-        for (int i = 0; i < n; i++) sum += pair_hash(t, i, t->u.fcn.vals[i] = decode(p));
-        t->u.fcn.hash = sum;
+        unsigned before = decoded_as_written;
+        for (int i = 0; i < n; i++) {
+            t->u.fcn.vals[i] = decode(p);
+            if (decoded_as_written == before) sum += pair_hash(t, i, t->u.fcn.vals[i]);
+        }
+        t->u.fcn.hash = decoded_as_written == before ? sum : 0;
         return t;
     }
     default: {
         int n = get_int(p);
         Value *f = mk_fcn(n);
+        unsigned before = decoded_as_written;
         for (int i = 0; i < n; i++) {
             f->u.fcn.keys[i] = decode(p);
-            sum += pair_hash(f, i, f->u.fcn.vals[i] = decode(p));
+            f->u.fcn.vals[i] = decode(p);
+            if (decoded_as_written == before) sum += pair_hash(f, i, f->u.fcn.vals[i]);
         }
-        f->u.fcn.hash = sum;
+        f->u.fcn.hash = decoded_as_written == before ? sum : 0;
         if (tag == 'R') f->made = MADE_RECORD, f->u.fcn.keys = shared_keys(f->u.fcn.keys, n);
         f->range = tag == 'N';
         return f;
@@ -20047,6 +20061,7 @@ static Value **enc_last;
 static unsigned *enc_last_resets;
 static uint32_t *enc_last_id;
 static void encode_state(Buf *b, Value **st) {
+    encoding_register = 0;   /* left set where a register's value failed to encode */
     if (simulating || dist_port) {   /* a simulation empties the store for each behavior; a worker is sent the bytes */
         for (int i = 0; i < nvars; i++) encode(b, st[i]);
         return;
@@ -49273,7 +49288,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(precomputing);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(view_always); Z(tlcsets); Z(encoding_register); Z(decoded_as_written); Z(precomputing);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
