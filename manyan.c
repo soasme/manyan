@@ -36814,7 +36814,7 @@ static void check_substitution(Def *d, int module, const char *lhs) {
         config_error("In the configuration file, the identifier %s appears\non the right-hand side of a <- after already appearing on the\nleft-hand side of one.", S(target));
     if (d->bad_target)
         config_error("The configuration file substitutes for %s with the undefined identifier %s.", lhs, S(d->bad_target));
-    if (d->kind != D_CONST && d->replacement->kind != D_CONST && d->nparams != d->replacement->nparams)
+    if (d->replacement->kind != D_CONST && def_arity(d) != def_arity(d->replacement))
         config_error("The configuration file substitutes for %s with %s of different number of arguments.", lhs, S(target));
 }
 
