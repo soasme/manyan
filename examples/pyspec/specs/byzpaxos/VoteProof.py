@@ -25,19 +25,18 @@ def DidNotVoteIn(a, b):
     return all(not VotedFor(a, b, v) for v in Value)
 
 
-def SafeFrom(bb, v):
-    """SafeAt's local function SA, at bb."""
-    return (bb == 0
-            or any(all(maxBal[a] >= bb for a in Q)
-                   and any(implies(c != -1, SafeFrom(c, v)
-                                   and all(all(implies(VotedFor(a, c, w), w == v) for w in Value) for a in Q))
-                           and all(DidNotVoteIn(a, d) for d in range(c + 1, bb - 1 + 1) for a in Q)
-                           for c in range(-1, bb - 1 + 1))
-                   for Q in Quorum))
-
-
 def SafeAt(b, v):
-    return SafeFrom(b, v)
+    # a recursive function, as the original's: TLC splits the disjunctions of an operator
+    # in an action into successors of their own, and not those of a function
+    SA = {bb: (bb == 0
+               or any(all(maxBal[a] >= bb for a in Q)
+                      and any(implies(c != -1, SA[c]
+                                      and all(all(implies(VotedFor(a, c, w), w == v) for w in Value) for a in Q))
+                              and all(DidNotVoteIn(a, d) for d in range(c + 1, bb - 1 + 1) for a in Q)
+                              for c in range(-1, bb - 1 + 1))
+                      for Q in Quorum))
+          for bb in Ballot}
+    return SA[b]
 
 
 ProcSet = Acceptor
