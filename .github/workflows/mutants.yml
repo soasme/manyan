@@ -1,10 +1,16 @@
-# make mutants-sem, by hand: each mutant of lean/ (tests/ref_mutants.py) built
-# and run against tests/ref, in 4 shards. A release whose lean/ changed since
-# the last runs it on the release branch; the logs are kept as artifacts.
+# make mutants-sem: each mutant of lean/ (tests/ref_mutants.py) built and run
+# against tests/ref, in 4 shards, the logs kept as artifacts. Every Monday it
+# runs them all. By hand it runs only the mutants of the lean/ files that differ
+# from `since`, a ref (the last release tag if empty); "all" runs every one.
+# A release whose lean/ changed since the last runs it on the release branch.
 name: mutants
 
 on:
+  schedule:
+    - cron: "23 4 * * 1"
   workflow_dispatch:
+    inputs:
+      since: { description: "ref: only the mutants of the lean/ files changed since it; all: every mutant", default: "" }
 
 jobs:
   sem:
@@ -16,10 +22,19 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: leanprover/lean-action@v1
         with:
           test: false
-      - run: MUTANTS_SHARD=${{ matrix.shard }}/4 make mutants-sem 2>&1 | tee mutants.log; exit ${PIPESTATUS[0]}
+      - env:
+          SINCE: ${{ inputs.since }}
+        run: |
+          since=$SINCE
+          if [ -z "$since" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            since=$(git describe --tags --abbrev=0 --match 'v*')
+          fi
+          [ "$since" = all ] && since=""
+          MUTANTS_SINCE=$since MUTANTS_SHARD=${{ matrix.shard }}/4 make mutants-sem 2>&1 | tee mutants.log; exit ${PIPESTATUS[0]}
         shell: bash
       - if: always()
         uses: actions/upload-artifact@v4
