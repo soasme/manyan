@@ -12,9 +12,12 @@ on:
     branches: [main]
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["lean/**", "lakefile.toml", "lean-toolchain", "lake-manifest.json", "tests/ref/**", "tests/ref_spec.py", "tests/spec/**", "tests/fuzz.py", ".github/workflows/lean.yml"]
   workflow_dispatch:
 
+# Not on a draft, nor on a bug fix's pull request (a fix-* branch): its session runs
+# the suites, and the batch it lands in is dispatched here before it reaches main.
 # A new push to a pull request cancels its older run; A run on main, a manual run or a
 # schedule has a group of its own and is never cancelled or replaced while it waits.
 concurrency:
@@ -23,6 +26,7 @@ concurrency:
 
 jobs:
   sem:
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'fix-'))
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]

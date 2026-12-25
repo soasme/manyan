@@ -70,7 +70,7 @@ TLAPS = $(OBJDIR)/tlaps-1.6.0-pre/tlapm/bin/tlapm
 APALACHE_RUN = env $(if $(findstring /,$(JAVA)),JAVA_HOME=$(abspath $(dir $(JAVA))..)) JVM_ARGS=-Xmx2g $(abspath $(APALACHE))
 APALACHE_JAVA = $(JAVA) -cp $(abspath $(dir $(APALACHE))../lib/apalache.jar)
 
-.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem check-kernel mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc
+.PHONY: all lib test test-pyspec test-pyspec-ports pyspec-venv test-ir fuzz-ir test-spec test-jit test-worker-death test-limits test-again test-claims test-recover test-mcp test-spec-oracle bless test-symbolic test-symbolic-oracle bless-symbolic test-typecheck test-typecheck-oracle bless-typecheck test-lint test-lint-oracle bless-lint test-fmt test-fmt-oracle bless-fmt test-tla test-tla-slow tla-tools wasm test-javascript test-rust site sanitize sanitize-linux fuzz fuzz-fmt fuzz-fmt-oracle fuzz-lint fuzz-lint-oracle fuzz-typecheck fuzz-sym fuzz-workers fuzz-oracle fuzz-sim fuzz-check fuzz-live fuzz-ltl fuzz-brute fuzz-while fuzz-minimize fuzz-prove test-sem proofs-sem check-kernel mutants-sem mutants-spec fuzz-sem fuzz-grid fuzz-model fuzz-joints fuzz-model-simulate fuzz-model-symbolic fuzz-modules fuzz-layout fuzz-notation fuzz-config fuzz-traces fuzz-itf bench full-bench full-bench-symbolic etcd-bench install clean lint lint-fix fuzz-types fuzz-lets test-vacuity test-tlasm test-tlasm-net test-backends test-backends-net test-proc
 
 all: manyan
 
@@ -116,6 +116,7 @@ test-spec: manyan
 	rm -f $(OBJDIR)/served && mkdir -p $(OBJDIR)
 	MANYAN_DIST_SERVED=$(CURDIR)/$(OBJDIR)/served python3 tests/spec_runner.py "python3 $(CURDIR)/tests/distributed.py $(CURDIR)/manyan" --strict --verbose
 	awk '{ n += $$1 } END { print "workers expanded", n + 0, "states"; exit n == 0 }' $(OBJDIR)/served
+	python3 tests/distributed_port.py ./manyan
 
 # What a check found (ManyanOptions.result) is what it printed.
 $(OBJDIR)/manyan-result: tests/result.c $(SRC) $(HDR)
@@ -253,9 +254,9 @@ test-pyspec: manyan $(LIB) pyspec-venv
 	$(PYSPEC_PYTEST)
 	cd examples/pyspec && $(abspath $(PYSPEC_VENV))/bin/ty check --python $(abspath $(PYSPEC_VENV)) --extra-search-path ../../python
 
-# Every port of a tlaplus/Examples model against its original, fetched at the
-# commit tests/test_ports.py names. test-pyspec runs only those whose originals
-# are in the tree.
+# Every port of a tlaplus/Examples model against its original, fetched at the commit
+# tests/test_ports.py names. test-pyspec runs only those whose originals are in the tree.
+# PYSPEC_BINARIES=1 also builds every port as a binary, not only the few test_binary.py names.
 PYSPEC_EXAMPLES_REV = ca168055339d5cbcee95b7eefcb97c1ee59f9914
 PYSPEC_EXAMPLES = $(OBJDIR)/Examples-$(PYSPEC_EXAMPLES_REV)
 $(PYSPEC_EXAMPLES):
@@ -279,7 +280,7 @@ $(PYSPEC_LIBRARY):
 	mv $@.tmp $@
 
 test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY) $(COMMUNITY)
-	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)):$(abspath $(COMMUNITY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
+	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)):$(abspath $(COMMUNITY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py tests/test_binary.py
 
 # The oracle must agree with every expected output, but where a test's
 # semantics line says it is wrong (docs/standards/output.md, 2).
@@ -537,6 +538,9 @@ fuzz-live: manyan $(TLA_JAR) $(COMMUNITY)
 
 fuzz-ltl: manyan $(SEM)
 	python3 tests/fuzz_ltl.py ./manyan $(SEM) --runs $(RUNS) --seed $(SEED)
+
+fuzz-brute: manyan
+	python3 tests/fuzz_brute.py ./manyan --runs $(RUNS) --seed $(SEED)
 
 fuzz-while: manyan
 	python3 tests/fuzz_while.py ./manyan $(RUNS)

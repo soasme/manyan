@@ -1,0 +1,22 @@
+Error: The action formula A appearing in a WF_v(A) or SF_v(A) operator does not specify the primed value of the variable y occurring in the state formula v.
+
+While working on the initial state:
+/\ x = 0
+/\ y = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 5, column 9 to line 5, column 22 in error_enabled_angle_unassigned
+1. Line 5, column 9 to line 5, column 13 in error_enabled_angle_unassigned
+2. Line 5, column 18 to line 5, column 22 in error_enabled_angle_unassigned
+3. Line 10, column 8 to line 10, column 23 in error_enabled_angle_unassigned
+4. Line 10, column 16 to line 10, column 23 in error_enabled_angle_unassigned
+5. Line 10, column 18 to line 10, column 19 in error_enabled_angle_unassigned
+6. Line 9, column 7 to line 9, column 25 in error_enabled_angle_unassigned
+7. Line 9, column 7 to line 9, column 11 in error_enabled_angle_unassigned
+8. Line 9, column 16 to line 9, column 25 in error_enabled_angle_unassigned
+9. Line 10, column 23 to line 10, column 23 in error_enabled_angle_unassigned
+
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

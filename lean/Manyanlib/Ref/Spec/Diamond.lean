@@ -12,22 +12,22 @@ namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
 variable {U : Type _} {M : Model U}
 
-/-- Of a definition: it is in `D`, with no parameter `D` names. -/
+/-- Of a definition: it is in `D`. -/
 def onceB? (D : List (_root_.String × List _root_.String × Expr)) (q : _root_.String × List _root_.String × Expr) : Bool :=
-  hasDef? D q && q.2.1.all fun y => !(D.map (·.1)).contains y
+  hasDef? D q
 
-/-- Of a definition: each name of `D` it mentions, `own` has. -/
+/-- Of a definition: each name of `D` it mentions, `own` has, or a parameter hides. -/
 def onceC? (D : List (_root_.String × List _root_.String × Expr)) (own : List _root_.String)
     (q : _root_.String × List _root_.String × Expr) : Bool :=
-  (allNames q.2.2).all fun y => own.contains y || !(D.map (·.1)).contains y || !mentions? y q.2.2
+  (allNames q.2.2).all fun y => own.contains y || !(D.map (·.1)).contains y || !mentions? y q.2.2 || q.2.1.contains y
 
 /-- What `once?` checks of `m` alone, not of what it extends. -/
 def onceHere? (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) (n : _root_.Nat) (m : Module) : Bool :=
   laterUses? m.defs && m.defs.all (onceB? D) && m.defs.all (onceC? D ((flatPlain mods n m).map (·.1)))
 
 /-- Whether module `m` and each it extends have their definitions in `D`,
-none using one after it, none with a parameter `D` names, and none naming
-a definition of `D` from a module it does not extend. -/
+none using one after it, and none naming a definition of `D` from a module
+it does not extend. A parameter may be named as one: it hides it. -/
 def once? (mods : List Module) (D : List (_root_.String × List _root_.String × Expr)) : _root_.Nat → Module → Bool
   | 0, _ => false
   | n + 1, m =>
@@ -170,9 +170,7 @@ theorem entries_once {mods : List Module} {D : List (_root_.String × List _root
         intro pre l e hc hn
         obtain ⟨x, ps, d⟩ := q
         have hqm : (x, ps, d) ∈ m.defs := by rw [e]; simp
-        have hq' := hq _ hqm
-        simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hq'
-        obtain ⟨hD, hps⟩ := hq'
+        have hD := hq _ hqm
         obtain ⟨A, B, hAB⟩ := List.mem_iff_append.1 (hasDef?_sound hD)
         have hxD : x ∈ D.map (·.1) := by rw [hAB]; simp
         have hxB : x ∉ B.map (·.1) := by
@@ -180,23 +178,20 @@ theorem entries_once {mods : List Module} {D : List (_root_.String × List _root
           exact (List.nodup_cons.1 (List.nodup_append.1 hnd).2.1).1
         have hmean : M.meaningOf (M.scopeOf σ A) x ps d = M.meaningOf (l ++ σ) x ps d := by
           have hself : ps = [] → ¬ Mentions x d := (hm pre (x, ps, d) post e).2
-          have ag : ∀ y, Mentions y d → y ≠ x → (M.scopeOf σ A).lookup y = (l ++ σ).lookup y := by
-            intro y hy hyx
+          have ag : ∀ y, Mentions y d → y ≠ x → y ∉ ps → (M.scopeOf σ A).lookup y = (l ++ σ).lookup y := by
+            intro y hy hyx hyps
             by_cases hyD : y ∈ D.map (·.1)
-            · have hyps : y ∉ ps := fun h => by
-                have := hps y h
-                rw [List.contains_eq_mem, decide_eq_false_iff_not] at this
-                exact this hyD
-              have huse : Uses y (x, ps, d) := ⟨hy, hyps⟩
+            · have huse : Uses y (x, ps, d) := ⟨hy, hyps⟩
               have hyB : y ∉ B.map (·.1) := fun h => (hl A (x, ps, d) B hAB).1 y h huse
               have hyl : y ∈ l.map (·.1) := by
                 have hown : y ∈ (flatPlain mods (n + 1) m).map (·.1) := by
                   apply Classical.byContradiction
                   intro hno
-                  rcases hout _ hqm y (mentions_allNames hy) with (h | h) | h
+                  rcases hout _ hqm y (mentions_allNames hy) with ((h | h) | h) | h
                   · exact hno (List.contains_iff_mem.1 h)
                   · exact Bool.false_ne_true (h.symm.trans (List.contains_iff_mem.2 hyD))
                   · rw [mentions?_complete hy] at h; cases h
+                  · exact hyps (List.contains_iff_mem.1 h)
                 rw [flatPlain, List.map_append, List.mem_append] at hown
                 refine hn y ?_
                 rcases hown with h | h
@@ -226,13 +221,19 @@ theorem entries_once {mods : List Module} {D : List (_root_.String × List _root
           | true =>
             have hnx : ¬ Mentions x d := hself (List.isEmpty_iff.1 hps')
             simp only [if_true]
-            rw [den_agree d fun y hy => ag y hy fun h => hnx (h ▸ hy)]
+            rw [den_agree d fun y hy => ag y hy (fun h => hnx (h ▸ hy)) (by rw [List.isEmpty_iff.1 hps']; simp)]
           | false =>
             simp only [Bool.false_eq_true, if_false]
-            rw [M.opOf_congr fun a G => den_agree d (Agree.append (fun y hy => ?_) a)]
-            by_cases hyx : y = x
-            · subst hyx; simp
-            · simp only [List.lookup, beq_false_of_ne hyx]; exact ag y hy hyx
+            rw [M.opOf_ext fun G as => den_agree d fun y hy => ?_]
+            simp only [List.append_assoc, List.singleton_append, List.lookup_append]
+            by_cases hyps : y ∈ ps
+            · obtain ⟨v, hv⟩ := lookup_of_mem_names (y := y) (l := M.bindParams ps as)
+                (by rw [bindParams_keys]; exact hyps)
+              rw [hv]; rfl
+            · congr 1
+              by_cases hyx : y = x
+              · subst hyx; simp
+              · simp only [List.lookup, beq_false_of_ne hyx]; exact ag y hy hyx hyps
         have hcorrect : (M.scopeOf σ D).lookup x = some (M.meaningOf (l ++ σ) x ps d) := by
           rw [← hmean, hAB, scopeOf_append, scopeOf_cons, scopeOf_lookup hxB]
           simp

@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 11, col 10 to line 11, col 13 of module def_define_step
+DEF clause entry should describe a defined operator.
+line 11, col 3 to line 11, col 13 of module def_define_step
+Empty BY

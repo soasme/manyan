@@ -1,0 +1,8 @@
+Finished computing initial states: 1 distinct state generated.
+Warning: Vacuity: No step comes of this part of the next-state relation in any of the 3 states checked:
+line 10, col 30 to line 10, col 33 of module calls_binding_vacuity
+(Use the -nowarning option to disable this warning.)
+Model checking completed. No error has been found.
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 0

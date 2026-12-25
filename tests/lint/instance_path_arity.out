@@ -1,0 +1,19 @@
+SEMANTIC ERROR
+line 18, col 7 to line 18, col 15 of module instance_path_arity
+The operator Box requires 2 arguments.
+line 19, col 10 to line 19, col 12 of module instance_path_arity
+The operator Box requires 2 arguments.
+line 20, col 10 to line 20, col 18 of module instance_path_arity
+The operator Box requires 2 arguments.
+line 21, col 7 to line 21, col 19 of module instance_path_arity
+The operator Box!Add requires 1 arguments.
+line 22, col 20 to line 22, col 25 of module instance_path_arity
+The operator Box!Add requires 1 arguments.
+line 23, col 7 to line 23, col 16 of module instance_path_arity
+The operator Box requires 2 arguments.
+line 25, col 7 to line 25, col 16 of module instance_path_arity
+The operator Plain1!Add requires 1 arguments.
+line 26, col 17 to line 26, col 22 of module instance_path_arity
+The operator Plain1!Add requires 1 arguments.
+line 27, col 13 to line 27, col 15 of module instance_path_arity
+The operator Plain1 requires 0 arguments.

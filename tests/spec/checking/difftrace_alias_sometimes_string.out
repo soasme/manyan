@@ -1,0 +1,23 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Invariant Short is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+state = "open"
+
+State 2: <Shut line 7, col 9 to line 7, col 68 of module difftrace_alias_sometimes_string>
+state = "shut"
+
+State 3: <Warm line 8, col 9 to line 8, col 75 of module difftrace_alias_sometimes_string>
+/\ heat = 1
+
+State 4: <Count line 9, col 10 to line 9, col 80 of module difftrace_alias_sometimes_string>
+/\ timer = 1
+
+State 5: <Count line 9, col 10 to line 9, col 80 of module difftrace_alias_sometimes_string>
+/\ door = "shut"
+/\ timer = 2
+/\ heat = 1
+
+5 states generated, 5 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 5.
+exit 12

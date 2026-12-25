@@ -40,6 +40,7 @@
 #include <sys/mman.h>
 #include <sys/wait.h>
 #ifdef __APPLE__
+#include <mach-o/dyld.h>
 #include <libproc.h>
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
@@ -651,6 +652,7 @@ static const struct { int code; const char *text; } templates[] = {
     {2288, "The %1% %2% is a theorem that TLC cannot check.\nTLC checks a theorem only as a property of the form Spec => P, "
            "where Spec is the SPECIFICATION.\nFor any other theorem, TLC would check only that it holds of the behaviors "
            "of Spec, not that it is valid."},
+    {5001, "TLC encountered the following error when trying to read the configuration file %1%:\n%2%"},
     {5003, "TLC found an error in the configuration file at line %1%\nThe keyword %2% was not followed by an identifier."},
     {5004, "TLC found an error in the configuration file at line %1%\nThe keyword %2% appeared twice."},
     {5005, "TLC found an error in the configuration file at line %1%\nExpected an identifier after %2%."},
@@ -919,13 +921,13 @@ static int tracking;   /* 1 while replaying an error; 2 while counting coverage,
 
 /* -vacuity: each disjunct, implication antecedent, ~> and fairness the
    pass after the check looks at, and whether it ever did anything. */
-typedef struct { Expr *e; char kind, did; } Vacuum;
+typedef struct { Expr *e, *loc; Env *env; char kind, did; } Vacuum;   /* what is noted is e in env, and told of at loc */
 static int vacuity;   /* -vacuity, of the command line: manyan.h's structs take no new field */
 static int vac_gen, vac_implies;   /* -vacuity; the pass generating steps, or evaluating the checks */
 static Vacuum *vacuums;
 static int nvacuums, capvacuums;
 enum { VAC_DISJUNCT, VAC_IMPLIES, VAC_LEADSTO, VAC_FAIR };
-static void vac_note(Expr *e, int kind, int did);
+static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did);
 static Cov *cov_at;    /* with coverage, the node the expression evaluated now counts at */
 static int cov_stop;   /* with coverage, a step's continuation, met evaluating, asked to stop */
 static int coverage = -1;   /* minutes between TLC's coverage statistics (-coverage), -1 for none */
@@ -970,8 +972,12 @@ static void error_reset(void) {
 static int silent_errors;      /* inside try_realize: error messages are discarded */
 
 static int fp_stack;   /* the fingerprint trace's depth for the nested expressions where a Java method's error cut it, else 0 */
+static void print_exception(const char *cls, const char *then, const char *text);
+static const char *exception_line(const char *why);
+static int view_unwind(void);
 static _Noreturn void raise_error(void) {
-    if (tracking == 1 && nfrozen < 0 && !silent_errors && nframes > frame_floor) {
+    int viewing = view_unwind();
+    if (tracking == 1 && nfrozen < 0 && !silent_errors && (nframes > frame_floor || viewing)) {
         int d = fp_stack ? fp_stack : fp_depth, nfp = d < 64 ? d : 64;
         frozen = xmalloc(sizeof(Expr *) * (size_t)(nframes + nfp + 1));
         if (nframes) memcpy(frozen, frames, sizeof(Expr *) * (size_t)nframes);
@@ -980,7 +986,7 @@ static _Noreturn void raise_error(void) {
     }
     fp_stack = 0;
     if (!handler) {
-        fputs(error_message.s ? error_message.s : "error", stdout);
+        print_exception("java.lang.RuntimeException", ": ", exception_line(error_message.s ? error_message.s : "error"));
         stop(MANYAN_ERROR);
     }
     siglongjmp(*handler, 1);
@@ -1139,7 +1145,9 @@ struct ManyanValue {
         struct { int neg; uint32_t w[15]; } big;   /* V_BIG: its magnitude in n limbs, least first, the last not 0 */
         struct { Value **elems; uint64_t hash; Expr *source; Value *product; } set;   /* V_SET, sorted, distinct */
         /* product: the s1 \X ... \X sn TLC keeps, held enumerated */
-        struct { Value **keys, **vals; uint64_t hash; Expr *source; } fcn;
+        struct { Value **keys, **vals; uint64_t hash; Expr *source; int *kept; } fcn;
+        /* kept: for a function @@ made, the place in keys of each pair as written, the order TLC
+           keeps until it normalizes the function; else NULL */
         /* V_TUPLE has no keys; source: the <<...>>, [...] or {...} that
            made it, which TLC names when applying or fingerprinting it
            fails, until the state holding it is stored */
@@ -1820,7 +1828,7 @@ static char *value_str(Value *v) {
     return buf_take(&b);
 }
 
-/* ToString prints a record as TLC's Java keeps it, Print in order. */
+/* ToString and Assert print a record, or a function @@ made, as TLC's Java keeps it, Print in order. */
 static char *kept_str(Value *v) {
     printing_kept++;
     char *s = value_str(v);
@@ -1889,7 +1897,8 @@ static void pp_pairs(Buf *b, Value *f, int record, int width, int trailer, const
     int seplen = (int)strlen(sep), divlen = (int)strlen(div), divpad = 4;
     char *inner = pad_more(pad, divpad);
     for (int i = 0; i < f->n; i++) {
-        Value *key = f->u.fcn.keys[i], *val = f->u.fcn.vals[i];
+        size_t k = printing_kept ? manyan_kept(f, (size_t)i) : (size_t)i;
+        Value *key = f->u.fcn.keys[k], *val = f->u.fcn.vals[k];
         char *ks = record ? S(key->u.i) : value_str(key);
         char *vs = value_str(val);
         int kl = (int)strlen(ks), vl = (int)strlen(vs);
@@ -2117,8 +2126,8 @@ static void typed_error(Value *a, Value *b, int eq) {
     if (a->kind == V_MODEL && b->kind == V_MODEL)
         fail("Attempted to %s the differently-typed model values %s and %s", eq ? "check equality of" : "compare", pretty(a), pretty(b));
     if (ta) fail(eq ? "Attempted to check equality of typed model value %s and non-model value\n%s"
-                    : "Attempted to compare the typed model value %s and non-model value\n%s", pretty(a), pretty(b));
-    fail("Attempted to %s the typed model value %s and the non-model value\n%s", eq ? "check equality of" : "compare", pretty(b), pretty(a));
+                    : "Attempted to compare the typed model value %s and non-model value\n%s", pretty(a), pretty(converted(b)));
+    fail("Attempted to %s the typed model value %s and the non-model value\n%s", eq ? "check equality of" : "compare", pretty(b), pretty(converted(a)));
 }
 static int lambdas_made;   /* whether there is a lazy function, to find in a value */
 
@@ -2584,6 +2593,15 @@ static _Noreturn void sort_error(Value *a, Value *b);
 static Value **elements_slot(Value *s);
 static Value *enumerate_lazy(Value *s);
 
+/* TLC counts the elements of the S of SUBSET S before it enumerates them,
+   and fails for a value that is no set; it names the SUBSET it was making. */
+static void subset_of_atom(Value *s) {
+    Value *of = s->u.l.a;
+    if (of->kind != V_BOOL && of->kind != V_INT && of->kind != V_BIG && of->kind != V_STR && of->kind != V_MODEL) return;
+    fp_enter(s->u.l.expr);
+    fail("Attempted to compute the number of elements in the %s %s.", kind_name(of), pretty(of));
+}
+
 static Value *enumerate_other(Value *s) {
     if (s->kind == V_INTERVAL) {
         Value *r = mk_set(interval_size(s));
@@ -2694,6 +2712,7 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
     Arena own = {0};
     Filter f = {s, fn, data, arena == &perm_arena ? &own : NULL};
     int r = 0, streamed = 1;
+    if (in->kind == V_LAZY && in->lazy == L_SUBSET) subset_of_atom(in);
     if (in->kind == V_LAZY && in->lazy == L_SUBSET && !in->u.l.b && !set_is_infinite(in->u.l.a)) {
         Value *base = enumerate(in->u.l.a);
         fp_enter(in->u.l.expr);
@@ -2729,6 +2748,7 @@ static Value *enumerate_lazy(Value *s) {
     switch (s->lazy) {
     /* A set TLC made with a source names it if enumerating it fails. */
     case L_SUBSET: {
+        subset_of_atom(s);
         fp_enter(s->u.l.expr);
         if (set_is_infinite(s->u.l.a)) count_infinite(s->u.l.a);
         Value *base = enumerate(s->u.l.a);
@@ -2885,11 +2905,24 @@ static Value *union_cache(Value *s) {
 
 /* The elements of s as TLC's x \in s takes them in Init and Next and a
    filter tests them (its quantifiers take them sorted): a UNION it keeps, those of each of its
-   sets in turn, duplicates too; another set, in order. Only to iterate:
+   sets in turn, duplicates too; S \cup T it keeps, S's then T's; another set, in order. Only to iterate:
    the result is no normalized set. */
 static Value *elements(Value *s) {
-    if (s->kind != V_LAZY || s->lazy != L_UNION) return enumerate(s);
+    if (s->kind != V_LAZY || (s->lazy != L_UNION && s->lazy != L_CUP)) return enumerate(s);
     if (s->u.l.set) return s->u.l.set;
+    if (s->lazy == L_CUP) {   /* S's elements, then T's: one in both twice */
+        Value *a = s->u.l.a, *b = s->u.l.b;
+        if (!is_set(a) || user_set(a) || !is_set(b) || user_set(b))
+            fail("Attempted to enumerate S \\cup T when S:\n%s\nand T:\n%s\nare not both enumerable", pretty(a), pretty(b));
+        fp_enter(s->u.l.expr);
+        Value *ea = elements(a), *eb = elements(b);
+        fp_leave(s->u.l.expr);
+        bounded((int64_t)ea->n + eb->n);
+        Value *r = mk_set(ea->n + eb->n);
+        memcpy(r->u.set.elems, ea->u.set.elems, sizeof(Value *) * (size_t)ea->n);
+        memcpy(r->u.set.elems + ea->n, eb->u.set.elems, sizeof(Value *) * (size_t)eb->n);
+        return r;
+    }
     union_sets(s);
     List l = {0};
     fp_enter(s->u.l.expr);
@@ -2935,6 +2968,7 @@ static int64_t set_size(Value *s) {
         return enumerate(s)->n;
     int64_t n = 1, k;
     if (s->lazy == L_SUBSET) {
+        subset_of_atom(s);
         if ((k = set_size(s->u.l.a)) < 0 || k > 30) return -1;
         return (int64_t)1 << k;
     }
@@ -3055,6 +3089,15 @@ static int set_member(Value *v, Value *s) {
             if (v->kind == V_LAMBDA) count_infinite(v->u.l.a);   /* TLC cannot make it a function of its pairs */
             if (!is_fcn(v))
                 fail("Attempted to check if \n%s\nwhich is not a TLC function value, is in the set of functions:\n%s", value_str(v), pretty(s));
+            if (user_set(s->u.l.a)) {   /* TLC compares the function's domain with it, which fails if it is Nat or the like */
+                Value *keys = mk_set(v->n);
+                for (int i = 0; i < v->n; i++) keys->u.set.elems[i] = fcn_key(v, i);
+                fp_enter(s->u.l.expr);
+                if (v->kind == V_TUPLE || v->range) veq(keys, s->u.l.a);   /* an interval, as TLC holds it, is the receiver */
+                else veq(s->u.l.a, keys);
+                fp_leave(s->u.l.expr);
+                return 0;
+            }
             Value *dom = enumerate(s->u.l.a);
             if (dom->n != v->n) return 0;
             for (int i = 0; i < v->n; i++) {
@@ -3494,7 +3537,7 @@ struct Expr {
     unsigned char fixed;  /* fixed_expr: 0 not yet known, 1 yes, 2 no */
     unsigned char made;   /* made by manyan, not written: no frame of TLC's call stack */
     unsigned char bullet; /* parsed as a bullet list (/\ or \/) */
-    unsigned char named;  /* X_OP: an infix or postfix operator written as a name, + or +(a, b) */
+    unsigned char named;  /* X_OP: an infix or postfix operator written as a name, + or +(a, b); X_STEP: named <*>a or <+>a */
     unsigned char pure;   /* X_FCN: computing it has no effect: 1 yes, 2 no, 0 unknown (lambda_apply) */
     unsigned char apure;  /* arg_pure: 1 no effect but what its names are bound to (anames), 2 may have one, 0 unknown */
     int nanames;
@@ -3648,7 +3691,7 @@ struct Module {
     int nunits, capunits;
     Module **nested;
     int nnested;
-    int *let_targets;     /* the modules a LET of its instantiates */
+    int *let_targets;     /* the modules a LET or a proof step of its instantiates */
     int nlet_targets;
     Tok *toks;
     int ntoks;
@@ -3678,7 +3721,7 @@ static const char *keywords[] = {
     "PICK", "NEW", "ACTION", "STATE", "TEMPORAL", "ONLY", "PROVE", "DEFINE", NULL};
 
 static const char *symbols[] = {
-    "(\\X)", "-+->", "<=>", "...", "::=", "|->", "(+)", "(-)", "(.)", "(/)",
+    "(\\X)", "-+->", "<=>", "...", "::=", "|->", "(+)", "(-)", "(.)", "(/)", "-|-",
     "<<", ">>", "==", "/=", "<=", ">=", "=<", "=>", "->", "<-", "/\\", "\\/", "..", "::", ":=", ":>",
     "<:", "@@", "~>", "[]", "<>", "++", "--", "**", "//", "^^", "%%", "&&", "||", "$$", "??", "!!",
     "##", "|-", "-|", "|=", "=|", "^+", "^*", "^#", "-.",
@@ -3736,7 +3779,7 @@ static int starts_module(Lexer *L) {
     int i = 0;
     while (s[i] == '-') i++;
     if (i < 4) return 0;
-    while (s[i] == ' ' || s[i] == '\t') i++;
+    while (s[i] == ' ') i++;   /* as SANY, not a tab */
     return strncmp(s + i, "MODULE", 6) == 0 && !id_char(s[i + 6]);
 }
 
@@ -3952,6 +3995,7 @@ typedef struct {
     Module *mod;
     const char *file;
     int in_proof;     /* a step's name is an expression there, <1>2: 1 + the level of the steps */
+    int proof_depth;  /* the proofs being parsed, one in another */
 } Parser;
 
 static Parser *P;
@@ -4630,6 +4674,7 @@ static Expr *parse_primary(void) {
             e = mk_expr(is_kw(t, "WF_") ? X_WF : X_SF, t);
             Expr *a[2];
             a[0] = parse_subscript(0);
+            if (a[0]->kind == X_SQACT && a[0]->named) syntax_error("Ill-structured fairness expression");   /* [v], without _: SANY cannot link its arguments */
             int n;   /* as SANY, an argument: an operator symbol parses, to be refused */
             Expr **arg = parse_args(&n);
             if (n != 1) syntax_error("expected one argument");
@@ -4779,7 +4824,12 @@ static Expr *parse_primary(void) {
             if (is_op(peek(), ":")) {
                 /* SANY's: {1 \in S : x \in T} is not allowed, {(1 \in S) : x \in T} is;
                    with -strict, as TLA+, both are the set of all 1 \in S */
-                if (!strict && first->kind == X_OP && !first->pl1 && first->op == intern("\\in"))
+                Tok *op = P->t;   /* as SANY, one written \in only: not ∈ */
+                if (first->kind == X_OP && first->n == 2) {
+                    Expr *left = first->args[0];
+                    while (op->pos < (left->pl1 ? left->pend : left->end)) op++;
+                }
+                if (!strict && first->kind == X_OP && !first->pl1 && first->op == intern("\\in") && !op->text)
                     parse_error(P->file, t->line, t->col, "Form {a \\in b : c \\in d }, at line %d, is not allowed", t->line);
                 next();
                 e = mk_expr(X_MAP, t);
@@ -5173,6 +5223,7 @@ static Def *parse_instance(Tok *start, int name);
 
 /* Name == e, Name(p) == e, f[x \in S] == e, a + b == e, -. a == e, a ^+ == e. */
 static Def *parse_definition(int local) {
+    if (is_op(peek(), "-|-")) next();   /* SANY's DEFBREAK, which it takes for the start of a definition */
     Tok *t = peek();
     const char *notes = t->notes;
     Def *d;
@@ -5341,19 +5392,19 @@ static int step_level(Tok *t) {
 /* Whether a definition begins here: F ==, F(x) ==, f[x \in S] ==, or an
    operator's, a + b ==, -. a ==, a ^+ ==. */
 static int def_ahead(void) {
-    int k = 0;
-    Tok *t = peek_at(0);
-    if (t->kind == T_IDENT && (is_op(peek_at(1), "(") || is_op(peek_at(1), "["))) {
+    int o = is_op(peek_at(0), "-|-"), k = 0;   /* as SANY, its DEFBREAK may be written */
+    Tok *t = peek_at(o);
+    if (t->kind == T_IDENT && (is_op(peek_at(o + 1), "(") || is_op(peek_at(o + 1), "["))) {
         int depth = 0;
-        for (k = 1; peek_at(k)->kind != T_EOF; k++) {
-            depth += is_op(peek_at(k), "(") || is_op(peek_at(k), "[") ? 1 : is_op(peek_at(k), ")") || is_op(peek_at(k), "]") ? -1 : 0;
+        for (k = 1; peek_at(o + k)->kind != T_EOF; k++) {
+            depth += is_op(peek_at(o + k), "(") || is_op(peek_at(o + k), "[") ? 1 : is_op(peek_at(o + k), ")") || is_op(peek_at(o + k), "]") ? -1 : 0;
             if (!depth) break;
         }
-        return is_op(peek_at(k + 1), "==");
+        return is_op(peek_at(o + k + 1), "==");
     }
-    if (t->kind == T_IDENT) return is_op(peek_at(1), "==") || ((op_info(peek_at(1), INFIX) || op_info(peek_at(1), POSTFIX)) &&
-                                   (is_op(peek_at(2), "==") || (peek_at(2)->kind == T_IDENT && is_op(peek_at(3), "=="))));
-    return op_info(t, PREFIX) && peek_at(1)->kind == T_IDENT && is_op(peek_at(2), "==");
+    if (t->kind == T_IDENT) return is_op(peek_at(o + 1), "==") || ((op_info(peek_at(o + 1), INFIX) || op_info(peek_at(o + 1), POSTFIX)) &&
+                                   (is_op(peek_at(o + 2), "==") || (peek_at(o + 2)->kind == T_IDENT && is_op(peek_at(o + 3), "=="))));
+    return op_info(t, PREFIX) && peek_at(o + 1)->kind == T_IDENT && is_op(peek_at(o + 2), "==");
 }
 
 /* A proof's steps, which X_PROOF lists. args[0] of an X_STEP is its
@@ -5455,7 +5506,9 @@ static Expr *parse_step(int level) {
     } else if (kind == S_DEFINE) {
         do PUSH(e->defs, e->ndefs, parse_definition(0)); while (def_ahead());
     } else if (kind == S_INSTANCE) {
-        PUSH(e->defs, e->ndefs, parse_instance(t, 0));
+        Def *d = parse_instance(t, 0);
+        PUSH(P->mod->let_targets, P->mod->nlet_targets, (int)(intptr_t)d->target);
+        PUSH(e->defs, e->ndefs, d);
     } else if (kind == S_TAKE || kind == S_PICK) {
         parse_bounds(e, 2);
         if (kind == S_PICK) expect_op(":"), PUSH(e->args, e->n, parse_expr());
@@ -5466,7 +5519,8 @@ static Expr *parse_step(int level) {
         PUSH(e->args, e->n, is_kw(a, "ASSUME") ? parse_assume_prove(next()) : parse_expr());
     }
     finish(e);   /* what it asserts, without its proof */
-    if (kind != S_USE && kind != S_HIDE && kind != S_DEFINE && kind != S_INSTANCE && proof_ahead(level)) e->args[0] = parse_proof(level);
+    int proved = kind != S_USE && kind != S_HIDE && kind != S_DEFINE && kind != S_INSTANCE && kind != S_HAVE && kind != S_TAKE && kind != S_WITNESS;   /* as SANY, only the others have a proof */
+    if (proved && proof_ahead(level)) e->args[0] = parse_proof(level);
     return e;
 }
 
@@ -5484,6 +5538,7 @@ static int proof_ahead(int level) {
    step sets the level: its number, or one deeper for <*> and <+>; <+> only
    begins a proof, as SANY. */
 static Expr *parse_proof(int level) {
+    if (++P->proof_depth > 100) syntax_error("Proofs nested more than 100deep.");   /* as SANY, a BY too */
     Tok *proof = is_kw(peek(), "PROOF") ? next() : NULL;
     Tok *t = peek();
     Expr *e = mk_expr(X_PROOF, t);
@@ -5512,6 +5567,11 @@ static Expr *parse_proof(int level) {
                 const char *n = S(s->id);
                 int len = (int)strlen(n);
                 while (n[len - 1] == '.') len--;   /* <1>2.... too */
+                char level[256];
+                if (n[1] == '*' || n[1] == '+') {   /* as SANY, an error, but named <own>a all the same */
+                    snprintf(level, sizeof level, "<%d>%.*s", own, len - 3, n + 3);
+                    n = level, len = (int)strlen(level), step->named = 1;
+                }
                 step->def = thm_name(intern_n(n, len), s);
                 step->def->body = step_body(step, s);
             }
@@ -5520,6 +5580,7 @@ static Expr *parse_proof(int level) {
         }
         P->in_proof = saved;
     }
+    P->proof_depth--;
     finish(e);
     return e;
 }
@@ -6849,7 +6910,7 @@ static int module_marker(const char *line, const char *end, const char *name) {
     const char *p = line;
     while (p < end && *p == '-') p++;
     if (p - line < 4) return 0;
-    while (p < end && isspace((unsigned char)*p)) p++;
+    while (p < end && *p == ' ') p++;
     size_t n = strlen(name);
     if (end - p < 6 || strncmp(p, "MODULE", 6)) return 0;
     const char *q = p += 6;
@@ -7009,7 +7070,7 @@ static Module *extendee(Module *m, int i) { return load_module(m->extends[i], m,
 
 /* ---------------------------------------------------------------- resolver */
 
-typedef struct Scope { int name; Def *def; struct Scope *next; Expr *from; } Scope;   /* from: the INSTANCE step that brought it */
+typedef struct Scope { int name; Def *def; struct Scope *next; Expr *from; } Scope;   /* from: the step that brought it: an INSTANCE's names, a step's own */
 
 static Module *cur_module;   /* the module being resolved */
 
@@ -9396,8 +9457,11 @@ static void unresolved(Expr *e) {
    symbol, then at the expression it is applied in. */
 static void unresolved_symbol(Expr *e) {
     Expr *a = e->args[0];
-    if (a->pos == e->pos && a->end == e->end)   /* an operator argument, -. alone, applied by operator_def */
-        semantic_error(e, "Could not find declaration or definition of symbol '%s'.", S(e->op));
+    if (a->pos == e->pos && a->end == e->end) {   /* an operator argument, -. alone, applied by operator_def */
+        semantic_note(e, "Could not find declaration or definition of symbol '%s'.", S(e->op));
+        unresolved(e);
+        return;
+    }
     int prefix = e->n == 1 && (a->pl1 ? a->ppos : a->pos) > e->pos;
     int from = a->pl1 ? a->pend : a->end;
     Expr at = *e;
@@ -9504,6 +9568,7 @@ static void redefined_at(Def *old, Def *d, Expr *where, Expr *at) {
 }
 
 /* A new name in scope, which must not hide one (§5.6). */
+static void redefined_after(Def *old, Def *d);
 static Scope *scope_bind(Scope *sc, int name, Def *d) {
     if ((builtin_name(name) && d->where && d->kind != D_OP && d->kind != D_FCN) || d->builtin) {
         semantic_note(d->where, "Symbol %s is a built-in operator, and cannot be redefined.", d->builtin ? d->builtin : sany_name(name));
@@ -9512,10 +9577,12 @@ static Scope *scope_bind(Scope *sc, int name, Def *d) {
         Sym *sym = old || !cur_module ? NULL : module_lookup(cur_module, name);
         if (old && old != d) {   /* as SANY, the first stays */
             redefined(old, d, d->where);
+            if (d->kind == D_OP) redefined_after(old, d);   /* not a function */
             return sc;
         }
         if (sym && sym->def != d) {
             redefined(sym->def, d, d->where);
+            if (d->kind == D_OP && !sym->def->recursive && sym->def->kind != D_RECURSIVE) redefined_after(sym->def, d);
             return sc;
         }
     }
@@ -9682,8 +9749,8 @@ static int def_arity(Def *d) {
    once its body is resolved. */
 static void builtin_again(int name, Def *def, Expr *where, int met) {
     int defined = def->kind == D_OP || def->kind == D_FCN;
-    if (builtin_name(name) && !defined) {
-        semantic_note(where, "Symbol %s is a built-in operator, and cannot be redefined.", S(name));
+    if ((builtin_name(name) || is_core_op(name)) && !defined) {
+        semantic_note(where, "Symbol %s is a built-in operator, and cannot be redefined.", sany_name(name));
         return;
     }
     if (is_core_op(name) || builtin_name(name)) {
@@ -9850,19 +9917,21 @@ static Expr *replaced_call(Expr *e) {
     *r = *e;
     r->kind = K_CALL;
     r->ndefs = r->nseg = 0;
+    r->made = 1;   /* the call is e's, whose frame TLC has */
     return r;
 }
 static int module_constant(Module *m);
 
-/* TLA+ has no raw actions in temporal formulas (§6.10). */
+/* TLA+ has no raw actions in temporal formulas (§6.10). SANY looks at an
+   operator application only, so [] and <> over a LET pass. */
 static void check_temporal(Expr *e) {
     switch (e->kind) {
     case K_ALWAYS:
-        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_SQACT)
+        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_SQACT && e->args[0]->kind != X_LET)
             semantic_note(e, "[] followed by action not of form [A]_v.");
         return;
     case K_EVENTUALLY:
-        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_ANGLEACT)
+        if (expr_level(e->args[0]) == 2 && e->args[0]->kind != X_ANGLEACT && e->args[0]->kind != X_LET)
             semantic_note(e, "<> followed by action not of form <<A>>_v.");
         return;
     case K_LEADSTO: case K_WHILE:
@@ -10215,6 +10284,12 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
             }
             names = 1, own = 0;
         } else if (s->sel == SEL_COLON) {
+            int last = k + 1 == e->nseg;
+            if (k > i + 1 && s[-1].sel != 0 && s[-1].sel != SEL_COLON) { semantic_note(seg_at(e, s - 1), "!: should not follow an operand selector."); return NULL; }
+            if (!(last ? names && !own : e->segs[k + 1].sel == 0)) {   /* after a name, at the end or before a name */
+                semantic_note(seg_at(e, s), "`!:' can be used only after a name and either at the end after an\noperator name or before an operator name.");
+                return NULL;
+            }
             names = 0;
         } else {
             int n = 0;
@@ -10274,7 +10349,8 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
                     applied = cur;
                     cur = tuple = t;
                 }
-            } else if ((n = operand(s->sel, cur->n)) && (cur->kind != X_EXCEPT || n == 1)) {
+            } else if ((n = operand(s->sel, cur->n))) {
+                if (cur->kind == X_EXCEPT && n > 1) { semantic_note(seg_at(e, s), "Selecting subexpression of an EXCEPT not yet implemented."); return NULL; }
                 cur = cur->args[n - 1];
             }
             if (!n || !cur) {
@@ -10425,7 +10501,10 @@ static void resolve_path(Expr *e, Scope *sc, int want_arity) {
         }
         if (!d) { unknown_path(e); return; }
         if (i + 1 < e->nseg && d->kind == D_INST) {
-            check_arity(e, d, s->n, s->args);
+            Buf upto = {0};   /* as SANY, the instance's own name: the path up to it */
+            for (int k = 0; k <= i; k++) buf_printf(&upto, "%s%s", k ? "!" : "", S(e->segs[k].name));
+            check_arity_named(e, d, s->n, s->args, upto.s);
+            xfree(upto.s);
             resolve_call_args(d, s, sc, e);
             pargs[np] = *s;
             path[np++] = d;
@@ -10713,6 +10792,10 @@ static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_na
     }
     if (a->kind == X_OPREF) {
         a->def = operator_def(a, a->op, sc);
+        if (nsemantic_found > found) {   /* as SANY, then of the argument at the call */
+            if (call) semantic_note(call, "Argument number %d to operator '%s' \nshould be a %d-parameter operator.", idx + 1, op_name, want);
+            return;
+        }
         if (def_arity(a->def) != want) {   /* op named by its location, as SANY does */
             Buf where = {0};
             if (op) { Expr span = def_span(op); file_loc_text(&where, &span); }
@@ -10821,6 +10904,13 @@ static void resolve_label(Label *l, Scope *sc, Scope *bounds, Expr *at) {
     l->defs = defs;
 }
 
+/* Why a label may not be here, if it may not, as SANY. */
+static const char *label_refusal(void) {
+    return !in_def_body ? "Label not in definition or proof step."
+         : in_def_body == 2 ? "Label not allowed within scope of declaration in nested ASSUME/PROVE."
+         : except_fcn && !strict ? "Labels inside EXCEPT clauses are not yet implemented." : NULL;
+}
+
 static void resolve_expr(Expr *e, Scope *sc) {
     too_deep_if_low();
     if (!e->label || e->label->defs) {
@@ -10828,10 +10918,7 @@ static void resolve_expr(Expr *e, Scope *sc) {
         return;
     }
     Expr *at = label_span(e);   /* the label's span, taken before its expression may be left unresolved */
-    /* as SANY, an illegal label's expression is left unresolved */
-    const char *bad = !in_def_body ? "Label not in definition or proof step."
-                    : in_def_body == 2 ? "Label not allowed within scope of declaration in nested ASSUME/PROVE."
-                    : except_fcn && !strict ? "Labels inside EXCEPT clauses are not yet implemented." : NULL;   /* as SANY */
+    const char *bad = label_refusal();   /* as SANY, an illegal label's expression is left unresolved */
     if (bad) {
         semantic_note(at, "%s", bad);
         unresolved(e);
@@ -11083,7 +11170,11 @@ static Scope *resolve_assume(Expr *e, Scope *sc, int nested) {
     int saved_in_def = in_def_body;
     for (int i = 0; i < e->n - 1; i++) {
         Expr *x = e->args[i];
-        if (x->kind == X_ASSUMEPROVE) resolve_assume(x, sc, 1);
+        if (x->kind == X_ASSUMEPROVE) {
+            const char *bad = x->label ? label_refusal() : NULL;
+            if (bad) semantic_note(label_span(x), "%s", bad), unresolved(x);
+            else resolve_assume(x, sc, 1);
+        }
         else if (x->kind != X_NEW) resolve_expr(x, sc);
         else {
             if (x->n) resolve_expr(x->args[0], sc);
@@ -11122,7 +11213,10 @@ static int resolve_def_entry(Expr *x, Scope *sc) {
     Sym *sym = d ? NULL : module_lookup(cur_module, name);
     if (sym) d = sym->def;
     if (!d && !is_core_op(name) && !builtin_name(name)) semantic_note(x, "Unknown operator: `%s'.", S(name));
-    if (d && (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST || d->kind == D_THM) && S(name)[0] != '<') return 1;
+    Scope *bound = sc;
+    while (bound && bound->name != name) bound = bound->next;
+    int defines = bound && bound->from && bound->from->op == S_DEFINE;   /* as SANY, a DEFINE step's name is one */
+    if (d && (d->kind == D_OP || d->kind == D_FCN || d->kind == D_INST || d->kind == D_THM) && (S(name)[0] != '<' || defines)) return 1;
     semantic_note(x, "DEF clause entry should describe a defined operator.");
     return 0;
 }
@@ -11138,7 +11232,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         return sc;
     }
     in_proof_expr++;
-    if (e->def && strchr("*+", S(e->def->name)[1])) semantic_note(e->def->where, "<*> and <+> cannot be used for a named step.");
+    if (e->def && e->named) semantic_note(e->def->where, "<*> and <+> cannot be used for a named step.");
     int listed = e->field;   /* of BY, USE or HIDE, what it lists that SANY keeps */
     if ((e->op == S_BY || e->op == S_USE || e->op == S_HIDE) && !e->field && !e->num) semantic_note(e, "Empty BY, USE, or HIDE");
     Scope *after = sc, *in = sc;   /* the scope of the steps after, of its proof */
@@ -11206,6 +11300,7 @@ static Scope *resolve_proof(Expr *e, Scope *sc) {
         semantic_note(e, e->op == S_BY ? "Empty BY" : "Empty USE or HIDE statement.");
     if (e->def) {   /* checked once */
         after = scope_bind(after, e->def->name, e->def);
+        after->from = e;
         Scope *s = NEW(Scope);
         *s = *after;
         s->next = in;
@@ -11300,9 +11395,33 @@ static void resolve_def(Def *d, Scope *sc) {
         for (int q = 0; q < nseq; q++) {
             int i = seq[q];
             Def *decl = decls[i];
+            Def *named = scope_lookup(inner, decl->name);   /* as SANY, a constant of no parameters is met by an operator of its name with some, written or not */
+            if (!named && module_lookup(cur_module, decl->name)) named = module_lookup(cur_module, decl->name)->def;
+            int wrong = decl->kind == D_CONST && !decl->arity && named && def_arity(named) > 0;
+            if (wrong) semantic_note(d->where, "Wrong number of arguments (0) given to operator '%s', \nwhich requires %d arguments.", S(decl->name), def_arity(named));
+            /* As SANY: a name the module has with arguments is not the constant
+               or variable of that name, substituted or not */
+            Sym *own = module_lookup(cur_module, decl->name);
+            if (!wrong && !decl->arity && own && def_arity(own->def)) {
+                Expr *at = NEW(Expr);
+                if (d->where) *at = *d->where;
+                if (own->def->kind == D_CONST) semantic_error(at, "Operator used with the wrong number of arguments.");
+                else semantic_error(at, "Wrong number of arguments (0) given to operator '%s', \nwhich requires %d arguments.", S(decl->name), def_arity(own->def));
+                if (!exprs[i]) {
+                    at->kind = X_NAME, at->nseg = 1, at->segs = NEW(Seg), at->segs->name = at->op = decl->name;
+                    unresolved(at);
+                    exprs[i] = at;
+                    continue;
+                }
+            }
             if (!exprs[i]) {
                 Expr *ref = NEW(Expr);
                 if (d->where) *ref = *d->where;
+                if (wrong) {
+                    unresolved(ref);
+                    exprs[i] = ref;
+                    continue;
+                }
                 ref->kind = decl->arity && !scope_lookup(inner, decl->name) && !module_lookup(cur_module, decl->name) ? X_OPREF : X_NAME;
                 if (decl->arity && !scope_lookup(inner, decl->name)) {
                     Sym *sm = module_lookup(cur_module, decl->name);
@@ -13347,7 +13466,9 @@ static int gen_bound_fn(Ctx c, void *data), exists_fn(Ctx c, void *data), forall
    once (enumerate_lazy), where they can be taken one at a time; or NULL,
    and in symbolic checking, which refuses it as Apalache does. */
 static Value *subset_streamed(Value *s) {
-    if (symbolic_mode || s->kind != V_LAZY || s->lazy != L_SUBSET || set_is_infinite(s->u.l.a)) return NULL;
+    if (symbolic_mode || s->kind != V_LAZY || s->lazy != L_SUBSET) return NULL;
+    subset_of_atom(s);
+    if (set_is_infinite(s->u.l.a)) return NULL;
     Value *base = enumerate(s->u.l.a);
     return base->n > 24 ? base : NULL;
 }
@@ -13975,7 +14096,7 @@ static __attribute__((noinline)) Value *ev_implies(Expr *e, Ctx c) {
     }
     Value *a = eval(e->args[0], c);
     if (a->kind != V_BOOL) fail_at(e, "Attempted to evaluate an expression of form P => Q when P was\n%s.", kind_string(a));
-    if (vac_implies) vac_note(e, VAC_IMPLIES, a->u.i != 0);
+    if (vac_implies) vac_note(e, e, NULL, VAC_IMPLIES, a->u.i != 0);
     if (!a->u.i) return TRUEV;
     Value *b = eval(e->args[1], c);
     if (b->kind != V_BOOL) fail_at(e, "Attempted to evaluate an expression of form P => Q when Q was\n%s.", kind_string(b));
@@ -14177,6 +14298,8 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
     Value *a = eval(e->args[0], c), *b = eval(e->args[1], c);
     int sub = e->kind == K_SUBSETEQ, s = e->args[0]->kind == X_SETENUM, t = e->args[1]->kind == X_SETENUM;
     if ((e->kind == K_CUP ? s : sub ? t : s || t) && (sub ? enumerable(a) : reducible(a)) && reducible(b) && !unsorted(a) && !unsorted(b)) set_op_error(e, a, b, c);
+    if ((e->kind == K_SETMINUS || e->kind == K_CAP) && t && unsorted(a) && reducible(b) && !unsorted(b))   /* each of S's, in T as written */
+        for (int i = 0; i < a->u.l.a->n; i++) member_as_held(a->u.l.a->u.set.elems[i], e->args[1], b, &c);
     if (e->kind == K_SUBSETEQ) {
         if (!is_set(a) || user_set(a)) fail_at(e, "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.");
         return BOOLV(subseteq(a, b));
@@ -14193,7 +14316,6 @@ static Value *subset_of(Expr *e, Ctx c) {
     s->u.l.expr = source(e);
     s->u.l.a = eval(e->args[0], c);
     if (is_fcn(s->u.l.a) && !s->u.l.a->n) s->u.l.a = mk_set(0);   /* TLC's: the empty function is the empty set */
-    if (!is_set(s->u.l.a)) fail_at(e, "Attempted to compute SUBSET of the non-set:\n%s", pretty(s->u.l.a));
     return s;
 }
 
@@ -14827,6 +14949,16 @@ static EvalFn eval_tracking[K_WHILE + 1];
 static const EvalFn *eval_fns = eval_kind;
 static inline Value *eval(Expr *e, Ctx c) { return eval_fns[e->kind](e, c); }
 
+/* Evaluating the VIEW, which TLC does outside its call stack and before any
+   fingerprint: an error in it holds the frames of the state's, and no value. */
+static struct { const EvalFn *fns; int fp_depth, on, failed; } view_eval;   /* failed: the error that last left it */
+/* Leaves the VIEW's evaluation, as an error does: whether one was going on. */
+static int view_unwind(void) {
+    if (!view_eval.on) return view_eval.failed = 0;
+    eval_fns = view_eval.fns, fp_depth = view_eval.fp_depth, fp_stack = 0, view_eval.on = 0, view_eval.failed = 1;
+    return 1;
+}
+
 
 /* An argument for an operator parameter: an operator. */
 static Value *eval_operator_arg(Expr *a, Ctx c) {
@@ -14916,6 +15048,7 @@ static Value *copy_value(Value *v, long *budget) {
         if (v->u.set.product && !(c->u.set.product = copy_value(v->u.set.product, budget))) return NULL;
         return c;
     case V_TUPLE: case V_FCN:
+        if (v->kind == V_FCN) c->u.fcn.kept = NULL;   /* a state is normalized */
         if (v->kind == V_FCN && !(c->u.fcn.keys = copy_values(v->u.fcn.keys, v->n, budget))) return NULL;
         return (c->u.fcn.vals = copy_values(v->u.fcn.vals, v->n, budget)) ? c : NULL;
     case V_LAZY:
@@ -15272,6 +15405,7 @@ const char *manyan_class(Value *v) { return java_class(v); }
    variables, after _action if it has one. Stored in a state, it is
    normalized: in order. */
 size_t manyan_kept(Value *v, size_t i) {
+    if (v->kind == V_FCN && v->u.fcn.kept) return (size_t)v->u.fcn.kept[i];
     if (v->kind != V_FCN || v->made != MADE_RECORD) return i;
     Expr *e = v->u.fcn.source;
     size_t a = v->range && v->n > nvars;   /* _action first, as TLC */
@@ -15449,7 +15583,7 @@ NATIVE(n_div) {
     if (x == INT64_MIN && y == -1) fail_module("Overflow when computing %lld \\div %lld", (long long)x, (long long)y);
     int64_t q = x / y;
     if ((x % y != 0) && ((x < 0) != (y < 0))) q--;
-    return mk_int(check_int(q, x, y, "\\div"));
+    return mk_int(check_int(q, x, y, " \\div "));
 }
 
 NATIVE(n_mod) {
@@ -15577,7 +15711,12 @@ NATIVE(n_selectseq) {
     List l = {0};
     for (int i = 0; i < x->n; i++) {
         Value *r = apply_oper(a[1], &x->u.fcn.vals[i], 1, call);
-        if (r->kind != V_BOOL) fail_module("The second argument of SelectSeq should be a operator, but instead it is:\n%s", pretty(r));
+        if (r->kind != V_BOOL) {
+            /* TLC takes an operator whose body is a numeral or a string for that value */
+            int literal = a[1]->kind == V_OPER && (a[1]->u.op.def->body->kind == X_NUM || a[1]->u.op.def->body->kind == X_STR);
+            fail_module("The second argument of SelectSeq should be a %soperator, but instead it is:\n%s",
+                        literal ? "" : "boolean-valued ", pretty(literal ? r : a[1]));
+        }
         if (r->u.i) list_add(&l, x->u.fcn.vals[i]), bounded(l.n);
     }
     Value *t = mk_tuple(l.n);
@@ -15736,7 +15875,9 @@ NATIVE(n_assert) {
     if (a[0]->kind == V_BOOL && a[0]->u.i) return TRUEV;
     if (silent_errors) raise_error();
     error_reset();
+    printing_kept++;   /* as ToString: its fields as written */
     buf_printf(&error_message, "The first argument of Assert evaluated to FALSE; the second argument was:\n%s", pretty(a[1]));
+    printing_kept--;
     error_status = MANYAN_VIOLATION_ASSERT;
     error_module = 1;
     raise_error();
@@ -15958,15 +16099,27 @@ NATIVE(n_merge) {
             fail_module("The %s argument of @@ should be a function, but instead it is:\n%s", i ? "second" : "first", pretty(a[i]));
     }
     List keys = {0}, vals = {0};
-    for (int i = 0; i < a[0]->n; i++) { list_add(&keys, fcn_key(a[0], i)); list_add(&vals, a[0]->u.fcn.vals[i]); }
+    for (int i = 0; i < a[0]->n; i++) {
+        size_t k = manyan_kept(a[0], (size_t)i);   /* the pairs as TLC keeps them: a's first, then b's not in a */
+        list_add(&keys, fcn_key(a[0], (int)k)); list_add(&vals, a[0]->u.fcn.vals[k]);
+    }
     for (int i = 0; i < a[1]->n; i++) {
-        Value *k = fcn_key(a[1], i);
+        size_t k = manyan_kept(a[1], (size_t)i);
+        Value *key = fcn_key(a[1], (int)k);
         int seen = 0;
-        for (int j = 0; j < a[0]->n && !seen; j++) seen = veq(k, fcn_key(a[0], j));
-        if (!seen) { list_add(&keys, k); list_add(&vals, a[1]->u.fcn.vals[i]); }
+        for (int j = 0; j < a[0]->n && !seen; j++) seen = veq(key, fcn_key(a[0], j));
+        if (!seen) { list_add(&keys, key); list_add(&vals, a[1]->u.fcn.vals[k]); }
     }
     bounded(keys.n);
-    return mk_fcn_from(&keys, &vals);
+    Value *f = mk_fcn_from(&keys, &vals);
+    int *kept = NEWN(int, f->n), sorted = 1;
+    for (int w = 0; w < f->n; w++) {   /* where written pair w went in the sorted keys */
+        int lo = 0, hi = f->n - 1;
+        while (lo < hi) { int mid = (lo + hi) / 2; if (vcmp(f->u.fcn.keys[mid], keys.v[w]) < 0) lo = mid + 1; else hi = mid; }
+        sorted &= (kept[w] = lo) == w;
+    }
+    if (!sorted) f->u.fcn.kept = kept;
+    return f;
 }
 
 NATIVE(n_permutations) {
@@ -16014,7 +16167,7 @@ NATIVE(n_sortseq) {
         while (j >= 0) {
             Value *pair[2] = {v, t->u.fcn.vals[j]};
             Value *r = apply_oper(a[1], pair, 2, call);
-            if (r->kind != V_BOOL) fail_module("The second argument of SortSeq should be a function, but instead it is:\n%s", pretty(r));
+            if (r->kind != V_BOOL) fail_module("The second argument of SortSeq should be a boolean function, but instead it is:\n%s", pretty(r));
             if (!r->u.i) break;
             t->u.fcn.vals[j + 1] = t->u.fcn.vals[j];
             j--;
@@ -16297,7 +16450,7 @@ static Value *element_at(Value *s, int64_t i) { return s->kind == V_INTERVAL ? m
 static Value *random_element(Value *s) {
     if (s->kind == V_SET && s->u.set.product) s = s->u.set.product;
     /* a set TLC cannot enumerate, as Nat, or functions from one */
-    if (user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && user_set(s->u.l.a)))
+    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && user_set(s->u.l.a)))
         fail_module("Applying RandomElement to the following value,\nwhich is not a finite set:\n%s", pretty(s));
     if (is_product(s) && !(s->lazy == L_FCNSET && set_is_infinite(s->u.l.a))) {
         int n;
@@ -17044,10 +17197,10 @@ static int gen_cont(Cont *k) {
     int assigned = 1;
     for (int i = 0; i < nvars && assigned; i++) assigned = gen_target[i] != NULL;
     if (k->unchanged == 2) return gen_kept(k->e, k->c, k->next, k->pc);
-    if (!assigned || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
+    if (!assigned || nowarning || gen_emit == enabled_emit) return k->unchanged ? gen_unchanged(k->e, k->c, k->next, k->pc) : gen(k->e, k->c, k->next);
     /* Once every variable has a value, TLC evaluates the remaining
-       conjuncts as formulas, but not in ENABLED: a disjunction stops at
-       its first true disjunct. */
+       conjuncts as formulas, but not in ENABLED, nor with -nowarning:
+       a disjunction stops at its first true disjunct. */
     for (; k; k = k->next) {
         Value *v = k->unchanged ? BOOLV(kept(k->e, k->c)) : eval(k->e, k->c);
         if (v->kind != V_BOOL) not_boolean(k->e, v);
@@ -17559,8 +17712,10 @@ static int collect_fn(Ctx c, void *data) {
 static int unchanged_now(Expr *e, Ctx c, Inst *pc) {
     if (!pc) pc = c.inst;
     if (e->kind == X_TUPLE) {   /* as TLC, which makes the tuple's value: each element's, unless -strict */
-        int same = 1;
+        int same = 1, n = nframes;
+        if (tracking == 1) frames_push(e);
         for (int i = 0; i < e->n && (same || !strict); i++) same &= unchanged_now(e->args[i], c, pc);
+        nframes = n;
         return same;
     }
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native) {
@@ -17929,7 +18084,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
             for (int i = 0; i < e->n; i++) {
                 unsigned long before = gen_emits;
                 if (gen(e->args[i], c, k)) return 1;
-                vac_note(e->args[i], VAC_DISJUNCT, gen_emits != before);
+                vac_note(e->args[i], e->args[i], NULL, VAC_DISJUNCT, gen_emits != before);
             }
             return 0;
         }
@@ -18143,6 +18298,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
             Arena *saved = arena;
             arena = &perm_arena;
             e->fcn = synth(K_NOT, e->args[1], 1, synth(K_UNCHANGED, e->args[1], 1, e->args[1], NULL), NULL);   /* at v, as TLC */
+            e->fcn->made = e->fcn->args[0]->made = 1;   /* TLC's frames are v's */
             arena = saved;
         }
         return gen(e->args[0], c, mk_cont(e->fcn, c, k));
@@ -18171,7 +18327,8 @@ static int enabled_emit(void) {
 
 static int enabled(Expr *a, Ctx c) {
     Value **saved_target = gen_target, **saved_next = next_state, **saved_seen = enabled_seen;
-    int saved_init = gen_init, saved_names = nenabled_names, saved_slicing = slicing;
+    int saved_init = gen_init, saved_names = nenabled_names, saved_slicing = slicing, saved_vac = vac_gen;
+    unsigned long saved_emits = gen_emits;   /* the steps ENABLED tries are not the action's: -vacuity counts neither */
     int (*saved_emit)(void) = gen_emit;
     EnabledOut out = {0, enabled_seen}, *saved_out = enabled_out;
     Value **fresh = NEWN(Value *, nvars + 16);
@@ -18189,7 +18346,10 @@ static int enabled(Expr *a, Ctx c) {
     Inst *saved_now = enabled_now;
     enabled_now = mark;
     slicing = 0;
+    vac_gen = 0;
     gen(a, c, NULL);
+    vac_gen = saved_vac;
+    gen_emits = saved_emits;
     slicing = saved_slicing;
     enabled_now = saved_now;
     nenabled_names = saved_names;
@@ -18207,14 +18367,17 @@ static int enabled(Expr *a, Ctx c) {
 /* The next-state action split at its disjunctions, constant existential
    quantifiers, and the definitions it uses; each part is named by the
    definition it belongs to and located by its expression (Output §5.1). */
-typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *fast; } Action;   /* op: the definition whose arguments label it; cov: its coverage; fast: its fast_gen form, once tried */
+typedef struct { Expr *e; Ctx c; int name; Expr *loc; Def *op; Cov *cov; void *fast; Expr *site; } Action;   /* op: the definition whose arguments label it; cov: its coverage; fast: its fast_gen form, once tried; site: the call with arguments whose body it is, else e, where -vacuity tells of it */
 
 static Action *actions;
 static int nactions;
 
+static Expr *split_call;   /* the innermost call split into its body */
+
 static void add_action(Expr *e, Ctx c, int name, Expr *loc, Def *op) {
     actions = xrealloc(actions, sizeof(Action) * (size_t)(nactions + 1));
-    actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL};
+    Expr *site = split_call && split_call->n && split_call->def->body == e ? split_call : e;
+    actions[nactions] = (Action){e, c, name, loc, op, NULL, NULL, site};
     nactions++;
 }
 
@@ -18344,7 +18507,10 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
         error_restore(&er);
         if (failed) { add_action(e, c, e->def->name, e, NULL); return; }
         deeper();
+        Expr *outer = split_call;
+        split_call = e;
         split_action(d->body, (Ctx){env, c.inst}, d->name, d);
+        split_call = outer;
         eval_depth--;
         return;
     }
@@ -19876,7 +20042,11 @@ static Value *view_of(Value **st, int64_t level) {
     Value **saved = cur_state;
     int64_t saved_level = cur_level;
     cur_state = st, cur_level = level;
+    view_eval.fns = eval_fns, view_eval.fp_depth = fp_depth, view_eval.on = 1;
+    eval_fns = eval_kind;   /* TLC's call stack has no frame of the VIEW's expression */
     Value *v = eval(view_expr, root_ctx);
+    eval_fns = view_eval.fns;
+    view_eval.on = 0;
     cur_state = saved, cur_level = saved_level;
     return v;
 }
@@ -20582,6 +20752,9 @@ static int unchanged(Value *p, Value *v) {
 
 /* State number of a trace, reached by action. With -difftrace, only the
    variables that changed from prev, unless prev is NULL. */
+/* Whether d is a numeral or a string, which TLC does not compute before the configuration. */
+static int literal_body(Def *d) { return d->body && (d->body->kind == X_NUM || d->body->kind == X_STR); }
+
 /* The definition the configuration names as role, which TLC resolves
    only as it uses it: a POSTCONDITION or the ALIAS. NULL if TLC fails to,
    its error in why. */
@@ -20589,7 +20762,7 @@ static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
     if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
-    else if (d->value || (d->cache && !level_bound(d->body))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
+    else if (!literal_body(d) && (d->value || (d->cache && !level_bound(d->body)))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
     else if (d->nparams) buf_printf(why, "TLC requires %s not to take any argument, but one was given: %s", role, S(name));
     else return d;
     return NULL;
@@ -20597,16 +20770,27 @@ static Def *late_def(int name, const char *role, Buf *why) {
 
 static Expr *unfold(Expr *e);
 
-/* The expression e's value is of, through definitions, LETs and instances
-   without arguments: a record's, where TLC keeps its constructor's order,
-   as of a trace spec's ALIAS. */
+/* The expression e's value is of, through definitions, LETs, instances
+   without arguments, and the branch an IF or a CASE takes in the state
+   being evaluated: a record's, where TLC keeps its constructor's order,
+   as of a trace spec's ALIAS. A branch is taken where nothing but
+   definitions led to it: the context of a LET or an instance is not kept. */
 static Expr *made_by(Expr *e) {
+    int plain = 1;
+    reprinting++;   /* the conditions have printed, as the record was made */
     for (int i = 0; i < 64; i++) {
         e = unfold(e);
-        if (e->kind == X_LET) e = e->args[0];
-        else if (e->kind == K_INSTCALL && !e->n && e->def->kind == D_OP && !e->def->nparams && !e->def->native) e = e->def->body;
-        else break;
+        if (e->kind == X_LET) e = e->args[0], plain = 0;
+        else if (e->kind == K_INSTCALL && !e->n && e->def->kind == D_OP && !e->def->nparams && !e->def->native) e = e->def->body, plain = 0;
+        else if (plain && e->kind == X_IF) e = e->args[eval(e->args[0], root_ctx)->u.i ? 1 : 2];
+        else if (plain && e->kind == X_CASE) {
+            int k = 0;
+            while (k + 1 < e->n && e->args[k] && !eval(e->args[k], root_ctx)->u.i) k += 2;
+            if (k + 1 >= e->n) break;
+            e = e->args[k + 1];
+        } else break;
     }
+    reprinting--;
     return e;
 }
 
@@ -20622,7 +20806,7 @@ static void state_text(Buf *b, Value **st) {
    record constructor gives them, as TLC prints the record unnormalized; an
    error evaluating it is printed as a variable _ALIASEvalError after st's. */
 /* The ALIAS of state st, followed by next, at level; NULL if it fails, why. */
-static Value *alias_value(Value **st, Value **next, int level, Buf *why) {
+static Value *alias_value(Value **st, Value **next, int level, Buf *why, Expr **made) {
     Buf t = {0};
     Def *d = late_def(alias_name, "alias", &t);
     Value *v = NULL;
@@ -20641,6 +20825,7 @@ static Value *alias_value(Value **st, Value **next, int level, Buf *why) {
         next_state = next;
         cur_level = level;
         v = realize(eval(d->body, root_ctx));
+        if (made) *made = made_by(d->body);
     } else {
         exception_text(why, error_whole());
     }
@@ -20667,23 +20852,22 @@ static int shown_was(Value *record, Value **st, int name, Value *v) {
     return unchanged(was, v);
 }
 
-static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff);
+static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int diff);
 static void trace_state_text(Buf *b, Value **st, Value **next, int level, int diff) {
     if (!alias_name) { state_text(b, st); return; }
     Buf why = {0};
-    Value *v = alias_value(st, next, level, &why);
-    alias_text(b, st, v, why, diff);
+    Expr *made = NULL;
+    Value *v = alias_value(st, next, level, &why, &made);
+    alias_text(b, st, v, made, why, diff);
 }
 
 /* State st as its ALIAS v shows it, or, v NULL, failed, why. */
-static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff) {
-    Def *d = v ? late_def(alias_name, "alias", &why) : NULL;
+static void alias_text(Buf *b, Value **st, Value *v, Expr *made, Buf why, int diff) {
     Value *was_record = shown_record;
     Value **was_state = shown_state;
     shown_record = v && fcn_is_record(v) ? v : NULL;
     shown_state = st;
     if (v && fcn_is_record(v)) {
-        Expr *made = made_by(d->body);
         int fmt = intern("_format");
         const char *format = NULL;
         for (int i = 0; i < v->n; i++) {
@@ -20705,7 +20889,7 @@ static void alias_text(Buf *b, Value **st, Value *v, Buf why, int diff) {
         return;
     }
     for (int i = 0; i < nvars; i++)   /* not a record: the state, under -difftrace what changed */
-        if (!diff || !shown_was(was_record, was_state, vars[i]->name, st[i]))
+        if (!diff || !shown_was(v ? NULL : was_record, was_state, vars[i]->name, st[i]))   /* TLC diffs a state not aliased to a record against the state before, not its alias */
             buf_printf(b, "%s%s = %s\n", v && nvars == 1 ? "" : "/\\ ", S(vars[i]->name), st[i] ? pretty(st[i]) : "null");
     if (v) return;
     buf_printf(b, "/\\ _ALIASEvalError = %s\n", pretty(mk_str(intern(why.s))));
@@ -20837,6 +21021,16 @@ static void initial_error(Value **st, const char *text) {
     print_state(st);
     eprintf("\n");
     end_message(2102);
+}
+
+/* TLC writes its trace spec after an error, and its Java method for that
+   fails on a state that lacks a variable. */
+static void print_trace_silent_crash(void) {
+    message(2405, M_ERROR, "Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n%s",
+            exception_line("Attempted to apply the operator overridden by the Java method\n"
+                           "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,\n"
+                           "but it produced the following error:\n"
+                           "Cannot invoke \"tlc2.value.impl.Value.fingerPrint(long)\" because \"this.values[i]\" is null"));
 }
 
 static void print_initial_error(Value **st) {
@@ -21036,7 +21230,7 @@ static int check_posts(int after_error) {
         }
         if (i == nposts) break;
         Buf b = {0};
-        loc_text(&b, d[i]->body);
+        node_text(&b, d[i]->body);
         post_given = posts[i].module != 0;
         if (sigsetjmp(here, 0)) {
             begin_message(2405, M_ERROR);
@@ -23170,7 +23364,7 @@ static void fg_unbind(GCont *k, Value **s, Value **old) {
 static int fg_cont(Value **s, GCont *k) {
     if (!k) return fg_emit();
     Value *old[16];
-    if (fg_assigned == nvars) {
+    if (fg_assigned == nvars && !nowarning) {
         for (; k; k = k->next) {
             int n = k->vals ? *fg_slots : 0, t;
             Value *frame[n ? n : 1];
@@ -23887,6 +24081,7 @@ static Value *jit_elements(Value *t) {
 /* fg_cont once every variable has a value: g's conjuncts from i as
    formulas, then k's. */
 static int jit_formulas(GNode *g, int i, Value **s, GCont *k) {
+    if (nowarning) fg_bail();   /* TLC generates them as it does before then */
     for (; i < g->n; i++) if (!fg_bool(gform(g->a[i]), s)) return 0;
     return fg_cont(s, k);
 }
@@ -27623,10 +27818,11 @@ static char *dot_label(Value **st, Value **prev, int level) {
         Buf a = {0}, why = {0};
         /* TLC evaluates the state's ALIAS after its successor's, to diff
            against, and not where the successor's is no record, but a value */
-        Value *v = alias_value(st, NULL, level, &why);
+        Expr *made = NULL;
+        Value *v = alias_value(st, NULL, level, &why, &made);
         if (prev && (!v || fcn_is_record(v))) trace_state_text(&a, prev, NULL, level - 1, 0), a.n = 0;
         else if (prev) shown_record = NULL, shown_state = prev;
-        alias_text(&a, st, v, why, prev != NULL);
+        alias_text(&a, st, v, made, why, prev != NULL);
         buf_puts(&a, "");
         shown_record = was_record, shown_state = was_state;
         text = a.s, len = a.n;
@@ -27776,7 +27972,11 @@ static void print_unspecified(Value **st) {
 
 static int init_emit(void) {
     for (int i = 0; i < nvars; i++)
-        if (!succ[i]) fail("The variable %s was not assigned a value by the initial predicate.", S(vars[i]->name));
+        if (!succ[i]) {
+            initial_error(succ, "current state is not a legal state\n");
+            print_trace_silent_crash();
+            stop(MANYAN_ERROR);
+        }
     generated++;
     Value **st = NEWN(Value *, nvars);
     memcpy(st, succ, sizeof(Value *) * (size_t)nvars);
@@ -28895,7 +29095,7 @@ static Value *post_state(Value ***st, int n, int i, int aliased) {
     Buf why = {0};
     int depth = java_depth;   /* TLC evaluates the ALIAS before the postconditions */
     java_depth = 0;
-    Value *alias = aliased ? alias_value(st[i], st[i + 1 < n ? i + 1 : i], i + 1, &why) : NULL;
+    Value *alias = aliased ? alias_value(st[i], st[i + 1 < n ? i + 1 : i], i + 1, &why, NULL) : NULL;
     java_depth = depth;
     List keys = {0}, vals = {0};
     for (int v = 0; v < nvars; v++) list_add(&keys, mk_str(vars[v]->name)), list_add(&vals, st[i][v]);
@@ -29083,17 +29283,27 @@ static void te_json(void) {
         }
 }
 
-/* TLCGet("config") of a search or a simulation: TLC's fields but those
-   naming its fingerprint polynomial and its jar. TLC's aril is "0",
-   whatever -aril says. */
+/* TLCGet("config") of a search or a simulation: TLC's fields, its fingerprint
+   polynomial (a search's only) and where it is installed (the executable, as
+   TLC's jar). TLC's aril is "0", whatever -aril says. */
 static Value *search_config(void) {
-    char seed[24];
+    char seed[24], poly[24], install[4096];
     snprintf(seed, sizeof seed, "%lld", (long long)draw_seed);
-    const char *names[] = {"mode", "deadlock", "worker", "seed", "traces", "depth", "aril", "sched"};
-    Value *vals[] = {mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers),
-                     mk_str(intern(seed)), mk_int(sim_traces_max), mk_int(sim_depth), mk_str(intern("0")),
-                     mk_str(intern("random"))};
-    return mk_record(simulating ? 8 : 4, names, vals);
+    snprintf(poly, sizeof poly, "%lld", (long long)fp_polys[fp_poly]);
+#ifdef __APPLE__
+    uint32_t size = sizeof install;
+    if (_NSGetExecutablePath(install, &size)) strcpy(install, "unknown");
+#else
+    ssize_t n = readlink("/proc/self/exe", install, sizeof install - 1);
+    snprintf(install, sizeof install, "%.*s", n > 0 ? (int)n : 7, n > 0 ? install : "unknown");
+#endif
+    Value *mode = mk_str(intern(generating ? "generate" : simulating ? "simulate" : "bfs")), *where = mk_str(intern(install));
+    if (!simulating)
+        return mk_record(6, (const char *[]){"mode", "deadlock", "worker", "seed", "fingerprint", "install"},
+                         (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)), mk_str(intern(poly)), where});
+    return mk_record(9, (const char *[]){"mode", "deadlock", "worker", "seed", "traces", "depth", "aril", "install", "sched"},
+                     (Value *[]){mode, BOOLV(check_deadlock), mk_int(dist_remote ? dist_workers : tlc_nworkers), mk_str(intern(seed)),
+                                 mk_int(sim_traces_max), mk_int(sim_depth), mk_str(intern("0")), where, mk_str(intern("random"))});
 }
 
 /* TLCGet("revision"): that of the TLC whose behavior manyan follows, the
@@ -30809,7 +31019,7 @@ static int dist_join(int argc, char **argv) {
     int allow_io = 0;
     for (int i = 2; i < argc; i++)
         if (!strcmp(argv[i], "-allow-io")) allow_io = 1;
-        else if (!strcmp(argv[i], "-workers") && i + 1 < argc) n = !strcmp(argv[++i], "auto") ? sysconf(_SC_NPROCESSORS_ONLN) : atol(argv[i]);
+        else if (!strcmp(argv[i], "-workers") && i + 1 < argc) n = !strcasecmp(argv[++i], "auto") ? sysconf(_SC_NPROCESSORS_ONLN) : atol(argv[i]);
         else if (!addr && argv[i][0] != '-') addr = argv[i];
         else { fprintf(stderr, "manyan: unknown option %s\n", argv[i]); return MANYAN_ERROR; }
     const char *colon = addr ? strrchr(addr, ':') : NULL;
@@ -31819,8 +32029,8 @@ static int search(void) {
             print_counts(nstates - expanded - checking_invariant());
             return checking_invariant() ? MANYAN_ERROR : MANYAN_FAILURE_EVAL;
         }
-        int outside = fingerprinting;
-        fingerprinting = 0;
+        int outside = fingerprinting, viewed = view_eval.failed;   /* a VIEW's error is its evaluator's, not a fingerprint's */
+        fingerprinting = view_eval.failed = 0;
         if (outside || checking(constraints, nconstraints) || checking(action_constraints, naction_constraints)) {
             /* TLC: an unexpected exception, with the behavior to the
                successor. A successor TLC cannot fingerprint it seeks again
@@ -31831,7 +32041,7 @@ static int search(void) {
             /* with -continue, again as TLC replays the step; where it cannot
                compare, the second time with the error that printing it threw */
             for (int k = 0; k <= (bad < 0 ? keep_going : 0); k++) {
-                if (error_module == 1 && !outside) print_error();   /* a standard module's EvalException, plainly */
+                if (error_module == 1 && (!outside || viewed)) print_error();   /* a standard module's EvalException, plainly */
                 else print_error_exception("java.lang.RuntimeException", error_module == 1 ? ": tlc2.tool.EvalException: " : ": ");
                 if (outside) print_trace(expanding, NULL, 0);
                 else print_trace(expanding, error_state, cur_action);
@@ -31840,7 +32050,7 @@ static int search(void) {
             if (outside) {
                 replay_error(decode_state(expanding));
                 if (bad < 0) {   /* found again by equality, it fails again */
-                    print_error_exception("java.lang.RuntimeException", ": ");
+                    print_error_exception(viewed && eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
                 } else {
                     print_exception("java.lang.NullPointerException", ": ", "Cannot read field \"state\" because \"currentStateInfo\" is null\n");
                     if (keep_going) {   /* and printing the behavior again, comparing fails */
@@ -31867,10 +32077,10 @@ static int search(void) {
                 }
             }
             else replay_check(error_check, checking(action_constraints, naction_constraints) ? decode_state(expanding) : NULL, error_state);   /* its call stack */
-            if (outside && !over && !nfp && bad < 0 && nfrozen <= 0)   /* failing again outside its evaluator, TLC has no stack */
+            if ((outside && !over && !nfp && bad < 0 && nfrozen <= 0) || (over == 1 && !outside))   /* failing again outside its evaluator, or a constraint that is no boolean, TLC has no stack */
                 message(2103, M_ERROR, "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n    The error call stack is empty.\n\n");
             else if (!over && (nfp || bad < 0)) print_unfingerprinted(fps, nfp);   /* after its NullPointerException, nothing */
-            print_counts(outside || checking(action_constraints, naction_constraints) ? nstates - expanded : 0);   /* a state constraint's, TLC's queue is empty */
+            print_counts(nstates - expanded);
             return nfp ? MANYAN_FAILURE_EVAL : check_failure_status(error_module == 1);
         }
         if (checking(action_props, naction_props)) {
@@ -32737,11 +32947,7 @@ static int sim_run(const ManyanOptions *o) {
                         return post ? post : MANYAN_FAILURE_EVAL;
                     }
                     sim_summary();
-                    message(2405, M_ERROR, "Evaluating postcondition _TLCTraceSilent at line 28, col 5 to line 28, col 21 of module _TLCTrace failed.\n%s",
-                            exception_line("Attempted to apply the operator overridden by the Java method\n"
-                                           "public static final tlc2.value.IValue tlc2.module._TLCTrace.ioSerialize(tlc2.value.IValue,tlc2.value.impl.StringValue) throws java.io.IOException,\n"
-                                           "but it produced the following error:\n"
-                                           "Cannot invoke \"tlc2.value.impl.Value.fingerPrint(long)\" because \"this.values[i]\" is null"));
+                    print_trace_silent_crash();
                     return MANYAN_FAILURE_EVAL;
                 }
                 States *b = sim_behavior(trace, sim_failed ? sim_checked : NULL, cur_action);
@@ -32837,7 +33043,11 @@ static void cfg_space(CfgLexer *L) {
             int depth = 0;
             do {
                 const char *t = L->s + L->pos;
-                if (!*t) config_error("Unterminated comment in the configuration file.");
+                if (!*t) {   /* TLC's lexer meets the end of the text one line below its last */
+                    message(5007, M_ERROR, "TLC found an error in the configuration file:\nLexical error at line %d, column 0.  "
+                            "Encountered: <EOF> after : \"\"\n", L->line + 1);
+                    stop(MANYAN_ERROR_CONFIG);
+                }
                 if (t[0] == '(' && t[1] == '*') { depth++; L->pos += 2; }
                 else if (t[0] == '*' && t[1] == ')') { depth--; L->pos += 2; }
                 else { L->line += *t == '\n'; L->pos++; }
@@ -32896,22 +33106,27 @@ static _Noreturn void cfg_string_error(CfgLexer *L, int n) {
 }
 
 /* What a configuration file's NUL bytes are read as, its text being a C
-   string. */
-#define CFG_NUL '\1'
+   string: a control byte the file does not have, else 1; 0 if it has no NUL. */
+static char cfg_nul;
 
 static char *read_config_file(const char *path) {
     char *text = read_file(path);
-    if (text) for (size_t i = 0; i < read_size; i++) if (!text[i]) text[i] = CFG_NUL;
+    unsigned char seen[256] = {0};
+    for (size_t i = 0; text && i < read_size; i++) seen[(unsigned char)text[i]] = 1;
+    cfg_nul = 0;
+    if (seen[0]) for (int c = 31; c >= 1; c--) if (!seen[c] && (c < 9 || c > 13)) cfg_nul = (char)c;
+    if (seen[0] && !cfg_nul) cfg_nul = 1;
+    for (size_t i = 0; cfg_nul && i < read_size; i++) if (!text[i]) text[i] = cfg_nul;
     return text;
 }
 
 static int cfg_lex(CfgLexer *L) {
     cfg_space(L);
     const char *s = L->s + L->pos;
-    if (!*s) return 0;
     L->tline = L->line;
+    if (!*s) return 0;
     cfg_text = s;
-    if (*s == CFG_NUL) {   /* TLC's lexer takes none between two tokens */
+    if (cfg_nul && *s == cfg_nul) {   /* TLC's lexer takes none between two tokens */
         const char *start = s;
         while (start > L->s && start[-1] != '\n') start--;
         int col = 0;
@@ -32937,7 +33152,7 @@ static int cfg_lex(CfgLexer *L) {
                 escaped = 1;
                 n++;
             }
-            buf_add(&b, s + n, 1);
+            buf_add(&b, cfg_nul && s[n] == cfg_nul ? "" : s + n, 1);
             n++;
         }
         if (escaped) {
@@ -33067,6 +33282,7 @@ static void read_config(const char *text, int scanning) {
         int key = cfg_keyword(kind);
         if (key < 0) cfg_fail(&L, "It was expecting a keyword, but did not find it.");
         const char *k = cfg_keywords[key];
+        int kwline = L.tline;
         kind = cfg_token(&L);
         if (key < 2) {
             while (kind && cfg_keyword(kind) < 0) {
@@ -33094,7 +33310,10 @@ static void read_config(const char *text, int scanning) {
                         list_add(&args, a ? a : TRUEV);   /* scanning makes no values */
                         kind = cfg_token(&L);
                     } while (cfg_is(kind, ","));
-                    if (!cfg_is(kind, ")")) cfg_fail(&L, "It was expecting ), but did not find it.");
+                    if (!cfg_is(kind, ")")) {   /* TLC's error names the keyword's line and says no more */
+                        L.tline = kwline;
+                        cfg_fail(&L, "");
+                    }
                     kind = cfg_token(&L);
                 }
                 int op = cfg_is(kind, "=") ? '=' : cfg_is(kind, "<-") && !args.n ? '<' : 0;
@@ -34023,23 +34242,29 @@ static void ir_scan_value(uint32_t h, int depth) {
     for (uint32_t i = 0; i < x->nkids; i++) ir_scan_value(x->kids[i], depth + 1);
 }
 
+/* The integer of numeral x, negated if negative. */
+static Value *ir_int(const IrNode *x, int negative, const char *constant) {
+    if (strspn(x->s, "0123456789") != strlen(x->s))
+        config_error("The value of the constant %s in the model is not a number, string, Boolean, model value or set of them.", constant);
+    uint64_t v = 0;
+    int big = 0;
+    for (const char *p = x->s; *p; p++) big |= v > (UINT64_MAX - 9) / 10, v = v * 10 + (uint64_t)(*p - '0');
+    if ((big || v > (uint64_t)INT64_MAX) && !negative && strict && wide_ints) return huge_literal(x->s);   /* as cfg_int */
+    if (big || v > (uint64_t)INT64_MAX || !int_fits(negative ? -(int64_t)v : (int64_t)v)) {
+        char text[96];
+        snprintf(text, sizeof text, "For input string: \"%s%.64s\"\n", negative ? "-" : "", x->s);
+        print_exception("java.lang.NumberFormatException", ": ", text);
+        stop(MANYAN_ERROR);
+    }
+    return mk_int(negative ? -(int64_t)v : (int64_t)v);
+}
+
 static Value *ir_value(uint32_t h, const char *constant) {
     const IrNode *x = &cur_ir->nodes[h];
-    if (x->kind == X_NUM && strspn(x->s, "0123456789") != strlen(x->s))
-        config_error("The value of the constant %s in the model is not a number, string, Boolean, model value or set of them.", constant);
-    if (x->kind == X_NUM) {
-        uint64_t v = 0;
-        int big = 0;
-        for (const char *p = x->s; *p; p++) big |= v > (UINT64_MAX - 9) / 10, v = v * 10 + (uint64_t)(*p - '0');
-        if ((big || v > (uint64_t)INT64_MAX) && !x->op && strict && wide_ints) return huge_literal(x->s);   /* as cfg_int */
-        if (big || v > (uint64_t)INT64_MAX || !int_fits(x->op ? -(int64_t)v : (int64_t)v)) {
-            char text[96];
-            snprintf(text, sizeof text, "For input string: \"%s%.64s\"\n", x->op ? "-" : "", x->s);
-            print_exception("java.lang.NumberFormatException", ": ", text);
-            stop(MANYAN_ERROR);
-        }
-        return mk_int(x->op ? -(int64_t)v : (int64_t)v);
-    }
+    if (x->kind == X_NUM) return ir_int(x, x->op, constant);
+    if (x->kind == X_NAME && x->nnames == 1 && !strcmp(x->names[0], "-.") && x->counts[0] == 1 && cur_ir->nodes[x->kids[0]].kind == X_NUM &&
+        !cur_ir->nodes[x->kids[0]].op)   /* -. of a numeral, as int builds a negative one */
+        return ir_int(&cur_ir->nodes[x->kids[0]], 1, constant);
     if (x->kind == X_STR) return mk_str(intern_n(x->s, (int)x->len));
     if (x->kind == X_BOOL) return x->op ? TRUEV : FALSEV;
     if (x->kind == IRK_MODEL) return mk_model(intern(x->s));
@@ -34611,6 +34836,8 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
         return;
     }
     if (spec && constant_conjunct(e, call, "spec")) return;
+    if (spec && e->kind == K_DECL && e->def->kind == D_VAR)
+        config_error("The operator %s, which equals %s,\ncannot be used as a spec", S(e->def->name), loc_str(e->def->where));
     Def *d = named_def(e);
     if (!d || expr_level(d->body) > 1) e = unfold(e);   /* as TLC, an initial predicate kept whole */
     if (e->kind == K_AND && eval_depth < 5000) {   /* as unfold */
@@ -35662,7 +35889,7 @@ static void warn_symmetry_sets(Expr *body, Value *g) {
    As TLC, a constant definition is evaluated as the configuration is read,
    unless it is a literal or fails: TRUE is dropped, another value is an
    error. */
-static int literal_def(Expr *e) { return e->def->body && (e->def->body->kind == X_NUM || e->def->body->kind == X_STR); }
+static int literal_def(Expr *e) { return literal_body(e->def); }
 
 static int config_check(Expr *e, const char *what) {
     if (symbolic_mode) return 1;   /* Apalache checks a constant as it does any formula */
@@ -35960,22 +36187,30 @@ static int setup_model(void) {
             view_expr = config_sym_call(it->module ? module_lookup(find_module(it->module), it->name) : root_sym(it->name), it->name, "view function", 'r');
         }
         else if (strcmp(k, "SYMMETRY") == 0) {
-            /* As TLC: an undefined name is reported, any other error as no set of functions. */
+            /* As TLC: an undefined name is reported, an error evaluating it is thrown, and
+               what it makes is no set of functions if it cannot be enumerated. */
             if (root_sym(it->name) && root_sym(it->name)->def->kind == D_CONST) {   /* no operator of the module's, whatever its value */
                 Buf m = {0};
                 buf_printf(&m, "The symmetry function %s must specify a set of permutations.\n", S(it->name));
                 print_exception("java.lang.RuntimeException", ": ", m.s);
                 stop(MANYAN_ERROR);
             }
-            sigjmp_buf here;
+            sigjmp_buf here, then;
             handler = &here;
             if (sigsetjmp(here, 0)) {
                 handler = NULL;
                 if (error_status == MANYAN_ERROR_CONFIG) { print_error(); stop(MANYAN_ERROR_CONFIG); }
+                print_error_exception(error_java ? error_java : eval_exception() ? "tlc2.tool.EvalException" : "java.lang.RuntimeException", ": ");
+                stop(MANYAN_ERROR);
+            }
+            Value *made = eval(config_call(it->name, "symmetry function", 0), root_ctx);
+            handler = &then;
+            if (sigsetjmp(then, 0)) {
+                handler = NULL;
                 print_exception("java.lang.RuntimeException", ": ", "The symmetry operator must specify a set of functions.\n");
                 stop(MANYAN_ERROR);
             }
-            Value *g = enumerate(eval(config_call(it->name, "symmetry function", 0), root_ctx));
+            Value *g = enumerate(made);
             handler = NULL;
             for (int j = 0; j < g->n; j++)
                 if (realize(g->u.set.elems[j])->kind != V_FCN || realize(g->u.set.elems[j])->made == MADE_RECORD) {   /* to TLC a tuple or a record is none */
@@ -36051,6 +36286,7 @@ typedef struct TF {
     Expr *atom;        /* TF_ATOM: a predicate, negated when neg */
     Ctx c;
     int neg, action;   /* action: the predicate relates a state to its successor */
+    int twice;         /* TF_ATOM, of its slot's first: TLC evaluates the ENABLED it is twice, as it sets TLCSet */
     int index;         /* TF_EVENTUALLY: its acceptance set; TF_ATOM: its cache slot */
     int id;            /* unique id for canonical tableau hashing */
     struct TF *next;   /* ()this, once made */
@@ -36116,6 +36352,19 @@ static void tf_ht_insert(TF *t) {
 
 static unsigned long tf_nonconstants;   /* the atoms, [] and <> made or found */
 
+/* The ENABLED atoms of t that TLC evaluates twice in a state, as it checks
+   them for a <>[]: in the first of their slot, which every atom of it reads. */
+static int has_enabled(const Expr *e) {
+    if (e->kind == K_ENABLED) return 1;
+    for (int i = 0; i < e->n; i++) if (e->args[i] && has_enabled(e->args[i])) return 1;
+    return 0;
+}
+
+static void mark_twice(TF *t) {
+    if (t->op == TF_ATOM && has_enabled(t->atom)) atoms[t->index]->twice = 1;
+    else if (t->op == TF_AND || t->op == TF_OR) mark_twice(t->a), mark_twice(t->b);
+}
+
 static TF *tf_new(int op, TF *a, TF *b) {
     tf_nonconstants += op != TF_AND && op != TF_OR && op != TF_TRUE && op != TF_FALSE;
     if (op == TF_AND || op == TF_OR) {   /* TLC simplifies a junction with a constant */
@@ -36146,6 +36395,7 @@ static TF *tf_new(int op, TF *a, TF *b) {
         eventualities[neventualities++] = t;
     }
     if (!tf_no_intern && op != TF_ATOM) tf_ht_insert(t);
+    if (op == TF_EVENTUALLY && a->op == TF_ALWAYS) mark_twice(a->a);
     return t;
 }
 
@@ -36239,6 +36489,8 @@ static Value *stateless_value(Expr *e, Ctx c) {
     EvalState s = eval_save();
     ErrorState er = error_save();
     Value **cur = cur_state, **next = next_state;
+    Expr **was_frozen = frozen;
+    int was_nfrozen = nfrozen;   /* a failed probe is no error to report */
     cur_state = next_state = NULL;
     Value *volatile v = NULL;
     sigjmp_buf here;
@@ -36246,6 +36498,7 @@ static Value *stateless_value(Expr *e, Ctx c) {
     if (!sigsetjmp(here, 0)) v = eval(e, c);
     eval_restore(s);
     error_restore(&er);
+    frozen = was_frozen, nfrozen = was_nfrozen;
     cur_state = cur;
     next_state = next;
     return v;
@@ -36504,8 +36757,11 @@ static TF *to_tf(Expr *e, Ctx c, int neg) {
         FairParts parts = fairness_parts(e);
         Expr *angle = parts.angle, *en = parts.enabled;
         if (e->kind == X_WF) {
-            if (!neg)
-                return tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, tf_new(TF_OR, tf_atom(en, c, 1), tf_atom(angle, c, 0)), NULL), NULL);
+            if (!neg) {   /* TLC checks its ENABLED as it does <>[]ENABLED => []<>A's */
+                TF *off = tf_atom(en, c, 1);
+                mark_twice(off);
+                return tf_new(TF_ALWAYS, tf_new(TF_EVENTUALLY, tf_new(TF_OR, off, tf_atom(angle, c, 0)), NULL), NULL);
+            }
             return tf_new(TF_EVENTUALLY, tf_new(TF_ALWAYS, tf_new(TF_AND, tf_atom(en, c, 0), tf_atom(angle, c, 1)), NULL), NULL);
         }
         if (!neg) {   /* built only so: its eventualities are the tableau's */
@@ -37009,7 +37265,9 @@ static int stutters(Expr *e, Ctx c) {
 static int atoms_quiet;   /* their prints made as TLC makes them (live_print_state): none again */
 static int fast_formula(Expr *e, Ctx c);
 
-static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
+/* e in c in cur, or on a step to next. A state predicate of a temporal formula (predicate) that is
+   no Boolean is TLC's error of its own. */
+static int holds_as(Expr *e, Ctx c, Value **cur, Value **next, int predicate) {
     Value **saved_cur = cur_state, **saved_next = next_state;
     int saved_shifted = shifted, quiet = reprinting;
     Arena *saved_arena = arena;
@@ -37020,7 +37278,11 @@ static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     reprinting |= atoms_quiet;
     fast_stamp++;
     int v = next && stutters(e, c) ? e->kind == X_SQACT : fast_formula(e, c);
-    if (v < 0) v = eval_bool(e, c);
+    if (v < 0) {
+        Value *x = eval(e, c);
+        if (x->kind != V_BOOL && predicate) fail("A state predicate was evaluated to a non-boolean value.");
+        v = x->kind == V_BOOL ? (int)x->u.i : eval_bool(e, c);
+    }
     fast_stamp++;
     reprinting = quiet;
     cur_state = saved_cur;
@@ -37030,6 +37292,11 @@ static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) {
     if (arena != &scratch_arena) arena_reset(&scratch_arena);
     return v;
 }
+
+static int holds_in(Expr *e, Ctx c, Value **cur, Value **next) { return holds_as(e, c, cur, next, 0); }
+
+/* The atom t of a temporal formula, in cur or on a step to next. */
+static int atom_in(TF *t, Value **cur, Value **next) { return holds_as(t->atom, t->c, cur, next, !t->action); }
 
 static int atom_holds(TF *t, int s, int to) { return atom_holds_on(t, s, state_values(to)); }
 
@@ -37050,7 +37317,9 @@ static int holds_from(Expr *e, Ctx c, int s, Value **next) {
 static int holds_at(TF *t, int s, Value **next) {
     int saved = live_expanded;
     live_expanded = s;
+    unsigned long sets = tlcsets;
     int v = holds_from(t->atom, t->c, s, next);
+    if (atoms[t->index]->twice && tlcsets != sets) holds_from(t->atom, t->c, s, next);   /* TLC's second, whose value it keeps for the other check */
     live_expanded = saved;
     return v;
 }
@@ -37079,7 +37348,7 @@ static void atom_fill(signed char *slot, TF *t, Value **cur, Value **next) {
     EvalState saved = eval_save();
     sigjmp_buf here;
     handler = &here;
-    if (!sigsetjmp(here, 0)) *slot = (signed char)(holds_in(t->atom, t->c, cur, next) ? 2 : 1);
+    if (!sigsetjmp(here, 0)) *slot = (signed char)(atom_in(t, cur, next) ? 2 : 1);
     eval_restore(saved);
 }
 
@@ -37190,7 +37459,7 @@ static Successors *real_successors(int s) {
             else {   /* at the successor, as TLC finds it */
                 int64_t level = cur_level;
                 cur_level = state_depth(s) + 1;
-                v = holds_in(atoms[i]->atom, atoms[i]->c, next, NULL);
+                v = atom_in(atoms[i], next, NULL);
                 cur_level = level;
             }
             holds[(size_t)k * (size_t)natoms + (size_t)i] = (signed char)(v ? 2 : 1);
@@ -37501,45 +37770,52 @@ static int ee_violated(void) {
 
 /* ---------------------------------------------------------------- -vacuity */
 
-static void vac_note(Expr *e, int kind, int did) {
+static void vac_note(Expr *e, Expr *loc, Env *env, int kind, int did) {
     for (int i = 0; i < nvacuums; i++)
-        if (vacuums[i].e == e && vacuums[i].kind == kind) {
+        if (vacuums[i].e == e && vacuums[i].env == env && vacuums[i].kind == kind) {
             vacuums[i].did |= (char)did;
             return;
         }
     if (nvacuums == capvacuums) vacuums = xrealloc(vacuums, sizeof(Vacuum) * (size_t)(capvacuums = 2 * capvacuums + 16));
-    vacuums[nvacuums++] = (Vacuum){e, (char)kind, (char)did};
+    vacuums[nvacuums++] = (Vacuum){e, loc, env, (char)kind, (char)did};
 }
 
 /* The antecedents of e, a property: P of P ~> Q and of [](P => F), P of a
-   state, noted as holding in some state or in none. */
-static void vac_property(Expr *e, Ctx c);
+   state, noted as holding in some state or in none. Of P => F not under []
+   or <>, only the initial states are looked at. */
+static void vac_property(Expr *e, Ctx c, int later);
 
-static int vac_property_bound(Ctx c, void *body) {
-    vac_property(body, c);
+typedef struct { Expr *body; int later; } VacBound;
+
+static int vac_property_bound(Ctx c, void *data) {
+    VacBound *b = data;
+    vac_property(b->body, c, b->later);
     return 0;
 }
 
-static void vac_property(Expr *e, Ctx c) {
+static void vac_property(Expr *e, Ctx c, int later) {
     Expr *own = e->n ? NULL : replaced_call(e);
-    if (own) { vac_property(own, root_ctx); return; }
+    if (own) { vac_property(own, root_ctx, later); return; }
     e = unfold(e);
     if ((e->kind == K_LEADSTO || e->kind == K_IMPLIES) && expr_level(e->args[0]) <= 1) {
         int did = 0;
-        for (int s = 0; s < nstates && !did; s++) did = holds_from(e->args[0], c, s, NULL);
-        if (expr_level(e->args[0]) == 1) vac_note(e, e->kind == K_LEADSTO ? VAC_LEADSTO : VAC_IMPLIES, did);
-        vac_property(e->args[1], c);
+        int later_too = later || e->kind == K_LEADSTO;
+        for (int s = 0; s < nstates && !did; s++) did = (later_too || state_depth(s) == 1) && holds_from(e->args[0], c, s, NULL);
+        if (expr_level(e->args[0]) == 1) vac_note(e, e, NULL, e->kind == K_LEADSTO ? VAC_LEADSTO : VAC_IMPLIES, did);
+        vac_property(e->args[1], c, later_too);
     } else if (e->kind == K_AND || e->kind == K_OR || e->kind == K_ALWAYS || e->kind == K_EVENTUALLY || e->kind == K_LEADSTO ||
                e->kind == K_IMPLIES) {
-        for (int i = 0; i < e->n; i++) vac_property(e->args[i], c);
+        later |= e->kind == K_ALWAYS || e->kind == K_EVENTUALLY || e->kind == K_LEADSTO;
+        for (int i = 0; i < e->n; i++) vac_property(e->args[i], c, later);
     } else if (e->kind == X_FORALL || e->kind == X_EXISTS) {
-        for_bindings(e->bounds, e->nb, c, NULL, vac_property_bound, e->args[0]);
+        VacBound b = {e->args[0], later};
+        for_bindings(e->bounds, e->nb, c, NULL, vac_property_bound, &b);
     } else if (e->kind == K_CALL && e->def->kind == D_OP && !e->def->native && !e->def->recursive) {
         Env *env = e->def->local == 2 ? env_find(c.env, e->def)->ctx_env : NULL;
         for (int i = 0; i < e->n; i++) env = mk_thunk(e->def->params[i], e->args[i], c, env);
-        vac_property(e->def->body, (Ctx){env, c.inst});
-    } else if (e->kind == X_LET) vac_property(e->args[0], temporal_let(e, c));
-    else if (e->kind == K_INSTCALL && e->def->kind == D_OP && !e->def->native) vac_property(e->def->body, instance_ctx(e, c));
+        vac_property(e->def->body, (Ctx){env, c.inst}, later);
+    } else if (e->kind == X_LET) vac_property(e->args[0], temporal_let(e, c), later);
+    else if (e->kind == K_INSTCALL && e->def->kind == D_OP && !e->def->native) vac_property(e->def->body, instance_ctx(e, c), later);
 }
 
 static int vac_emit(void) { return 0; }
@@ -37595,13 +37871,13 @@ static void vac_look(void) {
         region_close(region);
         arena = &perm_arena;
     }
-    for (int a = 0; a < nactions; a++) vac_note(actions[a].e, VAC_DISJUNCT, fired[a]);
-    for (int p = 0; p < ntemporal_props; p++) vac_property(temporal_props[p].expr, temporal_props[p].ctx);
+    for (int a = 0; a < nactions; a++) vac_note(actions[a].e, actions[a].site, actions[a].c.env, VAC_DISJUNCT, fired[a]);   /* each call and binding by itself */
+    for (int p = 0; p < ntemporal_props; p++) vac_property(temporal_props[p].expr, temporal_props[p].ctx, 0);
     collect_fairnesses();
     for (int f = 0; f < nfairs; f++) {
         int did = 0;
         for (int s = 0; s < nstates && !did; s++) did = fair_enabled(&fairs[f], s);
-        vac_note(fairs[f].step, VAC_FAIR, did);
+        vac_note(fairs[f].step, fairs[f].step, NULL, VAC_FAIR, did);
     }
 }
 
@@ -37642,7 +37918,7 @@ static void vac_report(void) {
         if (inner) continue;
         Buf b = {0};
         buf_printf(&b, "Vacuity: %s in any of the %d states checked%s:\n%s", what[(int)v->kind], nstates,
-                   nsymmetry || view_expr ? ", which SYMMETRY or a VIEW reduces" : "", loc_str(v->e));
+                   nsymmetry || view_expr ? ", which SYMMETRY or a VIEW reduces" : "", loc_str(v->loc));
         warning(1000, b.s);
         xfree(b.s);
     }
@@ -38413,7 +38689,7 @@ static int holds_on_lasso(TF *t, Value ***ls, int n, int cyc, int pos) {
     case TF_AND: return holds_on_lasso(t->a, ls, n, cyc, pos) && holds_on_lasso(t->b, ls, n, cyc, pos);
     case TF_OR: return holds_on_lasso(t->a, ls, n, cyc, pos) || holds_on_lasso(t->b, ls, n, cyc, pos);
     case TF_ATOM:
-        return holds_in(t->atom, t->c, ls[pos], t->action ? pos + 1 < n ? ls[pos + 1] : lasso_back ? lasso_back : ls[cyc] : NULL) != t->neg;
+        return atom_in(t, ls[pos], t->action ? pos + 1 < n ? ls[pos + 1] : lasso_back ? lasso_back : ls[cyc] : NULL) != t->neg;
     case TF_NEXT: return holds_on_lasso(t->a, ls, n, cyc, pos + 1 < n ? pos + 1 : cyc);
     default: {   /* from pos on, which in the cycle is all of it */
         if (t->until) {   /* a, or the guard at each state before */
@@ -39097,7 +39373,7 @@ static void live_init_lits(void) {
 /* Whether a tableau node's literal t, not of an action, is false of the
    state of values st: FALSE is. */
 static int lit_fails(TF *t, Value **st) {
-    return t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && holds_in(t->atom, t->c, st, NULL) == t->neg);
+    return t->op == TF_FALSE || (t->op == TF_ATOM && !t->action && atom_in(t, st, NULL) == t->neg);
 }
 
 /* The same of state s of the state graph, its value known. */
@@ -39505,7 +39781,7 @@ static int eval_live(TF *f, Value **s, Value **t) {
     case TF_FALSE: return 0;
     case TF_AND: return eval_live(f->a, s, t) && eval_live(f->b, s, t);
     case TF_OR: return eval_live(f->a, s, t) || eval_live(f->b, s, t);
-    default: return holds_in(f->atom, f->c, s, f->action ? t : NULL) != f->neg;
+    default: return atom_in(f, s, f->action ? t : NULL) != f->neg;
     }
 }
 
@@ -49476,11 +49752,11 @@ static void reset_check(void) {
     Z(jit_nodes); Z(njit_nodes); Z(capjit_nodes); Z(jit_builds); Z(jit_last); Z(jit_looked); Z(jit_loads); Z(forked_jit); Z(perm_arena); Z(scratch_arena); Z(scratch_resets); Z(regions); Z(nregions); Z(strs); Z(nstrs);
     Z(capstrs); Z(str_table); Z(str_table_size); Z(shared_nstrs); Z(str_chars); Z(str_chars_used); Z(str_chars_size); Z(str_atoms); Z(typed_models); Z(in_worker); Z(exit_requested); Z(handler);
     Z(error_message); Z(error_expr); Z(error_status); Z(error_module); Z(error_java); Z(stackless); Z(silent_errors);
-    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking);
+    Z(parse_probe); Z(java_frames); Z(java_fp); Z(java_applying); Z(java_depth); Z(fp_trace); Z(fp_depth); Z(fp_stack); Z(fp_frames); Z(nframes); Z(tracking); Z(view_eval);
     Z(frames); Z(frozen); Z(capframes); Z(small_ints); Z(root); Z(P); Z(stack_limit); Z(stack_floor); Z(breakpoint); Z(initial_count); Z(unassigned_read); Z(unchanged_enabled); Z(deciding); Z(decided); Z(replay_fps); Z(replay_fresh); Z(apalache_library);
     Z(tf_nonconstants); Z(pc_jmp); Z(pc_src); Z(pc_nsrc); Z(rd); Z(tz_lines); Z(tz_line); Z(tz_tok); Z(tz_n); Z(tz_next); Z(tz_col); Z(tz_ncol); Z(overrides); Z(noverrides);
     Z(tz_depth); Z(tz_quant); Z(tz_define); Z(tz_expr); Z(tz_end); Z(tz_prev); Z(tz_start); Z(tz_at_line); Z(tz_at_col); Z(pc_gen_error); Z(pc_why); Z(pa_called_at); tz_delim = ""; Z(pp_ind); Z(pp_depth); Z(pa); Z(pst);
-    Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
+    Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(cfg_nul); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(first_error); Z(first_error_open); Z(first_error_expr); Z(ir_mod); Z(ir_section); Z(ir_depth); Z(ir_outside); Z(ir_proving);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(tlasm_project); Z(tlasm_looked); Z(root_text); Z(config_text); Z(cur_module);
     Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(warning_keys); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
@@ -49496,7 +49772,7 @@ static void reset_check(void) {
     Z(fp_bytes); Z(sim_defer); Z(rng); Z(rng_aril); Z(gen_emit); Z(gen_emits); Z(generated); Z(initials); Z(found);
     Z(generating); Z(slicing); Z(drawn); Z(ndrawn); Z(names_bound); Z(nnames_bound); Z(slice_counting); Z(slice_deeper); Z(slice_depth); Z(choice_depth);
     Z(slice_seq); Z(slice_lo); Z(slice_hi); Z(enabled_names); Z(nenabled_names); Z(cdot_middle);
-    Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(index_hash);
+    Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
     Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
@@ -49695,16 +49971,27 @@ static int check_model(const ManyanOptions *o) {
     spec_dir = xmalloc(strlen(path) + 1);
     if (slash) { memcpy(spec_dir, path, (size_t)(slash - path + 1)); spec_dir[slash - path + 1] = 0; }
     else spec_dir[0] = 0;
-    char *config_path;
-    if (o->config) {
-        config_path = (char *)o->config;
-    } else {
+    int config_read = !(o->typecheck || o->lint || o->fmt || cur_ir);
+    char *config_path = (char *)o->config;
+    if (!config_path) {
         config_path = xmalloc(strlen(path) + 1);
         strcpy(config_path, path);
         strcpy(config_path + strlen(config_path) - 4, ".cfg");
     }
-    config_text = (o->typecheck || o->lint || o->fmt || cur_ir) ? xstrdup("") : read_config_file(config_path);
-    if (!config_text) config_error("Cannot open the configuration file %s.", config_path);
+    if (o->config && config_read) {
+        /* As TLC: NAME and NAME.cfg both name NAME.cfg, found in the working directory or beside the module;
+           failing that, the name as given (a .tla module, /dev/stdin). */
+        size_t n = strlen(o->config);
+        if (n >= 4 && !strcmp(o->config + n - 4, ".cfg")) n -= 4;
+        char *cfg = xmalloc(n + 5), *beside = xmalloc(strlen(spec_dir) + n + 5);
+        memcpy(cfg, o->config, n), strcpy(cfg + n, ".cfg");
+        strcat(strcpy(beside, spec_dir), cfg);
+        char *tries[] = { cfg, o->config[0] == '/' ? cfg : beside, (char *)o->config };
+        for (int k = 0; k < 3 && !config_text; k++)
+            if ((config_text = read_config_file(tries[k]))) config_path = tries[k];
+        if (!config_text) config_path = cfg;
+    } else config_text = config_read ? read_config_file(config_path) : xstrdup("");
+    if (!config_text) config_error("TLC encountered the following error when trying to read the configuration file %s:\nFile not found.", config_path);
     if (config_text && strlen(config_path) >= 4 && !strcmp(config_path + strlen(config_path) - 4, ".tla"))
         config_text = config_section(config_text, config_path);
     read_config(config_text, 1);
@@ -50468,9 +50755,10 @@ int manyan_check(const ManyanOptions *o) {
 static int ir_run(const ManyanIR *ir, const ManyanOptions *o, int (*run)(const ManyanOptions *)) {
     if (!o) return MANYAN_ERROR;
     result_none(o->result);
-    uint32_t root_at = ir && !ir->error ? ir_root(ir) : 0;
+    int nested = ir && ir->mod && ir->nodes[ir->mod].op;
+    uint32_t root_at = ir && !ir->error && !nested ? ir_root(ir) : 0;
     if (!root_at || o->fmt || o->lint || o->typecheck || o->symbolic) {
-        snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : !root_at ? "the builder has no module"
+        snprintf(first_error, sizeof first_error, "%s", !ir ? "no builder" : ir->error ? ir->error : nested ? "a nested module not ended" : !root_at ? "the builder has no module"
                  : "-fmt, -lint, -typecheck and -symbolic read TLA+ text, not the IR");
         return MANYAN_ERROR;
     }
@@ -50944,7 +51232,7 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
         else if (strcmp(argv[i], "-stack") == 0 && i + 1 < argc) o->stack = (int)integer_arg(argv, &i);
         else if (strcmp(argv[i], "-aril") == 0 && i + 1 < argc) o->aril = integer_arg(argv, &i);
         else if (strcmp(argv[i], "-workers") == 0 && i + 1 < argc) {
-            if (strcmp(argv[i + 1], "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
+            if (strcasecmp(argv[i + 1], "auto") == 0) o->workers = (int)sysconf(_SC_NPROCESSORS_ONLN), i++;
             else if ((o->workers = (int)integer_arg(argv, &i)) < 1) { fprintf(stderr, "manyan: -workers takes at least 1\n"); return MANYAN_ERROR; }
         }
         else if (strcmp(argv[i], "-dump") == 0 && i + 1 < argc) {
@@ -52078,7 +52366,8 @@ static BkChecker *bk_have(BkChecker *c) {
 /* c of the index, downloaded, checked and installed (or already there). */
 static BkChecker bk_install(BkList *index, BkChecker *c) {
     char *where = bk_where(c->name, c->version);
-    if (bk_have(c)) return *bk_have(c);
+    BkChecker *have = bk_have(c);   /* once: another process may remove it before a second look (#667) */
+    if (have) return *have;
     fprintf(stderr, "manyan: installing %s %s for %s\n", c->name, c->version, bk_target());
     bk_mkdirs(bk_dir());
     char *tmp = bk_scratch(bk_dir()), *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
@@ -52096,7 +52385,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
     for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
         int e = errno;
-        if (bk_have(c)) return *bk_have(c);   /* an install of the same made meanwhile (#320) */
+        if ((have = bk_have(c))) return *have;   /* an install of the same made meanwhile (#320) */
         if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
         if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
     }
@@ -52242,6 +52531,10 @@ static BkArgs bk_translate(const char *name, int family, Json *run, int argc, ch
    where the checker is TLC's; any other is 255. */
 static int bk_status(const char *name, int family, int status, int deadlock) {
     static const int known[] = {0, 1, 10, 11, 12, 13, 14, 75, 76, 77, 150, 151, 255};
+    if (status < 0) {   /* bk_exec's: minus the signal */
+        fprintf(stderr, "manyan: %s killed by signal %d; reporting %d\n", name, -status, MANYAN_ERROR);
+        return MANYAN_ERROR;
+    }
     if (family == 2 && status == 12 && deadlock) return MANYAN_VIOLATION_DEADLOCK;
     for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (known[i] == status) return status;
     fprintf(stderr, "manyan: %s exited %d, which has no Manyan status; reporting %d\n", name, status, MANYAN_ERROR);
@@ -52249,7 +52542,7 @@ static int bk_status(const char *name, int family, int status, int deadlock) {
 }
 
 /* argv run, its output going on as it comes; with scan, its last lines are
-   kept for the caller, in tail. The exit status, 255 for a signal. */
+   kept for the caller, in tail. The exit status, minus the signal for a signal. */
 static int bk_exec(char **argv, int scan, char tail[8192]) {
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
@@ -52280,7 +52573,7 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
     }
     int status = 0;
     if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : MANYAN_ERROR;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
 }
 
 /* manyan -backend NAME[@VERSION] ARGS: ARGS as Manyan's, the checker run. */

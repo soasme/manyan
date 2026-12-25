@@ -1,0 +1,4 @@
+SEMANTIC ERROR
+line 5, col 1 to line 7, col 8 of module step_instance_clash
+Multiply-defined module 'Helper': this definition or declaration conflicts
+with the one at line 1, col 1 to line 3, col 8 of module Helper.

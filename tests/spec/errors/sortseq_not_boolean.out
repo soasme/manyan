@@ -1,0 +1,4 @@
+Error: Evaluating assumption line 5, col 8 to line 5, col 38 of module sortseq_not_boolean failed.
+The second argument of SortSeq should be a boolean function, but instead it is:
+2
+exit 10

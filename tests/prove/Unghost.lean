@@ -5,7 +5,7 @@ import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
 import Manyanlib.Ref.Spec.ToLtl
 import Manyanlib.Ref.Spec.Diamond
-import Manyanlib.Ref.Spec.Unghost
+import Manyanlib.Ref.Spec.Prune
 
 /-! Goals of the theorems of module Unghost, one for each step of their
 proofs: of every model of TLAPS's axioms, each constant of any value (`c`)
@@ -74,8 +74,8 @@ def mods : List Module := [
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true)] }]
 
-/-- The modules as written: `mods` are these without the instances no one
-can see. -/
+/-- The modules as written: `mods` is them without the `LOCAL INSTANCE`s of
+those `dropped` names, which no definition of theirs uses. -/
 def mods0 : List Module := [
   { name := "UnghostBase", extends_ := ["Naturals"], consts := [], vars := [],
     arities := [], locals := [], declAt := [],
@@ -106,7 +106,11 @@ def mods0 : List Module := [
       ("SMT", [], .bool true),
       ("Zenon", [], .bool true)] }]
 
-theorem mods_eq : mods0.map (Spec.Model.unghost mods0) = mods := by with_unfolding_all rfl
+def dropped : List _root_.String := ["UnghostLib"]
+
+theorem mods_eq : mods0.map (Spec.Model.prune dropped) = mods := by rfl
+
+theorem prunable : Spec.Model.prunes? mods0 dropped (mods.length + 1) m = true := by decide +kernel
 
 /-- The constants, of the module and those it extends. -/
 def cnames : List _root_.String := []
@@ -220,7 +224,7 @@ set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq {U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  rw [sem, ← M.modSem_unghost (by with_unfolding_all rfl), mods_eq, M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide), Model.sem, scopeRec_flat D_later]
+  rw [sem, ← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide), Model.sem, scopeRec_flat D_later]
   rfl
 
 /-- Double(n) == n + n -/

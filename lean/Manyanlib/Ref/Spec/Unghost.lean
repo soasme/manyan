@@ -170,7 +170,7 @@ theorem flat_units {mods : List Module} {n : _root_.Nat} :
 
 /-- A module that only defines, from what came before, gives no name but its
 definitions'. -/
-theorem defined_names {mods : List Module} {N : Module} (hi : N.instances = [])
+theorem quiet_defined_names {mods : List Module} {N : Module} (hi : N.instances = [])
     (he : ∀ x ∈ N.extends_, mods.find? (·.name == x) = none) (hs : straight? N.defs = true) (σ : Scope U) :
     ∀ n, ∀ e ∈ M.defined mods n N σ, e.2.1 ∈ N.defs.map (·.1)
   | 0, e, h => by cases h
@@ -338,7 +338,7 @@ theorem defined_unghost (mods : List Module) : ∀ n m (σ : Scope U),
             have hx'' := List.mem_reverse.1 (List.mem_filter.1 hx').1
             rw [List.mem_eraseDups] at hx''
             obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hx''
-            have := M.defined_names hi' hx hs' _ n v (List.mem_filter.1 hv).1
+            have := M.quiet_defined_names hi' hx hs' _ n v (List.mem_filter.1 hv).1
             simp only [anon, ite_true, String.empty_append]
             exact List.mem_flatMap.2 ⟨i, hi, by rw [hf]; exact this⟩
         · exact ho e he
