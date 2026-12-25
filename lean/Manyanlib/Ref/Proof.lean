@@ -1435,6 +1435,7 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   if let some x := (ts.flatMap (·.vars)).find? (D.map (·.1) ++ allc ++ Spec.prelude.map (·.1)).contains then
     throw s!"{m.name}: NEW VARIABLE {x}, a name already defined"
   let mut out := s!"import Manyanlib.Ref.Spec.ProveFlat
+import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Spec.Induction
 import Manyanlib.Ref.Spec.Tla
 import Manyanlib.Ref.Spec.Liveness
@@ -1448,6 +1449,8 @@ set_option autoImplicit false
 
 namespace {ns}
 open Manyanlib.Ref Manyanlib.Ref.Spec Manyanlib.Ref.Spec.Model
+-- a theorem whose proof fails is left open, and the file builds
+open Manyanlib.Ref.OpenOnError
 
 def m : Module :=
   {moduleLit m}

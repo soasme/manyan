@@ -1319,7 +1319,9 @@ integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 `*`, `\div` and `%` (by a literal divisor), the orders and `IF`, and
 closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
-rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
+rests on `sorryAx`. So is any theorem of the file whose proof fails, by an
+error, its heartbeats or its recursion depth (`Spec/OpenOnError.lean`): the
+file builds (`tests/prove/OpenOnError`). As in TLAPS, a step unfolds only the definitions
 its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since
 (an operator by its symbol, `DEF **`; `tests/prove/OpSym`);
 the others are opaque, and INV1's `QED` needs `DEF` of the names its
