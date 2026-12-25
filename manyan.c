@@ -2117,8 +2117,8 @@ static void typed_error(Value *a, Value *b, int eq) {
     if (a->kind == V_MODEL && b->kind == V_MODEL)
         fail("Attempted to %s the differently-typed model values %s and %s", eq ? "check equality of" : "compare", pretty(a), pretty(b));
     if (ta) fail(eq ? "Attempted to check equality of typed model value %s and non-model value\n%s"
-                    : "Attempted to compare the typed model value %s and non-model value\n%s", pretty(a), pretty(b));
-    fail("Attempted to %s the typed model value %s and the non-model value\n%s", eq ? "check equality of" : "compare", pretty(b), pretty(a));
+                    : "Attempted to compare the typed model value %s and non-model value\n%s", pretty(a), pretty(converted(b)));
+    fail("Attempted to %s the typed model value %s and the non-model value\n%s", eq ? "check equality of" : "compare", pretty(b), pretty(converted(a)));
 }
 static int lambdas_made;   /* whether there is a lazy function, to find in a value */
 
@@ -14136,6 +14136,8 @@ static __attribute__((noinline)) Value *ev_cup(Expr *e, Ctx c) {
     Value *a = eval(e->args[0], c), *b = eval(e->args[1], c);
     int sub = e->kind == K_SUBSETEQ, s = e->args[0]->kind == X_SETENUM, t = e->args[1]->kind == X_SETENUM;
     if ((e->kind == K_CUP ? s : sub ? t : s || t) && (sub ? enumerable(a) : reducible(a)) && reducible(b) && !unsorted(a) && !unsorted(b)) set_op_error(e, a, b, c);
+    if ((e->kind == K_SETMINUS || e->kind == K_CAP) && t && unsorted(a) && reducible(b) && !unsorted(b))   /* each of S's, in T as written */
+        for (int i = 0; i < a->u.l.a->n; i++) member_as_held(a->u.l.a->u.set.elems[i], e->args[1], b, &c);
     if (e->kind == K_SUBSETEQ) {
         if (!is_set(a) || user_set(a)) fail_at(e, "Attempted to evaluate an expression of form S \\subseteq T, but S was not enumerable.");
         return BOOLV(subseteq(a, b));
