@@ -59,6 +59,8 @@ Unreleased:
   operator around it had no initial state predicate (#571).
 - A SPECIFICATION built through an operator argument had no initial state
   predicate (#382).
+- An invariant replaced by a Boolean constant was "not a state predicate" where
+  the definition it replaced was temporal (#631).
 - A constant replaced by an operator and named in the configuration, as an
   invariant, was "not defined" (#625).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
