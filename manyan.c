@@ -31765,6 +31765,8 @@ static int dfid_next(int s, int pos) {
     int inv = checking_invariant(), prop = checking(action_props, naction_props);
     Value **st = error_state;
     error_check = NULL, error_state = NULL;
+    /* expanding the state again, TLC reports where the property failed */
+    if (prop && dfid_again == -2 && st) nfrozen = -1, replay_check(c, expanding_state, st), print_evaluating();
     if (inv || prop) {
         if (dfid_err(inv ? MANYAN_FAILURE_SAFETY_EVAL : MANYAN_VIOLATION_LIVENESS, 1)) {
             printf("Error: Evaluating %s %s failed.\n", inv ? "invariant" : "action property", S(c->name));
@@ -31774,6 +31776,7 @@ static int dfid_next(int s, int pos) {
             /* TLC's replay of the step checks one outside the model again,
                never seen: with -continue its error, silent, is the run's status */
             if (inv && keep_going && dfid_outside) dfid_error = MANYAN_ERROR;
+            if (prop && keep_going) dfid_error = MANYAN_ERROR;   /* as TLC, an action property's */
         }
         return dfid_nonleaf;
     }

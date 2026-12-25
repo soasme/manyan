@@ -1,0 +1,26 @@
+Finished computing initial states: 1 states generated, with 1 of them distinct.
+Starting level 2: 1 states generated, 1 distinct states found.
+Starting level 3: 2 states generated, 2 distinct states found.
+Starting level 4: 4 states generated, 3 distinct states found.
+Error: Evaluating action property P failed.
+Error: The behavior up to this point is:
+State 1:
+x = 0
+
+State 2:
+x = 1
+
+State 3:
+x = 2
+
+State 4:
+x = 3
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 8, column 8 to line 8, column 30 in dfid_property_error_continue
+1. Line 8, column 9 to line 8, column 27 in dfid_property_error_continue
+2. Line 8, column 9 to line 8, column 22 in dfid_property_error_continue
+
+8 states generated, 4 distinct states found.
+exit 255

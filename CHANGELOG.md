@@ -1,5 +1,6 @@
 Unreleased:
 
+- With `-dfid -continue`, an action property that fails to evaluate exits 255, as TLC does, not 13 (#779).
 2026-12-26 0.36.1:
 
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
