@@ -279,7 +279,7 @@ $(PYSPEC_LIBRARY):
 	mv $@.tmp $@
 
 test-pyspec-ports: manyan $(LIB) pyspec-venv $(PYSPEC_EXAMPLES) $(PYSPEC_LIBRARY) $(COMMUNITY)
-	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)):$(abspath $(COMMUNITY)) &&$(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
+	export PYSPEC_EXAMPLES=$(abspath $(PYSPEC_EXAMPLES)) PYSPEC_LIBRARY=$(abspath $(PYSPEC_LIBRARY)):$(abspath $(COMMUNITY)) && $(PYSPEC_PYTEST) tests/test_ports.py tests/test_forms.py
 
 # The oracle must agree with every expected output, but where a test's
 # semantics line says it is wrong (docs/standards/output.md, 2).
