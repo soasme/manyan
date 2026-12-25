@@ -219,13 +219,18 @@ partial def factsP : P (List Fact) := do
     let _ ← next
   pure out
 
-/-- `DEF` names. -/
+/-- `DEF` names, an operator's its symbol: `**`. -/
 def defsP : P (List String) := do
   if (← isId "DEF") || (← isId "DEFS") then
     let _ ← next
     let mut out := []
     repeat
-      out := out ++ [← qualP (← ident)]
+      let x ← match ← peek with
+        | .sym o => do
+          if (infixes.lookup o).isNone && !postfixes.contains o then throw "DEF of no operator"
+          let _ ← next; pure o
+        | _ => qualP (← ident)
+      out := out ++ [x]
       positionP
       if !(← isSym ",") then break
       let _ ← next
@@ -1887,12 +1892,14 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
                   s!"have := hA{String.join (List.replicate i ".2")}{if i + 1 < assumes.length then ".1" else ""} s t; ")
                 let lookups := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++
                   cited.filterMap fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none)
-                let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}tla [{lookups}])"
-                s!" := by\n  first | tla [{lookups}]{again} | sorry\n"
+                -- bounded: running out of heartbeats leaves the step open, no error of the file
+                let tla := s!"tla_bounded 4000000 (tla [{lookups}])"
+                let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
+                s!" := by\n  first | {tla}{again} | sorry\n"
       match stmt with
       | some st =>
         thms := thms ++
-          s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 4000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
+          s!"\n{if body.endsWith "| sorry\n" then "set_option maxHeartbeats 9000000 in\n" else ""}theorem {g.name} \{U : Type} (M : Model U) (c : Consts U)\n    (h : M.Axioms) (hA : Assumed M c){String.join hyps} :\n    {st}{body}"
         stmts := stmts ++ [(g.name, st, cites, (shape.map fun (_, es, h) => (h, es)).getD ("", []))]
       | none => thms := thms ++ s!"\n-- {g.name}: a temporal claim of none of the forms read, left open\n"
     -- the theorem, of its steps: its goal, or its proof's QED's

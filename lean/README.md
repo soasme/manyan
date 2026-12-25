@@ -1313,14 +1313,15 @@ of INV1 (`Init => I`, `I /\ [Next]_v => I'`, `I => P`; the third not
 needed where `P` is `I`) is proved by `inv1`; any other is tried with `tla`, which unfolds the definitions,
 turns the model's sets and functions into Lean's propositions
 (`Spec/Tla.lean`) and calls `grind` on each conjunct of the goal, with a budget of 4000000
-heartbeats. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
+heartbeats; a step that runs out stays open. Of sequences, `grind` has what `Seq(S)`, `Len`, `Head`, `Tail`,
 `Append` and `\o` give (`Spec/TlaSeq.lean`; `tests/prove/SeqFacts`). Where `grind` fails,
 integers of `Int`, `Nat` and `a..b` are taken as Lean's, with `+`, `-`,
 `*`, `\div` and `%` (by a literal divisor), the orders and `IF`, and
 closed by `omega` (`Spec/TlaArith.lean`; `tests/prove/Range`, `Parity`). A step it cannot prove is left
 `sorry`, so Lean names it ("declaration uses `sorry`"), and the theorem
 rests on `sorryAx`. As in TLAPS, a step unfolds only the definitions
-its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since;
+its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since
+(an operator by its symbol, `DEF **`; `tests/prove/OpSym`);
 the others are opaque, and INV1's `QED` needs `DEF` of the names its
 claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
