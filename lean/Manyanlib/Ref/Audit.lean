@@ -9,6 +9,7 @@ import Manyanlib.Ref.Spec.ToLtlSet
 import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Diamond
 import Manyanlib.Ref.Spec.Inline
+import Manyanlib.Ref.Spec.Prune
 import Manyanlib.Ref.Spec.Splice
 -- imported by the files of `manyan-sem prove`; not by Proof.lean, whose importers index a `trace[..]`
 import Manyanlib.Ref.Spec.OpenOnError
@@ -285,6 +286,7 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatOk?_sound Spec.Model.nestOk?_sound
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_once
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_inline
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_prune
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_splice
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF
 #assert_axioms Spec.Model.worldVal?_sound Spec.Model.scopeOf_substConsts
