@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 from pathlib import Path
 
 TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "AMD64": "x86_64"}[platform.machine()]
@@ -400,6 +401,29 @@ def races_and_removal(m):
         m.run("-backend-install", "tlc@1.0.0")
 
 
+def removed_between_checks(m):
+    """An install that is gone by the second look is still the answer of the first (#667)."""
+    entry = archive(m.base, "tlc", "1.0.0")
+    m.index(entry)
+    where = m.home / f"backends/tlc/1.0.0-{TARGET}"
+    where.mkdir(parents=True)
+    fifo = where / "installed.json"   # each read of it waits for us: we say what it holds
+    os.mkfifo(fifo)
+    marker = json.dumps({"checker": "tlc", "version": "1.0.0", "release": "20261223", "sha256": entry["sha256"]})
+    p = subprocess.Popen([m.manyan, "-backend-install", "tlc@1.0.0"], env=m.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    def say(text):
+        with open(fifo, "w") as f:   # waits for a reader
+            f.write(text)
+    say(marker)   # the first look finds the install
+    second = threading.Thread(target=say, args=("",), daemon=True)   # a second finds it removed
+    second.start()
+    out = p.communicate(timeout=120)[0]
+    if second.is_alive():   # the fix looks once
+        os.close(os.open(fifo, os.O_RDONLY | os.O_NONBLOCK))
+        second.join()
+    check(p.returncode == 0 and "tlc 1.0.0" in out, f"an install removed between two looks: exit {p.returncode}:\n{out}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("manyan")
@@ -408,7 +432,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release, races_and_removal]:
+        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release, races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)

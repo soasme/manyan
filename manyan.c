@@ -52361,7 +52361,8 @@ static BkChecker *bk_have(BkChecker *c) {
 /* c of the index, downloaded, checked and installed (or already there). */
 static BkChecker bk_install(BkList *index, BkChecker *c) {
     char *where = bk_where(c->name, c->version);
-    if (bk_have(c)) return *bk_have(c);
+    BkChecker *have = bk_have(c);   /* once: another process may remove it before a second look (#667) */
+    if (have) return *have;
     fprintf(stderr, "manyan: installing %s %s for %s\n", c->name, c->version, bk_target());
     bk_mkdirs(bk_dir());
     char *tmp = bk_scratch(bk_dir()), *archive = tl_cat("%s/archive.tar.gz", tmp), hex[65];
@@ -52379,7 +52380,7 @@ static BkChecker bk_install(BkList *index, BkChecker *c) {
     bk_mkdirs(tl_cat("%s/%s", bk_dir(), c->name));
     for (int tries = 0; rename(x, where); tries++) {   /* where is the whole install or none: rename is atomic */
         int e = errno;
-        if (bk_have(c)) return *bk_have(c);   /* an install of the same made meanwhile (#320) */
+        if ((have = bk_have(c))) return *have;   /* an install of the same made meanwhile (#320) */
         if (tries || (e != EEXIST && e != ENOTEMPTY)) bk_die("cannot move the install to %s: %s", where, strerror(e));
         if (bk_rm(where)) bk_die("cannot remove %s, which is not this install", where);
     }
