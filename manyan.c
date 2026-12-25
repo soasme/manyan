@@ -17506,8 +17506,10 @@ static int collect_fn(Ctx c, void *data) {
 static int unchanged_now(Expr *e, Ctx c, Inst *pc) {
     if (!pc) pc = c.inst;
     if (e->kind == X_TUPLE) {   /* as TLC, which makes the tuple's value: each element's, unless -strict */
-        int same = 1;
+        int same = 1, n = nframes;
+        if (tracking == 1) frames_push(e);
         for (int i = 0; i < e->n && (same || !strict); i++) same &= unchanged_now(e->args[i], c, pc);
+        nframes = n;
         return same;
     }
     if (e->kind == K_CALL && e->n == 0 && e->def->kind == D_OP && !e->def->native) {
@@ -18090,6 +18092,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
             Arena *saved = arena;
             arena = &perm_arena;
             e->fcn = synth(K_NOT, e->args[1], 1, synth(K_UNCHANGED, e->args[1], 1, e->args[1], NULL), NULL);   /* at v, as TLC */
+            e->fcn->made = e->fcn->args[0]->made = 1;   /* TLC's frames are v's */
             arena = saved;
         }
         return gen(e->args[0], c, mk_cont(e->fcn, c, k));
