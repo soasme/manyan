@@ -1,0 +1,88 @@
+SEMANTIC ERROR
+line 7, col 28 to line 7, col 36 of module let_shadows_formal
+Operator unit already defined or declared.
+line 7, col 28 to line 7, col 36 of module let_shadows_formal
+Multiply-defined symbol 'unit': this definition or declaration conflicts
+with the one at line 7, col 15 to line 7, col 18 of module let_shadows_formal.
+line 8, col 19 to line 8, col 29 of module let_shadows_formal
+Operator amount already defined or declared.
+line 8, col 19 to line 8, col 29 of module let_shadows_formal
+Multiply-defined symbol 'amount': this definition or declaration conflicts
+with the one at line 8, col 4 to line 8, col 9 of module let_shadows_formal.
+line 9, col 19 to line 9, col 27 of module let_shadows_formal
+Operator Glob already defined or declared.
+line 10, col 20 to line 10, col 31 of module let_shadows_formal
+Operator Glob already defined or declared.
+line 10, col 20 to line 10, col 31 of module let_shadows_formal
+Multiply-defined symbol 'Glob': this definition or declaration conflicts
+with the one at line 5, col 1 to line 5, col 9 of module let_shadows_formal.
+line 10, col 40 to line 10, col 42 of module let_shadows_formal
+The operator Glob requires 0 arguments.
+line 11, col 20 to line 11, col 26 of module let_shadows_formal
+Operator Fn already defined or declared.
+line 11, col 20 to line 11, col 26 of module let_shadows_formal
+Multiply-defined symbol 'Fn': this definition or declaration conflicts
+with the one at line 6, col 1 to line 6, col 10 of module let_shadows_formal.
+line 11, col 31 to line 11, col 32 of module let_shadows_formal
+The operator Fn requires 1 arguments.
+line 12, col 20 to line 12, col 37 of module let_shadows_formal
+Function name `Fn' already defined or declared.
+line 12, col 42 to line 12, col 43 of module let_shadows_formal
+The operator Fn requires 1 arguments.
+line 13, col 16 to line 13, col 16 of module let_shadows_formal
+Multiply-defined symbol 'a': this definition or declaration conflicts
+with the one at line 13, col 4 to line 13, col 4 of module let_shadows_formal.
+line 14, col 26 to line 14, col 31 of module let_shadows_formal
+Operator a already defined or declared.
+line 14, col 26 to line 14, col 31 of module let_shadows_formal
+Multiply-defined symbol 'a': this definition or declaration conflicts
+with the one at line 14, col 4 to line 14, col 4 of module let_shadows_formal.
+line 15, col 16 to line 15, col 16 of module let_shadows_formal
+Multiply-defined symbol 'a': this definition or declaration conflicts
+with the one at line 15, col 4 to line 15, col 4 of module let_shadows_formal.
+line 16, col 20 to line 16, col 25 of module let_shadows_formal
+Operator F already defined or declared.
+line 16, col 20 to line 16, col 25 of module let_shadows_formal
+Multiply-defined symbol 'F': this definition or declaration conflicts
+with the one at line 16, col 7 to line 16, col 10 of module let_shadows_formal.
+line 16, col 30 to line 16, col 30 of module let_shadows_formal
+The operator F requires 1 arguments.
+line 17, col 21 to line 17, col 29 of module let_shadows_formal
+Operator F already defined or declared.
+line 17, col 21 to line 17, col 29 of module let_shadows_formal
+Multiply-defined symbol 'F': this definition or declaration conflicts
+with the one at line 17, col 8 to line 17, col 11 of module let_shadows_formal.
+line 18, col 21 to line 18, col 37 of module let_shadows_formal
+Function name `F' already defined or declared.
+line 18, col 42 to line 18, col 42 of module let_shadows_formal
+The operator F requires 1 arguments.
+line 19, col 13 to line 19, col 13 of module let_shadows_formal
+Multiply-defined symbol 'a': this definition or declaration conflicts
+with the one at line 19, col 4 to line 19, col 4 of module let_shadows_formal.
+line 20, col 21 to line 20, col 26 of module let_shadows_formal
+Operator b already defined or declared.
+line 21, col 22 to line 21, col 30 of module let_shadows_formal
+Operator b already defined or declared.
+line 21, col 22 to line 21, col 30 of module let_shadows_formal
+Multiply-defined symbol 'b': this definition or declaration conflicts
+with the one at line 21, col 15 to line 21, col 20 of module let_shadows_formal.
+line 21, col 36 to line 21, col 38 of module let_shadows_formal
+The operator b requires 0 arguments.
+line 22, col 26 to line 22, col 31 of module let_shadows_formal
+Operator b already defined or declared.
+line 23, col 15 to line 23, col 23 of module let_shadows_formal
+Operator a already defined or declared.
+line 23, col 15 to line 23, col 23 of module let_shadows_formal
+Multiply-defined symbol 'a': this definition or declaration conflicts
+with the one at line 23, col 5 to line 23, col 5 of module let_shadows_formal.
+line 23, col 29 to line 23, col 31 of module let_shadows_formal
+The operator a requires 0 arguments.
+line 24, col 15 to line 24, col 31 of module let_shadows_formal
+Function name `g' already defined or declared.
+line 26, col 14 to line 26, col 19 of module let_shadows_formal
+Operator c already defined or declared.
+line 26, col 14 to line 26, col 19 of module let_shadows_formal
+Multiply-defined symbol 'c': this definition or declaration conflicts
+with the one at line 25, col 25 to line 25, col 25 of module let_shadows_formal.
+line 27, col 14 to line 27, col 22 of module let_shadows_formal
+Operator Glob already defined or declared.

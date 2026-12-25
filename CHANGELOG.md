@@ -28,6 +28,11 @@ Unreleased:
   error (#447).
 - A tab between the dashes of a module header and MODULE was read as a header,
   where SANY gives a parse error (#449).
+- -lint gave other errors than SANY for built-in operator symbols declared, an
+  instance of a parameterized module in a path, an INSTANCE that meets an
+  operator for a constant, a LET that hides a parameter, a step named `<*>a`,
+  an undefined operator symbol as an argument, a step HAVE, TAKE or WITNESS
+  with a proof, `WF_[v]`, `{a ∈ b : c ∈ d}` and `-|-` (part of #450).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with

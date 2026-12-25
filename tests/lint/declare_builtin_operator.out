@@ -1,0 +1,15 @@
+SEMANTIC ERROR
+line 3, col 17 to line 3, col 23 of module declare_builtin_operator
+Symbol \lnot is a built-in operator, and cannot be redefined.
+line 4, col 10 to line 4, col 17 of module declare_builtin_operator
+Symbol \union is a built-in operator, and cannot be redefined.
+line 4, col 20 to line 4, col 27 of module declare_builtin_operator
+Symbol DOMAIN is a built-in operator, and cannot be redefined.
+line 4, col 30 to line 4, col 36 of module declare_builtin_operator
+Symbol \in is a built-in operator, and cannot be redefined.
+line 4, col 39 to line 4, col 44 of module declare_builtin_operator
+Symbol /= is a built-in operator, and cannot be redefined.
+line 4, col 47 to line 4, col 49 of module declare_builtin_operator
+Symbol ' is a built-in operator, and cannot be redefined.
+line 4, col 52 to line 4, col 62 of module declare_builtin_operator
+Symbol UNCHANGED is a built-in operator, and cannot be redefined.

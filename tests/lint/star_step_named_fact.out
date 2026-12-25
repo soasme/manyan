@@ -1,0 +1,5 @@
+SEMANTIC ERROR
+line 4, col 1 to line 4, col 7 of module star_step_named_fact
+<*> and <+> cannot be used for a named step.
+line 5, col 1 to line 5, col 7 of module star_step_named_fact
+<*> and <+> cannot be used for a named step.

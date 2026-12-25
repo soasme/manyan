@@ -1,0 +1,9 @@
+SEMANTIC ERROR
+line 4, col 1 to line 4, col 7 of module star_step_named
+<*> and <+> cannot be used for a named step.
+line 5, col 1 to line 5, col 7 of module star_step_named
+<*> and <+> cannot be used for a named step.
+line 7, col 14 to line 7, col 19 of module star_step_named
+Unknown operator: `<1>one'.
+line 7, col 30 to line 7, col 35 of module star_step_named
+Unknown operator: `<1>two'.
