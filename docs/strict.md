@@ -275,6 +275,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 43 | A property no behavior can violate: a valid one, `\A` over `{}`, or a `Spec` with a `FALSE` conjunct † | "Temporal formula is a tautology", exit 77 | as TLC | holds | every behavior satisfies it; #375 |
 | 42 | A finite counterexample, where a property fails to evaluate in a state found before it is reported † | the evaluation error | as TLC | the violation | no later state changes it; #248 |
 | 44 | A Boolean operator of constants, with an action or `[]` in a branch an `IF` leaves, as `~(IF FALSE THEN []FALSE ELSE FALSE)` † | "Temporal formulas containing actions..." | as TLC | checked: its value | it has no action; #222 |
+| 41 | `PrintT` of a function with `SUBSET Int` as a key † | cannot count `Int` to print the key | as TLC | prints `(SUBSET Int :> 1)` | printing is no part of a value's meaning; #519 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
 covers two constructs. Row 38 is `-strict -lint`, described in the manual's

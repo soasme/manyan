@@ -15641,7 +15641,10 @@ static Value *printable(Value *v, const char *null) {
     else if (!terse && v->kind == V_LAZY && !user_set(v) && (set_is_infinite(v) || (v->lazy == L_FCNSET && set_is_infinite(v->u.l.a))))
         count_infinite(v);   /* [Nat -> {}] too */
     if (v->kind == V_SET) for (int i = 0; i < v->n; i++) printable(v->u.set.elems[i], null);
-    if (is_fcn(v)) for (int i = 0; i < v->n; i++) printable(v->u.fcn.vals[i], null);
+    if (is_fcn(v)) for (int i = 0; i < v->n; i++) {
+        if (!strict && v->kind == V_FCN) printable(v->u.fcn.keys[i], null);   /* TLC sizes a SUBSET to print it, a key's too */
+        printable(v->u.fcn.vals[i], null);
+    }
     return v;
 }
 #define NORMALIZED "Cannot invoke \"tlc2.value.impl.Value.deepNormalize()\" because \"values[i]\" is null"
