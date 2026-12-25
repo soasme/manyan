@@ -19408,9 +19408,9 @@ typedef struct { int *edges; int nedges, capedges; } Edges;   /* a state's steps
    in memory the 2^29 the fingerprint table holds; and the bytes of the
    store. The arrays of an element per state are mapped this long: they
    are sparse, taken as they are touched. */
-#define MAX_STATES (metadir ? INT_MAX : 1 << 29)
-#define STORE_BYTES (metadir ? metadir_store_bytes() : (size_t)1 << 36)
-static size_t metadir_store_bytes(void);
+#define MAX_STATES (metadir ? INT_MAX >> metadir_shift() : 1 << 29)
+#define STORE_BYTES ((size_t)1 << (metadir ? 38 - metadir_shift() : 36))
+static int metadir_shift(void);
 
 /* The bytes of vals, the values states share, which are far fewer than
    the states'; one that finds no room is kept whole. Every byte reserved
@@ -19624,21 +19624,22 @@ static char *run_file(const char *name) {
     return run_files[nrun_files++] = path;
 }
 
-static int metadir_store_bits;   /* 0 before the volume is asked */
+static int metadir_small = -1;   /* -1 before the volume is asked */
 
-/* The store's bytes in -metadir: 2^38, or the most its volume takes of a
-   file, sparse as it is: macOS 10.15 refuses one far past the volume. */
-static size_t metadir_store_bytes(void) {
-    if (metadir_store_bits) return (size_t)1 << metadir_store_bits;
-    int bits = 38;
+/* By how many powers of two the files of -metadir are shorter than their
+   most, sparse as they all are: 0 where the volume takes a file of 1 TiB.
+   macOS 10.15 refuses one far past the volume, and counts the lengths of
+   all of them against it, so one that fits alone does not say the rest do. */
+static int metadir_shift(void) {
+    if (metadir_small >= 0) return metadir_small;
+    int bits = 40;
 #if WIDE
     const char *path = run_file("probe");
     int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
-    while (fd >= 0 && bits > 30 && ftruncate(fd, (off_t)((size_t)1 << bits))) bits--;
+    while (fd >= 0 && bits > 32 && ftruncate(fd, (off_t)((size_t)1 << bits))) bits--;
     if (fd >= 0) close(fd), unlink(path);
-    if (bits == 30) bits = 38;   /* not the size: map_file reports it */
 #endif
-    return (size_t)1 << (metadir_store_bits = bits);
+    return metadir_small = 40 - bits;
 }
 
 static size_t memory_budget;   /* -memory, 0 for none */
@@ -38250,7 +38251,8 @@ static void *product_raw(size_t n) {
 static void product_reset(void) {
     npnodes = product_acts = 0;
     if (in_worker && product_backed) pnodes = NULL, psearch = NULL, cappnodes = pnodes_mapped = product_backed = 0;   /* the checker's: a worker's own */
-    if (!product_file && !in_worker && (product_file = backed("product", (size_t)1 << 36))) product_size = (size_t)1 << 36;
+    size_t whole = (size_t)1 << (metadir ? 36 - metadir_shift() : 36);
+    if (!product_file && !in_worker && (product_file = backed("product", whole))) product_size = whole;
     if (pnodes_of_own) xfree(pnodes_of);
     pnodes_of_own = !product_file || in_worker;
     if (pnodes_of_own) pnodes_of = xcalloc((size_t)nstates, sizeof(PRefs));
@@ -50049,7 +50051,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); Z(metadir_store_bits);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1;
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
