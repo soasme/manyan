@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import re
 import resource
 import shutil
@@ -50,7 +51,7 @@ class Repo:
         return subprocess.run(["git", *args], cwd=cwd or self.work, env=ENV, check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def commit(self, files, tag=None, deps=None, annotated=False, **manifest):
+    def commit(self, files, /, tag=None, deps=None, annotated=False, **manifest):
         for path, text in files.items():
             (self.work / path).parent.mkdir(parents=True, exist_ok=True)
             (self.work / path).write_text(text)
@@ -428,6 +429,87 @@ def kept_link_and_mode(manyan, base):
     check(shared.stat().st_mode & 0o7777 == 0o600, f"the manifest's mode: {oct(shared.stat().st_mode)}")
 
 
+def other_files(manyan, base):
+    """A manifest's "files" come with the package, and TLC gets the jars of the
+    project's own dependencies on its class path (#559)."""
+    base.mkdir()
+    deep = Repo(base, "deep")
+    deep.commit({"Deep.tla": module("Deep"), "lib/deep.jar": "deep"}, "v1.0.0", files=["lib/deep.jar"])
+    lib = Repo(base, "lib")
+    lib.commit({"Lib.tla": module("Lib"), "lib/z.jar": "z", "data/a.jar": "a", "data/notes.txt": "n"}, "v1.0.0",
+               files=["lib/z.jar", "data/a.jar", "data/notes.txt"], deps={"deep": {"git": deep.url, "version": "^1.0.0"}})
+    # "files" come whatever the dependency's "modules" says, locked and hashed as modules
+    p = Project(manyan, base, "p", {"lib": {"git": lib.url, "version": "^1.0.0", "modules": ["Lib.tla"]}})
+    p.run("-sync")
+    modules = p.dir / "tlasm_modules"
+    held = ["Deep.tla", "Lib.tla", "a.jar", "deep.jar", "notes.txt", "z.jar"]
+    check(sorted(f.name for f in modules.iterdir()) == held, f"installed: {list(modules.iterdir())}")
+    lock = p.read("tlasm.lock")["packages"]["lib"]
+    check(lock["files"] == ["Lib.tla", "data/a.jar", "data/notes.txt", "lib/z.jar"], lock)
+    check(lock["hash"] == sha(modules, ["Lib.tla", "a.jar", "notes.txt", "z.jar"]), "the hash of the files")
+    p.run("-sync", says=["2 packages up to date"])
+    (modules / "a.jar").write_text("edited")
+    (modules / "stray.jar").write_text("")
+    p.run("-sync", says=["restored tlasm_modules/a.jar", "removed tlasm_modules/stray.jar"])
+    check(sorted(f.name for f in modules.iterdir()) == held, "a sync restores the lock's files")
+
+    # -backend tlc: a fake install, whose java writes what it gets
+    home, log = base / "home", base / "java.log"
+    target = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm64": "arm64", "aarch64": "arm64"}.get(platform.machine(), "x86_64")
+    tlc = home / f"backends/tlc/1.0.0-{target}"
+    for path, name in ("tlc/bin/tlc", "bin"), ("tlc/jre/bin/java", "java"):
+        (tlc / path).parent.mkdir(parents=True)
+        (tlc / path).write_text(f'#!/bin/sh\nprintf "%s\\n" {name} "$@" > "{log}"\n')
+        (tlc / path).chmod(0o755)
+    (tlc / "installed.json").write_text(json.dumps({"checker": "tlc", "version": "1.0.0", "target": target, "release": "1", "sha256": "0" * 64}))
+
+    def tlc_args(status=0, says=()):
+        log.unlink(missing_ok=True)
+        r = subprocess.run([manyan, "-backend", "tlc", "Spec"], cwd=p.dir, env={**ENV, "MANYAN_HOME": str(home)},
+                           capture_output=True, text=True, timeout=120)
+        check(r.returncode == status, f"-backend tlc: exit {r.returncode}:\n{r.stdout}{r.stderr}")
+        for s in says:
+            check(s in r.stderr, f"-backend tlc: no {s!r} in:\n{r.stderr}")
+        return log.read_text().split("\n")[:-1] if log.exists() else None
+
+    got = tlc_args()
+    check(got[:3] == ["java", "-XX:+UseParallelGC", "-cp"] and got[4] == "tlc2.TLC" and got[-1] == "Spec", got)
+    cp = got[3].split(":")
+    check(cp[0].endswith("tlc/lib/tla2tools.jar") and cp[1:] == ["tlasm_modules/a.jar", "tlasm_modules/z.jar"],
+          f"the direct dependency's jars, in name order, and no other's: {cp}")
+    # one named itself gets its jar too
+    deps = p.read("tlasm.json")["dependencies"]
+    p.manifest({**deps, "deep": {"git": deep.url, "version": "^1.0.0"}})
+    p.run("-sync")
+    check(tlc_args()[3].split(":")[1:] == ["tlasm_modules/a.jar", "tlasm_modules/deep.jar", "tlasm_modules/z.jar"], "named directly")
+    (modules / "a.jar").write_text("edited")
+    check(tlc_args(status=255, says=["run manyan -sync"]) is None, "an edited jar ran")
+    p.run("-sync")
+
+    # what the new lock no longer lists goes, the other files too, and no jar leaves the command as it was
+    lib.commit({"Lib.tla": module("Lib")}, "v2.0.0", files=[])
+    p.manifest({"lib": {"git": lib.url, "version": "^2.0.0"}})
+    p.run("-sync")
+    check(sorted(f.name for f in modules.iterdir()) == ["Lib.tla"], f"stale: {list(modules.iterdir())}")
+    check(tlc_args()[0] == "bin", "no jar of a direct dependency: bin/tlc")
+
+    # refused: not a package's path, a module's name, one a class path cannot have, two of a name
+    for i, (files, says) in enumerate([(["../x.jar"], "not a path of \"files\""), (["-x.jar"], "not a path of"),
+                                       (["a:b.jar"], "not a path of"), (["Lib.tla"], "not a path of"),
+                                       (["x.TLA"], "not a path of"), ("x.jar", "is not an array"),
+                                       (["missing.jar"], "is not in"), (["lib/z.jar", "data/z.jar"], "gives z.jar twice")]):
+        bad = Repo(base, f"bad{i}")
+        bad.commit({"Lib.tla": module("Lib"), "lib/z.jar": "z", "data/z.jar": "z"}, "v1.0.0", files=files)
+        q = Project(manyan, base, f"q{i}", {"a": {"git": bad.url, "version": "1.0.0"}})
+        q.fails("-sync", says=[says])
+    other = Repo(base, "other")
+    other.commit({"Other.tla": module("Other"), "Z.jar": "Z"}, "v1.0.0", files=["Z.jar"])
+    zed = Repo(base, "zed")
+    zed.commit({"Zed.tla": module("Zed"), "z.jar": "z"}, "v1.0.0", files=["z.jar"])
+    q = Project(manyan, base, "clash", {"other": {"git": other.url, "version": "1.0.0"}, "zed": {"git": zed.url, "version": "1.0.0"}})
+    q.fails("-sync", says=["other and zed both give file z.jar"])
+
+
 def refused(manyan, base):
     """What a manifest cannot make git or the file system do."""
     base.mkdir()
@@ -543,7 +625,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
         standard_example(tmp)
-        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, kept_link_and_mode, refused, standard_name]
+        tests = [packages, sync, unreadable, undeletable, shared_name, numbers, full_disk, locked_tag, unknown_fields, kept_link_and_mode, other_files, refused, standard_name]
         for test in tests:
             test(manyan, tmp / test.__name__)
         if args.community:

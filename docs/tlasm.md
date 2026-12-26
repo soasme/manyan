@@ -28,6 +28,7 @@ file in the nearest directory at or above it that has a `tlasm.json`.
   "name": "paxos",
   "version": "1.2.0",
   "modules": ["spec/Paxos.tla", "spec/Quorums.tla"],
+  "files": ["lib/Quorums.jar"],
   "dependencies": {
     "CommunityModules": {"git": "https://github.com/tlaplus/CommunityModules", "version": ">=202612160103"},
     "raft": {"git": "git@github.com:someone/raft-tla.git", "tag": "paper-2024"},
@@ -56,6 +57,9 @@ they do not know.
 - `modules` lists the files a user of the package gets. List every module
   the package's modules need that is neither a standard module nor a
   dependency's, helper modules too.
+- `files` lists the other files a user of the package gets, such as a jar of
+  Java overrides ([Jars](#jars)). A file name of it does not end in `.tla`,
+  in any case, and has no `:` and no control character.
 - `dependencies` maps a package name to where it comes from. A name must
   equal the `name` of the package's own manifest, if it has one.
 - `models` lists the package's own tests: a root module and its
@@ -100,6 +104,9 @@ The first of:
 A repository therefore needs no `tlasm.json` to be a package. If it has
 neither a manifest nor any such file, that is an error.
 
+The package's `files` come with these, whatever the dependency's `modules`
+says.
+
 ### Versions and ranges
 
 A tag is a version tag if it is one to three decimal numbers separated by
@@ -143,9 +150,9 @@ names are global.
      the requirement's tag if it is one;
    - otherwise the highest of the commits' versions is selected, and it
      must satisfy every range.
-4. The selected commits are the project's packages. Their files must not
-   include two modules of the same name, or of names that differ only in
-   case, which many file systems cannot hold side by side.
+4. The selected commits are the project's packages. Their files, modules
+   and others, must not include two of the same name, or of names that differ
+   only in case, which many file systems cannot hold side by side.
 
 A range is therefore a minimum: resolution never takes a newer version than
 some manifest asks for, and the result does not depend on the order of the
@@ -198,8 +205,8 @@ module name, and a manifest it cannot read.
 
 `requires` is a copy of the root manifest's `dependencies` as they were when
 the lock was written. `packages` has one entry per package: its source, the
-commit, the tag if one was used, the module files as paths in its
-repository, and the hash of those files.
+commit, the tag if one was used, its files, modules and others, as paths in
+its repository, and the hash of those files.
 
 ### The hash
 
@@ -253,10 +260,11 @@ moved. Deleting `tlasm.lock` and syncing accepts the move.
 A sync leaves `tlasm_modules/` holding exactly the lock's files.
 
 1. If every file is there with the lock's hash and there is no other `.tla`
-   file, do nothing. This needs no network, and works offline.
+   or `.jar` file, do nothing. This needs no network, and works offline.
 2. Otherwise fetch each locked commit and check its files against the
    lock's hash. Only when all match, write the files that differ and delete
-   every other `.tla` file. The client names each file it restores that the
+   every other `.tla` and `.jar` file, and each file that the old lock listed
+   and the new one does not. The client names each file it restores that the
    lock already pinned, and each file it deletes that no lock had.
 
 A failed command changes nothing. `tlasm_modules/` is generated: an edit in
@@ -269,7 +277,7 @@ error. A project that must survive that can commit `tlasm_modules/`.
 
 ## The directory
 
-`tlasm_modules/` holds every package's module files, side by side, each
+`tlasm_modules/` holds every package's files, side by side, each
 under its file name. A tool finds module `M` as `tlasm_modules/M.tla`.
 
 A client that checks a module looks for a module it names in this order:
@@ -302,7 +310,7 @@ package as it is. Its modules are in `modules/`, and its release tags, like
 
 Its releases promise no compatibility, so a range is `>=` and not `^`.
 
-A tlasm package is TLA+ source. Some CommunityModules operators are
+Some CommunityModules operators are
 overridden in Java, and TLC uses the overrides only with
 `CommunityModules-deps.jar` on its class path. Manyan computes most of them
 itself ([std.md](std.md#communitymodules) lists which), `IOUtils`' with
@@ -313,8 +321,20 @@ which may be slow (`VectorClocks`' `CausalOrder`). The modules ending
 in `Theorems` and `_proofs` extend modules of the TLAPS library, which must
 be on the search path to load them.
 
-Jars remain the way to ship Java overrides. tlasm does not fetch or build
-them.
+## Jars
+
+A jar of Java overrides is a file of a package's `files`, pinned by commit and
+hash like a module. `manyan -backend tlc` puts the `.jar` files of the
+project's `tlasm_modules/` on TLC's class path, in name order, so TLC uses
+their overrides and reads the modules inside them. It takes only those of the
+packages that the root manifest names in `dependencies`: a dependency's own
+dependency cannot add Java code unseen. It refuses to run if such a package's
+files are not the lock's. A jar is code that TLC runs with your privileges.
+Manyan itself needs no jar.
+
+tlasm does not build jars, and takes them only from git. CommunityModules
+publishes `CommunityModules-deps.jar` as a release asset, so a project gets it
+through tlasm only from a package that commits it.
 
 ## Where this follows other package managers, and where it differs
 

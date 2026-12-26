@@ -52612,8 +52612,8 @@ static void tl_save_json(const char *path, Json *j) {
     tl_save(path, b.s, b.n);
 }
 
-/* A module path's file name, or NULL if the path is not one. */
-static const char *tl_module_file(const char *path) {
+/* A path's file name, or NULL if it is not a package's path. */
+static const char *tl_base(const char *path) {
     const char *name = path;
     for (const char *p = path;; p++) {
         if (*p && *p != '/') continue;
@@ -52622,7 +52622,13 @@ static const char *tl_module_file(const char *path) {
         if (!*p) break;
         name = p + 1;
     }
-    size_t n = strlen(name);
+    return name;
+}
+
+/* A module path's file name, or NULL if the path is not one. */
+static const char *tl_module_file(const char *path) {
+    const char *name = tl_base(path);
+    size_t n = name ? strlen(name) : 0;
     if (n < 5 || strcmp(name + n - 4, ".tla")) return NULL;
     int letter = 0;
     for (size_t i = 0; i < n - 4; i++) {
@@ -52630,6 +52636,20 @@ static const char *tl_module_file(const char *path) {
         letter |= isalpha((unsigned char)name[i]);
     }
     return letter ? name : NULL;
+}
+
+/* A path of "files": its name is no module's, and can be in a class path. */
+static int tl_other_file(const char *path) {
+    const char *name = tl_base(path);
+    size_t n = name ? strlen(name) : 0;
+    if (!n || (n >= 4 && !strcasecmp(name + n - 4, ".tla"))) return 0;
+    for (const char *c = name; *c; c++) if (*c == ':' || (unsigned char)*c < 0x20) return 0;
+    return 1;
+}
+
+static int tl_jar(const char *name) {
+    size_t n = strlen(name);
+    return n > 4 && !strcmp(name + n - 4, ".jar");
 }
 
 /* A version tag: v?N(.N(.N)?)? */
@@ -52781,23 +52801,29 @@ static void tl_conflict(const TlReqs *q, const char *name) {
 }
 
 static int tl_by_name(const void *a, const void *b) {
-    return strcmp(tl_module_file(*(char *const *)a), tl_module_file(*(char *const *)b));
+    return strcmp(tl_base(*(char *const *)a), tl_base(*(char *const *)b));
 }
 
 static void tl_add_file(TlPackage *p, const char *path) {
-    if (!tl_module_file(path)) tl_die("%s: not a module's path: %s", p->name, path);
     p->files = xrealloc(p->files, sizeof *p->files * (size_t)(p->nfiles + 1));
     p->files[p->nfiles++] = xstrdup(path);
 }
 
-/* The files p gives: the dependency's "modules", its manifest's, or those
-   of its modules/ directory or else its root. */
+static void tl_add_module(TlPackage *p, const char *path) {
+    if (!tl_module_file(path)) tl_die("%s: not a module's path: %s", p->name, path);
+    tl_add_file(p, path);
+}
+
+/* The files p gives: as modules, the dependency's "modules", its manifest's,
+   or those of its modules/ directory or else its root; and its manifest's
+   "files". */
 static void tl_files(TlPackage *p, Json *given) {
     TlRepo *r = tl_repo(p->git);
-    Json *m = given ? NULL : tl_manifest(r, p->commit);
+    Json *m = tl_manifest(r, p->commit), *others = json_get(m, "files");
+    if (others && others->kind != 'a') tl_die("%s: \"files\" is not an array", p->name);
     if (!given) given = json_get(m, "modules");
     if (given) {
-        for (int i = 0; given->kind == 'a' && i < given->n; i++) tl_add_file(p, given->v[i]->kind == 's' ? given->v[i]->s : "");
+        for (int i = 0; given->kind == 'a' && i < given->n; i++) tl_add_module(p, given->v[i]->kind == 's' ? given->v[i]->s : "");
     } else {
         char *git = tl_cat("--git-dir=%s", r->dir);
         Buf b = {0};
@@ -52809,10 +52835,15 @@ static void tl_files(TlPackage *p, Json *given) {
         for (const char *e = b.s; e < b.s + b.n; e += strlen(e) + 1) {
             const char *tab = strchr(e, '\t');
             size_t n = tab ? strlen(tab + 1) : 0;
-            if (n > 4 && !strcmp(tab + n - 3, ".tla") && !strncmp(e, "100", 3) && tl_module_file(tab + 1)) tl_add_file(p, tl_cat("%s%s", dir, tab + 1));
+            if (n > 4 && !strcmp(tab + n - 3, ".tla") && !strncmp(e, "100", 3) && tl_module_file(tab + 1)) tl_add_module(p, tl_cat("%s%s", dir, tab + 1));
         }
     }
     if (!p->nfiles) tl_die("%s: %s gives no module: no \"modules\", and no .tla file in modules/ or its root", p->name, p->git);
+    for (int i = 0; others && i < others->n; i++) {
+        const char *path = others->v[i]->kind == 's' ? others->v[i]->s : "";
+        if (!tl_other_file(path)) tl_die("%s: not a path of \"files\": %s", p->name, path);
+        tl_add_file(p, path);
+    }
     qsort(p->files, (size_t)p->nfiles, sizeof *p->files, tl_by_name);
 }
 
@@ -52823,7 +52854,7 @@ static void tl_hash(TlPackage *p, char hash[72]) {
     for (int i = 0; i < p->nfiles; i++) {
         char hex[65];
         tl_sha256(p->text[i].s, p->text[i].n, hex);
-        buf_printf(&lines, "%s  %s\n", hex, tl_module_file(p->files[i]));
+        buf_printf(&lines, "%s  %s\n", hex, tl_base(p->files[i]));
     }
     strcpy(hash, "sha256:");
     tl_sha256(lines.s, lines.n, hash + 7);
@@ -52908,54 +52939,62 @@ static TlPackages tl_locked(Json *lock) {
         ps.v = xrealloc(ps.v, sizeof *ps.v * (size_t)(ps.n + 1));
         TlPackage *p = &ps.v[ps.n++];
         *p = (TlPackage){.name = all->keys[i], .git = git, .commit = xstrdup(commit), .tag = json_str(j, "tag") ? xstrdup(json_str(j, "tag")) : NULL};
-        for (int k = 0; k < files->n; k++) tl_add_file(p, files->v[k]->kind == 's' ? files->v[k]->s : "");
+        for (int k = 0; k < files->n; k++) {
+            const char *path = files->v[k]->kind == 's' ? files->v[k]->s : "";
+            if (!tl_module_file(path) && !tl_other_file(path)) tl_die("tlasm.lock: not a file's path in %s: %s", p->name, path);
+            tl_add_file(p, path);
+        }
         strcpy(p->hash, hash);
     }
     return ps;
 }
 
 static int tl_listed(TlPackages ps, const char *file) {
-    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcmp(tl_module_file(ps.v[i].files[k]), file)) return 1;
+    for (int i = 0; i < ps.n; i++) for (int k = 0; k < ps.v[i].nfiles; k++) if (!strcmp(tl_base(ps.v[i].files[k]), file)) return 1;
     return 0;
 }
 
-/* The next .tla file of d. */
-static const char *tl_next_module(DIR *d) {
+/* The next .tla or .jar file of d, or also, of ps's files. */
+static const char *tl_next_file(DIR *d, TlPackages also) {
     for (struct dirent *e; d && (e = readdir(d));) {
         size_t n = strlen(e->d_name);
-        if (n > 4 && !strcmp(e->d_name + n - 4, ".tla")) return e->d_name;
+        if ((n > 4 && !strcmp(e->d_name + n - 4, ".tla")) || tl_jar(e->d_name) || tl_listed(also, e->d_name)) return e->d_name;
     }
     return NULL;
 }
 
+/* Whether dir holds p's files, of its hash. */
+static int tl_matches(const char *dir, TlPackage p) {
+    p.text = xcalloc((size_t)p.nfiles, sizeof *p.text);
+    for (int k = 0; k < p.nfiles; k++) {
+        if (!(p.text[k].s = read_file(tl_cat("%s/%s", dir, tl_base(p.files[k]))))) return 0;
+        p.text[k].n = read_size;
+    }
+    char hash[72];
+    tl_hash(&p, hash);
+    return !strcmp(hash, p.hash);
+}
+
 /* Whether tlasm_modules holds ps's files, each package's of its hash, and
-   no other .tla file. */
+   no other .tla or .jar file. */
 static int tl_installed(const char *dir, TlPackages ps) {
     DIR *d = opendir(dir);
     int same = 1;
-    for (const char *file; same && (file = tl_next_module(d));) same = tl_listed(ps, file);
+    for (const char *file; same && (file = tl_next_file(d, (TlPackages){0}));) same = tl_listed(ps, file);
     if (d) closedir(d);
-    for (int i = 0; same && i < ps.n; i++) {
-        TlPackage p = ps.v[i];
-        p.text = xcalloc((size_t)p.nfiles, sizeof *p.text);
-        for (int k = 0; same && k < p.nfiles; k++) {
-            if ((p.text[k].s = read_file(tl_cat("%s/%s", dir, tl_module_file(p.files[k]))))) p.text[k].n = read_size;
-            else same = 0;
-        }
-        char hash[72];
-        if (same) tl_hash(&p, hash), same = !strcmp(hash, p.hash);
-    }
+    for (int i = 0; same && i < ps.n; i++) same = tl_matches(dir, ps.v[i]);
     return same;
 }
 
-/* Makes dir's .tla files those of ps. A file the lock already pinned that
+/* Makes dir's .tla and .jar files those of ps, and removes what else the
+   old lock listed. A file the lock already pinned that
    had other contents, or one of no package, is told. All the new files are
    written before one replaces an old: a failed write changes none; nor does
    a directory named as a module that could not give way to the change. */
 static void tl_install(const char *dir, TlPackages ps, TlPackages old, int current) {
     if (mkdir(dir, 0777) && errno != EEXIST) tl_die("cannot make %s", dir);
     DIR *had_dirs = opendir(dir);
-    for (const char *file; (file = tl_next_module(had_dirs));) {
+    for (const char *file; (file = tl_next_file(had_dirs, ps));) {
         char *path = tl_cat("%s/%s", dir, file);
         struct stat st;
         if (lstat(path, &st) || !S_ISDIR(st.st_mode)) continue;
@@ -52968,7 +53007,7 @@ static void tl_install(const char *dir, TlPackages ps, TlPackages old, int curre
     int nstaged = 0;
     for (int i = 0; i < ps.n; i++)
         for (int k = 0; k < ps.v[i].nfiles; k++) {
-            char *path = tl_cat("%s/%s", dir, tl_module_file(ps.v[i].files[k]));
+            char *path = tl_cat("%s/%s", dir, tl_base(ps.v[i].files[k]));
             Buf *text = &ps.v[i].text[k];
             char *had = read_file(path);
             if (had && read_size == text->n && !memcmp(had, text->s, text->n)) continue;
@@ -52983,7 +53022,7 @@ static void tl_install(const char *dir, TlPackages ps, TlPackages old, int curre
     for (int i = 0; i < nstaged; i++)
         if (rename(tl_staged(staged[i]), staged[i])) tl_die("cannot write %s", staged[i]);
     DIR *d = opendir(dir);
-    for (const char *file; (file = tl_next_module(d));) {
+    for (const char *file; (file = tl_next_file(d, old));) {
         if (tl_listed(ps, file)) continue;
         char *path = tl_cat("%s/%s", dir, file);
         if (remove(path)) tl_die("cannot remove %s: %s", path, strerror(errno));
@@ -53039,10 +53078,10 @@ static void tl_sync(const char *root, Json *manifest, int edited, int install, i
         for (int k = 0; k <= i; k++)
             for (int a = 0; a < p->nfiles; a++)
                 for (int b = 0; b < (k < i ? ps.v[k].nfiles : a); b++) {
-                    const char *file = tl_module_file(p->files[a]);
-                    if (strcasecmp(file, tl_module_file(ps.v[k].files[b]))) continue;
+                    const char *file = tl_base(p->files[a]);
+                    if (strcasecmp(file, tl_base(ps.v[k].files[b]))) continue;
                     if (k == i) tl_die("%s gives %s twice", p->name, file);
-                    tl_die("%s and %s both give module file %s", ps.v[k].name, p->name, file);
+                    tl_die("%s and %s both give %s %s", ps.v[k].name, p->name, tl_module_file(p->files[a]) ? "module file" : "file", file);
                 }
     }
     if (install) tl_install(dir, ps, old, current);
@@ -53071,6 +53110,40 @@ static void tl_sync(const char *root, Json *manifest, int edited, int install, i
     /* what the lock gains, or all of a current one's, as it is installed */
     for (int i = 0; i < ps.n; i++) tl_change('+', &ps.v[i], current ? (TlPackages){0} : old);
 }
+static int tl_string_order(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/* The jars of tlasm_modules that TLC gets on its class path for a module in
+   dir, each after a ':', in name order: those of the packages the project's
+   manifest names itself, so that a dependency's own cannot add Java code. */
+static char *tl_jars(const char *dir) {
+    char *root = tlasm_root(dir);
+    if (!root) return "";
+    char *path = tl_cat("%stlasm.json", root), *lock_path = tl_cat("%stlasm.lock", root), *modules = tl_cat("%stlasm_modules", root);
+    char *text = tl_read_manifest(path), *locked = tl_read_manifest(lock_path);
+    if (!text || !locked) return "";
+    Json *deps = json_get(tl_parse(text, path), "dependencies");
+    TlPackages ps = tl_locked(tl_parse(locked, lock_path));
+    char **jars = NULL;
+    int njars = 0;
+    for (int i = 0; i < ps.n; i++) {
+        if (!deps || deps->kind != 'o' || !json_get(deps, ps.v[i].name)) continue;
+        int has = 0;
+        for (int k = 0; k < ps.v[i].nfiles; k++) {
+            const char *file = tl_base(ps.v[i].files[k]);
+            if (!tl_jar(file)) continue;
+            jars = xrealloc(jars, sizeof *jars * (size_t)(njars + 1));
+            jars[njars++] = tl_cat("%s/%s", modules, file), has = 1;
+        }
+        if (has && !tl_matches(modules, ps.v[i])) tl_die("%s: %s does not hold tlasm.lock's files; run manyan -sync", ps.v[i].name, modules);
+    }
+    if (njars && strchr(root, ':')) tl_die("%s: a class path cannot name a directory with a ':'", root);
+    if (njars) qsort(jars, (size_t)njars, sizeof *jars, tl_string_order);
+    Buf b = {0};
+    buf_puts(&b, "");
+    for (int i = 0; i < njars; i++) buf_printf(&b, ":%s", jars[i]);
+    return b.s;
+}
+
 /* The dependency -add writes for url, at tag if given: a version tag's
    range, another tag, or a commit; and its name, the package's own or the
    URL's last part. */
@@ -53616,11 +53689,18 @@ static int bk_run(int argc, char **argv) {
     char *tmp = bk_tmp();
     int scan = 0;
     BkArgs a = bk_translate(name, family, run && run->kind == 'a' ? run : NULL, argc - 3, argv + 3, tmp, &scan);
-    char *exe = tl_cat("%s/%s/bin/%s", c.where, name, name);
-    char *args[a.n + 2];
-    args[0] = exe;
-    for (int i = 0; i < a.n; i++) args[i + 1] = a.v[i];
-    args[a.n + 1] = NULL;
+    char *args[a.n + 6], *jars = !strcmp(name, "tlc") ? tl_jars(dir) : "";
+    int n = 0;
+    if (*jars) {   /* bin/tlc takes no class path: its command, with the jars */
+        if (strchr(c.where, ':')) bk_die("%s: a class path cannot name a directory with a ':'", c.where);
+        args[n++] = tl_cat("%s/tlc/jre/bin/java", c.where);
+        args[n++] = "-XX:+UseParallelGC";
+        args[n++] = "-cp";
+        args[n++] = tl_cat("%s/tlc/lib/tla2tools.jar%s", c.where, jars);
+        args[n++] = "tlc2.TLC";
+    } else args[n++] = tl_cat("%s/%s/bin/%s", c.where, name, name);
+    for (int i = 0; i < a.n; i++) args[n++] = a.v[i];
+    args[n] = NULL;
     fprintf(stderr, "manyan: running %s %s\n", name, c.version);
     char tail[8192] = "";
     int status = bk_exec(args, scan, tail);
