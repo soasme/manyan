@@ -40412,8 +40412,14 @@ static char *variant_atoms(Value **cur, Value **next, int64_t level) {
     char *h = NEWN(char, natoms + 1);
     int64_t saved = cur_level;
     cur_level = level;
+    Arena *lasting = arena;   /* what evaluating makes is dropped, only h stays */
+    arena = &scratch_arena;
+    Region *region = region_open();
     for (int i = 0; i < natoms; i++)
         h[i] = atoms[i]->index == i && atoms[i]->action == (next != NULL) && holds_in(atoms[i]->atom, atoms[i]->c, cur, next);
+    region_close(region);
+    arena = lasting;
+    if (arena != &scratch_arena) arena_reset(&scratch_arena);
     cur_level = saved;
     return h;
 }
@@ -40536,7 +40542,13 @@ static void view_build(TF *negated) {
         if (!n0) continue;
         live_expanded = s0;
         Variant *kept = variant(s0, NULL);
+        Arena *lasting = arena;   /* the successors and their permutations, only for the order */
+        arena = &scratch_arena;
+        Region *region = region_open();
         int m = tlc_real_succ(s0);
+        region_close(region);
+        arena = lasting;
+        if (arena != &scratch_arena) arena_reset(&scratch_arena);
         int *order = memcpy(NEWN(int, m + 1), tlc_real, sizeof(int) * (size_t)m);
         for (int i0 = 0; i0 < n0; i0++) {
             vnodes_room();
