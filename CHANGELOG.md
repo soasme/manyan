@@ -67,6 +67,7 @@ Unreleased:
   undefined identifier (#624).
 - A configuration with C <- TRUE and D <- C, which TLC refuses, was checked
   (#630).
+- SIGTERM or SIGHUP ended Manyan but left the -backend checker running (#582).
 - SYMMETRY naming a declared constant whose value is {} crashed (#618).
 - A -join worker removed any file a coordinator named after a NUL byte in a
   file name, without -allow-io (#621).

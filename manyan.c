@@ -30317,12 +30317,20 @@ static int forked_jit;   /* jit_loads when they were forked: they run the code l
 #if FORKS
 static void (*scratch_clean)(void);   /* removes the scratch directories of the command; set by scratch_on_signal */
 
+static volatile pid_t bk_child;   /* -backend's checker, while it runs */
+
 /* SIGINT, SIGTERM or SIGHUP ends the check as it would, but first stops
-   what would outlive it: the workers, a build of -jit, the run's files
+   what would outlive it: -backend's checker, the workers, a build of -jit, the run's files
    but the last checkpoint, the command's scratch directories. Taken only
    from the default: a program that loads Manyan keeps its own. */
 static void ended_by(int sig) {
     if (!forked) {
+        if (bk_child > 0) {   /* before what it uses is removed; a checker that will not end is killed */
+            kill(bk_child, sig);
+            int left = 100;
+            while (left && !waitpid(bk_child, NULL, WNOHANG)) usleep(100000), left--;
+            if (!left) kill(bk_child, SIGKILL), waitpid(bk_child, NULL, 0);
+        }
         if (scratch_clean) scratch_clean();
         for (int i = 0; i < nforked; i++) kill(worker_pids[i], SIGKILL);
         JitBuild *p = jit_pending;
@@ -53010,15 +53018,24 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
     int fd[2] = {-1, -1};
     if (scan && pipe(fd)) bk_die("cannot make a pipe");
     fflush(NULL);
+    sigset_t ends, was;   /* none of them between the fork and bk_child */
+    sigemptyset(&ends), sigaddset(&ends, SIGTERM), sigaddset(&ends, SIGHUP);
+    sigprocmask(SIG_BLOCK, &ends, &was);
     pid_t pid = fork();
     if (!pid) {
         signal(SIGINT, SIG_DFL);
+        struct sigaction act;   /* ended_by is Manyan's: the child takes a signal by default */
+        if (!sigaction(SIGTERM, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGTERM, SIG_DFL);
+        if (!sigaction(SIGHUP, NULL, &act) && act.sa_handler != SIG_IGN) signal(SIGHUP, SIG_DFL);
+        sigprocmask(SIG_SETMASK, &was, NULL);
         if (scan) dup2(fd[1], 1), close(fd[0]), close(fd[1]);
         execv(argv[0], argv);
         fprintf(stderr, "manyan: cannot run %s\n", argv[0]);
         _exit(MANYAN_ERROR);
     }
     signal(SIGINT, SIG_IGN);   /* the checker is interrupted; this goes on to clean up */
+    bk_child = pid;
+    sigprocmask(SIG_SETMASK, &was, NULL);
     size_t n = 0;
     if (scan) {
         close(fd[1]);
@@ -53035,7 +53052,9 @@ static int bk_exec(char **argv, int scan, char tail[8192]) {
         tail[n] = 0;
     }
     int status = 0;
-    if (pid < 0 || waitpid(pid, &status, 0) < 0) return MANYAN_ERROR;
+    int waited = pid < 0 || waitpid(pid, &status, 0) < 0;
+    bk_child = 0;
+    if (waited) return MANYAN_ERROR;
     return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status);
 }
 

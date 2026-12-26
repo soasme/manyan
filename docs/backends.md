@@ -205,6 +205,11 @@ A `run` with no `{module}` is refused, as is `-config` when it has no
 This is untested for most of the index: whether it runs depends on the
 checker, and its statuses may not mean what Manyan's do.
 
+## Signals
+
+SIGTERM or SIGHUP sent to Manyan is passed on to the checker, which is killed if
+it has not ended in 10 seconds.
+
 ## Exit statuses
 
 Manyan returns the checker's status when it is one of Manyan's: 0, 1, 10 to 14,

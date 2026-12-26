@@ -15,11 +15,13 @@ import io
 import json
 import os
 import platform
+import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 TARGET = {"Darwin": "macos", "Linux": "linux"}[platform.system()] + "-" + {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "AMD64": "x86_64"}[platform.machine()]
@@ -27,6 +29,7 @@ FAKE = """#!/bin/sh
 printf '%s\\n' "$0" "$@" > "$FAKE_LOG"
 [ -n "$FAKE_OUT" ] && echo "$FAKE_OUT"
 [ -n "$FAKE_SIGNAL" ] && kill -$FAKE_SIGNAL $$
+[ -n "$FAKE_SLEEP" ] && echo $$ > "$FAKE_LOG.pid" && exec sleep "$FAKE_SLEEP"
 exit ${FAKE_STATUS:-0}
 """
 RUNS = {"tlc": ["-metadir", "{tmp}", "-config", "{config}", "{module}"],
@@ -207,6 +210,32 @@ def unmapped(m):
     m.run("-backend-install", "nocfg")
     check(m.ran("-backend", "nocfg", "Spec")[1] == ["check", "Spec"], "nocfg")
     m.run("-backend", "nocfg", "-config", "A.cfg", "Spec", status=255, says=["nocfg has no counterpart of -config"])
+
+
+def signalled(m):
+    """SIGTERM or SIGHUP ends the checker too, and the scratch directory goes (#582)."""
+    standard(m)
+    m.run("-backend-install", "dive")
+    m.run("-backend-install", "apalache")
+    pidfile, tmp = Path(f"{m.log}.pid"), m.base / "tmpdir"
+    tmp.mkdir()
+    for name, sig in ("dive", signal.SIGTERM), ("apalache", signal.SIGHUP):   # apalache's output goes through Manyan
+        pidfile.unlink(missing_ok=True)
+        p = subprocess.Popen([m.manyan, "-backend", name, "Spec"], cwd=m.base, env={**m.env, "TMPDIR": str(tmp), "FAKE_SLEEP": "60"},
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(300):
+            if pidfile.exists() and pidfile.read_text().endswith("\n"):
+                break
+            time.sleep(0.1)
+        checker = int(pidfile.read_text())
+        p.send_signal(sig)
+        check(p.wait(timeout=30) == -sig, f"{name}: not ended by {sig}")
+        try:
+            os.kill(checker, signal.SIGKILL)
+            check(False, f"{name}'s checker outlived Manyan")
+        except ProcessLookupError:
+            pass
+        check(not list(tmp.iterdir()), f"{name}: scratch left")
 
 
 def refused_downloads(m):
@@ -444,7 +473,7 @@ def main():
     manyan = str(Path(args.manyan).resolve())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, tlc_family, apalache, unmapped, refused_downloads, offline_and_remove, pin, pin_hash, old_release, races_and_removal, removed_between_checks]:
+        for test in [install, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, old_release, races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
