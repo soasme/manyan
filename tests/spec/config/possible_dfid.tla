@@ -1,4 +1,4 @@
-\* options: -dfid 100
+\* options: -dfid 100 -workers 1
 \* semantics: a _POSSIBLE predicate witnessed passes under -dfid; TLC crashes, in TLCExt's tlcGetOrDefault.
 ---- MODULE possible_dfid ----
 EXTENDS Naturals
