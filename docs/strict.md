@@ -1,6 +1,6 @@
 # `-strict`: TLA⁺'s meaning where TLC's differs
 
-This page describes Manyan 0.35.0. It is the record of what `-strict`
+This page is the record of what `-strict`
 changes: the table below has one row for each difference, and the details
 follow it. A new difference adds its row here, and its details.
 
