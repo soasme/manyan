@@ -384,4 +384,9 @@ namespace Manyanlib.Ref
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
 
+-- Functions over `Nat` that apply each other (`fact1[n] == fact[n]`, `fact[n] == ... fact1[n - 1]`): no finite expansion
+-- fixes a whole function, but every model has one solution of the run, by recursion on `(n, position)`, and any two are
+-- one, so `knotFn` means it (`Manyanlib/Ref/Spec/Recursive.lean`).
+#assert_axioms Spec.Model.mutualNat_exists Spec.Model.mutualNat_unique Spec.Model.knot_unique Spec.Model.knotFn_solves
+
 end Manyanlib.Ref
