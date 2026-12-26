@@ -667,7 +667,8 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
 /* A finite set's elements in order. */
 static ManyanValue *set_to_seq(ManyanCall *call, ManyanValue **a) {
     ManyanValue *s = manyan_elements(a[0]);
-    if (!s) manyan_fail(call, "Attempted to enumerate a set that is not enumerable:\n%s", manyan_print(a[0]));
+    if (!s) manyan_throw(call, "Cannot invoke \"tlc2.value.impl.Value.normalize()\" because the return value of "
+                               "\"tlc2.value.impl.Value.toSetEnum()\" is null");   /* TLC's Java exception */
     Values l = {0};
     for (size_t i = 0; i < manyan_size(s); i++) add(&l, manyan_element(s, i));
     ManyanValue *t = manyan_tuple(l.n, l.v);
