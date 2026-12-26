@@ -1437,6 +1437,8 @@ fn translate(name: &str, family: Family, run: &[Json], args: &[String], tmp: &st
 /// The checker while it runs, and whether a signal is ending the command.
 static CHILD: AtomicI32 = AtomicI32::new(0);
 static ENDING: AtomicBool = AtomicBool::new(false);
+/// Whether one was started: from then on SIGINT is its own, as in manyan.c.
+static RAN: AtomicBool = AtomicBool::new(false);
 /// The signals [`command`] has blocked, for its thread to wait for.
 static BLOCKED: OnceLock<libc::sigset_t> = OnceLock::new();
 
@@ -1465,6 +1467,7 @@ fn execute(exe: &Path, args: &[String], scan: bool) -> (i32, Vec<u8>) {
         say(format_args!("manyan: cannot run {}", exe.display()));
         return (ERROR.into(), tail);
     };
+    RAN.store(true, Ordering::SeqCst);
     CHILD.store(child.id() as i32, Ordering::SeqCst);
     if let Some(mut piped) = child.stdout.take() {
         let mut chunk = [0; 4096];
@@ -1567,11 +1570,11 @@ fn end_on(set: &libc::sigset_t) {
         if unsafe { libc::sigwait(set, &mut sig) } != 0 {
             return;
         }
+        if sig == libc::SIGINT && RAN.load(Ordering::SeqCst) {
+            continue; // the checker is interrupted; this goes on to clean up
+        }
         let child = CHILD.load(Ordering::SeqCst);
         if child > 0 {
-            if sig == libc::SIGINT {
-                continue; // the checker is interrupted; this goes on to clean up
-            }
             ENDING.store(true, Ordering::SeqCst);
             // SAFETY: a signal to the child, which is not yet reaped.
             unsafe { libc::kill(child, sig) };
