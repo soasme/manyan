@@ -206,3 +206,7 @@ OpenUnfair
 OpenCycle
 Spliced
 SpecEnabled
+InstLocal
+InstLocalHidden
+InstLocalNest
+InstLocalNestHidden

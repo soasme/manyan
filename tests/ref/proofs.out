@@ -694,3 +694,13 @@ invariant Here proved
 deadlock proved
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
+InstLocal
+invariant Inv proved as written
+InstLocalHidden
+assumption 1 not proved: I!Helper(1) is not of the fragment
+InstLocalNest
+assumption 1 proved as written
+assumption 2 proved as written
+assumption 3 proved as written
+InstLocalNestHidden
+assumption 1 not proved: I!Helper(1) is not of the fragment
