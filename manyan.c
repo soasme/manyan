@@ -1529,6 +1529,17 @@ static const char *kind_name(Value *v) {
 
 static int is_set(Value *v) { return v->kind == V_SET || v->kind == V_INTERVAL || v->kind == V_LAZY; }
 
+/* [S -> T], [a : S] or S \X T of a part that is no set. TLC builds it, and
+   fails only where it asks that part whether it is empty, how many elements
+   it has or whether it is finite, part by part up to an empty one (#1129). */
+static int ill_formed(Value *s) {
+    if (s->kind != V_LAZY) return 0;
+    if (s->lazy == L_FCNSET) return !is_set(s->u.l.a) || !is_set(s->u.l.b);
+    if (s->lazy == L_RCDSET || s->lazy == L_TIMES)
+        for (int i = 0; i < s->n; i++) if (!is_set(s->u.l.names[s->n + i])) return 1;
+    return 0;
+}
+
 /* Nat, Int, STRING, Seq(S) and Any: what TLC calls overridden values. */
 static int user_set(Value *s) {
     return s->kind == V_LAZY && (s->lazy == L_NAT || s->lazy == L_INT || s->lazy == L_STRING || s->lazy == L_SEQ || s->lazy == L_ANY);
@@ -1581,6 +1592,7 @@ static Value *normalize_set(Value *v);
 static __attribute__((noinline)) int lazy_is_infinite(Value *s);
 static inline int set_is_infinite(Value *s) { return s->kind == V_LAZY && lazy_is_infinite(s); }
 static int64_t set_size(Value *s);
+static int tlc_empty(Value *s);
 static Value *enumerate_other(Value *s);
 static inline Value *enumerate(Value *s) { return s->kind == V_SET ? s : enumerate_other(s); }
 static Value *union_cache(Value *s);
@@ -1607,7 +1619,12 @@ static int terse;           /* -terse: a value TLC keeps unevaluated printed as 
    2000, others if finite. It prints others as written. */
 static int expandable(Value *v) {
     if (set_is_infinite(v) || user_set(v)) return 0;
-    if (v->lazy == L_SUBSET) { int64_t n = set_size(v->u.l.a); return n >= 0 && n < 7; }
+    if (ill_formed(v)) {   /* {} or {<<>>} if an empty part comes before the other */
+        if (v->lazy == L_FCNSET) return is_set(v->u.l.a) && tlc_empty(v->u.l.a);
+        for (int i = 0; is_set(v->u.l.names[v->n + i]); i++) if (tlc_empty(v->u.l.names[v->n + i])) return 1;
+        return 0;
+    }
+    if (v->lazy == L_SUBSET) { if (ill_formed(v->u.l.a)) tlc_empty(v->u.l.a); int64_t n = set_size(v->u.l.a); return n >= 0 && n < 7; }
     if (v->lazy == L_FCNSET || v->lazy == L_RCDSET || v->lazy == L_TIMES) { int64_t n = set_size(v); return n >= 0 && n < 2000; }
     return 1;
 }
@@ -2466,6 +2483,7 @@ static Value *enum_set(List *l, Expr *src);
    a product, never for SUBSET S, Nat, Int, STRING, Seq(S) or a set held
    unsorted, otherwise by its elements, enumerated. */
 static int tlc_empty(Value *s) {
+    if (!is_set(s)) fail("Shouldn't call isEmpty() on value %s", pretty(s));
     if (s->kind != V_LAZY) return set_size(s) == 0;
     if (s->lazy == L_ANY) fail("Shouldn't call isEmpty() on value ANY");   /* TLA+ leaves Any, CHOOSE x : TRUE, unspecified */
     if (user_set(s) || s->lazy == L_SUBSET || s->lazy == L_ENUM) return 0;
@@ -2489,10 +2507,12 @@ static int tlc_empty(Value *s) {
 }
 
 static int lazy_is_infinite(Value *s) {
+    if (ill_formed(s)) return 0;   /* whoever asks its elements or their number fails */
     switch (s->lazy) {
     case L_NAT: case L_INT: case L_STRING: case L_SEQ: case L_ANY: return 1;
     case L_SUBSET: case L_FILTER: case L_UNION: return set_is_infinite(s->u.l.a);
     case L_FCNSET:   /* as TLC's isFinite, finite when R is finite with one element or none */
+        if (ill_formed(s->u.l.b)) { if (!tlc_empty(s->u.l.a)) tlc_empty(s->u.l.b); return 0; }
         /* [{} -> R] is one function, though R is too wide to count */
         if (s->u.l.b->kind == V_INTERVAL && s->u.l.b->n < 0 && !set_is_infinite(s->u.l.a) && tlc_empty(s->u.l.a)) return 0;
         if (!set_is_infinite(s->u.l.b) && set_size(s->u.l.b) <= 1) return 0;
@@ -2793,7 +2813,7 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
    counts it before it builds it, and fails. A factor that cannot be counted
    is the error itself, as it is enumerated. */
 static int product_overflows(Value *v) {
-    if (v->kind != V_LAZY || v->lazy != L_TIMES || set_size(v) >= 0) return 0;
+    if (v->kind != V_LAZY || v->lazy != L_TIMES || ill_formed(v) || set_size(v) >= 0) return 0;
     for (int i = 0; i < v->n; i++) if (set_size(v->u.l.names[v->n + i]) < 0) return 0;
     return 1;
 }
@@ -3041,18 +3061,20 @@ static void realize_both(Value **a, Value **b) {
 /* The number of elements of a finite set, without enumerating a product of
    sets, or -1 when it is not a 32-bit int, TLC's count. */
 static int64_t set_size(Value *s) {
+    if (!is_set(s)) fail("Attempted to compute the number of elements in the %s %s.", kind_name(s), pretty(s));
     if (s->kind == V_INTERVAL) return interval_size(s);
     if (s->kind != V_LAZY || (s->lazy != L_SUBSET && s->lazy != L_FCNSET && s->lazy != L_RCDSET && s->lazy != L_TIMES))
         return enumerate(s)->n;
     int64_t n = 1, k;
     if (s->lazy == L_SUBSET) {
         subset_of_atom(s);
+        if (ill_formed(s->u.l.a)) tlc_empty(s->u.l.a);
         if ((k = set_size(s->u.l.a)) < 0 || k > 30) return -1;
         return (int64_t)1 << k;
     }
     if (s->lazy == L_FCNSET) {
         if (tlc_empty(s->u.l.a)) return 1;
-        if (tlc_empty(s->u.l.b)) return 0;
+        if (is_set(s->u.l.b) && tlc_empty(s->u.l.b)) return 0;
         int64_t r = set_size(s->u.l.b);
         if (r == 1) return 1;
         if ((k = set_size(s->u.l.a)) < 0) return -1;
@@ -3060,6 +3082,10 @@ static int64_t set_size(Value *s) {
         if (r < 0) return -1;
         for (; k > 0 && n; k--) if ((n *= r) > 2147483647) return -1;
         return n;
+    }
+    if (ill_formed(s)) {   /* as TLC, up to an empty part, or to fail at the one it cannot count */
+        for (int i = 0; i < s->n; i++) if (!set_size(s->u.l.names[s->n + i])) break;
+        return 0;
     }
     if (!strict && tlc_empty(s)) return 0;   /* TLC asks the fields in order, failing at one it cannot enumerate; -strict, as TLA+, finds any empty one */
     int overflow = 0;
@@ -3168,7 +3194,7 @@ static int set_member(Value *v, Value *s) {
             if (v->kind == V_LAMBDA) count_infinite(v->u.l.a);   /* TLC cannot make it a function of its pairs */
             if (!is_fcn(v))
                 fail("Attempted to check if \n%s\nwhich is not a TLC function value, is in the set of functions:\n%s", value_str(v), pretty(s));
-            if (user_set(s->u.l.a)) {   /* TLC compares the function's domain with it, which fails if it is Nat or the like */
+            if (user_set(s->u.l.a) || !is_set(s->u.l.a)) {   /* TLC compares the function's domain with it, which fails if it is Nat or the like, or no set */
                 Value *keys = mk_set(v->n);
                 for (int i = 0; i < v->n; i++) keys->u.set.elems[i] = fcn_key(v, i);
                 fp_enter(s->u.l.expr);
@@ -14790,9 +14816,8 @@ static Value *product(Expr *e, Ctx c) {
     int keep = 0;   /* a part to fail where TLC sorts it */
     for (int i = 0; i < e->n; i++) {
         Value *a = eval(e->args[i], c);
-        if (!is_set(a)) fail_at(e, "Attempted to compute the cartesian product with the non-set:\n%s", pretty(a));
         s->u.l.names[e->n + i] = a;
-        keep |= unsorted(a);
+        keep |= unsorted(a) || !is_set(a);
     }
     if (keep) return s;
     fp_enter(s->u.l.expr);   /* sizing its parts, as TLC enumerating it */
@@ -14841,7 +14866,6 @@ static Value *rcdset_of(Expr *e, Ctx c) {
     List keys = {0}, vals = {0};
     for (int i = 0; i < e->n; i++) {
         Value *s = eval(e->args[i], c);
-        if (!is_set(s)) fail_at(e, "Attempted to construct a set of records with the non-set:\n%s", pretty(s));
         list_add(&keys, mk_str(e->segs[i].name));
         list_add(&vals, s);
     }
@@ -14859,7 +14883,6 @@ static Value *fcnset_of(Expr *e, Ctx c) {
     s->u.l.expr = source(e);
     s->u.l.a = eval(e->args[0], c);
     s->u.l.b = eval(e->args[1], c);
-    if (!is_set(s->u.l.a) || !is_set(s->u.l.b)) fail_at(e, "Attempted to construct a set of functions with a non-set.");
     return s;
 }
 
@@ -16115,7 +16138,8 @@ static int tlc_finite(Value *s) {
     case L_TIMES: case L_RCDSET: {   /* finite when a part is empty, or all are finite */
         int all = 1;
         for (int i = 0; i < s->n; i++)   /* an empty part, before any is sorted, as TLC */
-            if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 1;
+            if (!is_set(s->u.l.names[s->n + i])) break;
+            else if (!set_is_infinite(s->u.l.names[s->n + i]) && tlc_empty(s->u.l.names[s->n + i])) return 1;
         for (int i = 0; i < s->n; i++) {
             Value *part = s->u.l.names[s->n + i];
             if (!tlc_finite(part)) all = 0;
@@ -16146,6 +16170,7 @@ NATIVE(n_cardinality) {
     UNUSED;
     if (!is_set(a[0]) || user_set(a[0])) fail_module("Attempted to compute cardinality of the value\n%s", pretty(a[0]));
     if (set_is_infinite(a[0])) count_infinite(a[0]);
+    if (ill_formed(a[0])) tlc_empty(a[0]);   /* TLC makes it a set of its elements first */
     int64_t k, n = k_subset_count(a[0], &k);
     if (n > INT32_MAX) fail("k=%lld and n=%lld", (long long)k, (long long)set_size(a[0]->u.l.a->u.l.a));
     if (n >= 0) return mk_int(n);
@@ -16187,6 +16212,7 @@ static void count_parts(Value *v) {
     if (v->lazy == L_FCNSET && tlc_empty(a)) return;
     for (int i = 0; i < n; i++) {
         Value *p = v->lazy == L_FCNSET ? (i ? b : a) : v->u.l.names[v->n + i];
+        if (ill_formed(p)) tlc_empty(p);   /* TLC makes it a set of its elements to count them */
         if (set_is_infinite(p)) count_infinite(p);
         int64_t k = set_size(p);
         if (k < 0) fail("Overflow when computing the number of elements in%s%s", p->lazy == L_TIMES ? " " : ":\n", pretty(p));
@@ -16201,6 +16227,7 @@ static void count_parts(Value *v) {
 static Value *printable(Value *v, const char *null) {
     if (!v) fail("%s", null);
     sort_parts(v);
+    if (!terse && v->kind == V_LAZY && v->lazy == L_SEQ && ill_formed(v->u.l.a)) count_parts(v->u.l.a);
     if (!terse && v->kind == V_LAZY && (v->lazy == L_FCNSET || v->lazy == L_RCDSET || v->lazy == L_TIMES)) count_parts(v);
     if (!terse && v->kind == V_LAZY && (v->lazy >= L_UNION || v->lazy == L_FILTER)) enumerate(v);   /* as its toString, which -terse leaves */
     else if (!terse && v->kind == V_LAZY && !user_set(v) && (set_is_infinite(v) || (v->lazy == L_FCNSET && set_is_infinite(v->u.l.a))))
@@ -16843,7 +16870,7 @@ static Value *element_at(Value *s, int64_t i) { return s->kind == V_INTERVAL ? m
 static Value *random_element(Value *s) {
     if (s->kind == V_SET && s->u.set.product) s = s->u.set.product;
     /* a set TLC cannot enumerate, as Nat, or functions from one */
-    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && user_set(s->u.l.a)))
+    if (!is_set(s) || user_set(s) || (s->kind == V_LAZY && s->lazy == L_FCNSET && (user_set(s->u.l.a) || !is_set(s->u.l.a))))
         fail_module("Applying RandomElement to the following value,\nwhich is not a finite set:\n%s", pretty(s));
     if (is_product(s) && !(s->lazy == L_FCNSET && set_is_infinite(s->u.l.a))) {
         int n;
@@ -17014,6 +17041,7 @@ NATIVE(n_tostring) {
    computed (toSetEnum, else toFcnRcd): a tuple, record or [x \in S |-> e]
    becomes a function of its pairs. */
 static Value *tlceval_convert(Value *v) {
+    if (ill_formed(v)) tlc_empty(v);   /* TLC makes it a set of its elements */
     if (v->kind == V_INTERVAL) return enumerate(v);
     if (v->kind == V_LAMBDA && !set_is_infinite(v->u.l.a)) v = realize(v);
     if (v->kind != V_TUPLE && (v->kind != V_FCN || v->made == MADE_PLAIN)) return v;
