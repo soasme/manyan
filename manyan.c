@@ -527,6 +527,7 @@ static atomic_int reporting;   /* an error is being reported, which -timeout giv
 static char first_error[8192];   /* the check's first error, as manyan_error gives it */
 static int first_error_open;     /* it is being printed in parts: eprintf and eputs keep them */
 static Expr *first_error_expr;   /* the expression it names, where an evaluation fails */
+static int strict;   /* -strict: defined with the parser's options */
 static Expr *error_expr;
 
 static void eputs(const char *s) {
@@ -554,8 +555,28 @@ static void begin_message(int code, int class) {
     else fputs(prefix[class], stdout);
 }
 
+/* TLC's refusals of TLA+ it cannot check, by what their messages say, and
+   what each is, with where it can be taken (#165). */
+#define BY_PROOF "Prove it with Manyanlib (docs/manyanlib.md)."
+#define BY_REFINEMENT "Check a refinement with INSTANCE ... WITH, or prove it with Manyanlib (docs/manyanlib.md)."
+static const struct { const char *says, *is; } REFUSALS[] = {
+    {"non-enumerable quantifier bound", "quantification over an infinite set. " BY_PROOF},
+    {"form CHOOSE x \\in S: P, but S was not enumerable", "CHOOSE over an infinite set. " BY_PROOF},
+    {"evaluate an unbounded ", "an unbounded CHOOSE or quantifier. " BY_PROOF},
+    {"can't handle real numbers", "a real number. " BY_PROOF},
+    {"-strict checks \\EE", "hiding outside what -strict checks. " BY_REFINEMENT},
+    {"-strict does not check \\EE", "hiding outside what -strict checks. " BY_REFINEMENT},
+    {"\\EE hides variables, over no set", "a bounded \\EE, which is not TLA+'s hiding. " BY_REFINEMENT},
+    {"TLC cannot handle the temporal formula", "a temporal formula past what TLC and -strict check. " BY_REFINEMENT},
+};
+
 /* Ends the message of code begun, its text printed to a newline. */
 static void end_message(int code) {
+    for (size_t i = 0; strict && first_error_open && i < sizeof REFUSALS / sizeof *REFUSALS; i++)
+        if (strstr(first_error, REFUSALS[i].says)) {
+            printf("Manyan: this is %s\n", REFUSALS[i].is);
+            break;
+        }
     first_error_open = 0;
     if (tool) printf(END_FRAME "\n", code);
 }
@@ -569,6 +590,7 @@ static void vmessage(int code, int class, const char *fmt, va_list ap) {
         else vsnprintf(first_error, sizeof first_error, fmt, c);
         va_end(c);
         first_error_expr = error_expr;
+        first_error_open = 1;
     }
     begin_message(code, class);
     vprintf(fmt, ap);

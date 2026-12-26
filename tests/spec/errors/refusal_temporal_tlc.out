@@ -1,0 +1,2 @@
+Error: TLC cannot handle the temporal formula line 5, col 6 to line 5, col 22 of module refusal_temporal_tlc
+exit 255

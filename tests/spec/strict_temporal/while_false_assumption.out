@@ -1,4 +1,5 @@
 Finished computing initial states: 1 distinct state generated.
 Error: TLC cannot handle the temporal formula F -+-> G: G fails in an initial state, and no state found
 satisfies F's state predicates, so whether F is satisfiable is not known.
+Manyan: this is a temporal formula past what TLC and -strict check. Check a refinement with INSTANCE ... WITH, or prove it with Manyanlib (docs/manyanlib.md).
 exit 255

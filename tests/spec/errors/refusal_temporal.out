@@ -1,0 +1,3 @@
+Error: TLC cannot handle the temporal formula line 6, col 6 to line 6, col 22 of module refusal_temporal
+Manyan: this is a temporal formula past what TLC and -strict check. Check a refinement with INSTANCE ... WITH, or prove it with Manyanlib (docs/manyanlib.md).
+exit 255
