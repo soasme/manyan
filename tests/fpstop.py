@@ -51,7 +51,7 @@ def main():
             said = re.search(FULL, out)
             check(status == 123 and said, f"-workers {workers}: exit {status}:\n{out[-2000:]}")
             held, each = int(said[1]), float(said[2])
-            check(2 << 14 <= held < STATES and each <= 32, f"-workers {workers}: {held} states at {each} bytes")
+            check(2 << 14 <= held < STATES and each == 10, f"-workers {workers}: {held} states at {each} bytes")
             check(f"{held} distinct states found" in out, f"-workers {workers}: no counts:\n{out[-2000:]}")
             # the checkpoint written before the set filled, and nothing else: go on with more room
             left = [p for p in Path(d, "m").rglob("*") if p.is_file()]
@@ -66,14 +66,14 @@ def main():
         status, out = run("-metadir", "m", "-fpmem", str(64 << 20), "-fpstop")
         check(status == 0 and f"{STATES} distinct states found" in out, f"under the budget: exit {status}:\n{out[-2000:]}")
         said = re.search(r"the fingerprint set held (\d+) states, at ([\d.]+) bytes a state", out)
-        check(said and int(said[1]) == STATES and float(said[2]) <= 32, f"under the budget: no size:\n{out[-2000:]}")
+        check(said and int(said[1]) == STATES and float(said[2]) == 10, f"under the budget: no size:\n{out[-2000:]}")
         plain = run("-metadir", "m", "-fpmem", str(64 << 20))[1]
         same = lambda t: re.findall(r"^\d+ states generated.*|^The depth.*", t, re.M)
         check(same(out) == same(plain), f"under the budget: not as without -fpstop: {same(out)}, {same(plain)}")
         Path(d, "Cube.tla").write_text(CUBE)
         Path(d, "Cube.cfg").write_text("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n")
         # stopped past the middle level, the projection is near; early, there is none
-        for mem, projected in (24, True), (2, False):
+        for mem, projected in (15, True), (1, False):
             p = subprocess.run([manyan, "-workers", "1", "-metadir", "m", "-fpmem", str(mem << 20), "-fpstop", "Cube"], cwd=d,
                                capture_output=True, text=True)
             said = re.search(r"projection: about ([\d.e+]+) states in all", p.stderr)
@@ -83,7 +83,7 @@ def main():
         for workers in "1", "4":
             status, out = run("-workers", workers, "-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "Cube")
             said = re.search(FULL, out)
-            check(status == 123 and said and int(said[1]) == (1 << 17) - 1, f"-workers {workers}: past the budget: {out[-2000:]}")
+            check(status == 123 and said and int(said[1]) == (2 << 20) // 10 - 1, f"-workers {workers}: past the budget: {out[-2000:]}")
             shutil.rmtree(Path(d, "m"), ignore_errors=True)
         # resumed with no more room: the check stops again, and the checkpoint stays
         run("-metadir", "m", "-fpmem", str(2 << 20), "-fpstop")
@@ -92,6 +92,21 @@ def main():
         status, out = run("-metadir", "m", "-fpmem", str(2 << 20), "-fpstop", "-recover", str(left[0].parent))
         check(status == 123 and left[0].exists(), f"resumed too small: {status}, {left[0].exists()}:\n{out[-2000:]}")
         shutil.rmtree(Path(d, "m"))
+        # where states are asked for by fingerprint, as liveness's steps are, the table with their indexes
+        Path(d, "Live.tla").write_text("---- MODULE Live ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\n"
+                                       "Next == x' = (x + 1) % 1000\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\n"
+                                       "Back == []<>(x = 0)\n====\n")
+        Path(d, "Live.cfg").write_text("SPECIFICATION Spec\nPROPERTY Back\n")
+        p = subprocess.run([manyan, "-metadir", "m", "-fpstop", "Live"], cwd=d, capture_output=True, text=True)
+        check(p.returncode == 0 and "1000 distinct states found" in p.stdout, f"liveness: {p.returncode}:\n{p.stdout}{p.stderr}")
+        # a violation: the same behavior with and without -fpstop
+        Path(d, "Bad.tla").write_text("---- MODULE Bad ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n"
+                                      "Next == x < 30 /\\ x' = x + 1 /\\ y' = y \\/ y < 30 /\\ y' = y + 1 /\\ x' = x\n"
+                                      "Inv == x + y < 40\n====\n")
+        Path(d, "Bad.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT Inv\n")
+        trace = lambda extra: re.sub(r"(?s).*?(Error: Invariant.*?states generated).*", r"\1", subprocess.run(
+            [manyan, "-metadir", "m", *extra, "Bad"], cwd=d, capture_output=True, text=True).stdout)
+        check(trace(["-fpstop"]) == trace([]), f"violation: {trace(['-fpstop'])}\n{trace([])}")
         status, out = run("-fpstop")
         check(status == 255 and "-fpstop takes -metadir" in out, f"no -metadir: exit {status}:\n{out}")
     print("fpstop.py: passed")
