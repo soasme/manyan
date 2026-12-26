@@ -2,7 +2,11 @@
 fake index of fake checkers reached by file://: each fake writes the arguments
 it got to FAKE_LOG and exits with FAKE_STATUS.
 
-usage: backends.py MANYAN [--net]
+usage: backends.py [--net] [--binding] MANYAN [ARG...]
+
+MANYAN and its ARGs are the command under test: ./manyan, or a language
+package's, as `--binding python3 -m manyan`. With --binding, curl and tar on
+PATH fail, as the packages must not use them.
 
 With --net, also the real release of soasme/tlaplus-mc-standalone: TLC,
 Apalache, tlc-rs and bbcvc-tla-rs, on a good, a bad and a deadlocking spec.
@@ -64,7 +68,7 @@ def archive(base, name, version, evil=False):
 
 class Manyan:
     def __init__(self, manyan, base):
-        self.manyan, self.base = manyan, base
+        self.manyan, self.base = manyan, base   # manyan: the command, a list
         self.home, self.log = base / "home", base / "fake.log"
         self.env = dict(os.environ, MANYAN_HOME=str(self.home), TMPDIR=str(base), FAKE_LOG=str(self.log),
                         MANYAN_BACKENDS_INDEX=f"file://{base}/index.json", MANYAN_BACKENDS_RELEASES=f"file://{base}/releases")
@@ -76,7 +80,7 @@ class Manyan:
 
     def run(self, *args, status=0, says=(), cwd=None, **env):
         self.log.unlink(missing_ok=True)
-        p = subprocess.run([self.manyan, *args], cwd=cwd or self.base, env={**self.env, **env}, capture_output=True, text=True, timeout=120)
+        p = subprocess.run([*self.manyan, *args], cwd=cwd or self.base, env={**self.env, **env}, capture_output=True, text=True, timeout=120)
         out = p.stdout + p.stderr
         check(p.returncode == status, f"{args}: exit {p.returncode}, not {status}:\n{out}")
         for s in says:
@@ -231,7 +235,7 @@ def signalled(m):
     tmp.mkdir()
     for name, sig in ("dive", signal.SIGTERM), ("apalache", signal.SIGHUP):   # apalache's output goes through Manyan
         pidfile.unlink(missing_ok=True)
-        p = subprocess.Popen([m.manyan, "-backend", name, "Spec"], cwd=m.base, env={**m.env, "TMPDIR": str(tmp), "FAKE_SLEEP": "60"},
+        p = subprocess.Popen([*m.manyan, "-backend", name, "Spec"], cwd=m.base, env={**m.env, "TMPDIR": str(tmp), "FAKE_SLEEP": "60"},
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(300):
             if pidfile.exists() and pidfile.read_text().endswith("\n"):
@@ -470,7 +474,7 @@ def net(manyan, base):
     env["MANYAN_HOME"] = str(base / "home")
     for checker in ("tlc-rs", "tlc", "bbcvc-tla-rs", "apalache"):
         for name, want in ("Ok", 0), ("Bad", 12), ("Dead", 11):
-            p = subprocess.run([manyan, "-backend", checker, name], cwd=base, env=env, capture_output=True, text=True,
+            p = subprocess.run([*manyan, "-backend", checker, name], cwd=base, env=env, capture_output=True, text=True,
                                timeout=900)
             check(p.returncode == want, f"{checker} {name}: exit {p.returncode}, not {want}:\n{p.stdout[-2000:]}{p.stderr[-2000:]}")
         check((base / "home/backends" / checker).is_dir(), f"{checker} was not installed")
@@ -485,7 +489,7 @@ def removal_stopped(m):
     shim.mkdir()
     (shim / "rm").write_text('#!/bin/sh\nfor a; do :; done\nfind "$a" -type d -name bin -exec /bin/rm -rf {} +\nkill -TERM $PPID\n')
     (shim / "rm").chmod(0o755)
-    subprocess.run([m.manyan, "-backend-remove", "tlc"], cwd=m.base, env={**m.env, "PATH": f"{shim}:{m.env['PATH']}"},
+    subprocess.run([*m.manyan, "-backend-remove", "tlc"], cwd=m.base, env={**m.env, "PATH": f"{shim}:{m.env['PATH']}"},
                    capture_output=True, timeout=60)
     check(not m.run("-backend-list").strip(), "a half removal is still listed")
     m.run("-backend-install", "tlc", says=["installing"])
@@ -495,7 +499,7 @@ def races_and_removal(m):
     """Installs of one version at once all succeed (#320); a removal that fails says so (#321)."""
     standard(m)
     for _ in range(8):
-        ps = [subprocess.Popen([m.manyan, "-backend-install", "tlc@1.0.0"], env=m.env, stdout=subprocess.PIPE,
+        ps = [subprocess.Popen([*m.manyan, "-backend-install", "tlc@1.0.0"], env=m.env, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True) for _ in range(4)]
         outs = [(p.communicate(timeout=120)[0], p.returncode) for p in ps]
         check(all(s == 0 for _, s in outs), f"concurrent installs: {outs}")
@@ -526,7 +530,7 @@ def removed_between_checks(m):
     fifo = where / "installed.json"   # each read of it waits for us: we say what it holds
     os.mkfifo(fifo)
     marker = json.dumps({"checker": "tlc", "version": "1.0.0", "release": "20261223", "sha256": entry["sha256"]})
-    p = subprocess.Popen([m.manyan, "-backend-install", "tlc@1.0.0"], env=m.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    p = subprocess.Popen([*m.manyan, "-backend-install", "tlc@1.0.0"], env=m.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     def say(text):
         with open(fifo, "w") as f:   # waits for a reader
             f.write(text)
@@ -540,15 +544,28 @@ def removed_between_checks(m):
     check(p.returncode == 0 and "tlc 1.0.0" in out, f"an install removed between two looks: exit {p.returncode}:\n{out}")
 
 
+def no_curl_no_tar(base):
+    """A directory whose curl and tar fail, to put first on PATH."""
+    stubs = base / "stubs"
+    stubs.mkdir()
+    for name in "curl", "tar":
+        (stubs / name).write_text(f"#!/bin/sh\necho '{name} was run' >&2\nexit 99\n")
+        (stubs / name).chmod(0o755)
+    return stubs
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("manyan")
+    ap.add_argument("manyan", nargs=argparse.REMAINDER)
     ap.add_argument("--net", action="store_true")
+    ap.add_argument("--binding", action="store_true")
     args = ap.parse_args()
-    manyan = str(Path(args.manyan).resolve())
+    manyan = [str(Path(a).resolve()) if os.path.exists(a) else a for a in args.manyan]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp).resolve()
-        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, removal_stopped, races_and_removal, removed_between_checks]:
+        if args.binding:
+            os.environ["PATH"] = f"{no_curl_no_tar(tmp)}{os.pathsep}{os.environ['PATH']}"
+        for test in [install, odd_names, tlc_family, apalache, unmapped, signalled, refused_downloads, offline_and_remove, pin, pin_hash, pin_every_system, old_release, versions_file, *([] if args.binding else [removal_stopped]), races_and_removal, removed_between_checks]:
             (tmp / test.__name__).mkdir()
             m = Manyan(manyan, tmp / test.__name__)
             test(m)
