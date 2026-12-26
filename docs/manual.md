@@ -995,6 +995,17 @@ it gives TLC's error (`make fuzz-grid` finds each): an integer past 480
 bits, or one past 64 bits given to an operator that is not arithmetic or a
 comparison.
 
+**Refusals.** Where TLC refuses TLA⁺ it cannot check (quantification or
+`CHOOSE` over an infinite set, unbounded ones, reals, temporal formulas
+past its reach and `\EE` past `-strict`'s), `-strict` adds a line after
+TLC's message that names the construct and says where to take it:
+
+```
+Manyan: this is quantification over an infinite set. Prove it with Manyanlib (docs/manyanlib.md).
+```
+
+The exit status and everything else are TLC's.
+
 ## Limitations
 
 Not supported, by decision, each for the reason given:

@@ -1,0 +1,16 @@
+Error: Attempted to compute the value of an expression of
+form CHOOSE x \in S: P, but S was not enumerable.
+line 6, col 7 to line 6, col 30 of module refusal_infinite_choose
+While working on the initial state:
+x = 0
+
+Manyan: this is CHOOSE over an infinite set. Prove it with Manyanlib (docs/manyanlib.md).
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 7, column 9 to line 7, column 13 in refusal_infinite_choose
+1. Line 6, column 6 to line 6, column 35 in refusal_infinite_choose
+2. Line 6, column 7 to line 6, column 30 in refusal_infinite_choose
+
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

@@ -1,4 +1,5 @@
 Finished computing initial states: 1 distinct state generated.
 Error: -strict checks \EE with fairness only for WF and SF of subactions of Next, without a constraint:
 else a behavior it refutes may start no fair one.
+Manyan: this is hiding outside what -strict checks. Check a refinement with INSTANCE ... WITH, or prove it with Manyanlib (docs/manyanlib.md).
 exit 151

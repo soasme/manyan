@@ -1,3 +1,4 @@
 Finished computing initial states: 1 distinct state generated.
 Error: TLC cannot handle the temporal formula because it exceeds the maximum supported size in disjunctive normal form.
+Manyan: this is a temporal formula past what TLC and -strict check. Check a refinement with INSTANCE ... WITH, or prove it with Manyanlib (docs/manyanlib.md).
 exit 255

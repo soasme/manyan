@@ -1,2 +1,3 @@
 Error: TLC cannot handle the temporal formula line 7, col 6 to line 7, col 32 of module while_unsafe_form
+Manyan: this is a temporal formula past what TLC and -strict check. Check a refinement with INSTANCE ... WITH, or prove it with Manyanlib (docs/manyanlib.md).
 exit 255
