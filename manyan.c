@@ -1979,6 +1979,7 @@ struct Env {
         uint64_t primed;   /* PRIMED: the evaluation of a prime it was read in (prime_now) */
     };
     unsigned char pure;   /* evaluating e can have no effect: 1 yes, 2 no, 0 unknown (arg_pure) */
+    unsigned char unbound;   /* a LET's name in an action walked: TLC binds nothing for it (#843) */
     unsigned char temporal;   /* a definition of a LET around a temporal formula (temporal_let) */
 };
 
@@ -3555,6 +3556,7 @@ struct Expr {
     unsigned char named;  /* X_OP: an infix or postfix operator written as a name, + or +(a, b); X_STEP: named <*>a or <+>a */
     unsigned char pure;   /* X_FCN: computing it has no effect: 1 yes, 2 no, 0 unknown (lambda_apply) */
     unsigned char apure;  /* arg_pure: 1 no effect but what its names are bound to (anames), 2 may have one, 0 unknown */
+    unsigned char noisy;  /* evaluating it prints or has an effect (is_noisy): 2 yes, 1 no, 0 unknown */
     int nanames;
     int op;               /* operator or name; field of X_DOT */
     int n;
@@ -13096,8 +13098,10 @@ static Env *mk_arg(Def *d, Expr *e, Ctx c, Env *next) {
 #define MADE_IN USHRT_MAX
 #define PRIMED (USHRT_MAX - 1)
 #define MADE_OUTER (USHRT_MAX - 2)   /* with a lazy value, in the current state unshifted, with no next */
+#define ACTED (USHRT_MAX - 3)        /* an impure binding's, kept in an action (force_impure) */
 static int holds(Env *b) {
     if (!b->v || !b->stateful) return !!b->v;
+    if (b->stateful == ACTED) return 0;   /* force_impure's to say */
     if (b->stateful == MADE_IN) return made_in_these(b->made_in);
     if (b->stateful == MADE_OUTER) return !shifted && !next_state && (!b->state || (cur_state && !memcmp(b->state, cur_state, sizeof(Value *) * (size_t)nvars)));
     if (b->stateful == PRIMED) return b->primed == prime_now;
@@ -13151,7 +13155,42 @@ static int in_instanced(Inst *in) {
     return in != NULL;
 }
 
+/* The value of a binding whose evaluation prints or has an effect, as often
+   as TLC evaluates it (#843): each time it is read in a primed expression;
+   else kept while the variables assigned when it was computed have the
+   values they had. A LET's name in Init or an action walked it never
+   keeps. */
+static Value *force_impure(Env *b) {
+    Ctx c = {b->ctx_env, b->ctx_inst};
+    int keeps = !b->unbound && !shifted;
+    if (keeps && b->v && b->stateful == ACTED) {
+        Value **was = b->state;
+        int same = 1;
+        for (int i = 0; i < nvars && same; i++)
+            same = (!was[i] || (cur_state && cur_state[i] && veq(was[i], cur_state[i]))) &&
+                (!was[nvars + i] || (next_state && next_state[i] && veq(was[nvars + i], next_state[i])));
+        if (same) { read_state(); return b->v; }
+    }
+    Arena *saved = keeping(b->perm);
+    Value *v = eval(b->e, c);
+    if (keeps && b->perm == (arena == &perm_arena)) {
+        held_by(b);
+        Value **was = NEWN(Value *, 2 * nvars);
+        for (int i = 0; i < nvars; i++) was[i] = cur_state ? cur_state[i] : NULL, was[nvars + i] = next_state ? next_state[i] : NULL;
+        b->v = v, b->stateful = ACTED, b->state = was;
+    }
+    arena = saved;
+    return v;
+}
+
+/* Whether evaluating e prints or has an effect; found once. */
+static int is_noisy(Expr *e) {
+    if (!e->noisy) e->noisy = expr_scan(e) & (SCAN_IMPURE | SCAN_PRINTS) ? 2 : 1;
+    return e->noisy == 2;
+}
+
 static Value *force(Env *b) {
+    if (b->e && !enabled_now && !(b->def && b->def->kind == D_FCN) && is_noisy(b->e)) return force_impure(b);
     if (b->v && !b->stateful) return b->v;
     Value *was = kept_value(b);
     if (was) return was;
@@ -18316,7 +18355,7 @@ static int gen_untracked(Expr *e, Ctx c, Cont *k) {
     case X_LET: {
         Env *env = c.env;
         for (int i = 0; i < e->ndefs; i++) env = mk_thunk(e->defs[i], e->defs[i]->body, c, env);
-        for (Env *b = env; b != c.env; b = b->next) b->ctx_env = env;
+        for (Env *b = env; b != c.env; b = b->next) b->ctx_env = env, b->unbound = 1;
         return gen(e->args[0], (Ctx){env, c.inst}, k);
     }
     case K_CALL: {
@@ -25944,7 +25983,7 @@ static Ln *ly_shallow(Expr *e, Ctx c, LyEnv *env) {
     Ln *x = ln_new(LN_EVAL, ly_boolean_kind(e) ? LT_B : LT_ID, e->n);
     Expr *s = xcalloc(1, sizeof *s);
     *s = *e;
-    s->fixed = 0, s->pure = 0, s->apure = 0, s->nanames = 0, s->anames = NULL, s->value = NULL, s->fast = NULL, s->fast_fcn = NULL;
+    s->fixed = 0, s->pure = 0, s->apure = 0, s->noisy = 0, s->nanames = 0, s->anames = NULL, s->value = NULL, s->fast = NULL, s->fast_fcn = NULL;
     s->args = xcalloc((size_t)e->n + 1, sizeof *s->args);
     x->defs = xcalloc((size_t)e->n + 1, sizeof *x->defs);
     for (int i = 0; i < e->n; i++) {

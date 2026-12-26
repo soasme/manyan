@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+State 2: <Step line 9, col 9 to line 9, col 27 of module constraint_argument_primed>
+n = 1
+
+State 3: <Step line 9, col 9 to line 9, col 27 of module constraint_argument_primed>
+n = 2
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+exit 11

@@ -1,0 +1,20 @@
+Finished computing initial states: 1 distinct state generated.
+"forced"
+"forced"
+Error: Deadlock reached.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ m = 0
+/\ n = 0
+
+"forced"
+"forced"
+State 2: <Step line 9, col 9 to line 9, col 56 of module argument_per_disjunct>
+/\ m = 4
+/\ n = 1
+
+"forced"
+"forced"
+3 states generated, 3 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 2.
+exit 11
