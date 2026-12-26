@@ -36613,7 +36613,7 @@ static int setup_model(void) {
         }
         if (next) next_expr = next;
     }
-    if (pass == 6 && view_expr && !literal_def(view_expr) && constant_value(view_expr))   /* after the action constraints, as TLC */
+    if (pass == 6 && view_expr && (init_expr || !nvars) && !literal_def(view_expr) && constant_value(view_expr))   /* after the action constraints, as TLC */
         config_error("The view function %s cannot be a constant.", S(view_expr->def->name));
     if (pass == 1 && symbolic_mode) sym_overrides();
     if (pass == 1) {
@@ -51195,6 +51195,8 @@ static int check_model(const ManyanOptions *o) {
         config_error("-vacuity looks after model checking, not with -simulate, -symbolic or -dfid.");
     if (nhidden_props && (o->simulate || o->symbolic || dfid_max >= 0))
         config_error("-strict checks \\EE by model checking, not with -simulate, -symbolic or -dfid.");
+    if (!init_expr && nvars)   /* as TLC, before the assumptions */
+        config_error("The configuration file did not specify the initial state predicate.");
     if (validating) check_deadlock = 0;   /* the trace may end anywhere */
 
     starting = 0;
@@ -51233,7 +51235,7 @@ static int check_model(const ManyanOptions *o) {
     if (!status) check_assumptions(root, &status);
     if (status) return status;
     if (!init_expr) {
-        if (nvars || ninvariants || nimplied_inits || naction_props || ntemporal_props)
+        if (ninvariants || nimplied_inits || naction_props || ntemporal_props)
             config_error("The configuration file did not specify the initial state predicate.");
         if (o->simulate) {   /* TLC's simulator wants an initial state */
             message(2269, M_INFO, "Computed 0 initial states...\n");
