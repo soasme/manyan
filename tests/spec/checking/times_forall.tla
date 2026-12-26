@@ -1,5 +1,5 @@
 ---- MODULE times_forall ----
-\* So is an operator with a \\A over a set; `*` is of constant level to SANY, by
+\* So is an operator with a \A over a set; `*` is of constant level to SANY, by
 \* Naturals' a*b == TRUE, and reads n all the same (#1125).
 EXTENDS Naturals
 VARIABLE n
