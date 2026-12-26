@@ -362,5 +362,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
 #assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
 #assert_axioms Spec.Model.eq_eq_FALSE
+-- `F -+-> G` of any `F`, constraints too: where `ref model` says `G` holds (`While.propertyHolds`), every
+-- behavior of the specification, fair, in every model satisfies it, `F` read as `tsem` reads it where it is
+-- not of the fragment too; `While.solve` answers so where `While.check` has no answer.
+#assert_axioms While.propertyHolds_true Spec.Model.model_whilePlus_of_property
 
 end Manyanlib.Ref
