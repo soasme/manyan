@@ -1,5 +1,7 @@
 Unreleased:
 
+- manyan-sem prove: prove the parts of a tuple known by membership or equality,
+  as `t[1]` of `t \in {<<1, 2>>}` or `t \in S \X T` (#180).
 - manyan-sem prove: read a `PICK` of a tuple, `PICK <<a, b>> \in S : p`, which
   left its step open (#180).
 - manyan-sem prove: a module of some 300 definitions, as ZooKeeper_LowLevel/ZkV3_7_0,
