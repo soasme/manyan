@@ -452,7 +452,13 @@ def prove (args : List String) : IO UInt32 := do
     let [mPath] := args | fail "usage: manyan-sem prove M.tla"
     let text ← IO.FS.readFile mPath
     let (m, mods) ← Manyanlib.load mPath (← library.get)
-    match theoremsOf text >>= goalsLean mods m with
+    -- the theorems of the modules it extends, which its proofs may cite: by `goalsLean`, proved again
+    let dirs := (System.FilePath.parent mPath |>.getD ".") :: (← library.get)
+    let mut exts := []
+    for n in mods do
+      if let some d ← dirs.findM? fun d => (d / (n.name ++ ".tla")).pathExists then
+        if let .ok ts := theoremsOf (← IO.FS.readFile (d / (n.name ++ ".tla"))) then exts := exts ++ ts
+    match theoremsOf text >>= goalsLean mods m exts with
     | .ok out => IO.print out; pure 0
     | .error why => fail why
   catch e => fail (toString e)

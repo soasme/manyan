@@ -1266,10 +1266,13 @@ of. A `USE` or `HIDE` of the module's gives or takes back facts and
 definitions of the theorems after it. A `BY` fact of a positional name
 (`<1>1!2`, `A!:`) cites the whole step or name; one that is an expression
 is not cited. A `BY` or `USE` of an earlier theorem of the module by its
-name cites it, if that theorem is assembled of its steps. Such a fact, and
-that of a step of no label (`<1>`), is tried last, within Lean's default
-heartbeats (`tla_capped`): a step proved without it
-rests on neither, and one that needs a cited theorem's also unfolds what
+name cites it, if that theorem is assembled of its steps; so does one of a
+theorem of a module it extends, which the file then proves again, as its own
+(where its proof is written: `OMITTED` leaves nothing to prove;
+`tests/prove/EuclidEx`, of `GCD`'s `GCD1`-`GCD3`). Such a fact, and
+that of a step of no label (`<1>`), is tried after the step as it is (a step proved without it
+rests on neither): first as it stands, no operator unfolded in it, and last, within Lean's default
+heartbeats (`tla_capped`), where one that needs a cited theorem's also unfolds what
 that proof unfolds, `DEF` or not. A step's goal is of the module's definitions in order (`Valid`, of
 `S`); the theorem is then proved of `modSem`, the module as written
 (`<Thm>_holds`, by `sem_eq`). A temporal claim is stated only in the
@@ -1361,7 +1364,16 @@ file builds (`tests/prove/OpenOnError`). As in TLAPS, a step unfolds only the de
 its `DEF` names, or a `USE DEF` before it does and no `HIDE DEF` since
 (an operator by its symbol, `DEF **`; `tests/prove/OpSym`; but see a cited theorem, above);
 the others are opaque, and INV1's `QED` needs `DEF` of the names its
-claim unfolds (`Spec`). `tests/prove/check.sh` (in `make test-sem`)
+claim unfolds (`Spec`). An opaque operator that reads its arguments only where it is applied (its body
+no `'`, `ENABLED`, `UNCHANGED`, `[A]_v` or temporal operator, applying only such operators:
+`pw?`, `Spec/Pointwise.lean`, run in the file by `kdecide`) means the same of arguments that mean the same
+at a moment (`plainMeaning_pointwise`, the file's `agree_X`). So `tla` takes `X(x, y)`, `x` and `y`
+variables, as `X` of their values there (`norm_X`), and, where the body reads no variable
+(`GCD` of `Divides`), a function of those values at any moment (`val_X`): `GCD(x, y) = GCD(M, N)`
+of `x = M` and `y = N`, and a cited `GCD3` of `GCD(m, n)`, meet (`tests/prove/EuclidEx`;
+`EuclidExBad`, whose false step stays open). A conditional holds where its branch does
+(`holds_cond`), and where the rest fails the integers and the operators' values are tried together
+(`tla_arith_grind`). `tests/prove/check.sh` (in `make test-sem`)
 checks that each module there is proved as its `\* open:` line says:
 `Mutex` and `TwoPhase` (two-phase commit, its messages records), all of
 it, for any number of processes; `MutexWrong`, a false step, and

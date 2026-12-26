@@ -312,6 +312,29 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Double reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Double» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Double reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Double» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Double"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Double» M c) (by kdecide)
+
+/-- Double of expressions means a function of their values, at any moment. -/
+theorem «val_Double» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Double" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Double» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })
@@ -521,6 +544,12 @@ theorem none_7 {U : Type} (M : Model U) (c : Consts U) :
 theorem none_8 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "=>" = none := S_none M c _ (by decide +kernel)
 
+/-- THEOREM Double(0) = 0 -/
+def claim_DoubleZero : Expr :=
+  .op
+  "="
+  [.op "Double" [.int 0], .int 0]
+
 /-- <1>1. Init => Inv -/
 def claim_Safe_11 : Expr :=
   .op "=>" [.name "Init", .name "Inv"]
@@ -548,7 +577,7 @@ macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_Safe_11, `claim_Safe_12, `claim_Safe_qed, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
+    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_DoubleZero, `claim_Safe_11, `claim_Safe_12, `claim_Safe_qed, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
@@ -561,10 +590,29 @@ macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
 
 set_option maxHeartbeats 9000000 in
+theorem DoubleZero {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_DoubleZero { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Double»]) | sorry
+
+/-- DoubleZero, of its steps, in the module's definitions. -/
+theorem DoubleZero_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_DoubleZero { cur := s, nxt := t }) :=
+  (DoubleZero M c h hA)
+
+/-- DoubleZero, in the module as written. -/
+theorem DoubleZero_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_DoubleZero { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_DoubleZero (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using DoubleZero_steps M c h hA
+
+set_option maxHeartbeats 9000000 in
 theorem Safe_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_Inv»]) | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Init», «lookup_Inv»]) | (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla_bounded 1000000 (tla [«lookup_Init», «lookup_Inv»])) | tla_capped (intro s t; have late_0 := (DoubleZero_steps M c h hA) s t; tla [«lookup_Init», «lookup_Inv», «lookup_Double»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Safe_12 {U : Type} (M : Model U) (c : Consts U)

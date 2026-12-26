@@ -236,6 +236,49 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Even reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Even» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Even"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Even» M c) (by kdecide)
+
+/-- Even of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Even» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Even" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Even» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Even reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Even» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Even"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Even» M c) (by kdecide)
+
+/-- Even of expressions means a function of their values, at any moment. -/
+theorem «val_Even» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Even" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_Even» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- Min reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Min» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Min", "Even"] (S M c) :=
+  PwScope.op («pw_Even» M c) («lookup_Min» M c) (by kdecide)
+
+/-- Min of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Min» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Min" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Min» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Min reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Min» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Min", "Even"] (S M c) :=
+  PwScope.op («rigid_Even» M c) («lookup_Min» M c) (by kdecide)
+
+/-- Min of expressions means a function of their values, at any moment. -/
+theorem «val_Min» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Min" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_Min» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
+
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })

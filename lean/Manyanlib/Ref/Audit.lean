@@ -64,6 +64,7 @@ import Manyanlib.Ref.Temporal
 import Manyanlib.Ref.Spec.Recursive
 import Manyanlib.Ref.Spec.TypeRows
 import Manyanlib.Ref.Spec.Laws
+import Manyanlib.Ref.Spec.Pointwise
 
 /-!
 # What is proved, and on what
@@ -378,5 +379,11 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 -- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
 #assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- An operator whose body does not prime (`Spec.pw?`), and applies only operators that do not, reads each argument only at
+-- the moment it is applied at: arguments that mean the same there give the same value, where the scope it is in does
+-- not change them (`Manyanlib/Ref/Spec/Pointwise.lean`). The checker's `kdecide` is `PwScope.op`, each such operator's
+-- fact `PwScope.agree`, and, of one that reads no variable, of any moment, `PwScope.val`.
+#assert_axioms Spec.plainMeaning_pointwise Spec.Model.den_pointwise
+#assert_axioms Spec.PwScope.nil Spec.PwScope.op Spec.PwScope.agree Spec.PwScope.val
 
 end Manyanlib.Ref

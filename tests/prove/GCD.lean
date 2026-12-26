@@ -272,6 +272,89 @@ theorem S_none {U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
 
+/-- The names a definition may mean: the module's, its constants' and the prelude's. -/
+def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)
+
+/-- Divides reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_Divides» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["Divides"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := none) fun x hx => S_none M c x hx) («lookup_Divides» M c) (by kdecide)
+
+/-- Divides of arguments that mean the same at a moment means the same there. -/
+theorem «agree_Divides» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Divides" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_Divides» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- Divides reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_Divides» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["Divides"] (S M c) :=
+  PwScope.op (PwScope.nil (fr := (some stdNames)) fun x hx => S_none M c x hx) («lookup_Divides» M c) (by kdecide)
+
+/-- Divides of expressions means a function of their values, at any moment. -/
+theorem «val_Divides» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "Divides" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_Divides» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
+
+/-- DivisorsOf reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («pw_Divides» M c) («lookup_DivisorsOf» M c) (by kdecide)
+
+/-- DivisorsOf of arguments that mean the same at a moment means the same there. -/
+theorem «agree_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "DivisorsOf" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_DivisorsOf» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- DivisorsOf reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («rigid_Divides» M c) («lookup_DivisorsOf» M c) (by kdecide)
+
+/-- DivisorsOf of expressions means a function of their values, at any moment. -/
+theorem «val_DivisorsOf» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "DivisorsOf" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_DivisorsOf» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- SetMax reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_SetMax» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («pw_DivisorsOf» M c) («lookup_SetMax» M c) (by kdecide)
+
+/-- SetMax of arguments that mean the same at a moment means the same there. -/
+theorem «agree_SetMax» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "SetMax" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_SetMax» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- SetMax reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_SetMax» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («rigid_DivisorsOf» M c) («lookup_SetMax» M c) (by kdecide)
+
+/-- SetMax of expressions means a function of their values, at any moment. -/
+theorem «val_SetMax» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "SetMax" = some (.op f) → ∃ g : List U → U, (∀ (e1 : Exp U) (m : Moment U), f [.exp e1] m = g [e1 m]) ∧
+      ∀ (ae1 : U) (m : Moment U), f [.const ae1] m = g [ae1] :=
+  fun f hf => (PwScope.val («rigid_SetMax» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 m => hg [e1] m, fun ae1 m => hg [fun _ => ae1] m⟩
+
+/-- GCD reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_GCD» {U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames ["GCD", "SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («pw_SetMax» M c) («lookup_GCD» M c) (by kdecide)
+
+/-- GCD of arguments that mean the same at a moment means the same there. -/
+theorem «agree_GCD» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "GCD" = some (.op f) → ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_GCD» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+
+/-- GCD reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_GCD» {U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames ["GCD", "SetMax", "DivisorsOf", "Divides"] (S M c) :=
+  PwScope.op («rigid_SetMax» M c) («lookup_GCD» M c) (by kdecide)
+
+/-- GCD of expressions means a function of their values, at any moment. -/
+theorem «val_GCD» {U : Type} (M : Model U) (c : Consts U) :
+    ∀ f, (S M c).lookup "GCD" = some (.op f) → ∃ g : List U → U, (∀ (e1 e2 : Exp U) (m : Moment U), f [.exp e1, .exp e2] m = g [e1 m, e2 m]) ∧
+      ∀ (ae1 ae2 : U) (m : Moment U), f [.const ae1, .const ae2] m = g [ae1, ae2] :=
+  fun f hf => (PwScope.val («rigid_GCD» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun e1 e2 m => hg [e1, e2] m, fun ae1 ae2 m => hg [fun _ => ae1, fun _ => ae2] m⟩
+
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid {U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e { cur := s, nxt := t })
@@ -900,7 +983,7 @@ set_option maxHeartbeats 9000000 in
 theorem GCD3_1_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | tla_capped (intro s t; have := (GCD3_1_u2 M c h hA) s t; tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | sorry
+  first | tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | (intro s t; have late_0 := (GCD3_1_u2 M c h hA) s t; tla_bounded 1000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»])) | tla_capped (intro s t; have late_0 := (GCD3_1_u2 M c h hA) s t; tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | sorry
 
 theorem GCD3_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)

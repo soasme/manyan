@@ -8,6 +8,7 @@ import Manyanlib.Ref.Spec.ProveFlat
 import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Splice
 import Manyanlib.Ref.Spec.Induction
+import Manyanlib.Ref.Spec.Pointwise
 import Manyanlib.Ref.Spec.Prune
 
 /-!
@@ -95,6 +96,33 @@ structure Theorem where
 
 /-- What a theorem claims. -/
 def Theorem.stmt (t : Theorem) : Expr := closeE t.hyps t.goal
+
+mutual
+/-- The facts a proof cites, a step's too. -/
+partial def Proof.facts : Proof → List Fact
+  | .by_ fs _ => fs
+  | .steps ss => ss.flatMap ProofStep.facts
+  | _ => []
+
+partial def ProofStep.facts : ProofStep → List Fact
+  | .claim _ _ pf | .qed _ pf | .assume _ _ _ pf | .suffices _ _ _ pf | .pick _ _ _ pf | .have_ _ _ pf
+  | .witness _ _ pf | .case_ _ _ pf => pf.facts
+  | .use _ fs _ | .hide _ fs _ => fs
+  | _ => []
+end
+
+/-- The names a theorem's proof cites. -/
+def Theorem.cites (t : Theorem) : List String :=
+  (t.uses ++ t.pf.facts).filterMap fun | .name x => some x | .step _ => none
+
+/-- Of the theorems `exts` of the modules a module extends, those the module's `ts` cite, and those they
+cite: the facts its proofs have of them, which it proves again, as its steps need them (those proved
+only: of an `OMITTED` one there is nothing to prove again). -/
+def citedExts (exts ts : List Theorem) : List Theorem :=
+  let cited := (List.range exts.length).foldl (fun (cs : List String) _ =>
+    (cs ++ (exts.filter fun e => e.name.any cs.contains).flatMap (·.cites)).eraseDups)
+    (ts.flatMap (·.cites)).eraseDups
+  exts.filter fun e => e.name.any cited.contains && (match e.pf with | .omitted | .none => false | _ => true)
 
 def Hyp.mapE (f : Expr → Expr) : Hyp → Hyp
   | .new x s => .new x (f s)
@@ -1485,9 +1513,68 @@ def closedTerm (earlier : List (String × String × List String))
 def namesFact (body f : String) : Bool :=
   (body.splitOn s!"h_{f}").tail.any fun r => !(r.front.isAlphanum || r.front == '_')
 
+/-- The operators of `D` that read their arguments only where they are applied
+(`Spec.pw?`, `names` those of the module, its constants and the prelude), each
+with the ones before it that do, the latest first; and, of those that also read no
+variable, the ones before it that do. -/
+def pointwiseOps (names : List String) (D : List (String × List String × Expr)) :
+    List (String × List String × List String × Option (List String)) :=
+  (D.foldl (fun (PA, PB, out) (x, ps, d) =>
+    if !ps.isEmpty && Spec.pw? names none (ps ++ PA) d then
+      if Spec.pw? names (some Spec.stdNames) (ps ++ PB) d then (x :: PA, x :: PB, out ++ [(x, ps, PA, some PB)])
+      else (x :: PA, PB, out ++ [(x, ps, PA, none)])
+    else (PA, PB, out))
+    (([] : List String), ([] : List String), ([] : List (String × List String × List String × Option (List String))))).2.2
+
+/-- Of each, a proof that it is one, and what `tla_opaque` keeps: of arguments that mean the same at a moment,
+it means the same there (`agree_`); of expressions, it means that of their values (`norm_`), or, where it reads no
+variable, a function of their values at any moment (`val_`). -/
+def pointwiseLean (ops : List (String × List String × List String × Option (List String))) : String :=
+  if ops.isEmpty then "" else
+  "\n/-- The names a definition may mean: the module's, its constants' and the prelude's. -/\n" ++
+  "def defNames : List _root_.String := D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)\n" ++
+  "".intercalate (ops.map fun (x, ps, PA, PB) =>
+    let chain (fr : String) (pre : String) (P : List String) :=
+      match P.head? with
+      | some y => s!"(«{pre}_{y}» M c)"
+      | none => s!"(PwScope.nil (fr := {fr}) fun x hx => S_none M c x hx)"
+    let es := (List.range ps.length).map fun i => s!"e{i + 1}"
+    let binders := s!"({" ".intercalate es} : Exp U) (m : Moment U)"
+    let look := s!"∀ f, (S M c).lookup {x.quote} = some (.op f) →"
+    s!"\n/-- {x} reads each argument only where it is applied, as each operator it applies does. -/
+theorem «pw_{x}» \{U : Type} (M : Model U) (c : Consts U) : PwScope M none defNames {strsLit (x :: PA)} (S M c) :=
+  PwScope.op {chain "none" "pw" PA} («lookup_{x}» M c) (by kdecide)
+
+/-- {x} of arguments that mean the same at a moment means the same there. -/
+theorem «agree_{x}» \{U : Type} (M : Model U) (c : Consts U) :
+    {look} ∀ as as' m, ArgsAt m m as as' → f as m = f as' m :=
+  fun f hf as as' m => PwScope.agree («pw_{x}» M c) (by decide +kernel) hf (Model.FreeAgree.refl _ m) as as'
+" ++ match PB with
+    | none => s!"
+/-- {x} of expressions means that of their values. -/
+theorem «norm_{x}» \{U : Type} (M : Model U) (c : Consts U) :
+    {look} ∀ {binders}, f [{", ".intercalate (es.map (s!".exp {·}"))}] m = f [{", ".intercalate (es.map (s!".const ({·} m)"))}] m :=
+  fun f hf {" ".intercalate es} m => «agree_{x}» M c f hf _ _ m ⟨{", ".intercalate (es.map fun _ => "rfl")}, trivial⟩
+"
+    | some PB => s!"
+/-- {x} reads no variable: it reads each argument only where it is applied, at any moment. -/
+theorem «rigid_{x}» \{U : Type} (M : Model U) (c : Consts U) : PwScope M (some stdNames) defNames {strsLit (x :: PB)} (S M c) :=
+  PwScope.op {chain "(some stdNames)" "rigid" PB} («lookup_{x}» M c) (by kdecide)
+
+/-- {x} of expressions means a function of their values, at any moment. -/
+theorem «val_{x}» \{U : Type} (M : Model U) (c : Consts U) :
+    {look} ∃ g : List U → U, (∀ {binders}, f [{", ".intercalate (es.map (s!".exp {·}"))}] m = g [{", ".intercalate (es.map (s!"{·} m"))}]) ∧
+      ∀ ({" ".intercalate (es.map (s!"a{·}"))} : U) (m : Moment U), f [{", ".intercalate (es.map (s!".const a{·}"))}] m = g [{", ".intercalate (es.map (s!"a{·}"))}] :=
+  fun f hf => (PwScope.val («rigid_{x}» M c) (by decide +kernel) hf).imp fun g hg =>
+    ⟨fun {" ".intercalate es} m => hg [{", ".intercalate es}] m, fun {" ".intercalate (es.map (s!"a{·}"))} m => hg [{", ".intercalate (es.map (s!"fun _ => a{·}"))}] m⟩
+")
+
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
-def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except String String := do
+def goalsLean (mods : List Module) (m : Module) (exts ts : List Theorem) : Except String String := do
+  -- the theorems of the modules it extends that it cites come first, and are no count of its own
+  let nExts := (citedExts exts ts).length
+  let ts := citedExts exts ts ++ ts
   let (m0, mods0) := (m, mods)
   -- where it leaves the module plain, the modules it extends drop the `LOCAL
   -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
@@ -1694,7 +1781,7 @@ a variable, or an operator TLAPS has. -/
 theorem S_none \{U : Type} (M : Model U) (c : Consts U) (x : _root_.String)
     (h : (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains x = false) : (S M c).lookup x = none :=
   constsScope_none h
-
+{pointwiseLean (pointwiseOps (D.map (·.1) ++ (allc ++ (arities.map (·.1)).eraseDups) ++ Spec.prelude.map (·.1)) D)}
 /-- `e` holds of every two states, in the module's definitions. -/
 def Valid \{U : Type} (M : Model U) (c : Consts U) (e : Expr) : Prop :=
   ∀ s t, M.holds (M.den (S M c) e \{ cur := s, nxt := t })
@@ -1928,7 +2015,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
-    let base := t.name.getD s!"thm{k}"
+    let base := t.name.getD s!"thm{k - nExts}"
     let mut stmts := tops
     let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name
@@ -2080,10 +2167,10 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
             cited.filterMap (fun i => match assumes[i]? with | some (Expr.name x) => some (lookupName x) | _ => none) ++ libLookups)
           -- a cited theorem's fact of an operator applies to an expression
           -- only with the operator unfolded, as its proof had it
-          let lates := String.join (late.filterMap fun f =>
+          let lates := String.join ((late.filterMap fun f =>
             if claimOf.lookup f |>.any (!hasTemporal ·) then
-              (closedTerm earlier stmts (stmts.length + 1) f).map fun t => s!"have := {t} s t; "
-            else none)
+              (closedTerm earlier stmts (stmts.length + 1) f)
+            else none).zipIdx.map fun (t, i) => s!"have late_{i} := {t} s t; ")
           let cited_defs := (earlier.filter (late.contains ·.2.1)).flatMap (·.2.2)
           let theirs : List String := if cited_defs.isEmpty then [] else
             (D.map Prod.fst).filter fun x => cited_defs.contains x && !unfolds g x
@@ -2099,7 +2186,9 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           -- last, so that only a step none of the others closes rests on them, and
       -- capped, for it mostly tries steps that stay open
           let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
-          s!" := by\n  first | {tla}{wide}{again}{later} | sorry\n"
+          -- a cited theorem's fact as it stands, an operator not unfolded in it
+          let folded := if lates.isEmpty then "" else s!" | (intro s t; {inst}{lates}tla_bounded 1000000 (tla [{lookups}]))"
+          s!" := by\n  first | {tla}{wide}{again}{folded}{later} | sorry\n"
       let cites := cites.filter fun f => !late.contains f || namesFact body f
       let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
         | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
