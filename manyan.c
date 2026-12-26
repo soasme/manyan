@@ -14082,8 +14082,10 @@ static int nwarnings_seen;
    the expression is: each message once, as TLC keeps the messages it
    printed; the first, with the -nowarning line, is another, but with
    -tool, which leaves the line out. */
+static int recomputing;   /* def_value's second computing of a constant, whose warnings are made */
+
 static void warn_at(int code, const char *text, Expr *e) {
-    if (!warns(code)) return;
+    if (recomputing || !warns(code)) return;
     if (silent_errors) raise_error();   /* a try: the evaluation it falls back on warns */
     if (in_worker) worker_cannot();   /* the search prints in order */
     Buf b = {0};
@@ -36199,11 +36201,11 @@ static Value *def_body(Def *d, Ctx c) { return d->kind == D_FCN ? fcndef_value(d
 static Value *def_value(Def *d, Ctx c) {
     Arena *saved = arena, made = {0};
     JRandom draw = *drawing;
-    int due = draw_due, loops = nregions, quiet = reprinting;
+    int due = draw_due, loops = nregions, quiet = reprinting, again = recomputing;
     sigjmp_buf *outer = handler, here;
     handler = &here;
     if (sigsetjmp(here, 0)) {
-        handler = outer; arena = saved; nregions = loops; reprinting = quiet;
+        handler = outer; arena = saved; nregions = loops; reprinting = quiet; recomputing = again;
         arena_join(&perm_arena, &made);
         raise_error();
     }
@@ -36220,7 +36222,9 @@ static Value *def_value(Def *d, Ctx c) {
         *drawing = draw;
         draw_due = due;
         reprinting = 1;
+        recomputing = 1;
         materialize(kept = def_body(d, c));
+        recomputing = again;
         reprinting = quiet;
     }
     handler = outer;
@@ -51053,7 +51057,7 @@ static void reset_check(void) {
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
-    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
+    Z(nconstraints); Z(naction_constraints); Z(naction_props); Z(ntemporal_props); Z(view_expr); Z(tlcsets); Z(precomputing); Z(recomputing); Z(nrec_sections); Z(sym_compares); Z(view_first); Z(encoding_register); Z(decoded_as_written); Z(view_atoms); Z(subst_reads); Z(live_partial); Z(live_watched); Z(live_checked); metadir_small = -1; Z(view_pem); Z(variants); Z(vedges); Z(vnode); Z(nvnodes); Z(capvnodes); Z(vframes); Z(nvframes); Z(capvframes); Z(tlc_real); Z(tlc_real_cap); Z(huge_intervals);
     Z(periodic_expr); Z(symmetry); Z(nsymmetry); Z(fairness); Z(nfairness);
     Z(sym_models); Z(nsym_models); Z(sym_elem); Z(sym_word); Z(sym_bufs); Z(nsym_bufs); Z(fp_fps); Z(fp_vh); Z(perm_hashes_kept);
     Z(fp_last); Z(fp_last_resets); Z(metadir); Z(run_files); Z(checkpoint_minutes); Z(checkpoint_gzip); Z(recover_from); Z(checkpoint_last); Z(checkpoint_path); Z(checkpoint_tmp); Z(states_mapped); Z(store_mapped); Z(islots); Z(nislots); Z(capids);
