@@ -13385,7 +13385,9 @@ static Value *force(Env *b) {
     if (b->perm == (arena == &perm_arena)) {
         held_by(b);
         if (lazies != lazies_made) {
-            if (b->perm) ;   /* it outlives the states' values */
+            if (b->perm && !(simulating && gen_init)) ;   /* it outlives the states' values */
+            /* a simulation's initial states are kept for good, and what is bound
+               making one with them: its value is kept, as the search keeps it */
             else if (cur_state && !next_state && !shifted && !simulating)
                 b->v = v, b->stateful = MADE_OUTER, b->state = gen_init && gen_target ? snapshot(cur_state) : NULL;
             else b->v = v, b->stateful = MADE_IN, b->made_in = states_now();
