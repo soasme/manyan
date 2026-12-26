@@ -361,8 +361,10 @@ conjunctions of state predicates, `[]P` and `[][A]_v`, without a
 `CONSTRAINT` (`While.check`; `model_whilePlus_holds`,
 `model_whilePlus_violated`, of the specification's behaviors in every
 model, `F` and `G` read by `tden`, where `whileOk?` covers them;
-`tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`); of other forms, and of
-an `F` no state satisfies, it is unknown.
+`tests/ref/OpenArrow`, `OpenUnfair`, `OpenCycle`). Where that gives no
+answer (another form, a `CONSTRAINT`, an `F` no state satisfies), an
+unquantified `F -+-> G` holds if `G` alone does (`While.solve`,
+`model_whilePlus_of_property`), and is unknown otherwise.
 `[]b ~> (Head(<<>>) = x)` with `b` never
 TRUE is unknown, though it holds whatever `Head(<<>>)` is; and the fairness
 of a specification is of its own conjuncts (`mkModel_fairness`), so of
