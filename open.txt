@@ -1,0 +1,7 @@
+thm1_11 line 965
+thm1_12 line 971
+thm1_13 line 977
+(warnings at col 8 of EuclidEx_ax.lean, same lines as EuclidEx.lean)
+/tmp/out/EuclidEx_ax.lean:965:8: warning: declaration uses `sorry`
+/tmp/out/EuclidEx_ax.lean:971:8: warning: declaration uses `sorry`
+/tmp/out/EuclidEx_ax.lean:977:8: warning: declaration uses `sorry`

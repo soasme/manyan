@@ -1,0 +1,26 @@
+diff --git a/lean/Manyanlib/Ref/Spec/Tla.lean b/lean/Manyanlib/Ref/Spec/Tla.lean
+index f566924a..986e8362 100644
+--- a/lean/Manyanlib/Ref/Spec/Tla.lean
++++ b/lean/Manyanlib/Ref/Spec/Tla.lean
+@@ -682,4 +682,5 @@ macro_rules
+     try and_intros
+     all_goals try tla_witness
++    trace_state
+     all_goals first
+       | tla_frame
+diff --git a/lean/Manyanlib/Ref/Spec/TlaArith.lean b/lean/Manyanlib/Ref/Spec/TlaArith.lean
+index 06bc5798..f73230e2 100644
+--- a/lean/Manyanlib/Ref/Spec/TlaArith.lean
++++ b/lean/Manyanlib/Ref/Spec/TlaArith.lean
+@@ -90,5 +90,5 @@ elab "tla_bounded " n:num t:tacticSeq : tactic => do
+     (withoutRecover <| withCurrHeartbeats <|
+       withTheReader Core.Context (fun c => { c with maxHeartbeats := n.getNat * 1000 }) <| evalTactic t)
+-    fun _ => do s.restore; throwError "tla_bounded: out of heartbeats or depth"
++    fun ex => do let m ← ex.toMessageData.toString; s.restore; throwError "tla_bounded: {m}"
+ 
+ open Lean Meta Elab Tactic in
+a matches 1
+b literal matches 0
+b adapted matches 1
+
+NOTE: patch (b) literal text "all_goals first | tla_frame" matched 0 times; inserted before the single multi-line "    all_goals first" (line 684) instead.

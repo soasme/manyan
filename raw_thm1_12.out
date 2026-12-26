@@ -1,0 +1,632 @@
+case refine_1.refine_1.refine_1.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s✝ "x") M.Nat)
+
+case refine_1.refine_1.refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ ¬s✝ "x" = M.ofInt 0
+
+case refine_1.refine_1.refine_2.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s✝ "y") M.Nat)
+
+case refine_1.refine_1.refine_2.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ ¬s✝ "y" = M.ofInt 0
+
+case refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+    f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y"
+case refine_1.refine_1.refine_1.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s "x") M.Nat)
+
+case refine_1.refine_1.refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ ¬s "x" = M.ofInt 0
+
+case refine_1.refine_1.refine_2.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s "y") M.Nat)
+
+case refine_1.refine_1.refine_2.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ ¬s "y" = M.ofInt 0
+
+case refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+    f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ s "pc" = M.str "Done" → s "x" = s "y"
+/tmp/out/raw_thm1_12.lean:964:8: warning: declaration uses `sorry`
+/tmp/out/raw_thm1_12.lean:973:13: error: tla_bounded: `simp` made no progress
+/tmp/out/raw_thm1_12.lean:973:13: error: tla_bounded: `simp` made no progress
+/tmp/out/raw_thm1_12.lean:973:13: error: tla_bounded: `simp` made no progress
+/tmp/out/raw_thm1_12.lean:973:13: error: tla_bounded: `simp` made no progress
+/tmp/out/raw_thm1_12.lean:973:13: error: tla_bounded: `simp` made no progress
+/tmp/out/raw_thm1_12.lean:973:13: error: tla_bounded: `simp` made no progress
+case refine_1.refine_1.refine_1.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ M.holds (M.mem (t "x") M.Nat)
+
+case refine_1.refine_1.refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ ¬t "x" = M.ofInt 0
+
+case refine_1.refine_1.refine_2.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ M.holds (M.mem (t "y") M.Nat)
+
+case refine_1.refine_1.refine_2.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ ¬t "y" = M.ofInt 0
+
+case refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := t, nxt := t, primed := true } =
+    f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := t, nxt := t, primed := true }
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ t "pc" = M.str "Done" → t "x" = t "y"
+PANIC at Lean.Expr.appArg! Lean.Expr:936:15: application expected
+backtrace:
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98fff45) [0x7fb7b7afff45]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98f74d7) [0x7fb7b7af74d7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(lean_panic_fn_borrowed+0x2b) [0x7fb7b7af75bb]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Expr.appArg! [boxed]+0x33) [0x7fb7b1b4d3a3]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2283) [0x7fb7b7ae2283]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2436) [0x7fb7b7ae2436]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e35de) [0x7fb7b7ae35de]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e3327) [0x7fb7b7ae3327]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e31cd) [0x7fb7b7ae31cd]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.MVarId.withContext [boxed, λ, arity↓] spec at Lean.Elab.Tactic.withMainContext+0x87) [0x7fb7b3747aa7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/5>+0xaa8) [0x7fb7b7b0ade8]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Meta.withMVarContextImp [arity↓, private]+0x162) [0x7fb7b21f8c82]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.MVarId.withContext [arity↓] spec at Lean.Elab.Tactic.withMainContext+0xd1) [0x7fb7b3747c81]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.withMainContext [arity↓]+0x137) [0x7fb7b3748267]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.withMainContext [boxed, arity↓]+0x35) [0x7fb7b3748335]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(_ZN4lean5curryEPvjPP11lean_object+0x25c) [0x7fb7b7b0300c]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2283) [0x7fb7b7ae2283]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2436) [0x7fb7b7ae2436]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e35de) [0x7fb7b7ae35de]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e3327) [0x7fb7b7ae3327]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e316a) [0x7fb7b7ae316a]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/10>+0x920) [0x7fb7b7b11230]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0xf3) [0x7fb7b371dc23]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x186) [0x7fb7b371fa36]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0x206) [0x7fb7b3720536]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private]+0x39) [0x7fb7b3720689]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withoutTacticIncrementality [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x699) [0x7fb7b371a5a9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [private]+0x432) [0x7fb7b3721172]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.expandEval [private]+0x1236) [0x7fb7b372f506]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x11b7) [0x7fb7b3731ea7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/3>+0xf8d) [0x7fb7b7b07c7d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x679) [0x7fb7b3734ae9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [boxed, λ]+0x31) [0x7fb7b3734ee1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xc77) [0x7fb7b7b03cd7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [λ, arity↓]+0xb) [0x7fb7b1e26c2b]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(lean_profileit+0x83) [0x7fb7b7ad4553]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [arity↓]+0x82) [0x7fb7b1e26df2]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic+0x1ba) [0x7fb7b372df8a]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x6ba) [0x7fb7b4fcc8ca]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x72) [0x7fb7b4fcf992]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x3fd) [0x7fb7b7b0fccd]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withReuseContext [arity↓] spec at Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x31b) [0x7fb7b4fc3cab]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x34) [0x7fb7b4fcaf64]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x79d) [0x7fb7b4fd013d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalSepTactics.goEven [private]+0x113) [0x7fb7b4fd04e3]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalSepTactics.goEven [boxed, private]+0x35) [0x7fb7b4fd0b55]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x801) [0x7fb7b7b100d1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withReuseContext [arity↓] spec at Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x31b) [0x7fb7b4fc3cab]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ, arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x67) [0x7fb7b4fc4117]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x6d8) [0x7fb7b4fc4af8]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTacticSeq1Indented [boxed]+0x8c) [0x7fb7b4fd1dec]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/10>+0x25d) [0x7fb7b7b10b6d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0xf3) [0x7fb7b371dc23]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x186) [0x7fb7b371fa36]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0x206) [0x7fb7b3720536]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private]+0x39) [0x7fb7b3720689]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withoutTacticIncrementality [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x699) [0x7fb7b371a5a9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [private]+0x432) [0x7fb7b3721172]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.expandEval [private]+0x1236) [0x7fb7b372f506]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x11b7) [0x7fb7b3731ea7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/3>+0xf8d) [0x7fb7b7b07c7d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x679) [0x7fb7b3734ae9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [boxed, λ]+0x31) [0x7fb7b3734ee1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xc77) [0x7fb7b7b03cd7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [λ, arity↓]+0xb) [0x7fb7b1e26c2b]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(lean_profileit+0x83) [0x7fb7b7ad4553]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [arity↓]+0x82) [0x7fb7b1e26df2]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic+0x1ba) [0x7fb7b372df8a]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [boxed]+0x35) [0x7fb7b3734f45]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x801) [0x7fb7b7b100d1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withReuseContext [arity↓] spec at Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x31b) [0x7fb7b4fc3cab]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ, arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x67) [0x7fb7b4fc4117]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x6d8) [0x7fb7b4fc4af8]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTacticSeq [boxed]+0x8c) [0x7fb7b4fffa8c]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/10>+0x25d) [0x7fb7b7b10b6d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0xf3) [0x7fb7b371dc23]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x186) [0x7fb7b371fa36]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0x206) [0x7fb7b3720536]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private]+0x39) [0x7fb7b3720689]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withoutTacticIncrementality [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x699) [0x7fb7b371a5a9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [private]+0x432) [0x7fb7b3721172]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.expandEval [private]+0x1236) [0x7fb7b372f506]
+PANIC at Lean.Expr.appArg! Lean.Expr:936:15: application expected
+backtrace:
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98fff45) [0x7fb7b7afff45]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98f74d7) [0x7fb7b7af74d7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(lean_panic_fn_borrowed+0x2b) [0x7fb7b7af75bb]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Expr.appArg! [boxed]+0x33) [0x7fb7b1b4d3a3]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2283) [0x7fb7b7ae2283]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2436) [0x7fb7b7ae2436]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e35de) [0x7fb7b7ae35de]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e3327) [0x7fb7b7ae3327]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e31cd) [0x7fb7b7ae31cd]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.MVarId.withContext [boxed, λ, arity↓] spec at Lean.Elab.Tactic.withMainContext+0x87) [0x7fb7b3747aa7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/5>+0xaa8) [0x7fb7b7b0ade8]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Meta.withMVarContextImp [arity↓, private]+0x162) [0x7fb7b21f8c82]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.MVarId.withContext [arity↓] spec at Lean.Elab.Tactic.withMainContext+0xd1) [0x7fb7b3747c81]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.withMainContext [arity↓]+0x137) [0x7fb7b3748267]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.withMainContext [boxed, arity↓]+0x35) [0x7fb7b3748335]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(_ZN4lean5curryEPvjPP11lean_object+0x25c) [0x7fb7b7b0300c]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2283) [0x7fb7b7ae2283]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e2436) [0x7fb7b7ae2436]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e0792) [0x7fb7b7ae0792]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e35de) [0x7fb7b7ae35de]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e3327) [0x7fb7b7ae3327]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(+0x98e316a) [0x7fb7b7ae316a]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/10>+0x920) [0x7fb7b7b11230]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0xf3) [0x7fb7b371dc23]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x186) [0x7fb7b371fa36]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0x206) [0x7fb7b3720536]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private]+0x39) [0x7fb7b3720689]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withoutTacticIncrementality [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x699) [0x7fb7b371a5a9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [private]+0x432) [0x7fb7b3721172]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.expandEval [private]+0x1236) [0x7fb7b372f506]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x11b7) [0x7fb7b3731ea7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/3>+0xf8d) [0x7fb7b7b07c7d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x679) [0x7fb7b3734ae9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [boxed, λ]+0x31) [0x7fb7b3734ee1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xc77) [0x7fb7b7b03cd7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [λ, arity↓]+0xb) [0x7fb7b1e26c2b]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(lean_profileit+0x83) [0x7fb7b7ad4553]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [arity↓]+0x82) [0x7fb7b1e26df2]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic+0x1ba) [0x7fb7b372df8a]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x6ba) [0x7fb7b4fcc8ca]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x72) [0x7fb7b4fcf992]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x3fd) [0x7fb7b7b0fccd]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withReuseContext [arity↓] spec at Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x31b) [0x7fb7b4fc3cab]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x34) [0x7fb7b4fcaf64]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState spec at Lean.Elab.Tactic.evalSepTactics.goEven+0x79d) [0x7fb7b4fd013d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalSepTactics.goEven [private]+0x113) [0x7fb7b4fd04e3]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalSepTactics.goEven [boxed, private]+0x35) [0x7fb7b4fd0b55]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x801) [0x7fb7b7b100d1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withReuseContext [arity↓] spec at Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x31b) [0x7fb7b4fc3cab]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ, arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x67) [0x7fb7b4fc4117]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x6d8) [0x7fb7b4fc4af8]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTacticSeq1Indented [boxed]+0x8c) [0x7fb7b4fd1dec]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/10>+0x25d) [0x7fb7b7b10b6d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0xf3) [0x7fb7b371dc23]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x186) [0x7fb7b371fa36]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0x206) [0x7fb7b3720536]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private]+0x39) [0x7fb7b3720689]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withoutTacticIncrementality [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x699) [0x7fb7b371a5a9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [private]+0x432) [0x7fb7b3721172]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.expandEval [private]+0x1236) [0x7fb7b372f506]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x11b7) [0x7fb7b3731ea7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/3>+0xf8d) [0x7fb7b7b07c7d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [λ]+0x679) [0x7fb7b3734ae9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [boxed, λ]+0x31) [0x7fb7b3734ee1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xc77) [0x7fb7b7b03cd7]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [λ, arity↓]+0xb) [0x7fb7b1e26c2b]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/1>+0xb5a) [0x7fb7b7b03bba]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(lean_profileit+0x83) [0x7fb7b7ad4553]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.profileitIOUnsafe [arity↓]+0x82) [0x7fb7b1e26df2]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic+0x1ba) [0x7fb7b372df8a]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic [boxed]+0x35) [0x7fb7b3734f45]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x801) [0x7fb7b7b100d1]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withReuseContext [arity↓] spec at Lean.Elab.Term.withNarrowedTacticReuse spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x31b) [0x7fb7b4fc3cab]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [boxed, λ, arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x67) [0x7fb7b4fc4117]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withNarrowedTacticReuse [arity↓] spec at Lean.Elab.Term.withNarrowedArgTacticReuse spec at Lean.Elab.Tactic.evalWithAnnotateState+0x6d8) [0x7fb7b4fc4af8]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTacticSeq [boxed]+0x8c) [0x7fb7b4fffa8c]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/10>+0x25d) [0x7fb7b7b10b6d]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0xf3) [0x7fb7b371dc23]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x8a3) [0x7fb7b7b10173]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.withInfoTreeContext [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x186) [0x7fb7b371fa36]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [λ, private]+0x206) [0x7fb7b3720536]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [boxed, λ, private]+0x39) [0x7fb7b3720689]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(<apply/9>+0x624) [0x7fb7b7b0fef4]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Term.withoutTacticIncrementality [arity↓] spec at Lean.Elab.Tactic.evalTactic.eval+0x699) [0x7fb7b371a5a9]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.eval [private]+0x432) [0x7fb7b3721172]
+/tmp/lean/lean-4.34.0-linux/lib/lean/libleanshared.so(Lean.Elab.Tactic.evalTactic.expandEval [private]+0x1236) [0x7fb7b372f506]
+case refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝¹ :
+  (((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+      f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+        f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+    (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")
+a✝ : s✝ "pc" = M.str "Done"
+⊢ s✝ "x" = s✝ "y"
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝¹ :
+  (((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+      f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+        f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+    (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")
+a✝ : s✝ "pc" = M.str "Done"
+⊢ s✝ "x" = f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }
+case refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝¹ :
+  (((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+      f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+        f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+    (s "pc" = M.str "Done" → s "x" = s "y")
+a✝ : s "pc" = M.str "Done"
+⊢ s "x" = s "y"
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝¹ :
+  (((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+      f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+        f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+    (s "pc" = M.str "Done" → s "x" = s "y")
+a✝ : s "pc" = M.str "Done"
+⊢ s "x" = f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }
+/tmp/out/raw_thm1_12.lean:976:8: warning: declaration uses `sorry`
+Command exited with non-zero status 1
+	Command being timed: "lake env lean /tmp/out/raw_thm1_12.lean"
+	User time (seconds): 22.60
+	System time (seconds): 1.27
+	Percent of CPU this job got: 136%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:17.45
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2138032
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 51859
+	Voluntary context switches: 85157
+	Involuntary context switches: 9856
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 88
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1

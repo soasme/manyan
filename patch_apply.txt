@@ -1,0 +1,3 @@
+a matches 1
+b literal matches 0
+b adapted matches 1

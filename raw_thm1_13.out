@@ -1,0 +1,564 @@
+case refine_1.refine_1.refine_1.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s✝ "x") M.Nat)
+
+case refine_1.refine_1.refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ ¬s✝ "x" = M.ofInt 0
+
+case refine_1.refine_1.refine_2.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s✝ "y") M.Nat)
+
+case refine_1.refine_1.refine_2.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ ¬s✝ "y" = M.ofInt 0
+
+case refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+    f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ : (s✝ "x" = c.val "M" ∧ s✝ "y" = c.val "N") ∧ s✝ "pc" = M.str "Lbl_1"
+⊢ s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y"
+case refine_1.refine_1.refine_1.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s "x") M.Nat)
+
+case refine_1.refine_1.refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ ¬s "x" = M.ofInt 0
+
+case refine_1.refine_1.refine_2.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ M.holds (M.mem (s "y") M.Nat)
+
+case refine_1.refine_1.refine_2.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ ¬s "y" = M.ofInt 0
+
+case refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+    f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ : (s "x" = c.val "M" ∧ s "y" = c.val "N") ∧ s "pc" = M.str "Lbl_1"
+⊢ s "pc" = M.str "Done" → s "x" = s "y"
+/tmp/out/raw_thm1_13.lean:964:8: warning: declaration uses `sorry`
+case refine_1.refine_1.refine_1.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ :
+  ((((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+      (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")) ∧
+    ((s✝ "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s✝ "x") (s✝ "y")))
+              (M.conj
+                (M.cond (M.less (s✝ "x") (s✝ "y"))
+                  (M.conj (M.eq (t✝ "y") (M.subint (s✝ "y") (s✝ "x"))) (M.eq (t✝ "x") (s✝ "x")))
+                  (M.conj (M.eq (t✝ "x") (M.subint (s✝ "x") (s✝ "y"))) (M.eq (t✝ "y") (s✝ "y"))))
+                (M.eq (t✝ "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t✝ "pc") (M.str "Done")) (M.eq (M.tuple [t✝ "x", t✝ "y"]) (M.tuple [s✝ "x", s✝ "y"])))) ∨
+        s✝ "pc" = M.str "Done" ∧ t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc") ∨
+      t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc")
+⊢ M.holds (M.mem (t✝ "x") M.Nat)
+
+case refine_1.refine_1.refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ :
+  ((((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+      (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")) ∧
+    ((s✝ "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s✝ "x") (s✝ "y")))
+              (M.conj
+                (M.cond (M.less (s✝ "x") (s✝ "y"))
+                  (M.conj (M.eq (t✝ "y") (M.subint (s✝ "y") (s✝ "x"))) (M.eq (t✝ "x") (s✝ "x")))
+                  (M.conj (M.eq (t✝ "x") (M.subint (s✝ "x") (s✝ "y"))) (M.eq (t✝ "y") (s✝ "y"))))
+                (M.eq (t✝ "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t✝ "pc") (M.str "Done")) (M.eq (M.tuple [t✝ "x", t✝ "y"]) (M.tuple [s✝ "x", s✝ "y"])))) ∨
+        s✝ "pc" = M.str "Done" ∧ t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc") ∨
+      t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc")
+⊢ ¬t✝ "x" = M.ofInt 0
+
+case refine_1.refine_1.refine_2.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ :
+  ((((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+      (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")) ∧
+    ((s✝ "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s✝ "x") (s✝ "y")))
+              (M.conj
+                (M.cond (M.less (s✝ "x") (s✝ "y"))
+                  (M.conj (M.eq (t✝ "y") (M.subint (s✝ "y") (s✝ "x"))) (M.eq (t✝ "x") (s✝ "x")))
+                  (M.conj (M.eq (t✝ "x") (M.subint (s✝ "x") (s✝ "y"))) (M.eq (t✝ "y") (s✝ "y"))))
+                (M.eq (t✝ "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t✝ "pc") (M.str "Done")) (M.eq (M.tuple [t✝ "x", t✝ "y"]) (M.tuple [s✝ "x", s✝ "y"])))) ∨
+        s✝ "pc" = M.str "Done" ∧ t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc") ∨
+      t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc")
+⊢ M.holds (M.mem (t✝ "y") M.Nat)
+
+case refine_1.refine_1.refine_2.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ :
+  ((((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+      (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")) ∧
+    ((s✝ "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s✝ "x") (s✝ "y")))
+              (M.conj
+                (M.cond (M.less (s✝ "x") (s✝ "y"))
+                  (M.conj (M.eq (t✝ "y") (M.subint (s✝ "y") (s✝ "x"))) (M.eq (t✝ "x") (s✝ "x")))
+                  (M.conj (M.eq (t✝ "x") (M.subint (s✝ "x") (s✝ "y"))) (M.eq (t✝ "y") (s✝ "y"))))
+                (M.eq (t✝ "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t✝ "pc") (M.str "Done")) (M.eq (M.tuple [t✝ "x", t✝ "y"]) (M.tuple [s✝ "x", s✝ "y"])))) ∨
+        s✝ "pc" = M.str "Done" ∧ t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc") ∨
+      t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc")
+⊢ ¬t✝ "y" = M.ofInt 0
+
+case refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ :
+  ((((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+      (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")) ∧
+    ((s✝ "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s✝ "x") (s✝ "y")))
+              (M.conj
+                (M.cond (M.less (s✝ "x") (s✝ "y"))
+                  (M.conj (M.eq (t✝ "y") (M.subint (s✝ "y") (s✝ "x"))) (M.eq (t✝ "x") (s✝ "x")))
+                  (M.conj (M.eq (t✝ "x") (M.subint (s✝ "x") (s✝ "y"))) (M.eq (t✝ "y") (s✝ "y"))))
+                (M.eq (t✝ "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t✝ "pc") (M.str "Done")) (M.eq (M.tuple [t✝ "x", t✝ "y"]) (M.tuple [s✝ "x", s✝ "y"])))) ∨
+        s✝ "pc" = M.str "Done" ∧ t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc") ∨
+      t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc")
+⊢ f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := t✝, nxt := t✝, primed := true } =
+    f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := t✝, nxt := t✝, primed := true }
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+s✝ t✝ : _root_.String → U
+a✝ :
+  ((((M.holds (M.mem (s✝ "x") M.Nat) ∧ ¬s✝ "x" = M.ofInt 0) ∧ M.holds (M.mem (s✝ "y") M.Nat) ∧ ¬s✝ "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s✝, nxt := t✝ } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s✝, nxt := t✝ }) ∧
+      (s✝ "pc" = M.str "Done" → s✝ "x" = s✝ "y")) ∧
+    ((s✝ "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s✝ "x") (s✝ "y")))
+              (M.conj
+                (M.cond (M.less (s✝ "x") (s✝ "y"))
+                  (M.conj (M.eq (t✝ "y") (M.subint (s✝ "y") (s✝ "x"))) (M.eq (t✝ "x") (s✝ "x")))
+                  (M.conj (M.eq (t✝ "x") (M.subint (s✝ "x") (s✝ "y"))) (M.eq (t✝ "y") (s✝ "y"))))
+                (M.eq (t✝ "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t✝ "pc") (M.str "Done")) (M.eq (M.tuple [t✝ "x", t✝ "y"]) (M.tuple [s✝ "x", s✝ "y"])))) ∨
+        s✝ "pc" = M.str "Done" ∧ t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc") ∨
+      t✝ "x" = s✝ "x" ∧ t✝ "y" = s✝ "y" ∧ t✝ "pc" = s✝ "pc")
+⊢ t✝ "pc" = M.str "Done" → t✝ "x" = t✝ "y"
+case refine_1.refine_1.refine_1.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ M.holds (M.mem (t "x") M.Nat)
+
+case refine_1.refine_1.refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ ¬t "x" = M.ofInt 0
+
+case refine_1.refine_1.refine_2.refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ M.holds (M.mem (t "y") M.Nat)
+
+case refine_1.refine_1.refine_2.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ ¬t "y" = M.ofInt 0
+
+case refine_1.refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := t, nxt := t, primed := true } =
+    f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := t, nxt := t, primed := true }
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+this :
+  (M.holds (M.mem (c.val "M") M.Nat) ∧ ¬c.val "M" = M.ofInt 0) ∧
+    M.holds (M.mem (c.val "N") M.Nat) ∧ ¬c.val "N" = M.ofInt 0
+a✝ :
+  ((((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+        f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+          f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+      (s "pc" = M.str "Done" → s "x" = s "y")) ∧
+    ((s "pc" = M.str "Lbl_1" ∧
+          M.holds
+            (M.cond (M.not (M.eq (s "x") (s "y")))
+              (M.conj
+                (M.cond (M.less (s "x") (s "y"))
+                  (M.conj (M.eq (t "y") (M.subint (s "y") (s "x"))) (M.eq (t "x") (s "x")))
+                  (M.conj (M.eq (t "x") (M.subint (s "x") (s "y"))) (M.eq (t "y") (s "y"))))
+                (M.eq (t "pc") (M.str "Lbl_1")))
+              (M.conj (M.eq (t "pc") (M.str "Done")) (M.eq (M.tuple [t "x", t "y"]) (M.tuple [s "x", s "y"])))) ∨
+        s "pc" = M.str "Done" ∧ t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc") ∨
+      t "x" = s "x" ∧ t "y" = s "y" ∧ t "pc" = s "pc")
+⊢ t "pc" = M.str "Done" → t "x" = t "y"
+/tmp/out/raw_thm1_13.lean:970:8: warning: declaration uses `sorry`
+/tmp/out/raw_thm1_13.lean:979:13: error: tla_bounded: `simp` made no progress
+case refine_1
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝¹ :
+  (((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+      f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+        f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+    (s "pc" = M.str "Done" → s "x" = s "y")
+a✝ : s "pc" = M.str "Done"
+⊢ s "x" = s "y"
+
+case refine_2
+U : Type
+M : Spec.Model U
+c : Consts U
+h : M.Axioms
+hA : Assumed M c
+s t : _root_.String → U
+f✝ : List (Arg U) → Exp U
+hf✝ : True
+a✝¹ :
+  (((M.holds (M.mem (s "x") M.Nat) ∧ ¬s "x" = M.ofInt 0) ∧ M.holds (M.mem (s "y") M.Nat) ∧ ¬s "y" = M.ofInt 0) ∧
+      f✝ [Arg.exp (M.free "x"), Arg.exp (M.free "y")] { cur := s, nxt := t } =
+        f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }) ∧
+    (s "pc" = M.str "Done" → s "x" = s "y")
+a✝ : s "pc" = M.str "Done"
+⊢ s "x" = f✝ [Arg.const (c.val "M"), Arg.const (c.val "N")] { cur := s, nxt := t }
+Command exited with non-zero status 1
+	Command being timed: "lake env lean /tmp/out/raw_thm1_13.lean"
+	User time (seconds): 21.35
+	System time (seconds): 1.09
+	Percent of CPU this job got: 130%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:17.20
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2102340
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 55175
+	Voluntary context switches: 88224
+	Involuntary context switches: 10200
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 72
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 1
