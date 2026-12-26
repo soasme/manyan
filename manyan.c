@@ -32367,6 +32367,9 @@ static int dfid_next(int s, int pos) {
         print_error_exception(cls, ": ");
         if (dfid_level >= dfid_max) putchar('\n');   /* no positions follow */
     }
+    /* TLC expanding the state again after an invariant failed: an error it
+       meets then, silent, is the run's status */
+    if (dfid_again == -2) dfid_error = MANYAN_ERROR;
     return -1;
 }
 
