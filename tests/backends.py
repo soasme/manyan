@@ -404,6 +404,13 @@ def old_release(m):
     (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "0.9.0", "release": "../x"}}}))
     m.run("-backend-remove", "tlc")
     m.run("-backend", "tlc", "Spec", cwd=proj, status=255, says=["not a release"])
+    # a bare name pins the newest version of the latest release, whatever the pin is (#977)
+    m.index(archive(m.base, "tlc", "2.0.0"))
+    m.index(archive(m.base, "tlc", "1.0.0"), release="20261201", path="releases/20261201/index.json")
+    (proj / "tlasm.json").write_text(json.dumps({"tlasm": 1, "backends": {"tlc": {"version": "1.0.0", "release": "20261201"}}}))
+    m.run("-backend-pin", "tlc", cwd=proj, says=["tlc 2.0.0"])
+    pinned = json.loads((proj / "tlasm.json").read_text())["backends"]["tlc"]
+    check((pinned["version"], pinned["release"]) == ("2.0.0", "20261223"), pinned)
 
 
 def net(manyan, base):
