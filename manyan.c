@@ -13177,15 +13177,26 @@ static int level_in_bound(Expr *e, Ctx c);
    or argument it stands for, and of every argument, as TLC levels it
    with its level parameters. */
 static Ctx call_ctx(Def *d, Env *env, Inst *inst, Expr **args, Ctx c);
+/* The bound on the level of an operator given by name, d, in c: its body's,
+   walked there, as it may give an operator on (#1183). */
+static int operator_bound(Def *d, Ctx c) {
+    int l = def_level(d);
+    if (every_argument && d->kind == D_OP && d->body && !d->recursive && !d->native && !d->replacement) {
+        int b = level_in(d->body, c);
+        if (b > l) l = b;
+    }
+    return l;
+}
 static int applied_level(Expr *op, Ctx oc, Expr **args, int n, Ctx c) {
     int l = 0;
     for (Env *b; op && (op->kind == K_PARAMCALL || op->kind == K_BOUND) && (b = env_find(oc.env, op->def));) {
         if (b->e) { op = b->e; oc = (Ctx){b->ctx_env, b->ctx_inst}; continue; }
-        if (b->v && b->v->kind == V_OPER) l = def_level(b->v->u.op.def);
+        if (b->v && b->v->kind == V_OPER) l = operator_bound(b->v->u.op.def, (Ctx){b->v->u.op.env, b->v->u.op.inst});
         op = NULL;
     }
     if (op && every_argument && is_oparg(op) && op->kind != X_LAMBDA && op->def && op->def->kind == D_OP && !op->def->recursive)
-        l = def_level(op->def);   /* an operator's name: its body's bound */
+        l = operator_bound(op->def, oc);   /* an operator's name: its body's bound */
+    else if (op && every_argument && op->kind == X_LAMBDA) l = level_in(op->def->body, oc);   /* applied here: its body's */
     else if (op) l = level_in(op, oc);   /* the expression it stands for: an operator's name, or a value */
     for (int i = 0; i < n; i++) { int a = level_in(args[i], c); if (a > l) l = a; }
     return l;
@@ -13238,7 +13249,7 @@ static int level_walk(Expr *e, Ctx c) {
             }
         }
     }
-    if (l >= 3 || !c.env) return l;
+    if (l >= 3 || (!c.env && !every_argument)) return l;   /* TLC's bound walks all of e, for the calls in it */
     if ((e->kind == K_BOUND || e->kind == K_PARAMCALL) && env_find(c.env, e->def)) {
         int a = applied_level(e, c, e->args, e->n, c);
         return a > l ? a : l;
