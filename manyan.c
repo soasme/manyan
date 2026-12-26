@@ -29823,7 +29823,8 @@ static void own_path(char *path, size_t cap) {
     if (!n || n >= cap) snprintf(path, cap, "unknown");
 #else
     ssize_t n = readlink("/proc/self/exe", path, cap - 1);
-    snprintf(path, cap, "%.*s", n > 0 ? (int)n : 7, n > 0 ? path : "unknown");
+    if (n > 0) path[n] = 0;
+    else snprintf(path, cap, "unknown");
 #endif
 }
 
