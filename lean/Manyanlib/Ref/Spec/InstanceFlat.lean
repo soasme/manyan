@@ -82,10 +82,7 @@ theorem instanceDefs_simple {i : Instance} {n : Module} (hp : i.params = [])
       n.defs.map fun q => (instPre i ++ q.1, q.2.1, q.2.2.rename (renamer (instR i n)) q.2.1) := by
   unfold instanceDefs
   simp only [hp, List.length_nil, List.range_zero, List.map_nil, List.nil_append]
-  try dsimp only
   rw [he]
-  try simp only [List.isEmpty_nil, ite_true, List.map_map, List.append_nil, List.contains_nil, Bool.false_eq_true,
-      ite_false]
   congr 1
   · refine filterMap_ite fun v _ _ => ?_
     rfl

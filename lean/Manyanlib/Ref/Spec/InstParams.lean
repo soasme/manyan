@@ -490,7 +490,7 @@ theorem instanceDefs_params {i : Instance} {n : Module} (hp : i.params ≠ [])
         q.2.2.rename (curryRen ((instFresh i).map .name) (instR i n) (instK n)) q.2.1) := by
   have hpre : (instFresh i).map Expr.name ≠ [] := by simp [instFresh, hp]
   unfold instanceDefs
-  try dsimp only
+  dsimp only
   rw [he]
   simp only [List.map_map]
   congr 1
