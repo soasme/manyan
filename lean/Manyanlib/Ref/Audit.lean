@@ -51,6 +51,7 @@ import Manyanlib.Ref.Spec.Arith
 import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
+import Manyanlib.Ref.Spec.SetVal
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -362,5 +363,9 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
 #assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
 #assert_axioms Spec.Model.eq_eq_FALSE
+-- `UNION` of any set expression, and a set operator where a value is needed (a tuple's element, a record's field,
+-- a function's value), where ref's value keeps no set unevaluated (`Manyanlib/Ref/Spec/SetVal.lean`).
+#assert_axioms Spec.Model.union_setE_rep Spec.Model.tuple_setVal_rep Spec.Model.record_setVal_rep
+  Spec.Model.binder_fcn_setVal_rep Spec.Model.mkFcn_setVal_rep
 
 end Manyanlib.Ref
