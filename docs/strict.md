@@ -281,6 +281,7 @@ TLA⁺'s definition of the construct, and no citation is made up.
 | 47 | An invariant or property that reads a variable only through an operator argument, as `Once(LAMBDA h : h \/ x = 0, TRUE)` † | as a constant: warns, or reports it `FALSE` | as TLC | state-level, as it reads | it names a variable; #216 |
 | 48 | A product or record set with `Any` and an empty factor, compared | refuses: `Shouldn't call isEmpty() on value ANY` | as TLC | empty, as any set with an empty factor | definitions of `\X` and record sets; #555 |
 | 49 | `Cardinality` of a record set or product with a field TLC cannot enumerate, before an empty one | refuses: `Attempted to enumerate S \ T` | as TLC | `0` | a set with an empty factor is empty; #556 |
+| 53 | Equality of an interval of 2^31 or more elements † | `Size of interval value exceeds...` where it is on the left, as in `H = H` | as TLC | compares the bounds | intervals are equal where their elements are; #854 |
 | 50 | `TLCEval` of a constant set of values that do not compare, as `{1, "a"}` | refuses: `Attempted to compare string "a" with non-string` | as TLC | the set | TLC.tla defines `TLCEval(v) == v`; #557 |
 
 Rows 1 to 37 are the list that was in the manual, split where one item
