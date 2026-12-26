@@ -1,0 +1,7 @@
+Error: Property line 4, col 9 to line 4, col 13 of module Abs is violated by the initial state:
+n = 1
+
+Manyan: the variables of module Abs, as the INSTANCE's mapping gives them in that state:
+  x = 1
+  q = <<0>>
+exit 13
