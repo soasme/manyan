@@ -30,7 +30,7 @@ names in `lean-toolchain`:
 [[require]]
 name = "manyanlib"
 git = "https://github.com/soasme/manyan"
-rev = "v0.36.8"
+rev = "v0.36.9"
 ```
 
 Each release carries Manyanlib's build for Linux x86-64 and macOS arm64
