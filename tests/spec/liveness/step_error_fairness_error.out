@@ -1,0 +1,28 @@
+Finished computing initial states: 1 distinct state generated.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to check if the value:
+0
+is an element of the integer 7
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ door = 0
+/\ log = <<>>
+
+State 2: <Idle line 10, col 9 to line 10, col 31 of module step_error_fairness_error>
+/\ door = 0
+/\ log = <<>>
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 11, column 77 to line 11, column 80 in step_error_fairness_error
+1. Line 9, column 9 to line 9, column 39 in step_error_fairness_error
+2. Line 9, column 9 to line 9, column 17 in step_error_fairness_error
+3. Line 9, column 22 to line 9, column 39 in step_error_fairness_error
+4. Line 9, column 29 to line 9, column 39 in step_error_fairness_error
+
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 255

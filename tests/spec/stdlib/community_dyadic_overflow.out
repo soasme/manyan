@@ -1,0 +1,18 @@
+Error: Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.Value tlc2.overrides.DyadicRationals.reduce(tlc2.value.impl.Value),
+but it produced the following error:
+overflow: gcd(-2,147,483,648, 0) is 2^31
+While working on the initial state:
+a = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 6, column 13 in community_dyadic_overflow
+1. Line 8, column 9 to line 8, column 58 in community_dyadic_overflow
+2. Line 8, column 9 to line 8, column 54 in community_dyadic_overflow
+3. Line 8, column 9 to line 8, column 50 in community_dyadic_overflow
+4. Line 12, column 12 to line 12, column 53 in DyadicRationals
+
+1 states generated, 1 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

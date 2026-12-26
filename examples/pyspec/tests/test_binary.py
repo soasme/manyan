@@ -9,8 +9,11 @@ from pathlib import Path
 
 import pytest
 
+import manyan
+
 from manyan_pyspec import model_of
-from manyan_pyspec.binary import HEADERS, compiled, executable, program
+from manyan_pyspec import binary as binary_module
+from manyan_pyspec.binary import FLAGS, HEADERS, compiled, executable, program
 from test_ports import GRAPHED, PORTS, RUN, SPECS, found
 
 ONE = "DieHard/DieHard"
@@ -75,3 +78,20 @@ def test_a_changed_source_is_compiled_again(tmp_path, monkeypatch):
     (tmp_path / "manyan.h").write_text("/* changed */\n")
     assert compiled(source, compiler, ["-O2"]) not in (first, second)
     assert compiled(source, compiler, ["-O1"]) not in (first, second)
+
+
+def test_links_the_wheels_library(tmp_path, monkeypatch):
+    """With no sources to compile, a build links the libmanyan.a beside the manyan package."""
+    root, wheel = Path(__file__).resolve().parents[3], tmp_path / "manyan"
+    wheel.mkdir()
+    compiler = os.environ.get("CC", "cc")
+    objects = [compiled(root / "manyan.c", compiler, [*FLAGS, "-Dmain=manyan_main"]), compiled(root / "manyan-std.c", compiler, FLAGS)]
+    subprocess.run(["ar", "rcs", wheel / "libmanyan.a", *objects], check=True)
+    for name in HEADERS:
+        shutil.copy(root / name, wheel)
+    c = program(*model_of(SPECS / "DieHard", "DieHard"))
+    monkeypatch.delenv("MANYAN_SRC", raising=False)
+    monkeypatch.setattr(binary_module, "__file__", str(tmp_path / "a/b/c/binary.py"))
+    monkeypatch.setattr(manyan, "__file__", str(wheel / "__init__.py"))
+    executable(c, tmp_path / "spec")
+    assert subprocess.run([tmp_path / "spec"], capture_output=True).returncode == 12

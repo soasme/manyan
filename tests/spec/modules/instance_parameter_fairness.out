@@ -1,0 +1,17 @@
+<<{"north", "south"}, {"north", "south", "isle"}>>
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property ReachesIsle was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+berth = "north"
+
+State 2: <Boat!Sail([north |-> {"south", "isle"}, south |-> {"north"}, isle |-> {"north"}]) line 6, col 1 to line 6, col 63 of module instance_parameter_fairness>
+berth = "south"
+
+Back to state 1: <Boat!Sail([north |-> {"south", "isle"}, south |-> {"north"}, isle |-> {"north"}]) line 6, col 1 to line 6, col 63 of module instance_parameter_fairness>
+
+5 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13

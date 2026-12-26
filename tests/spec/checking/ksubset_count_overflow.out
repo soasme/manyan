@@ -1,0 +1,6 @@
+Error: Evaluating assumption line 4, col 8 to line 4, col 42 of module ksubset_count_overflow failed.
+Attempted to apply the operator overridden by the Java method
+public static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),
+but it produced the following error:
+k=17 and n=34
+exit 10

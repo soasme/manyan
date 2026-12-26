@@ -1,0 +1,22 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Temporal property Never was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+phase = 1
+
+State 2: <Next line 6, col 9 to line 6, col 32 of module nested_temporal_forms>
+phase = 2
+
+State 3: <Next line 6, col 9 to line 6, col 32 of module nested_temporal_forms>
+phase = 3
+
+State 4: <Next line 6, col 9 to line 6, col 32 of module nested_temporal_forms>
+phase = 4
+
+Back to state 1: <Next line 6, col 9 to line 6, col 32 of module nested_temporal_forms>
+
+5 states generated, 4 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 4.
+exit 13
