@@ -15318,6 +15318,16 @@ NATIVE(n_defined) { UNUSED; return NULL; }   /* marks a Def whose native is d->a
 
 static const char *java_class(Value *v);
 
+/* The class of the value TLC keeps of an operator whose body is a numeral
+   or a string, in the operator's place; else NULL, as with -strict (#824). */
+static const char *literal_operator(Value *v) {
+    if (strict || v->kind != V_OPER || v->u.op.table) return NULL;
+    Def *d = v->u.op.def;
+    if (d->replacement) d = d->replacement;
+    if (d->kind != D_OP || d->native || d->value || !d->body) return NULL;
+    return d->body->kind == X_NUM ? "IntValue" : d->body->kind == X_STR ? "StringValue" : NULL;
+}
+
 /* Each argument cast to its parameter's class, as Java invokes TLC's
    method: a StringValue parameter takes only a string; a Value, anything;
    an OpValue, any operator; an Enumerable, any set but those TLC keeps
@@ -15327,8 +15337,9 @@ static void java_cast(const char *java, Value **args, int n) {
     for (int i = 0; p && i < n; i++, p = strchr(p, ',')) {
         const char *t = ++p, *end = t + strcspn(t, ",)");
         if (strncmp(t, "tlc2.value.impl.", 16) || (end - t == 21 && !strncmp(t + 16, "Value", 5))) continue;
-        if (end - t == 23 && !strncmp(t + 16, "OpValue", 7) && args[i]->kind == V_OPER) continue;
-        const char *cls = java_class(args[i]);
+        const char *literal = literal_operator(args[i]);
+        if (end - t == 23 && !strncmp(t + 16, "OpValue", 7) && args[i]->kind == V_OPER && !literal) continue;
+        const char *cls = literal ? literal : java_class(args[i]);
         if (end - t == 26 && !strncmp(t + 16, "Enumerable", 10) && is_set(args[i]) && strcmp(cls, "UserValue")) continue;
         if ((size_t)(end - t - 16) != strlen(cls) || strncmp(t + 16, cls, strlen(cls)))
             fail("Cannot cast tlc2.value.impl.%s to %.*s", cls, (int)(end - t), t);
