@@ -14633,7 +14633,8 @@ static __attribute__((noinline)) Value *ev_union(Expr *e, Ctx c) {
     } else {
         s = eval(x, c);
         hold = s->kind != V_SET || s->made == MADE_HELD;
-        if (s->kind == V_LAZY && s->lazy == L_FILTER) {   /* TLC's SetPredValue, kept as it is until the UNION is used */
+        /* TLC's SetPredValue, or a product of a part that is no set, kept as it is until the UNION is used */
+        if (s->kind == V_LAZY && (s->lazy == L_FILTER || ill_formed(s))) {
             Value *u = mk_lazy(L_UNION);
             u->u.l.a = s;
             u->u.l.expr = source(e);
