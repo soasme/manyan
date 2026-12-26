@@ -36128,8 +36128,8 @@ static void use_parts(Def *d, Part *parts, int n) {
         int name = parts[i].name;
         if (strict && e->kind == X_TEXISTS) {
             hidden_props = xrealloc(hidden_props, sizeof(Hidden) * (size_t)(nhidden_props + 1));
-            hidden_props[nhidden_props] = (Hidden){.name = name};
-            use_hidden(d, &hidden_props[nhidden_props++], e, call, c, name);
+            hidden_props[nhidden_props] = (Hidden){.name = d->name};   /* the PROPERTY's, not an operator's it calls */
+            use_hidden(d, &hidden_props[nhidden_props++], e, call, c, d->name);
             continue;
         }
         int level = level_in_bound(in_instance(call, e), c);   /* TLC's getLevelBound */
