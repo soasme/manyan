@@ -212,3 +212,7 @@ OpenConstraint
 OverrideOp
 OverrideOpInst
 FcnLazyOps
+InstLocal
+InstLocalHidden
+InstLocalNest
+InstLocalNestHidden
