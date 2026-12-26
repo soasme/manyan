@@ -14859,7 +14859,11 @@ static Value *fcnset_of(Expr *e, Ctx c) {
     s->u.l.expr = source(e);
     s->u.l.a = eval(e->args[0], c);
     s->u.l.b = eval(e->args[1], c);
-    if (!is_set(s->u.l.a) || !is_set(s->u.l.b)) fail_at(e, "Attempted to construct a set of functions with a non-set.");
+    if (!is_set(s->u.l.a) || !is_set(s->u.l.b)) {
+        /* as TLC, which never asks the range of an empty domain's */
+        if (!is_set(s->u.l.a) || set_size(s->u.l.a) != 0) fail_at(e, "Attempted to construct a set of functions with a non-set.");
+        s->u.l.b = mk_set(0);
+    }
     return s;
 }
 
