@@ -1,0 +1,4 @@
+Error: TLC can't handle real numbers.
+1.5
+Manyan: this is a real number, legal TLA+ that neither the check nor manyan-sem computes with: model it with integers.
+exit 151

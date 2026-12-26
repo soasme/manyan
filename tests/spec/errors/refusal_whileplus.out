@@ -1,0 +1,3 @@
+Error: TLC cannot handle the temporal formula line 9, col 6 to line 9, col 29 of module refusal_whileplus
+Manyan: this is an assumption/guarantee formula -+-> of a form -strict does not check (docs/strict.md).
+exit 255
