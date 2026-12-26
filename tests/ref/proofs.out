@@ -43,8 +43,8 @@ deadlock proved as written
 Ungen
 deadlock proved as written
 Partial
-invariant Inv proved as written
-deadlock proved as written
+invariant Inv not proved: manyan-sem model says unknown: states TLA⁺ leaves open (a function applied outside its domain)
+deadlock not proved: manyan-sem model says unknown: states TLA⁺ leaves open (a function applied outside its domain)
 NoExt
 undefined: -, an operator of Naturals, which NoExt does not extend
 Stutter
@@ -114,7 +114,7 @@ Flip
 deadlock proved as written
 property P proved as written (tsem, spec)
 Order
-deadlock proved as written
+deadlock not proved: manyan-sem model says unknown: the variable z in a state that does not give it
 PrimedEnabled
 not proved: ENABLED A in the next-state action is not of the fragment
 Undecided
@@ -134,14 +134,14 @@ assumption 3 proved as written
 assumption 4 proved as written
 AssumeFalse
 assumption 1 proved as written
-deadlock proved as written
+deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
 FunDef
 invariant Inv proved as written
 deadlock proved as written
 InstanceParams
 deadlock proved as written
 InstanceDeclared
-deadlock proved as written
+undefined: I!c, which Tick does not define
 ConstrainedProps
 property Below proved as written where it holds (tsem, spec)
 property NoFour proved as written where it holds (tsem, spec)
@@ -170,13 +170,13 @@ property Avoided proved as written where it holds (tsem, spec)
 property Implied proved as written where it holds (tsem, spec)
 property Chosen proved as written where it holds (tsem, spec)
 OpenEnabled
-invariant Inv proved as written
-deadlock proved as written
+invariant Inv not proved: manyan-sem model says unknown: a state that leaves y with no value
+deadlock not proved: manyan-sem model says unknown: a state that leaves y with no value
 UnboundKept
-deadlock proved as written
+undefined: c, which UnboundKept does not define
 AssumeNamedFalse
 assumption 1 proved as written
-deadlock proved as written
+deadlock not proved: an assumption is FALSE, so manyan-sem model answers no more
 Keeps
 deadlock proved as written
 OverrideIn
@@ -237,7 +237,7 @@ SubstConst
 not proved: the substitution D <- K is not of the fragment
 Unbounded
 invariant Inv proved as written
-deadlock proved as written
+deadlock not proved: manyan-sem model cuts its search short and does not answer it
 UnboundedDeadlock
 deadlock proved as written
 Parts
@@ -274,7 +274,7 @@ property P proved as written (tsem, spec)
 property Q proved as written (tsem, spec)
 OpenProperty
 invariant Inv proved as written
-property P proved as written (tsem, spec)
+property P not proved: manyan-sem model says unknown: an outcome that rests on what TLA⁺ leaves open (= between values of different kinds)
 OverStd
 unknown: [OverStdLib] Nat in the configuration, where Nat may be an operator of a standard module OverStdLib uses
 Library
@@ -742,3 +742,14 @@ assumption 1 not proved: I!Helper(1) is not of the fragment
 OpArgHigher
 invariant Inv proved as written
 property Moves proved as written (tsem, spec)
+UndefInstName
+undefined: K!Nope, which UndefN does not define
+UndefName
+undefined: Nope, which UndefName does not define
+UnansweredAssume
+assumption 1 proved as written
+assumption 2 not proved: manyan-sem model says unknown: CHOOSE among several values: that is the choice function's
+RecLocal
+assumption 1 not proved: Sum(3) is not of the fragment
+RecLocalInst
+assumption 1 not proved: I!Sum(3) is not of the fragment
