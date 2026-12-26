@@ -52,6 +52,7 @@ import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
+import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -375,5 +376,10 @@ namespace Manyanlib.Ref
 -- not of the fragment too; `While.solve` answers so where `While.check` has no answer.
 #assert_axioms While.propertyHolds_true Spec.Model.model_whilePlus_of_property
 #assert_axioms Spec.Model.scopeOf_post Spec.Model.scopeOf_withOp
+-- A function ref keeps unevaluated, `[x \in S |-> e]` over a set not enumerated, stands for the function in every model, applied,
+-- under `DOMAIN`, `EXCEPT`ed and `=` (`Manyanlib/Ref/Spec/FcnLazy.lean`).
+#assert_axioms Spec.Model.fcn_lazyRep Spec.Model.fcn_eval_rep Spec.Model.LazyFcnRep.app Spec.Model.FcnValRep.app
+#assert_axioms Spec.Model.strict1_domain_fcnValRep Spec.Model.update_lazyFcn
+#assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 
 end Manyanlib.Ref
