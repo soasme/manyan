@@ -1,0 +1,31 @@
+# The language packages' own -backend commands against manyan's (#1013).
+name: bindings
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ["crates/**", "manyan.c", "tests/backends.py", "tests/backends_parity.py", ".github/workflows/bindings.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cc -O2 -w manyan.c manyan-std.c -lm -lpthread -o manyan
+      - run: cargo build --manifest-path crates/Cargo.toml -p manyan --features backend --example backend
+      - run: python3 tests/backends.py --binding crates/target/debug/examples/backend
+      - run: python3 tests/backends_parity.py ./manyan crates/target/debug/examples/backend

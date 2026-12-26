@@ -16,6 +16,8 @@ use std::time::Duration;
 
 use manyan_sys as sys;
 
+#[cfg(all(feature = "backend", unix))]
+pub mod backend;
 mod ir;
 pub use ir::{Binder, Ir, Location, Node, Op, Statement, Step};
 
