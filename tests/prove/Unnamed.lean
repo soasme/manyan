@@ -360,7 +360,7 @@ set_option maxHeartbeats 9000000 in
 theorem Even_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Even_qed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | tla_capped (intro s t; have := (Even_1 M c h hA) s t; tla []) | sorry
+  first | tla_bounded 4000000 (tla []) | (intro s t; have := (Even_1 M c h hA) s t; tla_bounded 200000 (tla [])) | sorry
 
 /-- Even, of its steps, in the module's definitions. -/
 theorem Even_steps {U : Type} (M : Model U) (c : Consts U)

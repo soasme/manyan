@@ -2056,11 +2056,13 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
           -- bounded: running out of heartbeats leaves the step open, no error of the file
           let tla := s!"tla_bounded 4000000 (tla [{lookups}])"
-          let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
-          -- last, so that only a step none of the others closes rests on them, and
-      -- capped, for it mostly tries steps that stay open
-          let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
-          s!" := by\n  first | {tla}{again}{later} | sorry\n"
+          -- one more, with every fact at the goal's two states: what the facts cited, a late
+          -- one and its definitions too; less long for late ones alone, which mostly try
+          -- steps that stay open
+          let bound := if inst.isEmpty then 200000 else 4000000
+          let again := if inst.isEmpty && lates.isEmpty then "" else
+            s!" | (intro s t; {inst}{lates}tla_bounded {bound} (tla [{unfolding}]))"
+          s!" := by\n  first | {tla}{again} | sorry\n"
       let cites := cites.filter fun f => !late.contains f || namesFact body f
       let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
         | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
