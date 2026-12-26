@@ -1,0 +1,15 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Successor state is not completely specified by action Move of the next-state relation. The following variable is not defined: p.
+
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ p = 5
+/\ q = 5
+
+State 2: <Move line 7, col 27 to line 7, col 90 of module incomplete_rerun_actions>
+/\ p = null
+/\ q = 6
+
+2 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75

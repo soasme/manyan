@@ -14,6 +14,8 @@ Unreleased:
   .../store` (#791).
 - A constant past 64 bits without -strict printed TLC's crash; it now says the
   number is past TLC's integers and -strict reads it (#296).
+- After an incompletely specified successor, a later action's Assert or Print
+  ran as the behavior was rebuilt, where TLC stops at the successor's own (#436).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it

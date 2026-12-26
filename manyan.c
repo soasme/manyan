@@ -20716,6 +20716,7 @@ static int sim_stopped;   /* TLC's simulator stopped by an exception, or a viola
 static int64_t replay_nexts;   /* the successors of the action replayed */
 static Value ***replay_steps;  /* if replay_keeping, the successors up to the one sought */
 static int nreplay_steps, replay_keeping;
+static int replay_last;        /* the last action replayed, of a successor not completely specified; 0 for all */
 static int replay_emit(void) {
     int complete = 1;
     for (int i = 0; i < nvars && complete; i++) complete = gen_target[i] != NULL;
@@ -20840,7 +20841,7 @@ static int replay_to(Value **from, uint64_t fp, int find, int64_t level) {
         gen(init_expr, root_ctx, NULL);
     }
     int action = -1;
-    for (int a = 0; from && a < nactions && !replay_found; a++) {
+    for (int a = 0; from && a < nactions && !replay_found && !(replay_last && a > replay_last - 1); a++) {
         gen_init = 0;
         cur_state = from;
         memset(st, 0, sizeof(Value *) * (size_t)nvars);
@@ -20863,7 +20864,10 @@ static int replay(Value **from, Value **to, int64_t level) {
     /* A successor not completely specified is no state to find. */
     int find = to != NULL;
     for (int i = 0; i < nvars && find; i++) find = to[i] != NULL;
+    /* TLC runs the actions as far as the one a successor not completely specified is of */
+    replay_last = from && to && !find ? cur_action + 1 : 0;
     int action = replay_to(from, find ? fingerprint(to, level + 1) : 0, find, level);
+    replay_last = 0;
     if (!replay_found) replay_match = to;
     return action;
 }
@@ -50634,7 +50638,7 @@ static void reset_check(void) {
     Z(ioff); Z(own_interned); Z(intern_region); Z(intern_frozen); Z(intern_region_used);
     Z(intern_region_size); Z(enc_tries); Z(enc_saved); Z(enc_whole); Z(enc_last); Z(enc_last_resets);
     Z(enc_last_id); Z(add_one); Z(expanded); Z(view_trace); Z(cur_action); Z(replay_target); Z(replay_fp);
-    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
+    Z(replay_found); Z(replay_match); Z(replay_checks); Z(replay_counting); Z(replay_violated); Z(dfid_outside); Z(replay_invariant); Z(replay_action); Z(replay_nexts); Z(replay_steps); Z(nreplay_steps); Z(replay_keeping); Z(replay_last); Z(replay_dumped); Z(replay_fresh); Z(replay_queued); Z(live_init_failed); Z(live_init_fp); Z(init_seq); Z(ninit_seq); Z(diff_trace); Z(alias_name);
     Z(shown_record); Z(shown_state); Z(numbered_text); Z(trace_failure); Z(trace_failure_own); Z(trace_failure_code);
     Z(trace_failure_java); Z(posts); Z(nposts); Z(possibles); Z(npossibles); Z(possible_counts); Z(possibles_before);
     Z(expanding_depth); Z(expanding_state); Z(succ); Z(succ_count); Z(violation); Z(error_check);
