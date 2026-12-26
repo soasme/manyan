@@ -12,6 +12,7 @@ import Manyanlib.Ref.Spec.Inline
 import Manyanlib.Ref.Spec.Prune
 import Manyanlib.Ref.Spec.Splice
 import Manyanlib.Ref.Spec.Try
+import Manyanlib.Ref.Spec.Agree
 -- imported by the files of `manyan-sem prove`; not by Proof.lean, whose importers index a `trace[..]`
 import Manyanlib.Ref.Spec.OpenOnError
 import Manyanlib.Ref.Sound
@@ -300,6 +301,8 @@ namespace Manyanlib.Ref
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_splice
 -- §17.8 pinned: an instantiated module's `ENABLED` has primed variables apart from an argument's
 #assert_axioms Manyanlib.Ref.Spec.Model.modSem_try
+-- ref reads an instance's marked `ENABLED` as the twin's (`twinAgrees` checks the texts agree)
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_unmark Manyanlib.Ref.Spec.Model.agrees_tryN
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF
 #assert_axioms Spec.Model.worldVal?_sound Spec.Model.scopeOf_substConsts
 #assert_axioms Spec.Model.scopeOf_overConsts Spec.Model.scopeOf_writtenConsts
