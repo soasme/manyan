@@ -782,6 +782,7 @@ static int in_worker;   /* this process expands states for the search: it change
 static int as_worker;   /* expanding a state, as a worker of TLC: the search is worker 0, the process forked i is i + 1 */
 static int exit_requested;   /* TLCSet("exit", TRUE) */
 static const char *dist_port;   /* -coordinator PORT: workers on other machines may join the search */
+static int fp_width;            /* -fpwidth, which only the executable has: ManyanOptions takes no more fields (tests/abi.c) */
 static int dist_remote;         /* this process is such a worker (-join) */
 static int dist_workers;        /* there, the coordinator's -workers, which TLCGet("config").worker gives */
 static int dist_frozen;         /* and expands states: a string it has not is the search's to make */
@@ -19897,15 +19898,38 @@ static int nfp_runs;
 static char *fp_paths[FP_RUNS];  /* the runs' files, each in use by one run or none */
 static int fp_gen;            /* the spills, as workers forked before do not see them */
 
+/* -fpwidth: a state's fingerprint in the set is wider than its 64 bits by
+   fp_more words of 32 bits, of TLC's fingerprint of it, which is of
+   another function. They are kept by state, and read only where the 64
+   bits agree. */
+static int fp_more;   /* 0, 1 or 2 */
+static uint32_t *fp_wide;
+static int capfp_wide;
+
+static void wide_fp(Value **st, int64_t level, uint32_t w[2]) {
+    Region *r = region_open();
+    uint64_t fp = tlc_state_fp(st, level);
+    region_close(r);
+    w[0] = (uint32_t)fp, w[1] = (uint32_t)(fp >> 32);
+}
+
+/* Whether state s, whose 64 bits are those of st, is st by the further
+   bits too. */
+static int same_wide(int s, Value **st, int64_t level) {
+    uint32_t w[2];
+    wide_fp(st, level, w);
+    return !memcmp(fp_wide + (size_t)s * (size_t)fp_more, w, sizeof *w * (size_t)fp_more);
+}
+
 /* The fingerprint of a state in the table. */
 static inline uint64_t table_fp(int s) { return fp_recent ? fp_recent[s - fp_spilled] : state_fp(s); }
 
-static int fp_find_run(const FpRun *r, uint64_t fp) {
+static int fp_find_run(const FpRun *r, uint64_t fp, Value **st, int64_t level) {
     if (fp < r->firsts[0]) return -1;
-    int lo = 0, hi = (r->n + FP_BLOCK - 1) / FP_BLOCK;   /* the last block that starts at or before fp */
+    int lo = 0, hi = (r->n + FP_BLOCK - 1) / FP_BLOCK;   /* the last block that starts before fp, or the first */
     while (hi - lo > 1) {
         int mid = (lo + hi) / 2;
-        if (r->firsts[mid] <= fp) lo = mid; else hi = mid;
+        if (r->firsts[mid] < fp) lo = mid; else hi = mid;
     }
     const FpEntry *e = r->e + (size_t)lo * FP_BLOCK;
     int n = r->n - lo * FP_BLOCK < FP_BLOCK ? r->n - lo * FP_BLOCK : FP_BLOCK;
@@ -19913,18 +19937,31 @@ static int fp_find_run(const FpRun *r, uint64_t fp) {
         int mid = (lo + hi) / 2;
         if (e[mid].fp < fp) lo = mid + 1; else hi = mid;
     }
-    return lo < n && e[lo].fp == fp ? (int)e[lo].state : -1;
+    for (int i = (int)(e - r->e) + lo; i < r->n && r->e[i].fp == fp; i++)   /* one, but with -fpwidth */
+        if (!fp_more || same_wide((int)r->e[i].state, st, level)) return (int)r->e[i].state;
+    return -1;
 }
 
-static int fp_find(uint64_t fp) {
+/* fp_find; wide: whether -fpwidth. Each of the two is compiled for itself,
+   as the further bits' cost the search without them would pay. */
+static inline __attribute__((always_inline)) int fp_probe(uint64_t fp, Value **st, int64_t level, int wide) {
     if (!fp_size) return -1;
     for (int j = (int)(fp & (uint64_t)(fp_size - 1)); fp_table[j].state; j = (j + 1) & (fp_size - 1))
-        if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp) return FP_INDEX(fp_table[j].state);
+        if (fp_table[j].state >> 30 == fp >> 62 && table_fp(FP_INDEX(fp_table[j].state)) == fp &&
+            (!wide || same_wide(FP_INDEX(fp_table[j].state), st, level)))
+            return FP_INDEX(fp_table[j].state);
     for (int r = nfp_runs - 1; r >= 0; r--) {   /* the latest first: a state's successors are mostly of the levels near it */
-        int s = fp_find_run(&fp_runs[r], fp);
+        int s = fp_find_run(&fp_runs[r], fp, st, level);
         if (s >= 0) return s;
     }
     return -1;
+}
+
+static __attribute__((noinline)) int fp_find_wide(uint64_t fp, Value **st, int64_t level) { return fp_probe(fp, st, level, 1); }
+
+/* The state st, at level, of fingerprint fp, or -1. */
+static int fp_find(uint64_t fp, Value **st, int64_t level) {
+    return __builtin_expect(fp_more != 0, 0) ? fp_find_wide(fp, st, level) : fp_probe(fp, NULL, 0, 0);
 }
 
 /* Asks for what fp_find(fp) reads first: its slot; with record, the slot
@@ -20591,15 +20628,24 @@ static int mixed_range(Value *v) {
 }
 static int sym_compares;   /* such a value was permuted: the states are compared too, as TLC */
 
+/* The tests' build keeps MANYAN_FP_BITS bits of what a state's fingerprint
+   hashes to, so that states collide at a size a test can run
+   (tests/fpwidth.py). No other build may. */
+#ifdef MANYAN_FP_BITS
+static uint64_t cut_fp(uint64_t h) { return fmix(h >> (64 - MANYAN_FP_BITS)); }
+#else
+static inline uint64_t cut_fp(uint64_t h) { return h; }
+#endif
+
 static uint64_t fingerprint(Value **st, int64_t level) {
     if (view_expr) {
         Value **least = nsymmetry ? least_permutation(st) : st;
-        return value_hash(view_of(least, view_level(least, st, level)));
+        return cut_fp(value_hash(view_of(least, view_level(least, st, level))));
     }
     uint64_t h = 0;
     if (!nsymmetry) {
         for (int i = 0; i < nvars; i++) h = fmix(h + elem_hash(st[i]));
-        return h;
+        return cut_fp(h);
     }
     /* The least fingerprint of the state's permutations. A successor shares
        most of its values with its state's: each variable's fp_last value and
@@ -20633,7 +20679,7 @@ static uint64_t fingerprint(Value **st, int64_t level) {
     uint64_t best = fp_fps[0];
     for (int p = 1; p < nsymmetry; p++) if (fp_fps[p] < best) best = fp_fps[p];
     if (sym_compares) least_permutation(st);   /* for its error */
-    return best;
+    return cut_fp(best);
 }
 
 static int states_mapped;  /* the records are mapped once, as many as the search can hold */
@@ -20652,6 +20698,19 @@ static void edges_cover(int s) {
     state_edges = xrealloc(state_edges, sizeof(Edges) * (size_t)n);
     memset(state_edges + capedges, 0, sizeof(Edges) * (size_t)(n - capedges));
     capedges = n;
+}
+
+/* The further bits of the new state s, which is st. */
+static void keep_wide(int s, Value **st, int64_t level) {
+    if (!fp_more) return;
+    if (s >= capfp_wide) {   /* with -metadir in a file, as the states */
+        size_t one = sizeof *fp_wide * (size_t)fp_more;
+        if (!fp_wide && (fp_wide = backed("fp_wide", one * (size_t)MAX_STATES))) capfp_wide = MAX_STATES;
+        else capfp_wide = capfp_wide ? 2 * capfp_wide : 1024, fp_wide = xrealloc(fp_wide, one * (size_t)capfp_wide);
+    }
+    uint32_t w[2];
+    wide_fp(st, level, w);
+    memcpy(fp_wide + (size_t)s * (size_t)fp_more, w, sizeof *w * (size_t)fp_more);
 }
 
 /* A new state, encoded at off in the store. */
@@ -20845,7 +20904,9 @@ static int add_state(Value **st, uint64_t fp, int parent, int action, int depth)
     if (layout_checking) layout_check(st);
     add_one.n = 0;
     encode_state(&add_one, st);
-    return add_record(store_put(add_one.s, add_one.n), fp, parent, action, depth);
+    int s = add_record(store_put(add_one.s, add_one.n), fp, parent, action, depth);
+    keep_wide(s, st, depth);
+    return s;
 }
 
 /* ---------------------------------------------------------------- reporting */
@@ -21025,7 +21086,7 @@ static int replay_emit(void) {
                      check_actions(action_constraints, naction_constraints, cur_state, gen_target) < 0;
         if (inside) {
             uint64_t fp = fingerprint(gen_target, cur_level + 1);
-            int seen = fp_find(fp) >= 0;
+            int seen = fp_find(fp, gen_target, cur_level + 1) >= 0;
             for (int i = 0; i < replay_fresh && !seen; i++) seen = replay_fps[i] == fp;
             /* TLC writes the steps its replay finds, but those it wrote before the error */
             if (dump_file && replay_dumped++ >= 0) {
@@ -27897,7 +27958,7 @@ static uint64_t ly_fp(int j) {
         } else eh = ly_hash(layouts[i], v, &at, &x);
         h = fmix(h + eh);
     }
-    return h;
+    return cut_fp(h);
 }
 
 /* Successor j's values. */
@@ -28095,7 +28156,7 @@ static int ly_expand(int idx, int a) {
         uint64_t fp = ly_fp(j);
         /* As next_emit: each step's action properties, whatever it reaches */
         int steps = !counted || !naction_props || ly_checks(j, checks, checks + naction_props, 1) == 1;
-        int found = counted && steps ? fp_find(fp) : -1;
+        int found = counted && steps ? fp_find(fp, NULL, 0) : -1;   /* no layouts with -fpwidth */
         if (found >= 0) {
             if (ntemporal_props) add_edge(expanding, found, cur_action);
             succ_count++, generated++, violation_fresh = 0;
@@ -28512,7 +28573,7 @@ static int init_emit(void) {
     error_state = st;
     uint64_t fp = fingerprint(st, cur_level + 1);
     error_state = NULL;
-    if (fp_find(fp) >= 0) {   /* replaying Init, TLC checks a state seen again */
+    if (fp_find(fp, st, 1) >= 0) {   /* replaying Init, TLC checks a state seen again */
         if (!live_init_failed || !keep_going) return 0;
         violation = check_initial(st);
         return violation != 0;
@@ -28545,7 +28606,7 @@ NATIVE(n_picksuccessor) {
     int complete = next_state != NULL;
     for (int i = 0; complete && i < nvars; i++) complete = next_state[i] != NULL;
     uint64_t fp = complete && !simulating ? fingerprint(next_state, cur_level + 1) : 0;
-    if (complete && !simulating && (fp_find(fp) >= 0 || picked_seen(fp))) return TRUEV;   /* in the model already */
+    if (complete && !simulating && (fp_find(fp, next_state, cur_level + 1) >= 0 || picked_seen(fp))) return TRUEV;   /* in the model already */
     Value *g = eval(call->args[0], c);
     if (g->kind != V_BOOL)
         fail("In evaluating TLCExt!PickSuccessor, a non-boolean expression (%s) was used as the condition of an IF.\n%s",
@@ -28864,7 +28925,7 @@ static int next_emit(void) {
     int by_fp = !view_expr && !nsymmetry && coverage < 0 && !tracking;
     step_known = have_fp && by_fp, step_fp = fp;
     if (have_fp) {
-        int found = fp_find(fp);
+        int found = fp_find(fp, st, cur_level + 1);
         if (found >= 0) {
             if (ntemporal_props) add_edge(expanding, found, cur_action);
             if (dump_file) dump_edge(expanding, state_fp(found), cur_action);
@@ -28899,7 +28960,7 @@ static int next_emit(void) {
         fingerprinting = 0;
         step_known = by_fp, step_fp = fp;
     }
-    int found = fp_find(fp);
+    int found = fp_find(fp, st, cur_level + 1);
     if (found < 0 && npicked_explored && picked_seen(fp)) {   /* seen, as PickSuccessor marked it */
         if (dump_file) dump_edge(expanding, fp, cur_action);
         return action_violated(st);
@@ -30447,7 +30508,7 @@ static int worker_emit(void) {
         (gen_init || check_actions(action_constraints, naction_constraints, cur_state, succ) < 0)) {
         uint64_t fp = emit_fp_known ? emit_fp : fingerprint(succ, cur_level + 1);   /* fast_emit's */
         if (!fp || (!gen_init && check_actions(action_props, naction_props, cur_state, succ) >= 0)) { w_clean = 0; return 1; }
-        f.seen = fp_find(fp);
+        f.seen = fp_find(fp, NULL, 0);
         if (f.seen < 0) {
             int made = 0;
             Claim *c = claim(fp, &made);
@@ -30782,7 +30843,7 @@ static void merge_found(int parent, const Found *f, int nfound) {
             /* New this level: merged already, or added by the search itself. */
             Claim *c = &claims[CLAIM - found];
             if (c->merged <= 0 && npicked_explored && picked_seen(c->key)) continue;   /* the search marked it explored meanwhile */
-            if ((found = c->merged - 1) < 0 && (found = fp_find(c->key)) < 0) {
+            if ((found = c->merged - 1) < 0 && (found = fp_find(c->key, NULL, 0)) < 0) {
                 int depth = parent < 0 ? 1 : state_depth(parent) + 1;
                 found = add_record(c->loc, c->key, parent, f[k].action, depth);
                 if (depth > max_depth) max_depth = depth;
@@ -31311,7 +31372,7 @@ static int dist_merge(int first, int end, const Buf *r) {
             uint32_t len = dist_get32(&p);
             const char *bytes = p;
             p += len;
-            if (fp_find(fp) >= 0 || (npicked_explored && picked_seen(fp))) continue;   /* an earlier batch's, or seen as PickSuccessor marked it */
+            if (fp_find(fp, NULL, 0) >= 0 || (npicked_explored && picked_seen(fp))) continue;   /* an earlier batch's, or seen as PickSuccessor marked it */
             dist_verify(bytes, fp, depth);
             add_record(store_put(bytes, len), fp, idx, action, depth);
             if (depth > max_depth) max_depth = depth;
@@ -32384,7 +32445,7 @@ static int dfid_expand(int s, int pos) {
             dfid_outside = check_list(constraints, nconstraints, t) >= 0 || check_actions(action_constraints, naction_constraints, cur_state, t) >= 0;
             if (!dfid_outside) {
                 uint64_t fp = fingerprint(t, cur_level + 1);
-                int found = fp_find(fp);
+                int found = fp_find(fp, NULL, 0);
                 if (found >= 0) status = dfid_status[found];
                 else {
                     found = add_state(t, fp, s, a, 1);
@@ -32565,11 +32626,15 @@ static int search(void) {
         fputs("manyan: -checkpoint and -recover keep not what -continue found\n", stderr);
         return MANYAN_ERROR;
     }
-    if (dump_file || (coverage >= 0 && (nsymmetry || view_expr || keep_going))) nworkers = 1;   /* where a worker may count a state's coverage twice */
+    if (fp_more && (dfid_max >= 0 || checkpoint_minutes || recover_from)) {
+        fputs("manyan: -fpwidth is not for -dfid, -checkpoint or -recover\n", stderr);
+        return MANYAN_ERROR;
+    }
+    if (fp_more || dump_file || (coverage >= 0 && (nsymmetry || view_expr || keep_going))) nworkers = 1;   /* where a worker may count a state's coverage twice */
     if (tlc_nworkers > 1 && nworkers == 1)
-        one_process(!FORKS ? "a build that cannot fork" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW");
+        one_process(!FORKS ? "a build that cannot fork" : fp_more ? "-fpwidth" : dump_file ? "-dump" : keep_going ? "-coverage and -continue" : "-coverage and SYMMETRY or VIEW");
     if (dist_port) {
-        const char *why = ntemporal_props ? "temporal properties" : coverage >= 0 ? "-coverage" : dump_file ? "-dump" : dfid_max >= 0 ? "-dfid"
+        const char *why = fp_more ? "-fpwidth" : ntemporal_props ? "temporal properties" : coverage >= 0 ? "-coverage" : dump_file ? "-dump" : dfid_max >= 0 ? "-dfid"
                         : validating ? "-validateTrace"
                         : npossibles ? "_POSSIBLE predicates" : layout_store || layout_lowering ? "MANYAN_LAYOUT"
                         : dist_clash ? "two files of one name" : NULL;
@@ -33346,7 +33411,7 @@ static int sim_violates(States *trace) {
     for (int i = 0; i < trace->n; i++) {
         Value **st = trace->a[i];
         uint64_t fp = fingerprint(st, i + 1);
-        int s = fp_find(fp);
+        int s = fp_find(fp, st, i + 1);
         if (s >= 0 && s == prev) continue;
         if (s < 0) s = add_state(st, fp, prev, -1, sim_n + 1), sim_made[s] = st;
         sim_acts[sim_n] = prev < 0 ? STUTTER : trace->act[i];
@@ -38483,7 +38548,7 @@ static int ee_search(void) {
             generate_again(from, a, 1);
             List next = real_found;
             for (int k = 0; k < next.n && !failed; k++) {
-                int t = fp_find(fingerprint((Value **)next.v[k], state_depth(s) + 1));
+                int t = fp_find(fingerprint((Value **)next.v[k], state_depth(s) + 1), (Value **)next.v[k], state_depth(s) + 1);
                 if (t < 0) continue;
                 Value **to = state_values(t);
                 ee.nfound = 0;
@@ -40906,7 +40971,7 @@ static void tlc_again(int g, int s, Value **v, int t, int s0) {
         for (int j = 0; j < found.n; j++) {
             Value **st = (Value **)found.v[j];
             for (int i = 0; i < x->act.n; i++) eval_live(x->act.v[i], v, st);
-            int to = fp_find(fingerprint(st, state_depth(s) + 1));
+            int to = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
             for (int k = 0; k < next.n; k++)
                 if (lits_hold(x->tab[next.v[k]], st) && to >= 0 && tlc_meets(g, to, next.v[k]) && to <= s0) tlc_again(g, to, st, next.v[k], s0);
         }
@@ -40975,7 +41040,7 @@ static int tlc_real_succ(int s) {
         for (int i = 0; i < c && !dup[c]; i++) dup[c] = same[i] == h;
         self |= h == key;
         fps[c] = tlc_state_fp(st, state_depth(s) + 1);
-        at[c++] = fp_find(fingerprint(st, state_depth(s) + 1));
+        at[c++] = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
     }
     v[c] = state_values(s), at[c] = s;
     int len = 16 * print_mult;
@@ -41171,7 +41236,7 @@ static void variant_expand(Variant *v) {
     Value ***st = xmalloc(sizeof(Value **) * (size_t)(n + 1));
     for (int j = 0; j < n; j++) {
         Value **found = (Value **)real_found.v[j];
-        to[j] = fp_find(fingerprint(found, state_depth(v->state) + 1));
+        to[j] = fp_find(fingerprint(found, state_depth(v->state) + 1), found, state_depth(v->state) + 1);
         st[j] = NULL;
         uint64_t key = state_key(found);
         if (to[j] < 0 || key == state_key(state_values(to[j]))) continue;
@@ -42155,7 +42220,7 @@ static int view_hides(void) {
         generate_again(state_values(s), 0, nactions);
         for (int k = 0; k < real_found.n && !hides; k++) {
             Value **st = (Value **)real_found.v[k];
-            int to = fp_find(fingerprint(st, state_depth(s) + 1));
+            int to = fp_find(fingerprint(st, state_depth(s) + 1), st, state_depth(s) + 1);
             hides = to < 0 || state_key(st) != state_key(state_values(to));
         }
         region_close(region);
@@ -51019,7 +51084,7 @@ static void reset_check(void) {
     Z(cdot_from); Z(cdot_emit); Z(enabled_out); Z(enabled_now); Z(prime_inst); Z(enabled_seen); Z(actions); Z(nactions); Z(split_call); Z(index_hash);
     Z(memos); Z(nmemos); Z(capmemos); Z(vmemos); Z(vmemo_arena); Z(unfingerprintable); Z(decoded_ids); Z(ndecoded_ids);
     Z(decoding_ids); Z(states); Z(level_at); Z(nlevels); Z(caplevels); Z(state_edges); Z(capedges);
-    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
+    Z(nstates); Z(capstates); Z(store); Z(vals); Z(queue_only); Z(gone_states); Z(gone_low); Z(gone_high); Z(recovered_states); Z(fp_more); Z(fp_wide); Z(capfp_wide); Z(fp_table); Z(fp_size); Z(fp_cap); Z(fp_spilled); Z(fp_recent); Z(fp_runs); Z(nfp_runs); Z(fp_paths); Z(fp_gen); Z(forked_fp_gen); Z(fp_mapped); Z(fp_region);
     Z(fp_region_used); Z(fp_region_size); Z(init_expr); Z(next_expr); Z(init_name); Z(init_where);
     Z(init_names); Z(ninits); Z(init_wheres); Z(root_ctx); Z(invariants); Z(implied_inits); Z(constraints);
     Z(action_constraints); Z(action_props); Z(temporal_props); Z(ninvariants); Z(nimplied_inits); Z(hidden_props); Z(nhidden_props); Z(ee); Z(quiet_unchanged); Z(vac_gen); Z(vac_implies); Z(vacuums); Z(nvacuums); Z(capvacuums);
@@ -51320,6 +51385,7 @@ static int check_model(const ManyanOptions *o) {
     }
 #endif
     checkpoint_minutes = o->checkpoint, checkpoint_gzip = o->gzip, recover_from = o->recover;
+    fp_more = fp_width > 64 ? (fp_width - 64) / 32 : 0;
     for (const char *const *p = o->properties; p && *p; p++) {
         const char *eq = strchr(*p, '=');
         if (!eq) { fprintf(stderr, "manyan: property %s needs =\n", *p); return MANYAN_ERROR; }
@@ -51529,7 +51595,7 @@ static int check_model(const ManyanOptions *o) {
     const char *ly = getenv("MANYAN_LAYOUT");
     if (ly && !strcmp(ly, "print")) { layout_report(); return MANYAN_OK; }
     if (ly && !strcmp(ly, "check")) layout_infer(), layout_checking = 1;
-    if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate) {
+    if (ly && (!strcmp(ly, "store") || !strcmp(ly, "lower") || !strcmp(ly, "compare")) && nworkers == 1 && !o->simulate && !fp_more) {
         layout_infer(), layout_store = 1;
         int all = 1;
         for (int i = 0; i < nvars; i++) all &= layouts[i] != NULL;
@@ -52423,7 +52489,7 @@ static int mcp_serve(const char *self) {
 /* The options of the command line argv into o: -1, or the exit status of
    one that checks nothing, as a usage error. */
 static int command_options(int argc, char **argv, ManyanOptions *o) {
-    vacuity = 0;
+    vacuity = fp_width = 0;
     *o = (ManyanOptions){.result = &main_result};
     o->check_deadlock = 1;
     const char **properties = xcalloc((size_t)argc, sizeof(char *));
@@ -52547,6 +52613,11 @@ static int command_options(int argc, char **argv, ManyanOptions *o) {
             long long minutes = integer_arg(argv, &i);
             if (minutes < 0 || minutes > INT32_MAX / 60000) { fprintf(stderr, "manyan: -coverage takes minutes from 0 to %d\n", INT32_MAX / 60000); return MANYAN_ERROR; }
             o->coverage = (int)minutes, o->coverage_given = 1;
+        }
+        else if (!strcmp(argv[i], "-fpwidth") && i + 1 < argc) {
+            const char *n = argv[++i];
+            if (strcmp(n, "64") && strcmp(n, "96") && strcmp(n, "128")) { fprintf(stderr, "manyan: -fpwidth takes 64, 96 or 128, not %s\n", n); return MANYAN_ERROR; }
+            fp_width = atoi(n);
         }
         else if (!strcmp(argv[i], "-fpmem") && i + 1 < argc) {
             char *end, *n = argv[++i];
@@ -53707,7 +53778,7 @@ static BkChecker bk_resolve(const char *dir, const char *name, const char *versi
 
 /* Manyan's own: no other checker has them. */
 static const char *const bk_own[] = {"-coordinator", "-join", "-jit", "-symbolic", "-length", "-cinit", "-max-error", "-run-dir", "-typecheck", "-lint", "-fmt", "-allow-io", "-vacuity",
-    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", NULL};
+    "-strict", "-minimize", "-stack", "-integers", "-validateTrace", "-mcp", "-result", "-timeout", "-memory", "-fpwidth", NULL};
 
 /* Apalache's spelling of what Manyan's flags mean there; "" takes the flag and
    passes nothing, as -symbolic, which Apalache always is. */
