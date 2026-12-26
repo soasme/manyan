@@ -1565,10 +1565,12 @@ What the proofs rest on but do not cover, each checked another way:
   nested instance's arguments, and `WF_` and `SF_` (#898).
   `prove` replaces each instantiated module with its twin first
   (`modSem_twin`), and proves of the result where flattening then renames
-  nothing. What `manyan-sem model` reads of a marked `ENABLED` is proved
-  to be `modSem`'s (`atomIn_eq_modSem`, `join_moves` on `v <- 0`) for a
-  definition without parameters that is the `ENABLED` itself, where its
-  twin reads no marked variable's current value.
+  nothing. `manyan-sem model` marks `ENABLED` instead; `modSem` is proved
+  to mean what its flattening means with each mark read as unmarked
+  (`modSem_eq_unmarked`, `join_try` on `Try(q' = 2)`), and what `atomIn`
+  reads of a marked `ENABLED` is that unmarked one, its parameters given
+  values (`atomIn_eq_twin`). That the evaluator reads a mark so elsewhere,
+  and any verdict theorem over a mark, are not proved (#916).
   Flattening is proved to keep that meaning for a module that, with
   each it extends, has no `LOCAL` definition and no `INSTANCE` but of
   a standard module (`LOCAL INSTANCE Naturals`, as Bags and

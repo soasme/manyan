@@ -1,5 +1,6 @@
 import Manyanlib.Ref.Spec.Join
 import Manyanlib.Ref.Spec.Correct
+import Manyanlib.Ref.Spec.Try
 
 /-! `atomIn_eq_modSem` on `I == INSTANCE N WITH v <- 0`, `Moves == ENABLED (v' # v)`:
 ref's marked reading of `I!Moves` is what it means in the module as written. -/
@@ -64,5 +65,19 @@ theorem join_moves {U : Type _} (M : Model U) (ι : _root_.String → U) (s : Mo
     (by with_unfolding_all rfl) (by decide +kernel) (by decide +kernel) (fun _ _ h => by cases h) rfl
     (hnone _ (by decide) (by decide) (by decide) (by decide)) s
   · rw [ht]; with_unfolding_all exact .tail _ (.head _)
+
+def tryFm : Module := okOr (flattenParts [tryN] tryM [] 2 false) tryM
+def tryFm' : Module := okOr (flattenParts ([tryN].map (twinNamed ["N"] [tryN])) tryM [] 2 false) tryM
+
+/-- ref's flattening does mark here. -/
+theorem try_marked : sameDefs? tryFm.defs (unmarkedDefs tryFm.defs) = false := by decide +kernel
+
+/-- `Goal == Try(q' = 2)`, §17.8's TRUE (`modSem_try`), is what ref's
+flattening of the `Try` example means, its mark read unmarked. -/
+theorem join_try {U : Type _} (M : Model U) :
+    M.modSem [tryN] 2 tryM [] (.name "Goal") = M.sem [] (unmarkedDefs tryFm.defs) (.name "Goal") :=
+  modSem_eq_unmarked (k := 1) (fm' := tryFm') (Γ := []) (chk := false) ["N"] (by decide +kernel)
+    (fun y => .inr ⟨by simp, rfl⟩) (eq_ok_of_isOk tryM (by decide +kernel)) (by decide +kernel)
+    (by decide +kernel)
 
 end Manyanlib.Ref.Spec.Model

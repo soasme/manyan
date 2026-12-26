@@ -13,8 +13,12 @@ no mark. Where the two agree on what a marked `ENABLED`'s twin reads,
 `atomIn` over `fm` is what the definition means in the module as written
 (`atomIn_eq_modSem`).
 
-The theorem is of a definition without parameters whose body is the marked
-`ENABLED` itself. That its twin reads no marked variable's current value
+`modSem_eq_unmarked` is of every expression, over `fm`'s definitions
+unmarked; `atomIn_eq_twin` is that ref reads a marked `ENABLED` as its
+unmarked one, with values for its parameters, and `atomIn_eq_modSem` the
+two of a definition that is one. That ref's evaluator reads a mark so
+elsewhere, under a connective or with an argument left unevaluated, is not
+proved. That its twin reads no marked variable's current value
 (`FrameIn`) is decided (`framed?`). No verdict theorem admits a marked
 `ENABLED`: `AtomE.enabled` is of a `Core` expression.
 -/
@@ -236,6 +240,52 @@ theorem frameIn_of_framed {defs : List (_root_.String × List _root_.String × E
   refine scopeOf_unframed defs [] _ (fun a _ b hab => ?_) h0 hn x (by simpa using hu) v e
   exact AllResp.append hκ preludeScope_frame.1 a b hab
 
+/-- Definitions with each marked `ENABLED $in(a, tup, T)` as `ENABLED T`. -/
+def unmarkedDefs (defs : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  defs.map fun q => (q.1, q.2.1, q.2.2.unmarked)
+
+/-- Where ref's flattening `fm`, unmarked, is the flattening `fm'` of the
+module with its instantiated modules twinned, each expression `e` means in
+the module as written what it means in `fm`'s definitions unmarked: under
+any connective, of any definition and argument, `Try(q' = 2)` of
+`Try(A) == ENABLED (q' = 1 /\ A)` among them. -/
+theorem modSem_eq_unmarked {mods : List Module} {k : _root_.Nat} {m fm fm' : Module} {κ : Scope U}
+    {Γ : List _root_.String} {chk : Bool} (T : List _root_.String)
+    (htw : twins? T mods (k + 1) m = true) (hκ : ValScope κ Γ)
+    (hfl : flattenParts (mods.map (twinNamed T mods)) m [] (k + 1) chk = .ok fm') {e : Expr}
+    (hok : flatOk? (mods.map (twinNamed T mods)) k m fm' fm'.defs Γ e = true)
+    (h : sameDefs? (unmarkedDefs fm.defs) fm'.defs = true) :
+    M.modSem mods (k + 1) m κ e = M.sem κ (unmarkedDefs fm.defs) e := by
+  rw [← modSem_twin T mods (k + 1) m htw, modSem_flatOk hκ hfl hok, sameDefs?_sound h]
+
+/-- ref's reading of a marked `ENABLED`, its parameters bound to the values
+`ρ` gives them, is what the twin's `ENABLED` means in the twinned
+flattening, which is `modSem`'s (`modSem_flatOk`, `modSem_twin`). -/
+theorem atomIn_eq_twin {κ : Scope U} {ι : _root_.String → U}
+    {D D' : List (_root_.String × List _root_.String × Expr)} {ρ : Env}
+    {a tup t : Expr} {xs : List (_root_.String × _root_.String)}
+    (hρ : ∀ p ∈ vals ρ, p.1 ≠ "'")
+    (hl : laterUses? D = true) (hl' : laterUses? D' = true)
+    (hag : agreeOn? D D' (.op "ENABLED" [t]) = true)
+    (hm : enabledMarks (.op "$in" [a, tup, t]) = some (xs, t)) (hxs : ∀ p ∈ xs, marked? p.1 = true)
+    (hF : framed? D t = true) (hκF : AllResp (fun z => marked? z = true) κ) (hκ' : κ.lookup "'" = none)
+    (hE : (M.constScope ι (vals ρ) ++ M.scopeRec (κ ++ M.preludeScope) D).lookup "ENABLED" = none)
+    (s : Moment U) :
+    atomIn M ι κ D ρ (.op "ENABLED" [.op "$in" [a, tup, t]]) s = semIn M ι κ D' ρ (.op "ENABLED" [t]) s := by
+  have hF' : FrameIn (fun z => marked? z = true) (M.constScope ι (vals ρ) ++ M.scopeRec (κ ++ M.preludeScope) D) t := by
+    rw [scopeRec_flat (laterUses?_sound hl)]
+    have hc := constScope_frame (M := M) (ι := ι) (X := fun z => marked? z = true) (vals ρ) hρ
+    exact FrameIn.append (d := t) hc.1 hc.2 (frameIn_of_framed hF hκF hκ') fun _ h _ => h
+  rw [atomIn_unmark hm hxs hF' hE]
+  rw [agreeOn?, Bool.and_eq_true, beq_iff_eq] at hag
+  unfold semIn
+  rw [scopeRec_flat (laterUses?_sound hl), scopeRec_flat (laterUses?_sound hl')]
+  refine congrFun (den_agree _ fun z hz => ?_) s
+  have := scopeOf_differ (M := M) D D' [] (κ ++ M.preludeScope) (κ ++ M.preludeScope) hag.1 (fun _ _ => rfl)
+    z (clean?_sound hag.2 hz)
+  simp only [List.lookup_append, this]
+
 /-- ref's reading of a definition that is an instance's marked `ENABLED` is
 what the definition means in the module as written. -/
 theorem atomIn_eq_modSem {mods : List Module} {k : _root_.Nat} {m fm fm' : Module} {κ : Scope U}
@@ -252,14 +302,10 @@ theorem atomIn_eq_modSem {mods : List Module} {k : _root_.Nat} {m fm fm' : Modul
     (hE : (M.scopeRec (κ ++ M.preludeScope) fm.defs).lookup "ENABLED" = none) (s : Moment U) :
     atomIn M ι κ fm.defs [] (.op "ENABLED" [.op "$in" [a, tup, t]]) s =
       M.modSem mods (k + 1) m κ (.name y) s := by
-  have h0 : M.constScope ι (vals []) ++ M.scopeRec (κ ++ M.preludeScope) fm.defs
-      = M.scopeRec (κ ++ M.preludeScope) fm.defs := by simp [vals, constScope]
-  have hF' : FrameIn (fun z => marked? z = true) (M.scopeRec (κ ++ M.preludeScope) fm.defs) t := by
-    rw [scopeRec_flat (laterUses?_sound hl)]; exact frameIn_of_framed hF hκF hκ'
-  rw [atomIn_unmark hm hxs (by rw [h0]; exact hF') (by rw [h0]; exact hE), ← modSem_twin T mods (k + 1) m htw,
-    modSem_flatOk hκ hfl hok]
+  have h0 : M.constScope ι (vals []) = [] := by simp [vals, constScope]
+  rw [atomIn_eq_twin (D' := fm'.defs) (by simp [vals]) hl hl' hag hm hxs hF hκF hκ' (by rw [h0]; exact hE),
+    ← modSem_twin T mods (k + 1) m htw, modSem_flatOk hκ hfl hok]
   unfold semIn sem
-  rw [h0, den_agreeOn hag (laterUses?_sound hl) (laterUses?_sound hl'), scopeRec_flat (laterUses?_sound hl')]
-  rw [den_name_def hd (laterUses?_sound hl') hnd]
+  rw [h0, List.nil_append, scopeRec_flat (laterUses?_sound hl'), den_name_def hd (laterUses?_sound hl') hnd]
 
 end Manyanlib.Ref.Spec.Model

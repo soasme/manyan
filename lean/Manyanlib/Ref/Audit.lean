@@ -310,6 +310,9 @@ namespace Manyanlib.Ref
 -- what ref reads of an instance's marked `ENABLED` is `modSem`'s, and on `v <- 0`
 #assert_axioms Manyanlib.Ref.Spec.Model.atomIn_eq_modSem
 #assert_axioms Manyanlib.Ref.Spec.Model.join_moves
+#assert_axioms Manyanlib.Ref.Spec.Model.modSem_eq_unmarked
+#assert_axioms Manyanlib.Ref.Spec.Model.atomIn_eq_twin
+#assert_axioms Manyanlib.Ref.Spec.Model.join_try
 #assert_axioms Spec.Model.den_agreeF Spec.Model.scopeOf_relF
 #assert_axioms Spec.Model.worldVal?_sound Spec.Model.scopeOf_substConsts
 #assert_axioms Spec.Model.scopeOf_overConsts Spec.Model.scopeOf_writtenConsts
