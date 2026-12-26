@@ -13,8 +13,8 @@ import sys
 def premises(lean):
     found, on = {}, False
     for line in open(lean):
-        if re.match(r"theorem \w+_(spec|toLtl) ", line):
-            on = True
+        if line.startswith("theorem "):   # a `_spec` of no `∃ f` ends at the next theorem
+            on = bool(re.match(r"theorem \w+_(spec|toLtl) ", line))
         h = re.match(r"    \((h_\w+) : (.*)\)(?: :)?$", line.rstrip("\n"))
         if on and h:
             found[h[1], h[2]] = None

@@ -9,9 +9,7 @@ asked for, as `SetE` has it: a value ref keeps unevaluated stands for its set
 as `\in` answers of it (`SetRep`). Two limits of that:
 
 * `UNION` of a `SetE`, not only of `{e : x \in S}` and `{S1, ..., Sn}`:
-  `union_setE_rep`. Ref takes the members of a set to unite from an
-  enumerated set only, so what it answers is of a value with nothing kept
-  unevaluated.
+  `union_setE_rep`, in `Correct.lean` (`SetE.unionSet` needs it).
 * A set operator used where a value is needed, in `<<Nbrs(n)>>`
   (`tuple_setVal_rep`), a record's field (`record_setVal_rep`) or a function's
   value (`binder_fcn_setVal_rep`). Ref keeps such a value unevaluated when its set
@@ -26,18 +24,6 @@ namespace Manyanlib.Ref.Spec.Model
 open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U} {ι : _root_.String → U} {w : World} {K : _root_.Nat}
-
-/-! ## `UNION` of a set expression -/
-
-/-- `UNION` of a value standing for a set of sets, as a definition, `SUBSET S`
-or `a \cup b` gives one: ref answers only where it is enumerated, and then
-every model agrees. -/
-theorem union_setE_rep (h : M.Axioms) (hι : M.Fresh ι) {k : _root_.Nat} {va r : Val} {A : U}
-    (ra : SetRep M ι w K va A) (e : (tie Oracle.exec w k).strict1 "UNION" va = .ok r) :
-    SetRep M ι w (K + 1) r (M.UNION A) := by
-  rcases ra with ⟨ga, wa, rfl⟩ | ⟨⟨L, rfl⟩, -⟩
-  · exact .inl (union_rep h hι rfl ⟨ga, wa, rfl⟩ e)
-  · simp [strict1_union, asSet, bind, Except.bind, unknown, throw, throwThe, MonadExceptOf.throw] at e
 
 /-! ## A value ref keeps no set unevaluated in -/
 

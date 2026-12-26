@@ -97,33 +97,6 @@ structure Theorem where
 /-- What a theorem claims. -/
 def Theorem.stmt (t : Theorem) : Expr := closeE t.hyps t.goal
 
-mutual
-/-- The facts a proof cites, a step's too. -/
-partial def Proof.facts : Proof → List Fact
-  | .by_ fs _ => fs
-  | .steps ss => ss.flatMap ProofStep.facts
-  | _ => []
-
-partial def ProofStep.facts : ProofStep → List Fact
-  | .claim _ _ pf | .qed _ pf | .assume _ _ _ pf | .suffices _ _ _ pf | .pick _ _ _ pf | .have_ _ _ pf
-  | .witness _ _ pf | .case_ _ _ pf => pf.facts
-  | .use _ fs _ | .hide _ fs _ => fs
-  | _ => []
-end
-
-/-- The names a theorem's proof cites. -/
-def Theorem.cites (t : Theorem) : List String :=
-  (t.uses ++ t.pf.facts).filterMap fun | .name x => some x | .step _ => none
-
-/-- Of the theorems `exts` of the modules a module extends, those the module's `ts` cite, and those they
-cite: the facts its proofs have of them, which it proves again, as its steps need them (those proved
-only: of an `OMITTED` one there is nothing to prove again). -/
-def citedExts (exts ts : List Theorem) : List Theorem :=
-  let cited := (List.range exts.length).foldl (fun (cs : List String) _ =>
-    (cs ++ (exts.filter fun e => e.name.any cs.contains).flatMap (·.cites)).eraseDups)
-    (ts.flatMap (·.cites)).eraseDups
-  exts.filter fun e => e.name.any cited.contains && (match e.pf with | .omitted | .none => false | _ => true)
-
 def Hyp.mapE (f : Expr → Expr) : Hyp → Hyp
   | .new x s => .new x (f s)
   | .fact e => .fact (f e)
@@ -1439,17 +1412,17 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
       ++ part "scoped" s!"scopedFast? mods ((flatPlain mods {k} N{j}).map (·.1)) {k} N{j}"
       ++ part "enabled" s!"({n'}.defs.all (fun q => q.2.2.enabledActs.isEmpty) || {n'}.vars.all (instKept {i} ·))"
       ++ part "apart" s!"({decl}.all (fun c => !{dn}.contains c) && {decl}.all (fun c => {dn}.all fun x => instInner {i} {n'} c != instPre {i} ++ x))"
-      ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} cnames c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
-      ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D}))"
+      ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} (cnames ++ onames) c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
+      ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D} onames))"
       ++ part "self" s!"{n'}.defs.all (fun q => !mentions? q.1 q.2.2)"
       ++ part "later" s!"laterUses? {n'}.defs"
-      ++ part "free" s!"freeAll (fun y => {decl}.contains y || (!({decl}.map (instInner {i} {n'})).contains y && bare? {D} cnames y)) [] {n'}.defs"
+      ++ part "free" s!"freeAll (fun y => {decl}.contains y || (!({decl}.map (instInner {i} {n'})).contains y && bare? {D} (cnames ++ onames) y)) [] {n'}.defs"
       ++ part "untouched" s!"untouched? {i} {n'} [\"@\", \"$self\", \"$any\", \"SelectSeq\"]"
       ++ part "clash" s!"({n'}.defs.all fun q => untouched? {i} {n'} q.2.2.binders && untouched? {i} {n'} q.2.1 && (allNames q.2.2).all fun z => !mentions? z q.2.2 || ({decl} ++ {dn}).contains z || ({decl} ++ {dn}).all fun y => instInner {i} {n'} y != z)"
       ++ part "inner" s!"(instNames mods {k} {i} N{j} {n'}).all bad.contains"
       ++ part "args" s!"(declared mods {k} N{j}).all (fun c => avoids? bad (instEs {i} c))"
       ++ part "drop" s!"dropOk? {D} (earlier m {i}) (instanceDefs {i} {n'}) [] (instanceDefs {i} {n'})"
-      ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames (.inr I{j}) = true :=
+      ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames onames (.inr I{j}) = true :=
   unitOk?_inst (N := N{j}) (by rfl) F{j}_flat
     (instOk?_parts (by kdecide) I{j}_plain I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
       I{j}_kept I{j}_subs I{j}_self I{j}_later I{j}_free I{j}_untouched I{j}_clash) I{j}_inner I{j}_args I{j}_drop
@@ -1460,11 +1433,11 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
     start := p + 1
   let close := String.ofList (List.replicate cuts.length ')')
   return out ++ s!"
-theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
+theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames onames (extFlat mods {k} m) (units m) = true := by
   rw [show units m = {shape}((units m).drop {start}){close} from by kernel_rfl]
   exact {proof}(by kdecide){close}
 
-theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
+theorem flat_ok : flatOk? mods {k} m fm D cnames onames (.name \"TRUE\") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by kdecide) units_ok D_nodup D_later_0 (by kdecide) (by kdecide)
 "
 
@@ -1571,10 +1544,7 @@ theorem «val_{x}» \{U : Type} (M : Model U) (c : Consts U) :
 
 /-- The Lean file of the goals of module `m`'s theorems, `mods` the
 modules it uses, as `modSem` reads them. -/
-def goalsLean (mods : List Module) (m : Module) (exts ts : List Theorem) : Except String String := do
-  -- the theorems of the modules it extends that it cites come first, and are no count of its own
-  let nExts := (citedExts exts ts).length
-  let ts := citedExts exts ts ++ ts
+def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) (nExt : Nat := 0) : Except String String := do
   let (m0, mods0) := (m, mods)
   -- where it leaves the module plain, the modules it extends drop the `LOCAL
   -- INSTANCE`s none of their definitions uses (`modSem_prune`); SANY's checks
@@ -1616,9 +1586,11 @@ def goalsLean (mods : List Module) (m : Module) (exts ts : List Theorem) : Excep
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
   let plain := Spec.Model.plain? mods (mods.length + 1) m
-  if !arities.isEmpty && !plain then throw "operator constants of a module with instances: not yet"
-  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances
-  let fm ← match flattenParts mods m [] (mods.length + 1) with
+  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances:
+  -- on the module as written, not as `inline` leaves it, which has the definitions of a module
+  -- it extends as its own
+  if let .error e := flattenParts mods0 m0 [] (mods0.length + 1) then throw s!"{m.name}: {repr e}"
+  let fm ← match flattenParts mods m [] (mods.length + 1) false with
     | .ok fm => pure fm
     | .error e => throw s!"{m.name}: {repr e}"
   let D := if plain then flatPlain mods (mods.length + 1) m else fm.defs
@@ -1630,6 +1602,8 @@ def goalsLean (mods : List Module) (m : Module) (exts ts : List Theorem) : Excep
   let bad := m.instances.flatMap (Spec.Model.instSubsts mods mods.length) ++ Spec.Model.hidExt mods mods.length m
   -- a module reached twice lists its definitions twice: `D` keeps each once
   let once := plain && (D.map (·.1)).eraseDups.length != D.length
+  -- a big module has its plain and scoped checks as theorems of their own
+  let bigPlain := plain && !twice && !spliced && !once && D.length > 100
   let D := if once then (D.foldl (fun (seen, out) q =>
       if seen.contains q.1 then (seen, out) else (seen.insert q.1, q :: out)) (({} : Std.HashSet String), [])).2.reverse
     else D
@@ -1755,14 +1729,19 @@ theorem D_later_{D.length} : laterUses? (D.drop {D.length}) = true := by decide 
 theorem D_later : Later D := laterUses?_sound D_later_0
 
 theorem D_nodup : (D.map (·.1)).Nodup := nodup_of_keys (by decide +kernel)
-{if once then onceLean mods m else ""}{if split then flatOkLean m else ""}
+{if once then onceLean mods m else ""}{if split then flatOkLean m else ""}{if bigPlain then "
+-- each check a theorem of its own, so the kernel's cache of one is not the next's
+theorem plain_ok : plain? mods (mods.length + 1) m = true := by kdecide
+
+theorem scoped_ok : scopedFast? mods ((flatPlain mods (mods.length + 1) m).map (·.1)) (mods.length + 1) m = true := by kdecide
+" else ""}
 set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
+  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (valScope_constsScope cnames onames c) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound " ++ (if bigPlain then "plain_ok" else "(by kdecide)") ++ ") D_nodup (scoped?_sound (by rw [scoped?_fast]; " ++ (if bigPlain then "exact scoped_ok" else "kdecide") ++ "))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
-    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
+    (valScope_constsScope cnames onames c) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
   rfl
 
@@ -2015,7 +1994,8 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
   let mut earlier : List (String × String × List String) := []
   for t in ts do
     k := k + 1
-    let base := t.name.getD s!"thm{k - nExts}"
+    -- the first `nExt` theorems are an extended module's: the module's own are numbered from 1
+    let base := t.name.getD s!"thm{k - nExt}"
     let mut stmts := tops
     let mut claimOf := topClaims
     -- an assumption `ASSUME A == e` is a fact by its name

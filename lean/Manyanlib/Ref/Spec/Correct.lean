@@ -359,11 +359,14 @@ def opArgLike (O : List _root_.String) : Expr → Bool
   | _ => false
 
 /-- An operator passed as an argument: `LAMBDA`, or the name of an
-operator whose parameters are not operators, as TLA⁺'s are first-order. -/
+operator that is no set and not recursive. It may take operators itself
+(of any order): the callee applies its parameter to expressions only, as
+TLA⁺ has them first-order, so such an operator's own operator parameters
+are bound to expressions, and where it applies one, ref answers an error. -/
 def OpArgOk (θ : Kinds) (R : List _root_.String) : Expr → Prop
   | .lambda ps _ => ps ≠ [] ∧ ∀ p ∈ ps, p ∉ reserved ∧ p ∉ R
   | .name g => g ∉ reserved ∧ g ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] ∧ g ∉ R ∧
-      (∀ j, kindAt θ g j = false) ∧ θ.sets g = false ∧ θ.recs g = false
+      θ.sets g = false ∧ θ.recs g = false
   | _ => False
 
 mutual
@@ -433,7 +436,8 @@ inductive Core (θ : Kinds) : List _root_.String → List _root_.String → Expr
 /-- The set expressions ref may keep unevaluated, of leaves `Core`: `Nat`,
 `Int`, `SUBSET`, `Seq`, `[A -> B]`, `\X`, record sets, and
 names, of definitions of set expressions too, primed or not, `LET`
-of a set expression, `UNION` and `DOMAIN [x \in S |-> e]`. -/
+of a set expression, `UNION` of a set expression (`SUBSET S`, `a \cup b`, a definition's set,
+where ref enumerates it) and `DOMAIN [x \in S |-> e]`. -/
 inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr → Prop
   | core {O R e} : Core θ O R e → SetE θ O R e
   | name {O R x} : x ∉ reserved → x ∉ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"] → x ∉ R → SetE θ O R (.name x)
@@ -455,6 +459,7 @@ inductive SetE (θ : Kinds) : List _root_.String → List _root_.String → Expr
   | unionMap {O R x s b} : x ∉ reserved → x ∉ R → SetE θ O R s → SetE θ O R b →
       SetE θ O R (.op "UNION" [.bind .map x s b])
   | unionEnum {O R} {bs : List Expr} : (∀ b ∈ bs, SetE θ O R b) → SetE θ O R (.op "UNION" [.op "{}" bs])
+  | unionSet {O R a} : SetE θ O R a → SetE θ O R (.op "UNION" [a])
   | domMap {O R} {x : _root_.String} {s body : Expr} : x ∉ reserved → x ∉ R → SetE θ O R s → Core θ O R body →
       SetE θ O R (.op "DOMAIN" [.bind .fcn x s body])
   | prime {O R e} : SetE θ O R e → SetE θ O R (.op "'" [e])
@@ -658,9 +663,10 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
       EnvRep M ι θ Δ w N O R ((x, .val v) :: ρ) ((x, .exp fun _ => u) :: ρ')
   | expr {O R O₀ R₀ x d ρ₀ ρ₀' ρ ρ'} : x ∉ reserved → x ∉ R → Core θ O₀ R₀ d → EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' →
       EnvRep M ι θ Δ w N O R ρ ρ' → EnvRep M ι θ Δ w N O R ((x, .expr d ρ₀) :: ρ) ((x, .exp (M.den ρ₀' d)) :: ρ')
-  | op {O R O₀ R₀ x ps ks d ρ₀ ρ₀' ρ ρ'} {G : List (Arg U) → Exp U} : x ∉ reserved → ps ≠ [] →
-      (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R₀) → (∀ j, ks.getD j false = kindAt θ x j) →
-      (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) → OpMeans M ι θ Δ N x ps ks d ρ₀ ρ₀' O₀ R₀ G →
+  | op {O R O₀ R₀ x ps ks kf d ρ₀ ρ₀' ρ ρ'} {G : List (Arg U) → Exp U} : x ∉ reserved → ps ≠ [] →
+      (∀ p ∈ ps, p ∉ reserved) → (∀ p ∈ ps, p ∉ R₀) →
+      (∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true) →
+      (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) → OpMeans M ι θ Δ N x ps kf d ρ₀ ρ₀' O₀ R₀ G →
       OpBody θ x (opsIn ps ks ++ O₀) R₀ d → EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' → EnvRep M ι θ Δ w N O R ρ ρ' →
       EnvRep M ι θ Δ w N (x :: O) R ((x, .op ps d ρ₀) :: ρ) ((x, .op G) :: ρ')
   | setExpr {O R O₀ R₀ x d ρ₀ ρ₀' ρ ρ'} : x ∉ reserved → x ∉ R → SetE θ O₀ R₀ d → EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀' →
@@ -678,14 +684,16 @@ inductive EnvRep (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env
 
 omit h in
 /-- What a name bound to an operator, `ps` its parameters, `d` its body,
-stands for: `G` is the body's meaning of arguments that fit its
-parameters' kinds `ks`, those of `x` as `θ` has them; its operator
-parameters' parameters are not operators. -/
+stands for: `G` is the body's meaning of arguments that fit the kinds
+`kf`, those of `x`'s parameters that are operators as `θ` has them, at
+least; `ks` says which of `ps` are operators in the body, as many as
+`θ` says of `x`. An operator parameter's parameters are not operators. -/
 def OpBound (M : Model U) (ι : _root_.String → U) (θ : Kinds) (Δ : Env)
     (w : World) (N : _root_.Nat) (x : _root_.String) (ps : List _root_.String) (d : Expr) (ρ₀ : Env)
     (G : List (Arg U) → Exp U) : Prop :=
-  ∃ O₀ R₀ ks ρ₀', ps ≠ [] ∧ (∀ p ∈ ps, p ∉ reserved) ∧ (∀ p ∈ ps, p ∉ R₀) ∧ (∀ j, ks.getD j false = kindAt θ x j) ∧
-    (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) ∧ OpMeans M ι θ Δ N x ps ks d ρ₀ ρ₀' O₀ R₀ G ∧
+  ∃ O₀ R₀ ks kf ρ₀', ps ≠ [] ∧ (∀ p ∈ ps, p ∉ reserved) ∧ (∀ p ∈ ps, p ∉ R₀) ∧
+    (∀ j, kindAt θ x j = true → ks.getD j false = true ∧ kf.getD j false = true) ∧
+    (∀ p ∈ opsIn ps ks, ∀ j, kindAt θ p j = false) ∧ OpMeans M ι θ Δ N x ps kf d ρ₀ ρ₀' O₀ R₀ G ∧
     OpBody θ x (opsIn ps ks ++ O₀) R₀ d ∧ EnvRep M ι θ Δ w N O₀ R₀ ρ₀ ρ₀'
 
 omit h in
@@ -744,7 +752,7 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
     · exact .inr (.inl ⟨v, u, h1, h2, r, hR⟩)
     · exact .inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil (by rw [DefsRep.eq_1]; exact hD), hR⟩))
     · exact .inr (.inr (.inr (.inl ⟨ps, d, [], _, h1, h2,
-        ⟨OD, RD, θ x, Δ', h3, h4, hpR, fun _ => rfl, hfo, hG.imp (fun hG as _ => hG as) fun hG => ⟨rfl, hG⟩, h5,
+        ⟨OD, RD, θ x, θ x, Δ', h3, h4, hpR, fun _ h => ⟨h, h⟩, hfo, hG.imp (fun hG as _ => hG as) fun hG => ⟨rfl, hG⟩, h5,
           .nil (by rw [DefsRep.eq_1]; exact hD)⟩, h6⟩)))
     · exact .inr (.inr (.inr (.inr (.inl ⟨OD, RD, d, [], Δ', h1, h2, cd, .nil (by rw [DefsRep.eq_1]; exact hD), h3, hR⟩))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨OD, RD, y, a, b, [], Δ', h1, h2, hn, .nil (by rw [DefsRep.eq_1]; exact hD), h3, hR⟩))))))
@@ -761,12 +769,12 @@ theorem EnvRep.lookup {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ 
     · subst e; exact .inr (.inr (.inl ⟨O₀, R₀, d, ρ₀, ρ₀', by simp, by simp, cd, r0, hR⟩))
     · have : (x == y) = false := by simp [e]
       simp only [this]; exact ih
-  | @op O R O₀ R₀ y ps ks d ρ₀ ρ₀' ρ ρ' G _ hps hp hpR hks hfo hG cd r0 _ _ ih =>
+  | @op O R O₀ R₀ y ps ks kf d ρ₀ ρ₀' ρ ρ' G _ hps hp hpR hks hfo hG cd r0 _ _ ih =>
     simp only [List.lookup]
     by_cases e : x = y
     · subst e
       exact .inr (.inr (.inr (.inl ⟨ps, d, ρ₀, G, by simp, by simp,
-        ⟨O₀, R₀, ks, ρ₀', hps, hp, hpR, hks, hfo, hG, cd, r0⟩, .head _⟩)))
+        ⟨O₀, R₀, ks, kf, ρ₀', hps, hp, hpR, hks, hfo, hG, cd, r0⟩, .head _⟩)))
     · have : (x == y) = false := by simp [e]
       simp only [this]
       rcases ih with ⟨h1, h2, h3⟩ | ih | ih | ⟨ps', d', ρ₁, G', h1, h2, h3, h8⟩ |
@@ -850,7 +858,7 @@ theorem EnvRep.lookup_prelude {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep 
   | @expr _ _ _ _ y d ρ₀ ρ₀' ρ ρ' hy _ _ _ _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
-  | @op _ _ _ _ y _ _ _ _ _ _ _ _ hy _ _ _ _ _ _ _ _ _ _ ih =>
+  | @op _ _ _ _ y _ _ _ _ _ _ _ _ _ hy _ _ _ _ _ _ _ _ _ _ ih =>
     have : (o == y) = false := by simp; rintro rfl; exact hy ho
     simp only [List.lookup, this]; exact ih
   | @setExpr _ _ _ _ y _ _ _ _ _ hy _ _ _ _ _ ih =>
@@ -1438,6 +1446,7 @@ theorem den_pred_set {O R : List _root_.String} {e : Expr} (cs : SetE θ O R e) 
   | .unionEnum cbs =>
     refine den_pred_op1 a hp (fun h' => ?_) nofun
     exact den_pred_op a h' (fun hps e he => den_pred_set (cbs e he) (hps e he) a) fun e he => (cbs e he).not_lambda
+  | .unionSet ca => exact den_pred_op1 a hp (fun h' => den_pred_set ca h' a) ca.not_lambda
   | @SetE.call _ O _ o args _ hargs hlam hk _ =>
     cases hp with
     | pred => exact den_pred_app a
@@ -1522,7 +1531,7 @@ theorem SetE.denArgs {w N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ �
     subst hg
     have hres : g ∉ reserved → False := fun hgr => by
       rcases hr.lookup hgr with ⟨-, h2, -⟩ | ⟨_, _, -, h2, -⟩ | ⟨_, _, _, _, _, -, h2, -⟩ |
-        ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, hps, -⟩, -⟩ | ⟨_, _, _, _, _, -, h2, -⟩ | ⟨_, _, _, -, -, -, h2, -⟩ |
+        ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, _, hps, -⟩, -⟩ | ⟨_, _, _, _, _, -, h2, -⟩ | ⟨_, _, _, -, -, -, h2, -⟩ |
         ⟨_, _, _, _, _, _, _, -, h2, -⟩ | ⟨_, _, -, hxO, hR⟩
       all_goals first | (rw [h2] at hf; cases hf) | skip
       · exact hps (hop g rfl ps d ρ₀ h1)
@@ -1712,18 +1721,18 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
       | lambda qs b =>
         obtain ⟨hqs, hq⟩ := hok
         rw [arg_lambda, denArgs_cons_lambda, bindParams_cons_op]
-        refine .op hp0 hqs (fun q hq' => (hq q hq').1) (fun q hq' => (hq q hq').2) (ks := [])
-          (fun j => by simp [hfoP j]) (by simp [opsIn_nil]) (.inl ?_)
+        refine .op hp0 hqs (fun q hq' => (hq q hq').1) (fun q hq' => (hq q hq').2) (ks := []) (kf := [])
+          (fun j hj => by rw [hfoP j] at hj; cases hj) (by simp [opsIn_nil]) (.inl ?_)
           (by rw [opsIn_nil]; exact .of_core (cl _ (.head _) qs b rfl)) hr ih
         intro as hf
         obtain ⟨es, rfl⟩ := fits_nil hf
         simp only [List.map_map]
         rfl
       | name g =>
-        obtain ⟨hgr, hgN, hgR, hgk, hgs, hgc⟩ := hok
+        obtain ⟨hgr, hgN, hgR, hgs, hgc⟩ := hok
         have hgO : g ∈ O := by simpa [opArgLike] using hla
         rcases hr.lookup hgr with ⟨-, -, hn⟩ | ⟨v, u, h1, h2, -⟩ | ⟨_, _, d, ρ₁, ρ₁', h1, h2, -⟩ |
-          ⟨ps', d', ρ₁, G', h1, h2, ⟨O₁, R₁, ks₁, ρ₁', hps', hp', hpR', hks₁, -, hG', cd', r1⟩, -⟩ |
+          ⟨ps', d', ρ₁, G', h1, h2, ⟨O₁, R₁, ks₁, kf₁, ρ₁', hps', hp', hpR', hks₁, hfo₁, hG', cd', r1⟩, -⟩ |
           ⟨_, _, d, ρ₁, ρ₁', h1, h2, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hx⟩ |
           ⟨_, _, _, _, _, _, _, -, -, -, -, -, hx⟩ | ⟨_, _, -, -, hx⟩
         · exact absurd hgO hn
@@ -1734,7 +1743,7 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
         · rw [arg_name_op hw h1 hps', denArgs_cons_name_op h2, bindParams_cons_op]
           -- `g` is no recursive operator (`OpArgOk`), so it satisfies its definition
           have hG'' := hG'.resolve_right fun ⟨_, ⟨hc, _⟩, _⟩ => by rw [hgc] at hc; cases hc
-          refine .op hp0 hps' hp' hpR' (ks := []) (fun j => by simp [hfoP j]) (by simp [opsIn_nil])
+          refine .op hp0 hps' hp' hpR' (ks := ks₁) (kf := []) (fun j hj => by rw [hfoP j] at hj; cases hj) hfo₁
             (.inl ?_) ?_ r1 ih
           · intro as hf
             obtain ⟨es, rfl⟩ := fits_nil hf
@@ -1742,10 +1751,7 @@ theorem EnvRep.zipCall {O' w n N} {O R O₀ R₀ : List _root_.String} {ρ ρ₀
             exact hG'' _ fun j b hb _ => by
               simp only [List.getElem?_map, Option.map_eq_some_iff] at hb
               obtain ⟨e, -, rfl⟩ := hb; exact ⟨_, rfl⟩
-          · rw [opsIn_nil]
-            have cd'' := cd'.core hgs
-            rw [opsIn_none fun j => (hks₁ j).trans (hgk j), List.nil_append] at cd''
-            exact .of_core cd''
+          · exact .of_core (cd'.core hgs)
         · rw [arg_name_expr hw h1 (by intros; exact nofun), denArgs_cons_name_exp h2, bindParams_cons_exp]
           exact .setExpr hp0 hpR0 (.name hgr hgN hgR) hr ih
         · exact absurd hx hgR
@@ -1772,17 +1778,20 @@ theorem EnvRep.callBound {O' w n N O R o} {args : List Expr} {ρ : Env} {ρ' : S
           ∀ j, j < N → ∀ H' : _root_.Nat × List (Arg U) × Moment U → U, (∀ b v, fixedAt T j b = some v → H' b = v) →
             ∃ σ'', EnvRep M ι θ Δ w j O₁ R₁ (ps.zip (args.map ((tie O' w n).arg ρ)) ++ ρ₀) σ'' ∧
               ∀ m, M.den σ'' d m = T H' (i, M.denArgs ρ' args, m))) := by
-  obtain ⟨O₀, R₀, ks, ρ₀', -, hp, hpR, hks, hfo, hG, cd, r0⟩ := hb
-  have hk' : ∀ j a, args[j]? = some a → opArgLike O a = true → ks.getD j false = true ∧ OpArgOk θ R a :=
-    fun j a h1 h2 => by rw [hks j]; exact hk j a h1 h2
-  refine ⟨_, _, _, cd, hr.zipCall hw r0 ps ks args hl hp hpR hfo hargs hlam hk', ?_⟩
+  obtain ⟨O₀, R₀, ks, kf, ρ₀', -, hp, hpR, hks, hfo, hG, cd, r0⟩ := hb
+  have hk' : ∀ j a, args[j]? = some a → opArgLike O a = true →
+      (ks.getD j false = true ∧ kf.getD j false = true) ∧ OpArgOk θ R a :=
+    fun j a h1 h2 => by have := hk j a h1 h2; exact ⟨hks j this.1, this.2⟩
+  refine ⟨_, _, _, cd, hr.zipCall hw r0 ps ks args hl hp hpR hfo hargs hlam
+    (fun j a h1 h2 => ⟨(hk' j a h1 h2).1.1, (hk' j a h1 h2).2⟩), ?_⟩
   rcases hG with hG | ⟨rfl, hrc, i, T, H, hGH, hT, hf, hv⟩
   · refine .inl ?_
     rw [den, h2]
-    exact hG _ (fits_denArgs hr ks args hargs fun j a h1 h2 => (hk' j a h1 h2).1)
+    exact hG _ (fits_denArgs hr kf args hargs fun j a h1 h2 => (hk' j a h1 h2).1.2)
   · refine .inr ⟨rfl, hrc, i, T, H, fun m => by rw [den, h2]; exact hGH (_, m), hf, fun j hj G' hG' => ?_⟩
     obtain ⟨Δ'', hD, e⟩ := hv j hj G' hG'
-    exact ⟨_, (hr.mono (Nat.le_of_lt hj)).zipCall hw (.nil hD) ps ks args hl hp hpR hfo hargs hlam hk',
+    exact ⟨_, (hr.mono (Nat.le_of_lt hj)).zipCall hw (.nil hD) ps ks args hl hp hpR hfo hargs hlam
+      (fun j a h1 h2 => ⟨(hk' j a h1 h2).1.1, (hk' j a h1 h2).2⟩),
       fun m => e (M.denArgs ρ' args, m)⟩
 
 omit h in
@@ -2008,7 +2017,7 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
   | 0, hk, _ => simp [Ctx.constLevel] at hk
   | n + 1, hk, .name hxr hx' hxR =>
     rcases hr.lookup hxr with ⟨h1, h2, -⟩ | ⟨v, u, h1, h2, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
-      ⟨ps, _, _, _, h1, -, ⟨_, _, _, _, hps, -⟩, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hR⟩ |
+      ⟨ps, _, _, _, h1, -, ⟨_, _, _, _, _, hps, -⟩, -⟩ | ⟨O₀, R₀, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hR⟩ |
       ⟨_, _, _, _, _, _, _, -, -, -, -, -, hR⟩ | ⟨_, _, -, -, hR⟩
     rotate_left 7
     · exact absurd hR hxR
@@ -2079,6 +2088,9 @@ theorem const_den_set {k : _root_.Nat} (n : _root_.Nat) {N O R ρ ρ' S} (hr : E
     | 0, hd' => simp [Ctx.constLevel] at hd'
     | n + 1, hd' => exact const_set_args hw hr (show "{}" ∈ setOps by decide) hd' fun d hd hd'' =>
         const_den_set n hr (cbs d hd) hd'' m₁ m₂
+  | n + 1, hk, .unionSet ca =>
+    refine const_set_args hw hr (show "UNION" ∈ setOps by decide) hk fun d hd hd' => ?_
+    simp only [List.mem_singleton] at hd; subst hd; exact const_den_set n hr ca hd' m₁ m₂
   | n + 1, hk, .call ho hargs hlam hka hoR =>
     rcases hr.lookup (hr.ops _ ho) with ⟨-, -, hn⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, _, _, _, h1, -⟩ |
       ⟨ps, d, ρ₀, G, h1, h2, hb, -⟩ | ⟨_, _, _, _, _, h1, -⟩ | ⟨_, _, _, h1, -⟩ |
@@ -3044,7 +3056,7 @@ theorem eval_rep {n N : _root_.Nat}
     have hne : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     simp only [Ctx.eval, hne, Bool.false_eq_true, ↓reduceIte] at ev
     rw [den]; simp only [hne, Bool.false_eq_true, ↓reduceIte]
-    exact ih σ m hs _ _ body v (.op hx hps hp hpR (ks := θ x) (fun _ => rfl) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb ev
+    exact ih σ m hs _ _ body v (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb ev
   | @call _ _ o args ho hargs hlam hka hoR hos =>
     generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev
@@ -3359,7 +3371,7 @@ theorem eval_rep {n N : _root_.Nat}
     have ra := ih σ m hs ρ ρ' a va hr ca ea
     simp only [List.map_cons, List.map_nil]
     rcases hr.lookup (hr.ops f hfO) with ⟨-, -, hn⟩ | ⟨_, _, -, -, -, hR⟩ | ⟨_, _, _, _, _, -, -, -, -, hR⟩ |
-      ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, hps, -⟩, -⟩ | ⟨_, _, _, _, _, -, -, -, -, -, hR⟩ | ⟨L, F, ρ₀, h1, hL, hLc, h2, hF, -, -⟩ |
+      ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, _, hps, -⟩, -⟩ | ⟨_, _, _, _, _, -, -, -, -, -, hR⟩ | ⟨L, F, ρ₀, h1, hL, hLc, h2, hF, -, -⟩ |
       ⟨O₀, R₀, y₀, a₀, b₀, ρ₀, ρ₀', h1, h2, hn, r0, -, -⟩ | ⟨_, _, -, hJ, -⟩
     rotate_left 6
     · have hvf : vf = .lazy (.fcn (.lazy .nat) y₀ (.letIn f [] (.name "$self") (natIf y₀ a₀ b₀)) ρ₀ σ) := by
@@ -3790,6 +3802,17 @@ theorem finSet_pinned : ∀ (n : _root_.Nat), SoundBelow M ι θ Δ w (n + 1) �
         · rw [e]; exact ihP N (by omega) σ m hs _ _ d v₀ r1 (cd.fin hso hrc) e1
         · exact staged_pinned h hw ihP (by omega) hs (cd.fin hso hrc) e1 hG hf hv
 
+omit hw hv in
+/-- `UNION` of a value standing for a set of sets, as a definition, `SUBSET S`
+or `a \cup b` gives one: ref answers only where it is enumerated, and then
+every model agrees. -/
+theorem union_setE_rep {k : _root_.Nat} {va r : Val} {A : U}
+    (ra : SetRep M ι w K va A) (e : (tie Oracle.exec w k).strict1 "UNION" va = .ok r) :
+    SetRep M ι w (K + 1) r (M.UNION A) := by
+  rcases ra with ⟨ga, wa, rfl⟩ | ⟨⟨L, rfl⟩, -⟩
+  · exact .inl (union_rep h hι rfl ⟨ga, wa, rfl⟩ e)
+  · simp [strict1_union, asSet, bind, Except.bind, unknown, throw, throwThe, MonadExceptOf.throw] at e
+
 /-- A set expression's value, enumerated or not, stands for the set. -/
 theorem eval_set_rep {n N : _root_.Nat}
     (ihAny : ∀ N', n ≤ N' → ∀ {O R} σ m, StRep M ι σ m → ∀ ρ ρ' e v, EnvRep M ι θ Δ w N' O R ρ ρ' → Core θ O R e →
@@ -3819,7 +3842,7 @@ theorem eval_set_rep {n N : _root_.Nat}
   | core ce => exact .inl (eval_rep h hι hw hv ihAny ih (ihS n (Nat.le_refl _) (by omega) ihLow) ihLow ihSLow hN hs hr ce ev)
   | @name _ _ x hxr hx hxR =>
     rcases hr.lookup hxr with ⟨-, -, hxO⟩ | ⟨v', u, h1, h2, r, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ |
-      ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, hps, -⟩, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hR⟩ |
+      ⟨ps, d, ρ₀, _, h1, -, ⟨_, _, _, _, _, hps, -⟩, -⟩ | ⟨_, _, d, ρ₀, ρ₀', h1, h2, cd, r0, -⟩ | ⟨_, _, _, -, -, -, -, -, -, hR⟩ |
       ⟨_, _, _, _, _, _, _, -, -, -, -, -, hR⟩ | ⟨_, _, -, -, hR⟩
     rotate_left 6
     · exact absurd hR hxR
@@ -4043,7 +4066,7 @@ theorem eval_set_rep {n N : _root_.Nat}
     simp only [Ctx.eval, hne, Bool.false_eq_true, ↓reduceIte] at ev
     rw [den]; simp only [hne, Bool.false_eq_true, ↓reduceIte]
     exact ihS (K + 1) (by omega) hKN sb σ m hs _ _ body v
-      (.op hx hps hp hpR (ks := θ x) (fun _ => rfl) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb ev
+      (.op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb ev
   | @prime _ _ e ce =>
     have l := hr.lookup_op (show "'" ∈ reserved by simp [reserved]) (by decide) (by decide)
     have hl : (tie Oracle.exec w n).lookup ρ "'" = none := by rw [lookup_eq, hw, l.1]
@@ -4098,6 +4121,13 @@ theorem eval_set_rep {n N : _root_.Nat}
     obtain ⟨out, rfl, rs⟩ := harg va ea
     rw [den_setOp (show "UNION" ∈ setOps by decide) l2]
     exact union_setRep h hι rs (by rw [← e3]; unfold Ctx.strict; rfl)
+  | @unionSet _ _ a ca =>
+    obtain ⟨l2, vs, e2, e3⟩ := eval_setOp hw hr (show "UNION" ∈ setOps by decide) ev fun d hd va ea => by
+      simp only [List.mem_singleton] at hd; subst hd
+      exact (ihS' σ m hs ρ ρ' d va hr ca ea).force _
+    obtain ⟨va, ea, rfl⟩ := mapM_one e2
+    rw [den_setOp (show "UNION" ∈ setOps by decide) l2]
+    exact union_setE_rep h hι (ihS' σ m hs ρ ρ' a va hr ca ea) (by rw [← e3]; unfold Ctx.strict; rfl)
   | @call _ _ o args ho hargs hlam hka hoR =>
     generalize hc : tie Oracle.exec w n = c at ih ev
     simp only [Ctx.eval] at ev

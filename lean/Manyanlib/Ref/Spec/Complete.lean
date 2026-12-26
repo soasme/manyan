@@ -295,7 +295,7 @@ theorem letIn_env {N O R} {ρ : Env} {ρ' : Scope U} (hr : EnvRep M ι θ Δ w N
   | letOp hx hps hp hpR hfo cd cb =>
     have e : ps.isEmpty = false := by cases ps; exact absurd rfl hps; rfl
     refine ⟨_, _, _, ?_, cb, by rw [den, e]; rfl⟩
-    rw [e]; exact .op hx hps hp hpR (ks := θ x) (fun _ => rfl) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr
+    rw [e]; exact .op hx hps hp hpR (ks := θ x) (kf := θ x) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr
   | letRecNat hf hx hxR hxf cn pa pb cb =>
     exact ⟨_, _, _, .recNat ⟨hf, hx, hxR, hxf, cn, pa, pb⟩ hr hr, cb, by rw [den]; rfl⟩
 
@@ -364,7 +364,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         · rw [hl, h1] at hg
           rw [den, h2]
           exact var_M hw hv fuel d x (by omega) r0 cd hg mo
-        · obtain ⟨_, _, _, _, hps, -⟩ := hb
+        · obtain ⟨_, _, _, _, _, hps, -⟩ := hb
           rw [hl, h1] at hg
           cases ps with
           | nil => exact absurd rfl hps
@@ -385,7 +385,7 @@ theorem var_M_set {n} {s : Option State} : ∀ fuel {N O R} {ρ : Env} {ρ' : Sc
         (rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg)
     | ite => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | recordSet | filter => simp [Gen.var] at hg
-    | unionMap | unionEnum | domMap => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
+    | unionMap | unionEnum | unionSet _ | domMap => rw [viaOp (reserved_of_core (by decide)) (by decide) (by decide)] at hg; cases hg
     | prime => rw [viaOp (by simp [reserved]) (by decide) (by decide)] at hg; cases hg
     | letIn | letSet | letOp => simp [Gen.var] at hg
     | @call _ _ f args _ hargs hlam hka hfR =>
@@ -519,7 +519,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
           · rw [hl'] at h1; cases h1
-          · rw [hl'] at h1; cases h1; obtain ⟨_, _, _, _, hps, -⟩ := hb; exact absurd rfl hps
+          · rw [hl'] at h1; cases h1; obtain ⟨_, _, _, _, _, hps, -⟩ := hb; exact absurd rfl hps
           · rw [hl'] at h1; cases h1
           all_goals exact absurd hx hyR
         · exact viaVar cs hg
@@ -539,6 +539,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
     | recordSet | filter => simp [Gen.target] at hg
     | unionMap h1 h2 c1 c2 => unfold Gen.target at hg; exact viaVar (.unionMap h1 h2 c1 c2) hg
     | unionEnum cbs => unfold Gen.target at hg; exact viaVar (.unionEnum cbs) hg
+    | unionSet ca => unfold Gen.target at hg; exact viaVar (.unionSet ca) hg
     | domMap h1 h2 c1 c2 => unfold Gen.target at hg; exact viaVar (.domMap h1 h2 c1 c2) hg
     | letIn hx hR cd cb =>
       simp only [Gen.target, List.isEmpty_nil, ↓reduceIte] at hg
@@ -551,7 +552,7 @@ theorem target_M_set {n} {s : Option State} {m : _root_.String → U} : ∀ fuel
       simp only [Gen.target, e, Bool.false_eq_true, ↓reduceIte] at hg
       rw [den, e]
       exact target_M_set fuel _ x (by omega)
-        (.op hx hps hp hpR (ks := θ y) (fun _ => rfl) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb hg
+        (.op hx hps hp hpR (ks := θ y) (kf := θ y) (fun _ h => ⟨h, h⟩) hfo (.inl fun _ _ => rfl) (.of_core cd) hr hr) cb hg
     | @prime _ _ e ce =>
       simp only [Gen.target, Bool.and_eq_true, Option.isNone_iff_eq_none] at hg
       split at hg

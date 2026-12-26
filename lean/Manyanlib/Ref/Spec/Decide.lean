@@ -174,7 +174,7 @@ theorem firstOrder?_sound {θ : Kinds} {o : _root_.String} (h : firstOrder? θ o
 def opArgOk? (θ : Kinds) (R : List _root_.String) : Expr → Bool
   | .lambda ps _ => !ps.isEmpty && ps.all fun p => !decide (p ∈ reserved) && !decide (p ∈ R)
   | .name g => !decide (g ∈ reserved) && !decide (g ∈ ["Nat", "Int", "STRING", "$any", "TRUE", "FALSE"]) &&
-      !decide (g ∈ R) && firstOrder? θ g && !θ.sets g && !θ.recs g
+      !decide (g ∈ R) && !θ.sets g && !θ.recs g
   | _ => false
 
 theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
@@ -186,7 +186,7 @@ theorem opArgOk?_sound {θ : Kinds} {R : List _root_.String} {a : Expr}
     exact ⟨h.1, h.2⟩
   | name g =>
     simp only [opArgOk?, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h
-    exact ⟨h.1.1.1.1.1, h.1.1.1.1.2, h.1.1.1.2, firstOrder?_sound h.1.1.2, h.1.2, h.2⟩
+    exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
   | _ => simp [opArgOk?] at h
 
 /-- Whether each argument passed as an operator is one, where `o` takes one. -/
@@ -303,7 +303,7 @@ def setE? (θ : Kinds) (O R : List _root_.String) : Expr → Bool
         o == "UNION" && (match a with
           | .bind .map y s b => !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && setE? θ O R b
           | .op "{}" bs => bs.attach.all fun ⟨b, _⟩ => setE? θ O R b
-          | _ => false) ||
+          | _ => setE? θ O R a) ||
         o == "DOMAIN" && match a with
           | .bind .fcn y s b => !decide (y ∈ reserved) && !decide (y ∈ R) && setE? θ O R s && core? θ O R b
           | _ => false
@@ -542,7 +542,7 @@ theorem fragment?_sound_n : ∀ n, (∀ O R (e : Expr), sizeOf e < n → core? �
             · rename_i bs
               simp only [List.all_eq_true, List.mem_attach, true_implies, Subtype.forall] at h
               exact .unionEnum fun b hm => ihs O R b (by have := List.sizeOf_lt_of_mem hm; simp at hn; omega) (h b hm)
-            · cases h
+            · exact .unionSet (ihs O R a (by simp at hn; omega) h)
           · split at h
             · rename_i y s b
               simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at h

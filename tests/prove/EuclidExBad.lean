@@ -984,6 +984,261 @@ theorem none_25 {U : Type} (M : Model U) (c : Consts U) :
 theorem none_26 {U : Type} (M : Model U) (c : Consts U) :
     (S M c).lookup "<>" = none := S_none M c _ (by decide +kernel)
 
+/-- <= -/
+theorem none_27 {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "<=" = none := S_none M c _ (by decide +kernel)
+
+/-- <=> -/
+theorem none_28 {U : Type} (M : Model U) (c : Consts U) :
+    (S M c).lookup "<=>" = none := S_none M c _ (by decide +kernel)
+
+/-- <1>. SUFFICES GCD(m, m) = m -/
+def claim_GCD1_1 : Expr :=
+  .op
+  "=>"
+  [.bind
+     (.all)
+     "m"
+     (.op
+       "\\"
+       [.name "Nat", .op "{}" [.int 0]])
+     (.op
+       "="
+       [.op "GCD" [.name "m", .name "m"],
+        .name "m"]),
+   .bind
+     (.all)
+     "m"
+     (.op
+       "\\"
+       [.name "Nat", .op "{}" [.int 0]])
+     (.op
+       "="
+       [.op "GCD" [.name "m", .name "m"],
+        .name "m"])]
+
+/-- <1>1. Divides(m, m) -/
+def claim_GCD1_11 : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.op "Divides" [.name "m", .name "m"])
+
+/-- <1>2. \A i \in Nat : Divides(i, m) => i <= m -/
+def claim_GCD1_12 : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "i"
+    (.name "Nat")
+    (.op
+      "=>"
+      [.op "Divides" [.name "i", .name "m"],
+       .op "<=" [.name "i", .name "m"]]))
+
+/-- <1>3 QED of THEOREM \A m \in Nat \ {0} : GCD(m, m) = m -/
+def claim_GCD1_1_qed : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.op
+    "="
+    [.op "GCD" [.name "m", .name "m"],
+     .name "m"])
+
+/-- QED of THEOREM \A m \in Nat \ {0} : GCD(m, m) = m -/
+def claim_GCD1_qed : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.op
+    "="
+    [.op "GCD" [.name "m", .name "m"],
+     .name "m"])
+
+/-- THEOREM \A m \in Nat \ {0} : \A n \in Nat \ {0} : GCD(m, n) = GCD(n, m) -/
+def claim_GCD2 : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "n"
+    (.op
+      "\\"
+      [.name "Nat", .op "{}" [.int 0]])
+    (.op
+      "="
+      [.op "GCD" [.name "m", .name "n"],
+       .op "GCD" [.name "n", .name "m"]]))
+
+/-- <1>. SUFFICES GCD(m, n) = GCD(m, n - m) -/
+def claim_GCD3_1 : Expr :=
+  .op
+  "=>"
+  [.bind
+     (.all)
+     "m"
+     (.op
+       "\\"
+       [.name "Nat", .op "{}" [.int 0]])
+     (.bind
+       (.all)
+       "n"
+       (.op
+         "\\"
+         [.name "Nat", .op "{}" [.int 0]])
+       (.op
+         "=>"
+         [.op ">" [.name "n", .name "m"],
+          .op
+            "="
+            [.op "GCD" [.name "m", .name "n"],
+             .op
+               "GCD"
+               [.name "m",
+                .op
+                  "-"
+                  [.name "n", .name "m"]]]])),
+   .bind
+     (.all)
+     "m"
+     (.op
+       "\\"
+       [.name "Nat", .op "{}" [.int 0]])
+     (.bind
+       (.all)
+       "n"
+       (.op
+         "\\"
+         [.name "Nat", .op "{}" [.int 0]])
+       (.op
+         "=>"
+         [.op ">" [.name "n", .name "m"],
+          .op
+            "="
+            [.op "GCD" [.name "m", .name "n"],
+             .op
+               "GCD"
+               [.name "m",
+                .op
+                  "-"
+                  [.name "n", .name "m"]]]]))]
+
+/-- <1>. \A i \in Int : Divides(i, m) /\ Divides(i, n) <=> Divides(i, m) /\ Divides(i, n - m) -/
+def claim_GCD3_1_u2 : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "n"
+    (.op
+      "\\"
+      [.name "Nat", .op "{}" [.int 0]])
+    (.op
+      "=>"
+      [.op ">" [.name "n", .name "m"],
+       .bind
+         (.all)
+         "i"
+         (.name "Int")
+         (.op
+           "<=>"
+           [.op
+              "/\\"
+              [.op
+                 "Divides"
+                 [.name "i", .name "m"],
+               .op
+                 "Divides"
+                 [.name "i", .name "n"]],
+            .op
+              "/\\"
+              [.op
+                 "Divides"
+                 [.name "i", .name "m"],
+               .op
+                 "Divides"
+                 [.name "i",
+                  .op
+                    "-"
+                    [.name "n", .name "m"]]]])]))
+
+/-- <1> QED of THEOREM \A m \in Nat \ {0} : \A n \in Nat \ {0} : n > m => GCD(m, n) = GCD(m, n - m) -/
+def claim_GCD3_1_qed : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "n"
+    (.op
+      "\\"
+      [.name "Nat", .op "{}" [.int 0]])
+    (.op
+      "=>"
+      [.op ">" [.name "n", .name "m"],
+       .op
+         "="
+         [.op "GCD" [.name "m", .name "n"],
+          .op
+            "GCD"
+            [.name "m",
+             .op
+               "-"
+               [.name "n", .name "m"]]]]))
+
+/-- QED of THEOREM \A m \in Nat \ {0} : \A n \in Nat \ {0} : n > m => GCD(m, n) = GCD(m, n - m) -/
+def claim_GCD3_qed : Expr :=
+  .bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "n"
+    (.op
+      "\\"
+      [.name "Nat", .op "{}" [.int 0]])
+    (.op
+      "=>"
+      [.op ">" [.name "n", .name "m"],
+       .op
+         "="
+         [.op "GCD" [.name "m", .name "n"],
+          .op
+            "GCD"
+            [.name "m",
+             .op
+               "-"
+               [.name "n", .name "m"]]]]))
+
 /-- <1>1. Init => Inv -/
 def claim_thm1_11 : Expr :=
   .op "=>" [.name "Init", .name "Inv"]
@@ -1020,7 +1275,7 @@ macro_rules
   | `(tactic| unfold_defs [$ls,*] $[$loc]?) => do
     -- the names as data: a quotation that lists them nests one level for each,
     -- past `maxRecDepth` for a long proof's
-    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_thm1_11, `claim_thm1_12, `claim_thm1_13, `claim_thm1_qed, `const_M, `const_N, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `none_9, `none_10, `none_11, `none_12, `none_13, `none_14, `none_15, `none_16, `none_17, `none_18, `none_19, `none_20, `none_21, `none_22, `none_23, `none_24, `none_25, `none_26, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
+    let ds ← #[`Valid, `Model.den, `Model.denList, `Model.denArgs, `List.lookup, `List.map, `String.reduceBEq, `ite_true, `ite_false, `prim_other, `actOps, `free_var, `free_Nat, `free_Int, `free_BOOLEAN, `free_STRING, `prim_prime, `prim_unchanged, `prim_box, `prim_angle, `prim_enabled, `prime_step, `Model.bindParams, `List.zip, `List.zipWith_cons_cons, `List.zipWith_nil_left, `List.zipWith_nil_right, `List.length_cons, `List.length_nil, `List.replicate_zero, `List.cons_append, `List.nil_append, `List.append_nil, `List.map_cons, `List.map_nil, `Nat.reduceAdd, `Nat.reduceSub, `Model.Arg.toExp, `Model.denUpdates, `List.foldl_cons, `List.foldl_nil, `claim_GCD1_1, `claim_GCD1_11, `claim_GCD1_12, `claim_GCD1_1_qed, `claim_GCD1_qed, `claim_GCD2, `claim_GCD3_1, `claim_GCD3_1_u2, `claim_GCD3_1_qed, `claim_GCD3_qed, `claim_thm1_11, `claim_thm1_12, `claim_thm1_13, `claim_thm1_qed, `const_M, `const_N, `none_1, `none_2, `none_3, `none_4, `none_5, `none_6, `none_7, `none_8, `none_9, `none_10, `none_11, `none_12, `none_13, `none_14, `none_15, `none_16, `none_17, `none_18, `none_19, `none_20, `none_21, `none_22, `none_23, `none_24, `none_25, `none_26, `none_27, `none_28, `tla_enum, `tla_tuple, `tla_product, `tla_if, `tla_not, `tla_conj, `tla_disj, `tla_imp, `tla_iff, `tla_eq, `tla_neq, `tla_mem, `tla_notin, `tla_subseteq, `tla_subset, `tla_supseteq, `tla_supset, `tla_cup, `tla_cap, `tla_setminus, `tla_SUBSET, `tla_UNION, `tla_DOMAIN, `tla_app, `tla_funcSet, `tla_oneArg, `tla_extend, `tla_Seq, `tla_Len, `tla_add, `tla_sub, `tla_mul, `tla_div, `tla_mod, `tla_neg, `tla_le, `tla_ge, `tla_lt, `tla_gt, `tla_intvl].mapM fun n =>
       `(Lean.Parser.Tactic.simpLemma| $(Lean.mkIdent n):ident)
     `(tactic| simp (config := { decide := true }) only [↓ Model.den_record, ↓ Model.den_recordSet, $ds,*, $ls,*] $[$loc]?)
 #require_macro unfoldDefs
@@ -1031,6 +1286,203 @@ syntax "tla" " [" Lean.Parser.Tactic.simpLemma,* "]" : tactic
 set_option hygiene false in
 macro_rules
   | `(tactic| tla [$ls,*]) => `(tactic| (unfold_defs [$ls,*] at *; tla_close h))
+
+theorem GCD1_1 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD1_1 { cur := s, nxt := t }) :=
+  self_imp M c [] (.bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.op
+    "="
+    [.op "GCD" [.name "m", .name "m"],
+     .name "m"])) (by decide +kernel)
+
+set_option maxHeartbeats 9000000 in
+theorem GCD1_11 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD1_11 { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+
+set_option maxHeartbeats 9000000 in
+theorem GCD1_12 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD1_12 { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+
+set_option maxHeartbeats 9000000 in
+theorem GCD1_1_qed {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_GCD1_11 : ∀ s t, M.holds (M.den (S M c) claim_GCD1_11 { cur := s, nxt := t }))
+    (h_GCD1_12 : ∀ s t, M.holds (M.den (S M c) claim_GCD1_12 { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD1_1_qed { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | (intro s t; have := h_GCD1_11 s t; have := h_GCD1_12 s t; tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»])) | sorry
+
+theorem GCD1_qed {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_GCD1_1 : ∀ s t, M.holds (M.den (S M c) claim_GCD1_1 { cur := s, nxt := t }))
+    (h_GCD1_1_qed : ∀ s t, M.holds (M.den (S M c) claim_GCD1_1_qed { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD1_qed { cur := s, nxt := t }) :=
+  mp M c [] (.bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.op
+    "="
+    [.op "GCD" [.name "m", .name "m"],
+     .name "m"])) (.bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.op
+    "="
+    [.op "GCD" [.name "m", .name "m"],
+     .name "m"])) (by decide +kernel) h_GCD1_1 h_GCD1_1_qed
+
+/-- GCD1, of its steps, in the module's definitions. -/
+theorem GCD1_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD1_qed { cur := s, nxt := t }) :=
+  (GCD1_qed M c h hA (GCD1_1 M c h hA) (GCD1_1_qed M c h hA (GCD1_11 M c h hA) (GCD1_12 M c h hA)))
+
+/-- GCD1, in the module as written. -/
+theorem GCD1_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_GCD1_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_GCD1_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using GCD1_steps M c h hA
+
+set_option maxHeartbeats 9000000 in
+theorem GCD2 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD2 { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_GCD»]) | sorry
+
+/-- GCD2, of its steps, in the module's definitions. -/
+theorem GCD2_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD2 { cur := s, nxt := t }) :=
+  (GCD2 M c h hA)
+
+/-- GCD2, in the module as written. -/
+theorem GCD2_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_GCD2 { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_GCD2 (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using GCD2_steps M c h hA
+
+theorem GCD3_1 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD3_1 { cur := s, nxt := t }) :=
+  self_imp M c [] (.bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "n"
+    (.op
+      "\\"
+      [.name "Nat", .op "{}" [.int 0]])
+    (.op
+      "=>"
+      [.op ">" [.name "n", .name "m"],
+       .op
+         "="
+         [.op "GCD" [.name "m", .name "n"],
+          .op
+            "GCD"
+            [.name "m",
+             .op
+               "-"
+               [.name "n", .name "m"]]]]))) (by decide +kernel)
+
+set_option maxHeartbeats 9000000 in
+theorem GCD3_1_u2 {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_u2 { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_Divides»]) | sorry
+
+set_option maxHeartbeats 9000000 in
+theorem GCD3_1_qed {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_qed { cur := s, nxt := t }) := by
+  first | tla_bounded 4000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | (intro s t; have late_0 := (GCD3_1_u2 M c h hA) s t; tla_bounded 1000000 (tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»])) | tla_capped (intro s t; have late_0 := (GCD3_1_u2 M c h hA) s t; tla [«lookup_DivisorsOf», «lookup_SetMax», «lookup_GCD»]) | sorry
+
+theorem GCD3_qed {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c)
+    (h_GCD3_1 : ∀ s t, M.holds (M.den (S M c) claim_GCD3_1 { cur := s, nxt := t }))
+    (h_GCD3_1_qed : ∀ s t, M.holds (M.den (S M c) claim_GCD3_1_qed { cur := s, nxt := t })) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD3_qed { cur := s, nxt := t }) :=
+  mp M c [] (.bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "n"
+    (.op
+      "\\"
+      [.name "Nat", .op "{}" [.int 0]])
+    (.op
+      "=>"
+      [.op ">" [.name "n", .name "m"],
+       .op
+         "="
+         [.op "GCD" [.name "m", .name "n"],
+          .op
+            "GCD"
+            [.name "m",
+             .op
+               "-"
+               [.name "n", .name "m"]]]]))) (.bind
+  (.all)
+  "m"
+  (.op
+    "\\"
+    [.name "Nat", .op "{}" [.int 0]])
+  (.bind
+    (.all)
+    "n"
+    (.op
+      "\\"
+      [.name "Nat", .op "{}" [.int 0]])
+    (.op
+      "=>"
+      [.op ">" [.name "n", .name "m"],
+       .op
+         "="
+         [.op "GCD" [.name "m", .name "n"],
+          .op
+            "GCD"
+            [.name "m",
+             .op
+               "-"
+               [.name "n", .name "m"]]]]))) (by decide +kernel) h_GCD3_1 h_GCD3_1_qed
+
+/-- GCD3, of its steps, in the module's definitions. -/
+theorem GCD3_steps {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (M.den (S M c) claim_GCD3_qed { cur := s, nxt := t }) :=
+  (GCD3_qed M c h hA (GCD3_1 M c h hA) (GCD3_1_qed M c h hA))
+
+/-- GCD3, in the module as written. -/
+theorem GCD3_holds {U : Type} (M : Model U) (c : Consts U)
+    (h : M.Axioms) (hA : Assumed M c) :
+    ∀ s t, M.holds (sem M c claim_GCD3_qed { cur := s, nxt := t }) := by
+  rw [sem_eq M c claim_GCD3_qed (by decide +kernel)]
+  simpa only [atom_sat, box_sat, wf_sat, sf_sat, leadsTo_sat, and_sat] using GCD3_steps M c h hA
 
 set_option maxHeartbeats 9000000 in
 theorem thm1_11 {U : Type} (M : Model U) (c : Consts U)
