@@ -1,0 +1,4 @@
+probe lamport: tb-lamport b8baf397c7f094cfbb2e9ecf07106abcecb57de3
+build rc=0 (wall 5:23.47, max RSS 1883184 KB)
+prove rc=1 (wall 0:00.53, max RSS 75768 KB): "error: cannot find the module SequenceTheorems"
+manyan-sem refused LamportMutex_proofs.tla; no LP.lean produced, steps 3-4 not run.
