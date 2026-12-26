@@ -53014,13 +53014,15 @@ static TlPackages tl_resolve(Json *manifest) {
         }
         TlReq *s = pin ? pin : top;
         char *tag = s->tag;
+        for (int k = i; pin && k < q.n; k++)   /* of the tags that pin the commit, one whatever the order */
+            if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "tag") && (!tag || strcmp(q.v[k].tag, tag) < 0)) tag = q.v[k].tag;
         if (pin && top) {   /* a version tag of the pinned commit that satisfies every range */
             char *t, *commit;
-            const char *at = tl_tags(tl_repo(pin->git));
+            const char *at = tl_tags(tl_repo(pin->git)), *named = tag;
             tag = NULL;
             while (!tag && tl_next_tag(&at, &t, &commit)) {
                 long long v[3];
-                if (strcmp(commit, pin->commit) || !tl_version(t, v) || (pin->tag && strcmp(pin->tag, t))) continue;
+                if (strcmp(commit, pin->commit) || !tl_version(t, v) || (named && strcmp(named, t))) continue;
                 int in = 1;
                 for (int k = i; k < q.n; k++) if (!strcmp(q.v[k].name, name) && !strcmp(q.v[k].how, "version")) in &= tl_in_range(q.v[k].spec, v);
                 if (in) tag = t;
