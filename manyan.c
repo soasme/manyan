@@ -35728,6 +35728,44 @@ static Expr *spec_call;   /* its call, through the instances the configuration r
 
 static int literal_def(Expr *e);
 
+/* The temporal conjuncts of specification e, its fairness: n of them,
+   other of them not reached through the definition of name. */
+static void fairness_through(Expr *e, int name, int through, int *n, int *other, int depth) {
+    if (depth > 100) { (*other)++; return; }
+    e = unscoped(e);
+    if (e->kind == K_AND) {
+        for (int i = 0; i < e->n; i++) fairness_through(e->args[i], name, through, n, other, depth + 1);
+    } else if ((e->kind == K_CALL || e->kind == K_INSTCALL) && !e->n && e->def->kind == D_OP && !e->def->native) {
+        fairness_through(e->def->body, name, through || e->def->name == name, n, other, depth + 1);
+    } else if (expr_level(e) == 3 && !(e->kind == K_ALWAYS && unfold(e->args[0])->kind == X_SQACT)) {
+        (*n)++;
+        if (!through) (*other)++;
+    }
+}
+
+/* TLC's warning of S /\ L => L: the one property is all the fairness the
+   specification assumes. */
+static void warn_tautology(Expr *spec) {
+    int name = 0, nprops = 0, n = 0, other = 0;
+    for (int i = 0; i < ncfg; i++)
+        if (!strncmp(cfg[i].keyword, "PROPERT", 7)) name = cfg[i].name, nprops++;
+    if (nprops != 1) return;
+    fairness_through(spec->def->body, name, 0, &n, &other, 0);
+    Sym *p = root_sym(name);
+    if (!n || other || !p) return;
+    Expr a = def_span(p->def), b = def_span(spec->def);
+    Buf at = {0}, sat = {0}, text = {0};
+    file_loc_text(&at, &a);
+    file_loc_text(&sat, &b);
+    buf_printf(&text, "Implied-temporal checking is a tautology.\n"
+               "The temporal formula %s at %s equals\n"
+               "the fairness constraints of the behavior specification %s at %s.\n"
+               "Therefore, checking whether %s => %s using TLC will never result in a violation of %s.",
+               S(name), at.s, S(spec->def->name), sat.s, S(spec->def->name), S(name), S(name));
+    warning(2258, text.s);
+    xfree(at.s), xfree(sat.s), xfree(text.s);
+}
+
 static void use_specification(Expr *spec) {
     if (spec->def->replacement) {   /* Spec <- Other, or the operator Spec names */
         Expr *to = NEW(Expr);
@@ -36880,6 +36918,7 @@ static int setup_model(void) {
     }
     if (pass == 6 && view_expr && !literal_def(view_expr) && constant_value(view_expr))   /* after the action constraints, as TLC */
         config_error("The view function %s cannot be a constant.", S(view_expr->def->name));
+    if (pass == 6 && spec && !symbolic_mode) warn_tautology(spec);
     if (pass == 1 && symbolic_mode) sym_overrides();
     if (pass == 1) {
         int n;
