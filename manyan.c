@@ -40510,11 +40510,38 @@ static void variant_expand(Variant *v) {
     xfree(to); xfree(st);
 }
 
+/* Reports, as TLC, the error of t, which failed in the variants' states:
+   the nested expressions it met it in, and the behavior to the state it
+   was expanding, at (#841). */
+static void view_error(TF *t, Value **cur, Value **next, int at) {
+    sigjmp_buf here;
+    handler = &here;
+    if (!sigsetjmp(here, 0)) {
+        int was = tracking;
+        const EvalFn *fns = eval_fns;
+        tracking = 1;
+        for (int i = 0; i <= K_WHILE; i++) eval_tracking[i] = eval_tracked;
+        eval_fns = eval_tracking;
+        nframes = 0, nfrozen = -1;
+        if (!next) cur_level = state_depth(at) + 1;
+        if (next && t->atom->kind == X_ANGLEACT) holds_in(t->atom->args[0], t->c, cur, next);   /* of <<A>>_v, TLC's positions are A's */
+        atom_in(t, cur, next);
+        tracking = was, eval_fns = fns;   /* it did not fail again */
+        return;
+    }
+    handler = NULL;
+    print_evaluating();
+    live_at = at;
+    live_print(0);
+    print_counts_after(at);
+    stop(check_failure_status(1));
+}
+
 /* t, a state predicate, in a variant other than the state kept: its error
    raised now that it is used. */
 static int variant_holds(TF *t, Variant *v) {
     int h = v->st[t->index];
-    if (h == 2) h = atom_in(t, v->vals, NULL);
+    if (h == 2) view_error(t, v->vals, NULL, live_expanded), h = atom_in(t, v->vals, NULL);
     return h != t->neg;
 }
 
@@ -40636,6 +40663,7 @@ static int view_step_holds(TF *t, int p, int k) {
     if (h == 2) {
         Variant *v = vnode[p], *to = v;
         for (int j = 0; j < v->n && act != v->self; j++) if (v->act[j] == act) to = v->to[j];
+        view_error(t, variant_values(v), variant_values(to), v->state);
         h = holds_in(t->atom, t->c, variant_values(v), variant_values(to));
     }
     return h != t->neg;
