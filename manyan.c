@@ -2758,6 +2758,13 @@ static int each_filtered(Value *s, int (*fn)(Value *, void *), void *data) {
     return 0;
 }
 
+/* Whether each factor of the product v can be counted: one that cannot is the
+   error itself, as it is enumerated. */
+static int factors_counted(Value *v) {
+    for (int i = 0; i < v->n; i++) if (set_size(v->u.l.names[v->n + i]) < 0) return 0;
+    return 1;
+}
+
 static Value *enumerate_lazy(Value *s) {
     switch (s->lazy) {
     /* A set TLC made with a source names it if enumerating it fails. */
@@ -2765,6 +2772,11 @@ static Value *enumerate_lazy(Value *s) {
         subset_of_atom(s);
         fp_enter(s->u.l.expr);
         if (set_is_infinite(s->u.l.a)) count_infinite(s->u.l.a);
+        /* TLC counts a product before it builds it, as one too large to hold. */
+        if (s->u.l.a->kind == V_LAZY && s->u.l.a->lazy == L_TIMES && set_size(s->u.l.a) < 0 && factors_counted(s->u.l.a)) {
+            fp_enter(s->u.l.a->u.l.expr);
+            fail("Overflow when computing the number of elements in %s", pretty(s->u.l.a));
+        }
         Value *base = enumerate(s->u.l.a);
         if (base->n >= 31) fail("Overflow when computing the number of elements in:\n%s", pretty(s));   /* TLC's size() */
         if (base->n > 24) fail("Attempted to enumerate SUBSET of a set with too many elements.");
