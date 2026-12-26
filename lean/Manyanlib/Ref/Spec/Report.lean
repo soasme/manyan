@@ -137,13 +137,13 @@ theorem lasso_of {T : Prop} {C : (trace : List State) → (j : _root_.Nat) → j
   let ⟨trace, j, hj, k⟩ := h; ⟨trace, j, hj, k ht⟩
 
 /-- Why `ref model` answers nothing, where it gives `e`. -/
-def says : Err → String
+def says : Err → _root_.String
   | .unknown why => s!"manyan-sem model says unknown: {why}"
   | .undef why | .undefBool why => s!"manyan-sem model says undefined: {why}"
 
 /-- `line`, unless it claims a verdict of `subject` proved that `ref model` does not give, for `why`: a
 theorem says that what `ref` answers is right, and nothing where it answers nothing. -/
-def answeredOnly (why : Option String) (subject line : String) : String :=
+def answeredOnly (why : Option _root_.String) (subject line : _root_.String) : _root_.String :=
   match why with
   | some why => if line.startsWith (subject ++ " proved") then s!"{subject} not proved: {why}" else line
   | none => line
@@ -201,22 +201,22 @@ def proofReport (mods₀ : List Module) (m₀ : Module) (Ns : List _root_.String
     let wok (W : Written mods₀ m₀ Ns O cfg.allSubsts (worldVal? θ O' Rs w fuel) defs Γ) (es : List Expr) :=
       (es ++ modelExprs md).all (writtenOkL? mods₀ m₀ W.fm W.D'' ((Γ ++ W.vs).map (·.1)) O)
     -- what `ref model` answers, as `Manyanlib.check` asks it: the assumptions first
-    let answer : Except String Ref.Answer :=
+    let answer : Except _root_.String Manyanlib.Ref.Answer :=
       match m.assumes.foldlM (fun ok a => if ok then (world .exec w).ev .empty [] a >>= asBool else pure false) true with
       | .error e => .error (says e)
       | .ok false => .error "an assumption is FALSE, so manyan-sem model answers no more"
       | .ok true => (md.answer [16, 256, 4096, 65536]).mapError says
     -- why it answers nothing of an invariant `x`, of deadlock (`none`), or of a property `x`
-    let cut := "manyan-sem model cuts its search short and does not answer it"
-    let noInvariant (x : String) : Option String := match answer with
+    let cut : _root_.String := "manyan-sem model cuts its search short and does not answer it"
+    let noInvariant (x : _root_.String) : Option _root_.String := match answer with
       | .error why => some why
       | .ok (.cut _ invs _) => if invs.any (·.1 == x) then none else some cut
       | .ok (.whole _) => none
-    let noDeadlock : Option String := match answer with
+    let noDeadlock : Option _root_.String := match answer with
       | .error why => some why
       | .ok (.cut _ _ d) => if d.isSome then none else some cut
       | .ok (.whole _) => none
-    let noProperty (x : String) : Option String := match answer with
+    let noProperty (x : _root_.String) : Option _root_.String := match answer with
       | .error why => some why
       | .ok (.cut ..) => some cut
       | .ok (.whole v) => match (While.verdict md v).properties.lookup x with
