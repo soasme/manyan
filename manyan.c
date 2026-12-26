@@ -34979,7 +34979,14 @@ static Expr *applied_param(Expr *e, Expr *part) {
     return c;
 }
 
+/* TLC's end of a specification or property that is its own part. */
+static _Noreturn void split_overflow(void) {
+    message(1005, M_ERROR, "%s\n", stack_overflow);
+    stop(MANYAN_ERROR);
+}
+
 static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
+    if (spec && (eval_depth >= 5000 || stack_low())) split_overflow();
     Expr *own = e->n ? NULL : replaced_call(e);
     if (own) { conjuncts(own, NULL, out, n, spec); return; }
     if (spec && e->kind == X_BOOL) {
@@ -34991,6 +34998,8 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
         config_error("The operator %s, which equals %s,\ncannot be used as a spec", S(e->def->name), loc_str(e->def->where));
     Def *d = named_def(e);
     if (!d || expr_level(d->body) > 1) e = unfold(e);   /* as TLC, an initial predicate kept whole */
+    Expr *end = spec ? unfold(e) : NULL;
+    if (end && end->kind == K_CALL && !end->n && end->def->recursive) split_overflow();   /* A == A */
     if (e->kind == K_AND && eval_depth < 5000) {   /* as unfold */
         eval_depth++;
         for (int i = 0; i < e->n; i++) conjuncts(e->args[i], call, out, n, spec);
@@ -35013,7 +35022,7 @@ static void conjuncts(Expr *e, Expr *call, Expr ***out, int *n, int spec) {
         *c = *e, c->def = r, e = c;
     }
     int scope = (e->kind == K_CALL && e->n && e->def->kind == D_OP && !e->def->native && !e->def->replacement &&
-                 e->def->nparams == e->n) || e->kind == X_LET;
+                 !e->def->recursive && e->def->nparams == e->n) || e->kind == X_LET;   /* TLC enters no recursive one */
     if (spec && scope && eval_depth < 5000) {
         Expr **parts = NULL;
         int m = 0, same = 1;
@@ -35316,6 +35325,7 @@ static int deciding, decided;
 static void property_parts(Expr *e, Expr *call, Ctx c, int name, Part **out, int *n) {
     Buf b = {0};
     int deep = eval_depth >= 5000 || stack_low();
+    if (deep && !deciding) split_overflow();
     if (deep) decided = INT_MIN;
     if (e->label && deciding && !deep) {   /* past TLC: the part itself */
         Expr *u = NEW(Expr);
