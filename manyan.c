@@ -21650,9 +21650,34 @@ static void probability_text(double v, char *out) {
     strcpy(out + len, c);
 }
 
-static int u64_cmp(const void *a, const void *b) {
-    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
-    return (x > y) - (x < y);
+/* a in order, in place, by its bytes from the one at shift down: qsort
+   takes several times as long, and may take as much memory again. */
+static void sort_fps(uint64_t *a, size_t n, int shift) {
+    if (n <= 64) {
+        for (size_t i = 1; i < n; i++) {
+            uint64_t x = a[i];
+            size_t j = i;
+            for (; j && a[j - 1] > x; j--) a[j] = a[j - 1];
+            a[j] = x;
+        }
+        return;
+    }
+    size_t end[256] = {0}, at[256], sum = 0;
+    for (size_t i = 0; i < n; i++) end[a[i] >> shift & 255]++;
+    for (int b = 0; b < 256; b++) at[b] = sum, end[b] = sum += end[b];
+    for (int b = 0; b < 256; b++)
+        while (at[b] < end[b]) {
+            uint64_t x = a[at[b]];
+            for (int to; (to = (int)(x >> shift & 255)) != b;) {
+                uint64_t y = a[at[to]];
+                a[at[to]++] = x, x = y;
+            }
+            a[at[b]++] = x;
+        }
+    for (int b = 0; shift && b < 256; b++) {
+        size_t from = b ? end[b - 1] : 0;
+        sort_fps(a + from, end[b] - from, shift - 8);
+    }
 }
 
 /* The least distance between two of the fingerprints, as TLC's checkFPs:
@@ -21665,8 +21690,8 @@ static uint64_t least_fp_distance(void) {
     uint64_t *table = (uint64_t *)fp_table;
     for (int j = n - 1; j >= 0; j--) table[j] = table_fp(FP_INDEX(fp_table[j].state));
     fp_size = 0;
-    if (n) qsort(table, (size_t)n, sizeof *table, u64_cmp);
-    if (npicked_explored) qsort(picked_explored, (size_t)npicked_explored, sizeof *picked_explored, u64_cmp);
+    sort_fps(table, (size_t)n, 56);
+    sort_fps(picked_explored, (size_t)npicked_explored, 56);
     int at[FP_RUNS + 2] = {0};
     uint64_t last = 0, least = INT64_MAX;
     for (int64_t taken = 0;; taken++) {
