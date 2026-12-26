@@ -21535,7 +21535,8 @@ static int check_possibles(void) {
    As TLC, each name is resolved first, and an error resolving one stops
    the check: the simulator reports it plainly, with its status, even
    after an error; the model checker as an unexpected exception, but
-   ignores it after an error, or with -continue reports it and returns -1. */
+   ignores it after an error, or with -continue reports it and returns -1
+   (after a finite counterexample, 3, returns -1 without a report). */
 static int post_given;   /* checking a postcondition the command line gives */
 static Value **post_initial;   /* the initial state that violated a check, as TLC reports a postcondition it fails to resolve */
 
@@ -21552,7 +21553,7 @@ static int check_posts(int after_error) {
         if (d[i]) continue;
         if (post_initial) initial_error(post_initial, exception_line(why.s)), sim_reporting = 0;
         else if (simulating) message(own_code(why.s), M_ERROR, "%s\n", why.s), sim_reporting = 0;   /* thrown out of TLC's simulator */
-        else if (after_error != 1 || keep_going) print_exception("java.lang.RuntimeException", ": ", exception_line(why.s));
+        else if (after_error != 3 && (after_error != 1 || keep_going)) print_exception("java.lang.RuntimeException", ": ", exception_line(why.s));
         xfree(why.s);
         post_trace.n = 0;
         return simulating || post_initial ? MANYAN_ERROR_CONFIG : !after_error ? MANYAN_ERROR : after_error == 2 ? MANYAN_ERROR_SYSTEM : keep_going ? -1 : 0;
@@ -29770,8 +29771,8 @@ static int live_cut_in(int n) {
    with an exception it reports with -continue. */
 static void dump_again(int s);
 static int cut_reported(int violated) {
-    check_posts(1);
-    if (keep_going) {
+    int unresolved = check_posts(3) < 0;   /* TLC ends there, saying nothing */
+    if (keep_going && !unresolved) {
         print_exception("tlc2.tool.INextStateFunctor$InvariantViolatedException", ": Invariant violated\n", "");
         print_trace(live_cut, NULL, 0);
         violated = MANYAN_ERROR;
