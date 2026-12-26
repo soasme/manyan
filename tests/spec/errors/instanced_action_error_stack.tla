@@ -4,7 +4,6 @@
 EXTENDS Integers
 VARIABLE dial
 Sub == INSTANCE Gear WITH wheel <- dial + 100
-Plain == INSTANCE Gear2
 Init == dial = 2
 Next == \/ UNCHANGED dial
         \/ Sub!Turn
