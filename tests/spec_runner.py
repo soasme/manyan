@@ -13,7 +13,7 @@ NAME.in where a test has one).
 A state graph it dumps (`-dump dot FILE`) follows its output, its states
 numbered in order of appearance, as fingerprints differ; then the states
 it dumps (`-dump FILE`), the behaviors it writes (`-simulate file=FILE`)
-and the counterexample (`-dumpTrace json|tla FILE`); with `-generateSpecTE`, the
+the counterexample (`-dumpTrace json|tla FILE`) and the report of a trace (`-validateReport FILE`); with `-generateSpecTE`, the
 trace spec too, and the line naming it, its time N, but for the module that
 reads the behavior from TLC's own file. The time naming an `-inv` expression is N.
 
@@ -306,6 +306,9 @@ def dumped(directory, options):
     for i, option in enumerate(options[:-2]):
         if option == "-dumpTrace" and (directory / options[i + 2]).exists():
             text += f"--- {options[i + 2]}\n" + (directory / options[i + 2]).read_text() + "\n"
+    for i, option in enumerate(options[:-1]):
+        if option == "-validateReport" and (directory / options[i + 1]).exists():
+            text += f"--- {options[i + 1]}\n" + (directory / options[i + 1]).read_text()
     for spec in sorted(directory.rglob("*_TTrace_*.tla")) if "-generateSpecTE" in options else []:
         written = re.sub(r"\nParsing and semantic processing .*?\n\n(?=---- MODULE)", "\n", spec.read_text(), flags=re.S)
         written = re.sub(r"Generated on .*", "Generated on D", f"--- {spec.relative_to(directory)}\n{written}\n")

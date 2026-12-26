@@ -1,5 +1,5 @@
 ---- MODULE validate_trace_unexplained ----
-\* options: -validateTrace trace.ndjson
+\* options: -validateTrace trace.ndjson -validateReport report.json
 \* No behavior has the trace's first 3 states: 2 is received before it is
 \* sent. The behavior printed has the longest prefix of the trace there is.
 EXTENDS Naturals, Sequences

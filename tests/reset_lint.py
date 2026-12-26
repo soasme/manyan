@@ -15,7 +15,7 @@ RESETS = ("reset_check", "layout_reset", "free_check", "dist_stop", "jit_abandon
 KEPT = {
     "tables, never written": "builtin_names cfg_keywords keywords sany_builtins symbols unicode_symbols "
         "at_def computed_each_time fast_act_none fast_none fast_rec_none in_builtins builtins_module",
-    "the caller's, given before the check": "cur_ir defined ndefined library nlibrary quit result_file main_result "
+    "the caller's, given before the check": "cur_ir defined ndefined library nlibrary quit result_file validate_report main_result "
         "explore_expr explore_exprs nexplore_exprs explore_invs nexplore_invs explored explored_json exploring loading",
     "the executable's command line, which checks once": "vacuity ir_roundtrip jit_on jit_after mcp_out mcp_self tl_tmp",
     "the signal handling of -backend, tlasm and -join, which only the executable runs": "bk_child scratch_clean join_dir",

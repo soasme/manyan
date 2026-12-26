@@ -4,6 +4,14 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 x = 0
 
+The trace's state 2 is {"x":0}.
+Steps matched, and what the spec chose:
+  1 Initial predicate
+Next, 1 successor, the closest differing in x: the spec has 1, the trace 0
+No successor has the trace's x.
+Hint: the trace repeats state 1, and no action of Next leaves it unchanged. A trace's steps are Next's: add a stuttering action to Next, or leave the repeated state out of the trace.
 2 states generated, 1 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 1.
 exit 12
+--- report.json
+{"valid":false,"trace_states":2,"matched_states":1,"steps":[{"state":1,"action":"Initial predicate","chosen":{}}],"stopped_at":2,"event":{"x":0},"successors":1,"repeats_state":true,"no_successor_has":["x"],"actions":[{"action":"Next","successors":1,"differs":[{"variable":"x","spec":1,"trace":0}]}]}
