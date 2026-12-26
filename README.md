@@ -149,7 +149,8 @@ browser. Nothing to install.
 ## How it is tested
 
 TLC 1.8.0 and Apalache 0.63.0 are the oracles: the tests' expected outputs
-come from them, or say why they differ. See
+come from them, or say why they differ. `make test` needs Python 3.12 or later.
+See
 [testing](docs/manual.md#testing), [the standard](docs/standards/tla2.md) that
 `manyan` follows, and [the benchmark](docs/benchmark.md) against TLC.
 
