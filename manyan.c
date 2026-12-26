@@ -20876,14 +20876,19 @@ static int replay_emit(void) {
                 dump_edge(expanding, fp, replay_action);
                 if (!seen) dump_state(fp, 0, (int)cur_level + 1, gen_target, cur_state);
             }
-            if (seen) return 0;
-            replay_fps = xrealloc(replay_fps, sizeof(uint64_t) * (size_t)(replay_fresh + 1));
-            replay_fps[replay_fresh++] = fp;
+            if (!seen) {
+                replay_fps = xrealloc(replay_fps, sizeof(uint64_t) * (size_t)(replay_fresh + 1));
+                replay_fps[replay_fresh++] = fp;
+            } else inside = -1;
         }
-        replay_invariant = 1;
-        if (check_list(invariants, ninvariants, gen_target) >= 0) { replay_violated = 1; raise_error(); }
-        replay_invariant = 0;
-        replay_queued += inside;
+        if (inside >= 0) {
+            replay_invariant = 1;
+            if (check_list(invariants, ninvariants, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+            replay_invariant = 0;
+        }
+        /* as TLC, the action properties of every step, seen or not */
+        if (check_actions(action_props, naction_props, cur_state, gen_target) >= 0) { replay_violated = 1; raise_error(); }
+        replay_queued += inside > 0;
     }
     if (replay_checks && complete) {
         check_list(constraints, nconstraints, gen_target);   /* first, as Init's: an error there is the error, with its call stack */
@@ -22312,7 +22317,8 @@ FRUN(fr_subseteq) {
 static int fg_plain(Value *v);
 FRUN(fr_cup) {
     Value *a = RUN(f->a[0]), *b = a ? RUN(f->a[1]) : NULL;
-    if (!b || a->kind != V_SET || b->kind != V_SET) return NULL;
+    /* One TLC holds as its definition, as S \X T, keeps duplicates: the interpreter's. */
+    if (!b || a->kind != V_SET || b->kind != V_SET || !reducible(a) || !reducible(b)) return NULL;
     if (!a->n) return b;
     if (!b->n) return a;
     if (kinds_differ(a, b)) return NULL;   /* the interpreter's error */
