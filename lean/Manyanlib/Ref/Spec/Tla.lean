@@ -343,7 +343,9 @@ elab "tla_witness" : tactic => withMainContext do
 open Lean Meta Elab Tactic in
 /-- `tla_diag h`: of each set `{x \in S : P(x)}` a goal or hypothesis names,
 whether each value the context has, the set itself one, is in it. No term
-of the goal need say so, as none does in a diagonal argument. -/
+of the goal need say so, as none does in a diagonal argument. Each hypothesis
+`∀ x : U, (∀ y, … x …) → …`, a bound `\A x \in SUBSET S`, is applied to it too:
+a step's `DEFINE`d set is one. -/
 elab "tla_diag " h:term : tactic => withMainContext do
   let h ← elabTerm h none
   let mut sets : Array Expr := #[]
@@ -372,6 +374,17 @@ elab "tla_diag " h:term : tactic => withMainContext do
       liftMetaTactic fun g => do
         let (_, g) ← (← g.assert `diag (← inferType fact) fact).intro1P
         pure [g]
+    -- each hypothesis `∀ x : U, (∀ y, … x …) → …`, a bound `\A x \in SUBSET S`, at the
+    -- set: `grind` has no pattern for it, as `x` stays under the inner binder
+    for d in ← getLCtx do
+      unless d.isImplementationDetail do
+        let ty ← instantiateMVars d.type
+        if let .forallE _ dom (.forallE _ (.forallE _ _ inner _) _ _) _ := ty then
+          if inner.hasLooseBVar 1 && (← isDefEq dom U) then
+            let fact := mkApp d.toExpr D
+            liftMetaTactic fun g => do
+              let (_, g) ← (← g.assert `inst (← inferType fact) fact).intro1P
+              pure [g]
 
 open Lean Elab Command in
 /-- `#require_macro k`: an error unless the syntax `k` has a macro. A step's
