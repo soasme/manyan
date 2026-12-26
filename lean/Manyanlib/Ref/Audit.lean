@@ -52,6 +52,7 @@ import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
 import Manyanlib.Ref.Spec.SetVal
+import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -362,7 +363,7 @@ namespace Manyanlib.Ref
   Spec.Model.constsScope_state Spec.Model.constsScope_none Spec.Model.statePred_of_scope
   Spec.Model.statePred_cons_of_scope Spec.Model.constsScope_const Spec.Model.constsScope_op
 #assert_axioms Spec.Model.refine_rule Spec.Model.refine_den
-#assert_axioms flattenParts_unchecked flattenParts_unchecked' Spec.Model.modSem_flatOk Spec.Model.valScope_consts
+#assert_axioms flattenParts_unchecked flattenParts_unchecked' Spec.Model.modSem_flatOk Spec.Model.valScope_constsScope
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
 #assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
 #assert_axioms Spec.Model.eq_eq_FALSE
@@ -370,5 +371,22 @@ namespace Manyanlib.Ref
 -- a function's value), where ref's value keeps no set unevaluated (`Manyanlib/Ref/Spec/SetVal.lean`).
 #assert_axioms Spec.Model.union_setE_rep Spec.Model.tuple_setVal_rep Spec.Model.record_setVal_rep
   Spec.Model.binder_fcn_setVal_rep Spec.Model.mkFcn_setVal_rep
+-- `F -+-> G` of any `F`, constraints too: where `ref model` says `G` holds (`While.propertyHolds`), every
+-- behavior of the specification, fair, in every model satisfies it, `F` read as `tsem` reads it where it is
+-- not of the fragment too; `While.solve` answers so where `While.check` has no answer.
+#assert_axioms While.propertyHolds_true Spec.Model.model_whilePlus_of_property
+#assert_axioms Spec.Model.scopeOf_post Spec.Model.scopeOf_withOp
+-- A function ref keeps unevaluated, `[x \in S |-> e]` over a set not enumerated, stands for the function in every model, applied,
+-- under `DOMAIN`, `EXCEPT`ed and `=` (`Manyanlib/Ref/Spec/FcnLazy.lean`).
+#assert_axioms Spec.Model.fcn_lazyRep Spec.Model.fcn_eval_rep Spec.Model.LazyFcnRep.app Spec.Model.FcnValRep.app
+#assert_axioms Spec.Model.strict1_domain_fcnValRep Spec.Model.update_lazyFcn
+#assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
+-- An instance of a module with LOCAL definitions, `PlainL`, is as its proof takes it.
+#assert_axioms Spec.Model.FlatAt.ofPlainL Spec.Model.FlatOf.plainL
+-- The rows of a configuration, where closed, are leading definitions, so the model theorems' `cfg.rows = []` holds of them.
+#assert_axioms Spec.Model.rowsAsDefs_rows
+-- A row that names a model value reads it as the constant `$row!a`; and the module as written, with the operator constants
+-- of the configuration, is a `ValScope` of them (so a module with an INSTANCE is proved as written: no `hio`).
+#assert_axioms Spec.Model.valScope_writtenScope
 
 end Manyanlib.Ref

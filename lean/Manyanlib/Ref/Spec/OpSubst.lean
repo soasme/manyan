@@ -17,10 +17,12 @@ open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U}
 
-/-- The names `D` defines that the configuration substitutes (`N <- y`). -/
+/-- The names `D` defines that the configuration substitutes (`N <- y`),
+and those of the language it defines: where `overConsts?` has an override
+of an operator `Seq <- LimitedSeq` defined, as `Seq(S) == ...`. -/
 def substNamesOf (S : List (_root_.String × _root_.String)) (D : List (_root_.String × List _root_.String × Expr)) :
     List _root_.String :=
-  (S.map (·.1)).filter fun N => (D.map (·.1)).contains N
+  (S.map (·.1) ++ reserved).filter fun N => (D.map (·.1)).contains N
 
 /-- The definitions of `D` of the substituted names `S` (`N <- y`), and
 `D` without them: where none is a constant of `Γ`, none of them mentions
@@ -61,20 +63,6 @@ theorem lookup_map_of_mem {α} {f : (_root_.String × List _root_.String × Expr
     · have hne : q.1 ≠ p.1 := fun e => (List.nodup_cons.1 hnd).1 (List.mem_map.2 ⟨q, hq, e⟩)
       simp only [beq_false_of_ne hne]
       exact lookup_map_of_mem (List.nodup_cons.1 hnd).2 hq
-
-theorem plainMeaning_congr {ρ ρ' : Scope U} {ps : List _root_.String} {d : Expr} (h : Agree ρ ρ' d) :
-    M.plainMeaning ρ ps d = M.plainMeaning ρ' ps d := by
-  unfold plainMeaning
-  split
-  · rw [den_agree d h]
-  · exact congrArg Meaning.op (funext fun as => den_agree d (h.append _))
-
-theorem meaningOf_plain {ρ : Scope U} {x : _root_.String} {ps : List _root_.String} {d : Expr} (hx : ¬ Mentions x d) :
-    M.meaningOf ρ x ps d = M.plainMeaning ρ ps d := by
-  unfold meaningOf plainMeaning
-  split
-  · rfl
-  · rw [opOf_plain (.inl hx)]
 
 /-- Definitions with those of `Ns` among them, each mentioning none
 after it, and the same without those but each bound beneath to its
@@ -216,6 +204,26 @@ theorem den_lets {ρ : Scope U} {D : List (_root_.String × List _root_.String �
         · exact hm p (.tail _ hp) (z, b) (.head _) hz
         · exact (hP p (.tail _ hp)).2 z hz h'
 
+/-- The constants `Γ`, each a value, and the operator constants `ops`, none
+of them a constant, are a `ValScope`. -/
+theorem valScope_writtenScope {ι : _root_.String → U} {Γ : List (_root_.String × Val)} {mods : List Module} {m : Module}
+    {ops : List (_root_.String × List _root_.String × Expr)} (hd : ∀ q ∈ ops, q.1 ∉ Γ.map (·.1)) :
+    ValScope (M.writtenScope ι Γ mods m ops) (Γ.map (·.1)) (ops.map (·.1)) := fun y => by
+  unfold writtenScope
+  rcases constScope_val (M := M) (ι := ι) (Γ := Γ) y with ⟨hy, d, hd'⟩ | ⟨h0, -⟩ | ⟨hy0, -, hn⟩
+  · exact .inl ⟨hy, d, by rw [List.lookup_append, hd']; rfl⟩
+  · cases h0
+  · by_cases hy : y ∈ ops.map (·.1)
+    · have hyΓ : y ∉ Γ.map (·.1) := fun h' => by
+        obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hy
+        exact hd q hq h'
+      obtain ⟨a, ha⟩ := lookup_some_of_mem (l := M.opScope mods m (M.constScope ι Γ) ops) (x := y)
+        (by simpa [opScope, List.map_map, Function.comp_def] using hy)
+      exact .inr (.inl ⟨hy, hyΓ, a, by rw [List.lookup_append, constScope_none hyΓ, Option.none_or, ha]⟩)
+    · refine .inr (.inr ⟨hy0, hy, ?_⟩)
+      rw [List.lookup_append, hn, Option.none_or]
+      exact lookup_of_not_mem (by simpa [opScope, List.map_map, Function.comp_def] using hy)
+
 /-- `written_in` with the substitutions `writtenConsts?` leaves as
 definitions bound as operator constants (`opSubsts?`): where `writtenOk?`
 holds of `e` and of each of their definitions, `e` means in `m` as
@@ -228,10 +236,9 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
     (hcs : writtenConsts? val (Γ.map (·.1)) Ns O D = some (vs, D'))
     (hops : opSubsts? ((Γ ++ vs).map (·.1)) S D' = some (ops, D''))
-    (hi : ops = [] ∨ m.instances = [])
-    (hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O q.2.2) = true)
+    (hob : ops.all (fun q => writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) [] O q.2.2) = true)
     (hlb : letsOk? (O.map (·.1)) (substLets mods m fm) = true)
-    {e : Expr} (h : writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) O (wrapLets (substLets mods m fm) e) = true)
+    {e : Expr} (h : writtenOk? mods m fm D'' ((Γ ++ vs).map (·.1)) (ops.map (·.1)) O (wrapLets (substLets mods m fm) e) = true)
     (P : Scope U) (hP : ∀ p ∈ substLets mods m fm, p.1 ∉ P.map (·.1) ∧ ∀ z, Mentions z p.2 → z ∉ P.map (·.1)) :
     M.den (P ++ ((M.defined mods (mods.length + 1) m (M.writtenScope ι (Γ ++ vs) mods m ops ++ M.preludeScope)).map (·.2) ++
       M.writtenScope ι (Γ ++ vs) mods m ops ++ M.preludeScope)) (wrapLets (substLets mods m fm) e) =
@@ -270,10 +277,12 @@ theorem written_ops_in {ι : _root_.String → U} {val : Expr → Option Val}
     have hw := h
     simp only [writtenOk?, Bool.and_eq_true] at hw
     obtain ⟨⟨hap, hfo⟩, hav⟩ := hw
-    have hκ : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1)) ((Γ ++ vs).map (·.1)) ∨
-        m.instances = [] := hi.imp (fun h0 => by
-          rw [h0]; simp only [writtenScope, opScope, List.map_nil, List.append_nil]; exact constScope_val) id
-    rw [flatOk?_at hκ hfl hfo P]
+    have hκ : ValScope (M.writtenScope ι (Γ ++ vs) mods m (D'.filter fun q => (substNamesOf S D').contains q.1))
+        ((Γ ++ vs).map (·.1)) ((D'.filter fun q => (substNamesOf S D').contains q.1).map (·.1)) :=
+      valScope_writtenScope fun q hq h' => by
+        have := List.all_eq_true.1 hΓ q.1 ((hops' q).1 hq).2
+        rw [List.contains_iff_mem.2 h'] at this; cases this
+    rw [flatOk?_at (.inl hκ) hfl hfo P]
     -- the `LET`s of the instances' substitutions mean nothing new in ref's definitions
     have hfo' := hfo
     simp only [flatOk?, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hfo'

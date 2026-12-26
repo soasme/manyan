@@ -1807,6 +1807,60 @@ def overrides (m : Module) (cfg : Config) : Module × Config :=
       else (m, cfg)
     | none => (m, cfg)) (m, cfg)
 
+/-- The operator a configuration gives by rows, `F(1) = 5`, as `mkWorld`
+has it: `F(p) == CASE p = 1 -> 5`, with no `OTHER`, so unspecified
+elsewhere. -/
+def rowDefs (rows : List (_root_.String × List Expr × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  (rows.map (·.1)).eraseDups.map fun f =>
+    let rs := rows.filter (·.1 == f)
+    let ps := (List.range ((rs.head?.map (·.2.1.length)).getD 0)).map (s!"#{·}")
+    let guard (args : List Expr) : Expr :=
+      (ps.zip args).foldr (fun (p, a) g => Expr.op "/\\" [.op "=" [.name p, a], g]) (.bool true)
+    (f, ps, Expr.case (rs.map fun (_, args, e) => (guard args, e)) none)
+
+/-- The names of `ds`' bodies that nothing binds: not a parameter, not
+`Nat`, `Int`, `BOOLEAN` nor `STRING`. `mkWorld` reads each as a model value
+of its name, a definition's too, as TLC reads a configuration. -/
+def rowNames (ds : List (_root_.String × List _root_.String × Expr)) : List _root_.String :=
+  (ds.flatMap fun (_, ps, e) => e.names.filter fun n =>
+    !ps.contains n && !["Nat", "Int", "BOOLEAN", "STRING"].contains n).eraseDups
+
+/-- The constant that is the model value `n`, as a row reads `n`. -/
+def rowConst (n : _root_.String) : _root_.String := s!"$row!{n}"
+
+/-- `ds` with each name `ns` of a body, free there and no parameter, written
+as the constant `rowConst` of it. -/
+def rowRenamed (ns : List _root_.String) (ds : List (_root_.String × List _root_.String × Expr)) :
+    List (_root_.String × List _root_.String × Expr) :=
+  ds.map fun (f, ps, e) => (f, ps, e.rename fun z =>
+    if ns.contains z && !ps.contains z then some fun | none => .name (rowConst z) | some args => .op z args else none)
+
+/-- `m` and `cfg` with the operators `cfg` gives by rows defined first, as
+`F(p) == CASE ...` (`rowDefs`), each model value a row names, `a`, read as
+the constant `$row!a` that `cfg` gives it, the model value `a`: the operator
+`ref` checks, `mkWorld`'s, and what the theorems are of. Where a
+substitution is of an operator's name, the rows are left. -/
+def rowsAsDefs (m : Module) (cfg : Config) : Module × Config :=
+  let ds := rowDefs cfg.rows
+  let ns := rowNames ds
+  let ds' := rowRenamed ns ds
+  let used := ns.filter fun n => ds'.any fun (_, _, e) => e.names.contains (rowConst n)
+  if ds.all (fun q => !cfg.allSubsts.any (·.1 == q.1)) then
+    ({ m with defs := ds' ++ m.defs },
+     { cfg with rows := [], consts := cfg.consts ++ used.map fun n => (rowConst n, .name n) })
+  else (m, cfg)
+
+/-- What `rowsAsDefs` leaves of the rows: none, or all, where it left the
+module and configuration as they were. -/
+theorem rowsAsDefs_rows (m : Module) (cfg : Config) :
+    (rowsAsDefs m cfg).2.rows = [] ∨ rowsAsDefs m cfg = (m, cfg) := by
+  unfold rowsAsDefs
+  dsimp only
+  by_cases h : (rowDefs cfg.rows).all (fun q => !cfg.allSubsts.any (·.1 == q.1)) = true
+  · rw [if_pos h]; exact .inl rfl
+  · rw [if_neg h]; exact .inr rfl
+
 /-- Of `e`, which `core?` refuses, the least part neither `core?` nor
 `setE?` takes: where the fragment stops, within the definition `defs`
 has of a name it calls; with the parts it lies in, innermost first. -/
