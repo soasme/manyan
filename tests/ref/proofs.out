@@ -694,3 +694,11 @@ invariant Here proved
 deadlock proved
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
+FcnLazyOps
+assumption 1 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 2 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 3 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 4 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 5 not proved: [i \in Nat |-> i] is not of the fragment
+assumption 6 not proved: [j \in Nat |-> i + j] is not of the fragment
+assumption 7 not proved: [i \in Nat |-> i] is not of the fragment

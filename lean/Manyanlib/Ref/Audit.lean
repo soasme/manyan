@@ -51,6 +51,7 @@ import Manyanlib.Ref.Spec.Arith
 import Manyanlib.Ref.Spec.Tuples
 import Manyanlib.Ref.Spec.Equal
 import Manyanlib.Ref.Spec.Correct
+import Manyanlib.Ref.Spec.FcnLazy
 import Manyanlib.Ref.Spec.Module
 import Manyanlib.Ref.Spec.Verdict
 import Manyanlib.Ref.Spec.Complete
@@ -362,5 +363,10 @@ namespace Manyanlib.Ref
 #assert_axioms Spec.Model.flatOk?_avoids Spec.Model.eq_ok_of_isOk
 #assert_axioms Spec.Model.not_eq_FALSE Spec.Model.conj_eq_FALSE Spec.Model.disj_eq_FALSE Spec.Model.imp_eq_FALSE
 #assert_axioms Spec.Model.eq_eq_FALSE
+-- A function ref keeps unevaluated, `[x \in S |-> e]` over a set not enumerated, stands for the function in every model, applied,
+-- under `DOMAIN`, `EXCEPT`ed and `=` (`Manyanlib/Ref/Spec/FcnLazy.lean`).
+#assert_axioms Spec.Model.fcn_lazyRep Spec.Model.fcn_eval_rep Spec.Model.LazyFcnRep.app Spec.Model.FcnValRep.app
+#assert_axioms Spec.Model.strict1_domain_fcnValRep Spec.Model.update_lazyFcn
+#assert_axioms Spec.Model.equal_lazyFcn Spec.Model.eq_fcnValRep Spec.Model.strict2_eq_fcnValRep Spec.Model.strict2_neq_fcnValRep
 
 end Manyanlib.Ref
