@@ -101,6 +101,9 @@ reaches: workers, `-coordinator`/`-join`, `-metadir`, checkpoints,
 
 ## Workflow
 
+* A pull request does not edit `CHANGELOG.md`: it adds its entry, one line
+  in the changelog's style, as `changes/<pr>.md`. To release, `make
+  changelog VERSION=X.Y.Z` folds these into `CHANGELOG.md` and deletes them.
 * Commit as often as you can when you made progress.
 * Docs, TLA+ Models, Tests, Examples should not break and benchmarks has no degradation before push or release or releasing a new version unless user accepts.
 * Commit message should come with a brief of test or bench results.

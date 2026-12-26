@@ -1,0 +1,24 @@
+# A pull request adds its CHANGELOG entry as changes/<pr>.md, so that pull
+# requests do not conflict in CHANGELOG.md; only a release, which changes
+# manyan.h's version, edits that file (make changelog).
+name: changelog
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  entry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2   # HEAD^1 is the base
+      - run: |
+          if ! git diff --quiet HEAD^1 -- CHANGELOG.md && ! git diff HEAD^1 -- manyan.h | grep -q '^+#define MANYAN_VERSION '; then
+            echo "::error file=CHANGELOG.md::add your entry as changes/<pr>.md instead"; exit 1
+          fi
+      - run: python3 tests/changelog.py

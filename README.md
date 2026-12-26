@@ -190,6 +190,7 @@ tests/tla/                  TLA⁺ models of Manyan's algorithms
 examples/                   a spec and its configuration to try Manyan on
 bench/                      benchmark specs, compare.py (against TLC), quick.sh (two builds)
 CHANGELOG.md                what each release changed; releasing is tagging vX.Y.Z
+changes/                    the next release's entries, one file per pull request
 ```
 
 ## License
