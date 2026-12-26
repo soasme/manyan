@@ -53583,7 +53583,7 @@ static int bk_call(char **argv) {
 
 /* path's tree removed, made writable first (a checker's may not be): rm's status (#321). */
 static int bk_rm(const char *path) {
-    bk_call((char *[]){"chmod", "-R", "u+rwX", "--", (char *)path, NULL});
+    bk_call((char *[]){"chmod", "-R", "--", "u+rwX", (char *)path, NULL});
     return bk_call((char *[]){"rm", "-rf", "--", (char *)path, NULL}) || !access(path, F_OK);
 }
 
