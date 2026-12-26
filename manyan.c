@@ -2605,6 +2605,7 @@ static Value *enumerate_functions(Value **dom, int nd, Value *rng, int range) {
 static _Noreturn void count_infinite(Value *s);
 
 static Value *cup_merge(Value *a, Value *b);
+static Value *enumerate_after(Value *s, int64_t held);
 static _Noreturn void sort_error(Value *a, Value *b);
 static Value **elements_slot(Value *s);
 static Value *enumerate_lazy(Value *s);
@@ -2769,6 +2770,24 @@ static int product_overflows(Value *v) {
     return 1;
 }
 
+/* A set TLC's vector could not hold fails before the numbers of its
+   intervals are made (#838): an interval after `held` elements, and a
+   product by its intervals alone, no factor of it empty or infinite. */
+static Value *enumerate_after(Value *s, int64_t held) {
+    if (s->kind == V_INTERVAL && s->n > 0) bounded(held + s->n);
+    return enumerate(s);
+}
+
+static void bounded_product(Value *s) {
+    int64_t least = 1;
+    for (int i = 0; i < s->n; i++) {
+        Value *part = s->u.l.names[s->n + i];
+        if (set_is_infinite(part) || tlc_empty(part)) return;
+        if (part->kind == V_INTERVAL && part->n > 0 && least <= set_bound) least *= part->n;
+    }
+    bounded(least);
+}
+
 static Value *enumerate_lazy(Value *s) {
     switch (s->lazy) {
     /* A set TLC made with a source names it if enumerating it fails. */
@@ -2807,6 +2826,7 @@ static Value *enumerate_lazy(Value *s) {
     }
     case L_RCDSET: case L_TIMES: {
         fp_enter(s->u.l.expr);
+        bounded_product(s);
         int64_t total;
         Value **sets = product_sets(s, &total);
         bounded(total);   /* held whole; a filter takes its elements in turn (each_filtered) */
@@ -2875,7 +2895,7 @@ static Value *enumerate_lazy(Value *s) {
         if (s->lazy == L_CUP) {   /* as TLC, which enumerates a set of a kind it can enumerate, and fails there if it cannot */
             if (!is_set(a) || user_set(a) || !is_set(b) || user_set(b))
                 fail("Attempted to enumerate S \\cup T when S:\n%s\nand T:\n%s\nare not both enumerable", pretty(a), pretty(b));
-            Value *ea = enumerate(a), *eb = enumerate(b);
+            Value *ea = enumerate_after(a, 0), *eb = enumerate_after(b, ea->n);
             if (kinds_differ(ea, eb)) sort_error(a, b);
             bounded((int64_t)ea->n + eb->n);   /* TLC's vector holds both, the same twice */
             set = cup_merge(a, b);
@@ -3272,8 +3292,8 @@ static int kinds_differ(Value *a, Value *b) {
 
 /* S \cup T of two finite sets, enumerated. */
 static Value *cup_merge(Value *s, Value *b) {
-    Value *a = enumerate(s);
-    b = enumerate(b);
+    Value *a = enumerate_after(s, 0);
+    b = enumerate_after(b, 0);
     if (!b->n) return a;
     if (!a->n) return b;
     if (kinds_differ(a, b)) cup_error(s->kind == V_INTERVAL ? s : a, b);
