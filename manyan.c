@@ -3646,6 +3646,7 @@ typedef struct { int arg; Def *param; } Coparam;
 struct Def {
     int kind;
     int name;
+    char selected;        /* a subexpression, made by a selector */
     int arity;            /* of an operator parameter or declared constant: F(_, _) */
     int nparams;
     Def **params;
@@ -10237,6 +10238,7 @@ static int lets_to(Expr *x, Expr *y, Expr **lets, int n) {
     for (int i = 0; i < x->nb && r < 0; i++) r = lets_to(x->bounds[i].set, y, lets, n);
     for (int i = 0; x->kind == X_EXCEPT && i < x->n - 1 && r < 0; i++)
         for (int k = 0; k < x->paths[i].n && r < 0; k++) r = lets_to(x->paths[i].keys[k], y, lets, n);
+    if (x->kind == X_LAMBDA && r < 0) r = lets_to(x->def->body, y, lets, n);
     return r;
 }
 
@@ -10286,8 +10288,9 @@ typedef struct { Def *params[64]; Expr *args[64]; int np, nargs, missing; } Sele
 static void take(Selection *sel, Expr *e, Def **defs, int n, Seg *seg) {
     if (sel->np + n > 64) semantic_error(e, "Too many parameters.");
     for (int k = 0; k < n; k++) {
+        sel->args[sel->np] = seg->n ? seg->args[k] : NULL;
         sel->params[sel->np++] = defs[k];
-        if (seg->n) sel->args[sel->nargs++] = seg->args[k];
+        sel->nargs += seg->n > 0;
     }
     sel->missing |= n && !seg->n;
 }
@@ -10308,6 +10311,8 @@ static Expr *fcn_constructor(Def *d) {
    identifiers !(c) or !@ bind. Its arguments, if given, are in *args;
    only an operator argument (op) may leave them out. */
 static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int op, Scope *sc) {
+    Expr **fill = e->args;   /* instance_lambda's, for the parameters left out */
+    op |= fill != NULL;
     if (d->kind == D_RECURSIVE) check_arity(e, d, e->segs[i].n, e->segs[i].args);   /* never defined, as SANY: one being defined */
     if (d->recursive == 2 || d->kind == D_RECURSIVE)
         { semantic_note(seg_at(e, &e->segs[i]), "Subexpression of  `%s' used inside the operator's definition.", S(d->name)); return NULL; }
@@ -10377,6 +10382,19 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
                 if ((n = operand(s->sel, cur->n)) && !declared_in_scope(cur, cur->args[n - 1], sc))
                     { semantic_note(seg_at(e, s), "Accessing ASSUME/PROVE clause within the scope of a declaration\n from outside that declaration's scope."); return NULL; }
                 if (n) cur = cur->args[n - 1];
+            } else if (cur->kind == K_CALL && !cur->n && cur->def->selected) {   /* as SANY, its one operand is what was selected */
+                if (operand(s->sel, 1)) n = 1, applied = cur, cur = tuple = cur->def->body;
+            } else if (cur->kind == X_LAMBDA) {
+                if (s->sel == SEL_AT || (s->sel == SEL_NULL && s->n == cur->def->nparams)) {
+                    take(&sel, e, cur->def->params, cur->def->nparams, s);
+                    n = 1, cur = cur->def->body;
+                } else if (s->sel == SEL_NULL) {
+                    semantic_note(seg_at(e, s), "Selector with %d arguments used for LAMBDA expression taking %d arguments.", s->n, cur->def->nparams);
+                    return NULL;
+                } else if (s->sel > 0) {
+                    semantic_note(seg_at(e, s), "Cannot use !N_StructOp to select subexpression of a LAMBDA.");
+                    return NULL;
+                }
             } else if (cur->kind == X_LET) {
                 if (operand(s->sel, 1)) n = 1, cur = cur->args[0];
             } else if (cur->nb) {
@@ -10436,6 +10454,19 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
     /* as SANY, each going on */
     if (cur->kind == X_NEW && e != fact_now) { semantic_note(e, "Selected a NEW declaration as an expression or operator."); return NULL; }
     if (cur->kind == X_ASSUMEPROVE && e != fact_now) { semantic_note(e, "Selected ASSUME/PROVE instead of expression."); return NULL; }
+    if (fill) {
+        int used = 0;
+        for (int k = 0; k < sel.np; k++)
+            if (!sel.args[k]) {
+                if (used < e->n) sel.args[k] = fill[used];
+                used++;
+            }
+        if (used != e->n) {
+            semantic_note(e, "Expected arity %d but found operator of arity %d.", (int)e->num, (int)e->num - e->n + used);
+            return NULL;
+        }
+        sel.nargs = sel.np, sel.missing = 0;
+    }
     if (sel.missing && !op) { semantic_note(e, "Expected %d arguments but found %d.", sel.np, sel.nargs); return NULL; }
     if (sel.missing && sel.nargs) { semantic_note(e, "The operator %s requires %d arguments.", S(e->op), sel.np); return NULL; }
     /* The LET definitions around the subexpression are in scope in it. */
@@ -10450,6 +10481,7 @@ static Def *subexpression(Expr *e, Def *d, int i, Expr ***args, int *nargs, int 
     }
     Def *f = NEW(Def);
     f->kind = D_OP;
+    f->selected = 1;
     f->name = d->name;
     f->mod = d->mod;
     f->where = d->where;
@@ -10769,11 +10801,13 @@ static int selectors_bare(Expr *a) {
 }
 
 /* I!F where an operator of arity want is, with I's parameters not given:
-   as TLC, LAMBDA a, b : I(a)!F(b), of I's parameters and then F's. */
+   as TLC, LAMBDA a, b : I(a)!F(b), of I's parameters and then F's. With a
+   selector after F, the parameters it leaves out take the rest. */
 static void instance_lambda(Expr *a, Scope *sc, int want) {
     Module *m = cur_module;
     Def *d = NULL;
     int take[32] = {0}, n = 0;   /* the parameters each segment is given */
+    int sub = 0;                 /* a subexpression of an instance's definition */
     for (int i = 0; i < a->nseg && i < 32; i++) {
         Seg *s = &a->segs[i];
         Sym *sym = NULL;
@@ -10782,22 +10816,22 @@ static void instance_lambda(Expr *a, Scope *sc, int want) {
         if (sym) d = sym->def;
         if (!d || s->sel) return;
         if (i + 1 == a->nseg) break;
-        if (d->kind != D_INST) return;   /* a subexpression */
+        if (d->kind != D_INST) { sub = 1; break; }
         if (!s->n) n += take[i] = d->nparams;
         m = d->target;
         d = NULL;
     }
-    if (!n || !d || a->nseg > 32) return;
-    n += take[a->nseg - 1] = def_arity(d);
-    if (n != want) {
+    if (!n || !d || a->nseg > 32 || (sub && n > want)) return;
+    if (!sub) n += take[a->nseg - 1] = def_arity(d);
+    if (!sub && n != want) {
         semantic_note(a, "Expected arity %d but found operator of arity %d.", want, n);
         return;
     }
     Def *op = NEW(Def);
     op->kind = D_OP;
     op->name = intern("LAMBDA");
-    op->nparams = n;
-    op->params = NEWN(Def *, n);
+    op->nparams = want;
+    op->params = NEWN(Def *, want);
     op->level = op->var_index = -1;
     Expr *body = op->body = NEW(Expr);
     *body = *a;
@@ -10819,6 +10853,23 @@ static void instance_lambda(Expr *a, Scope *sc, int want) {
             x->nseg = 1;
             x->segs = NEW(Seg);
             x->segs[0] = (Seg){.name = p->name, .line = s->line, .col = s->col};
+        }
+    }
+    if (sub) {
+        body->num = want;
+        body->n = want - n;
+        body->args = NEWN(Expr *, want - n + 1);
+        for (int k = n; k < want; k++) {
+            char name[16];
+            snprintf(name, sizeof name, "$%d", k + 1);
+            Def *p = op->params[k] = NEW(Def);
+            p->kind = D_PARAM;
+            p->name = intern(name);
+            Expr *x = body->args[k - n] = NEW(Expr);
+            *x = *a;
+            x->kind = K_BOUND;
+            x->def = p;
+            x->nseg = x->n = 0;
         }
     }
     a->kind = X_LAMBDA;
@@ -10859,6 +10910,8 @@ static void resolve_arg(Expr *a, Scope *sc, int want, int idx, const char *op_na
         a->def->mod = cur_module;
         resolve_expr(a->def->body, inner);
         label_bounds = saved_lb;
+        if (!written && nsemantic_found > found && call)
+            semantic_note(call, "Argument number %d to operator '%s' \nshould be a %d-parameter operator.", idx + 1, op_name, want);
         return;
     }
     if (a->kind == X_OPREF) {
