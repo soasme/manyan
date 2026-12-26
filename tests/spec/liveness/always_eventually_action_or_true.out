@@ -1,0 +1,16 @@
+Finished computing initial states: 2 distinct states generated.
+Error: Temporal property Never was violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 9, col 9 to line 9, col 19 of module always_eventually_action_or_true>
+x = 1
+
+Back to state 1: <Next line 9, col 9 to line 9, col 19 of module always_eventually_action_or_true>
+
+11 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 2.
+exit 13
