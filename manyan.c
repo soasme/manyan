@@ -36901,7 +36901,10 @@ static int setup_model(void) {
             }
             if (s && s->def->thm && it->op != '=') s = NULL;   /* as TLC, a theorem's or an assumption's name is none to substitute */
             if (s && it->op == '<' && s->def->kind == D_VAR) s = NULL;   /* nor a variable's */
-            if (s && it->module && s->def->kind == D_CONST) continue;   /* [M] names M's definitions, not its constants */
+            if (s && it->module && s->def->kind == D_CONST) {   /* [M] names M's definitions, not its constants */
+                if (it->op == '<' && !module_stray) module_stray = it->name;   /* as TLC, [M] C <- R names nothing */
+                continue;
+            }
             int *missing = !m ? &no_module : it->module ? &module_stray : &stray;
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
