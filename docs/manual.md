@@ -961,6 +961,9 @@ leaves none, and the trace is that behavior.
   Else, or with a constraint, `\EE` is refused.
 - `manyan-sem` does not decide `\EE` yet.
 
+To check a refinement instead of `\EE`, with history, stuttering and
+prophecy variables, see [refinement.md](refinement.md).
+
 ## Machine closure: -strict -lint
 
 A specification `Init /\ [][Next]_v /\ L` is machine closed when `L` adds
