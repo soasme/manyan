@@ -18961,7 +18961,8 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
            constant or fails. */
         int whole = d->native != NULL;
         for (int i = 0; i < e->n; i++) whole |= expr_level(e->args[i]) > 0;
-        if (whole) { add_action(e, c, e->def->name, e, NULL); return; }
+        /* and one TLC has the value of, a constant definition, it does not look into */
+        if (whole || (!e->n && d->local != 2 && d->cache)) { add_action(e, c, e->def->name, e, NULL); return; }
         Env *volatile env = d->local == 2 || d->scoped ? c.env : NULL;   /* a LET definition sees the LET */
         EvalState es = eval_save();
         ErrorState er = error_save();
@@ -19006,6 +19007,9 @@ static void split_action(Expr *e, Ctx c, int name, Def *op) {
     }
     case X_NUM: case X_STR:
         not_relation(e);
+    case X_BOOL:   /* to TLC an operator, which names the action */
+        add_action(e, c, intern(e->num ? "TRUE" : "FALSE"), e, NULL);
+        return;
     default:
         break;
     }

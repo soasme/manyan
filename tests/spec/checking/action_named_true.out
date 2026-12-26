@@ -1,0 +1,13 @@
+Finished computing initial states: 1 distinct state generated.
+Error: Successor state is not completely specified by action TRUE of the next-state relation. The following variable is not defined: n.
+
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+n = 0
+
+State 2: <TRUE line 8, col 20 to line 8, col 23 of module action_named_true>
+n = null
+
+3 states generated, 1 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+exit 75
