@@ -48,9 +48,6 @@ Unreleased:
   widened its permissions (#347).
 - `manyan-sem` read the first of a constant given twice in a configuration,
   where TLC and Manyan take the last (#747).
-- `manyan-sem` let `C = e` or `C(a) = e` in a configuration stand beside
-  `C <- D`, where TLC and Manyan take `<-`, and read the last of two rows
-  for the same arguments, where TLC takes the first (#803).
 - The JSON parser of tlasm, -backend and -mcp read past a text that ends in a
   backslash inside a string (#628).
 - A -join worker read past a coordinator's message cut short of the lengths it
