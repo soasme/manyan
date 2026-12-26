@@ -1,4 +1,4 @@
-# FuzzTLA (tlaplus/model-checker-hardening) against next-0.36's tip, TLC the
+# FuzzTLA (tlaplus/fuzztla) against next-0.36's tip, TLC the
 # oracle (tests/fuzztla.py). Every pull request to a next- branch reruns
 # FuzzTLA's Manyan findings. Every six hours, and by hand, campaigns run and each new
 # disagreement becomes an issue labelled fuzztla and bug, in the next
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
       - uses: actions/checkout@v7
-        with: { repository: tlaplus/model-checker-hardening, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
+        with: { repository: tlaplus/fuzztla, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - run: pip install -q -r fuzztla/script/requirements.txt
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
       - uses: actions/checkout@v7
-        with: { repository: tlaplus/model-checker-hardening, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
+        with: { repository: tlaplus/fuzztla, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -131,7 +131,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { ref: "${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.sha || inputs.ref || env.SCHEDULED_REF }}" }
       - uses: actions/checkout@v7
-        with: { repository: tlaplus/model-checker-hardening, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
+        with: { repository: tlaplus/fuzztla, ref: "${{ env.FUZZTLA_REV }}", path: fuzztla }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "25" }
       - uses: actions/download-artifact@v4
