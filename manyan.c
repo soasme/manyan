@@ -2316,7 +2316,8 @@ static int veq(Value *a, Value *b) {
     if (identical(a, b)) return 1;
     if (a->kind == V_LAMBDA || b->kind == V_LAMBDA) realize_both(&a, &b);
     if (a->kind == V_MODEL || b->kind == V_MODEL) {
-        if (typed_models) typed_error(a, b, 1);
+        /* TLC's Any, asked, is no model value, typed or not, without an error. */
+        if (typed_models && !(a->kind == V_LAZY && a->lazy == L_ANY)) typed_error(a, b, 1);
         return a->kind == b->kind && a->u.i == b->u.i;
     }
     Expr *src = value_source(a);   /* named in an error in its parts, as vcmp */
