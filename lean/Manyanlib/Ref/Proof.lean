@@ -1411,17 +1411,17 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
       ++ part "scoped" s!"scopedFast? mods ((flatPlain mods {k} N{j}).map (·.1)) {k} N{j}"
       ++ part "enabled" s!"({n'}.defs.all (fun q => q.2.2.enabledActs.isEmpty) || {n'}.vars.all (instKept {i} ·))"
       ++ part "apart" s!"({decl}.all (fun c => !{dn}.contains c) && {decl}.all (fun c => {dn}.all fun x => instInner {i} {n'} c != instPre {i} ++ x))"
-      ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} cnames c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
-      ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D}))"
+      ++ part "kept" s!"({decl}.all (fun c => !instKept {i} c || (!(substNames {i} {n'}).contains c && (isExp? {D} cnames c || unbound? {D} (cnames ++ onames) c && keptFree? {i} {n'} c))) && {decl}.all (fun c => !instKept {i} c || declaredArity mods {k} N{j} c == 0))"
+      ++ part "subs" s!"(({decl}.filter (!instKept {i} ·)).all (fun c => (substNames {i} {n'}).all fun z => (instSub {i} {n'} c).1.contains z || !mentions? z (instSub {i} {n'} c).2) && ({decl}.filter (!instKept {i} ·)).all (subOk? mods {k} N{j} {i} {n'} {D} onames))"
       ++ part "self" s!"{n'}.defs.all (fun q => !mentions? q.1 q.2.2)"
       ++ part "later" s!"laterUses? {n'}.defs"
-      ++ part "free" s!"freeAll (fun y => {decl}.contains y || (!({decl}.map (instInner {i} {n'})).contains y && bare? {D} cnames y)) [] {n'}.defs"
+      ++ part "free" s!"freeAll (fun y => {decl}.contains y || (!({decl}.map (instInner {i} {n'})).contains y && bare? {D} (cnames ++ onames) y)) [] {n'}.defs"
       ++ part "untouched" s!"untouched? {i} {n'} [\"@\", \"$self\", \"$any\", \"SelectSeq\"]"
       ++ part "clash" s!"({n'}.defs.all fun q => untouched? {i} {n'} q.2.2.binders && untouched? {i} {n'} q.2.1 && (allNames q.2.2).all fun z => !mentions? z q.2.2 || ({decl} ++ {dn}).contains z || ({decl} ++ {dn}).all fun y => instInner {i} {n'} y != z)"
       ++ part "inner" s!"(instNames mods {k} {i} N{j} {n'}).all bad.contains"
       ++ part "args" s!"(declared mods {k} N{j}).all (fun c => avoids? bad (instEs {i} c))"
       ++ part "drop" s!"dropOk? {D} (earlier m {i}) (instanceDefs {i} {n'}) [] (instanceDefs {i} {n'})"
-      ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames (.inr I{j}) = true :=
+      ++ s!"theorem I{j}_unit : unitOk? mods {k} (nestOk? mods {k}) bad m {D} cnames onames (.inr I{j}) = true :=
   unitOk?_inst (N := N{j}) (by rfl) F{j}_flat
     (instOk?_parts (by kdecide) I{j}_plain I{j}_scoped I{j}_enabled I{j}_nodup I{j}_names I{j}_apart
       I{j}_kept I{j}_subs I{j}_self I{j}_later I{j}_free I{j}_untouched I{j}_clash) I{j}_inner I{j}_args I{j}_drop
@@ -1432,11 +1432,11 @@ theorem I{j}_names : {dn}.Nodup := nodup_of_keys (by kdecide)
     start := p + 1
   let close := String.ofList (List.replicate cuts.length ')')
   return out ++ s!"
-theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames (extFlat mods {k} m) (units m) = true := by
+theorem units_ok : unitsOk? mods {k} (nestOk? mods {k}) bad m cnames onames (extFlat mods {k} m) (units m) = true := by
   rw [show units m = {shape}((units m).drop {start}){close} from by kernel_rfl]
   exact {proof}(by kdecide){close}
 
-theorem flat_ok : flatOk? mods {k} m fm D cnames (.name \"TRUE\") = true :=
+theorem flat_ok : flatOk? mods {k} m fm D cnames onames (.name \"TRUE\") = true :=
   flatOk?_parts bad_eq W_eq fm_defs (by kdecide) units_ok D_nodup D_later_0 (by kdecide) (by kdecide)
 "
 
@@ -1529,9 +1529,11 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
   let (allc, arities, assumes) := allConsts mods0 (mods0.length + 1) m0
   let allc := allc.eraseDups.filter fun x => !arities.any (·.1 == x)
   let plain := Spec.Model.plain? mods (mods.length + 1) m
-  if !arities.isEmpty && !plain then throw "operator constants of a module with instances: not yet"
-  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances
-  let fm ← match flattenParts mods m [] (mods.length + 1) with
+  -- SANY's static checks run on every module, as `flattenParts` runs them on one with instances:
+  -- on the module as written, not as `inline` leaves it, which has the definitions of a module
+  -- it extends as its own
+  if let .error e := flattenParts mods0 m0 [] (mods0.length + 1) then throw s!"{m.name}: {repr e}"
+  let fm ← match flattenParts mods m [] (mods.length + 1) false with
     | .ok fm => pure fm
     | .error e => throw s!"{m.name}: {repr e}"
   let D := if plain then flatPlain mods (mods.length + 1) m else fm.defs
@@ -1673,9 +1675,9 @@ set_option maxHeartbeats 4000000 in
 /-- The module as written means what its definitions do. -/
 theorem sem_eq \{U : Type} (M : Model U) (c : Consts U) (e : Expr) (he : ok e = true) :
     sem M c e = M.den (S M c) e := by
-  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
+  {if twice || spliced then "rw [sem, " ++ rewritten ++ ", M.modSem_flatOk (κ := κ M c) (D := D)\n    (valScope_constsScope cnames onames c) hfl\n    (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)") else if once then "rw [sem, " ++ unpruned ++ "M.modSem_once (plain?_sound (by kdecide)) D_later D_nodup once_ok (by kdecide)" else if plain then "rw [sem, " ++ unpruned ++ "M.modSem_flat (plain?_sound (by kdecide)) D_nodup (scoped?_sound (by rw [scoped?_fast]; kdecide))
     D_later, show flatPlain mods (mods.length + 1) m = D from rfl" else "rw [sem, M.modSem_flatOk (κ := κ M c) (D := D)
-    (by unfold κ onames; rw [constsScope_nil]; exact valScope_consts cnames c.val) hfl
+    (valScope_constsScope cnames onames c) hfl
     (flatOk?_avoids (e := .name \"TRUE\") " ++ (if split then "flat_ok (by rw [bad_eq]; exact he))" else "(by kdecide) he)")}, Model.sem, scopeRec_flat D_later]
   rfl
 
