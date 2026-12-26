@@ -1175,6 +1175,24 @@ and a configuration of `INIT` and `NEXT`:
 
   With `SYMMETRY Sy`, TLC: `Attempted to compare string "s" with non-string`.
   Manyan: `The symmetry operator must specify a set of functions.`
+- A violating behavior with a state TLC cannot find again, because its step
+  reads a register that has changed since: after the states it has, TLC dies
+  of its own `NullPointerException`, exit 12.
+
+  ```tla
+  EXTENDS Naturals, TLC
+  VARIABLE pos
+  Boot == pos = 5 /\ TLCSet(9, "none")
+  Move == pos = 5 /\ \/ pos' = 8
+                     \/ TLCGet(9) = "far" /\ pos' = 6
+  Near == pos < 7
+  Note == TLCSet(9, IF pos = 8 THEN "far" ELSE "near")
+  NotFar == pos # 6
+  ```
+
+  With `CONSTRAINT Near` and `INVARIANT Note NotFar`, Manyan reports `Failed to
+  recover the initial state from its fingerprint.` with the state, and exits 1,
+  as for any state it cannot find again.
 
 Known gaps, not decisions, each to be closed:
 
