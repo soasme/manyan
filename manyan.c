@@ -12605,6 +12605,19 @@ static int max_level(Expr **args, int n);
    INSTANCEs of chain, outermost first: as SANY, an instance's definition
    is of the level of what it uses. */
 static unsigned level_walks;   /* subst_level's walks, each marking the definitions it enters */
+/* The marks in the order made, with what each replaced: a walk begun within
+   another, for an instance inside a substitution, restores them as it ends,
+   or the outer walk enters a recursive operator again, for ever. */
+static struct { Def *d; unsigned was; } *walked;
+static int nwalked, capwalked;
+static void level_mark(Def *d, unsigned walk) {
+    if (nwalked == capwalked) walked = xrealloc(walked, sizeof *walked * (size_t)(capwalked = 2 * capwalked + 16));
+    walked[nwalked].d = d, walked[nwalked++].was = d->level_walk;
+    d->level_walk = walk;
+}
+static void level_unmark(int to) {
+    while (nwalked > to) nwalked--, walked[nwalked].d->level_walk = walked[nwalked].was;
+}
 /* Set while subst_level also counts what reads a state itself: a variable
    no instance substitutes, and ENABLED. */
 static int subst_reads;
@@ -12620,7 +12633,9 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
             if (in->subst_decl[i] == e->def) {
                 Expr *x = in->subst_expr[i];
                 substituted = 1;
+                int mark = nwalked;
                 k = n == 1 ? expr_level(x) : subst_level(x, chain, n - 1, ++level_walks);
+                level_unmark(mark);
                 if (every_argument && e->kind == K_PARAMCALL && is_oparg(x) && x->def && (k = def_level(x->def)) > l) l = k;   /* applied: the operator's */
                 if (k > l) l = k;
             }
@@ -12632,7 +12647,7 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
         (e->def && (e->def->native == n_tlcget || e->def->native == n_counterexample)))))) l = 1;
     if ((e->kind == K_CALL || e->kind == X_OPREF) && e->def->level_walk != walk) {
         Def *d = e->def;
-        d->level_walk = walk;
+        level_mark(d, walk);
         if ((k = subst_level(d->body, chain, n, walk)) > l) l = k;
         for (int i = 0; i < d->nb; i++) if ((k = subst_level(d->bounds[i].set, chain, n, walk)) > l) l = k;
     }
@@ -12640,9 +12655,12 @@ static int subst_level(Expr *e, Def **chain, int n, unsigned walk) {
         Def *d = e->def, **through = xmalloc((size_t)(n + e->ndefs) * sizeof *through);
         memcpy(through, chain, n * sizeof *chain);
         memcpy(through + n, e->defs, e->ndefs * sizeof *chain);
-        unsigned inner = d->level_walk = ++level_walks;
+        unsigned inner = ++level_walks;
+        int mark = nwalked;
+        level_mark(d, inner);
         if ((k = subst_level(d->body, through, n + e->ndefs, inner)) > l) l = k;
         for (int i = 0; i < d->nb; i++) if ((k = subst_level(d->bounds[i].set, through, n + e->ndefs, inner)) > l) l = k;
+        level_unmark(mark);
         xfree(through);
     }
     for (int i = 0; i < e->n; i++) if ((k = subst_level(e->args[i], chain, n, walk)) > l) l = k;
@@ -12755,12 +12773,15 @@ static int substitutes_variable(Expr *e) {
 static int substituted_reads(Expr *e) {
     Def *def = e->def;
     if (def->native == n_tlcget || def->native == n_counterexample) return 1;   /* itself, whatever its body */
-    unsigned walk = def->level_walk = ++level_walks;
+    unsigned walk = ++level_walks;
+    int mark = nwalked;
+    level_mark(def, walk);
     int outer = subst_reads;
     subst_reads = 1;
     int l = subst_level(def->body, e->defs, e->ndefs, walk);
     for (int i = 0; i < def->nb; i++) { int b = subst_level(def->bounds[i].set, e->defs, e->ndefs, walk); if (b > l) l = b; }
     subst_reads = outer;
+    level_unmark(mark);
     return l;
 }
 
@@ -12788,9 +12809,12 @@ static int expr_level(Expr *e) {
         for (int i = 0; i < e->ndefs; i++) { int p = def_level(e->defs[i]); if (p > coarse) coarse = p; }
         if (coarse > d) {   /* only the substitutions it uses */
             Def *def = e->def;
-            unsigned walk = def->level_walk = ++level_walks;
+            unsigned walk = ++level_walks;
+            int mark = nwalked;
+            level_mark(def, walk);
             int p = subst_level(def->body, e->defs, e->ndefs, walk);
             for (int i = 0; i < def->nb; i++) { int b = subst_level(def->bounds[i].set, e->defs, e->ndefs, walk); if (b > p) p = b; }
+            level_unmark(mark);
             if (p > d) d = p;
         }
         if (every_argument && d == 1 && substitutes_variable(e) && !substituted_reads(e)) d = 0;
@@ -51033,7 +51057,7 @@ static void reset_check(void) {
     Z(eof_tok); Z(unit_section); Z(binary_nesting); Z(cfg_depth); Z(cfg_nul); Z(fmt_comments); Z(nfmt_comments); Z(fmt_mode); Z(fmt_group); Z(symbolic_mode); Z(wide_ints); Z(sym_cinit_name); Z(modules);
     Z(first_error); Z(first_error_open); Z(first_error_expr); Z(ir_mod); Z(ir_section); Z(ir_depth); Z(ir_outside); Z(ir_proving);
     Z(nmodules); Z(ahead); Z(nahead); Z(sany_stamp); Z(finished); Z(nfinished); Z(spec_dir); Z(tlasm_project); Z(tlasm_looked); Z(root_text); Z(config_text); Z(cur_module);
-    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(warning_keys); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
+    Z(warnings); Z(nwarnings); Z(raised_warnings); Z(nraised); Z(warning_keys); Z(pc_opt); Z(pc_warnings); Z(pc_raised); Z(npc_warnings); Z(semantic_found); Z(nsemantic_found); Z(semantic_keys); Z(fcn_again); Z(open_defs); Z(nopen_defs); Z(except_fcn); Z(in_proof_expr); Z(fact_now); Z(in_def_body); Z(label_bounds); Z(lint); Z(walked); Z(nwalked); Z(capwalked); Z(level_probe); Z(every_argument); Z(leibniz_busy); Z(nleibniz_busy);
     Z(level_walks); Z(param_probe); Z(scan_acts); Z(scan_stack); Z(capscan_stack); Z(nvars); Z(vars); Z(cur_state); Z(next_state); Z(gen_target);
     Z(shifted); Z(gen_init); Z(state_reads); Z(moving_reads); Z(lazies_made); Z(at_value); Z(keep_lazy); Z(lambdas_made); Z(cur_level); Z(depth_last); Z(read_text); Z(read_size); Z(prime_now); Z(primes);
     Z(eval_depth); Z(boolean_set); Z(order_keys); Z(simulating); Z(to_simulate); Z(enabled_mark); Z(nowarning); Z(strict); Z(minimize); Z(as_errors); Z(suppressed);
