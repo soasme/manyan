@@ -20,6 +20,8 @@ Unreleased:
   MANYAN_HOME with a colon (#328).
 - Under -continue, a constraint's error TLC cannot fingerprint was printed
   twice (#464).
+- An ALIAS or POSTCONDITION naming a constant was "not defined", where TLC says
+  it cannot be a constant (#632).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it

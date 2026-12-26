@@ -20985,7 +20985,8 @@ static int literal_body(Def *d) { return d->body && (d->body->kind == X_NUM || d
 static Def *late_def(int name, const char *role, Buf *why) {
     Sym *s = module_lookup(root, name);
     Def *d = s && s->def->kind == D_OP && !s->def->thm ? s->def : NULL;   /* as TLC, a theorem's name is none */
-    if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
+    if (s && s->def->kind == D_CONST && s->def->value && !s->def->nparams) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));
+    else if (!d) buf_printf(why, "The %s %s specified in the configuration file\nis not defined in the specification.", role, S(name));
     else if (!literal_body(d) && (d->value || (d->cache && !level_bound(d->body)))) buf_printf(why, "The %s %s cannot be a constant.", role, S(name));   /* as TLC computed it once */
     else if (d->nparams) buf_printf(why, "TLC requires %s not to take any argument, but one was given: %s", role, S(name));
     else return d;
