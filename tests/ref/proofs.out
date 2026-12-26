@@ -694,3 +694,12 @@ invariant Here proved
 deadlock proved
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
+SetVal
+invariant UnionDef proved as written
+invariant UnionSubset not proved: UNION SUBSET {n} is not of the fragment
+invariant UnionName proved as written
+invariant Tuple proved as written
+invariant TupleSubset not proved: <<SUBSET {n}>> is not of the fragment
+invariant Fun proved as written
+invariant FunSubset proved as written
+invariant Rec proved as written
