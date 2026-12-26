@@ -29499,6 +29499,9 @@ static Value *search_config(void) {
 #ifdef __APPLE__
     uint32_t size = sizeof install;
     if (_NSGetExecutablePath(install, &size)) strcpy(install, "unknown");
+#elif defined(_WIN32)
+    DWORD n = GetModuleFileNameA(NULL, install, sizeof install);
+    if (!n || n >= sizeof install) strcpy(install, "unknown");
 #else
     ssize_t n = readlink("/proc/self/exe", install, sizeof install - 1);
     snprintf(install, sizeof install, "%.*s", n > 0 ? (int)n : 7, n > 0 ? install : "unknown");
