@@ -14789,6 +14789,19 @@ static int64_t powerset_count(Value *s) {
 
 static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     Bound *b = &e->bounds[0];
+    if (e->ksubset) {   /* TLC's kSubset(k, S) checks its arguments at once */
+        Value *k = eval(e->args[0]->args[1], c), *S = eval(b->set->args[0], c);
+        if (k->kind != V_INT) fail_module("The first argument of kSubset should be a natural number, but instead it is:\n%s", pretty(k));
+        /* <<>> too: SUBSET <<>> is {{}} */
+        if (!is_set(S)) fail_module("The second argument of kSubset should be a set, but instead it is:\n%s", pretty(S));
+        /* of an infinite S: {} for k < 0, and {{}} for k = 0 unless S is a
+           filter, which TLC cannot tell to be finite */
+        if (set_is_infinite(S) && (k->u.i < 0 || (k->u.i == 0 && !(S->kind == V_LAZY && S->lazy == L_FILTER)))) {
+            Value *none = mk_set(k->u.i == 0);
+            if (k->u.i == 0) none->u.set.elems[0] = mk_set(0);
+            return none;
+        }
+    }
     Value *s = eval(b->set, c);
     Value *l = mk_lazy(L_FILTER);
     l->u.l.a = s;
@@ -14796,16 +14809,6 @@ static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     l->u.l.env = c.env;
     l->u.l.inst = c.inst;
     l->u.l.made_in = reducible(s) ? NULL : made_in();
-    /* TLC's kSubset(k, S) of an infinite S: {} for k < 0, and {{}} for
-       k = 0 unless S is a filter, which it cannot tell to be finite. */
-    if (e->ksubset && s->kind == V_LAZY && s->lazy == L_SUBSET && set_is_infinite(s->u.l.a)) {
-        Value *k = eval(e->args[0]->args[1], c), *S = s->u.l.a;
-        if (k->kind == V_INT && (k->u.i < 0 || (k->u.i == 0 && !(S->kind == V_LAZY && S->lazy == L_FILTER)))) {
-            Value *none = mk_set(k->u.i == 0);
-            if (k->u.i == 0) none->u.set.elems[0] = mk_set(0);
-            return none;
-        }
-    }
     /* As in TLC, a filter of a set of its elements or an interval is
        computed at once; another is lazy, membership evaluating the
        predicate on that element only. */
@@ -17320,7 +17323,7 @@ static void bind_natives(void) {
         for (int u = 0; u < m->nunits; u++) {
             Def *d = m->units[u].def;
             if (m->units[u].kind != 0 || !d) continue;
-            if (d->nparams == 2 && d->body && d->body->kind == X_FILTER && d->body->args[0]->kind == K_EQ
+            if (d->nparams == 2 && d->body && d->body->kind == X_FILTER && d->body->args[0]->kind == K_EQ && d->body->bounds[0].set->kind == K_SUBSET
                 && !strcmp(S(m->name), "FiniteSetsExt") && !strcmp(S(d->name), "kSubset")) d->body->ksubset = 1;
             for (int k = 0; natives[k].module; k++)
                 if (strcmp(natives[k].module, S(m->name)) == 0 && strcmp(natives[k].name, S(d->name)) == 0
