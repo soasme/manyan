@@ -1,0 +1,17 @@
+{
+  "node": "service.name",
+  "events": {
+    "acquire": {
+      "name": "Lock",
+      "state": {
+        "count": "lock.count"
+      }
+    },
+    "release": {
+      "name": "Unlock",
+      "state": {
+        "count": "lock.count"
+      }
+    }
+  }
+}
