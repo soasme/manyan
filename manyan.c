@@ -34841,6 +34841,8 @@ static int level_bound(Expr *e) {
 static Value *constant_value(Expr *e) {
     if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)
         return e->def->replacement->value;   /* D <- C, C a constant, whatever D's body */
+    if (e->kind == K_CALL && !e->n && e->def->kind == D_OP && !e->def->nparams && e->def->value)
+        return e->def->value;   /* D = v, the configuration's, the same */
     if (!strict && e->kind == K_CALL && !e->n && e->def->kind == D_OP && e->def->uncached && !level_bound(e->def->body))
         return NULL;   /* it failed as a constant definition: TLC does not try it again here */
     return expr_level(e) || level_bound(e) ? NULL : evaluated_constant(e);
