@@ -81,6 +81,10 @@ def module(rel, corpus, lib, tmp):
         return row | {"static": "timeout" if code == "timeout" else "FAIL", "reason": f"static exit {code}"}
     r = tsv[0]
     row["static"] = r[1]
+    # a module SANY itself refuses (two prefix and infix operators of overlapping precedence, which
+    # tlapm reads): not one `manyan-sem` should load
+    if r[1] == "LOAD-ERR" and "precedence ranges overlap" in (r[3] if len(r) > 3 else ""):
+        row["static"] = "invalid-tla"
     if r[1] != "OK":
         return row | {"reason": r[3] if len(r) > 3 else ""}
     row |= dict(zip(COLS, map(int, r[2:10])))
@@ -123,12 +127,13 @@ def totals(rows):
     ok = [r for r in rows if r.get("static") == "OK"]
     s = lambda k: sum(r.get(k) or 0 for r in ok)
     generated = sum(r.get("compile") != "no-file" for r in ok)
+    invalid = sum(r.get("static") == "invalid-tla" for r in rows)
     return {"modules": len(rows), "generated": generated, "theorems": s("theorems"), "steps": s("steps"),
             "unread": s("unread"), "proved_whole": sum(len(r.get("proved", [])) for r in rows),
             "open_steps": s("open_steps"), "open_unknown": sum(r.get("open_steps", 0) is None for r in rows),
             "compile_killed": sum(r.get("compile") == "killed" for r in rows), "compile_timeout": sum(r.get("compile") == "timeout" for r in rows),
             "compile_errors": sum(r.get("compile") == "errors" for r in rows),
-            "not_generated": len(rows) - generated}
+            "invalid_tla": invalid, "not_generated": len(rows) - generated - invalid}
 
 
 def merge(out_json, out_md, files):

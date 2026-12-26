@@ -649,10 +649,12 @@ structure Ev where
 /-- Whether `e` reaches no variable, so means the same at every moment: only
 such a `\A x \in e` over a temporal formula is read, as `∀ u` of every `m`
 (`forallText`), where TLA⁺ takes `e` in the first state. -/
-def rigid (m : Module) (e : Expr) : Bool :=
+def rigidIn (defs : List (String × List String × Expr)) (vars : List String) (e : Expr) : Bool :=
   let step := fun (ns : List String) => (ns ++ ns.flatMap fun x =>
-    ((m.defs.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD []).eraseDups
-  (Spec.Model.fixpoint step (m.defs.length + 1) (Spec.Model.allNames e).eraseDups).all (!m.vars.contains ·)
+    ((defs.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD []).eraseDups
+  (Spec.Model.fixpoint step (defs.length + 1) (Spec.Model.allNames e).eraseDups).all (!vars.contains ·)
+
+def rigid (m : Module) (e : Expr) : Bool := rigidIn m.defs m.vars e
 
 /-- The `S => <>q` of the claim, if it is one. -/
 def evShape (m : Module) (e : Expr) (ok : String → Bool := fun _ => true) : Option Ev :=
@@ -952,11 +954,15 @@ def inv1Of (facts : List (String × Expr)) (i n v p : Expr) : Option (Expr × St
   let same := sameE
   facts.findSome? fun (f1, c1) => match c1 with
     | .op "=>" [i', I] => if !same i' i then none else do
-      let (f2, _) ← facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "'" [I]])
+      -- `[N]_v /\ I => I'` is read too, as `I /\ [N]_v => I'` is
+      let step2 ← (facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [I, .op "[A]_" [n, v]], .op "'" [I]])).map
+          (fun (f, _) => s!"h_{f}") <|>
+        (facts.find? fun (_, c) => same c (.op "=>" [.op "/\\" [.op "[A]_" [n, v], I], .op "'" [I]])).map
+          (fun (f, _) => s!"(imp_and_comm (fun o ho => S_none M c o ((by decide +kernel : ∀ o ∈ [\"=>\", \"/\\\\\"], (D.map (·.1) ++ (cnames ++ onames) ++ prelude.map (·.1)).contains o = false) o ho)) h_{f})")
       let f3 ← (facts.find? fun (_, c) => same c (.op "=>" [I, p])).map (s!"h_{·.1}") <|>
         if same I p then some "(fun _ _ => closeE_imp_self (hs := []) (S_none M c \"=>\" (by decide +kernel)) (by simp) _)"
         else none
-      pure (I, s!"h_{f1}", s!"h_{f2}", f3)
+      pure (I, s!"h_{f1}", step2, f3)
     | _ => none
 
 /-- A goal: its Lean name, the TLA⁺ step, the facts it may use (the Lean
@@ -1166,6 +1172,23 @@ def lookupName (x : String) : String := s!"«lookup_{x}»"
 /-- Whether goal `g` unfolds `x`: one of its `DEF`s, or what an instance
 substitutes for a constant or variable (`I!$c`), no definition. -/
 def unfolds (g : Goal) (x : String) : Bool := g.defs.contains x || x.contains '$'
+
+/-- The definitions without parameters that `g`'s unfolded definitions use, of an interval that
+reaches no variable: `ProcSet == 1..N`. `DEF` leaves them as names, which `tla` reads at the
+step's two states as two terms, though they mean one set: `tla_rigid`. -/
+def rigidUses (D : List (String × List String × Expr)) (vars : List String) (g : Goal) : List String :=
+  let step := fun (ns : List String) => (ns ++ ns.flatMap fun x =>
+    ((D.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD []).eraseDups
+  let reached := Spec.Model.fixpoint step (D.length + 1) (D.map (·.1) |>.filter (unfolds g))
+  D.filterMap fun (x, ps, e) => match e with
+    | .op ".." _ => if ps.isEmpty && !unfolds g x && reached.contains x && rigidIn D vars e then some x else none
+    | _ => none
+
+/-- Whether `x` is unfolded in a step of a module with instances `D`: what an
+instance substitutes (`I!$c`), or a name that one of them mentions, as the step's
+`I!c` and its cited facts' `c` are then one. -/
+def substituted (D : List (String × List String × Expr)) (x : String) : Bool :=
+  x.contains '$' || D.any fun (y, _, d) => y.contains '$' && mentions? x d
 
 /-- The constants of `m` and of the modules it extends, as `flatPlain`
 orders their definitions; their operator constants; their assumptions. -/
@@ -1996,7 +2019,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
         (reach (Spec.Model.allNames g.claim).eraseDups (unfolds g)).filter fun x =>
           !unfolds g x && D.any (fun q => q.1 == x && q.2.1.isEmpty) &&
           (reach [x] fun _ => true).all fun y => !vars.contains y && y != "'"
-      let lookups := ", ".intercalate ((D.map (·.1)).filter (fun x => unfolds g x || rigids.contains x) |>.map lookupName)
+      let lookups := ", ".intercalate ((D.map (·.1)).filter (fun x => unfolds g x || substituted D x || rigids.contains x) |>.map lookupName)
       let formOf (facts_ : List String) : Option String := match invShape fm g.claim (unfolds g) with
         | some (i, n, v, p) => match inv1Of (facts_.filterMap fun f => (claimOf.lookup f).map (f, ·)) i n v p with
           | some (inv, h1, h2, h3) =>
@@ -2082,11 +2105,16 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
           -- bounded: running out of heartbeats leaves the step open, no error of the file
           let tla := s!"tla_bounded 4000000 (tla [{lookups}])"
+          -- else with the constants it names, `ProcSet == 0..N-1`, one value at both states
+          let wide := if (rigidUses D vars g).isEmpty then "" else
+            let ls := ", ".intercalate (if lookups.isEmpty then [] else [lookups])
+            let go := s!"tla_bounded 4000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
+            s!" | {go}" ++ (if inst.isEmpty then "" else s!" | (intro s t; {inst}{go})")
           let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
           -- last, so that only a step none of the others closes rests on them, and
       -- capped, for it mostly tries steps that stay open
           let later := if lates.isEmpty then "" else s!" | tla_capped (intro s t; {inst}{lates}tla [{unfolding}])"
-          s!" := by\n  first | {tla}{again}{later} | sorry\n"
+          s!" := by\n  first | {tla}{wide}{again}{later} | sorry\n"
       let cites := cites.filter fun f => !late.contains f || namesFact body f
       let hyps := cites.map fun f => match stmts.find? (·.1 == f) with
         | some (_, st, _, _) => s!"\n    (h_{f} : {st})"
@@ -2157,8 +2185,7 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           specProof γ T closed { l with keys := inPlace } s!"{base}_steps M c h hA"
             (if inv.isNone && (liveShape fm t.stmt).isNone then ref else none) (inlineSubsts fm)
             -- the substitutions, and the definitions they name
-            (", ".intercalate ((D.map (·.1)).filter (fun x => x.contains '$' ||
-              D.any fun (y, _, d) => y.contains '$' && mentions? x d) |>.map lookupName)) 64 t.stmt
+            (", ".intercalate ((D.map (·.1)).filter (substituted D) |>.map lookupName)) 64 t.stmt
         -- INV1 has a `<Thm>_spec` of `specSys` too
         let named := if inv.isSome then s!"{base}_toLtl" else s!"{base}_spec"
         if let some (w, pf) := live then

@@ -725,7 +725,7 @@ set_option maxHeartbeats 9000000 in
 theorem Safety_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safety_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Mutex», «lookup_Inv»]) | sorry
+  first | tla_bounded 4000000 (tla [«lookup_Mutex», «lookup_Inv»]) | tla_bounded 4000000 (unfold_defs [«lookup_Mutex», «lookup_Inv»] at *; tla_rigid; tla_close h) | sorry
 
 theorem Safety_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
