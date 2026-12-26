@@ -559,7 +559,12 @@ def Expr.markAt (of_ : String) (xs : List String) (defs : List (String × List S
       let tup := tup.map (·.primedTo xs j false) ++ xs.map fun x => .op "<<>>" [.name (x ++ "^" ++ j), .name x]
       pure (.op "$in" [a, .op "<<>>" tup, t.primesOut.primedTo xs j false])
     match e with
-    | .op "ENABLED" [a] => do pure (.op "ENABLED" [← mark a])
+    -- where no prime under it is renamed (a module already twinned), as written
+    | .op "ENABLED" [a] => do
+      match a, ← mark a with
+      | .op "$in" _, m => pure (.op "ENABLED" [m])
+      | _, m@(.op "$in" [_, _, t]) => pure (.op "ENABLED" [if t.same a then a else m])
+      | _, m => pure (.op "ENABLED" [m])
     | .op "WF_" [v, a] | .op "SF_" [v, a] => do
       let o := match e with | .op o _ => o | _ => ""
       match a with
