@@ -1406,7 +1406,8 @@ static void json_fields(ManyanCall *call, Text *t, ManyanValue *v) {
     Text *keys = xcalloc(n + 1, sizeof *keys), *values = xcalloc(n + 1, sizeof *values);
     for (size_t i = 0; i < n; i++) {
         Text key = {0}, value = {0};
-        size_t at = manyan_kept(v, i);
+        /* As TLC, a record's keys as written; a function's of other keys in order. */
+        size_t at = manyan_kind(v) != MANYAN_TUPLE && manyan_kind(manyan_key(v, 0)) == MANYAN_STRING ? manyan_kept(v, i) : i;
         ManyanValue *k = manyan_kind(v) == MANYAN_TUPLE ? NULL : manyan_key(v, at);
         size_t len;
         char index[24];
