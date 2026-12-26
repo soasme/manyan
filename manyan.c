@@ -13028,7 +13028,7 @@ static Value *lambda_body(Value *f, Value *a);
    body pure where kept, so applied again it is the same, while the memory
    of f and a is not freed and the states it reads are the same. */
 typedef struct { Value *f, *a, *v; unsigned frees, closes; int keep_lazy, depth, stateful, shift; MadeIn *made; } LambdaMemo;
-enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16, SCAN_PARAM = 32, SCAN_STATE = 64 };   /* expr_scan */
+enum { SCAN_DONE = 1, SCAN_BUSY = 2, SCAN_LOOPS = 4, SCAN_IMPURE = 8, SCAN_PRINTS = 16, SCAN_PARAM = 32, SCAN_STATE = 64, SCAN_STEP = 128 };   /* expr_scan */
 static int expr_scan(Expr *e);
 static int subst_varies(Def *decl, Expr *x);
 static int level_bound(Expr *e);
@@ -13581,7 +13581,7 @@ static __attribute__((noinline)) Value *substitution_value(Inst *in, int i) {
     if (shifted > 1 || gen_init || !cur_state || arena != &scratch_arena) return eval(x, outer);
     if (!id->subst_kept) id->subst_kept = xcalloc((size_t)id->nsubst, 1);
     if (!id->subst_kept[i])
-        id->subst_kept[i] = x->kind == K_DECL || expr_level(x) != 1 ? 2 : expr_scan(x) & (SCAN_IMPURE | SCAN_PRINTS) ? 1 : 3;
+        id->subst_kept[i] = x->kind == K_DECL || expr_level(x) != 1 || expr_scan(x) & SCAN_STEP ? 2 : expr_scan(x) & (SCAN_IMPURE | SCAN_PRINTS) ? 1 : 3;
     if (id->subst_kept[i] == 2) return eval(x, outer);
     /* An instance of no context substitutes alike in every call of it: kept
        by its definition, for the state and for the state primed. */
@@ -15450,7 +15450,7 @@ static Value *def_body_value(Def *d) { return d->kind == D_FCN ? fcndef_value(d,
 
 static Value *state_def(Def *d) {
     if (!d->state_kept)
-        d->state_kept = !d->uncached && def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS)) ? 1 : 2;
+        d->state_kept = !d->uncached && def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS | SCAN_STEP)) ? 1 : 2;
     if (d->state_kept == 2 || shifted > 1 || gen_init || !cur_state || arena != &scratch_arena || coverage >= 0 || keep_lazy)
         return def_body_value(d);
     read_state();
@@ -19066,6 +19066,8 @@ static int expr_scan(Expr *e) {
         if (e->def->replacement) f = def_scan(e->def);
         else if (e->def->kind == D_VAR) f = SCAN_STATE;
         break;
+    /* reads the next state: SANY's level of x' * 1 is 0, by Naturals' a*b == TRUE */
+    case K_PRIME: case K_UNCHANGED: case X_SQACT: case X_ANGLEACT: case K_CDOT: f = SCAN_STEP; break;
     case K_INSTCALL:
         f = def_scan(e->def);
         for (int i = 0; i < e->ndefs; i++)
@@ -19082,7 +19084,7 @@ static int expr_scan(Expr *e) {
             for (int k = 0; k < e->paths[i].n; k++) if (e->paths[i].fields[k] < 0) f |= expr_scan(e->paths[i].keys[k]);
     for (int i = 0; i < e->nseg; i++)
         for (int k = 0; k < e->segs[i].n; k++) f |= expr_scan(e->segs[i].args[k]);
-    return f;
+    return e->kind == K_ENABLED ? f & ~SCAN_STEP : f;   /* whose primes are its own */
 }
 
 /* Whether x, substituted for decl, is more than decl is: of a state for a
@@ -19141,7 +19143,7 @@ static int def_scan(Def *d) {
         if (d->scan_depth < scan_cut) scan_cut = d->scan_depth;
         return SCAN_LOOPS;
     }
-    if (d->scan & SCAN_DONE) return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS | SCAN_PARAM | SCAN_STATE);
+    if (d->scan & SCAN_DONE) return d->scan & (SCAN_LOOPS | SCAN_IMPURE | SCAN_PRINTS | SCAN_PARAM | SCAN_STATE | SCAN_STEP);
     Def *a = d->scan_of;   /* a part, still of the same scan of a: what a finds holds the rest */
     if (a && a->scan & SCAN_BUSY && a->scan_act == d->scan_of_act) {
         if (a->scan_depth < scan_cut) scan_cut = a->scan_depth;
@@ -19493,7 +19495,7 @@ static unsigned memo_epoch;  /* its expansion's */
 static int state_memo_def(Def *d) {
     if (d->kind != D_OP || d->native || d->replacement || d->value || !d->body || d->local == 2 || d->scoped || d->uncached || d->nparams < 1 || d->nparams > MEMO_ARGS) return 0;
     for (int i = 0; i < d->nparams; i++) if (d->params[i]->arity) return 0;
-    return def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS));
+    return def_level(d) == 1 && !(def_scan(d) & (SCAN_IMPURE | SCAN_PRINTS | SCAN_STEP));
 }
 
 static int state_memo_path(Inst *in, Def **path) {
@@ -19503,7 +19505,8 @@ static int state_memo_path(Inst *in, Def **path) {
         if (n == 4 || in->env || id == &enabled_mark) return -1;
         if (!id->smemo) {
             id->smemo = 1;
-            for (int i = 0; i < id->nsubst; i++) if (expr_level(id->subst_expr[i]) > 1) id->smemo = 2;
+            for (int i = 0; i < id->nsubst; i++)
+                if (expr_level(id->subst_expr[i]) > 1 || expr_scan(id->subst_expr[i]) & SCAN_STEP) id->smemo = 2;
         }
         if (id->smemo == 2) return -1;
         path[n++] = id;
