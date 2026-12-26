@@ -13322,17 +13322,12 @@ static int on_chain(Inst *in, Inst *chain) {
 }
 
 /* Whether variable d, substituted by instance in and primed by a prime
-   written in chain pc, is the innermost ENABLED's own, with -strict, as
-   ref, but not one an unnamed instance gives as it is. Without, as TLC,
+   written in chain pc, is the innermost ENABLED's own, with -strict: one the
+   instance keeps too, as d <- d (§17.8). Without, as TLC,
    ENABLED takes a variable by name where it reaches it before an
    instance substitutes it (enabled_name_slot). */
 static int enabled_owns(Inst *in, Def *d, Inst *pc) {
-    if (!strict || !enabled_now || d->kind != D_VAR || !on_chain(in, enabled_now->parent) || !on_chain(in, pc)) return 0;
-    if (!in->def->name) {
-        Expr *x = in->def->subst_expr[subst_index(in->def, d)];
-        if (x->kind == K_DECL && x->def->kind == D_VAR && x->def->name == d->name) return 0;
-    }
-    return 1;
+    return strict && enabled_now && d->kind == D_VAR && on_chain(in, enabled_now->parent) && on_chain(in, pc);
 }
 
 /* The successor a step is checked to (next_emit), its fingerprint the
