@@ -1,6 +1,6 @@
 ---- MODULE level_in_substitution ----
 \* Nor is an instance's function of a constant substituted with TLCGet; TLC's level bound counts
-\* TLCGet as of a state (#).
+\* TLCGet as of a state (#1157).
 EXTENDS Naturals, TLC
 VARIABLE n
 I == INSTANCE Inner WITH C <- TLCGet("level")

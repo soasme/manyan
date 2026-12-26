@@ -1,6 +1,6 @@
 ---- MODULE level_in_function ----
 \* A function definition reading TLCGet is not computed once; TLC's level bound counts
-\* TLCGet as of a state (#).
+\* TLCGet as of a state (#1157).
 EXTENDS Naturals, TLC
 VARIABLE n
 f[k \in 1..2] == TLCGet("level")
