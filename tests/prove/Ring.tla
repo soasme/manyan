@@ -1,8 +1,7 @@
 ---- MODULE Ring ----
 \* open:
-\* Functions on the ring `Ring == 0..N-1`, kept in their sets by `EXCEPT`: `Ring` is
-\* a name the steps leave as it is, the index `(i-1) % N` is in `Ring`, and
-\* `\E i \in Ring` has the witness `0`, as `N > 0`.
+\* Functions on the ring `Ring == 0..N-1`, kept in their sets by `EXCEPT`: the index
+\* `(i-1) % N` is in `Ring`, and `\E i \in Ring` has the witness `0`, as `N > 0`.
 EXTENDS Integers, TLAPS
 CONSTANT N
 ASSUME NAssump == N \in Nat /\ N > 0
@@ -22,7 +21,7 @@ THEOREM Typed == Spec => []TypeOK
 <1>1. Init => TypeOK
   BY NAssump DEF Init, TypeOK, Ring
 <1>2. TypeOK /\ [Next]_vars => TypeOK'
-  BY NAssump DEF TypeOK, Next, Step, vars
+  BY NAssump DEF TypeOK, Next, Step, vars, Ring
 <1> QED
   BY <1>1, <1>2, PTL DEF Spec
 THEOREM Started == Init => Some

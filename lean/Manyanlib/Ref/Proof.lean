@@ -1172,14 +1172,16 @@ def lookupName (x : String) : String := s!"«lookup_{x}»"
 substitutes for a constant or variable (`I!$c`), no definition. -/
 def unfolds (g : Goal) (x : String) : Bool := g.defs.contains x || x.contains '$'
 
-/-- The definitions without parameters that `g`'s unfolded definitions use and that reach no
-variable: `ProcSet == 1..N`. `DEF` leaves them as names, which `tla` reads at the
-step's two states as two terms, though they mean one set. -/
+/-- The definitions without parameters that `g`'s unfolded definitions use, of an interval that
+reaches no variable: `ProcSet == 1..N`. `DEF` leaves them as names, which `tla` reads at the
+step's two states as two terms, though they mean one set: `tla_rigid`. -/
 def rigidUses (D : List (String × List String × Expr)) (vars : List String) (g : Goal) : List String :=
   let step := fun (ns : List String) => (ns ++ ns.flatMap fun x =>
     ((D.find? (·.1 == x)).map fun q => Spec.Model.allNames q.2.2).getD []).eraseDups
   let reached := Spec.Model.fixpoint step (D.length + 1) (D.map (·.1) |>.filter (unfolds g))
-  D.filterMap fun (x, ps, e) => if ps.isEmpty && !unfolds g x && reached.contains x && rigidIn D vars e then some x else none
+  D.filterMap fun (x, ps, e) => match e with
+    | .op ".." _ => if ps.isEmpty && !unfolds g x && reached.contains x && rigidIn D vars e then some x else none
+    | _ => none
 
 /-- The constants of `m` and of the modules it extends, as `flatPlain`
 orders their definitions; their operator constants; their assumptions. -/
@@ -2067,11 +2069,11 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
           -- bounded: running out of heartbeats leaves the step open, no error of the file
           let tla := s!"tla_bounded 4000000 (tla [{lookups}])"
-          -- else with the constants it names unfolded too
-          let consts := (rigidUses D vars g).map lookupName
-          let wide := if consts.isEmpty then "" else
-            let ls := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ consts)
-            s!" | tla_bounded 4000000 (tla [{ls}])" ++ (if inst.isEmpty then "" else s!" | (intro s t; {inst}tla_bounded 4000000 (tla [{ls}]))")
+          -- else with the constants it names, `ProcSet == 0..N-1`, one value at both states
+          let wide := if (rigidUses D vars g).isEmpty then "" else
+            let ls := ", ".intercalate (if lookups.isEmpty then [] else [lookups])
+            let go := s!"tla_bounded 4000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
+            s!" | {go}" ++ (if inst.isEmpty then "" else s!" | (intro s t; {inst}{go})")
           let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
           -- last, so that only a step none of the others closes rests on them, and
       -- capped, for it mostly tries steps that stay open

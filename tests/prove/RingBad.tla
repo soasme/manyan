@@ -20,7 +20,7 @@ THEOREM Typed == Spec => []TypeOK
 <1>1. Init => TypeOK
   BY NAssump DEF Init, TypeOK, Ring
 <1>2. TypeOK /\ [Next]_vars => TypeOK'
-  BY NAssump DEF TypeOK, Next, Step, vars
+  BY NAssump DEF TypeOK, Next, Step, vars, Ring
 <1> QED
   BY <1>1, <1>2, PTL DEF Spec
 THEOREM Started == Init => Some

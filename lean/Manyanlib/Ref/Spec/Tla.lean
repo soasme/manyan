@@ -515,6 +515,44 @@ elab "tla_opaque" : tactic => withMainContext do
         ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩
       simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
 
+open Lean Meta Elab Tactic in
+/-- `tla_rigid`: of each definition `X` a step has no `DEF` of, whose body reads no state variable
+(`ProcSet == 0..N-1`), `X` as one value at every moment, so that it is the same term at a step's
+two states. `X` is not unfolded: its value is unknown, as `DEF` has it. -/
+elab "tla_rigid" : tactic => withMainContext do
+  let mut seen : Array Lean.Expr := #[]
+  let mut todo : List Lean.Expr := [← instantiateMVars (← getMainTarget)]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do todo := (← instantiateMVars d.type) :: todo
+  while !todo.isEmpty do
+    let e : Lean.Expr := todo.head!
+    todo := todo.tail!
+    if e.isAppOfArity ``List.lookup 5 && e.getArg! 3 matches Lean.Expr.lit (.strVal _) && !e.hasLooseBVars && !seen.contains e then
+      seen := seen.push e
+    match e with
+    | .app f a => todo := f :: a :: todo
+    | .lam _ t b _ | .forallE _ t b _ => todo := t :: b :: todo
+    | .mdata _ b => todo := b :: todo
+    | _ => pure ()
+  for lk in seen do
+    let Lean.Expr.lit (.strVal x) := lk.getArg! 3 | continue
+    let some c ← observing? (realizeGlobalConstNoOverload (mkIdent (.mkSimple s!"lookup_{x}"))) | continue
+    let cst ← mkConstWithFreshMVarLevels c
+    let (args, _, ty) ← forallMetaTelescope (← inferType cst)
+    let some (_, lhs, rhs) := ty.eq? | continue
+    unless ← isDefEq lhs lk do continue
+    let pf ← instantiateMVars (mkAppN cst args)
+    let mean := (← instantiateMVars rhs).appArg!
+    let Md := mkIdent `M.default
+    -- `rfl` proves it only of a definition that reads no variable
+    try
+      evalTactic (← `(tactic| (
+        obtain ⟨e, hf⟩ : ∃ e, $(← Term.exprToSyntax lk) = some ($(← Term.exprToSyntax mean.appFn!) fun _ => e) :=
+          ⟨$(← Term.exprToSyntax mean.appArg!) { cur := fun _ => $Md, nxt := fun _ => $Md },
+            by rw [$(← Term.exprToSyntax pf):term]; exact congrArg (fun f => some ($(← Term.exprToSyntax mean.appFn!) f)) (funext fun _ => rfl)⟩
+        simp (config := { failIfUnchanged := false }) only [hf] at *)))
+    catch _ => pure ()
+
 /-- `tla_grind h`: `grind` with the facts of the model's functions, sets, records and sequences. -/
 syntax "tla_grind " term : tactic
 
