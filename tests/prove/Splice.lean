@@ -536,7 +536,7 @@ set_option maxHeartbeats 9000000 in
 theorem Zeroed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Zeroed { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_ZeroOf», «lookup_C!$w», «lookup_C!Zero», «lookup_Init», «lookup_Start», «lookup_KZero»]) | (intro s t; have := hA s t; tla_bounded 4000000 (tla [«lookup_ZeroOf», «lookup_C!$w», «lookup_C!Zero», «lookup_Init», «lookup_Start», «lookup_KZero»])) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_ZeroOf», «lookup_C!$w», «lookup_C!Zero», «lookup_Init», «lookup_Start», «lookup_KZero»]) | (intro s t; have := hA s t; tla_bounded 2000000 (tla [«lookup_ZeroOf», «lookup_C!$w», «lookup_C!Zero», «lookup_Init», «lookup_Start», «lookup_KZero»])) | sorry
 
 /-- Zeroed, of its steps, in the module's definitions. -/
 theorem Zeroed_steps {U : Type} (M : Model U) (c : Consts U)

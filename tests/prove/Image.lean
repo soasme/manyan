@@ -435,7 +435,7 @@ set_option maxHeartbeats 9000000 in
 theorem Diagonal {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Diagonal { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Range»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Range»]) | sorry
 
 /-- Diagonal, of its steps, in the module's definitions. -/
 theorem Diagonal_steps {U : Type} (M : Model U) (c : Consts U)
@@ -454,7 +454,7 @@ set_option maxHeartbeats 9000000 in
 theorem Opaque {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Opaque { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla []) | sorry
+  first | tla_bounded 2000000 (tla []) | sorry
 
 /-- Opaque, of its steps, in the module's definitions. -/
 theorem Opaque_steps {U : Type} (M : Model U) (c : Consts U)

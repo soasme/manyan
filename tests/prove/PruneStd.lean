@@ -414,7 +414,7 @@ set_option maxHeartbeats 9000000 in
 theorem Safe {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Safe { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_Yes», «lookup_Numbers»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_Yes», «lookup_Numbers»]) | sorry
 
 /-- Safe, of its steps, in the module's definitions. -/
 theorem Safe_steps {U : Type} (M : Model U) (c : Consts U)

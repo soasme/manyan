@@ -2099,11 +2099,11 @@ theorem or_lt \{U : Type} (M : Model U) (c : Consts U) \{p q : Expr}
             (D.map Prod.fst).filter fun x => cited_defs.contains x && !unfolds g x
           let unfolding := ", ".intercalate ((if lookups.isEmpty then [] else [lookups]) ++ theirs.map lookupName)
           -- bounded: running out of heartbeats leaves the step open, no error of the file
-          let tla := s!"tla_bounded 4000000 (tla [{lookups}])"
+          let tla := s!"tla_bounded 2000000 (tla [{lookups}])"
           -- else with the constants it names, `ProcSet == 0..N-1`, one value at both states
           let wide := if (rigidUses D vars g).isEmpty then "" else
             let ls := ", ".intercalate (if lookups.isEmpty then [] else [lookups])
-            let go := s!"tla_bounded 4000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
+            let go := s!"tla_bounded 2000000 (unfold_defs [{ls}] at *; tla_rigid; tla_close h)"
             s!" | {go}" ++ (if inst.isEmpty then "" else s!" | (intro s t; {inst}{go})")
           let again := if inst.isEmpty then "" else s!" | (intro s t; {inst}{tla})"
           -- last, so that only a step none of the others closes rests on them, and

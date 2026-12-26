@@ -587,19 +587,19 @@ set_option maxHeartbeats 9000000 in
 theorem Live_11 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_11 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Request», «lookup_Grant», «lookup_Release», «lookup_Next», «lookup_Waiting», «lookup_InCS»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Request», «lookup_Grant», «lookup_Release», «lookup_Next», «lookup_Waiting», «lookup_InCS»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Live_12 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_12 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Grant», «lookup_Waiting», «lookup_InCS»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Grant», «lookup_Waiting», «lookup_InCS»]) | sorry
 
 set_option maxHeartbeats 9000000 in
 theorem Live_13 {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c) :
     ∀ s t, M.holds (M.den (S M c) claim_Live_13 { cur := s, nxt := t }) := by
-  first | tla_bounded 4000000 (tla [«lookup_vars», «lookup_Grant», «lookup_Waiting»]) | sorry
+  first | tla_bounded 2000000 (tla [«lookup_vars», «lookup_Grant», «lookup_Waiting»]) | sorry
 
 theorem Live_qed {U : Type} (M : Model U) (c : Consts U)
     (h : M.Axioms) (hA : Assumed M c)
