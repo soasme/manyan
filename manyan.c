@@ -35029,6 +35029,8 @@ static int level_bound(Expr *e) {
 static Value *constant_value(Expr *e) {
     if (e->kind == K_CALL && !e->n && e->def->replacement && e->def->replacement->kind == D_CONST && e->def->replacement->value)
         return e->def->replacement->value;   /* D <- C, C a constant, whatever D's body */
+    if (e->kind == K_CALL && !e->n && e->def->kind == D_OP && !e->def->nparams && e->def->value)
+        return e->def->value;   /* D = v, the configuration's, the same */
     if (!strict && e->kind == K_CALL && !e->n && e->def->kind == D_OP && e->def->uncached && !level_bound(e->def->body))
         return NULL;   /* it failed as a constant definition: TLC does not try it again here */
     return expr_level(e) || level_bound(e) ? NULL : evaluated_constant(e);
@@ -36532,6 +36534,11 @@ static int setup_model(void) {
             if (!s && it->op != '=' && !*missing) *missing = m ? it->name : it->module;
             if (!s) continue;
             Def *d = s->def;
+            if (it->op == '=' && !it->args) {   /* as TLC, C <- R wins over C = v, in either order */
+                int j = 0;
+                while (j < ncfg && !(cfg[j].op == '<' && cfg[j].name == it->name && cfg[j].module == it->module)) j++;
+                if (j < ncfg) continue;
+            }
             const char *to = it->op == '<' ? S(it->target) : "";
             Value *built = !strcmp(to, "TRUE") ? TRUEV : !strcmp(to, "FALSE") ? FALSEV : !strcmp(to, "BOOLEAN") ? boolean_set : NULL;
             if (built && !d->nparams) it->op = '=', it->value = built;   /* as TLC, C <- TRUE is C = TRUE */
