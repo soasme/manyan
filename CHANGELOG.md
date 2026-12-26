@@ -99,6 +99,8 @@ Unreleased:
   over a huge domain, was an overflow error (#410).
 - A SYMMETRY of two sets' permutations together, as Permutations(S) \cup
   Permutations(T) of 6 and 4 model values, ran out of memory (#411).
+- RandomSubset of an empty function set, record set or product with a part
+  such as Int was an error (#412).
 - -strict refused a property no behavior can violate as TLC's tautology,
   where TLA+ has it hold (#375).
 - An invariant with TLCSet was warned of as constant, a POSTCONDITION with
