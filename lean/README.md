@@ -234,12 +234,10 @@ around such a one. Where the instance keeps `v`, `INSTANCE N` renames it
 as `v <- v`: `Try(q' = 2)` of `Try(A) == ENABLED (q' = 1 /\ A)` is TRUE.
 (Unnamed and keeping `v`, only where a definition with parameters reaches
 an `ENABLED`: elsewhere no prime from outside can get in.) `modSem`, which
-`manyan-sem prove` proves theorems of, renames only for the `ENABLED`s of
+`manyan-sem prove` proves theorems of, does so for the `ENABLED`s of
 `N`'s own definitions: `prove` refuses an instance of a module with one
-only in a module it `EXTENDS`, and leaves open what rests on one where a
-substitution is not the variable itself or `N`'s own definitions have one.
-The `ENABLED` inside a `WF_v` or `SF_v` of `N` is not renamed there, and
-`prove` accepts it. The configuration's
+only in a module it `EXTENDS`. The `ENABLED` inside a `WF_v` or `SF_v`
+of `N` is not renamed there, and `prove` accepts it. The configuration's
 `D <- E` and `D = e`, where `D` is a definition the specification has
 from a module it extends (or instantiates without a name, that module
 having no constant or variable), reach every use of that definition, those
@@ -1559,17 +1557,17 @@ What the proofs rest on but do not cover, each checked another way:
   definition of that part (`withParts`, `select`, `Manyanlib/Ref/Check.lean`,
   `Manyanlib/Ref/Parse.lean`: read as the parser is, not proved), is `modSem`
   (`Manyanlib/Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
-  in it are as Specifying Systems §17.8 has them; an `ENABLED A` of the
-  instantiated module is not: `modSem` reads it as `ENABLED` of the
-  substituted `A`, where §17.8 first renames the module's primed
-  variables in `A` apart, as `manyan-sem` does (`Expr.instEnabled`).
-  So "proved as written" takes no `ENABLED` of an instance that
-  substitutes a variable (`InstOk.noEnabled`). Where the instance keeps
-  every variable it does, and there the two readings differ only where
-  an operator passed in primes a variable under `N`'s `ENABLED`
-  (`Try(A) == ENABLED (q' = 1 /\ A)` of `INSTANCE N`, `Try(q' = 2)`): `modSem`, as
-  `manyan-sem` and TLC, reads both primes as the one variable's, FALSE;
-  §17.8 renames `N`'s own apart, TRUE. Fixing `modSem` to §17.8 is open.
+  in it, and an `ENABLED` in an instantiated module's own definitions, are
+  as Specifying Systems §17.8 has them (`twinOf`: each primed variable
+  under it renamed apart). Not yet: an `ENABLED` in a module the
+  instantiated one `EXTENDS` (`prove` refuses it), one reached through a
+  nested instance's arguments, and `WF_` and `SF_` (#898).
+  `prove` replaces each instantiated module with its twin first
+  (`modSem_twin`), and proves of the result where flattening then renames
+  nothing. What `manyan-sem model` reads of a marked `ENABLED` is proved
+  to be `modSem`'s (`atomIn_eq_modSem`, `join_moves` on `v <- 0`) for a
+  definition without parameters that is the `ENABLED` itself, where its
+  twin reads no marked variable's current value.
   Flattening is proved to keep that meaning for a module that, with
   each it extends, has no `LOCAL` definition and no `INSTANCE` but of
   a standard module (`LOCAL INSTANCE Naturals`, as Bags and
