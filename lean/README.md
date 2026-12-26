@@ -1560,9 +1560,10 @@ What the proofs rest on but do not cover, each checked another way:
   (`Manyanlib/Ref/Spec/Instance.lean`: an instance substitutes meanings, so primes
   in it, and an `ENABLED` in an instantiated module's own definitions, are
   as Specifying Systems §17.8 has them (`twinOf`: each primed variable
-  under it renamed apart). Not yet: an `ENABLED` in a module the
+  under it renamed apart), a `WF_v` or `SF_v` read as its definition so
+  that its `ENABLED` is renamed so too. Not yet: an `ENABLED` in a module the
   instantiated one `EXTENDS` (`prove` refuses it), one reached through a
-  nested instance's arguments, and `WF_` and `SF_` (#898).
+  nested instance's arguments (#898).
   `prove` replaces each instantiated module with its twin first
   (`modSem_twin`), and proves of the result where flattening then renames
   nothing. `manyan-sem model` marks `ENABLED` instead; `modSem` is proved
