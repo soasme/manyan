@@ -1,4 +1,5 @@
 import Manyanlib.Ref.Spec.Params
+import Manyanlib.Ref.Spec.Splice
 
 /-!
 # An override of the configuration, as a constant
@@ -554,11 +555,94 @@ theorem writtenConsts?_later {val : Expr → Option Val} {Γ Ns : List _root_.St
   · next hl => exact fun pre q post e => (laterOk?_sound (by simpa using hl) pre q post e).imp_left fun h y hy hu => h y hy hu.1
 
 omit M in
+/-- Whether `writtenOk?` reads `m` with the module it extends first written
+in its place (`splice`): that module is one `flatOk?` does not take as
+extended (it instantiates a module of its own), and `splices?` holds. -/
+def splicesWritten? (mods : List Module) (m : Module) : Bool :=
+  !(m.extends_.all fun x => match mods.find? (·.name == x) with
+      | some n => plainL? mods mods.length n
+      | none => true) && splices? mods (mods.length - 1) m
+
+omit M in
+/-- `flatOk?` of `e` in `m` as written: where `splicesWritten?`, in `m` with
+the module it extends first written in its place, which `ref` flattens to the
+same definitions as `fm`'s (those of `fm` all in `D`, those of the spliced
+flattening in `D` and `D`'s in it, by `flatOk?`). -/
+def writtenFlat? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
+    (Γ : List _root_.String) (e : Expr) : Bool :=
+  if splicesWritten? mods m then
+    match flattenParts mods (splice mods m) [] (mods.length + 1) false with
+    | .ok fm' => flatOk? mods mods.length (splice mods m) fm' D Γ e && fm.defs.all (hasDef? D)
+    | .error _ => false
+  else flatOk? mods mods.length m fm D Γ e
+
+/-- A module `m` that is read spliced means the same as its splice. -/
+theorem defined_splicesWritten {mods : List Module} {m : Module} (h : splicesWritten? mods m = true)
+    (σ : Scope U) : M.defined mods (mods.length + 1) m σ = M.defined mods (mods.length + 1) (splice mods m) σ := by
+  unfold splicesWritten? at h
+  simp only [Bool.and_eq_true] at h
+  have hs := h.2
+  obtain ⟨n, hn⟩ : ∃ n, mods.length = n + 1 := by
+    cases hl : mods.length with
+    | zero =>
+      have : mods = [] := List.length_eq_zero_iff.1 hl
+      subst this
+      simp [splices?] at hs
+    | succ n => exact ⟨n, rfl⟩
+  rw [hn, Nat.add_sub_cancel] at hs
+  have f := unitsFlat_splice hs
+  rw [hn]
+  show M.defined mods (n + 2) m σ = M.defined mods (n + 2) (splice mods m) σ
+  rw [M.defined_seq f.1, M.defined_seq f.2, M.definedSeq_splice hs]
+
+omit M in
+/-- What `writtenFlat?` gives of the definitions `D`. -/
+theorem writtenFlat?_defs {mods : List Module} {m fm : Module} {D : List (_root_.String × List _root_.String × Expr)}
+    {Γ : List _root_.String} {e : Expr} (h : writtenFlat? mods m fm D Γ e = true) :
+    (D.map (·.1)).Nodup ∧ fm.defs.all (hasDef? D) = true ∧ laterUses? D = true := by
+  unfold writtenFlat? at h
+  split at h
+  · split at h
+    · simp only [Bool.and_eq_true] at h
+      have hf := h.1
+      simp only [flatOk?, Bool.and_eq_true, decide_eq_true_eq] at hf
+      obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hndu⟩, -⟩, -⟩, -⟩, hlu⟩, -⟩ := hf.1
+      exact ⟨hndu, h.2, hlu⟩
+    · cases h
+  · simp only [flatOk?, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hndu⟩, -⟩, hfmD⟩, -⟩, hlu⟩, -⟩ := h.1
+    exact ⟨hndu, hfmD, hlu⟩
+
+/-- Where `writtenFlat?` holds, `e` means in `m` as written, with the
+constants `κ` (each of `Γ` a value, or any meaning where `m` is read as it is
+and has no instances), what it means in the definitions `D`. -/
+theorem writtenFlat?_at {mods : List Module} {m fm : Module} {κ : Scope U} {Γ : List _root_.String} {e : Expr}
+    (hκ : ValScope κ Γ ∨ (m.instances = [] ∧ splicesWritten? mods m = false))
+    (hfl : flattenParts mods m [] (mods.length + 1) = .ok fm)
+    {D : List (_root_.String × List _root_.String × Expr)} (h : writtenFlat? mods m fm D Γ e = true) (P : Scope U) :
+    M.den (P ++ ((M.defined mods (mods.length + 1) m (κ ++ M.preludeScope)).map (·.2) ++ κ ++ M.preludeScope)) e =
+      M.den (P ++ M.scopeOf (κ ++ M.preludeScope) D) e := by
+  unfold writtenFlat? at h
+  by_cases hs : splicesWritten? mods m = true
+  · rw [if_pos hs] at h
+    cases hf' : flattenParts mods (splice mods m) [] (mods.length + 1) false with
+    | error _ => rw [hf'] at h; cases h
+    | ok fm' =>
+      rw [hf'] at h
+      simp only [Bool.and_eq_true] at h
+      have hκ' : ValScope κ Γ := hκ.resolve_right fun h' => by rw [hs] at h'; exact absurd h'.2 (by simp)
+      rw [defined_splicesWritten hs]
+      exact flatOk?_at (.inl hκ') hf' h.1 P
+  · have hs' : splicesWritten? mods m = false := by simpa using hs
+    rw [if_neg hs] at h
+    exact flatOk?_at (hκ.imp_right fun h' => h'.1) hfl h P
+
+omit M in
 /-- `flatOk?` of `e`, which names none of the overridden operators, in
 the definitions `D` with each parameter `ref` named apart named back. -/
 def writtenOk? (mods : List Module) (m fm : Module) (D : List (_root_.String × List _root_.String × Expr))
     (Γ : List _root_.String) (O : List (_root_.String × _root_.String)) (e : Expr) : Bool :=
-  D.all (fun q => apartOk? (unapart fm.defs q) q) && flatOk? mods mods.length m fm (D.map (unapart fm.defs)) Γ e &&
+  D.all (fun q => apartOk? (unapart fm.defs q) q) && writtenFlat? mods m fm (D.map (unapart fm.defs)) Γ e &&
     avoids? (O.map (·.1)) e
 
 end Manyanlib.Ref.Spec.Model

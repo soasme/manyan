@@ -216,3 +216,6 @@ InstLocal
 InstLocalHidden
 InstLocalNest
 InstLocalNestHidden
+ExtOwnInst
+ExtOwnInstMore
+ExtOwnInstParams

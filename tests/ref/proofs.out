@@ -690,8 +690,8 @@ OpenCycle
 deadlock proved as written
 property P proved (tsem)
 Spliced
-invariant Here proved
-deadlock proved
+invariant Here proved as written
+deadlock proved as written
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
 SetVal
@@ -739,3 +739,12 @@ assumption 2 proved as written
 assumption 3 proved as written
 InstLocalNestHidden
 assumption 1 not proved: I!Helper(1) is not of the fragment
+ExtOwnInst
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstMore
+invariant Inv proved as written
+deadlock proved as written
+ExtOwnInstParams
+invariant Inv proved as written
+deadlock proved as written
