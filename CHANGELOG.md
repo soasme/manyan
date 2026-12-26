@@ -24,6 +24,8 @@ Unreleased:
   it cannot be a constant (#632).
 - With `-continue`, an `Assert` that fails in the `VIEW` lacked the
   `EvalException` line TLC prints between its two reports.
+- pyspec: a spec nested too deeply, or not UTF-8, ended in a Python traceback
+  (#629).
 2026-12-26 0.36.1:
 
 - A [][Next]_v whose subscript holds a literal now warns, as TLC does, that it
