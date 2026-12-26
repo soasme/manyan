@@ -39185,6 +39185,13 @@ static int in_set(int *nodes, int n, int x) {
     return 0;
 }
 
+/* A conjunct <>[]A \/ []<>B of the negated property, A a state predicate,
+   either side absent: checked on each component as fairness is, rather than
+   in the tableau, which grows as 2^n in such conjuncts (#275). */
+typedef struct { TF *a, *b; } LivePair;
+static LivePair *pairs;
+static int npairs;
+
 static int *accepted;   /* the accepted component */
 static int naccepted;
 
@@ -39196,6 +39203,32 @@ static TF *live_negated;   /* the negated property being checked */
 static int fair_edge(int f, int p, int k) {
     int to = pnode_act(&pnodes[p], k) == STUTTER ? STUTTER : pnodes[pnodes[p].succ[k]].state;
     return fair_step(&fairs[f], pnodes[p].state, to, pnodes[p].tnode, pnodes[pnodes[p].succ[k]].tnode) || (!fairs[f].strong && !fair_enabled(&fairs[f], pnodes[p].state));
+}
+
+/* The first node accepted in a component among roots, nodes of a component
+   the outer search is done with: searched afresh. mark tells them apart. */
+static int search_among(int *roots, int nroots, int mark) {
+    if (!nroots) return -1;
+    int *saved = search_ints(nroots, NULL, 0);
+    for (int i = 0; i < nroots; i++) {
+        saved[i] = psearch[roots[i]].index;
+        psearch[roots[i]].index = -1;
+        psearch[roots[i]].mark = mark;
+    }
+    int found = scc_search(roots, nroots, mark);
+    for (int i = 0; i < nroots; i++) psearch[roots[i]].index = saved[i], psearch[roots[i]].mark = 0;
+    return found;
+}
+
+/* f, of no temporal operator, in state s, or on the step from s to `to`. */
+static int pair_holds(TF *f, int s, int to) {
+    switch (f->op) {
+    case TF_TRUE: return 1;
+    case TF_FALSE: return 0;
+    case TF_AND: return pair_holds(f->a, s, to) && pair_holds(f->b, s, to);
+    case TF_OR: return pair_holds(f->a, s, to) || pair_holds(f->b, s, to);
+    default: return atom_holds_on(f, s, f->action ? state_values(to) : NULL);
+    }
 }
 
 static int accept_component(int *nodes, int n) {
@@ -39233,21 +39266,26 @@ static int accept_component(int *nodes, int n) {
         if (!enabled_any) continue;
         /* Strong fairness: drop the states where the action is enabled and
            look for components among the rest. */
-        int mark = f + 1;
         int *roots = search_ints(n, NULL, 0);
         int nroots = 0;
         for (int i = 0; i < n; i++)
-            if (!fair_enabled(fr, pnodes[nodes[i]].state)) { psearch[nodes[i]].mark = mark; roots[nroots++] = nodes[i]; }
-        int found = -1;
-        if (nroots) {
-            /* The outer search is done with these nodes; search them afresh. */
-            int *saved = search_ints(nroots, NULL, 0);
-            for (int i = 0; i < nroots; i++) { saved[i] = psearch[roots[i]].index; psearch[roots[i]].index = -1; }
-            found = scc_search(roots, nroots, mark);
-            for (int i = 0; i < nroots; i++) psearch[roots[i]].index = saved[i];
+            if (!fair_enabled(fr, pnodes[nodes[i]].state)) roots[nroots++] = nodes[i];
+        return search_among(roots, nroots, f + 1);
+    }
+    for (int p = 0; p < npairs; p++) {
+        int step = 0, kept = 0;
+        for (int i = 0; i < n && !step && pairs[p].b; i++) {
+            PNode *v = &pnodes[nodes[i]];
+            for (int k = 0; k < v->nsucc && !step; k++)
+                if (in_set(nodes, n, v->succ[k])) step = pair_holds(pairs[p].b, v->state, pnodes[v->succ[k]].state);
         }
-        for (int i = 0; i < nroots; i++) psearch[roots[i]].mark = 0;
-        return found;
+        if (step) continue;
+        if (!pairs[p].a) return -1;
+        int *roots = search_ints(n, NULL, 0);
+        for (int i = 0; i < n; i++)
+            if (pair_holds(pairs[p].a, pnodes[nodes[i]].state, -1)) roots[kept++] = nodes[i];
+        if (kept == n) continue;
+        return search_among(roots, kept, nfairs + 1 + p);
     }
     accepted = xmalloc(sizeof(int) * (size_t)n);
     memcpy(accepted, nodes, sizeof(int) * (size_t)n);
@@ -40328,12 +40366,46 @@ static void atom_cache_reset(void) {
     atoms_keep();
 }
 
-static TF *live_setup(int p) {
+/* Adds f, a disjunction of <>[]A and []<>B, to p; 0 if it is none, or has
+   two <>[]A, which a component would have to choose between. */
+static int pair_of(TF *f, LivePair *p) {
+    if (f->op == TF_OR) return pair_of(f->a, p) && pair_of(f->b, p);
+    if (f->op == TF_ALWAYS && f->a->op == TF_EVENTUALLY && !tf_has(f->a->a, 1))
+        p->b = p->b ? tf_new(TF_OR, p->b, f->a->a) : f->a->a;
+    else if (f->op == TF_EVENTUALLY && f->a->op == TF_ALWAYS && !tf_has(f->a->a, 1) && !tf_has(f->a->a, 0) && !p->a)
+        p->a = f->a->a;
+    else return 0;
+    return 1;
+}
+
+/* f without its conjuncts that are pairs, which go to pairs; NULL if all do. */
+static TF *take_pairs(TF *f) {
+    if (f->op == TF_AND) {
+        TF *a = take_pairs(f->a), *b = take_pairs(f->b);
+        return a && b ? tf_new(TF_AND, a, b) : a ? a : b;
+    }
+    LivePair p = {NULL, NULL};
+    if (!pair_of(f, &p)) return f;
+    pairs = xrealloc(pairs, sizeof(LivePair) * (size_t)(npairs + 1));
+    pairs[npairs++] = p;
+    return NULL;
+}
+
+static double tf_dnf_size(TF *f);
+
+/* split: the negation's pairs are left to the components, where its normal
+   form is past what an error model each would take. */
+static TF *live_setup(int p, int split) {
     tf_reset();
     tnodes_reset();
     product_reset();
     TF *neg = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
     for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf_again(fair_rest[i], fair_rest_c[i], 0), neg);
+    npairs = 0;
+    if (split && tf_dnf_size(neg) > 4096) {
+        neg = take_pairs(neg);
+        if (!neg) neg = tf_new(TF_TRUE, NULL, NULL);
+    }
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
     view_atoms = (List){0};
@@ -40341,6 +40413,23 @@ static TF *live_setup(int p) {
     view_first = view_expr && !strict && tf_tableau(neg);
     atom_cache_reset();
     return live_negated = neg;
+}
+
+/* Whether property p holds by a search that checks its negation's pairs on
+   each component. Where it does not, or has none, check_property decides,
+   and prints the counterexample. */
+static int pairs_hold(int p) {
+    if (sim_n || nsymmetry || view_expr) return 0;
+    TF *neg = live_setup(p, 1);
+    if (!npairs) return 0;
+    int *r, n = live_roots(neg, &r);
+    live_build(neg, 0, NULL);
+    if (tf_tableau(neg)) tnodes_check_all();
+    arena_reset(&search_arena);
+    int holds = scc_search(r, n, 0) < 0;
+    if (!holds) xfree(accepted), accepted = NULL;
+    npairs = 0;
+    return holds;
 }
 
 /* Whether a temporal property fails on the state graph; if so, its
@@ -40356,7 +40445,7 @@ static int live_cut_violated(void) {
         EvalState es = eval_save();
         handler = &one;
         if (!sigsetjmp(one, 0)) {
-            int node, s = live_cut_at(live_setup(p), &node);
+            int node, s = live_cut_at(live_setup(p, 0), &node);
             if (s >= 0 && (first < 0 || s <= live_cut)) { first = p; live_cut = s; at = node; }
         } else failed = p, eval_restore(es);
         handler = outer;
@@ -40367,7 +40456,7 @@ static int live_cut_violated(void) {
     if (failed >= 0 && (first < 0 || live_error_at < 0 || live_cut > live_error_at || (live_cut == live_error_at && first > failed))) return 0;
     if (first < 0) return 0;
     if (!strict) test_before_cut();   /* -strict: TLA+'s violation stands whatever a later state does */
-    if (first || !strict) live_cut_at(live_setup(first), &at);
+    if (first || !strict) live_cut_at(live_setup(first, 0), &at);
     print_cut(at);
     return MANYAN_VIOLATION_SAFETY;
 }
@@ -42390,7 +42479,7 @@ static int live_violated(void) {
     if (pem > 0 && !shortest) message(1000, M_WARNING, "-minimize found no counterexample where there is one: a bug in Manyan.\n");
     if (pem >= 0) return pem ? MANYAN_VIOLATION_LIVENESS : 0;
     for (int p = 0; p < ntemporal_props; p++)
-        if (check_property(live_setup(p))) return MANYAN_VIOLATION_LIVENESS;
+        if (!pairs_hold(p) && check_property(live_setup(p, 0))) return MANYAN_VIOLATION_LIVENESS;
     return 0;
 }
 
