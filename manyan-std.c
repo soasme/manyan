@@ -627,6 +627,138 @@ static ManyanValue *io_deserialize(ManyanCall *call, ManyanValue **a) {
     return get_value(&r);
 }
 
+/* "Serialize error invalid parameters: " and as TLC's Java names the cast
+   of v, which is no string. */
+static ManyanValue *not_string(const char *op, ManyanValue *v) {
+    char message[512];
+    const char *c = manyan_class(v);
+    snprintf(message, sizeof message, "%s error invalid parameters: java.lang.ClassCastException: class tlc2.value.impl.%s "
+             "cannot be cast to class tlc2.value.impl.StringValue (tlc2.value.impl.%s and tlc2.value.impl.StringValue "
+             "are in unnamed module of loader 'app')", op, c, c);
+    return exec_record(1, "", 0, message);
+}
+
+/* And of options without a charset. */
+static ManyanValue *no_charset(const char *op, ManyanValue *opts) {
+    const char *record = manyan_print(opts);
+    size_t n = strlen(record) + 200;
+    char *message = manyan_alloc(n);
+    snprintf(message, n, "%s error invalid parameters: util.Assert$TLCRuntimeException: Attempted to access nonexistent "
+             "field 'charset' of record\n%s", op, record);
+    return exec_record(1, "", 0, message);
+}
+
+/* The character at s's n bytes as Java's charset decodes it, into *c, and
+   the bytes it takes; -m where m bytes are malformed. */
+enum { CS_UTF8, CS_ASCII, CS_LATIN1, CS_UTF16BE, CS_UTF16LE };
+static int decode_char(int charset, const unsigned char *s, size_t n, long *c) {
+    if (charset == CS_LATIN1 || charset == CS_ASCII) return charset == CS_ASCII && s[0] > 127 ? -1 : (*c = s[0], 1);
+    if (charset != CS_UTF8) {
+        int hi = charset == CS_UTF16BE ? 0 : 1;
+        if (n < 2) return -1;
+        long u = (long)s[hi] << 8 | s[!hi];
+        if (u >= 0xDC00 && u < 0xE000) return -2;
+        if (u < 0xD800 || u >= 0xDC00) return *c = u, 2;
+        if (n < 4) return -(int)n;
+        long v = (long)s[2 + hi] << 8 | s[2 + !hi];
+        if (v < 0xDC00 || v >= 0xE000) return -4;
+        return *c = 0x10000 + ((u - 0xD800) << 10) + (v - 0xDC00), 4;
+    }
+    if (s[0] < 0x80) return *c = s[0], 1;
+    int len = s[0] >= 0xC2 && s[0] < 0xE0 ? 2 : s[0] >= 0xE0 && s[0] < 0xF0 ? 3 : s[0] >= 0xF0 && s[0] < 0xF5 ? 4 : 0;
+    if (!len) return -1;
+    long u = s[0] & (0x7F >> len);
+    for (int k = 1; k < len; k++) {
+        if ((size_t)k >= n) return -(int)n;
+        int low = k == 1 && s[0] == 0xE0 ? 0xA0 : k == 1 && s[0] == 0xF0 ? 0x90 : 0x80;
+        int high = k == 1 && s[0] == 0xF4 ? 0x8F : 0xBF;
+        if (s[k] < low || s[k] > high) return -k;
+        u = u << 6 | (s[k] & 0x3F);
+    }
+    if (u >= 0xD800 && u < 0xE000) return -3;
+    return *c = u, len;
+}
+
+static size_t encode_utf8(char *o, long c) {
+    if (c < 0x80) return o[0] = (char)c, 1;
+    if (c < 0x800) return o[0] = (char)(0xC0 | c >> 6), o[1] = (char)(0x80 | (c & 63)), 2;
+    if (c < 0x10000) return o[0] = (char)(0xE0 | c >> 12), o[1] = (char)(0x80 | (c >> 6 & 63)), o[2] = (char)(0x80 | (c & 63)), 3;
+    return o[0] = (char)(0xF0 | c >> 18), o[1] = (char)(0x80 | (c >> 12 & 63)), o[2] = (char)(0x80 | (c >> 6 & 63)),
+           o[3] = (char)(0x80 | (c & 63)), 4;
+}
+
+/* Deserialize(file, [format |-> "TXT", charset |-> ...]) reads file's text,
+   as TLC; another format, or a charset not of these, is left to the
+   definition. */
+static ManyanValue *deserialize(ManyanCall *call, ManyanValue **a) {
+    (void)a;
+    ManyanValue *opts = manyan_arg(call, 1), *format = manyan_field(opts, "format");
+    if (!format || manyan_kind(format) != MANYAN_STRING || strcmp(manyan_string_value(format, NULL), "TXT")) return NULL;
+    ManyanValue *file = manyan_arg(call, 0), *charset = manyan_field(opts, "charset");
+    if (manyan_kind(file) != MANYAN_STRING) return not_string("Deserialize", file);
+    if (!charset) return no_charset("Deserialize", opts);
+    if (manyan_kind(charset) != MANYAN_STRING) return not_string("Deserialize", charset);
+    static const struct { const char *name; int charset; } charsets[] = {
+        {"UTF-8", CS_UTF8}, {"US-ASCII", CS_ASCII}, {"ISO-8859-1", CS_LATIN1}, {"UTF-16", CS_UTF16BE},
+        {"UTF-16BE", CS_UTF16BE}, {"UTF-16LE", CS_UTF16LE}, {NULL, 0}};
+    const char *wanted = manyan_string_value(charset, NULL), *path = manyan_string_value(file, NULL);
+    int k = 0;
+    for (; charsets[k].name; k++) {
+        const char *x = charsets[k].name, *y = wanted;   /* Java's names are of either case */
+        while (*x && toupper((unsigned char)*y) == *x) x++, y++;
+        if (!*x && !*y) break;
+    }
+    if (!charsets[k].name) return NULL;
+    manyan_io(call, path);
+    char message[4096];
+    FILE *f = fopen(path, "rb");
+    int err = errno, cs = charsets[k].charset;
+    unsigned char *bytes = NULL;
+    size_t n = 0, cap = 0;
+    while (f) {
+        if (n == cap) {
+            unsigned char *more = realloc(bytes, cap = cap ? 2 * cap : 4096);
+            if (!more) break;
+            bytes = more;
+        }
+        size_t got = fread(bytes + n, 1, cap - n, f);
+        if (!got) {
+            err = ferror(f) ? errno : 0;
+            break;
+        }
+        n += got;
+    }
+    if (f) fclose(f);
+    if (!f || err) {
+        const char *is = err == ENOENT ? "java.nio.file.NoSuchFileException" : err == EACCES ? "java.nio.file.AccessDeniedException"
+                       : "java.io.IOException";
+        free(bytes);
+        snprintf(message, sizeof message, "Deserialize error reading from the file: %s: %s", is,
+                 err == ENOENT || err == EACCES ? path : strerror(err));
+        return exec_record(1, "", 0, message);
+    }
+    size_t i = 0, out = 0;
+    if (!strcmp(charsets[k].name, "UTF-16") && n >= 2) {   /* its byte order mark says which */
+        if (bytes[0] == 0xFF && bytes[1] == 0xFE) cs = CS_UTF16LE, i = 2;
+        else if (bytes[0] == 0xFE && bytes[1] == 0xFF) i = 2;
+    }
+    char *text = manyan_alloc(2 * n + 1);
+    while (i < n) {
+        long c;
+        int took = decode_char(cs, bytes + i, n - i, &c);
+        if (took < 0) {
+            free(bytes);
+            snprintf(message, sizeof message, "Deserialize error reading from the file: "
+                     "java.nio.charset.MalformedInputException: Input length = %d", -took);
+            return exec_record(1, "", 0, message);
+        }
+        i += (size_t)took;
+        out += encode_utf8(text + out, c);
+    }
+    free(bytes);
+    return exec_record(0, text, out, "");
+}
+
 /* Serialize(payload, file, [format |-> "TXT", charset |-> ..., openOptions |-> ...])
    writes the string payload to file, with Java's StandardOpenOptions; TLC
    leaves another format to the definition. */
@@ -637,8 +769,11 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
     ManyanValue *payload = manyan_arg(call, 0), *file = manyan_arg(call, 1);
     manyan_io(call, path_of(file));
     ManyanValue *options = manyan_field(opts, "openOptions"), *charset = manyan_field(opts, "charset");
-    int ok = manyan_kind(payload) == MANYAN_STRING && manyan_kind(file) == MANYAN_STRING && options && manyan_kind(options) == MANYAN_TUPLE
-          && charset && manyan_kind(charset) == MANYAN_STRING;
+    if (manyan_kind(payload) != MANYAN_STRING) return not_string("Serialize", payload);
+    if (manyan_kind(file) != MANYAN_STRING) return not_string("Serialize", file);
+    if (!charset) return no_charset("Serialize", opts);
+    if (manyan_kind(charset) != MANYAN_STRING) return not_string("Serialize", charset);
+    int ok = options && manyan_kind(options) == MANYAN_TUPLE;
     int flags = ok && manyan_size(options) ? 0 : O_WRONLY | O_CREAT | O_TRUNC;
     static const struct { const char *name; int flags; } open_options[] = {
         {"READ", 0}, {"WRITE", O_WRONLY}, {"APPEND", O_WRONLY | O_APPEND}, {"TRUNCATE_EXISTING", O_TRUNC},
@@ -646,9 +781,15 @@ static ManyanValue *serialize(ManyanCall *call, ManyanValue **a) {
     for (size_t i = 0; ok && i < manyan_size(options); i++) {
         ManyanValue *o = manyan_value(options, i);
         int k = 0;
-        while (open_options[k].name && (manyan_kind(o) != MANYAN_STRING || strcmp(open_options[k].name, manyan_string_value(o, NULL)))) k++;
-        ok = open_options[k].name != NULL;
-        flags |= ok ? open_options[k].flags : 0;
+        if (manyan_kind(o) != MANYAN_STRING) return not_string("Serialize", o);
+        while (open_options[k].name && strcmp(open_options[k].name, manyan_string_value(o, NULL))) k++;
+        if (!open_options[k].name) {
+            char message[512];
+            snprintf(message, sizeof message, "Serialize error writing to the file: java.lang.IllegalArgumentException: "
+                     "No enum constant java.nio.file.StandardOpenOption.%s", manyan_string_value(o, NULL));
+            return exec_record(1, "", 0, message);
+        }
+        flags |= open_options[k].flags;
     }
     if (!ok) return exec_record(1, "", 0, "Serialize error invalid parameters");
     size_t n;
@@ -2019,6 +2160,8 @@ int manyan_std_init(void) {
         {"IOUtils", "IOExecTemplate", 2, io_exec_template, OVERRIDE("IOUtils", "ioExecTemplate(" J_V "," J_V ") throws java.io.IOException,java.lang.InterruptedException")},
         {"IOUtils", "IOEnvExecTemplate", 3, io_env_exec_template,
          OVERRIDE("IOUtils", "ioEnvExecTemplate(" J_V "," J_V "," J_V ") throws java.io.IOException,java.lang.InterruptedException")},
+        {"IOUtils", "Deserialize", MANYAN_LAZY, deserialize,
+         "public static synchronized " J_V " tlc2.overrides.IOUtils.textDeserialize(" J_EVAL ")"},
         {"IOUtils", "Serialize", MANYAN_LAZY, serialize,
          "public static synchronized " J_V " tlc2.overrides.IOUtils.textSerialize(" J_EVAL ")"},
         {"_TLAPlusCounterExample", "Serialize", MANYAN_LAZY, serialize,   /* -dumpTrace tla's, IOUtils' */
