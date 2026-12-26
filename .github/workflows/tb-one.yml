@@ -23,7 +23,6 @@ jobs:
           git -C "$RUNNER_TEMP/corpus" checkout -q "$CORPUS"
           python3 "$RUNNER_TEMP/corpus/scripts/install_proof_libraries.py" --root "$RUNNER_TEMP/libs" install
       - name: Generate and compile
-        env:
         run: |
           read MOD CAP < .github/tb-one.txt
           mkdir out
