@@ -110,7 +110,9 @@ The index lists the SHA-256 of every archive. An install:
 2. compares its SHA-256 with the index's, and stops on a difference;
 3. lists the archive, and stops if any entry is outside the checker's own
    directory, or has a `..` component;
-4. unpacks it, and checks that `NAME/bin/NAME` exists and can run;
+4. unpacks it, and stops if it holds anything but directories, files and
+   links that lead to somewhere inside; checks that `NAME/bin/NAME` exists
+   and can run;
 5. writes `installed.json` (checker, version, target, release, sha256), and
    only then renames the directory into place.
 
