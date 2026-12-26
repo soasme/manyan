@@ -40696,22 +40696,50 @@ static TF *tf_ae_or(TF *a, TF *b) {
 /* As TLC's toDNF: a conjunction's disjuncts are its conjuncts', crossed,
    the first varying slowest; a disjunction's are its disjuncts', those
    []<>X merged into one []<>(X1 \/ X2 ...) at the end. */
-static Dnf tf_dnf(TF *f) {
-    if (f->op != TF_AND && f->op != TF_OR) return dnf_one(f);
-    Dnf a = tf_dnf(f->a), b = tf_dnf(f->b), d = {0};
-    if (a.n < 0 || b.n < 0 || (long)a.n * b.n > 4096) return (Dnf){NULL, -1};
-    if (f->op == TF_AND) {
-        d.v = NEWN(TFList, a.n * b.n);
-        for (int i = 0; i < a.n; i++)
-            for (int j = 0; j < b.n; j++) {
-                TFList *l = &d.v[d.n++];
-                l->v = NEWN(TF *, a.v[i].n + b.v[j].n);
-                memcpy(l->v, a.v[i].v, sizeof(TF *) * (size_t)a.v[i].n);
-                memcpy(l->v + a.v[i].n, b.v[j].v, sizeof(TF *) * (size_t)b.v[j].n);
-                l->n = a.v[i].n + b.v[j].n;
-            }
-        return d;
+static Dnf tf_dnf(TF *f);
+
+#define DNF_MAX (1 << 20)   /* 20 strong fairness conditions in the property */
+
+static void tf_conjuncts(TF *f, List *out) {
+    if (f->op == TF_AND) tf_conjuncts(f->a, out), tf_conjuncts(f->b, out);
+    else list_add(out, (Value *)f);
+}
+
+/* A conjunction's, crossed at once: a chain of them crossed two at a time
+   would copy the product so far for each. */
+static Dnf dnf_and(TF *f) {
+    List c = {0};
+    tf_conjuncts(f, &c);
+    Dnf *each = NEWN(Dnf, c.n);
+    size_t n = 1, len = 0;
+    for (int i = 0; i < c.n; i++) {
+        each[i] = tf_dnf((TF *)c.v[i]);
+        if (each[i].n < 0 || (n *= (size_t)each[i].n) > DNF_MAX) return (Dnf){NULL, -1};
     }
+    for (int i = 0; i < c.n; i++)
+        for (int j = 0; j < each[i].n; j++) len += (size_t)each[i].v[j].n * (n / (size_t)each[i].n);
+    Dnf d = {NEWN(TFList, n), (int)n};
+    TF **at = NEWN(TF *, len);
+    int *pick = xcalloc((size_t)c.n, sizeof(int));
+    for (size_t k = 0; k < n; k++) {
+        d.v[k].v = at;
+        for (int i = 0; i < c.n; i++) {
+            TFList l = each[i].v[pick[i]];
+            memcpy(at, l.v, sizeof(TF *) * (size_t)l.n);
+            at += l.n;
+        }
+        d.v[k].n = (int)(at - d.v[k].v);
+        for (int i = c.n - 1; i >= 0 && ++pick[i] == each[i].n; i--) pick[i] = 0;
+    }
+    xfree(pick);
+    return d;
+}
+
+static Dnf tf_dnf(TF *f) {
+    if (f->op == TF_AND) return dnf_and(f);
+    if (f->op != TF_OR) return dnf_one(f);
+    Dnf a = tf_dnf(f->a), b = tf_dnf(f->b), d = {0};
+    if (a.n < 0 || b.n < 0 || (long)a.n + b.n > DNF_MAX) return (Dnf){NULL, -1};
     TF *ae = NULL;
     d.v = NEWN(TFList, a.n + b.n + 1);
     for (int i = 0; i < a.n + b.n; i++) {
@@ -40728,14 +40756,29 @@ static Dnf tf_dnf(TF *f) {
    for the tableau has an action, which TLC's tableau cannot take. */
 static int pem_of(TFList x, Pem *m) {
     *m = (Pem){0};
+    TFList *list[4] = {&m->ea, &m->aes, &m->aea, &m->tf};
+    TF **got = xmalloc(sizeof(TF *) * (size_t)(x.n + 1));
+    char *to = xmalloc((size_t)x.n + 1);
     for (int i = 0; i < x.n; i++) {
         TF *t = x.v[i];
-        if (t->op == TF_EVENTUALLY && t->a->op == TF_ALWAYS && !tf_has(t->a->a, 1)) tfl_add(&m->ea, t->a->a);
+        if (t->op == TF_EVENTUALLY && t->a->op == TF_ALWAYS && !tf_has(t->a->a, 1)) got[i] = t->a->a, to[i] = 0;
         else if (t->op == TF_ALWAYS && t->a->op == TF_EVENTUALLY && !tf_has(t->a->a, 1))
-            tfl_add(tf_has(t->a->a, 0) ? &m->aea : &m->aes, t->a->a);
-        else if (!strict && tf_has(t, 0)) return 0;   /* -strict: the tableau checks a node's actions on its steps */
-        else tfl_add(&m->tf, t);
+            got[i] = t->a->a, to[i] = tf_has(t->a->a, 0) ? 2 : 1;
+        else if (!strict && tf_has(t, 0)) {   /* -strict: the tableau checks a node's actions on its steps */
+            xfree(got); xfree(to);
+            return 0;
+        }
+        else got[i] = t, to[i] = 3;
     }
+    /* each list once, in one block: -strict's error models are up to DNF_MAX */
+    TF **v = NEWN(TF *, x.n);
+    for (int k = 0; k < 4; k++) {
+        list[k]->v = v;
+        for (int i = 0; i < x.n; i++)
+            if (to[i] == k && !tfl_has(*list[k], got[i])) list[k]->v[list[k]->n++] = got[i];
+        v += list[k]->n;
+    }
+    xfree(got); xfree(to);
     return 1;
 }
 
