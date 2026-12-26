@@ -3694,6 +3694,7 @@ struct Def {
     unsigned level_walk;  /* the walk of subst_level that last entered it */
     Value *cache;         /* a constant definition without parameters, once evaluated */
     int uncached;         /* one that failed as TLC started, or of an effect TLC evaluates each time: so too here */
+    int tabled;   /* a recursive function TLC has made a table of, to print it */
     char state_kept;      /* of state level and no effect, kept for a state (state_def): 1 yes, 2 no, 0 unknown */
     int effectful;        /* one that had an effect as it was computed */
     unsigned char scan;   /* what def_scan found: SCAN_ bits */
@@ -13936,7 +13937,18 @@ static Expr *fcndef_bind(Def *d, Value *dom, Value *a, Ctx *c, Expr *where) {
     Env *env = fcndef_env(d, *c);
     if (!dom) dom = fcndef_domain(d, *c);
     int argno, why = bind_arg(d->bounds, d->nb, dom, a, d->body, &env, &argno);
-    if (why) lambda_outside(mk_lambda(dom, NULL, d, *c), a, why, argno, where);
+    if (why) {
+        Value *f = mk_lambda(dom, NULL, d, *c);
+        if (d->tabled && why == 1 && !where && !silent_errors) {
+            d->tabled = 0;   /* not from within its own making */
+            Value *t = try_realize(f);
+            d->tabled = 1;
+            if (t->kind != V_LAMBDA)   /* one that cannot be a table stays as it is */
+                fail("Attempted to apply function:\n%s\nto argument %s, which is not in the domain of the function.", pretty(t), pretty(a));
+        }
+        if (d->self && !silent_errors) d->tabled = 1;   /* TLC makes its table to print it, and applies that from then on */
+        lambda_outside(f, a, why, argno, where);
+    }
     c->env = env;
     return d->body;
 }
