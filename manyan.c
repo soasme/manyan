@@ -37320,7 +37320,8 @@ static Value *stateless_value(Expr *e, Ctx c) {
     Value **cur = cur_state, **next = next_state;
     Expr **was_frozen = frozen;
     int was_nfrozen = nfrozen;   /* a failed probe is no error to report */
-    cur_state = next_state = NULL;
+    int64_t level = cur_level;
+    cur_state = next_state = NULL, cur_level = 1;   /* as TLC, before any state */
     Value *volatile v = NULL;
     sigjmp_buf here;
     handler = &here;
@@ -37328,7 +37329,7 @@ static Value *stateless_value(Expr *e, Ctx c) {
     eval_restore(s);
     error_restore(&er);
     frozen = was_frozen, nfrozen = was_nfrozen;
-    cur_state = cur;
+    cur_state = cur, cur_level = level;
     next_state = next;
     return v;
 }
@@ -40611,8 +40612,11 @@ static TF *live_setup(int p) {
     tf_reset();
     tnodes_reset();
     product_reset();
+    int64_t level = cur_level;
+    cur_level = 1;   /* TLC expands the formulas before any state */
     TF *neg = to_tf_again(temporal_props[p].expr, temporal_props[p].ctx, 1);
     for (int i = nfair_rest - 1; i >= 0; i--) neg = tf_new(TF_AND, to_tf_again(fair_rest[i], fair_rest_c[i], 0), neg);
+    cur_level = level;
     neg = tf_binary(neg);
     tnode_quotient = !tf_tableau(neg);
     view_atoms = (List){0};

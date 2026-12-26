@@ -1,5 +1,27 @@
 Unreleased:
 
+2026-12-27 0.36.5:
+
+- With properties, `-continue -workers N` crashed computing the initial states
+  in several processes; it now computes them in one (#922).
+- A built-in operator given to an instance's constant was not expanded inside an
+  action, where TLC expands it (#849).
+- An instanced call's operator arguments were checked against only some of its
+  parameters; all are now checked, as SANY does (#816).
+- A function set over a huge range was counted differently from TLC (#875).
+- Operators in a RECURSIVE section now take their level as TLC gives it (#867).
+- Printing a set sized its parts differently from TLC (#428).
+- An argument already evaluated is read as its value when it is a conjunct, as
+  TLC does (#404).
+- README: `make test` needs Python 3.12 (#792).
+- Manual: the order CausalOrder gives concurrent entries is unspecified (#831).
+- tests/pairs compares counterexamples with TLC's, not only exit, error and
+  state count (#260).
+- New tests: instances in properties, invariants and actions; empty and huge
+  sets, interval ends and comprehensions; Bags' local names and SetToBag; type
+  errors and property order; fairness in a specification; FoldLeft and
+  FoldFunction on wrong arguments, a constant ALIAS and a primed TLCGet.
+
 2026-12-27 0.36.4:
 
 - A constant past 64 bits without -strict printed TLC's crash; it now says the
