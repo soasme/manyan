@@ -2012,6 +2012,8 @@ static Value *filter_member_test(Value *s, Value *v, int member);
 
 static int vcmp(Value *a, Value *b);
 static int veq(Value *a, Value *b);
+static int64_t k_subset_count(Value *s, int64_t *k);
+static int64_t powerset_count(Value *s);
 
 static Value *fcn_key(Value *f, int i) { return f->kind == V_TUPLE ? mk_int(i + 1) : f->u.fcn.keys[i]; }
 
@@ -2356,6 +2358,14 @@ static int veq(Value *a, Value *b) {
         Value *pa = product_of(a), *pb = product_of(b);
         if (pa && pb && pa->lazy == pb->lazy) return in_product(pa, pb, NULL);
         if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == L_SUBSET && b->lazy == L_SUBSET) return veq(a->u.l.a, b->u.l.a);
+        {   /* a kSubset by its count, as TLC, its elements not made */
+            int64_t j = 0, k = 0, m = k_subset_count(a, &j), n = k_subset_count(b, &k);
+            int both = m >= 0 && n >= 0;
+            if (m >= 0 && n < 0) n = powerset_count(b);
+            if (n >= 0 && m < 0) m = powerset_count(a);
+            if (m >= 0 && n >= 0 && m != n) return 0;
+            if (both && m && j == k && veq(a->u.l.a->u.l.a, b->u.l.a->u.l.a)) return 1;
+        }
         if (set_is_infinite(a) || set_is_infinite(b)) {
             if (a->kind == V_LAZY && b->kind == V_LAZY && a->lazy == b->lazy && a->lazy == L_SEQ)
                 return veq(a->u.l.a, b->u.l.a);
@@ -3608,6 +3618,7 @@ struct Expr {
     unsigned char pure;   /* X_FCN: computing it has no effect: 1 yes, 2 no, 0 unknown (lambda_apply) */
     unsigned char apure;  /* arg_pure: 1 no effect but what its names are bound to (anames), 2 may have one, 0 unknown */
     unsigned char noisy;  /* evaluating it prints or has an effect (is_noisy): 2 yes, 1 no, 0 unknown */
+    unsigned char ksubset; /* the body of FiniteSetsExt's kSubset (k_subset_count) */
     int nanames;
     int op;               /* operator or name; field of X_DOT */
     int n;
@@ -14872,6 +14883,33 @@ static __attribute__((noinline)) Value *ev_except(Expr *e, Ctx c) {
     return f;
 }
 
+/* The number of elements of s, a kSubset(k, S) of a finite S, as TLC
+   counts them without making them; more than INT32_MAX is INT32_MAX + 1.
+   -1 where s is no such set, or k no integer. */
+static int64_t k_subset_count(Value *s, int64_t *k) {
+    if (s->kind != V_LAZY || s->lazy != L_FILTER || s->u.l.b || !s->u.l.expr->ksubset) return -1;
+    Value *in = s->u.l.a;
+    if (in->kind != V_LAZY || in->lazy != L_SUBSET || user_set(in->u.l.a) || set_is_infinite(in->u.l.a)) return -1;
+    Value *v = eval(s->u.l.expr->args[0]->args[1], (Ctx){s->u.l.env, s->u.l.inst});
+    int64_t n = v->kind == V_INT ? set_size(in->u.l.a) : -1;
+    if (n < 0) return -1;
+    *k = v->u.i;
+    if (*k < 0 || *k > n) return 0;
+    int64_t r = 1, j = *k < n - *k ? *k : n - *k;
+    for (int64_t i = 0; i < j; i++) {
+        if (r > INT32_MAX) break;   /* C(n, i) only grows up to n / 2 */
+        r = r * (n - i) / (i + 1);
+    }
+    return r > INT32_MAX ? (int64_t)INT32_MAX + 1 : r;
+}
+
+/* As k_subset_count, of SUBSET S; -1 for any other set. */
+static int64_t powerset_count(Value *s) {
+    if (s->kind != V_LAZY || s->lazy != L_SUBSET || user_set(s->u.l.a) || set_is_infinite(s->u.l.a)) return -1;
+    int64_t n = set_size(s->u.l.a);
+    return n < 0 ? -1 : n > 30 ? (int64_t)INT32_MAX + 1 : (int64_t)1 << n;
+}
+
 static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     Bound *b = &e->bounds[0];
     Value *s = eval(b->set, c);
@@ -16066,7 +16104,10 @@ NATIVE(n_cardinality) {
     UNUSED;
     if (!is_set(a[0]) || user_set(a[0])) fail_module("Attempted to compute cardinality of the value\n%s", pretty(a[0]));
     if (set_is_infinite(a[0])) count_infinite(a[0]);
-    int64_t n = set_size(union_cache(a[0]));
+    int64_t k, n = k_subset_count(a[0], &k);
+    if (n > INT32_MAX) fail("k=%lld and n=%lld", (long long)k, (long long)set_size(a[0]->u.l.a->u.l.a));
+    if (n >= 0) return mk_int(n);
+    n = set_size(union_cache(a[0]));
     if (n < 0)
         fail("Overflow when computing the number of elements in%s%s",
                     a[0]->lazy == L_TIMES ? " " : ":\n", pretty(a[0]));
@@ -17409,6 +17450,8 @@ static void bind_natives(void) {
         for (int u = 0; u < m->nunits; u++) {
             Def *d = m->units[u].def;
             if (m->units[u].kind != 0 || !d) continue;
+            if (d->nparams == 2 && d->body && d->body->kind == X_FILTER && d->body->args[0]->kind == K_EQ
+                && !strcmp(S(m->name), "FiniteSetsExt") && !strcmp(S(d->name), "kSubset")) d->body->ksubset = 1;
             for (int k = 0; natives[k].module; k++)
                 if (strcmp(natives[k].module, S(m->name)) == 0 && strcmp(natives[k].name, S(d->name)) == 0
                     && (native_arity(natives[k].method) < 0 || d->nparams == native_arity(natives[k].method))) {
