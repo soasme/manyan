@@ -1514,6 +1514,9 @@ def goalsLean (mods : List Module) (m : Module) (ts : List Theorem) : Except Str
     (mods.find? (·.name == x)).any (!Spec.Model.noEnabled? ·)
   let twinned := !twice && !spliced && !twinning.isEmpty && Spec.Model.twins? twinning mods (mods.length + 1) m
   let mods1 := mods
+  -- SANY's checks run on the modules as written
+  if twinned then
+    if let .error e := flattenParts mods m [] (mods.length + 1) then throw s!"{m.name}: {repr e}"
   let mods := if twinned then mods.map (Spec.Model.twinNamed twinning mods) else mods
   let unpruned := (if pruned then
       "← M.modSem_prune dropped mods0 (mods.length + 1) m prunable (by rfl), mods_eq, " else "") ++
