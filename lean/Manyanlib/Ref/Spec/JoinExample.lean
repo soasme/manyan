@@ -58,33 +58,11 @@ theorem join_moves {U : Type _} (M : Model U) (ι : _root_.String → U) (s : Mo
       (M.scopeRec ([] ++ M.preludeScope) joinFm.defs).lookup x = none := fun x hx h1 h2 h3 => by
     rw [hsc, scopeOf_lookup (by simp [join_marked, h1, h2, h3])]
     exact preludeScope_none hx
-  have hv : (M.scopeRec ([] ++ M.preludeScope) joinFm.defs).lookup "I!$v"
-      = some (.exp (M.den M.preludeScope (.int 0))) := by
-    rw [hsc, join_marked]
-    exact scopeOf_lookup_def (A := []) (by simp)
   refine atomIn_eq_modSem (Γ := []) (fm' := joinFm') (chk := false) ["InstEnabledN"] (by decide +kernel)
     (fun y => .inr ⟨by simp, rfl⟩) (eq_ok_of_isOk joinM (by decide +kernel)) (xs := joinXs)
     (by decide +kernel) ?_ (nodup_of_keys (by decide +kernel)) hl (by decide +kernel) (by decide +kernel)
-    (by with_unfolding_all rfl) (by decide +kernel) ?_ (hnone _ (by decide) (by decide) (by decide) (by decide)) s
+    (by with_unfolding_all rfl) (by decide +kernel) (by decide +kernel) (fun _ _ h => by cases h) rfl
+    (hnone _ (by decide) (by decide) (by decide) (by decide)) s
   · rw [ht]; with_unfolding_all exact .tail _ (.head _)
-  · rw [ht]
-    have only : ∀ x, NowMentions x (.op "#" [.op "'" [.name "v^2.InstEnabledN"], .name "I!$v"]) →
-        x = "#" ∨ x = "I!$v" := fun x h => by
-      cases h with
-      | op => exact .inl rfl
-      | arg ha h _ =>
-        rcases List.mem_cons.1 ha with rfl | ha
-        · cases h with
-          | op h' => exact absurd rfl h'
-          | arg _ _ h' => exact absurd ⟨rfl, rfl⟩ h'
-        · rw [List.mem_singleton] at ha; subst ha; cases h; exact .inr rfl
-    refine ⟨hnone _ (by decide) (by decide) (by decide) (by decide), fun h => ?_, fun x hx => ?_⟩
-    · rcases only _ h with h | h <;> exact absurd h (by decide)
-    · rcases only x hx with rfl | rfl
-      · exact ⟨fun _ => by decide, fun v e => by
-          rw [hnone _ (by decide) (by decide) (by decide) (by decide)] at e; cases e⟩
-      · refine ⟨fun e => (by rw [hv] at e; cases e), fun v e => ?_⟩
-        rw [hv] at e; cases e
-        intro m m' _; simp only [den]
 
 end Manyanlib.Ref.Spec.Model

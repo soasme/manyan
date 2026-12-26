@@ -14,8 +14,9 @@ no mark. Where the two agree on what a marked `ENABLED`'s twin reads,
 (`atomIn_eq_modSem`).
 
 The theorem is of a definition without parameters whose body is the marked
-`ENABLED` itself, and takes `FrameIn` as a hypothesis: the twin reads no
-marked variable's current value.
+`ENABLED` itself. That its twin reads no marked variable's current value
+(`FrameIn`) is decided (`framed?`). No verdict theorem admits a marked
+`ENABLED`: `AtomE.enabled` is of a `Core` expression.
 -/
 
 namespace Manyanlib.Ref.Spec.Model
@@ -94,6 +95,147 @@ theorem den_name_def {defs : List (_root_.String × List _root_.String × Expr)}
     exact ⟨fun c => h2 rfl (c ▸ hz), fun c => h1 z c ⟨hz, by simp⟩⟩
   rw [hb, den, e, scopeOf_lookup_def hy]
 
+/-- The names `e` reads now: `namesIn`, but of no primed expression. -/
+def nowNames : Expr → List _root_.String
+  | .bool _ | .int _ | .str _ => []
+  | .lambda ps e => ps ++ nowNames e
+  | .name y => [y]
+  | .op o args => if o = "'" ∧ args.length = 1 then [] else o :: args.attach.flatMap fun ⟨a, _⟩ => nowNames a
+  | .bind _ y s body => "SelectSeq" :: y :: nowNames s ++ nowNames body
+  | .letIn y ps d body => y :: ps ++ nowNames d ++ nowNames body
+  | .record fs => fs.attach.flatMap fun ⟨fe, _⟩ => nowNames fe.2
+  | .recordSet fs => fs.attach.flatMap fun ⟨fe, _⟩ => nowNames fe.2
+  | .except f us => nowNames f ++
+      us.attach.flatMap fun ⟨q, _⟩ => (q.1.attach.flatMap fun ⟨k, _⟩ => nowNames k) ++ nowNames q.2
+  | .case arms other => (arms.attach.flatMap fun ⟨a, _⟩ => nowNames a.1 ++ nowNames a.2) ++
+      match other with
+      | some o => nowNames o
+      | none => []
+termination_by e => sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ args›; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ fs›; cases fe; simp at *; omega)
+    | (have h1 := List.sizeOf_lt_of_mem ‹_ ∈ us›; have h2 := List.sizeOf_lt_of_mem ‹_ ∈ q.1›; cases q;
+       simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ us›; cases q; simp at *; omega)
+    | (have := List.sizeOf_lt_of_mem ‹_ ∈ arms›; cases a; simp at *; omega)
+
+theorem nowMentions_nowNames {z : _root_.String} {e : Expr} (h : NowMentions z e) : z ∈ nowNames e := by
+  induction h with
+  | name => rw [nowNames]; simp
+  | op hz => rw [nowNames, if_neg (fun c => hz c.1)]; simp
+  | @arg o args a ha _ hn ih =>
+    rw [nowNames, if_neg hn]; exact List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨⟨a, ha⟩, List.mem_attach _ _, ih⟩)
+  | bindName e => rw [nowNames]; simp [e]
+  | bindSet _ ih => rw [nowNames]; simp [ih]
+  | bindBody _ _ ih => rw [nowNames]; simp [ih]
+  | select e => rw [nowNames]; simp [e]
+  | letName e => rw [nowNames]; simp [e]
+  | param hp => rw [nowNames]; simp [hp]
+  | letDef _ ih => rw [nowNames]; simp [ih]
+  | letBody _ _ ih => rw [nowNames]; simp [ih]
+  | @field fs fe hf _ ih => rw [nowNames]; exact List.mem_flatMap.2 ⟨⟨fe, hf⟩, List.mem_attach _ _, ih⟩
+  | @fieldSet fs fe hf _ ih => rw [nowNames]; exact List.mem_flatMap.2 ⟨⟨fe, hf⟩, List.mem_attach _ _, ih⟩
+  | exceptFcn _ ih => rw [nowNames]; exact List.mem_append_left _ ih
+  | @exceptKey f us q k hq hk _ ih =>
+    rw [nowNames]; refine List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨q, hq⟩, List.mem_attach _ _, ?_⟩)
+    exact List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨k, hk⟩, List.mem_attach _ _, ih⟩)
+  | @exceptVal f us q hq _ ih =>
+    rw [nowNames]; exact List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨q, hq⟩, List.mem_attach _ _, List.mem_append_right _ ih⟩)
+  | @guard arms other a ha _ ih =>
+    cases other <;> (rw [nowNames]; exact List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨a, ha⟩, List.mem_attach _ _, List.mem_append_left _ ih⟩))
+  | @arm arms other a ha _ ih =>
+    cases other <;> (rw [nowNames]; exact List.mem_append_left _ (List.mem_flatMap.2 ⟨⟨a, ha⟩, List.mem_attach _ _, List.mem_append_right _ ih⟩))
+  | other _ ih => rw [nowNames]; exact List.mem_append_right _ ih
+  | lamParam hp => rw [nowNames]; exact List.mem_append_left _ hp
+  | lamBody _ ih => rw [nowNames]; exact List.mem_append_right _ ih
+
+/-- The names whose meaning may differ with a marked variable's current
+value: those of `bad`, and each definition that reads a marked name or `'`,
+applies itself, or mentions one of these. -/
+def unframed : List (_root_.String × List _root_.String × Expr) → List _root_.String → List _root_.String
+  | q :: l, bad => unframed l (if defFrame? marked? q && !mentions? q.1 q.2.2 && clean? bad q.2.2 then bad
+      else q.1 :: bad)
+  | [], bad => bad
+
+theorem lookup_filter_bad {bad : List _root_.String} {z : _root_.String} :
+    ∀ (ρ : Scope U), (ρ.filter fun p => !bad.contains p.1).lookup z = if z ∈ bad then none else ρ.lookup z
+  | [] => by simp
+  | (x, v) :: ρ => by
+    rw [List.filter_cons]
+    by_cases hx : x ∈ bad
+    · rw [if_neg (by simpa using hx), lookup_filter_bad ρ]
+      split
+      · rfl
+      · next hz =>
+        rw [List.lookup_cons, beq_false_of_ne (fun c => hz (by rw [c]; exact hx))]
+    · rw [if_pos (by simpa using hx), List.lookup_cons, List.lookup_cons, lookup_filter_bad ρ]
+      split
+      · next e =>
+        rw [beq_iff_eq] at e; subst e; rw [if_neg hx]
+      · rfl
+
+theorem scopeOf_unframed : ∀ (l : List (_root_.String × List _root_.String × Expr)) (bad : List _root_.String)
+    (ρ : Scope U), (∀ x ∉ bad, ∀ v, ρ.lookup x = some v → RespMeaning (fun z => marked? z = true) v) →
+    ρ.lookup "'" = none → (∀ q ∈ l, q.1 ≠ "'") →
+    ∀ x ∉ unframed l bad, ∀ v, (M.scopeOf ρ l).lookup x = some v → RespMeaning (fun z => marked? z = true) v
+  | [], _, _, h, _, _, x, hx, v, e => h x hx v e
+  | (y, ps, d) :: l, bad, ρ, h, h', hn, x, hx, v, e => by
+    rw [scopeOf_cons] at e
+    refine scopeOf_unframed l _ _ (fun w hw u hu => ?_) ?_ (fun q hq => hn q (.tail _ hq)) x hx v e
+    · split at hw
+      · next hs =>
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hs
+        rw [List.lookup_cons] at hu
+        split at hu
+        · cases hu
+          let ρ' := ρ.filter fun p => !bad.contains p.1
+          have hρ' : AllResp (fun z => marked? z = true) ρ' := fun a b hab => by
+            rw [lookup_filter_bad] at hab
+            split at hab
+            · cases hab
+            · next ha => exact h a ha b hab
+          have h'' : ρ'.lookup "'" = none := by rw [lookup_filter_bad, h']; simp
+          have hm : M.meaningOf ρ y ps d = M.meaningOf ρ' y ps d :=
+            meaningOf_congr fun a ha => by rw [lookup_filter_bad, if_neg (clean?_sound hs.2 ha)]
+          have hself : ¬ Mentions y d ∨ y ∈ ps :=
+            .inl fun c => by rw [mentions?_complete c] at hs; exact absurd hs.1.2 (by simp)
+          have := (scopeOf_frame (M := M) [(y, ps, d)] ρ' (by simpa using hs.1.1)
+            (by simpa using hself) hρ' h'').1
+          rw [hm]
+          exact this y _ (by rw [scopeOf_cons]; simp [scopeOf])
+        · exact h w hw u hu
+      · rw [List.mem_cons, not_or] at hw
+        rw [List.lookup_cons, beq_false_of_ne hw.1] at hu
+        exact h w hw.2 u hu
+    · rw [List.lookup_cons, beq_false_of_ne (Ne.symm (hn _ (.head _)))]
+      exact h'
+
+/-- Whether `t` reads now no marked name, nor one whose meaning may differ
+with a marked variable's current value. -/
+def framed? (defs : List (_root_.String × List _root_.String × Expr)) (t : Expr) : Bool :=
+  defs.all (·.1 != "'") && (nowNames t).all fun z => z != "'" && !marked? z && !(unframed defs []).contains z
+
+theorem frameIn_of_framed {defs : List (_root_.String × List _root_.String × Expr)} {t : Expr} {κ : Scope U}
+    (h : framed? defs t = true) (hκ : AllResp (fun z => marked? z = true) κ) (hκ' : κ.lookup "'" = none) :
+    FrameIn (fun z => marked? z = true) (M.scopeOf (κ ++ M.preludeScope) defs) t := by
+  simp only [framed?, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at h
+  obtain ⟨hn, ht⟩ := h
+  have h0 : (κ ++ M.preludeScope).lookup "'" = none := by
+    rw [List.lookup_append, hκ', Option.none_or]; exact preludeScope_frame.2
+  have hdef : "'" ∉ defs.map (·.1) := fun c => by
+    obtain ⟨q, hq, e⟩ := List.mem_map.1 c
+    exact hn q hq e
+  refine ⟨by rw [scopeOf_lookup hdef]; exact h0, fun c => (ht _ (nowMentions_nowNames c)).1.1 rfl,
+    fun x hx => ?_⟩
+  obtain ⟨⟨-, hm⟩, hu⟩ := ht x (nowMentions_nowNames hx)
+  refine ⟨fun _ c => absurd (hm.symm.trans c) (by decide), fun v e => ?_⟩
+  refine scopeOf_unframed defs [] _ (fun a _ b hab => ?_) h0 hn x (by simpa using hu) v e
+  exact AllResp.append hκ preludeScope_frame.1 a b hab
+
 /-- ref's reading of a definition that is an instance's marked `ENABLED` is
 what the definition means in the module as written. -/
 theorem atomIn_eq_modSem {mods : List Module} {k : _root_.Nat} {m fm fm' : Module} {κ : Scope U}
@@ -106,13 +248,15 @@ theorem atomIn_eq_modSem {mods : List Module} {k : _root_.Nat} {m fm fm' : Modul
     (hl : laterUses? fm.defs = true) (hl' : laterUses? fm'.defs = true)
     (hag : agreeOn? fm.defs fm'.defs (.op "ENABLED" [t]) = true)
     (hm : enabledMarks (.op "$in" [a, tup, t]) = some (xs, t)) (hxs : ∀ p ∈ xs, marked? p.1 = true)
-    (hF : FrameIn (fun z => marked? z = true) (M.scopeRec (κ ++ M.preludeScope) fm.defs) t)
+    (hF : framed? fm.defs t = true) (hκF : AllResp (fun z => marked? z = true) κ) (hκ' : κ.lookup "'" = none)
     (hE : (M.scopeRec (κ ++ M.preludeScope) fm.defs).lookup "ENABLED" = none) (s : Moment U) :
     atomIn M ι κ fm.defs [] (.op "ENABLED" [.op "$in" [a, tup, t]]) s =
       M.modSem mods (k + 1) m κ (.name y) s := by
   have h0 : M.constScope ι (vals []) ++ M.scopeRec (κ ++ M.preludeScope) fm.defs
       = M.scopeRec (κ ++ M.preludeScope) fm.defs := by simp [vals, constScope]
-  rw [atomIn_unmark hm hxs (by rw [h0]; exact hF) (by rw [h0]; exact hE), ← modSem_twin T mods (k + 1) m htw,
+  have hF' : FrameIn (fun z => marked? z = true) (M.scopeRec (κ ++ M.preludeScope) fm.defs) t := by
+    rw [scopeRec_flat (laterUses?_sound hl)]; exact frameIn_of_framed hF hκF hκ'
+  rw [atomIn_unmark hm hxs (by rw [h0]; exact hF') (by rw [h0]; exact hE), ← modSem_twin T mods (k + 1) m htw,
     modSem_flatOk hκ hfl hok]
   unfold semIn sem
   rw [h0, den_agreeOn hag (laterUses?_sound hl) (laterUses?_sound hl'), scopeRec_flat (laterUses?_sound hl')]
