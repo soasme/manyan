@@ -691,6 +691,7 @@ static ManyanValue *fold_function(ManyanCall *call, ManyanValue **a) {
 
 /* f[x], or TLC's error applying f outside its domain. */
 static ManyanValue *apply_at(ManyanCall *call, ManyanValue *f, ManyanValue *x) {
+    if (!strcmp(manyan_class(f), "FcnLambdaValue")) return manyan_std_at(f, x);
     size_t lo = 0, hi = manyan_size(f);   /* its keys in TLC's order: sorted */
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
