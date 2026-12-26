@@ -1196,6 +1196,18 @@ and a configuration of `INIT` and `NEXT`:
 
 Known gaps, not decisions, each to be closed:
 
+- Under a `VIEW`, an infinite value the view leaves out is refused
+  (`non-enumerable`, or `fingerprint an operator` for a function over `Nat`),
+  where TLC accepts it: Manyan stores every variable's value (#400). With
+  `INIT`, `NEXT` and `VIEW Clock`, TLC passes this and Manyan exits 75:
+
+  ```tla
+  EXTENDS Integers
+  VARIABLES offsets, hour
+  Start == offsets = Int /\ hour = 9
+  Step == hour < 11 /\ hour' = hour + 1 /\ UNCHANGED offsets
+  Clock == hour
+  ```
 - An `e` of `{e : <<a, b>> \in S}` or `[<<a, b>> \in S |-> e]` that names
   `a` or `b` is TLC's error on an element that is no pair, even where it
   does not evaluate them there (`IF FALSE THEN a ELSE 0`).
