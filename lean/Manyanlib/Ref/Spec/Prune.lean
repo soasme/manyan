@@ -24,10 +24,11 @@ def plainNames (mods : List Module) (n : _root_.Nat) (m : Module) : List _root_.
 
 /-- Whether the instances of `m`, nesting `n + 1` deep, may be left out: each
 `LOCAL`, unnamed, of a plain module none of whose names a definition of `m`
-mentions; and no definition of `m` mentions itself or one after it. -/
+mentions; and no definition of `m` mentions itself or one after it. Not of a
+built-in module, whose names SANY's checks then miss. -/
 def droppable? (mods : List Module) (n : _root_.Nat) (m : Module) : Bool :=
   m.instances.all (fun i => i.isLocal && i.name.isEmpty && match mods.find? (·.name == i.module) with
-    | none => true
+    | none => false
     | some N => plain? mods n N &&
         once? mods ((flatPlain mods n N).foldl (fun D q => if D.any (·.1 == q.1) then D else D ++ [q]) []) n N &&
         (plainNames mods n N).all fun y => m.defs.all fun q => !mentions? y q.2.2) &&
