@@ -1,0 +1,55 @@
+type checking took 4.51s
+type checking took 2.71s
+type checking took 2.01s
+type checking took 4.92s
+type checking took 24s
+/tmp/out/LP_prof_diag5700.lean:5597:52: warning: This simp argument is unused:
+  Function.comp_def
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [κ, Model.constsScope, cnames, onames]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+/tmp/out/LP_prof_diag5700.lean:5602:52: warning: This simp argument is unused:
+  Function.comp_def
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [κ, Model.constsScope, cnames, onames]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+/tmp/out/LP_prof_diag5700.lean:5607:52: warning: This simp argument is unused:
+  Function.comp_def
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [κ, Model.constsScope, cnames, onames]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+/tmp/out/LP_prof_diag5700.lean:5612:52: warning: This simp argument is unused:
+  Function.comp_def
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [κ, Model.constsScope, cnames, onames]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+/tmp/out/LP_prof_diag5700.lean:5702:0: error: unexpected end of input; expected ']'
+cumulative profiling times:
+	attribute application 4.81ms
+	compilation (IR) 9.23ms
+	compilation (LCNF base) 71.5ms
+	compilation (LCNF impure) 47.5ms
+	compilation (LCNF mono) 89.9ms
+	congr simp thm 1.44ms
+	elaboration 1.71s
+	fix level params 5.58ms
+	instantiate metavars 4.78ms
+	interpretation 0.109ms
+	let-to-have transformation 4.81ms
+	linting 141ms
+	module linting 0.00173ms
+	parsing 267ms
+	process pre-definitions 149ms
+	share common exprs 28.3ms
+	simp 24.1ms
+	tactic execution 10.7s
+	type checking 111s
+	typeclass inference 280ms

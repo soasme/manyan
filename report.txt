@@ -1,0 +1,52 @@
+probe lamport2: tb-lamport b8baf397c7f094cfbb2e9ecf07106abcecb57de3
+
+RESULT: the profile did NOT finish. Declaration TypeCorrect_12_22 (a step tactic, `tla_bounded 4000000 (tla [...])`, maxHeartbeats 9000000)
+was still running when every 20-minute cap fired (rc 124). Everything before it compiles in ~219 s (rc 0). Nothing after it was measured.
+Full file (LP_prof): rc=124 at 1200 s; with async elaboration its profiler lines carry no names (320 "type checking took" lines, sum meaningless).
+Prefixes LP_prof_5/10/15/20 (cut before the 6th/11th/16th/21st _holds block, `Elab.async false`, `#print "@@ line name"` markers before every declaration) all stop at the same declaration.
+Because those prefixes all contain TypeCorrect_12_22, LP_prof_pre21988 (everything up to just before it) was added; _t100 repeats it at profiler.threshold 100.
+
+== runs (wall s / max RSS KB)
+build        rc=0   5:41.58 / 1884144 (time -v)
+prove        rc=0   1.17 s  / 89904  (time -v)  LP.lean 25069 lines
+LP_prof      rc=124 1200 s  / RSS not captured (time -v wrapped timeout)
+LP_prof_5    rc=124 1200 s  / RSS not captured (time -v read 111308 = wrapper only)
+LP_prof_10            rc=124 1200 s / 5188676 KB (sampled VmHWM)
+LP_prof_15            rc=124 1202 s / 5164508 KB (sampled VmHWM)
+LP_prof_20            rc=124 1202 s / 5166280 KB (sampled VmHWM)
+LP_prof_pre21988      rc=0 219 s / 5188740 KB (sampled VmHWM)
+LP_prof_pre21988_t100 rc=0 223 s / 5188768 KB (sampled VmHWM)
+LP_prof_diag5700 (first 5700 lines, truncated so rc=1) 125.8 s / 5192416 KB
+Prefixes 10/15/20 ran in parallel with each other (4 cores), 5 and the others alone.
+
+== top 15 declarations by time (profiler.threshold 100 ms, LP_prof_pre21988_t100; sum of kernel + tactic + simp lines >=0.1 s per decl)
+  >= ~975 s  TypeCorrect_12_22   (UNFINISHED at the 1200 s cap; 1200 s - ~223 s for all that precedes it; a lower bound)
+    74.68 s  TypeCorrect_12_21   [tac:exact 61.2, simp 11.9, tac:obtain 1.0, grind 0.5, tactic execution of Manyanlib.Ref.Spec.tacticTla_close_ 0.1]
+    20.75 s  sem_eq   [type checking 20.8]
+     7.73 s  BroadcastType   [tac:exact 5.0, type checking 0.8, simp 1.3, tac:obtain 0.3, tac:simp 0.2, tactic execution of Manyanlib.Ref.Spec.tacticTla_close_ 0.1]
+     4.58 s  prunable   [type checking 4.6]
+     4.09 s  TypeCorrect_11   [type checking 2.9, simp 0.9, tac:obtain 0.3]
+     3.68 s  D_nodup   [type checking 3.7]
+     2.29 s  D_later_13   [type checking 2.3]
+     1.77 s  D_later_14   [type checking 1.8]
+     1.62 s  D_later_45   [type checking 1.6]
+     1.53 s  D_later_17   [type checking 1.5]
+     1.44 s  D_later_12   [type checking 1.4]
+     1.41 s  D_later_16   [type checking 1.4]
+     1.33 s  D_later_8   [type checking 1.3]
+     1.32 s  TypeCorrect_12_2   [type checking 0.8, tac:obtain 0.4, simp 0.1]
+  (at the stated threshold 2000 ms only 6 lines qualify: TypeCorrect_12_21 tac 55.8, sem_eq kernel 22.6, BroadcastType tac 6.25, prunable kernel 4.7, D_nodup kernel 3.68, D_later_13 kernel 2.39)
+
+== peak RSS: ~5.19 GB (5188768 KB) for the 223 s prefix and ~5.17-5.19 GB sampled for the capped runs; build 1.88 GB; prove 90 MB
+
+== `declaration uses sorry` (in LP_prof_5/10/15/20 outputs; only up to the point reached)
+  line 22572 BroadcastType | theorem BroadcastType {U : Type} (M : Model U) (c : Consts U
+  line 22608 TypeCorrect_12_21 | theorem TypeCorrect_12_21 {U : Type} (M : Model U) (c : Cons
+  LP_prof_5.lean line 22608 is TypeCorrect_12_21 (the generated step ends in `first | ... | sorry`).
+  The step TypeCorrect_12_22 was running when the cap fired, so its outcome, and that of every step after it, is unknown. LP.lean has 259 `sorry` tokens; the compile would show which are used.
+
+== bridges vs step tactics, within the measured part (0.1 s+ lines, total 177.3 s; whole prefix run 219 s)
+  generated bridges (sem_eq kernel check, prunable, D_nodup, D_later_*; `units_ok` and `kdecide` lines: none above 0.1 s): 85.4 s = 48% of profiled lines
+  step tactics (TypeCorrect_*, BroadcastType): 91.9 s = 52%
+  Over the 1200 s capped run: TypeCorrect_12_22 alone (>= ~975 s) is >= 81% of the wall time; bridges ~85 s are ~7% of it.
+  Profiler summary at the end of the 219 s prefix: type checking 108 s (kernel), tactic execution 81.3 s, simp 16.7 s (categories overlap).
