@@ -18,6 +18,7 @@ KEPT = {
     "the caller's, given before the check": "cur_ir defined ndefined library nlibrary quit result_file main_result "
         "explore_expr explore_exprs nexplore_exprs explore_invs nexplore_invs explored explored_json exploring loading",
     "the executable's command line, which checks once": "vacuity ir_roundtrip jit_on jit_after mcp_out mcp_self tl_tmp",
+    "the signal handling of -backend, tlasm and -join, which only the executable runs": "bk_child scratch_clean join_dir",
     "-coordinator and -join, which only the executable runs": "dist_argc dist_argv dist_port dist_remote dist_workers "
         "dist_fd dist_batches dist_count dist_new dist_counts dist_found dist_known dist_sent dist_order ndist_order "
         "capdist_order",
