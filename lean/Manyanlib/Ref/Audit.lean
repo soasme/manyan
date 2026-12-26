@@ -374,5 +374,6 @@ namespace Manyanlib.Ref
 -- behavior of the specification, fair, in every model satisfies it, `F` read as `tsem` reads it where it is
 -- not of the fragment too; `While.solve` answers so where `While.check` has no answer.
 #assert_axioms While.propertyHolds_true Spec.Model.model_whilePlus_of_property
+#assert_axioms Spec.Model.scopeOf_post Spec.Model.scopeOf_withOp
 
 end Manyanlib.Ref

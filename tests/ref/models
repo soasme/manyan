@@ -209,3 +209,5 @@ SpecEnabled
 SetVal
 OpenHolds
 OpenConstraint
+OverrideOp
+OverrideOpInst

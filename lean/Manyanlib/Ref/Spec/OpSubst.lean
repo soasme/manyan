@@ -17,10 +17,12 @@ open Manyanlib.Ref
 
 variable {U : Type _} {M : Model U}
 
-/-- The names `D` defines that the configuration substitutes (`N <- y`). -/
+/-- The names `D` defines that the configuration substitutes (`N <- y`),
+and those of the language it defines: where `overConsts?` has an override
+of an operator `Seq <- LimitedSeq` defined, as `Seq(S) == ...`. -/
 def substNamesOf (S : List (_root_.String × _root_.String)) (D : List (_root_.String × List _root_.String × Expr)) :
     List _root_.String :=
-  (S.map (·.1)).filter fun N => (D.map (·.1)).contains N
+  (S.map (·.1) ++ reserved).filter fun N => (D.map (·.1)).contains N
 
 /-- The definitions of `D` of the substituted names `S` (`N <- y`), and
 `D` without them: where none is a constant of `Γ`, none of them mentions
@@ -61,20 +63,6 @@ theorem lookup_map_of_mem {α} {f : (_root_.String × List _root_.String × Expr
     · have hne : q.1 ≠ p.1 := fun e => (List.nodup_cons.1 hnd).1 (List.mem_map.2 ⟨q, hq, e⟩)
       simp only [beq_false_of_ne hne]
       exact lookup_map_of_mem (List.nodup_cons.1 hnd).2 hq
-
-theorem plainMeaning_congr {ρ ρ' : Scope U} {ps : List _root_.String} {d : Expr} (h : Agree ρ ρ' d) :
-    M.plainMeaning ρ ps d = M.plainMeaning ρ' ps d := by
-  unfold plainMeaning
-  split
-  · rw [den_agree d h]
-  · exact congrArg Meaning.op (funext fun as => den_agree d (h.append _))
-
-theorem meaningOf_plain {ρ : Scope U} {x : _root_.String} {ps : List _root_.String} {d : Expr} (hx : ¬ Mentions x d) :
-    M.meaningOf ρ x ps d = M.plainMeaning ρ ps d := by
-  unfold meaningOf plainMeaning
-  split
-  · rfl
-  · rw [opOf_plain (.inl hx)]
 
 /-- Definitions with those of `Ns` among them, each mentioning none
 after it, and the same without those but each bound beneath to its
