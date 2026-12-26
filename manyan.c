@@ -14947,6 +14947,16 @@ static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     l->u.l.env = c.env;
     l->u.l.inst = c.inst;
     l->u.l.made_in = reducible(s) ? NULL : made_in();
+    /* TLC's kSubset(k, S) of an infinite S: {} for k < 0, and {{}} for
+       k = 0 unless S is a filter, which it cannot tell to be finite. */
+    if (e->ksubset && s->kind == V_LAZY && s->lazy == L_SUBSET && set_is_infinite(s->u.l.a)) {
+        Value *k = eval(e->args[0]->args[1], c), *S = s->u.l.a;
+        if (k->kind == V_INT && (k->u.i < 0 || (k->u.i == 0 && !(S->kind == V_LAZY && S->lazy == L_FILTER)))) {
+            Value *none = mk_set(k->u.i == 0);
+            if (k->u.i == 0) none->u.set.elems[0] = mk_set(0);
+            return none;
+        }
+    }
     /* As in TLC, a filter of a set of its elements or an interval is
        computed at once; another is lazy, membership evaluating the
        predicate on that element only. */
