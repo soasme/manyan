@@ -1451,7 +1451,10 @@ partial def configP : P Config := do
           let _ ← next
           let args ← list ")"
           expect "="
-          c := { c with rows := c.rows ++ [(w, args, lower (← expr 6))] }
+          let e := lower (← expr 6)
+          -- the first row for some arguments holds, as TLC
+          unless c.rows.any (fun r => r.1 == w && Expr.sameList r.2.1 args) do
+            c := { c with rows := c.rows ++ [(w, args, e)] }
         else
           expect "="
           match ← inModule with
@@ -1468,7 +1471,9 @@ partial def configP : P Config := do
         c := { c with substs := c.substs.filter (·.1 != o) ++ [(o, t)] }
       else throw s!"unexpected {repr (Tok.sym o)} in the configuration"
     | t => throw s!"unexpected {t.text} in the configuration"
-  pure c
+  -- `C <- D` holds over `C = e` and `C(a) = e`, whichever comes first, as TLC
+  let kept (x : String) := !c.substs.any (·.1 == x)
+  pure { c with consts := c.consts.filter (kept ·.1), rows := c.rows.filter (kept ·.1) }
 
 def parseConfig (s : String) : Except String Config := runP configP s
 

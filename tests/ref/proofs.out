@@ -695,4 +695,6 @@ deadlock proved
 SpecEnabled
 not proved: ENABLED Next in the next-state action is not of the fragment
 ConstantTwice
+ConstantArrow
+invariant Inv proved as written
 
