@@ -1,14 +1,9 @@
-# One TLAPS-Bench module under manyan-sem prove at this ref: its Lean file, its compile log, the first errors.
+# .github/tb-one.txt: "<module path under source, no .tla> <compile cap seconds>". One TLAPS-Bench module under manyan-sem prove at this ref: its Lean file, its compile log, the first errors.
 name: tb-one
 on:
-  workflow_dispatch:
-    inputs:
-      mod:
-        description: "module path under TLAPS-Bench/source, no .tla"
-        required: true
-      cap:
-        description: "compile cap, seconds"
-        default: "2400"
+  push:
+    branches: [tb-one]
+    paths: [".github/tb-one.txt"]
 env:
   CORPUS: 0f56adfcfd21fa314432ddb4246bceb46e6ff935
 jobs:
@@ -29,9 +24,8 @@ jobs:
           python3 "$RUNNER_TEMP/corpus/scripts/install_proof_libraries.py" --root "$RUNNER_TEMP/libs" install
       - name: Generate and compile
         env:
-          MOD: ${{ inputs.mod }}
-          CAP: ${{ inputs.cap }}
         run: |
+          read MOD CAP < .github/tb-one.txt
           mkdir out
           lib="$RUNNER_TEMP/libs/tlapm:$RUNNER_TEMP/libs/community"
           .lake/build/bin/manyan-sem -DTLA-Library=$lib prove "$RUNNER_TEMP/corpus/source/$MOD.tla" > out/m.lean 2> out/gen.err || true
