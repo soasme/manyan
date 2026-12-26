@@ -510,29 +510,49 @@ elab "tla_opaque" : tactic => withMainContext do
         ⟨$(← Term.exprToSyntax mean.appArg!), $(← Term.exprToSyntax pf)⟩
       simp (config := { failIfUnchanged := false }) only [hf, arg_const] at *)))
 
-/-- The goals of `tla_close` that frame does not close: `grind` with the facts above, else
-with the diagonal sets of the context, else the integers. -/
-syntax "tla_finish " term : tactic
+/-- `tla_grind h`: `grind` with the facts of the model's functions, sets, records and sequences. -/
+syntax "tla_grind " term : tactic
 macro_rules
-  | `(tactic| tla_finish $h) => `(tactic| (
-    first
-      | grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
+  | `(tactic| tla_grind $h) => `(tactic|
+    grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
       holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
       record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
       isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, addint_ofInt $h, subint_ofInt $h,
       holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
       empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
-      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h]
+      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
+
+open Lean Meta Elab Tactic TlaFrame in
+/-- `tla_branch`: of a goal about the next state, one goal for each branch of the
+step (`frameSplit`: the cases of each `\/` hypothesis that mentions a state function
+of the goal). `grind` does not take the cases of `[A]_v`'s disjuncts first, and
+loses itself in the cases of the invariant's `\/`, so the update of a branch,
+`t "x" = [s "x" EXCEPT ![k] = e]`, is never read. -/
+elab "tla_branch" : tactic => do
+  let g ← getMainGoal
+  let ts := frameFns (← instantiateMVars (← g.getType))
+  if ts.isEmpty then throwError "tla_branch: the goal mentions no state variable"
+  -- no EXCEPT, no update to read: the cases would only cost
+  unless (← g.withContext getLCtx).any fun d =>
+      !d.isImplementationDetail && (d.type.find? (·.isConstOf ``Model.update)).isSome do
+    throwError "tla_branch: no hypothesis updates a function"
+  let leaves ← frameSplit ts g
+  if leaves.length < 2 then throwError "tla_branch: the step has one branch"
+  replaceMainGoal leaves
+
+/-- The goals of `tla_close` that frame does not close: `grind` with the facts above, else
+with the diagonal sets of the context, else the integers, else each branch of the step. -/
+syntax "tla_finish " term : tactic
+macro_rules
+  | `(tactic| tla_finish $h) => `(tactic| (
+    first
+      | tla_grind $h
       | (tla_diag $h
          simp (config := { failIfUnchanged := false }) only [holds_not, holds_conj, holds_disj, holds_eq, Model.notin] at *
-         grind (splits := 64) [holds_mem_intvl' $h, str_inj $h, ofInt_inj $h, tuple_apply_one $h, tuple_apply_two $h, isAFcn_record $h, DOMAIN_record $h, holds_mem_enum $h,
-         holds_mem_union $h, holds_subset, holds_mem_recordSet $h, distinct, record_apply $h, record_eq_iff $h,
-         record_ne_length $h, update_apply $h, Fcn_apply $h, ($h).fcnIsAFcn, DOMAIN_Fcn $h,
-         isAFcn_update $h, DOMAIN_update $h, holds_leq_ofInt $h, ofInt_mem_Int $h, addint_ofInt $h, subint_ofInt $h,
-         holds_mem_subsetOf $h, holds_mem_setOfAll $h, holds_mem_SUBSET $h, holds_mem_UNION $h,
-      empty_mem_Seq $h, Len_mem_Nat $h, Seq_apply_mem $h, Len_eq_zero $h, Head_mem $h, Tail_mem $h, Len_Tail $h,
-      concat_mem $h, Len_concat $h, Append_mem $h, Len_Append $h])
-      | tla_arith $h))
+         tla_grind $h)
+      | tla_arith $h
+      | (tla_branch
+         all_goals tla_grind $h)))
 
 /-- `tla_close h`, `h : M.Axioms`: a goal of the model's connectives,
 sets and functions as Lean's, closed by `grind` with the facts above. -/
