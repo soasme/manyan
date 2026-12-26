@@ -223,6 +223,45 @@ theorem FlatOf.plain {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' 
   have h := FlatAt.ofPlain (M := M) (i := i) hN hs hfN hnd hl
   rwa [h.hidden_nil]
 
+/-- A module with `LOCAL` definitions, as `PlainL` takes it, is as an
+instance's proof takes it: its flattening renames them `N$x`, which it
+does not export. -/
+theorem FlatAt.ofPlainL {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN : Module}
+    (hN : PlainL mods n N) (hfN : flattenParts mods N [] n false = .ok fN) (hnd : ((hideLocals fN).defs.map (·.1)).Nodup)
+    (hl : Later (hideLocals fN).defs) : M.FlatAt mods n i N (hideLocals fN) (hiddenOf mods n N (hideLocals fN)) := by
+  obtain ⟨hd, hloc, hname⟩ := flatten_plainL hN hfN
+  have hdefs : (hideLocals fN).defs = hideDefs N (flatL mods n N) := by
+    simp only [hideDefs, hideLocals, hd, hloc, hname]
+  obtain ⟨hok, hn, hlat, hlocs⟩ := hN.hide
+  have hexp : ∀ σ : Scope U, ∀ x, x ∈ exportsOf mods n N ↔ x ∈ expL mods n N := fun σ x => by
+    rw [exportsOf_eq (M := M) σ]; exact names_filter hN x
+  have hsub : ∀ x ∈ expL mods n N, x ∈ (hideLocals fN).defs.map (·.1) := fun x hx => by
+    obtain ⟨h1, h2⟩ := expL_sub hN x hx
+    rw [hdefs]
+    exact hideDefs_mem_names h1 h2
+  have hvis : ∀ x, (x ∈ (hideLocals fN).defs.map (·.1) ∧ x ∉ hiddenOf mods n N (hideLocals fN)) ↔ x ∈ expL mods n N :=
+    fun x => by
+      simp only [hiddenOf, List.mem_filter, Bool.not_eq_true', List.contains_iff_mem]
+      constructor
+      · rintro ⟨h1, h2⟩
+        exact (hexp [] x).1 (Classical.byContradiction fun h => h2 ⟨h1, by simpa using h⟩)
+      · exact fun h => ⟨hsub x h, fun ⟨_, h2⟩ => by simp [(hexp [] x).2 h] at h2⟩
+  refine ⟨unitsFlat_plainL hN, fun c => flatten_decl hfN c, fun σ x => ?_, fun ρ x hx hH => ?_⟩
+  · rw [names_filter hN x, hvis]
+  · have hxe := (hvis x).1 ⟨hx, hH⟩
+    obtain ⟨hyF, hyl⟩ := expL_sub hN x hxe
+    rw [hdefs, hide_lookup hok hn hlat hlocs _ hyF hyl, flat_lookupL hN x hxe]
+    have hyD : x ∈ (M.definedSeq mods n N (M.σN mods n i N ρ)).map (·.2.1) := by
+      obtain ⟨q, hq, e⟩ := List.mem_map.1 ((names_filter hN x).2 hxe)
+      exact e ▸ List.mem_map_of_mem (List.mem_filter.1 hq).1
+    rw [lookup_app_mem (by rw [List.map_map]; exact hyD), ← lookup_filter_true (definedSeq_flag hN hyl)]
+
+theorem FlatOf.plainL {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module}
+    (hN : PlainL mods n N) (hnd : (n'.defs.map (·.1)).Nodup) (hl : Later n'.defs) : M.FlatOf mods n i N n' := by
+  intro fN hfN e
+  subst e
+  exact FlatAt.ofPlainL hN hfN hnd hl
+
 /-- What an instance adds is named `instPre i ++ x`, `x` a definition of
 its module's flattening. -/
 theorem instEntries_names_at {mods : List Module} {n : _root_.Nat} {i : Instance} {N n' : Module} {D : Scope U}
@@ -257,7 +296,6 @@ structure InstOk (mods : List Module) (n : _root_.Nat) (i : Instance) (N n' : Mo
   -- what the flattening defines for `c` means what `c` does in `N` (`Manyanlib/Ref/Spec/OpConst.lean`)
   values : ∀ c ∈ (n'.vars ++ n'.consts).filter (!instKept i ·),
     M.plainMeaning ρ (instSub i n' c).1 (instSub i n' c).2 = M.substMeaning (declaredArity mods n N c) ρ (instEs i c)
-  noRec : ∀ q ∈ n'.defs, ¬ Mentions q.1 q.2.2
   later : Later n'.defs
   free : ∀ pre q post, n'.defs = pre ++ q :: post → ∀ y, Mentions y q.2.2 →
     (y ∈ (n'.vars ++ n'.consts) ∨ (y ∉ (n'.vars ++ n'.consts).map (instInner i n') ∧ ρ.lookup y = M.preludeScope.lookup y)) ∨ y ∈ pre.map (·.1)
@@ -318,7 +356,7 @@ theorem InstOk.base {mods : List Module} {n : _root_.Nat} {i : Instance} {N fN :
     (fun c hc => by
       rw [← substMeaning_congr (harg c (List.mem_filter.1 hc).1), ← h.values c hc]
       exact (plainMeaning_relF hSel hrel fun x hx => h.unappliedSub x hx.1 hx.2.1 hx.2.2 _ hc).symm)
-    h.noRec h.later
+    h.later
     (fun pre q post e z hz => by
       rcases h.free pre q post e z hz with (h1 | ⟨h1, h2⟩) | h3
       · exact .inl (.inl h1)
