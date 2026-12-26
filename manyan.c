@@ -14796,11 +14796,22 @@ static __attribute__((noinline)) Value *ev_filter(Expr *e, Ctx c) {
     l->u.l.env = c.env;
     l->u.l.inst = c.inst;
     l->u.l.made_in = reducible(s) ? NULL : made_in();
-    /* TLC's kSubset(k, S) of an infinite S: {} for k < 0, and {{}} for
-       k = 0 unless S is a filter, which it cannot tell to be finite. */
-    if (e->ksubset && s->kind == V_LAZY && s->lazy == L_SUBSET && set_is_infinite(s->u.l.a)) {
+    /* TLC's kSubset(k, S) rejects a k that is no integer and then an S that
+       is no set, as it is called, its result used or not. Of an infinite S it
+       is {} for k < 0, and {{}} for k = 0 unless S is a filter, which it
+       cannot tell to be finite. */
+    if (e->ksubset && s->kind == V_LAZY && s->lazy == L_SUBSET) {
         Value *k = eval(e->args[0]->args[1], c), *S = s->u.l.a;
-        if (k->kind == V_INT && (k->u.i < 0 || (k->u.i == 0 && !(S->kind == V_LAZY && S->lazy == L_FILTER)))) {
+        /* TLC's override has no body to be in. */
+        if (!strict && (!(k->kind == V_INT || k->kind == V_BIG) || !is_set(S))) {
+            if (nframes && frames[nframes - 1] == e) nframes--;
+            if (fp_depth && fp_depth <= 64 && fp_trace[fp_depth - 1] == e) fp_depth--;
+        }
+        if (!strict && k->kind != V_INT && k->kind != V_BIG)
+            fail_module("The first argument of kSubset should be a natural number, but instead it is:\n%s", pretty(k));
+        if (!strict && !is_set(S))
+            fail_module("The second argument of kSubset should be a set, but instead it is:\n%s", pretty(S));
+        if (set_is_infinite(S) && k->kind == V_INT && (k->u.i < 0 || (k->u.i == 0 && !(S->kind == V_LAZY && S->lazy == L_FILTER)))) {
             Value *none = mk_set(k->u.i == 0);
             if (k->u.i == 0) none->u.set.elems[0] = mk_set(0);
             return none;
