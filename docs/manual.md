@@ -762,13 +762,18 @@ memory, or bytes past 1. A partition that fills it stops the check with exit
 status 123. Without `-fpmem` there is no limit. The states of two levels are
 kept beside it.
 
-For now `-partitions` checks safety: it refuses temporal properties,
-`SYMMETRY`, `VIEW`, `-checkpoint`, `-recover`, `-continue`, `-coverage`,
+For now `-partitions` checks safety, invariants and properties of the forms
+`[]P` and `[][A]_v` among them: it refuses liveness properties and fairness
+that needs them, `VIEW`, `-checkpoint`, `-recover`, `-continue`, `-coverage`,
 `-dump`, `-dfid`, `-validateTrace`, `-metadir`, `-vacuity`, `_POSSIBLE`,
-postconditions, `PickSuccessor` and a spec with no variables. A lost
-worker takes its states with it, so the check ends, exit 255. The states go
-between the workers, or through the coordinator, unencrypted: keep them on the
-same trusted network as above.
+postconditions, `PickSuccessor` and a spec with no variables. A lost worker
+takes its states with it, so the check ends, exit 255. The states go between
+the workers, or through the coordinator, unencrypted: keep them on the same
+trusted network as above.
+
+With `SYMMETRY`, the state of a class that is expanded is the one found from
+the parent of least fingerprint, so a trace is the same each run, though not
+always the one a plain run prints.
 
 ## Library
 
