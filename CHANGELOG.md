@@ -1,6 +1,5 @@
 Unreleased:
 
-- With two temporal properties, one negating to a `[]<>` of an action, a counterexample loops as TLC's where it stuttered (#468).
 - With `-dfid -continue`, an action property that fails to evaluate exits 255, as TLC does, not 13 (#779).
 - Liveness under a `VIEW` that hides no state is searched as TLC searches
   it, and prints TLC's counterexample, such as with a `CONSTRAINT` (#356).
