@@ -39180,10 +39180,22 @@ static int scc_search(int *roots, int nroots, int mark) {
     return found;
 }
 
-static int in_set(int *nodes, int n, int x) {
-    for (int i = 0; i < n; i++) if (nodes[i] == x) return 1;
-    return 0;
+/* The set of product nodes last made by set_members: those stamped with
+   the count of sets made. */
+static int *stamps, nstamps, nsets;
+
+static void set_members(const int *nodes, int n) {
+    if (nstamps < npnodes) {
+        stamps = xrealloc(stamps, sizeof *stamps * (size_t)npnodes);
+        memset(stamps + nstamps, 0, sizeof *stamps * (size_t)(npnodes - nstamps));
+        nstamps = npnodes;
+    }
+    if (nsets == INT_MAX) memset(stamps, 0, sizeof *stamps * (size_t)nstamps), nsets = 0;
+    nsets++;
+    for (int i = 0; i < n; i++) stamps[nodes[i]] = nsets;
 }
+
+static int is_member(int x) { return x < nstamps && stamps[x] == nsets; }
 
 static int *accepted;   /* the accepted component */
 static int naccepted;
@@ -39200,9 +39212,10 @@ static int fair_edge(int f, int p, int k) {
 
 static int accept_component(int *nodes, int n) {
     /* A component must have an edge inside it. */
+    set_members(nodes, n);
     int internal = 0;
     for (int i = 0; i < n && !internal; i++)
-        for (int k = 0; k < pem_succs(nodes[i]) && !internal; k++) internal = in_set(nodes, n, pnodes[nodes[i]].succ[k]);
+        for (int k = 0; k < pem_succs(nodes[i]) && !internal; k++) internal = is_member(pnodes[nodes[i]].succ[k]);
     if (!internal) return -1;
     for (int e = 0; e < neventualities; e++) {
         int ok = 0;
@@ -39215,14 +39228,14 @@ static int accept_component(int *nodes, int n) {
             int ok = pem_off[f];
             for (int i = 0; i < n && !ok; i++)
                 for (int k = 0; k < pem_succs(nodes[i]) && !ok; k++)
-                    ok = in_set(nodes, n, pnodes[nodes[i]].succ[k]) && fair_edge(f, nodes[i], k);
+                    ok = is_member(pnodes[nodes[i]].succ[k]) && fair_edge(f, nodes[i], k);
             if (!ok) return -1;
             continue;
         }
         int step = 0, disabled = 0, enabled_any = 0;
         for (int i = 0; i < n && !step; i++)
             for (int k = 0; k < pnodes[nodes[i]].nsucc && !step; k++)
-                if (in_set(nodes, n, pnodes[nodes[i]].succ[k]))
+                if (is_member(pnodes[nodes[i]].succ[k]))
                     step = fair_step(fr, pnodes[nodes[i]].state, pnode_act(&pnodes[nodes[i]], k) == STUTTER ? STUTTER : pnodes[pnodes[nodes[i]].succ[k]].state, pnodes[nodes[i]].tnode, pnodes[pnodes[nodes[i]].succ[k]].tnode);
         if (step) continue;
         for (int i = 0; i < n; i++) {
@@ -39264,6 +39277,7 @@ static int product_path(int *from, int nfrom, int to, int *allowed, int nallowed
     int *pact = xmalloc(sizeof(int) * (size_t)n);
     int *queue = xmalloc(sizeof(int) * (size_t)n);
     for (int i = 0; i < n; i++) prev[i] = -2;
+    if (allowed) set_members(allowed, nallowed);
     int qh = 0, qt = 0;
     for (int i = 0; i < nfrom; i++) if (prev[from[i]] == -2) { prev[from[i]] = -1; pact[from[i]] = -1; queue[qt++] = from[i]; }
     int found = 0;
@@ -39274,7 +39288,7 @@ static int product_path(int *from, int nfrom, int to, int *allowed, int nallowed
         for (int k = 0; k < pnodes[v].nsucc; k++) {
             int w = pnodes[v].succ[k];
             if (w >= n || prev[w] != -2) continue;
-            if (allowed && !in_set(allowed, nallowed, w)) continue;
+            if (allowed && !is_member(w)) continue;
             prev[w] = v;
             pact[w] = pnode_act(&pnodes[v], k);
             queue[qt++] = w;
@@ -50798,7 +50812,7 @@ static void reset_check(void) {
     Z(value_frees); Z(region_closes); Z(lambda_memo); Z(memo_states); Z(subscripts); Z(nsubscripts); Z(vmemo_at); Z(fast_slots); Z(fast_budget); Z(fast_depth); Z(fast_stamp); Z(check_same); Z(fast_open); Z(fast_ctx); Z(fast_at);
     Z(formulas); Z(nformulas); Z(fast_inst); Z(fg_assigned); Z(fg_open); Z(fg_slots); Z(fg_out); Z(fg_fps); Z(fg_nout); Z(fg_capout); Z(emit_fp); Z(emit_fp_known); Z(fg_env);
     Z(shapes); Z(nshapes); Z(capshapes); Z(exp_vals); Z(exp_ids); Z(search_ids); Z(nsearch_ids); Z(ids_arena); Z(ids_on); Z(state_memos); Z(state_memo_arena); Z(memo_state); Z(memo_epoch); Z(fg_first); Z(fg_last); Z(fg_capacts); Z(seen_first_known); Z(outside); Z(noutside); Z(capoutside); Z(outside_on); Z(outside_cur); Z(outside_h); Z(outside_epoch); Z(outside_frees); Z(step_state); Z(step_fp); Z(step_known); Z(steps_held); Z(nsteps_held); Z(capsteps_held); Z(held_epoch); Z(steps_pure); Z(subst_memos); Z(subst_memo_arena);
-    Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted);
+    Z(nfair_rest); Z(search_arena); Z(pem_off); Z(pem_blocked); Z(npem_blocked); Z(accepted); Z(naccepted); Z(stamps); Z(nstamps); Z(nsets);
     Z(live_negated); Z(shown_pem); Z(snum); Z(sn1); Z(sn2); Z(sn3); Z(snfirst); Z(snsecond); Z(snstart2); Z(snstart3);
     Z(scom); Z(build_stack); Z(nbuild_stack); Z(capbuild_stack); Z(init_lits); Z(ninit_lits); Z(live_at); Z(live_group); Z(live_lo); Z(live_hi); Z(live_own);
     Z(pem); Z(promises); Z(pem_in); Z(pem_job); Z(pem_njob); Z(pem_nroots);
